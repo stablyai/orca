@@ -2,8 +2,12 @@ import type { Automation } from '../../../shared/automations/automation-definiti
 import type { AutomationRun } from '../../../shared/automations/history/automation-run'
 import type { Store } from '../../persistence/loading-store/store'
 import type { AutomationTriggerRunContext } from '../automation-trigger-runs'
-import { describeStrandedAutomationRun } from '../observation/run-completion-watcher'
+import {
+  describeStrandedAutomationRun,
+  type AutomationRunCompletionWatcher
+} from '../observation/run-completion-watcher'
 import { missedBeyondGrace } from './dispatch-refusal'
+import { reportAutomationScheduleDrift } from './schedule-drift-report'
 
 /**
  * Per automation, its newest scheduled run when Orca stopped before claiming it. Its occurrence
@@ -89,8 +93,45 @@ export type RestartCatchUp = {
   stranded: Set<string>
 }
 
+/** Restricted restarts can reattach live runs, but no pending row can launch. */
+export function reconcileRestrictedRestart(
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
+  completionWatcher: AutomationRunCompletionWatcher | null,
+  onRunNotLaunched?: (automation: Automation) => void
+): void {
+  if (!completionWatcher) {
+    return
+  }
+  const runs = store.listAutomationRuns()
+  const pending = new Set<string>()
+  for (const run of runs) {
+    if (run.status === 'pending') {
+      pending.add(run.automationId)
+    }
+  }
+  completionWatcher.reconcileRetainedRuns(runs)
+  if (onRunNotLaunched && pending.size) {
+    for (const automation of store.listAutomations()) {
+      if (pending.has(automation.id)) {
+        onRunNotLaunched(automation)
+      }
+    }
+  }
+}
+
+export function reconcileScheduledRestart(
+  store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
+  completionWatcher: AutomationRunCompletionWatcher | null
+): RestartCatchUp | null {
+  const retained = holdRestartCatchUp(store, Boolean(completionWatcher))
+  // Settle unclaimed pending rows before catch-up can claim one again.
+  completionWatcher?.reconcileRetainedRuns(retained.reconciled)
+  reportAutomationScheduleDrift(store.listAutomations())
+  return retained.catchUp
+}
+
 /** Splits retained runs into the rows startup strands and the rows held for catch-up. */
-export function holdRestartCatchUp(
+function holdRestartCatchUp(
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns'>,
   /** False when nothing strands the reconciled rows, so no owner hears they failed. */
   strands: boolean

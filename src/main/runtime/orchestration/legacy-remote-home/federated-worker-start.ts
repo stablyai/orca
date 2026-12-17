@@ -3,11 +3,7 @@ import {
   type FederatedWorkerStartRequest
 } from './federated-worker-start-request'
 import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import {
-  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
-  ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
-} from '../../../../shared/orchestration/orchestration-runtime-capabilities'
+import * as caps from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { orchestrationMigrationData } from '../../../../shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../orchestration-error'
 import {
@@ -17,7 +13,10 @@ import {
   resolveFederatedWorkerLaunchReceipt
 } from '../../rpc/methods/orchestration/worker/start/launch/worker-launch-preferences'
 import { callRemoteStartWithRetryLaunchFallback } from '../../rpc/methods/orchestration/worker/start/worker-retry-launch-defaults'
-import { validateFederatedWorkerStartPlacement } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
+import {
+  refuseWorkerSurfaceSelection,
+  validateFederatedWorkerStartPlacement
+} from '../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { resolveFederatedWorkerStartBudgets } from '../../rpc/methods/orchestration/worker/start/launch/worker-start-budgets'
 import { startingDispatchCreator } from '../../rpc/methods/orchestration/runs/dispatch-creator'
 import {
@@ -79,18 +78,22 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
     undefined,
     pairingFence
   )) as RuntimeStatus
-  if (!status.capabilities?.includes(ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
+  if (!status.capabilities?.includes(caps.ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY)) {
     throw new OrchestrationError(
       'orchestration_migration_required',
       `Connected server ${server.name} does not support the current orchestration contract. No effects were applied.`,
       orchestrationMigrationData('runtime_capability_missing')
     )
   }
-  if (!status.capabilities?.includes(ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY)) {
+  if (!status.capabilities.includes(caps.ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY)) {
     throw new OrchestrationError(
       'capability_unsupported',
       `Connected server ${server.name} does not support orchestration federation.`
     )
+  }
+  // federationAttachStart cannot carry these choices, even if workerStart can.
+  if (params.surface || params.permissionMode) {
+    refuseWorkerSurfaceSelection(server.name)
   }
   const launchPlan = resolveFederatedWorkerLaunchPreferences({
     params,
@@ -110,7 +113,6 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       })
     : undefined
   const federationProtocolVersion = workerFederationProtocol(status.capabilities)
-  const setupDecision = createsWorktree ? (params.setup ?? 'inherit') : 'not_applicable'
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
   const runId = args.bindRunId()
   const started = db.createStartingWorkerDispatch({
@@ -134,7 +136,7 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       agent: params.agent ?? null,
       launch: requestedLaunch,
       timeoutMs: budgets.readinessTimeoutMs,
-      setup: setupDecision,
+      setup: createsWorktree ? (params.setup ?? 'inherit') : 'not_applicable',
       setupSource: createsWorktree ? creationSetupSource : 'existing_worktree'
     },
     runtimeEpoch: runtime.getRuntimeId(),
@@ -226,8 +228,8 @@ export async function startFederatedWorker(args: FederatedWorkerStartRequest): P
       recordReadyFederatedDispatch(db, started.dispatch.id, remote)
       const readyWorker = db.markWorkerDispatchReady(started.dispatch.id)
       runtime.ensureOrchestrationFederationRelay(runId)
-      const reportsTurnStops = status.capabilities?.includes(
-        ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
+      const reportsTurnStops = status.capabilities.includes(
+        caps.ORCHESTRATION_WORKER_TURN_STOP_REPORTS_RUNTIME_CAPABILITY
       )
       readyResult = withWorkerStartNext(
         {

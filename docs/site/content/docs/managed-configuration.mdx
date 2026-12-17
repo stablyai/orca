@@ -17,6 +17,8 @@ For enterprise control over plugin sources, see [Centrally managed catalogs](/do
 | **Windows** | `HKEY_LOCAL_MACHINE\SOFTWARE\Policies\StablyAI\Orca`                                           |
 | **Linux**   | `/etc/orca/managed-policy.json` (owned by `root:root`, mode `0644`, no symlinks)               |
 
+On macOS, the machine-wide plist takes precedence. Only if it's absent does Orca check `/Library/Managed Preferences/<user>/com.stablyai.orca.plist` for the current OS account. An invalid machine-wide plist blocks access rather than falling back.
+
 ## Configuration keys
 
 | Key                 | Type                                 | Default                            | Behavior                                                                                             |
@@ -41,7 +43,7 @@ Set a key to `true` (Windows: DWORD `1`) to block a feature for every profile. A
 | `disableMobileAccess`      | New and saved phone connections, including direct pairing.                                                                                                                   |
 | `disableRemoteControl`     | Remote listeners and incoming and outgoing control, including saved pairings. Local CLI access remains available.                                                            |
 | `disableSshHosts`          | Orca-managed SSH hosts, not Git over SSH.                                                                                                                                    |
-| `disableRemoteWorkspaces`  | Creating, connecting to and restoring remote workspaces, including running environment recipes.                                                                              |
+| `disableRemoteWorkspaces`  | Creating, connecting to and restoring remote workspaces, including `destroy` recipes. Stop and destroy existing ephemeral VMs before enabling this restriction.              |
 | `disableEmbeddedBrowser`   | Manual and automated browsing, restoring tabs and importing browser data. Orca doesn't redirect blocked requests to another browser.                                         |
 | `disableBrowserDataImport` | Importing or refreshing cookies, passwords and browser data from files or other browsers. Keeps previews and existing profiles.                                              |
 | `disableComputerUse`       | Computer Use actions, even with OS permissions.                                                                                                                              |
@@ -72,6 +74,10 @@ Use string arrays (Windows: `REG_MULTI_SZ`) and a string default. Only `claude` 
 ## Inspect the device
 
 **Before upgrading**, run the new standalone CLI's `orca policy status --json` on each managed device while the previous Desktop and `orcad` are still installed. Verify the candidate `build`, the expected `source` and `status: "valid"` in the output, not just the command's exit code. Older versions could accept keys repeated with different capitalization. If the report says `Duplicate managed policy key`, consolidate each pair into one entry with the intended value in the deployed configuration and repeat the check before restarting. Restarting alone won't correct an invalid policy.
+
+On macOS, verify `scope: "machine"` for a machine-wide deployment. Otherwise, run `orca policy status --json` under every OS account that runs Desktop, `orcad` or the CLI and check each account's policy. A report with `scope: "user"` covers only that account.
+
+**Before enabling `disableRemoteWorkspaces`**, stop and destroy existing ephemeral VMs. The restriction also blocks `destroy` recipes. A local `cleanup_failed` status doesn't confirm deletion: the VM and its data may still exist at the provider. Destroy the VM directly at the provider, or temporarily allow remote workspaces, restart Orca and retry cleanup.
 
 Stop Desktop and background runtimes before changing policy, then restart them. Stop agents and workers before tightening restrictions: policy changes don't revoke running sessions.
 

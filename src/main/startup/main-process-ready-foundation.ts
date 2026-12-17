@@ -301,14 +301,13 @@ export async function initializeReadyFoundation(): Promise<void> {
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   installPreviewProtocolHandlers()
   registerLazyDocPreviewGrantHandlers()
-  if (isDeviceRestricted('disableEmbeddedBrowser')) {
-    return
+  if (!isDeviceRestricted('disableEmbeddedBrowser')) {
+    // Session setup needs the extension support decision before loading profiles.
+    await initializeBrowserExtensionSupportIfEnabled({
+      enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
+      savedBrowserTabs: store
+    })
   }
-  // Session setup needs the extension support decision before loading profiles.
-  await initializeBrowserExtensionSupportIfEnabled({
-    enabled: nativeSettings.getSettings().browserExtensionsEnabled !== false,
-    savedBrowserTabs: store
-  })
   await startDesktopBrowserHub({
     orcaProfileId: profile.profile.id,
     profileDirectory: profile.profileDirectory,

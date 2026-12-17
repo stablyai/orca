@@ -46,14 +46,16 @@ export type OrcaManagedPolicy = Partial<Record<DeviceRestriction, boolean>> & {
   ssoDomainHint?: string
   offlineGraceHours: number
   source: OrcaManagedPolicySource
+  scope?: 'machine' | 'user'
 }
 
 export type OrcaManagedPolicyLoadState =
-  | { status: 'none'; source?: OrcaManagedPolicySource }
+  | { status: 'none'; source?: OrcaManagedPolicySource; scope?: 'machine' | 'user' }
   | { status: 'active'; policy: OrcaManagedPolicy }
   | {
       status: 'invalid'
       source: OrcaManagedPolicySource
+      scope?: 'machine' | 'user'
       /** English; RPC refusals and logs embed it as is. */
       error: string
       /** Set for policy-value errors, so the UI can translate them; absent for read failures. */

@@ -1,8 +1,26 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { listLiveRemoteRunLinkEnvironments } from '../../db/remote-owned/remote-run-links'
+import { getRemoteDispatch } from '../../db/remote-owned/remote-dispatch-records'
+import {
+  ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
+  ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY,
+  ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY,
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_SURFACE_PERMISSION_RUNTIME_CAPABILITY
+} from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
+import { startWorker } from '../../../rpc/methods/orchestration/worker/worker-start-method'
+import {
+  createWorkerReleaseFixture,
+  type WorkerReleaseFixture
+} from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
-import { forwardedChatLineage, serverStartOptions } from './remote-owned-start'
+import {
+  forwardedChatLineage,
+  serverStartOptions,
+  startRemoteOwnedWorker
+} from './remote-owned-start'
 
 type Runtime = Parameters<typeof forwardedChatLineage>[0]
 type Params = Parameters<typeof forwardedChatLineage>[2]
@@ -29,6 +47,115 @@ function session(workspaceId: string): Caller {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: membership reads only the session's workspace.
   return { sessionId: 'session-1', workspaceId } as unknown as Caller
 }
+
+describe('explicit worker launch choices', () => {
+  let home: WorkerReleaseFixture
+  const start = {
+    from: 'term_coord',
+    spec: 'work',
+    on: server.name,
+    worktree: 'id:remote',
+    agent: 'claude'
+  }
+  const mutation = {
+    callerFingerprint: 'caller',
+    requestId: 'req_start',
+    method: 'orchestration.workerStart',
+    payloadHash: 'hash_start'
+  }
+
+  beforeEach(() => {
+    home = createWorkerReleaseFixture()
+    vi.spyOn(home.runtime, 'resolveOrchestrationWorkerServer').mockResolvedValue({
+      ...server,
+      homePeerFingerprint: 'home',
+      pairingRevision: 1
+    })
+  })
+  afterEach(() => {
+    home.db.close()
+    vi.restoreAllMocks()
+  })
+
+  function connect(capabilities: string[]) {
+    const sent: { method: string; payload: unknown }[] = []
+    vi.spyOn(home.runtime, 'callOrchestrationWorkerServer').mockImplementation(
+      async (_id, method, payload) => {
+        if (method === 'status.get') {
+          return {
+            runtimeId: 'server-runtime',
+            capabilities: [ORCHESTRATION_CONTRACT_RUNTIME_CAPABILITY, ...capabilities]
+          }
+        }
+        sent.push({ method, payload })
+        return { state: 'ready', dispatchId: 'dsh_remote' }
+      }
+    )
+    return sent
+  }
+
+  it.each(['remote-owned', 'legacy'])(
+    'rejects unsupported %s choices before reserving or sending work',
+    async (route) => {
+      const { runtime, db } = home
+      const sent = connect([
+        route === 'remote-owned'
+          ? ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+          : ORCHESTRATION_FEDERATION_RUNTIME_CAPABILITY
+      ])
+      for (const choice of [
+        { surface: 'chat' },
+        { surface: 'terminal' },
+        { permissionMode: 'ask' }
+      ]) {
+        const input = WorkerStartParams.parse({ ...start, ...choice })
+        const result =
+          route === 'remote-owned'
+            ? startRemoteOwnedWorker(runtime, input, { runtime }, mutation.requestId)
+            : startWorker(input, { runtime, orchestrationMutation: mutation })
+        await expect(result).rejects.toMatchObject({
+          code: 'incompatible_runtime',
+          data: { effectsApplied: false }
+        })
+      }
+      expect(sent).toEqual([])
+      expect(listLiveRemoteRunLinkEnvironments(db)).toEqual([])
+      expect(db.listTasks()).toEqual([])
+      expect(db.db.prepare('SELECT count(*) AS n FROM dispatch_contexts').get()).toEqual({ n: 0 })
+    }
+  )
+
+  it('delivers both choices to a capable worker owner and records its dispatch', async () => {
+    const { runtime, db } = home
+    vi.spyOn(runtime, 'ensureOrchestrationFederationRelay').mockImplementation(() => {})
+    const sent = connect([
+      ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+      ORCHESTRATION_WORKER_SURFACE_PERMISSION_RUNTIME_CAPABILITY
+    ])
+    const input = WorkerStartParams.parse({ ...start, surface: 'chat', permissionMode: 'ask' })
+    await startRemoteOwnedWorker(runtime, input, { runtime }, mutation.requestId)
+    expect(sent).toMatchObject([
+      { method: 'orchestration.workerStart', payload: { surface: 'chat', permissionMode: 'ask' } }
+    ])
+    expect(getRemoteDispatch(db, 'dsh_remote')).toMatchObject({
+      environment_id: server.environmentId
+    })
+  })
+
+  it('refuses launch choices on a reused terminal through direct RPC', async () => {
+    for (const choice of [{ surface: 'terminal' }, { permissionMode: 'ask' }]) {
+      await expect(
+        home.call('orchestration.workerStart', {
+          from: 'term_coord',
+          spec: 'reuse',
+          terminal: 'term_worker',
+          ...choice
+        })
+      ).rejects.toMatchObject({ code: 'invalid_argument', data: { effectsApplied: false } })
+    }
+    expect(home.db.listTasks()).toEqual([])
+  })
+})
 
 describe('a chat-lineage start on a paired server', () => {
   let db: OrchestrationDb

@@ -59,11 +59,19 @@ export function assertDeviceAllows(key: DeviceRestriction): void {
 
 export function devicePolicyStatus(build: string | null) {
   const state = currentManagedPolicy
-  const source = state.status === 'active' ? state.policy.source : (state.source ?? null)
+  const loaded = state.status === 'active' ? state.policy : state
+  const source = loaded.source ?? null
+  const scope =
+    source === 'windows-registry' || source === 'linux-etc'
+      ? (loaded.scope ?? 'machine')
+      : source === 'macos-mdm'
+        ? loaded.scope
+        : undefined
   const effectiveRestrictions = DEVICE_RESTRICTIONS.filter(isDeviceRestricted)
   return {
     build,
     source,
+    ...(scope ? { scope } : {}),
     status: state.status === 'invalid' ? 'invalid' : source ? 'valid' : 'absent',
     supportedControls: [
       ...DEVICE_RESTRICTIONS,

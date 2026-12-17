@@ -184,7 +184,9 @@ async function cleanupEphemeralVmRuntimeOnce(
     !args.recipe.destroyDisabled &&
     isDeviceRestricted('disableRemoteWorkspaces')
   ) {
-    return fail({ error: 'VM cleanup is blocked by device policy.' })
+    const error =
+      'VM cleanup is blocked by device policy. The remote VM and its data may still exist at the provider; destroy it at the provider or restore remote workspaces and retry cleanup.'
+    return fail({ error })
   }
   const running = updateEphemeralVmRuntimeStatus(args.userDataPath, existing.id, {
     status: 'cleanup_pending',

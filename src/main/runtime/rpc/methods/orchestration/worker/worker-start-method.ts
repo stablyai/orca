@@ -95,7 +95,9 @@ export async function startWorker(
     coordinator,
     followUp?.of
   )
-  const { mode, chatLineage } = decideStartMode(runtime, db, params, orchestrationCaller, followUp)
+  // The legacy server preflight owns refusal of explicit choices, not local chat feasibility.
+  const target = params.on && params.surface ? { ...params, surface: undefined } : params
+  const { mode, chatLineage } = decideStartMode(runtime, db, target, orchestrationCaller, followUp)
   if (params.on) {
     // Remote workers are terminal-only; carry the mode receipt to explain structured-preference fallback.
     const receipt = await startFederatedWorker({

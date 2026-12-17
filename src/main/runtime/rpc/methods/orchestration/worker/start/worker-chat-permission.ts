@@ -46,7 +46,7 @@ export function workerStartParent(
   followUp: boolean
 ): CoordinatorChatPermission | undefined {
   if (params.on || params.terminal) {
-    if (managedAgentPolicy || params.surface || params.permissionMode) {
+    if (managedAgentPolicy || (params.terminal && (params.surface || params.permissionMode))) {
       throw new OrchestrationError(
         'invalid_argument',
         'Select a new local worker, not a reused or remote terminal.',

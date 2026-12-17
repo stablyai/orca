@@ -303,23 +303,77 @@ describe('a run that never launches', () => {
     service.stop()
   })
 
-  it('strands even the newest pending run when device policy prevents catch-up', async () => {
+  it('starts the restricted restart grace only once the terminal surface can reattach', async () => {
     const { store, automation } = await storeWithAutomation()
     const run = store.createAutomationRun(automation, Date.now() - 60_000, 'scheduled')
+    store.updateAutomationRun({ runId: run.id, status: 'dispatching', sessionKind: 'terminal' })
+    let available = false
+    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'new' }))
     const service = new AutomationService(store, {
+      terminalLauncher: { launch, available: () => available },
       terminalObserver: {
         resolveRunTerminal: () => null,
         observeCompletion: () => new Promise(() => {})
       }
     })
+    const status = () =>
+      store.listAutomationRuns(automation.id).find((r) => r.id === run.id)?.status
     installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
     try {
       service.start()
-      await vi.waitFor(() =>
-        expect(store.listAutomationRuns(automation.id)).toContainEqual(
-          expect.objectContaining({ id: run.id, status: 'dispatch_failed' })
-        )
-      )
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      expect(status()).toBe('dispatching')
+      available = true
+      await vi.advanceTimersByTimeAsync(2_000)
+      await vi.advanceTimersByTimeAsync(120_000 - 1)
+      expect(status()).toBe('dispatching')
+      await vi.advanceTimersByTimeAsync(1)
+      expect(status()).toBe('dispatch_failed')
+      expect(launch).not.toHaveBeenCalled()
+    } finally {
+      service.stop()
+      installManagedPolicy({ status: 'none' })
+    }
+  })
+
+  it('strands all pending runs with one notice per affected automation instead of catch-up', async () => {
+    const { store, automation } = await storeWithAutomation()
+    const other = store.createAutomation({
+      name: 'Second task',
+      prompt: 'Review',
+      agentId: 'claude',
+      projectId: 'r1',
+      workspaceMode: 'existing',
+      workspaceId: 'r1::wt1',
+      timezone: 'UTC',
+      rrule: HALF_HOUR,
+      dtstart: Date.parse('2026-11-01T00:00:00Z')
+    })
+    store.createAutomationRun(automation, Date.now() - 60_000, 'scheduled')
+    store.createAutomationRun(automation, Date.now() - 30_000, 'manual')
+    store.createAutomationRun(other, Date.now() - 60_000, 'scheduled')
+    const notices: string[] = []
+    const launch = vi.fn(async () => ({ workspaceId: 'r1::wt1', terminalSessionId: 'new' }))
+    const service = new AutomationService(store, {
+      terminalLauncher: { launch, available: () => true },
+      terminalObserver: {
+        resolveRunTerminal: () => null,
+        observeCompletion: () => new Promise(() => {})
+      },
+      onRunNotLaunched: (entry) => notices.push(entry.id)
+    })
+    installManagedPolicy(parseRawManagedPolicy({ disableUnattendedAgents: true }, 'macos-mdm'))
+    try {
+      service.start()
+      service.start()
+      await vi.advanceTimersByTimeAsync(30 * 60_000)
+      expect(store.listAutomationRuns().map((run) => run.status)).toEqual([
+        'dispatch_failed',
+        'dispatch_failed',
+        'dispatch_failed'
+      ])
+      expect(notices.sort()).toEqual([automation.id, other.id].sort())
+      expect(launch).not.toHaveBeenCalled()
     } finally {
       service.stop()
       installManagedPolicy({ status: 'none' })

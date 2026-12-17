@@ -30,6 +30,7 @@ import {
   browserRouteWebContentsRegistry
 } from '../../browser/routing/sessions/browser-route-session-runtime'
 import '../../../shared/orca-profiles/constants'
+import { isDeviceRestricted } from '../../../shared/orca-profiles/managed-device-policy'
 import { ORCA_BROWSER_BLANK_URL } from '../../../shared/browser/browser-blank-page'
 import {
   DOC_PREVIEW_PARTITION,
@@ -144,6 +145,11 @@ export function installBrowserWebviewHostPolicy(
     let attachArgument: string | null = null
     const normalizedSrc = normalizeBrowserNavigationUrl(src)
     const partition = typeof webPreferences.partition === 'string' ? webPreferences.partition : ''
+    const isDocPreviewAttach = isAdmissibleDocPreviewAttach(partition, src)
+    if (!isDocPreviewAttach && isDeviceRestricted('disableEmbeddedBrowser')) {
+      event.preventDefault()
+      return
+    }
     const profileId = browserSessionRegistry.profileIdForPartition(partition)
     const isProfilePartition = profileId !== null
     const isRoutePartition = browserRouteSessionRegistry.isAllowedPartition(partition)
@@ -156,7 +162,6 @@ export function installBrowserWebviewHostPolicy(
         return
       }
     }
-    const isDocPreviewAttach = isAdmissibleDocPreviewAttach(partition, src)
     const extensionProfileId =
       profileId ??
       (isRoutePartition || isLocalSshPartition

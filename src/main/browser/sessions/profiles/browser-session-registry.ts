@@ -113,7 +113,10 @@ class BrowserSessionRegistry {
     const snapshot = await readBrowserSessionSnapshot(metadataPath, defaultPartition, 'startup')
     const { meta, profilesRead } = snapshot
     // Replay cookies before Chromium opens the live DB via session.fromPartition.
-    if (Object.keys(meta.pendingCookieImports).length > 0) {
+    if (
+      !isDeviceRestricted('disableBrowserDataImport') &&
+      Object.keys(meta.pendingCookieImports).length > 0
+    ) {
       const staging = await import('../../cookies/staging/browser-session-cookie-staging')
       await staging
         .applyPendingBrowserCookieImports({

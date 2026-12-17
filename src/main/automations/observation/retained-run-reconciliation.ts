@@ -5,6 +5,7 @@ const RETRY_INTERVAL_MS = 2_000
 const SURFACE_SETTLE_MS = 2 * 60 * 1000
 
 export type RetainedRunReconcilerDeps = {
+  isSurfaceReady?: () => boolean
   /** Return false until a watcher can attach. */
   attach: (run: AutomationRun) => boolean
   stillRetained: (run: AutomationRun) => boolean
@@ -50,6 +51,9 @@ export class RetainedRunReconciler {
   }
 
   private sweep(): void {
+    if (this.surfaceReadyAt === null && this.deps.isSurfaceReady?.()) {
+      this.surfaceReadyAt = Date.now()
+    }
     const strandAt = this.surfaceReadyAt === null ? null : this.surfaceReadyAt + SURFACE_SETTLE_MS
     for (const [runId, run] of this.pending) {
       if (!this.deps.stillRetained(run) || this.deps.attach(run)) {

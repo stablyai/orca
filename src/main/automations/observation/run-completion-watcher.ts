@@ -61,6 +61,7 @@ export class AutomationRunCompletionWatcher {
     observer: AutomationRunTerminalObserver
     readRun: (automationId: string, runId: string) => AutomationRun | null
     markDispatchResult: MarkWatchedDispatchResult
+    isSurfaceReady?: () => boolean
     /** True once a quit or update restart is under way, before will-quit disposes us. */
     isHostQuitting?: () => boolean
   }) {
@@ -69,6 +70,7 @@ export class AutomationRunCompletionWatcher {
     this.markDispatchResult = opts.markDispatchResult
     this.isHostQuitting = opts.isHostQuitting ?? (() => false)
     this.reconciler = new RetainedRunReconciler({
+      isSurfaceReady: opts.isSurfaceReady,
       attach: (run) => this.attachRetainedRun(run),
       stillRetained: (run) => {
         const current = this.readRun(run.automationId, run.id)

@@ -61,11 +61,12 @@ export async function runGenerationRequest(input: {
   }
   if (
     !deviceAllowsAgent(input.params.agentId) ||
-    (managedAgentPolicy && input.params.agentCommandOverride?.trim())
+    (managedAgentPolicy &&
+      (input.params.agentCommandOverride?.trim() || input.params.agentArgs?.trim()))
   ) {
     return {
       success: false,
-      error: 'Select an allowed agent without a custom command for managed generation.'
+      error: 'Select an allowed agent without a custom command or arguments for managed generation.'
     }
   }
   const params = {

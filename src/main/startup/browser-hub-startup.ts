@@ -1,4 +1,5 @@
 import { webContents } from 'electron'
+import { isDeviceRestricted } from '../../shared/orca-profiles/managed-device-policy'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import type { BrowserClientPageAutomationRpc } from '../browser/client-pages/execution/browser-client-page-automation-runtime'
 import {
@@ -27,6 +28,10 @@ export async function startDesktopBrowserHub(options: {
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
+      // Document previews still need the hub, but not browser sessions.
+      if (isDeviceRestricted('disableEmbeddedBrowser')) {
+        return
+      }
       // Desktop webviews and runtime commands share sessions; initialize before either may use them.
       await hub.initializeBrowserSessionsForApp({
         orcaProfileId,
@@ -48,12 +53,13 @@ export async function startDesktopBrowserHub(options: {
     }
   })
   if (
-    await browserHubNeededAtStartup({
+    !isDeviceRestricted('disableEmbeddedBrowser') &&
+    (await browserHubNeededAtStartup({
       savedBrowserTabs: store,
       routeMaintenance,
       browserSessionMetaFile: getOrcaProfileBrowserSessionMetaFile(orcaProfileId),
       isServeMode: state.isServeMode
-    })
+    }))
   ) {
     await loadBrowserHub()
   }

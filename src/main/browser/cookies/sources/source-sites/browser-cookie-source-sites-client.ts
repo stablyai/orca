@@ -40,6 +40,7 @@ const queue = new WorkerThreadRequestQueue<
 })
 
 export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): Promise<string[]> {
+  assertDeviceAllows('disableBrowserDataImport')
   try {
     const response = await queue.dispatch(
       (id) => ({ id, kind: 'replay', replay }),
