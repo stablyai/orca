@@ -108,7 +108,7 @@ function MobileNativeChatToolLineSheetHost({
     call !== undefined &&
     nativeChatToolCategory(call.name, call.mcpIdentity, call.input) === 'subAgentActivity'
   // Read whole once the sheet opens, so Copy output copies what the step printed, not its clipped head.
-  const sheetOutput = useMobileNativeChatFullToolOutput(body, visible)
+  const sheetOutput = useMobileNativeChatFullToolOutput(body, visible, status)
   const subagent =
     call && spawnsAgent
       ? {

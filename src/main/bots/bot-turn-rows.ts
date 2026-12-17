@@ -19,29 +19,24 @@ import {
   botMemorySourceLabel,
   botMemorySourcesOf
 } from '../../shared/bots/bot-memory-source'
-import type { Bot } from '../../shared/bot-types'
-import { typedByKnownOther } from './bot-typed-in-orca'
 
-/** The ended turn was opened by the owner's words or card click: not Orca's kickoff, a connector's
- *  message, an automation run's prompt, another agent's mail or a teammate's words. A turn id can repeat; the last is it. */
-export function ownerOpened(
-  journal: AgentJournalTurnOpenerRows,
-  turnId: string,
-  bot: Pick<Bot, 'shares'>
-): boolean {
+/** The ended turn was a completed real turn (any sender): not Orca's kickoff, a restart continuation, or a command. */
+export function realTurnCompleted(journal: AgentJournalTurnOpenerRows, turnId: string): boolean {
   const turn = journal.items.findLast(
     ({ body }) => body.kind === 'turn' && body.turnId === turnId && body.state !== 'running'
-  )
-  const opener = turn?.body.kind === 'turn' ? turn.body.userItemId : undefined
-  const body = opener ? agentJournalTurnOpener(journal, opener)?.body : undefined
+  )?.body
+  const ok =
+    turn?.kind === 'turn' &&
+    turn.state === 'completed' &&
+    (turn.outcome === undefined || turn.outcome === 'success')
+  const body = ok && turn.userItemId ? agentJournalTurnOpener(journal, turn.userItemId)?.body : null
   return (
     body?.kind === 'message' &&
     body.role === 'user' &&
-    !body.from &&
-    !body.memorySource &&
-    // A teammate's words, typed on their own device, are not the owner's.
-    !typedByKnownOther(bot, body.typedBy) &&
-    (body.origin === undefined || body.origin === 'card-answer')
+    body.origin !== 'bot-created' &&
+    body.origin !== 'restart-continuation' &&
+    body.command === undefined &&
+    body.sentAs === undefined
   )
 }
 
@@ -67,7 +62,7 @@ export function turnRows(
 }
 
 /** A user message with no from, origin or memorySource tag: not mail, a connector's or an
- *  automation run's. Looser than ownerOpened: a teammate's words pass, a card answer doesn't. */
+ *  automation run's. */
 export const isUntaggedUserMessage = (body: AgentJournalItemBody): boolean =>
   body.kind === 'message' &&
   body.role === 'user' &&
