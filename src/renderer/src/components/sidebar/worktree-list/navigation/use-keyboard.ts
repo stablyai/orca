@@ -10,6 +10,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import type { KeybindingActionId } from '../../../../../../shared/keybindings/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import {
   getPinnedWorktreeDisplayPolicy,
@@ -44,6 +45,34 @@ import {
 import { focusProjects } from './focus-workspace-surface'
 
 export { withKeyboardPreview } from './worktree-keyboard-cycle'
+
+export function readWorktreeListShortcut(
+  e: KeyboardEvent,
+  focusOnly = false
+): 'focus' | 'up' | 'down' | undefined {
+  const { activeModal, keybindings } = useAppStore.getState()
+  // Why the rail check: a rail page hides the list (still mounted); its shortcuts must not act on hidden rows.
+  if (e.defaultPrevented || e.isComposing || activeModal !== 'none' || listHiddenByRailPage()) {
+    return
+  }
+
+  const platform = getShortcutPlatform()
+  const matches = (action: KeybindingActionId) =>
+    keybindingMatchesAction(action, e, platform, keybindings) &&
+    !textFieldClaimsActionKey(e, action) &&
+    !hasVisibleOverlay()
+  if (matches('sidebar.focusWorktreeList')) {
+    return 'focus'
+  }
+  if (focusOnly) {
+    return
+  }
+  return matches('worktree.navigateUp')
+    ? 'up'
+    : matches('worktree.navigateDown')
+      ? 'down'
+      : undefined
+}
 
 export type KeyboardViewport = {
   rows: HostSectionRow[]
@@ -188,22 +217,8 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       viewportRef.current?.scrollRef.current?.removeAttribute('data-keyboard-navigation')
     }
     const handleKeyDown = (e: KeyboardEvent) => {
-      // Why the rail check: a rail page hides the list (still mounted); its shortcuts must not act on hidden rows.
-      if (
-        e.defaultPrevented ||
-        e.isComposing ||
-        useAppStore.getState().activeModal !== 'none' ||
-        listHiddenByRailPage()
-      ) {
-        return
-      }
-
-      const platform = getShortcutPlatform()
-      if (
-        keybindingMatchesAction('sidebar.focusWorktreeList', e, platform, keybindings) &&
-        !textFieldClaimsActionKey(e, 'sidebar.focusWorktreeList') &&
-        !hasVisibleOverlay()
-      ) {
+      const shortcut = readWorktreeListShortcut(e)
+      if (shortcut === 'focus') {
         dropPreview()
         if (onPendingFocus) {
           onPendingFocus()
@@ -214,16 +229,10 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
         return
       }
 
-      const direction = keybindingMatchesAction('worktree.navigateUp', e, platform, keybindings)
-        ? 'up'
-        : keybindingMatchesAction('worktree.navigateDown', e, platform, keybindings)
-          ? 'down'
-          : null
-      const directionAction = direction === 'up' ? 'worktree.navigateUp' : 'worktree.navigateDown'
-      if (direction && !textFieldClaimsActionKey(e, directionAction) && !hasVisibleOverlay()) {
+      if (shortcut) {
         endListNavigation()
         viewportRef.current?.markDirectScrollInput()
-        navigateWorktree(direction, e.repeat)
+        navigateWorktree(shortcut, e.repeat)
         e.preventDefault()
         // Why: a user-bound chord fired from a field must not also reach the field's own handler.
         e.stopPropagation()
@@ -257,7 +266,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       controller.abort()
       viewportRef.current?.resetDeleteGesture()
     }
-  }, [commitPreview, dropPreview, keybindings, navigateWorktree, onPendingFocus])
+  }, [commitPreview, dropPreview, navigateWorktree, onPendingFocus])
 
   const deleteSelection = useCallback(
     (intent: WorktreeContextMenuDeleteIntent) => {

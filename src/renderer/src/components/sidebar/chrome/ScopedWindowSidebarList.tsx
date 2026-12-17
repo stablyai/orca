@@ -14,16 +14,12 @@ export function ScopedWindowSidebarList({
   projectRepoId,
   worktreeScrollOffsetRef,
   worktreeScrollAnchorRef,
-  workspaceBoardOpen,
-  onWorktreeCardClick,
   onWorkspaceBoardMenuOpenChange,
-  onWorkspaceBoardDragPreviewStart,
-  onWorkspaceBoardDragPreviewCommit,
-  onWorkspaceBoardDragPreviewCancel,
-  projectsCollapseTarget,
-  onProjectsCollapseTargetChange
+  onProjectsCollapseTargetChange,
+  ...listProps
 }: {
   visible: boolean
+  focusOnMount?: boolean
   projectRepoId?: string
   worktreeScrollOffsetRef: React.RefObject<number>
   worktreeScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
@@ -62,15 +58,10 @@ export function ScopedWindowSidebarList({
       ) : null}
       <SidebarProjectsListSlot botsShown={false} collapsed={projectsCollapsed}>
         <WorktreeListGate
+          {...listProps}
           visible={visible && !projectsCollapsed}
           scrollOffsetRef={worktreeScrollOffsetRef}
           scrollAnchorRef={worktreeScrollAnchorRef}
-          workspaceBoardOpen={workspaceBoardOpen}
-          onWorktreeCardClick={onWorktreeCardClick}
-          onWorkspaceBoardDragPreviewStart={onWorkspaceBoardDragPreviewStart}
-          onWorkspaceBoardDragPreviewCommit={onWorkspaceBoardDragPreviewCommit}
-          onWorkspaceBoardDragPreviewCancel={onWorkspaceBoardDragPreviewCancel}
-          projectsCollapseTarget={projectsCollapseTarget}
         />
       </SidebarProjectsListSlot>
     </div>

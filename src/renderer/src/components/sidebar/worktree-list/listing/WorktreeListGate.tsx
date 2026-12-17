@@ -24,6 +24,7 @@ import { WorktreeListChunk as Full, preloadWorktreeList } from './worktree-list-
 
 export type WorktreeListProps = {
   visible: boolean
+  focusOnMount?: boolean
   scrollOffsetRef: React.MutableRefObject<number>
   scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
   workspaceBoardOpen?: boolean
@@ -68,7 +69,7 @@ const LIST_CONTAINER_SELECTOR = '[data-worktree-sidebar-container]'
 const EMPTY_BUTTON_SELECTOR = `${LIST_CONTAINER_SELECTOR} button`
 const LIST_SELECTOR = '[data-worktree-sidebar]'
 
-type PendingFocus = 'empty' | 'list' | 'startup' | null
+type PendingFocus = 'empty' | 'list' | 'startup' | 'retry' | null
 
 function GateEmptyState({
   pendingFocus
@@ -118,7 +119,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     ? startupPending && viewportPending === 'empty'
     : startupPending || hasList
   const [fallbackNode, setFallbackNode] = useState<HTMLDivElement | null>(null)
-  const pendingFocus = useRef<PendingFocus>(null)
+  const pendingFocus = useRef<PendingFocus>(props.focusOnMount ? 'startup' : null)
 
   const handleViewportPendingChange = useCallback((pending: boolean | null, empty?: boolean) => {
     // Layout cleanup runs before a failed viewport takes the focused listbox with it.
@@ -151,12 +152,23 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   }, [full, listed])
 
   useLayoutEffect(() => {
+    const focus = pendingFocus.current
     if (waitingForFocus) {
+      if (
+        focus === 'retry' &&
+        viewportPending === 'empty' &&
+        !useAppStore.getState().pendingRevealWorktree?.beginRename
+      ) {
+        const button = document.querySelector<HTMLButtonElement>(EMPTY_BUTTON_SELECTOR)
+        if (button) {
+          pendingFocus.current = null
+          focusProjects(() => button)
+        }
+      }
       return watchSidebarInput(() => {
         pendingFocus.current = null
       })
     }
-    const focus = pendingFocus.current
     pendingFocus.current = null
     if (viewportPending === null || !focus) {
       return
@@ -190,21 +202,16 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     }
   }, [listed, startupCompleted])
 
-  const focusWhenReady = useCallback(() => {
-    pendingFocus.current = 'list'
+  const focusAfterRetry = useCallback(() => {
+    pendingFocus.current = 'retry'
   }, [])
   const retryButton = useRef<HTMLButtonElement | null>(null)
   const focusPendingProjects = useCallback(() => {
-    // A folded Retry screen cannot recover until the user can reach its button.
-    if (retryButton.current) {
-      pendingFocus.current = null
-      focusProjects(() => retryButton.current)
-    } else if (startupPending) {
-      pendingFocus.current = 'startup'
-    } else {
-      focusWhenReady()
-    }
-  }, [focusWhenReady, startupPending])
+    // Unfold immediately, even if discovery never produces a row.
+    const retry = retryButton.current
+    pendingFocus.current = retry ? null : startupPending ? 'startup' : 'list'
+    focusProjects(() => retry)
+  }, [startupPending])
   const setRetryButton = useCallback(
     (button: HTMLButtonElement | null) => {
       retryButton.current = button
@@ -231,7 +238,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       <RecoverableRenderErrorBoundary
         boundaryId="sidebar.worktree-list"
         surface="sidebar"
-        onReset={focusWhenReady}
+        onReset={focusAfterRetry}
         retryButtonRef={setRetryButton}
         compact
         className="min-h-0 flex-1"
