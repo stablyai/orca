@@ -1,5 +1,9 @@
 import { app, type Event } from 'electron'
-import type { browserManager as BrowserManagerInstance } from '../../browser/guest-lifecycle/manager/browser-manager'
+import {
+  closeBrowserHubLoader,
+  getLoadedBrowserHub,
+  type BrowserHub
+} from '../../browser/hub/browser-hub-loader'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND } from '../../../shared/backend/desktop-core-owner-switch'
 import {
   clearHostQuitPending,
@@ -98,7 +102,7 @@ function stopNativeObserversAndTray(updateQuitInProgress: boolean): void {
   disposeUnreadDockBadge()
 }
 
-function retireBrowsers(browserManager: typeof BrowserManagerInstance | null): NamedQuitTeardown[] {
+function retireBrowsers(browserManager: BrowserHub['browserManager'] | null): NamedQuitTeardown[] {
   const browserSessionCookieFlush =
     import('../../browser/cookies/session-restore/browser-session-cookie-restore').then(
       ({ flushBrowserSessionCookiesOnQuit }) => flushBrowserSessionCookiesOnQuit()
@@ -159,9 +163,9 @@ function installWillQuitHandler(): void {
     }
     void (async () => {
       try {
-        const browserManagerMod =
-          await import('../../browser/guest-lifecycle/manager/browser-manager').catch(() => null)
-        const browserManager = browserManagerMod?.browserManager ?? null
+        // Quit never loads the browser hub; a load still in flight is dropped.
+        closeBrowserHubLoader()
+        const browserManager = getLoadedBrowserHub()?.browserManager ?? null
         let coreTeardowns: NamedQuitTeardown[]
         if (hasDesktopCore) {
           const [browserBridgeMod, { beginDesktopCoreShutdown }] = await Promise.all([

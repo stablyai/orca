@@ -29,7 +29,7 @@ import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
-import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
+import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
@@ -89,7 +89,6 @@ export async function registerCoreHandlers(
   pluginService?: PluginService,
   marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): Promise<void> {
-  setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
   const { rendererCheckpoint } = lifecycleOptions
   if (!rendererCheckpoint) {
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
@@ -181,7 +180,10 @@ export async function registerCoreHandlers(
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
-    registerBrowserHandlers(store)
+    registerLazyBrowserHubHandlers((hub) => {
+      hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
+      hub.registerBrowserHandlers(store)
+    })
     registerSessionHandlers(store, runtime)
     registerUIHandlers(store)
     registerLazyEmulatorHandlers(

@@ -15,7 +15,7 @@ import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-li
 import { applyElectronProxySettings } from '../../network/proxy-settings'
 import { applyBrowserSessionProxies } from '../../browser/sessions/proxy/browser-session-proxy'
 import { applyProxyToElectronUpdaterSession } from '../../updater/lifecycle/electron-updater-proxy-session'
-import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
+import { getLoadedBrowserHub } from '../../browser/hub/browser-hub-loader'
 import { prepareLocalWorktreeRootsForRepos } from '../../workspaces/creation/worktree-root-preparation'
 import { scheduleCurrentWorktreeBaseDirectoryWatcherSync } from '../worktrees/creation/worktree-base-directory-watcher'
 import { haveSameDisabledTuiAgents } from '../../../shared/agent-launch/catalog/tui-agent-selection'
@@ -57,8 +57,12 @@ export async function applySettingsUpdateSideEffects(args: {
   if (proxySettingsChanged) {
     // Start every authority before yielding so requests cannot enter between their barriers.
     // Unused deferred profiles read the latest proxy settings when first materialized.
-    const activeBrowserProfiles =
-      browserSessionRegistry.listMaterializedProfiles?.() ?? browserSessionRegistry.listProfiles()
+    // Before the hub loads no browser session exists; its startup reads the new settings.
+    const browserSessionRegistry = getLoadedBrowserHub()?.browserSessionRegistry
+    const activeBrowserProfiles = browserSessionRegistry
+      ? (browserSessionRegistry.listMaterializedProfiles?.() ??
+        browserSessionRegistry.listProfiles())
+      : []
     const [defaultSessionResult, browserSessionsResult] = await Promise.allSettled([
       applyElectronProxySettings(result),
       applyBrowserSessionProxies(activeBrowserProfiles, result),
