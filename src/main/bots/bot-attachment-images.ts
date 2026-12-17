@@ -30,7 +30,7 @@ const STORE_REFERENCE = new RegExp(
 
 export type BotAttachmentStore = Pick<
   AgentSessionAttachmentStore,
-  'rootDir' | 'isUploadInFlight' | 'storeWith'
+  'rootDir' | 'isUploadInFlight' | 'storeWith' | 'discardCommittedUpload'
 >
 
 export type BotAttachmentImage = { path: string; name: string; bytes: number }
@@ -56,7 +56,8 @@ export async function copyLocalAttachmentToStore(
   store: BotAttachmentStore,
   path: string,
   refused: BotAttachmentErrorFactory,
-  anyKind = false
+  anyKind = false,
+  onStored?: (path: string) => void
 ): Promise<string> {
   if (
     !isAbsolute(path) ||
@@ -72,7 +73,9 @@ export async function copyLocalAttachmentToStore(
   if (info.size > AGENT_SESSION_ATTACHMENT_MAX_BYTES) {
     throw refused(botFailure('attachmentTooLarge', { name: basename(path), maxMb: MAX_MB }))
   }
-  return store.storeWith(basename(path), (part) => copyFile(path, part))
+  const stored = await store.storeWith(basename(path), (part) => copyFile(path, part))
+  onStored?.(stored)
+  return stored
 }
 
 /** Refuses, before any image is copied in, a count or total over the chat limits: each outside image
@@ -164,11 +167,16 @@ export async function claimAttachmentBody(
     retry: BotFailure
     refused: BotAttachmentErrorFactory
   }
-): Promise<void> {
+): Promise<readonly string[]> {
   try {
+    const inserted: string[] = []
     for (const sessionId of new Set(sessionIds)) {
-      await claim(sessionId, body)
+      const result = await claim(sessionId, body)
+      if (result) {
+        inserted.push(...result)
+      }
     }
+    return inserted
   } catch (error) {
     if (isAgentSessionAttachmentExpiredError(error)) {
       const names = error.expired.map(({ name }) => name).join(', ')

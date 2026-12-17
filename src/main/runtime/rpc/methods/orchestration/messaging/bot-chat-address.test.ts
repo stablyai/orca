@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import type * as RecipientRouting from './recipient-routing'
+import { botChatTakingMailRecordId } from './bot-chat-address'
 import { RANGER_THREAD, setupBotMail } from './bot-recipient.test-fixture'
 
 vi.mock(
@@ -24,6 +25,16 @@ vi.mock('./recipient-routing', async (original) =>
     await original<typeof RecipientRouting>()
   )
 )
+it('normalizes a /clear successor before resolving its attachment chat', () => {
+  const root = '44444444-4444-4444-8444-444444444444'
+  const successor = '55555555-5555-4555-8555-555555555555'
+  expect(
+    botChatTakingMailRecordId(`orca_session_id:${successor}`, {
+      listRecords: () => [],
+      latestClearedFrom: (id) => (id === successor ? root : null)
+    })
+  ).toBe(root)
+})
 
 describe('orchestration.send --item to a terminal handle or session id', () => {
   const harness = createOrchestrationRpcHarness()

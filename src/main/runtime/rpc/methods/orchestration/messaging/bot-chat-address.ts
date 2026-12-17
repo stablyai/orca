@@ -1,7 +1,9 @@
 // `--to bot:<name> --chat <id>`: mail to one of a bot's chats, which then routes as that chat's
 // session address does; `--chat new` starts a new chat for it.
 import { botOfAddress, parseBotAddress } from '../../../../../../shared/bot-roster'
+import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import {
   terminalWorkerStartCommand,
   terminalWorkerTargetOfRef
@@ -10,10 +12,12 @@ import {
   formatOrcaSessionAddress,
   isOrcaSessionId,
   parseOrcaSessionAddress,
-  type OrcaSessionAddress
+  type OrcaSessionAddress,
+  type OrcaSessionId
 } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { botOfSession } from '../../../../../bots/bot-session-tabs'
 import { botNotFound, isBotRequestPurpose } from '../../../../../bots/bot-request-policy'
+import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { Bot } from '../../../../../../shared/bot-types'
@@ -61,29 +65,55 @@ export async function routeBotMail(
   const chat = input.homeOnceClosed
     ? await chatUnlessClosed(context.runtime, input.to, rawChat)
     : rawChat
-  const mail = await withItemMailFiles(context.runtime, input, chat)
-  const newChat = chat === BOT_NEW_CHAT
-  let to = mail.to
-  if (newChat) {
-    assertNewChatAddress(to, mail.params.type)
-  } else if (chat) {
-    to = await botChatAddress(context.runtime, to, chat)
+  if (chat === BOT_NEW_CHAT && (input.params.files?.length || input.attachments?.length)) {
+    throw new OrchestrationError(
+      'invalid_argument',
+      '--file cannot ride a --chat new send: the chat does not exist yet, so pass --item <n> or --chat <id>. Nothing was sent.'
+    )
   }
-  // Checked first so other mail keeps sending without a pause before it is stored.
-  const toBot =
-    mayReachBot(context.runtime, to, mail.sender) &&
-    (await sendToBot(context, {
-      ...mail,
-      to,
-      newChat,
-      chatPicked: mail.params.item !== undefined,
-      pairedDevice: !!context.pairedDeviceId
-    }))
-  if (toBot) {
-    return { receipt: toBot.receipt }
+  const admitted = await withItemMailFiles(
+    context.runtime,
+    input,
+    chat,
+    await groupRoomClaimSession(context.runtime, callerSessionId, input.to)
+  )
+  let admissionCommitted = false
+  try {
+    const mail = admitted.mail
+    const newChat = chat === BOT_NEW_CHAT
+    let to = mail.to
+    if (newChat) {
+      assertNewChatAddress(to, mail.params.type)
+    } else if (chat) {
+      to = await botChatAddress(context.runtime, to, chat)
+    }
+    // Checked first so other mail keeps sending without a pause before it is stored.
+    const toBot =
+      mayReachBot(context.runtime, to, mail.sender) &&
+      (await sendToBot(context, {
+        ...mail,
+        to,
+        newChat,
+        chatPicked: mail.params.item !== undefined,
+        pairedDevice: !!context.pairedDeviceId,
+        onAdmissionCommitted: () => {
+          admissionCommitted = true
+        }
+      }))
+    if (toBot) {
+      if (toBot.sent === false) {
+        await admitted.discard()
+      }
+      return { receipt: toBot.receipt }
+    }
+    // Ordinary mail takes no image blocks: its admitted files all go in its body.
+    return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
+  } catch (error) {
+    if (!admissionCommitted) {
+      await admitted.discard()
+    }
+    throw error
   }
-  // Ordinary mail takes no image blocks: its admitted files all go in its body.
-  return mail.images === input.images ? { to } : { to, body: itemMailFilesBody(mail) }
 }
 
 /** Drops a named chat to Home Chat only when that chat is confirmed closed, never on transient
@@ -101,8 +131,7 @@ async function chatUnlessClosed(
   if (!bot) {
     return chat
   }
-  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
-  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  const sessionId = botChatRecordId(chat)
   if (!sessionId) {
     return chat
   }
@@ -161,6 +190,41 @@ function addressedBot(runtime: OrcaRuntimeService, to: string, flag: string, ite
   return botOfAddress(bots, name) ?? refuse(botNotFound(name, bots))
 }
 
+/** A group member's mail lands in the target's chat in its room, so files sent with it claim there,
+ *  never in the bot's Home outside the room; null when this send is not one of those. The same
+ *  member-of-group lookup `groupPeerScope` delivers by. */
+async function groupRoomClaimSession(
+  runtime: OrcaRuntimeService,
+  senderSessionId: string | undefined,
+  to: string
+): Promise<string | null> {
+  if (!senderSessionId || !isBotGroupMemberSession(senderSessionId)) {
+    return null
+  }
+  const name = parseBotAddress(to)
+  const bot = name === null ? undefined : botOfAddress(runtime.bots.list(), name)
+  if (!bot) {
+    return null
+  }
+  const found = runtimeBotGroups(runtime).store.memberOf(senderSessionId)
+  return found?.group.members.find((member) => member.botId === bot.id)?.sessionId ?? null
+}
+
+/** `orca bot chats` prints `chat:<id>`; the bare id and a session address name one chat. */
+export function botChatRecordId(chat: string): OrcaSessionId | null {
+  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
+  return parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+}
+
+/** Mail-file claims use the chat's stable /clear root; reach lookup then finds its live successor. */
+export function botChatTakingMailRecordId(
+  chat: string,
+  store?: Parameters<typeof canonicalOrcaSessionId>[1]
+): OrcaSessionId | null {
+  const id = botChatRecordId(chat)
+  return id === null ? null : canonicalOrcaSessionId(id, store)
+}
+
 /** `--to bot:<name> --chat <id>`: the address of that chat, refused unless it is one of that bot's. */
 export async function botChatAddress(
   runtime: OrcaRuntimeService,
@@ -169,9 +233,7 @@ export async function botChatAddress(
 ): Promise<OrcaSessionAddress> {
   const bot = addressedBot(runtime, to, '--chat')
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
-  // `orca bot chats` prints `chat:<id>`; the bare id and a session address name it too.
-  const id = chat.startsWith('chat:') ? chat.slice('chat:'.length) : chat
-  const sessionId = parseOrcaSessionAddress(id) ?? (isOrcaSessionId(id) ? id : null)
+  const sessionId = botChatRecordId(chat)
   if (!sessionId || botOfSession(runtime.bots, sessionId)?.id !== bot.id) {
     return refuse({
       code: 'bot_chat_not_found',

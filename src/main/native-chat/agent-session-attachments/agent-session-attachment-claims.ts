@@ -155,6 +155,20 @@ export function claimAgentSessionAttachmentsInTransaction(
   return { referenced: uploadIds, inserted }
 }
 
+export function releaseAgentSessionAttachmentClaims(
+  db: Database.Database,
+  sessionId: string,
+  uploadIds: readonly string[]
+): number {
+  const remove = db.prepare(
+    'DELETE FROM agent_session_attachment_claims WHERE upload_id = ? AND session_id = ?'
+  )
+  return uploadIds.reduce(
+    (removed, uploadId) => removed + Number(remove.run(uploadId, sessionId).changes),
+    0
+  )
+}
+
 /** Mark only unclaimed uploads; subsequent claims must refuse them. */
 export function markUnclaimedUploadForSweep(
   db: Database.Database,
