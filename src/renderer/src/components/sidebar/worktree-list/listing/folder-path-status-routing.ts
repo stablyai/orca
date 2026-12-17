@@ -19,15 +19,14 @@ export function folderPathStatusRequestForRow(
   groupsById: ReadonlyMap<string, readonly ProjectGroup[]>
 ): RoutedRequest | null {
   if ('folderPath' in row) {
-    const groups = groupsById.get(row.projectGroupId)
-    if (!groups) {
-      return null
-    }
+    const groups = groupsById.get(row.projectGroupId) ?? []
     const host = parseExecutionHostId(getFolderWorkspaceHostId(row, groups))
-    // Direct SSH shares the local catalog. Another server's group cannot own a pending folder.
-    const owner = host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
-    if (!groups.some((group) => catalogOwnsHost(owner, getRepoExecutionHostId(group)))) {
-      return null
+    // A stamped folder owns its path even while its group is loading.
+    if (!parseExecutionHostId(row.executionHostId) && !row.connectionId) {
+      const owner = host?.kind === 'runtime' ? host.id : LOCAL_EXECUTION_HOST_ID
+      if (!groups.some((group) => catalogOwnsHost(owner, getRepoExecutionHostId(group)))) {
+        return null
+      }
     }
     return {
       request: { scope: 'folder-workspace', folderWorkspaceId: row.id },
