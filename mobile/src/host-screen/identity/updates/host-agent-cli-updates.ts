@@ -18,6 +18,7 @@ import {
 import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
+import { HostAgentCliRefreshes } from './host-agent-cli-refreshes'
 import { followLostRuns } from './host-agent-cli-lost-runs'
 
 /** A computer's CLIs as Edit computer shows them; `done` keeps "Updated to" rows until the screen opens again. */
@@ -37,15 +38,11 @@ type HostEntry = {
   check: Promise<void> | null
   /** One forced check queued behind `check`; every forced caller meanwhile shares it. */
   forced: Promise<void> | null
-  refreshedRuns: string[]
+  refreshes: HostAgentCliRefreshes
   checkedAt: number
   slots: PrioritySemaphore
   /** The failed rows of runs whose answer never arrived (a dropped connection), until a check reads them. */
   unanswered: Map<AgentCliUpdateAgent, AgentCliUpdateRun>
-  /** Counts landed updates; a check remembers the count it was sent at. */
-  revision: number
-  /** The revision each agent's update landed at, so a check sent before it can't offer it again. */
-  updatedAt: Map<AgentCliUpdateAgent, number>
   /** The newest client a caller handed in; a queued check uses it, never a replaced one. */
   client: RpcClient | null
 }
@@ -61,12 +58,10 @@ function entryFor(hostId: string): HostEntry {
       state: EMPTY,
       check: null,
       forced: null,
-      refreshedRuns: [],
+      refreshes: new HostAgentCliRefreshes(),
       checkedAt: 0,
       slots: new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE),
       unanswered: new Map(),
-      revision: 0,
-      updatedAt: new Map(),
       client: null
     }
     entries.set(hostId, entry)
@@ -122,12 +117,8 @@ function checkEntry(
     return Promise.resolve()
   }
   entry.client = client
-  // The finish event and RPC reply can arrive in either order, even across a completed check.
-  if (runId) {
-    if (entry.refreshedRuns.includes(runId)) {
-      return entry.forced ?? entry.check ?? Promise.resolve()
-    }
-    entry.refreshedRuns = [runId, ...entry.refreshedRuns.slice(0, 31)]
+  if (runId && !entry.refreshes.queue(runId)) {
+    return entry.forced ?? entry.check ?? Promise.resolve()
   }
   if (entry.check) {
     if (!force) {
@@ -145,9 +136,9 @@ function checkEntry(
   if (!force && Date.now() - entry.checkedAt < CHECK_REUSE_MS) {
     return Promise.resolve()
   }
+  entry.refreshes.start()
   const sentClock = Date.now()
   entry.checkedAt = sentClock
-  const sentAt = entry.revision
   // Only runs already unanswered when this check is sent can be read from its reply.
   const lost = [...entry.unanswered]
   const check = agentCliUpdatesCheck
@@ -159,11 +150,10 @@ function checkEntry(
     .then((reply) => {
       // An update that landed after this check was sent is newer than the check's answer.
       const answer = agentCliUpdatesCheck.interpret(reply)
-      const updates = answer.updates.filter(
-        (update) => (entry.updatedAt.get(update.agent) ?? 0) <= sentAt
-      )
+      entry.refreshes.succeed()
+      const updates = answer.updates.filter((update) => !entry.refreshes.stale.has(update.agent))
       const channelLags = (answer.channelLags ?? []).filter(
-        (lag) => (entry.updatedAt.get(lag.agent) ?? 0) <= sentAt
+        (lag) => !entry.refreshes.stale.has(lag.agent)
       )
       for (const [agent, row] of lost) {
         // Still offered, the run may be going on; a later check reads how it ended.
@@ -208,8 +198,10 @@ function checkEntry(
     })
     .catch(() => {
       // A failed check must not hold off the next one.
-      entry.refreshedRuns = []
       entry.checkedAt = 0
+      if (entry.refreshes.fail()) {
+        void checkEntry(hostId, entry, entry.client ?? client, true)
+      }
     })
     .finally(() => {
       entry.check = null
@@ -232,16 +224,22 @@ function settleRun(
     writeRun(hostId, entry, agent, failed)
     return failed
   }
-  entry.revision += 1
-  entry.updatedAt.set(agent, entry.revision)
+  const phase = entry.refreshes.phase(result.runId)
+  if (phase === 'pending') {
+    entry.refreshes.stale.add(agent)
+  }
   write(hostId, entry, (host) => {
     const runs = { ...host.runs }
     delete runs[agent]
+    const done = { ...host.done, [agent]: target }
+    if (phase === 'read' && host.updates.some((u) => u.agent === agent)) {
+      return { ...host, runs, done }
+    }
     return {
       updates: host.updates.filter((u) => u.agent !== agent),
       ...(host.channelLags?.length ? { channelLags: host.channelLags } : {}),
       runs,
-      done: { ...host.done, [agent]: target },
+      done,
       updated: { ...host.updated, [agent]: true }
     }
   })
@@ -339,7 +337,10 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+export const getHostAgentCliUpdates = (hostId: string): HostAgentCliUpdates =>
+  entries.get(hostId)?.state ?? EMPTY
+
 export function useHostAgentCliUpdates(hostId: string): HostAgentCliUpdates {
-  const read = (): HostAgentCliUpdates => entries.get(hostId)?.state ?? EMPTY
+  const read = (): HostAgentCliUpdates => getHostAgentCliUpdates(hostId)
   return useSyncExternalStore(subscribe, read, read)
 }
