@@ -29498,12 +29498,19 @@
     },
     "install": {
       "title": "{{name}} hinzufügen?",
-      "profileDescription": "Die Erweiterung läuft in Tabs, die das Profil {{profile}} verwenden.",
-      "description": "Die Erweiterung läuft in Orca-Browser-Tabs.",
-      "noAccess": "Die Erweiterung fordert keinen Zugriff zum Lesen oder Ändern von Daten auf Websites an.",
-      "canHeading": "Die Erweiterung kann:",
       "cancel": "Abbrechen",
-      "confirm": "Erweiterung hinzufügen"
+      "noAccessSummary": "Kein Zugriff auf Website-Daten",
+      "allSitesSummary": "Vollzugriff auf alle Websites",
+      "hideDetails": "Ausblenden",
+      "moreDetails": "{{count}} weitere",
+      "details": "Details",
+      "batchTitle_one": "{{count}} Erweiterung hinzufügen?",
+      "batchTitle_other": "{{count}} Erweiterungen hinzufügen?",
+      "accessLabel": "Zugriff",
+      "extensionsLabel": "Erweiterungen",
+      "profileLabel": "Profil",
+      "unsupportedLabel": "Noch nicht in Orca",
+      "add": "Hinzufügen"
     },
     "uninstall": {
       "title": "{{name}} entfernen?",
