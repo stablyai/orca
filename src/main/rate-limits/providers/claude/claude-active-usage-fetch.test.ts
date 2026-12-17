@@ -7,6 +7,9 @@ import { PROXY_ENVIRONMENT_KEYS } from '../../../../shared/network/network-proxy
 import type { ClaudeRateLimitFetchOptions } from './claude-usage-fetch-options'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 
+vi.mock('./claude-oauth-profile-plan', () => ({
+  fetchClaudeProfilePlanType: async () => undefined
+}))
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
   resolveClaudeOAuthCredentialReadOptions: () => undefined
