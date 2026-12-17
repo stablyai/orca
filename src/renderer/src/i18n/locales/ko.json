@@ -359,13 +359,14 @@
         "rowDescription": "새 페이지에 적용됩니다. 트래픽은 항상 원격 서버를 거칩니다."
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "대신 이 기기에서 탐색하는 호스트는 다음과 같습니다.",
         "optionHost": "SSH 호스트",
-        "optionHostTooltip": "트래픽과 DNS는 워크스페이스의 SSH 호스트를 통과합니다.",
+        "optionHostTooltip": "트래픽과 DNS를 SSH 호스트를 통해 라우팅합니다.",
         "optionDevice": "이 기기",
-        "optionDeviceTooltip": "페이지는 이 시스템의 네트워크에서 탐색됩니다.",
+        "optionDeviceTooltip": "이 기기의 네트워크를 사용합니다(SSH 에이전트 제어 일시 중지).",
         "rowTitle": "SSH 워크스페이스",
-        "rowDescription": "브라우저 트래픽이 시작되는 곳입니다. 페이지는 항상 이 기기에서 렌더링됩니다.",
+        "rowDescription": "트래픽을 SSH 호스트 또는 이 기기를 통해 라우팅합니다.",
+        "deviceAgentControlPausedNote": "이 기기를 사용하는 동안 SSH 에이전트 브라우저 제어가 일시 중지됩니다.",
+        "agentControlPausedBadge": "에이전트 제어 일시 중지",
         "useHost": "SSH 호스트 사용"
       },
       "remoteBrowsing": {
@@ -1842,8 +1843,8 @@
       "move": {
         "title": "{{name}}을(를) Orca로 이동하시겠습니까?",
         "allTitle": "서버 {{count}}개를 Orca로 이동하시겠습니까?",
-        "line": "이 호스트의 서버 항목을 추가하거나 재사용합니다. Orca는 제거 가능한 사본을 제거하기 전에 {{agents}}의 설정을 백업합니다.",
-        "allLine": "서버를 하나씩 옮기며 실패하면 중지합니다. Orca는 각 호스트 항목을 추가하거나 재사용하며, 제거 가능한 사본을 제거하기 전에 {{agents}}의 설정을 백업합니다.",
+        "line": "이 호스트의 서버 항목을 추가하거나 재사용합니다. Orca는 {{agents}}의 설정에서 조건에 맞는 사본을 제거하려고 합니다. 각 설정 파일을 수정하기 전에 해당 파일을 백업합니다.",
+        "allLine": "서버를 하나씩 옮기며 실패하면 중지합니다. Orca는 각 호스트 항목을 추가하거나 재사용하고 {{agents}}의 설정에서 조건에 맞는 사본을 제거하려고 합니다. 각 설정 파일을 수정하기 전에 해당 파일을 백업합니다.",
         "confirm": "이동",
         "allTitle_one": "서버 {{count}}개를 Orca로 이동할까요?",
         "allTitle_other": "서버 {{count}}개를 Orca로 이동할까요?"
@@ -11020,8 +11021,11 @@
           "editingPrefix": "편집 중",
           "reconnectOnLaunch": "시작 시 다시 연결",
           "reconnectOnLaunchHelp": "끄면 Orca가 시작될 때 이 호스트와 이 호스트를 통해 연결되는 Orca 서버를 직접 연결할 때까지 연결하지 않습니다.",
-          "allowRemoteCliControl": "이 호스트가 워크스페이스의 Orca 브라우저 탭을 제어하도록 허용",
-          "allowRemoteCliControlHelp": "새 호스트에서는 기본적으로 켜져 있습니다. 이 호스트의 에이전트와 orca 명령은 이 호스트의 워크스페이스에서만, 연결되어 있는 동안에만 이 데스크톱의 Orca 브라우저 탭을 열고 읽고 사용할 수 있습니다. 제어 중인 탭에는 호스트 이름이 표시됩니다. 이 호스트에서 이전 버전의 Orca가 시작한 터미널에서 orca 오케스트레이션 명령을 실행하려면 이 설정도 켜져 있어야 합니다. 파일, 클립보드, 쿠키는 읽을 수 없습니다.",
+          "allowRemoteCliControl": "브라우저 탭 제어",
+          "allowRemoteCliControlHelp": "이 호스트의 에이전트가 해당 워크스페이스의 브라우저 탭을 사용할 수 있습니다. 파일, 클립보드, 쿠키에는 접근할 수 없습니다.",
+          "allowRemoteCliControlPausedBadge": "일시 중지",
+          "allowRemoteCliControlPausedGlobal": "\"이 기기\" 라우팅으로 일시 중지되었습니다.",
+          "allowRemoteCliControlPausedHost": "이 호스트가 이 기기를 사용하는 동안 일시 중지됩니다.",
           "addHost": "호스트 추가",
           "proxyConnectionReuse": "프록시 연결 하나를 재사용",
           "proxyConnectionReuseHelp": "느린 ProxyCommand 또는 ProxyJump 호스트를 통한 연결이 빨라집니다. ssh_config가 호스트별 Match 또는 %h 규칙에 의존하지 않는 경우에만 사용하세요.",
@@ -26020,8 +26024,12 @@
     "sshEgress": {
       "routedTooltip": "{{value0}}을(를) 통해 탐색 중",
       "localTooltip": "{{value0}}이(가) 아닌 이 기기에서 탐색 중입니다.",
-      "routedDetail": "네트워크 트래픽과 DNS는 워크스페이스의 SSH 호스트를 통과합니다.",
+      "routedDetail": "트래픽과 DNS가 {{value0}}을(를) 통해 라우팅됩니다.",
       "localDetail": "이 시스템과 해당 네트워크에서 페이지가 로드됩니다.",
+      "localSshTitle": "이 기기에서 탐색 중",
+      "localSshDetail": "{{value0}}이(가) 아닌 이 기기의 네트워크를 사용합니다.",
+      "localSshAgentControlPaused": "에이전트 브라우저 제어가 일시 중지되었습니다.",
+      "useHost": "{{value0}} 사용",
       "settingsLink": "라우팅 설정"
     },
     "remoteEgress": {

@@ -28,12 +28,37 @@ function windowsProbeScript(remoteInstallDir: string, filenames: readonly string
   ].join('; ')
 }
 
-/** Require the directory and every declared regular-file artifact; incomplete installs must report missing. */
+/**
+ * Require the directory and every declared regular-file artifact; incomplete installs must report
+ * missing. With `gcClaimPath`, a held cleanup claim reports CLAIMED (never complete) in the same exec.
+ */
 export function probeRemoteInstallCompleteCommand(
   host: RemoteHostPlatform,
   remoteInstallDir: string,
   requiredFilenames: readonly string[],
-  checkStages = false
+  checkStages = false,
+  gcClaimPath?: string
+): string {
+  const probe = slotProbeCommand(host, remoteInstallDir, requiredFilenames, checkStages)
+  if (gcClaimPath === undefined) {
+    return probe
+  }
+  return isWindowsRemoteHost(host)
+    ? powerShellCommand(
+        claimedOr(gcClaimPath, windowsProbeScript(remoteInstallDir, requiredFilenames))
+      )
+    : `if test -e ${quotePosixShell(gcClaimPath)}; then echo CLAIMED; else ${probe}; fi`
+}
+
+function claimedOr(gcClaimPath: string, script: string): string {
+  return `if (Test-Path -LiteralPath ${powerShellLiteral(gcClaimPath)}) { 'CLAIMED' } else { ${script} }`
+}
+
+function slotProbeCommand(
+  host: RemoteHostPlatform,
+  remoteInstallDir: string,
+  requiredFilenames: readonly string[],
+  checkStages: boolean
 ): string {
   if (!isWindowsRemoteHost(host)) {
     // Use relative artifacts inside a subshell to fit gateway exec budgets without leaking cd (#30491).
@@ -53,29 +78,38 @@ export function probeRemoteInstallCompleteCommands(
   host: RemoteHostPlatform,
   remoteInstallDir: string,
   requiredFilenames: readonly string[],
-  checkStages = false
+  checkStages = false,
+  gcClaimPath?: string
 ): string[] {
   if (!isWindowsRemoteHost(host) || requiredFilenames.length === 0) {
     return [
-      probeRemoteInstallCompleteCommand(host, remoteInstallDir, requiredFilenames, checkStages)
+      probeRemoteInstallCompleteCommand(
+        host,
+        remoteInstallDir,
+        requiredFilenames,
+        checkStages,
+        gcClaimPath
+      )
     ]
+  }
+  // Every batch carries the claim check so none can report OK alone; it adds no exec.
+  const script = (filenames: readonly string[]): string => {
+    const probe = windowsProbeScript(remoteInstallDir, filenames)
+    return gcClaimPath === undefined ? probe : claimedOr(gcClaimPath, probe)
   }
   const commands: string[] = []
   let batch: string[] = []
   for (const filename of requiredFilenames) {
     const candidate = [...batch, filename]
-    if (
-      batch.length > 0 &&
-      windowsProbeScript(remoteInstallDir, candidate).length > WINDOWS_PROBE_SCRIPT_MAX_CHARS
-    ) {
-      commands.push(powerShellCommand(windowsProbeScript(remoteInstallDir, batch)))
+    if (batch.length > 0 && script(candidate).length > WINDOWS_PROBE_SCRIPT_MAX_CHARS) {
+      commands.push(powerShellCommand(script(batch)))
       batch = [filename]
     } else {
       batch = candidate
     }
   }
   if (batch.length > 0) {
-    commands.push(powerShellCommand(windowsProbeScript(remoteInstallDir, batch)))
+    commands.push(powerShellCommand(script(batch)))
   }
   return commands
 }
