@@ -1,7 +1,19 @@
 import { portSystemBrowserOpener } from './server-port-forward-open'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { translate } from '@/i18n/i18n'
-import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import {
+  getRuntimeTargetHostId,
+  ipcOrRuntimeTargetForHostId,
+  runtimeTargetEnvironmentId
+} from '@/runtime/rpc/targets/runtime-client-target'
+import type { UiActivateWorktreePayload } from '../../../../preload/api/window-ui/ui-activate-worktree-payload'
+import { appStoreActions } from '@/store/actions'
+import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
+import {
+  isCurrentTabWindowWorkspace,
+  isWorkspaceOwnedByThisWindow,
+  workspaceRefForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { workspaceForExternalPort } from './workspace-port-hosts'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import type { WorkspacePortGroup } from './workspace-port-groups'
@@ -126,11 +138,66 @@ export async function openWorkspacePortInBrowser(args: {
     args.port.kind === 'workspace'
       ? args.port.owner.worktreeId
       : workspaceForExternalPort(useAppStore.getState(), executionHostId)
-  // The browser itself supplies the initial surface, so activation must not spawn a shell.
+  if (!worktreeId) {
+    return { ok: false, reason: workspacePortTargetUnavailableReason() }
+  }
   if (
-    !worktreeId ||
-    !activateAndRevealWorkspace(worktreeId, { executionHostId, providesInitialSurface: true })
+    !isWorkspaceOwnedByThisWindow(worktreeId, executionHostId) &&
+    !isCurrentTabWindowWorkspace(worktreeId, executionHostId)
   ) {
+    const ref = workspaceRefForRenderer(worktreeId, executionHostId)
+    const delivered =
+      ref.hostId === executionHostId &&
+      (await window.api.ownership?.select(ref, { focus: true, portUrl: url }).catch(() => null))
+    return delivered && delivered.ok
+      ? { ok: true }
+      : { ok: false, reason: workspacePortTargetUnavailableReason() }
+  }
+  return openResolvedPort(worktreeId, url, { ...args, runtimeTarget: args.runtimeTarget }, false)
+}
+
+export async function openRoutedWorkspacePort(
+  request: UiActivateWorktreePayload
+): Promise<boolean> {
+  const { worktreeId, executionHostId, repoId, portUrl } = request
+  const runtimeTarget = ipcOrRuntimeTargetForHostId(executionHostId)
+  if (
+    !portUrl ||
+    !runtimeTarget ||
+    getRuntimeTargetHostId(runtimeTarget) !== executionHostId ||
+    !(await waitForWorkspaceSessionReady())
+  ) {
+    return false
+  }
+  if (!appStoreActions.getKnownWorktreeById(worktreeId, executionHostId)) {
+    await (repoId
+      ? appStoreActions.fetchWorktrees(repoId, { executionHostId })
+      : appStoreActions.fetchFolderWorkspaces({
+          runtimeEnvironmentId: runtimeTargetEnvironmentId(runtimeTarget)
+        }))
+  }
+  if (!isWorkspaceOwnedByThisWindow(worktreeId, executionHostId)) {
+    return false
+  }
+  const { createBrowserTab, setRemoteBrowserPageHandle } = appStoreActions
+  const args = { runtimeTarget, createBrowserTab, setRemoteBrowserPageHandle }
+  return (await openResolvedPort(worktreeId, portUrl, args, true)).ok
+}
+
+async function openResolvedPort(
+  worktreeId: string,
+  url: string,
+  args: {
+    runtimeTarget: RuntimeClientTarget
+    createBrowserTab: BrowserTabCreator
+    setRemoteBrowserPageHandle: RemoteBrowserPageHandleSetter
+  },
+  fromOwnerRouting: boolean
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+  const executionHostId = getRuntimeTargetHostId(args.runtimeTarget)
+  // The browser itself supplies the initial surface, so activation must not spawn a shell.
+  const activation = { executionHostId, providesInitialSurface: true, fromOwnerRouting }
+  if (!activateAndRevealWorkspace(worktreeId, activation)) {
     return { ok: false, reason: workspacePortTargetUnavailableReason() }
   }
   if (args.runtimeTarget.kind === 'environment') {

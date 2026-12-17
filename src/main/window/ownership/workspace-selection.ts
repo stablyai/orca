@@ -26,6 +26,7 @@ export type SelectWorkspaceOptions = {
   focus?: boolean
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
+  portUrl?: string
   /** Route to the window that owns this tab without asking it to reveal the tab; when that tab
    *  window can't take the call (e.g. crashed), land in the workspace's window instead. */
   ownerTabId?: string
@@ -177,6 +178,7 @@ export async function selectWorkspace(
         worktreeId,
         ...(executionHostId ? { executionHostId } : {}),
         ...(options.tabId ? { tabId: options.tabId } : {}),
+        ...(options.portUrl ? { portUrl: options.portUrl } : {}),
         ...(options.setup ? { setup: options.setup } : {}),
         ...(options.startup ? { startup: options.startup } : {}),
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),
