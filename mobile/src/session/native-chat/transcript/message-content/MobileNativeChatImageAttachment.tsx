@@ -198,19 +198,15 @@ function ImageAttachmentContent({
       </Pressable>
     )
   }
-  // A failure this row recovers from itself is not marked in the viewer, so a retry that loads is stepped to again.
+  // An expired preview loads the host's copy; other undecodable images stay openable for the viewer.
   const onError = (): void => {
-    if (renderable) {
-      // Only a preview with a host copy to fall back to leaves the viewer, which may still load it.
-      if (imageSource && block.path && !isRenderableImageUri(block.path)) {
-        setFailedDirect(renderable)
-      } else {
-        failImage?.(viewed)
-      }
+    if (renderable && imageSource && block.path && !isRenderableImageUri(block.path)) {
+      setFailedDirect(renderable)
     } else {
-      setHostRead((current) => (current?.uri === uri ? { ...current, uri: null } : current))
+      failImage?.(viewed)
     }
   }
+
   return (
     <Pressable
       ref={thumb}
