@@ -24,6 +24,7 @@ export type SelectWorkspaceMainWindowOpener = {
 
 export type SelectWorkspaceOptions = {
   focus?: boolean
+  revealFolderPath?: string
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
   /** Route to the window that owns this tab without asking it to reveal the tab; when that tab
@@ -177,6 +178,7 @@ export async function selectWorkspace(
         worktreeId,
         ...(executionHostId ? { executionHostId } : {}),
         ...(options.tabId ? { tabId: options.tabId } : {}),
+        ...(options.revealFolderPath ? { revealFolderPath: options.revealFolderPath } : {}),
         ...(options.setup ? { setup: options.setup } : {}),
         ...(options.startup ? { startup: options.startup } : {}),
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),

@@ -1,4 +1,6 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
+import { parseExactHostId } from '../../../shared/window-ownership/window-claim-codec'
+import { isWindowsAbsolutePathLike } from '../../../shared/file-access/cross-platform-path'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
@@ -203,7 +205,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     async (
       event,
       workspace: WindowWorkspaceRef,
-      options?: { focus?: boolean; tabId?: string }
+      options?: { focus?: boolean; tabId?: string; revealFolderPath?: string }
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
@@ -214,12 +216,26 @@ export function installDesktopWindowOwnershipIpc(deps: {
       ) {
         return { ok: false }
       }
+      const path = options?.revealFolderPath
+      if (
+        path !== undefined &&
+        (!parseExactHostId(workspace.hostId) ||
+          !workspace.hostId.startsWith('runtime:') ||
+          Object.keys(options ?? {}).some((key) => key !== 'focus' && key !== 'revealFolderPath') ||
+          typeof path !== 'string' ||
+          path.length > 4096 ||
+          (!path.startsWith('/') && !isWindowsAbsolutePathLike(path)) ||
+          /\p{Cc}|[\\/]\.{1,2}(?:[\\/]|$)/u.test(path))
+      ) {
+        return { ok: false }
+      }
       const identity = workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
       // Use the gated main-window opener registered by main-window-actions (N2).
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
+        ...(path ? { revealFolderPath: path } : {}),
         ...(tabId ? { tabId } : {})
       })
       return { ok }

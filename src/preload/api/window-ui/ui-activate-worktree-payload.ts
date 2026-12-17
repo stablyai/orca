@@ -10,6 +10,7 @@ export type UiActivateWorktreePayload = {
   worktreeId: string
   executionHostId?: ExecutionHostId
   tabId?: string
+  revealFolderPath?: string
   setup?: WorktreeSetupLaunch
   startup?: WorktreeStartupLaunch
   defaultTabs?: WorktreeDefaultTabsLaunch

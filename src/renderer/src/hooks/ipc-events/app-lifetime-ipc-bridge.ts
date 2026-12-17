@@ -18,7 +18,10 @@ import {
   installBotOpenRoutingListener,
   installWindowOwnershipAgentLaunchListener
 } from '@/runtime/window-ownership/window-ownership-routed-listeners'
-import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
+import {
+  prepareFolderReveal,
+  selectRevealedTabInWorktree
+} from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -219,8 +222,9 @@ export function installAppLifetimeIpcEvents(): () => void {
   installWindowOwnershipAgentLaunchListener(unsubs)
   unsubs.push(
     window.api.ui.onActivateWorktree((request) => {
-      const { repoId, worktreeId, executionHostId, tabId, setup, startup, defaultTabs } = request
+      const { repoId, worktreeId, executionHostId, tabId } = request
       const { providesInitialSurface } = request
+      const folder = prepareFolderReveal(request)
       if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
         useAppStore.getState().setActiveView('terminal')
         if (selectRevealedTabInWorktree(worktreeId, tabId)) {
@@ -228,11 +232,14 @@ export function installAppLifetimeIpcEvents(): () => void {
         }
       }
       if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
-        activateAndRevealWorkspace(worktreeId, {
+        const activated = activateAndRevealWorkspace(worktreeId, {
           ...(executionHostId ? { executionHostId } : {}),
           ...(providesInitialSurface ? { providesInitialSurface } : {}),
           fromOwnerRouting: true
         })
+        if (activated) {
+          folder?.reveal()
+        }
         if (tabId) {
           selectRevealedTabInWorktree(worktreeId, tabId)
         }
@@ -241,22 +248,16 @@ export function installAppLifetimeIpcEvents(): () => void {
       const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
       void worktreeRuntime
         .activateNotifiedWorktree(
+          { ...request, type: 'activateWorktree', repoId },
           {
-            type: 'activateWorktree',
-            repoId,
-            worktreeId,
-            ...(setup ? { setup } : {}),
-            ...(startup ? { startup } : {}),
-            ...(defaultTabs ? { defaultTabs } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {})
-          },
-          {
+            ...(folder ? { isCurrent: folder.isCurrent } : {}),
             allowRuntimeEnvironment,
             ...(executionHostId ? { executionHostId } : {}),
             fromOwnerRouting: true
           }
         )
         .then(() => {
+          folder?.reveal()
           if (tabId) {
             selectRevealedTabInWorktree(worktreeId, tabId)
           }
