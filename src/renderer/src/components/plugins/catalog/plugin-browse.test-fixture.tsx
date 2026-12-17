@@ -1,4 +1,5 @@
 import { render } from '@testing-library/react'
+import { vi } from 'vitest'
 import type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
@@ -88,7 +89,7 @@ export function renderPluginsPage({
   let plugins = installed
   const listeners = new Set<() => void>()
   usePluginInstallCountsStore.setState({ counts })
-  window.api = {
+  vi.stubGlobal('api', {
     updater: { getVersion: async () => '9.9.9' },
     plugins: {
       list: async () => plugins,
@@ -108,7 +109,7 @@ export function renderPluginsPage({
         throw new Error('No preview in tests')
       }
     }
-  } as unknown as typeof window.api
+  })
   render(
     <TooltipProvider>
       <PluginsSettingsSection

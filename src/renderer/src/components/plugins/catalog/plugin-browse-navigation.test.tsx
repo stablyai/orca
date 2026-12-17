@@ -9,13 +9,18 @@ import {
 } from './plugin-browse.test-fixture'
 
 beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: Date.parse('2026-12-01T12:00:00Z') })
   // happy-dom has no layout, so every element would count as hidden.
-  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue([{}] as unknown as DOMRectList)
+  vi.spyOn(HTMLElement.prototype, 'getClientRects').mockReturnValue(
+    Object.assign([new DOMRect()], { item: () => null })
+  )
 })
 
 afterEach(() => {
   cleanup()
+  vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllGlobals()
 })
 
 const numbered = (prefix: string, length: number): string[] =>
@@ -39,7 +44,7 @@ const focused = (): [string | undefined, string | null | undefined] => [
 ]
 
 it('Back moves to the next highlight when an install dropped this one and its row is not loaded', async () => {
-  const added = new Date().toISOString()
+  const added = '2026-12-01T00:00:00Z'
   const { install } = renderPluginsPage({
     listings: [
       ...numbered('tool', 40).map((name) => makeListing(name, 'panels')),
