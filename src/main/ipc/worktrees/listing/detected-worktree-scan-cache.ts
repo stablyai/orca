@@ -188,7 +188,7 @@ export function readDesktopWorktreeCatalog(
       ...(claimsHygiene ? { needsHygieneClaim: needsWorktreeCatalogHygieneClaim(repo) } : {})
     },
     {
-      scan: async () => {
+      scan: async (checkingMainPath) => {
         const worktrees = await withRepositoryGitCause(
           repo.path,
           gitOptions,
@@ -196,7 +196,7 @@ export function readDesktopWorktreeCatalog(
           () => listRepoWorktreesForDetectedScan(repo, gitOptions)
         )
         return worktrees.length > 0
-          ? localWorktreeCatalogRows(store, repo, worktrees)
+          ? localWorktreeCatalogRows(store, repo, worktrees, checkingMainPath)
           : { kind: 'true-empty' }
       },
       ...worktreeCatalogHygienePlan(store, repo, gitOptions, claimsHygiene)

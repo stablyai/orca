@@ -9,6 +9,9 @@ import type { Repo } from '../../../shared/repository/repo-types'
 import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
+import type { Store } from '../../persistence/loading-store/store'
+import { resolveWorktreeScanRuntime } from '../../runtime/workspaces/catalog/runtime-worktree-scan-cache'
+import { peekWorktreeCatalog } from './repo-worktree-catalog-owner'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { WorktreeCatalogOutcome } from './repo-worktree-catalog-observation'
 import { sameLocalCheckout } from './folder-upgrade-worktree-path'
@@ -23,9 +26,10 @@ type WorktreeIdentityStore =
 export async function localWorktreeCatalogRows(
   store: WorktreeIdentityStore,
   repo: Repo,
-  listed: GitWorktreeInfo[]
+  listed: GitWorktreeInfo[],
+  checkingMainPath?: (rows: GitWorktreeInfo[]) => void
 ): Promise<WorktreeCatalogOutcome> {
-  const worktrees = await preserveRegisteredMainWorktreePath(store, repo, listed)
+  const worktrees = await preserveRegisteredMainWorktreePath(store, repo, listed, checkingMainPath)
   const gitMainPath = listed[0]?.path
   return {
     kind: 'rows',
@@ -38,10 +42,15 @@ export async function localWorktreeCatalogRows(
 export async function preserveRegisteredMainWorktreePath(
   store: WorktreeIdentityStore,
   repo: Repo,
-  worktrees: GitWorktreeInfo[]
+  worktrees: GitWorktreeInfo[],
+  checkingMainPath?: (rows: GitWorktreeInfo[]) => void
 ): Promise<GitWorktreeInfo[]> {
   const verify = createRegisteredMainWorktreeProbe(store, repo, worktrees)
-  const alias = verify && (await verify())
+  if (!verify) {
+    return worktrees
+  }
+  checkingMainPath?.(worktrees)
+  const alias = await verify()
   if (!alias?.isCurrent()) {
     return worktrees
   }
@@ -50,9 +59,30 @@ export async function preserveRegisteredMainWorktreePath(
   return rows
 }
 
+type MainWorktreeAlias = { repo: Repo; worktreeId: string; isCurrent(): boolean }
 export type RegisteredMainWorktreeProbe = (
   signal?: AbortSignal
-) => Promise<{ worktreeId: string; isCurrent(): boolean } | null>
+) => Promise<MainWorktreeAlias | null>
+
+/** The catalog can finish its own scan while boot is waiting for the daemon. */
+export function restorableMainWorktreeIds(
+  store: Store,
+  candidates: (MainWorktreeAlias | null)[]
+): Set<string> {
+  const ids = new Set<string>()
+  for (const alias of candidates) {
+    if (!alias?.isCurrent()) {
+      continue
+    }
+    const { repo } = alias
+    const known = peekWorktreeCatalog(repo, resolveWorktreeScanRuntime(store, repo).runtimeKey)
+    const outcome = known?.observation.outcome
+    if (!known?.current || (outcome?.kind === 'rows' && outcome.worktrees[0]?.path === repo.path)) {
+      ids.add(alias.worktreeId)
+    }
+  }
+  return ids
+}
 
 function isLocalGitCheckout(repo: Repo): boolean {
   return !repo.folderUpgradeGitRootPath && !isFolderRepo(repo) && isRepoOnCatalogHost(repo)
@@ -70,6 +100,7 @@ export function createRegisteredMainWorktreeProbe(
     !main?.isMainWorktree ||
     main.path === repo.path ||
     main.isBare ||
+    main.prunable ||
     !isLocalGitCheckout(repo) ||
     main.path.toLowerCase() !== repo.path.toLowerCase() ||
     !store?.peekWorktreeMetaForHost
@@ -111,6 +142,7 @@ export function createRegisteredMainWorktreeProbe(
       return null
     }
     return {
+      repo,
       worktreeId: registeredId,
       isCurrent() {
         const current = store.getRepoForHost

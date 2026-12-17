@@ -49,13 +49,16 @@ export async function withWorkspaceCleanupTimeout<T>(
   run: (signal: AbortSignal) => Promise<T>,
   timeoutMs: number,
   message: string,
-  parentSignal?: AbortSignal
+  parentSignal?: AbortSignal,
+  onTimeout?: () => T | undefined
 ): Promise<T> {
   const controller = new AbortController()
+  let expired = false
   let timeoutId: NodeJS.Timeout | undefined
   let onParentAbort: (() => void) | undefined
   const timeoutPromise = new Promise<T>((_, reject) => {
     timeoutId = setTimeout(() => {
+      expired = true
       controller.abort()
       reject(new Error(message))
     }, timeoutMs)
@@ -70,6 +73,14 @@ export async function withWorkspaceCleanupTimeout<T>(
   })
   try {
     return await Promise.race([run(controller.signal), timeoutPromise])
+  } catch (error) {
+    if (expired && !parentSignal?.aborted) {
+      const fallback = onTimeout?.()
+      if (fallback !== undefined) {
+        return fallback
+      }
+    }
+    throw error
   } finally {
     if (timeoutId) {
       clearTimeout(timeoutId)

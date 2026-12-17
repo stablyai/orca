@@ -1,5 +1,6 @@
 import {
   createRegisteredMainWorktreeProbe,
+  restorableMainWorktreeIds,
   type RegisteredMainWorktreeProbe
 } from '../workspaces/catalog/registered-main-worktree-path'
 import {
@@ -194,13 +195,11 @@ async function hydrateLocalPtyRegistry(
       LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY,
       (verify) => verify(signal)
     )
-    const aliases = new Map(
-      verified.filter((alias) => alias !== null).map((alias) => [alias.worktreeId, alias])
-    )
-    if (aliases.size) {
+    if (verified.some(Boolean)) {
       inventory = await collectSessionInfos(provider, signal)
       complete = complete && inventory.complete
-      registerVerifiedSessions((id) => aliases.get(id)?.isCurrent() === true)
+      const aliases = restorableMainWorktreeIds(store, verified)
+      registerVerifiedSessions((id) => aliases.has(id))
     }
   }
   return complete

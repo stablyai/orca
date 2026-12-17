@@ -1,5 +1,6 @@
 import type {
   WorktreeAdminProbeResult,
+  WorktreeCatalogEntry,
   WorktreeCatalogFlightPlan,
   WorktreeCatalogObservation,
   WorktreeCatalogOutcome,
@@ -25,12 +26,12 @@ export function trailingFlightCooldownMs(startedAt: number, completedAt: number)
 
 export function runCatalogScanFlight(args: {
   requirement: WorktreeCatalogRequirement
+  entry: WorktreeCatalogEntry
   plan: WorktreeCatalogFlightPlan
   probe: Promise<WorktreeAdminProbeResult> | null
   witness: WorktreeCatalogObservation['witness']
   startedAt: number
   generation: number
-  revision: number
   normalizeRows: (worktrees: GitWorktreeInfo[]) => GitWorktreeInfo[]
   onCompleted: (observation: WorktreeCatalogObservation) => void
 }): Promise<WorktreeCatalogObservation> {
@@ -41,13 +42,16 @@ export function runCatalogScanFlight(args: {
     witness,
     startedAt,
     generation,
-    revision,
+    entry,
     normalizeRows,
     onCompleted
   } = args
+  const { revision } = entry
   const run = (adminFingerprint: string | null): Promise<WorktreeCatalogObservation> =>
     plan
-      .scan()
+      .scan((worktrees) => {
+        entry.checkingMainPath = { worktrees, generation, revision }
+      })
       .catch((error: unknown): WorktreeCatalogOutcome => ({ kind: 'failed', error }))
       .then((outcome) => {
         const completedAt = Math.max(startedAt, Date.now())
@@ -126,16 +130,8 @@ export function releaseCatalogWitness(observation: WorktreeCatalogObservation | 
   }
 }
 
-export type WorktreeCatalogPublication = {
-  success: WorktreeCatalogObservation | null
-  failure: WorktreeCatalogObservation | null
-  revision: number
-  announcedRevision?: number
-  observerId?: symbol
-}
-
 export function publishCatalogObservation(
-  entry: WorktreeCatalogPublication,
+  entry: WorktreeCatalogEntry,
   observation: WorktreeCatalogObservation,
   plan: WorktreeCatalogFlightPlan,
   live: boolean,

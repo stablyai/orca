@@ -43,8 +43,31 @@ export type WorktreeCatalogObservation = {
   unavailableRootBackoffMs?: number
 }
 
+export type WorktreeCatalogFlight = {
+  promise: Promise<WorktreeCatalogObservation | null>
+  cancelDelay?: () => void
+}
+
+export type WorktreeCatalogEntry = {
+  repoId: string
+  hostId: string
+  repoPath: string
+  runtimeKey: string
+  retired: boolean
+  nextFlightAt: number
+  flight: WorktreeCatalogFlight | null
+  checkingMainPath?: Pick<WorktreeCatalogObservation, 'generation' | 'revision'> & {
+    worktrees: GitWorktreeInfo[]
+  }
+  success: WorktreeCatalogObservation | null
+  failure: WorktreeCatalogObservation | null
+  revision: number
+  announcedRevision?: number
+  observerId?: symbol
+}
+
 export type WorktreeCatalogFlightPlan = {
-  scan: () => Promise<WorktreeCatalogOutcome>
+  scan: (checkingMainPath?: (rows: GitWorktreeInfo[]) => void) => Promise<WorktreeCatalogOutcome>
   captureWitness?: () => WorktreeCatalogWitness | undefined
   observerId?: symbol
   observed?: (observation: WorktreeCatalogObservation, announceListingChange?: boolean) => void
