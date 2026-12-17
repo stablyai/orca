@@ -215,6 +215,18 @@ describe('history GC live owners', () => {
 })
 
 describe('history GC daemon session folders', () => {
+  it('keeps tagged history rediscovered while the daemon inventory was pending', async () => {
+    seedDir('rediscovered', { 'meta.json': meta(DEAD_WORKTREE_ID, OLD) })
+    seedDir('gone', { 'meta.json': meta('repo-1::/gone', OLD) })
+    await runHistoryGc(new Set([LIVE_WORKTREE_ID]), async () => ({
+      liveWorktreeIds: new Set([LIVE_WORKTREE_ID, DEAD_WORKTREE_ID]),
+      localRepoPaths: new Map(),
+      liveSessionIds: null,
+      referencedSessionIds: () => new Set()
+    }))
+    expect([...survivingDirs()]).toEqual(['rediscovered'])
+  })
+
   it('keeps history on unknown inventory and checks again on the next scan', async () => {
     const repo = join(userDataDir, 'repo')
     mkdirSync(repo)
@@ -227,11 +239,12 @@ describe('history GC daemon session folders', () => {
     })
     let inventory: Set<string> | null = null
     const scan = () =>
-      runHistoryGc(new Set([`repo-1::${repo}`]), {
+      runHistoryGc(new Set([`repo-1::${repo}`]), async () => ({
+        liveWorktreeIds: new Set([`repo-1::${repo}`]),
         localRepoPaths: new Map([['repo-1', repo]]),
-        liveSessionIds: async () => inventory,
+        liveSessionIds: inventory,
         referencedSessionIds: () => new Set()
-      })
+      }))
 
     await scan()
     expect(dirs.map((dir) => existsSync(dir))).toEqual([true, true])
