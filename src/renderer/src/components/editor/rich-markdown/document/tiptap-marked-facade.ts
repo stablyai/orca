@@ -94,13 +94,15 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 
 class RichMarkdownTokenizer extends Tokenizer {
   emphasisSpans: ReturnType<typeof cjkEmphasisSpans>
+  // Length of the unmasked inline run; Marked's masked copy can be shorter (escaped astral chars).
+  emphasisSourceLength = 0
 
   emStrong(
     source: string,
     maskedSource: string,
     prevChar?: string
   ): Tokens.Em | Tokens.Strong | undefined {
-    const start = maskedSource.length - source.length
+    const start = this.emphasisSourceLength - source.length
     const span = this.emphasisSpans?.get(start)
     if (!span) {
       return super.emStrong(source, maskedSource, prevChar)
@@ -149,11 +151,14 @@ export function createTiptapMarkedFacade(): typeof marked {
         return super.inlineTokens(source, tokens)
       }
       const previous = tokenizer.emphasisSpans
+      const previousLength = tokenizer.emphasisSourceLength
       tokenizer.emphasisSpans = cjkEmphasisSpans(source)
+      tokenizer.emphasisSourceLength = source.length
       try {
         return super.inlineTokens(source, tokens)
       } finally {
         tokenizer.emphasisSpans = previous
+        tokenizer.emphasisSourceLength = previousLength
       }
     }
 

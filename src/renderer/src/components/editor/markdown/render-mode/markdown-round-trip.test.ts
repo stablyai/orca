@@ -110,6 +110,15 @@ describe('rich markdown round trip', () => {
     }
   })
 
+  it('keeps CJK bold offsets when an escaped emoji shortens the masked source', () => {
+    const editor = createTestEditor('**注意：**文字 \\🙂')
+    try {
+      expect(editor.getHTML()).toBe('<p><strong>注意：</strong>文字 \\🙂</p>')
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
