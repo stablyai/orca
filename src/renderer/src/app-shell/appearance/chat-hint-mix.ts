@@ -10,8 +10,12 @@ const COMPOSER_MIX = { light: 0, dark: 4 } as const
 export const CHAT_FAINT_MIX = { light: 100, dark: 83 } as const
 /** How much of the terminal's foreground a terminal-colored chat's muted text mixes into its canvas. */
 export const TERMINAL_CHAT_MUTED_MIX = 62
+/** Starting mix for a terminal chat focus ring (matches `--chat-focus-ring` in main.css). */
+export const TERMINAL_CHAT_FOCUS_RING_BASE_MIX = 50
 // Why 3:1: paler than faint text, so the idle hint recedes, yet still legible on the composer.
 const HINT_CONTRAST = 3
+/** Non-text UI focus rings on the composer (native-chat styleguide / #71821). */
+const FOCUS_RING_CONTRAST = 3
 
 // Why round: the browser paints 8-bit channels, which can drop a just-passing mix under 3:1.
 const painted = ([r, g, b, a]: Rgba): Rgba => [Math.round(r), Math.round(g), Math.round(b), a]
@@ -79,4 +83,39 @@ export function terminalChatHintMix(
     lastTerminalMix = { key, mix: mixed }
   }
   return mixed
+}
+
+let lastTerminalFocusRingMix: { key: string; mix: number } | null = null
+
+/**
+ * How much terminal foreground the chat focus ring mixes into the canvas so an opaque ring
+ * keeps 3:1 on the composer (Solarized Light needs ~88%; the fixed 44%/50% mixes fall short).
+ */
+export function terminalChatFocusRingMix(
+  colors: { foreground: string; background: string },
+  chatBase: 'light' | 'dark',
+  probe: ColorProbe = browserColorProbe
+): number {
+  const key = `${colors.foreground}|${colors.background}|${chatBase}|focus-ring`
+  if (lastTerminalFocusRingMix?.key === key && probe === browserColorProbe) {
+    return lastTerminalFocusRingMix.mix
+  }
+  const foreground = probe(colors.foreground)
+  const canvas = probe(colors.background)
+  if (!foreground || !canvas || foreground[3] < 1 || canvas[3] < 1) {
+    return TERMINAL_CHAT_FOCUS_RING_BASE_MIX
+  }
+  const composer = painted(mix(foreground, canvas, COMPOSER_MIX[chatBase]))
+  for (let percent = TERMINAL_CHAT_FOCUS_RING_BASE_MIX; percent <= 100; percent++) {
+    if (contrastRatio(painted(mix(foreground, canvas, percent)), composer) >= FOCUS_RING_CONTRAST) {
+      if (probe === browserColorProbe) {
+        lastTerminalFocusRingMix = { key, mix: percent }
+      }
+      return percent
+    }
+  }
+  if (probe === browserColorProbe) {
+    lastTerminalFocusRingMix = { key, mix: 100 }
+  }
+  return 100
 }
