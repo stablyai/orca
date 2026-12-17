@@ -15,7 +15,7 @@ function pickKeys<V>(
 }
 
 /** A window's part of a workspace: these groups, their tabs, those tabs' editor files and browser tabs, and
- * the group tree collapsed around them. Closes stay only for tabs main no longer lays out in any group. */
+ * the group tree collapsed around them. Every close stays, marked live while main lays its tab out again. */
 export function projectLayoutGroups(
   layout: PublishedWorkspaceLayout,
   visibleGroupIds: ReadonlySet<string>
@@ -23,12 +23,17 @@ export function projectLayoutGroups(
   const groups = layout.groups.filter((group) => visibleGroupIds.has(group.id))
   const tabIds = new Set(groups.flatMap((group) => group.tabIds))
   const tabs = layout.tabs.filter((tab) => tabIds.has(tab.id))
-  // A tab reopened under its closed id in a group this window does not draw is not closed.
+  // A tab reopened under its closed id, maybe in a group this window does not draw, is not closed;
+  // its close keeps its time, so the tab's later exit is no new close.
   const live = new Set(layout.tabs.map((tab) => tab.entityId))
-  const closedTerminalTabs = pickKeys(
-    layout.closedTerminalTabs,
-    new Set(Object.keys(layout.closedTerminalTabs ?? {}).filter((tabId) => !live.has(tabId)))
-  )
+  const closedTerminalTabs =
+    layout.closedTerminalTabs &&
+    Object.fromEntries(
+      Object.entries(layout.closedTerminalTabs).map(([tabId, close]) => [
+        tabId,
+        live.has(tabId) ? { ...close, liveInLayout: true as const } : close
+      ])
+    )
   const files = new Set(
     tabs.flatMap((tab) => {
       const file =

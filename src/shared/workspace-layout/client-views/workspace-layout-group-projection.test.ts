@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import { build, testContext } from '../commands/workspace-layout-command.test-fixture'
 import { publishWorkspaceLayout } from '../published-layout/workspace-layout-published'
+import {
+  applyWorkspaceLayoutRecordChange,
+  diffPublishedLayouts,
+  indexPublishedLayout
+} from '../published-layout/workspace-layout-records'
+import { readWorkspaceLayoutStreamFrame } from '../published-layout/workspace-layout-stream-frames'
 import type { LayoutCommand } from '../workspace-layout-command-types'
 import { projectLayoutGroups } from './workspace-layout-group-projection'
 
@@ -45,7 +51,7 @@ const published = (model: ReturnType<typeof split>['model']) =>
   publishWorkspaceLayout(model.workspaces[WORKSPACE]!, model.hostId)
 
 describe('a window share of some groups', () => {
-  it('keeps only closes of tabs main lays out in no group', () => {
+  it('keeps every close with its time, marked live while main lays its tab out again', () => {
     const { context, model, windowGroupId } = split(['worker', 'reopened', 'moved'], ['side'])
     const after = build(
       context,
@@ -65,23 +71,62 @@ describe('a window share of some groups', () => {
       'worker'
     ])
 
+    const closes = full.closedTerminalTabs!
     const share = projectLayoutGroups(full, new Set([windowGroupId]))
-    expect(Object.keys(share.closedTerminalTabs ?? {})).toEqual(['worker'])
+    expect(share.closedTerminalTabs).toEqual({
+      worker: closes.worker,
+      reopened: { ...closes.reopened, liveInLayout: true },
+      moved: { ...closes.moved, liveInLayout: true }
+    })
     expect(share.tabs.map((tab) => tab.id)).not.toContain('reopened')
     expect(share.hasHiddenGroups).toBe(true)
 
     const whole = projectLayoutGroups(full, new Set(full.groups.map((group) => group.id)))
-    expect(Object.keys(whole.closedTerminalTabs ?? {})).toEqual(['worker'])
+    expect(whole.closedTerminalTabs).toEqual(share.closedTerminalTabs)
     expect(whole).not.toHaveProperty('hasHiddenGroups')
   })
 
-  it('drops the closes record when every closed tab is laid out again', () => {
+  it('carries the live mark through records frames, and the reopened tab exits on the same close', () => {
     const { context, model, windowGroupId } = split(['worker', 'reopened'], ['side'])
-    const after = build(context, [close('reopened'), create('reopened', SIDE)], model).model
+    const reopened = build(context, [close('reopened'), create('reopened', SIDE)], model).model
+    const exited = build(
+      context,
+      [{ type: 'closeTabs', workspace: WORKSPACE, tabIds: ['reopened'] }],
+      reopened
+    ).model
+    const share = (from: typeof model) =>
+      projectLayoutGroups(published(from), new Set([windowGroupId]))
+    const record = published(reopened).closedTerminalTabs!.reopened!
 
-    expect(projectLayoutGroups(published(after), new Set([windowGroupId]))).not.toHaveProperty(
-      'closedTerminalTabs'
-    )
+    // What the window reads: each change diffed as main sends it, through JSON and the frame reader.
+    let shown = share(model)
+    for (const [from, liveInLayout] of [
+      [reopened, true],
+      [exited, undefined]
+    ] as const) {
+      const next = share(from)
+      const change = diffPublishedLayouts(
+        WORKSPACE,
+        indexPublishedLayout(shown),
+        indexPublishedLayout(next),
+        next
+      )
+      const frame = readWorkspaceLayoutStreamFrame(
+        JSON.parse(JSON.stringify({ type: 'records', epoch: 'e', seq: 1, workspaces: [change] }))
+      )
+      expect(frame).toMatchObject({
+        type: 'records',
+        workspaces: [{ key: WORKSPACE, change: 'records', workspace: expect.anything() }]
+      })
+      shown = applyWorkspaceLayoutRecordChange(
+        shown,
+        frame?.type === 'records' ? frame.workspaces[0]! : change!
+      )!
+      expect(shown).toEqual(next)
+      expect(shown.closedTerminalTabs?.reopened).toEqual(
+        liveInLayout ? { ...record, liveInLayout } : record
+      )
+    }
   })
 
   it('is no news to this window when tabs come and go inside a hidden group', () => {

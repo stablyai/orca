@@ -17,6 +17,7 @@ import {
   completionPaneKeysByTabId,
   markerTabAddressId,
   paneKeyTabId,
+  workspaceMarkerTabs,
   type MarkerTab
 } from '@/store/slices/workspace-attention/workspace-live-markers'
 import type { WorkspaceAttentionSet } from '@/store/slices/workspace-attention/workspace-attention-contract'
@@ -94,9 +95,12 @@ export function createRemovedWorkspaces(closes: MutableWorkspaceLayoutCache | nu
         }
         unseenClosedTabs.clear()
       }
-      // A tab main lays out again (moved or reopened) keeps what it has.
+      // A tab main lays out again (moved or reopened, maybe in a group this window does not draw)
+      // keeps what it has.
       const closed = [...closedTabs].filter(
-        ([tabId]) => closes?.workspacesWithTabEntity(tabId).length === 0
+        ([tabId, key]) =>
+          closes?.workspacesWithTabEntity(tabId).length === 0 &&
+          closes.get(key)?.closedTerminalTabs?.[tabId]?.liveInLayout !== true
       )
       closedTabs.clear()
       if (closes && closed.length > 0) {
@@ -153,14 +157,20 @@ function layoutHoldsMarker(
   return layout?.hasHiddenGroups === true && holdsUnplacedMarker(state, cache)
 }
 
-/** Whether the store holds a marker on a tab no layout this window has lays out. */
+/** Whether the store holds a marker on a tab no layout this window has lays out, nor the store draws. */
 function holdsUnplacedMarker(state: AppState, cache: WorkspaceLayoutCache): boolean {
+  const tabs = Object.values(cache).flatMap((layout) => layout.tabs.flatMap(markerTabsOf))
+  // What the store draws from any source, a paired server's too, sits in its own workspace.
+  for (const workspaceId of new Set([
+    ...Object.keys(state.tabsByWorktree),
+    ...Object.keys(state.unifiedTabsByWorktree)
+  ])) {
+    tabs.push(...workspaceMarkerTabs(state, workspaceId))
+  }
   const placed = new Set<string>()
-  for (const layout of Object.values(cache)) {
-    for (const tab of layout.tabs.flatMap(markerTabsOf)) {
-      // A chat's bell and completion keys name its conversation address.
-      placed.add(tab.id).add(markerTabAddressId(tab))
-    }
+  for (const tab of tabs) {
+    // A chat's bell and completion keys name its conversation address.
+    placed.add(tab.id).add(markerTabAddressId(tab))
   }
   const unplaced = (tabId: string | null): boolean => tabId !== null && !placed.has(tabId)
   return (

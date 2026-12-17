@@ -1,14 +1,20 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
+import { dropClosedTerminalTabs } from '../../../../../main/persistence/closed-terminal-tab-write-fence'
+import { retireTerminalSurfaceFromPersistence } from '../../../../../main/runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import {
   chatPaneAddressTabId,
   chatPaneKey
 } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import {
+  asLoaded,
   build,
   testContext
 } from '../../../../../shared/workspace-layout/commands/workspace-layout-command.test-fixture'
 import { projectLayoutGroups } from '../../../../../shared/workspace-layout/client-views/workspace-layout-group-projection'
+import { saveWorkspaceLayout } from '../../../../../shared/workspace-layout/persistence/workspace-layout-save'
+import { CLOSED_TERMINAL_TAB_TOMBSTONE_TTL_MS } from '../../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { LayoutClosedTab } from '../../../../../shared/workspace-layout/workspace-layout-model'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
@@ -16,6 +22,7 @@ import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import {
+  loadMainLayoutModel,
   mainLayoutFrameSender,
   publishedLayoutsOf
 } from '../testing/main-loaded-layout-frames.test-fixture'
@@ -415,6 +422,106 @@ describe('agent state of a terminal tab main closed', () => {
     }
   )
 
+  const viewCases = (['one group', 'whole layout'] as const).flatMap((view) =>
+    [true, false].map((drawn) => ({ view, drawn }))
+  )
+
+  it.each(
+    (['its pty exit', 'a new user close'] as const).flatMap((ending) =>
+      viewCases.map((entry) => ({ ...entry, ending }))
+    )
+  )(
+    'a tab main loads reopened in a hidden group under its old close, then $ending; $view, drawn=$drawn',
+    async ({ ending, view, drawn }) => {
+      const store = createTestStore()
+      const context = testContext()
+      const { model } = splitModel(context, [WORKER, MANUAL, REOPENED], [PLAIN])
+      const reopened = build(
+        context,
+        [close(REOPENED, 'user'), create(REOPENED, SIDE_GROUP)],
+        model
+      ).model
+      const { closedAt } = reopened.workspaces[WORKSPACE]!.closedTerminalTabs![REOPENED.tabId]!
+      // The saved session main loads: past its record's TTL, the write fence keeps the reopened row.
+      const saved = dropClosedTerminalTabs(
+        saveWorkspaceLayout(asLoaded(reopened)),
+        closedAt + CLOSED_TERMINAL_TAB_TOMBSTONE_TTL_MS + 1
+      )
+      const loaded = loadMainLayoutModel(LOCAL_EXECUTION_HOST_ID, saved)
+      const workspace = loaded.workspaces[WORKSPACE]!
+      const windowGroupId = workspace.groups.find((group) =>
+        group.tabOrder.includes(WORKER.tabId)
+      )!.id
+      const next =
+        ending === 'its pty exit'
+          ? loadMainLayoutModel(
+              LOCAL_EXECUTION_HOST_ID,
+              retireTerminalSurfaceFromPersistence(saved, {
+                worktreeId: workspace.worktreeId,
+                parentTabId: REOPENED.tabId,
+                leafId: REOPENED.leafId,
+                ptyId: 'reopened-pty'
+              })
+            )
+          : build(context, [close(REOPENED, 'user')], loaded).model
+      // Main lays the tab out no more either way; only the user's close records anew.
+      const after = publishedLayoutsOf(next)[WORKSPACE]!
+      expect(after.tabs.map((tab) => tab.entityId)).not.toContain(REOPENED.tabId)
+      expect(after.closedTerminalTabs?.[REOPENED.tabId]?.closedAt === closedAt).toBe(
+        ending === 'its pty exit'
+      )
+
+      const sender = mainLayoutFrameSender()
+      seedFinishedRuns(store, [MANUAL, REOPENED])
+      openSync(store, drawn)
+      await receive(sender.snapshot({ [WORKSPACE]: windowLayout(loaded, view, windowGroupId) }))
+      expectKept(store, REOPENED)
+      await receive(sender.records(WORKSPACE, windowLayout(next, view, windowGroupId)))
+
+      expectKept(store, MANUAL)
+      if (ending === 'its pty exit') {
+        expectKept(store, REOPENED)
+      } else {
+        expectRetired(store, REOPENED)
+      }
+      const state = store.getState()
+      expect(Object.hasOwn(state.recentlyClosedAgentStatusTabIds, REOPENED.tabId)).toBe(
+        ending === 'a new user close'
+      )
+      expect(state.workspaceUnreadRaisedByMarkers[WORKSPACE_HOST_ID]).toBe(true)
+    }
+  )
+
+  it.each(viewCases)(
+    'keeps a hidden tab closed and reopened in frames of one flush; $view, drawn=$drawn',
+    async ({ view, drawn }) => {
+      const store = createTestStore()
+      const context = testContext()
+      const { model, windowGroupId } = splitModel(context, [WORKER, MANUAL], [PLAIN, REOPENED])
+      const closed = build(context, [close(REOPENED, 'user')], model).model
+      const reopened = build(context, [create(REOPENED, SIDE_GROUP)], closed).model
+      const sender = mainLayoutFrameSender()
+      openSync(store, drawn)
+      await receive(sender.snapshot({ [WORKSPACE]: windowLayout(model, view, windowGroupId) }))
+      seedFinishedRuns(store, [MANUAL, REOPENED])
+
+      // One task delivers both frames, so one flush follows them.
+      sync!.receive(
+        structuredClone(sender.records(WORKSPACE, windowLayout(closed, view, windowGroupId)))
+      )
+      sync!.receive(
+        structuredClone(sender.records(WORKSPACE, windowLayout(reopened, view, windowGroupId)))
+      )
+      await Promise.resolve()
+
+      expectKept(store, MANUAL)
+      expectKept(store, REOPENED)
+      expect(Object.hasOwn(store.getState().recentlyClosedAgentStatusTabIds, REOPENED.tabId)).toBe(
+        false
+      )
+    }
+  )
+
   it.each(
     windowCases.flatMap((entry) =>
       (['a completion', 'a bell'] as const).map((marker) => ({ ...entry, marker }))
@@ -532,6 +639,77 @@ describe('agent state of a terminal tab main closed', () => {
       expect(after.unreadAgentCompletionPanes[chatPaneKey('member-session')]).toBe(
         'agent-completion'
       )
+    }
+  )
+
+  it.each(
+    [true, false].flatMap((drawn) =>
+      (['a completion', 'a bell'] as const).map((marker) => ({ drawn, marker }))
+    )
+  )(
+    "places a marker on a tab a paired server's frames draw; $marker there, drawn=$drawn",
+    async ({ drawn, marker }) => {
+      const store = createTestStore()
+      const context = testContext()
+      const PAIRED = 'folder:paired'
+      const pairedTab = testTab('paired-tab', 9)
+      const { model, windowGroupId } = splitModel(context, [WORKER, PLAIN], [MANUAL])
+      const server = build(context, [
+        {
+          type: 'createTerminalTab',
+          workspace: PAIRED,
+          tabId: pairedTab.tabId,
+          leafId: pairedTab.leafId
+        }
+      ]).model
+      const sender = mainLayoutFrameSender()
+      openSync(store, drawn)
+      // The paired server's frames reach the same store through their own sync.
+      const paired = openWorkspaceLayoutFrameSync(store, {
+        target: { kind: 'local' },
+        positionKey: 'paired-env',
+        subscribeParams: { environmentId: 'paired-env' },
+        draws: () => (key) => key === PAIRED
+      })
+      try {
+        paired.start()
+        paired.receive(
+          structuredClone(mainLayoutFrameSender().snapshot(publishedLayoutsOf(server)))
+        )
+        await receive(
+          sender.snapshot({ [WORKSPACE]: windowLayout(model, 'one group', windowGroupId) })
+        )
+        expect(store.getState().tabsByWorktree[PAIRED]?.map((tab) => tab.id)).toEqual([
+          pairedTab.tabId
+        ])
+        seedFinishedRuns(store, [WORKER])
+        const state = store.getState()
+        store.setState(
+          marker === 'a completion'
+            ? {
+                unreadAgentCompletionPanes: {
+                  ...state.unreadAgentCompletionPanes,
+                  [pairedTab.paneKey]: 'agent-completion'
+                }
+              }
+            : { unreadTerminalTabs: { ...state.unreadTerminalTabs, [pairedTab.tabId]: true } }
+        )
+
+        const closed = build(context, [close(WORKER, 'user')], model).model
+        await receive(sender.records(WORKSPACE, windowLayout(closed, 'one group', windowGroupId)))
+
+        expectRetired(store, WORKER)
+        const after = store.getState()
+        expect(after.workspaceUnreadRaisedByMarkers[WORKSPACE_HOST_ID]).toBeUndefined()
+        expect(after.folderWorkspaces[0]?.isUnread).toBe(false)
+        expect(
+          marker === 'a completion'
+            ? after.unreadAgentCompletionPanes[pairedTab.paneKey] === 'agent-completion'
+            : after.unreadTerminalTabs[pairedTab.tabId] === true
+        ).toBe(true)
+      } finally {
+        paired.close()
+      }
     }
   )
 })
