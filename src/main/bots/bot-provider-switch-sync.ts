@@ -13,12 +13,14 @@ import { botEffectiveLaunchOptions } from './bot-start-options'
 
 export type BotProviderSwitchSyncOptions = {
   rootOfSession?: (sessionId: string) => string
+  platform?: NodeJS.Platform
 }
 
 export function createBotProviderSwitchSync(
   deps: BotProviderSwitchSyncOptions & {
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
+    onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
   return async (
@@ -27,6 +29,7 @@ export function createBotProviderSwitchSync(
     typedBy?: AgentJournalMessageItem['typedBy'],
     source?: ProviderSwitchSource
   ): Promise<void> => {
+    deps.onSessionObserved?.(record)
     const bot = deps.botOfRecord(record)
     if (!bot || !isBotAgent(record.provider)) {
       return
@@ -62,11 +65,12 @@ export function createBotProviderSwitchSync(
       { sessionId: record.sessionId, agent: record.provider },
       { agent: record.provider, launch }
     )
-    await linkBotOwnSkills(botHomeFolder(updated), { agent: record.provider }).catch(
-      (error: unknown) => {
-        console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
-      }
-    )
+    await linkBotOwnSkills(botHomeFolder(updated), {
+      agent: record.provider,
+      ...(deps.platform ? { platform: deps.platform } : {})
+    }).catch((error: unknown) => {
+      console.warn("[bots] the bot's own skills could not be linked", updated.id, error)
+    })
   }
 }
 
@@ -103,6 +107,7 @@ export function createBotProviderSwitchWiring(
     botOfRecord: (record: AgentSessionRecord) => Bot | null
     bots: Pick<BotController, 'setHome'>
     getSettings: () => Parameters<typeof botEffectiveLaunchOptions>[0]
+    onSessionObserved?: (record: AgentSessionRecord) => void
   }
 ) {
   return {
