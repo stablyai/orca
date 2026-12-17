@@ -105,6 +105,10 @@ export function useMobileChatProviderAccountSheet(
     host.connState === 'connected' &&
     openAccounts &&
     onToast
+  // A drop while it loads or shows closes it for good, so a reconnect does not reopen it unasked.
+  if (!offered && visible) {
+    setVisible(false)
+  }
   return {
     open: offered ? open : openAccounts,
     // Mounted only while open, so a chat reads its host's accounts only when asked.
