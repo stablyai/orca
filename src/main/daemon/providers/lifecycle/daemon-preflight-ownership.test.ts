@@ -1,3 +1,4 @@
+import { spawn } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { existsSync, rmdirSync, rmSync } from 'node:fs'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
@@ -13,7 +14,10 @@ import {
   shortDaemonSocketDir
 } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { probePreConnectCleanupResult } from '../../launch/daemon-cleanup-probes'
+import * as endpointAdoption from '../../launch/daemon-endpoint-adoption'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import * as launchedChild from '../../launch/daemon-launched-child'
+import { createOutOfProcessLauncher } from '../../launch/daemon-out-of-process-launcher'
 import {
   clearDaemonExitRecords,
   takeLastDaemonExit,
@@ -432,6 +436,47 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     } finally {
       killM1.mockRestore()
       probeMissing.mockRestore()
+    }
+
+    // Round 41 H3: Ready child B surviving an ordinary adoption lease failure notifies unprovenLiveOwner
+    // so subsequent missing-endpoint retries still guard B instead of launching a competing daemon C.
+    await rm(pidPath, { force: true })
+    const liveChildB = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
+      stdio: 'ignore',
+      windowsHide: true
+    })
+    const r41ChildB = { pid: liveChildB.pid!, startedAtMs: 2_000, launchNonce: 'r41-h3-child-B' }
+    const launchSpy = vi
+      .spyOn(launchedChild, 'launchDaemonChild')
+      .mockResolvedValue({ child: liveChildB, identity: r41ChildB })
+    const leaseSpy = vi
+      .spyOn(endpointAdoption, 'holdDaemonAdoptionLease')
+      .mockRejectedValueOnce(new Error('transient lease hello timeout'))
+    const h3Launcher = createOutOfProcessLauncher(dir)
+    const h3ReplacedCalls: { id: unknown; unprovenLiveOwner?: boolean }[] = []
+    try {
+      await expect(
+        h3Launcher(
+          socketPath,
+          tokenPath,
+          pidPath,
+          r41ChildB.launchNonce,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          (id, details) => {
+            h3ReplacedCalls.push({ id, unprovenLiveOwner: details?.unprovenLiveOwner })
+          }
+        )
+      ).rejects.toThrow('transient lease hello timeout')
+      expect(h3ReplacedCalls).toEqual([{ id: r41ChildB, unprovenLiveOwner: true }])
+    } finally {
+      launchSpy.mockRestore()
+      leaseSpy.mockRestore()
+      if (liveChildB.exitCode === null && liveChildB.signalCode === null) {
+        liveChildB.kill('SIGKILL')
+      }
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

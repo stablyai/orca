@@ -239,6 +239,9 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
       if (incumbentStillUnproven) {
         params.onIncumbentReplaced?.(incumbent, { unprovenLiveOwner: true })
       }
+      if (killOutcome.observedLiveOwner) {
+        params.onIncumbentReplaced?.(killOutcome.observedLiveOwner, { unprovenLiveOwner: true })
+      }
       params.signal?.throwIfAborted()
       throw ownershipError(
         'Daemon replacement aborted: the existing daemon could not be confirmed stopped'

@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
+import * as incarnation from '../../endpoint/identity/daemon-endpoint-incarnation'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import * as endpointProbe from '../../endpoint/publication/daemon-endpoint-probe'
 import {
@@ -36,7 +37,8 @@ import {
   noteDaemonIncarnationObservedLive,
   noteDaemonIncarnationProvenStopped,
   noteDaemonIncarnationStoppedByRestart,
-  noteDaemonShutdownDispatched
+  noteDaemonShutdownDispatched,
+  noteDaemonUnprovenLiveOwner
 } from './daemon-current-adapter'
 
 function cleanupRelocatedSocketDir(dir: string): void {
@@ -702,6 +704,119 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       trackR40M1.mockRestore()
       probeR40M1.mockRestore()
       clearDaemonExitRecords()
+    }
+
+    // Round 41 H1: Late failed reprobe of older A must NOT bump A above B authenticated during the wait,
+    // so after A exits, B remains the active guard owner.
+    const r41A = { pid: 9_390, startedAtMs: 2_000, launchNonce: 'r41-h1-A' }
+    const r41B = { pid: 9_391, startedAtMs: 1_500, launchNonce: 'r41-h1-B' }
+    const spawnerR41H1 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => ({ shutdown: async () => {} })
+    })
+    noteDaemonIncarnationObservedLive(spawnerR41H1, r41A)
+    noteDaemonIncarnationObservedLive(spawnerR41H1, r41B)
+    // Late failed reprobe reports older A as unprovenLiveOwner; B must stay ahead of A.
+    noteDaemonUnprovenLiveOwner(spawnerR41H1, r41A)
+    expect(getKnownGuardOwner(spawnerR41H1, r41A)).toEqual(r41B)
+    noteDaemonIncarnationProvenStopped(spawnerR41H1, r41A)
+    expect(getKnownGuardOwner(spawnerR41H1, r41A)).toEqual(r41B)
+
+    // Round 41 H2: PID reads [missing, missing, B] in killStaleDaemon mismatch retain B via observedLiveOwner
+    // so a subsequent missing-endpoint retry still guards B.
+    const r41DiscB = { pid: 9_392, startedAtMs: 2_000, launchNonce: 'r41-h2-B' }
+    await rm(pidPath, { force: true })
+    const killR41H2 = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    const warnR41H2 = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r41H2Guards: unknown[] = []
+    let r41H2Calls = 0
+    const readPidSpy = vi
+      .spyOn(incarnation, 'readDaemonPidRecordAsync')
+      .mockImplementation(async () => {
+        if (r41H2Calls === 1 && !existsSync(pidPath)) {
+          publishDaemonPidFile(pidPath, r41DiscB)
+        }
+        return null
+      })
+    const spawnerR41H2 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        r41H2Calls++
+        r41H2Guards.push(knownOwner)
+        const preserved = await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: null,
+          knownOwner,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw new Error('reprobe failed')
+          },
+          launchNonce: 'r41-h2-C',
+          onIncumbentReplaced
+        })
+        return preserved ?? { launchNonce: 'r41-h2-C', shutdown: async () => {} }
+      }
+    })
+    try {
+      const respawnR41H2 = createCurrentDaemonRespawnHandler(spawnerR41H2, () => null)
+      await expect(respawnR41H2('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      await rm(pidPath, { force: true })
+      await expect(respawnR41H2('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(r41H2Guards).toEqual([null, r41DiscB])
+    } finally {
+      readPidSpy.mockRestore()
+      killR41H2.mockRestore()
+      warnR41H2.mockRestore()
+    }
+
+    // Round 41 M1: PID reads [missing, B] for authenticated live B followed by a failed direct reprobe
+    // throws DaemonEndpointOwnershipError (not raw transport error) and emits NO died_respawn.
+    const r41LiveB = { pid: 9_395, startedAtMs: 2_000, launchNonce: 'r41-m1-B' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r41LiveB)
+    const warnR41M1 = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const trackR41M1 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
+      .mockImplementation(() => {})
+    const spawnerR41M1 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        const preserved = await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: null,
+          knownOwner,
+          adoptionIdentity: r41LiveB,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw new Error('ECONNRESET transport boom')
+          },
+          launchNonce: 'r41-m1-C',
+          onIncumbentReplaced
+        })
+        return preserved ?? { launchNonce: 'r41-m1-C', shutdown: async () => {} }
+      }
+    })
+    try {
+      noteDaemonIncarnationObservedLive(spawnerR41M1, r41LiveB)
+      const respawnR41M1 = createCurrentDaemonRespawnHandler(spawnerR41M1, () => r41LiveB)
+      await expect(respawnR41M1('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(trackR41M1).not.toHaveBeenCalled()
+    } finally {
+      warnR41M1.mockRestore()
+      trackR41M1.mockRestore()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

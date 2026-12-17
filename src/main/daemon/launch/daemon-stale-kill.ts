@@ -50,6 +50,8 @@ export type StaleDaemonKillOutcome = {
   killed: boolean
   /** Daemon absence is unproven; preserve its artifacts and do not fork a competing daemon. */
   liveOwnerSurvived: boolean
+  /** Still-live PID owner discovered on mismatch so callers can guard it if pidPath later vanishes. */
+  observedLiveOwner?: incarnation.DaemonPidOwner
 }
 
 export async function killStaleDaemon(
@@ -63,6 +65,10 @@ export async function killStaleDaemon(
   const probeEndpoint = options?.probeEndpoint ?? probe.probeSocketConnect
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   const warn = (message: string): void => safeCallback(() => console.warn(message))
+  const survived = (killed = false, observedLiveOwner?: incarnation.DaemonPidOwner) =>
+    observedLiveOwner
+      ? { killed, liveOwnerSurvived: true, observedLiveOwner }
+      : { killed, liveOwnerSurvived: true }
   const isPidExited = (pid: number): boolean => {
     try {
       process.kill(pid, 0)
@@ -128,7 +134,7 @@ export async function killStaleDaemon(
     record = await readFile(pidPath, 'utf8')
   } catch (error) {
     if (mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'), false)) {
-      return { killed: false, liveOwnerSurvived: true }
+      return survived()
     }
   }
   if (record !== undefined) {
@@ -140,11 +146,14 @@ export async function killStaleDaemon(
         (!expected || !incarnation.sameEndpointIdentity(expected, parsedPid))
       ) {
         notifyOwnerAbsentIfExited(expected?.pid)
-        return { killed: false, liveOwnerSurvived: true }
+        return survived(
+          false,
+          options?.onOwnerConfirmedAbsent && !isPidExited(parsedPid.pid) ? parsedPid : undefined
+        )
       }
       malformedRecord = parsedPid === null
       if (malformedRecord && expected && mustPreserveMissingOrTorn(false, true)) {
-        return { killed: false, liveOwnerSurvived: true }
+        return survived()
       }
       const identity = parsedPid ? await inspectOwner(parsedPid) : 'mismatch'
       if (parsedPid && identity === 'mismatch') {
@@ -153,28 +162,29 @@ export async function killStaleDaemon(
       if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
         if (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid)) {
           notifyOwnerAbsentIfExited(parsedPid?.pid)
-          return { killed: false, liveOwnerSurvived: true }
+          return survived()
         }
       }
       if (parsedPid && identity === 'unknown') {
         // Inconclusive process inspection never proves absence, even if the socket is missing.
         notifyOwnerAbsentIfExited(parsedPid.pid)
         warn('[daemon] Preserving daemon that could not be inspected: reason=identity_probe_failed')
-        return { killed: false, liveOwnerSurvived: true }
+        return survived()
       }
       if (parsedPid && identity === 'match') {
         const { pid, startedAtMs } = parsedPid
         const recheckIdentity = () => inspectOwner(parsedPid)
+        let discoveredLiveOwner: incarnation.DaemonPidOwner | undefined
         const checkStillOwned = async (): Promise<'owned' | 'absent' | 'unverified'> => {
           const current = await incarnation.readDaemonPidRecordAsync(pidPath)
           if (current === null || !incarnation.sameEndpointIdentity(parsedPid, current)) {
+            if (options?.onOwnerConfirmedAbsent && current !== null && !isPidExited(current.pid)) {
+              discoveredLiveOwner = current
+            }
             return options?.onOwnerConfirmedAbsent && isPidExited(pid) ? 'absent' : 'unverified'
           }
           const recheck = await recheckIdentity()
-          if (recheck === 'match') {
-            return 'owned'
-          }
-          return recheck === 'mismatch' ? 'absent' : 'unverified'
+          return recheck === 'match' ? 'owned' : recheck === 'mismatch' ? 'absent' : 'unverified'
         }
         const preSignalOwnership = await checkStillOwned()
         if (preSignalOwnership !== 'owned' || isCanceled?.() || options?.maySignal?.() === false) {
@@ -183,7 +193,7 @@ export async function killStaleDaemon(
           } else {
             notifyOwnerAbsentIfExited(pid)
           }
-          return { killed: false, liveOwnerSurvived: true }
+          return survived(false, discoveredLiveOwner)
         }
         const sentSignals = new Set<NodeJS.Signals>()
         try {
@@ -192,7 +202,7 @@ export async function killStaleDaemon(
         } catch (error) {
           // Only ESRCH proves absence; other errors must not authorize a competing daemon.
           if (!pidIdentity.isNoSuchProcessError(error)) {
-            return { killed: false, liveOwnerSurvived: true }
+            return survived()
           }
         }
         const abortWithWatchedKillCheck = async (): Promise<StaleDaemonKillOutcome> => {
@@ -204,12 +214,12 @@ export async function killStaleDaemon(
             notifyOwnerAbsent()
             if (exitCausedByDeliveredSignal(watchedExit.code, watchedExit.signal, sentSignals)) {
               takeLastDaemonExit(undefined, exitMatch)
-              return { killed: true, liveOwnerSurvived: true }
+              return survived(true, discoveredLiveOwner)
             }
           } else {
             notifyOwnerAbsentIfExited(pid)
           }
-          return { killed: false, liveOwnerSurvived: true }
+          return survived(false, discoveredLiveOwner)
         }
         let exited = sentSignals.size === 0
         if (sentSignals.size > 0) {
@@ -290,28 +300,25 @@ export async function killStaleDaemon(
     } catch {
       // Any unexpected error after reading a PID record must preserve the PID claim.
       notifyOwnerAbsentIfExited(expected?.pid)
-      return { killed: false, liveOwnerSurvived: true }
+      return survived()
     }
   }
-
   if (liveOwnerSurvived) {
     // Keep the exclusive PID claim when shutdown cannot establish absence.
-    return { killed: killedDaemon, liveOwnerSurvived }
+    return survived(killedDaemon)
   }
-
   // Fence removal to the inspected record so a concurrent replacement keeps its ownership.
   const matches = (content: string): boolean => content === record && !isCanceled?.()
   if (record !== undefined && !malformedRecord) {
     await claimAndUnlinkDaemonPidFile(pidPath, matches)
   }
-
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
   const endpointOutcome = await probeEndpoint(socketPath)
   // Without a confirmed exit — or on any owned/targeted preflight — an inconclusive probe leaves a possible live owner.
   const strictProbe =
     !confirmedAbsent || options?.requiredLaunchNonce !== undefined || expected !== undefined
   if (endpointOutcome === 'connected' || (strictProbe && endpointOutcome === 'unknown')) {
-    return { killed: killedDaemon, liveOwnerSurvived: true }
+    return survived(killedDaemon)
   }
   if (malformedRecord && probe.endpointIsProvenDead(endpointOutcome)) {
     // A publishing daemon's record is empty until written, so reclaim malformed records only once its endpoint is dead.

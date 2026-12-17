@@ -72,7 +72,8 @@ export function noteUnprovenLiveOwner(
   if (inc.key && tracker.provenStoppedKeys.has(inc.key)) {
     return
   }
-  noteObservedOrder(tracker, inc, true)
+  // Never bump an older incumbent above a successor authenticated during the wait; only assign order if unseen.
+  noteObservedOrder(tracker, inc)
   retainUnprovenGuard(tracker, inc)
 }
 

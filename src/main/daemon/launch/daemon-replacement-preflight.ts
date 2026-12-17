@@ -107,9 +107,12 @@ export async function prepareDaemonReplacement(
         options.onIncumbentReplaced?.(unprovenOwner, { unprovenLiveOwner: true })
       }
       options.signal?.throwIfAborted()
-      if (blockedByRestart || options.isRestartCanceled?.() === true) {
+      const blocked = blockedByRestart || options.isRestartCanceled?.() === true
+      if (blocked || (unprovenOwner && !(error instanceof DaemonEndpointOwnershipError))) {
         throw ownershipError(
-          'Daemon replacement aborted: a restart blocked adoption of the existing daemon'
+          blocked
+            ? 'Daemon replacement aborted: a restart blocked adoption of the existing daemon'
+            : 'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
         )
       }
       throw error

@@ -1,3 +1,4 @@
+import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { runHostDaemonLaunch } from '../../startup/quit/host-shutdown-state'
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -9,12 +10,7 @@ import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
-import {
-  DaemonEndpointUnavailableError,
-  launchDaemonChild,
-  launchedDaemonHandle,
-  cleanupFailedChildLease
-} from './daemon-launched-child'
+import * as launchedChild from './daemon-launched-child'
 import { getDaemonEntryPath, probeDaemonSocket as probeSocket } from './daemon-launch-paths'
 import { materializeRelocatedDaemonHost } from '../executable-host/windows/daemon-host-relocation'
 import { pruneDaemonHostStaging } from '../executable-host/windows/daemon-host-prune'
@@ -162,7 +158,7 @@ export function createOutOfProcessLauncher(
               : resolveAotDaemonRustPtyHostBin(relocatedHost?.execPath)
           ])
           signal?.throwIfAborted()
-          const launched = await launchDaemonChild(
+          const launched = await launchedChild.launchDaemonChild(
             {
               ...targetParams,
               forkEntryPath: relocatedHost ? relocatedHost.entryPath : entryPath,
@@ -218,7 +214,7 @@ export function createOutOfProcessLauncher(
                   }
                   return staged.kind === 'mac'
                     ? staged.handle
-                    : launchedDaemonHandle(staged.launched)
+                    : launchedChild.launchedDaemonHandle(staged.launched)
                 }
               })
         signal?.throwIfAborted()
@@ -269,7 +265,10 @@ export function createOutOfProcessLauncher(
           }
           launched = spawned.launched
         } catch (error) {
-          if (!(error instanceof DaemonEndpointUnavailableError) || error.reason !== 'occupied') {
+          if (
+            !(error instanceof launchedChild.DaemonEndpointUnavailableError) ||
+            error.reason !== 'occupied'
+          ) {
             throw error
           }
           console.warn(
@@ -279,12 +278,14 @@ export function createOutOfProcessLauncher(
         }
 
         try {
-          return await leaseHandle(launchedDaemonHandle(launched), {
+          return await leaseHandle(launchedChild.launchedDaemonHandle(launched), {
             expectedIdentity: launched.identity
           })
         } catch (error) {
-          if (await cleanupFailedChildLease(launched, pidPath, error)) {
+          if (await launchedChild.cleanupFailedChildLease(launched, pidPath, error)) {
             onIncumbentReplaced?.(launched.identity)
+          } else if (!childProcessHasExited(launched.child)) {
+            onIncumbentReplaced?.(launched.identity, { unprovenLiveOwner: true })
           }
           throw error
         }

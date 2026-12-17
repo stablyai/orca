@@ -580,6 +580,7 @@ describe('killStaleDaemon signal errors', () => {
     let m2TimeoutAccepted = 0
     let m2TimeoutStopped = 0
     try {
+      let m2Settled = false
       const verifyPromise = verifyUnackedShutdownExit({
         socketPath,
         pidPath,
@@ -587,16 +588,16 @@ describe('killStaleDaemon signal errors', () => {
         target: ownerA,
         error: new Error('shutdown write epipe'),
         options: {
-          onShutdownAccepted: () => {
-            m2TimeoutAccepted++
-          },
-          onTargetStopped: () => {
-            m2TimeoutStopped++
-          }
+          onShutdownAccepted: () => void m2TimeoutAccepted++,
+          onTargetStopped: () => void m2TimeoutStopped++
         }
+      }).finally(() => {
+        m2Settled = true
       })
       const rejection = expect(verifyPromise).rejects.toThrow('shutdown write epipe')
-      await vi.advanceTimersByTimeAsync(6_000)
+      while (!m2Settled) {
+        await vi.advanceTimersByTimeAsync(100)
+      }
       await rejection
       expect(m2TimeoutAccepted).toBe(1)
       expect(m2TimeoutStopped).toBe(1)
@@ -613,7 +614,7 @@ describe('killStaleDaemon signal errors', () => {
     const m1Child = new EventEmitter()
     watchLaunchedDaemonExit(m1Child, ownerA)
     publishDaemonPidFile(pidPath, { pid: daemonPid + 3, startedAtMs: 4, launchNonce: 'live-B-m1' })
-    const m1BServer = createServer((sock) => sock.resume())
+    const m1BServer = trackServer(createServer((sock) => sock.resume()))
     await new Promise<void>((resolve) => m1BServer.listen(socketPath, resolve))
     let m1AAlive = true
     let lostSawLiveB = false
@@ -683,12 +684,8 @@ describe('killStaleDaemon signal errors', () => {
         target: ownerA,
         error: new Error('lost reply'),
         options: {
-          onShutdownAccepted: () => {
-            lostAccepted++
-          },
-          onTargetStopped: () => {
-            lostStopped++
-          }
+          onShutdownAccepted: () => void lostAccepted++,
+          onTargetStopped: () => void lostStopped++
         }
       })
       const lostRejection = expect(lostPromise).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
@@ -705,7 +702,7 @@ describe('killStaleDaemon signal errors', () => {
       expect(takeLastDaemonExit(undefined, ownerA)).toBeNull()
     } finally {
       m1DrainKillSpy.mockRestore()
-      await new Promise<void>((resolve) => m1BServer.close(() => resolve()))
+      await closeServerNow(m1BServer)
       rmSync(socketPath, { force: true })
     }
 
