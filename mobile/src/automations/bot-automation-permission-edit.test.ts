@@ -226,11 +226,13 @@ describe('Mobile bot automation permission draft and capability guard', () => {
       permissionMode: 'full-access'
     })
     // Even if the unsaved draft cleared permissionMode, the persisted record still blocks chat handoff.
-    const unsavedDraft = {
-      ...botAutomationDraft(savedWithOverride),
-      target: { botId: 'bot-1', runsIn: 'new' as const, resultsTo: 'chat' as const }
-    }
-    expect(unsavedDraft.target.permissionMode).toBeUndefined()
+    const openedDraft = botAutomationDraft(savedWithOverride)
+    const clearedTarget = { ...openedDraft.target! }
+    delete clearedTarget.permissionMode
+    const unsavedClearedDraft = { ...openedDraft, target: clearedTarget }
+    expect(botAutomationUpdates(savedWithOverride, unsavedClearedDraft, SCHEDULED_AT)).toEqual({
+      bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat', permissionMode: null }
+    })
     const onBlocked = vi.fn()
     const onProceed = vi.fn()
     expect(runMobileBotEventChatHandoff(savedWithOverride, t, { onBlocked, onProceed })).toBe(false)
