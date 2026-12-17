@@ -34,33 +34,32 @@ export type SignalSender = (pid: number, signal: NodeJS.Signals) => void
 export function createProcessTableSnapshotReader(
   readFresh: ProcessTableReader
 ): ProcessTableReader {
-  let queued: { promise: Promise<ProcessTableCapture>; started: boolean } | null = null
-
-  const read: ProcessTableReader = (timeoutMs) => {
-    if (queued && !queued.started) {
+  type QueuedScan = {
+    promise: Promise<ProcessTableCapture>
+    nativeBudgetMs: number | undefined
+  }
+  let queued: QueuedScan | null = null
+  const read: ProcessTableReader = (timeoutMs, nativeBudgetMs) => {
+    if (queued) {
+      // A shared scan must leave every caller its full ps window.
+      if (nativeBudgetMs !== undefined) {
+        queued.nativeBudgetMs = Math.min(queued.nativeBudgetMs ?? nativeBudgetMs, nativeBudgetMs)
+      }
       return queued.promise
     }
 
-    const entry: { promise: Promise<ProcessTableCapture>; started: boolean } = {
-      promise: Promise.resolve(undefined as never),
-      started: false
-    }
-    entry.promise = Promise.resolve().then(() => {
-      // Start each later request’s scan within its own deadline, without queuing behind an older one.
-      entry.started = true
-      return readFresh(timeoutMs)
-    })
-    queued = entry
-    const clearQueued = (): void => {
-      if (queued === entry) {
+    const entry: QueuedScan = {
+      nativeBudgetMs,
+      promise: Promise.resolve().then(() => {
         queued = null
-      }
+        return readFresh(timeoutMs, entry.nativeBudgetMs)
+      })
     }
-    void entry.promise.then(clearQueued, clearQueued)
+    queued = entry
     return entry.promise
   }
-  // Sharing a scan keeps the wrapped reader's in-process allowance.
-  read.deadlineAllowanceMs = readFresh.deadlineAllowanceMs
+  read.nativeBudgetMs = readFresh.nativeBudgetMs
+  read.verificationMs = readFresh.verificationMs
   return read
 }
 
@@ -80,13 +79,14 @@ export function readProcessTableBeforeDeadline(
       clearTimeout(timer)
       resolve(capture)
     }
+    const nativeBudgetMs = readTable.nativeBudgetMs?.(timeoutMs) ?? 0
     const timer = setTimeout(
       () => finish(null),
-      timeoutMs + (readTable.deadlineAllowanceMs?.(timeoutMs) ?? 0)
+      timeoutMs + nativeBudgetMs + (readTable.verificationMs ?? 0)
     )
     timer.unref?.()
     try {
-      void readTable(timeoutMs).then(
+      void readTable(timeoutMs, nativeBudgetMs).then(
         (rows) => finish(rows),
         () => finish(null)
       )
