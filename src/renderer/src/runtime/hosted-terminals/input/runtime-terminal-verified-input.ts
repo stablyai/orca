@@ -24,7 +24,12 @@ export async function sendRuntimePtyInputVerified(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
+  options?: {
+    requireWriteSettlement?: true
+    /** Asks only the local provider; remote hosts keep the acknowledgment they give today. */
+    requireLocalWriteSettlement?: true
+    requireStartupDialog?: string
+  }
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -46,9 +51,13 @@ export async function sendRuntimePtyInputVerified(
     if (isPtyDetachedFromWindow(ptyId)) {
       return false
     }
-    if (options?.requireWriteSettlement) {
-      // Why: an answer that dismisses its card must not fall back to an unacknowledged write.
-      const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, options)
+    if (options?.requireWriteSettlement || options?.requireLocalWriteSettlement) {
+      // Why: an answer that dismisses its card, or a chat body that Enter follows, must not fall
+      // back to an unacknowledged write: a refused or partial write would be written again whole.
+      const accepted = await window.api.pty.writeAccepted(ptyId, data, inputKind, {
+        requireWriteSettlement: true,
+        requireStartupDialog: options.requireStartupDialog
+      })
       if (accepted) {
         recordRuntimeTerminalInputForPtyId(ptyId)
       }

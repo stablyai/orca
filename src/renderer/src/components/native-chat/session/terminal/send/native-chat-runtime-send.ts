@@ -5,7 +5,6 @@ import {
   waitForNativeChatPtyIdle
 } from './native-chat-pty-send-queue'
 import { sendNativeChatObservedWrites } from './native-chat-observed-send'
-import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
@@ -47,58 +46,18 @@ export function sendNativeChatMessage(
   text: string,
   options?: NativeChatSendOptions
 ): NativeChatSendHandle {
-  if (options?.onWriteRejected || options?.onDeliverySettled) {
-    return sendNativeChatObservedWrites(
-      ptyId,
-      [
-        { data: buildNativeChatPasteBytes(text), delayBeforeMs: 0 },
-        {
-          data: NATIVE_CHAT_SUBMIT,
-          delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
-          afterPasteOf: text
-        }
-      ],
-      options
-    )
-  }
-  return enqueueNativeChatPtySend(
+  return sendNativeChatObservedWrites(
     ptyId,
-    NATIVE_CHAT_SUBMIT_DELAY_MS + clearConfirmDurationMs(options),
-    ({ isCancelled, delay, markSubmitted, markWriteStarted }) => {
-      if (isCancelled()) {
-        return
+    [
+      { data: buildNativeChatPasteBytes(text), delayBeforeMs: 0 },
+      {
+        data: NATIVE_CHAT_SUBMIT,
+        delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
+        afterPasteOf: text
       }
-      clearThenWrite(
-        ptyId,
-        options,
-        delay,
-        () => {
-          if (isCancelled()) {
-            return
-          }
-          markWriteStarted()
-          const lineWasEmpty = readNativeChatInputLine(options?.readInputLine) === ''
-          sendRuntimePtyInput(ptyId, buildNativeChatPasteBytes(text), 'driving')
-          // Measure the Enter delay from the actual body write so renderer stalls cannot collapse the gap.
-          delay(NATIVE_CHAT_SUBMIT_DELAY_MS, () =>
-            afterNativeChatPasteLands({
-              readInputLine: options?.readInputLine,
-              lineWasEmpty,
-              text,
-              delay,
-              submit: () => {
-                sendRuntimePtyInput(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
-                markSubmitted()
-              }
-            })
-          )
-        },
-        () => markSubmitted('not-submitted')
-      )
-    },
-    {
-      onCancelUnsubmitted: () => clearUnsubmittedAgentInput(ptyId, options)
-    }
+    ],
+    // Enter follows only a body the transport accepted.
+    { ...options, stopOnUnconfirmed: true }
   )
 }
 
