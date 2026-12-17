@@ -30,3 +30,13 @@ export function parseCodexModelId(id: string): { model: string; provider?: strin
   }
   return { provider: pair[0], model: pair[1] }
 }
+
+/** Why a typed `--model` cannot name a configured model; `undefined` when it can. */
+export function codexModelIdRefusal(id: string): string | undefined {
+  try {
+    parseCodexModelId(id)
+    return undefined
+  } catch {
+    return 'Agent codex needs a configured model id as `orca agent models --agent codex` lists it. Quote it so the shell keeps its double quotes.'
+  }
+}

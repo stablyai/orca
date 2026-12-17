@@ -54,6 +54,34 @@ describe('checkAgentLaunchModelPreferences for the Codex effort ladder', () => {
   })
 })
 
+describe('checkAgentLaunchModelPreferences for a configured Codex provider', () => {
+  it('launches a listed pick on its own provider and refuses an id the shell stripped', () => {
+    const model = 'codex-provider:["azure","gpt-deployment"]'
+    expect(checkAgentLaunchModelPreferences({ agent: 'codex', model, effort: 'high' })).toEqual({
+      preferences: { model, effort: 'high' }
+    })
+    expect(
+      resolveAgentSessionOptionLaunch('codex', { model, effort: 'high' }, [], false)
+    ).toMatchObject({
+      args: [
+        '-m',
+        'gpt-deployment',
+        '-c',
+        'model_provider=azure',
+        '-c',
+        'model_reasoning_effort=high'
+      ],
+      appliedValues: { model, effort: 'high' }
+    })
+
+    const stripped = checkAgentLaunchModelPreferences({
+      agent: 'codex',
+      model: 'codex-provider:[azure,gpt-deployment]'
+    })
+    expect('refusal' in stripped && stripped.refusal.code).toBe('invalid_argument')
+  })
+})
+
 describe('checkAgentLaunchModelPreferences for the Grok effort ladder', () => {
   it('accepts max for a BYOK model Orca does not seed and launches it unchanged', () => {
     expect(

@@ -7,6 +7,7 @@ import {
   getAgentSessionOptionLaunchCatalog
 } from '../../agent-session/options/agent-session-option-catalog'
 import { piModelOptionIdRefusal } from '../../agent-session/options/catalog-providers/agent-session-option-catalog-pi'
+import { codexModelIdRefusal } from '../../agent-session/options/model-catalog/codex-provider-model'
 import {
   launchAcceptsChoice,
   resolveAgentSessionOptionLaunch
@@ -80,9 +81,14 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
   }
 
-  const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
-  if (piRefusal) {
-    return refuse('invalid_argument', piRefusal)
+  const modelIdRefusal =
+    args.agent === 'pi'
+      ? piModelOptionIdRefusal(args.model)
+      : args.agent === 'codex'
+        ? codexModelIdRefusal(args.model)
+        : undefined
+  if (modelIdRefusal) {
+    return refuse('invalid_argument', modelIdRefusal)
   }
 
   if (args.effort) {

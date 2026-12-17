@@ -38,6 +38,20 @@ model_reasoning_effort = "xhigh"
 
 Create a Codex Chat and open the model picker in the composer before sending the first message. Select **inkling-2-mini · Local**. The picker reads the profile's model, provider and effort choice. The provider's endpoint and authentication come from the account's main config. Start another chat to choose a different provider.
 
+A provider can read its key from an environment variable and send it in a request header such as `api-key`. Name the header and the variable in `env_http_headers`.
+
+```toml
+[model_providers.gateway]
+name = "Gateway"
+base_url = "https://gateway.example.com/v1"
+wire_api = "responses"
+env_http_headers = { "api-key" = "GATEWAY_API_KEY" }
+```
+
+Codex reads the variable from its own environment and omits the header when the variable is unset. A Chat receives your login-shell exports unless you turned off [**Use your shell environment**](/docs/agents/native-chat).
+
+The same choices work from the CLI. `orca agent models --agent codex` lists each one with its ID. Pass that ID to `--model` in `orca agent launch` or `orca orchestration worker-start`, and quote it so the shell keeps its double quotes. The agent starts on that provider in Chat and in a terminal.
+
 ## Account hot-swap
 
 Many Codex users run multiple accounts to stretch rate limits. Orca's account switcher swaps the active account without re-login or config edits. See [Hot-swap Codex accounts](/docs/agents/codex-hot-swap).
