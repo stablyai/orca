@@ -37,8 +37,11 @@ export type MobileNativeChatTurnSummary = {
 
 /** A background command or subagent group that finished fine folds with its settled turn. */
 function finishedFine(block: NativeChatBlock): boolean {
+  // Stopped is as finished as done: only work still running, or failed, has news after the turn.
   if (isBackgroundTaskBlock(block)) {
-    return normalizeBackgroundTaskState(block.state) === 'done'
+    // Status unavailable is lost contact, not an outcome: it stays out where it can be seen.
+    const state = normalizeBackgroundTaskState(block.state)
+    return state === 'done' || state === 'idle'
   }
   return (
     isSubagentGroupBlock(block) &&
@@ -47,8 +50,8 @@ function finishedFine(block: NativeChatBlock): boolean {
   )
 }
 
-/** On a phone a finished background command or subagent folds with its turn; one still running,
- *  failed or stopped stays out of the fold, as Orca cards always do. */
+/** On a phone a finished or stopped background command or subagent folds with its turn; one still
+ *  running or failed stays out of the fold, as Orca cards always do. */
 export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared: boolean): boolean {
   if (!shared || isNativeChatOrcaCard(message)) {
     return shared

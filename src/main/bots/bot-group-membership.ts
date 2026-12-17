@@ -135,7 +135,7 @@ export async function updateBotGroup(
 /** A deleted bot leaves every room as a membership removal would. */
 export async function removeBotFromGroups(groups: BotGroupRuntime, botId: string): Promise<void> {
   const staying = (member: BotGroupMember) => member.botId !== botId
-  for (const { id } of groups.store.list()) {
+  for (const { id } of groups.store.list({ strict: true })) {
     await runKeyedSerializedOperation(groups.queues, id, async () => {
       const previous = groups.store.get(id)
       if (!previous.members.every(staying)) {

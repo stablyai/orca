@@ -932,14 +932,7 @@
       "windowWeeklyModel": "Wöchentliche Modellnutzung",
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
-      "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
-      "autoContinueCancelFailed": "Die automatische Fortsetzung konnte nicht abgebrochen werden. Versuche es erneut.",
-      "autoContinueCancel": "Nicht fortsetzen",
-      "statusResetAt": "Zurückgesetzt um {{time}}",
-      "statusResetsAt": "Wird um {{time}} zurückgesetzt",
-      "statusContinuesShortly": "Orca setzt gleich fort",
-      "statusContinuesThen": "Orca setzt dann fort",
-      "statusWontContinue": "Orca setzt nicht automatisch fort"
+      "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben."
     },
     "useImageUpload": {
       "attachFailed": "Anhängen fehlgeschlagen",
@@ -2353,15 +2346,7 @@
         "failed": "Fehlgeschlagen",
         "unexpected": "Unerwartet beendet",
         "stopping": "Wird gestoppt…",
-        "workerCount_one": "{{count}} Worker",
-        "workerCount_other": "{{count}} Worker",
-        "taskCount_one": "{{count}} Aufgabe",
-        "taskCount_other": "{{count}} Aufgaben",
-        "failedCount": "{{count}} fehlgeschlagen",
-        "needsYouCount": "{{count}} mit Handlungsbedarf",
-        "runningCount": "{{count}} laufend",
-        "workersRegion": "Worker",
-        "stopOnComputer": "Worker auf dem Computer stoppen oder entfernen, auf dem sie laufen"
+        "unavailable": "Status unbekannt"
       },
       "steer": {
         "notAnswered": "Nicht beantwortet",
@@ -4668,7 +4653,6 @@
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",
-      "running": "Schließt 2 Min. nach Ende",
       "finished": "Schließt in {{countdown}}"
     },
     "terminalLayoutSheet": {

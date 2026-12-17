@@ -4,6 +4,7 @@ import {
   mobileNativeChatTurnSummaries,
   type MobileNativeChatTurnSummary
 } from './mobile-native-chat-turn-summary'
+import { mobileNativeChatRowsToldBySteps } from './mobile-native-chat-told-by-steps'
 import {
   mobileNativeChatRowGaps,
   type MobileNativeChatRowGaps
@@ -50,7 +51,7 @@ function mobileNativeChatTurnFold({
   expandedTurnKeys: ReadonlySet<string>
   botAnswers: boolean
 }): NativeChatTurnFold {
-  return nativeChatTurnFold({
+  const fold = nativeChatTurnFold({
     rows: rows.map((message, index) => {
       const row = nativeChatTurnFoldRow(
         message,
@@ -63,6 +64,14 @@ function mobileNativeChatTurnFold({
     settledTurnKeys,
     expandedTurnKeys
   })
+  // One command, one row: a task row goes while the step that started it shows as its own line.
+  const told = mobileNativeChatRowsToldBySteps(
+    rows,
+    turnKeys,
+    fold.foldedRows,
+    (turnKey) => expandedTurnKeys.has(turnKey) && settledTurnKeys.has(turnKey)
+  )
+  return told.length === 0 ? fold : { ...fold, foldedRows: new Set([...fold.foldedRows, ...told]) }
 }
 
 // Invisible thoughts neither join nor split work runs; visible thoughts stay inside the run.
