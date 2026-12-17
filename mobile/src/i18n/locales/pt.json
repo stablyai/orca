@@ -3224,6 +3224,8 @@
       "terminals_other": "{{count}} terminais",
       "upToDate": "Atualizado",
       "alreadyCurrent": "O Orca está atualizado",
+      "olderThanClient": "Mais antigo que este app",
+      "olderThanHost": "Mais antigo que {{host}}",
       "serverUpdateAnyway": "Atualizar {{server}} mesmo assim?",
       "updateAnyway": "Atualizar mesmo assim",
       "notNow": "Agora não",

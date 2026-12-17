@@ -3212,6 +3212,8 @@
       "terminals_other": "{{count}} 個終端機",
       "upToDate": "已是最新",
       "alreadyCurrent": "Orca 已是最新版本",
+      "olderThanClient": "版本比此 App 舊",
+      "olderThanHost": "版本比 {{host}} 舊",
       "serverUpdateAnyway": "仍要更新 {{server}} 嗎？",
       "updateAnyway": "仍要更新",
       "notNow": "暫時不要",

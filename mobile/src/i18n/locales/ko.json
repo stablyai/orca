@@ -3145,6 +3145,8 @@
       "terminals_other": "터미널 {{count}}개",
       "upToDate": "최신 상태",
       "alreadyCurrent": "Orca가 최신 상태입니다",
+      "olderThanClient": "이 앱보다 오래된 버전",
+      "olderThanHost": "{{host}}보다 오래된 버전",
       "serverUpdateAnyway": "그래도 {{server}} 업데이트를 진행할까요?",
       "updateAnyway": "그래도 업데이트",
       "notNow": "나중에",
