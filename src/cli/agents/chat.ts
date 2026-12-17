@@ -63,6 +63,7 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
 
 const SKIP_REASONS: Record<string, string> = {
   not_open: 'not open',
+  tab_replaced: 'its tab was replaced while closing, so the new tab was left open; check the chat',
   working: 'working; pass --force to close it anyway',
   blocked: 'blocked on a question or approval; pass --force to close it anyway',
   waiting: 'waiting for a person; pass --force to close it anyway'

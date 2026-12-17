@@ -24,7 +24,7 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       '--session takes one or more chat session ids, comma-separated; an `orca_session_id:` prefix is accepted, and a chat that was `/clear`ed is found by its original id. Prints one line per id: closed, would close, not found, skipped (<reason>) or refused (<reason>).',
       "Closing is the same as the tab X in the Orca UI: the chat stays in Session History and nothing is deleted, but a turn in progress ends. A bot's chat is the exception, even with --force: its tab closes and the turn keeps running in the bot's Activity.",
-      'The host skips a chat that is not open, and a chat that is working, blocked or waiting for a person. It refuses a terminal agent (not a chat) and the chat this command runs in. --force closes the busy chats and your own chat anyway.',
+      'The host skips a chat that is not open (unless a closed tab left its agent running: then the shutdown is retried), a chat whose tab was replaced while closing, and a chat that is working, blocked or waiting for a person. It refuses a terminal agent (not a chat) and the chat this command runs in. --force closes the busy chats and your own chat anyway.',
       '--dry-run runs the same checks on the host and closes nothing: it reports closed ids as "would close".',
       'Exit code: 1 if any id was not closed. With --dry-run, 1 only if an id is not found or would be refused; ids that would be skipped exit 0.'
     ],
