@@ -43,6 +43,16 @@ export type DaemonProcessHandle = {
   shutdown(): Promise<void>
 }
 
+export type OnIncumbentReplacedDetails = {
+  /** Target was proven absent (e.g. ESRCH) without kill attribution; tear down without retiring crash telemetry. */
+  confirmedAbsentOnly?: boolean
+}
+
+export type OnIncumbentReplacedCallback = (
+  identity: DaemonPidOwner | null,
+  details?: OnIncumbentReplacedDetails
+) => void
+
 export type DaemonLauncher = (
   socketPath: string,
   tokenPath: string,
@@ -53,7 +63,7 @@ export type DaemonLauncher = (
   restartOwner?: DaemonEndpointIdentity | null,
   isRestartCanceled?: () => boolean,
   replaceReason?: DaemonReplaceReason,
-  onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonEnsureRunningOptions = {
@@ -62,7 +72,7 @@ export type DaemonEnsureRunningOptions = {
   /** Clear any cached handle only after respawn throttle admission succeeds. */
   clearHandleOnAdmit?: boolean
   /** Notified when preflight stops an incumbent (identity) or attributes self-retirement (null). */
-  onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
 }
 
 export type DaemonSpawnerOptions = {
@@ -142,5 +152,5 @@ export type ReplacementPreflightOptions = {
   tryLiveHandover?: SameProtocolHandoverAttemptFn
   launchNonce: string
   signal?: AbortSignal
-  onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
 }

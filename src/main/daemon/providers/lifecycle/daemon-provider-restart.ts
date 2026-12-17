@@ -21,6 +21,7 @@ import {
 } from './daemon-restart-state'
 import {
   createRestartedProvider,
+  createRestartIncumbentReplacedHandler,
   teardownRestartTargetIfStillOwned
 } from './daemon-restart-teardown'
 export { createRestartedProvider }
@@ -57,7 +58,9 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
   const initial = daemonState.getDaemonProvider()
   const initialAdapter = initial && routing.getCurrentDaemonAdapter(initial)
   const pinned =
-    initialAdapter?.getDaemonIdentity() ?? initialAdapter?.getLastAuthenticatedDaemonIdentity()
+    initialAdapter?.getLatestObservedDaemonIdentity?.() ??
+    initialAdapter?.getDaemonIdentity() ??
+    initialAdapter?.getLastAuthenticatedDaemonIdentity()
   const knownRelay = targeted ? null : deferred.currentRestartRelay()
   if (elevated && (await getWindowsAdministratorStatus()) !== true) {
     throw new Error('Could not verify administrator privileges for terminal restart')
@@ -227,12 +230,12 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     await assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
     currentSpawner.resetHandle()
     const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled, {
-      onIncumbentReplaced: (incumbent) => {
-        if (incumbent && sameEndpointIdentity(expectedOwner, incumbent)) {
-          lifecycle.noteDaemonIncarnationRetiredByRestart(currentSpawner, expectedOwner)
-          endPrimaryStoppedHost()
-        }
-      }
+      onIncumbentReplaced: createRestartIncumbentReplacedHandler({
+        expectedOwner,
+        retireIncarnation: (id, opts) =>
+          lifecycle.noteDaemonIncarnationRetiredByRestart(currentSpawner, id, opts),
+        onExpectedStopped: endPrimaryStoppedHost
+      })
     })
     launched = true
     assertActive()

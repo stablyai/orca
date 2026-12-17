@@ -1,4 +1,6 @@
+import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
+import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -7,6 +9,8 @@ import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 import type { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import type { DaemonProcessHandle } from './daemon-spawner'
+import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
+import type { StaleDaemonKillOutcome } from './daemon-stale-kill'
 
 export type StaleDaemonReplacementDeps = {
   cleanupIdleDaemon: typeof cleanupDaemonForProtocol
@@ -36,7 +40,7 @@ export async function replaceStaleOrMismatchedDaemon(
       incumbentClient?: DaemonClient
       onIncumbentRetiring?: () => void
     }) => Promise<LiveHandoverAttemptResult>
-    onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
+    onIncumbentReplaced?: OnIncumbentReplacedCallback
   },
   deps: StaleDaemonReplacementDeps
 ): Promise<DaemonProcessHandle | null> {
@@ -122,5 +126,64 @@ export async function replaceStaleOrMismatchedDaemon(
       ? '[daemon] Replaced idle daemon launched before the current app bundle was installed'
       : '[daemon] Replaced idle daemon launched from a different app path'
   )
+  return null
+}
+
+/** Process-level recovery for an unresponsive incumbent, separating kill attribution from confirmed absence. */
+export async function recoverUnresponsivePreflightIncumbent(params: {
+  incumbent: DaemonPidOwner | null
+  attributedReason: DaemonReplaceReason | null
+  signal?: AbortSignal
+  mayReplace: () => boolean
+  ownershipError: (message: string) => DaemonEndpointOwnershipError
+  reclaimPreviousBoot: (owner: DaemonPidOwner) => Promise<boolean>
+  killStale: (onOwnerConfirmedAbsent: () => void) => Promise<StaleDaemonKillOutcome>
+  reprobeOwner: () => Promise<DaemonProcessHandle>
+  onIncumbentReplaced?: OnIncumbentReplacedCallback
+}): Promise<DaemonProcessHandle | null> {
+  const { incumbent, attributedReason, mayReplace, ownershipError } = params
+  const prevBootReclaimed =
+    !mayReplace() && incumbent ? await params.reclaimPreviousBoot(incumbent) : false
+  if (
+    !mayReplace() &&
+    incumbent &&
+    !prevBootReclaimed &&
+    inspectProcessLiveness(incumbent.pid).status !== 'exited'
+  ) {
+    throw ownershipError('Terminal daemon recovery requires a new confirmation')
+  }
+  let ownerAbsent = prevBootReclaimed
+  const killOutcome = await params.killStale(() => {
+    ownerAbsent = true
+  })
+  if (killOutcome.killed) {
+    trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
+    if (incumbent) {
+      params.onIncumbentReplaced?.(incumbent)
+    }
+  } else if (
+    incumbent &&
+    (ownerAbsent ||
+      (!killOutcome.liveOwnerSurvived && inspectProcessLiveness(incumbent.pid).status === 'exited'))
+  ) {
+    params.onIncumbentReplaced?.(incumbent, { confirmedAbsentOnly: true })
+  }
+  if (killOutcome.liveOwnerSurvived) {
+    try {
+      return await params.reprobeOwner()
+    } catch {
+      params.signal?.throwIfAborted()
+      throw ownershipError(
+        'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
+      )
+    }
+  }
+  if (!killOutcome.killed && attributedReason) {
+    if (params.onIncumbentReplaced) {
+      params.onIncumbentReplaced(null)
+    } else {
+      trackDaemonReplaced(attributedReason, 0)
+    }
+  }
   return null
 }

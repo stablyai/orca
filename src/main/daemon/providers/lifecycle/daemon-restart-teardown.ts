@@ -1,6 +1,14 @@
 import { HOST_LOST_EXIT_CAUSE } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
-import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  sameEndpointIdentity,
+  type DaemonPidOwner
+} from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { safeCallback } from '../../launch/daemon-cleanup-probes'
+import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import type {
+  DaemonProcessHandle,
+  OnIncumbentReplacedCallback
+} from '../../launch/daemon-spawner-types'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -21,10 +29,11 @@ export function teardownRestartTargetIfStillOwned(params: {
 }): void {
   const sameHost = (id: DaemonEndpointIdentity | null | undefined): boolean =>
     !id || sameEndpointIdentity(params.expectedOwner, id)
-  if (
-    !sameHost(params.currentOnly.getDaemonIdentity()) ||
-    !sameHost(params.currentOnly.getLastAuthenticatedDaemonIdentity?.())
-  ) {
+  const latestAdapter =
+    params.currentOnly.getLatestObservedDaemonIdentity?.() ??
+    params.currentOnly.getDaemonIdentity() ??
+    params.currentOnly.getLastAuthenticatedDaemonIdentity?.()
+  if (!sameHost(latestAdapter)) {
     return
   }
   const { currentAdapter } = params
@@ -33,9 +42,45 @@ export function teardownRestartTargetIfStillOwned(params: {
   if (currentAdapter instanceof DegradedDaemonPtyProvider) {
     safeCallback(() => currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit))
   }
-  if (sameHost(params.primaryRelayHost?.getDaemonIdentity?.())) {
+  const latestRelay =
+    params.primaryRelayHost?.getDaemonIdentity?.() ??
+    params.primaryRelayHost?.getLastHelloDaemonIdentity?.()
+  if (sameHost(latestRelay)) {
     safeCallback(() => params.endRelays(params.primaryRelayHost))
   }
+}
+
+export function createRestartIncumbentReplacedHandler(params: {
+  expectedOwner: DaemonEndpointIdentity
+  retireIncarnation: (identity: DaemonPidOwner, options?: { matchOnly?: boolean }) => void
+  onExpectedStopped: () => void
+}): OnIncumbentReplacedCallback {
+  return (incumbent, details) => {
+    if (!incumbent) {
+      return
+    }
+    if (sameEndpointIdentity(params.expectedOwner, incumbent)) {
+      if (!details?.confirmedAbsentOnly) {
+        params.retireIncarnation(params.expectedOwner)
+      }
+      params.onExpectedStopped()
+    } else if (!details?.confirmedAbsentOnly) {
+      // Retire any specifically host-killed child (e.g. failed lease cleanup) without tearing down expectedOwner.
+      params.retireIncarnation(incumbent, { matchOnly: true })
+    }
+  }
+}
+
+export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): string {
+  if (handle?.adopted || handle?.inheritedSessions) {
+    throw new DaemonEndpointOwnershipError(
+      'A different terminal daemon was discovered during restart'
+    )
+  }
+  if (!handle?.launchNonce || handle.mode) {
+    throw new Error('Terminal daemon restart failed to launch a fresh daemon')
+  }
+  return handle.launchNonce
 }
 
 export function createRestartedProvider(

@@ -168,9 +168,13 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
   /** Each PTY ends as host loss with its history kept, so its pane can cold-restore. */
   private endPreservedSessionsAsHostLoss(): void {
     const ids = [...this.activeSessionIds]
-    console.warn(
-      `[daemon] Terminal host v${this.protocolVersion} is gone - ending ${ids.length} session${ids.length === 1 ? '' : 's'} as host loss`
-    )
+    try {
+      console.warn(
+        `[daemon] Terminal host v${this.protocolVersion} is gone - ending ${ids.length} session${ids.length === 1 ? '' : 's'} as host loss`
+      )
+    } catch {
+      // Broken stderr must never block host-loss teardown.
+    }
     this.preservedEndpointLossDeclared = true
     this.endSessionsAsHostLoss(ids)
   }
@@ -188,7 +192,11 @@ export abstract class DaemonPtyPreservedHostLoss extends DaemonPtyDaemonRecovery
         try {
           listener(exit)
         } catch (error) {
-          console.warn('[daemon] Host-loss exit listener failed:', exit.id, error)
+          try {
+            console.warn('[daemon] Host-loss exit listener failed:', exit.id, error)
+          } catch {
+            // Broken stderr must never block remaining host-loss exit notifications.
+          }
         }
       })
     }

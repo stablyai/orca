@@ -100,6 +100,9 @@ export async function killStaleDaemon(
           options?.requiredLaunchNonce
         )
       : 'mismatch'
+    if (parsedPid && identity === 'mismatch') {
+      options?.onOwnerConfirmedAbsent?.()
+    }
     if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
       return { killed: false, liveOwnerSurvived: true }
     }
@@ -175,16 +178,11 @@ export async function killStaleDaemon(
             console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
             exited = true
           } else if (recheck === 'unknown') {
-            // Unknown identity permits reclamation only when the endpoint is proven dead.
-            if (endpointIsProvenDead(await probeEndpoint(socketPath))) {
-              console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
-              exited = true
-            } else {
-              console.warn(
-                '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
-              )
-              return await abortWithWatchedKillCheck()
-            }
+            // Unknown identity never proves exit, even if the socket is already missing.
+            console.warn(
+              '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
+            )
+            return await abortWithWatchedKillCheck()
           } else {
             if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
               return await abortWithWatchedKillCheck()

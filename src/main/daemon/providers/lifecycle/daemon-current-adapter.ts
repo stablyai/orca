@@ -11,6 +11,7 @@ import {
   type DaemonConnectionInfo,
   type DaemonSpawner
 } from '../../launch/daemon-spawner'
+import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
@@ -119,9 +120,10 @@ function flushOrDeferEligibleTelemetry(
 /** Mark an incarnation retired once a user-initiated restart proves it stopped the daemon. */
 export function noteDaemonIncarnationRetiredByRestart(
   spawner: DaemonSpawner,
-  identity: DaemonEndpointIdentity
+  identity: DaemonPidOwner,
+  options?: { matchOnly?: boolean }
 ): void {
-  retireProvenIncarnation(getDeathTracker(spawner), identity)
+  retireProvenIncarnation(getDeathTracker(spawner), identity, options)
 }
 
 /** Revive a daemon observed live on direct authenticated reconnect so future exits are never suppressed. */
@@ -231,8 +233,8 @@ export function createCurrentDaemonRespawnHandler(
 
         try {
           await spawner.ensureRunning(undefined, undefined, undefined, {
-            onIncumbentReplaced: (incumbent) => {
-              if (incumbent) {
+            onIncumbentReplaced: (incumbent, details) => {
+              if (incumbent && !details?.confirmedAbsentOnly) {
                 provenReplacedThisCall.push(incarnationFromOwner(incumbent))
                 retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
               }

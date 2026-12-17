@@ -1,3 +1,5 @@
+import { requireFreshDaemonLaunch } from './daemon-restart-teardown'
+export { requireFreshDaemonLaunch }
 import { getDaemonRuntimeDirPath } from '../../launch/daemon-launch-paths'
 import {
   discoverRetiredMacPrimaries,
@@ -13,7 +15,11 @@ import { shutdownDegradedFallbackSessions } from '../routing/degraded-daemon-fal
 import { getLocalPtyProvider } from '../../../ipc/pty/provider/registry'
 import { recoverRetiredMacDaemonOwner } from '../../executable-host/macos/macos-retired-daemon-recovery'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
-import { isIdleCleanupDisconnectError, readPidRecord } from '../../launch/daemon-cleanup-probes'
+import {
+  isIdleCleanupDisconnectError,
+  readPidRecord,
+  safeCallback
+} from '../../launch/daemon-cleanup-probes'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import { DaemonHelloTimeoutError } from '../../transport/client/daemon-client-hello-handshake'
 import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
@@ -35,11 +41,7 @@ import {
   DaemonEndpointOwnershipError
 } from '../../launch/daemon-endpoint-adoption'
 import { reclaimPreviousBootDaemonPid } from '../../launch/daemon-replacement-preflight'
-import {
-  getDaemonPidPath,
-  getDaemonSocketPath,
-  type DaemonProcessHandle
-} from '../../launch/daemon-spawner'
+import { getDaemonPidPath, getDaemonSocketPath } from '../../launch/daemon-spawner'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 
 export function endProviderRelaysOfStoppedHost(client: DaemonClient | null): void {
@@ -145,8 +147,9 @@ export async function cleanupCurrentProtocolRelayDaemon(
       }
     }
   ).catch((error: unknown) => {
-    console.warn(
-      `[daemon] Provider-relay daemon cleanup failed during restart: ${error instanceof Error ? error.message : String(error)}`
+    const msg = error instanceof Error ? error.message : String(error)
+    safeCallback(() =>
+      console.warn(`[daemon] Provider-relay daemon cleanup failed during restart: ${msg}`)
     )
     return error instanceof DaemonEndpointOwnershipError ? ('stale' as const) : ('partial' as const)
   })
@@ -154,10 +157,13 @@ export async function cleanupCurrentProtocolRelayDaemon(
     lazyRelay.releaseCurrentLazyRelayClient(client)
     endProviderRelaysOfStoppedHost(client)
   }
+  const approvedStillBound = (relay: NonNullable<RestartRelay>): boolean => {
+    const host = relay.client.getDaemonIdentity() ?? relay.client.getLastHelloDaemonIdentity?.()
+    return !host || sameEndpointIdentity(host, relay.identity)
+  }
   if (typeof relayCleanup === 'string') {
     if (approved && relayStopped) {
-      const connected = approved.client.getDaemonIdentity()
-      if (!connected || sameEndpointIdentity(connected, approved.identity)) {
+      if (approvedStillBound(approved)) {
         releaseApprovedRelay(approved.client)
       }
       return { killedCount: stoppedRelayCount, failure: relayCleanup }
@@ -168,15 +174,15 @@ export async function cleanupCurrentProtocolRelayDaemon(
     const stale = relayCleanup.idleOutcome === 'busy' || relayCleanup.idleOutcome === 'replaced'
     return { killedCount: 0, failure: stale ? 'stale' : 'partial' }
   }
-  const killedCount = relayCleanup.killedRelayCount ?? 0
+  const killedCount = relayCleanup.cleaned
+    ? (relayCleanup.killedRelayCount ?? stoppedRelayCount)
+    : relayStopped
+      ? stoppedRelayCount
+      : 0
   if (approved) {
-    const connected = approved.client.getDaemonIdentity()
     const current = currentRestartRelay()
-    if (
-      !relayCleanup.cleaned ||
-      (connected && !sameEndpointIdentity(connected, approved.identity))
-    ) {
-      return { killedCount: 0, failure: 'stale' }
+    if (!relayCleanup.cleaned || !approvedStillBound(approved)) {
+      return { killedCount, failure: 'stale' }
     }
     releaseApprovedRelay(approved.client)
     if (current && !sameEndpointIdentity(current.identity, approved.identity)) {
@@ -212,18 +218,6 @@ export async function retryRelayRestart(
     relay
   )
   return { status: failure ?? 'restarted', killedCount }
-}
-
-export function requireFreshDaemonLaunch(handle: DaemonProcessHandle | null): string {
-  if (handle?.adopted || handle?.inheritedSessions) {
-    throw new DaemonEndpointOwnershipError(
-      'A different terminal daemon was discovered during restart'
-    )
-  }
-  if (!handle?.launchNonce || handle.mode) {
-    throw new Error('Terminal daemon restart failed to launch a fresh daemon')
-  }
-  return handle.launchNonce
 }
 
 export async function recoverRetiredJobsForRestart(

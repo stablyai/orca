@@ -99,7 +99,13 @@ export async function runIntentionalDaemonReplacement(params: {
   let inferredSelfRetirement = false
   const provenReplacedThisCall: ObservedIncarnation[] = []
   const observedDuringCall: ObservedIncarnation[] = []
-  const onIncumbentReplaced = (incumbent: DaemonPidOwner | null): void => {
+  const onIncumbentReplaced = (
+    incumbent: DaemonPidOwner | null,
+    details?: { confirmedAbsentOnly?: boolean }
+  ): void => {
+    if (details?.confirmedAbsentOnly) {
+      return
+    }
     if (incumbent) {
       const incumbentInc = incarnationFromOwner(incumbent)
       provenReplacedThisCall.push(incumbentInc)

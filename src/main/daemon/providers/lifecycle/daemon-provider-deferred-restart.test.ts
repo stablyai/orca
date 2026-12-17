@@ -1,4 +1,5 @@
 import { EventEmitter } from 'node:events'
+import { existsSync } from 'node:fs'
 import * as fsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -542,7 +543,10 @@ it('isolates throwing exit listeners across direct adapter, router fanout, and d
     expect(routedSeen1).toEqual(['pane-1', 'pane-2'])
     expect(routedSeen2).toEqual(['pane-1', 'pane-2'])
 
-    // Round 31 M4: hostLost exits also isolate per listener across direct, router, and degraded layers.
+    // Round 31 M4 + Round 32 L2: hostLost exits isolate per listener even when console.warn throws.
+    warnSpy.mockImplementation(() => {
+      throw new Error('broken stderr')
+    })
     directSeen1.length = 0
     directSeen2.length = 0
     routedSeen1.length = 0
@@ -589,19 +593,33 @@ it('isolates throwing exit listeners across direct adapter, router fanout, and d
   }
 })
 
-it('reconciles watched SIGTERM and graceful code-0 exits on post-SIGTERM ownership recheck early returns', async () => {
+it('reconciles watched exits on post-SIGTERM early returns and requires real exit proof on unknown rechecks', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
   const dir = await mkdtemp(join(tmpdir(), 'orca-stale-recheck-'))
   try {
-    for (const exitKind of ['sigterm', 'clean-0', 'may-signal-clean-0'] as const) {
+    for (const exitKind of [
+      'sigterm',
+      'clean-0',
+      'may-signal-clean-0',
+      'unknown-missing-socket'
+    ] as const) {
       clearDaemonExitRecords()
-      const pid = exitKind === 'sigterm' ? 9_101 : exitKind === 'clean-0' ? 9_102 : 9_103
+      const pid =
+        exitKind === 'sigterm'
+          ? 9_101
+          : exitKind === 'clean-0'
+            ? 9_102
+            : exitKind === 'may-signal-clean-0'
+              ? 9_103
+              : 9_104
       const owner = { pid, startedAtMs: 1, launchNonce: `recheck-${exitKind}` }
       const pidPath = getDaemonPidPath(dir)
       await rm(pidPath, { force: true })
       publishDaemonPidFile(pidPath, owner)
       const child = new EventEmitter()
-      watchLaunchedDaemonExit(child, owner)
+      if (exitKind !== 'unknown-missing-socket') {
+        watchLaunchedDaemonExit(child, owner)
+      }
       let inspectCalls = 0
       const inspectSpy = vi
         .spyOn(pidIdentity, 'inspectDaemonProcessIdentity')
@@ -612,6 +630,9 @@ it('reconciles watched SIGTERM and graceful code-0 exits on post-SIGTERM ownersh
           }
           if (inspectCalls <= 2) {
             return 'match'
+          }
+          if (exitKind === 'unknown-missing-socket') {
+            return 'unknown'
           }
           // Child exits due to our SIGTERM during the post-SIGTERM identity recheck!
           child.emit(
@@ -638,7 +659,10 @@ it('reconciles watched SIGTERM and graceful code-0 exits on post-SIGTERM ownersh
           undefined,
           {
             expectedOwner: owner,
-            requiredLaunchNonce: owner.launchNonce,
+            requiredLaunchNonce:
+              exitKind === 'unknown-missing-socket' ? undefined : owner.launchNonce,
+            probeEndpoint:
+              exitKind === 'unknown-missing-socket' ? async () => 'refused' : undefined,
             maySignal:
               exitKind === 'may-signal-clean-0'
                 ? () => {
@@ -658,9 +682,15 @@ it('reconciles watched SIGTERM and graceful code-0 exits on post-SIGTERM ownersh
         await sigtermSent.promise
         await vi.advanceTimersByTimeAsync(4_000)
         const outcome = await promise
-        expect(outcome).toEqual({ killed: true, liveOwnerSurvived: true })
-        expect(ownerAbsent).toBe(1)
-        expect(takeLastDaemonExit(undefined, owner)).toBeNull()
+        if (exitKind === 'unknown-missing-socket') {
+          expect(outcome).toEqual({ killed: false, liveOwnerSurvived: true })
+          expect(ownerAbsent).toBe(0)
+          expect(existsSync(pidPath)).toBe(true)
+        } else {
+          expect(outcome).toEqual({ killed: true, liveOwnerSurvived: true })
+          expect(ownerAbsent).toBe(1)
+          expect(takeLastDaemonExit(undefined, owner)).toBeNull()
+        }
       } finally {
         inspectSpy.mockRestore()
         killSpy.mockRestore()

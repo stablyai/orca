@@ -21,7 +21,6 @@ import {
 import { readPidRecord } from './daemon-cleanup-probes'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { daemonMayStillRunFromPidRecord } from './daemon-legacy-process-liveness'
-import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
 import {
   readDaemonPidRecordAsync,
@@ -33,7 +32,10 @@ import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import type { ReplacementPreflightOptions } from './daemon-spawner-types'
 export type { DaemonLaunchPolicy } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
-import { replaceStaleOrMismatchedDaemon } from './daemon-stale-replacement'
+import {
+  recoverUnresponsivePreflightIncumbent,
+  replaceStaleOrMismatchedDaemon
+} from './daemon-stale-replacement'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -275,45 +277,22 @@ export async function prepareDaemonReplacement(
   // Only an unresponsive or rejecting incumbent can need process-level recovery.
   releaseAdoptionClient()
   options.signal?.throwIfAborted()
-  // Discovery may reclaim a dead record, but a PID snapshot is never a new approval.
-  if (
-    !mayReplace() &&
-    incumbent &&
-    !(await reclaimPreviousBootDaemonPid(pidPath, socketPath, isAborted, incumbent)) &&
-    inspectProcessLiveness(incumbent.pid).status !== 'exited'
-  ) {
-    throw ownershipError('Terminal daemon recovery requires a new confirmation')
-  }
-  const killOutcome = await killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
-    isCanceled: isAborted,
-    maySignal: mayReplace,
-    expectedOwner: incumbent
+  return await recoverUnresponsivePreflightIncumbent({
+    incumbent,
+    attributedReason,
+    signal: options.signal,
+    mayReplace,
+    ownershipError,
+    reclaimPreviousBoot: (owner) =>
+      reclaimPreviousBootDaemonPid(pidPath, socketPath, isAborted, owner),
+    killStale: (onOwnerConfirmedAbsent) =>
+      killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
+        isCanceled: isAborted,
+        maySignal: mayReplace,
+        expectedOwner: incumbent,
+        onOwnerConfirmedAbsent
+      }),
+    reprobeOwner,
+    onIncumbentReplaced: options.onIncumbentReplaced
   })
-  if (killOutcome.killed) {
-    // Record proven replacement BEFORE reprobe so concurrent adoption still emits replaced and never died_respawn.
-    trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
-    if (incumbent) {
-      options.onIncumbentReplaced?.(incumbent)
-    }
-  }
-  if (killOutcome.liveOwnerSurvived) {
-    try {
-      return await reprobeOwner()
-    } catch {
-      options.signal?.throwIfAborted()
-      throw ownershipError(
-        'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
-      )
-    }
-  }
-  if (!killOutcome.killed && attributedReason) {
-    if (options.onIncumbentReplaced) {
-      // Defer inferred self-retirement telemetry until launch settlement so late abnormal exits
-      // arriving during successor startup are never misclassified as clean replacements.
-      options.onIncumbentReplaced(null)
-    } else {
-      trackDaemonReplaced(attributedReason, 0)
-    }
-  }
-  return null
 }
