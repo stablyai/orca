@@ -1,0 +1,9 @@
+import { MoveClaudeSessionParams } from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import { defineMethod, notShared } from '../../core'
+
+export const CLAUDE_SESSION_MOVE_METHOD = defineMethod({
+  name: 'accounts.moveClaudeSession',
+  ...notShared('accounts-admin'),
+  params: MoveClaudeSessionParams,
+  handler: async (params, { runtime }) => runtime.moveClaudeSessionToAccount(params)
+})
