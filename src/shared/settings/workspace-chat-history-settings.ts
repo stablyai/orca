@@ -46,3 +46,12 @@ export function chatHistoryDeletionUpdates(
     deleteChatHistoryWithWorkspace: orca && transcripts
   }
 }
+
+/** Whether an update turns off any part of history cleanup. */
+export function turnsOffHistoryCleanup(updates: WorkspaceChatHistorySettings): boolean {
+  return (
+    updates.deleteChatHistoryWithWorkspace === false ||
+    updates.deleteOrcaChatsWithWorkspace === false ||
+    updates.deleteAgentTranscriptsWithWorkspace === false
+  )
+}
