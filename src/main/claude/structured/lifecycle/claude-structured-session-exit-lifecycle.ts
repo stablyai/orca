@@ -12,10 +12,8 @@ import {
 import { providerSpawnAbsent } from '../../../provider-process/provider-executable-missing'
 import { providerOutcomeLost } from '../../../provider-process/provider-process-exit-status'
 import {
-  claudeHandleMatchesPersisted,
-  claudeSessionHasTurnWork,
-  notePersistedClaudeHandle,
-  settledClaudeTurnEndLeaf
+  claudeFinalHandleWrite,
+  claudeSessionHasTurnWork
 } from '../turns/claude-structured-resume-point'
 import { claudeHeldSends } from '../turns/claude-command-lifecycle'
 import { ClaudePluginInputError } from '../../sdk-transport/claude-plugin-ui'
@@ -46,7 +44,10 @@ export type ClaudeExitLifecycle = {
   settledExitErrors: Map<string, Error>
   /** Taken when the exit is first seen, so a start settling meanwhile cannot miss it. */
   endings: AgentSessionStartEndings
-  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'persistHandle' | 'now' | 'onEvent' | 'logger'>
+  deps: Pick<
+    ClaudeStructuredSessionAdapterDeps,
+    'persistHandle' | 'persistProviderFork' | 'now' | 'onEvent' | 'logger'
+  >
   trackBackgroundWrite?: (write: Promise<void>) => void
   emit: (session: ClaudeSession, event: ClaudeStructuredSessionEvent) => void
 }
@@ -143,7 +144,7 @@ export function settleClaudeUnexpectedExit(
     }
     // A dead start's host open is still waiting on this exit, and nothing advanced acquisition's cursor.
     if (!claudeStartDied(exit.session)) {
-      await persistClaudeSessionHandle(sessionId, exit.session, deps).catch((error: unknown) => {
+      await claudeFinalHandleWrite(sessionId, exit.session, deps, (error) => {
         console.warn('[claude-resume-point] exit cursor was not persisted:', { sessionId, error })
       })
     }
@@ -238,24 +239,6 @@ export async function drainClaudePendingWrites(
     await Promise.all(pending)
     await drainClaudeObservedExits(exits)
   }
-}
-
-export async function persistClaudeSessionHandle(
-  sessionId: string,
-  session: ClaudeSession,
-  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'persistHandle'>
-): Promise<void> {
-  const leafUuid = await settledClaudeTurnEndLeaf(session)
-  if (claudeHandleMatchesPersisted(session, leafUuid) || !deps.persistHandle) {
-    return
-  }
-  await deps.persistHandle({
-    sessionId,
-    providerSessionId: session.providerSessionId,
-    leafUuid,
-    fence: session.fence
-  })
-  notePersistedClaudeHandle(session, leafUuid)
 }
 
 /** Complete the pending close for this exact connection after observing its root exit. */

@@ -2,7 +2,11 @@ import {
   agentSessionProviderHandleChainHead,
   agentSessionProviderHandlesEqual
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import {
+  agentSessionProviderHandleKey,
+  claudeProviderHandle
+} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { isAgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { ClaudeEnvDeps } from '../../../claude/structured/launch/claude-structured-child-env'
 import { ClaudeStructuredSessionAdapter } from '../../../claude/structured/claude-structured-session-adapter'
 import type { ClaudeStructuredSessionAdapterDeps } from '../../../claude/structured/claude-structured-session-state'
@@ -54,6 +58,83 @@ export type StructuredClaudeRuntimeAdapterDeps = {
   onUserRenamed?: ClaudeStructuredSessionAdapterDeps['onUserRenamed']
   onChildWorkEvidence?: ClaudeStructuredSessionAdapterDeps['onChildWorkEvidence']
   logger?: ClaudeStructuredSessionAdapterDeps['logger']
+}
+
+const CLAUDE_PROVIDER_FORK_REFUSED = 'claude_provider_fork_refused'
+
+/** Deterministic refusals a retry cannot change; anything else (journal I/O) is retried. */
+const CLAUDE_FORK_REFUSAL_CODES: ReadonlySet<string> = new Set([
+  CLAUDE_PROVIDER_FORK_REFUSED,
+  'agent_session_stale_fence',
+  'agent_session_ownership_unknown',
+  'agent_session_provider_handle_invalid',
+  'agent_session_provider_handle_provider_mismatch',
+  'agent_session_provider_handle_stale_fence',
+  'agent_session_provider_handle_chain_overflow'
+])
+
+export function isClaudeForkRefusal(error: unknown): boolean {
+  return (
+    (isAgentSessionRefusalError(error) && CLAUDE_FORK_REFUSAL_CODES.has(error.refusal.code)) ||
+    (error instanceof Error && CLAUDE_FORK_REFUSAL_CODES.has(error.message))
+  )
+}
+
+/** Never rebases the fence: only this live session's own predecessor head may fork, under its fence. */
+export function claudeProviderForkWriter(
+  store: Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>
+): NonNullable<ClaudeStructuredSessionAdapterDeps['persistProviderFork']> {
+  return async ({ sessionId, providerSessionId, predecessorId, fence }) => {
+    const forkableHead = () => {
+      const record = store.getRecord(sessionId)
+      const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
+      return record?.lease.runtimeFence === fence && record.lease.claimStatus === 'live'
+        ? head
+        : null
+    }
+    const head = forkableHead()
+    if (head?.handle.nativeId === providerSessionId && head.mintedAtFence === fence) {
+      // An earlier attempt committed before reporting failure.
+      return 'forked'
+    }
+    if (head?.handle.nativeId !== predecessorId) {
+      return 'refused'
+    }
+    const forkedFromKey = agentSessionProviderHandleKey(head.handle)
+    const observedAt = Date.now()
+    try {
+      await store.updateRecord(
+        sessionId,
+        {
+          kind: 'provider-handle',
+          args: {
+            fence,
+            link: claudeProviderHandleLink({
+              sessionId: providerSessionId,
+              leafUuid: null,
+              resumed: false,
+              forkedFromKey,
+              fence,
+              observedAt
+            }),
+            now: observedAt
+          }
+        },
+        () => {
+          const now = forkableHead()
+          if (!now || agentSessionProviderHandleKey(now.handle) !== forkedFromKey) {
+            throw new Error(CLAUDE_PROVIDER_FORK_REFUSED)
+          }
+        }
+      )
+    } catch (error) {
+      if (isClaudeForkRefusal(error)) {
+        return 'refused'
+      }
+      throw error
+    }
+    return 'forked'
+  }
 }
 
 /** The adapter events the host's lifecycle handler consumes, in the host's vocabulary. */
@@ -151,6 +232,7 @@ export function createStructuredClaudeRuntimeAdapter(
         }
       })
     },
+    persistProviderFork: claudeProviderForkWriter(store),
     persistResumePoint: async ({ sessionId, providerSessionId, leafUuid, fence }) => {
       await store.updateRecord(sessionId, {
         kind: 'resume-point',

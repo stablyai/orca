@@ -20,6 +20,7 @@ import {
   createClaudeFullAccessPolicy,
   type ClaudeFullAccessPolicy
 } from './claude-full-access-policy'
+import { claudeBypassRefused, type ClaudeBypassFacts } from './claude-full-access-refusal'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { claudeReadOnlyAskRefusal } from '../../claude-structured-read-only-options'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
@@ -173,7 +174,8 @@ type ClaudeExitHandler = NonNullable<ClaudeStreamJsonConnectionHandlers['onExit'
 export function claudeLaunchPermissions(
   deps: Omit<ClaudePermissionCallbackDeps, 'fullAccessAt' | 'readOnly'>,
   launch: Pick<ClaudeStructuredLaunch, 'options' | 'providerSessionId' | 'readOnly'>,
-  bypassRefused?: () => boolean
+  /** The published session: whether Claude refuses bypass, and the id an in-CLI reset moved it to. */
+  liveSession: () => (ClaudeBypassFacts & { providerSessionId: string }) | null = () => null
 ): {
   handlers: Pick<
     ClaudeStreamJsonConnectionHandlers,
@@ -186,6 +188,10 @@ export function claudeLaunchPermissions(
   /** A kept agent launched without Full access takes a Full access pick live. */
   liveFullAccess: ClaudeLiveFullAccess
 } {
+  const bypassRefused = (): boolean => {
+    const session = liveSession()
+    return session ? claudeBypassRefused(session) : false
+  }
   const policy = claudeLaunchSkipsPermissions(launch.options)
     ? createClaudeFullAccessPolicy(launch.providerSessionId, false, bypassRefused)
     : null
@@ -218,7 +224,8 @@ export function claudeLaunchPermissions(
     liveFullAccess: {
       picked: (fullAccess) => {
         if (fullAccess && !policy && kept) {
-          live ??= createClaudeFullAccessPolicy(launch.providerSessionId, true, bypassRefused)
+          const current = liveSession()?.providerSessionId ?? launch.providerSessionId
+          live ??= createClaudeFullAccessPolicy(current, true, bypassRefused)
         }
         ;(policy ?? live)?.picked(fullAccess)
       }

@@ -3,6 +3,7 @@ import {
   type ClaudeAcquisitionRegistry,
   type ClaudeSession,
   type ClaudeSessionExit,
+  type ClaudeStructuredSessionAdapterDeps,
   cancelClaudeAcquisitionAttempt
 } from '../claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from './claude-structured-session-event'
@@ -18,11 +19,7 @@ import type { ClaudePromptRegistry } from '../permissions/claude-prompt-registry
 import { closeProcessRegistry } from '@orca/process-host/close-process-registry'
 import { retireClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
 import { claudeHeldSends } from '../turns/claude-command-lifecycle'
-import {
-  claudeHandleMatchesPersisted,
-  notePersistedClaudeHandle,
-  settledClaudeTurnEndLeaf
-} from '../turns/claude-structured-resume-point'
+import { claudeFinalHandleWrite } from '../turns/claude-structured-resume-point'
 import { settleClaudeTurnEndWaiters } from '../turns/claude-request-end-wait'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
@@ -109,6 +106,7 @@ type CloseClaudePublishedSessionInput = {
     leafUuid: string | null
     fence: number
   }) => Promise<void>
+  persistProviderFork?: ClaudeStructuredSessionAdapterDeps['persistProviderFork']
   onEvent?: (event: ClaudeStructuredSessionEvent) => void
   logger?: StructuredAgentSessionLogger
   settledExitErrors?: Map<string, Error>
@@ -190,7 +188,18 @@ async function finalizeClaudePublishedSession(
     }
   }
   if (!session.closePersistence) {
-    const persistence = persistClosedClaudeSession(input, session)
+    const persistence = claudeFinalHandleWrite(
+      input.sessionId,
+      session,
+      input,
+      (error) =>
+        input.logger?.warn("saving a closed Claude session's resume point failed", {
+          scope: 'claude-close-resume-point',
+          sessionId: input.sessionId,
+          error
+        }),
+      (handle) => input.onEvent?.({ type: 'handle', ...handle })
+    )
     session.closePersistence = persistence
     input.trackBackgroundWrite?.(persistence)
   }
@@ -203,35 +212,6 @@ async function finalizeClaudePublishedSession(
     throw new AgentSessionAcquisitionExitProvenError(callbackError)
   }
   return true
-}
-
-async function persistClosedClaudeSession(
-  input: CloseClaudePublishedSessionInput,
-  session: ClaudeSession
-): Promise<void> {
-  try {
-    const leafUuid = await settledClaudeTurnEndLeaf(session)
-    if (claudeHandleMatchesPersisted(session, leafUuid)) {
-      return
-    }
-    const handle = {
-      sessionId: input.sessionId,
-      providerSessionId: session.providerSessionId,
-      leafUuid,
-      fence: session.fence
-    }
-    await input.persistHandle?.(handle)
-    if (input.persistHandle) {
-      notePersistedClaudeHandle(session, leafUuid)
-    }
-    input.onEvent?.({ type: 'handle', ...handle })
-  } catch (error) {
-    input.logger?.warn("saving a closed Claude session's resume point failed", {
-      scope: 'claude-close-resume-point',
-      sessionId: input.sessionId,
-      error
-    })
-  }
 }
 
 export async function closeClaudePublishedSession(
