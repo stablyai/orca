@@ -3,9 +3,8 @@ import {
   loadHostDescriptor,
   publishHostDescriptor
 } from '../../hosts/platform-probe/host-descriptor'
-import type { OrcaRuntimeService } from '../../orca-runtime'
-import { loadOrCreateE2EEKeypair } from './pairing/e2ee-keypair'
-import type { createServeNetworkSourceGuard } from './serve-network-source-policy'
+import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
+import type { ServeNetworkSourceGuardArgs } from './serve-network-source-policy'
 import type { WebSocketTransport } from '../transports/websocket/ws-transport'
 
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
@@ -30,18 +29,39 @@ import {
   ensureDaemonSocketDir
 } from '../../../daemon/endpoint/publication/daemon-socket-endpoint-path'
 import { isBrowserEngineSidecarLaunch } from '../callers/browser-engine-sidecar-launch'
+import { readRuntimeMetadata } from './runtime-metadata'
 import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 
 /** Owns discovery, request limits and the Unix socket or named pipe for the entire session. */
 export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
-  peerKey: string | null = null
+  keypair?: E2EEKeypair | null
+  private descriptor?: Awaited<ReturnType<typeof loadHostDescriptor>>
 
+  get peerKey(): string | null {
+    return this.keypair?.publicKeyB64 ?? null
+  }
+
+  // Rotation and key generation are startup-only, including when a rotation was deferred.
   async initializeLocalIdentity(): Promise<void> {
-    this.peerKey = localPeerKey(this.userDataPath)
-    if (this.peerKey) {
-      this.runtime.notifyBotShareHostKeyReady()
-      await publishServerIdentity(this.runtime, this.userDataPath)
+    if (this.keypair === undefined) {
+      try {
+        ensureServerIdentity(this.userDataPath)
+        this.keypair = loadOrCreateE2EEKeypair(this.userDataPath)
+      } catch (error) {
+        console.error('[runtime] Failed to initialize the host identity:', error)
+        this.keypair = null
+      }
     }
+    await this.publishIdentity()
+  }
+
+  async publishIdentity() {
+    if (this.descriptor === undefined && this.keypair) {
+      this.runtime.notifyBotShareHostKeyReady()
+      this.descriptor = await loadHostDescriptor(this.userDataPath)
+      publishHostDescriptor(this.runtime.getRuntimeId(), this.descriptor)
+    }
+    return this.descriptor ?? null
   }
 
   private relayHosts: MobileDesktopRelayHosts | null = null
@@ -154,15 +174,21 @@ export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
     this.watchMetadataOwnership()
   }
 
+  // Only startup and the ownership watch can claim discovery from another runtime.
+  refreshMetadata(): void {
+    const current = readRuntimeMetadata(this.userDataPath)
+    if (current?.pid === this.pid && current.runtimeId === this.runtime.getRuntimeId()) {
+      this.writeMetadata()
+    }
+  }
+
   async stop(): Promise<void> {
     const transports = this.activeTransports.splice(0)
     this.transports.length = 0
     this.metadataOwnershipWatch?.stop()
     this.metadataOwnershipWatch = null
-    this.detachPairedServerRows?.()
-    this.detachPairedServerRows = null
-    this.detachRelayHostsChanges?.()
-    this.detachRelayHostsChanges = null
+    this.attachRelayHosts(null)
+    this.descriptor = undefined
     publishHostDescriptor(this.runtime.getRuntimeId(), null)
     const stopResults = await Promise.allSettled(
       transports.map(async (transport) => transport.stop())
@@ -179,27 +205,7 @@ export function ensureServerIdentity(userDataPath: string): void {
   logHostIdentityOutcome(ensureHostInstanceIdentity(userDataPath))
 }
 
-export async function publishServerIdentity(runtime: OrcaRuntimeService, userDataPath: string) {
-  const descriptor = await loadHostDescriptor(userDataPath)
-  publishHostDescriptor(runtime.getRuntimeId(), descriptor)
-  return descriptor
-}
-
-// Local terminals and the cloud connector identify the host even before its first pairing.
-function localPeerKey(userDataPath: string): string | null {
-  try {
-    ensureServerIdentity(userDataPath)
-    return loadOrCreateE2EEKeypair(userDataPath).publicKeyB64
-  } catch (error) {
-    console.error('[runtime] Failed to initialize the host identity:', error)
-    return null
-  }
-}
-
-export async function prepareWebSocketBinding(
-  port: number,
-  args: Parameters<typeof createServeNetworkSourceGuard>[0]
-) {
+export async function prepareWebSocketBinding(port: number, args: ServeNetworkSourceGuardArgs) {
   const [{ createServeNetworkSourceGuard }, ports] = await Promise.all([
     import('./serve-network-source-policy'),
     import('../transports/websocket/ws-fallback-port-store')

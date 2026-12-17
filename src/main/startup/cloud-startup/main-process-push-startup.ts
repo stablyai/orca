@@ -1,6 +1,7 @@
 import { getOrcaPushGatewayUrl } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
+import { isHostShuttingDown, pendingHostQuitVeto } from '../quit/host-shutdown-state'
 import { mainProcessState as state } from '../main-process-state'
 
 // Push authenticates by host keypair, so accountless hosts must register phones too; shared startup state supplies the runtime in both modes.
@@ -14,8 +15,13 @@ export function startDesktopPushService(runtimeRpc: OrcaRuntimeRpcServer): void 
     import('../../runtime/push/desktop-push-service'),
     import('../../notifications/execution-host-push-coverage')
   ])
-    .then(([{ DesktopPushService }, { executionHostPushCoverage }]) => {
-      if (state.isQuitting || state.core.runtime !== runtime) {
+    .then(async ([{ DesktopPushService }, { executionHostPushCoverage }]) => {
+      let veto = pendingHostQuitVeto()
+      while (veto && !isHostShuttingDown()) {
+        await veto
+        veto = pendingHostQuitVeto()
+      }
+      if (isHostShuttingDown() || state.isQuitting || state.core.runtime !== runtime) {
         return
       }
       const pushService = DesktopPushService.create({

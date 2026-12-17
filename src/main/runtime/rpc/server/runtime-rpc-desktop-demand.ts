@@ -41,15 +41,18 @@ export function hasBotShares({ runtime }: OrcaRuntimeRpcServerOptions): boolean 
     .some((bot) => bot.shares?.some((share) => share.kind === 'invite' || botShareUsable(share)))
 }
 
-export async function needsDesktopPairing(options: OrcaRuntimeRpcServerOptions): Promise<boolean> {
-  if (
+export function hasExplicitListener(options: OrcaRuntimeRpcServerOptions): boolean {
+  return Boolean(
     options.exposeNetworkByDefault ||
     options.pinnedBindHost ||
     options.serveNetworkSources ||
     options.requirePinnedWsPort ||
-    options.preferPinnedWsPort ||
-    hasBotShares(options)
-  ) {
+    options.preferPinnedWsPort
+  )
+}
+
+export async function needsDesktopPairing(options: OrcaRuntimeRpcServerOptions): Promise<boolean> {
+  if (hasExplicitListener(options) || hasBotShares(options)) {
     return true
   }
   // A last device can leave durable cleanup for Relay, push or a paired server.

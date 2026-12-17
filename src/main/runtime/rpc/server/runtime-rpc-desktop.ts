@@ -1,6 +1,11 @@
+import { isHostShuttingDown, pendingHostQuitVeto } from '../../../startup/quit/host-shutdown-state'
 import type { MobileDesktopRelayHosts } from '../../mobile-desktop-relay/mobile-desktop-relay-hosts'
 import type { OrcaRuntimeRpcServer } from './runtime-rpc'
-import { hasBotShares, needsDesktopPairing } from './runtime-rpc-desktop-demand'
+import {
+  hasBotShares,
+  hasExplicitListener,
+  needsDesktopPairing
+} from './runtime-rpc-desktop-demand'
 import { RuntimeRpcLocalServer } from './runtime-rpc-lifecycle'
 import type { OrcaRuntimeRpcServerOptions } from './runtime-rpc-pairing-types'
 
@@ -14,7 +19,9 @@ export class DesktopRuntimeRpcServer {
   private loading?: Promise<OrcaRuntimeRpcServer>
   private server?: OrcaRuntimeRpcServer
   private stopping = false
-  private readyForPairing = false
+  private localReady = false
+  private demanded = false
+  private resuming?: Promise<void>
   private readonly ready: Configure[] = []
   private readonly stopWatchingBots: () => void
 
@@ -27,9 +34,9 @@ export class DesktopRuntimeRpcServer {
     this.local.attachRelayHosts(hosts)
     this.local.pairingAdmin = async () => (await this.pairing()).ownerPairingAdmin()
     const { runtime } = options
-    runtime.setAgentSenderPeerKey(() => this.publicKey())
+    runtime.setAgentSenderPeerKey(() => this.local.peerKey)
     runtime.botShareDevices = {
-      getE2EEPublicKey: () => this.publicKey(),
+      getE2EEPublicKey: () => this.local.peerKey,
       isOwnerDevice: (id) => this.server?.isOwnerDevice(id) ?? false,
       teammateOfDevice: (id) => this.server?.teammateOfDevice(id) ?? null,
       reachedAccounts: () => this.server?.reachedAccounts() ?? new Map(),
@@ -49,102 +56,153 @@ export class DesktopRuntimeRpcServer {
     })
   }
 
-  private publicKey(): string | null {
-    return this.server ? this.server.getE2EEPublicKey() : this.local.peerKey
-  }
-
   get current(): OrcaRuntimeRpcServer | undefined {
     return this.server
   }
 
   whenPairingReady(callback: Configure): void {
-    if (this.stopping) {
+    if (this.stopping || isHostShuttingDown()) {
       return
     }
-    if (this.readyForPairing && this.server) {
-      callback(this.server)
-    } else {
-      this.ready.push(callback)
-    }
+    this.ready.push(callback)
+    this.notifyReady()
   }
 
   start(): Promise<void> {
     this.assertRunning()
-    this.startup ??= this.startLocalServer()
+    this.startup ??= this.startLocalServer().catch(async (error) => {
+      const server = this.server
+      this.server = undefined
+      this.localReady = false
+      try {
+        await server?.stop()
+      } finally {
+        this.startup = undefined
+      }
+      throw error
+    })
     this.started.resolve()
     return this.startup
   }
 
   private async startLocalServer(): Promise<void> {
+    this.local.attachRelayHosts(this.hosts)
     await this.local.start(async () => {
       if (await needsDesktopPairing(this.options)) {
-        this.loading = this.load(true)
-        await this.loading
-      } else {
-        await this.local.initializeLocalIdentity()
+        try {
+          await this.ensurePairing()
+          return
+        } catch (error) {
+          if (hasExplicitListener(this.options)) {
+            throw error
+          }
+          console.warn('[runtime] Pairing recovery deferred:', error)
+        }
       }
+      await this.local.initializeLocalIdentity()
     })
-    if (this.server && !this.stopping) {
-      this.notifyReady(this.server)
-    }
+    this.localReady = true
+    this.notifyReady()
   }
 
   async hasPairing(): Promise<boolean> {
     await this.started.promise
     await this.startup
-    return this.loading !== undefined
+    return this.demanded
   }
 
   async pairing(): Promise<OrcaRuntimeRpcServer> {
     await this.started.promise
-    await this.startup
-    this.assertRunning()
-    this.loading ??= this.load(false).catch((error) => {
-      if (!this.server) {
-        this.loading = undefined
-      }
-      throw error
-    })
-    const server = await this.loading
-    this.assertRunning()
+    await this.start()
+    const server = await this.ensurePairing()
+    this.assertPairingAllowed()
     return server
   }
 
-  private async load(atStartup: boolean): Promise<OrcaRuntimeRpcServer> {
-    this.assertRunning()
-    const { OrcaRuntimeRpcServer } = await import('./runtime-rpc')
-    this.assertRunning()
-    const server = new OrcaRuntimeRpcServer(this.options, this.local)
-    this.server = server
-    this.stopWatchingBots()
-    server.setMobileDesktopRelayHosts(this.hosts)
-    this.configure(server)
-    await server.startWebSocket()
-    this.assertRunning()
-    // On startup the local server publishes both endpoints before relay and push start.
-    if (atStartup) {
-      return server
+  private async ensurePairing(): Promise<OrcaRuntimeRpcServer> {
+    this.demanded = true
+    this.assertPairingAllowed()
+    if (this.server) {
+      return this.server
     }
-    if (server.getWebSocketEndpoint()) {
+    this.loading ??= this.load().finally(() => {
+      this.loading = undefined
+    })
+    return this.loading
+  }
+
+  private async load(): Promise<OrcaRuntimeRpcServer> {
+    const { OrcaRuntimeRpcServer } = await import('./runtime-rpc')
+    this.assertPairingAllowed()
+    const server = new OrcaRuntimeRpcServer(this.options, this.local)
+    try {
+      server.setMobileDesktopRelayHosts(this.hosts)
+      this.configure(server)
+      await server.startWebSocket(() => this.assertPairingAllowed())
+      this.assertPairingAllowed()
+    } catch (error) {
+      await server.stop({ keepLocal: true })
+      throw error
+    }
+    this.server = server
+    // Startup publishes both endpoints together before relay and push start.
+    if (this.localReady && server.getWebSocketEndpoint()) {
       try {
-        this.local.writeMetadata()
+        this.local.refreshMetadata()
       } catch (error) {
         console.error('[runtime] Failed to publish WebSocket endpoint:', error)
       }
     }
-    this.notifyReady(server)
+    this.notifyReady()
     return server
   }
 
-  private notifyReady(server: OrcaRuntimeRpcServer): void {
-    this.readyForPairing = true
-    for (const callback of this.ready.splice(0)) {
-      callback(server)
+  private notifyReady(): void {
+    if (!this.localReady || !this.server || this.stopping || isHostShuttingDown()) {
+      return
+    }
+    this.stopWatchingBots()
+    while (this.ready.length) {
+      if (this.stopping || isHostShuttingDown() || this.deferUntilVeto()) {
+        return
+      }
+      this.ready.shift()!(this.server)
+    }
+  }
+
+  private deferUntilVeto(): boolean {
+    const veto = pendingHostQuitVeto()
+    if (!veto) {
+      return false
+    }
+    if (this.resuming !== veto) {
+      this.resuming = veto
+      void veto.then(async () => {
+        await this.loading?.catch(() => {})
+        if (this.stopping || isHostShuttingDown()) {
+          return
+        }
+        if (this.server) {
+          this.notifyReady()
+        } else if (this.demanded) {
+          await this.pairing().catch((error) =>
+            console.warn('[runtime] Pairing resume failed:', error)
+          )
+        }
+      })
+    }
+    return true
+  }
+
+  assertPairingAllowed(): void {
+    this.assertRunning()
+    if (this.deferUntilVeto()) {
+      throw new Error('Runtime RPC server is stopping')
     }
   }
 
   private assertRunning(): void {
-    if (this.stopping) {
+    if (this.stopping || isHostShuttingDown()) {
       throw new Error('Runtime RPC server is stopping')
     }
   }
@@ -153,7 +211,7 @@ export class DesktopRuntimeRpcServer {
     this.stopping = true
     this.stopWatchingBots()
     this.started.resolve()
-    if (!this.readyForPairing) {
+    if (!this.localReady || this.loading) {
       await Promise.allSettled([this.startup, this.loading])
     }
     await (this.server ?? this.local).stop()

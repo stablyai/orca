@@ -72,7 +72,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
       if (this.wsPort !== 0 && widened.transport.resolvedPort !== this.wsPort) {
         writeWsFallbackPort(this.userDataPath, widened.transport.resolvedPort)
       }
-      this.local.writeMetadata()
+      this.local.refreshMetadata()
     } catch (persistError) {
       // Persistence failure cannot undo an already-live tracked listener; in-memory endpoint is valid.
       console.error(
@@ -107,7 +107,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
       }
       this.wsBoundHost = null
       try {
-        this.local.writeMetadata()
+        this.local.refreshMetadata()
       } catch {
         // Metadata already describes the removed listener; no further recovery needed.
       }
@@ -120,7 +120,7 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
       this.transports[metaIndex] = { kind: 'websocket', endpoint: restored.endpoint }
     }
     try {
-      this.local.writeMetadata()
+      this.local.refreshMetadata()
     } catch (persistError) {
       // Keep serving through persistence failure; loopback is already live and tracked.
       console.error(

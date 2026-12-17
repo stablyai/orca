@@ -2,6 +2,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import nacl from 'tweetnacl'
+import { readNodeFileWithinLimit } from '../../../../../shared/file-content/node-bounded-file-reader'
 import {
   hardenExistingSecureFile,
   isUnreadableError,
@@ -68,6 +69,28 @@ export function loadOrCreateE2EEKeypair(userDataPath: string): E2EEKeypair {
   }
 
   return writeNewE2EEKeypair(userDataPath)
+}
+
+// A delayed listener must never regenerate or adopt another host's credentials.
+export async function matchesStoredE2EEKeypair(
+  userDataPath: string,
+  keypair: E2EEKeypair
+): Promise<boolean> {
+  try {
+    const { buffer } = await readNodeFileWithinLimit(
+      join(userDataPath, KEYPAIR_FILENAME),
+      MAX_KEYPAIR_FILE_BYTES,
+      { regularFileOnly: true }
+    )
+    const file: KeypairFile = JSON.parse(buffer.toString('utf8'))
+    return (
+      file.v === KEYPAIR_VERSION &&
+      file.publicKeyB64 === keypair.publicKeyB64 &&
+      file.secretKeyB64 === Buffer.from(keypair.secretKey).toString('base64')
+    )
+  } catch {
+    return false
+  }
 }
 
 /** Atomically replaces any stored keypair with a fresh one. */

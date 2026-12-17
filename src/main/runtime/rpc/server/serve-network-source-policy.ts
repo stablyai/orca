@@ -85,15 +85,19 @@ export function describeServeNetworkSourcePolicy(
   }
 }
 
-/** Null when nothing is refused: not serving, loopback-only, or public addresses allowed. */
-export function createServeNetworkSourceGuard(args: {
+export type ServeNetworkSourceGuardArgs = {
   options: ServeNetworkSourceOptions | null
   bindHost: string
   userDataPath: string
   devices: readonly DeviceEntry[]
   now?: number
   log?: (message: string) => void
-}): WebSocketSourceGuard | null {
+}
+
+/** Null when nothing is refused: not serving, loopback-only, or public addresses allowed. */
+export function createServeNetworkSourceGuard(
+  args: ServeNetworkSourceGuardArgs
+): WebSocketSourceGuard | null {
   if (!args.options || classifyNetworkSource(args.bindHost) === 'loopback') {
     return null
   }

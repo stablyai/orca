@@ -5,7 +5,7 @@ import { DeviceRegistry } from './pairing/device-registry'
 import type { PairedDevicesChange } from './pairing/device-registry-store'
 import { BotShareDeviceStore } from './pairing/bot-share-device-store'
 import { botSharedWithAccount } from '../../../bots/team-share/bot-share-access'
-import { loadOrCreateE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
+import { loadOrCreateE2EEKeypair } from './pairing/e2ee-keypair'
 import { ensureServerIdentity } from './runtime-rpc-lifecycle'
 import { RuntimeRpcState } from './runtime-rpc-state'
 import { isIdleExemptBinaryFrame } from '../mobile/mobile-socket-idle-passive'
@@ -124,8 +124,8 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
   }
 
   /** Reads the pairing identity and serves it (or its failure) from here on. */
-  protected loadPairingIdentity(): PairingIdentityInitialization {
-    const identity = this.initializePairingIdentity()
+  protected loadPairingIdentity(storedKeyMatches = true): PairingIdentityInitialization {
+    const identity = this.initializePairingIdentity(storedKeyMatches)
     this.deviceRegistry = identity.ok ? identity.deviceRegistry : null
     this.botShareDevices = identity.ok ? identity.botShareDevices : null
     this.e2eeKeypair = identity.ok ? identity.e2eeKeypair : null
@@ -145,12 +145,18 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
     this.onPairedDevicesChanged?.()
   }
 
-  protected initializePairingIdentity(): PairingIdentityInitialization {
-    try {
-      ensureServerIdentity(this.userDataPath)
-    } catch (error) {
-      // A rotation that started but could not finish must not be served; the next start finishes it.
-      console.error('[runtime] Failed to finish rotating the pairing identity:', error)
+  private initializePairingIdentity(storedKeyMatches: boolean): PairingIdentityInitialization {
+    if (this.local.keypair === undefined) {
+      try {
+        ensureServerIdentity(this.userDataPath)
+        this.local.keypair = loadOrCreateE2EEKeypair(this.userDataPath)
+      } catch (error) {
+        console.error('[runtime] Failed to initialize the host identity:', error)
+        this.local.keypair = null
+      }
+    }
+    const e2eeKeypair = this.local.keypair
+    if (!e2eeKeypair || !storedKeyMatches) {
       return {
         ok: false,
         failure: pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
@@ -167,16 +173,6 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
           'device_registry_unavailable',
           DEVICE_REGISTRY_UNAVAILABLE_GUIDANCE
         )
-      }
-    }
-    let e2eeKeypair: E2EEKeypair
-    try {
-      e2eeKeypair = loadOrCreateE2EEKeypair(this.userDataPath)
-    } catch (error) {
-      console.error('[runtime] Failed to initialize E2EE identity:', error)
-      return {
-        ok: false,
-        failure: pairingUnavailable('e2ee_key_unavailable', E2EE_KEY_UNAVAILABLE_GUIDANCE)
       }
     }
     // Read beside the registry, so an identity reset that wipes one wipes both.

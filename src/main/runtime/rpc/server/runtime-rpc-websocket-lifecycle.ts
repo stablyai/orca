@@ -6,7 +6,7 @@ import {
 } from '../transports/websocket/ws-transport'
 import { wsFallbackPortLadder } from '../transports/websocket/ws-fallback-port-store'
 import type { DeviceRegistry } from './pairing/device-registry'
-import type { E2EEKeypair } from './pairing/e2ee-keypair'
+import { matchesStoredE2EEKeypair, type E2EEKeypair } from './pairing/e2ee-keypair'
 import { UnpairedDeviceAuthThrottle } from '../mobile/unpaired-device-auth-throttle'
 import { MobileSocketWiring } from '../mobile/mobile-socket-wiring'
 import { RuntimeRpcWebSocketDispatch } from './runtime-rpc-websocket-dispatch'
@@ -16,57 +16,66 @@ import {
   WS_BIND_HOST_LOOPBACK
 } from './runtime-rpc-pairing-types'
 import { forgetPeerViewPicks } from '../../../bots/team-share/teammate-peer-view-request'
-import { publishServerIdentity, prepareWebSocketBinding } from './runtime-rpc-lifecycle'
+import { prepareWebSocketBinding } from './runtime-rpc-lifecycle'
 
 export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
   start(): Promise<void> {
-    return this.local.start(() => this.startWebSocket())
+    return this.local.start(async () => {
+      try {
+        await this.startWebSocket()
+      } catch (error) {
+        if (this.serveNetworkSources || error instanceof PinnedPortUnavailableError) {
+          throw error
+        }
+        console.error('[runtime] Failed to start WebSocket transport:', error)
+      }
+    })
   }
 
-  async startWebSocket(): Promise<void> {
-    // Per-device tokens/E2EE avoid React Native's inability to pin self-signed TLS certificates.
-    if (this.enableWebSocket) {
-      // Flush deferred lastSeen before replacement registry reads disk.
-      this.deviceRegistry?.flushPendingLastSeen()
-      const pairingIdentity = this.loadPairingIdentity()
-      if (pairingIdentity.ok) {
-        // Servers that came into contact before the phone list was readable are checked now.
-        this.queueRelayPhonesChanged()
-        // A connector that said hello before this (orca serve) says it again, now with hostKey.
-        this.runtime.notifyBotShareHostKeyReady()
-        // Phone credential removals a quit left queued go to Orca Cloud again.
-        void this.phoneCredentialOutbox.drain()
-        this.hostDescriptor = await publishServerIdentity(this.runtime, this.userDataPath)
-        try {
-          const host = this.resolveInitialWebSocketBindHost()
-          const binding = await prepareWebSocketBinding(this.wsPort, {
-            options: this.serveNetworkSources,
-            bindHost: host,
-            userDataPath: this.userDataPath,
-            devices: pairingIdentity.deviceRegistry.listDevices()
-          })
-          this.webSocketSourceGuard = binding.sourceGuard
-          const { transport, endpoint } = await this.startWebSocketTransport({
-            host,
-            port: this.wsPort,
-            preferPinnedPort: this.preferPinnedWsPort,
-            requirePinnedPort: this.requirePinnedWsPort,
-            fallbackPort: binding.fallbackPort
-          })
-          binding.record(transport)
-          this.local.activeTransports.push(transport)
-          this.local.transports.push({ kind: 'websocket', endpoint })
-        } catch (error) {
-          // WS is supplementary; keep Unix transport serving if it fails.
-          console.error('[runtime] Failed to start WebSocket transport:', error)
-          this.mobileSocketWiring?.dispose()
-          this.mobileSocketWiring = null
-          if (error instanceof PinnedPortUnavailableError) {
-            throw error
-          }
-        }
-      }
+  async startWebSocket(assertRunning?: () => void): Promise<void> {
+    if (!this.enableWebSocket) {
+      return
     }
+    // Flush deferred lastSeen before replacement registry reads disk.
+    this.deviceRegistry?.flushPendingLastSeen()
+    const keypair = this.local.keypair
+    const storedKeyMatches =
+      !keypair || (await matchesStoredE2EEKeypair(this.userDataPath, keypair))
+    assertRunning?.()
+    const identity = this.loadPairingIdentity(storedKeyMatches)
+    if (!identity.ok) {
+      return
+    }
+    this.hostDescriptor = await this.local.publishIdentity()
+    assertRunning?.()
+    const host = this.resolveInitialWebSocketBindHost()
+    const binding = await prepareWebSocketBinding(this.wsPort, {
+      options: this.serveNetworkSources,
+      bindHost: host,
+      userDataPath: this.userDataPath,
+      devices: identity.deviceRegistry.listDevices()
+    })
+    assertRunning?.()
+    this.webSocketSourceGuard = binding.sourceGuard
+    try {
+      const { transport, endpoint } = await this.startWebSocketTransport({
+        host,
+        port: this.wsPort,
+        preferPinnedPort: this.preferPinnedWsPort,
+        requirePinnedPort: this.requirePinnedWsPort,
+        fallbackPort: binding.fallbackPort
+      })
+      this.local.activeTransports.push(transport)
+      this.local.transports.push({ kind: 'websocket', endpoint })
+      assertRunning?.()
+      binding.record(transport)
+    } catch (error) {
+      this.mobileSocketWiring?.dispose()
+      this.mobileSocketWiring = null
+      throw error
+    }
+    this.queueRelayPhonesChanged()
+    void this.phoneCredentialOutbox.drain()
   }
 
   // Default to loopback until explicit network pairing or a connected network-reach grant; local-only browser grants (STA-2370) and Relay-only phones (#36632) must never trigger reconnect exposure.

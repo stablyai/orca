@@ -19,6 +19,7 @@ export type RuntimeRpcClientActivity = {
 
 export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
   private readonly stopFollowingSharing: () => void
+  private readonly stopWatchingBots: () => void
 
   constructor(options: OrcaRuntimeRpcServerOptions, local?: RuntimeRpcLocalServer) {
     super(options, local)
@@ -27,7 +28,7 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
       this.runtime.botShareDevices = this
     }
     // A teammate's view of another's workspace ends with that share, as the owner's view does.
-    this.runtime.onBotsWritten(() => {
+    this.stopWatchingBots = this.runtime.onBotsWritten(() => {
       const bots = this.runtime.bots.list()
       this.mobileSocketWiring?.closeSockets((socket) => peerViewEnded(socket.device, bots))
     })
@@ -89,8 +90,11 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     )
   }
 
-  async stop(): Promise<void> {
+  async stop({ keepLocal = false } = {}): Promise<void> {
     this.stopFollowingSharing()
+    this.stopWatchingBots()
+    this.mobileDesktopRelay?.dispose()
+    this.mobileDesktopRelay = null
     // Fence new exposure and await pending rebind before snapshotting transports, or late wide listeners can leak into cleared arrays (STA-2370).
     this.stopping = true
     const pendingExposure = this.networkExposurePromise
@@ -104,7 +108,15 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     this.mobileSocketWiring = null
     this.detachWebSocketWiring = null
     try {
-      await this.local.stop()
+      if (keepLocal) {
+        const index = this.transports.findIndex((transport) => transport.kind === 'websocket')
+        if (index !== -1) {
+          this.transports.splice(index, 1)
+          await this.local.activeTransports.splice(index, 1)[0]?.stop()
+        }
+      } else {
+        await this.local.stop()
+      }
     } finally {
       // Relay input is fenced before quit; direct auth may still update lastSeen while transports close.
       this.deviceRegistry?.flushPendingLastSeen()

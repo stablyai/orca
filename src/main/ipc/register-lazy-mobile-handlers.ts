@@ -41,12 +41,11 @@ export function registerLazyMobileHandlers(
   registerLazyIpcHandleGroup(
     LAZY_MOBILE_CHANNELS,
     async (ipc) => {
+      const server = await rpcServer.pairing()
+      rpcServer.assertPairingAllowed()
       const { registerMobileHandlers } = await import('./mobile')
-      registerMobileHandlers(
-        await rpcServer.pairing(),
-        { getRelayStatus: dependencies.getRelayStatus },
-        ipc
-      )
+      rpcServer.assertPairingAllowed()
+      registerMobileHandlers(server, { getRelayStatus: dependencies.getRelayStatus }, ipc)
     },
     {
       handle(channel, listener) {
