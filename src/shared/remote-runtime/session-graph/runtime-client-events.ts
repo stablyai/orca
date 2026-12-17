@@ -54,6 +54,9 @@ export type RuntimeClientEvent =
   | { type: 'pullRequestChanged'; worktreeId: string; repoId: string; branch: string }
   | ({ type: 'nativeChatLaunchDraftResolved' } & RuntimeNativeChatLaunchDraftResolution)
   | { type: 'terminalSideEffects'; batch: TerminalSideEffectBatch }
+  /** A terminal agent in this workspace finished or needs input. A desktop whose hidden window parked
+   *  its session mirrors resumes them so the notification is not held until it is shown. Old clients drop it. */
+  | { type: 'terminalAgentAttention'; worktreeId: string }
   /** Only while this host's own phone reads the sidebar feed; every other reader drops it. */
   | SidebarInputsChangedEvent
   // Paired clients lack ssh:state-changed IPC; publish host SSH transitions so their reconnect overlays update (STA-1468).

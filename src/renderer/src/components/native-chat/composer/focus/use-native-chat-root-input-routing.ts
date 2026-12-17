@@ -9,7 +9,10 @@ import {
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { registerDictationInputOwner } from '../../../dictation/dictation-insertion-target'
 import { routeNativeChatRootKeyToInput } from './native-chat-root-key-routing'
-import { shouldFocusNativeChatPaneFromPointerTarget } from './native-chat-typing-redirect'
+import {
+  ownsNativeChatKeys,
+  shouldFocusNativeChatPaneFromPointerTarget
+} from './native-chat-typing-redirect'
 import {
   useNativeChatComposerRevealFocus,
   type NativeChatComposerRevealFocusArgs
@@ -99,6 +102,7 @@ export function useNativeChatRootInputRouting(
       if (
         event.target instanceof Node &&
         rootRef.current?.contains(event.target) &&
+        !ownsNativeChatKeys(event.target) &&
         !sheetCoversComposer(rootRef.current)
       ) {
         routeNativeChatRootKeyToInput(
