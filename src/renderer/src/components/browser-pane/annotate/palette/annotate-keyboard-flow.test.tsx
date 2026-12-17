@@ -10,13 +10,12 @@ import { registerAnnotateKeyPage } from './annotate-esc-ownership'
 import { useBrowserAnnotateToolSwitch } from './use-browser-annotate-tool-switch'
 import { useAnnotateKeyPage } from './use-annotate-key-page'
 
-vi.mock('@/store/index', () => ({
-  useAppStore: (select: (state: Record<string, unknown>) => unknown) =>
-    select({
-      keybindings: {},
-      recordFeatureInteraction: () => {},
-      addBrowserPageAnnotation: () => {}
-    })
+vi.mock('@/store/index', async () => ({
+  useAppStore: (await import('zustand')).create(() => ({
+    keybindings: {},
+    recordFeatureInteraction: () => {},
+    addBrowserPageAnnotation: () => {}
+  }))
 }))
 vi.mock('../../host-guest/input/use-browser-page-webview-shortcuts', () => ({
   useBrowserPageWebviewShortcuts: () => {}

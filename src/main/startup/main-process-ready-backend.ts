@@ -1,4 +1,5 @@
 import { app, session, type BrowserWindow } from 'electron'
+import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
@@ -13,7 +14,10 @@ import { createDetachedNativeSettingsProjection } from '../core-desktop/native-s
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
+import { registerLazyWorkspaceSpaceWindowHandlers } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
+import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -24,11 +28,13 @@ import { installElectronProxyRequestGuard } from '../network/electron-proxy-requ
 import { applyElectronProxySettings } from '../network/proxy-settings'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { registerSystemResumeBroadcast } from '../power/system-resume-broadcast'
 import * as activation from '../window/activation/foreground-activation-policy'
 import { mainWindow } from '../window/app-window-registry'
 import { logStartupMilestone } from './diagnostics/startup-diagnostics'
 import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
+import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
@@ -130,6 +136,10 @@ export async function initializeBackendOwnedMainProcessReady(
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
+  registerBackendRepoPickers(mainWindow, coreIpcForwarder)
+  registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
+    state.core.keybindings?.getOverrides()
+  )
   terminalForwarder.register()
   // macOS app activation skips DOM focus events, so emit the AI Vault refresh signal from main.
   const onAiVaultWindowFocus = (_event: unknown, window: BrowserWindow): void => {
@@ -137,18 +147,30 @@ export async function initializeBackendOwnedMainProcessReady(
       window.webContents.send('aiVault:windowFocused')
     }
   }
+  const visibility = installBackendWorktreeVisibility(backend)
+  const publishConnection = (connected: boolean) => {
+    visibility.connectionChanged(connected, forwarder.onCatalogConnectionChanged(connected))
+  }
+  publishConnection(backend.getConnectionState().connected)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    publishConnection(next.connected)
     if (!next.connected) {
       forwarder.clearActiveAiVaultScanProgress()
       forwarder.advancePRRefreshSequenceEpoch()
+      clearClosedMainEffectDelegateState()
+      state.agentAwakeService?.setStatuses([])
     } else if (next.incarnation) {
+      clearClosedMainEffectDelegateState()
       sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
+      sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
+  state.unsubscribeSystemResumeBroadcast = registerSystemResumeBroadcast()
   app.on('browser-window-focus', onAiVaultWindowFocus)
   app.once('will-quit', () => {
     jiraImages.clear()
     unsubscribeBackendState()
+    visibility.dispose()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
     coreIpcForwarder.dispose()

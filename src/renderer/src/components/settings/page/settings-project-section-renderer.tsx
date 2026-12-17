@@ -43,7 +43,7 @@ export function renderProjectSettingsSections(
         title={t('settings.breadcrumb.projectSettings', 'Project Settings')}
         description={t(
           'settings.projects.overviewDescription',
-          'Choose a project to configure its repositories, secrets, hooks, and workspace defaults.'
+          'Choose a project to edit repositories, secrets, hooks and workspace defaults.'
         )}
         searchEntries={navigation.getSectionSearchEntries(PROJECT_SETTINGS_SECTION_ID)}
       >
@@ -151,6 +151,7 @@ export function renderProjectSettingsSections(
                 yamlHooks={repoHooksState?.hooks ?? null}
                 hasHooksFile={repoHooksState?.hasHooks ?? false}
                 hooksInspectionReady={Boolean(repoHooksState)}
+                hooksInspectionError={Boolean(repoHooksState?.inspectionError)}
                 mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
                 updateRepo={model.updateRepo}
                 removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}

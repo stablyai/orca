@@ -27,7 +27,7 @@ export type ConnectorMachine = {
   ownerName?: () => string
   seam: () => ExternalConversationSeam | null
   conversationHost: () => ExternalConversationHost
-  bots: () => ConnectorBot[]
+  bots: (read?: 'cached') => ConnectorBot[]
   /** A bounded wait, never rejecting, for what `bots` reads asynchronously: the first hello is whole. */
   beforeFirstHello?: () => Promise<void>
   triggers: () => ConnectorTrigger[]

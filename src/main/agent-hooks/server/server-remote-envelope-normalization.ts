@@ -21,6 +21,7 @@ import {
   readAgentProcessPresence,
   type AgentProcessPresence
 } from '../../../shared/agent-status/process/agent-process-presence'
+import { AGENT_HOOK_SPOOL_MAX_AGE_MS } from '../../../shared/agent-hook-listener/transport/agent-hook-spool'
 import {
   isAgentHookSource,
   type AgentHookSource
@@ -66,6 +67,7 @@ export type RemoteAgentStatusEnvelope = {
   advertisedAgentStatusCapabilities?: readonly string[]
   statusUnavailable?: unknown
   evidenceAgeMs?: unknown
+  spooledAgeMs?: unknown
   payload: unknown
 }
 
@@ -88,6 +90,25 @@ export type RemoteEnvelopeFields = {
   providerSession?: NonNullable<ReturnType<typeof normalizeAgentProviderSession>>
   agentPresence?: AgentProcessPresence
   endedByUser?: true
+  spooledAgeMs?: number
+}
+
+export function resolveRemoteEvidenceObservedAt(
+  envelope: Pick<RemoteAgentStatusEnvelope, 'evidenceAgeMs' | 'spooledAgeMs' | 'isReplay'>
+): number | undefined | null {
+  const { evidenceAgeMs: age, spooledAgeMs, isReplay } = envelope
+  if (
+    (age !== undefined && (typeof age !== 'number' || !Number.isSafeInteger(age) || age < 0)) ||
+    (spooledAgeMs !== undefined &&
+      (isReplay !== true ||
+        typeof spooledAgeMs !== 'number' ||
+        !Number.isSafeInteger(spooledAgeMs) ||
+        spooledAgeMs < 0 ||
+        spooledAgeMs > AGENT_HOOK_SPOOL_MAX_AGE_MS))
+  ) {
+    return null
+  }
+  return age !== undefined ? Math.max(0, Date.now() - age) : undefined
 }
 
 /** The turn an envelope states; a relay without the row sends only the change, so this host's own row supplies it. */
@@ -138,6 +159,7 @@ export function normalizeRemoteEnvelopeFields(envelope: {
   providerSession?: unknown
   agentPresence?: unknown
   endedByUser?: unknown
+  spooledAgeMs?: unknown
 }): RemoteEnvelopeFields {
   const source = isAgentHookSource(envelope.source) ? envelope.source : undefined
   return {
@@ -206,6 +228,13 @@ export function normalizeRemoteEnvelopeFields(envelope: {
     providerSession: normalizeAgentProviderSession(envelope.providerSession) ?? undefined,
     agentPresence: readAgentProcessPresence(envelope.agentPresence),
     // A relayed quit hook retires the pane's resume as a local one does; older relays omit it.
-    endedByUser: envelope.endedByUser === true && envelope.isReplay !== true ? true : undefined
+    endedByUser: envelope.endedByUser === true && envelope.isReplay !== true ? true : undefined,
+    ...(envelope.isReplay === true &&
+    typeof envelope.spooledAgeMs === 'number' &&
+    Number.isSafeInteger(envelope.spooledAgeMs) &&
+    envelope.spooledAgeMs >= 0 &&
+    envelope.spooledAgeMs <= AGENT_HOOK_SPOOL_MAX_AGE_MS
+      ? { spooledAgeMs: envelope.spooledAgeMs }
+      : {})
   }
 }

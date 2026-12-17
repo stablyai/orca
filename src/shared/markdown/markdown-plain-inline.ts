@@ -6,7 +6,8 @@ import {
   type InlineToken
 } from './markdown-plain-delimiters'
 
-const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>'.split(''))
+// Not all CommonMark punctuation: `\@ \/ \: \, \^` etc. are likelier paths, regex or TeX here.
+const ESCAPABLE_ASCII_PUNCT = new Set('\\`*_{}[]()#+-.!~|<>$%&'.split(''))
 const WHITESPACE = /\s/
 const ASCII_ALNUM = /[A-Za-z0-9]/
 const BR_TAG = /<br\s*\/?>/iy

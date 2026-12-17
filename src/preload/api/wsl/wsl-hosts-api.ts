@@ -1,5 +1,6 @@
 // Available only on Windows desktops or e2e fakes with the internal gate enabled.
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   WSL_HOST_ADD_PROGRESS_CHANNEL,
   WSL_HOST_CAPABILITY_CHANNEL,
@@ -50,16 +51,14 @@ const wslHostsApi: WslHostsPreloadApi = {
   onCapabilityChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, capability: WslHostCapability): void =>
       callback(capability)
-    ipcRenderer.on(WSL_HOST_CAPABILITY_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(WSL_HOST_CAPABILITY_CHANNEL, listener)
+    return subscribeToIpc(WSL_HOST_CAPABILITY_CHANNEL, listener)
   },
   listDistros: () => ipcRenderer.invoke('wslHosts:listDistros'),
   add: (args) => ipcRenderer.invoke('wslHosts:add', args),
   onAddProgress: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, progress: WslHostAddProgress): void =>
       callback(progress)
-    ipcRenderer.on(WSL_HOST_ADD_PROGRESS_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(WSL_HOST_ADD_PROGRESS_CHANNEL, listener)
+    return subscribeToIpc(WSL_HOST_ADD_PROGRESS_CHANNEL, listener)
   },
   remove: (args) => ipcRenderer.invoke('wslHosts:remove', args),
   connect: (args) => ipcRenderer.invoke('wslHosts:connect', args),
@@ -67,8 +66,7 @@ const wslHostsApi: WslHostsPreloadApi = {
   onStatusChanged: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, status: WslHostStatus): void =>
       callback(status)
-    ipcRenderer.on(WSL_HOST_STATUS_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(WSL_HOST_STATUS_CHANNEL, listener)
+    return subscribeToIpc(WSL_HOST_STATUS_CHANNEL, listener)
   },
   setVisibleWork: (args) => ipcRenderer.invoke('wslHosts:setVisibleWork', args),
   focusHost: (args) => ipcRenderer.invoke('wslHosts:focusHost', args),

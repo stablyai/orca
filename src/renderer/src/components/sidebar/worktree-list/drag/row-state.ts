@@ -32,6 +32,7 @@ export const WORKTREE_ROW_DRAG_INITIAL_STATE: WorktreeRowDragState = {
 }
 
 export type WorktreePointerDrag = DragPointerSession & {
+  windowOnly?: boolean
   sourceRow: HTMLElement
   startX: number
   startY: number

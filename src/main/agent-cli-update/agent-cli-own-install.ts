@@ -1,8 +1,9 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { readFile, realpath } from 'node:fs/promises'
+import { access, readFile, realpath } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join, win32 } from 'node:path'
+import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
 import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -17,6 +18,14 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { systemPackageFor } from './agent-cli-system-package'
+import {
+  isMiseBinary,
+  isMiseShim,
+  miseShimTarget,
+  miseToolFor,
+  type MiseTool
+} from './agent-cli-mise-tool'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -25,6 +34,9 @@ export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
       'agentCmdOverrides' | 'disabledTuiAgents' | 'checkAgentCliUpdates' | 'agentCliUpdateMode'
     >
   >
+
+/** What its package manager says of an install: its version, the one on offer, and the upgrade. */
+export type ManagedPackage = MiseTool
 
 export type OwnAgentCli = {
   program: string
@@ -35,13 +47,17 @@ export type OwnAgentCli = {
   command: string
   /** Read as a chat's version check reads it. */
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
+  /** The folder holding the installed file, when this account can't write to it. */
+  unwritableDirectory?: string
+  /** Set when mise or a Linux system package manager owns the installed file. */
+  managedPackage?: ManagedPackage
 }
 
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
 const WINDOWS_DRIVE_MOUNT = /^\/mnt\/[a-z]\//i
 
 // A package manager's .cmd shim names the file it runs; a hand-written wrapper is the installed file itself.
-async function installedFile(program: string): Promise<string | null> {
+async function packagedFile(program: string): Promise<string | null> {
   const realPath = await realpath(program).catch(() => null)
   if (!realPath || !/\.cmd$/i.test(realPath)) {
     return realPath
@@ -51,6 +67,19 @@ async function installedFile(program: string): Promise<string | null> {
     return realPath
   }
   return win32.resolve(win32.dirname(realPath), shim.kind === 'node' ? shim.script : shim.target)
+}
+
+async function installedFile(
+  program: string,
+  findMise: () => Promise<string>,
+  env: Record<string, string>
+): Promise<string | null> {
+  const realPath = await realpath(program).catch(() => null)
+  if (realPath && isMiseShim(program, realPath, env)) {
+    const target = await miseShimTarget(program, await findMise(), env)
+    return target ? packagedFile(target) : realPath
+  }
+  return packagedFile(program)
 }
 
 export async function findOwnAgentCli(
@@ -87,7 +116,16 @@ export async function findOwnAgentCli(
   ) {
     return null
   }
-  const realPath = await installedFile(program)
+  const findMise = async () => {
+    const linked = await realpath(program).catch(() => '')
+    return isMiseBinary(linked)
+      ? linked
+      : resolveCliCommandAsync('mise', {
+          pathEnv: effectivePathEnv,
+          ...(homePath ? { homePath } : {})
+        })
+  }
+  const realPath = await installedFile(program, findMise, env)
   // Orca's own copies live in its data folder and update without asking.
   if (
     !realPath ||
@@ -95,11 +133,46 @@ export async function findOwnAgentCli(
   ) {
     return null
   }
+  const unwritableDirectory = await unwritableInstallDirectory(realPath)
+  const managedPackage =
+    (await miseToolFor(realPath, findMise, env)) ?? (await systemPackageOf(realPath))
   return {
     program,
     realPath,
     env,
     command,
-    version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } }
+    version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
+    ...(unwritableDirectory ? { unwritableDirectory } : {}),
+    ...(managedPackage ? { managedPackage } : {})
   }
+}
+
+async function systemPackageOf(realPath: string): Promise<ManagedPackage | null> {
+  const found = managedElsewhere(realPath) ? null : await systemPackageFor(realPath)
+  return found && { ...found, candidateVersion: async () => found.candidateVersion }
+}
+
+// A Volta shim, or a mise one with no active version, resolves to that manager's own binary.
+const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
+
+const managedElsewhere = (realPath: string): boolean =>
+  /\/(?:Cellar|Caskroom)\//.test(realPath) || SHIM_LAUNCHER.test(realPath)
+
+// A self-updater replaces the installed file, which takes write access to its folder. Homebrew
+// keeps its own kegs writable only to itself, and Windows ACLs aren't what access() reads.
+export async function unwritableInstallDirectory(
+  realPath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | undefined> {
+  if (platform === 'win32' || managedElsewhere(realPath)) {
+    return undefined
+  }
+  const directory = dirname(realPath)
+  return access(directory, constants.W_OK).then(
+    () => undefined,
+    (error: NodeJS.ErrnoException) =>
+      error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS'
+        ? directory
+        : undefined
+  )
 }

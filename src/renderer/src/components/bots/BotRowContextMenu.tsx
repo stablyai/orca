@@ -13,7 +13,8 @@ import {
   Settings,
   SquareArrowOutUpRight,
   Trash2,
-  UserPlus
+  UserPlus,
+  Users
 } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -34,15 +35,22 @@ import {
   getSidebarWorkspaceMarkerWindowKey,
   useWindowOwnershipIndex
 } from '@/lib/workspace/ownership/window-ownership-index'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { Bot } from '../../../../shared/bot-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
 import type { BotWindowClaim } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { formatBotClaimRefusal } from '@/runtime/window-ownership/window-ownership-toast-labels'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { botErrorMessage } from './bot-presentation'
 import { openBotSettings } from './bot-settings-open'
+import { useBotGroupDelete } from './use-bot-group-delete'
 import { useDeleteBot } from './use-delete-bot'
 import { appStoreActions } from '@/store/actions'
 
@@ -137,7 +145,7 @@ export function BotRowWindowMenuItems({
   )
 }
 
-export function BotSidebarRowMenuContent({
+function BotSidebarRowMenuItems({
   workspaceId,
   hostId,
   isUnread,
@@ -145,8 +153,7 @@ export function BotSidebarRowMenuContent({
   onRename,
   menuHeader = null,
   menuItems,
-  menuFooter,
-  menuClassName = 'w-52'
+  menuFooter
 }: {
   workspaceId: string
   hostId: ExecutionHostId
@@ -156,13 +163,12 @@ export function BotSidebarRowMenuContent({
   menuHeader?: React.ReactNode
   menuItems: React.ReactNode
   menuFooter: React.ReactNode
-  menuClassName?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const setWorkspaceUnreadByUser = appStoreActions.setWorkspaceUnreadByUser
   const toggleUnread = (): void => setWorkspaceUnreadByUser(workspaceId, !isUnread, hostId)
   return (
-    <ContextMenuContent className={menuClassName}>
+    <>
       {menuHeader}
       <ContextMenuItem disabled={actionsDisabled} onSelect={onRename}>
         <Pencil className="size-3.5" />
@@ -175,6 +181,19 @@ export function BotSidebarRowMenuContent({
       </ContextMenuItem>
       <BotNotificationMuteMenuItem workspaceId={workspaceId} />
       {menuFooter}
+    </>
+  )
+}
+
+export function BotSidebarRowMenuContent({
+  menuClassName = 'w-52',
+  ...props
+}: React.ComponentProps<typeof BotSidebarRowMenuItems> & {
+  menuClassName?: string
+}): React.JSX.Element {
+  return (
+    <ContextMenuContent className={menuClassName}>
+      <BotSidebarRowMenuItems {...props} />
     </ContextMenuContent>
   )
 }
@@ -214,7 +233,7 @@ export function BotRowMenuItems({
         {bot.paused ? t('bots.row.resume', 'Resume bot') : t('bots.row.pause', 'Pause bot')}
       </ContextMenuItem>
       <ContextMenuSeparator />
-      <ContextMenuItem onSelect={() => window.api.ui.writeClipboardText(home.folderPath)}>
+      <ContextMenuItem onSelect={() => void copyPathText(home.folderPath)}>
         <Copy className="size-3.5" />
         {t('bots.row.copyPath', 'Copy Path')}
       </ContextMenuItem>
@@ -246,7 +265,94 @@ export function BotRowMenuFooter({
   )
 }
 
-/** The bot row's full context menu, shared by the expanded list and the folded avatar strip. */
+/** Mounted inside ContextMenuContent so closed rows hold zero menu subscriptions. */
+export function BotRowContextMenuBody({
+  bot,
+  home,
+  windowKey,
+  onRename,
+  onShare
+}: {
+  bot: Bot
+  home: FolderWorkspace
+  windowKey: string | null
+  onRename: () => void
+  onShare?: () => void
+}): React.JSX.Element {
+  const offline = useBotHostOffline(bot.hostId)
+  const shared = useSharedBotHostOf(bot.hostId) !== null
+  return (
+    <BotSidebarRowMenuItems
+      workspaceId={folderWorkspaceKey(home.id)}
+      hostId={bot.hostId}
+      isUnread={home.isUnread && !offline}
+      actionsDisabled={offline || shared}
+      onRename={onRename}
+      menuHeader={
+        <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
+      }
+      menuItems={
+        shared ? null : (
+          <BotRowMenuItems bot={bot} home={home} offline={offline} onShare={onShare} />
+        )
+      }
+      menuFooter={shared ? null : <BotRowMenuFooter bot={bot} offline={offline} />}
+    />
+  )
+}
+
+export function BotGroupContextMenuBody({
+  group,
+  home,
+  windowKey,
+  onRename,
+  onManageMembers
+}: {
+  group: BotGroup
+  home: FolderWorkspace
+  windowKey: string | null
+  onRename: () => void
+  onManageMembers: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const deleteGroup = useBotGroupDelete()
+  return (
+    <BotSidebarRowMenuItems
+      workspaceId={folderWorkspaceKey(home.id)}
+      hostId={LOCAL_EXECUTION_HOST_ID}
+      isUnread={home.isUnread}
+      onRename={onRename}
+      menuHeader={
+        windowKey ? (
+          <BotRowWindowMenuItems
+            bot={group}
+            home={home}
+            windowKey={windowKey}
+            offline={false}
+            allowPopOut={false}
+          />
+        ) : null
+      }
+      menuItems={
+        <ContextMenuItem onSelect={onManageMembers}>
+          <Users className="size-3.5" />
+          {t('bots.groups.manageMembersMenu', 'Manage members…')}
+        </ContextMenuItem>
+      }
+      menuFooter={
+        <>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={() => void deleteGroup(group)}>
+            <Trash2 className="size-3.5" />
+            {t('bots.groups.deleteGroupMenu', 'Delete group…')}
+          </ContextMenuItem>
+        </>
+      }
+    />
+  )
+}
+
+/** The bot row's full context menu, shared by the expanded list, folded strip, and search results. */
 export function BotRowContextMenuContent({
   bot,
   home,
@@ -256,33 +362,24 @@ export function BotRowContextMenuContent({
   home: FolderWorkspace
   onRename: () => void
 }): React.JSX.Element {
-  const offline = useBotHostOffline(bot.hostId)
-  const workspaceId = folderWorkspaceKey(home.id)
-  const isUnread = home.isUnread && !offline
-  const ownershipIndex = useWindowOwnershipIndex()
-  const windowKey = getSidebarWorkspaceMarkerWindowKey(workspaceId, bot.hostId, ownershipIndex)
+  const windowKey = getSidebarWorkspaceMarkerWindowKey(
+    folderWorkspaceKey(home.id),
+    bot.hostId,
+    useWindowOwnershipIndex()
+  )
   return (
-    <BotSidebarRowMenuContent
-      workspaceId={workspaceId}
-      hostId={bot.hostId}
-      isUnread={isUnread}
-      actionsDisabled={offline}
-      onRename={onRename}
-      menuHeader={
-        <BotRowWindowMenuItems bot={bot} home={home} windowKey={windowKey} offline={offline} />
-      }
-      menuClassName={windowKey ? 'w-56' : 'w-52'}
-      menuItems={<BotRowMenuItems bot={bot} home={home} offline={offline} />}
-      menuFooter={<BotRowMenuFooter bot={bot} offline={offline} />}
-    />
+    <ContextMenuContent className={windowKey ? 'w-56' : 'w-52'}>
+      <BotRowContextMenuBody bot={bot} home={home} windowKey={windowKey} onRename={onRename} />
+    </ContextMenuContent>
   )
 }
 
 /** Mounted only while the context menu is open, so closed rows never subscribe to the mute map. */
 function BotNotificationMuteMenuItem({ workspaceId }: { workspaceId: string }): React.JSX.Element {
   const t = useTranslate()
-  const notificationsMuted = useAppStore(
-    (s) => s.notificationsMutedByWorktree?.[workspaceId] === true
+  const notificationsMuted = useAppStoreKey(
+    'notificationsMutedByWorktree',
+    (notificationsMutedByWorktree) => notificationsMutedByWorktree?.[workspaceId] === true
   )
   const toggleWorktreeNotificationsMuted = appStoreActions.toggleWorktreeNotificationsMuted
   return (

@@ -14,15 +14,14 @@ import {
   toRuntimeWorktreeRelativePath,
   type DocPreviewGrant
 } from './doc-preview-grant-registry'
+import { takeDocPreviewReadIntent, type DocPreviewReadIntent } from './doc-preview-read-intent'
 import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import {
   readDocPreviewGrantedFile,
   readDocPreviewTerminalFile
 } from './doc-preview-terminal-file-reader'
 import {
-  openGrantedDocPreviewMedia,
   openWorkspaceDocPreviewMedia,
-  readGrantedDocPreviewFileInChunks,
   readRuntimeDocPreviewFileInChunks,
   RUNTIME_TOO_LARGE_ERROR,
   type DocPreviewHtmlSource,
@@ -30,6 +29,10 @@ import {
   type DocPreviewMediaSource,
   type PagedDocPreviewFile
 } from './doc-preview-ranged-read'
+import {
+  openGrantedDocPreviewMedia,
+  readGrantedDocPreviewFileInChunks
+} from './doc-preview-granted-file-read'
 import type { RuntimeDocPreviewReadParams } from './doc-preview-runtime-read-contract'
 import { REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE } from '../../media/remote-file-preview-reader'
 import { translateMain } from '../../i18n/main-i18n'
@@ -142,7 +145,8 @@ function toOutcome(source: PreviewFileBytes, contentType: string): DocPreviewRea
 
 async function readRuntimeDocPreviewFile(
   environmentId: string,
-  params: RuntimeDocPreviewReadParams
+  params: RuntimeDocPreviewReadParams,
+  intent: DocPreviewReadIntent
 ): Promise<PreviewFileBytes> {
   const response = await callRuntimeEnvironment(
     getRuntimeEnvironmentRegistryRoot(),
@@ -152,8 +156,7 @@ async function readRuntimeDocPreviewFile(
     DOC_PREVIEW_READ_TIMEOUT_MS,
     undefined,
     undefined,
-    // Opening a preview is the user's own act: it may wake an idle-stopped WSL host (#46567).
-    { wake: true }
+    intent
   )
   if (!response.ok) {
     // Old hosts lack scoped reads; report the required update instead of method_not_found.
@@ -228,18 +231,19 @@ export async function readDocPreviewFile(
   const contentType = docPreviewContentType(relativePath)
   const media = isDocPreviewMediaPath(relativePath)
   const streamHtml = relativePath === grant.entryRelativePath && isDocPreviewHtmlPath(relativePath)
+  const intent = takeDocPreviewReadIntent(grant, relativePath)
   try {
     const runtimeOwner = grant.owner
     const terminalRead =
       runtimeOwner.fileAccess === 'terminal-artifact'
-        ? await readDocPreviewTerminalFile(grant, absolutePath)
+        ? await readDocPreviewTerminalFile(grant, absolutePath, intent)
         : null
     if (terminalRead && 'grantedFile' in terminalRead) {
       const { grantedFile } = terminalRead
       // Classify the host's target, so a media-named link can't stream another file type.
       if (!media || !isDocPreviewMediaPath(grantedFile.absolutePath)) {
         try {
-          return toOutcome(await readDocPreviewGrantedFile(grantedFile), contentType)
+          return toOutcome(await readDocPreviewGrantedFile(grantedFile, intent), contentType)
         } catch (error) {
           if (!isTooLargeReadError(error)) {
             throw error
@@ -248,20 +252,24 @@ export async function readDocPreviewFile(
             grant,
             grantedFile,
             mediaRequest.signal,
-            streamHtml
+            streamHtml,
+            intent
           )
           return toPagedOutcome(paged, contentType)
         }
       }
-      const source = await openGrantedDocPreviewMedia(grant, grantedFile, mediaRequest).catch(
-        (error: unknown) => {
-          // Hosts without granted-file range reads can only be updated.
-          if (error instanceof Error && error.message === REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE) {
-            return null
-          }
-          throw error
+      const source = await openGrantedDocPreviewMedia(
+        grant,
+        grantedFile,
+        mediaRequest,
+        intent
+      ).catch((error: unknown) => {
+        // Hosts without granted-file range reads can only be updated.
+        if (error instanceof Error && error.message === REMOTE_PREVIEW_UPDATE_REQUIRED_MESSAGE) {
+          return null
         }
-      )
+        throw error
+      })
       return source ? { ok: true, media: source, contentType } : UNSUPPORTED_ASSET_OUTCOME
     }
     const params = terminalRead?.workspaceParams ?? runtimeWorkspaceReadParams(grant, absolutePath)
@@ -274,7 +282,8 @@ export async function readDocPreviewFile(
         grant,
         runtimeOwner.environmentId,
         params,
-        mediaRequest
+        mediaRequest,
+        intent
       ).catch((error: unknown) => {
         // Hosts before media previews refuse it by size or lack ranged reads.
         if (isTooLargeReadError(error)) {
@@ -286,7 +295,7 @@ export async function readDocPreviewFile(
     }
     try {
       return toOutcome(
-        await readRuntimeDocPreviewFile(runtimeOwner.environmentId, params),
+        await readRuntimeDocPreviewFile(runtimeOwner.environmentId, params, intent),
         contentType
       )
     } catch (error) {
@@ -298,7 +307,8 @@ export async function readDocPreviewFile(
         runtimeOwner.environmentId,
         params,
         mediaRequest.signal,
-        streamHtml
+        streamHtml,
+        intent
       )
       return toPagedOutcome(paged, contentType)
     }

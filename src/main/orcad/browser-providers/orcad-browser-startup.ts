@@ -54,7 +54,22 @@ export function startOrcadBrowserProvider(options: OrcadBrowserProviderOptions):
     {
       supportsEngineCapability: (capability) =>
         provider?.supportsEngineCapability?.(capability) === true,
-      listEngineSessionTabs: (worktreeId) => provider?.listEngineSessionTabs?.(worktreeId) ?? [],
+      listEngineSessionTabs: (worktreeId) =>
+        !controller.signal.aborted && provider?.listEngineSessionTabs
+          ? provider.listEngineSessionTabs(worktreeId)
+          : [],
+      createEngineSessionTabsReader: () => {
+        const activeProvider = provider
+        if (controller.signal.aborted || !activeProvider) {
+          return () => []
+        }
+        if (activeProvider.createEngineSessionTabsReader) {
+          return activeProvider.createEngineSessionTabsReader()
+        }
+        return activeProvider.listEngineSessionTabs && activeProvider.isAvailable()
+          ? (worktreeId) => activeProvider.listEngineSessionTabs!(worktreeId)
+          : () => []
+      },
       identity: () => provider?.identity?.() ?? null,
       headless: true,
       clientHostingWithoutEngine: true,

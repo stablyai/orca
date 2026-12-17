@@ -127,11 +127,38 @@ const claudeSdkAsciiDeviceNames = {
   }
 }
 
+// undici's runtime feature table lazily probes node:sqlite for its unused cache store.
+const undiciDisableNodeSqliteProbe = {
+  name: 'undici-disable-node-sqlite-probe',
+  setup(pluginBuild) {
+    pluginBuild.onLoad(
+      { filter: /[\\/]undici[\\/]lib[\\/]util[\\/]runtime-features\.js$/ },
+      async ({ path }) => {
+        const source = await readFile(path, 'utf8')
+        const probe = "'node:sqlite': () => require('node:sqlite')"
+        if (!source.includes(probe)) {
+          throw new Error(
+            `${path} no longer contains ${probe}; update undiciDisableNodeSqliteProbe`
+          )
+        }
+        return {
+          contents: source.replace(
+            probe,
+            "'node:sqlite': () => { const err = new Error('disabled'); err.code = 'ERR_UNKNOWN_BUILTIN_MODULE'; throw err }"
+          ),
+          resolveDir: dirname(path)
+        }
+      }
+    )
+  }
+}
+
 // Every orcad bundle (server, children, CLI) must share these, or one ships a UMD build that cannot load (#33592).
 export const ORCAD_BUNDLE_PLUGINS = [
   jsoncParserEsm,
   externalNativeAddons,
-  claudeSdkAsciiDeviceNames
+  claudeSdkAsciiDeviceNames,
+  undiciDisableNodeSqliteProbe
 ]
 
 // One non-ASCII character makes V8 store the ~11MB bundle as ~21MB two-byte text; esbuild escapes strings but leaves regex/tagged-template literals.
