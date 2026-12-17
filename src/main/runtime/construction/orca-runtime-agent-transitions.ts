@@ -61,6 +61,8 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     readHookRow: (paneKey) => this.agentTransitions.latestRow(paneKey),
     phaseOf: (paneKey) => this.agentTransitions.phaseOf(paneKey),
     readCooldowns: (provider) => this.getAutomaticSwitchRuntime().readCooldowns(provider),
+    readClaudeUsage: () => this.accounts.usageRateLimits()?.cachedAccountUsage('claude', true),
+    readSettings: () => this.store?.getSettings(),
     now: Date.now
   })
   private readonly terminalAgentPhonePush = new TerminalAgentPhonePush({
@@ -220,6 +222,7 @@ export abstract class OrcaRuntimeWithAgentTransitions extends OrcaRuntimeWithTer
     this.automation.botChat = (bot, id) => botChatTakingMail(this, bot, id)
     // Subscribe before phone push and worker turn-stops so in-flight switches register synchronously.
     this.agentTransitions.subscribe((change) => this.terminalUsageLimit.observe(change))
+    this.accounts.usage.subscribe((updates) => this.terminalUsageLimit.observeUsage(updates))
     this.agentTransitions.subscribeHostLists((change) =>
       this.terminalAgentPhonePush.observe(change)
     )

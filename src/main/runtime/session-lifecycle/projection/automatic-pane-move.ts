@@ -30,6 +30,8 @@ type MoveOptions = {
   now?: () => number
   isCurrent?: () => boolean
   canContinue?: () => boolean
+  /** Default true: sends the usage-limit continuation prompt when enabled in settings. */
+  continueAfterMove?: boolean
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -109,7 +111,7 @@ export class AutomaticPaneMover {
         (deadline === undefined || now() < deadline) &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       const followupPrompt =
-        this.deps.continuesAfterUsageLimit?.() === true
+        options?.continueAfterMove !== false && this.deps.continuesAfterUsageLimit?.() === true
           ? NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
           : undefined
       if (!canMoveNow()) {

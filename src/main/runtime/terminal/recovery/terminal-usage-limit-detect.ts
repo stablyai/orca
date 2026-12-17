@@ -1,3 +1,4 @@
+import type { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
@@ -21,6 +22,7 @@ import type {
 } from '../../../providers/accounts/automatic-switch-adapter'
 import { isHostAccountCoolingDown } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
+import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 
 export type TerminalLimitSwitchOutcome =
@@ -36,6 +38,9 @@ export type TerminalUsageLimitDeps = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   phaseOf: (paneKey: string) => AgentPhase
   readCooldowns: (provider: AutomaticSwitchProvider) => Readonly<Record<string, number>> | undefined
+  readSettings?: () => Parameters<typeof readPausedAccountIds>[0] | undefined
+  readClaudeUsage?: () => ReturnType<RateLimitService['cachedAccountUsage']> | undefined
+  readPausedAccountIds?: (provider: AutomaticSwitchProvider) => ReadonlySet<string> | undefined
   attemptTimeoutMs?: number
   now: () => number
 }

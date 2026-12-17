@@ -1,3 +1,4 @@
+import { RuntimeUsageListeners } from './runtime-account-usage-listeners'
 import type { ClaudeAccountSwitchRunningSessions } from '../../../../shared/agent-accounts/claude/claude-account-switch-settings'
 import { hasAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
@@ -66,6 +67,7 @@ export class RuntimeAccountController {
   readonly onRateLimits = new Set<(service: RateLimitService) => void>()
   private commitMessageAgentEnvironment: CommitMessageAgentEnvironmentResolvers | null = null
   private readonly hostAccounts = new HostAccountLaunchEnvState(() => this.services !== null)
+  readonly usage = new RuntimeUsageListeners()
 
   constructor(
     private readonly onClaudeAccountSelected: ClaudeAccountSelectedHandler = async () => undefined
@@ -74,6 +76,7 @@ export class RuntimeAccountController {
   setServices(services: RuntimeAccountServices): void {
     this.services = services
     this.onRateLimits.forEach((listener) => listener(services.rateLimits))
+    this.usage.attach(services.rateLimits)
   }
 
   setCommitMessageAgentEnvironment(resolvers: CommitMessageAgentEnvironmentResolvers): void {
