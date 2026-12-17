@@ -21,6 +21,7 @@ vi.mock('../../../../platform/keyboard/keyboard-occlusion', () => ({
   useKeyboardOcclusion: () => occlusion
 }))
 import { Keyboard } from 'react-native'
+import { primaryModifierKey } from '../../../../platform/keyboard/primary-modifier-key'
 import { MobileNativeChatComposerField } from './MobileNativeChatComposerField.web'
 
 const roots: Root[] = []
@@ -34,7 +35,11 @@ afterEach(() => {
 
 function mount(opts: {
   initialValue?: string
-  onKeyboardSubmit?: (value: string, setValue: (v: string) => void) => void
+  onKeyboardSubmit?: (
+    value: string,
+    setValue: (v: string) => void,
+    afterDraftInHold?: boolean
+  ) => void
   onWebPaste?: (event: ClipboardEvent) => void
   onBlur?: () => void
   rewrite?: (next: string) => { value: string; caret: number } | null
@@ -64,7 +69,11 @@ function mount(opts: {
           }
         }}
         onSelectionChange={() => setSelection(undefined)}
-        onKeyboardSubmit={opts.onKeyboardSubmit && (() => opts.onKeyboardSubmit?.(value, setValue))}
+        onKeyboardSubmit={
+          opts.onKeyboardSubmit &&
+          ((afterDraftInHold?: boolean) =>
+            opts.onKeyboardSubmit?.(value, setValue, afterDraftInHold))
+        }
         onWebPaste={opts.onWebPaste}
         onBlur={opts.onBlur}
       />
@@ -175,5 +184,39 @@ describe('MobileNativeChatComposerField.web', () => {
 
     Keyboard.dismiss()
     expect([document.activeElement === editor, onBlur.mock.calls.length]).toEqual([false, 1])
+  })
+
+  it('latches afterDraftInHold after submitting a draft until a fresh primary modifier press', () => {
+    const calls: Array<{ value: string; afterDraftInHold: boolean | undefined }> = []
+    const { editor } = mount({
+      initialValue: 'queued draft',
+      onKeyboardSubmit: (current, clear, afterDraftInHold) => {
+        calls.push({ value: current, afterDraftInHold })
+        clear('')
+      }
+    })
+    const modKey = primaryModifierKey()
+    const modFlag = modKey === 'Meta' ? { metaKey: true } : { ctrlKey: true }
+    const press = (init: KeyboardEventInit) =>
+      act(() => {
+        editor.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+        )
+      })
+
+    press({ key: 'Enter', ...modFlag })
+    press({ key: 'Enter', ...modFlag })
+    press({ key: modKey, ...modFlag, repeat: true })
+    press({ key: 'Enter', ...modFlag })
+    press({ key: modKey, ...modFlag, repeat: false })
+    press({ key: 'Enter', ...modFlag })
+    press({ key: 'Enter', ...modFlag, repeat: true })
+
+    expect(calls).toEqual([
+      { value: 'queued draft', afterDraftInHold: false },
+      { value: '', afterDraftInHold: true },
+      { value: '', afterDraftInHold: true },
+      { value: '', afterDraftInHold: false }
+    ])
   })
 })
