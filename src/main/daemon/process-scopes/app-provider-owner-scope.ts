@@ -235,8 +235,26 @@ export function getCachedAppProviderOwnerScope(): ProviderOwnerScopeRuntime | nu
   return cachedAppProviderScope
 }
 
+let initialScopeProbe: Promise<void> | null | undefined
+
+// A direct provider can beat the startup decision. Only its owner needs to wait.
+export function prepareAppProviderOwnerScope(): Promise<void> | null {
+  return initialScopeProbe === undefined ? initializeAppProviderOwnerScope(null) : initialScopeProbe
+}
+
+export function initializeAppProviderOwnerScope(pidPath: string | null): Promise<void> {
+  const probe = populateAppProviderOwnerScope(pidPath)
+  if (initialScopeProbe !== undefined) {
+    return probe
+  }
+  initialScopeProbe = probe.finally(() => {
+    initialScopeProbe = null
+  })
+  return initialScopeProbe
+}
+
 /** Populate the cached app-side provider scope asynchronously; a failed standalone probe never clobbers a valid daemon scope. */
-export async function initializeAppProviderOwnerScope(pidPath: string | null): Promise<void> {
+async function populateAppProviderOwnerScope(pidPath: string | null): Promise<void> {
   if (pidPath) {
     const daemonBacked = await resolveAppProviderOwnerScope({
       readDaemonScopeUnit: async () => (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null

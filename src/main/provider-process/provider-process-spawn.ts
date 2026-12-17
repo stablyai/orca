@@ -34,10 +34,15 @@ export type ProviderOwnerScope = (
   env: Record<string, string>
 ) => ProviderOwnerLaunch
 let ownerScope: ProviderOwnerScope | null = null
+let prepareOwnerScope: (() => Promise<void> | null) | undefined
 
 /** Linux hosts install the terminal slice here so native owners leave the app's and daemon's cgroup. */
-export function installProviderOwnerScope(wrap: ProviderOwnerScope | null): void {
+export function installProviderOwnerScope(
+  wrap: ProviderOwnerScope | null,
+  prepare?: () => Promise<void> | null
+): void {
   ownerScope = wrap
+  prepareOwnerScope = prepare
 }
 
 /** Only the owner launch changes; the child keeps the original spec for errors and teardown. */
@@ -75,8 +80,7 @@ export function spawnProviderProcess(
   assertProviderSpawnAllowed()
   const bootId = spec.supervised ? providerOwnershipBootId() : null
   if (bootId !== null) {
-    const ownerSpec = scopedOwnerSpec(spec)
-    const spawnOwner = (): ChildProcess =>
+    const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
       spawnImpl({
         program: ownerSpec.program,
         args: ownerSpec.args,
@@ -85,6 +89,28 @@ export function spawnProviderProcess(
         detached: spec.detached,
         stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe', 'pipe']
       })
+    const scopeReady = prepareOwnerScope?.()
+    if (scopeReady) {
+      const owner = new DeferredProviderOwner()
+      const child = new DirectProviderChild(owner, spec, bootId)
+      void scopeReady
+        .then(() => {
+          assertProviderSpawnAllowed()
+          const scoped = scopedOwnerSpec(spec)
+          return launchProviderOwnerOnWorker(
+            owner,
+            scoped,
+            () => spawnScoped(scoped),
+            spawnImpl === spawnProcess && spawnWorkerReadyNow() ? WORKER_START_BUDGET_MS : 0
+          )
+        })
+        .catch((error: unknown) =>
+          owner.fail(error instanceof Error ? error : new Error(String(error)))
+        )
+      return child
+    }
+    const ownerSpec = scopedOwnerSpec(spec)
+    const spawnOwner = (): ChildProcess => spawnScoped(ownerSpec)
     // One-shot probes have tight caller budgets (e.g. 10s OpenCode model preflight); avoid
     // spending their budget cold-starting a deferred macOS daemon when direct supervision works.
     const route =

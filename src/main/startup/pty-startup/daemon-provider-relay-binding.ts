@@ -3,6 +3,7 @@ import { nativeChatIdleStopMs } from '../../../shared/native-chat/settings/nativ
 import { configureKeptToolGrants } from '../../bots/tool-relay/kept-tool-grants'
 import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths'
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
+import { prepareAppProviderOwnerScope } from '../../daemon/process-scopes/app-provider-owner-scope'
 import { wrapProviderOwnerInTerminalScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
 import {
   adoptExistingLazyRelayClients,
@@ -83,10 +84,7 @@ export function installDesktopDaemonProviderRoutes(): void {
     )
   }
   if (process.platform === 'linux' && !state.isServeMode) {
-    // Agents this app launches itself join an unbound slice once the daemon's terminal slice exists.
-    installProviderOwnerScope((file, args, env) =>
-      wrapProviderOwnerInTerminalScope(file, args, env)
-    )
+    installProviderOwnerScope(wrapProviderOwnerInTerminalScope, prepareAppProviderOwnerScope)
   }
   // Chat agents run under the terminal daemon so they outlive a restart.
   if (!state.isServeMode) {
