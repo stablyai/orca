@@ -17,6 +17,7 @@ import {
 } from './orcad-remote-host-support'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
 import { posixEndedPidNamespaceShellFunction } from './orcad-ended-pid-namespace-shell'
+import { posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
 
 // A slot's PID marker can be empty or garbled after a crash; these shell pieces write it safely and judge it fail-closed (#51014).
 
@@ -156,8 +157,6 @@ export function posixSlotLaunchGuardCommands(args: {
     'if [ -n "$orcad_pb" ]; then [ "$(cat "$orcad_data_boot" 2>/dev/null)" = "$orcad_pb" ] && orcad_data_root_owned=1; ' +
     'elif [ "$orcad_is_local_fs" = 1 ]; then orcad_pm_bid=$(head -n 1 "$orcad_pm_file" 2>/dev/null); orcad_cur_bid=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null); ' +
     '[ -n "$orcad_pm_bid" ] && [ "$orcad_pm_bid" = "$orcad_cur_bid" ] && orcad_legacy_data_owned && orcad_data_root_owned=1; fi; fi;'
-  const cleanRecoveryCase =
-    'CLEAN) [ "$orcad_data_root_owned" = 1 ] && { orcad_rfile_ready || { [ "$orcad_flk" = flock ] && [ "$orcad_is_local_fs" = 1 ] && [ -n "$orcad_lboot" ] && [ "${orcad_pb%:*}" = "${orcad_lboot%:*}" ] && { [ "$orcad_pb_st" = pre:flock ] || case "$orcad_pm_mt" in [0-9]*) [ "$(($(date +%s) - orcad_pm_mt))" -ge 300 ] ;; *) false ;; esac; }; }; } && orcad_local_reboot=1 ;;'
   const bootTimeAssignment =
     args.host.os === 'darwin'
       ? 'orcad_bt=${orcad_lboot#darwin:};'
@@ -196,7 +195,7 @@ export function posixSlotLaunchGuardCommands(args: {
     'case "$orcad_pm_mt:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_pm_mt" -lt "$orcad_bt" ] && orcad_local_reboot=1 ;; esac; fi; ' +
     'if [ "$orcad_local_reboot" = 0 ]; then ' +
     `${dataRootOwnedCheck} orcad_ns_probe=$(orcad_ns_probe_fn); ` +
-    `case "$orcad_ns_probe" in ${args.host.os === 'darwin' ? '' : 'REFUSED) [ "$orcad_is_local_fs" = 1 ] && [ "$orcad_data_root_owned" = 1 ] && { [ ! -e "$orcad_inst_lock" ] || { orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead; }; } && orcad_local_reboot=1 ;; '}${cleanRecoveryCase} esac; fi;`
+    `case "$orcad_ns_probe" in ${posixRelaunchProbeVerdictCases(args.host)} esac; fi;`
   const inData = (name: string): string => `"$orcad_ud/${name}"`
   return [
     `orcad_llock=${args.lockPath}; orcad_rfile=${args.readinessFile}; orcad_data_boot=${inData(`.orcad-launch-boot-${args.slotBootTag}`)}; orcad_devices_file=${inData(DEVICE_REGISTRY_FILENAME)};`,
