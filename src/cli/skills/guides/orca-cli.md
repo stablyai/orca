@@ -22,12 +22,14 @@ description: >-
 A handoff gives the work to another agent, and you stop. "Hand off", "give this to another agent" and "another worktree" mean a handoff. If the user wants the result back, or wants you to supervise or wait, use the `orchestration` skill instead.
 
 ```text
-ORCA worktree create --name <task> --no-parent --agent <agent> --prompt '<brief>' --json
-ORCA agent launch --agent <agent> --worktree <selector> --prompt '<brief>' --json
+ORCA worktree create --name <task> --no-parent --agent <agent> --standalone --prompt '<brief>' --json
+ORCA agent launch --agent <agent> --worktree <selector> --standalone --prompt '<brief>' --json
 ORCA orchestration send --to <handle or orca_session_id:<id>> --type handoff --subject '<task>' --body '<brief>' --json
 ```
 
 The first makes a new worktree, the second starts an agent in one that exists, the third reaches an agent that is already running. Use one of them, once.
+
+- `worktree create --agent` and `agent launch` start independent sessions with no automatic return channel. Pass `--standalone` in agent chats only for an explicit independent session or handoff; whenever a result back is needed, run `ORCA skills get orchestration` and use `worker-start` (`prompt.outcome: journaled` proves delivery, not a return channel).
 
 - Leave out `--base-branch` unless the user asks for stacked work, "branch from current" or a named base. Put branch context in the prompt.
 - Add `--model <id>` and `--effort <level>` only when the user named them; `--effort` needs `--model`.
