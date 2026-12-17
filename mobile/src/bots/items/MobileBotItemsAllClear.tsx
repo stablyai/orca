@@ -10,21 +10,35 @@ import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
-export function MobileBotItemsAllClear() {
+export function MobileBotItemsAllClear({ groupName }: { groupName?: string } = {}) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   return (
     <View style={styles.row}>
       <CircleCheck size={15} strokeWidth={2} color={colors.textMuted} />
-      <Text style={styles.text}>{t('bots.items.empty.allClear', 'Nothing needs you')}</Text>
+      <Text style={styles.text}>
+        {groupName
+          ? t('bots.groups.items.allClearInGroup', 'Nothing needs you in {{group}}', {
+              group: groupName
+            })
+          : t('bots.items.empty.allClear', 'Nothing needs you')}
+      </Text>
     </View>
   )
 }
 
 /** A group's: none while every member is paused, as on the desktop. */
-export function MobileBotGroupItemsAllClear({ members }: { members: readonly PhoneBot[] }) {
-  return members.every((bot) => bot.paused) ? null : <MobileBotItemsAllClear />
+export function MobileBotGroupItemsAllClear({
+  members,
+  groupName
+}: {
+  members: readonly PhoneBot[]
+  groupName?: string
+}) {
+  return members.every((bot) => bot.paused) ? null : (
+    <MobileBotItemsAllClear groupName={groupName} />
+  )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

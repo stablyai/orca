@@ -1,8 +1,9 @@
 // Whom a bot chat's turns are for, from Orca's acting-for record: the one place that decides what of
 // the owner's a turn hears, and who it is told is asking.
 import { isOrcaSessionId } from '../../shared/agent-session/identity/orca-session-address'
+import type { BotAgent } from '../../shared/bot-types'
 import { actsForOwner, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
-import { inlineUntrusted } from '../../shared/quoted-text-fence'
+import { inlineUntrusted, quotedFor } from '../../shared/quoted-text-fence'
 import { canonicalOrcaSessionId } from '../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
   readBotConversationActsFor,
@@ -22,25 +23,24 @@ export type BotTurnAudience =
   | { kind: 'other' }
 
 /** What a turn hears besides its person's items: `ownerWork` the owner's other chats and the bot's
- *  workers, `ownerAsks` the owner's questions, and `asker` the line naming who asks when it isn't
- *  the owner. */
-export type BotTurnScope = { ownerWork: boolean; ownerAsks: boolean; asker: string | null }
+ *  workers, and `ownerAsks` the owner's questions. */
+export type BotTurnScope = { ownerWork: boolean; ownerAsks: boolean }
 
 const NAME_CHARS = 80
 
 export function botTurnScope(audience: BotTurnAudience): BotTurnScope {
   switch (audience.kind) {
     case 'owner':
-      return { ownerWork: true, ownerAsks: true, asker: null }
+      return { ownerWork: true, ownerAsks: true }
     case 'teammates':
-      return { ownerWork: false, ownerAsks: false, asker: teammatesLine(audience.people) }
+      return { ownerWork: false, ownerAsks: false }
     case 'other':
-      return { ownerWork: true, ownerAsks: false, asker: null }
+      return { ownerWork: true, ownerAsks: false }
   }
 }
 
-function teammatesLine(people: readonly BotTurnTeammate[]): string {
-  const who = quotedNames(people)
+function teammatesLine(people: readonly BotTurnTeammate[], agent: BotAgent | undefined): string {
+  const who = quotedNames(people, agent)
   return people.length === 1
     ? `[Orca: this chat is ${who}'s, a teammate your owner shared you with. Messages here are from ${who}, not your owner.]`
     : `[Orca: this chat is for ${who}, teammates your owner shared you with. Messages here are from them, not your owner.]`
@@ -50,12 +50,13 @@ function teammatesLine(people: readonly BotTurnTeammate[]): string {
  *  (a teammate in the owner's chat or another's, the owner in a teammate's), else the chat's. */
 export function botTurnAskerLine(
   audience: BotTurnAudience,
-  typist: 'owner' | BotRequestAsker | null
+  typist: 'owner' | BotRequestAsker | null,
+  agent?: BotAgent
 ): string | null {
-  const chatLine = botTurnScope(audience).asker
+  const chatLine = audience.kind === 'teammates' ? teammatesLine(audience.people, agent) : null
   if (typist === 'owner') {
     return audience.kind === 'teammates'
-      ? `[Orca: this message is from your owner, in ${quotedNames(audience.people)}'s chat.]`
+      ? `[Orca: this message is from your owner, in ${quotedNames(audience.people, agent)}'s chat.]`
       : chatLine
   }
   const teammate = typist ? teammateOf(typist) : null
@@ -64,12 +65,12 @@ export function botTurnAskerLine(
     audience.people.length === 1 &&
     audience.people[0]!.accountId === teammate?.accountId
   return teammate && !chatIsTheirs
-    ? `[Orca: this message is from ${quotedNames([teammate])}, a teammate your owner shared you with, not your owner.]`
+    ? `[Orca: this message is from ${quotedNames([teammate], agent)}, a teammate your owner shared you with, not your owner.]`
     : chatLine
 }
 
-function quotedNames(people: readonly BotTurnTeammate[]): string {
-  return people.map(({ name }) => JSON.stringify(inlineUntrusted(name, NAME_CHARS))).join(', ')
+function quotedNames(people: readonly BotTurnTeammate[], agent: BotAgent | undefined): string {
+  return people.map(({ name }) => quotedFor(agent, inlineUntrusted(name, NAME_CHARS))).join(', ')
 }
 
 /** The teammate an asker is, by Orca account: in Orca, or through a Slack login linked to it (as

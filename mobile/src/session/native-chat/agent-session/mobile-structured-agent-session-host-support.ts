@@ -27,8 +27,14 @@ import {
   AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PHONE_USAGE_LIMIT_CONTINUE_CANCEL_RUNTIME_CAPABILITY,
   AGENT_SESSION_SKIP_ASYNC_QUESTIONS_RUNTIME_CAPABILITY,
-  AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY
+  AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUED_MESSAGE_SKILLS_EDIT_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY,
+  AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY,
+  AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
+import { isRemoteServerOlderThanClientVersion } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
 import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
 import {
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
@@ -41,7 +47,10 @@ import {
   AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY,
   AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/options/permissions/agent-session-permission-modes-capability'
-import { SKILL_DISCOVER_WORKSPACE_CAPABILITY } from '../../../../../src/shared/skills/capabilities/skill-install-capability'
+import {
+  SKILL_DISCOVER_COMPACT_CAPABILITY,
+  SKILL_DISCOVER_WORKSPACE_CAPABILITY
+} from '../../../../../src/shared/skills/capabilities/skill-install-capability'
 import { AGENT_SESSION_PHONE_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
 import { PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/account-runtime-capabilities'
 
@@ -76,6 +85,8 @@ export type StructuredAgentSessionHostSupport = {
   sendSkills?: boolean
   /** Older hosts need the workspace folder to scan skills, which the phone does not know. */
   discoverWorkspaceSkills?: boolean
+  /** The host filters skills by agent and supports compact snapshot revalidation. */
+  discoverCompactSkills?: boolean
   /** A Stop naming no turn stops what the chat has in flight; an older host needs the turn. */
   conversationStop: boolean
   /** The host applies each chat's permission mode; 1.4.225–1.4.226 do without advertising it. */
@@ -109,11 +120,49 @@ export type StructuredAgentSessionHostSupport = {
   mcpServers?: boolean
   /** The host takes a phone's switch between its saved Antigravity accounts. */
   phoneProviderAccountSwitch?: boolean
+  /** agentSession.subscribe installs the structured host itself; skip legacy hold/release RTT. */
+  subscribeInstallsHost?: boolean
+  switchProvider?: boolean
+  stagedTargetSelection?: boolean
+  pickedAgentCommands?: boolean
 }
+
+export type MobileHarnessSwitchUnavailableReason =
+  | 'host-unreachable'
+  | 'host-outdated'
+  | 'host-unsupported'
+
+export const mobileHarnessSwitchUnavailableReason = (args: {
+  connected: boolean
+  enabled: boolean
+  hostSupport: StructuredAgentSessionHostSupport | null
+  hostAppVersion?: string | null
+  clientAppVersion?: string | null
+}): MobileHarnessSwitchUnavailableReason | null =>
+  !isAgentSessionProviderSwitchReleased() || !args.enabled
+    ? null
+    : !args.connected || args.hostSupport === null
+      ? 'host-unreachable'
+      : args.hostSupport.switchProvider === true
+        ? null
+        : isRemoteServerOlderThanClientVersion(args.hostAppVersion, args.clientAppVersion)
+          ? 'host-outdated'
+          : 'host-unsupported'
+
+export const queuedMessageControlHostFlags = (hs: StructuredAgentSessionHostSupport | null) => ({
+  batchCapable: hs?.queueBatch === true,
+  imagesCapable: hs?.queuedMessageImageEdit === true,
+  skillsCapable: hs?.queuedMessageSkillsEdit === true,
+  reorderCapable: hs?.queuedMessageReorder === true,
+  editCapable: hs ? hs.queuedMessageEdit === true : null
+})
 
 export function structuredAgentSessionHostSupport(
   capabilities: readonly string[]
 ): StructuredAgentSessionHostSupport {
+  const switchProvider =
+    isAgentSessionProviderSwitchReleased() &&
+    capabilities.includes(AGENT_SESSION_SWITCH_PROVIDER_CAPABILITY)
   return {
     commandsOnRequest: capabilities.includes(AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY),
     coherentModelCatalog: capabilities.includes(AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY),
@@ -139,6 +188,7 @@ export function structuredAgentSessionHostSupport(
     sendOptions: capabilities.includes(AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY),
     sendSkills: capabilities.includes(AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY),
     discoverWorkspaceSkills: capabilities.includes(SKILL_DISCOVER_WORKSPACE_CAPABILITY),
+    discoverCompactSkills: capabilities.includes(SKILL_DISCOVER_COMPACT_CAPABILITY),
     conversationStop: capabilities.includes(AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY),
     permissionOwn: capabilities.includes(AGENT_SESSION_PERMISSION_OWN_RUNTIME_CAPABILITY),
     permissionModes: capabilities.includes(AGENT_SESSION_PERMISSION_MODES_RUNTIME_CAPABILITY),
@@ -168,6 +218,14 @@ export function structuredAgentSessionHostSupport(
     mcpServers: capabilities.includes(MCP_SERVERS_RUNTIME_CAPABILITY),
     phoneProviderAccountSwitch: capabilities.includes(
       PHONE_PROVIDER_ACCOUNT_SWITCH_RUNTIME_CAPABILITY
-    )
+    ),
+    subscribeInstallsHost: capabilities.includes(
+      AGENT_SESSION_SUBSCRIBE_INSTALLS_HOST_RUNTIME_CAPABILITY
+    ),
+    switchProvider,
+    stagedTargetSelection:
+      switchProvider && capabilities.includes(AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY),
+    pickedAgentCommands:
+      switchProvider && capabilities.includes(AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY)
   }
 }

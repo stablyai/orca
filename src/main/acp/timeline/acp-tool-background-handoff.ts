@@ -1,9 +1,6 @@
 // Tracks ACP tool calls handed off to background tasks (either in-turn or at turn end).
 
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
   ProviderTimelineEvent,
@@ -11,28 +8,16 @@ import type {
 } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpBackgroundTaskUpdate, AcpDialect } from '../acp-dialects/acp-dialect'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import {
+  parseBackgroundCommand,
+  settledBackgroundTaskUpdate,
+  touchRunningBackgroundHolds,
+  UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS,
+  type ActiveBackgroundedCall,
+  type SettledBackgroundedCall
+} from './acp-tool-background-handoff-fields'
 
-const commandInputSchema = lazyZodSchema(() => z.looseObject({ command: z.string().trim().min(1) }))
-const rawExitCodeSchema = lazyZodSchema(() => z.looseObject({ exitCode: z.number().int().safe() }))
-const BACKGROUND_REPORT_MAX_CHARS = 500
-// Unverifiable entries come from failed turns that may never report a terminal status; bound their
-// idle hold so an abandoned call cannot pin an idle session forever.
-const UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS = 60 * 60_000
-
-type ActiveBackgroundedCall =
-  | { state: 'running'; turn?: string; liveInTurn: boolean }
-  | {
-      state: 'unverifiable'
-      update: AcpBackgroundTaskUpdate
-      liveInTurn: boolean
-      holdUntil: number
-    }
-
-type SettledBackgroundedCall = {
-  state: 'settled'
-  update: AcpBackgroundTaskUpdate
-  liveInTurn: boolean
-}
+export { UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS }
 
 export type AcpToolBackgroundOptions = {
   executeOnly?: boolean
@@ -69,7 +54,7 @@ export class AcpToolBackgroundHandoff {
       at?: number
     }
   ): { event: ProviderTimelineEvent; task: AcpBackgroundTaskUpdate } {
-    const command = commandInputSchema.safeParse(input).data?.command
+    const command = parseBackgroundCommand(input)
     const fallbackKind: 'command' | 'unknown' = command ? 'command' : 'unknown'
     const baseTask = {
       taskId: callId,
@@ -103,29 +88,52 @@ export class AcpToolBackgroundHandoff {
       return { event, task }
     }
     const liveInTurn = options?.liveInTurn === true
-    this.active.set(callId, {
-      state: 'running',
-      ...(liveInTurn && options?.turn !== undefined
-        ? { turn: options.turn, liveInTurn: true }
-        : { liveInTurn: false })
-    })
+    const at = options?.at ?? Date.now()
+    this.active.set(
+      callId,
+      liveInTurn && options?.turn !== undefined
+        ? { state: 'running', turn: options.turn, liveInTurn: true }
+        : {
+            state: 'running',
+            liveInTurn: false,
+            holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+          }
+    )
     return { event, task: { ...baseTask, state: 'working' } }
   }
 
   /** A task an earlier app made of a call, still running: the call's updates report it again. */
-  restate(task: { taskId: string; parentToolUseId?: string }, liveInTurn = false): void {
+  restate(
+    task: { taskId: string; parentToolUseId?: string },
+    liveInTurn = false,
+    at = Date.now()
+  ): void {
     if (
       task.parentToolUseId === task.taskId &&
       !this.active.has(task.taskId) &&
       !this.settled.has(task.taskId)
     ) {
-      this.active.set(task.taskId, { state: 'running', liveInTurn })
+      this.active.set(
+        task.taskId,
+        liveInTurn
+          ? { state: 'running', liveInTurn: true }
+          : {
+              state: 'running',
+              liveInTurn: false,
+              holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+            }
+      )
     }
   }
 
-  has(toolCallId: string): boolean {
-    return this.active.has(toolCallId) || this.settled.has(toolCallId)
+  has = (toolCallId: string): boolean => this.active.has(toolCallId) || this.settled.has(toolCallId)
+
+  isSyntheticIdleHoldActive(taskId: string, now = Date.now()): boolean {
+    const entry = this.active.get(taskId)
+    return entry?.state === 'running' && (entry.holdUntil === undefined || now < entry.holdUntil)
   }
+
+  touchRunningHolds = (at: number): void => touchRunningBackgroundHolds(this.active, at)
 
   /** Calls left unverifiable by a non-cancel turn failure hold idle eviction for a bounded window. */
   hasUnverified(now = Date.now()): boolean {
@@ -210,7 +218,8 @@ export class AcpToolBackgroundHandoff {
       return undefined
     }
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
-    const rawRunningId = dialect.toolReceiptRunning?.(normalized)
+    const rawRunning = dialect.toolReceiptRunning?.(normalized)
+    const rawRunningId = rawRunning ? rawRunning.taskId : false
     const aliasedTo = rawRunningId ? this.alias(rawRunningId) : undefined
     const runningId =
       rawRunningId &&
@@ -218,6 +227,7 @@ export class AcpToolBackgroundHandoff {
       !(rawRunningId !== normalized.toolCallId && isKnownTask?.(rawRunningId))
         ? rawRunningId
         : false
+    const runningPid = runningId && rawRunning ? rawRunning.pid : undefined
     if ((normalized.status !== 'completed' && normalized.status !== 'failed') || runningId) {
       if (latched && runningId) {
         return latched.update
@@ -225,8 +235,11 @@ export class AcpToolBackgroundHandoff {
       if (runningId) {
         this.aliases.set(runningId, normalized.toolCallId)
         if (held?.state === 'running' && !held.liveInTurn) {
-          this.active.set(normalized.toolCallId, { ...held, liveInTurn: true })
+          const { holdUntil: _expired, ...rest } = held
+          this.active.set(normalized.toolCallId, { ...rest, liveInTurn: true })
         }
+      } else if (held?.state === 'running' && !held.liveInTurn) {
+        held.holdUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       }
       if (held?.state === 'unverifiable') {
         held.holdUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
@@ -247,18 +260,11 @@ export class AcpToolBackgroundHandoff {
       return {
         taskId: normalized.toolCallId,
         state: 'working',
-        ...(runningId ? { wakePinned: true as const } : {})
+        ...(runningId ? { wakePinned: true as const } : {}),
+        ...(runningPid === undefined ? {} : { pid: runningPid })
       }
     }
-    const exitCode = rawExitCodeSchema.safeParse(normalized.rawOutput).data?.exitCode
-    const failed = normalized.status === 'failed' || (exitCode !== undefined && exitCode !== 0)
-    const report = outputTail(readOutput(normalized)?.trim())
-    const settled: AcpBackgroundTaskUpdate = {
-      taskId: normalized.toolCallId,
-      state: failed ? 'blocked' : 'done',
-      settledAt: at,
-      ...(report ? (failed ? { error: report } : { summary: report }) : {})
-    }
+    const settled = settledBackgroundTaskUpdate(normalized, at, readOutput)
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
     this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
     return settled
@@ -286,12 +292,8 @@ export class AcpToolBackgroundHandoff {
         error: ''
       }
       if (state === 'unverifiable') {
-        this.active.set(taskId, {
-          state: 'unverifiable',
-          update,
-          liveInTurn: true,
-          holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
-        })
+        const holdUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+        this.active.set(taskId, { state: 'unverifiable', update, liveInTurn: true, holdUntil })
       } else {
         this.settleTask(taskId, update, true)
       }
@@ -318,7 +320,11 @@ export class AcpToolBackgroundHandoff {
       if (entry.state !== 'running' || !entry.liveInTurn || entry.turn !== turn) {
         continue
       }
-      this.active.set(taskId, { state: 'running', liveInTurn: false })
+      this.active.set(taskId, {
+        state: 'running',
+        liveInTurn: false,
+        holdUntil: at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
+      })
       demoted.push(taskId)
     }
     return demoted
@@ -330,13 +336,4 @@ export class AcpToolBackgroundHandoff {
     this.aliases.clear()
     this.settledAliases.clear()
   }
-}
-
-/** The output's end, which usually holds the result or error, led by an ellipsis when earlier output was cut. */
-function outputTail(output: string | undefined): string | undefined {
-  if (output === undefined || output.length <= BACKGROUND_REPORT_MAX_CHARS) {
-    return output
-  }
-  // Escaped: the orcad server bundle must stay ASCII.
-  return `\u2026${sliceTailAtCodeUnitLimit(output, BACKGROUND_REPORT_MAX_CHARS - 1)}`
 }

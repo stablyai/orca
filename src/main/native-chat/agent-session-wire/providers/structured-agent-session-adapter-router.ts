@@ -60,25 +60,26 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   ): boolean | undefined =>
     this.liveOwnerOrNull(sessionId)?.permissionModeRequiresAcquisition?.(sessionId, mode)
 
-  launchAccountKey = (sessionId: string): string | null =>
-    this.liveOwnerOrNull(sessionId)?.launchAccountKey?.(sessionId) ?? null
+  launchAccountKey = (id: string) => this.liveOwnerOrNull(id)?.launchAccountKey?.(id) ?? null
+  launchAuthRetired = (id: string) => this.liveOwnerOrNull(id)?.launchAuthRetired?.(id) === true
 
-  applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = async (input) => {
-    await this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input)
-  }
+  applyPermissionMode: NonNullable<Adapter['applyPermissionMode']> = (input) =>
+    this.liveOwnerOrNull(input.sessionId)?.applyPermissionMode?.(input) ?? Promise.resolve()
 
   permissionPickedWhileStarting: NonNullable<Adapter['permissionPickedWhileStarting']> = (input) =>
     this.liveOwnerOrNull(input.sessionId)?.permissionPickedWhileStarting?.(input)
 
-  runningPermissionMode: NonNullable<Adapter['runningPermissionMode']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.runningPermissionMode?.(sessionId)
+  runningPermissionMode: NonNullable<Adapter['runningPermissionMode']> = (id) =>
+    this.liveOwnerOrNull(id)?.runningPermissionMode?.(id)
 
   permissionModeRefusedByPolicy: NonNullable<Adapter['permissionModeRefusedByPolicy']> = (id, m) =>
     this.liveOwnerOrNull(id)?.permissionModeRefusedByPolicy?.(id, m)
 
-  settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.settlePermissionTransition?.(input) ??
-    Promise.resolve(true)
+  permissionModePickRefused: NonNullable<Adapter['permissionModePickRefused']> = (id, m) =>
+    this.liveOwnerOrNull(id)?.permissionModePickRefused?.(id, m)
+
+  settlePermissionTransition: NonNullable<Adapter['settlePermissionTransition']> = (i) =>
+    this.liveOwnerOrNull(i.sessionId)?.settlePermissionTransition?.(i) ?? Promise.resolve(true)
 
   /** Session support may narrow the owner’s declared rewind, never widen it. */
   rewindSupport: NonNullable<Adapter['rewindSupport']> = (sessionId, agent) => {
@@ -152,40 +153,29 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.owner(input.sessionId).stopBackgroundTasks?.(input) ??
     Promise.resolve({ cancelled: false })
 
-  backgroundTaskStops: NonNullable<Adapter['backgroundTaskStops']> = (sessionId) =>
-    this.liveOwnerOrNull(sessionId)?.backgroundTaskStops?.(sessionId)
+  backgroundTaskStops = (id: string) => this.live(id)?.backgroundTaskStops?.(id)
 
-  holdsDispatch = (id: string) => this.liveOwnerOrNull(id)?.holdsDispatch?.(id) ?? false
-
-  confirmIdle = (id: string) => this.liveOwnerOrNull(id)?.confirmIdle?.(id)
-
-  relayOpenWork = (id: string, rootTurnRunning: boolean) =>
-    this.liveOwnerOrNull(id)?.relayOpenWork?.(id, rootTurnRunning) ?? null
-
-  liveTurnId = (id: string) => this.liveOwnerOrNull(id)?.liveTurnId?.(id)
-
-  promptCacheClock = (id: string) => this.liveOwnerOrNull(id)?.promptCacheClock?.(id) ?? null
-
-  keptLaunchOutgrown = (id: string, toolsOutdated: boolean, owesWork: () => Promise<boolean>) =>
-    this.liveOwnerOrNull(id)?.keptLaunchOutgrown?.(id, toolsOutdated, owesWork)
-
-  steeringMode = (id: string) => this.liveOwnerOrNull(id)?.steeringMode?.(id)
-
-  takesSendNow = (id: string) => !!this.liveOwnerOrNull(id)?.takesSendNow?.(id)
-
-  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (
-    input
-  ) => this.liveOwnerOrNull(input.sessionId)?.requiresModelTransitionRestart?.(input) ?? false
-
-  capturePendingOutput: Adapter['capturePendingOutput'] = (input) =>
-    this.liveOwnerOrNull(input.sessionId)?.capturePendingOutput?.(input)
-
-  heldSends = (sessionId: string): ReadonlySet<string> | undefined =>
-    this.liveOwnerOrNull(sessionId)?.heldSends?.(sessionId)
-
-  holdsLiveProviderProcess = (sessionId: string, acquisitionGeneration: string): boolean =>
-    this.liveOwnerOrNull(sessionId)?.holdsLiveProviderProcess?.(sessionId, acquisitionGeneration) ??
-    false
+  private live = (id: string) => this.liveOwnerOrNull(id)
+  holdsDispatch = (id: string) => this.live(id)?.holdsDispatch?.(id) ?? false
+  confirmIdle = (id: string) => this.live(id)?.confirmIdle?.(id)
+  reconcileStaleChildWork = (id: string) => !!this.live(id)?.reconcileStaleChildWork?.(id)
+  relayOpenWork = (id: string, run: boolean) => this.live(id)?.relayOpenWork?.(id, run) ?? null
+  liveTurnId = (id: string) => this.live(id)?.liveTurnId?.(id)
+  promptCacheClock = (id: string) => this.live(id)?.promptCacheClock?.(id) ?? null
+  keptLaunchOutgrown = (id: string, outdated: boolean, owes: () => Promise<boolean>) =>
+    this.live(id)?.keptLaunchOutgrown?.(id, outdated, owes)
+  requiresCliUpgradeRestart = (id: string, fence: number, owes: () => Promise<boolean>) =>
+    this.live(id)?.requiresCliUpgradeRestart?.(id, fence, owes) ?? false
+  steeringMode = (id: string) => this.live(id)?.steeringMode?.(id)
+  takesSendNow = (id: string) => !!this.live(id)?.takesSendNow?.(id)
+  queueBoundaryState = (id: string) => this.live(id)?.queueBoundaryState?.(id)
+  requiresModelTransitionRestart: NonNullable<Adapter['requiresModelTransitionRestart']> = (i) =>
+    this.live(i.sessionId)?.requiresModelTransitionRestart?.(i) ?? false
+  capturePendingOutput: Adapter['capturePendingOutput'] = (i) =>
+    this.live(i.sessionId)?.capturePendingOutput?.(i)
+  heldSends = (id: string) => this.live(id)?.heldSends?.(id)
+  holdsLiveProviderProcess = (id: string, gen: string): boolean =>
+    this.live(id)?.holdsLiveProviderProcess?.(id, gen) ?? false
 
   // A start's owner outlives its route: exit acknowledgment may drop the route while the owner
   // still reads its ending, so both calls reach the adapters by exact generation, not by route.

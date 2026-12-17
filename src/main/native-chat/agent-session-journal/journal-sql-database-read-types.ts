@@ -19,6 +19,8 @@ import type { JournalStoredOutputPreparedRow } from './journal-stored-output-ove
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
+  hasSavedChats?: boolean
+  deletedChats?: DeletedChat[]
 }
 
 /** A pending chat; epoch is null once its head is gone, generation settles exactly this entry. */
@@ -34,6 +36,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'chat-exists'; sessionId: string }
   | { kind: 'chat-copy-state'; sessionId: string }
   | { kind: 'message-chats'; messageId: string }
+  | { kind: 'chat-bytes'; sessionIds: readonly string[] }
   | { kind: 'retired-heads'; after: string | null; through: string | null }
   | { kind: 'attachment-claims'; after: number }
   | { kind: 'attachment-sessions'; uploadId: string }
@@ -57,6 +60,7 @@ export type JournalSqlDatabaseRead =
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
+  | { kind: 'running-root-chats'; sessionIds: readonly string[] }
 
 export type JournalSqlDatabaseReadResult =
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
@@ -68,6 +72,7 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'chat-exists'; exists: boolean }
   | { kind: 'chat-copy-state'; state: 'copied' | 'absent' | 'pending' }
   | { kind: 'message-chats'; sessionIds: string[] }
+  | { kind: 'chat-bytes'; bytes: [string, number][] }
   | { kind: 'legacy-compares'; compares: JournalLegacyCompare[] }
   | ({ kind: 'legacy-absorbed' } & JournalLegacyAbsorbedSource)
   | { kind: 'retired-heads'; heads: JournalRetiredHead[]; through: string | null }
@@ -83,3 +88,4 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'connector-reply-unsent'; unsent: boolean }
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
+  | { kind: 'running-root-chats'; sessionIds: string[] | null }

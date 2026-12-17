@@ -11,7 +11,7 @@ import { gzipSync } from 'node:zlib'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { fetchGoogleIdentity } from '../antigravity/google-userinfo-identity'
 import { cancelUnreadResponseBody } from '../lib/unread-response-body'
-import { setMainHttpClient } from './http-client'
+import { getMainHttpClient, setMainHttpClient } from './http-client'
 import { fetchWithNodeEnvProxy as proxyFetch } from './node-env-proxy-fetch'
 import { createSelfSignedCertForHost } from './node-env-proxy-fetch.test-fixture'
 
@@ -108,6 +108,44 @@ describe('fetchWithNodeEnvProxy', () => {
     while (cleanups.length > 0) {
       await cleanups.pop()!()
     }
+  })
+
+  it('fences a pending POST but lets a submitted rotation follow its redirect', async () => {
+    let active = true
+    const proxy = await startProxy(cleanups, {
+      onHttp: (req, res) => {
+        active = false
+        if (req.url?.endsWith('/token')) {
+          res.writeHead(307, { location: '/rotated' }).end()
+        } else {
+          res.end('rotated')
+        }
+      }
+    })
+    vi.stubEnv('http_proxy', `http://127.0.0.1:${proxy.port}`)
+    vi.stubEnv('no_proxy', 'localhost')
+    const refresh = () =>
+      getMainHttpClient().fetch('http://provider.invalid/token', {
+        method: 'POST',
+        body: 'refresh',
+        beforeSend: () => {
+          if (!active) {
+            throw new Error('fenced')
+          }
+        }
+      })
+
+    const pending = refresh()
+    active = false
+    await expect(pending).rejects.toThrow('fenced')
+    expect(proxy.httpReqs).toHaveLength(0)
+
+    active = true
+    expect(await (await refresh()).text()).toBe('rotated')
+    expect(proxy.httpReqs.map(([method, url]) => [method, url])).toEqual([
+      ['POST', 'http://provider.invalid/token'],
+      ['POST', 'http://provider.invalid/rotated']
+    ])
   })
 
   it('tunnels HTTPS Google userinfo via HTTPS_PROXY with Basic auth, User-Agent, and redirect: error', async () => {

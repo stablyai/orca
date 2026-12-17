@@ -35,3 +35,18 @@ it('keeps Grok reasoning choices when their descriptions are null or absent', ()
   })
   expect(plain).toMatchObject({ id: 'plain', efforts: [] })
 })
+
+it('names the model a new Grok session opens on as the listing default', () => {
+  const models = grokModelCatalogFromState({
+    currentModelId: 'grok-b',
+    availableModels: [
+      { modelId: 'grok-a', name: 'Grok A' },
+      { modelId: 'grok-b', name: 'Grok B' }
+    ]
+  })
+
+  expect(models.map(({ id, isDefault }) => ({ id, isDefault }))).toEqual([
+    { id: 'grok-a', isDefault: false },
+    { id: 'grok-b', isDefault: true }
+  ])
+})

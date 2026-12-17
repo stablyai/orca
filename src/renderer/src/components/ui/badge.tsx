@@ -27,18 +27,27 @@ const badgeVariants = cva(
         link: 'text-primary underline-offset-4 [a&]:hover:underline',
         /** Workspace execution-host context, quieter and squarer than status chips. */
         hostContext:
-          'h-4 rounded border-border bg-[var(--host-badge,var(--accent))] px-1.5 py-0 text-[10px] leading-3.5 text-[var(--host-badge-foreground,var(--muted-foreground))] dark:border-border/50 dark:bg-[var(--host-badge,color-mix(in_oklab,var(--accent)_80%,transparent))]',
+          'min-h-4 overflow-visible overflow-x-clip rounded border-border outline-none bg-[var(--host-badge,var(--accent))] px-1.5 py-0 text-[10px] leading-3.5 text-[var(--host-badge-foreground,var(--muted-foreground))] dark:border-border/50 dark:bg-[var(--host-badge,color-mix(in_oklab,var(--accent)_80%,transparent))]',
+        /** Project name badge on line 2 of Minimal and PR focused sidebar cards. */
+        projectName:
+          'h-4 min-w-[calc-size(max-content,min(size,34px))] shrink justify-start rounded border-transparent bg-foreground/8 px-1.5 py-0 text-3xs font-medium text-foreground/75',
         /** A task label inside a dense reference row's metadata line. */
         referenceLabel: 'h-3.5 border-border px-1 py-0 text-3xs font-normal text-muted-foreground',
         /** An uppercase kind label set before a banner title; takes its color from the parent. */
         paneLabel:
           'h-4 border-current/30 px-1.5 py-0 align-[1px] text-3xs font-semibold tracking-wider uppercase',
+        /** Solid inverted square-rounded label set before a quiet pane banner title. */
+        paneQuietLabel:
+          'h-4 cursor-default rounded border-transparent bg-foreground px-1.5 py-0 text-2xs font-semibold leading-none text-background outline-none focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-1 focus-visible:ring-offset-quiet-banner-surface @max-[22rem]:px-1',
         /** High-contrast solid pill for the active account in Settings account cards. */
         accountTag:
           'h-4 gap-1 rounded border-transparent bg-foreground px-1.5 py-0 text-3xs font-semibold leading-none text-background',
         /** The account card's runtime tag, a step quieter than Active. */
         accountRuntimeTag:
           'h-4 rounded border-border px-1.5 text-3xs leading-none text-foreground/70',
+        /** Icon-only twin of accountRuntimeTag, such as an account paused from switching. */
+        accountIconTag:
+          'h-4 rounded border-border px-[3px] leading-none text-foreground/70 outline-none [&>svg]:size-2.5',
         /** An account card's sign-in to fix, such as Needs re-auth. */
         accountAttentionTag:
           'h-4 rounded bg-destructive px-1.5 text-3xs leading-none text-white dark:bg-destructive/60',

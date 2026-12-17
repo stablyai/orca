@@ -32,10 +32,10 @@ import {
   withAgentCopyOption
 } from '../../shared/agent-launch/catalog/agent-copies'
 import {
+  getOptionalPromptFlag,
   getOptionalStringFlag,
   getRequiredStringFlag,
-  getRequiredStringFlagAllowingEmpty,
-  rejectValuelessFlag
+  getRequiredStringFlagAllowingEmpty
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
@@ -96,8 +96,7 @@ export function readCliAgentLaunch(
   if ('refusal' in checked) {
     throw new RuntimeClientError(checked.refusal.code, checked.refusal.message)
   }
-  const prompt = flags.get('prompt')
-  rejectValuelessFlag(prompt, 'prompt')
+  const prompt = getOptionalPromptFlag(flags)
   const operationId = flags.has('retry-launch')
     ? getRequiredStringFlagAllowingEmpty(flags, 'retry-launch')
     : undefined
@@ -113,9 +112,7 @@ export function readCliAgentLaunch(
     agent,
     ...(surface ? { surface } : {}),
     ...(operationId ? { operationId } : {}),
-    ...(typeof prompt === 'string' && prompt.trim()
-      ? { prompt: { text: prompt, delivery: 'submit' as const } }
-      : {}),
+    ...(prompt !== undefined ? { prompt: { text: prompt, delivery: 'submit' as const } } : {}),
     ...(sessionOptions ? { sessionOptions: { ...sessionOptions } } : {})
   }
 }

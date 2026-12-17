@@ -32,6 +32,18 @@ jobs:
           native-runtime: node
           node-version: '24'
       - run: node config/scripts/native-build/build-journal-file-lock.mjs
+      - name: Verify retirement against a successor SQLite writer
+        shell: bash
+        run: |
+          node --input-type=module <<'NODE'
+          import { execFileSync } from 'node:child_process'
+          import { initializeWindowsNativeToolchain, mergeWindowsCompilerEnvironment } from './config/scripts/native-build/windows/initialize-windows-native-toolchain.mjs'
+          const compiler = initializeWindowsNativeToolchain()
+          execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['native/journal-file-lock/test_retirement.py'], {
+            env: compiler ? mergeWindowsCompilerEnvironment(process.env, compiler) : process.env,
+            stdio: 'inherit'
+          })
+          NODE
       - run: node node_modules/vitest/vitest.mjs run --config config/vitest.config.ts src/main/native-chat/agent-session-journal/journal-legacy-file-lock.test.ts src/main/native-chat/agent-session-journal/journal-legacy-retirement.test.ts
         env:
           ORCA_BACKGROUND_LAUNCH: '1'

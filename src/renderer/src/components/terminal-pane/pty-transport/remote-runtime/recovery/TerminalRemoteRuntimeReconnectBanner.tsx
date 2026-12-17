@@ -18,7 +18,7 @@ import {
 import { useAppStore } from '@/store/index'
 
 type BannerProps = {
-  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting'>
+  recovery: Pick<VisiblePtyRecoveryState, 'phase' | 'cause' | 'waiting' | 'waitReason'>
   serverName: string
   onReconnect: () => void
   downSince?: number | null
@@ -124,7 +124,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
       />
     )
   }
-  if (recovery.phase === 'disconnected') {
+  // Why not a no-pty park: the cutoff changes nothing for a pane that was already only waiting.
+  if (recovery.phase === 'disconnected' && recovery.waitReason !== 'no-pty') {
     return (
       <RemoteRuntimeRecoveryCard
         icon="stopped"
@@ -153,7 +154,8 @@ export function TerminalRemoteRuntimeReconnectBanner({
       }}
       title={copy.title}
       body={copy.body}
-      downSince={downSince}
+      // Why: a pane that only waits is not counting an outage.
+      downSince={copy.retrying ? downSince : null}
       tailscaleHost={
         cause === 'connection-lost' || cause === 'waiting-for-server' ? tailscaleHost : null
       }

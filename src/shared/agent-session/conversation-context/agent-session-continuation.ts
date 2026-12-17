@@ -29,6 +29,8 @@ export type AgentSessionContinuationRequest = {
   initialCwd?: string | null
   launchSource: LaunchSource
   avoidSourceAgent?: boolean
+  /** Live session being handed off, so a bot Home Chat can adopt the continuation as its new Home. */
+  replacedSessionId?: string
 }
 
 const CONTINUE_OPENING = 'Continue work from the prior Orca session using the context below.'
@@ -212,3 +214,7 @@ function buildContextSection(args: {
     fence
   ]
 }
+
+export type AgentSessionContinuationContext =
+  | { status: 'current'; capturedText?: string; transcriptPath?: string; truncated?: boolean }
+  | { status: 'superseded' }

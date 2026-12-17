@@ -39,27 +39,34 @@ function queuedMessageCardCaption(
         return null
       }
       return notice === 'withdrawn'
-        ? 'Stopped before it was sent'
+        ? t('chat.queuedMessages.stoppedBeforeSent', 'Stopped before it was sent')
         : mobileAgentSessionWriteNoticeText(notice, t, hostUpdate)
     }
     case 'paused':
       // Absent or unknown (newer host) marker: a plain pause, promising no release rule.
       if (card.pausedReason !== QUEUED_MESSAGE_PAUSED_SEND_FAILED) {
-        return 'Paused'
+        return t('chat.queuedMessages.pausedState', 'Paused')
       }
       return card.waitsForAgent
-        ? "Couldn't send — tap Send to retry once the agent finishes"
-        : "Couldn't send — tap Send to retry"
+        ? t(
+            'chat.queuedMessages.sendFailedWaitForAgent',
+            "Couldn't send — tap Send to retry once the agent finishes"
+          )
+        : t('chat.offlineQueue.failed', "Couldn't send — tap Send to retry")
     // The phone draws no card for a send still on its way.
     case 'sending':
       return null
     case 'turn':
     case 'queue-paused':
-      return card.switchesTo
-        ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-            agent: mobileTuiAgentLabel(card.switchesTo)
-          })
-        : null
+      if (!card.switchesTo) {
+        return null
+      }
+      const destination = t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+        agent: mobileTuiAgentLabel(card.switchesTo)
+      })
+      return card.waitsForBackgroundTasks
+        ? `${destination} · ${t('session.writeNotice.backgroundTasksRunning', 'Background tasks are still running.')}`
+        : destination
   }
 }
 
@@ -70,6 +77,7 @@ export function mobileQueuedMessageCards(
   facts: {
     agentWorking?: boolean
     chatAgent?: string
+    nextWhileMonitoring?: string | null
     queuePaused?: boolean
     agentName?: string
     statedFailures?: readonly AgentSessionFailureFact[]

@@ -6,10 +6,6 @@ import { getProjectIdentityKey } from '../../../../../src/shared/project/host-se
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '../../../../../src/shared/new-workspace/workspace-source'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
-import {
-  deriveRepoSlug,
-  type PasteRepoCandidate
-} from '../../source-selection/smart-source-paste-intent'
 import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { useNewWorktreeRuntimeCapabilities } from '../worktree-create-capability'
 import { useWorktreeCreateBasePrefetch } from '../use-worktree-create-base-prefetch'
@@ -32,6 +28,7 @@ import {
   buildNewWorkspaceRunTargetOptions,
   getNewWorkspaceRunTarget
 } from '../../source-selection/presentation/new-workspace-project-targets'
+import { useWorkspaceRepos } from '../forms/WorkspaceRepoPicker'
 import { NewWorktreeFormSheet } from '../forms/NewWorktreeFormSheet'
 import { NewWorktreeModalDrawers } from './NewWorktreeModalDrawers'
 import { useNewWorkspaceAgentSelection } from '../runtime/use-new-workspace-agent-selection'
@@ -46,7 +43,7 @@ import {
 } from './use-new-worktree-drawer-navigation'
 import { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
 import { groupRunTarget, useGroupWorkspaceCreate } from './use-new-workspace-group-target'
-import { resolveFormHost, serverOf } from './new-workspace-form-host'
+import { resolveFormHost, formHostRepos } from './new-workspace-form-host'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
   // Remount fresh form before paint per committed opening. Use state, not render-mutated ref counter: react-freeze may discard opening renders.
@@ -114,10 +111,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const { repoServer, client } = formHost
   // Kept per desktop until a create succeeds, and read only once the form shows. The host is in the key
   // because the tablet sidebar's native host list has no shell to bind it.
-  const [note, setNote] = useDurableDraftField(
-    visible ? durableDraftRowKey('workspaceCreate', '', hostId ?? '') : null,
-    'note'
-  )
+  const noteKey = visible ? durableDraftRowKey('workspaceCreate', '', hostId ?? '') : null
+  const [note, setNote] = useDurableDraftField(noteKey, 'note')
   const [error, setError] = useState('')
   const runtime = useNewWorkspaceRuntimeContext(client, visible, hostId, repoServer)
   desktopDefaultHost.observeDesktopRuntime(!repoServer, runtime)
@@ -130,6 +125,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     client,
     connectionId: selectedRepoConnectionId,
     repoId: group ? undefined : selectedRepo?.id,
+    ready: group != null || repoCatalog.selectionSettled,
     visible
   })
   const setupScript = useNewWorkspaceSetupScript({
@@ -187,7 +183,17 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedRepo?.id,
     retiredNamesRefreshKey
   )
+  const selection = useWorkspaceRepos(
+    visible,
+    client,
+    hostId,
+    visible && !group && !selectedRepoConnectionId ? selectedRepo : null,
+    repoRuntime.taskFoldersSupported,
+    composer.createSelection,
+    lockAutoSelection
+  )
   const createSubmit = useNewWorkspaceCreateSubmit({
+    repoChoices: selection.params,
     client,
     hostId,
     repos: repoCatalog.allRepos,
@@ -252,23 +258,13 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     linearAvailable: runtime.availableProviders.includes('linear'),
     jiraAvailable: runtime.jiraConnection.connected && runtime.availableProviders.includes('jira')
   }
-  // Why one client's: a source's repo switch is looked up through the picked repo's client.
-  const hostRepos = useMemo(
-    () => repos.filter((repo) => serverOf(repo) === repoServer),
-    [repoServer, repos]
-  )
-  const pasteRepos = useMemo<PasteRepoCandidate[]>(
-    () =>
-      hostRepos.map((repo) => ({
-        id: repo.id,
-        displayName: repo.displayName,
-        slug: deriveRepoSlug(repo)
-      })),
-    [hostRepos]
+  const { hostRepos, pasteRepos } = useMemo(
+    () => formHostRepos(repos, repoServer),
+    [repos, repoServer]
   )
   const projectPickerItems = useMemo(
-    () => buildNewWorkspaceProjectOptions(repos, desktopDefaultHost.preferredProjectHostId),
-    [desktopDefaultHost.preferredProjectHostId, repos]
+    () => buildNewWorkspaceProjectOptions(repos, desktopDefaultHost.preferredProjectHostId, t),
+    [desktopDefaultHost.preferredProjectHostId, repos, t]
   )
   const selectedProjectId = selectedRepo ? getProjectIdentityKey(selectedRepo) : null
   const selectedProject =
@@ -334,6 +330,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         runTarget={
           group ? groupRunTarget(group, t, hostPlatform, hostLabelById) : selectedRunTarget
         }
+        repoSelection={selection}
         projectBadgeColor={selectedRepo ? getMobileWorkspaceRepoBadgeColor(selectedRepo) : null}
         selectedRepoIsGit={group ? false : selectedRepoIsGit}
         selectedRepoConnectionId={selectedRepoConnectionId}

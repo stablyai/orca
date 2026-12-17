@@ -1,7 +1,9 @@
+import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { useMemo, useRef } from 'react'
 import type { ArtifactRequestSource } from '@/components/artifacts/artifact-publish-flow'
 import { ArrowDown, ArrowUp, Columns2, Eye, FileText, ListTree, Rows2 } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVisibleWorktreeDiffComments } from '../../../diff-comments/use-visible-worktree-diff-comments'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -28,6 +30,7 @@ import { ArtifactPublishButton } from '@/components/artifacts/ArtifactPublishBut
 import { editorArtifactSourceKey } from '../editor-artifact-upload'
 import { useEditorHeaderReloadControls } from '../../external-changes/reload-from-disk/EditorHeaderReloadControls'
 import type { EditorReloadUi } from '../../external-changes/reload-from-disk/editor-reload-from-disk-feedback'
+import { appStoreActions } from '@/store/actions'
 
 const NO_CUSTOM_EDITOR_TITLES: Readonly<Record<CustomEditorToggleValue, string>> = {}
 
@@ -107,25 +110,34 @@ export function EditorPanelHeader({
   onReloadFromDisk
 }: EditorPanelHeaderProps): React.JSX.Element {
   const t = useTranslate()
+  const sideBySideToggleLabel = sideBySide
+    ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
+    : t('auto.components.editor.EditorPanelHeader.e836faacfa', 'Switch to side-by-side diff')
   const headerRef = useRef<HTMLDivElement>(null)
   const reloadControls = useEditorHeaderReloadControls(activeFile, headerRef, onReloadFromDisk)
   const { owner: commentOwner, comments: diffComments } = useVisibleWorktreeDiffComments(
     activeFile.worktreeId,
     activeFile
   )
-  const activeGroupId = useAppStore((s) => s.activeGroupIdByWorktree[activeFile.worktreeId])
+  const activeGroupId = useAppStoreEntry('activeGroupIdByWorktree', activeFile.worktreeId)
   const clearNotes = useClearNotesConfirm()
-  const hasUnsentFileNotes = useMemo(
-    () =>
-      diffComments.some(
-        (comment) => comment.filePath === activeFile.relativePath && !comment.sentAt
-      ),
-    [activeFile.relativePath, diffComments]
+  const hasUnsentFileNotes = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      activeFile.relativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(activeFile.worktreeId)
+    )
+    return diffComments.some((comment) => !comment.sentAt && matchesPath(comment.filePath))
+  }, [activeFile.relativePath, activeFile.worktreeId, diffComments])
+  const diffWordWrap = useAppStoreKey('settings', (settings) => settings?.diffWordWrap === true)
+  const diffShowWhitespace = useAppStoreKey(
+    'settings',
+    (settings) => settings?.diffShowWhitespace === true
   )
-  const diffWordWrap = useAppStore((s) => s.settings?.diffWordWrap === true)
-  const diffShowWhitespace = useAppStore((s) => s.settings?.diffShowWhitespace === true)
-  const editorWordWrap = useAppStore((s) => s.settings?.editorWordWrap !== false)
-  const updateSettings = useAppStore((s) => s.updateSettings)
+  const editorWordWrap = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorWordWrap !== false
+  )
+  const updateSettings = appStoreActions.updateSettings
   const { changeCount, goToPreviousDiff, goToNextDiff } = useDiffNavigation()
   const previousChangeShortcut = useShortcutKeyDetails('editor.previousChange')
   const nextChangeShortcut = useShortcutKeyDetails('editor.nextChange')
@@ -238,17 +250,13 @@ export function EditorPanelHeader({
                 type="button"
                 className="p-1 rounded hover:bg-accent text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
                 onClick={onToggleSideBySide}
+                aria-label={sideBySideToggleLabel}
               >
                 {sideBySide ? <Rows2 size={14} /> : <Columns2 size={14} />}
               </button>
             </TooltipTrigger>
             <TooltipContent side="bottom" sideOffset={4}>
-              {sideBySide
-                ? t('auto.components.editor.EditorPanelHeader.94756f08ba', 'Switch to inline diff')
-                : t(
-                    'auto.components.editor.EditorPanelHeader.e836faacfa',
-                    'Switch to side-by-side diff'
-                  )}
+              {sideBySideToggleLabel}
             </TooltipContent>
           </Tooltip>
           <Tooltip>

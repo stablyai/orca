@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatBotUpdateMark } from './native-chat-bot-update-line'
+import type { NativeChatBotUpdateMark } from '../../../../../../shared/native-chat/transcript/bot-chat/native-chat-bot-update-line'
 
 /** The fold row changes at most this often during a burst; the newest state always lands. */
 export const NATIVE_CHAT_BOT_FOLD_CALM_MS = 1500

@@ -14,8 +14,10 @@ import {
   automationActsFor,
   botHome,
   botHomeName,
+  botHomeAgent,
   botSharePersonName,
-  withBotHome
+  withBotHome,
+  withUnrecordedBotHomeAgents
 } from './bot-home-of'
 
 let next = 0
@@ -122,23 +124,88 @@ describe('a Home Chat for each person, as the bot file keeps them', () => {
 
   it('keeps a teammate’s Home pointer through a save and read', () => {
     const bot = BotSchema.parse(OLD_BOT_FILE)
-    const saved = { ...bot, ...withBotHome(bot, ALICE, 'alice-home') }
+    const saved = {
+      ...bot,
+      ...withBotHome(bot, ALICE, { sessionId: 'alice-home', agent: 'codex' })
+    }
     const read = BotSchema.parse(JSON.parse(JSON.stringify(saved)))
     expect(botHome(read, ALICE)).toBe('alice-home')
     expect(read.chatSessionId).toBe('owner-home')
   })
 
+  it('trusts a teammate Home’s agent only while it names the current Home', () => {
+    const bot = BotSchema.parse(OLD_BOT_FILE)
+    const home = withBotHome(bot, ALICE, { sessionId: 'alice-home', agent: 'codex' })
+    const read = BotSchema.parse(JSON.parse(JSON.stringify({ ...bot, ...home })))
+    expect(botHomeAgent(read, ALICE)).toBe('codex')
+    // An older host moves the pointer and keeps the field it doesn't know as stored.
+    const moved = {
+      ...read,
+      shares: read.shares?.map((share) =>
+        share.kind === 'account' ? { ...share, homeSessionId: 'alice-next' } : share
+      )
+    }
+    expect(botHomeAgent(moved, ALICE)).toBeUndefined()
+  })
+
+  it('stamps unrecorded owner and usable teammate Homes without overwriting recorded ones or touching declined shares', () => {
+    const bot = BotSchema.parse({
+      ...OLD_BOT_FILE,
+      shares: [
+        { ...OLD_BOT_FILE.shares[0], homeSessionId: 'alice-home' },
+        {
+          kind: 'account',
+          shareId: 'share-bo',
+          accountId: 'acct-bo',
+          name: 'Bo',
+          email: 'bo@example.com',
+          addedAt: 1,
+          acceptedAt: 2,
+          homeSessionId: 'bo-home',
+          homeAgent: { sessionId: 'bo-home', agent: 'claude' }
+        },
+        {
+          kind: 'account',
+          shareId: 'share-dec',
+          accountId: 'acct-dec',
+          name: 'Dec',
+          email: 'dec@example.com',
+          addedAt: 1,
+          declinedAt: 3,
+          homeSessionId: 'dec-home'
+        }
+      ]
+    })
+    const stamped = withUnrecordedBotHomeAgents(bot, 'codex')
+    expect(botHomeAgent(stamped, 'owner')).toBe('codex')
+    expect(botHomeAgent(stamped, ALICE)).toBe('codex')
+    expect(botHomeAgent(stamped, { accountId: 'acct-bo' })).toBe('claude')
+    expect(stamped.shares?.[2]).toEqual(bot.shares?.[2])
+    expect(withUnrecordedBotHomeAgents(stamped, 'gemini')).toBe(stamped)
+    const noOwnerHome = BotSchema.parse({ ...OLD_BOT_FILE, chatSessionId: null })
+    expect(withUnrecordedBotHomeAgents(noOwnerHome, 'codex')).toBe(noOwnerHome)
+  })
+
   it('never writes a Home for a removed or declined share, leaving the list as it was', () => {
     const bot = BotSchema.parse(OLD_BOT_FILE)
     const removed = { ...bot, shares: [] }
-    expect(() => withBotHome(removed, ALICE, 'alice-home')).toThrow('bot_not_shared')
+    expect(() => withBotHome(removed, ALICE, { sessionId: 'alice-home', agent: 'codex' })).toThrow(
+      'bot_not_shared'
+    )
     expect(removed.shares).toEqual([])
     const declined = BotSchema.parse({
       ...OLD_BOT_FILE,
       shares: [{ ...OLD_BOT_FILE.shares[0], acceptedAt: undefined, declinedAt: 3 }]
     })
-    expect(() => withBotHome(declined, ALICE, 'alice-home')).toThrow('bot_not_shared')
-    expect(botHome({ ...declined, ...withBotHome(declined, 'owner', 'x') }, ALICE)).toBeNull()
+    expect(() => withBotHome(declined, ALICE, { sessionId: 'alice-home', agent: 'codex' })).toThrow(
+      'bot_not_shared'
+    )
+    expect(
+      botHome(
+        { ...declined, ...withBotHome(declined, 'owner', { sessionId: 'x', agent: 'codex' }) },
+        ALICE
+      )
+    ).toBeNull()
   })
 
   it('an automation saved before stamping acts for the owner; a stamped one never does', () => {

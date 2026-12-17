@@ -11,7 +11,7 @@ import {
 } from '../../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { TuiAgent } from '../../../../../../../../shared/agent-launch/catalog/tui-agent'
 import { applyAgentCopyById } from '../../../../../../../../shared/agent-launch/catalog/agent-copies'
-import type { CoordinatorChatPermission } from '../worker-chat-permission'
+import { workerChatPermissionMode, type CoordinatorChatPermission } from '../worker-chat-permission'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
 import {
   agentChatPermissionModes,
@@ -138,29 +138,22 @@ export async function createStructuredWorkerSessionForWorktree(args: {
   effects: WorkerEffect[]
   person: NewChatTabPerson
 }): Promise<Awaited<ReturnType<typeof createStructuredWorkerSession>>> {
+  const settings = args.runtime.requireStore().getSettings()
   const requested = narrowStructuredLaunchSeedOptions(args.launchPreferences)
   const selection = requested?.model
     ? supportedStructuredSeedOptions(
         args.agent,
         // A copy's own saved effort for the model, as a chat founded as that copy would seed it.
         structuredLaunchModelSeedOptions(
-          applyAgentCopyById(
-            args.runtime.requireStore().getSettings(),
-            args.launchPreferences?.agentCopy
-          ),
+          applyAgentCopyById(settings, args.launchPreferences?.agentCopy),
           args.agent,
           { ...requested, model: requested.model }
         )
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
-  const { parentPermission } = args
-  // Another agent's own settings say nothing about this one's: it takes the new-chat default.
-  const inheritedMode =
-    parentPermission?.mode === 'own' && parentPermission.agent !== args.agent
-      ? undefined
-      : parentPermission?.mode
-  // Auto its agent turns out not to offer on this account becomes Ask at start (`autoFallsBackToAsk`).
+  const inheritedMode = workerChatPermissionMode(args.parentPermission, args.agent, settings)
+  // Auto its agent turns out not to offer on this account becomes Ask at first start.
   const options =
     support && inheritedMode !== undefined
       ? {

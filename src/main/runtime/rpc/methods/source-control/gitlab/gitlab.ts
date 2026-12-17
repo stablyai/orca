@@ -66,7 +66,9 @@ export const GITLAB_METHODS = [
         normalized.state,
         normalized.assignee,
         normalized.limit,
-        normalized.page
+        normalized.page,
+        // Raw, so the runtime command can reject an oversized query.
+        params.query
       )
     }
   }),
