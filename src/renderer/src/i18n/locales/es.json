@@ -35093,8 +35093,6 @@
       "removeAccess": "Quitar acceso…",
       "noMatch": "No hay coincidencias.",
       "newSinceLooked": "Nuevo desde tu última visita",
-      "emptyNote": "Tus compañeros obtienen su propio espacio de trabajo con {{name}}, ejecutándose en tu equipo. Su trabajo sigue siendo visible para ti.",
-      "shareButton": "Compartir",
       "viewing": "Viendo el espacio de trabajo de {{name}}",
       "back": "Atrás",
       "backTip": "Atrás (Esc)",

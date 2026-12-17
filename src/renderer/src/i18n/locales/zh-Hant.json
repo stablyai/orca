@@ -34438,8 +34438,6 @@
       "removeAccess": "移除存取權限…",
       "noMatch": "沒有符合的人員。",
       "newSinceLooked": "自上次查看後有新動態",
-      "emptyNote": "隊友會取得各自與 {{name}} 協作的工作區，並在你的電腦上執行。你可以隨時檢視對方的工作內容。",
-      "shareButton": "分享",
       "viewing": "正在檢視 {{name}} 的工作區",
       "back": "返回",
       "backTip": "返回（Esc）",

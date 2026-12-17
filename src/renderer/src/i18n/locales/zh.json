@@ -34410,8 +34410,6 @@
       "removeAccess": "移除访问权限…",
       "noMatch": "没有匹配的成员。",
       "newSinceLooked": "自上次查看以来的新增内容",
-      "emptyNote": "每位队友都有自己的 {{name}} 工作区，运行在你的电脑上。你可以查看他们的工作。",
-      "shareButton": "共享",
       "viewing": "正在查看 {{name}} 的工作区",
       "back": "返回",
       "backTip": "返回（Esc）",
