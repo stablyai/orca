@@ -238,7 +238,7 @@ export function installAppLifetimeIpcEvents(): () => void {
           fromOwnerRouting: true
         })
         if (activated) {
-          folder?.reveal()
+          folder.reveal?.()
         }
         if (tabId) {
           selectRevealedTabInWorktree(worktreeId, tabId)
@@ -250,14 +250,14 @@ export function installAppLifetimeIpcEvents(): () => void {
         .activateNotifiedWorktree(
           { ...request, type: 'activateWorktree', repoId },
           {
-            ...(folder ? { isCurrent: folder.isCurrent } : {}),
+            isCurrent: folder.isCurrent,
             allowRuntimeEnvironment,
             ...(executionHostId ? { executionHostId } : {}),
             fromOwnerRouting: true
           }
         )
         .then(() => {
-          folder?.reveal()
+          folder.reveal?.()
           if (tabId) {
             selectRevealedTabInWorktree(worktreeId, tabId)
           }

@@ -15,7 +15,7 @@ export function prepareFolderReveal(request: UiActivateWorktreePayload) {
   const { worktreeId, executionHostId, revealFolderPath: path } = request
   const id = ++activationId
   if (!path || !executionHostId) {
-    return
+    return { isCurrent: () => id === activationId }
   }
   const previous = captureWorkspaceSelection(useAppStore.getState())
   const owns = () =>
