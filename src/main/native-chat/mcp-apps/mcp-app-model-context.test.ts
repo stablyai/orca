@@ -46,13 +46,40 @@ it('blocks removal from handoff until every writer declines or delivery consumes
   expect(remove()).toBeNull()
   expect(reserveMcpAppModelContext(session)).toBeNull()
   update()
-  const next = inspectMcpAppModelContext(session, 'row')
-  if (!next || next === 'not-removed') {
-    throw new Error('Missing context')
+  {
+    using unread = reserveMcpAppModelContext(session)
+    unread?.delivered()
   }
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ text: 'A', inFlight: false })
+  {
+    using send = reserveMcpAppModelContext(session)
+    expect(send?.text).toContain('\nA\n')
+    send?.delivered()
+  }
+  expect(inspectMcpAppModelContext(session, 'row')).toBeNull()
+})
+
+it('hands off a live replacement only within the same uninterrupted view', () => {
+  const session = 'live-replacement'
+  const publish = (text: string) =>
+    setMcpAppModelContext(session, { itemId: 'row', server: 's', tool: 't', text })
+  publish('first')
   using send = reserveMcpAppModelContext(session)
+  publish('second')
+  expect(send?.text).toContain('\nsecond\n')
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ inFlight: true })
+  publish('third')
   send?.delivered()
-  expect(inspectMcpAppModelContext(session, 'row', next.id)).toBe('not-removed')
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({
+    text: 'third',
+    inFlight: false
+  })
+  using revoked = reserveMcpAppModelContext(session)
+  publish('')
+  publish('unrelated')
+  expect(revoked?.text).toBe('')
+  revoked?.delivered()
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ text: 'unrelated' })
 })
 
 it('omits a cleared entry and a removed replacement at provider handoff', () => {

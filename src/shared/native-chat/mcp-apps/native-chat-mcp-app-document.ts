@@ -53,21 +53,26 @@ function canChainScroll(event,delta) {
     var node = path[i]
     if (node.nodeType !== 1) continue
     var style = window.getComputedStyle(node), overflow = style.overflowY
-    if (node !== document.scrollingElement && overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay') continue
+    if (node !== document.scrollingElement && overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay' && overflow !== 'hidden') continue
     if (style.overscrollBehaviorY === 'contain' || style.overscrollBehaviorY === 'none') return false
     if (overflow === 'hidden' || overflow === 'clip') continue
     var remaining = node.scrollHeight - node.clientHeight
-    var reversed = (style.display === 'flex' || style.display === 'inline-flex') && style.flexDirection === 'column-reverse'
+    var vertical = style.writingMode !== 'horizontal-tb'
+    var reversed = vertical && (style.direction === 'rtl') !== (style.writingMode === 'sideways-lr')
+    if(style.display === 'flex' || style.display === 'inline-flex'){
+      var axis = vertical ? 'row' : 'column'
+      if(style.flexDirection.startsWith(axis) ? style.flexDirection.endsWith('-reverse') : style.flexWrap === 'wrap-reverse')reversed=!reversed
+    }
     var offset = node.scrollTop + (reversed ? remaining : 0)
     if (remaining > 0 && (delta < 0 ? offset > 0 : offset < remaining)) return false
   }
   return true
 }
 // Closed roots hide nested scrollers from the window's event path.
-var closedRoots=new WeakSet(), attach=Element.prototype.attachShadow;
+var closedRoots=new WeakMap(), attach=Element.prototype.attachShadow;
 function observeRoot(root){
   if(root.mode!=='closed'||closedRoots.has(root.host))return;
-  closedRoots.add(root.host);
+  closedRoots.set(root.host,root);
   root.addEventListener('click',shadowClick,true);
   root.addEventListener('touchmove',checkTouch,{passive:true,capture:true});
   watchCapture(root);
@@ -158,11 +163,8 @@ function markClosedTemplates(html: string): { html: string; marker?: string } {
   const marker = `orca-shadow-${crypto.getRandomValues(new Uint32Array(4)).join('-')}`
   const fragment = document.createElement('template')
   fragment.innerHTML = html.replace(
-    /<template(?=[\s/>])(?:[^<"'>]|"[^"]*"|'[^']*')*>/gi,
-    (tag: string, start: number) =>
-      /shadowrootmode/i.test(tag)
-        ? `${tag}<${marker} data-at="${start + tag.length}"></${marker}>`
-        : tag
+    /<template(?=[\t\n\f\r />])/gi,
+    (tag: string, start: number) => `${tag} data-${marker}=${start + tag.length} `
   )
   const pending = [fragment.content]
   const offsets: number[] = []
@@ -171,12 +173,18 @@ function markClosedTemplates(html: string): { html: string; marker?: string } {
       if (!template.content) {
         continue
       }
-      const first = template.content.firstElementChild
-      if (
-        first?.localName === marker &&
-        template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed'
-      ) {
-        offsets.push(Number(first.getAttribute('data-at')))
+      const start = template.getAttribute(`data-${marker}`)
+      if (start !== null && template.getAttribute('shadowrootmode')?.toLowerCase() === 'closed') {
+        // Only a quote at the start of an attribute value opens a quoted string.
+        const token = /=[\t\n\f\r ]*(?:"[^"]*"|'[^']*'|[^\t\n\f\r >]*)|>/g
+        token.lastIndex = Number(start)
+        let match
+        while ((match = token.exec(html))) {
+          if (match[0] === '>') {
+            offsets.push(token.lastIndex)
+            break
+          }
+        }
       }
       pending.push(template.content)
     }

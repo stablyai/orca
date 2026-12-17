@@ -15,6 +15,9 @@ import {
 import { randomUUID } from 'node:crypto'
 import type { McpAppContextInspection } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 
+import { reserveContextEntries, type McpAppModelContextSend } from './mcp-app-context-dispatch'
+export type { McpAppModelContextSend } from './mcp-app-context-dispatch'
+
 const MAX_APPS = 8
 export const MCP_APP_MODEL_CONTEXT_MAX_BYTES = 16 * 1024
 
@@ -49,6 +52,9 @@ class McpAppModelContext {
     string,
     {
       id: string
+      owner: symbol
+      server: string
+      tool: string
       capture?: McpAppModelContextUpdate['capture']
       legacyRow?: string
       raw: string
@@ -72,6 +78,7 @@ class McpAppModelContext {
 
   /** Replaces this app's context; empty text clears it. */
   set({ itemId, legacyRow, capture, server, tool, text }: McpAppModelContextUpdate): void {
+    const previous = this.latest.get(itemId)
     this.latest.delete(itemId)
     if (text.trim() === '') {
       return
@@ -82,6 +89,15 @@ class McpAppModelContext {
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
     this.latest.set(itemId, {
       id: randomUUID(),
+      server,
+      tool,
+      owner:
+        previous &&
+        previous.legacyRow === legacyRow &&
+        previous.server === server &&
+        previous.tool === tool
+          ? previous.owner
+          : Symbol(),
       legacyRow,
       capture,
       writers: 0,
@@ -132,35 +148,13 @@ class McpAppModelContext {
     if (this.latest.size === 0) {
       return null
     }
-    const ownsEntry = (key: string) => contexts.get(sessionId) === this && this.latest.get(key)
-    const read = new Map(this.latest)
-    for (const entry of read.values()) {
-      entry.writers++
-    }
-    return {
-      get text() {
-        return [...read]
-          .filter(([key, entry]) => ownsEntry(key) === entry)
-          .map(([, entry]) => entry.quoted)
-          .join('\n\n')
-      },
-      [Symbol.dispose]: () => {
-        for (const entry of read.values()) {
-          entry.writers--
-        }
-      },
-      delivered: () => {
-        for (const [itemId, text] of read) {
-          if (this.latest.get(itemId) === text) {
-            this.latest.delete(itemId)
-          }
-        }
-      }
-    }
+    return reserveContextEntries(
+      new Map(this.latest),
+      this.latest,
+      () => contexts.get(sessionId) === this
+    )
   }
 }
-
-export type McpAppModelContextSend = Disposable & { text: string; delivered: () => void }
 
 // Kept per chat on its host, so a turn that starts its agent again still carries it.
 const contexts = new Map<string, McpAppModelContext>()
