@@ -261,8 +261,9 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
     if (failure.cleanupPageId) {
       try {
-        const closeResult = readBrowserTabCloseResult(
-          await context.callEnvironment({
+        // A delegated close may have retired the adopted page first; null leaves the check below to decide.
+        const closeResult = await context
+          .callEnvironment({
             method: 'browser.tabClose',
             params: {
               worktree: toRuntimeWorktreeSelector(args.worktreeId),
@@ -270,11 +271,13 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
             },
             timeoutMs: 15_000
           })
-        )
-        if (!closeResult.closed) {
+          .then((response) => readBrowserTabCloseResult(response))
+          .catch((cause: unknown) =>
+            hasRuntimeRpcErrorCode(cause, 'browser_tab_not_found') ? null : Promise.reject(cause)
+          )
+        if (closeResult && !closeResult.closed) {
           throw new Error('The paired runtime did not close the unreconciled browser tab.')
-        }
-        if (context.frameDrawn) {
+        } else if (closeResult && context.frameDrawn) {
           // The hold ends after the frame without the tab, so the closed placeholder never redraws.
           await waitForLayoutFrame(closeResult.frameSeq, environmentId)
         }

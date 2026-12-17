@@ -680,6 +680,41 @@ it('adopted close: X on the adopted row during initial navigation still cancels'
   expect(tabClosePages()).toContain('M')
 }, 15000)
 
+it('adopted close during initial navigation: cleanup tabClose browser_tab_not_found is not a recovery error', async () => {
+  setFrameDrawnServerWorkspaces('env-1', new Set(['wt-1']))
+  const controller = new AbortController()
+  let refreshes = 0
+  H.refreshImpl = () => {
+    refreshes += 1
+    // The refreshed host snapshot no longer lists M, so its row reconciles away.
+    removeAdoptedRowForRemote('M')
+  }
+  installRpc(async (args) => {
+    if (args.method === 'browser.goto') {
+      adoptInto({ provisionalPageId: lastProvisional(), remotePageId: 'M' })
+      closeWorkspaceBrowserTab('wt-1', 'ws-M', 'tab-ws-M')
+      return { ok: true, result: {} }
+    }
+    if (args.method === 'browser.tabClose' && args.params.page === 'M') {
+      // The delegated close already retired the adopted page on the host.
+      throw Object.assign(new Error('Browser page M was not found'), {
+        code: 'browser_tab_not_found'
+      })
+    }
+    return okCreate('M')(args)
+  })
+  const { result, failures, materialized } = await runCreate({
+    url: 'https://example.com',
+    waitForRegistration: true,
+    initialNavigationSignal: controller.signal
+  })
+  expect(result).toBe(false)
+  expect(materialized).toEqual([])
+  expect(failures).toEqual([{ stage: 'materialize', code: 'closed_before_open' }])
+  expect(tabClosePages()).toEqual(['M'])
+  expect(refreshes).toBeGreaterThanOrEqual(1)
+}, 15000)
+
 it('sleep teardown: staged workspace removed without the funnel cancels the pending create', async () => {
   installRpc(async (args) => {
     if (args.method === 'browser.tabCreate') {
