@@ -1,6 +1,7 @@
 // A bot chat's turn end: tags MEMORY.md's new lines, receipts the turn's own committed writes, and
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { toolCallHasSideEffects } from '../../shared/agent-session/requests/tool-call-side-effects'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
@@ -52,7 +53,11 @@ export type BotTurnEndMemory = {
 const MAX_CONCURRENT_WRITER_PEERS = 8
 
 const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
-  rows.some(({ body }) => body.kind === 'tool-call' || body.kind === 'diff')
+  rows.some(
+    ({ body }) =>
+      body.kind === 'diff' ||
+      (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input))
+  )
 
 async function memoryWriter(
   chats: BotChatJournal,
@@ -146,7 +151,7 @@ export function endBotTurnMemory(
         const ended = turnRows(journal, turnId, turn)
         const edited = hasEditRow(ended)
         const ownRows = since === null ? ended : turn
-        const windowEdited = edited || hasEditRow(ownRows)
+        const windowEdited = edited || (ownRows !== ended && hasEditRow(ownRows))
         const topics = edited ? await readTopics(entry.folder) : new Map()
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
