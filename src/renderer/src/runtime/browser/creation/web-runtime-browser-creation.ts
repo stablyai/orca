@@ -6,16 +6,9 @@ import {
   hasMaterializedWebRuntimeBrowserPage,
   markDesktopPlacedClientPage
 } from './web-runtime-browser-materialization'
-import { waitForWebRuntimeBrowserPageMaterialization } from './web-runtime-browser-materialization-wait'
-import {
-  resolveStagedWebRuntimeBrowserTabGroupId,
-  StagedWebRuntimeBrowserTabCancelledError
-} from './web-runtime-browser-tab-staging'
-import {
-  clearWebRuntimeBrowserCreateFor,
-  hasWebRuntimeBrowserCreateExplicitUserClose,
-  registerWebRuntimeBrowserCreate
-} from './web-runtime-browser-create-cancellation'
+import { confirmWebRuntimeBrowserPageMaterialized } from './web-runtime-browser-materialization-wait'
+import { resolveStagedWebRuntimeBrowserTabGroupId } from './web-runtime-browser-tab-staging'
+import { trackWebRuntimeBrowserCreate } from './web-runtime-browser-create-cancellation'
 import {
   completeWebRuntimeBrowserCreation,
   createWebRuntimeBrowserCreationContext,
@@ -34,6 +27,7 @@ import {
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
 import { refreshWebRuntimeSessionTabsSnapshot } from '../../web-session-tabs-sync/inventory/web-runtime-session-snapshot'
 import { registerPairedBrowserTabCreator } from '../../../store/slices/browser/tabs/paired-browser-tab-creator'
+import { closeRemoteBrowserPageWithIntent } from '../closing/client-hosted-browser-close-intent-replay'
 import {
   readBrowserTabCloseResult,
   readBrowserTabCreateResult
@@ -70,11 +64,11 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     return false
   }
   const context = createWebRuntimeBrowserCreationContext(args, environmentId)
-  const createIdentity = {
+  const pendingCreate = trackWebRuntimeBrowserCreate({
     environmentId,
     worktreeId: args.worktreeId,
-    provisionalPageId: context.provisionalPageId
-  }
+    remotePageId: context.provisionalPageId
+  })
   let stagedPageId: string | undefined
   let materializedPageId: string | undefined
   try {
@@ -113,7 +107,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
-    assertCurrentNavigationRequest(args)
+    assertCurrentNavigationRequest(args, pendingCreate.signal)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true
     const navigateAfterCreate =
@@ -142,35 +136,26 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       })
     )
     context.createdPageId = created.browserPageId
-    // Track the host-assigned id too, so closing its row before settle still cancels this create.
-    registerWebRuntimeBrowserCreate({ ...createIdentity, remotePageId: created.browserPageId })
-    assertCurrentNavigationRequest(args)
+    pendingCreate.identifyCreatedPage(created.browserPageId)
+    assertCurrentNavigationRequest(args, pendingCreate.signal)
     if (navigateAfterCreate && !args.initialNavigationSignal) {
       void navigateCreatedWebRuntimeBrowserTab(context, args, created.browserPageId, stagedPageId)
-    }
-    // Staged X removes only local rows; catch must retire the host page once create returns its ID.
-    // Accepted cancellation bound: until create answers, the unnamed host page can survive up to the RPC timeout, as in unreconciled cleanup.
-    // Only an explicit user close recorded for this create cancels it. Snapshot adoption can
-    // replace the staged row while the create is in flight; that is not a user close, and
-    // cancelling would close the page the host just created.
-    const stagedClosedByUser = (): boolean =>
-      hasWebRuntimeBrowserCreateExplicitUserClose(createIdentity, context.createdPageId)
-    if (stagedClosedByUser()) {
-      throw new StagedWebRuntimeBrowserTabCancelledError()
     }
     if (context.frameDrawn) {
       // Keep the placeholder staged through the initial load so creation owns a close during it.
       if (placement.kind !== 'client' && navigateAfterCreate && args.initialNavigationSignal) {
-        await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
-        if (stagedClosedByUser()) {
-          throw new StagedWebRuntimeBrowserTabCancelledError()
-        }
+        await finishCreatedBrowserNavigation(
+          args,
+          context,
+          created.browserPageId,
+          stagedPageId,
+          pendingCreate.signal
+        )
+        pendingCreate.signal.throwIfAborted()
       }
       // Main wrote the tab before answering: once its frame lands the placeholder is that tab.
       await settleFrameDrawnBrowserCreate(context, created, placement.kind === 'client')
-      if (stagedClosedByUser()) {
-        throw new StagedWebRuntimeBrowserTabCancelledError()
-      }
+      pendingCreate.signal.throwIfAborted()
     }
     if (context.frameDrawn && placement.kind !== 'client') {
       completeWebRuntimeBrowserCreation(context)
@@ -188,67 +173,27 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
       (context.staged
         ? resolveStagedWebRuntimeBrowserTabGroupId(context.staged, args.worktreeId)
         : undefined) ?? resolveWebRuntimeBrowserClientTargetGroupId(args)
-    try {
-      await refreshWebRuntimeSessionTabsSnapshot(environmentId, args.worktreeId, {
-        expectedEnvironmentPairingRevision: context.intentOwner.pairingRevision,
-        acceptCurrentSnapshot: true,
-        afterCurrentInFlight: true,
-        errorMode: 'throw'
-      })
-    } catch (error) {
-      if (
-        !hasMaterializedWebRuntimeBrowserPage(
-          useAppStore.getState(),
-          environmentId,
-          args.worktreeId,
-          created.browserPageId,
-          resolveExpectedGroupId()
-        )
-      ) {
-        throw error
-      }
-    }
-    const expectedGroupId = resolveExpectedGroupId()
-    let materialized = hasMaterializedWebRuntimeBrowserPage(
-      useAppStore.getState(),
+    const materialized = await confirmWebRuntimeBrowserPageMaterialized({
       environmentId,
-      args.worktreeId,
-      created.browserPageId,
-      expectedGroupId
-    )
-    if (!materialized) {
-      materialized = await waitForWebRuntimeBrowserPageMaterialization({
-        environmentId,
-        worktreeId: args.worktreeId,
-        remotePageId: created.browserPageId,
-        ...(expectedGroupId ? { expectedGroupId } : {})
-      })
-    }
-    if (!materialized && expectedGroupId) {
-      // Older hosts may create without group targeting; retain the live tab even in the wrong split.
-      materialized = hasMaterializedWebRuntimeBrowserPage(
-        useAppStore.getState(),
-        environmentId,
-        args.worktreeId,
-        created.browserPageId
-      )
-      if (materialized) {
-        console.warn(
-          '[web-runtime-session] created browser tab landed outside the requested group:',
-          expectedGroupId
-        )
-      }
-    }
+      worktreeId: args.worktreeId,
+      remotePageId: created.browserPageId,
+      expectedPairingRevision: context.intentOwner.pairingRevision,
+      resolveExpectedGroupId,
+      signal: pendingCreate.signal
+    })
     if (!materialized) {
       throw new Error('The created browser tab did not materialize in the client.')
     }
     if (navigateAfterCreate && args.initialNavigationSignal) {
-      await finishCreatedBrowserNavigation(args, context, created.browserPageId, stagedPageId)
+      await finishCreatedBrowserNavigation(
+        args,
+        context,
+        created.browserPageId,
+        stagedPageId,
+        pendingCreate.signal
+      )
     }
-    // Materialization can see a host-owned row after staged X; recheck staged liveness after the wait or success skips required host cleanup.
-    if (stagedClosedByUser()) {
-      throw new StagedWebRuntimeBrowserTabCancelledError()
-    }
+    pendingCreate.signal.throwIfAborted()
     // Materialized rows belong to the snapshot; later failures must not unwind them as staging.
     if (placement.kind === 'client') {
       markDesktopPlacedClientPage(environmentId, created.browserPageId)
@@ -261,21 +206,33 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
   } catch (error) {
     pendingInitialOpen.clearRemoteBrowserPendingInitialOpen(stagedPageId)
     const failure = prepareWebRuntimeBrowserCreationFailure(context, error)
-    if (failure.cleanupPageId) {
+    const cleanupPageId = failure.cleanupPageId
+    if (cleanupPageId && !pendingCreate.closeHandled(cleanupPageId)) {
       try {
-        const closeResult = readBrowserTabCloseResult(
-          await context.callEnvironment({
-            method: 'browser.tabClose',
-            params: {
-              worktree: toRuntimeWorktreeSelector(args.worktreeId),
-              page: failure.cleanupPageId
-            },
-            timeoutMs: 15_000
-          })
+        const closeResult = await closeRemoteBrowserPageWithIntent(
+          {
+            environmentId,
+            worktreeId: args.worktreeId,
+            browserPageId: cleanupPageId,
+            pairingRevision: context.intentOwner.pairingRevision,
+            ...(context.intentOwnerHostKeyFingerprint
+              ? { hostKeyFingerprint: context.intentOwnerHostKeyFingerprint }
+              : {})
+          },
+          () => pendingCreate.deferredShutdownClose(cleanupPageId),
+          useAppStore.getState,
+          () =>
+            context
+              .callEnvironment({
+                method: 'browser.tabClose',
+                params: {
+                  worktree: toRuntimeWorktreeSelector(args.worktreeId),
+                  page: cleanupPageId
+                },
+                timeoutMs: 15_000
+              })
+              .then(readBrowserTabCloseResult)
         )
-        if (!closeResult.closed) {
-          throw new Error('The paired runtime did not close the unreconciled browser tab.')
-        }
         if (context.frameDrawn) {
           // The hold ends after the frame without the tab, so the closed placeholder never redraws.
           await waitForLayoutFrame(closeResult.frameSeq, environmentId)
@@ -290,7 +247,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
             useAppStore.getState(),
             environmentId,
             args.worktreeId,
-            failure.cleanupPageId
+            cleanupPageId
           )
         ) {
           throw new Error('The closed browser tab remained materialized in the client.')
@@ -313,7 +270,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     }
     return finishWebRuntimeBrowserCreationFailure(context, failure, error)
   } finally {
-    clearWebRuntimeBrowserCreateFor(createIdentity, context.createdPageId)
+    pendingCreate.dispose()
     context.releaseDrawn?.()
   }
   return finishMaterialized(args, materializedPageId)

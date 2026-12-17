@@ -29,7 +29,10 @@ import {
 } from './runtime-status-hydration'
 import { refreshRuntimeEnvironmentStatus } from './runtime-status-refresh'
 import * as runtimeStatusConnectionGeneration from './runtime-status-connection-generation'
-import { replayClientHostedBrowserCloseIntents } from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
+import {
+  reconcileClientHostedBrowserCloseIntentsWithCatalog,
+  replayClientHostedBrowserCloseIntents
+} from '@/runtime/browser/closing/client-hosted-browser-close-intent-replay'
 import {
   pairedTerminalTabCloseIntentStoreOf,
   reconcileWebSessionCloseReplaysWithCatalog
@@ -188,6 +191,7 @@ export const createRuntimeStatusSlice: (
       listed: knownRuntimeHostIds(nextIds),
       ...peerReplacement
     })
+    reconcileClientHostedBrowserCloseIntentsWithCatalog(get, peerReplacement)
   },
 
   applyRuntimeHostStatusSnapshot: (snapshot) => {
@@ -195,7 +199,7 @@ export const createRuntimeStatusSlice: (
       return
     }
     const apply = (): void =>
-      applyRuntimeHostStatusSnapshot(snapshot, get(), (entry) => {
+      applyRuntimeHostStatusSnapshot(snapshot, get, (entry) => {
         set((s) => stageHostStatuses(s, [[snapshot.environmentId, entry]], {}))
       })
     if (snapshotOutrunsCatalog(snapshot, get())) {
@@ -305,7 +309,7 @@ export const createRuntimeStatusSlice: (
           // Early hydration may precede reachability; restored client pages need this desktop to attach as host.
           void ensureBrowserClientHostsForRestoredPages(get())
           // Replay closes missed during downtime before restored runtime records can reopen those tabs.
-          void replayClientHostedBrowserCloseIntents(environmentId, get())
+          replayClientHostedBrowserCloseIntents(environmentId, get)
         }
       },
       (snapshot) => get().applyRuntimeHostStatusSnapshot(snapshot)

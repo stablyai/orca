@@ -221,11 +221,7 @@ export function createBrowserPageCreateActions(
         })
 
         for (const remotePage of remotePagesToClose) {
-          closeRemoteBrowserPageInOwningEnvironment(
-            remotePage.worktreeId,
-            remotePage.handle,
-            get().recordClientHostedBrowserCloseIntents
-          )
+          closeRemoteBrowserPageInOwningEnvironment(remotePage.worktreeId, remotePage.handle, get)
         }
 
         if (docPageIdToRelease) {

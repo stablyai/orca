@@ -1,102 +1,120 @@
-/** One in-flight create's identity: its environment, worktree, and page. */
-export type WebRuntimeBrowserCreateCancellationKey = {
+import type { RemoteBrowserPageHandle } from '@/store/slices/browser/browser-slice-contract'
+
+export class WebRuntimeBrowserCreateCancelledError extends Error {
+  constructor() {
+    super('The browser tab was closed before its create finished.')
+    this.name = 'WebRuntimeBrowserCreateCancelledError'
+  }
+}
+
+type CloseTarget = {
   environmentId: string
   worktreeId: string
   remotePageId: string
 }
 
-// In-flight creates only, keyed by the create's own identity. An entry exists
-// solely between registration and clear, overwritten never: re-registering a
-// page this create already owns must not erase a recorded user close.
-const userClosedCreates = new Map<string, boolean>()
-
-function cancellationKey(args: WebRuntimeBrowserCreateCancellationKey): string {
-  return `${args.environmentId}\0${args.worktreeId}\0${args.remotePageId}`
+type PendingCreate = {
+  environmentId: string
+  provisionalPageId: string
+  createdPageId?: string
+  abort: AbortController
+  closeHandledByPageId: Map<string, boolean>
+  deferredShutdownCloses: Map<string, RemoteBrowserPageHandle>
 }
 
-/** Track an in-flight create under one of its page ids (provisional, then its created id). */
-export function registerWebRuntimeBrowserCreate(
-  args: WebRuntimeBrowserCreateCancellationKey
-): void {
-  const key = cancellationKey(args)
-  if (!userClosedCreates.has(key)) {
-    userClosedCreates.set(key, false)
+const pendingByWorktree = new Map<string, Set<PendingCreate>>()
+
+function knowsPage(create: PendingCreate, pageId: string): boolean {
+  return create.provisionalPageId === pageId || create.createdPageId === pageId
+}
+
+export function trackWebRuntimeBrowserCreate(target: CloseTarget): {
+  signal: AbortSignal
+  identifyCreatedPage: (pageId: string) => void
+  closeHandled: (pageId: string) => boolean
+  deferredShutdownClose: (pageId: string) => RemoteBrowserPageHandle | undefined
+  dispose: () => void
+} {
+  const { environmentId, worktreeId, remotePageId } = target
+  const inWorktree = pendingByWorktree.get(worktreeId) ?? new Set<PendingCreate>()
+  pendingByWorktree.set(worktreeId, inWorktree)
+  const create: PendingCreate = {
+    environmentId,
+    provisionalPageId: remotePageId,
+    abort: new AbortController(),
+    closeHandledByPageId: new Map(),
+    deferredShutdownCloses: new Map()
+  }
+  inWorktree.add(create)
+  return {
+    signal: create.abort.signal,
+    identifyCreatedPage: (pageId) => {
+      create.createdPageId = pageId
+      if (create.closeHandledByPageId.has(pageId)) {
+        create.abort.abort(new WebRuntimeBrowserCreateCancelledError())
+      }
+    },
+    closeHandled: (pageId) => create.closeHandledByPageId.get(pageId) === true,
+    deferredShutdownClose: (pageId) => create.deferredShutdownCloses.get(pageId),
+    dispose: () => {
+      if (inWorktree.delete(create) && inWorktree.size === 0) {
+        pendingByWorktree.delete(worktreeId)
+      }
+    }
   }
 }
 
-/** Record an explicit user close. Only a tracked create can record one, so closing an ordinary tab leaves no state behind. */
+function rememberClose(create: PendingCreate, pageId: string, hostCloseHandled: boolean): void {
+  const handled = create.closeHandledByPageId.get(pageId) === true || hostCloseHandled
+  create.closeHandledByPageId.set(pageId, handled)
+}
+
 export function recordWebRuntimeBrowserCreateUserClose(
-  args: WebRuntimeBrowserCreateCancellationKey
+  { environmentId, worktreeId, remotePageId }: CloseTarget,
+  hostCloseHandled: boolean
+): void {
+  for (const create of pendingByWorktree.get(worktreeId) ?? []) {
+    if (create.environmentId !== environmentId) {
+      continue
+    }
+    const matches = knowsPage(create, remotePageId)
+    // An older host may publish its page before returning the id. Only an exact reply matches it.
+    if (matches || !create.createdPageId) {
+      rememberClose(create, remotePageId, hostCloseHandled)
+    }
+    if (matches) {
+      create.abort.abort(new WebRuntimeBrowserCreateCancelledError())
+    }
+  }
+}
+
+export function cancelWebRuntimeBrowserCreatesForWorktree(worktreeId: string): void {
+  for (const create of pendingByWorktree.get(worktreeId) ?? []) {
+    create.abort.abort(new WebRuntimeBrowserCreateCancelledError())
+  }
+}
+
+/** Transfer the exact handle before teardown drops the row and its placement. */
+export function deferWebRuntimeBrowserCloseForWorktreeShutdown(
+  worktreeId: string,
+  handle: RemoteBrowserPageHandle
 ): boolean {
-  const key = cancellationKey(args)
-  if (!userClosedCreates.has(key)) {
+  const pending = pendingByWorktree.get(worktreeId)
+  if (!pending) {
     return false
   }
-  userClosedCreates.set(key, true)
-  return true
-}
-
-type WebRuntimeBrowserCreateIdentity = {
-  environmentId: string
-  worktreeId: string
-  provisionalPageId: string
-  createdPageId?: string | null
-}
-
-/** Every page id this create may be closed by: its provisional id, then the host-assigned one once known. */
-export function webRuntimeBrowserCreateCancellationKeys(
-  args: WebRuntimeBrowserCreateIdentity
-): WebRuntimeBrowserCreateCancellationKey[] {
-  return [
-    {
-      environmentId: args.environmentId,
-      worktreeId: args.worktreeId,
-      remotePageId: args.provisionalPageId
-    },
-    ...(args.createdPageId
-      ? [
-          {
-            environmentId: args.environmentId,
-            worktreeId: args.worktreeId,
-            remotePageId: args.createdPageId
-          }
-        ]
-      : [])
-  ]
-}
-
-/** True when the user explicitly closed this create's page; snapshot adoption never records a close. */
-export function hasWebRuntimeBrowserCreateUserClose(
-  args: readonly WebRuntimeBrowserCreateCancellationKey[]
-): boolean {
-  return args.some((key) => userClosedCreates.get(cancellationKey(key)) === true)
-}
-
-/** True when this create's page was explicitly closed by the user under either of its ids. */
-export function hasWebRuntimeBrowserCreateExplicitUserClose(
-  identity: Omit<WebRuntimeBrowserCreateIdentity, 'createdPageId'>,
-  createdPageId?: string | null
-): boolean {
-  return hasWebRuntimeBrowserCreateUserClose(
-    webRuntimeBrowserCreateCancellationKeys({ ...identity, createdPageId })
-  )
-}
-
-/** Drop a settled create's tracking so no cancellation state outlives it. */
-export function clearWebRuntimeBrowserCreate(
-  args: readonly WebRuntimeBrowserCreateCancellationKey[]
-): void {
-  for (const key of args) {
-    userClosedCreates.delete(cancellationKey(key))
+  const { environmentId, remotePageId } = handle
+  for (const create of pending) {
+    if (create.environmentId === environmentId && knowsPage(create, remotePageId)) {
+      create.deferredShutdownCloses.set(remotePageId, handle)
+      return true
+    }
   }
-}
-
-/** Drop a settled create's tracking under either of its page ids. */
-export function clearWebRuntimeBrowserCreateFor(
-  identity: Omit<WebRuntimeBrowserCreateIdentity, 'createdPageId'>,
-  createdPageId?: string | null
-): void {
-  clearWebRuntimeBrowserCreate(
-    webRuntimeBrowserCreateCancellationKeys({ ...identity, createdPageId })
-  )
+  // Teardown already owns this adopted row if a late create reply names it.
+  for (const create of pending) {
+    if (create.environmentId === environmentId && !create.createdPageId) {
+      rememberClose(create, remotePageId, true)
+    }
+  }
+  return false
 }

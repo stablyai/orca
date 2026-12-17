@@ -6,6 +6,10 @@ export type ClientHostedBrowserCloseIntent = {
   worktreeId: string
   /** When the user closed it; the only input to the give-up bound. */
   closedAt: number
+  /** The environment's pairing at the close; a re-paired host must never receive it. */
+  pairingRevision?: number
+  /** Digest of the host's persistent E2EE key at the close; the only cross-start owner proof. */
+  hostKeyFingerprint?: string
 }
 
 export const MAX_CLIENT_HOSTED_BROWSER_CLOSE_INTENTS = 256
@@ -17,5 +21,7 @@ export const clientHostedBrowserCloseIntentSchema: z.ZodType<ClientHostedBrowser
   z.object({
     browserPageId: z.string().min(1).max(256),
     worktreeId: z.string().min(1).max(1024),
-    closedAt: z.number().int().nonnegative()
+    closedAt: z.number().int().nonnegative(),
+    pairingRevision: z.number().int().nonnegative().optional(),
+    hostKeyFingerprint: z.string().min(1).max(128).optional()
   })

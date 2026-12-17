@@ -6,7 +6,6 @@ import { runtimeEnvironmentIdForWorkspaceOwner } from '../../workspace/ownership
 import { warnAmbiguousOwnerOnce } from '../../workspace/ownership/ambiguous-owner-warning'
 import { closeBrowserWorkspaceTabOnHosts } from '@/runtime/browser/closing/browser-workspace-tab-close'
 import type { BrowserWorkspaceTabClosePlan } from '@/runtime/browser/closing/browser-workspace-tab-close-plan'
-import { recordWebRuntimeBrowserCreateUserClose } from '@/runtime/browser/creation/web-runtime-browser-create-cancellation'
 
 const REFUSED_CLOSE_PLAN: BrowserWorkspaceTabClosePlan = {
   hostEnvironmentIds: [],
@@ -22,19 +21,6 @@ export function closeWorkspaceBrowserTab(worktreeId: string, workspaceId: string
   if (owner.kind === 'ambiguous' && pageless) {
     warnAmbiguousOwnerOnce(worktreeId, 'close a browser tab on its host')
     return REFUSED_CLOSE_PLAN
-  }
-  // The one user-close boundary for staged tabs: strip X, keyboard, and bulk
-  // closes all funnel here, before the plan tears down the provisional rows.
-  // Lifecycle cleanup, rehome, and sync closes never reach this function.
-  for (const page of state.browserPagesByWorkspace[workspaceId] ?? []) {
-    const handle = state.remoteBrowserPageHandlesByPageId[page.id]
-    if (handle?.staged === true) {
-      recordWebRuntimeBrowserCreateUserClose({
-        environmentId: handle.environmentId,
-        worktreeId,
-        remotePageId: handle.remotePageId
-      })
-    }
   }
   const environmentId = owner.kind === 'resolved' ? owner.environmentId : null
   let focusedEnvironmentId = pageless ? environmentId : null

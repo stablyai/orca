@@ -96,14 +96,6 @@ export function stageWebRuntimeBrowserTab(args: {
   }
 }
 
-/** The create was abandoned because the user closed the staged tab while it was still in flight. */
-export class StagedWebRuntimeBrowserTabCancelledError extends Error {
-  constructor() {
-    super('The browser tab was closed before its create finished.')
-    this.name = 'StagedWebRuntimeBrowserTabCancelledError'
-  }
-}
-
 /** Follow staged tabs to their current group after a user move or materialization waits time out in the abandoned group. */
 export function resolveStagedWebRuntimeBrowserTabGroupId(
   staged: StagedWebRuntimeBrowserTab,

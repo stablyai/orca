@@ -163,11 +163,7 @@ export function createBrowserPageConversionActions(
           discardKagiPrivateInitialNavigation(queuedKagiPageId)
         }
         if (remoteClose) {
-          closeRemoteBrowserPageInOwningEnvironment(
-            remoteClose.worktreeId,
-            remoteClose.handle,
-            get().recordClientHostedBrowserCloseIntents
-          )
+          closeRemoteBrowserPageInOwningEnvironment(remoteClose.worktreeId, remoteClose.handle, get)
         }
         // Remove row before revoking its grant; closed docs must lose the preview scheme’s sole read authority.
         if (docPageIdToRelease) {
