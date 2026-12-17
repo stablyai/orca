@@ -319,6 +319,7 @@ export const ORCAD_TEMPLATE_TARGETS_DIR = 'targets'
 
 const PACKAGED_COMMON_ALLOWED_PREFIXES = [
   'app.asar.unpacked/out/mobile-web/',
+  'app.asar.unpacked/out/renderer/',
   'app.asar.unpacked/out/cli/',
   'node_modules/'
 ] as const

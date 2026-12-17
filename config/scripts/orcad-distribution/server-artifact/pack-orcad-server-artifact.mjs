@@ -28,6 +28,10 @@ import {
   orcadTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import {
+  ORCAD_WEB_CLIENT_DIR,
+  ORCAD_WEB_CLIENT_FILES
+} from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-web-client-artifacts.ts'
+import {
   orcadStandaloneTemplateCommonFilenames,
   orcadStandaloneTemplateTargetFilenames
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts'
@@ -115,13 +119,17 @@ function stageSlot(templateDir, target, slotDir, expectedRuntime = null) {
   if (!targetManifest) {
     throw new Error(`${templateDir} has no ${target} slot`)
   }
-  const mobileWebAssets = Object.keys(manifest.commonSha256).filter((name) =>
-    name.startsWith('out/mobile-web/')
+  // A server-only install has no desktop app to borrow the browser client from.
+  if (!standalone && !manifest.commonSha256[ORCAD_WEB_CLIENT_FILES]) {
+    throw new Error(`${templateDir} has no paired browser client; build the renderer first`)
+  }
+  const pageAssets = Object.keys(manifest.commonSha256).filter(
+    (name) => name.startsWith('out/mobile-web/') || name.startsWith(`${ORCAD_WEB_CLIENT_DIR}/`)
   )
   const common = standalone
     ? orcadStandaloneTemplateCommonFilenames([])
     : orcadTemplateCommonFilenames([])
-  const commonFiles = [...new Set([...common, ...mobileWebAssets])]
+  const commonFiles = [...new Set([...common, ...pageAssets])]
   for (const filename of commonFiles) {
     const expected = manifest.commonSha256[filename]
     if (!expected) {

@@ -15,10 +15,14 @@ const { extname, join } = require('node:path')
 const {
   ORCAD_TEMPLATE_MANIFEST_FILENAME
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
+const {
+  ORCAD_WEB_CLIENT_DIR
+} = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-web-client-artifacts.ts')
 const { verifyPackagedOrcadTemplate } = require('./verify-packaged-orcad-template.cjs')
 
 // Only deduplicate non-signable data/JS/web assets so post-afterPack macOS/Windows code signers never mutate shared files.
 const NON_SIGNABLE_COMMON_EXTENSIONS = new Set([
+  '.bcmap',
   '.br',
   '.cjs',
   '.css',
@@ -30,9 +34,12 @@ const NON_SIGNABLE_COMMON_EXTENSIONS = new Set([
   '.json',
   '.md',
   '.mjs',
+  '.pfb',
   '.png',
   '.svg',
+  '.ttf',
   '.txt',
+  '.wasm',
   '.webp',
   '.woff2'
 ])
@@ -63,6 +70,10 @@ function candidateResourcesRelPath(commonFilename) {
   if (commonFilename.startsWith('out/mobile-web/') || commonFilename.startsWith('out/cli/')) {
     return `app.asar.unpacked/${commonFilename}`
   }
+  // The desktop serves the same browser client files from its unpacked renderer.
+  if (commonFilename.startsWith(`${ORCAD_WEB_CLIENT_DIR}/`)) {
+    return `app.asar.unpacked/out/renderer/${commonFilename.slice(ORCAD_WEB_CLIENT_DIR.length + 1)}`
+  }
   if (commonFilename.startsWith('node_modules/')) {
     return commonFilename
   }
@@ -81,7 +92,7 @@ function pruneEmptyDirs(dir, rootDir) {
 }
 
 /**
- * Deduplicates byte-identical common files (`out/mobile-web/**`, `out/cli/**`, `node_modules/**`)
+ * Deduplicates byte-identical common files (`out/mobile-web/**`, `out/web/**`, `out/cli/**`, `node_modules/**`)
  * in the desktop's copy of `orcad-template` against `Resources/`. Only regular, non-symlink files
  * whose SHA-256 matches the template manifest are shared.
  */

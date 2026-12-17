@@ -3,6 +3,8 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { OrcadOptions } from '../serve-startup/orcad-start-contract'
 import { orcadCandidateUncommitted } from '../host-lifecycle/orcad-supervisor-channel'
 import { resolveOrcadWebClientRoot } from '../serve-startup/orcad-command-arguments'
+import { findBundledWebClientRoot } from '../../../shared/web-client/bundled-web-client-root'
+import { resolveOrcadInstallRoot } from './orcad-app-paths'
 import {
   clearDesktopRuntimeFallbackPort,
   orcadWsPortOptions
@@ -32,7 +34,10 @@ export function createOrcadRuntimeRpcServer(
       refusePublic: options.refusePublic === true,
       pairingAddress: options.pairingAddress ?? null
     },
-    webClientRoot: resolveOrcadWebClientRoot(options.webClientRoot),
+    // A slot that ships the browser client serves its own, matching its version; else the launcher's.
+    webClientRoot:
+      findBundledWebClientRoot(resolveOrcadInstallRoot()) ??
+      resolveOrcadWebClientRoot(options.webClientRoot),
     ...orcadWsPortOptions(options.port)
   })
 }
