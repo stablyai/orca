@@ -34,6 +34,38 @@ export function aiVaultTitleTermStartsWords(term: string): boolean {
   return letters >= 2 || (letters === 1 && /^[\p{L}\p{N}\p{M}]+$/u.test(term))
 }
 
+/** How a title fits the query, closest highest: the whole title, its first words, or its words anywhere. */
+export const AI_VAULT_TITLE_FIT = { none: 0, words: 1, start: 2, whole: 3 } as const
+
+export type AiVaultTitleFit = (typeof AI_VAULT_TITLE_FIT)[keyof typeof AI_VAULT_TITLE_FIT]
+
+/** "agecom" is the whole of "Agecom" and the start of "Agecom listing page"; "ai elem" starts "AI Elements". */
+export function aiVaultTitleFit(title: string, terms: readonly string[]): AiVaultTitleFit {
+  if (!aiVaultTitleMatchesTerms(title, terms)) {
+    return AI_VAULT_TITLE_FIT.none
+  }
+  const words = titleWords(title.toLowerCase())
+  const typed = terms.flatMap(titleWords)
+  const last = typed.length - 1
+  const starts =
+    typed.length > 0 &&
+    typed.length <= words.length &&
+    typed.every((word, at) => (at < last ? words[at] === word : words[at]!.startsWith(word)))
+  if (!starts) {
+    return AI_VAULT_TITLE_FIT.words
+  }
+  return typed.length === words.length && words[last] === typed[last]
+    ? AI_VAULT_TITLE_FIT.whole
+    : AI_VAULT_TITLE_FIT.start
+}
+
+function titleWords(text: string): string[] {
+  return text
+    .split(/\s+/u)
+    .map((word) => word.replace(TERM_EDGES, ''))
+    .filter(Boolean)
+}
+
 export function aiVaultTitleMatchesTerms(title: string, terms: readonly string[]): boolean {
   if (terms.length === 0) {
     return false

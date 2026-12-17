@@ -89,3 +89,36 @@ it('indexes titles written before the title index existed and keeps it current',
     await index.close()
   }
 })
+
+it('lists the closest title first: the whole title, then its first words, newest first', async () => {
+  const index = await openSessionSearchHarness('ss-title-fit')
+  try {
+    const add = (id: number, title: string, text: string, day: number): void => {
+      addSyntheticSession(index.db, {
+        id,
+        text,
+        updatedAt: `2026-09-${String(day).padStart(2, '0')}T00:00:00.000Z`
+      })
+      index.db.prepare('UPDATE sessions SET title = ? WHERE id = ?').run(title, id)
+    }
+    // The exact name is the oldest and its messages never say the word.
+    add(1, 'Agecom', 'unrelated', 1)
+    add(2, 'Agecom marketing video', 'agecom agecom agecom', 2)
+    add(3, 'agecom listing page', 'unrelated', 3)
+    add(4, 'DPA for agecom', 'agecom agecom agecom', 4)
+    add(5, 'Notes', 'agecom', 5)
+    add(6, 'somfy (fork)', 'somfy', 6)
+    add(7, 'Somfy', 'unrelated', 7)
+    const ids = (query: string, request = {}): string[] =>
+      index.engine.search({ query, ...request }).hits.map((hit) => hit.sessionId)
+
+    expect(ids('agecom')).toEqual(['1', '3', '2', '4', '5'])
+    // A word still being typed starts the title.
+    expect(ids('agecom mark')[0]).toBe('2')
+    expect(ids('somfy')).toEqual(['7', '6'])
+    // Newest-first sort is unchanged.
+    expect(ids('agecom', { filters: { sort: 'newest' } })).toEqual(['5', '4', '3', '2', '1'])
+  } finally {
+    await index.close()
+  }
+})

@@ -1,8 +1,11 @@
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
+  AI_VAULT_TITLE_FIT,
+  aiVaultTitleFit,
   aiVaultTitleMatchesTerms,
   aiVaultTitleSearchTerms,
-  aiVaultTitleTermStartsWords
+  aiVaultTitleTermStartsWords,
+  type AiVaultTitleFit
 } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import {
@@ -31,8 +34,8 @@ export type TitleMatches = {
   sessions: SessionRow[]
   /** The lookup stopped at its share or its read budget, so more sessions may match by title. */
   incomplete: boolean
-  /** Whether a session already in hand is a title match, however it was found. */
-  matches: (session: SessionRow) => boolean
+  /** How closely a session already in hand fits by title, however it was found; none when it does not match. */
+  fit: (session: SessionRow) => AiVaultTitleFit
 }
 
 /** A SQL test every title holding the folded term passes, for the pass that reads sessions. LIKE folds ASCII only, so a term with other cased letters spells both cases in a GLOB. */
@@ -78,6 +81,13 @@ export function sessionsMatchedByTitle(
   // SQL only narrows: the word-start rule and full Unicode case folding are decided here.
   const matches = (session: NarrowRow): boolean =>
     isNamed(session) || aiVaultTitleMatchesTerms(session.title, terms)
+  // A name outside the index matched every word, but only the index title can say how closely.
+  const fit = (session: SessionRow): AiVaultTitleFit => {
+    const byTitle = aiVaultTitleFit(session.title, terms)
+    return isNamed(session) && byTitle === AI_VAULT_TITLE_FIT.none
+      ? AI_VAULT_TITLE_FIT.words
+      : byTitle
+  }
   const { conditions, values } = scope.filter
   const limit = Math.ceil(scope.candidateLimit / TITLE_SHARE)
   const read = (
@@ -187,7 +197,7 @@ export function sessionsMatchedByTitle(
   }
   const ids = [...new Set([...namedIds, ...titled])]
   if (ids.length === 0) {
-    return { sessions: [], incomplete, matches }
+    return { sessions: [], incomplete, fit }
   }
   const sessions = db
     .prepare(
@@ -195,5 +205,5 @@ export function sessionsMatchedByTitle(
     )
     .all(JSON.stringify(ids))
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The selected columns match the private sessions schema defining SessionRow.
-  return { sessions: sessions as SessionRow[], incomplete, matches }
+  return { sessions: sessions as SessionRow[], incomplete, fit }
 }

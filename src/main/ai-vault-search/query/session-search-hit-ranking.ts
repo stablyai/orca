@@ -1,4 +1,8 @@
 import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import {
+  AI_VAULT_TITLE_FIT,
+  type AiVaultTitleFit
+} from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { isCollapsibleContentHash } from '../storage/session-search-content-hash'
 import type { SessionSearchSort } from './session-search-engine-types'
 
@@ -36,8 +40,8 @@ export type RankedSession = {
   duplicateCount: number
 }
 
-/** `titleMatch`: matched by its title or name; relevance lists these before message-only hits. */
-type Candidate = RankedSession & { titleMatch: boolean }
+/** `titleFit`: how closely its title or name fits; relevance lists the closest first, then message-only hits. */
+type Candidate = RankedSession & { titleFit: AiVaultTitleFit }
 
 /** Rank and fold duplicates across the full candidate list before the engine slices cursor pages. */
 export function rankSessionHits(
@@ -45,7 +49,7 @@ export function rankSessionHits(
   matches: ReadonlyMap<number, MessageRow>,
   sort: SessionSearchSort,
   /** Title matches: those found with no message hit, and the test for the message hits. */
-  titled?: { sessions: readonly SessionRow[]; matches: (session: SessionRow) => boolean }
+  titled?: { sessions: readonly SessionRow[]; fit: (session: SessionRow) => AiVaultTitleFit }
 ): RankedSession[] {
   const seen = new Set(sessions.map((session) => session.id))
   const titleOnly = titled?.sessions.filter((session) => !seen.has(session.id)) ?? []
@@ -57,12 +61,12 @@ export function rankSessionHits(
         message,
         score: (message?.score ?? 0) - LENGTH_PRIOR * Math.log(1 + session.message_count),
         duplicateCount: 1,
-        titleMatch: titled?.matches(session) ?? false
+        titleFit: titled?.fit(session) ?? AI_VAULT_TITLE_FIT.none
       }
     })
   )
-  // Title matches first, message hits before none, then score; newer sessions win ties and row
-  // ids make cursor order deterministic.
+  // Closest title first, then message hits before none and by score; newer sessions win ties
+  // and row ids make cursor order deterministic.
   scored.sort(
     (left, right) =>
       (sort === 'newest' ? 0 : relevance(left, right)) ||
@@ -73,8 +77,15 @@ export function rankSessionHits(
 }
 
 function relevance(left: Candidate, right: Candidate): number {
+  if (left.titleFit !== right.titleFit) {
+    return right.titleFit - left.titleFit
+  }
+  // Why: a name is the user's own label, and how often its words recur in the messages says
+  // nothing about which chat they mean; among equally close names the newest is likeliest.
+  if (left.titleFit !== AI_VAULT_TITLE_FIT.none) {
+    return 0
+  }
   return (
-    Number(right.titleMatch) - Number(left.titleMatch) ||
     Number(right.message !== null) - Number(left.message !== null) ||
     // Without a message the score is only the length prior, which would list short sessions first.
     (left.message ? right.score - left.score : 0)
@@ -104,7 +115,9 @@ function collapseDuplicates(scored: Candidate[]): Candidate[] {
     collapsed.push({
       ...winner,
       duplicateCount: group.length,
-      titleMatch: group.some((entry) => entry.titleMatch)
+      titleFit: group
+        .map((entry) => entry.titleFit)
+        .reduce((best, fit) => (fit > best ? fit : best))
     })
   }
   return collapsed
