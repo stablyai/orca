@@ -35,7 +35,8 @@ import type {
 
 export const EMPTY_PROJECT_GROUPS: readonly ProjectGroup[] = []
 export type VirtualizedWorktreeViewportProps = {
-  occurrencePlan?: WorktreeOccurrencePlan<Worktree>
+  occurrencePlan: WorktreeOccurrencePlan<Worktree>
+  settings: AppState['settings']
   visibleProjectRepoIdsBySection?: ReadonlyMap<string, ReadonlySet<string>>
   rows: HostSectionRow[]
   hostOptions?: readonly ExecutionHostRegistryEntry[]
@@ -47,6 +48,8 @@ export type VirtualizedWorktreeViewportProps = {
   projectOrderBy: ProjectOrderBy
   toggleGroup: (key: string) => void
   onToggleAllProjects?: () => void
+  // Toggle-all lives outside the viewport; it must record through the same pinned-heading anchor.
+  recordSectionToggleScrollAnchorRef?: React.Ref<() => void>
   collapsedGroups: Set<string>
   handleCreateForRepo: (repo: Repo, options: { pinHost: boolean; hostLocalized?: boolean }) => void
   handleOpenRepoSettings: (projectId: string, sectionId?: string) => void
@@ -64,7 +67,6 @@ export type VirtualizedWorktreeViewportProps = {
   handleDeleteProjectGroup: (groupId: string, groupName: string, hostId?: ExecutionHostId) => void
   handleRefreshProjectGroup?: (projectGroup: ProjectGroup) => void
   handleCreateFolderWorkspace: (projectGroup: ProjectGroup) => void
-  activeModal: string
   pendingRevealWorktree: PendingSidebarWorktreeReveal | null
   pendingRevealSidebarRow: PendingSidebarRowReveal | null
   clearPendingRevealWorktreeId: (expected?: PendingSidebarWorktreeReveal | null) => void
