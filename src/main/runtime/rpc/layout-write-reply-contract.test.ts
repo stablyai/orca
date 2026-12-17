@@ -405,6 +405,9 @@ const NOT_LAYOUT_WRITES = new Set([
   'terminal.multiplex',
   'terminal.subscribeClaudeAgentViews',
   'terminal.viewClaudeAgent',
+  // A pane's prompt queue lives beside the layout and never changes it.
+  'terminal.subscribePromptQueues',
+  'terminal.updatePromptQueue',
   // Pane processes, input and viewport: the layout holds the pane either way; frames show starts.
   'layout.reopenHeldPanes',
   'layout.startWslHeldPanes',
