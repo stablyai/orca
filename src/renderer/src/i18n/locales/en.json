@@ -26840,6 +26840,10 @@
       }
     },
     "sidebar": {
+      "agentRow": {
+        "close": "Close",
+        "closeNamed": "Close {{name}}"
+      },
       "agentRowMenu": {
         "open": "Open",
         "copyId": "Copy ID"
