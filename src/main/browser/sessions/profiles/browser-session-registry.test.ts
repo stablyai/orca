@@ -42,7 +42,7 @@ it('merges a new profile with recovered metadata and preserves concurrent additi
   try {
     mkdirSync(path)
     browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
-    expect(browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
+    expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(false)
     rmSync(path, { recursive: true })
     writeFileSync(path, JSON.stringify({ profiles: [first] }))
     expect(await ensureManagedBrowserProfile(owner, 'Recovered')).toEqual(first)

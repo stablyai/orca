@@ -12,10 +12,11 @@ import type {
 } from '../../../../shared/browser/workspaces/browser-workspace-types'
 import {
   BROWSER_SESSION_META_FILE_NAME,
-  didReadBrowserSessionMeta,
-  getCachedBrowserExtensionEnabledIds,
+  getCachedBrowserExtensionIds,
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
+  readBrowserSessionStartupMeta,
+  type BrowserExtensionIdLists,
   type BrowserSessionMeta,
   type BrowserSessionMetaUpdate
 } from './browser-session-meta-store'
@@ -72,17 +73,13 @@ class BrowserSessionRegistry {
     this.resetDefaultProfile(null)
   }
 
-  configureForOrcaProfile(
-    options: BrowserSessionRegistryProfileOptions
-  ): BrowserSessionMeta | undefined {
+  configureForOrcaProfile(options: BrowserSessionRegistryProfileOptions): void {
     this.activeOrcaProfileId = options.orcaProfileId
     this.metadataPathOverride = join(options.profileDirectory, BROWSER_SESSION_META_FILE_NAME)
     this.defaultPartition = getOrcaProfileBrowserDefaultPartition(options.orcaProfileId)
     this.profiles.clear()
     this.lazyInit.reset()
-    const meta = this.loadPersistedMeta()
-    this.resetDefaultProfile(meta.defaultSource)
-    return didReadBrowserSessionMeta(this.metadataPath) ? meta : undefined
+    this.resetDefaultProfile(null)
   }
 
   private resetDefaultProfile(source: BrowserSessionProfile['source']): void {
@@ -110,20 +107,30 @@ class BrowserSessionRegistry {
   }
 
   // Restore persisted profile metadata without eagerly materializing Chromium StoragePartitions.
-  initializeBrowserSessionsFromPersistedState(): boolean {
-    const meta = this.loadPersistedMeta()
-    if (meta.defaultSource) {
-      const current = this.profiles.get('default')
-      if (current && current.source === null) {
-        this.profiles.set('default', { ...current, source: meta.defaultSource })
-      }
+  async initializeBrowserSessionsFromPersistedState(): Promise<boolean> {
+    const { meta, profilesRead } = await readBrowserSessionStartupMeta(
+      this.metadataPath,
+      this.defaultPartition
+    )
+    // Replay cookies before Chromium opens the live DB via session.fromPartition.
+    if (Object.keys(meta.pendingCookieImports).length > 0) {
+      const staging = await import('../../cookies/staging/browser-session-cookie-staging')
+      staging.applyPendingBrowserCookieImports({
+        resolveMetadataPath: () => this.metadataPath,
+        defaultPartition: this.defaultPartition,
+        activeOrcaProfileId: this.activeOrcaProfileId,
+        meta
+      })
+    }
+    if (meta.defaultSource && this.getDefaultProfile().source === null) {
+      this.resetDefaultProfile(meta.defaultSource)
     }
     const hydrated = this.hydrateFromPersisted(meta.profiles)
 
     // Defer default profile partition creation until a restored tab or first browser action needs it.
     this.lazyInit.deferIfUnmaterialized(this.getDefaultProfile().partition)
     this.profiles.invalidateSessionIndex()
-    return hydrated && didReadBrowserSessionMeta(this.metadataPath)
+    return hydrated && profilesRead
   }
 
   isPartitionDeferred(partition: string): boolean {
@@ -187,10 +194,14 @@ class BrowserSessionRegistry {
   }
 
   /** A remote page's session uses its local profile's list. */
-  getEnabledExtensionIds(pageProfileId: string): string[] {
+  private extensionIds(pageProfileId: string, list: keyof BrowserExtensionIdLists): string[] {
     const profileId = sourceProfileId(pageProfileId)
-    const cached = getCachedBrowserExtensionEnabledIds(this.metadataPath, profileId)
-    return cached ?? this.loadPersistedMeta().enabledExtensionIdsByProfileId[profileId] ?? []
+    const cached = getCachedBrowserExtensionIds(this.metadataPath, profileId, list)
+    return cached ?? this.loadPersistedMeta()[list][profileId] ?? []
+  }
+
+  getEnabledExtensionIds(pageProfileId: string): string[] {
+    return this.extensionIds(pageProfileId, 'enabledExtensionIdsByProfileId')
   }
 
   updateEnabledExtensionIds(update: ExtensionIdListUpdate): void {
@@ -199,8 +210,8 @@ class BrowserSessionRegistry {
     }))
   }
 
-  getPinnedExtensionIds(profileId: string): string[] {
-    return this.loadPersistedMeta().pinnedExtensionIdsByProfileId[sourceProfileId(profileId)] ?? []
+  getPinnedExtensionIds(pageProfileId: string): string[] {
+    return this.extensionIds(pageProfileId, 'pinnedExtensionIdsByProfileId')
   }
 
   updatePinnedExtensionIds(update: ExtensionIdListUpdate): void {
@@ -224,22 +235,6 @@ class BrowserSessionRegistry {
       defaultPartition: this.defaultPartition,
       activeOrcaProfileId: this.activeOrcaProfileId
     }
-  }
-
-  async applyPendingCookieImport(meta?: BrowserSessionMeta): Promise<void> {
-    try {
-      if (Object.keys((meta ?? this.loadPersistedMeta()).pendingCookieImports).length === 0) {
-        return
-      }
-    } catch {
-      return
-    }
-    const staging = await import('../../cookies/staging/browser-session-cookie-staging')
-    staging.applyPendingBrowserCookieImports({
-      resolveMetadataPath: () => this.metadataPath,
-      defaultPartition: this.defaultPartition,
-      activeOrcaProfileId: this.activeOrcaProfileId
-    })
   }
 
   async clearPendingCookieImport(partition: string): Promise<void> {

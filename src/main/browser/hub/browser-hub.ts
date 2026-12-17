@@ -15,6 +15,11 @@ export {
   initializeBrowserSessionsForApp,
   whenBrowserSessionsReadyForRestoredTabs
 } from '../sessions/browser-session-startup'
+export { activeBrowserRoutePartitionOrcaProfileId } from '../routing/partitions/browser-route-partition-binding-runtime'
+export {
+  bindWslHostBrowserRoutePartition,
+  wslHostBrowserRouteStorage
+} from '../routing/local-host-partitions/wsl-host-browser-route-partition'
 export { browserSiteDisplayController } from '../site-settings/display/browser-site-display-controller'
 export { handleBrowserGuestLogin } from '../guest-lifecycle/prompts/browser-http-auth-prompt'
 export { readBrowserTabLiveRowFields } from '../guest-lifecycle/manager/browser-tab-live-row-fields'

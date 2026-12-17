@@ -180,9 +180,9 @@ export async function registerCoreHandlers(
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
-    registerLazyBrowserHubHandlers((hub) => {
+    registerLazyBrowserHubHandlers((hub, registrar) => {
       hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
-      hub.registerBrowserHandlers(store)
+      hub.registerBrowserHandlers(store, registrar)
     })
     registerSessionHandlers(store, runtime)
     registerUIHandlers(store)

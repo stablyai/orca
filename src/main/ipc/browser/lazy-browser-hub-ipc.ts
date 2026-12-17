@@ -1,7 +1,7 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
 import { BROWSER_PASSKEY_REQUEST_LIST_CHANNEL } from '../../../shared/browser/prompts/browser-passkey-request'
 import { BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL } from '../../../shared/browser/cookies/browser-sign-in-import-offer'
-import type { IpcHandleListener } from '../lazy-ipc-handle-group'
+import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   browserSessionProfilesBeforeHubLoad,
   getLoadedBrowserHub,
@@ -129,60 +129,53 @@ const ANSWERS_BEFORE_HUB_LOAD = new Map<string, (event: IpcMainInvokeEvent) => u
   ]
 ])
 
-let hubHandlers: Map<string, IpcHandleListener> | null = null
-
-async function invokeHubHandler(
-  channel: string,
-  event: IpcMainInvokeEvent,
-  args: unknown[]
-): Promise<unknown> {
-  const answer = ANSWERS_BEFORE_HUB_LOAD.get(channel)
-  if (answer && !getLoadedBrowserHub() && !isBrowserHubLoading()) {
-    return answer(event)
+// Electron keeps the same shims throughout. Publish only a complete table, so failures can retry.
+export function registerLazyBrowserHubHandlers(
+  register: (hub: BrowserHub, registrar: IpcHandleRegistrar) => void
+): void {
+  let published: Map<string, IpcHandleListener> | undefined
+  function handlersFor(hub: BrowserHub): Map<string, IpcHandleListener> {
+    if (published) {
+      return published
+    }
+    const handlers = new Map<string, IpcHandleListener>()
+    register(hub, {
+      handle(channel, listener) {
+        if (handlers.has(channel)) {
+          throw new Error(`Duplicate browser IPC handler for ${channel}`)
+        }
+        handlers.set(channel, listener)
+      }
+    })
+    const listed = new Set<string>(BROWSER_HUB_IPC_CHANNELS)
+    const drift = [
+      ...[...handlers.keys()].filter((channel) => !listed.has(channel)),
+      ...[...listed].filter((channel) => !handlers.has(channel))
+    ]
+    if (drift.length > 0) {
+      throw new Error(`BROWSER_HUB_IPC_CHANNELS is out of date: ${drift.join(', ')}`)
+    }
+    published = handlers
+    return handlers
   }
-  await loadBrowserHub()
-  const handler = hubHandlers?.get(channel)
-  if (!handler) {
-    throw new Error(`No browser IPC handler registered for ${channel}`)
-  }
-  return handler(event, ...args)
-}
 
-/** Registers the hub's handlers in place of the stubs, keeping them for calls the stubs already took. */
-function registerHubHandlers(register: () => void): void {
   for (const channel of BROWSER_HUB_IPC_CHANNELS) {
     ipcMain.removeHandler(channel)
+    ipcMain.handle(channel, async (event, ...args) => {
+      const answer = ANSWERS_BEFORE_HUB_LOAD.get(channel)
+      if (answer && !getLoadedBrowserHub() && !isBrowserHubLoading()) {
+        return answer(event)
+      }
+      const handlers = published ?? handlersFor(await loadBrowserHub())
+      return handlers.get(channel)!(event, ...args)
+    })
   }
-  const handlers = new Map<string, IpcHandleListener>()
-  const handle = ipcMain.handle
-  // Why: these registrations call ipcMain directly; record them so in-flight stub calls reach the real handler.
-  ipcMain.handle = (channel: string, listener: IpcHandleListener) => {
-    handlers.set(channel, listener)
-    handle.call(ipcMain, channel, listener)
-  }
-  try {
-    register()
-  } finally {
-    ipcMain.handle = handle
-  }
-  hubHandlers = handlers
-  const listed = new Set<string>(BROWSER_HUB_IPC_CHANNELS)
-  const drift = [
-    ...[...handlers.keys()].filter((channel) => !listed.has(channel)),
-    ...[...listed].filter((channel) => !handlers.has(channel))
-  ]
-  if (drift.length > 0) {
-    console.error('[browser-hub] BROWSER_HUB_IPC_CHANNELS is out of date:', drift.join(', '))
-  }
-}
-
-/** Browser IPC stays answerable at startup while its handlers, and the hub behind them, load on first use. */
-export function registerLazyBrowserHubHandlers(register: (hub: BrowserHub) => void): void {
-  if (!getLoadedBrowserHub()) {
-    for (const channel of BROWSER_HUB_IPC_CHANNELS) {
-      ipcMain.removeHandler(channel)
-      ipcMain.handle(channel, (event, ...args) => invokeHubHandler(channel, event, args))
+  // Runtime commands also need the settings subscriptions before the first renderer invoke.
+  whenBrowserHubLoaded((hub) => {
+    try {
+      handlersFor(hub)
+    } catch (error) {
+      console.error('[browser-hub] Browser IPC registration failed:', error)
     }
-  }
-  whenBrowserHubLoaded((hub) => registerHubHandlers(() => register(hub)))
+  })
 }

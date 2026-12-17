@@ -8,6 +8,7 @@ import {
   whenBrowserHubLoaded,
   type BrowserHub
 } from '../browser/hub/browser-hub-loader'
+import { hasBrowserRoutePartitionMaintenance } from '../browser/routing/partitions/browser-route-partition-files'
 import type { NativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { getOrcaProfileBrowserSessionMetaFile } from '../orca-profiles/profile-storage-paths'
 import type { Store } from '../persistence/loading-store/store'
@@ -22,6 +23,7 @@ export async function startDesktopBrowserHub(options: {
   store: Store
 }): Promise<void> {
   const { orcaProfileId, profileDirectory, nativeSettings, store } = options
+  const routeMaintenance = hasBrowserRoutePartitionMaintenance(profileDirectory)
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
@@ -29,6 +31,7 @@ export async function startDesktopBrowserHub(options: {
       await hub.initializeBrowserSessionsForApp({
         orcaProfileId,
         profileDirectory,
+        routeMaintenance: await routeMaintenance,
         // Sweep against current SSH targets or live target cookie jars look orphaned.
         listLocalSshTargetIds: () => {
           const currentStore = state.store
@@ -44,10 +47,10 @@ export async function startDesktopBrowserHub(options: {
       await hub.whenBrowserSessionsReadyForRestoredTabs(store)
     }
   })
-  // Profiles without saved tabs, browser profiles or extensions load the hub on first browser use.
   if (
     await browserHubNeededAtStartup({
       savedBrowserTabs: store,
+      routeMaintenance,
       browserSessionMetaFile: getOrcaProfileBrowserSessionMetaFile(orcaProfileId),
       isServeMode: state.isServeMode
     })

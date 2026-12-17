@@ -224,7 +224,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       )
       assertIsolatedLazyChunks(allMainChunks, byFileName)
       assertIntegrationsChunkIsolated(allMainChunks, byFileName)
-      assertBrowserHubInLazyBrowserChunk(allMainChunks)
+      assertBrowserHubInLazyBrowserChunk(byFileName)
 
       const backendEntry = entryByName.get('backend-entry')
       if (backendEntry) {

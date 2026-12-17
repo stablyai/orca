@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import {
   loadBrowserSessionMeta,
   persistBrowserSessionMeta,
+  type BrowserSessionMeta,
   type PendingBrowserCookieImport
 } from '../../sessions/profiles/browser-session-meta-store'
 import { isValidPersistedBrowserSessionProfile } from '../../sessions/profiles/browser-session-persisted-profile-validation'
@@ -64,10 +65,10 @@ function consumeStagedCookieImport(stagedPath: string): void {
 export function applyPendingBrowserCookieImports({
   resolveMetadataPath,
   defaultPartition,
-  activeOrcaProfileId
-}: PendingCookieImportTarget & { activeOrcaProfileId: string }): void {
+  activeOrcaProfileId,
+  meta
+}: PendingCookieImportTarget & { activeOrcaProfileId: string; meta: BrowserSessionMeta }): void {
   try {
-    const meta = loadBrowserSessionMeta(resolveMetadataPath, defaultPartition)
     const pendingEntries = Object.entries(meta.pendingCookieImports)
     if (pendingEntries.length === 0) {
       return

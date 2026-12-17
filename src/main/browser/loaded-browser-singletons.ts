@@ -3,6 +3,7 @@ import type { BrowserSessionProfile } from '../../shared/browser/workspaces/brow
 type LoadedBrowserManager = { getGuestWebContentsId(browserPageId: string): number | null }
 type LoadedBrowserSessionRegistry = {
   getProfile(profileId: string): BrowserSessionProfile | null
+  listMaterializedProfiles(): BrowserSessionProfile[]
 }
 
 // Why: startup hosts read these without loading the browser graph; before it initializes there are no guests or saved profiles.

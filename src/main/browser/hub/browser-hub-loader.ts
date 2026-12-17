@@ -14,11 +14,12 @@ type BrowserHubStartup = {
   start(hub: BrowserHub): Promise<void>
 }
 
-// Why: the in-app browser graph is ~1 MB of main JS; profiles without tabs, profiles or extensions never need it.
+// Keep partially started sessions available to quit without exposing them to callers.
+let started: BrowserHub | null = null
 let loaded: BrowserHub | null = null
 let loading: Promise<BrowserHub> | null = null
 let closed = false
-const startup = Promise.withResolvers<BrowserHubStartup>()
+const startup = Promise.withResolvers<BrowserHubStartup | null>()
 let orcaProfileId: string | null = null
 const onLoaded = new Set<(hub: BrowserHub) => void>()
 
@@ -37,6 +38,9 @@ export function isBrowserHubLoading(): boolean {
 
 /** Runs `configure` now if the hub is loaded, else once it loads; returns a cancel for pending runs. */
 export function whenBrowserHubLoaded(configure: (hub: BrowserHub) => void): () => void {
+  if (closed) {
+    return () => {}
+  }
   if (loaded) {
     configure(loaded)
     return () => {}
@@ -62,15 +66,23 @@ export function installBrowserClientPagesWhenHubLoads(
 
 /** Loads and starts the browser hub once; a failed load is retried by the next caller. */
 export function loadBrowserHub(): Promise<BrowserHub> {
-  if (loaded) {
-    return Promise.resolve(loaded)
-  }
   if (closed) {
     return Promise.reject(new Error('browser_hub_closed'))
   }
-  loading ??= Promise.all([import('./browser-hub'), startup.promise])
-    .then(async ([hub, { start }]) => {
-      await start(hub)
+  if (loaded) {
+    return Promise.resolve(loaded)
+  }
+  loading ??= startup.promise
+    .then(async (config) => {
+      if (!config || closed) {
+        throw new Error('browser_hub_closed')
+      }
+      const hub = await import('./browser-hub')
+      if (closed) {
+        throw new Error('browser_hub_closed')
+      }
+      started = hub
+      await config.start(hub)
       if (closed) {
         throw new Error('browser_hub_closed')
       }
@@ -93,9 +105,17 @@ export function loadBrowserHub(): Promise<BrowserHub> {
   return loading
 }
 
-/** Quit: no new load may start, and a load still in flight never publishes. */
-export function closeBrowserHubLoader(): void {
+/** Cancel pending imports. If setup already started, join it inside the quit teardown deadline. */
+export function closeBrowserHubLoader(): Promise<BrowserHub> | null {
   closed = true
+  startup.resolve(null)
+  onLoaded.clear()
+  const hub = started
+  if (!hub) {
+    return null
+  }
+  // Even a failed setup can own sessions that need flushing.
+  return loading?.catch(() => hub) ?? Promise.resolve(hub)
 }
 
 /** What the session registry lists before it loads: startup loads it whenever saved profile metadata exists. */
@@ -134,18 +154,20 @@ async function fileExists(path: string): Promise<boolean> {
   }
 }
 
-/** Saved tabs, browser profile metadata (profiles, cookie imports) or installed extensions need the hub at startup. */
+/** Saved tabs, profiles, extensions and outstanding route cleanup need the hub at startup. */
 export async function browserHubNeededAtStartup(options: {
   savedBrowserTabs: SavedBrowserTabsSource
   browserSessionMetaFile: string
+  routeMaintenance: Promise<boolean>
   isServeMode: boolean
 }): Promise<boolean> {
   if (options.isServeMode || hasSavedBrowserTabs(options.savedBrowserTabs)) {
     return true
   }
-  const [hasMeta, hasExtensions] = await Promise.all([
+  const [hasMeta, hasExtensions, hasRouteWork] = await Promise.all([
     fileExists(options.browserSessionMetaFile),
-    hasPersistedBrowserExtensionFiles()
+    hasPersistedBrowserExtensionFiles(),
+    options.routeMaintenance
   ])
-  return hasMeta || hasExtensions
+  return hasMeta || hasExtensions || hasRouteWork
 }

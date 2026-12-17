@@ -296,7 +296,6 @@ export function classifyMainLazyChunk(id: string): string {
   if (
     /\/src\/main\/ipc\/wsl\/(?!wsl-drive-)/.test(normalized) ||
     normalized.endsWith('/wsl-move-main-startup.ts') ||
-    normalized.endsWith('/wsl-host-browser-route-partition.ts') ||
     normalized.endsWith('/wsl-usage-reporter.ts')
   ) {
     return `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`

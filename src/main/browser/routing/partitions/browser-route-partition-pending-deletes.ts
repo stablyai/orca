@@ -10,8 +10,7 @@ import {
   normalizeRuntimePathForComparison,
   relativePathInsideRoot
 } from '../../../../shared/file-access/cross-platform-path'
-
-const PENDING_DELETES_FILE_NAME = 'browser-route-partition-pending-deletes.json'
+import { PENDING_DELETES_FILE_NAME } from './browser-route-partition-files'
 
 // Why per profile: Partitions is shared across Orca profiles but bindings are not, so only the
 // profile that queued a folder can tell whether it was bound again.
