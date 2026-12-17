@@ -162,7 +162,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '',
   'Chats:',
   '  chat rename               Rename a chat tab',
-  '  chat close                Close chat tabs by session id (reversible, history kept)',
+  '  chat close                Close chat tabs by session id (history kept; ends a running turn)',
   '',
   'Files:',
   '  file open                 Open a file as a tab, view stays put (--focus brings you to it)',

@@ -2,6 +2,12 @@ import type { CommandHandler } from '../dispatch/dispatch'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
+import type { RuntimeClient } from '../runtime/client'
+import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import {
+  AGENT_CONVERSATION_REFUSAL_CODES,
+  type AgentShowResult
+} from '../../shared/agent-conversations/agent-conversation-contracts'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
@@ -39,31 +45,27 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
         'Missing required --session: pass one or more chat session ids, comma-separated.'
       )
     }
+    const force = flags.get('force') === true
+    const ownId = client.isRemote ? undefined : readInjectedAgentSessionId()
     const results: ChatCloseOutcome[] = []
+    let meta: RuntimeRpcSuccess<unknown>['_meta'] = { runtimeId: '' }
+    let id = 'chat_close'
     for (const sessionId of ids) {
-      try {
-        await client.call('agentSession.close', { sessionId })
-        results.push({ sessionId, status: 'closed' })
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error)
-        results.push(
-          message === 'agent_session_identity_required'
-            ? { sessionId, status: 'not found' }
-            : { sessionId, status: 'refused', error: message }
-        )
-      }
+      const outcome = await closeOneChat(client, sessionId, { force, ownId }, (response) => {
+        meta = response._meta
+        id = response.id
+      })
+      results.push(outcome)
     }
-    if (json) {
-      console.log(JSON.stringify({ results }, null, 2))
-    } else {
-      for (const r of results) {
-        console.log(
+    printResult({ id, ok: true, result: { results }, _meta: meta }, json, (value) =>
+      value.results
+        .map((r) =>
           r.status === 'refused'
             ? `${r.sessionId}: refused (${r.error})`
             : `${r.sessionId}: ${r.status}`
         )
-      }
-    }
+        .join('\n')
+    )
     if (results.some((r) => r.status !== 'closed')) {
       process.exitCode = 1
     }
@@ -71,8 +73,74 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
 }
 
 type ChatCloseOutcome =
-  | { sessionId: string; status: 'closed' | 'not found' }
+  | { sessionId: string; status: 'closed' | 'not found' | 'skipped (working)' }
   | { sessionId: string; status: 'refused'; error: string }
+
+async function closeOneChat(
+  client: RuntimeClient,
+  sessionId: string,
+  { force, ownId }: { force: boolean; ownId: string | undefined },
+  noteResponse: (response: RuntimeRpcSuccess<unknown>) => void
+): Promise<ChatCloseOutcome> {
+  let shown: RuntimeRpcSuccess<AgentShowResult>
+  try {
+    shown = await client.call<AgentShowResult>('agent.show', { id: sessionId })
+  } catch (error) {
+    if (isUnknownAgentRefusal(error)) {
+      return { sessionId, status: 'not found' }
+    }
+    return refusedOrIncompatible(error, sessionId)
+  }
+  noteResponse(shown)
+  const { orcaSessionId, kind, places } = shown.result
+  if (kind !== 'chat') {
+    return { sessionId, status: 'refused', error: 'not a chat; only chats can be closed here' }
+  }
+  if (!force && ownId !== undefined && (ownId === orcaSessionId || ownId === sessionId)) {
+    return {
+      sessionId,
+      status: 'refused',
+      error: 'this is the chat running this command; pass --force to close it'
+    }
+  }
+  // Closing ends a turn in flight; leave busy chats alone unless the caller insists.
+  if (!force && places.some((place) => place.state === 'working' || place.state === 'blocked')) {
+    return { sessionId, status: 'skipped (working)' }
+  }
+  try {
+    noteResponse(await client.call('agentSession.close', { sessionId }))
+    return { sessionId, status: 'closed' }
+  } catch (error) {
+    return refusedOrIncompatible(error, sessionId)
+  }
+}
+
+function isUnknownAgentRefusal(error: unknown): boolean {
+  return (
+    error instanceof Error &&
+    (('code' in error && error.code === AGENT_CONVERSATION_REFUSAL_CODES.unknown) ||
+      error.message === AGENT_CONVERSATION_REFUSAL_CODES.unknown)
+  )
+}
+
+// An older host fails every id the same way, so throw once instead of repeating it per id.
+function refusedOrIncompatible(error: unknown, sessionId: string): ChatCloseOutcome {
+  if (
+    error instanceof RuntimeClientError &&
+    (error.code === 'method_not_found' ||
+      [error.code, error.message].includes('structured_agent_session_unsupported'))
+  ) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      'This Orca host cannot close chats from the CLI. Update Orca on that host, or check that it has chats turned on.'
+    )
+  }
+  return {
+    sessionId,
+    status: 'refused',
+    error: error instanceof Error ? error.message : String(error)
+  }
+}
 
 // The runtime rejects the `orca_session_id:` prefix that `agent list` prints, so strip it here.
 export function parseChatCloseSessionIds(raw: string): string[] {

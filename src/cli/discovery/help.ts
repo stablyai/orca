@@ -228,6 +228,9 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
   if (command === 'chat close' && flag === 'session') {
     return '--session <id[,id...]> Chat session id(s) to close, comma-separated'
   }
+  if (command === 'chat close' && flag === 'force') {
+    return '--force               Also close chats that are working or blocked, and the chat this runs in'
+  }
   if (command === 'chat rename' && flag === 'name') {
     return '--name <text>         New name for the chat'
   }
