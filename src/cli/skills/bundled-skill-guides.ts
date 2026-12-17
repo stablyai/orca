@@ -4805,7 +4805,7 @@ const ORCHESTRATION_MARKDOWN = [
   "  project, or when your workspace has no project: load",
   "  `references/placement-and-remote.md` (\"Which machine\"). Otherwise your",
   "  current workspace's project runs where you are, with no host check.",
-  "- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it.",
+  "- Add `--model` only if the user named one. If it is not one of your agent's models, run `ORCA agent models` to find the installed agent that has it, and use that agent.",
   "- If `worker-start` fails, do not rerun it; read `failedStage` and load",
   "  `references/recovery-and-cleanup.md`.",
   "- To talk to a worker, use",
