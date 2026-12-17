@@ -31,7 +31,6 @@ type MoveOptions = {
   now?: () => number
   isCurrent?: () => boolean
   canContinue?: () => boolean
-  allowSameAccount?: boolean
 }
 
 export function isAgentPaneIdlePhase(phase: AgentPhase): boolean {
@@ -92,7 +91,7 @@ export class AutomaticPaneMover {
       const account = terminal.paneAccount(pane)
       if (
         account === undefined ||
-        (account === target && !options?.allowSameAccount) ||
+        account === target ||
         !isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))
       ) {
         return { moved: false, reason: 'not_eligible' }

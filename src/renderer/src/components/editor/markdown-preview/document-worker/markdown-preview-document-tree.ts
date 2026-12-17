@@ -1,3 +1,4 @@
+import { getDiffContentSignature } from '../../diff/sections/diff-content-signature'
 import type { Root, RootContent, Nodes } from 'hast'
 import {
   countMarkdownPreviewNodes,
@@ -140,12 +141,16 @@ export function parseMarkdownPreviewDocument(content: string): {
   const blocks = tree.children.map((node, index) => {
     const anchors: string[] = []
     collectAnchors(node, anchors, headings)
-    const textLength = getMarkdownPreviewTreeText(node).length
+    const text = getMarkdownPreviewTreeText(node)
+    const start = node.position?.start.offset
+    const end = node.position?.end.offset
+    const source = start === undefined || end === undefined ? text : content.slice(start, end)
     return {
       index,
       anchors,
       sourceColumn: node.position?.start.column,
-      estimate: Math.min(1200, Math.max(40, Math.ceil(textLength / 90) * 24 + 32)),
+      contentSignature: source ? `${source.length}:${getDiffContentSignature(source)}` : undefined,
+      estimate: Math.min(1200, Math.max(40, Math.ceil(text.length / 90) * 24 + 32)),
       ...sourceBounds(node)
     }
   })
