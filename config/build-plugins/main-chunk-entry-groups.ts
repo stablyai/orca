@@ -315,6 +315,10 @@ export function classifyPackedBackendLazyChunk(id: string): string {
   if (/\/src\/(?:main|shared)\/mcp-servers\//.test(normalized)) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
   }
+  // Worker output reads need only the provider transcript decoders; in bots they would also load every bot module.
+  if (normalized.includes('/src/main/runtime/orchestration/workers/transcripts/')) {
+    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
+  }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {
     if (rule.pattern.test(normalized)) {
       return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${rule.chunk.slice(PACKED_LAZY_CHUNK_PREFIX.length)}`
