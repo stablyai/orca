@@ -83,7 +83,6 @@ export const BOT_CHAT_TARGETS = defineMethod({
   }
 })
 type Change = NonNullable<ReturnType<typeof BotChatTargets.parse>['change']>
-type Row = ReturnType<typeof targets>[number]
 async function switchBot(ctx: RpcContext, change: Change) {
   const { agent, model, effort, sessionId } = change
   const result = (status: string) => ({ status, id: sessionId })
@@ -117,13 +116,16 @@ async function switchBot(ctx: RpcContext, change: Change) {
     return { session: row.id, provider: row.active, before, planned }
   })
   const host = requireStructuredSessionHost(ctx, sessionId)
+  if (ctx.signal?.aborted) {
+    return result('stale')
+  }
   const batch = await beginBotSwitch(host.deps.store, bot.id, entries)
   if (!batch) {
     return result('busy')
   }
   const owner = batch.id
   let committed = false
-  const done: { before: Row; after: Row }[] = []
+  const revisions = new Map(rows.map((row) => [row.id, row.revision]))
   let retainedOptions = 0
   try {
     for (const [index, row] of rows.entries()) {
@@ -144,7 +146,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
           if (!saved || !after || after.state !== 'idle') {
             return result('stale')
           }
-          done.push({ before: row, after })
+          revisions.set(row.id, after.revision)
         }
         continue
       }
@@ -169,20 +171,14 @@ async function switchBot(ctx: RpcContext, change: Change) {
       if (!('after' in r) || !r.after) {
         return result(r.status)
       }
-      done.push({ before: row, after: r.after })
+      revisions.set(row.id, r.after.revision)
     }
     const latest = targets(ctx, undefined, bot.id)
     if (
-      latest.length !== rows.length ||
-      rows.some(
-        (row) =>
-          !latest.some(
-            (c) =>
-              c.id === row.id &&
-              c.revision ===
-                (done.find((d) => d.before.id === row.id)?.after.revision ?? row.revision)
-          )
-      )
+      ctx.signal?.aborted ||
+      latest.length !== revisions.size ||
+      new Set(latest.map((row) => row.id)).size !== revisions.size ||
+      latest.some((row) => row.state !== 'idle' || revisions.get(row.id) !== row.revision)
     ) {
       return result('stale')
     }
@@ -276,7 +272,7 @@ async function stageOne(ctx: RpcContext, change: Change, switchOwner?: string, o
     ...params,
     switchOwner,
     botChatOnly: expected?.botChatOnly,
-    acceptCurrent: () => read()?.revision === revision
+    acceptCurrent: () => !ctx.signal?.aborted && read()?.revision === revision
   })
   if (!result.ok) {
     return {

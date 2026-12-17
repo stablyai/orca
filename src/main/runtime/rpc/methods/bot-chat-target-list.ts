@@ -13,10 +13,11 @@ export function targets({ runtime }: RpcContext, only?: string, ownerId?: string
   const store = readAgentSessionRecordStore()
   const roster = runtime.bots.list()
   const groups = runtimeBotGroups(runtime).store
+  const membership = only ? groups.memberOf(only) : null
   const owner =
     ownerId ??
     (only &&
-      (groups.memberOf?.(only)?.member.botId ??
+      (membership?.member.botId ??
         botOfHomeWorkspace(roster, store?.getRecord?.(only)?.location.workspaceId)?.id))
   const bots = owner ? roster.filter((bot) => bot.id === owner) : roster
   // A post belongs to its member before native admission, including during crash recovery.
@@ -91,13 +92,18 @@ export function targets({ runtime }: RpcContext, only?: string, ownerId?: string
       }
     ]
   }
-  const candidates = bots.flatMap((bot) =>
-    readBotChatsNow(runtime, bot, null).flatMap((chat) =>
-      chat.homeOf && chat.homeOf !== 'owner' ? [] : row(bot, chat.id, chat.home ? 'home' : 'side')
-    )
-  )
+  const candidates = membership
+    ? []
+    : bots.flatMap((bot) =>
+        readBotChatsNow(runtime, bot, null, false, only).flatMap((chat) =>
+          chat.homeOf && chat.homeOf !== 'owner'
+            ? []
+            : row(bot, chat.id, chat.home ? 'home' : 'side')
+        )
+      )
   const roomNames = new Map<string, string>()
-  for (const group of groups.list()) {
+  const rooms = only ? (membership ? [groups.get(membership.group.id)] : []) : groups.list()
+  for (const group of rooms) {
     for (const thread of [group, ...(group.threads ?? [])]) {
       const key = `${group.id}/${thread.id}`
       roomNames.set(
@@ -111,6 +117,9 @@ export function targets({ runtime }: RpcContext, only?: string, ownerId?: string
             ].join(' · ')
       )
       for (const member of thread.members) {
+        if (only && member.sessionId !== only) {
+          continue
+        }
         const bot = bots.find((b) => b.id === member.botId)
         if (bot) {
           candidates.push(...row(bot, member.sessionId, 'group', key))

@@ -9,7 +9,6 @@ import {
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
 import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   getAgentSessionAttachmentClaimer,
@@ -22,7 +21,7 @@ import { assertBotRunWanted, botRunAdmission, type BotRunFields } from './bot-ru
 import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
-import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { reserveGroupTurns, withRoomReservation } from './bot-group-turn-reservation'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { waitForBotSwitch } from './bot-switch-journal'
@@ -44,7 +43,7 @@ export async function sendBotGroupMessage(
 ): Promise<BotGroupMessage> {
   // The remote questions of a post stored by this call; a replayed send dispatches none.
   let remoteBodies: Map<string, string> | null = null
-  const message = await runKeyedSerializedOperation(groups.queues, input.groupId, async () => {
+  const message = await withRoomReservation(groups, input.groupId, async () => {
     const existing = groups.store.message(input.messageId)
     if (existing) {
       if (

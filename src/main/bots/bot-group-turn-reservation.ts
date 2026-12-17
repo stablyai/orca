@@ -1,3 +1,5 @@
+import { withBotDefaults } from './bot-provider-coordination'
+import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import {
   botGroupContext,
   type BotGroup,
@@ -54,4 +56,27 @@ export async function reserveGroupTurns(
     ]
   })
   return { turns, contexts, history, completed }
+}
+
+// Always acquire bot lanes before the room. If a member joined in between, retry with the
+// new roster outside both locks. Never hold these locks while delivering a reserved turn.
+export async function withRoomReservation<T>(
+  groups: BotGroupRuntime,
+  groupId: string,
+  work: () => Promise<T>
+): Promise<T> {
+  for (;;) {
+    const ids = new Set(groups.store.get(groupId).members.map((m) => m.botId))
+    const result = await withBotDefaults(groups.runtime.bots, [...ids], () =>
+      runKeyedSerializedOperation(groups.queues, groupId, async () => {
+        if (groups.store.get(groupId).members.some((m) => !ids.has(m.botId))) {
+          return null
+        }
+        return { value: await work() }
+      })
+    )
+    if (result) {
+      return result.value
+    }
+  }
 }

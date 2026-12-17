@@ -1,7 +1,8 @@
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../shared/agent-session/failures/agent-session-write-notice-copy'
 import type { StructuredAgentSessionTargetSelection as Picked } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { randomUUID } from 'node:crypto'
-import { renameDurable } from '../filesystem/durable-file-write'
+import { renameFileWithWindowsRetryAsync } from '../../shared/file-write/windows-retry-file-operations'
+import { syncSwitchDirectory } from './bot-switch-directory'
 import { readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
@@ -118,12 +119,14 @@ async function retire(slot: Slot, committed: boolean) {
   // Never leave a rolled-back journal capable of undoing a later identical independent pick.
   if (!committed) {
     try {
-      await renameDurable(slot.file, `${slot.file}.retired`)
+      await renameFileWithWindowsRetryAsync(slot.file, `${slot.file}.retired`)
     } catch (error) {
       if (!(error instanceof Error && 'code' in error && error.code === 'ENOENT')) {
         throw error
       }
     }
+    // Also sync on retry after a successful rename followed by failed fsync.
+    await syncSwitchDirectory(slot.file)
   }
   try {
     await rm(committed ? slot.file : `${slot.file}.retired`, { force: true })
@@ -183,10 +186,14 @@ async function initialize(
   if (raw !== null) {
     const batch = Journal.parse(JSON.parse(raw))
     const saved = committed(batch.bot) === batch.id
-    if (!saved) {
-      await restore(store, batch)
-    }
-    await retire(slot, saved)
+    const recovery = ownBatch(store, slot, batch)
+    // Known sessions remain fenced by the pending batch; unrelated chats may start.
+    await recovery.finish(saved).catch(() => {
+      if (slot.pending) {
+        slot.pending.waiting = true
+        retryWhileWaiting(slot.pending)
+      }
+    })
   }
   slots.set(store, slot)
 }
@@ -199,7 +206,10 @@ export function openBotSwitchJournal(...args: Parameters<typeof initialize>) {
   }
   const opening = initialize(...args).catch((error: unknown) => {
     openings.delete(store)
-    throw error
+    throw new Error(
+      'Cannot identify affected chats. Restore bot-provider-switch.json from the same profile snapshot or repair its permissions before retrying.',
+      { cause: error }
+    )
   })
   openings.set(store, opening)
   return opening
@@ -218,18 +228,7 @@ export async function beginBotSwitch(
     return null
   }
   const batch = Journal.parse({ id: randomUUID(), bot, rows })
-  const { promise, resolve } = Promise.withResolvers<void>()
-  const pending: Pending = {
-    id: batch.id,
-    sessions: new Set(rows.map((row) => row.session)),
-    released: promise,
-    release: () => {
-      pending.recover = undefined
-      slot.pending = undefined
-      resolve()
-    }
-  }
-  slot.pending = pending
+  const owned = ownBatch(store, slot, batch)
   const temp = `${slot.file}.${batch.id}.tmp`
   try {
     if (slot.cleanup) {
@@ -238,12 +237,35 @@ export async function beginBotSwitch(
       slot.cleanup = false
     }
     await writeFile(temp, JSON.stringify(batch), { mode: 0o600, flush: true, flag: 'wx' })
-    await renameDurable(temp, slot.file)
+    await renameFileWithWindowsRetryAsync(temp, slot.file)
   } catch (error) {
-    pending.release()
+    owned.release()
     await rm(temp, { force: true }).catch(() => undefined)
     throw error
   }
+  try {
+    await syncSwitchDirectory(slot.file)
+  } catch (error) {
+    // No staging has happened. Retire the visible journal before admitting new picks.
+    await owned.finish(false)
+    throw error
+  }
+  return { id: batch.id, finish: owned.finish }
+}
+
+function ownBatch(store: Store, slot: Slot, batch: Batch) {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const pending: Pending = {
+    id: batch.id,
+    sessions: new Set(batch.rows.map((row) => row.session)),
+    released: promise,
+    release: () => {
+      pending.recover = undefined
+      slot.pending = undefined
+      resolve()
+    }
+  }
+  slot.pending = pending
   const complete = async (committed: boolean, publish: (id: string) => void) => {
     if (!committed) {
       await restore(store, batch)
@@ -255,7 +277,7 @@ export async function beginBotSwitch(
     pending.release()
   }
   return {
-    id: batch.id,
+    release: pending.release,
     async finish(committed: boolean, publish: (id: string) => void = () => {}) {
       let retry: Promise<void> | undefined
       const recover = () => {

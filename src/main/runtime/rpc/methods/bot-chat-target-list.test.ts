@@ -7,14 +7,17 @@ vi.mock('../../../bots/bot-group-runtime', () => ({
   runtimeBotGroups: () => ({
     store: {
       pending,
-      list: () => [
-        {
-          id: 'room',
-          name: 'Review',
-          members: [{ botId: 'bot', sessionId: 'seat' }],
-          threads: [{ id: 'thread', members: [{ botId: 'bot', sessionId: 'other' }] }]
-        }
-      ]
+      memberOf: (id: string) =>
+        ['seat', 'other'].includes(id) ? { group: { id: 'room' }, member: { botId: 'bot' } } : null,
+      list() {
+        return [this.get()]
+      },
+      get: () => ({
+        id: 'room',
+        name: 'Review',
+        members: [{ botId: 'bot', sessionId: 'seat' }],
+        threads: [{ id: 'thread', members: [{ botId: 'bot', sessionId: 'other' }] }]
+      })
     }
   })
 }))

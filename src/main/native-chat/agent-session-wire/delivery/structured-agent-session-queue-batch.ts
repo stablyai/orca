@@ -174,7 +174,10 @@ export function sendAllQueuedStructuredAgentMessages(
     context,
     caller,
     envelope,
-    { ...plan, run: (ctx) => refusingNewerOrcaJournal(plan.run(ctx)) },
+    {
+      ...plan,
+      run: (ctx) => refusingNewerOrcaJournal(queuedPick.guardQueuedSend(context, plan)(ctx))
+    },
     async (decision) => {
       if (
         decision === 'admit' &&

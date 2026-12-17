@@ -119,7 +119,9 @@ export function wireStructuredAgentSessionQueuedMessages(
       /** Refresh, wait for the scheduled drain to claim any ready card, and stay in flight through delivery. */
       andDeliver: async (sessionId: string): Promise<void> => {
         refresh(sessionId)
+        const claim = drain.completion(sessionId)
         await context().serialize(sessionId, async () => {})
+        await claim
         await context().awaitDelivery?.(sessionId)
       }
     }

@@ -44,3 +44,17 @@ This keeps the base UI and accepts the extra selection field in input rows,
 dispatched cards and submissions. The handoff code honors its original scope.
 No journal edits, queue deletion or schema resets are required. Other base
 versions need separate compatibility testing.
+
+## Interrupted switch recovery
+
+When the journal identifies the affected sessions, the host keeps those sessions
+on hold while it retries recovery. Other chats can start. Repair storage or
+directory permissions if the hold persists. On Windows, Node cannot flush a
+directory handle, so a power loss can still lose the rename.
+
+If the host cannot read or validate `bot-provider-switch.json`, it cannot safely
+identify the affected sessions. Stop the host, preserve a copy of the profile,
+then correct read access and restart. For malformed content, restore a consistent
+profile snapshot (including the matching bot store and session records) in an
+isolated directory and verify it before switching profiles. Keep the original
+for recovery of newer messages. Do not discard the journal or mix snapshots.

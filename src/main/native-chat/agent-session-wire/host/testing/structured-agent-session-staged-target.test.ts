@@ -295,6 +295,27 @@ describe('staged target selection for non-composer wakes', () => {
     await next!.finish(true)
   })
 
+  it('keeps other chats usable when a known switch cannot retire during startup', async () => {
+    const current = await createIdleRig({ probeOwner: async () => ({ outcome: 'pid-absent' }) })
+    await openBotSwitchJournal(current.store, current.root)
+    const batch = await beginBotSwitch(current.store, 'bot', [
+      { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
+    ])
+    expect((await stageTarget(current, AGY_PICK, undefined, batch!.id)).ok).toBe(true)
+    await current.crashRestartHostFromDisk()
+    const retired = join(current.root, 'bot-provider-switch.json.retired')
+    await mkdir(retired)
+    await openBotSwitchJournal(current.store, current.root)
+    expect(enterBotChat(current.store, SESSION)).toBeNull()
+    const leave = enterBotChat(current.store, 'independent')
+    expect(leave).toBeTypeOf('function')
+    leave?.()
+    await rm(retired, { recursive: true })
+    await waitForBotSwitch(current.store, SESSION)
+    expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
+    expect((await stageTarget(current, AGY_PICK)).ok).toBe(true)
+  })
+
   it('allows independent picks after cleanup fails and retries cleanup before switching again', async () => {
     const current = await createIdleRig()
     await openBotSwitchJournal(current.store, current.root, () => undefined)
