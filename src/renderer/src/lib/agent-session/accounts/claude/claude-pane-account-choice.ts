@@ -10,8 +10,9 @@ import { isWslLane, localClaudePanes, type LocalClaudePane } from './claude-pane
 
 export type ClaudeAccountMovePane = {
   paneKey: string
-  /** Why no move is offered; null when one is. */
-  blocked: 'wsl-terminal' | 'agent-teams' | 'no-session' | null
+  /** Why no move is offered; null when one may be. Whether Orca knows the terminal's conversation
+   *  is main's to say: the renderer's row may not name it yet. */
+  blocked: 'wsl-terminal' | 'agent-teams' | null
 }
 
 const MOVE_TIMEOUT_MS = 60_000
@@ -40,13 +41,7 @@ export function findClaudeAccountMovePane(
   }
   return {
     paneKey: makePaneKey(pane.tabId, pane.leafId),
-    blocked: isWslLane(pane.laneKey)
-      ? 'wsl-terminal'
-      : pane.agentTeams
-        ? 'agent-teams'
-        : pane.resumable
-          ? null
-          : 'no-session'
+    blocked: isWslLane(pane.laneKey) ? 'wsl-terminal' : pane.agentTeams ? 'agent-teams' : null
   }
 }
 
