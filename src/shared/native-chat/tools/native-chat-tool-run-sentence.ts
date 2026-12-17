@@ -6,6 +6,8 @@ import {
   type NativeChatToolCategoryCall
 } from './native-chat-tool-icon'
 import { toolInputCommand } from './native-chat-tool-summary'
+import { nativeChatFullCommand, nativeChatToolInputText } from './native-chat-tool-input-text'
+import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
 import { withoutCompanionDiffs } from './native-chat-companion-diff'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 
@@ -57,6 +59,9 @@ export type NativeChatToolRunClause = {
   category: NativeChatToolCategory
   count: number
 }
+
+/** Command lists, pipes and multi-line scripts read as Ran 1 command rather than as shell. */
+const CHAINED_COMMAND = /&&|[;|\n]/
 
 /** Count categories in first-use order so the sentence follows the work, not count ranking. */
 export function nativeChatToolRunClauses(
@@ -124,12 +129,19 @@ export function nativeChatToolRunSentence(
   if (calls.length === 0) {
     return null
   }
-  // Settled lone shell calls show their command instead of Ran 1 command. While live, commands stay in the adjacent preview;
-  // keep header shape stable when another call arrives.
+  // A settled lone shell call reads as its description, else a short plain command; long or chained ones keep
+  // the category clause. While live, commands stay in the adjacent preview; keep header shape stable.
   if (calls.length === 1 && !live) {
     const command = toolInputCommand(calls[0].input)
-    if (command !== null && command.length > 0) {
-      return command
+    const full = nativeChatFullCommand(calls[0].input)
+    if (command && full) {
+      const description = nativeChatToolInputText(calls[0].input, 'description')?.trim()
+      if (description) {
+        return description
+      }
+      if (full.length <= MAX_TOOL_PREVIEW_LENGTH && !CHAINED_COMMAND.test(full)) {
+        return command
+      }
     }
   }
   return joinNativeChatToolRunClauses(
