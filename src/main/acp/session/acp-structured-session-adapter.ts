@@ -299,7 +299,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     relayWork.acpChildReconcileStaleWork(this.session(id), this.now())
   relayOpenWork = (id: string) => relayWork.acpChildRelayOpenWork(this.session(id), this.now())
   keptLaunchOutgrown = (id: string, o: boolean, w: () => Promise<boolean>) =>
-    relayWork.acpChildKeptLaunchOutgrown(this.session(id), o, w)
+    relayWork.acpChildKeptLaunchOutgrown(this.session(id), o, w, this.deps.backgroundCompaction)
 
   endedBeforeAcquire = (sessionId: string, generation: string): boolean =>
     this.children.endedBeforeAcquire.get(sessionId) === generation
