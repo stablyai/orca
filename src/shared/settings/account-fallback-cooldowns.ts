@@ -49,8 +49,8 @@ export const recoveryTrackerKey = (p: P, raw: string, b?: string, d = decodeKey(
   d ? (cdCodec.encodeAccountCooldownKey(p, d.payer, b ?? d.bucket) ?? raw) : raw
 const rKey = recoveryTrackerKey
 export const recoveryTrackerLookupKeys = (p: P, raw: string, d = decodeKey(p, raw)) => {
-  const [ex, all] = [rKey(p, raw, undefined, d), rKey(p, raw, 'all', d)]
-  return isModelB(d?.bucket) || ex === all ? [ex] : [ex, all]
+  const [ex, all, b] = [rKey(p, raw, undefined, d), rKey(p, raw, 'all', d), d?.bucket]
+  return isModelB(b) || b === 'c.credits' || b === 'x.credits' || ex === all ? [ex] : [ex, all]
 }
 export const createProviderRecoveryCheck =
   (p: MP, obs: UsageObs, tr?: (key: string, since: number) => boolean) =>

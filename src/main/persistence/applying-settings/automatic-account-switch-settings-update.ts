@@ -4,8 +4,8 @@ import {
   dismissAutomaticAccountSwitchCuts
 } from '../../../shared/settings/host-owned-settings'
 import {
-  accountIdKey,
-  pruneProviderCooldownMarks
+  pruneProviderCooldownMarks,
+  sameAccountLogin
 } from '../../providers/accounts/automatic-switch-source-recording'
 import {
   normalizePausedAccounts,
@@ -44,10 +44,10 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
       if (provider === 'claude' || provider === 'codex') {
         const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
         if (nextAccounts) {
-          const liveById = new Map(nextAccounts.map((a) => [a.id, accountIdKey(a)] as const))
-          const previousAccounts = current[MANAGED_ROSTER_KEYS[provider]] ?? []
+          const liveById = new Map(nextAccounts.map((a) => [a.id, a] as const))
+          const prev = current[MANAGED_ROSTER_KEYS[provider]] ?? []
           const removedIds = new Set(
-            previousAccounts.filter((a) => liveById.get(a.id) !== accountIdKey(a)).map((a) => a.id)
+            prev.filter((a) => !sameAccountLogin(a, liveById.get(a.id))).map((a) => a.id)
           )
           const prunedCooldowns = pruneProviderCooldownMarks(
             (updates.accountCooldowns ?? current.accountCooldowns)?.[provider],

@@ -121,7 +121,8 @@ export function createAccountRecoveryDeps(
         if (key !== undefined) {
           const mb = isFableModel(rec.options?.model) ? 'c.fableWeekly' : 'c.ordinaryWeekly'
           const tk = p === 'claude' ? recoveryTrackerKey(p, key, mb) : key
-          for (const k of tk === key ? [key] : [key, tk]) {
+          const ck = recoveryTrackerKey(p, key, p === 'claude' ? 'c.credits' : 'x.credits')
+          for (const k of tk === key ? [key, ck] : [key, tk, ck]) {
             options?.noteRecovered?.(p, k, at)
           }
           const patch = clearFallbackCooldownAfterSuccess(settings(), p, tk, at)

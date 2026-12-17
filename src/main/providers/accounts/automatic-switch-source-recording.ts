@@ -38,10 +38,16 @@ import type { AccountSwitchSettings } from './automatic-switch-reason'
 const EMPTY_PAUSED: ReadonlySet<string> = new Set()
 type RecS = AutomaticAccountSwitchSettings &
   Partial<Pick<AccountSwitchSettings, 'claudeManagedAccounts' | 'codexManagedAccounts'>>
-export const accountIdKey = (a: ClaudeManagedAccount | CodexManagedAccount) =>
-  'managedHomePath' in a
-    ? `${a.email.trim().toLowerCase()}|${a.providerAccountId ?? ''}|${a.workspaceAccountId ?? ''}|${a.managedHomePath}`
-    : `${a.email.trim().toLowerCase()}|${a.organizationUuid ?? ''}`
+type MA = ClaudeManagedAccount | CodexManagedAccount
+const cxKey = (a: CodexManagedAccount) =>
+  `${a.providerAccountId ?? ''}\0${a.workspaceAccountId ?? ''}\0${a.managedHomePath}`
+const sameId = (a: MA, b: MA) =>
+  'managedHomePath' in a && 'managedHomePath' in b
+    ? cxKey(a) === cxKey(b)
+    : !('managedHomePath' in a || 'managedHomePath' in b) &&
+      (!a.organizationUuid || !b.organizationUuid || a.organizationUuid === b.organizationUuid)
+export const sameAccountLogin = (a?: MA, b?: MA) =>
+  Boolean(a && b && a.email.trim().toLowerCase() === b.email.trim().toLowerCase() && sameId(a, b))
 
 /** Resolves a verified cooldown key for a Claude/Codex cut independently of current selection. */
 export function resolveManagedCutSourceKey(
@@ -142,8 +148,8 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
   for (const [e, key, cid] of ready) {
     const sys = e.sourceProof?.kind === 'system' || key === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
     const [a0, a1] = sys ? [] : [accounts.find((a) => a.id === key), live.find((a) => a.id === key)]
-    const same = a0 && a1 && accountIdKey(a0) === accountIdKey(a1)
-    const ok = same && a1.lastAuthenticatedAt <= e.cut.turnEndedAt
+    const ok =
+      sameAccountLogin(a0, a1) && (a1?.lastAuthenticatedAt ?? Infinity) <= e.cut.turnEndedAt
     const m = live === accounts || resolveManagedCutSourceKey(provider, e, live) === key
     const valid = !readHandledSwitchRoot(liveH, cid).present && isCurrent(e) && (sys || (ok && m))
     const payer = valid ? codec.hostCooldownPayer(provider, key, sys) : undefined

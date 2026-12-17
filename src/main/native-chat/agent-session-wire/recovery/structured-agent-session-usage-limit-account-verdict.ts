@@ -123,6 +123,7 @@ export function accountHoldVerdict({
   }
   // Room too old to schedule from never replaces the reset; the normal reading wait asks again.
   const room =
+    !relaunched &&
     movedCut &&
     reading &&
     fresh(cut.turnEndedAt ?? Number.NEGATIVE_INFINITY) &&
