@@ -42,7 +42,8 @@ export class WechatRouter {
     if (!(bot.wechatBots ?? []).some((wx) => wx.wechatBotId === app.wechatBotId)) {
       return 'ignored'
     }
-    // v1 answers the owner's DM only; a group_id means the message came from a group chat.
+    // v1 answers the owner's DM and any sender the binding explicitly lists as a member; a
+    // group_id means the message came from a group chat.
     const role = localSenderRole(
       bot,
       'wechat',

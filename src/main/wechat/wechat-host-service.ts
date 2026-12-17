@@ -93,6 +93,9 @@ export class WechatHostService {
   stop(): void {
     this.started = false
     this.pauseAll()
+    // A connector switch-off must also revoke the bridge's deferred automation retries, or a
+    // still-enabled rule could admit new work under a stopped bridge.
+    this.bridge.cancelAllRetries()
     if (!this.closed) {
       this.closed = true
       this.stateStore.close()
@@ -185,7 +188,6 @@ export class WechatHostService {
       }
     })
     this.pollers.set(credential.wechatBotId, poller)
-    this.connectAttempts.delete(credential.wechatBotId)
     poller.start()
     void this.bridge.drainReplies(credential.wechatBotId)
     return true
@@ -303,11 +305,11 @@ export class WechatHostService {
   private clearRetryTimer(wechatBotId: string): void {
     clearTimeout(this.connectRetryTimers.get(wechatBotId))
     this.connectRetryTimers.delete(wechatBotId)
+    this.connectAttempts.delete(wechatBotId)
   }
 
   private teardownBotMemory(wechatBotId: string): void {
     this.clearRetryTimer(wechatBotId)
-    this.connectAttempts.delete(wechatBotId)
     this.lastErrors.delete(wechatBotId)
     this.pollers.get(wechatBotId)?.stop()
     this.pollers.delete(wechatBotId)
@@ -317,8 +319,8 @@ export class WechatHostService {
   }
 
   private scheduleConnectRetry(credential: WechatBotCredential): void {
-    this.clearRetryTimer(credential.wechatBotId)
     const attempt = this.connectAttempts.get(credential.wechatBotId) ?? 0
+    this.clearRetryTimer(credential.wechatBotId)
     this.connectAttempts.set(credential.wechatBotId, attempt + 1)
     const baseMs = this.deps.connectRetryBaseMs ?? CONNECT_RETRY_BASE_MS
     const delayMs = Math.min(CONNECT_RETRY_MAX_MS, baseMs * 2 ** attempt)

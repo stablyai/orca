@@ -201,6 +201,11 @@ async function connectWechatBotOnce(
     await (
       prior ? host.credentialStore.saveBot(prior) : host.credentialStore.deleteBot(wechatBotId)
     ).catch(() => undefined)
+    // Recovery started the host with the new credential before the record committed; tearing
+    // its memory down keeps a refused update from leaving the replacement credential polling.
+    if (!initialHost) {
+      await host.disconnectBot(wechatBotId).catch(() => undefined)
+    }
     return {
       status: 'failed',
       error:

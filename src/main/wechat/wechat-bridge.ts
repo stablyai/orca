@@ -1,5 +1,5 @@
 // Bridges WechatRouter events to ExternalConversationSeam and delegates reply outbox draining.
-// v1 is owner DM only: no status cards, no threads, no prompt cards.
+// v1 is owner DM plus explicitly listed members: no status cards, no threads, no prompt cards.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -107,6 +107,19 @@ export class WechatBridge {
     void this.drainer.drain()
   }
 
+  /** Cancels every deferred automation retry and advances each account's generation, so a
+   *  connector switch-off cannot leave a timer admitting work under a stopped bridge. */
+  cancelAllRetries(): void {
+    for (const [key, timer] of this.retryTimers) {
+      clearTimeout(timer)
+      this.retryTimers.delete(key)
+    }
+    this.triggerRetries.clear()
+    for (const id of this.botGenerations.keys()) {
+      this.botGenerations.set(id, (this.botGenerations.get(id) ?? 0) + 1)
+    }
+  }
+
   /** What one inbound message became: a refused start or a binding that moved mid-flight leaves
    *  the poller's seen mark and context store untouched, and re-delivers the message. */
   async dispatchInbound(routed: WechatRoutedMessage): Promise<WechatInboundOutcome> {
@@ -164,7 +177,8 @@ export class WechatBridge {
       this.sendReceipt(client, message.fromUserId, message.contextToken, delivery)
       // Automation matching is gated on the same live check: a disconnect or same-account
       // re-setup during the delivery wait must not admit a first handoff for the old actor.
-      void this.runMessageTriggers(routed)
+      // Awaited so the poller's ack follows durable automation acceptance.
+      await this.runMessageTriggers(routed)
     }
     if (delivery.outcome === 'refused') {
       console.warn('[wechat] conversation start refused', {
@@ -175,7 +189,9 @@ export class WechatBridge {
     return delivery.outcome === 'refused' ? 'refused' : 'admitted'
   }
 
-  /** A wechat.message rule this bot owns: the admitted message is its event, run like any trigger. */
+  /** A wechat.message rule this bot owns: the admitted message is its event, run like any
+   *  trigger. Each handoff is awaited and re-checked against the account generation, so the
+   *  poller's ack follows durable acceptance and a disconnect between handoffs stops the rest. */
   private async runMessageTriggers(routed: WechatRoutedMessage): Promise<void> {
     const run = this.deps.runForEvent
     if (!run) {
@@ -183,6 +199,9 @@ export class WechatBridge {
     }
     const generation = this.botGenerations.get(routed.app.wechatBotId) ?? 0
     for (const automation of this.deps.automations?.() ?? []) {
+      if ((this.botGenerations.get(routed.app.wechatBotId) ?? 0) !== generation) {
+        return
+      }
       if (!automation.enabled || automation.bot?.botId !== routed.bot.id) {
         continue
       }
