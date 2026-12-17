@@ -5,7 +5,7 @@ import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { StructuredAgentSessionTransportOverrides } from './structured-agent-session-transport-overrides'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { CodexPreparedLaunchAccount } from '../../../codex/structured/launch/codex-structured-launch-resolution'
+import type { CodexPreparedLaunchAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAttentionMobileDelivery } from '../lifecycle/structured-agent-session-mobile-attention'
 import type {
@@ -60,6 +60,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   }
   /** This host's opt-in to Claude's Artifact tool in Claude chats, read at each Claude process start. */
   nativeChatClaudeArtifactTool?: () => boolean
+  /** This host's opt-in to background compaction while an agent works where supported. */
+  nativeChatBackgroundCompaction?: () => boolean
   /** Whether Pi chats refresh Orca's managed extensions in their agent dir. */
   piManagedExtensionsEnabled?: () => boolean
   /** This host's preference for agents' suggested next prompts, read when a chat starts one. */
@@ -136,6 +138,8 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   turnContext?: StructuredAgentSessionHostDeps['turnContext']
   /** See `StructuredAgentSessionHostDeps.hasOpenDispatch`. */
   hasOpenDispatch?: StructuredAgentSessionHostDeps['hasOpenDispatch']
+  /** Whether a chat currently holds an active orchestration worker dispatch (owned or reused). */
+  hasActiveWorkerDispatch?: (sessionId: string) => boolean
   /** See `StructuredAgentSessionHostDeps.autoVersionFallback`. */
   autoVersionFallback?: StructuredAgentSessionHostDeps['autoVersionFallback']
   /** See `StructuredAgentSessionHostDeps.queuedAgentMessageOwed`. */

@@ -47,7 +47,8 @@ function isCodexResumePausedGoalPickerVisible(lines: readonly string[] | null): 
 }
 
 export function createCodexAutomaticTerminalAdapter(
-  rt: CodexAutomaticTerminalRuntime
+  rt: CodexAutomaticTerminalRuntime,
+  hasRecoveredAfter?: (key: string, since: number) => boolean
 ): AutomaticSwitchTerminalAdapter {
   const codexPaneOf = (pty: RuntimePtyWorktreeRecord): AutomaticSwitchTerminalPane | null => {
     const paneKey = rt.paneOfPty(pty).paneKey
@@ -75,7 +76,7 @@ export function createCodexAutomaticTerminalAdapter(
       return isCodexHistorySharedAcrossAccounts(settings())
     },
     limit: detectCodexTerminalUsageLimit,
-    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex'),
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'codex', hasRecoveredAfter),
     hostAccount: () => hostSelectionId('codex', settings()),
     paneForKey: (paneKey: string) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)

@@ -12,6 +12,7 @@ import {
 } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
 import { saveWorkspaceLayout } from '../../../shared/workspace-layout/persistence/workspace-layout-save'
 import { pickStoredFields } from '../../../shared/workspace-layout/persistence/stored-record-fields'
+import { withoutHiddenBrowserTabs } from '../../../shared/workspace-layout/published-layout/hidden-browser-tabs'
 import {
   filterUnknownServerTabKinds,
   serverLayoutForDesktop
@@ -87,6 +88,26 @@ export function stripLivePaneBindings(layout: PublishedWorkspaceLayout): Publish
   return changed ? { ...layout, tabs } : layout
 }
 
+/** Drop desktop-only placements with no local overlay or frame pages so relaunch never invents blank tabs. */
+function withoutUnbackedDesktopOnlyTabs(
+  layout: PublishedWorkspaceLayout,
+  desktopOverlay: PureClientDesktopOverlay | null | undefined
+): PublishedWorkspaceLayout {
+  let hidden: Set<string> | null = null
+  for (const tab of layout.browserTabs) {
+    if (
+      tab.clientHost?.desktopOnly &&
+      !desktopOverlay?.browserPagesByWorkspace?.[tab.id]?.length &&
+      !layout.browserTabStates?.[tab.id] &&
+      !layout.browserPagesByWorkspace?.[tab.id]?.length
+    ) {
+      hidden ??= new Set()
+      hidden.add(tab.id)
+    }
+  }
+  return hidden ? withoutHiddenBrowserTabs(layout, hidden) : layout
+}
+
 /** Build a read-only display WorkspaceSessionState from a pure-client server's last-seen layouts. */
 export function projectLastSeenWorkspaceSessionResult(
   environmentId: string,
@@ -119,7 +140,8 @@ export function projectLastSeenWorkspaceSessionResult(
           }
         }
       }
-      const layout = serverLayoutForDesktop(knownRaw, environmentId, () => false)
+      const backedRaw = withoutUnbackedDesktopOnlyTabs(knownRaw, desktopOverlay)
+      const layout = serverLayoutForDesktop(backedRaw, environmentId, () => false)
       const workspaceLayout = workspaceLayoutFromPublished(layout)
       const wsTerminalRows: LayoutContentFacts['terminalRows'] = {}
       const labels: Record<string, string> = {}
