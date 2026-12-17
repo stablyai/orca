@@ -1,7 +1,7 @@
 import { isDeepStrictEqual } from 'node:util'
 import type { PluginLockEntry } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import { getUserPluginsDir } from '../discovery/plugin-discovery'
-import { readPluginLockfile } from '../installation/plugin-install-lockfile-store'
+import { readCurrentPluginProvenance } from '../installation/plugin-install-provenance'
 import { serializePluginMutation } from '../installation/plugin-mutation-queue'
 import {
   normalizePluginConsents,
@@ -48,7 +48,7 @@ export async function applyPluginConsent(input: PluginConsentInput): Promise<voi
     const pluginsDir = getUserPluginsDir(pluginService.options.userDataPath)
     // A repository move revokes before publishing. Never wait for the service queue inside the install queue.
     const approved = await serializePluginMutation(pluginsDir, async () => {
-      const entry = (await readPluginLockfile(pluginsDir)).plugins[pluginKey]
+      const entry = await readCurrentPluginProvenance(pluginsDir, pluginKey)
       const current = pluginService.findValidPlugin(pluginKey)
       if (
         !entry ||
