@@ -58,6 +58,10 @@ ORCA tab create --url <url> --json
 ORCA tab create --url <url> --split right --json
 ORCA tab switch --index <n> --json
 ORCA tab close --index <n> --json
+ORCA tab profile list --json
+ORCA tab profile create --label <name> --scope isolated --json
+ORCA tab profile set-default --profile <profileId|default> --json
+ORCA tab profile use-default --page <browserPageId> --json
 ORCA cookie get --page <browserPageId> --json
 ORCA capture start --page <browserPageId> --json
 ORCA console --page <browserPageId> --limit 50 --json

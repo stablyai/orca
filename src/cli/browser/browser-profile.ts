@@ -2,6 +2,7 @@ import type {
   BrowserProfileCreateResult,
   BrowserProfileDeleteResult,
   BrowserProfileListResult,
+  BrowserProfileSetDefaultResult,
   BrowserTabProfileCloneResult,
   BrowserTabProfileShowResult,
   BrowserTabSetProfileResult
@@ -68,6 +69,17 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
       process.exitCode = 1
     }
   },
+  'tab profile set-default': async ({ flags, client, json }) => {
+    const profileId = getRequiredStringFlag(flags, 'profile')
+    const result = await client.call<BrowserProfileSetDefaultResult>('browser.profileSetDefault', {
+      profileId
+    })
+    printResult(
+      result,
+      json,
+      (value) => `Default browser profile set to ${value.profileLabel} (${value.profileId})`
+    )
+  },
   'tab profile set': async ({ flags, client, cwd, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')
     const target = await getBrowserCommandTarget(flags, cwd, client)
@@ -89,11 +101,42 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
   },
   'tab profile use-default': async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
-    const result = await client.call<BrowserTabSetProfileResult>('browser.tabSetProfile', {
-      ...target,
-      profileId: 'default'
+    let profileId = 'default'
+    try {
+      profileId =
+        (await client.call<BrowserProfileListResult>('browser.profileList')).result
+          .defaultProfileId ?? 'default'
+    } catch (error) {
+      // Engine-less orcad, external Chromium, teammates, and older hosts without profileList fall back to built-in 'default'.
+      const fallback = [
+        'browser_unavailable',
+        'browser_profile_unavailable',
+        'forbidden',
+        'method_not_found'
+      ]
+      if (!(error instanceof RuntimeClientError && fallback.includes(error.code ?? ''))) {
+        throw error
+      }
+    }
+    const setTab = (id: string) =>
+      client.call<BrowserTabSetProfileResult>('browser.tabSetProfile', { ...target, profileId: id })
+    const result = await setTab(profileId).catch((error) => {
+      // Desktop-hosted pages on orcad only support Default, even when the sidecar has another default.
+      if (
+        profileId !== 'default' &&
+        error instanceof RuntimeClientError &&
+        error.code === 'invalid_argument' &&
+        error.message.includes('use the Default profile')
+      ) {
+        return setTab('default')
+      }
+      throw error
     })
-    printResult(result, json, (value) => `Switched ${value.browserPageId} to Default`)
+    printResult(
+      result,
+      json,
+      (v) => `Switched ${v.browserPageId} to ${v.profileLabel ?? v.profileId ?? 'Default'}`
+    )
   },
   'tab profile clone': async ({ flags, client, cwd, json }) => {
     const profileId = getRequiredStringFlag(flags, 'profile')

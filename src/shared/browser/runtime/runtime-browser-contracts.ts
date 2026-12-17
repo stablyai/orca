@@ -235,10 +235,17 @@ export type BrowserTabProfileCloneResult = {
 
 export type BrowserProfileListResult = {
   profiles: BrowserSessionProfile[]
+  /** Configured default profile for new tabs (`null` = built-in `'default'`). Older runtimes omit it. */
+  defaultProfileId?: string | null
   executorRuntimeId?: string
 }
 export type BrowserProfileCreateResult = { profile: BrowserSessionProfile | null }
 export type BrowserProfileDeleteResult = { deleted: boolean; profileId: string }
+export type BrowserProfileSetDefaultResult = {
+  defaultProfileId: string | null
+  profileId: string
+  profileLabel: string
+}
 export type BrowserDetectedProfileInfo = { name: string; directory: string; account?: string }
 
 export type BrowserDetectedInfo = {

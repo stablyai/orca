@@ -6,6 +6,7 @@ import type {
   BrowserProfileCreateResult,
   BrowserProfileDeleteResult,
   BrowserProfileListResult,
+  BrowserProfileSetDefaultResult,
   BrowserTabProfileCloneResult,
   BrowserTabProfileShowResult,
   BrowserTabSetProfileResult,
@@ -128,11 +129,7 @@ export class RuntimeBrowserProfiles {
     // No-op switches must not tear down/remount the webview.
     const currentProfileId = browserManager.getSessionProfileIdForTab(browserPageId) ?? 'default'
     if (currentProfileId === profile.id) {
-      return {
-        browserPageId,
-        profileId: profile.id,
-        profileLabel: profile.label
-      }
+      return { browserPageId, profileId: profile.id, profileLabel: profile.label }
     }
 
     const offscreen = this.host.getOffscreenBrowserBackend()
@@ -234,9 +231,17 @@ export class RuntimeBrowserProfiles {
   async browserProfileList(): Promise<BrowserProfileListResult> {
     return {
       profiles: browserSessionRegistry.listProfiles(),
+      defaultProfileId: browserSessionRegistry.getDefaultProfileId(),
       executorRuntimeId: this.host.getRuntimeId()
     }
   }
+
+  browserProfileSetDefault = async ({
+    profileId
+  }: {
+    profileId: string | null
+  }): Promise<BrowserProfileSetDefaultResult> =>
+    (await import('./browser-profile-cookie-import')).setDefaultRuntimeBrowserProfile(profileId)
 
   async browserProfileCreate(params: {
     label: string
@@ -282,18 +287,14 @@ export class RuntimeBrowserProfiles {
     browserFamily: string
     browserProfile?: string
   }): Promise<BrowserCookieSourceSitesResult> {
-    const { listCookieImportSourceSitesInWorker } =
-      await import('../../../browser/cookies/sources/source-sites/browser-cookie-source-sites-client')
-    return listCookieImportSourceSitesInWorker(params)
+    return (await import('./browser-profile-cookie-import')).listRuntimeCookieSourceSites(params)
   }
 
   /** A host's own profile jar: what it can refresh from, for paired clients' Settings. */
   async browserProfileCookieRefreshSource(params: {
     profileId: string
   }): Promise<{ source: BrowserCookieRefreshSource | null }> {
-    const { browserCookieRefreshSource } =
-      await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
-    return { source: (await browserCookieRefreshSource({ profileId: params.profileId })) ?? null }
+    return (await import('./browser-profile-cookie-import')).readRuntimeCookieRefreshSource(params)
   }
 
   async browserProfileRefreshCookies(params: {

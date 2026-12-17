@@ -13,12 +13,19 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
+  forgetDefaultBrowserProfileHost,
+  getBrowserProfileHostId,
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
   getBrowserSettingsRuntimeEnvironmentId,
+  getDefaultBrowserProfileEpoch,
+  getDefaultBrowserProfileForHost,
+  hasSyncedDefaultBrowserProfile,
+  markDefaultBrowserProfileSynced,
   profileListByHostUpdate,
   updateDefaultBrowserProfileForHost
 } from '../hosts/browser-host-state'
+import { persistDefaultBrowserProfileOnHost } from '../hosts/browser-host-actions'
 
 export function createBrowserProfileListActions(
   set: BrowserSliceSet,
@@ -29,6 +36,7 @@ export function createBrowserProfileListActions(
 > {
   // Why: change events can overlap fetches; only the latest listing per host may land, or an older one restores a deleted profile.
   const latestListingByHost = new Map<ExecutionHostId, number>()
+  const migratingDefaultProfileHosts = new Set<ExecutionHostId>()
   let listingCount = 0
   const forgetDefaultProfileUnless = async (
     hostId: ExecutionHostId,
@@ -44,14 +52,71 @@ export function createBrowserProfileListActions(
   // Why: a real listing always has Default, so an empty one (a web client's local host) proves nothing.
   const landListing = async (
     hostId: ExecutionHostId,
-    profiles: BrowserSessionProfile[]
+    profiles: BrowserSessionProfile[],
+    hostDefaultProfileId: string | null | undefined,
+    defaultProfileEpoch: number
   ): Promise<void> => {
     set((s) => profileListByHostUpdate(s, profiles, hostId))
-    if (profiles.length > 0) {
-      await forgetDefaultProfileUnless(hostId, (id) =>
+    if (profiles.length === 0 || !get().settings) {
+      return
+    }
+    const profileHostId = getBrowserProfileHostId(hostId)
+    if (hostDefaultProfileId === undefined) {
+      await forgetDefaultProfileUnless(profileHostId, (id) =>
         profiles.some((profile) => profile.id === id)
       )
+      return
     }
+    if (getDefaultBrowserProfileEpoch(profileHostId) !== defaultProfileEpoch) {
+      return
+    }
+    const normalizedHostDefault =
+      hostDefaultProfileId &&
+      hostDefaultProfileId !== 'default' &&
+      profiles.some((profile) => profile.id === hostDefaultProfileId)
+        ? hostDefaultProfileId
+        : null
+    const saved = getDefaultBrowserProfileForHost(get(), profileHostId)
+    const syncSaved = async (next: string | null): Promise<void> => {
+      if (saved !== next) {
+        await updateDefaultBrowserProfileForHost(get, profileHostId, (cur) =>
+          cur === saved ? next : cur
+        )
+      }
+    }
+    if (normalizedHostDefault !== null) {
+      markDefaultBrowserProfileSynced(profileHostId)
+      await syncSaved(normalizedHostDefault)
+      return
+    }
+    const canMigrate =
+      !hasSyncedDefaultBrowserProfile(profileHostId) &&
+      saved !== null &&
+      profiles.some((profile) => profile.id === saved)
+    if (canMigrate) {
+      if (migratingDefaultProfileHosts.has(profileHostId)) {
+        return
+      }
+      migratingDefaultProfileHosts.add(profileHostId)
+      try {
+        const outcome = await persistDefaultBrowserProfileOnHost(profileHostId, saved)
+        if (outcome === 'persisted' || outcome === 'invalid_profile') {
+          markDefaultBrowserProfileSynced(profileHostId)
+          if (
+            outcome === 'invalid_profile' &&
+            getDefaultBrowserProfileEpoch(profileHostId) === defaultProfileEpoch
+          ) {
+            await syncSaved(null)
+          }
+        }
+        // Transient failures keep the pick and leave the host unsynced so the next listing retries.
+      } finally {
+        migratingDefaultProfileHosts.delete(profileHostId)
+      }
+      return
+    }
+    markDefaultBrowserProfileSynced(profileHostId)
+    await syncSaved(null)
   }
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
     set((s) =>
@@ -61,11 +126,13 @@ export function createBrowserProfileListActions(
         hostId
       )
     )
-    await forgetDefaultProfileUnless(hostId, (id) => id !== profileId)
+    await forgetDefaultProfileUnless(getBrowserProfileHostId(hostId), (id) => id !== profileId)
   }
   return {
     fetchBrowserSessionProfiles: async (requestedHostId) => {
       const hostId = requestedHostId ?? getBrowserSettingsHostId(get())
+      const profileHostId = getBrowserProfileHostId(hostId)
+      const defaultProfileEpoch = getDefaultBrowserProfileEpoch(profileHostId)
       const listing = ++listingCount
       latestListingByHost.set(hostId, listing)
       const isLatest = (): boolean => latestListingByHost.get(hostId) === listing
@@ -91,7 +158,7 @@ export function createBrowserProfileListActions(
               : profile
           )
           if (isLatest()) {
-            await landListing(hostId, profiles)
+            await landListing(hostId, profiles, result.defaultProfileId, defaultProfileEpoch)
           }
           return {
             hostId,
@@ -102,15 +169,21 @@ export function createBrowserProfileListActions(
           }
         } catch {
           // A host removed while its listing was out keeps no empty list behind.
-          if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
+          if (isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
+            forgetDefaultBrowserProfileHost(profileHostId)
+          } else if (isLatest()) {
             set((s) => profileListByHostUpdate(s, [], hostId))
           }
         }
         return
       }
       try {
-        const localProfiles =
-          (await window.api.browser.sessionListProfiles()) as BrowserSessionProfile[]
+        const [localProfiles, hostDefaultProfileId] = await Promise.all([
+          window.api.browser.sessionListProfiles(),
+          typeof window.api.browser.sessionGetDefaultProfile === 'function'
+            ? window.api.browser.sessionGetDefaultProfile()
+            : Promise.resolve(undefined)
+        ])
         // An SSH host's pages use this computer's profiles in their own jars; badges describe those jars.
         const sshSources =
           parsedHostId?.kind === 'ssh'
@@ -122,7 +195,7 @@ export function createBrowserProfileListActions(
           ? localProfiles.map((profile) => ({ ...profile, source: sshSources[profile.id] ?? null }))
           : localProfiles
         if (isLatest()) {
-          await landListing(hostId, profiles)
+          await landListing(hostId, profiles, hostDefaultProfileId, defaultProfileEpoch)
         }
       } catch {
         /* best-effort — stale profile list is preferable to a crash */

@@ -188,7 +188,60 @@ export function getDefaultBrowserProfileForHost(
   return typeof profileId === 'string' ? profileId : null
 }
 
+const SYNCED_DEFAULT_PROFILE_HOSTS_KEY = 'orca.browserDefaultProfileSyncedHosts'
 let defaultProfileWrites: Promise<void> = Promise.resolve()
+let syncedDefaultProfileHosts: Set<ExecutionHostId> | null = null
+const defaultProfileEpochByHost = new Map<ExecutionHostId, number>()
+
+function syncedHosts(): Set<ExecutionHostId> {
+  if (!syncedDefaultProfileHosts) {
+    syncedDefaultProfileHosts = new Set()
+    try {
+      const raw = JSON.parse(window.localStorage?.getItem(SYNCED_DEFAULT_PROFILE_HOSTS_KEY) ?? '[]')
+      for (const entry of Array.isArray(raw) ? raw : []) {
+        const host = typeof entry === 'string' ? parseExecutionHostId(entry) : null
+        if (host) {
+          syncedDefaultProfileHosts.add(host.id)
+        }
+      }
+    } catch {}
+  }
+  return syncedDefaultProfileHosts
+}
+
+const saveSyncedHosts = (hosts: Set<ExecutionHostId>): void => {
+  try {
+    window.localStorage?.setItem(SYNCED_DEFAULT_PROFILE_HOSTS_KEY, JSON.stringify([...hosts]))
+  } catch {}
+}
+
+export const hasSyncedDefaultBrowserProfile = (hostId: ExecutionHostId): boolean =>
+  syncedHosts().has(hostId)
+
+export const markDefaultBrowserProfileSynced = (hostId: ExecutionHostId): void => {
+  const hosts = syncedHosts()
+  if (!hosts.has(hostId)) {
+    hosts.add(hostId)
+    saveSyncedHosts(hosts)
+  }
+}
+
+export const getDefaultBrowserProfileEpoch = (hostId: ExecutionHostId): number =>
+  defaultProfileEpochByHost.get(hostId) ?? 0
+
+export const bumpDefaultBrowserProfileEpoch = (hostId: ExecutionHostId): number => {
+  const next = getDefaultBrowserProfileEpoch(hostId) + 1
+  defaultProfileEpochByHost.set(hostId, next)
+  return next
+}
+
+export const forgetDefaultBrowserProfileHost = (hostId: ExecutionHostId): void => {
+  const hosts = syncedHosts()
+  if (hosts.delete(hostId)) {
+    saveSyncedHosts(hosts)
+  }
+  defaultProfileEpochByHost.delete(hostId)
+}
 
 /** Rewrites one host's default pick (null = Default) from the latest saved map. */
 export function updateDefaultBrowserProfileForHost(
@@ -199,8 +252,11 @@ export function updateDefaultBrowserProfileForHost(
   // Why: each write replaces the whole map, so it reads the map only after the previous write lands.
   defaultProfileWrites = defaultProfileWrites.then(() => {
     const state = getState()
+    if (!state.settings) {
+      return
+    }
     const { [hostId]: current = null, ...otherHosts } =
-      state.settings?.browserDefaultProfileIdByHostId ?? {}
+      state.settings.browserDefaultProfileIdByHostId ?? {}
     const profileId = next(current)
     if (profileId === current) {
       return

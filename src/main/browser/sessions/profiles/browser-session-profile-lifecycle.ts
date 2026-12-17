@@ -21,6 +21,8 @@ export type BrowserSessionProfileLifecycleContext = {
   lazyInit: BrowserSessionLazyInitializer
   hydrateProfiles: () => void
   persistMeta: (updates: BrowserSessionMetaUpdate) => void
+  getDefaultProfileId: () => string | null
+  setDefaultProfileId: (profileId: string | null) => void
   defaultPartition: string
   clearPendingCookieImport: (partition: string) => Promise<void>
   onProfilesChanged: () => void
@@ -63,6 +65,40 @@ export async function createBrowserSessionProfile(
   ctx.lazyInit.markCreated(profile.partition, session.fromPartition(profile.partition))
   ctx.onProfilesChanged()
   return profile
+}
+
+export function setDefaultBrowserSessionProfile(
+  ctx: BrowserSessionProfileLifecycleContext,
+  profileId: string | null
+): BrowserSessionProfile | null {
+  const normalized = !profileId || profileId === 'default' ? null : profileId
+  ctx.hydrateProfiles()
+  const target =
+    normalized === null
+      ? (ctx.profiles.get('default') ?? null)
+      : (ctx.profiles.get(normalized) ?? null)
+  if (!target) {
+    return null
+  }
+  if (ctx.getDefaultProfileId() === normalized) {
+    return target
+  }
+  try {
+    ctx.persistMeta((current) => {
+      if (normalized !== null && !current.profiles.some((entry) => entry?.id === normalized)) {
+        throw new Error('browser_profile_deleted')
+      }
+      return { defaultProfileId: normalized }
+    })
+  } catch (error) {
+    if (error instanceof Error && error.message === 'browser_profile_deleted') {
+      return null
+    }
+    throw error
+  }
+  ctx.setDefaultProfileId(normalized)
+  ctx.onProfilesChanged()
+  return target
 }
 
 export function updateBrowserSessionProfileSource(
@@ -133,6 +169,9 @@ export async function deleteBrowserSessionProfile(
     ctx.persistMeta(meta)
     return false
   }
+  if (ctx.getDefaultProfileId() === profileId) {
+    ctx.setDefaultProfileId(null)
+  }
   ctx.profiles.delete(profileId)
   const pendingCookieRestore = ctx.lazyInit.forget(profile.partition)
   const fenced = retirement.fenceDeletedBrowserSessionProfileSync(profile)
@@ -186,4 +225,13 @@ export async function clearBrowserProfileCookies(
   } finally {
     releaseClear()
   }
+}
+
+export async function clearProfilePendingCookieImport(
+  metadataPath: string,
+  defaultPartition: string,
+  partition: string
+): Promise<void> {
+  const staging = await import('../../cookies/staging/browser-session-cookie-staging')
+  await staging.clearPendingBrowserCookieImport({ metadataPath, defaultPartition, partition })
 }

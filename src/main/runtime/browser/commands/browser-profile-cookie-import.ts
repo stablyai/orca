@@ -5,6 +5,7 @@ import {
   parseCookieImportSites
 } from '../../../../shared/browser/cookies/cookie-import-sites'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import { BrowserError } from '../../../browser/browser-error'
 import { requestAgentCookieApproval } from '../../../browser/cookies/agent-approval/browser-cookie-agent-approval'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 
@@ -156,4 +157,31 @@ export async function refreshCookiesInRuntimeProfile(
   return result?.ok
     ? { ...result, executorRuntimeId: runtimeId }
     : (result ?? browserCookieImportFailure('noRefreshSource'))
+}
+
+export async function listRuntimeCookieSourceSites(params: {
+  browserFamily: string
+  browserProfile?: string
+}) {
+  const { listCookieImportSourceSitesInWorker } =
+    await import('../../../browser/cookies/sources/source-sites/browser-cookie-source-sites-client')
+  return listCookieImportSourceSitesInWorker(params)
+}
+
+export async function readRuntimeCookieRefreshSource(params: { profileId: string }) {
+  const { browserCookieRefreshSource } =
+    await import('../../../browser/cookies/refresh/browser-cookie-refresh-targets')
+  return { source: (await browserCookieRefreshSource({ profileId: params.profileId })) ?? null }
+}
+
+export function setDefaultRuntimeBrowserProfile(profileId: string | null) {
+  const profile = browserSessionRegistry.setDefaultProfile(profileId)
+  if (!profile) {
+    throw new BrowserError('invalid_argument', `Browser profile ${profileId} was not found`)
+  }
+  return {
+    defaultProfileId: browserSessionRegistry.getDefaultProfileId(),
+    profileId: profile.id,
+    profileLabel: profile.label
+  }
 }

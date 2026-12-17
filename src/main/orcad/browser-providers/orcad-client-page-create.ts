@@ -22,8 +22,10 @@ export async function createOrcadClientTab(
   forward: (args: unknown[], name?: string) => unknown,
   engineAvailable: () => boolean,
   engineCanStream: () => boolean,
-  requireCreatedPage: (value: unknown) => { browserPageId: string }
+  requireCreatedPage: (value: unknown) => { browserPageId: string },
+  getEngineDefaultProfileId?: () => Promise<string | null>
 ): Promise<unknown> {
+  const hasEngine = engineAvailable()
   if (params?.placement?.kind === 'client') {
     const placement = params.placement
     const worktree = params.worktree
@@ -35,7 +37,6 @@ export async function createOrcadClientTab(
       { worktree, browserProfileId: orcadBrowserProfileId(params.profileId), caller }
     )
   }
-  const hasEngine = engineAvailable()
   const streamableEngine = hasEngine && engineCanStream()
   const createOnEngine = async (): Promise<unknown> => {
     const created = await forward([params, caller])
@@ -63,8 +64,15 @@ export async function createOrcadClientTab(
     throw hiddenEngineTabRefusal(host, mismatch)
   }
   // The engine keeps profiles orcad cannot describe to a desktop; streamable engines open them directly.
-  if (hasEngine && params?.profileId && params.profileId !== DEFAULT_BROWSER_PROFILE_ID) {
-    return engineOr(`Browser profile ${params.profileId} exists only in this host's own browser.`)()
+  const effectiveProfileId =
+    params?.profileId ??
+    (hasEngine && getEngineDefaultProfileId
+      ? ((await getEngineDefaultProfileId()) ?? undefined)
+      : undefined)
+  if (hasEngine && effectiveProfileId && effectiveProfileId !== DEFAULT_BROWSER_PROFILE_ID) {
+    return engineOr(
+      `Browser profile ${effectiveProfileId} exists only in this host's own browser.`
+    )()
   }
   // An older desktop can't be asked, but one already hosting here can still take the tab in private workspaces.
   const asked = opensOnPairedDesktop(host, params, caller, hasEngine)
