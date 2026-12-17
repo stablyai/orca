@@ -44,7 +44,8 @@ export async function withCliAgentLaunchRecovery<T>(
       const arg = args?.[index]
       if (arg === '--retry-launch') {
         index++
-      } else if (arg && !arg.startsWith('--retry-launch=')) {
+      } else if (arg !== undefined && !arg.startsWith('--retry-launch=')) {
+        // An empty-string value (e.g. `--comment ""`) is part of the command; dropping it shifts later flags.
         retryArgs.push(arg)
       }
     }
