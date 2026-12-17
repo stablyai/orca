@@ -8,6 +8,10 @@ import {
 } from '../../shared/speech/dictation/dictation-finish-deadlines'
 
 const MAX_CLOUD_AUDIO_SAMPLES = MAX_CLOUD_TRANSCRIPTION_SECONDS * CLOUD_TRANSCRIPTION_SAMPLE_RATE
+// OpenAI's multipart parser rejects >1,000 total fields; capping matches MAX_DICTATION_TERMS with headroom.
+export const MAX_OPENAI_TRANSCRIPTION_KEYWORDS = 500
+// gpt-transcribe rejects keywords containing angle brackets or line breaks with HTTP 400.
+const INVALID_OPENAI_KEYWORD_PATTERN = /[<>\r\n]/
 
 export type OpenAiTranscriptionResponse = {
   text?: unknown
@@ -93,9 +97,31 @@ export function readOpenAiErrorMessage(
     : undefined
 }
 
+function isGptTranscribeModel(model: string): boolean {
+  return /^gpt-(live-)?transcribe/.test(model)
+}
+
 // gpt-transcribe takes a list of expected languages in place of the singular field others use.
 function languageField(model: string): string {
-  return /^gpt-(live-)?transcribe/.test(model) ? 'languages[]' : 'language'
+  return isGptTranscribeModel(model) ? 'languages[]' : 'language'
+}
+
+/** Trims, deduplicates, filters values gpt-transcribe rejects, and caps count below multipart limits. */
+export function sanitizeOpenAiTranscriptionKeywords(vocabulary: readonly string[]): string[] {
+  const keywords: string[] = []
+  const seen = new Set<string>()
+  for (const raw of vocabulary) {
+    const keyword = raw.trim()
+    if (!keyword || INVALID_OPENAI_KEYWORD_PATTERN.test(keyword) || seen.has(keyword)) {
+      continue
+    }
+    seen.add(keyword)
+    keywords.push(keyword)
+    if (keywords.length >= MAX_OPENAI_TRANSCRIPTION_KEYWORDS) {
+      break
+    }
+  }
+  return keywords
 }
 
 export class OpenAiTranscriptionSession {
@@ -105,7 +131,8 @@ export class OpenAiTranscriptionSession {
 
   constructor(
     private readonly readTarget: () => CloudTranscriptionTarget | Promise<CloudTranscriptionTarget>,
-    private readonly language?: string
+    private readonly language?: string,
+    private readonly vocabulary: readonly string[] = []
   ) {}
 
   cancel(): void {
@@ -141,6 +168,11 @@ export class OpenAiTranscriptionSession {
     form.append('model', target.model)
     if (this.language) {
       form.append(languageField(target.model), this.language)
+    }
+    if (isGptTranscribeModel(target.model)) {
+      for (const keyword of sanitizeOpenAiTranscriptionKeywords(this.vocabulary)) {
+        form.append('keywords[]', keyword)
+      }
     }
     // A named WAV blob satisfies multipart uploads without temporary files.
     form.append('file', new Blob([wav], { type: 'audio/wav' }), 'dictation.wav')
