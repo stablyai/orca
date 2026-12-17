@@ -72,6 +72,7 @@ describe('keep-awake-team-policy', () => {
     const service = new AgentAwakeService({
       blocker,
       macosAssertion: assertion,
+      windowsAssertion: assertion,
       linuxAssertion: assertion,
       platform: 'win32',
       powerMonitor: null

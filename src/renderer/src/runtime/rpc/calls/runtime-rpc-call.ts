@@ -14,6 +14,10 @@ import {
   isRelayedHostCatchUpRead
 } from './runtime-rpc-background-read'
 import { captureRuntimeEnvironmentRequestRevision } from '../environment-revisions/runtime-environment-revision'
+import {
+  runtimeRequestGuard,
+  type RuntimeRpcTarget
+} from '../environment-revisions/runtime-target-pairing'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { ensureRuntimeEnvironmentCompatible } from '../compatibility/runtime-compatibility-probe'
 import { clearRuntimeCompatibilityCache } from '../compatibility/runtime-compatibility-cache'
@@ -189,7 +193,7 @@ function isPersonCall(
 }
 
 async function callRuntimeRpcResponseOnce<TResult>(
-  target: RuntimeClientTarget,
+  target: RuntimeRpcTarget,
   method: string,
   params: unknown,
   options: RuntimeRpcCallOptions
@@ -207,7 +211,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
     target.kind === 'environment'
       ? captureRuntimeEnvironmentRequestRevision(
           target.environmentId,
-          options.expectedEnvironmentPairingRevision
+          options.expectedEnvironmentPairingRevision ?? target[runtimeRequestGuard]?.revision
         )
       : undefined
   const compatibilityStatus =
@@ -233,6 +237,7 @@ async function callRuntimeRpcResponseOnce<TResult>(
   const nextParams = options.suppressFeatureInteraction
     ? withBrowserPaneUiRuntimeRpcSource(selectedParams)
     : selectedParams
+  target[runtimeRequestGuard]?.assertCurrent()
   options.beforeSend?.()
   const response =
     target.kind === 'local'
