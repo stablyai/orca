@@ -613,7 +613,7 @@
       "explanation": "繼續後，代理程式會先檢查其上一步是否已完成。"
     },
     "restartNote": {
-      "continued": "Orca 在重新啟動後已請此代理程式繼續。你自己的提示詞未重新傳送。",
+      "continued": "Orca 在重新啟動後已請代理程式繼續。",
       "refused": "Orca 在重新啟動後無法繼續此聊天。請傳送訊息以繼續。",
       "unconfirmed": "Orca 在重新啟動後已請此代理程式繼續，但無法確認它是否照做。傳送其他訊息前，請先查看它的最新回覆。",
       "notConnected": "Orca 在重新啟動後無法重新連線到此聊天，因此未請代理程式繼續。"
@@ -1538,7 +1538,8 @@
       "openOnComputer": "手機無法預覽此檔案類型。請在電腦上開啟 {{name}}。",
       "hostUpdateFeature": "預覽附件需要更新的版本。",
       "loading": "正在載入附件…",
-      "markdownTruncated": "顯示前 {{loaded}} / {{total}}。點選「原始碼」以檢視其餘內容。"
+      "markdownTruncated": "顯示前 {{loaded}} / {{total}}。點選「原始碼」以檢視其餘內容。",
+      "changed": "附件在載入期間已變更。"
     },
     "agentSession": {
       "launchFailed": "無法開啟 {{agent}} 聊天。",
@@ -2307,7 +2308,36 @@
       "slackMirror": {
         "retry": "重試",
         "switch": "將此聊天張貼到 Slack",
-        "delete": "從 Slack 刪除"
+        "delete": "從 Slack 刪除",
+        "channel": "同時張貼到 {{channel}} 討論串",
+        "detailChannel": "你的訊息與 {{bot}} 的回覆。{{channel}} 中的所有人都看得到。工具呼叫與工作者會留在 Orca 中。",
+        "detailExternal": "你的訊息與 {{bot}} 的回覆。{{channel}} 中的所有人都看得到，包括你工作區以外的人。工具呼叫與工作者會留在 Orca 中。",
+        "detailFallback": "以 {{bot}} 的身分並附上你的名字張貼。請在 Slack 中更新，才能以你的名字張貼。",
+        "detailOwnDm": "你的訊息與 {{bot}} 的回覆。只有你看得到此私訊。工具呼叫與工作者會留在 Orca 中。",
+        "detailRemoved": "{{bot}} 已從頻道中移除。",
+        "detailRemovedFrom": "{{bot}} 已從 {{channel}} 中移除。",
+        "detailSomeonesDm": "你的訊息與 {{bot}} 的回覆。此私訊中的對方會看到。工具呼叫與工作者會留在 Orca 中。",
+        "detailTheirDm": "你的訊息與 {{bot}} 的回覆。{{name}} 會在自己的私訊中看到。工具呼叫與工作者會留在 Orca 中。",
+        "detailThread": "你的訊息與 {{bot}} 的回覆。頻道中的所有人都看得到。工具呼叫與工作者會留在 Orca 中。",
+        "detailUnavailable": "此 Slack 討論串已被刪除，或其頻道已封存。",
+        "failed": "未張貼到 Slack",
+        "failedEmpty": "未張貼到 Slack · 沒有可張貼的內容",
+        "failedFile": "未張貼到 Slack · 檔案過大",
+        "failedTooLong": "未張貼到 Slack · 訊息過長",
+        "headingChannel": "{{channel}} 中的 Slack 討論串",
+        "headingDm": "Slack 私訊",
+        "headingThread": "Slack 討論串",
+        "off": "僅限 Orca",
+        "offNotInChannel": "僅限 Orca · 不在頻道中",
+        "offUnavailable": "僅限 Orca · 討論串無法使用",
+        "ownDm": "同時張貼到你與 {{bot}} 的私訊",
+        "posting": "正在張貼到 Slack…",
+        "shortChannel": "{{channel}} 討論串",
+        "shortDm": "Slack 私訊",
+        "shortThread": "Slack 討論串",
+        "someonesDm": "同時張貼到與 {{bot}} 的私訊",
+        "theirDm": "同時張貼到 {{name}} 與 {{bot}} 的私訊",
+        "thread": "同時張貼到 Slack 討論串"
       },
       "dismissDeliveryNotice": "關閉",
       "slashCommandDescriptions": {
@@ -2322,7 +2352,7 @@
         "antigravityBrowser": "呼叫瀏覽器代理程式執行網頁任務",
         "antigravityCompact": "立即壓縮對話（摘要歷史記錄以釋放上下文視窗）",
         "antigravityGoal": "持續執行直至指定目標完全達成",
-        "antigravityGrillMe": "透過提問訪談對齊計畫",
+        "antigravityGrillMe": "透過提問與我確認計畫",
         "antigravityLearn": "回顧近期的成功或修正以整理成可重複使用的技能或規則",
         "antigravityPlan": "執行任務前先仔細規劃",
         "antigravitySchedule": "依定期排程或一次性計時器執行指令",
@@ -2809,7 +2839,8 @@
       "loading": "正在載入媒體…",
       "needsNewerOrca": "預覽媒體需要更新的版本。",
       "updateRequired": "請更新 Orca Mobile 以播放此工作區中的媒體",
-      "unsupportedCodec": "無法播放此媒體檔案。此裝置可能不支援檔案使用的編解碼器。"
+      "unsupportedCodec": "無法播放此媒體檔案。此裝置可能不支援檔案使用的編解碼器。",
+      "changed": "檔案在下載期間已變更。請重試預覽"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "無法驗證 SSH 連線。請重新連線至主機後再試一次。"
@@ -2987,6 +3018,7 @@
     },
     "activeAgents": {
       "heading": "進行中",
+      "nothingRunning": "沒有正在執行的項目",
       "seeAll": "查看所有代理程式"
     },
     "bots": {
@@ -5057,7 +5089,26 @@
         "yesterday": "昨天",
         "undoAction": "復原",
         "nothingToUndo": "沒有可復原的內容：這幾行的內容後來又變更了。",
-        "empty": "還沒有更改。"
+        "empty": "還沒有更改。",
+        "aChat": "一則聊天",
+        "added": "已新增：{{fact}}",
+        "addedMany": "已新增 {{count}} 行",
+        "bot": "忘記 · 來自 {{chat}}",
+        "changedMany": "已變更 {{count}} 行",
+        "chat": "聊天「{{title}}」",
+        "chatFrom": "{{chat}} · 來自 {{source}}",
+        "edited": "已編輯：{{fact}}",
+        "forgot": "已忘記：{{fact}}",
+        "forgotMany": "已忘記 {{count}} 行",
+        "kept": "Orca · {{chat}} 已覆寫",
+        "keptMany": "保留了其他聊天覆寫的 {{count}} 行",
+        "keptOne": "保留了另一個聊天覆寫的一行",
+        "owner": "你，在設定中",
+        "secret": "{{author}} · 無法復原：其中包含機密",
+        "tidied_other": "已整理 {{count}} 行",
+        "tidied_one": "已整理 {{count}} 行",
+        "tidyUp": "整理 · 復原會還原它對 MEMORY.md 的所有變更",
+        "undo": "復原"
       },
       "githubStatus": {
         "notInstalled": "未安裝 Orca",
@@ -6446,6 +6497,10 @@
       "update": "Orca 需要 iOS {{version}} 以上版本。請在「設定」>「一般」>「軟體更新」中更新。",
       "cannotUpdate": "Orca 需要 iOS {{version}} 以上版本，但此裝置無法安裝。",
       "noUpdateOffered": "如果沒有顯示可用的更新，Orca 將無法在此裝置上執行。"
+    },
+    "shellTooOld": {
+      "title": "更新 Orca 以開啟此工作區",
+      "body": "此版本的應用程式無法開啟它下載的工作區。"
     }
   },
   "workspace": {
@@ -7340,6 +7395,8 @@
     "section": {
       "title": "機器人",
       "summary": "{{title}}，共 {{total}} 個機器人，{{attention}} 個需要你，{{unread}} 個未讀，{{working}} 個執行中",
+      "loadingStatus": "正在載入機器人…",
+      "loadingShort": "載入中…",
       "newBot": "新機器人",
       "reorderTitle": "重新排序機器人",
       "reorder": "重新排序…"
@@ -7438,7 +7495,11 @@
       "membersHere_one": "{{names}} 在這裡。",
       "stoppedBeforeReply": "回覆前已停止",
       "noReply": "已結束，未回覆",
-      "continuedInNextMessage": "已在你的下一則訊息中繼續"
+      "continuedInNextMessage": "已在你的下一則訊息中繼續",
+      "allBotsCount": "所有機器人 · {{count}}",
+      "correctMention": "更正提及對象",
+      "mentionedCount": "已提及 {{count}} 個",
+      "unavailableBot": "無法使用的機器人"
     },
     "templates": {
       "title": "機器人範本",
@@ -7906,10 +7967,16 @@
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其機器人。",
+      "waitingFor": "正在等待 {{host}}…",
+      "notConnected": "{{host}} 未連線。請在電腦上檢查。",
+      "checkOnComputer": "請在電腦上檢查 {{host}}。",
+      "wslStopped": "{{host}} 已停止。請在電腦上啟動。",
+      "wslUnavailable": "{{host}} 未連線。請在電腦上開啟。",
+      "discoveryFailed": "無法檢查伺服器。下拉即可重試。",
       "noBotsYet": "還沒有機器人。",
       "offline": "離線",
       "offEnd": "{{host}} 已關閉機器人功能。",
-      "readFailed": "無法載入 {{host}} 上的機器人。",
+      "readFailed": "無法載入 {{host}} 上的機器人。下拉即可重試。",
       "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。",
       "showMore": "再顯示 {{count}} 個",
       "showMoreBots_other": "再顯示 {{count}} 個機器人",
@@ -7979,7 +8046,8 @@
         "needsYou": "只看需要你",
         "label": "篩選項目",
         "clear": "清除篩選",
-        "clearAll": "清除篩選"
+        "clearAll": "清除篩選",
+        "owner": "擁有者"
       },
       "tab": "項目",
       "field": {
@@ -8024,7 +8092,9 @@
         "startedAfterActor": "啟動了：",
         "answeredSummary": "{{summary}} · {{count}} 個問題",
         "expandAnsweredAsk": "顯示已回答的問題：{{summary}}",
-        "expandPreviousAsk": "顯示先前的問題：{{summary}}"
+        "expandPreviousAsk": "顯示先前的問題：{{summary}}",
+        "anotherAgent": "另一個代理程式",
+        "you": "你"
       },
       "comment": {
         "offline": "{{host}} 已離線。你的留言會保留，恢復連線後即可再次留言。",
@@ -8145,7 +8215,11 @@
         "until": "已推遲到 {{when}}",
         "pickTitle": "推遲到",
         "pickDay": "要推遲到哪一天？",
-        "pickHour": "要在幾點？"
+        "pickHour": "要在幾點？",
+        "later": "今天稍後",
+        "monday": "週一",
+        "week": "一週後",
+        "inHours": "{{count}} 小時後"
       },
       "readFailedTitle": "無法載入項目",
       "readFailedClosedPage": "無法讀取更多已關閉的項目。",
@@ -8948,6 +9022,7 @@
       "open": "開啟",
       "delete": "刪除聊天",
       "noMessages": "尚無訊息",
+      "kindConnector": "{{source}} 聊天",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。"
     },

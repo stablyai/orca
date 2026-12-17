@@ -11,7 +11,6 @@ import {
 } from './structured-agent-session-runtime-teardown'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { stopAgentSessionAttachments } from './structured-agent-session-attachment-wiring'
 import {
   closeAgentSessionRecordStoreDatabase,
   describeAgentSessionRecordStoreOpenStage,
@@ -42,6 +41,8 @@ let installing: Promise<InstalledRuntime> | null = null
 type InstallAttempt = { stage: string; controller: AbortController }
 let installingAttempt: InstallAttempt | null = null
 let stopping: Promise<void> | null = null
+// Attachments install only through the host assembly, so they need no stop before it loads.
+let stopAgentSessionAttachments: () => void = () => {}
 
 export const CLAUDE_STRUCTURED_AUTH_POLICY_REQUIRED =
   'structured agent-session host requires a Claude auth policy resolver'
@@ -319,6 +320,8 @@ async function install(
     await visualsMigration
     attempt.stage = 'loading chat host assembly'
     const { installOnJournal } = await assemblyPromise
+    const attachments = await import('./structured-agent-session-attachment-wiring')
+    stopAgentSessionAttachments = attachments.stopAgentSessionAttachments
     if (signal.aborted) {
       throw new Error(INSTALL_ABANDONED)
     }
