@@ -154,8 +154,8 @@ export function buildBotSidebarTree<T extends BotSidebarWorkspaceLike>(
   }
 }
 
-/** A chat's moved lines as its folded line counts them: waiting on the owner, else running; one a worker
- *  the chat already counts runs in is not counted twice. */
+/** A chat's moved lines as its folded line counts them: waiting on the owner, else running; an idle one
+ *  (a closed chat's) and one a worker the chat already counts runs in are not counted. */
 function movedCounts(
   chat: BotChatTreeChat,
   lines: readonly { id: string }[],
@@ -169,7 +169,7 @@ function movedCounts(
       .filter((worker) => worker.state === 'needs-you' || botChatTreeWorkerIsWorking(worker))
       .map((worker) => worker.worktreeId)
   )
-  const own = lines.filter((line) => !counted.has(line.id))
+  const own = lines.filter((line) => lineLive.has(line.id) && !counted.has(line.id))
   const waiting = own.filter((line) => lineLive.get(line.id) === 0).length
   return { waiting, running: own.length - waiting }
 }
