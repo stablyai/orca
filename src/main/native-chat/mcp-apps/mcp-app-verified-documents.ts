@@ -1,0 +1,45 @@
+import { BoundedMap } from '../../../shared/collections/bounded-map'
+import type { AgentJournalMcpApp } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import type { AgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store'
+
+export type ResourceRow = { sessionId: string; itemId: string; legacyRow?: string }
+// Only a verified document can outlive a missing result file. Never retain the inputs or result.
+const verifiedDocuments = new WeakMap<AgentSessionAttachmentStore, BoundedMap<string, true>>()
+function documentKey(row: ResourceRow, app: AgentJournalMcpApp) {
+  return JSON.stringify([
+    row.sessionId,
+    row.itemId,
+    row.legacyRow,
+    app.viewId,
+    app.revision,
+    app.server,
+    app.tool,
+    app.resourceUri,
+    app.documentPath,
+    app.snapshotPath
+  ])
+}
+
+export function hasVerifiedDocument(
+  store: AgentSessionAttachmentStore,
+  row: ResourceRow,
+  app: AgentJournalMcpApp
+) {
+  return verifiedDocuments.get(store)?.get(documentKey(row, app)) === true
+}
+
+export function recordDocumentResult(
+  store: AgentSessionAttachmentStore,
+  row: ResourceRow,
+  app: AgentJournalMcpApp,
+  success: boolean
+) {
+  const key = documentKey(row, app)
+  if (!success) {
+    verifiedDocuments.get(store)?.delete(key)
+    return
+  }
+  const verified = verifiedDocuments.get(store) ?? new BoundedMap<string, true>({ maxEntries: 256 })
+  verified.set(key, true)
+  verifiedDocuments.set(store, verified)
+}
