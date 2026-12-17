@@ -7,10 +7,7 @@ import type {
 } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type {
-  AgentSessionPromptSuggestion,
-  AgentSessionTurnActivity
-} from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionPromptSuggestion } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionContextUsage } from '../../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import * as dispatch from './structured-agent-session-dispatch'
 export type { StructuredAgentSessionPublishOptions } from './structured-agent-session-dispatch'
@@ -179,7 +176,7 @@ export type StructuredAgentSessionEventSink = StructuredAgentSessionTransitionSi
 export type StructuredAgentSessionEventTarget = {
   journal: SqlAgentSessionJournal
   fence: number
-  publish: (activity?: AgentSessionTurnActivity | null, renewActivity?: boolean) => void
+  publish: dispatch.StructuredAgentSessionTargetPublish
   publishPromptSuggestion?: (suggestion: AgentSessionPromptSuggestion | null) => void
   publishContextUsage?: (contextUsage: AgentSessionContextUsage | null) => void
   /** Who is subscribed; `read` runs only when one of them can take what it reads. Null for nobody. */
@@ -272,7 +269,7 @@ export function createDeferredStructuredAgentSessionEventSink(deps: {
     queue.submit({
       bytes: 1,
       publicationKey: dispatch.structuredPublishKey(o),
-      run: (bound) => bound.publish(undefined, o.activity !== false)
+      run: (bound) => bound.publish(undefined, o.queueOnly ? 'queue-only' : o.activity !== false)
     })
 
   const appendItem = createStructuredAgentSessionItemAppend(queue)

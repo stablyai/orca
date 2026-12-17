@@ -19,6 +19,7 @@ import type { JournalStoredOutputPreparedRow } from './journal-stored-output-ove
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
+  hasSavedChats?: boolean
   deletedChats?: DeletedChat[]
 }
 
