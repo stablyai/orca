@@ -143,14 +143,11 @@ export async function readSessionModels(
   options.adoptSession(started.response, 'new')
   // Read before probing moves the session: a chat its settings do not move starts here.
   const openedOn =
-(spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
+    (spec.configuredModel || listing.listingNamesConfiguredModel) && launchedModel === undefined
       ? options.configuredDefault()
       : undefined
-  let models = applyConfigModelEfforts(
-    acpCatalogModels(spec.dialect, options),
-    configEfforts,
-    'unknown-only'
-  )
+  // prettier-ignore
+  let models = applyConfigModelEfforts(acpCatalogModels(spec.dialect, options), configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
