@@ -14,6 +14,7 @@ import { readStructuredAgentSessionRecord } from '../../terminal-authority/struc
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import {
+  endedChatSkips,
   holdsOnlyRepairMail,
   settleEndedChat,
   settleEndedChats,
@@ -21,8 +22,6 @@ import {
 } from '../lifecycle/ended-chat'
 import { readRepairMailWith } from '../../mailbox/structured-pointer/restored-mail-admission'
 import type { OrchestrationDb } from '../../db/orchestration-db'
-import { collectMigratedFolderWorktreePairs } from '../../../session-tabs/chat/migrated-folder-workspace-rekey'
-import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { providerRelayRoute } from '../../../../provider-relay/provider-relay-route'
@@ -182,10 +181,6 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
     if (!store || !bots) {
       return null
     }
-    const renamed = new Set(collectMigratedFolderWorktreePairs(store).map(([prior]) => prior))
-    return {
-      botHome: (workspaceId) => botOfHomeWorkspace(bots, workspaceId) !== null,
-      renamed: (workspaceId) => renamed.has(workspaceId)
-    }
+    return endedChatSkips(store, bots)
   }
 }

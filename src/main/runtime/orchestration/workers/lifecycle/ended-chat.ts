@@ -21,6 +21,9 @@ import { chatWorkerDispatches } from '../turn-stops/chat-worker-error-escalation
 import type { WorkerTurnStopReportDeps } from '../turn-stops/worker-turn-stop-report'
 import { chatDeletedHere } from './chat-assignee'
 import { observeWorkerEnd, type WorkerEnd } from './worker-exit-observation'
+import type { RuntimeStore } from '../../../construction/runtime-store-contract'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
+import type { Bot } from '../../../../../shared/bot-types'
 
 export type ChatEnd = 'closed' | 'workspace-gone' | 'deleted'
 
@@ -40,6 +43,20 @@ const ENDED: Record<ChatEnd, { error: string; cause: string }> = {
 export type EndedChatSkips = {
   botHome: (workspaceId: string) => boolean
   renamed: (workspaceId: string) => boolean
+}
+
+/** Renames are read as each chat is judged: any earlier id of a workspace that still exists. */
+export function endedChatSkips(
+  store: Pick<RuntimeStore, 'getAllWorktreeMeta'>,
+  bots: readonly Pick<Bot, 'folderWorkspaceId'>[]
+): EndedChatSkips {
+  return {
+    botHome: (workspaceId) => botOfHomeWorkspace(bots, workspaceId) !== null,
+    renamed: (workspaceId) =>
+      Object.values(store.getAllWorktreeMeta()).some(
+        (meta) => meta.priorWorktreeIds?.includes(workspaceId) === true
+      )
+  }
 }
 
 /** How a chat worker's Dispatch ends with its chat. Only a removed workspace may leave its agent

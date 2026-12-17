@@ -11,7 +11,7 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import { holdsOnlyRepairMail, settleEndedChats } from './ended-chat'
+import { endedChatSkips, holdsOnlyRepairMail, settleEndedChats } from './ended-chat'
 import {
   canResumeEvictedIdleChat,
   readRepairMailWith
@@ -303,5 +303,77 @@ it('settling ended chats starts no agent and wakes no chat at this start or any 
     db.insertMessage({ from: 'orca', to: mailbox, subject: 'Still there?', body: '' })
   }
   expect((await start()).sort()).toEqual([...owners.keys()].sort())
+  db.close()
+})
+
+it('leaves a chat on any earlier id of a live workspace, even one renamed during the pass', async () => {
+  const moved = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0c01')
+  const upgraded = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0c02')
+  const removedHere = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0c03')
+  const chats = new Map<string, ReturnType<typeof record>>([
+    [moved, record(moved, 'repo-old::/a')],
+    [upgraded, record(upgraded, 'folder:f')],
+    [removedHere, record(removedHere, 'repo::/gone')]
+  ])
+  const get = (id: string) => chats.get(id) ?? null
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reads a chat's end is derived from.
+  setStructuredAgentSessionHost({
+    deps: {
+      store: {
+        readOnly: false,
+        getConversation: get,
+        getRecord: get,
+        listConversations: () => [...chats.values()],
+        getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] }),
+        isSessionTabRetired: () => false,
+        isSessionInBackground: () => false,
+        isSessionUnreadable: () => false,
+        latestClearedFrom: () => null,
+        deletedChats: { hasSession: () => false }
+      },
+      // The catalog reads every one of these ids as gone until its chats are rekeyed.
+      isWorkspaceGone: () => true
+    },
+    reads: { agentStarting: () => false },
+    hasSession: () => false,
+    agentRunning: () => false
+  } as never)
+  const meta: Record<string, { priorWorktreeIds?: string[] }> = {
+    'repo-new::/a': { priorWorktreeIds: ['repo-old::/a'] }
+  }
+  const db = new OrchestrationDb(join(dir, 'renamed.db'))
+  const runId = db.createRun({
+    objective: 'test',
+    coordinatorHandle: null,
+    coordinatorPaneKey: null,
+    coordinatorOrcaSessionId: open
+  }).id
+  const [kept, upgrading, settled] = [moved, upgraded, removedHere].map((session) =>
+    db.createDispatchContext({
+      taskId: db.createTask({ runId, spec: 'work' }).id,
+      assigneeHandle: `orca_session_id:${session}`,
+      creator: { kind: 'system' },
+      maxDepth: 5
+    })
+  )
+  const skip = endedChatSkips({ getAllWorktreeMeta: () => meta as never }, [])
+  const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+  await settleEndedChats(
+    db,
+    'epoch',
+    deps,
+    skip,
+    () => {
+      // The folder becomes a repo once the pass has begun.
+      meta['repo::/f'] = { priorWorktreeIds: ['folder:f'] }
+      return true
+    },
+    () => {}
+  )
+  expect([kept, upgrading, settled].map((d) => db.getDispatchContextById(d.id)?.status)).toEqual([
+    'dispatched',
+    'dispatched',
+    'failed'
+  ])
   db.close()
 })
