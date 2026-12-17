@@ -30,7 +30,7 @@ import { findRestoredEditorWorkspaceRuntimeOwner } from '../file-ownership/resto
 import { editorTabFileAccess, isClientLocalReadOnlyTab } from '@/lib/files/access/local-file-access'
 import { placeAbsoluteTab } from '../file-ownership/absolute-tab-placement'
 import type { RuntimeFileReadArgs } from '@/runtime/files/runtime-file-client-types'
-import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
+import { stampLoadedFileDiskBaseline } from '../external-changes/editor-clean-tab-disk-baseline'
 import {
   applyEditorFileLoadFailure,
   getEditorFileLoadFailureContent
@@ -272,7 +272,7 @@ export function useEditorPanelFileContentLoader({
         setFileContents((prev) =>
           requestCurrent() ? { ...prev, [id]: keepShownCsvPreview(prev[id], loaded) } : prev
         )
-        stampCleanTabDiskBaseline(id, result)
+        stampLoadedFileDiskBaseline(id, result)
       } catch (err) {
         if (!requestCurrent()) {
           return

@@ -11,6 +11,7 @@ import {
 } from '../save/queue/editor-save-disk-precondition'
 import { setModelExternalMutation } from '../save/queue/editor-save-rebaseline'
 import { notifyEditorFileCacheStale } from '../autosave/editor-autosave'
+import { setEditorEncodingPreviewView } from '../save/queue/editor-encoding-preview-views'
 
 /** `tab` is the pre-load snapshot, so its baseline is the version the draft was typed over. */
 function clearDraftUnlessWhitespaceOnly(
@@ -72,4 +73,10 @@ export function stampCleanTabDiskBaseline(
   } catch (err) {
     console.warn('[editor] failed to stamp disk baseline', err)
   }
+}
+
+/** A file load: legacy-encoded previews stay unsaveable and use the UTF-8 baseline that disk checks compare. */
+export function stampLoadedFileDiskBaseline(id: string, result: FileContent): void {
+  setEditorEncodingPreviewView(id, result.readOnlyEncoding !== undefined)
+  stampCleanTabDiskBaseline(id, result, result.utf8DiskSignature)
 }

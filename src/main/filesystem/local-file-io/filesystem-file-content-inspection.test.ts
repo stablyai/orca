@@ -6,6 +6,7 @@ import { MAX_NOTEBOOK_FILE_BYTES } from '../../../shared/editor/notebooks/notebo
 import { MAX_TEXT_FILE_SIZE, readLocalFileContent } from './filesystem-file-content-inspection'
 import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
+import { diskSignatureOfUtf8 } from './utf8-disk-signature'
 
 describe('readLocalFileContent', () => {
   let dir: string
@@ -41,7 +42,10 @@ describe('readLocalFileContent', () => {
       content: '// 中文𠮷\n',
       isBinary: false,
       readOnly: true,
-      readOnlyEncoding: 'gb18030'
+      readOnlyEncoding: 'gb18030',
+      utf8DiskSignature: getDiskBaselineSignature(
+        Buffer.from('2f2f20d6d0cec49534b2350a', 'hex').toString('utf8')
+      )
     })
   })
 
@@ -59,6 +63,8 @@ describe('readLocalFileContent', () => {
     expect(saved.equals(bytes)).toBe(true)
     expect(preview.content).toBe('// 测试中文\n')
     expect(preview.readOnly).toBe(true)
+    // Watcher reloads compare against the UTF-8 read, so unchanged bytes must match the baseline.
+    expect(preview.utf8DiskSignature).toBe(await diskSignatureOfUtf8(bytes))
   })
 
   it('reads a notebook past the text file limit only for a reader that opts in', async () => {

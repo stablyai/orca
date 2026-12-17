@@ -21,6 +21,7 @@ export const MAX_PREVIEWABLE_BINARY_SIZE = 50 * 1024 * 1024
 export type LocalFileContent = {
   readOnly?: true
   readOnlyEncoding?: 'gb18030'
+  utf8DiskSignature?: string
   mediaUrl?: string
   /** Bytes behind `mediaUrl`, for viewers that no longer see the content. */
   size?: number

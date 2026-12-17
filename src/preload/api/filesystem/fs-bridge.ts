@@ -68,6 +68,7 @@ export const fsApi = {
   }): Promise<{
     readOnly?: true
     readOnlyEncoding?: 'gb18030'
+    utf8DiskSignature?: string
     content: string
     isBinary: boolean
     isImage?: boolean

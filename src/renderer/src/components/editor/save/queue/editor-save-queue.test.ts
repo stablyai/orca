@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { createEditorSaveQueue } from './editor-save-queue'
 import type { EditorSaveQueue } from './editor-save-queue-contract'
+import { setEditorEncodingPreviewView } from './editor-encoding-preview-views'
 import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
 import {
   createEditorStore,
@@ -76,6 +77,7 @@ describe('editor save queue: one running and one queued save per record', () => 
 
   afterEach(() => {
     queue.dispose()
+    setEditorEncodingPreviewView('a', false)
     __clearSelfWriteRegistryForTests()
     vi.unstubAllGlobals()
   })
@@ -119,6 +121,18 @@ describe('editor save queue: one running and one queued save per record', () => 
     expect(await editSave).toBe('written')
     expect(await diffSave).toBe('blocked-stale')
     expect(disk.files.get(PATH)).toBe('from edit')
+  })
+
+  it('never writes a legacy-encoded preview, even on Overwrite', async () => {
+    setEditorEncodingPreviewView('a', true)
+    edit('a', 'converted')
+
+    expect(await queue.queueSave(file('a'), 'converted', 'overwrite')).toBe('failed')
+    expect(await queue.queueSave(file('a'), 'converted', 'user')).toBe('failed')
+    expect(disk.fs.writeFile).not.toHaveBeenCalled()
+
+    setEditorEncodingPreviewView('a', false)
+    expect(await queue.queueSave(file('a'), 'converted')).toBe('written')
   })
 
   it('settle (rename, delete, hot exit) drains the running and queued saves, cancelling neither', async () => {

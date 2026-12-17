@@ -1,4 +1,5 @@
 import type { AppStoreApi, EditorSaveQueue } from './editor-save-queue-contract'
+import { isEditorEncodingPreviewView } from './editor-encoding-preview-views'
 import {
   clearScheduledEditorAutoSave,
   createEditorAutoSaveScan
@@ -84,6 +85,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     const recordViewIds = [fileId, ...editorBufferSiblingViewIds(state, fileId)]
     // Read-only artifact tabs must never write agent-owned files.
     if (liveFile.readOnly === true) {
+      return 'failed'
+    }
+    // The text writer only emits UTF-8; even Overwrite must not convert a legacy-encoded preview.
+    if (recordViewIds.some(isEditorEncodingPreviewView)) {
       return 'failed'
     }
 
