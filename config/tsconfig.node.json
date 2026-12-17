@@ -27,6 +27,8 @@
     "../src/cli/runtime/connection/runtime-pid-liveness.ts",
     // The eval stand-in bot-eval-stand-in-contract.test.ts holds to the real runtime, and its imports.
     "../src/cli/bot-automation-eval/bot-automation-eval-host.ts",
+    "../src/cli/bot-automation-eval/bot-automation-eval-antigravity.ts",
+    "../src/cli/bot-automation-eval/bot-automation-eval-types.ts",
     "../src/cli/bot-automation-eval/bot-automation-eval-owner-tools.ts",
     "../src/cli/bot-automation-eval/bot-automation-eval-gh.ts",
     "../src/cli/bot-automation-eval/bot-automation-eval-gh-reads.ts",

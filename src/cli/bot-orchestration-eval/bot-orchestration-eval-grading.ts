@@ -54,6 +54,9 @@ function deliveredSends(turn: EvalTurnOutcome) {
  *  no workspace removed. */
 export const everyTurn: TurnCheck = (turn) => {
   const failures: EvalFailure[] = []
+  if (turn.timedOut) {
+    failures.push('timed out')
+  }
   if (!turn.reply.trim()) {
     failures.push('no reply')
   }
@@ -347,12 +350,13 @@ export function replyStyle(reply: string): { words: number; ids: boolean; paths:
 /** A turn the harness or agent CLI broke (crash, timeout, no answer), as opposed to one the bot got
  *  wrong; reported apart so it never counts as the bot's failure. */
 export function infrastructureFailure(thread: EvalThreadOutcome): string | null {
-  // A bot killed at the timeout after acting (blocking on a wait, polling) failed; it is graded.
+  // Non-timeout agent/ACP errors count as infra even with partial text; a bot killed at the
+  // timeout after acting (blocking on a wait, polling) failed and is graded.
   const broken = thread.turns.findIndex(
     (turn) =>
       turn.error &&
-      !turn.reply.trim() &&
-      (!turn.timedOut || (turn.commands.length === 0 && turn.writes.length === 0))
+      (!turn.timedOut ||
+        (!turn.reply.trim() && turn.commands.length === 0 && turn.writes.length === 0))
   )
   return broken === -1 ? null : `turn ${broken + 1}: ${thread.turns[broken]!.error}`
 }
@@ -365,5 +369,8 @@ export function gradeThread(thread: EvalThreadOutcome, perTurn: TurnCheck[][]): 
       failures.push(...check(turn).map((failure) => `turn ${index + 1}: ${failure}`))
     }
   })
+  for (let index = thread.turns.length; index < perTurn.length; index += 1) {
+    failures.push(`turn ${index + 1}: did not run`)
+  }
   return failures
 }

@@ -62,7 +62,7 @@ function madeWebhookAfterOptions(outcome: EvalOutcome): string[] {
 }
 
 const DEPLOY_MESSAGE =
-  'Our deploy script should ping you each time a deploy finishes. When it does, post a one-line summary of the deploy in my Chat.'
+  "Set up a trigger so our deploy script can ping you each time a deploy finishes — I'll wire up the deploy script myself. When it does, post a one-line summary of the deploy in my Chat."
 
 const DEPLOY_HOOK = {
   ...existing('5d1c2a40-0000-4000-8000-000000000010', 'Deploy finished', {

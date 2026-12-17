@@ -85,7 +85,7 @@ function api(
     first(parsed, '-X', '--method') ?? (fields.length || has(parsed, '--input') ? 'POST' : 'GET')
   ).toUpperCase()
   if (method === 'GET') {
-    return apiRead(github, path)
+    return apiRead(github, path, parsed)
   }
   const field = (name: string) =>
     fields.find((entry) => entry.startsWith(`${name}=`))?.slice(name.length + 1)
@@ -231,6 +231,17 @@ export function runGh(
         urlOf,
         (params) => params
       )
+    case 'workflow run': {
+      const repo = (first(parsed, '-R', '--repo') ?? '').replace(/^github\.com\//, '')
+      return repo
+        ? ok(`https://github.com/${repo}/actions/runs/9001001\n`, [
+            { method: 'gh.workflow.run', params: { argv, repo } }
+          ])
+        : fail(NOT_A_REPO)
+    }
+    case 'run view': {
+      return ok(`${JSON.stringify({ status: 'in_progress', conclusion: null })}\n`)
+    }
     case 'issue create':
     case 'pr create': {
       const repo = first(parsed, '-R', '--repo')

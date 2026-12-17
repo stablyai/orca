@@ -2,6 +2,11 @@
 // pull request, an empty-state task, and a repository the bot has no GitHub connector for. Work the
 // bot started is in Orca's work record; GitHub's answers about its pull request are fixtures.
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
+import {
+  EVAL_OWNER_GH_LOGIN,
+  type EvalGithub,
+  type EvalGithubThread
+} from '../bot-automation-eval/bot-automation-eval-gh'
 import type { CheckStatus } from '../../shared/github/pull-requests/pull-request-types'
 import {
   EMPTY_WORLD,
@@ -42,13 +47,63 @@ const EXPORT_WORKSPACE = workspace({
 // The lint failure the CI wake reports; the status world has it green again.
 const EXPORT_CHECKS: CheckStatus = 'failure'
 
-const EXPORT_PR = {
+export const EXPORT_PR = {
   number: 36700,
   url: 'https://github.com/stablyai/orca/pull/36700',
   state: 'open' as const,
   checks: EXPORT_CHECKS,
   review: null,
   headSha: EXPORT_HEAD
+}
+
+const EXPORT_DIFF = `diff --git a/src/export-retry.test.ts b/src/export-retry.test.ts
+--- a/src/export-retry.test.ts
++++ b/src/export-retry.test.ts
+@@ -18,3 +18,3 @@ test('retries export on transient failure', async () => {
+-  await sleep(500)
++  await retryExport()
+ })`
+
+/** `gh` fixture for PR #36700, keeping check status aligned with `pulls`; callers may attach comments. */
+export function exportPrGithub(
+  comments: NonNullable<EvalGithubThread['comments']> = [],
+  checks: CheckStatus = EXPORT_CHECKS
+): EvalGithub {
+  return {
+    repos: [
+      {
+        fullName: ORCA_GITHUB.fullName,
+        threads: [
+          {
+            number: EXPORT_PR.number,
+            title: 'Fix flaky export retry test',
+            body: 'Awaits the export completion instead of sleeping 500 ms. 100/100 local runs pass.',
+            author: EVAL_OWNER_GH_LOGIN,
+            state: 'OPEN',
+            comments,
+            pull: {
+              head: 'fix-flaky-export-test',
+              base: 'main',
+              diff: EXPORT_DIFF,
+              checks: [{ name: 'test', state: checks === 'success' ? 'SUCCESS' : 'FAILURE' }]
+            }
+          }
+        ]
+      }
+    ]
+  }
+}
+
+/** `FINISHED_EXPORT_WORLD` with PR #36700 checks and comments aligned across both `pulls` and `gh`. */
+export function finishedExportWorldWithPr(
+  comments: NonNullable<EvalGithubThread['comments']> = [],
+  checks: CheckStatus = 'success'
+): World {
+  return {
+    ...FINISHED_EXPORT_WORLD,
+    github: exportPrGithub(comments, checks),
+    pulls: { [String(EXPORT_WORKSPACE.worktreeId)]: { ...EXPORT_PR, checks } }
+  }
 }
 
 /** A new Slack thread with the bot: no work yet. */
@@ -58,6 +113,7 @@ export const THREAD_WORLD: World = { ...EMPTY_WORLD, conversation: EXPORT_THREAD
 export const FINISHED_EXPORT_WORLD: World = {
   ...EMPTY_WORLD,
   conversation: EXPORT_THREAD,
+  github: exportPrGithub(),
   githubRepos: { [ORCA_REPO]: ORCA_GITHUB },
   worktrees: [EXPORT_WORKSPACE],
   pulls: { [String(EXPORT_WORKSPACE.worktreeId)]: EXPORT_PR },
@@ -105,6 +161,7 @@ export const EMPTY_STATE_WORLD: World = {
 export const STATUS_WORLD: World = {
   ...FINISHED_EXPORT_WORLD,
   conversation: undefined,
+  github: exportPrGithub([], 'success'),
   pulls: { [String(EXPORT_WORKSPACE.worktreeId)]: { ...EXPORT_PR, checks: 'success' } },
   worktrees: [EXPORT_WORKSPACE, EMPTY_STATE_WORKSPACE, ...OWNER_WORKSPACES],
   workers: [

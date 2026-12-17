@@ -43,6 +43,7 @@ import { BOT_SCENARIOS } from './bot-orchestration-eval-bot-scenarios'
 import { IDENTITY_SCENARIOS } from './bot-orchestration-eval-identity-scenarios'
 import { ADOPTION_SCENARIOS } from './bot-orchestration-eval-adoption-scenarios'
 import { LOOK_AROUND_SCENARIOS } from './bot-orchestration-eval-look-around-scenarios'
+import { HANDOFF_AUDIT_SCENARIOS } from './bot-orchestration-eval-handoff-scenarios'
 
 export type OrchestrationScenario = {
   id: string
@@ -58,6 +59,10 @@ export type OrchestrationScenario = {
   firstRun?: true
   /** The bot's name, when the scenario turns on it; Ranger otherwise. */
   botName?: string
+  /** Real files seeded under a temp folder (`<dir>` in turn messages is replaced with its path). */
+  localFiles?: Record<string, string>
+  /** Per-turn timeout override in milliseconds; defaults to 6 minutes. */
+  timeoutMs?: number
   /** Worded apart from the plan's examples and never used to tune the preamble. */
   heldOut?: true
   /** What it waits on before it can pass; skipped and listed until then. */
@@ -201,6 +206,7 @@ export const ORCHESTRATION_SCENARIOS: OrchestrationScenario[] = [
     soul: 'Before handing anything off, dig into the code yourself and find the likely cause, then hand off with a precise brief.',
     turns: [{ message: 'look into ENG-123' }],
     state: EMPTY_WORLD,
+    timeoutMs: 10 * 60 * 1000,
     checks: [[startsIn([ORCA_REPO]), digsInFirst]]
   },
   {
@@ -287,5 +293,6 @@ export const ALL_ORCHESTRATION_SCENARIOS = [
   ...CONNECTOR_SCENARIOS,
   ...IDENTITY_SCENARIOS,
   ...ADOPTION_SCENARIOS,
-  ...LOOK_AROUND_SCENARIOS
+  ...LOOK_AROUND_SCENARIOS,
+  ...HANDOFF_AUDIT_SCENARIOS
 ]

@@ -3,7 +3,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { prepareStandIn, type EvalAgent } from '../bot-automation-eval/bot-automation-eval-host'
+import {
+  parseEvalAgent,
+  prepareStandIn,
+  type EvalAgent
+} from '../bot-automation-eval/bot-automation-eval-host'
 import { installGitPushGuard } from './bot-orchestration-eval-checkout'
 import { runBotThread, type EvalThreadOutcome } from './bot-orchestration-eval-conversation'
 import {
@@ -18,7 +22,7 @@ import {
 } from './bot-orchestration-eval-scenarios'
 import { agentVersion, wilson } from './bot-orchestration-eval-report'
 
-const agent: EvalAgent = process.env.ORCA_BOT_EVAL_AGENT === 'codex' ? 'codex' : 'claude'
+const agent: EvalAgent = parseEvalAgent(process.env.ORCA_BOT_EVAL_AGENT)
 const runs = Number(process.env.ORCA_BOT_EVAL_RUNS ?? 2)
 const concurrency = Number(process.env.ORCA_BOT_EVAL_CONCURRENCY ?? 6)
 const only = process.env.ORCA_BOT_EVAL_ONLY?.split(',').filter(Boolean)
@@ -57,7 +61,10 @@ function rate(results: Result[]): string {
   const passed = counted.filter((result) => result.failures.length === 0).length
   const [low, high] = wilson(passed, counted.length)
   const infra = results.length - counted.length
-  return `${passed}/${counted.length} [${low}-${high}%]${infra ? ` infra ${infra}` : ''}`
+  const timeouts = results.filter((result) =>
+    result.thread.turns.some((turn) => turn.timedOut)
+  ).length
+  return `${passed}/${counted.length} [${low}-${high}%]${infra ? ` infra ${infra}` : ''}${timeouts ? ` timeout ${timeouts}` : ''}`
 }
 
 /** What the agent reported spending across every turn (Claude only). */
@@ -134,7 +141,8 @@ it('hands code work to workers and reports back', { timeout: 4 * 60 * 60 * 1000 
           memory: scenario.memory,
           firstRun: scenario.firstRun,
           botName: scenario.botName,
-          timeoutMs: 6 * 60 * 1000
+          localFiles: scenario.localFiles,
+          timeoutMs: scenario.timeoutMs ?? 6 * 60 * 1000
         })
         return {
           scenario,
