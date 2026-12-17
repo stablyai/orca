@@ -797,7 +797,7 @@
             "agent.status.changed": "1.4.160",
             "workspace.changed": "1.4.246",
             "editor.typography.changed": "1.4.257",
-            "chat.queue.changed": "1.4.313"
+            "chat.queue.changed": "1.4.314"
           }
         }
       },
@@ -1735,7 +1735,7 @@
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
             "history:read": "1.4.259",
-            "queue:read": "1.4.313"
+            "queue:read": "1.4.314"
           }
         }
       },

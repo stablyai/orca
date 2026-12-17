@@ -114,14 +114,14 @@ it('requires a newer host for a sixth subscription even when the event name is o
       events: Array.from({ length: count }, () => ({ on: 'editor.typography.changed' }))
     }
   })
-  const underdeclared = manifest('>=1.4.312', 6)
-  expect(parsePluginManifest(manifest('>=1.4.312', 5)).ok).toBe(true)
+  const underdeclared = manifest('>=1.4.313', 6)
+  expect(parsePluginManifest(manifest('>=1.4.313', 5)).ok).toBe(true)
   expect(parsePluginManifest(underdeclared)).toMatchObject({
     ok: false,
-    error: expect.stringMatching(/engines\.orca.*1\.4\.313/)
+    error: expect.stringMatching(/engines\.orca.*1\.4\.314/)
   })
   expect(parseHostPluginManifest(underdeclared).ok).toBe(true)
-  expect(parsePluginManifest(manifest('>=1.4.313', 6)).ok).toBe(true)
+  expect(parsePluginManifest(manifest('>=1.4.314', 6)).ok).toBe(true)
 })
 
 describe('status bar item alignment', () => {
