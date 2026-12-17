@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { GroupHeaderRow } from '../row-types'
+import type { GroupHeaderRow, Row } from '../row-types'
 import { scopeHostSectionCollapse } from './host-section-collapse'
 
 describe('scopeHostSectionCollapse', () => {
@@ -11,19 +11,26 @@ describe('scopeHostSectionCollapse', () => {
       icon: { kind: 'all' },
       hostId: 'ssh:box'
     }
-    expect(
-      scopeHostSectionCollapse({
-        rows: [lane],
-        plannedRows: [lane],
-        collapsedGroups: new Set(['all'])
-      })[0]
-    ).toMatchObject({ collapseKey: 'all:host:ssh:box' })
-    expect(
-      scopeHostSectionCollapse({
-        rows: [lane],
-        plannedRows: [lane],
-        collapsedGroups: new Set(['all:host:ssh:box'])
-      })[0]
-    ).toMatchObject({ collapseKey: 'all:host:ssh:box' })
+    const child: Row = {
+      type: 'pending-creation',
+      key: 'child',
+      creationId: 'c1',
+      repo: undefined
+    }
+    const projectViewCollapsed = scopeHostSectionCollapse({
+      rows: [lane, child],
+      plannedRows: [lane],
+      collapsedGroups: new Set(['all'])
+    })
+    expect(projectViewCollapsed).toHaveLength(2)
+    expect(projectViewCollapsed[0]).toMatchObject({ collapseKey: 'all:host:ssh:box' })
+
+    const hostViewCollapsed = scopeHostSectionCollapse({
+      rows: [lane, child],
+      plannedRows: [lane],
+      collapsedGroups: new Set(['all:host:ssh:box'])
+    })
+    expect(hostViewCollapsed).toHaveLength(1)
+    expect(hostViewCollapsed[0]).toMatchObject({ collapseKey: 'all:host:ssh:box' })
   })
 })
