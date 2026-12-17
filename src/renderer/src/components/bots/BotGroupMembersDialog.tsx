@@ -218,7 +218,7 @@ export function BotGroupMembersDialog({
           ? t('bots.groups.saving', 'Saving…')
           : group
             ? t('bots.groups.save', 'Save')
-            : t('bots.groups.create', 'Create')}
+            : t('bots.groups.create', 'Create group chat')}
       </Button>
     </>
   )

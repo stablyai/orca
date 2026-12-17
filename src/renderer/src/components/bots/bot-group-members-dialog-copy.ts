@@ -26,6 +26,6 @@ export function missingText(missing: ReturnType<typeof botGroupMissing>): string
     : missing === 'pickOne'
       ? translate('bots.groups.pickOne', 'Pick a bot')
       : missing === 'nameIt'
-        ? translate('bots.groups.nameIt', 'Name the group')
+        ? translate('bots.groups.nameIt', 'Name the group chat')
         : null
 }

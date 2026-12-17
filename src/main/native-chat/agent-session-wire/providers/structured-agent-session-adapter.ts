@@ -70,6 +70,8 @@ export type AgentSessionAcquisition = {
   launchAccount: AgentSessionLaunchAccountProof
   /** Operational saved-account key when the home alone can't say (see `launchAccountKey`). */
   accountKey?: string
+  /** Selection the launch was prepared for, when a failed restore leaves `accountKey` elsewhere. */
+  accountTarget?: string
 }
 
 /** The host creates the command’s running turn; the child translator ends it and writes its result. */
@@ -152,6 +154,7 @@ export type StructuredAgentSessionAcquireInput = Pick<
   'identity' | 'fence' | 'spawnToken'
 > &
   Partial<Omit<StructuredAgentSessionStartupAttempt, 'identity' | 'fence' | 'spawnToken'>> & {
+    restartAccountCurrent?: RestartAccountCheck
     startedFor?: string | undefined
     passiveRelayRebind?: boolean | undefined
     recordPhase?: AgentSessionCreatePhaseRecorder
@@ -385,3 +388,7 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Acknowledge only after dead-child, lease and journal ownership release. */
   acknowledgeSessionRelease?(sessionId: string, acquisition?: AcquisitionReceipt): void
 }
+
+export type RestartAccountCheck = (key: string | undefined, apiKey?: boolean) => boolean
+/** `cardId`: the queued card a restart send became, which keeps it through each redelivery. */
+export type RestartSelection = { messageId: string; cardId?: string; current: RestartAccountCheck }

@@ -91,7 +91,7 @@ export function useMobileBotLinkActions(controller: HostScreenController) {
     }
     try {
       await removeMobileGroupLink(client, facts.group.id, facts.botId, facts.botHostId)
-      controller.newBot.created()
+      controller.newBot.created(facts.group.hostId)
       showActionToast(
         t('bots.groups.removedLinkToast', 'Removed {{name}} from “{{group}}”', {
           name: facts.name,
@@ -101,7 +101,7 @@ export function useMobileBotLinkActions(controller: HostScreenController) {
           label: t('bots.groups.undoRemoveLink', 'Undo'),
           onPress: () => {
             void addMobileGroupLink(client, facts.group.id, facts.botId)
-              .then(() => controller.newBot.created())
+              .then(() => controller.newBot.created(facts.group.hostId))
               .catch((error: unknown) => showToast(botFailureMessage(error) ?? String(error)))
           }
         }
