@@ -10,7 +10,7 @@ export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscr
 export type WindowVisibilityWakes = {
   /** Held specs stay live through a park; their hold's end parks them. */
   isHeld: (index: number) => boolean
-  wake: (specIndexes: readonly number[], holdMs: number, worktreeId?: string) => void
+  wake: (specIndexes: readonly number[], holdMs: number | 'replay', worktreeId?: string) => void
   clear: () => void
 }
 
@@ -48,13 +48,17 @@ export function createWindowVisibilityWakes(deps: {
       if (!deps.canWake()) {
         return
       }
-      const woken = specIndexes.filter((index) => deps.entries[index] !== undefined)
+      const woken = specIndexes.filter((index) =>
+        holdMs === 'replay' ? holds.has(index) : deps.entries[index] !== undefined
+      )
       const promote = woken.some((index) => {
         const scope = deps.entries[index].wakeWorktreeId
         return scope && scope !== worktreeId
       })
       for (const index of woken) {
-        hold(index, holdMs)
+        if (holdMs !== 'replay') {
+          hold(index, holdMs)
+        }
         if (promote && deps.entries[index].wakeWorktreeId) {
           deps.stop(index)
         }

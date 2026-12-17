@@ -1,3 +1,7 @@
+import {
+  isRuntimeSubscriptionReplayResponse,
+  tagRuntimeSubscriptionReplayResponse
+} from '../../../../../shared/remote-runtime/rpc/runtime-subscription-replay'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
 import { clearWebSessionCloseIntentsForOwner } from '../closing/web-session-close-intent'
@@ -128,12 +132,16 @@ export function installGlobalSessionTabsSubscriptions({
     }
     let requestedInitialLoad = false
     const expectedTrackingGeneration = getWebSessionTabsTrackingGeneration(environmentId)
+    const specIndex = environmentIdBySpec.length
+    let replayInventory = false
     environmentIdBySpec.push(environmentId)
     subscriptionSpecs.push({
       subscribe: (
         isCurrent,
         { visibilityGeneration, background, wakeHiddenSinceMs, wakeWorktreeId, ended }
       ) => {
+        let replayFirstFrame = replayInventory && background && !wakeWorktreeId
+        replayInventory = false
         // An expired wake with no response leaves a gap for the next notice to repair.
         if (background) {
           awaitingWake.add(environmentId)
@@ -168,6 +176,14 @@ export function installGlobalSessionTabsSubscriptions({
               ) {
                 return
               }
+              // A reconnect may have missed the final notice in a different workspace.
+              if (wakeWorktreeId && isRuntimeSubscriptionReplayResponse(response)) {
+                replayInventory = true
+                dispose.wakeWhileHidden([specIndex], 'replay')
+                return
+              }
+              const replay = replayFirstFrame
+              replayFirstFrame = false
               // Why: an end frame never reaches onClose, and an error response leaves the stream dead.
               if (!response.ok || isSessionTabsStreamEnd(response.result)) {
                 ended()
@@ -185,7 +201,7 @@ export function installGlobalSessionTabsSubscriptions({
                 event: response.ok
                   ? response.result
                   : ({ type: 'end' } satisfies SessionTabsStreamEvent),
-                response,
+                response: replay ? tagRuntimeSubscriptionReplayResponse(response) : response,
                 awaitingVisibilityResumeInventory,
                 coordinator
               })
