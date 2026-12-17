@@ -227,7 +227,8 @@ export function NativeChatMessageList({
   const transcriptScroll = useNativeChatTranscriptScroll({
     scrollRef,
     contentRef,
-    itemCount: slots.length,
+    // While streaming, the resize observer follows measured growth before paint. Pinning each estimate can block on the compositor.
+    itemCount: working && typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
     isWorking: working,
     showsTailRow: tailRow !== null,
     isVisible,

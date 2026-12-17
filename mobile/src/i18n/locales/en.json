@@ -1009,7 +1009,9 @@
       "usage": "Usage",
       "agents": "Agents",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}, choose another computer"
+      "chooseComputer": "{{desktop}}, choose another computer",
+      "more": "More",
+      "activity": "Activity"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -1063,6 +1065,25 @@
       "workspaceCount_one": "{{count}} workspace",
       "workspaceCount_other": "{{count}} workspaces",
       "workspaceListUnavailable": "Workspace list unavailable"
+    },
+    "search": {
+      "placeholder": "Search or start new",
+      "start": "Start",
+      "newWorkspace": "New workspace",
+      "newBot": "New bot",
+      "workspaces": "Workspaces",
+      "agents": "Agents",
+      "noResults": "No bots, workspaces or agents match “{{query}}”.",
+      "hint": "Search bots, workspaces and agents on every computer."
+    },
+    "start": {
+      "title": "Start",
+      "sideChatWith": "Side chat with",
+      "allBots": "All bots"
+    },
+    "more": {
+      "tasksNeedsComputer": "Connect a computer to see its tasks",
+      "settings": "Settings"
     }
   },
   "hooks": {
@@ -4090,6 +4111,8 @@
       "editInChatBox": "Your edit is in the chat box.",
       "queueChangedMove": "This queue changed. Try moving the message again.",
       "reconnectToEdit": "Reconnect to edit.",
+      "couldNotSend": "Couldn't send",
+      "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
       "sendFailedWaitForAgent": "Couldn't send — tap Send to retry once the agent finishes",
       "stoppedBeforeSent": "Stopped before it was sent"
     },
@@ -10114,5 +10137,31 @@
     "summary": "Repos {{repos}} · Changes {{files}}",
     "unavailable": "No checkouts available",
     "clean": "Clean"
+  },
+  "activity": {
+    "access": {
+      "title": "{{person}} wants to ask {{bot}}",
+      "state": "Access request"
+    },
+    "options": {
+      "clearRead": "Clear read"
+    },
+    "sections": {
+      "updates": "Updates"
+    },
+    "empty": {
+      "itemsFailed": "Couldn’t load some bot items",
+      "retry": "Retry",
+      "caughtUp": "You’re all caught up",
+      "pairComputer": "Pair a computer to see its activity here.",
+      "loading": "Loading activity…",
+      "noComputerBody": "Activity shows up here once a computer connects.",
+      "noUnread": "No unread activity",
+      "body": "Agents that need you, finished turns and bot asks show up here."
+    },
+    "filter": {
+      "unread": "Unread",
+      "all": "All"
+    }
   }
 }

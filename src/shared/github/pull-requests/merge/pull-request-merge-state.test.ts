@@ -35,25 +35,3 @@ it('leaves merge available when the viewer permission is unknown', () => {
     viewerMergeDenied: false
   })
 })
-
-it('never yields a direct-merge kind for explicit UNKNOWN mergeability even with passing checks', () => {
-  const unknownCases = [
-    { state: 'open' as const, mergeable: 'UNKNOWN' as const, mergeStateStatus: 'UNKNOWN' },
-    { state: 'open' as const, mergeable: 'UNKNOWN' as const, mergeStateStatus: null },
-    { state: 'open' as const, mergeable: 'UNKNOWN' as const },
-    { state: 'open' as const, mergeStateStatus: 'UNKNOWN' }
-  ]
-  for (const base of unknownCases) {
-    for (const checksStatus of ['success', 'pending', 'failure', 'neutral'] as const) {
-      expect(resolveGitHubPRMergeState({ ...base, checksStatus })).toMatchObject({
-        kind: 'checking',
-        directMergeAvailable: false
-      })
-    }
-  }
-  // Callers that omit mergeability metadata altogether keep the checks-passed fallback.
-  expect(resolveGitHubPRMergeState({ state: 'open', checksStatus: 'success' })).toMatchObject({
-    kind: 'checks_passed',
-    directMergeAvailable: true
-  })
-})

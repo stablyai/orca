@@ -192,8 +192,13 @@ export async function installOnJournal(
     })
   }
   const turnContextHost = host
-  subscribeTurnContextFeeds(turnContextHost, deps.turnContext, (sessionId, clientMessageId, body) =>
-    writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body)
+  subscribeTurnContextFeeds(
+    turnContextHost,
+    deps.turnContext,
+    (sessionId, clientMessageId, body) =>
+      writeStructuredAgentSessionOrcaNote(turnContextHost, sessionId, clientMessageId, body),
+    (sessionId, keys) =>
+      void store.updateRecord(sessionId, { kind: 'bot-context-keys', keys }).catch(() => {})
   )
   let turnAttention:
     | ReturnType<NonNullable<StructuredAgentSessionRuntimeDeps['createTurnAttention']>>
@@ -266,6 +271,7 @@ export async function installOnJournal(
     detachCatalog?.()
     stopCommands?.()
     stopChatFileSweep?.()
+    deps.turnContext?.dispose?.()
     await providerNaming.stop()
     throw error
   }
@@ -288,6 +294,7 @@ export async function installOnJournal(
       detachCatalog?.()
       stopCommands?.()
       stopChatFileSweep?.()
+      deps.turnContext?.dispose?.()
       return namingStopped
     }
   }
