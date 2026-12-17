@@ -10,8 +10,8 @@
   {
     "filePath": "src/main/startup/quit/main-process-quit.ts",
     "kind": "object-property:message",
-    "text": "will-quit cleanup for update install; daemonTeardown=disconnect",
-    "dynamic": false,
+    "text": "will-quit cleanup for update install; daemonTeardown=",
+    "dynamic": true,
     "count": 1,
     "reason": "Updater lifecycle diagnostics are not displayed as UI copy."
   },

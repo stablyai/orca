@@ -1,3 +1,4 @@
+import type { Socket } from 'node:net'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
@@ -47,7 +48,7 @@ export class DaemonRequestRouter {
     this.processInspections = new DaemonProcessInspections(options.host)
   }
 
-  async route(clientId: string, request: DaemonRequest): Promise<unknown> {
+  async route(clientId: string, request: DaemonRequest, sender?: Socket): Promise<unknown> {
     const client = this.options.connections.get(clientId)
     switch (request.type) {
       case 'probeProviderCwd':
@@ -197,7 +198,13 @@ export class DaemonRequestRouter {
         }
       }
       case 'shutdownIfIdle':
-        return answerShutdownIfIdle(this.options, clientId, request.id)
+        return answerShutdownIfIdle(
+          this.options,
+          clientId,
+          request.id,
+          request.payload?.stopProviderRelays === true,
+          sender
+        )
       case 'getSnapshot':
         return this.getSnapshot(request.payload)
       case 'getSize':

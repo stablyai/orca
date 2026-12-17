@@ -10,6 +10,7 @@ import {
 } from '../protocol/daemon-protocol-version'
 import type { DaemonRequest } from '../protocol/daemon-rpc-contract'
 import { createDaemonProviderRelays } from '../provider-relay/daemon-provider-relays'
+import { stopProviderRelaysForCompleteQuit } from '../provider-relay/provider-relay-close-state'
 import type { ProviderRelayHost } from '../provider-relay/provider-relay-host'
 import { answerProviderRelayRequest } from '../provider-relay/provider-relay-requests'
 import { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
@@ -18,6 +19,7 @@ import type { DaemonServerOptions } from './daemon-server-options'
 import { answerDaemonControlRequest } from './daemon-control-request'
 import { answerProviderRequest } from './daemon-provider-requests'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
+import { originalDaemonTransportStillConnected } from './daemon-shutdown-requests'
 
 export type DaemonRelayServerOptions = {
   socketPath: string
@@ -213,14 +215,15 @@ export class DaemonRelayServer {
       async () =>
         answerProviderRequest(request, this.connections.get(clientId), socket, this.providerWork) ??
         answerProviderRelayRequest(request, this.connections.get(clientId), socket, this.relays) ??
-        this.routeRelayControlRequest(clientId, request),
+        this.routeRelayControlRequest(clientId, request, socket),
       () => this.lifecycle.startPendingShutdownReply(clientId, request.id)
     )
   }
 
   private async routeRelayControlRequest(
     clientId: string,
-    request: DaemonRequest
+    request: DaemonRequest,
+    sender: Socket
   ): Promise<unknown> {
     if (
       request.type === 'ping' ||
@@ -240,9 +243,22 @@ export class DaemonRelayServer {
     }
     if (request.type === 'shutdownIfIdle') {
       const client = this.connections.get(clientId)
+      if (client?.controlSocket !== sender) {
+        return { retiring: false }
+      }
+      const stream = client?.streamSocket ?? null
+      if (
+        request.payload?.stopProviderRelays === true &&
+        client &&
+        stream &&
+        this.connections.size === 1 &&
+        this.connections.hasOnlyTransportsFor(client)
+      ) {
+        await stopProviderRelaysForCompleteQuit(this.relays)
+      }
       const retiring =
         client !== undefined &&
-        client.streamSocket !== null &&
+        originalDaemonTransportStillConnected(this.connections, client, stream) &&
         this.connections.size === 1 &&
         this.connections.hasOnlyTransportsFor(client) &&
         this.relays.idle()

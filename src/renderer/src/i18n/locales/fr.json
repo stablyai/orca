@@ -29742,7 +29742,8 @@
   "quitAndStopAllSessions": {
     "title": "Quitter complètement",
     "message": "Arrêter toutes les sessions de terminal et quitter Orca ?",
-    "detail": "Orca ferme tous les onglets de terminal et arrête leurs sessions, y compris les agents qui tournent dans des terminaux, puis quitte. Quitter simplement les laisse tourner pour qu'Orca s'y reconnecte au prochain lancement. Les sessions de terminal sur des hôtes distants peuvent continuer d'y tourner. Tout travail non enregistré dans un terminal est perdu et les onglets fermés ne reviennent pas au prochain lancement. Cette action est irréversible.",
+    "detail": "Orca ferme tous les onglets de terminal et arrête leurs sessions, y compris les agents qui tournent dans des terminaux, puis quitte. Orca essaie aussi d’arrêter les agents de bots locaux et leurs tâches en arrière-plan. En quittant normalement, les sessions de terminal restent actives et les bots inactifs ont le temps de se reconnecter avant de s’arrêter. Les sessions de terminal sur des hôtes distants peuvent continuer d'y tourner. Tout travail non enregistré dans un terminal est perdu et les onglets fermés ne reviennent pas au prochain lancement. Cette action est irréversible.",
+    "daemonStopUnconfirmed": "Orca n’a pas pu confirmer l’arrêt de tous les processus locaux en arrière-plan. Certains peuvent rester actifs après la fermeture d’Orca.",
     "confirm": "Arrêter et quitter",
     "cancel": "Annuler",
     "failed": "Impossible d'arrêter toutes les sessions de terminal, Orca reste donc ouvert.",

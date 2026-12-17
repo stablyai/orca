@@ -293,6 +293,8 @@ export abstract class DaemonPtyRuntimeState {
     return this.lastAuthenticatedIdentity ? { ...this.lastAuthenticatedIdentity } : null
   }
 
+  getDaemonEndpoint = () => ({ socketPath: this.socketPath, tokenPath: this.tokenPath })
+
   getLastAuditObservation(): DaemonAuditObservation | null {
     return this.lastAuditObservation
   }

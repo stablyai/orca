@@ -20,7 +20,10 @@ import {
   installProviderRelayRunGate,
   providerRelayRunLiveness
 } from '../../../provider-relay/provider-relay-run-liveness'
-import { ProviderRelayCloseState } from '../provider-relay-close-state'
+import {
+  ProviderRelayCloseState,
+  stopProviderRelaysForCompleteQuit
+} from '../provider-relay-close-state'
 import { ProviderRelayHost } from '../provider-relay-host'
 import type { ProviderRelayDirectory } from '../provider-relay-directory'
 
@@ -96,6 +99,69 @@ function fakeManagedProcess(
 }
 
 describe('ProviderRelayHost.close', () => {
+  it.each([
+    ['', 'its undelivered exit without stdout'],
+    ['{"method":"quit/replay","params":{"text":"unread output"}}\n', 'its unacknowledged output']
+  ])('stops the agent on complete quit and keeps its outcome (%j, %s)', async (output) => {
+    const dir = await mkdtemp(join(tmpdir(), 'orca-relay-quit-replay-'))
+    tempDirs.push(dir)
+    const managed = fakeManagedProcess(() => ({ root: 'exited', tree: 'exited' }))
+    const host = new ProviderRelayHost({
+      runtimeDir: dir,
+      appVersion: '1.0.0',
+      entryPath: null,
+      platform: 'linux',
+      acceptsWork: () => true,
+      onLiveCountChanged: () => {},
+      log: () => {},
+      prepareDirectory: async () => ({
+        directory: dir,
+        spawn: () => managed,
+        reaper: () => ({
+          capture: async () => {},
+          reap: async () => 'exited',
+          treeVerdict: 'exited',
+          forcedReapAttempted: false
+        })
+      })
+    })
+    try {
+      const spawned = await host.spawn(
+        {
+          command: '/usr/bin/codex',
+          args: ['app-server'],
+          cwd: dir,
+          env: {},
+          ownerExecutable: '/usr/local/bin/orca-provider-exec'
+        },
+        'chat-quit-replay',
+        undefined,
+        'codex-app-server'
+      )
+      expect(spawned).toHaveProperty('relayId')
+      if (!('relayId' in spawned) || !(managed.child.stdout instanceof PassThrough)) {
+        throw new Error('Relay fixture lacks a stdout stream')
+      }
+      managed.child.stdout.end(output)
+      await stopProviderRelaysForCompleteQuit(host)
+      expect(managed.rootExitObserved).toBe(true)
+      expect(host.idle()).toBe(false)
+
+      const socket = new PassThrough()
+      const chunks: string[] = []
+      socket.on('data', (chunk: Buffer) => chunks.push(chunk.toString()))
+      const attached = await host.attach('next-client', { socket }, spawned.relayId, 0)
+      expect(attached.exit).not.toBeNull()
+      expect(chunks.join('')).toContain('relayExit')
+      if (output) {
+        expect(chunks.join('')).toContain('unread output')
+      }
+      socket.destroy()
+    } finally {
+      await host.dispose()
+    }
+  })
+
   it('keeps the relay registered and returns false until both root and descendant tree are proven exited', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'orca-relay-host-close-'))
     tempDirs.push(dir)

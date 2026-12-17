@@ -25,16 +25,16 @@ import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 
 const KNOWN_PROTOCOLS: readonly number[] = [PROTOCOL_VERSION, ...PREVIOUS_DAEMON_PROTOCOL_VERSIONS]
 
-function profileRuntimeDirs(userDataPath: string): [string, string] {
+export function profileRuntimeDirs(userDataPath: string): [string, string] {
   const runtimeDir = daemonRuntimeDirFor(userDataPath)
   return [runtimeDir, relayRuntimeDirFor(runtimeDir)]
 }
 
-async function liveDaemonProtocols(userDataPath: string) {
+export async function liveDaemonProtocols(userDataPath: string, signal?: AbortSignal) {
   const live: { dir: string; protocol: number; relay: boolean }[] = []
   const [primary, relay] = profileRuntimeDirs(userDataPath)
   for (const dir of [primary, relay]) {
-    const protocols = await listLiveDaemonProtocols(dir, KNOWN_PROTOCOLS)
+    const protocols = await listLiveDaemonProtocols(dir, KNOWN_PROTOCOLS, signal)
     if (protocols === null) {
       throw new Error('Could not verify which terminal daemons are running.')
     }

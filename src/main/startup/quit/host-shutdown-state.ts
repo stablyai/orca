@@ -1,8 +1,13 @@
+import { awaitWithinDeadline } from '../../../shared/concurrency/promise-timeout-fallback'
+
 // Set synchronously once the host commits to shutting down (Electron will-quit, orcad shutdown admission).
 let hostShuttingDown = false
 const shutdownListeners = new Set<() => void>()
 // Reversible quit fence held during vetoable Electron before-quit until quit commits or aborts.
 let hostQuitPending: PromiseWithResolvers<void> | null = null
+let completeQuitRequested = false
+let completeQuitConfirmation: Promise<boolean> | undefined
+let chosenCompleteQuit: boolean | undefined
 // Permanent terminal admission latch once uninstall cleanup is confirmed and committed.
 let hostUninstallFenced = false
 // Temporary refcounted fence held while uninstall revalidates live targets before commit.
@@ -45,6 +50,44 @@ export function markHostQuitPending(): void {
 export function clearHostQuitPending(): void {
   hostQuitPending?.resolve()
   hostQuitPending = null
+  completeQuitRequested = false
+  completeQuitConfirmation = undefined
+  chosenCompleteQuit = undefined
+}
+
+export function confirmCompleteQuit(check: () => Promise<boolean>): Promise<boolean> {
+  if (chosenCompleteQuit !== undefined) {
+    return Promise.resolve(false)
+  }
+  const pending = Promise.resolve()
+    .then(check)
+    .then((confirmed) => {
+      if (completeQuitConfirmation !== pending || chosenCompleteQuit !== undefined) {
+        return false
+      }
+      completeQuitConfirmation = undefined
+      completeQuitRequested ||= confirmed
+      return confirmed
+    })
+  completeQuitConfirmation = pending
+  return pending
+}
+
+export async function chooseCompleteQuit(deadlineAt: number): Promise<boolean> {
+  while (completeQuitConfirmation && !completeQuitRequested) {
+    const pending = completeQuitConfirmation
+    if (!(await awaitWithinDeadline(pending, deadlineAt, Date.now)).ok) {
+      break
+    }
+  }
+  return (chosenCompleteQuit ??= completeQuitRequested)
+}
+
+export function clearDeferredCompleteQuit(): void {
+  if (!hostQuitPending && !hostShuttingDown) {
+    completeQuitRequested = false
+    completeQuitConfirmation = undefined
+  }
 }
 
 export function isHostQuitPending(): boolean {

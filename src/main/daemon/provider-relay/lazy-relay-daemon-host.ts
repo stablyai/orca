@@ -23,6 +23,7 @@ export const isCurrentRelayAdoptionIncomplete = (): boolean => currentAdoptIncom
 let launchController: AbortController | undefined
 let lastAdoptIncomplete = false
 export const isLazyRelayAdoptionIncomplete = (): boolean => lastAdoptIncomplete
+export const pendingLazyRelayLaunch = () => inFlightEnsure
 let shutdownEpoch = 0
 let currentEnsureEpoch = 0
 let lastShutdownKillDaemon = false
@@ -270,6 +271,8 @@ export async function ensureLazyRelayClient(
 }
 
 export const currentLazyRelayClient = () => adoptedClients.get(PROTOCOL_VERSION)
+
+export const lazyRelayHostClients = () => [...adoptedClients.values()]
 
 // Release only the captured host. A natural disconnect may already have dropped it.
 export function releaseCurrentLazyRelayClient(client: DaemonClient | undefined): void {
