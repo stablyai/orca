@@ -8,7 +8,10 @@ import {
 const OPENCODE_EXECUTABLE = /^opencode2?(\.(exe|cmd))?$/i
 const MODEL_FLAGS = ['--model', '-m']
 const VALUE_FLAGS = ['--prompt', '--session', '-s']
-const RESUME_FLAGS = ['--session', '-s', '--continue', '-c']
+const SESSION_FLAGS = ['--session', '-s']
+const CONTINUE_FLAGS = ['--continue', '-c']
+// OpenCode reads `--continue=<value>` as a boolean, so `--continue=false` starts a new session.
+const CONTINUE_TRUE = /^(true|yes|on|1|y)$/i
 // Flags the launch builders append unquoted; every other argument Orca emits is quoteStartupArg'd.
 const BARE_FLAGS = new Set(['--prompt', '--standalone'])
 const LITERAL_HEAD = /^[A-Za-z0-9._/\\:-]+$/
@@ -100,7 +103,13 @@ export function planOpenCodeRootModelRewrite(
       continue
     }
     standaloneOption ||= token === '--standalone'
-    resumesSession ||= RESUME_FLAGS.some((name) => token === name || token.startsWith(`${name}=`))
+    resumesSession ||=
+      SESSION_FLAGS.some((name) => token === name || token.startsWith(`${name}=`)) ||
+      CONTINUE_FLAGS.some(
+        (name) =>
+          token === name ||
+          (token.startsWith(`${name}=`) && CONTINUE_TRUE.test(token.slice(name.length + 1)))
+      )
     if (VALUE_FLAGS.includes(token)) {
       probeNeutral &&= token === '--prompt'
       index += 1

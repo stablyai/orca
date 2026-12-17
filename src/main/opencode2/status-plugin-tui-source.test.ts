@@ -10,6 +10,7 @@ type TuiSetup = (ctx: unknown) => Promise<() => Promise<void>>
 
 const REQUESTED: CatalogModel = { providerID: 'opencode-go', id: 'deepseek-v4.1-flash' }
 const FALLBACK: CatalogModel = { providerID: 'opencode', id: 'gpt-6.3-astra' }
+const CUSTOM: CatalogModel = { providerID: 'custom provider', id: 'my model' }
 
 const dirs: string[] = []
 
@@ -50,7 +51,7 @@ function openCodeTui(catalog: CatalogModel[], sync: () => Promise<void>) {
 describe('OpenCode 2 TUI launch model gate', () => {
   beforeEach(() => {
     vi.useFakeTimers({
-      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date']
+      toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date', 'performance']
     })
   })
 
@@ -62,19 +63,22 @@ describe('OpenCode 2 TUI launch model gate', () => {
     }
   })
 
-  it('resolves setup only once a catalog sync lists the launch model', async () => {
-    const setup = await loadTuiSetup('opencode-go/deepseek-v4.1-flash#high')
+  it.each<[string, CatalogModel]>([
+    ['opencode-go/deepseek-v4.1-flash#high', REQUESTED],
+    ['custom provider/my model', CUSTOM]
+  ])('resolves setup only once a catalog sync lists %s', async (launchModel, requested) => {
+    const setup = await loadTuiSetup(launchModel)
     const catalog = [FALLBACK]
     const arrival = Date.now() + 2_000
     // A remote provider's models reach the TUI catalog only through a sync after they load.
     const { ctx } = openCodeTui(catalog, async () => {
-      if (Date.now() >= arrival && !catalog.includes(REQUESTED)) {
-        catalog.push(REQUESTED)
+      if (Date.now() >= arrival && !catalog.includes(requested)) {
+        catalog.push(requested)
       }
     })
 
     const listedAtReturn = setup(ctx).then(async (dispose) => {
-      const listed = catalog.includes(REQUESTED)
+      const listed = catalog.includes(requested)
       await dispose()
       return listed
     })
@@ -108,15 +112,48 @@ describe('OpenCode 2 TUI launch model gate', () => {
     expect(listeners.size).toBe(0)
   })
 
+  it('keeps the 10 s deadline when the wall clock is set back during the wait', async () => {
+    const setup = await loadTuiSetup('opencode-go/deepseek-v4.1-flash')
+    const started = performance.now()
+    const syncs: number[] = []
+    const { ctx } = openCodeTui([FALLBACK], async () => {
+      syncs.push(performance.now() - started)
+    })
+    let returnedAt: number | undefined
+
+    void setup(ctx).then(async (dispose) => {
+      returnedAt = performance.now() - started
+      await dispose()
+    })
+    await vi.advanceTimersByTimeAsync(1_000)
+    vi.setSystemTime(Date.now() - 2_000)
+    await vi.advanceTimersByTimeAsync(19_000)
+
+    expect(returnedAt).toBe(10_000)
+    expect(Math.max(...syncs)).toBeLessThan(10_000)
+  })
+
   const pendingSync = () => new Promise<void>(() => {})
   const rejectedSync = () => Promise.reject(new Error('catalog offline'))
 
   it.each<[string, string, CatalogModel[], () => Promise<void>]>([
     ['no launch model is set', '', [FALLBACK], pendingSync],
+    ['the provider is empty', '/deepseek-v4.1-flash', [FALLBACK], pendingSync],
+    ['the model is empty', 'opencode-go/', [FALLBACK], pendingSync],
+    ['the variant is empty', 'opencode-go/deepseek-v4.1-flash#', [FALLBACK], pendingSync],
     ['the provider is blank', ' /deepseek-v4.1-flash', [FALLBACK], pendingSync],
     ['the model is blank', 'opencode-go/ ', [FALLBACK], pendingSync],
     ['the variant is blank', 'opencode-go/deepseek-v4.1-flash# ', [FALLBACK], pendingSync],
     ['the launch model is padded', ' opencode-go/deepseek-v4.1-flash ', [FALLBACK], pendingSync],
+    ['the provider is padded', 'opencode-go /deepseek-v4.1-flash', [FALLBACK], pendingSync],
+    ['the model is padded', 'opencode-go/deepseek-v4.1-flash #high', [FALLBACK], pendingSync],
+    ['the variant is padded', 'opencode-go/deepseek-v4.1-flash# high', [FALLBACK], pendingSync],
+    [
+      'the launch model ends in a newline',
+      'opencode-go/deepseek-v4.1-flash\n',
+      [FALLBACK],
+      pendingSync
+    ],
     [
       'the catalog lists the model while its sync never settles (cached-pending-sync)',
       'opencode-go/deepseek-v4.1-flash#high',
