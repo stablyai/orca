@@ -46,7 +46,7 @@ export const hasItemSlackIntentsTable = (db: SyncDatabase): boolean =>
       .get()
   )
 
-function intentRecordOf(row: SqliteRow): BotItemSlackIntentRecord {
+export function intentRecordOf(row: SqliteRow): BotItemSlackIntentRecord {
   const raw = optionalText(row, 'terminal_reason')
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checked against REASONS.
   const terminalReason = raw && REASONS.has(raw) ? (raw as Reason) : null

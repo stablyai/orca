@@ -66,6 +66,11 @@ export function installExternalConversations(
     onWorktreeLifecycle: (listener: (event: RuntimeWorktreeLifecycleEvent) => void) => () => void
     agentTransitions: Pick<AgentTransitionDetector, 'latestRow' | 'subscribe'>
     onConversationLinked?: () => void
+    onConversationUnlinked?: (dropped: {
+      source: string
+      externalId: string
+      botId?: string
+    }) => void
     ensureStructuredAgentSessionHost?: () => Promise<unknown>
     /** Settles once this start continued what the last run cut, naming what it did not. */
     structuredAgentSessionLaunchContinuation?: {
@@ -173,6 +178,7 @@ export function installExternalConversations(
       readHookRow: (paneKey) => runtime.agentTransitions.latestRow(paneKey),
       onAgentPaneChange: (listener) => runtime.agentTransitions.subscribe(listener),
       onLinked: () => runtime.onConversationLinked?.(),
+      onUnlinked: (dropped) => runtime.onConversationUnlinked?.(dropped),
       chatHost: getStructuredAgentSessionHost,
       askerImages: connectorTurnImages({
         cloud: () => runtime.getConnectorCloud?.() ?? null
