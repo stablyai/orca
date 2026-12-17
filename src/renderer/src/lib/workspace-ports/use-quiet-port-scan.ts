@@ -1,3 +1,8 @@
+import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { useEffect, useRef, useState } from 'react'
 import { isFollowableRelayedWslHost } from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
 import type { RelayedWslHostView } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
@@ -33,9 +38,13 @@ async function refreshOnOpen(scope: ScanScope, signal: AbortSignal): Promise<voi
     getWorkspacePortScansByKey: () => useAppStore.getState().workspacePortScansByKey
   }
   const state = useAppStore.getState()
+  // Without a workspace there is no periodic poll to discover silent external listeners.
+  const polling =
+    selectFolderWorkspaces(state).length > 0 ||
+    getCachedHasAnyWorktrees(selectWorktreesByRepo(state))
   const needsScan = (target: RuntimeClientTarget): boolean => {
     const key = workspacePortScanKeyForTarget(target)
-    return !hasFreshWorkspacePortScan(key, state.workspacePortScansByKey[key])
+    return !polling || !hasFreshWorkspacePortScan(key, state.workspacePortScansByKey[key])
   }
   if (typeof scope !== 'string') {
     if (!needsScan(scope)) {
