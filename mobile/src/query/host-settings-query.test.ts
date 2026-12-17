@@ -13,12 +13,13 @@ import { settingsRead } from '../settings/mobile-settings-read-operations'
 function makeClient(respond: (n: number) => Promise<RpcResponse>) {
   let calls = 0
   let connectedAt = 1_000
+  let state: 'connected' | 'reconnecting' = 'connected'
   const noop = () => {}
   const client: RpcClient = {
     sendRequest: vi.fn(() => respond(++calls)),
     subscribe: vi.fn(() => noop),
     updateTerminalSubscriptionViewport: noop,
-    getState: () => 'connected',
+    getState: () => state,
     getReconnectAttempt: () => 0,
     getLastConnectedAt: () => connectedAt,
     getLastInboundAt: () => connectedAt,
@@ -28,7 +29,12 @@ function makeClient(respond: (n: number) => Promise<RpcResponse>) {
     notifyForeground: noop,
     close: noop
   }
-  return { client, calls: () => calls, reconnect: () => (connectedAt += 10_000) }
+  return {
+    client,
+    calls: () => calls,
+    reconnect: () => (connectedAt += 10_000),
+    drop: () => (state = 'reconnecting')
+  }
 }
 
 it('coalesces settings.get per delivery contract, invalidates cleanly, and never caches failures', async () => {
@@ -87,11 +93,11 @@ it('coalesces settings.get per delivery contract, invalidates cleanly, and never
   expect(calls()).toBe(6)
 })
 
-it('sends a queued reader its own settings.get when the fail-fast read it joined fails', async () => {
+it('sends a queued reader its own settings.get when the fail-fast read it joined fails on a live connection', async () => {
   const settled: ((reply: RpcResponse) => void)[] = []
   const rejected: ((error: Error) => void)[] = []
   const own: RpcResponse = { id: 'own', ok: true, result: { settings: {} } }
-  const { client, calls } = makeClient((n) =>
+  const { client, calls, drop } = makeClient((n) =>
     n === 2 || n === 4
       ? Promise.resolve(own)
       : new Promise((resolve, reject) => {
@@ -108,11 +114,24 @@ it('sends a queued reader its own settings.get when the fail-fast read it joined
   await expect(afterRefusal).resolves.toBe(own)
   expect(calls()).toBe(2)
 
-  const dropped = settingsRead.request(readView)
-  const afterDrop = settingsRead.request(client)
+  const timedOut = settingsRead.request(readView)
+  const afterTimeout = settingsRead.request(client)
   expect(calls()).toBe(3)
-  rejected[1]!(new Error('Connection interrupted'))
-  await expect(dropped).rejects.toThrow('Connection interrupted')
-  await expect(afterDrop).resolves.toBe(own)
+  rejected[1]!(new Error('Request timed out'))
+  await expect(timedOut).rejects.toThrow('Request timed out')
+  await expect(afterTimeout).resolves.toBe(own)
   expect(calls()).toBe(4)
+
+  // A drop rejects every joined reader once, as each one's own read would have been.
+  const dropped = settingsRead.request(readView)
+  const afterDrop = [settingsRead.request(client), settingsRead.request(client)]
+  expect(calls()).toBe(5)
+  drop()
+  rejected[2]!(new Error('Connection interrupted'))
+  await expect(dropped).rejects.toThrow('Connection interrupted')
+  await expect(Promise.allSettled(afterDrop)).resolves.toMatchObject([
+    { status: 'rejected' },
+    { status: 'rejected' }
+  ])
+  expect(calls()).toBe(5)
 })

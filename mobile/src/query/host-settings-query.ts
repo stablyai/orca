@@ -97,11 +97,20 @@ function readSettings(
   if (!hasCustomOptions && entry[slot]?.version === version) {
     return entry[slot].promise
   }
-  // A queued reader takes a fail-fast read's answer; only that read failing sends its own, which may wait out a drop.
+  // A queued reader takes a fail-fast read's answer; a failure on a live connection sends its own, a drop rejects as its own would.
   const failFast = entry.pendingFailFast
   if (!hasCustomOptions && slot === 'pendingQueued' && failFast?.version === version) {
+    const live = () => !conn.getState || conn.getState() === 'connected'
     const own = () => readSettings(client, reuseLanded, options)
-    return failFast.promise.then((reply) => (reply.ok ? reply : own()), own)
+    return failFast.promise.then(
+      (reply) => (reply.ok || !live() ? reply : own()),
+      (error: unknown) => {
+        if (live()) {
+          return own()
+        }
+        throw error
+      }
+    )
   }
   const promise = sendRaw(client, options).then((reply) => {
     const currentEpoch = connectedEpoch(conn)
