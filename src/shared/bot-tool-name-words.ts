@@ -86,37 +86,53 @@ const SCRIPT_RUNNERS = new Set([
 const runsScript = (command: string): boolean =>
   SCRIPT_RUNNERS.has((command.split(/[\\/]/).pop() ?? '').replace(/\.exe$/i, '').toLowerCase())
 
-// Suffixes a build adds before the extension (`index.esm.min.js`).
-const BUILD_SUFFIX = /\.(?:min|bundle|esm|cjs|umd|prod|v?\d+)$/i
 // A part a build or release makes, not a project name: v2, 2.0.0-beta+5, esm2022, umd, min.
 const BUILD_PART = /^(?:v?\d+(?:\.\d+)*(?:[-+][\w.+-]*)?|(?:esm|es|cjs|umd)\d*|min|bundle)$/i
+const HOME_FOLDERS = new Set(['users', 'home'])
+
+const slugWords = (part: string): string[] =>
+  part
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean)
+
+// Why: drop noise words (weather-mcp → weather) unless that leaves no real word (my-app stays).
+function folderName(words: readonly string[]): string {
+  const kept = words.filter((word) => !NAME_NOISE.has(word))
+  return (kept.some((word) => /^[a-z]{3,}$/.test(word)) ? kept : words).join('-').slice(0, 64)
+}
 
 // Why: a local script path (`node /Users/me/weather/build/index.js`) would otherwise squash every
 // folder into one name; take the script's own name, else the nearest folder that says more.
 // Returns '' when no part qualifies, so the caller keeps the old reading.
 export function nameFromLocalPath(path: string, isDirectory: boolean): string {
-  const segments = path.split(/[\\/]/).filter(Boolean).toReversed()
-  for (const [index, segment] of segments.entries()) {
-    const isScript = !isDirectory && index === 0 && SCRIPT_EXTENSION.test(segment)
-    let part = isScript ? segment.replace(SCRIPT_EXTENSION, '') : segment
-    while (isScript && BUILD_SUFFIX.test(part)) {
-      part = part.replace(BUILD_SUFFIX, '')
+  const segments = path.split(/[\\/]/).filter(Boolean)
+  // Why: the folder under Users/ or home/ is a person, not a tool; never climb to it.
+  const homeAt = segments.findIndex((segment) => HOME_FOLDERS.has(segment.toLowerCase()))
+  const floor = homeAt === -1 ? 0 : homeAt + 2
+  for (let index = segments.length - 1; index >= floor; index -= 1) {
+    const segment = segments[index] ?? ''
+    if (!isDirectory && index === segments.length - 1 && SCRIPT_EXTENSION.test(segment)) {
+      // The script's own name, before any build suffix (`weather.esm.min.js`), letters only.
+      const words = slugWords(segment.split('.')[0] ?? '').filter(
+        (word) => !GENERIC_WORD.has(word) && !NAME_NOISE.has(word)
+      )
+      if (words.length > 0 && words.every((word) => /^[a-z]{2,}$/.test(word))) {
+        return words.join('-').slice(0, 64)
+      }
+      continue
     }
     if (
-      GENERIC_PATH_PART.has(part.toLowerCase()) ||
-      DRIVE_OR_VERSION.test(part) ||
-      BUILD_PART.test(part) ||
-      part.startsWith('@')
+      GENERIC_PATH_PART.has(segment.toLowerCase()) ||
+      DRIVE_OR_VERSION.test(segment) ||
+      BUILD_PART.test(segment) ||
+      segment.startsWith('@')
     ) {
       continue
     }
-    const words = part
-      .split(/[-_.]/)
-      .filter((word) => !isScript || !GENERIC_WORD.has(word.toLowerCase()))
-    const name = meaningful(words)
-    // Why: a name needs one real word (3+ letters); `a1` or `x` says less than the folder above.
-    if (name && words.some((word) => /^[A-Za-z]{3,}/.test(word))) {
-      return name
+    const words = slugWords(segment)
+    if (words.some((word) => /^[a-z]{2,}$/.test(word))) {
+      return folderName(words)
     }
   }
   return ''
@@ -145,8 +161,8 @@ export function serverPathKind(
     !cutAtSpace &&
     (index === 0 ||
       (runsScript(parts[0] ?? '') &&
-        // Why: the value of an option (`-r preload.js`, `--config x.js`) isn't the server; `-jar` is.
-        (!before.startsWith('-') || before.includes('=') || before === '-jar') &&
+        // Why: what follows an option (`-r preload.js`, `--config x.js`) may be its value; `-jar` is the server.
+        (!before.startsWith('-') || before === '-jar') &&
         SCRIPT_EXTENSION.test(part)))
   return isFile ? 'file' : undefined
 }
