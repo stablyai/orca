@@ -12,6 +12,7 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
 import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
@@ -48,6 +49,7 @@ export type LarkBridgeDeps = {
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
+  onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
   patchThrottleMs?: number
   outboxRetryBaseMs?: number
@@ -135,8 +137,13 @@ export class LarkBridge {
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
     return this.dispatch(routed).catch(async (error: unknown) => {
-      await notifyLarkDispatchFailed(this.deps.getClient(routed.app.appId), routed.event.messageId)
-      await this.ackReactions.clear(routed.app.appId, [routed.event.messageId])
+      const { appId } = routed.app
+      if (isLarkSendPermissionError(error)) {
+        this.deps.onSendOutcome?.(appId, 'missing_permission')
+      } else {
+        await notifyLarkDispatchFailed(this.deps.getClient(appId), routed.event.messageId)
+      }
+      await this.ackReactions.clear(appId, [routed.event.messageId])
       throw error
     })
   }
@@ -225,13 +232,11 @@ export class LarkBridge {
   }
 
   answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
-    const { seam, host, getClient, getRouter, resolveActorName } = this.deps
     return answerLarkPrompt({
-      seam: seam(),
-      host,
-      client: getClient(prompt.appId),
-      router: getRouter(),
-      resolveActorName,
+      ...this.deps,
+      seam: this.deps.seam(),
+      client: this.deps.getClient(prompt.appId),
+      router: this.deps.getRouter(),
       prompt,
       optionId,
       actorOpenId
@@ -292,6 +297,7 @@ export class LarkBridge {
       return
     }
     if (event.kind === 'activity') {
+      const { stateStore } = this.deps
       await dispatchLarkActivityPatch({
         ...this.deps,
         turns: this.turnUi.turns,
@@ -300,19 +306,14 @@ export class LarkBridge {
         now: this.now,
         patchThrottleMs: this.patchThrottleMs,
         isWatching: () => this.unwatch !== null,
-        patchCard: (c, id, msgId, card) =>
-          patchLiveStatusCard(c, this.deps.stateStore, id, msgId, card)
+        patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, stateStore, id, msgId, card)
       })
       return
     }
     if (event.kind === 'turn-ended') {
       const ended = this.turnUi.shiftTurn(externalId)
-      await this.drainer.handleTurnEnded(
-        parsed.appId,
-        event,
-        ended ? toActiveLarkTurnUi(ended) : undefined,
-        this.now()
-      )
+      const active = ended ? toActiveLarkTurnUi(ended) : undefined
+      await this.drainer.handleTurnEnded(parsed.appId, event, active, this.now())
     }
   }
 }

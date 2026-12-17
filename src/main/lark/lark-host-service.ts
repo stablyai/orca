@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
+import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
@@ -83,6 +84,12 @@ export class LarkHostService {
       replyJournal:
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
+      onSendOutcome: (appId, outcome) =>
+        recordLarkSendOutcome(
+          this.updateAppMetadata.bind(this),
+          this.appsCache.get(appId),
+          outcome
+        ),
       now: deps.now,
       outboxRetryBaseMs: deps.outboxRetryBaseMs,
       topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs
@@ -267,10 +274,8 @@ export class LarkHostService {
   }
 
   private recheck(app: LarkAppCredential): void {
-    void recheckLarkApproval(this, app, {
-      lastCheckedAt: this.approvalRecheckAt,
-      now: this.deps.now?.()
-    })
+    const opts = { lastCheckedAt: this.approvalRecheckAt, now: this.deps.now?.() }
+    void recheckLarkApproval(this, app, opts)
   }
 
   private clearRetryTimer(appId: string): void {
@@ -280,11 +285,10 @@ export class LarkHostService {
 
   private teardownAppMemory(appId: string): void {
     this.clearRetryTimer(appId)
-    this.connectAttempts.delete(appId)
-    this.approvalRecheckAt.delete(appId)
+    ;[this.connectAttempts, this.approvalRecheckAt, this.appsCache, this.clients].forEach((m) =>
+      m.delete(appId)
+    )
     this.wsManager.disconnectApp(appId)
-    this.appsCache.delete(appId)
-    this.clients.delete(appId)
     this.placeNames.clearApp(appId)
     invalidateLarkDirectory(appId)
     this.router.clearAppMemory(appId)

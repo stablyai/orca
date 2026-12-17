@@ -4,9 +4,11 @@ import {
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
 import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
+import type { OwnAgentCli } from './agent-cli-own-install'
 import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
-const SELF_UPDATE = { runnable: true, args: ['update'] }
+const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
 const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
 const platform = process.platform
@@ -68,6 +70,55 @@ describe('codex release source', () => {
     ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', CODEX_GITHUB]
   ])('%s', (realPath, source) => {
     expect(agentCliUpdateDefinition('codex').latest('0.177.4', realPath)).toEqual(source)
+  })
+})
+
+// An install in the agent's own keg is compared with Homebrew; its own update runs only where it drives brew.
+describe('Homebrew-owned installs', () => {
+  const BREW = '/home/linuxbrew/.linuxbrew'
+  const cask = (name: string) => ({ kind: 'homebrew-cask', cask: name })
+  const formula = (name: string) => ({ kind: 'homebrew-formula', formula: name })
+  const npm = (name: string) => ({ kind: 'npm', package: name })
+  const brew = (keg: string) => ({ runnable: false, command: `brew upgrade ${keg}` })
+  const UPGRADE = { runnable: true, args: ['upgrade'] }
+  const CODEX_CASK = 'Caskroom/codex/0.177.4/bin/codex'
+  const KIMI =
+    'Cellar/kimi-code/2.10.0/libexec/lib/node_modules/@moonshot-ai/kimi-code/dist/main.mjs'
+
+  it.each([
+    ['codex', 'darwin', '0.177.4', `/opt/homebrew/${CODEX_CASK}`, cask('codex'), SELF_UPDATE],
+    [
+      'codex',
+      'darwin',
+      '0.177.4',
+      `/Users/a/brew/${CODEX_CASK}`,
+      cask('codex'),
+      brew('--cask codex')
+    ],
+    ['codex', 'linux', '0.177.4', `${BREW}/${CODEX_CASK}`, cask('codex'), brew('--cask codex')],
+    [
+      'opencode',
+      'linux',
+      '2.5.0',
+      `${BREW}/Cellar/opencode/2.5.0/bin/opencode`,
+      formula('opencode'),
+      UPGRADE
+    ],
+    // The tap's OpenCode 1 shares the keg name and never moves to Homebrew Core's 2.x.
+    [
+      'opencode',
+      'darwin',
+      '1.19.5',
+      '/opt/homebrew/Cellar/opencode/1.19.5/bin/opencode',
+      npm('opencode-ai'),
+      UPGRADE
+    ],
+    ['kimi', 'linux', '2.10.0', `${BREW}/${KIMI}`, formula('kimi-code'), brew('kimi-code')]
+  ] as const)('%s on %s, %s at %s', (agent, os, installed, realPath, source, plan) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: os })
+    const definition = agentCliUpdateDefinition(agent)
+    expect(definition.latest(installed, realPath)).toEqual(source)
+    expect(definition.plan(installed, realPath)).toEqual(plan)
   })
 })
 
@@ -163,20 +214,6 @@ describe('Volta-owned installs', () => {
   })
 })
 
-describe('mimo-code update plan', () => {
-  const mimo = agentCliUpdateDefinition('mimo-code')
-
-  it.each([
-    [
-      '/opt/homebrew/Cellar/mimo-code/0.1.18/bin/mimo',
-      { runnable: false, command: 'brew upgrade mimo-code' }
-    ],
-    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', { runnable: true, args: ['upgrade'] }]
-  ])('%s', (realPath, plan) => {
-    expect(mimo.plan('0.1.15', realPath)).toEqual(plan)
-  })
-})
-
 describe('hermes update plan', () => {
   const hermes = agentCliUpdateDefinition('hermes')
 
@@ -247,6 +284,65 @@ describe('cursor and grok unified CLI release sources', () => {
     expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
     expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
     expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
+  })
+})
+
+// An install this account can't write is explained, not offered; another tool's command still applies.
+describe('installs this account cannot write', () => {
+  const found = (realPath: string, command = 'cli'): OwnAgentCli => ({
+    program: '/usr/bin/cli',
+    realPath,
+    env: {},
+    command,
+    version: { prefixArgs: [], env: {} },
+    unwritableDirectory: '/usr/lib/cli'
+  })
+  const EXPLAINED = { runnable: false, message: expect.stringContaining('/usr/lib/cli') }
+
+  it.each([
+    ['codex', '/usr/bin/codex', EXPLAINED],
+    // npm, and the CLI's own command run by hand, can't write there either.
+    ['aug', '/usr/lib/node_modules/@augmentcode/auggie/augment.mjs', EXPLAINED],
+    ['devin', '/usr/bin/devin', EXPLAINED],
+    // Copilot runs the newest copy its updater writes to the user's cache.
+    ['copilot', '/usr/bin/copilot', SELF_UPDATE],
+    // A launcher that runs a copy kept in the user's home needs no write access to its own folder.
+    ['qwen-code', '/usr/local/bin/qwen', SELF_UPDATE],
+    ['hermes', '/usr/local/bin/hermes', { runnable: false, command: 'hermes update' }],
+    // A Volta-owned copy updates through Volta, wherever its shim lives.
+    [
+      'codex',
+      '/usr/lib/volta/volta-shim',
+      { runnable: false, command: 'volta install @openai/codex@latest' }
+    ]
+  ] as const)('%s at %s', (agent, realPath, plan) => {
+    expect(updatePlan(agent, found(realPath, agent), '1.0.0')).toMatchObject(plan)
+  })
+
+  // A system package is compared with, and updated through, its package manager, when it is the CLI's own.
+  it('follows the package manager for a system package', async () => {
+    const managedPackage = {
+      installedVersion: '2.1.332',
+      candidateVersion: async () => '2.1.345',
+      upgradeCommand: 'sudo dnf upgrade --refresh claude-code'
+    }
+    const cli = { ...found('/usr/bin/claude', 'claude'), managedPackage }
+    expect(updatePlan('claude', cli, '2.1.332')).toEqual({
+      runnable: false,
+      command: 'sudo dnf upgrade --refresh claude-code'
+    })
+    expect(await latestReleaseFor('claude', cli, '2.1.332')).toBe('2.1.345')
+    // snapd owns every snap's launcher and has its own version.
+    const snap = { ...cli, managedPackage: { ...managedPackage, installedVersion: '2.68.3' } }
+    expect(updatePlan('claude', snap, '2.1.332')).toMatchObject(EXPLAINED)
+    // An installer would add a second copy beside an old package, but Kimi Code's replaces Kimi CLI.
+    const old = { ...managedPackage, installedVersion: '0.12.0' }
+    for (const agent of ['codex', 'qwen-code'] as const) {
+      const cli = { ...found(`/usr/bin/${agent}`, agent), managedPackage: old }
+      expect(updatePlan(agent, cli, '0.12.0')).toMatchObject({ command: old.upgradeCommand })
+    }
+    const kimi = { ...found('/usr/bin/kimi', 'kimi'), managedPackage: old }
+    expect(updatePlan('kimi', kimi, '0.12.0')).not.toMatchObject({ command: old.upgradeCommand })
   })
 })
 

@@ -8,12 +8,21 @@ export type FakeLarkAppConfig = {
   botName: string
   activateStatus?: number
   groupMsgMissing?: boolean
+  sendAsBotMissing?: boolean
+  scopes?: { scope_name: string; grant_status: number }[]
+  scopesError?: { httpStatus: number; code: number; msg: string }
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
   deleteReactionError?: { httpStatus: number; code: number; msg: string }
   patchError?: { httpStatus: number; code: number; msg: string }
-  sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
+  sendErrors?: {
+    msgType?: string
+    httpStatus: number
+    code: number | null
+    msg: string
+    rawBody?: string
+  }[]
   fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   imageUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]

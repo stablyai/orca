@@ -1,7 +1,7 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { FakeLarkHttpState } from './fake-lark-http-types'
-import { handleFakeHistoryHttp } from './fake-lark-messages'
+import { handleFakeHistoryHttp, maybeRejectSendMessage } from './fake-lark-messages'
 
 export type {
   FakeLarkAppConfig,
@@ -65,36 +65,32 @@ export function handleFakeLarkHttp(
       sendJson(res, 200, { code: 10014, msg: 'invalid credentials' })
       return
     }
-    sendJson(res, 200, {
+    return sendJson(res, 200, {
       code: 0,
       data: {
         URL: `ws://127.0.0.1:${state.port}/ws?device_id=dev_${appId}&service_id=1&app_id=${encodeURIComponent(appId)}`,
         ClientConfig: state.wsClientConfig
       }
     })
-    return
   }
   if (path === '/open-apis/auth/v3/tenant_access_token/internal' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const appId = str(data.app_id) ?? ''
     const app = state.apps.get(appId)
     if (!app || app.appSecret !== data.app_secret) {
-      sendJson(res, 401, { code: 10014, msg: 'invalid app_secret' })
-      return
+      return sendJson(res, 401, { code: 10014, msg: 'invalid app_secret' })
     }
     const token = `tok_${appId}`
     state.tokens.set(token, appId)
-    sendJson(res, 200, { code: 0, tenant_access_token: token, expire: 7200 })
-    return
+    return sendJson(res, 200, { code: 0, tenant_access_token: token, expire: 7200 })
   }
   const appId = state.tokens.get((req.headers.authorization ?? '').replace(/^Bearer\s+/, ''))
   const app = appId ? state.apps.get(appId) : undefined
   if (!app) {
-    sendJson(res, 401, { code: 99991663, msg: 'invalid token' })
-    return
+    return sendJson(res, 401, { code: 99991663, msg: 'invalid token' })
   }
   if (path === '/open-apis/bot/v3/info') {
-    sendJson(res, 200, {
+    return sendJson(res, 200, {
       code: 0,
       bot: {
         open_id: app.botOpenId,
@@ -102,15 +98,12 @@ export function handleFakeLarkHttp(
         activate_status: app.activateStatus ?? 2
       }
     })
-    return
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const msgType = str(data.msg_type)
-    const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
-    if (errIdx !== -1) {
-      const err = app.sendErrors!.splice(errIdx, 1)[0]!
-      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    if (maybeRejectSendMessage(app, msgType, res, sendJson)) {
+      return
     }
     const uuid = str(data.uuid)
     const duplicate = uuid ? state.ops.find((op) => op.kind === 'send' && op.uuid === uuid) : null
@@ -128,7 +121,7 @@ export function handleFakeLarkHttp(
       messageId,
       targetId: str(data.receive_id),
       receiveIdType,
-      msgType: str(data.msg_type),
+      msgType,
       content: str(data.content),
       uuid
     })
@@ -139,6 +132,9 @@ export function handleFakeLarkHttp(
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
+    if (maybeRejectSendMessage(app, undefined, res, sendJson, false)) {
+      return
+    }
     const data = readFakeRecord(body)
     if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
       return sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
@@ -251,16 +247,14 @@ export function handleFakeLarkHttp(
     state.imageUploads.push({ fileName: nameMatch?.[1] ?? 'image', imageKey })
     return sendJson(res, 200, { code: 0, data: { image_key: imageKey } })
   }
-  if (path === '/open-apis/im/v1/chats' && req.method === 'GET') {
-    const items = (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name }))
-    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
-  }
   if (
     handleFakeHistoryHttp({
       app,
       path,
       method: req.method,
+      body,
       url: new URL(req.url ?? '/', state.baseUrl),
+      uploads: state.uploads,
       listMessagesRequests: state.listMessagesRequests,
       chatMemberRequests: state.chatMemberRequests,
       res,

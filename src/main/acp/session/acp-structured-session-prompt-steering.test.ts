@@ -869,3 +869,13 @@ describe('ACP concurrent session/prompt steering', () => {
     }
   )
 })
+
+it('never interrupts or steers a different ACP turn for a stale live batch', async () => {
+  const { adapter, methods } = await openAntigravityChat()
+  const blocks = [{ type: 'text' as const, text: 'batch' }]
+  const body = { kind: 'message' as const, role: 'user' as const, blocks }
+  const base = { sessionId: HOST_TEST_SESSION, fence: 1, clientMessageId: 'b', body }
+  const out = { outcome: { state: 'rejected', rejection: { neverReachedAgent: true } } }
+  await expect(adapter.dispatch({ ...base, liveTurnId: 'stale' })).rejects.toMatchObject(out)
+  expect(methods()).toEqual([PROMPT])
+})

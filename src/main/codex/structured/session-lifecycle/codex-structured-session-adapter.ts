@@ -1,4 +1,4 @@
-import { catchUpCodexGoneRun } from '../threads/codex-gone-run-catch-up'
+import * as codexGoneRun from '../threads/codex-gone-run-catch-up'
 import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
 import { readCodexSessionAccountUsage } from './codex-session-account-usage'
@@ -6,13 +6,7 @@ import { manageCodexSessionMcp } from './codex-session-mcp'
 import * as permission from '../turns/codex-structured-turn-permission'
 import { projectCodexSessionOptions } from '../catalog/codex-structured-service-tier'
 import type { AgentSessionBackgroundTaskState } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type {
-  AgentSessionAcquisition,
-  AgentSessionDispatchOutcome,
-  StructuredAgentSessionAcquireInput,
-  StructuredAgentSessionAdapter as SessionAdapter,
-  StructuredAgentSessionSetOptionInput
-} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type { StructuredAgentSessionAdapter as SessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import { dispatchCodexTurn } from '../turns/codex-structured-turn-start'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
@@ -92,7 +86,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   readonly mcpApps = createCodexMcpApps(this.sessions)
 
   supportsLocation = supportsCodexStructuredLocation
-  catchUpGoneRun = catchUpCodexGoneRun
+  catchUpGoneRun = codexGoneRun.catchUpCodexGoneRun
+  proveGoneRunUsageLimit = codexGoneRun.proveCodexGoneRunUsageLimit
 
   readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.read()
@@ -111,7 +106,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   settlePermissionTransition = permission.createCodexPermissionTransition(this.sessions, this)
 
-  acquire = (input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> =>
+  acquire: SessionAdapter['acquire'] = (input) =>
     acquireCodexStructuredSession({
       input,
       deps: this.deps,
@@ -226,7 +221,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   async dispatch(
     input: Parameters<SessionAdapter['dispatch']>[0]
-  ): Promise<AgentSessionDispatchOutcome> {
+  ): ReturnType<SessionAdapter['dispatch']> {
     const session = this.session(input.sessionId)
     session.dispatchPending = true
     try {
@@ -303,7 +298,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     prompts.answerCodexStructuredPrompt({ request, sessions: this.sessions })
 
   async setOption(
-    input: StructuredAgentSessionSetOptionInput
+    input: Parameters<SessionAdapter['setOption']>[0]
   ): Promise<Readonly<Record<string, string>>> {
     // Legacy fastMode maps to a service tier before dispatch.
     if (!isCodexTurnOptionKey(input.key) && input.key !== 'fastMode') {
