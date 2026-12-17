@@ -47,7 +47,7 @@ export type RuntimeClientEvent =
   /** What mobileRelay.hosts.list answers changed; phones re-read it instead of polling. */
   | { type: 'relayHostsChanged' }
   /** An update of the user's own agent CLI on this host finished; clients check again. */
-  | { type: 'agentCliUpdateFinished'; agent: string }
+  | { type: 'agentCliUpdateFinished'; agent: string; runId?: string }
   /** A relayed server's agent rows changed (coalesced); phones re-read mobileRelay.hosts.worktrees. */
   | { type: 'relayHostRowsChanged'; hostId: `runtime:${string}` }
   /** A desktop PR refresh found this checkout's PR (or its absence) changed; phones re-read it. */

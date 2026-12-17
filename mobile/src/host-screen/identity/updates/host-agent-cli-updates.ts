@@ -13,8 +13,7 @@ import {
   callAgentCliUpdateRun,
   sameAgentCliUpdates,
   type AgentCliUpdateHost,
-  type AgentCliUpdateRun,
-  type AgentCliUpdateRunAnswer
+  type AgentCliUpdateRun
 } from '../../../../../src/shared/agent-launch/installation/agent-cli-update-runs'
 import { PrioritySemaphore } from '../../../../../src/shared/concurrency/priority-semaphore'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -38,6 +37,7 @@ type HostEntry = {
   check: Promise<void> | null
   /** One forced check queued behind `check`; every forced caller meanwhile shares it. */
   forced: Promise<void> | null
+  refreshedRuns: string[]
   checkedAt: number
   slots: PrioritySemaphore
   /** The failed rows of runs whose answer never arrived (a dropped connection), until a check reads them. */
@@ -61,6 +61,7 @@ function entryFor(hostId: string): HostEntry {
       state: EMPTY,
       check: null,
       forced: null,
+      refreshedRuns: [],
       checkedAt: 0,
       slots: new PrioritySemaphore(AGENT_CLI_UPDATES_AT_ONCE),
       unanswered: new Map(),
@@ -104,22 +105,30 @@ const busy = (run: AgentCliUpdateRun | undefined): boolean =>
 export function checkHostAgentCliUpdates(
   hostId: string,
   client: RpcClient,
-  options: { force?: boolean } = {}
+  options: { force?: boolean; runId?: string } = {}
 ): Promise<void> {
-  return checkEntry(hostId, entryFor(hostId), client, options.force === true)
+  return checkEntry(hostId, entryFor(hostId), client, options.force === true, options.runId)
 }
 
 function checkEntry(
   hostId: string,
   entry: HostEntry,
   client: RpcClient,
-  force: boolean
+  force: boolean,
+  runId?: string
 ): Promise<void> {
   // A computer removed meanwhile is not asked again, and never comes back into the store.
   if (entries.get(hostId) !== entry) {
     return Promise.resolve()
   }
   entry.client = client
+  // The finish event and RPC reply can arrive in either order, even across a completed check.
+  if (runId) {
+    if (entry.refreshedRuns.includes(runId)) {
+      return entry.forced ?? entry.check ?? Promise.resolve()
+    }
+    entry.refreshedRuns = [runId, ...entry.refreshedRuns.slice(0, 31)]
+  }
   if (entry.check) {
     if (!force) {
       return entry.check
@@ -199,6 +208,7 @@ function checkEntry(
     })
     .catch(() => {
       // A failed check must not hold off the next one.
+      entry.refreshedRuns = []
       entry.checkedAt = 0
     })
     .finally(() => {
@@ -273,37 +283,22 @@ export async function runHostAgentCliUpdate(
     markUnanswered(hostId, entry, client, agent, settled)
     void late.then((answer) => {
       if (entry.state.runs[agent] === settled) {
-        settleAnswer(hostId, entry, client, agent, answer, target)
+        if (answer.answered) {
+          settleRun(hostId, entry, agent, answer.result, target)
+          void checkEntry(hostId, entry, entry.client ?? client, true, answer.result.runId)
+        } else {
+          markUnanswered(hostId, entry, client, agent, settled)
+        }
       }
     })
   } else if (!answered && settled) {
     markUnanswered(hostId, entry, client, agent, settled)
   } else {
     // An answered run reads the rest again: another client may have updated a CLI meanwhile.
-    void checkEntry(hostId, entry, entry.client ?? client, true)
+    void checkEntry(hostId, entry, entry.client ?? client, true, result.runId)
   }
   // A late or unanswered run isn't a failure yet; the row says so when it is.
   return settled !== null && answered && !late
-}
-
-function settleAnswer(
-  hostId: string,
-  entry: HostEntry,
-  client: RpcClient,
-  agent: AgentCliUpdateAgent,
-  answer: AgentCliUpdateRunAnswer,
-  target: string
-): void {
-  if (answer.answered) {
-    settleRun(hostId, entry, agent, answer.result, target)
-    // As after an answer in time: another client may have updated a CLI meanwhile.
-    void checkEntry(hostId, entry, entry.client ?? client, true)
-    return
-  }
-  const row = entry.state.runs[agent]
-  if (row) {
-    markUnanswered(hostId, entry, client, agent, row)
-  }
 }
 
 /** The run may still be going there; the check once it finishes settles the row. */
@@ -315,7 +310,8 @@ function markUnanswered(
   row: AgentCliUpdateRun
 ): void {
   entry.unanswered.set(agent, row)
-  const recheck = () => void checkEntry(hostId, entry, entry.client ?? client, true)
+  const recheck = (runId?: string) =>
+    void checkEntry(hostId, entry, entry.client ?? client, true, runId)
   followLostRuns(entry, client, recheck)
   recheck()
 }

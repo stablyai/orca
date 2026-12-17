@@ -1,6 +1,7 @@
 // Finds and runs updates for the user's own agent CLIs on this host.
 
 import { installedVersion, forgetInstalledVersion } from './agent-cli-installed-version'
+import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
 import {
   getActiveAgentCliPolicy,
@@ -61,7 +62,8 @@ type AutoUpdate = {
   admit: (cli: OwnAgentCli, version: string) => Promise<boolean>
 }
 type Run = { manual?: AgentCliUpdateSettings; auto?: AutoUpdate; started: boolean }
-const runs = new Map<AgentCliUpdateAgent, { run: Run; result: Promise<AgentCliUpdateRunResult> }>()
+type ActiveRun = { run: Run; runId: string; result: Promise<AgentCliUpdateRunResult> }
+const runs = new Map<AgentCliUpdateAgent, ActiveRun>()
 // Calls of checkAgentCliUpdates not yet answered, with the agents whose update ended while they were out.
 const answering = new Set<{
   agents: readonly AgentCliUpdateAgent[]
@@ -274,14 +276,23 @@ export function runAgentCliUpdate(
   settings: AgentCliUpdateSettings,
   auto?: AutoUpdate
 ): Promise<AgentCliUpdateRunResult> {
+  return joinAgentCliUpdate(agent, settings, auto).result
+}
+
+export function joinAgentCliUpdate(
+  agent: AgentCliUpdateAgent,
+  settings: AgentCliUpdateSettings,
+  auto?: AutoUpdate
+): Pick<ActiveRun, 'result' | 'runId'> {
   const existing = runs.get(agent)
   if (existing) {
     if (!auto && existing.run.auto && !existing.run.started) {
       existing.run.manual = settings
       existing.run.auto = undefined
     }
-    return existing.result
+    return existing
   }
+  const runId = randomUUID()
   const run: Run = { manual: auto ? undefined : settings, auto, started: false }
   const result = updateThroughGate(agent, async () => {
     const first = updateAgentCli(agent, run.manual ?? settings, run)
@@ -301,9 +312,10 @@ export function runAgentCliUpdate(
       }
     }
     if (!run.auto) {
-      notifyAgentCliUpdateFinished(agent)
+      notifyAgentCliUpdateFinished(agent, runId)
     }
   })
-  runs.set(agent, { run, result })
-  return result
+  const active = { run, result, runId }
+  runs.set(agent, active)
+  return active
 }

@@ -91,9 +91,14 @@ function readUpdate(raw: unknown): AgentCliUpdate[] {
 }
 
 const RunResultSchema = z
-  .looseObject({ ok: z.boolean(), output: z.string().catch(''), command: z.string().optional() })
-  .transform(({ ok, output, command }): AgentCliUpdateRunResult =>
-    ok ? { ok: true } : { ok: false, output, ...(command ? { command } : {}) }
+  .looseObject({
+    runId: z.string().optional().catch(undefined),
+    ok: z.boolean(),
+    output: z.string().catch(''),
+    command: z.string().optional()
+  })
+  .transform(({ runId, ok, output, command }): AgentCliUpdateRunResult =>
+    ok ? { ok: true, runId } : { ok: false, runId, output, ...(command ? { command } : {}) }
   )
 
 export const agentCliUpdatesCheck = bindDeferredRpcOperation(

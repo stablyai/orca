@@ -14,7 +14,7 @@ import {
 import {
   checkAgentCliUpdates,
   onAgentCliUpdateFinished,
-  runAgentCliUpdate
+  joinAgentCliUpdate
 } from '../../../../agent-cli-update/agent-cli-update-service'
 import { defineMethod, defineStreamingMethod, type RpcContext } from '../../core'
 import { bindStructuredAgentSessionStream } from '../structured-sessions/subscriptions/structured-agent-session-status-stream'
@@ -125,8 +125,10 @@ export const AGENT_CLI_UPDATE_METHODS = [
     permission: 'host-admin',
     share: 'not-shared',
     params: AgentCliUpdateRunParams,
-    handler: ({ agent }, { runtime }) =>
-      runAgentCliUpdate(agent, runtime.requireStore().getSettings())
+    handler: async ({ agent }, { runtime }) => {
+      const { result, runId } = joinAgentCliUpdate(agent, runtime.requireStore().getSettings())
+      return { ...(await result), runId }
+    }
   }),
   // Names each agent whose update finished, so every client checks again.
   defineStreamingMethod({

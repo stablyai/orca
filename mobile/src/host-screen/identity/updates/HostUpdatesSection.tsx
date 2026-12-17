@@ -105,7 +105,7 @@ export function HostUpdatesSection(props: {
     }
     return subscribeSharedClientEvents(client, (event) => {
       if (event.type === 'agentCliUpdateFinished') {
-        void checkHostAgentCliUpdates(hostId, client, { force: true })
+        void checkHostAgentCliUpdates(hostId, client, { force: true, runId: event.runId })
       }
     })
   }, [cliUpdates, online, client, hostId])
