@@ -16,6 +16,7 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { botItemActivityAt, type BotItem } from '../../../../../shared/bots/bot-items'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemQuestionLine } from '../../../../../shared/bots/bot-item-ask'
+import { withNativeChatVisualDirectiveTitles } from '../../../../../shared/native-chat/visuals/native-chat-visual-directive'
 import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
 import { BotRowHoverCard } from '../BotPanelRow'
 import { BotItemNumberColumn } from './BotItemNumberColumn'
@@ -269,7 +270,7 @@ function BotItemRowView({
       {hasHoverCard ? (
         <span id={questionId} hidden>
           {question
-            ? question.text
+            ? withNativeChatVisualDirectiveTitles(question.text)
             : waitingCard
               ? waitingCard.note
                 ? `${waitingCard.heading}. ${waitingCard.note}`
@@ -361,7 +362,9 @@ function BotItemQuestionCard({
 }): React.JSX.Element {
   const t = useTranslate()
   // A host before question lines sends only the words.
-  const gist = question.gist ?? botItemQuestionLine(question.text)
+  const gist = question.gist
+    ? withNativeChatVisualDirectiveTitles(question.gist)
+    : botItemQuestionLine(question.text)
   return (
     <>
       <p className="font-medium text-foreground">{title}</p>
