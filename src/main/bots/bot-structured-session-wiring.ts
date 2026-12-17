@@ -298,9 +298,7 @@ export function botStructuredSessionWiring(
     turnContext: {
       ...turnContext,
       mentions,
-      beforeHandover: ownSkills.beforeHandover,
       handedOver: (sessionId, message) => {
-        ownSkills.handedOver(sessionId)
         deps.work.handedOver(sessionId, message)
         turnContext.handedOver?.(sessionId, message)
       },
@@ -313,7 +311,8 @@ export function botStructuredSessionWiring(
         ownSkills.turnReplied(sessionId)
         turnContext.turnReplied?.(sessionId, turnId, readItems)
         deps.turnReplied(sessionId, turnId)
-      }
+      },
+      dispose: ownSkills.dispose
     },
     readOnlySession,
     quietTurnEnd: (id, outcome, usageLimited) =>
