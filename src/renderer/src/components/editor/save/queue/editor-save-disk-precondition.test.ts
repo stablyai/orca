@@ -15,25 +15,18 @@ import { GUARDED_PATH, openGuardedFile, stubGuardedDisk } from './editor-save-gu
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 
 const mocks = vi.hoisted(() => ({
-  getConnectionIdForFile: vi.fn(),
   readRuntimeFileContent: vi.fn()
 }))
 const storeRef = vi.hoisted((): { current: ReturnType<typeof createEditorStore> | null } => ({
   current: null
 }))
 
-vi.mock('@/lib/workspace/ownership/connection-context', () => ({
-  getConnectionIdForFile: mocks.getConnectionIdForFile
-}))
 vi.mock('@/store/index', () => ({
   useAppStore: {
     getState: () => storeRef.current?.getState(),
     subscribe: (listener: Parameters<ReturnType<typeof createEditorStore>['subscribe']>[0]) =>
       storeRef.current?.subscribe(listener)
   }
-}))
-vi.mock('@/lib/files/access/file-owner-runtime-target', () => ({
-  getRuntimeTargetForFileOwner: () => ({ kind: 'local' })
 }))
 vi.mock('@/runtime/files/reads/runtime-file-read-client', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -47,8 +40,6 @@ const openFile = openGuardedFile
 describe('editor saves guarded by the disk precondition', () => {
   beforeEach(() => {
     vi.useFakeTimers()
-    mocks.getConnectionIdForFile.mockReset()
-    mocks.getConnectionIdForFile.mockReturnValue(undefined)
   })
 
   afterEach(() => {
@@ -102,6 +93,28 @@ describe('editor saves guarded by the disk precondition', () => {
     expect(store.getState().openFiles[0].lastKnownDiskSignature).toBe(
       getDiskBaselineSignature('newer')
     )
+  })
+
+  it('keeps the draft if the workspace moves during a Keep read', async () => {
+    stubGuardedDisk({ [PATH]: 'mine' })
+    const store = openSharedFile()
+    storeRef.current = store
+    const [file] = store.getState().openFiles
+    store.getState().setEditorDraft(file.id, 'mine')
+    store.getState().markFileDirty(file.id, true)
+    store.getState().setExternalMutation(file.id, 'changed')
+    mocks.readRuntimeFileContent.mockResolvedValueOnce({ content: 'mine', isBinary: false })
+
+    keepTabEditsOverExternalChange(file)
+    store.setState({
+      worktreesByRepo: {
+        'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1', path: '/other', hostId: 'local' })]
+      }
+    })
+    await waitForEditorBaselineRestamp(file.id)
+
+    expect(store.getState().editorDrafts[file.id]).toBe('mine')
+    expect(store.getState().openFiles[0].isDirty).toBe(true)
   })
 
   it('keeps a draft that matches a superseded Keep read but not the current disk', async () => {
