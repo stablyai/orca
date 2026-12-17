@@ -1,14 +1,13 @@
+import { open, stat } from 'node:fs/promises'
 import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
 import {
   MAX_REPO_ICON_UPLOAD_BYTES,
   type RepoIcon
 } from '../../shared/repository/appearance/repo-icon'
-import { statWithoutArchiveLock } from '../filesystem/asar-transparent-fs'
 import {
-  openLocalRegularFile,
+  LOCAL_READ_OPEN_FLAGS,
   readLocalFileBounded
 } from '../filesystem/local-file-io/local-regular-file-read'
-import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
 import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
 import { extractIconHref } from './repo-icon-source-href'
@@ -89,15 +88,19 @@ export async function readLocalIconFile(
   relativePath: string,
   limit: number
 ): Promise<Buffer | null> {
-  const filePath = windowsFsPath(joinWorktreeRelativePath(repoPath, relativePath))
+  const filePath = joinWorktreeRelativePath(repoPath, relativePath)
   // Skip large files and devices before opening. A build can still grow the file during the read.
-  const info = await statWithoutArchiveLock(filePath)
+  const info = await stat(filePath)
   if (!info.isFile() || info.size > limit) {
     return null
   }
-  const { handle, stats } = await openLocalRegularFile(filePath)
+  const handle = await open(filePath, LOCAL_READ_OPEN_FLAGS)
   try {
-    return await readLocalFileBounded(handle, limit, stats.size)
+    const opened = await handle.stat()
+    if (!opened.isFile()) {
+      return null
+    }
+    return await readLocalFileBounded(handle, limit, opened.size)
   } finally {
     await handle.close()
   }
