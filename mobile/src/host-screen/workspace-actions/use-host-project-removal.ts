@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import * as z from 'zod'
 import { MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -44,9 +44,10 @@ export function useHostProjectRemoval(args: {
   const { clientForRow, fetchWorktrees, hostCapabilities, hostId, state } = args
   const { setActionError, setLastKnownWorktrees, setServerWorkspaces, setWorktrees } = state
   const desktopAdmits = hostCapabilities.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY)
-  // A late answer must not land on the screen of a host the user switched to meanwhile.
+  // A late answer must not land on the screen of a host the user switched to meanwhile; a layout
+  // effect updates the ref inside the switch's commit, before any awaited result can resume.
   const currentHostId = useRef(hostId)
-  useEffect(() => {
+  useLayoutEffect(() => {
     currentHostId.current = hostId
   }, [hostId])
 
