@@ -5,6 +5,11 @@ import {
 import type Database from '../../sqlite/sync-database'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import { MAX_JOURNAL_LIFECYCLE_BATCH_MUTATIONS } from './durable-rows/journal-row-schema'
+import {
+  scanJournalDomainHydrateHeaders,
+  windowTargetReached,
+  type JournalDomainHistoryTurnTarget
+} from './journal-domain-history-hydrate-scan'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 import {
@@ -34,7 +39,7 @@ export type JournalDomainHistoryHeader = {
   boundedExact?: boolean
 }
 
-export type JournalDomainHistoryTurnTarget = { minTurnMarkers: number; maxOwnRows: number }
+export type { JournalDomainHistoryTurnTarget }
 
 export const HYDRATE_HISTORY_TURN_TARGET: JournalDomainHistoryTurnTarget = {
   minTurnMarkers: AGENT_SESSION_HYDRATE_TARGET_TURNS,
@@ -89,17 +94,6 @@ export function selectJournalDomainHistoryWindow(
   )
 }
 
-function windowTargetReached(
-  own: number,
-  turnMarkers: number,
-  limit: number,
-  turnTarget?: JournalDomainHistoryTurnTarget
-): boolean {
-  return turnTarget
-    ? (own >= limit && turnMarkers >= turnTarget.minTurnMarkers) || own >= turnTarget.maxOwnRows
-    : own >= limit
-}
-
 /** Newest-first keyset over every scoped row: the existing 2×limit reach also caps sparse-root chats.
  *  An epoch+sequence cursor cannot split a sequence, so the boundary sequence is completed whole. */
 function selectJournalDomainHistoryHeaders(
@@ -123,40 +117,17 @@ function selectJournalDomainHistoryHeaders(
     )
   const cap = 2 * maxOwnRows
   const query = select('sequence>=? AND sequence<?')
-  let rows: SqliteRow[]
-  if (hydrateTarget) {
-    rows = []
-    let groupSeq: number | undefined
-    let [groupOwn, groupTurns, own, turns] = [0, 0, 0, 0]
-    let hasSubagentGroup = false
-    for (const row of query.iterate(...prefix, from, end, cap)) {
-      const sequence = Number(row.sequence)
-      if (groupSeq !== undefined && sequence !== groupSeq) {
-        own += groupOwn
-        turns += groupTurns
-        const reached =
-          groupOwn > 0 && !hasSubagentGroup && windowTargetReached(own, turns, limit, hydrateTarget)
-        groupOwn = 0
-        groupTurns = 0
-        if (reached) {
-          break
-        }
-      }
-      rows.push(row)
-      groupSeq = sequence
-      if (row.root === 1 && row.subagent_row === 0) {
-        groupOwn += 1
-        if (row.turn_marker === 1) {
-          groupTurns += 1
-        }
-      }
-      if (row.subagent_group_key !== null) {
-        hasSubagentGroup = true
-      }
-    }
-  } else {
-    rows = query.all(...prefix, from, end, cap)
-  }
+  const bounds = [...prefix, from, end, cap] as const
+  const rows = hydrateTarget
+    ? scanJournalDomainHydrateHeaders(
+        db,
+        query.iterate(...bounds),
+        where,
+        bounds,
+        limit,
+        hydrateTarget
+      )
+    : query.all(...bounds)
   if (rows.length === cap) {
     const boundary = rows.at(-1)!.sequence
     const first = rows.findIndex((row) => row.sequence === boundary)
