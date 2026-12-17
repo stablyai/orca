@@ -79,6 +79,18 @@ describe.skipIf(process.platform === 'win32')(
       await expect(profile.select()).resolves.toEqual({ kind: 'base', reason: 'not-node-tarball' })
     })
 
+    it('waits when it cannot tell whether a package without a server already took an update', async () => {
+      const profile = await createPackageProfile('1.4.290')
+      await rm(join(profile.appRoot, '..', 'orcad-template', 'orcad-template.json'))
+      const remote = join(profile.userDataPath, '.orca-remote')
+      await chmod(remote, 0o600)
+      try {
+        await expect(profile.select()).resolves.toMatchObject({ kind: 'blocked', retry: true })
+      } finally {
+        await chmod(remote, 0o700)
+      }
+    })
+
     it('waits for a package it cannot read instead of booting it over the active slot', async () => {
       const profile = await createPackageProfile('1.4.290')
       await writeFile(join(profile.appRoot, 'out', 'package.json'), '{')

@@ -110,6 +110,7 @@ async function readPackageBase(
 const isMissing = (error: unknown): boolean =>
   typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
 
+/** Unsure is never absent: only a confirmed-missing marker lets the package fall back to Electron. */
 async function hasActivationState(userDataPath: string): Promise<boolean> {
   const remote = join(userDataPath, ORCAD_REMOTE_DIRNAME)
   const markers = [ORCAD_ACTIVATION_FILENAME, ORCAD_ACTIVATION_TRANSACTION_DIRNAME]
@@ -117,7 +118,12 @@ async function hasActivationState(userDataPath: string): Promise<boolean> {
     markers.map((name) =>
       stat(join(remote, name)).then(
         () => true,
-        () => false
+        (error: unknown) => {
+          if (isMissing(error)) {
+            return false
+          }
+          throw error
+        }
       )
     )
   )
