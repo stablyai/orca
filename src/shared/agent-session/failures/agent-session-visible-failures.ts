@@ -1,9 +1,16 @@
-import { recordedSignInAgentName } from './agent-session-availability-sentences'
 import {
+  previousSignInAgentName,
+  recordedSignInAgentName
+} from './agent-session-availability-sentences'
+import {
+  readAgentSessionFailureFact,
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureFact
 } from './agent-session-failure'
-import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../journal/agent-session-journal-types'
 import { isStructuredAgentSessionStartFailureRow } from './structured-agent-session-start-failure-row-key'
 import { isRootAgentJournalItem } from '../journal/agent-session-journal-producer'
 import {
@@ -18,14 +25,37 @@ export type VisibleAgentSessionFailure = {
   signInAgentName?: string
 }
 
-/** Loaded startup causes and authentication explanations already visible in the transcript. */
-export function agentSessionVisibleFailureFacts(
-  items: readonly AgentJournalRenderItem[],
-  hiddenRowIds?: ReadonlySet<string>
-): AgentSessionFailureFact[] {
-  return agentSessionVisibleFailureRows(items, hiddenRowIds).map((row) => row.fact)
+export function failureMatchesAgent(
+  row: VisibleAgentSessionFailure,
+  agentName: string | undefined
+): boolean {
+  return !row.signInAgentName || !agentName || row.signInAgentName === agentName
 }
 
+export function failureFactsForAgent(
+  rows: readonly VisibleAgentSessionFailure[],
+  agentName: string | undefined
+): AgentSessionFailureFact[] {
+  return rows.filter((row) => failureMatchesAgent(row, agentName)).map((row) => row.fact)
+}
+
+export function agentSessionVisibleFailureFacts(
+  items: readonly AgentJournalRenderItem[],
+  agentName: string | undefined,
+  hiddenRowIds?: ReadonlySet<string>
+): AgentSessionFailureFact[] {
+  return failureFactsForAgent(agentSessionVisibleFailureRows(items, hiddenRowIds), agentName)
+}
+
+export function agentSessionRejectionForAgent(
+  submission: Pick<AgentJournalSubmission, 'reason' | 'rejection'>,
+  agentName: string
+): AgentSessionFailureFact | undefined {
+  const fact = readAgentSessionFailureFact(submission.rejection)
+  return previousSignInAgentName(submission.reason, fact, agentName) ? undefined : fact
+}
+
+/** Loaded startup causes and authentication explanations already visible in the transcript. */
 export function agentSessionVisibleFailureRows(
   items: readonly AgentJournalRenderItem[],
   hiddenRowIds?: ReadonlySet<string>
@@ -96,10 +126,10 @@ export function agentSessionUnresolvedFailureRows(
 /** The newest failure line no later successful turn resolved, and the sequence of that latest
  *  success (-Infinity without one), so a refused send can be weighed against both. */
 export function agentSessionLatestFailureLine(items: readonly AgentJournalRenderItem[]): {
-  line: { sequence: number; fact: AgentSessionFailureFact } | null
+  line: (VisibleAgentSessionFailure & { sequence: number }) | null
   resolvedAt: number
 } {
-  let line: { sequence: number; fact: AgentSessionFailureFact } | null = null
+  let line: (VisibleAgentSessionFailure & { sequence: number }) | null = null
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index]!
     const turn = readAgentJournalTurn(item.body)
@@ -112,10 +142,15 @@ export function agentSessionLatestFailureLine(items: readonly AgentJournalRender
     ) {
       return { line, resolvedAt: item.sequence }
     }
-    const fact =
-      item.body.kind === 'status' ? readWholeAgentSessionFailureFact(item.body.failure) : undefined
-    if (!line && fact) {
-      line = { sequence: item.sequence, fact }
+    if (!line && item.body.kind === 'status') {
+      const fact = readWholeAgentSessionFailureFact(item.body.failure)
+      if (fact) {
+        line = {
+          sequence: item.sequence,
+          fact,
+          signInAgentName: recordedSignInAgentName(item.body.text, fact, item.itemId)
+        }
+      }
     }
   }
   return { line, resolvedAt: Number.NEGATIVE_INFINITY }

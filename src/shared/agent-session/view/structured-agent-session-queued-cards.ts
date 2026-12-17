@@ -5,15 +5,10 @@ import { personTypistOf, type PersonTypist } from '../journal/agent-journal-type
 import { agentMessageDisplayText } from './messages/agent-message-display-text'
 import { readAutomationRunMessage } from '../../automations/automation-run-message'
 import { queuedMessageEditableText } from '../../native-chat/input/queued-messages/queued-message-edit'
-import {
-  readWholeAgentSessionFailureFact,
-  type AgentSessionFailureFact
-} from '../failures/agent-session-failure'
-import { agentSessionFailureStatedByRow } from '../failures/agent-session-visible-failures'
-import { agentSessionWriteNotDoneParts } from '../failures/agent-session-refusal-notice'
+import type { VisibleAgentSessionFailure } from '../failures/agent-session-visible-failures'
 import type { AgentSessionWriteNoticePart } from '../failures/agent-session-write-notice-copy'
 import { dispatchWasWithdrawn } from '../requests/structured-agent-session-dispatch-rejection'
-import { structuredAgentSessionAttemptFailureParts } from '../failures/structured-agent-session-rejection-words'
+import { structuredAgentSessionRecordedRejection } from '../failures/structured-agent-session-rejection-words'
 import type {
   AgentJournalItemBody,
   AgentJournalSubmission
@@ -343,7 +338,7 @@ export function queuedMessageCardLine(
 export function queuedMessageReturnedNotice(
   card: Pick<QueuedMessageCard, 'returnedReason' | 'returnedRejection'>,
   agentName: string | undefined,
-  statedFailures: readonly AgentSessionFailureFact[]
+  statedFailures: readonly VisibleAgentSessionFailure[]
 ): 'withdrawn' | AgentSessionWriteNoticePart[] | null {
   // Read exactly as a rejected submission: the typed fact decides, the reason is the fallback.
   const reason = card.returnedReason ?? null
@@ -352,15 +347,12 @@ export function queuedMessageReturnedNotice(
   if (rejection?.kind === 'unconfirmed') {
     return null
   }
-  if (agentSessionFailureStatedByRow(rejection, statedFailures)) {
-    return agentSessionWriteNotDoneParts('send')
-  }
   if (dispatchWasWithdrawn({ dispatchState: 'rejected', reason, rejection })) {
     return 'withdrawn'
   }
-  return structuredAgentSessionAttemptFailureParts(
-    { kind: 'rejected', reason },
+  return structuredAgentSessionRecordedRejection(
+    { reason, rejection },
     { agentName, retryControl: true },
-    readWholeAgentSessionFailureFact(rejection)
-  )
+    statedFailures
+  ).parts
 }

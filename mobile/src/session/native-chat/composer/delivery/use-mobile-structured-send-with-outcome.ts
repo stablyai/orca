@@ -113,10 +113,9 @@ export function useMobileStructuredSendWithOutcome(args: {
       if (a.client !== originClient || a.sessionId !== originSessionId) {
         return 'rejected'
       }
-      const { accept, acknowledge, agent, client, enabled, reject, holdUnconfirmed, onSendError } =
-        a
+      const { accept, acknowledge, agent, client, enabled, reject, holdUnconfirmed } = a
       const { commandPending, commandsWait, controller, onClearSent, sendsOut, sessionCommands } = a
-      const { queueSendsNext, sessionId, stateRef, stopping, hostSupport } = a
+      const { queueSendsNext, sessionId, stateRef, stopping, hostSupport, onSendError } = a
       const switchCapable = hostSupport?.switchProvider === true
       const fenceless = hostSupport?.sendsWithoutFence === true
       const currentFence = stateRef.current.fence
@@ -186,6 +185,7 @@ export function useMobileStructuredSendWithOutcome(args: {
         controller.snapshot.some((entry) => entry.id === 'interactionMode')
           ? parsedInteraction
           : null
+      const agentName = agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined
       const dispatchCommand = (
         commandText: string,
         commandHasAttachments: boolean,
@@ -200,10 +200,10 @@ export function useMobileStructuredSendWithOutcome(args: {
           fence,
           pending: commandPending,
           controller: { agent: agent ?? undefined, ...controller, sessionCommands },
-          agentName: agent ? (tuiAgentDisplayName(agent) ?? agent) : undefined,
+          agentName,
           holds: () =>
             mobileStructuredCommandHolds(stateRef.current, queueSendsNext, sendsOut.sending()),
-          startFailures: () => agentSessionVisibleFailureFacts(stateRef.current.items),
+          startFailures: () => agentSessionVisibleFailureFacts(stateRef.current.items, agentName),
           waitsInLine: (command) =>
             mobileStructuredCommandWaitsInLine(stateRef.current, command, commandsWait),
           onError: onSendError,

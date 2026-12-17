@@ -1,5 +1,5 @@
 import { stripSentImagePromptMarkers } from '../../../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
-import type { AgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
+import type { VisibleAgentSessionFailure } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { mobileAgentSessionWriteNoticeText } from '../../agent-session/agent-session-write-notice-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
@@ -28,7 +28,7 @@ export type MobileQueuedMessageCard = QueuedMessageCard & {
 function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName: string | undefined,
-  statedFailures: readonly AgentSessionFailureFact[],
+  statedFailures: readonly VisibleAgentSessionFailure[],
   t: Translate,
   hostUpdate: string | undefined,
   agentWorking: boolean
@@ -90,7 +90,7 @@ export function mobileQueuedMessageCards(
     nextWhileMonitoring?: string | null
     queuePaused?: boolean
     agentName?: string
-    statedFailures?: readonly AgentSessionFailureFact[]
+    statedFailures?: readonly VisibleAgentSessionFailure[]
     /** The chat's computer's shared update line, so a returned card's update notice names it. */
     hostUpdate?: string
   } = {}

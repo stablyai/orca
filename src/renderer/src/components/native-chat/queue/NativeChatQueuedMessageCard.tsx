@@ -42,7 +42,7 @@ import {
   QueuedMessageRowTool,
   queuedRowToolsMask
 } from '@/components/native-chat/queue/NativeChatQueuedMessageRowTools'
-import type { AgentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
+import type { VisibleAgentSessionFailure } from '../../../../../shared/agent-session/failures/agent-session-visible-failures'
 import {
   NativeChatQueuedMessageComposer,
   type QueuedEditAttachTarget
@@ -59,7 +59,7 @@ import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent
 export function queuedMessageCardCaption(
   card: QueuedMessageCard,
   agentName?: string,
-  statedFailures: readonly AgentSessionFailureFact[] = [],
+  statedFailures: readonly VisibleAgentSessionFailure[] = [],
   t: Translate = translate,
   agentWorking = false
 ): string | null {
@@ -122,7 +122,7 @@ export function NativeChatQueuedMessageCard({
   /** The chat's worktree, whose host its sender is found on; null shows the sender unlinked. */
   chatWorktreeId: string | null
   agentName?: string
-  statedFailures?: readonly AgentSessionFailureFact[]
+  statedFailures?: readonly VisibleAgentSessionFailure[]
   /** Only the head card answers Cmd/Ctrl+Shift+Enter; only it may show the chord. */
   showsSteerShortcut: boolean
   /** The agent is working: a steerable card's action reads Steer, otherwise Send. */

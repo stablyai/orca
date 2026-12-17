@@ -112,7 +112,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
       // A failed start's words, unless its row carries them; other sentences quote their own.
       const { fact, parts, previousAgentName } = structuredAgentSessionRecordedRejection(
         submission,
-        agentName,
+        { agentName },
         args.startFailures,
         args.hostAgentName
       )

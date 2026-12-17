@@ -11,6 +11,7 @@ import {
 import type { AgentSessionFailureWordsContext } from './agent-session-failure-words'
 import type { AgentJournalSubmission } from '../journal/agent-session-journal-types'
 import {
+  failureMatchesAgent,
   sameAgentSessionFailureFact,
   type VisibleAgentSessionFailure
 } from './agent-session-visible-failures'
@@ -48,10 +49,10 @@ export function structuredAgentSessionRejectionParts(
 
 /** Deduplicate against visible start-failure facts so one recorded rejection says its reason once. */
 export function structuredAgentSessionRecordedRejection(
-  submission: AgentJournalSubmission,
-  agentName: string | undefined,
+  submission: Pick<AgentJournalSubmission, 'reason' | 'rejection'>,
+  context: AgentSessionFailureWordsContext,
   startFailures: readonly VisibleAgentSessionFailure[],
-  hostAgentName = agentName
+  hostAgentName = context.agentName
 ): {
   parts: AgentSessionWriteNoticePart[]
   fact?: AgentSessionFailureFact
@@ -63,9 +64,7 @@ export function structuredAgentSessionRecordedRejection(
   if (
     fact &&
     startFailures.some(
-      (row) =>
-        (!row.signInAgentName || !owner || row.signInAgentName === owner) &&
-        sameAgentSessionFailureFact(row.fact, fact)
+      (row) => failureMatchesAgent(row, owner) && sameAgentSessionFailureFact(row.fact, fact)
     )
   ) {
     return { parts: agentSessionWriteNotDoneParts('send') }
@@ -74,7 +73,8 @@ export function structuredAgentSessionRecordedRejection(
     fact,
     previousAgentName,
     parts: structuredAgentSessionRejectionParts(submission.reason, 'send', fact, {
-      agentName: previousAgentName ?? agentName
+      ...context,
+      agentName: previousAgentName ?? context.agentName
     })
   }
 }
@@ -92,14 +92,4 @@ function rejectionFactParts(
   return kind
     ? [{ failure: { ...fact, kind }, surface: 'rejection', context }]
     : agentSessionWriteNotDoneParts(write)
-}
-
-/** What a returned queue card says about why the host rejected its message. */
-export function structuredAgentSessionAttemptFailureParts(
-  failure: { kind: 'rejected'; reason: string | null },
-  context: AgentSessionFailureWordsContext = {},
-  /** The journal's whole fact for the rejection, when the host sent one this build can read. */
-  recorded?: AgentSessionFailureFact
-): AgentSessionWriteNoticePart[] {
-  return structuredAgentSessionRejectionParts(failure.reason, 'send', recorded, context)
 }

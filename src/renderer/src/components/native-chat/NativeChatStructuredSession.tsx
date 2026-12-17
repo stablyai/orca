@@ -1,4 +1,3 @@
-import { useMemo } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
 import { useBotLinkPrompt } from '@/lib/agent-session/open/bot-link-item-target'
 import { NativeChatPairedServerAskStack } from './paired-server-asks/NativeChatPairedServerAskStack'
@@ -119,7 +118,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
     controller.submissions
   )
-  const startFailures = useMemo(() => failureRows.map((row) => row.fact), [failureRows])
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
     ...controller,
     startFailures: failureRows,
@@ -229,7 +227,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     ownerWorktreeId,
     provisionalLaunch,
     submits,
-    startFailures,
+    failureRows,
     controller,
     continuation,
     deliveryNotices,
@@ -375,7 +373,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   controller: submits.queuedMessages,
                   chatWorktreeId: ownerWorktreeId ?? null,
                   agentName: agentLabel,
-                  statedFailures: startFailures,
+                  statedFailures: failureRows,
                   steerHeld: bot.stopControls.stopping || hostHeld,
                   hideSwitchBadge: hidePreWorkSwitchUi,
                   focusComposer,

@@ -38,7 +38,11 @@ export function mobileNativeChatUnsentNotices(
   const hostUpdates = new Set<string>()
   for (const submission of rejected) {
     const key = agentJournalSubmissionKey(submission.clientMessageId)
-    const { parts } = structuredAgentSessionRecordedRejection(submission, agentName, startFailures)
+    const { parts } = structuredAgentSessionRecordedRejection(
+      submission,
+      { agentName },
+      startFailures
+    )
     texts.set(key, mobileAgentSessionWriteNoticeText(parts, t, hostUpdate))
     if (agentSessionWriteNoticeNeedsHostUpdate(parts)) {
       hostUpdates.add(key)
