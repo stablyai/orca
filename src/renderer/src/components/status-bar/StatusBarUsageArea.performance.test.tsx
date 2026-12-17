@@ -258,9 +258,9 @@ it.each([
         const parent = screen.getByRole('button', { name: 'Usage' })
         await user.click(parent)
         expect(parent.getAttribute('aria-expanded'), `${provider} open ${cycle + 1}`).toBe('true')
-        const trigger = screen
-          .getAllByRole('menuitem', { name })
-          .find((item) => item.hasAttribute('aria-haspopup'))
+        const trigger = (await screen.findAllByRole('menuitem', { name })).find((item) =>
+          item.hasAttribute('aria-haspopup')
+        )
         expect(trigger).toBeDefined()
         await act(async () => {
           trigger!.focus()

@@ -1,3 +1,4 @@
+import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
@@ -32,6 +33,7 @@ export async function openWorkspacePortInStreamedBrowser(args: {
   const browserPageId = createBrowserUuid()
   args.createBrowserTab(args.worktreeId, args.url, {
     activate: true,
+    executionHostId: toRuntimeExecutionHostId(args.environmentId),
     browserRuntimeEnvironmentId: args.environmentId,
     browserPageId
   })
