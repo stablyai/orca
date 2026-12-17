@@ -103,7 +103,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
     }
     syncing = true
     try {
-      rekeyActiveSelectionForMigratedLocalWorktrees()
+      rekeyActiveSelectionForMigratedLocalWorktrees(deferred)
       const state = useAppStore.getState()
       if (!state.workspaceSessionReady) {
         return

@@ -157,6 +157,45 @@ describe('window selection across ownership changes', () => {
     ])
   })
 
+  it('restores a returned folder by its upgraded worktree id after Tasks', async () => {
+    stubWindowIdentity('main', 'main')
+    const hostId = LOCAL_EXECUTION_HOST_ID
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'tasks',
+      activeWorktreeId: OLD_FOLDER_KEY,
+      activeWorkspaceKey: OLD_FOLDER_KEY,
+      activeWorkspaceExecutionHostId: hostId,
+      folderWorkspaces: [makeFolderWorkspace(FOLDER_ID)]
+    })
+    setWindowOwnershipSnapshot(
+      { claims: [], ownerByWorkspace: { [workspaceIdentityOf(hostId, OLD_FOLDER_KEY)]: 'other' } },
+      { hydrated: true }
+    )
+    installWindowOwnershipSelectionSync(unsubs)
+    useAppStore.setState({
+      folderWorkspaces: [],
+      worktreesByRepo: {
+        'repo-sibling': [makeWorktree(SIBLING_WORKTREE_KEY, 'repo-sibling')],
+        'repo-anchor': [makeWorktree(NEW_WORKTREE_KEY, 'repo-anchor')]
+      },
+      lastVisitedAtByWorktreeId: { [SIBLING_WORKTREE_KEY]: 100 }
+    })
+    setWindowOwnershipSnapshot(
+      {
+        claims: [],
+        ownerByWorkspace: { [workspaceIdentityOf(hostId, NEW_WORKTREE_KEY)]: 'other' },
+        migratedLocalWorktreeIds: [[OLD_FOLDER_KEY, NEW_WORKTREE_KEY]]
+      },
+      { hydrated: true }
+    )
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    expect(useAppStore.getState().activeWorktreeId).toBeNull()
+    useAppStore.getState().closeTaskPage()
+    await Promise.resolve()
+    expect(useAppStore.getState().activeWorktreeId).toBe(NEW_WORKTREE_KEY)
+  })
+
   it('keeps active selection on the upgraded workspace (not null and not a second claimed sibling) while catalog refresh is still pending behind a held profile flush', () => {
     const winKey = 'win-workspace'
     stubWindowIdentity(winKey, 'workspace')
