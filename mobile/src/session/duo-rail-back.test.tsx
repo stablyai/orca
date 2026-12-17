@@ -24,6 +24,8 @@ import { useSessionRailBack } from './use-duo-rail-back.web'
 type CapturedPanGesture = {
   enabledValue: boolean
   longPressMs: number | null
+  minDistanceValue: number | null
+  onBegin?: (event: { absoluteX: number; absoluteY: number }) => void
   onStart?: (event: { absoluteX: number; absoluteY: number }) => void
   onUpdate?: (event: { absoluteX: number; absoluteY: number }) => void
   onFinalize?: (event: unknown, success: boolean) => void
@@ -48,7 +50,20 @@ const scene = vi.hoisted(() => ({
   lastPanGesture: null as CapturedPanGesture | null,
   lastTapGesture: null as CapturedTapGesture | null,
   triggerEdgeBump: vi.fn(),
-  triggerSelection: vi.fn()
+  triggerSelection: vi.fn(),
+  openMobileSession: vi.fn(),
+  switcherEntries: [] as Array<{
+    kind: 'item'
+    item: {
+      id: string
+      kind: 'thread'
+      hostId: string
+      worktreeId: string
+      title: string
+    }
+    top: number
+    height: number
+  }>
 }))
 
 const storageMap = vi.hoisted(() => new Map<string, string>())
@@ -88,7 +103,8 @@ vi.mock('react-native-gesture-handler', () => {
   const panChain = () => {
     const captured: CapturedPanGesture = {
       enabledValue: true,
-      longPressMs: null
+      longPressMs: null,
+      minDistanceValue: null
     }
     scene.lastPanGesture = captured
     const api = {
@@ -100,9 +116,16 @@ vi.mock('react-native-gesture-handler', () => {
         captured.longPressMs = ms
         return api
       },
-      minDistance: () => api,
+      minDistance: (distance: number) => {
+        captured.minDistanceValue = distance
+        return api
+      },
       shouldCancelWhenOutside: () => api,
       runOnJS: () => api,
+      onBegin: (fn: (event: { absoluteX: number; absoluteY: number }) => void) => {
+        captured.onBegin = fn
+        return api
+      },
       onStart: (fn: (event: { absoluteX: number; absoluteY: number }) => void) => {
         captured.onStart = fn
         return api
@@ -160,14 +183,19 @@ vi.mock('./back-switcher/DuoRailBackQuickSwitcherCard', () => ({
 }))
 vi.mock('../bots/MobileBotAvatar', () => ({ MobileBotAvatar: 'MobileBotAvatar' }))
 vi.mock('../bots/use-open-bot-home', () => ({ useOpenBotHome: () => vi.fn() }))
-vi.mock('./use-open-mobile-session', () => ({ useOpenMobileSession: () => vi.fn() }))
+vi.mock('./use-open-mobile-session', () => ({
+  useOpenMobileSession: () => scene.openMobileSession
+}))
 vi.mock('./back-switcher/use-back-switcher-data', () => ({
   useBackSwitcherData: () => ({
     hostId: 'h1',
     currentWorktreeId: undefined,
     currentExecutionHost: undefined,
     sections: [],
-    layout: { entries: [], contentHeight: 84 },
+    layout: {
+      entries: scene.switcherEntries,
+      contentHeight: Math.max(84, scene.switcherEntries.length * 42 + 12)
+    },
     loading: false
   })
 }))
@@ -192,6 +220,8 @@ function resetScene(): void {
   scene.lastTapGesture = null
   scene.triggerEdgeBump.mockReset()
   scene.triggerSelection.mockReset()
+  scene.openMobileSession.mockReset()
+  scene.switcherEntries = []
   setBackSwitcherHoldDelay('500')
 }
 
@@ -430,9 +460,10 @@ describe('the Duo rail back button', () => {
     const hasPopover = () =>
       mounted.root.findAll((node) => node.props.accessibilityRole === 'menu').length > 0
 
-    // Default threshold is 500 ms and enabled.
+    // Default threshold is 500 ms, enabled, and minDistance cannot trigger before activateAfterLongPress.
     expect(scene.lastPanGesture?.enabledValue).toBe(true)
     expect(scene.lastPanGesture?.longPressMs).toBe(500)
+    expect(scene.lastPanGesture?.minDistanceValue).toBeGreaterThan(1000)
     expect(scene.lastTapGesture?.maxDurationMs).toBe(499)
     expect(hasPopover()).toBe(false)
 
@@ -502,5 +533,107 @@ describe('the Duo rail back button', () => {
     expect(simulateHold(1500)).toBe(false)
     expect(hasPopover()).toBe(false)
     expect(scene.triggerEdgeBump).toHaveBeenCalledTimes(bumpCountBefore)
+  })
+
+  it('never opens on touch-down or micro-movement before holdDelayMs and switches on hold + drag + release', () => {
+    vi.useFakeTimers()
+    try {
+      vi.setSystemTime(new Date('2026-12-17T10:00:00.000Z'))
+      scene.switcherEntries = [
+        {
+          kind: 'item',
+          item: {
+            id: 'thread:wt-a',
+            kind: 'thread',
+            hostId: 'h1',
+            worktreeId: 'wt-a',
+            title: 'Alpha'
+          },
+          top: 6,
+          height: 42
+        },
+        {
+          kind: 'item',
+          item: {
+            id: 'thread:wt-b',
+            kind: 'thread',
+            hostId: 'h1',
+            worktreeId: 'wt-b',
+            title: 'Beta'
+          },
+          top: 48,
+          height: 42
+        }
+      ]
+
+      const onBack = vi.fn()
+      const mounted = mount(railButton(true, onBack))
+      const hasPopover = () =>
+        mounted.root.findAll((node) => node.props.accessibilityRole === 'menu').length > 0
+
+      // 1. onBegin alone NEVER opens the popover.
+      act(() => {
+        scene.lastPanGesture?.onBegin?.({ absoluteX: 900, absoluteY: 160 })
+      })
+      expect(hasPopover()).toBe(false)
+      expect(scene.triggerEdgeBump).not.toHaveBeenCalled()
+
+      // 2. Even if Pan fires onStart immediately (0ms) with slight thumb wobble (5px), popover waits for holdDelayMs.
+      act(() => {
+        scene.lastPanGesture?.onStart?.({ absoluteX: 900, absoluteY: 160 })
+        vi.advanceTimersByTime(200)
+        scene.lastPanGesture?.onUpdate?.({ absoluteX: 904, absoluteY: 163 })
+      })
+      expect(hasPopover()).toBe(false)
+      expect(scene.triggerEdgeBump).not.toHaveBeenCalled()
+
+      // 3. Lifting before holdDelayMs cancels pending open and navigates back once with zero popover flash.
+      act(() => {
+        vi.advanceTimersByTime(150)
+        scene.lastPanGesture?.onFinalize?.({}, false)
+        scene.lastTapGesture?.onEnd?.({}, true)
+      })
+      expect(hasPopover()).toBe(false)
+      expect(scene.triggerEdgeBump).not.toHaveBeenCalled()
+      expect(onBack).toHaveBeenCalledTimes(1)
+
+      // 4. Holding >= 1000ms after switching to 1.0s opens popover only after 1000ms, then drag-highlights and switches.
+      act(() => {
+        setBackSwitcherHoldDelay('1000')
+      })
+      expect(scene.lastPanGesture?.longPressMs).toBe(1000)
+
+      act(() => {
+        scene.lastPanGesture?.onBegin?.({ absoluteX: 900, absoluteY: 160 })
+        scene.lastPanGesture?.onStart?.({ absoluteX: 900, absoluteY: 160 })
+        vi.advanceTimersByTime(950)
+      })
+      expect(hasPopover()).toBe(false)
+
+      act(() => {
+        vi.advanceTimersByTime(60)
+      })
+      expect(hasPopover()).toBe(true)
+      expect(scene.triggerEdgeBump).toHaveBeenCalledTimes(1)
+
+      // Drag onto the second row ('Beta') inside the popover (left ~600..864, top ~116+48..116+90) and release.
+      act(() => {
+        scene.lastPanGesture?.onUpdate?.({ absoluteX: 720, absoluteY: 185 })
+      })
+      expect(scene.triggerSelection).toHaveBeenCalledTimes(1)
+
+      act(() => {
+        scene.lastPanGesture?.onFinalize?.({}, true)
+      })
+      expect(hasPopover()).toBe(false)
+      expect(scene.openMobileSession).toHaveBeenCalledWith({
+        hostId: 'h1',
+        worktreeId: 'wt-b',
+        name: 'Beta'
+      })
+      expect(onBack).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })
