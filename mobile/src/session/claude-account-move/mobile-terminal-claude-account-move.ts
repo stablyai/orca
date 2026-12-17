@@ -139,7 +139,8 @@ export function resolveMobileTerminalClaudeAccountMove(args: {
     return null
   }
   const status = tab.agentStatus
-  if (status?.agentType !== 'claude' || !status.paneKey || !status.providerSession?.id) {
+  // Whether the host knows the conversation is its read's to say; this row may not name it yet.
+  if (status?.agentType !== 'claude' || !status.paneKey) {
     return null
   }
   return { paneKey: status.paneKey }
