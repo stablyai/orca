@@ -63,7 +63,7 @@ export type AutomaticAccountSwitchRequest = {
 }
 export type AccountSwitchStatePatch = Pick<
   AutomaticAccountSwitchSettings,
-  'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+  'accountCooldowns' | 'automaticAccountSwitchHandledCuts' | 'accountFallbackCooldowns'
 >
 export { MANAGED_ACCOUNT_LANES }
 type Deps = {
@@ -71,6 +71,7 @@ type Deps = {
   settings: () => AccountSwitchSettings
   saveState: (patch: AccountSwitchStatePatch) => void
   rateLimits: Pick<RateLimitService, 'cachedAccountUsage'> | null
+  hasRecoveredAfter?: (key: string, since: number) => boolean
   markSignedOut?: (accountId: string, signedOutAt: number) => Promise<void> | void
   launchEnv: () => NodeJS.ProcessEnv
   launchHome: (record: AgentSessionRecord) => Promise<AgentSessionAccountHome | null>
@@ -113,7 +114,6 @@ export async function switchAccountAfterLimit(
     provider === 'claude'
       ? (p: string) => timed(hasClaudeNonSubscriptionSettingsEnv(p)).then((r) => !r.ok || r.value)
       : undefined
-  // Record verified source cooldowns independently of current selection, backups, or switch outcome.
   settings = await recordManagedSourceCooldowns(provider, cuts, after, now, accounts, isCurrent, {
     ...deps,
     skipHome
@@ -236,22 +236,22 @@ export async function switchAccountAfterLimit(
     if ('reason' in next) {
       return reasonResult(next.reason)
     }
-    const { sourceKey, resetAt } = provenManagedSwitchCooldown(
-      provider,
-      affected,
-      onward,
-      now,
-      cutCooldownResetAt,
-      () => hostCooldownAccountKey(provider, id, covered)
-    )
     return await commitAtCut(trigger, async () => {
       if (!current() || deps.now() >= deadlineAt) {
         return
       }
       const rec = createManagedRollbackRecorder(
         provider,
-        sourceKey,
-        resetAt,
+        () =>
+          provenManagedSwitchCooldown(
+            provider,
+            affected,
+            onward,
+            now,
+            cutCooldownResetAt,
+            () => hostCooldownAccountKey(provider, id, covered),
+            deps
+          ),
         handledIds,
         onward,
         deps,

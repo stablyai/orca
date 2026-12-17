@@ -4,7 +4,14 @@ import type {
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../external-conversations/local-connector-admission'
-import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
+import {
+  buildNoteCard,
+  buildStatusCard,
+  prepareAnswerDelivery,
+  type LarkAnswerWorkSummary,
+  type LarkCard2
+} from './lark-cards'
+import type { LarkTurnActivityState } from './lark-turn-progress'
 import { LarkApiError } from './lark-http-transport'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
@@ -19,13 +26,14 @@ export type LarkDeliveryTarget = {
   isGroup: boolean
 }
 
-export type ActiveLarkTurnUi = LarkDeliveryTarget & {
-  /** Delivery ids (inbound Lark message ids) of the messages this turn answers. */
-  deliveryIds: string[]
-  statusMessageId?: string
-  lastPatchedAt: number
-  startedAt: number
-}
+export type ActiveLarkTurnUi = LarkDeliveryTarget &
+  LarkTurnActivityState & {
+    /** Delivery ids (inbound Lark message ids) of the messages this turn answers. */
+    deliveryIds: string[]
+    statusMessageId?: string
+    lastPatchedAt: number
+    startedAt: number
+  }
 
 export function resolveLarkDeliveryTarget(
   stateStore: LarkStateStore,
@@ -149,7 +157,6 @@ export async function openLarkGroupThread(
   const buildInitialCard = (externalId: string) =>
     buildStatusCard({
       statusText: 'Thinking…',
-      botName: routed.bot.name,
       canStop: true,
       stopValue: { action: 'stop', externalId }
     })
@@ -210,9 +217,14 @@ export async function deliverLarkAnswer(
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
+    workSummary?: LarkAnswerWorkSummary
   }
 ): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery({ markdown, footerText })
+  const delivery = prepareAnswerDelivery({
+    markdown,
+    footerText,
+    workSummary: options.workSummary
+  })
   if (delivery.mode === 'card') {
     return deliverLarkCard(client, target, delivery.card, options)
   }
