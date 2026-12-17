@@ -1,4 +1,4 @@
-import { invokeAppMenuQuit } from '../../../../menu/app-menu-quit-item'
+import { quitFromShortcut } from '../../../../window/main-window/main-window-shortcut-actions'
 import {
   resolveWindowShortcutAction,
   type WindowShortcutInput
@@ -233,7 +233,7 @@ export function forwardGuestShortcutInput(
   } else if (action?.type === 'toggleAgentDashboard') {
     renderer.send('ui:toggleAgentDashboard')
   } else if (action?.type === 'quit') {
-    invokeAppMenuQuit()
+    quitFromShortcut()
   } else if (action?.type === 'openSettings') {
     renderer.send('ui:openSettings')
   } else if (action?.type === 'forceReload') {

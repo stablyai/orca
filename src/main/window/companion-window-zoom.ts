@@ -3,6 +3,13 @@ import {
   stepUIZoomLevel,
   type UIZoomDirection
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import { keybindingMatchesAction } from '../../shared/keybindings/matching'
+import {
+  ModifierDoubleTapDetector,
+  toModifierDoubleTapEvent
+} from '../../shared/keybindings/modifier-double-tap-detector'
+import { textInputOwnsComposition } from '../../shared/keybindings/text-input-shortcut-policy'
+import { quitFromShortcut } from './main-window/main-window-shortcut-actions'
 import { nativeZoomCommandMatchesKeybindings } from '../../shared/keybindings/window-shortcut-policy'
 import { resolveZoomShortcutDirection as resolvePlatformZoomShortcutDirection } from '../../shared/keybindings/zoom-shortcut-direction'
 import type {
@@ -24,17 +31,38 @@ export function zoomCompanionWindow(window: BrowserWindow, direction: UIZoomDire
   contents.setZoomLevel(stepUIZoomLevel(contents.getZoomLevel(), direction))
 }
 
-/** Popout and Space windows have no renderer shortcut routing, so zoom chords are handled here. */
+/** Popout and Space windows have no renderer shortcut routing, so handle zoom and Quit here. */
 export function installCompanionWindowZoom(
   window: BrowserWindow,
   getKeybindings?: () => KeybindingOverrides | undefined
 ): void {
+  const doubleTap = new ModifierDoubleTapDetector()
+  window.on('blur', () => doubleTap.reset())
   window.webContents.on('before-input-event', (event, input) => {
-    // An earlier listener (the popout's Cmd+V paste) already took this input.
-    if (event.defaultPrevented || input.type !== 'keyDown') {
+    if (event.defaultPrevented || textInputOwnsComposition(input)) {
+      doubleTap.reset()
       return
     }
-    const direction = resolveZoomShortcutDirection(input, getKeybindings?.())
+    if (input.type !== 'keyDown' && input.type !== 'keyUp') {
+      return
+    }
+    const detected = doubleTap.process(
+      toModifierDoubleTapEvent({ ...input, type: input.type }),
+      Date.now()
+    )
+    if (input.type !== 'keyDown') {
+      return
+    }
+    const bindings = getKeybindings?.()
+    const chord = detected ? { doubleTapModifier: detected.modifier } : input
+    if (keybindingMatchesAction('app.quit', chord, process.platform, bindings)) {
+      event.preventDefault()
+      if (!input.isAutoRepeat) {
+        quitFromShortcut()
+      }
+      return
+    }
+    const direction = resolveZoomShortcutDirection(input, bindings)
     if (direction) {
       event.preventDefault()
       zoomCompanionWindow(window, direction)

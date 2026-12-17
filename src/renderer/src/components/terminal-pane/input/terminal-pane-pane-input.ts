@@ -18,7 +18,6 @@ import {
 import { installTerminalImeNativeTextForwarder } from './ime/terminal-ime-native-text-forwarder'
 import { installTerminalIosHangulPreedit } from './ime/terminal-ios-hangul-preedit'
 import { createTerminalIosHangulPreeditRenderer } from './ime/terminal-ios-hangul-preedit-overlay'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isCurrentPlatformIosWeb } from '@/app-shell/platform/ios-web-platform'
 import { resolveTerminalJisYenInput } from './keyboard/terminal-jis-yen-input'
 import {
@@ -26,7 +25,6 @@ import {
   resolveNonLatinControlChordInput
 } from './keyboard/terminal-non-latin-control-chord'
 import {
-  isNativeMenuChord,
   shouldBypassXtermKeyboardEvent,
   shouldHandleTerminalInterruptKeyboardEvent,
   shouldPreventDefaultTerminalImeCandidateKey,
@@ -64,9 +62,7 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
   let claimedNonLatinControlChordCode: string | null = null
   let claimedKittyUnidentifiedSpacePress = false
   const pendingTerminalImeCandidateKeyReleases = createTerminalImePendingCandidateKeyReleases()
-  const platform = getShortcutPlatform()
-  const isMac = platform === 'darwin'
-  const hasNativeMenu = !isWebClientLocation()
+  const isMac = navigator.userAgent.includes('Mac')
   // Desktop Linux (not Android/ChromeOS) and HarmonyOS PC ArkWeb, whose UA omits "Linux", both commit IME text as insertText.
   const usesLinuxImePolicy =
     !isMac &&
@@ -216,15 +212,7 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       kittyKeyboardFlags,
       matchesPasteBinding: matchesTerminalPasteBinding
     })
-    if (
-      shouldBypass ||
-      (!isIosWeb &&
-        isNativeMenuChord(
-          event,
-          platform,
-          hasNativeMenu ? useAppStore.getState().keybindings : null
-        ))
-    ) {
+    if (shouldBypass) {
       return false
     }
     const unidentifiedSpacePress = resolveKittyUnidentifiedSpacePress(event, kittyKeyboardFlags)

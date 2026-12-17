@@ -28,7 +28,7 @@ const ELECTRON_KEY_TOKENS: Record<string, string> = {
   NumpadSubtract: 'numsub'
 }
 
-export function toMenuAccelerator(binding: string, platform: NodeJS.Platform): string | null {
+function toMenuAccelerator(binding: string, platform: NodeJS.Platform): string | null {
   const parsed = parseKeybinding(binding)
   if (!parsed || parsed.doubleTapModifier || !parsed.key) {
     return null
@@ -51,13 +51,14 @@ export function toMenuAccelerator(binding: string, platform: NodeJS.Platform): s
   return parts.join('+')
 }
 
-/** Display-only shortcut hint; the renderer, not a native accelerator, owns the key. */
+/** Window shortcuts own the key unless the menu explicitly registers it. */
 export function appMenuShortcutHint(
   label: string,
   bindings: readonly string[],
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  registerAccelerator = false
 ): ShortcutHintMenuItemFields {
-  if (platform === 'darwin') {
+  if (platform === 'darwin' && !registerAccelerator) {
     return bindings.length > 0
       ? { label: `${label}\t${formatKeybindingList(bindings, platform)}` }
       : { label }
@@ -66,5 +67,10 @@ export function appMenuShortcutHint(
   const accelerator = bindings
     .map((binding) => toMenuAccelerator(binding, platform))
     .find((value) => value !== null)
-  return accelerator ? { label, accelerator, registerAccelerator: false } : { label }
+  if (accelerator) {
+    return { label, accelerator, registerAccelerator }
+  }
+  return bindings.length
+    ? { label: `${label} (${formatKeybindingList(bindings, platform)})` }
+    : { label }
 }

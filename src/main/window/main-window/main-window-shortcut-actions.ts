@@ -1,7 +1,13 @@
-import { invokeAppMenuQuit } from '../../menu/app-menu-quit-item'
 import type { BrowserWindow } from 'electron'
 import type { WindowShortcutAction } from '../../../shared/keybindings/window-shortcut-policy'
 import { reloadWithRendererCheckpoint } from '../renderer-relays/native-unload-coordinator'
+
+// Load the guarded command only on Quit so shortcut routers do not initialize startup services.
+export function quitFromShortcut(): void {
+  void import('../../startup/main-window/main-window-actions').then(({ quitFromUserCommand }) =>
+    quitFromUserCommand()
+  )
+}
 
 export function sendResolvedWindowShortcutAction(
   mainWindow: BrowserWindow,
@@ -18,7 +24,7 @@ export function sendResolvedWindowShortcutAction(
       mainWindow.webContents.send('terminal:zoom', action.direction)
       return
     case 'quit':
-      return invokeAppMenuQuit()
+      return quitFromShortcut()
     case 'openSettings':
       mainWindow.webContents.send('ui:openSettings')
       return

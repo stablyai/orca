@@ -262,7 +262,6 @@ export const KEYBINDING_DEFINITION_CORE_4: readonly KeybindingDefinition[] = [
     defaultBindings: { darwin: ['Mod+Q'], linux: ['Mod+Q'], win32: [] },
     // Existing shortcuts could claim this chord before it reached the native menu.
     implicitDefaultYields: true,
-    allowInTerminal: true,
     conflictGroup: 'menu'
   }
 ]

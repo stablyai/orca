@@ -1,8 +1,4 @@
-import {
-  keybindingMatchesAction,
-  keybindingMatchesInput
-} from '../../../../../../shared/keybindings/matching'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
+import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching'
 import { isHangulJamoKeyText } from '../ime/hangul-jamo-key'
 import { getLayoutBaseCharacterForCode } from '../../../../lib/keyboard-layout/layout-base-character'
 import { isTerminalImeCandidateSelectionKeyEvent } from '../ime/terminal-ime-candidate-key-release-guard'
@@ -240,23 +236,8 @@ export function shouldSuppressTerminalModifierKeyboardEvent(event: XtermBypassEv
 const MAC_NATIVE_MENU_CHORDS = ['Mod+H', 'Mod+Alt+H', 'Mod+M', 'Mod+Ctrl+F', 'Mod+Alt+I']
 
 /** Kitty encoding would cancel these keydowns, so the menu never sees them (#20837). */
-export function isNativeMenuChord(
-  event: XtermBypassEvent,
-  platform: NodeJS.Platform,
-  desktopKeybindings: KeybindingOverrides | null
-): boolean {
-  if (
-    !isXtermHandledKeyEvent(event.type) ||
-    (!event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey)
-  ) {
-    return false
-  }
-  return (
-    (desktopKeybindings !== null &&
-      keybindingMatchesAction('app.quit', event, platform, desktopKeybindings)) ||
-    (platform === 'darwin' &&
-      MAC_NATIVE_MENU_CHORDS.some((binding) => keybindingMatchesInput(binding, event, platform)))
-  )
+export function isMacNativeMenuChord(event: XtermBypassEvent): boolean {
+  return MAC_NATIVE_MENU_CHORDS.some((binding) => keybindingMatchesInput(binding, event, 'darwin'))
 }
 
 type XtermKeyboardBypassOptions = XtermBypassOptions & {
@@ -305,7 +286,8 @@ export function shouldBypassXtermKeyboardEvent(
     // Orca's own Cmd chords are claimed earlier; web paste still needs Chromium’s native event.
     return (
       matchesClipboardBinding('Mod+C', event, 'darwin') ||
-      matchesClipboardBinding('Mod+V', event, 'darwin')
+      matchesClipboardBinding('Mod+V', event, 'darwin') ||
+      (!options.isIosWeb && isMacNativeMenuChord(event))
     )
   }
 
