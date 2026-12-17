@@ -13,6 +13,7 @@ import {
   ensureHolderQuietly,
   livenessRunningTarget,
   probeOrcadPort,
+  recheckSupervisedArm,
   scheduleSupervisedHeartbeat,
   scheduleSupervisedVerify,
   subscribeWake
@@ -59,7 +60,7 @@ export class WslOrcadLivenessSupervisor {
     })
   }
 
-  /** User-initiated, so it may boot the distro. Resolves once the watch is armed. */
+  /** User-initiated (unless `requireRunning`), so it may boot the distro. Resolves once armed. */
   async connect(distro: string, options: WslOrcadConnectIntent = {}): Promise<WslOrcadConnection> {
     const entry = this.entryFor(distro)
     // Clear prior failures even if the bridge offer is unchanged.
@@ -67,6 +68,8 @@ export class WslOrcadLivenessSupervisor {
     // Explicit connect supersedes pending recovery/rechecks and owns rearming.
     const generation = (entry.generation += 1)
     disarmSupervised(entry)
+    // A no-boot connect is background work: its arm re-proves the distro runs, as recovery's does.
+    const recheck = options.requireRunning ? this.deps.assertStillRunning : undefined
     let connection: WslOrcadConnection
     try {
       connection = await this.deps.manager.ensure(entry.distro, options)
@@ -77,13 +80,13 @@ export class WslOrcadLivenessSupervisor {
         // Arming would dial into the distro; liveness, not the refused poll, gives the verdict.
         this.trigger(entry, { source: 'verify' })
       } else if (incumbent && entry.generation === generation) {
-        await this.arm(entry, incumbent)
+        await this.arm(entry, incumbent, recheck)
       }
       throw error
     }
     if (entry.generation === generation) {
       entry.backoff.reset()
-      await this.arm(entry, connection)
+      await this.arm(entry, connection, recheck)
       if (reportReady && entry.generation === generation) {
         this.publish(entry, { state: 'ready', census: null })
       }
@@ -138,7 +141,7 @@ export class WslOrcadLivenessSupervisor {
 
   /**
    * Records who this orcad is and holds the watch; that identity anchors every later verdict.
-   * `recheck` (recovery's arm) runs before the watch and the holder, which would boot a stopped distro.
+   * `recheck` (recovery's arm) runs before the watch, the holder and the backoff reset.
    */
   private async arm(
     entry: Supervised,
@@ -157,15 +160,17 @@ export class WslOrcadLivenessSupervisor {
     }
     entry.state = 'ready'
     entry.verifyStreak = 0
+    const watched = Boolean(entry.watch) || (await this.attachWatch(entry, connection)) === 'ready'
+    // The watch's probe may be what the terminate killed: then no watch, holder or backoff reset.
+    await recheckSupervisedArm(entry, recheck)
     entry.backoff.noteReady(this.now())
-    if (!entry.watch && (await this.attachWatch(entry, connection)) !== 'ready') {
+    if (!watched) {
       if (entry.generation === generation) {
         this.scheduleVerify(entry)
       }
       return
     }
     // A holder that took the previous orcad's idle release just before this launch is gone now.
-    await recheck?.(entry.distro)
     await ensureHolderQuietly(this.deps.ensureHolder, entry.distro)
     // Do not overwrite the timer owned by a superseding connect.
     if (entry.generation === generation) {

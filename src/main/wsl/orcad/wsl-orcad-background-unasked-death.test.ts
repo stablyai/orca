@@ -1,5 +1,7 @@
 // Which wsl.exe exits count as a possible terminate, and how the running read after one answers.
-import { PassThrough } from 'node:stream'
+import { once } from 'node:events'
+import { connect } from 'node:net'
+import { Duplex, PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
@@ -10,7 +12,9 @@ const reads = vi.hoisted(
     states: ('running' | 'stopped' | 'unverifiable')[]
     startedAfter: (number | undefined)[]
     sleptUntil: number[]
-  } => ({ states: [], startedAfter: [], sleptUntil: [] })
+    /** When set, the next read waits for it (a read still in flight). */
+    hold: Promise<void> | null
+  } => ({ states: [], startedAfter: [], sleptUntil: [], hold: null })
 )
 
 // The running list and the confirm-window sleep are faked: no wsl.exe, no wall-clock wait.
@@ -18,6 +22,9 @@ vi.mock('../discovery/wsl-background-distro-gate', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroGate>()),
   readWslDistroRunningState: async (_distro: string, options: { startedAfter?: number } = {}) => {
     reads.startedAfter.push(options.startedAfter)
+    const hold = reads.hold
+    reads.hold = null
+    await hold
     return reads.states.shift() ?? 'unverifiable'
   }
 }))
@@ -28,19 +35,31 @@ vi.mock('../discovery/wsl-distro-stop-window', async (importOriginal) => ({
   }
 }))
 
-import { WSL_STOP_CONFIRM_MS } from '../discovery/wsl-background-distro-gate'
+import { listenOrcadStdioBridge } from '../../managed-server/lifecycle/orcad-stdio-bridge-listener'
+import { ORCAD_STDIO_BRIDGE_READY } from '../../managed-server/lifecycle/orcad-stdio-bridge-script'
+import {
+  noteWslDistroMayHaveStopped,
+  WSL_STOP_CONFIRM_MS
+} from '../discovery/wsl-background-distro-gate'
 import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-check'
 import {
+  assertBackgroundStillRunning,
   gateTransportOnBackgroundStops,
-  holdBackgroundStopFence
+  holdBackgroundStopFence,
+  noteBackgroundSpawnDiedUnasked,
+  noteUserConnectRunning
 } from './wsl-orcad-background-stop-fences'
 import { openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
-import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import {
+  WslDistroNotRunningError,
+  WslDistroUnverifiableConnectError
+} from './wsl-orcad-connection-errors'
 
 function reset(states: ('running' | 'stopped' | 'unverifiable')[]): void {
   reads.states = [...states]
   reads.startedAfter.length = 0
   reads.sleptUntil.length = 0
+  reads.hold = null
 }
 
 describe('the running read after an unasked wsl.exe death', () => {
@@ -62,30 +81,30 @@ describe('the running read after an unasked wsl.exe death', () => {
   })
 })
 
-describe("a background dial's exit", () => {
-  function gatedDials(distro: string) {
-    const channels: RemoteCommandChannel[] = []
-    const transport: OrcadHostTransport = {
-      exec: async () => {
-        const channel: RemoteCommandChannel = Object.assign(new PassThrough(), {
-          stdin: new PassThrough(),
-          stderr: new PassThrough(),
-          close: () => {}
-        })
-        channels.push(channel)
-        return channel
-      },
-      writeFile: async () => {},
-      uploadDirectory: async () => {},
-      usesSystemSshTransport: () => false,
-      getConnectGeneration: () => 0,
-      getTarget: () => ({ kind: 'wsl', id: `wsl:${distro}`, distro, label: distro })
-    }
-    const fence = openWslConnectStopFence(distro)
-    holdBackgroundStopFence(distro, fence)
-    return { gated: gateTransportOnBackgroundStops(transport, distro), channels, fence }
+function gatedDials(distro: string) {
+  const channels: RemoteCommandChannel[] = []
+  const transport: OrcadHostTransport = {
+    exec: async () => {
+      const channel: RemoteCommandChannel = Object.assign(new PassThrough(), {
+        stdin: new PassThrough(),
+        stderr: new PassThrough(),
+        close: () => {}
+      })
+      channels.push(channel)
+      return channel
+    },
+    writeFile: async () => {},
+    uploadDirectory: async () => {},
+    usesSystemSshTransport: () => false,
+    getConnectGeneration: () => 0,
+    getTarget: () => ({ kind: 'wsl', id: `wsl:${distro}`, distro, label: distro })
   }
+  const fence = openWslConnectStopFence(distro)
+  holdBackgroundStopFence(distro, fence)
+  return { gated: gateTransportOnBackgroundStops(transport, distro), channels, fence }
+}
 
+describe("a background dial's exit", () => {
   it('is no possible stop when it exits 0 or the desktop closed it first', async () => {
     reset([])
     const { gated, channels, fence } = gatedDials('AskedDistro')
@@ -122,11 +141,173 @@ describe("a background dial's exit", () => {
     const { gated, channels, fence } = gatedDials('FlakyDistro')
     try {
       ;(await gated.exec('bridge')).emit('exit', 1, null)
-      await expect(gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      // No answer is no stop: refused as unverifiable, with no stop note.
+      await expect(gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
       await gated.exec('bridge')
       expect(channels).toHaveLength(2)
     } finally {
       fence.dispose()
+    }
+  })
+})
+
+// Review: the mark must outlive the fences, waiters must see newer deaths, and the listener's own
+// teardown (output end, socket end, the client's close) must not pass a terminate off as asked.
+describe('an unasked death mark', () => {
+  it('survives an unverifiable read and the fence that heard it, for the next attempt', async () => {
+    reset(['unverifiable'])
+    const first = gatedDials('RetryDistro')
+    ;(await first.gated.exec('bridge')).emit('exit', 1, null)
+    await expect(first.gated.exec('bridge')).rejects.toBeInstanceOf(
+      WslDistroUnverifiableConnectError
+    )
+    first.fence.dispose()
+    // The retry's own fence: the death still has to be proven past before it spawns.
+    reset(['stopped'])
+    const retry = gatedDials('RetryDistro')
+    try {
+      await expect(retry.gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      expect(retry.channels).toHaveLength(0)
+    } finally {
+      retry.fence.dispose()
+    }
+  })
+
+  it('is cleared by a stop note, which the next fence hears on its own terms', async () => {
+    reset([])
+    const { gated, fence } = gatedDials('NotedDistro')
+    ;(await gated.exec('bridge')).emit('exit', 1, null)
+    noteWslDistroMayHaveStopped('NotedDistro')
+    fence.dispose()
+    const next = gatedDials('NotedDistro')
+    try {
+      await next.gated.exec('bridge')
+      expect(reads.startedAfter).toEqual([])
+    } finally {
+      next.fence.dispose()
+    }
+  })
+
+  it('is recorded during a user connect, which only exempts the check', async () => {
+    reset(['stopped'])
+    const { gated, channels, fence } = gatedDials('ExemptDistro')
+    const userConnect = noteUserConnectRunning('ExemptDistro')
+    try {
+      ;(await gated.exec('bridge')).emit('exit', 1, null)
+      await gated.exec('bridge')
+      userConnect()
+      await expect(gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      expect(channels).toHaveLength(2)
+    } finally {
+      userConnect()
+      fence.dispose()
+    }
+  })
+
+  it('keeps a death newer than the one a running read cleared', async () => {
+    reset(['running', 'running', 'stopped'])
+    const { fence } = gatedDials('NewerDistro')
+    const read = Promise.withResolvers<void>()
+    reads.hold = read.promise
+    try {
+      noteBackgroundSpawnDiedUnasked('NewerDistro')
+      const first = assertBackgroundStillRunning('NewerDistro')
+      const second = assertBackgroundStillRunning('NewerDistro')
+      await vi.waitFor(() => expect(reads.startedAfter).toHaveLength(1))
+      // Another wsl.exe dies while the first death's read is in flight.
+      noteBackgroundSpawnDiedUnasked('NewerDistro')
+      read.resolve()
+      // Both waiters wait for the newer death's own read, which finds the distro stopped.
+      await expect(first).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      await expect(second).rejects.toBeInstanceOf(WslDistroNotRunningError)
+      expect(reads.startedAfter).toHaveLength(3)
+    } finally {
+      fence.dispose()
+    }
+  })
+})
+
+describe("a terminate-killed dial through the listener's teardown", () => {
+  function guestChannel(): RemoteCommandChannel & { closes: number } {
+    const channel = Object.assign(
+      new Duplex({
+        read() {},
+        write(_chunk, _encoding, done) {
+          done()
+        }
+      }),
+      { stdin: new PassThrough(), stderr: new PassThrough(), closes: 0, close: () => {} }
+    )
+    channel.close = () => {
+      channel.closes += 1
+    }
+    return channel
+  }
+
+  async function bridged(distro: string) {
+    const guest = guestChannel()
+    const transport: OrcadHostTransport = {
+      exec: async () => guest,
+      writeFile: async () => {},
+      uploadDirectory: async () => {},
+      usesSystemSshTransport: () => false,
+      getConnectGeneration: () => 0,
+      getTarget: () => ({ kind: 'wsl', id: `wsl:${distro}`, distro, label: distro })
+    }
+    const fence = openWslConnectStopFence(distro)
+    holdBackgroundStopFence(distro, fence)
+    const gated = gateTransportOnBackgroundStops(transport, distro)
+    const forward = await listenOrcadStdioBridge(
+      {
+        id: distro,
+        connectionId: distro,
+        localHost: '127.0.0.1',
+        localPort: 0,
+        remoteHost: '127.0.0.1',
+        remotePort: 1
+      },
+      async () => ({ channel: await gated.exec('bridge'), mode: 'raw' })
+    )
+    const client = connect(forward.entry.localPort, '127.0.0.1')
+    client.on('error', () => {})
+    client.resume()
+    await vi.waitFor(() => expect(guest.listenerCount('end')).toBeGreaterThan(0))
+    guest.push(`${ORCAD_STDIO_BRIDGE_READY}\n`)
+    return { guest, client, fence, forward }
+  }
+
+  it('still counts when the guest output ends and the desktop closes before the exit', async () => {
+    reset(['stopped'])
+    const { guest, client, fence, forward } = await bridged('TeardownDistro')
+    try {
+      // The terminate ends the guest's output: the listener ends the socket, the client closes,
+      // and the listener closes the channel, all before wsl.exe's exit arrives.
+      guest.push(null)
+      await once(client, 'close')
+      await vi.waitFor(() => expect(guest.closes).toBeGreaterThan(0))
+      guest.emit('exit', 1, null)
+      await expect(assertBackgroundStillRunning('TeardownDistro')).rejects.toBeInstanceOf(
+        WslDistroNotRunningError
+      )
+    } finally {
+      fence.dispose()
+      await forward.close()
+    }
+  })
+
+  it('does not count when the desktop hung up first', async () => {
+    reset([])
+    const { guest, client, fence, forward } = await bridged('HangUpDistro')
+    try {
+      client.destroy()
+      await vi.waitFor(() => expect(guest.closes).toBeGreaterThan(0))
+      guest.push(null)
+      guest.emit('exit', null, 'SIGTERM')
+      await assertBackgroundStillRunning('HangUpDistro')
+      expect(reads.startedAfter).toEqual([])
+    } finally {
+      fence.dispose()
+      await forward.close()
     }
   })
 })

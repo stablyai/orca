@@ -5,11 +5,17 @@
  */
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
-import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
+import {
+  noteWslDistroMayHaveStopped,
+  onWslDistroGateNote
+} from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-check'
-import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
+import {
+  WslDistroNotRunningError,
+  WslDistroUnverifiableConnectError
+} from './wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
 
 /** The part of a connect stop fence this registry uses. */
@@ -19,10 +25,21 @@ export type HeldBackgroundStopFence = {
 }
 
 const heldBackgroundFences = new Map<string, Set<HeldBackgroundStopFence>>()
-// A held sequence's wsl.exe that died unasked, per distro (when the latest one died): `wsl
-// --terminate` kills it before any stop note lands, so the next spawn first proves the distro runs.
+// When a held sequence's wsl.exe last died unasked, per distro: `wsl --terminate` kills it before any
+// stop note lands, so later background spawns first prove the distro runs. Kept past the fences
+// (a retry after an unverifiable read must not deploy into a terminating distro) until a confirm
+// proves it runs past that death, or a stop is noted (every fence then hears the stop itself).
 const unaskedDeaths = new Map<string, number>()
-const confirming = new Map<string, Promise<void>>()
+const confirming = new Map<string, { diedAt: number; done: Promise<void> }>()
+let unsubscribeStopNotes: (() => void) | null = null
+
+function forgetDeathsOnStopNotes(): void {
+  unsubscribeStopNotes ??= onWslDistroGateNote((note) => {
+    if (note.kind === 'stopped') {
+      unaskedDeaths.delete(wslDistroHolderKey(note.distro))
+    }
+  })
+}
 
 /** Until `fence` is disposed, every spawn gated by `assertNoHeldBackgroundStop` checks it. */
 export function holdBackgroundStopFence(distro: string, fence: HeldBackgroundStopFence): void {
@@ -34,7 +51,6 @@ export function holdBackgroundStopFence(distro: string, fence: HeldBackgroundSto
     held.delete(fence)
     if (held.size === 0 && heldBackgroundFences.get(key) === held) {
       heldBackgroundFences.delete(key)
-      unaskedDeaths.delete(key)
     }
   })
 }
@@ -83,34 +99,49 @@ export function assertNoHeldBackgroundStop(distro: string): void {
   }
 }
 
-/** A held sequence's wsl.exe ended though nothing asked it to: `distro` may be stopping. */
+/**
+ * A wsl.exe ended though nothing asked it to, while a background sequence holds a fence for
+ * `distro`: it may be stopping. Recorded even during a user act or connect, which only exempt checks.
+ */
 export function noteBackgroundSpawnDiedUnasked(distro: string): void {
-  if (isBackgroundFenced(distro)) {
-    unaskedDeaths.set(wslDistroHolderKey(distro), performance.now())
+  const key = wslDistroHolderKey(distro)
+  if (heldBackgroundFences.has(key)) {
+    forgetDeathsOnStopNotes()
+    unaskedDeaths.set(key, performance.now())
   }
 }
 
 /**
  * `assertNoHeldBackgroundStop`, and past an unasked death, a running read that can't boot the
  * distro. Not running trips every held fence (a stop note); unverifiable refuses this spawn only.
+ * A death newer than the one an in-flight read checked gets its own read before this passes.
  */
 export async function assertBackgroundStillRunning(distro: string): Promise<void> {
-  assertNoHeldBackgroundStop(distro)
   const key = wslDistroHolderKey(distro)
-  if (!unaskedDeaths.has(key) || !isBackgroundFenced(distro)) {
-    return
+  for (;;) {
+    assertNoHeldBackgroundStop(distro)
+    const diedAt = unaskedDeaths.get(key)
+    if (diedAt === undefined || !isBackgroundFenced(distro)) {
+      return
+    }
+    let pending = confirming.get(key)
+    if (!pending) {
+      const started = { diedAt, done: confirmRunningPastDeath(distro, key, diedAt) }
+      pending = started
+      confirming.set(key, started)
+      void started.done
+        .finally(() => {
+          if (confirming.get(key) === started) {
+            confirming.delete(key)
+          }
+        })
+        .catch(() => {})
+    }
+    await pending.done
   }
-  let pending = confirming.get(key)
-  if (!pending) {
-    pending = confirmRunningPastDeath(distro, key).finally(() => confirming.delete(key))
-    confirming.set(key, pending)
-  }
-  await pending
-  assertNoHeldBackgroundStop(distro)
 }
 
-async function confirmRunningPastDeath(distro: string, key: string): Promise<void> {
-  const diedAt = unaskedDeaths.get(key) ?? performance.now()
+async function confirmRunningPastDeath(distro: string, key: string, diedAt: number): Promise<void> {
   const state = await confirmWslDistroRunsPastDeath(distro, diedAt)
   if (state === 'running') {
     // A later death keeps its own claim on the next spawn.
@@ -121,23 +152,30 @@ async function confirmRunningPastDeath(distro: string, key: string): Promise<voi
   }
   if (state === 'stopped') {
     noteWslDistroMayHaveStopped(distro)
+    throw new WslDistroNotRunningError(distro)
   }
-  throw new WslDistroNotRunningError(distro)
+  // No answer is no stop: no note, and the death stays marked for the next spawn's read.
+  throw new WslDistroUnverifiableConnectError(distro)
 }
 
 /**
- * Reports a command's wsl.exe that exits non-zero or by a signal though the desktop neither closed
- * it nor ended its stdin: a terminate kills it before its stop note lands.
+ * Reports a command's wsl.exe that exits non-zero or by a signal though the desktop had neither
+ * closed it nor ended its stdin when it first showed its death (its output ended, or it exited): a
+ * terminate kills it before its stop note lands. Latched then, because the listener's teardown
+ * (output end, socket end, the client's close) closes the channel before the exit arrives.
  */
 function observeUnaskedDeath(distro: string, channel: RemoteCommandChannel): RemoteCommandChannel {
   let asked = false
+  let askedAtDeath: boolean | null = null
   const close = channel.close.bind(channel)
   channel.close = () => {
     asked = true
     close()
   }
+  const latch = (): boolean => (askedAtDeath ??= asked || channel.writableEnded)
+  channel.once('end', latch)
   channel.once('exit', (code: number | null, signal: NodeJS.Signals | null) => {
-    if (asked || channel.writableEnded || channel.destroyed || (code === 0 && !signal)) {
+    if (latch() || (code === 0 && !signal)) {
       return
     }
     noteBackgroundSpawnDiedUnasked(distro)

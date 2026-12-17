@@ -18,11 +18,14 @@ export async function confirmWslDistroRunsPastDeath(
   distro: string,
   diedAt: number
 ): Promise<WslDistroRunningState> {
-  const first = await readWslDistroRunningState(distro, { startedAfter: diedAt })
+  const first = await readWslDistroRunningState(distro, {
+    startedAfter: diedAt,
+    retryUnverifiable: true
+  })
   if (first !== 'running') {
     return first
   }
   const confirmAt = diedAt + WSL_STOP_CONFIRM_MS
   await sleepUntilPerformanceTime(confirmAt)
-  return readWslDistroRunningState(distro, { startedAfter: confirmAt })
+  return readWslDistroRunningState(distro, { startedAfter: confirmAt, retryUnverifiable: true })
 }

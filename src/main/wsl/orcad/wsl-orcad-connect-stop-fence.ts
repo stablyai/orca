@@ -89,6 +89,17 @@ export function fenceTransportOnStop<T extends OrcadHostTransport>(
   return guardTransportCommands(transport, fence.assertNotStopped)
 }
 
+/** Runs a background sequence on `distro` holding a stop fence for it until `run` settles. */
+export async function whileBackgroundFenced<T>(distro: string, run: () => Promise<T>): Promise<T> {
+  const fence = openWslConnectStopFence(distro)
+  holdBackgroundStopFence(distro, fence)
+  try {
+    return await run()
+  } finally {
+    fence.dispose()
+  }
+}
+
 /** A holder spawn re-checks the fence too: it would boot a distro stopped since the check. */
 export function fenceHolderOnStop(
   holder: WslDistroHolder,

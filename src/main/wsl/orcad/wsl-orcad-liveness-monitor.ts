@@ -1,4 +1,5 @@
 import { wslOrcadVerifyRetryDelayMs } from './wsl-orcad-reconnect-backoff'
+import { disarmSupervised } from './wsl-orcad-liveness-state'
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import type {
   Supervised,
@@ -145,4 +146,20 @@ export function scheduleSupervisedVerify(
     entry.timer = null
     verify()
   })
+}
+
+/**
+ * Recovery's arm re-proves its distro runs (a read the terminate killed returns before its stop
+ * note); a refusal leaves it without the watch it may have just attached.
+ */
+export async function recheckSupervisedArm(
+  entry: Supervised,
+  recheck: ((distro: string) => Promise<void>) | undefined
+): Promise<void> {
+  try {
+    await recheck?.(entry.distro)
+  } catch (error) {
+    disarmSupervised(entry)
+    throw error
+  }
 }

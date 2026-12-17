@@ -16,7 +16,11 @@ import { notifyManagedOrcadPairingRepaired } from '../../managed-server/lifecycl
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { type WslOrcadHostTransport, createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import type { WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
-import { assertNoHeldBackgroundStop, isBackgroundFenced } from './wsl-orcad-background-stop-fences'
+import {
+  assertBackgroundStillRunning,
+  assertNoHeldBackgroundStop,
+  isBackgroundFenced
+} from './wsl-orcad-background-stop-fences'
 
 type WslOrcadHostAccess = { target: WslOrcadHostTarget; connection: WslOrcadHostTransport }
 
@@ -50,6 +54,8 @@ export function liveWslOrcadPairingRepairDeps(
     },
     readReadiness: async (access) => {
       try {
+        // A dial the terminate killed may precede this repair: a background one re-proves first.
+        await assertBackgroundStillRunning(access.target.distro)
         return await readActiveManagedOrcadReadiness(access)
       } finally {
         access.connection.dispose()
