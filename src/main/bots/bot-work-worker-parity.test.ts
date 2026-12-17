@@ -160,6 +160,29 @@ describe('the work record through the bots DB worker', () => {
     expect(await record.list('bot-1', true)).toEqual([])
   })
 
+  it('does not attribute a reused workspace’s current PR to the closed dispatch', async () => {
+    const work = workerBotWork(storePath())
+    opened.push(work)
+    const row = await work.store.makeCurrent(
+      { botId: 'bot-1', address: THREAD, ...start('d-done') },
+      1
+    )
+    if (!row) {
+      throw new Error('Missing dispatch')
+    }
+    await work.store.close(row, 'workspace_gone', 2)
+    const record = new BotWorkRecord({
+      store: () => work.store,
+      workers: async (ids) => new Map(ids.map((id) => [id, worker(id)])),
+      workspaces: () => async () => WORKSPACE,
+      conversationTitle: () => null,
+      turnAddress: async () => null
+    })
+    expect(await record.list('bot-1', true)).toMatchObject([
+      { dispatchId: 'd-done', state: 'completed', workspace: 'fix-login', pr: null }
+    ])
+  })
+
   it('lists work as history once when it closes during the live listing', async () => {
     const work = workerBotWork(storePath())
     opened.push(work)

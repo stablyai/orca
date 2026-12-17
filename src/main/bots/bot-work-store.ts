@@ -9,6 +9,8 @@ import { hardenSqliteDatabaseFiles } from '../sqlite/harden-database-files'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
 import {
   ADDED_COLUMNS,
+  forgetBotWork,
+  resetKey,
   BOT_WORK_SCHEMA,
   integer,
   isKnownBotWorkSource,
@@ -60,6 +62,7 @@ export type BotWorkBind = {
   dispatchId: string
   host: BotWorkHost
   askedInApp?: boolean
+  expectedResetToken?: string | null
 }
 
 export class BotWorkStore {
@@ -132,7 +135,7 @@ export class BotWorkStore {
              WHERE reset.bot_id = work.bot_id AND reset.source = work.source
                AND reset.external_id = work.external_id
                AND reset.close_reason = 'owner_reset' AND reset.forgotten = 0
-               AND (reset.generation > work.generation OR reset.closed_at > work.closed_at)
+               AND (reset.generation > work.generation OR reset.closed_at >= work.closed_at)
            )
          ORDER BY work.closed_at DESC, work.created_at DESC, work.id
          LIMIT 50`
@@ -241,18 +244,15 @@ export class BotWorkStore {
     }
   }
 
-  /** Hide this conversation's existing work and close its live links in one write. */
+  resetToken(botId: string, address: BotWorkAddress): string | null {
+    const row = this.db
+      .prepare('SELECT token FROM bot_work_resets WHERE address_hash = ?')
+      .get(resetKey(botId, address))
+    return row ? text(row, 'token') : null
+  }
+
   forgetAddress(botId: string, address: BotWorkAddress, now = Date.now()): boolean {
-    return (
-      this.db
-        .prepare(
-          `UPDATE bot_work
-           SET close_reason = CASE WHEN closed_at IS NULL THEN 'owner_reset' ELSE close_reason END,
-               closed_at = COALESCE(closed_at, ?), forgotten = 1
-           WHERE bot_id = ? AND source = ? AND external_id = ? AND forgotten = 0`
-        )
-        .run(now, botId, address.source, address.externalId).changes > 0
-    )
+    return forgetBotWork(this.db, botId, address, now)
   }
 
   /** This Dispatch becomes the address's current row, in one transaction: the current row, unless it
@@ -260,6 +260,13 @@ export class BotWorkStore {
   makeCurrent(input: BotWorkBind, now = Date.now()): BotWorkRow | null {
     this.db.exec('BEGIN IMMEDIATE')
     try {
+      if (
+        input.expectedResetToken !== undefined &&
+        input.expectedResetToken !== this.resetToken(input.botId, input.address)
+      ) {
+        this.db.exec('ROLLBACK')
+        return null
+      }
       const current = this.live(input.botId, input.address)
       if (current?.dispatchId === input.dispatchId) {
         this.db.exec('COMMIT')

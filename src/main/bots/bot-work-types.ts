@@ -5,7 +5,7 @@ import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request
 import type { BotWorkRemote } from './bot-work-ops'
 import type { BotWorkAddress, BotWorkHost, BotWorkRow } from './bot-work-store'
 
-/** A row's worker as orchestration reads it now, at the newest Dispatch of its lineage. */
+/** A row's worker as orchestration reads it now, following the lineage only for live work. */
 export type BotWorkWorker = {
   dispatchId: string
   taskId: string
@@ -57,7 +57,10 @@ export type BotWorkRecordDeps = {
   store: () => BotWorkRemote
   /** Each Dispatch's worker, read in one batch; null when orchestration has no such Task or
    *  Dispatch, left out when that one can't be read. Throws when orchestration can't be read. */
-  workers: (dispatchIds: readonly string[]) => Promise<ReadonlyMap<string, BotWorkWorker | null>>
+  workers: (
+    dispatchIds: readonly string[],
+    selection?: 'exact'
+  ) => Promise<ReadonlyMap<string, BotWorkWorker | null>>
   /** A workspace reader for one batch of rows, sharing its repo reads. Each read is 'gone' only with
    *  proof; null when it can't be told (an offline host, a remote server). */
   workspaces: () => (

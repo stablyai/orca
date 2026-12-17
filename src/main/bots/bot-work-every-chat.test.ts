@@ -82,6 +82,18 @@ describe('the work record across a bot chats', () => {
     return { store, record, start }
   }
 
+  it('rejects an earlier launch that registers after reset but keeps a later launch', async () => {
+    const turn = { botId: BOT.id, address: THREAD }
+    const { record, store, start } = setup(turn)
+    record.handedOver(HOME.sessionId, { origin: 'connector' })
+    await start(HOME, 'current')
+    const delayed = await record.prepareStart(HOME.sessionId, turn)
+    expect(await record.forget(HOME.sessionId)).toBe(true)
+    await delayed({ taskId: 'old-task', dispatchId: 'late', host: 'local' })
+    await start(HOME, 'fresh')
+    expect((await store.liveRows()).map((row) => row.dispatchId)).toEqual(['fresh'])
+  })
+
   it('lists a worker started from the Home chat under that chat, with no reply address', async () => {
     const { store, record, start } = setup()
     record.handedOver(HOME.sessionId, {})

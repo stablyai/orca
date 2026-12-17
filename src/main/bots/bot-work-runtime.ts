@@ -274,7 +274,7 @@ export function runtimeBotWork(
       stores.set(path, store)
       return store
     },
-    workers: (dispatchIds) => readWorkers(runtime, dispatchIds),
+    workers: (dispatchIds, selection) => readWorkers(runtime, dispatchIds, undefined, selection),
     workspaces: () => workspaceReader(runtime),
     turnAddress: (sessionId, message) => readTurnAddress(runtime, sessionId, message),
     conversationTitle: (address) => {

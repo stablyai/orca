@@ -76,6 +76,19 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
     expect(lineages.get('missing_id')).toBeUndefined()
   })
 
+  it('reads the exact closed dispatch without changing live follow-up resolution', async () => {
+    const [origin, followUp] = createWorkerChain(2)
+    const runtime = createRuntime()
+    const history = await botWorkWorkersRead.readWorkers(runtime, [origin], undefined, 'exact')
+    const live = await botWorkWorkersRead.readWorkers(runtime, [origin])
+    expect(live.get(origin)?.dispatchId).toBe(followUp)
+    expect(history.get(origin)).toMatchObject({
+      dispatchId: origin,
+      state: 'failed',
+      host: 'local'
+    })
+  })
+
   it('reads 20 multi-hop linked workers in O(1) SQL queries instead of N+1 point lookups', async () => {
     const refs: string[] = []
     for (let i = 0; i < 20; i += 1) {

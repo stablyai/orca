@@ -237,7 +237,7 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'all'],
     notes: [
       'Run from a bot’s chat it lists that bot’s work.',
-      '--all also shows up to 50 recent closed records, with state and PR links when available.'
+      '--all also shows up to 50 recent closed records, with state when available. PR links are for live work only.'
     ]
   },
   {

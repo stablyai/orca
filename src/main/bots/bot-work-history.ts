@@ -27,7 +27,8 @@ export function summarizeBotWork(
     dispatchId: worker?.dispatchId ?? row.dispatchId,
     workspace: workspace ? cleanBotWorkText(workspace.name) : null,
     server: worker?.hostName ? cleanBotWorkText(worker.hostName) : null,
-    pr: workspace ? ownPullRequest(workspace) : null,
+    // A reused workspace's current PR cannot establish a closed dispatch's PR.
+    pr: row.closedAt === null && workspace ? ownPullRequest(workspace) : null,
     startedAt: worker?.startedAt ?? null,
     source: {
       source: row.askedInApp || row.address.source === 'chat' ? 'app' : row.address.source,
@@ -44,7 +45,12 @@ export async function readBotWorkHistory(
   if (rows.length === 0) {
     return []
   }
-  const workers = await deps.workers(rows.map((row) => row.dispatchId)).catch(() => null)
+  const workers = await deps
+    .workers(
+      rows.map((row) => row.dispatchId),
+      'exact'
+    )
+    .catch(() => null)
   const readWorkspace = deps.workspaces()
   return mapWithConcurrency(rows, WORKSPACE_READ_CONCURRENCY, async (row) => {
     const read = workers?.get(row.dispatchId)

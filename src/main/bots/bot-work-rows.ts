@@ -1,7 +1,9 @@
 // The bot work table as SQLite holds it: its schema, the columns later builds added, and its rows read.
+import { createHash, randomUUID } from 'node:crypto'
+import type SyncDatabase from '../sqlite/sync-database'
 import type { SqliteRow } from '../sqlite/sqlite-statement'
 import { CONNECTOR_SOURCES } from '../../shared/connectors/external-conversation-link'
-import type { BotWorkRow } from './bot-work-store'
+import type { BotWorkAddress, BotWorkRow } from './bot-work-store'
 
 export const BOT_WORK_CLOSE_REASONS = [
   'stopped',
@@ -38,6 +40,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS bot_work_current_address
   ON bot_work (bot_id, source, external_id) WHERE closed_at IS NULL AND current = 1;
 CREATE INDEX IF NOT EXISTS idx_bot_work_live_bot
   ON bot_work (bot_id) WHERE closed_at IS NULL;
+CREATE INDEX IF NOT EXISTS idx_bot_work_legacy_reset
+  ON bot_work (bot_id, source, external_id) WHERE close_reason = 'owner_reset' AND forgotten = 0;
+-- A reset outlives the work rows it hid. Retain one opaque boundary per reset address.
+CREATE TABLE IF NOT EXISTS bot_work_resets (
+  address_hash TEXT PRIMARY KEY,
+  token TEXT NOT NULL
+) WITHOUT ROWID;
+-- A prune batch can remove a legacy marker before the work it hid.
+CREATE TRIGGER IF NOT EXISTS bot_work_preserve_legacy_reset AFTER DELETE ON bot_work
+WHEN OLD.close_reason = 'owner_reset' AND OLD.forgotten = 0
+BEGIN
+  UPDATE bot_work SET forgotten = 1
+    WHERE bot_id = OLD.bot_id AND source = OLD.source AND external_id = OLD.external_id
+      AND closed_at IS NOT NULL AND forgotten = 0 AND close_reason <> 'owner_reset'
+      AND (generation < OLD.generation OR closed_at <= OLD.closed_at);
+END;
 CREATE INDEX IF NOT EXISTS idx_bot_work_closed_at
   ON bot_work (closed_at) WHERE closed_at IS NOT NULL;
 -- From builds that tracked each row's pull request and woke the bot on it.
@@ -91,3 +109,41 @@ export const ADDED_COLUMNS = [
   ['asked_in_app', 'INTEGER NOT NULL DEFAULT 0'],
   ['forgotten', 'INTEGER NOT NULL DEFAULT 0']
 ] as const
+
+export function resetKey(botId: string, address: BotWorkAddress): string {
+  return createHash('sha256')
+    .update(JSON.stringify([botId, address.source, address.externalId]))
+    .digest('hex')
+}
+
+/** Change the launch boundary and forget the rows atomically, including across DB connections. */
+export function forgetBotWork(
+  db: SyncDatabase,
+  botId: string,
+  address: BotWorkAddress,
+  now: number
+): boolean {
+  db.exec('BEGIN IMMEDIATE')
+  try {
+    const changed =
+      db
+        .prepare(
+          `UPDATE bot_work
+           SET close_reason = CASE WHEN closed_at IS NULL THEN 'owner_reset' ELSE close_reason END,
+               closed_at = COALESCE(closed_at, ?), forgotten = 1
+           WHERE bot_id = ? AND source = ? AND external_id = ? AND forgotten = 0`
+        )
+        .run(now, botId, address.source, address.externalId).changes > 0
+    if (changed) {
+      db.prepare(
+        `INSERT INTO bot_work_resets (address_hash, token) VALUES (?, ?)
+         ON CONFLICT(address_hash) DO UPDATE SET token = excluded.token`
+      ).run(resetKey(botId, address), randomUUID())
+    }
+    db.exec('COMMIT')
+    return changed
+  } catch (error) {
+    db.exec('ROLLBACK')
+    throw error
+  }
+}

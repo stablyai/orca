@@ -13,6 +13,7 @@ export const BOT_WORK_OPS = [
   'bind',
   'close',
   'closeBatch',
+  'resetToken',
   'forgetAddress',
   'makeCurrent',
   'pruneClosed'

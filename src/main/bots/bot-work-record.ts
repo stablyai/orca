@@ -54,15 +54,34 @@ export class BotWorkRecord {
     this.turns.delete(sessionId)
   }
 
+  /** Capture the reset boundary before the launch, not when its dispatch finally arrives. */
+  async prepareStart(sessionId: string, fallback: BotTurnAddress) {
+    const store = this.deps.store()
+    const turn = (await this.turnOf(sessionId)) ?? fallback
+    const expectedResetToken = await store.resetToken(turn.botId, turn.address)
+    return (start: { taskId: string; dispatchId: string; host: BotWorkHost }) =>
+      this.started(turn, start, { store, expectedResetToken })
+  }
+
   /** A worker a bot's turn started becomes its conversation's (or chat's) current row: the newest work wins the
    *  thread's follow-ups, and the row it replaces stays live for its PR. A follow-up of any of the
    *  conversation's workers records nothing. */
   async started(
     turn: BotTurnAddress,
-    start: { taskId: string; dispatchId: string; host: BotWorkHost }
+    start: { taskId: string; dispatchId: string; host: BotWorkHost },
+    launch?: {
+      store: ReturnType<BotWorkRecordDeps['store']>
+      expectedResetToken: string | null
+    }
   ): Promise<void> {
-    const bind = { ...turn, ...start }
     const store = this.deps.store()
+    if (launch && store !== launch.store) {
+      return
+    }
+    const expectedResetToken = launch
+      ? launch.expectedResetToken
+      : await store.resetToken(turn.botId, turn.address)
+    const bind = { ...turn, ...start, expectedResetToken }
     const rows = await store.addressRows(turn.botId, turn.address)
     if (rows.some((row) => row.dispatchId === start.dispatchId)) {
       return
