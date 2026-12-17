@@ -79,7 +79,6 @@ export function useSettingsNavigationModel(
   const { installed: computerUseSkillInstalled, loading: computerUseSkillLoading } =
     model.computerUseSkill
   const capabilityInstallStatusBySectionId = useMemo(() => {
-    const applicableSkillPlan = model.skillFreshnessApplies ? model.skillPlan : null
     const next = new Map<string, SettingsNavInstallStatus>([
       [
         'orchestration',
@@ -87,7 +86,7 @@ export function useSettingsNavigationModel(
           name: ORCHESTRATION_SKILL_NAME,
           installed: orchestrationSkillInstalled,
           loading: orchestrationSkillLoading,
-          plan: applicableSkillPlan
+          plan: model.hostSkillPlan
         })
       ]
     ])
@@ -98,7 +97,7 @@ export function useSettingsNavigationModel(
           skills: linearSkills,
           installed: linearSkillInstalled,
           loading: linearSkillLoading,
-          plan: applicableSkillPlan
+          plan: model.linearSkillPlan
         })
       )
     }
@@ -109,7 +108,7 @@ export function useSettingsNavigationModel(
           name: COMPUTER_USE_SKILL_NAME,
           installed: computerUseSkillInstalled,
           loading: computerUseSkillLoading,
-          plan: applicableSkillPlan
+          plan: model.hostSkillPlan
         })
       )
       if (model.settings) {
@@ -130,12 +129,12 @@ export function useSettingsNavigationModel(
     linearSkillInstalled,
     linearSkillLoading,
     linearSkills,
+    model.hostSkillPlan,
     model.linearConnected,
     model.modelStates,
     model.settings,
     model.showDesktopOnlySettings,
-    model.skillFreshnessApplies,
-    model.skillPlan,
+    model.linearSkillPlan,
     model.voiceModelStatesLoading,
     orchestrationSkillInstalled,
     orchestrationSkillLoading

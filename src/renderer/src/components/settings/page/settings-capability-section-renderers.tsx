@@ -178,7 +178,7 @@ export function renderOrchestrationSettingsSection(
     >
       {view.isSectionMounted('orchestration') ? (
         <OrchestrationPane
-          hostScope={model.settingsHostScope}
+          skill={model.orchestrationSkill}
           settings={model.settings}
           updateSettings={model.updateSettings}
         />
@@ -224,7 +224,9 @@ export function renderDesktopCapabilitySettingsSections(
         )}
         searchEntries={navigation.getSectionSearchEntries('computer-use')}
       >
-        {view.isSectionMounted('computer-use') ? <ComputerUsePane /> : null}
+        {view.isSectionMounted('computer-use') ? (
+          <ComputerUsePane skill={model.computerUseSkill} />
+        ) : null}
       </SettingsSection>
 
       <SettingsSection

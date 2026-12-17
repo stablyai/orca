@@ -62,7 +62,7 @@ function getAgentCoverageSummary(
       {
         value0: totalCount,
         count: totalCount,
-        defaultValue_one: 'All 1 detected agent has the skill.'
+        defaultValue_one: 'The detected agent has the skill.'
       }
     )
   }
