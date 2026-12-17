@@ -1,8 +1,5 @@
-import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import {
   AGENT_SESSION_HISTORY_MAX_LIMIT,
-  type AgentSessionSlashCommand,
-  type AgentSessionSubscribeEvent,
   type AgentSessionTurnActivity
 } from '../../../../../shared/agent-session/agent-session-wire'
 import { sameJournalCursor } from '../../../agent-session-journal/replay/journal-cursor'
@@ -10,11 +7,9 @@ import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../age
 import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 import {
   withPublishedWork,
-  withPublishedWorkResult,
-  type AgentSessionPublishedWork
+  withPublishedWorkResult
 } from '../../observations/agent-session-published-work'
 import { refreshPublishedWork } from './agent-session-work-refresh'
-import type { StructuredAgentSessionObservedWork } from '../../observations/structured-agent-session-observed-work'
 import {
   createAgentSessionCatchUpReader,
   readAgentSessionHydrationFrame
@@ -25,50 +20,13 @@ import {
   SubscriberFrameSuperseded,
   type SubscriberFrameCapture
 } from './agent-session-subscriber-frame-capture'
-import type { StructuredAgentSessionWorkFrameReader } from '../../observations/structured-agent-session-status-reader'
 import { subscriberHistoryReader } from '../history/agent-session-bounded-frames'
-import {
-  subscriberCommandsChanged,
-  type SubscriberFieldHooks
-} from './agent-session-subscriber-frame-fields'
-import type { QueuePublication } from '../../delivery/structured-agent-session-queued-publication'
+import { subscriberCommandsChanged } from './agent-session-subscriber-frame-fields'
 import type { Subscriber } from './agent-session-subscribe-input'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { SubscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 import * as liveText from './agent-session-subscriber-live-text'
 
-export type SubscriberDeliveryPort = {
-  hooks: SubscriberFieldHooks & {
-    readCommands?: (sessionId: string) => AgentSessionSlashCommand[] | undefined
-    readSessionJournal?: (sessionId: string) => AgentSessionJournal | undefined
-    readCurrentWork?: (
-      sessionId: string,
-      journal: AgentSessionJournal
-    ) => Promise<StructuredAgentSessionObservedWork | null>
-    readWorkFrame?: StructuredAgentSessionWorkFrameReader
-    readLiveText?: (
-      sessionId: string,
-      readers?: LiveTextReaders
-    ) => readonly AgentJournalRenderItem[]
-    /** In-lane queue for a captured frame; never admits the lane itself. */
-    captureQueuePublication?: (
-      sessionId: string,
-      work: StructuredAgentSessionObservedWork | undefined
-    ) => Promise<QueuePublication | null | undefined>
-  }
-  emit: (
-    subscriber: Subscriber,
-    event: AgentSessionSubscribeEvent,
-    options?: {
-      withholdQueued?: boolean
-      journal?: AgentSessionJournal
-      currentWork?: AgentSessionPublishedWork
-      historyView?: string
-      queuePublication?: { value: QueuePublication | undefined }
-    }
-  ) => Promise<void>
-  isActive: (subscriber: Subscriber) => boolean
-  activity: (sessionId: string) => AgentSessionTurnActivity | null
-}
+export type { SubscriberDeliveryPort } from './agent-session-subscriber-delivery-port'
 
 type DeliveryInput = {
   subscriber: Subscriber
@@ -98,14 +56,20 @@ async function unlessSuperseded<T>(delivery: Promise<T>): Promise<T | undefined>
   }
 }
 
+type SharedFrameFields = { hostNow: number; activity?: AgentSessionTurnActivity | null }
+
 async function deliver(
   port: SubscriberDeliveryPort,
   input: DeliveryInput
 ): Promise<SubscriberFrameCapture<unknown> | undefined> {
   const { subscriber, journal, hostNow, emitCheckpoint, activity } = input
-  const checkpointActivity = emitCheckpoint ? port.activity(subscriber.sessionId) : undefined
-  const publishedActivity = activity !== undefined ? activity : checkpointActivity
-  const shared = {
+  const publishedActivity =
+    activity !== undefined
+      ? activity
+      : emitCheckpoint
+        ? port.activity(subscriber.sessionId)
+        : undefined
+  const shared: SharedFrameFields = {
     hostNow,
     ...(publishedActivity !== undefined ? { activity: publishedActivity } : {})
   }
@@ -115,6 +79,15 @@ async function deliver(
   const reader = subscriberHistoryReader(subscriber)
   const readPage = createAgentSessionCatchUpReader(journal, reader, subscriber.scope)
   while (true) {
+    const head = journal.cursor()
+    // Skip a forward page we would discard when the gap already exceeds one catch-up page.
+    if (
+      subscriber.snapshotCatchUp !== false &&
+      head.epoch === subscriber.cursor.epoch &&
+      head.sequence - subscriber.cursor.sequence > AGENT_SESSION_HISTORY_MAX_LIMIT
+    ) {
+      return publishSnapshotFrame(port, subscriber, journal, subscriber.fence, shared)
+    }
     const frame = await captureSubscriberFrame(port, subscriber, journal, (work) =>
       // Caught up at the adopted position, so there are no rows to read.
       sameJournalCursor(subscriber.cursor, journal.cursor())
@@ -232,25 +205,20 @@ async function emitCaughtUp(
   subscriber: Subscriber,
   journal: AgentSessionJournal,
   emitCheckpoint: boolean,
-  shared: {
-    hostNow: number
-    activity?: AgentSessionTurnActivity | null
-  },
+  shared: SharedFrameFields,
   frame: SubscriberFrameCapture<unknown>
 ): Promise<void> {
   const commandsChanged = subscriberCommandsChanged(port.hooks, subscriber)
   // Ownership/exit changes without rows still require current-work restatement.
   const { work, queue } = frame
-  const workChanged = work !== undefined && work.workViewKey() !== subscriber.workView
-  if (workChanged) {
-    await refreshPublishedWork(
+  if (work !== undefined && work.workViewKey() !== subscriber.workView) {
+    return refreshPublishedWork(
       capturedPort(port, journal, frame),
       subscriber,
       journal,
       work,
       shared
     )
-    return
   }
   const queuedChanged = queue !== undefined && queue.value !== subscriber.queuePublication
   if (emitCheckpoint || shared.activity !== undefined || commandsChanged || queuedChanged) {
@@ -283,7 +251,7 @@ async function publishSnapshotFrame(
   subscriber: Subscriber,
   journal: AgentSessionJournal,
   fence: number,
-  shared: { hostNow: number; activity?: AgentSessionTurnActivity | null }
+  shared: SharedFrameFields
 ): Promise<SubscriberFrameCapture<unknown> | undefined> {
   // Owed until emitted: batches onto a view the client never received would leave it empty.
   subscriber.owedSnapshotFence = fence

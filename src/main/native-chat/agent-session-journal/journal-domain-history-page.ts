@@ -41,7 +41,10 @@ import {
 } from './journal-domain-history-after'
 import { readJournalDomainHistoryRoster } from './journal-domain-history-roster'
 import { materializeJournalDomainHistoryGroups } from './journal-domain-history-groups'
-import { selectJournalDomainHistoryWindow } from './journal-domain-history-window'
+import {
+  HYDRATE_HISTORY_TURN_TARGET,
+  selectJournalDomainHistoryWindow
+} from './journal-domain-history-window'
 
 export type JournalDomainHistoryRequest = Omit<AgentSessionHistoryRequest, 'direction'> & {
   direction: AgentSessionHistoryRequest['direction'] | 'hydrate'
@@ -189,6 +192,9 @@ function readHistory(
       reader
     )
   })
+  const sourceIds = request.reader?.queuedImages?.ids
+    .filter(([, active]) => active)
+    .map(([id]) => id)
   if (request.direction === 'after') {
     return readJournalDomainForwardHistory(
       db,
@@ -202,7 +208,7 @@ function readHistory(
           db,
           head,
           ids,
-          queuedImageSourceIds(request),
+          sourceIds,
           reader.presentSubmission,
           forms,
           states,
@@ -239,34 +245,43 @@ function historyPage(
   const end = cursor?.sequence ?? Number.MAX_SAFE_INTEGER
   const from = cursor ? request.fromSequence : undefined
   const where = `session_id=? AND epoch=? AND hidden=0${request.scope === 'own-agent' ? ' AND root=1' : ''}`
-  const limit =
-    request.direction === 'hydrate'
-      ? AGENT_SESSION_INITIAL_HISTORY_LIMIT
-      : resolveHistoryLimit(request.limit)
+  const bounded = request.reader?.form === 'bounded'
+  const isHydrate = request.direction === 'hydrate'
+  const limit = isHydrate ? AGENT_SESSION_INITIAL_HISTORY_LIMIT : resolveHistoryLimit(request.limit)
+  const turnTarget = isHydrate && !bounded ? HYDRATE_HISTORY_TURN_TARGET : undefined
+  const sourceLimit = 2 * (turnTarget?.maxOwnRows ?? limit)
   const sourceWindow = (window: Parameters<typeof readJournalDomainSourceHeaders>[2]) =>
     readJournalDomainSourceHeaders(
       new JournalSqlScope(db, ...prefix),
-      queuedImageSourceIds(request) ?? [],
+      request.reader?.queuedImages?.ids.filter(([, active]) => active).map(([id]) => id) ?? [],
       { ...window, own: request.scope === 'own-agent' }
     )
-  let sources = sourceWindow({ before: end, from, limit: 2 * limit })
-  if (sources.length === 2 * limit) {
+  let sources = sourceWindow({ before: end, from, limit: sourceLimit })
+  if (sources.length === sourceLimit) {
     const boundary = sources.at(-1)!.sequence
     sources = [
       ...sources.filter((source) => source.sequence > boundary),
       ...sourceWindow({ before: boundary + 1, from: boundary })
     ]
   }
-  const window = selectJournalDomainHistoryWindow(db, where, prefix, end, limit, sources, from)
-  const tailBudget =
-    request.direction === 'hydrate' ||
-    (request.direction === 'tail' &&
-      request.scope !== 'own-agent' &&
-      limit <= AGENT_SESSION_INITIAL_HISTORY_LIMIT)
+  const window = selectJournalDomainHistoryWindow(
+    db,
+    where,
+    prefix,
+    end,
+    limit,
+    sources,
+    from,
+    turnTarget
+  )
   const { groups, submissions } = materializeJournalDomainHistoryGroups(db, head, window, reader, {
-    tailBudget,
+    tailBudget:
+      request.direction === 'hydrate' ||
+      (request.direction === 'tail' &&
+        request.scope !== 'own-agent' &&
+        limit <= AGENT_SESSION_INITIAL_HISTORY_LIMIT),
     queuedImages: Boolean(request.reader?.queuedImages),
-    bounded: request.reader?.form === 'bounded'
+    bounded
   })
   const items = groups.toReversed().flat()
   const oldest = items[0]?.sequence ?? end
@@ -295,8 +310,4 @@ function historyPage(
     fence: request.fence,
     subagentRoster: readJournalDomainHistoryRoster(db, prefix, items)
   })
-}
-
-function queuedImageSourceIds(request: JournalDomainHistoryRequest): string[] | undefined {
-  return request.reader?.queuedImages?.ids.filter(([, active]) => active).map(([id]) => id)
 }
