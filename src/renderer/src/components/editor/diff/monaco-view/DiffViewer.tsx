@@ -192,6 +192,7 @@ export default function DiffViewer({
     comments: worktreeId ? diffComments : [],
     commentableLineNumbers,
     addButtonLabel: addLineCommentLabel,
+    isHostedReview: Boolean(onAddLineComment),
     addNoteShortcutEnabled: hasLineCommentAction,
     onCreateComment: handleCreateComment,
     draftPlaceholder: addLineCommentPlaceholder,

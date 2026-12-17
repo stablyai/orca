@@ -10,11 +10,9 @@ import type { editor as monacoEditor } from 'monaco-editor'
 import { createRoot, type Root } from 'react-dom/client'
 import { getCommentBodyLayoutLineCount } from '@/lib/source-control/review/comments/comment-body-line-count'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  installDiffCommentAddButtonOverlay,
-  type DiffCommentAddButtonOverlayHandle
-} from './diff-comment-add-button-overlay'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import type { DiffCommentAddButtonOverlayHandle } from './diff-comment-add-button-overlay'
+import { useDiffCommentAddButtonOverlay } from './use-diff-comment-add-button-overlay'
 import { installDiffCommentAddNoteShortcut } from './diff-comment-add-note-shortcut'
 import { installDiffCommentZoneMouseDownStopper } from './diff-comment-zone-mouse-events'
 import { getRenderSignature, renderDiffCommentZoneCard } from './diff-comment-zone-card'
@@ -43,6 +41,7 @@ type DecoratorArgs = {
   comments: readonly DecoratedDiffComment[]
   commentableLineNumbers?: readonly number[]
   addButtonLabel?: string
+  isHostedReview?: boolean
   pendingCommentTarget?: DiffCommentLineTarget | null
   // Markdown editors already bind this chord through their input bindings.
   addNoteShortcutEnabled?: boolean
@@ -75,6 +74,7 @@ export function useDiffCommentDecorator({
   comments,
   commentableLineNumbers,
   addButtonLabel,
+  isHostedReview = false,
   pendingCommentTarget = null,
   addNoteShortcutEnabled = false,
   onCreateComment,
@@ -95,9 +95,12 @@ export function useDiffCommentDecorator({
     t('auto.components.diff.comments.DiffCommentPopover.f6c449191e', 'Add note for the AI')
   const ownerKey = commentOwner ? diffCommentOwnerKey(commentOwner) : null
   const clearDeliveredDiffComments = appStoreActions.clearDeliveredDiffComments
-  const activeGroupId = useAppStoreKey('activeGroupIdByWorktree', (activeGroupIdByWorktree) =>
-    worktreeId ? (activeGroupIdByWorktree[worktreeId] ?? worktreeId) : worktreeId
+  const showAddButton = useAppStoreKey(
+    'settings',
+    (settings) => isHostedReview || settings?.editorReviewNoteButtonEnabled !== false
   )
+  const activeGroupId =
+    useAppStoreEntry('activeGroupIdByWorktree', worktreeId || null) ?? worktreeId
   const hoverLineRef = useRef<number | null>(null)
   const overlayRef = useRef<DiffCommentAddButtonOverlayHandle | null>(null)
   const pendingCommentRangeRef = useRef<DiffCommentLineRange | null>(null)
@@ -152,38 +155,17 @@ export function useDiffCommentDecorator({
     [commentableLineKey]
   )
 
-  // Overlay labels and line sets require rebuilds independently of the zone lifecycle below.
-  useEffect(() => {
-    if (!editor) {
-      return
-    }
-
-    const editorDomNode = editor.getDomNode()
-    if (!editorDomNode) {
-      return
-    }
-
-    const overlay = installDiffCommentAddButtonOverlay({
-      editor,
-      editorDomNode,
-      addButtonLabel: resolvedAddButtonLabel,
-      commentableLineSet,
-      hoverLineRef,
-      onAddCommentClickRef
-    })
-    overlayRef.current = overlay
-    overlay.setPendingRange(pendingCommentRangeRef.current)
-    return () => {
-      overlayRef.current = null
-      overlay.dispose()
-    }
-  }, [
-    resolvedAddButtonLabel,
-    commentableLineSet,
+  useDiffCommentAddButtonOverlay({
     editor,
     monacoModelIdentity,
+    showAddButton,
+    addButtonLabel: resolvedAddButtonLabel,
+    commentableLineSet,
+    hoverLineRef,
+    overlayRef,
+    pendingCommentRangeRef,
     onAddCommentClickRef
-  ])
+  })
 
   const pendingLineNumber = pendingCommentTarget?.lineNumber ?? null
   const pendingStartLine = pendingCommentTarget?.startLine ?? null

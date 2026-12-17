@@ -12,6 +12,21 @@ vi.mock('sonner', () => ({
   toast: { info: vi.fn(), success: vi.fn(), error: toastError, dismiss: toastDismiss }
 }))
 
+it('preserves the source of a file note when saving to its workspace', async () => {
+  const store = createStore([])
+  await store.getState().addDiffComment(OWNER, {
+    worktreeId: WT,
+    filePath: 'sample.ts',
+    lineNumber: 2,
+    body: 'Review this call.',
+    side: 'modified',
+    source: 'file'
+  })
+
+  expect(shown(store)[0]?.source).toBe('file')
+  expect(host.notes[0]?.source).toBe('file')
+})
+
 describe('removing delivered review notes', () => {
   beforeEach(() => {
     vi.clearAllMocks()

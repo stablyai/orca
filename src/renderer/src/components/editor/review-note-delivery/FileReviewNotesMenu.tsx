@@ -11,12 +11,22 @@ import {
 } from '@/store/slices/diff-comments/diff-comment-owner'
 import { findCopyRows } from '@/store/slices/diff-comments/worktree-diff-comments-selector'
 import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { pathSpellingMatcher } from '../../../../../shared/git/status/git-path-decoration'
+import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import type { DiffComment } from '../../../../../shared/file-review/diff-comment-types'
+import { formatDiffComments } from '../../../../../shared/file-review/diff-comments-format'
 import { getRelativePathInsideRoot, joinHostRelativeFilePath } from '@/lib/path'
 import { DiffCommentsInlineList } from '../../right-sidebar/source-control/notes/diff-comments-list'
 import { DiffNotesSendMenu } from '../diff/review/DiffNotesSendMenu'
-import { diffNotesClearRequest, useClearNotesConfirm } from './notes-copy-clear'
+import { NotesSendMenu } from './NotesSendMenu'
+import { SendNotesSlot } from './SendNotesButton'
+import {
+  copyNotesText,
+  diffNotesClearRequest,
+  NotesMenuCopyClearItems,
+  useClearNotesConfirm
+} from './notes-copy-clear'
 
 export function FileReviewNotesMenu({
   file,
@@ -32,10 +42,19 @@ export function FileReviewNotesMenu({
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const clearNotes = useClearNotesConfirm()
+  const { relativePath, worktreeId } = file
   const notes = useMemo(
     () => comments.filter((note) => note.source === 'file' || note.source === 'markdown'),
     [comments]
   )
+  const fileNotes = useMemo(() => {
+    const matchesPath = pathSpellingMatcher(
+      relativePath,
+      lazyWorktreeHostFoldsUnicodeSpellings(worktreeId)
+    )
+    return notes.filter((note) => matchesPath(note.filePath))
+  }, [notes, relativePath, worktreeId])
+  const unsentNotes = useMemo(() => fileNotes.filter((note) => !note.sentAt), [fileNotes])
   if (!owner || notes.length === 0) {
     return null
   }
@@ -76,6 +95,37 @@ export function FileReviewNotesMenu({
 
   return (
     <>
+      {unsentNotes.length > 0 ? (
+        <SendNotesSlot>
+          <NotesSendMenu
+            owner={owner}
+            worktreeId={worktreeId}
+            groupId={groupId}
+            modeIdParts={['file-notes', worktreeId, groupId, file.id]}
+            scopes={[
+              {
+                id: 'file',
+                label: t('auto.components.editor.DiffNotesSendMenu.f1aa04b5cf', 'This file'),
+                notes: unsentNotes,
+                formatPrompt: formatDiffComments
+              }
+            ]}
+            align="start"
+            batchTrigger={{ size: 'sm' }}
+            menuFooter={
+              <NotesMenuCopyClearItems
+                onCopy={() => void copyNotesText(formatDiffComments(fileNotes))}
+                onClear={() =>
+                  clearNotes.requestClear(diffNotesClearRequest(owner, fileNotes, relativePath))
+                }
+              />
+            }
+            onDelivered={(delivered) =>
+              void useAppStore.getState().clearDeliveredDiffComments(owner, delivered)
+            }
+          />
+        </SendNotesSlot>
+      ) : null}
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <Button variant="ghost" size="xs" className="shrink-0">
@@ -98,7 +148,7 @@ export function FileReviewNotesMenu({
             </span>
             <DiffNotesSendMenu
               owner={owner}
-              worktreeId={file.worktreeId}
+              worktreeId={worktreeId}
               groupId={groupId}
               comments={notes}
               batch={{ size: 'sm' }}

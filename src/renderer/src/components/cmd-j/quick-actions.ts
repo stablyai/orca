@@ -9,6 +9,7 @@ import {
   FileText,
   FolderPlus,
   Globe,
+  MessageSquarePlus,
   PanelRightClose,
   Play,
   SquareTerminal,
@@ -25,6 +26,7 @@ import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
 import { getEditorReloadQuickAction } from './editor-reload-quick-action'
+import { useAppStore } from '@/store/index'
 
 export type CmdJQuickActionRunResult =
   | { status: 'ok' }
@@ -87,6 +89,25 @@ export async function runBrowserWorkspaceAction(
 
 // Keep context-heavy imports in Settings, where explanatory UI and failure states fit.
 export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] => [
+  {
+    id: 'toggle-review-note-button',
+    kind: 'action',
+    title: translate('settings.editor.reviewNoteButton.toggle', 'Toggle AI review note button'),
+    description: '',
+    icon: MessageSquarePlus,
+    verbKeywords: [
+      translate('settings.editor.reviewNoteButton.keywords', 'AI code review'),
+      translate('settings.editor.reviewNoteButton.title', 'AI review note button')
+    ],
+    isAvailable: () => ({ available: true }),
+    run: async () => {
+      const { settings, updateSettingsOrThrow } = useAppStore.getState()
+      await updateSettingsOrThrow({
+        editorReviewNoteButtonEnabled: settings?.editorReviewNoteButtonEnabled === false
+      })
+      return { status: 'ok' }
+    }
+  },
   {
     id: 'open-pull-request',
     kind: 'action',

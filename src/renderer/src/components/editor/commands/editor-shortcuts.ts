@@ -3,6 +3,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useAppStore } from '@/store/index'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import type { KeybindingActionId } from '../../../../../shared/keybindings/types'
+import { dictateReviewNote } from './review-note-dictation'
 
 export {
   installEditorHistoryNavigationShortcut,
@@ -91,7 +92,8 @@ export function installEditorAddReviewNoteShortcut(
   onAddReviewNote: () => boolean
 ): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
-    if (!editorShortcutMatches('editor.addReviewNote', event)) {
+    const dictate = editorShortcutMatches('editor.dictateReviewNote', event)
+    if (!dictate && !editorShortcutMatches('editor.addReviewNote', event)) {
       return
     }
     // Ignore held chords; mounted drafts consume repeats through installOpenDraftAddReviewNoteGuard.
@@ -99,7 +101,7 @@ export function installEditorAddReviewNoteShortcut(
       return
     }
     // Leave the chord available to other bindings when this surface cannot open a composer.
-    if (onAddReviewNote()) {
+    if (dictate ? dictateReviewNote(event, onAddReviewNote) : onAddReviewNote()) {
       event.preventDefault()
       event.stopPropagation()
     }
@@ -112,7 +114,9 @@ export function installEditorAddReviewNoteShortcut(
 /** Consume the chord and repeats within the composer subtree to prevent remounts without swallowing another pane’s shortcuts. */
 export function installOpenDraftAddReviewNoteGuard(target: HTMLElement): () => void {
   const handleKeyDown = (event: KeyboardEvent): void => {
-    if (!editorShortcutMatches('editor.addReviewNote', event)) {
+    if (editorShortcutMatches('editor.dictateReviewNote', event)) {
+      dictateReviewNote(event, () => false)
+    } else if (!editorShortcutMatches('editor.addReviewNote', event)) {
       return
     }
     event.preventDefault()

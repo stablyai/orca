@@ -89,6 +89,10 @@ export function useMonacoMarkdownAnnotations(params: {
   const deleteDiffComment = appStoreActions.deleteDiffComment
   const updateDiffComment = appStoreActions.updateDiffComment
   const scrollToDiffCommentId = useAppStoreKey('scrollToDiffCommentId')
+  const showAddButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.editorReviewNoteButtonEnabled !== false
+  )
   const setScrollToDiffCommentId = appStoreActions.setScrollToDiffCommentId
 
   const markdownComments = useMemo(() => {
@@ -200,7 +204,7 @@ export function useMonacoMarkdownAnnotations(params: {
   }, [mountedEditor, popoverLineNumber, editorContainerRef, setCommentPopover])
 
   useEffect(() => {
-    if (!mountedEditor || !shouldShowMarkdownAnnotations || commentPopover) {
+    if (!mountedEditor || !shouldShowMarkdownAnnotations || !showAddButton || commentPopover) {
       setSelectionAnnotationTarget(null)
       return
     }
@@ -223,7 +227,13 @@ export function useMonacoMarkdownAnnotations(params: {
       scrollSub.dispose()
       layoutSub.dispose()
     }
-  }, [commentPopover, editorContainerRef, mountedEditor, shouldShowMarkdownAnnotations])
+  }, [
+    commentPopover,
+    editorContainerRef,
+    mountedEditor,
+    shouldShowMarkdownAnnotations,
+    showAddButton
+  ])
 
   const handleSubmitMarkdownComment = async (body: string): Promise<void> => {
     if (!commentPopover || !worktreeId) {
@@ -256,7 +266,7 @@ export function useMonacoMarkdownAnnotations(params: {
     commentPopover,
     setCommentPopover,
     commentPopoverRef,
-    selectionAnnotationTarget,
+    selectionAnnotationTarget: showAddButton ? selectionAnnotationTarget : null,
     setSelectionAnnotationTarget,
     handleSubmitMarkdownComment
   }

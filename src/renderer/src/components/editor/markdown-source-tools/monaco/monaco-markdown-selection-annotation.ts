@@ -32,9 +32,14 @@ function isEmptySelection(selection: IRange): boolean {
 export function getMonacoMarkdownSelectionAnnotationTarget(
   editorInstance: MonacoMarkdownSelectionEditor,
   selection: IRange | null,
-  left?: number
+  left?: number,
+  includeCaret = false
 ): MonacoMarkdownSelectionAnnotationTarget | null {
-  if (!selection || isEmptySelection(selection)) {
+  if (!selection) {
+    return null
+  }
+  const isCaret = isEmptySelection(selection)
+  if (isCaret && !includeCaret) {
     return null
   }
   const model = editorInstance.getModel()
@@ -42,7 +47,7 @@ export function getMonacoMarkdownSelectionAnnotationTarget(
     return null
   }
   const selectedText = model.getValueInRange(selection).trim()
-  if (!selectedText) {
+  if (!selectedText && !isCaret) {
     return null
   }
   const textEndLine = getSelectionEndLine(selection)

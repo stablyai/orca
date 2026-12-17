@@ -30,6 +30,7 @@ export type ActiveAgentNotesSendFailureCode =
   | 'terminal_wait_blocked'
   | 'terminal_wait_unsatisfied'
   | 'terminal_wait_timeout'
+  | 'terminal-note-send-in-progress'
   | 'no-agent'
   | 'agent-permission'
   | 'status-unavailable'

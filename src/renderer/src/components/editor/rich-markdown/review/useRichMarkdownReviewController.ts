@@ -5,12 +5,15 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { Editor } from '@tiptap/react'
 import type { AppState } from '@/store/types'
-import { richMarkdownAnnotationHighlightPluginKey } from './rich-markdown-annotation-highlight'
+import {
+  richMarkdownAnnotationHighlightPluginKey,
+  setRichMarkdownAnnotationActiveRange
+} from './rich-markdown-annotation-highlight'
 import { updateRichMarkdownAnnotationHighlightsAfterSubmit } from './rich-markdown-annotation-submit-highlights'
 import {
-  clampRichMarkdownAnnotationTarget,
   getRichMarkdownAnnotationTarget,
   hasRichMarkdownCommentForRange,
+  resolveUsableAnnotationTarget,
   type RichMarkdownAnnotationTarget
 } from './rich-markdown-review-annotations'
 import { shouldExpandRichMarkdownReviewRail } from './rich-markdown-review-note-layout'
@@ -229,7 +232,7 @@ export function useRichMarkdownReviewController({
 
   // Report opened/retained composers so keyboard callers consume only handled chords.
   const openAnnotationPopover = useCallback(
-    (requireLiveSelection = false): boolean => {
+    (fromKeyboard = false): boolean => {
       if (!canAnnotateRichMarkdown) {
         return false
       }
@@ -244,24 +247,21 @@ export function useRichMarkdownReviewController({
         flushPendingProseMirrorSelection(editor)
       }
       // Keyboard actions need live targets; mouse buttons may use the target their render exposed.
-      const liveTarget = editor && root ? getRichMarkdownAnnotationTarget(editor, root) : null
-      const baseTarget = liveTarget ?? (requireLiveSelection ? null : annotationTarget)
-      if (!baseTarget) {
-        return false
-      }
-      const target = editor ? clampRichMarkdownAnnotationTarget(editor, baseTarget) : baseTarget
-      if (
-        !target ||
-        hasRichMarkdownCommentForRange(markdownComments, target, markdownSourceLineOffset)
-      ) {
+      const target = resolveUsableAnnotationTarget(
+        editor,
+        root,
+        annotationTarget,
+        fromKeyboard,
+        markdownComments,
+        markdownSourceLineOffset
+      )
+      if (!target) {
         setAnnotationTarget(null)
         return false
       }
-      editor?.view.dispatch(
-        editor.state.tr.setMeta(richMarkdownAnnotationHighlightPluginKey, {
-          activeRange: { from: target.from, to: target.to }
-        })
-      )
+      if (editor) {
+        setRichMarkdownAnnotationActiveRange(editor, target)
+      }
       // Claim the draft before setState so same-tick chords/repeats cannot remount it and discard typing.
       annotationPopoverRef.current = target
       // Why: opening a draft should reserve the notes rail immediately; saved notes stay visible.

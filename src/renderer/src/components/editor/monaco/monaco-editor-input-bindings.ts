@@ -75,11 +75,12 @@ export function installMonacoEditorInputBindings(params: MonacoEditorInputBindin
     if (!shouldShowMarkdownAnnotationsRef.current) {
       return false
     }
-    // Read the live selection because the rendered annotation target lags by one render.
+    // The shortcut uses the live selection or caret, independent of the plus button.
     const target = getMonacoMarkdownSelectionAnnotationTarget(
       editorInstance,
       editorInstance.getSelection(),
-      getDiffCommentPopoverLeft(editorInstance, editorContainerRef.current) ?? undefined
+      getDiffCommentPopoverLeft(editorInstance, editorContainerRef.current) ?? undefined,
+      true
     )
     if (!target) {
       return false

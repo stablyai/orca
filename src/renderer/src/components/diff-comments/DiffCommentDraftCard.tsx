@@ -234,6 +234,7 @@ export function DiffCommentDraftCard({
           ref={setTextareaRef}
           readOnly={submitting}
           className="orca-diff-comment-popover-textarea"
+          data-review-note-draft=""
           placeholder={
             placeholder ??
             t('auto.components.diff.comments.DiffCommentPopover.f6c449191e', 'Add note for the AI')

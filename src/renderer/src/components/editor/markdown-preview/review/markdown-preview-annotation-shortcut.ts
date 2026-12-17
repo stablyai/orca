@@ -6,11 +6,17 @@ export function isMarkdownPreviewAddReviewNoteShortcut(
   platform: NodeJS.Platform,
   keybindings?: KeybindingOverrides
 ): boolean {
-  return keybindingMatchesAction('editor.addReviewNote', event, platform, keybindings)
+  return (
+    keybindingMatchesAction('editor.addReviewNote', event, platform, keybindings) ||
+    keybindingMatchesAction('editor.dictateReviewNote', event, platform, keybindings)
+  )
 }
 
 function closestAnnotationBlock(node: Node | null, root: HTMLElement): Element | null {
   const element = node instanceof Element ? node : (node?.parentElement ?? null)
+  if (element?.closest('.markdown-annotation-controls')) {
+    return null
+  }
   const block = element?.closest('[data-annotation-block-key]') ?? null
   return block && root.contains(block) ? block : null
 }
@@ -36,15 +42,14 @@ export function getMarkdownAnnotationSelectedText(
   return selection.toString().trim() || undefined
 }
 
-/** Choose the composer’s annotation block from a noncollapsed selection within this preview. */
-function getMarkdownAnnotationSelectionTarget(
+function getMarkdownAnnotationTarget(
   root: HTMLElement,
   selection: Selection | null
 ): { blockKey: string; selectedText: string | undefined } | null {
-  if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
+  if (!selection || selection.rangeCount === 0) {
     return null
   }
-  // For multi-block selections, prefer the anchor block, then the focus block.
+  // A collapsed selection uses its caret block; a range prefers the anchor block.
   const block =
     closestAnnotationBlock(selection.anchorNode, root) ??
     closestAnnotationBlock(selection.focusNode, root)
@@ -112,7 +117,7 @@ export function resolveMarkdownPreviewAddReviewNoteKey(options: {
     if (event.repeat) {
       return { action: 'clear-stale-and-ignore' }
     }
-    const target = getMarkdownAnnotationSelectionTarget(root, selection)
+    const target = getMarkdownAnnotationTarget(root, selection)
     if (target) {
       return { action: 'open', ...target }
     }
@@ -124,7 +129,7 @@ export function resolveMarkdownPreviewAddReviewNoteKey(options: {
     return { action: 'ignore' }
   }
 
-  const target = getMarkdownAnnotationSelectionTarget(root, selection)
+  const target = getMarkdownAnnotationTarget(root, selection)
   if (target) {
     return { action: 'open', ...target }
   }

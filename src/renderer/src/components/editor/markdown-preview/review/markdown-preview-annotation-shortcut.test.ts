@@ -69,9 +69,9 @@ describe('resolveMarkdownPreviewAddReviewNoteKey', () => {
     const selection = select(text, 11, text, 22)
     const result = resolveMarkdownPreviewAddReviewNoteKey({
       event: {
-        key: 'a',
-        code: 'KeyA',
-        metaKey: true,
+        key: 'F1',
+        code: 'F1',
+        metaKey: false,
         ctrlKey: false,
         altKey: false,
         shiftKey: true,
