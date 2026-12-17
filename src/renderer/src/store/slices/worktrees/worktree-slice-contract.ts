@@ -82,6 +82,8 @@ export type WorktreeSlice = {
   worktreeCatalogVersionByRepoHost: Record<string, WorktreeCatalogVersion>
   /** Host-qualified evidence from admitted Git listings, including empty results. */
   worktreeCatalogAuthorityByRepoHost: Partial<Record<string, WorktreeCatalogAuthority>>
+  /** True once any listing result has been applied; session-hydrated placeholder rows don't count. */
+  hasAppliedWorktreeListing: boolean
   worktreeLineageById: Readonly<Record<string, WorktreeLineage>>
   workspaceLineageByChildKey: Readonly<Record<WorkspaceKey, WorkspaceLineage>>
   /** Each store's saved cross-store parents as it keeps them, by lineage store key (OWN_LINEAGE_STORE_KEY or a paired environment id). */

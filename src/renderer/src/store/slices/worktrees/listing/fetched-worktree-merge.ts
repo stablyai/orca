@@ -46,7 +46,7 @@ import {
 } from './worktree-concurrent-field-preservation'
 
 export function mergeFetchedWorktrees(
-  _set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
+  set: Parameters<StateCreator<AppState, [], [], WorktreeSlice>>[0],
   get: () => AppState,
   args: FencedWorktreeMergeArgs
 ): WorktreeListingMergeOutcome {
@@ -200,6 +200,10 @@ export function mergeFetchedWorktrees(
     }
   })
   if (decision.outcome === 'applied') {
+    if (!get().hasAppliedWorktreeListing) {
+      // Why: the sidebar's empty state needs a real listing, not the placeholders session hydration seeds.
+      set({ hasAppliedWorktreeListing: true })
+    }
     retireNotices?.(get())
     // Why: applied outside the updater so a repeated updater call cannot double-apply the removal memory.
     forgetAuthoritativelyRemovedWorktrees(args.hostId, authoritativelySeenIds)
