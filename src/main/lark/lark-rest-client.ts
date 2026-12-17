@@ -51,6 +51,7 @@ export type LarkAccessProbeResult = {
   botName?: string
   groupMsgStatus: LarkGroupMsgStatus
   appEnabled?: boolean
+  canSendReplies?: boolean
   errorCode?: number | null
 }
 

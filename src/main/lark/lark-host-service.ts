@@ -3,6 +3,7 @@ import { join } from 'node:path'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
+import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
@@ -82,6 +83,12 @@ export class LarkHostService {
       replyJournal:
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
+      onSendOutcome: (appId, outcome) =>
+        recordLarkSendOutcome(
+          this.updateAppMetadata.bind(this),
+          this.appsCache.get(appId),
+          outcome
+        ),
       now: deps.now,
       outboxRetryBaseMs: deps.outboxRetryBaseMs,
       topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs

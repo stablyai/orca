@@ -15,6 +15,7 @@ import {
   clearTurnsTimers,
   dispatchLarkActivityPatch
 } from './lark-activity-patch'
+import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
@@ -49,6 +50,7 @@ export type LarkBridgeDeps = {
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
+  onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
   patchThrottleMs?: number
   outboxRetryBaseMs?: number
@@ -126,7 +128,14 @@ export class LarkBridge {
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
     return this.dispatch(routed).catch(async (error: unknown) => {
-      await notifyLarkDispatchFailed(this.deps.getClient(routed.app.appId), routed.event.messageId)
+      if (isLarkSendPermissionError(error)) {
+        this.deps.onSendOutcome?.(routed.app.appId, 'missing_permission')
+      } else {
+        await notifyLarkDispatchFailed(
+          this.deps.getClient(routed.app.appId),
+          routed.event.messageId
+        )
+      }
       await this.ackReactions.clear(routed.app.appId, [routed.event.messageId])
       throw error
     })
