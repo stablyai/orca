@@ -72,3 +72,11 @@ export function queuedSendBytesRefusal(
     fromPerson
   )
 }
+
+// Reserve capacity for recordings that may need a returned card until dispatch settles.
+export const PENDING_AUDIO_SQL = `SELECT admission_body_json AS body
+      FROM journal_submission_attempts INDEXED BY journal_submission_recovery
+      WHERE session_id=? AND epoch=? AND current=1
+        AND (dispatch_state='pending' OR (dispatch_state='unknown' AND recovered=0))
+        AND EXISTS (SELECT 1 FROM json_each(admission_body_json, '$.blocks')
+          WHERE json_extract(value, '$.type')='audio')`

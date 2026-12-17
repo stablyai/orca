@@ -52,9 +52,12 @@ export function useStructuredAgentSessionSends(args: {
     'options' | 'selection' | 'optionsAgent'
   >
   sendOptions?: () => Readonly<Record<string, string>> | undefined
+  /** Live: whether the selected model takes native audio; asked at the send and again on Retry. */
+  audioAdmitted?: () => boolean
 }) {
   const {
     activeAgent,
+    audioAdmitted,
     cursor,
     fence,
     historyLoaded,
@@ -112,6 +115,7 @@ export function useStructuredAgentSessionSends(args: {
     }
   }, [recoverLegacy, sessionId, target])
 
+  const audioHeld = pending.some((entry) => entry.audio && entry.uploadState === 'failed')
   /** Whether the message was taken; 'queued' when it waits as a queued card, not a bubble. */
   const send = useCallback(
     (
@@ -120,6 +124,9 @@ export function useStructuredAgentSessionSends(args: {
       request?: StructuredAgentSessionSendRequest
     ): boolean | 'queued' => {
       if (!text.trim() && attachments.length === 0 && !request?.audioDataUrl) {
+        return false
+      }
+      if (audioHeld && request?.audioDataUrl) {
         return false
       }
       const wire = structuredAgentSessionSendWire({
@@ -134,6 +141,7 @@ export function useStructuredAgentSessionSends(args: {
         target,
         onCreated: request?.onCreated,
         audioDataUrl: request?.audioDataUrl,
+        ...(request?.audioDataUrl !== undefined && audioAdmitted ? { audioAdmitted } : {}),
         text,
         attachments,
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),
@@ -164,6 +172,8 @@ export function useStructuredAgentSessionSends(args: {
     },
     [
       activeAgent,
+      audioAdmitted,
+      audioHeld,
       isWorking,
       queue,
       queuedMessageIds,
@@ -177,6 +187,7 @@ export function useStructuredAgentSessionSends(args: {
   )
 
   return {
+    audioHeld,
     pending,
     /** A write such as a /clear keeps every send out meanwhile. */
     held,

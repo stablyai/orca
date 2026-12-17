@@ -23026,6 +23026,7 @@
         "showLess": "折りたたむ"
       },
       "queuedMessages": {
+        "audioModelUnsupported": "音声入力に対応するモデルに切り替えて、もう一度お試しください。",
         "alreadySent": "このメッセージはすでに送信されています。",
         "listLabel": "キュー内のメッセージ",
         "steer": "今すぐ送信",

@@ -25,7 +25,11 @@ export type StructuredAgentSessionPendingSend = {
   phase: 'sending' | 'recorded' | 'unconfirmed'
   /** Set when `phase === 'recorded'`: whether the host held it as a queued card or dispatched it directly. */
   recordedDisposition?: 'queued' | 'dispatched'
-  /** Waiting on this send's staged attachment uploads before dispatching. */
+  /** A native recording: refused before the host accepts it, it stays here (in memory) for Retry or Discard. */
+  audio?: true
+  /** Read live on Retry: whether the chat's selected model still takes audio. Fails closed. */
+  audioAdmitted?: () => boolean
+  /** Waiting on this send's staged attachment uploads before dispatching (or, for a recording, failed and held). */
   uploadState?: 'uploading' | 'failed'
   /** Why an upload failed, when more specific than the generic failure notice. */
   uploadFailureReason?: StructuredAgentSessionUploadFailureReason

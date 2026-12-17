@@ -40,6 +40,8 @@ export type StructuredAgentSessionAttachmentPreparation = (
 export type StructuredAgentSessionSendInput = {
   sessionId: string
   audioDataUrl?: string
+  /** For a recording: whether the live selected model still takes audio, asked again on Retry. */
+  audioAdmitted?: () => boolean
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
@@ -126,6 +128,12 @@ export function takeStructuredAgentSessionSendSlot(
     body: structuredAgentSessionSendBody(input.text, attachments, input.skills, input.audioDataUrl),
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
+    ...(input.audioDataUrl !== undefined
+      ? {
+          audio: true as const,
+          ...(input.audioAdmitted ? { audioAdmitted: input.audioAdmitted } : {})
+        }
+      : {}),
     ...(input.delivery ? { delivery: input.delivery } : {}),
     ...(input.options ? { options: { ...input.options } } : {}),
     ...(input.selection !== undefined ? { selection: { ...input.selection } } : {}),

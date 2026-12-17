@@ -24132,6 +24132,7 @@
         "accept": "Öneriyi kullan"
       },
       "queuedMessages": {
+        "audioModelUnsupported": "Ses girişini destekleyen bir modele geçip tekrar deneyin.",
         "steer": "Yönlendir",
         "send": "Gönder",
         "steerHint": "Ajan çalışmaya devam ederken şimdi gönder",

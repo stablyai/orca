@@ -23029,6 +23029,7 @@
         }
       },
       "queuedMessages": {
+        "audioModelUnsupported": "Cambia a un modelo que acepte audio y vuelve a intentarlo.",
         "alreadySent": "Este mensaje ya se envió.",
         "listLabel": "Mensajes en cola",
         "steer": "Enviar ahora",

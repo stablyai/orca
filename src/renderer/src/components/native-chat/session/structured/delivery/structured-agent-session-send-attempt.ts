@@ -1,3 +1,4 @@
+import { translate } from '@/i18n/i18n'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type {
@@ -163,6 +164,20 @@ export async function attemptStructuredAgentSessionSend(args: {
   }
   if (fence === null && !shared) {
     return { kind: 'not-sent', parts: NOT_SENT }
+  }
+  // Selection may change during recording or the asynchronous compatibility checks.
+  if (entry.audio && !entry.audioAdmitted?.()) {
+    return {
+      kind: 'not-sent',
+      parts: [
+        {
+          text: translate(
+            'components.native-chat.queuedMessages.audioModelUnsupported',
+            'Switch to a model that accepts audio and retry.'
+          )
+        }
+      ]
+    }
   }
   args.beforeIssue()
   const params = structuredAgentSessionMessageSendMutation({

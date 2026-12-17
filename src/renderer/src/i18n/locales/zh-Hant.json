@@ -24151,6 +24151,7 @@
         "accept": "採用建議"
       },
       "queuedMessages": {
+        "audioModelUnsupported": "請切換至支援音訊輸入的模型後重試。",
         "steer": "引導",
         "send": "傳送",
         "steerHint": "在代理程式工作時立即傳送",

@@ -55,7 +55,7 @@ export function dispatchStructuredAgentSessionSend(
   entry: StructuredAgentSessionPendingSend,
   target: RuntimeClientTarget
 ): StructuredAgentSessionSent {
-  const sent = beginSend(entry, target)
+  const sent = beginSend(entry, target, undefined, attempt)
   void attempt(entry)
   return sent
 }

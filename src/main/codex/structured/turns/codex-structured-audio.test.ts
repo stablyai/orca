@@ -17,7 +17,16 @@ import { codexMessageBlocks } from '../items/codex-structured-item-translation'
 import { decodeCodexTranscriptLine } from '../../../native-chat/transcript-decoding/transcript-line-decoders-codex'
 import { turnInputFor } from './codex-structured-message-options'
 
+import { admittedMessageBody } from '../../../native-chat/agent-session-wire/operations/structured-agent-session-message-admitted'
 const wav = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQIAAAAAAA=='
+
+it('mirrors an audio placeholder while preserving the provider input', () => {
+  const body = structuredAgentSessionSendBody('', [], [], wav)
+  expect(admittedMessageBody(body).blocks).toEqual([
+    { type: 'text', text: '[Audio]', presentation: 'audio' }
+  ])
+  expect(turnInputFor({}, body)).toEqual([{ type: 'audio', url: wav }])
+})
 
 it('preserves WAV input through send and journal validation and hides audio on replay', () => {
   const body = SendBody.parse(structuredAgentSessionSendBody('listen', [], [], wav))
@@ -76,9 +85,12 @@ it('retains the original recording for delivery and excludes its bytes from hist
   const rig = await createQueuedMessageTestRig()
   try {
     const body = structuredAgentSessionSendBody('', [], [], minuteWav())
-    const send = async (queued: boolean) => {
+    const send = async (queued: boolean, recording = body) => {
       const id = hostTestOperationId()
-      const fields = { body, ...(queued ? { delivery: 'queue-if-active' as const } : {}) }
+      const fields = {
+        body: recording,
+        ...(queued ? { delivery: 'queue-if-active' as const } : {})
+      }
       const envelope = rig.envelope(fields, 'agentSession.send', id)
       const result = await rig.host.send(QUEUED_RIG_CALLER, { ...fields, envelope, userSend: true })
       expect(result).toMatchObject({ ok: true })
@@ -87,7 +99,11 @@ it('retains the original recording for delivery and excludes its bytes from hist
     const id = await send(false)
     const source = await rig.journal().reads.submissionBody(id)
     expect(source?.blocks[0]?.type).toBe('audio')
-    await send(true)
+    await send(true, structuredAgentSessionSendBody('', [], [], wav))
+    const fields = { body, delivery: 'queue-if-active' as const }
+    const envelope = rig.envelope(fields, 'agentSession.send', hostTestOperationId())
+    const overflow = await rig.host.send(QUEUED_RIG_CALLER, { ...fields, envelope, userSend: true })
+    expect(overflow).toMatchObject({ ok: false, refusal: { details: { reason: 'queueTooLarge' } } })
     const history = await rig.host.history({ sessionId: HOST_TEST_SESSION, direction: 'tail' })
     expect(history.ok && history.page.queuedMessages?.[0]?.body.blocks[0]).toMatchObject({
       text: '[Audio]'

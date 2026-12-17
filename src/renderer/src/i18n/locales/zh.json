@@ -22915,6 +22915,7 @@
         "showLess": "收起"
       },
       "queuedMessages": {
+        "audioModelUnsupported": "请切换到支持音频输入的模型后重试。",
         "alreadySent": "此消息已发送",
         "listLabel": "排队的消息",
         "steer": "立即发送",

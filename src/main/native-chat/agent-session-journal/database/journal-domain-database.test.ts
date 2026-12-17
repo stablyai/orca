@@ -1,3 +1,5 @@
+import { protectAudioJournal } from './journal-domain-migrations'
+import { assertJournalChatReadable } from '../replay/journal-open-failure'
 import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './journal-legacy-source-receipt'
 import { captureJournalLegacySourceReceipt } from './journal-legacy-source-capture'
 import { createHash } from 'node:crypto'
@@ -377,6 +379,26 @@ it('refuses a version-4 source missing required agent_session_records without pu
     /no such table: agent_session_records/
   )
   expect(existsSync(journalDomainDatabasePath(root))).toBe(false)
+})
+
+it('publishes the audio reader requirement atomically and keeps it across reopen', () => {
+  const filename = join(directory(), 'audio.db')
+  const { db } = openJournalDomainDatabase(filename)
+  const version = () => Number(db.pragma('user_version', { simple: true }))
+  const previousReader = 2
+  expect(version()).toBe(previousReader)
+  db.exec('BEGIN')
+  protectAudioJournal(db)
+  db.exec('ROLLBACK')
+  expect(version()).toBe(previousReader)
+  runJournalTransaction(db, () => protectAudioJournal(db))
+  expect(version()).toBe(3)
+  expect(() => assertJournalChatReadable(version() > previousReader)).toThrow()
+  db.close()
+  const reopened = openJournalDomainDatabase(filename)
+  cleanup.push(() => reopened.db.close())
+  expect(reopened.readOnly).toBe(false)
+  expect(reopened.db.pragma('user_version', { simple: true })).toBe(3)
 })
 
 it('opens a newer store read-only before changing persistent pragmas or its only version ledger', () => {

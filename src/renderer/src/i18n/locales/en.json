@@ -24165,6 +24165,7 @@
         "accept": "Accept suggestion"
       },
       "queuedMessages": {
+        "audioModelUnsupported": "Switch to a model that accepts audio and retry.",
         "steer": "Steer",
         "send": "Send",
         "sendAll": "Send all",

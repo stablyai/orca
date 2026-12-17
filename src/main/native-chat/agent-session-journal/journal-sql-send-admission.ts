@@ -25,6 +25,7 @@ import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-s
 import { journalDomainPublicCursor } from './journal-domain-context-replacement'
 import {
   QUEUED_BODIES_SQL,
+  PENDING_AUDIO_SQL,
   queuedSendBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
@@ -215,14 +216,18 @@ export function applyJournalSqlSendAdmission(
   ) {
     return superseded()
   }
-  if (queue) {
+  const hasAudio = input.body.blocks.some((block) => block.type === 'audio')
+  if (queue || (hasAudio && !operation.queueOnly)) {
     // Cards this message carries leave the queue with it; its own body already holds their text.
     const carriedIds = carried.map((row) => row.card.messageId)
     const rows = db.prepare(QUEUED_BODIES_SQL).all(...scope.prefix, JSON.stringify(carriedIds))
+    rows.push(...db.prepare(PENDING_AUDIO_SQL).all(...scope.prefix))
     const refusal = queuedSendBytesRefusal(rows, input.body, operation.fromPerson)
     if (refusal) {
       return empty({ kind: 'refused', refusal })
     }
+  }
+  if (queue) {
     const settled = settleCarried()
     const result = applyJournalDomainQueueCommand(
       db,

@@ -105,7 +105,6 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     ...(launch ? { launch } : {})
   })
   // Only a capable host may see `delivery`; a card any host publishes shows, with its actions.
-  const queueCapability = useStructuredAgentSessionHostQueuesMessagesState(target)
   const queuedMessageIds = useQueuedMessageIds(transportState.queuedMessages)
   const stopControl = useStructuredAgentSessionStop({
     sessionId,
@@ -119,7 +118,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   // Resolved per send, so a send's alternate flips the setting before the queue's own rules.
   // Harnesses whose steer cancels the active turn always queue plain follow-ups instead of interrupting.
   const queue = {
-    capability: queueCapability,
+    capability: useStructuredAgentSessionHostQueuesMessagesState(target),
     followUpsQueue: queueFollowUps || options.sessionSupport.steerInterrupts,
     isWorking,
     stopping: stopControl.stopping,
@@ -139,7 +138,8 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     historyLoaded: transportEnabled && state.status === 'ready',
     isWorking: transportState.isWorking,
     stopping: stopControl.stopping,
-    sendSelection: useStructuredAgentSessionSendOptions(args, options.sendSource)
+    sendSelection: useStructuredAgentSessionSendOptions(args, options.sendSource),
+    audioAdmitted: options.audioAdmitted
   })
 
   const usage = useStructuredAgentSessionContextUsage(
@@ -208,7 +208,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   const liveQueue = transportEnabled && readCurrent && state.status === 'ready'
   const queuedController = useStructuredAgentSessionQueuedMessages({
     ...transportState,
-    enabled: queueCapability === 'supported' && transportState.fence !== null,
+    enabled: queue.capability === 'supported' && transportState.fence !== null,
     batchCurrent: readCurrent && !conversationBusy,
     nextWhileMonitoring:
       liveQueue && transportState.backgroundTasks.isMonitoring ? state.nextQueuedMessageId : null,
@@ -241,7 +241,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       pending: commandPending,
       // A /compact waits in line only where its card renders.
       commandsWait:
-        useStructuredAgentSessionHostQueuesCommands(target) && queueCapability === 'supported',
+        useStructuredAgentSessionHostQueuesCommands(target) && queue.capability === 'supported',
       chat: transportState,
       prompts,
       rewindInFlight: rewind.blockedRef,
@@ -318,7 +318,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>
       respondToStructuredAgentSessionPrompt({ item, response, action: admit() }),
     optionSnapshot: options.optionSnapshot,
-    audioModel: options.audioModel,
+    audioModel: sends.audioHeld ? undefined : options.audioModel,
     optionSurface: options.optionSurface,
     sessionCommands: transportEnabled ? (state.commands ?? undefined) : undefined,
     ...commandMenu,

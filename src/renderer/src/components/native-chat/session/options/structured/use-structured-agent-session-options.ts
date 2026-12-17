@@ -108,6 +108,24 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     structuredAgentSessionDescribedModel(renderedView, selectedModel)?.supportsAudio === true
       ? selectedModel
       : undefined
+  const readAudioAdmitted = (): boolean => {
+    if (agent !== 'codex') {
+      return false
+    }
+    const view = optionView(optionStateRef.current, launchSeedOptions, launch?.explicitOptions)
+    const row = structuredAgentSessionOptionSnapshot(view).find((option) => option.id === 'model')
+    const model = row?.kind.type === 'select' ? row.kind.currentValue : undefined
+    return (
+      model !== undefined &&
+      structuredAgentSessionDescribedModel(view, model)?.supportsAudio === true
+    )
+  }
+  const audioAdmittedRef = useRef(readAudioAdmitted)
+  useLayoutEffect(() => {
+    audioAdmittedRef.current = readAudioAdmitted
+  })
+  // Reads the live selection, never the one a recording started under; false fails closed.
+  const audioAdmitted = useCallback(() => audioAdmittedRef.current(), [])
   const hostCatalog = useHostModelCatalogUpgrade({
     agent,
     selectedModel,
@@ -233,6 +251,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     forkSupport: support?.fence === fence ? support.forkSupport : undefined,
     optionSnapshot,
     audioModel,
+    audioAdmitted,
     optionSurface,
     setStructuredOption,
     sendSource: { optionStateRef, optionView, takesSendOptions, takesSelection },

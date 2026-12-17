@@ -23,6 +23,7 @@ export type CodexTurnHost = {
   dispatchEchoes: CodexDispatchEchoes
   ended?: boolean
   activeTurnIds?: ReadonlySet<string>
+  activeTurnModels?: Map<string, string>
   /** Running turns whose interrupt Codex already answered: aborted, so never steered. */
   abortedTurnIds?: ReadonlySet<string>
   turnOpenWaits: Pick<CodexTurnOpenWaits, 'wait'>

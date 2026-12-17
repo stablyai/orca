@@ -23934,6 +23934,7 @@
         "showLess": "Afficher moins"
       },
       "queuedMessages": {
+        "audioModelUnsupported": "Sélectionnez un modèle qui accepte les entrées audio et réessayez.",
         "alreadySent": "Ce message a déjà été envoyé.",
         "listLabel": "Messages en file d'attente",
         "steer": "Envoyer maintenant",

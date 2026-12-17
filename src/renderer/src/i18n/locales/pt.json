@@ -25427,6 +25427,7 @@
         "accept": "Aceitar sugestão"
       },
       "queuedMessages": {
+        "audioModelUnsupported": "Mude para um modelo que aceite áudio e tente novamente.",
         "steer": "Orientar",
         "send": "Enviar",
         "steerHint": "Enviar agora, enquanto o agente continua trabalhando",

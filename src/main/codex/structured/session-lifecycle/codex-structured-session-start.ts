@@ -234,6 +234,8 @@ export async function openCodexStructuredSession(
         turn.threadId === opened.threadId && turn.status === 'inProgress' ? [turn.turnId] : []
       )
     ),
+    // Kept turns have no proven per-turn model here; only turns started by this acquisition record one.
+    activeTurnModels: new Map(),
     abortedTurnIds: new Set(),
     prompts: attempt.window.prompts,
     options: restoredCodexSessionOptions(input.options),

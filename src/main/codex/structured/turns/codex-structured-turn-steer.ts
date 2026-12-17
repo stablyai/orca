@@ -5,6 +5,14 @@ import {
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import {
+  activeCodexTurnModel,
+  hasCodexAudioBlocks,
+  refuseCodexAudioInput,
+  requestedCodexTurnModel,
+  verifyCodexAudioModel
+} from './codex-structured-audio-capability'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { turnInputFor } from './codex-structured-message-options'
 import { waitForCodexTurnEnd } from './codex-structured-turn-open-wait'
@@ -21,6 +29,8 @@ export async function steerCodexTurn(
     clientMessageId: string
     liveTurnId?: string
     body: AgentJournalMessageItem
+    turnOptions?: Readonly<Record<string, string>>
+    executionOptions?: AgentSessionExecutionOptions
     timeoutMs?: number
     signal?: AbortSignal
     isCurrent?: () => boolean
@@ -31,6 +41,21 @@ export async function steerCodexTurn(
 ): Promise<{ turnId: string | null; via: 'steer' } | null> {
   try {
     checkDispatchAuthority(host, input.clientMessageId, input.signal, input.isCurrent)
+    const hasAudio = hasCodexAudioBlocks(input.body)
+    let verifiedAudioModel: string | undefined
+    if (hasAudio) {
+      const expectedModel = activeCodexTurnModel(host, expectedTurnId)
+      const requestedModel = requestedCodexTurnModel(host, input)
+      if (!expectedModel || (requestedModel !== undefined && requestedModel !== expectedModel)) {
+        refuseCodexAudioInput(host, input.clientMessageId)
+      }
+      verifiedAudioModel = await verifyCodexAudioModel(host, expectedModel, {
+        clientMessageId: input.clientMessageId,
+        timeoutMs: input.timeoutMs,
+        signal: input.signal,
+        isCurrent: input.isCurrent
+      })
+    }
     const enqueue = (mode: Parameters<Parameters<StructuredAgentSessionAdmitFreshInput>[0]>[0]) => {
       const state = host.permissions
       if (state && mode !== (state.appliedMode ?? state.acquiredMode)) {
@@ -43,6 +68,18 @@ export async function steerCodexTurn(
       ) {
         refuseLiveInput()
       }
+      if (hasAudio) {
+        const liveModel = activeCodexTurnModel(host, expectedTurnId)
+        const liveRequested = requestedCodexTurnModel(host, input)
+        if (
+          !liveModel ||
+          liveModel !== verifiedAudioModel ||
+          (liveRequested !== undefined && liveRequested !== liveModel)
+        ) {
+          refuseCodexAudioInput(host, input.clientMessageId)
+        }
+      }
+      const turnInput = turnInputFor(host, input.body, input.mcpAppContext)
       host.dispatchEchoes.expect(input.clientMessageId, host.threadId, 'steer', expectedTurnId)
       return {
         kind: 'sent' as const,
@@ -52,7 +89,7 @@ export async function steerCodexTurn(
             threadId: host.threadId,
             expectedTurnId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, input.body, input.mcpAppContext)
+            input: turnInput
           },
           { timeoutMs: input.timeoutMs, onReply: input.onReply }
         )
@@ -71,10 +108,11 @@ export async function steerCodexTurn(
     const answer = await admission.response
     return { turnId: readCodexTurnId(answer), via: 'steer' }
   } catch (error) {
+    if (error instanceof StructuredAgentSessionInputNotAdmitted) {
+      host.dispatchEchoes.disarm(input.clientMessageId)
+      throw error
+    }
     if (input.liveTurnId !== undefined) {
-      if (error instanceof StructuredAgentSessionInputNotAdmitted) {
-        host.dispatchEchoes.disarm(input.clientMessageId)
-      }
       throw error
     }
     if (isCodexAppServerRequestError(error)) {
