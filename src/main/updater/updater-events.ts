@@ -303,11 +303,8 @@ export function registerAutoUpdaterHandlers({
     if (handleQuitAndInstallFailure(err)) {
       return
     }
-    if (isQuitAndInstallHandoffActive()) {
-      return
-    }
     // MacUpdater also forwards Squirrel's own failure here first; the native listener publishes it.
-    if (ignoreJsFailureDuringMacStaging()) {
+    if (isQuitAndInstallHandoffActive() || ignoreJsFailureDuringMacStaging()) {
       return
     }
     // Fallback promise handlers may own this error; preserve their context.
