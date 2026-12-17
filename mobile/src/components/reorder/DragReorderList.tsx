@@ -301,9 +301,13 @@ export function DragReorderList<ItemT>({
     commitReorderRef.current = commitReorder
   }, [commitReorder])
   const handleCommit = useCallback(
-    (orderedKeys: string[], movedId: string, dragged = false) =>
-      commitReorderRef.current(orderedKeys, movedId, dragged),
-    []
+    (orderedKeys: string[], movedId: string, dragged = false) => {
+      if (currentCatalog.current !== catalog) {
+        return
+      }
+      commitReorderRef.current(orderedKeys, movedId, dragged)
+    },
+    [catalog]
   )
 
   // Why: screen-reader users can't long-press-drag; the handle exposes

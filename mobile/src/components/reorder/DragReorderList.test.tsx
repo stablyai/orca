@@ -34,6 +34,7 @@ type ReactionEntry = {
 }
 
 const activeReactions = new Set<ReactionEntry>()
+let deferredJsCalls: Array<() => void> | null = null
 
 function flushReactions(): void {
   for (const entry of activeReactions) {
@@ -101,9 +102,16 @@ vi.mock('react-native-reanimated', () => ({
   measure: () => null,
   scrollTo: () => {},
   runOnJS:
-    <Args extends unknown[], Result>(fn: (...args: Args) => Result) =>
-    (...args: Args) =>
-      fn(...args),
+    <Args extends unknown[]>(fn: (...args: Args) => unknown) =>
+    (...args: Args): void => {
+      if (deferredJsCalls) {
+        deferredJsCalls.push(() => {
+          fn(...args)
+        })
+        return
+      }
+      fn(...args)
+    },
   runOnUI:
     <Args extends unknown[], Result>(fn: (...args: Args) => Result) =>
     (...args: Args) => {
@@ -172,6 +180,7 @@ const ROW_HEIGHT = 50
 let renderer: ReactTestRenderer | null = null
 
 afterEach(() => {
+  deferredJsCalls = null
   if (renderer) {
     act(() => renderer!.unmount())
     renderer = null
@@ -482,6 +491,46 @@ describe('DragReorderList mixed movable and non-movable items', () => {
       g._onFinalize?.({}, true)
       flushReactions()
     })
+    expect(onMove).not.toHaveBeenCalled()
+    expect(onReorder).not.toHaveBeenCalled()
+  })
+
+  it('rejects a queued drop commit from a previous catalog after catalog changes', () => {
+    const onMove = vi.fn(() => true)
+    const onReorder = vi.fn()
+    const items: TestItem[] = [{ id: 'A' }, { id: 'B' }]
+    const tree = renderList({ items, scopeKey: 'session-1', onMove, onReorder })
+
+    const gestureA = getRowGesture(tree, 'A')!
+    act(() => {
+      gestureA._onStart?.({ absoluteY: 25 })
+      gestureA._onUpdate?.({ translationY: 50, absoluteY: 75 })
+      flushReactions()
+    })
+
+    // Queue runOnJS from finalize under session-1, then switch catalog before JS drains it.
+    const queued: Array<() => void> = []
+    deferredJsCalls = queued
+    try {
+      act(() => {
+        gestureA._onFinalize?.({}, true)
+        flushReactions()
+      })
+      deferredJsCalls = null
+      expect(queued.length).toBeGreaterThan(0)
+
+      renderList({ items, scopeKey: 'session-2', onMove, onReorder })
+
+      act(() => {
+        for (const call of queued) {
+          call()
+        }
+        flushReactions()
+      })
+    } finally {
+      deferredJsCalls = null
+    }
+
     expect(onMove).not.toHaveBeenCalled()
     expect(onReorder).not.toHaveBeenCalled()
   })
