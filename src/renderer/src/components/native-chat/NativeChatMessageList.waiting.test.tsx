@@ -292,3 +292,19 @@ it('names the target agent while sending and waiting during a cross-agent switch
   )
   expectThinkingOnceStill()
 })
+
+it('keeps the generic line off while a terminal-backed run names its running command', () => {
+  clock += 1
+  const command: NativeChatMessage = {
+    id: 'run',
+    role: 'assistant',
+    source: 'transcript',
+    timestamp: clock,
+    blocks: [{ type: 'tool-call', name: 'Bash', input: { command: 'npm test' } }]
+  }
+  render(list('claude', [sent, command], true))
+  act(() => {
+    vi.advanceTimersByTime(1_500)
+  })
+  expect(activity()).toBeNull()
+})

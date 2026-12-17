@@ -138,7 +138,8 @@ type NativeChatTrailingRunSlot = {
 }
 
 /** The drawn trailing run, grouped or one row, as its tool run header reads it: naming a running
- *  call ('step'), between structured calls ('gap'), or neither. */
+ *  call ('step', including a lifecycle-less call it names as running), between structured calls
+ *  ('gap'), or neither. */
 export function nativeChatTrailingRunLive(
   slots: readonly NativeChatTrailingRunSlot[]
 ): 'step' | 'gap' | null {
@@ -162,7 +163,7 @@ export function nativeChatTrailingRunLive(
     trailing: true,
     skipLatestLabel: true
   })
-  return header.step ? 'step' : header.gap ? 'gap' : null
+  return header.step || header.latestCallLabel !== null ? 'step' : header.gap ? 'gap' : null
 }
 
 /** What the newest row has shown so far: it changes on every streamed frame, read in O(1). */

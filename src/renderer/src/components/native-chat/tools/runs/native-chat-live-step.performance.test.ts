@@ -272,8 +272,12 @@ function renderSlots(rows: number) {
     line: { tailRow: 'activity' as const, thinking: false }
   }
   const props = (messages: NativeChatMessage[]) => ({ ...stable, messages })
+  let renders = 0
   const view = renderHook(
-    (messages: NativeChatMessage[]) => useNativeChatTranscriptSlots(props(messages)),
+    (messages: NativeChatMessage[]) => {
+      renders += 1
+      return useNativeChatTranscriptSlots(props(messages))
+    },
     {
       initialProps: structure
     }
@@ -284,13 +288,14 @@ function renderSlots(rows: number) {
       ...structure.slice(0, -1),
       row('reply-live', 'assistant', [{ type: 'text', text }])
     ])
-  return { ...view, frame }
+  return { ...view, frame, renders: () => renders }
 }
 
-it('streams 100 reply frames with zero trailing-run derivations and one liveLine identity', () => {
+it('streams 100 reply frames with one render each, zero trailing-run derivations and one liveLine identity', () => {
   vi.useFakeTimers({ now: STARTED_AT })
   const counts = [300, 3_000, 30_000].map((rows) => {
     const view = renderSlots(rows)
+    const mounted = view.renders()
     vi.clearAllMocks()
     const lines = new Set<unknown>()
     let text = 'Here'
@@ -306,7 +311,9 @@ it('streams 100 reply frames with zero trailing-run derivations and one liveLine
       derivations: vi.mocked(liveStep.nativeChatTrailingRunLive).mock.calls.length,
       headers: vi.mocked(header.nativeChatToolRunHeader).mock.calls.length,
       identities: lines.size,
-      shown: view.result.current.liveLine !== null
+      shown: view.result.current.liveLine !== null,
+      // One render per frame: the hold timer sets no state while frames stream.
+      frameRenders: view.renders() - mounted
     }
     // A reply still for 1.5 s (100 ms already passed) while the turn runs shows the bottom line once.
     act(() => {
@@ -325,6 +332,7 @@ it('streams 100 reply frames with zero trailing-run derivations and one liveLine
     headers: 0,
     identities: 1,
     shown: false,
+    frameRenders: 100,
     heldUntilStill: true
   })
   expect(counts[1]).toEqual(counts[0])
