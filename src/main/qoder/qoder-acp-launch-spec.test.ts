@@ -84,5 +84,12 @@ describe('QODER_LAUNCH_SPEC', () => {
         '/work'
       )
     ).toEqual([])
+    expect(
+      QODER_LAUNCH_SPEC.userLaunchArgs?.(
+        ['--context-window=--invalid-option', '--context-window=0', '--context-window=1m'],
+        {},
+        '/work'
+      )
+    ).toEqual([])
   })
 })

@@ -74,7 +74,7 @@ function qoderUserLaunchArgs(tokens: readonly string[]): string[] {
     } else {
       value = token.slice(separator + 1)
     }
-    if (value.trim()) {
+    if (/^[1-9]\d*$/.test(value)) {
       forwarded.push('--context-window', value)
     }
   }
