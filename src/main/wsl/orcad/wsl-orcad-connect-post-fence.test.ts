@@ -14,7 +14,13 @@ import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runti
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
 import type * as HostTransport from './wsl-orcad-host-transport'
-import { holdBackgroundStopFence, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import {
+  assertNoHeldBackgroundStop,
+  holdBackgroundStopFence,
+  isBackgroundFenced,
+  openWslConnectStopFence
+} from './wsl-orcad-connect-stop-fence'
+import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { WslOrcadConnectionManager } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
@@ -23,7 +29,7 @@ import { recoverWslOrcad } from './wsl-orcad-liveness-recovery'
 import { liveWslOrcadPairingRepairDeps } from './wsl-orcad-pairing-repair'
 import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
 
-const repairSpawns = vi.hoisted((): { guest: string[] } => ({ guest: [] }))
+const repairSpawns = vi.hoisted((): { guest: string[]; gates: number } => ({ guest: [], gates: 0 }))
 
 // The repair's real WSL transport, with every wsl.exe it would start recorded instead.
 vi.mock('./wsl-orcad-host-transport', async (importOriginal) => {
@@ -34,8 +40,16 @@ vi.mock('./wsl-orcad-host-transport', async (importOriginal) => {
   }
   return {
     ...actual,
-    createWslOrcadHostTransport: (options: HostTransport.WslOrcadHostTransportOptions) =>
-      actual.createWslOrcadHostTransport({ ...options, spawn })
+    createWslOrcadHostTransport: (options: HostTransport.WslOrcadHostTransportOptions) => {
+      const transport = actual.createWslOrcadHostTransport({ ...options, spawn })
+      const gateSpawns = transport.gateSpawns
+      // Counted: a gated transport notes its loops' unasked exits as stops.
+      transport.gateSpawns = (check) => {
+        repairSpawns.gates += 1
+        return gateSpawns(check)
+      }
+      return transport
+    }
   }
 })
 
@@ -185,6 +199,7 @@ describe('a no-boot connect after its deploy', () => {
 describe("liveness recovery's census", () => {
   it('cannot boot a distro stopped after the reconnect, and ends on the stop verdict', async () => {
     let censusSpawned: boolean | null = null
+    let arms = 0
     const { manager, dial, published } = harness('CensusDistro', async () => {})
     const runningReads = [['CensusDistro'], []]
     const verdict = await recoverWslOrcad(
@@ -203,12 +218,16 @@ describe("liveness recovery's census", () => {
           censusSpawned = await dial()
           return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
         },
-        arm: async () => {},
+        arm: async () => {
+          arms += 1
+        },
         readRunning: async () => ({ status: 'confirmed', distros: runningReads.shift() ?? [] })
       },
       'orcad-exited'
     )
     expect(censusSpawned).toBe(false)
+    // Never armed (watch, heartbeat, backoff reset) against the stopped distro.
+    expect(arms).toBe(0)
     expect(verdict).toEqual({ kind: 'distro-stopped', corroborated: false })
     expect(published.some((status) => status.state === 'ready')).toBe(false)
   })
@@ -241,5 +260,56 @@ describe("a no-boot connect's pairing repair", () => {
     repairSpawns.guest.length = 0
     await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
     expect(repairSpawns.guest.length).toBeGreaterThan(0)
+  })
+
+  // Gated transports note their loops' exits as stops; a user act's repair must note nothing.
+  it('is not gated inside a user act, even while a background fence heard a stop', async () => {
+    const deps = liveWslOrcadPairingRepairDeps('/tmp/user-data')
+    const fence = openWslConnectStopFence('RepairDistro')
+    holdBackgroundStopFence('RepairDistro', fence)
+    try {
+      noteWslDistroMayHaveStopped('RepairDistro')
+      repairSpawns.guest.length = 0
+      repairSpawns.gates = 0
+      await runAsWslUserAct('RepairDistro', async () => {
+        await expect(deps.readReadiness(await deps.connect(environment))).rejects.toThrow()
+      })
+      expect(repairSpawns.guest.length).toBeGreaterThan(0)
+      expect(repairSpawns.gates).toBe(0)
+    } finally {
+      fence.dispose()
+    }
+  })
+})
+
+describe('a user connect that fails', () => {
+  it('stops exempting the distro from background fences once it ends', async () => {
+    const fence = openWslConnectStopFence('FailDistro')
+    holdBackgroundStopFence('FailDistro', fence)
+    noteWslDistroMayHaveStopped('FailDistro')
+    const deploying = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    const manager = new WslOrcadConnectionManager({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the failing deploy never uses it.
+      createTransport: () => ({}) as OrcadHostTransport,
+      deployAndLaunch: async () => {
+        deploying.resolve()
+        await release.promise
+        throw new Error('deploy failed')
+      }
+    })
+    try {
+      const connect = manager.ensure('FailDistro')
+      await deploying.promise
+      // In flight, the user connect may boot the distro, so the shared dials pass.
+      expect(isBackgroundFenced('FailDistro')).toBe(false)
+      expect(() => assertNoHeldBackgroundStop('FailDistro')).not.toThrow()
+      release.resolve()
+      await expect(connect).rejects.toThrow('deploy failed')
+      expect(isBackgroundFenced('FailDistro')).toBe(true)
+      expect(() => assertNoHeldBackgroundStop('FailDistro')).toThrow(WslDistroNotRunningError)
+    } finally {
+      fence.dispose()
+    }
   })
 })

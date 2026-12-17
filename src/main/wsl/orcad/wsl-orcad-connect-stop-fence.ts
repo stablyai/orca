@@ -150,6 +150,12 @@ export function noteUserConnectRunning(distro: string): () => void {
   }
 }
 
+/** Whether work started now on `distro` runs for a background sequence, outside any user act or connect. */
+export function isBackgroundFenced(distro: string): boolean {
+  const key = wslDistroHolderKey(distro)
+  return !isWslUserActFor(distro) && !userConnects.has(key) && heldBackgroundFences.has(key)
+}
+
 /**
  * Throws once a background sequence on `distro` heard a stop. A user act or user connect on it may
  * start it, so a check made inside or during one passes.

@@ -86,9 +86,10 @@ export async function recoverWslOrcad(
       fence.assertNotStopped()
       // Recount before marking terminals; the daemon may have preserved all sessions across orcad loss.
       const census = await context.collectCensus(connection)
-      await context.arm(connection)
-      // A refused census dial reads as unverifiable; a stop heard during it is no ready host.
+      // A refused census dial reads as unverifiable; a stop heard during it is no ready host, and
+      // arming (watch, heartbeat, backoff reset) must not run against a stopped distro.
       fence.assertNotStopped()
+      await context.arm(connection)
       if (context.current()) {
         context.publish({ state: 'ready', census })
       }
