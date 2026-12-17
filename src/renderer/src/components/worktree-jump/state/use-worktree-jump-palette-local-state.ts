@@ -42,9 +42,14 @@ export function useWorktreeJumpPaletteLocalState({
   )
   const search = useMemo(() => ({ openSession, query }), [openSession, query])
   const deferredSearch = useDeferredValue(search)
+  const [urgentSearch, setUrgentSearch] = useState<typeof search>()
   // Keep new sessions, clearing, bot scope and task links immediate. Settings eligibility stays live.
   const deferredQuery =
-    deferredSearch.openSession === openSession && !scoped && !taskSourceUrl && query.trim()
+    urgentSearch !== search &&
+    deferredSearch.openSession === openSession &&
+    !scoped &&
+    !taskSourceUrl &&
+    query.trim()
       ? deferredSearch.query
       : query
   const paletteSearchQuery = deferredQuery.trim()
@@ -107,6 +112,7 @@ export function useWorktreeJumpPaletteLocalState({
     scopeHeldQuery,
     setScopeHeldQuery,
     deferredQuery,
+    revealSearchNow: () => setUrgentSearch(search),
     liveQueryRef,
     taskSourceUrl,
     paletteSearchQuery,
