@@ -190,6 +190,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
           ops.map((op) => op.key)
         )
         try {
+          let matchedBytes: number | undefined
           if (ops.some((op) => op.expectedValue !== undefined)) {
             if (ops.length !== 1) {
               return UNAVAILABLE
@@ -198,6 +199,7 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
             if ((current?.value ?? null) !== ops[0]!.expectedValue) {
               return UNAVAILABLE
             }
+            matchedBytes = current?.bytes
           }
           const sealed = await Promise.all(
             ops.map(async (op, at) => {
@@ -211,7 +213,10 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
             uri: row.uri,
             size: bytes?.byteLength ?? null
           }))
-          if (table === 'draft' && wouldExceedCap(index, DEVICE_STORE_CAPS.draft, changes)) {
+          if (
+            table === 'draft' &&
+            wouldExceedCap(index, DEVICE_STORE_CAPS.draft, changes, matchedBytes)
+          ) {
             return { written: false, refusal: 'over-cap' } as const
           }
           for (const { row, bytes } of sealed) {

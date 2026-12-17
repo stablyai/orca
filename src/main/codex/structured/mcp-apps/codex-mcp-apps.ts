@@ -32,7 +32,7 @@ const MAX_KEPT = 64
 const MAX_QUEUED_CAPTURES = 4
 const listings = new Map<string, { at: number; tools: Promise<Record<string, unknown>> }>()
 // Captures already made or under way, by item: a resumed thread replays items it sent before.
-const captures = new Map<string, Promise<AgentJournalMcpApp | null>>()
+const captures = new Map<string, { target: string; capture: Promise<AgentJournalMcpApp | null> }>()
 // The completion that last wrote each row: Codex reuses an item id, and so its row, in a later turn.
 const rowWriters = new Map<string, object>()
 
@@ -84,6 +84,14 @@ function readResource(request: CodexMcpRequest, threadId: string, server: string
   )
 }
 
+export function mergeMcpAppItem(item: CodexThreadItem, active?: CodexThreadItem): CodexThreadItem {
+  if (item.type !== 'mcpToolCall' || active?.type !== 'mcpToolCall') {
+    return item
+  }
+  // A flat selector on completion supersedes the preview's nested one.
+  return { ...active, ...('mcpAppResourceUri' in item ? { mcpAppUi: undefined } : {}), ...item }
+}
+
 /** Snapshots the app a completed MCP tool call rendered; any failure leaves the plain tool row. */
 export class CodexMcpAppCapture {
   // One capture at a time, so a burst of results holds one document in memory, not one each.
@@ -126,9 +134,14 @@ export class CodexMcpAppCapture {
     keep(rowWriters, row, writer, 4096)
     const request = this.request()
     const ui = isRecord(item.mcpAppUi) ? item.mcpAppUi : {}
-    const preview = this.previews.current(codexTurnItemKey(threadId, turnId, item.id))
+    const key = codexTurnItemKey(threadId, turnId, item.id)
+    const preview = this.previews.current(key)
     const resourceUri = readMcpAppResourceUri(
-      ui.resourceUri ?? item.mcpAppResourceUri ?? preview?.resourceUri
+      'resourceUri' in ui
+        ? ui.resourceUri
+        : 'mcpAppResourceUri' in item
+          ? item.mcpAppResourceUri
+          : preview?.resourceUri
     )
     const { server, tool } = item
     if (
@@ -137,10 +150,9 @@ export class CodexMcpAppCapture {
       typeof server !== 'string' ||
       typeof tool !== 'string'
     ) {
+      this.previews.forget(key)
       return
     }
-    // Codex may reuse an item id in a later turn, for another call.
-    const key = codexTurnItemKey(threadId, turnId, item.id)
     const running = item.status === 'inProgress'
     const failed = item.status === 'failed' || (item.status === 'completed' && item.error != null)
     const value = item.status === 'completed' || failed ? readMcpAppToolResult(item.result) : null
@@ -184,7 +196,9 @@ export class CodexMcpAppCapture {
       this.queue = capture.catch(() => null).finally(() => this.queued--)
       return capture
     }
-    let capture = captures.get(key)
+    const target = JSON.stringify([server, tool, resourceUri])
+    const cached = captures.get(key)
+    let capture = cached?.target === target ? cached.capture : undefined
     if (running) {
       if (!capture) {
         this.previews.start(key, run, (app, previous) => {
@@ -196,10 +210,10 @@ export class CodexMcpAppCapture {
       return
     }
     if (!capture) {
-      capture = this.previews.finish(key, result, cancelled, run)
-      keep(captures, key, capture, 256)
+      capture = this.previews.finish(key, result, cancelled, run, { server, tool, resourceUri })
+      keep(captures, key, { target, capture }, 256)
       const forget = () => {
-        if (captures.get(key) === capture) {
+        if (captures.get(key)?.capture === capture) {
           captures.delete(key)
         }
       }

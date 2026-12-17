@@ -16,12 +16,20 @@ export type McpAppHostContext = {
   toolInfo?: { tool: Record<string, unknown> }
 }
 
+export type McpAppDelivery = (received: boolean) => void
+export type AfterMcpAppDelivery = (notify: McpAppDelivery) => void
+
 export type McpAppHostOptions = {
   appVersion: string
   csp: McpAppCsp | undefined
-  post: (message: unknown) => void
+  post: (message: unknown, notify?: McpAppDelivery) => void
   hostContext: () => McpAppHostContext
-  callTool: (name: string, args: Params, signal?: AbortSignal) => Promise<McpAppToolResult>
+  callTool: (
+    name: string,
+    args: Params,
+    signal: AbortSignal,
+    afterDelivery: AfterMcpAppDelivery
+  ) => Promise<McpAppToolResult>
   readResource: (uri: string) => Promise<unknown>
   openLink: (url: string) => Promise<void>
   onSizeChanged: (height: number) => void

@@ -138,8 +138,7 @@ export function MobileNativeChatMcpAppViewFrame(
         document.activeElement === frameRef.current &&
         performance.now() - lastOutsidePress >= OUTSIDE_PRESS_WINDOW_MS,
       handlers: {
-        callTool: (name, args, signal) =>
-          latest.current.props.handlers.callTool(name, args, signal),
+        callTool: (...args) => latest.current.props.handlers.callTool(...args),
         readResource: (uri) => latest.current.props.handlers.readResource(uri),
         message: (text) => latest.current.props.handlers.message(text),
         openLink: (url) => latest.current.props.handlers.openLink(url),

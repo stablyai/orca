@@ -1,3 +1,4 @@
+import type { AfterMcpAppDelivery } from '../../../../../shared/native-chat/mcp-apps/mcp-app-host-types'
 import { readMcpAppPages } from '../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import {
@@ -39,25 +40,19 @@ function pairingRevision(row: McpAppRow) {
   if (row.target.kind !== 'environment') {
     return undefined
   }
-  const revision = captureRuntimeEnvironmentRequestRevision(
-    row.target.environmentId.trim(),
-    rowPairings.get(row)
-  )
-  if (revision !== undefined) {
-    rowPairings.set(row, revision)
+  const id = row.target.environmentId.trim()
+  const original = captureRuntimeEnvironmentRequestRevision(id, rowPairings.get(row))
+  if (original !== undefined) {
+    rowPairings.set(row, original)
   }
-  return revision
+  return resolveContinuedRuntimeEnvironmentRevision(id, original)
 }
 
 function pairingChanged(row: McpAppRow) {
   if (row.target.kind !== 'environment') {
     return false
   }
-  const id = row.target.environmentId.trim()
-  return (
-    resolveContinuedRuntimeEnvironmentRevision(id, pairingRevision(row)) !==
-    getRuntimeEnvironmentRevision(id)
-  )
+  return pairingRevision(row) !== getRuntimeEnvironmentRevision(row.target.environmentId.trim())
 }
 
 const boundRows = new WeakSet<McpAppRow>()
@@ -78,7 +73,13 @@ async function rowAccess(row: McpAppRow, operation: 'app' | 'context' | 'inspect
     throw new Error('The app host has changed.')
   }
   const revision = pairingRevision(row)
-  const options = { expectedEnvironmentPairingRevision: revision }
+  // Recheck for every dispatch, including after confirmation and between pages.
+  const options = () => {
+    if (pairingChanged(row)) {
+      throw new Error('The app host has changed.')
+    }
+    return { expectedEnvironmentPairingRevision: pairingRevision(row) }
+  }
   const inspection = operation === 'inspect'
   const base = rowParams(row)
   if (!inspection && boundRows.has(row)) {
@@ -101,19 +102,12 @@ async function rowAccess(row: McpAppRow, operation: 'app' | 'context' | 'inspect
     return {
       params: { ...base, ...(supported && row.legacyRow ? { legacyRow: row.legacyRow } : {}) },
       options: proof
-        ? {
-            expectedEnvironmentRuntimeId: proof.runtimeId,
-            expectedEnvironmentPairingRevision: revision ?? proof.pairingRevision
-          }
-        : {},
+        ? () => ({ ...options(), expectedEnvironmentRuntimeId: proof.runtimeId })
+        : options,
       supported
     }
   } catch (error) {
-    if (
-      inspection ||
-      (id !== undefined &&
-        (revision === undefined || getRuntimeEnvironmentRevision(id) !== revision))
-    ) {
+    if (inspection || (id !== undefined && (revision === undefined || pairingChanged(row)))) {
       throw error
     }
     return {
@@ -158,7 +152,7 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
         row.target,
         'agentSession.mcpAppDocument',
         { ...params, ...page },
-        options
+        options()
       )
       if (!answer.ok) {
         return answer
@@ -209,7 +203,7 @@ async function request<T>(
     row.target,
     method,
     { ...access.params, ...params },
-    access.options
+    access.options()
   )
   if (!answer.ok) {
     throw new Error(answer.message)
@@ -222,7 +216,8 @@ export async function callMcpAppTool(
   row: McpAppRow,
   name: string,
   args: Record<string, unknown>,
-  confirm: (tool: string, checkOutcome?: boolean) => Promise<boolean>
+  confirm: (tool: string, checkOutcome?: boolean) => Promise<boolean>,
+  afterDelivery: AfterMcpAppDelivery
 ): Promise<McpAppToolResult> {
   const access = await rowAccess(row)
   const call = (confirmed?: true) =>
@@ -235,7 +230,7 @@ export async function callMcpAppTool(
         arguments: args,
         ...(confirmed ? { confirmed } : {})
       },
-      access.options
+      access.options()
     )
   let answer = await call()
   if (!answer.ok && 'confirm' in answer) {
@@ -253,6 +248,15 @@ export async function callMcpAppTool(
   }
   if (!answer.ok) {
     throw new Error(answer.message)
+  }
+  const { receipt } = answer
+  if (receipt) {
+    afterDelivery((received) => {
+      if (received) {
+        // A lost acknowledgement leaves the host warning in place for the next attempt.
+        void request(row, 'agentSession.mcpAppCallTool', { acknowledge: receipt }).catch(() => {})
+      }
+    })
   }
   return answer.value
 }
@@ -278,7 +282,7 @@ async function contextRequest(
     row.target,
     'agentSession.mcpAppSetModelContext',
     { ...access.params, ...params },
-    access.options
+    access.options()
   )
   if (!answer.ok) {
     throw new Error(answer.message)

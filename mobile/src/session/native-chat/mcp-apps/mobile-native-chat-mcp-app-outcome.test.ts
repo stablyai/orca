@@ -1,4 +1,9 @@
 import { afterEach, expect, it } from 'vitest'
+import {
+  createRootIndex,
+  recordIndexedFile,
+  wouldExceedCap
+} from '../../../device-store/device-store-eviction'
 import type { DeviceStore } from '../../../device-store/device-store-contract'
 import {
   createDeviceStorePage,
@@ -225,8 +230,18 @@ it('keeps long tool names and their receipts clearable across a page restart', a
   const sender = mount(rows)
   const receipt = 'ebfd0c82-5333-437d-b874-85baac519b43'
   const tool = Array.from({ length: 512 }, (_, i) => String.fromCharCode(0x410 + i)).join('')
-  expect(await sender.begin(tool)).toBe('started')
+  expect(await sender.begin('next')).toBe('started')
+  const sealedBytes = () => Math.ceil((Array.from(rows.values())[0]!.length * 3) / 4) + 28
+  const held = sealedBytes()
   await sender.finish({ tool, receipt, delivered: true })
+  const index = createRootIndex()
+  index.exact = true
+  recordIndexedFile(index, 'warning', held, 0)
+  const change = [{ uri: 'warning', size: sealedBytes() }]
+  expect(wouldExceedCap(index, 4096, change, held)).toBe(false)
+  recordIndexedFile(index, 'other', 123, 0)
+  expect(wouldExceedCap(index, 4096, change, held)).toBe(false)
+  expect(wouldExceedCap(index, 4096, [{ uri: 'warning', size: 4097 }], held)).toBe(true)
   sender.close()
   const reopened = mount(rows)
   expect(await reopened.begin('next')).toBe('unknown')

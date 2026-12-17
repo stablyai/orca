@@ -1,3 +1,4 @@
+import { mergeMcpAppItem } from '../mcp-apps/codex-mcp-apps'
 import { CodexTurnOrdinals } from './codex-turn-ordinals'
 import { writeMcpAppRow } from '../../../native-chat/mcp-apps/mcp-app-row-write'
 import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
@@ -175,10 +176,7 @@ export class CodexJournalItems {
     // Live non-message rows are keyed by item id alone: each write claims the row from an earlier
     // turn's call whose app is still being captured.
     if (source === 'live' && identity.provider === 'orca') {
-      const appItem =
-        item.type === 'mcpToolCall' && active?.item.type === 'mcpToolCall'
-          ? { ...active.item, ...item }
-          : item
+      const appItem = mergeMcpAppItem(item, active?.item)
       this.deps.mcpApps?.observe(event.threadId, turnId, appItem, (mcpApp, prior) => {
         // Turn settlement can retire a running item without item/completed.
         const ended = event.method === 'item/completed'

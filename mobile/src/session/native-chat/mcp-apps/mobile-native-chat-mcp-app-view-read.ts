@@ -215,18 +215,11 @@ export async function callMobileNativeChatMcpAppViewTool(
         previousTool: reply.previousTool
       }
     }
-    if (
-      reply.ok &&
-      reply.receipt &&
-      !(await acknowledgeMobileMcpAppCall(source, itemId, viewId, reply.receipt))
-    ) {
-      return { ok: true, result: reply.value, receipt: reply.receipt }
-    }
     if (!reply.ok && reply.confirm) {
       return { ok: false, code: 'desktop-required' }
     }
     return reply.ok
-      ? { ok: true, result: reply.value }
+      ? { ok: true, result: reply.value, receipt: reply.receipt }
       : { ok: false, code: 'failed', message: reply.message }
   } catch (error) {
     return {

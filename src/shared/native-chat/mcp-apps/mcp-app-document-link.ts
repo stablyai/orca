@@ -1,12 +1,15 @@
 import { MCP_APP_DOCUMENT_HANDSHAKE } from './native-chat-mcp-app-document'
 
+import type { McpAppDelivery } from './mcp-app-host-types'
+
+const DELIVERY_TIMEOUT_MS = 5_000
 const HANDSHAKE_TIMEOUT_MS = 5_000
 const MAX_UNCONFIRMED_MESSAGES = 256
 
 type AnchorClick = { pending: number; opened: boolean; fallback?: string }
 
 export type McpAppDocumentLink = {
-  post: (message: unknown) => void
+  post: (message: unknown, notify?: McpAppDelivery) => void
   /** The document has handed over its port. */
   connected: () => boolean
   dispose: () => void
@@ -28,6 +31,8 @@ export function attachMcpAppDocumentLink(
   let loaded = false
   let handshakeTimer: ReturnType<typeof setTimeout> | undefined
   let nextProbe = 0
+  let nextDelivery = 0
+  const deliveries = new Map<number, McpAppDelivery>()
   const anchors = new Map<number, AnchorClick>()
   let synchronousClick: number | undefined
   let deferredClick: number | undefined
@@ -42,6 +47,9 @@ export function attachMcpAppDocumentLink(
       port.onmessage = null
       port.close()
       port = undefined
+    }
+    for (const finish of deliveries.values()) {
+      finish(false)
     }
     anchors.clear()
     unconfirmed.clear()
@@ -95,6 +103,10 @@ export function attachMcpAppDocumentLink(
         }
         if ('closed' in answer && answer.closed === true) {
           stop('navigated')
+          return
+        }
+        if ('delivered' in answer && typeof answer.delivered === 'number') {
+          deliveries.get(answer.delivered)?.(true)
           return
         }
         if ('reader' in answer) {
@@ -160,9 +172,10 @@ export function attachMcpAppDocumentLink(
             synchronousClick = id
             break
           case 'resume':
+            // A timer cannot run inside a later click's synchronous handlers.
+            synchronousClick = undefined
             deferredClick = id
             break
-          case 'pause':
           case 'end':
             if (synchronousClick === id) {
               synchronousClick = undefined
@@ -200,6 +213,30 @@ export function attachMcpAppDocumentLink(
   return {
     dispose,
     connected: () => port !== undefined,
-    post: (message) => port?.postMessage({ message, origin: window.location.origin })
+    post: (message, notify) => {
+      const origin = window.location.origin
+      if (!notify) {
+        port?.postMessage({ message, origin })
+        return
+      }
+      if (!port || deliveries.size >= MAX_UNCONFIRMED_MESSAGES) {
+        notify(false)
+        return
+      }
+      const delivery = nextDelivery++
+      const finish = (received: boolean) => {
+        if (deliveries.delete(delivery)) {
+          clearTimeout(timeout)
+          notify(received)
+        }
+      }
+      const timeout = setTimeout(() => finish(false), DELIVERY_TIMEOUT_MS)
+      deliveries.set(delivery, finish)
+      try {
+        port.postMessage({ message, origin, delivery })
+      } catch {
+        finish(false)
+      }
+    }
   }
 }

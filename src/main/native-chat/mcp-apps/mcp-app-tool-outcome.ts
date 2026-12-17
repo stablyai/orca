@@ -14,7 +14,7 @@ export class McpAppToolOutcomeUnknown extends Error {
   }
 }
 
-// A lost provider reply is uncertain on every device. Phones also acknowledge delivery.
+// Keep the view locked through RPC delivery and dispatch to the requesting document.
 const RECEIPT_LIFETIME_MS = 24 * 60 * 60 * 1000
 const MAX_TRACKED_CALLS = 4096
 const calls = new Map<string, 'running' | { receipt: string; tool: string; expires: number }>()
@@ -28,10 +28,9 @@ export function acknowledgeMcpAppCall(key: string, receipt: string) {
 
 export async function runMcpAppCall(
   key: string,
-  mobile: boolean,
   tool: string,
   invoke: () => Promise<McpAppToolResult>
-): Promise<{ result: McpAppToolResult; receipt?: string }> {
+): Promise<{ result: McpAppToolResult; receipt: string }> {
   const now = Date.now()
   const pending = calls.get(key)
   if (pending && pending !== 'running') {
@@ -57,10 +56,6 @@ export async function runMcpAppCall(
   calls.set(key, 'running')
   try {
     const result = await invoke()
-    if (!mobile) {
-      calls.delete(key)
-      return { result }
-    }
     calls.set(key, { receipt, tool, expires: Date.now() + RECEIPT_LIFETIME_MS })
     return { result, receipt }
   } catch (error) {

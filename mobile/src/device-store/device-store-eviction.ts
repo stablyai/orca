@@ -91,8 +91,17 @@ export function keepOnlyIndexedFiles(index: RootIndex): void {
 export function wouldExceedCap(
   index: RootIndex,
   cap: number,
-  changes: readonly { uri: string; size: number | null }[]
+  changes: readonly { uri: string; size: number | null }[],
+  matchedBytes?: number
 ): boolean {
+  // A conditional replacement can spend the row's existing block even if launch indexing found excess drafts.
+  if (
+    matchedBytes !== undefined &&
+    changes.length === 1 &&
+    (changes[0]!.size ?? 0) <= chargedBytes(matchedBytes)
+  ) {
+    return false
+  }
   if (!index.exact) {
     return false
   }

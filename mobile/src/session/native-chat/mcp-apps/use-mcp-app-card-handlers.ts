@@ -5,6 +5,7 @@ import { setMobileNativeChatDraftText } from '../composer/drafts/mobile-native-c
 import type { mobileMcpAppOutcome } from './mobile-native-chat-mcp-app-outcome'
 import type { McpAppHostHandlers } from './mobile-native-chat-mcp-app-view-exchange'
 import {
+  acknowledgeMobileMcpAppCall,
   callMobileNativeChatMcpAppViewTool,
   readMobileNativeChatMcpAppViewResource
 } from './mobile-native-chat-mcp-app-view-read'
@@ -23,20 +24,33 @@ export function useMcpAppCardHandlers(
   const openLink = useContext(MarkdownLinkHandlerContext)
   return useMemo<McpAppHostHandlers>(
     () => ({
-      callTool: async (name, args, signal) => {
+      callTool: async (name, args, signal, afterDelivery) => {
         const start = await uncertain.begin(name).catch(() => 'unavailable')
         if (start !== 'started') {
           const code = start === 'unknown' || start === 'busy' ? start : 'storage'
           onCallOutcome(code === 'unknown' ? null : code)
           throw new Error(mobileNativeChatMcpAppViewCallFailureText(code))
         }
-        if (signal?.aborted) {
+        if (signal.aborted) {
           await uncertain.finish()
           throw signal.reason
         }
         const reply = await callMobileNativeChatMcpAppViewTool(source, callId, viewId, name, args)
         if (reply.ok && reply.receipt) {
-          await uncertain.finish({ tool: name, receipt: reply.receipt, delivered: true })
+          const receipt = reply.receipt
+          afterDelivery((received) => {
+            const settle = async () => {
+              if (
+                received &&
+                (await acknowledgeMobileMcpAppCall(source, callId, viewId, receipt))
+              ) {
+                await uncertain.finish()
+              } else {
+                await uncertain.finish({ tool: name, receipt, delivered: received })
+              }
+            }
+            void settle().catch(() => onCallOutcome('storage'))
+          })
         } else if (!reply.ok && reply.code === 'unknown') {
           await uncertain.finish({
             tool: reply.receipt ? reply.previousTool : name,

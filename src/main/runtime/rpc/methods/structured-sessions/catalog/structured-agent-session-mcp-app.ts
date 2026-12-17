@@ -180,7 +180,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         if (confirmed && mobile) {
           throw new Error('This tool requires confirmation on a computer.')
         }
-        return await runMcpAppCall(viewKey(legacyRow), mobile, name, () =>
+        return await runMcpAppCall(viewKey(legacyRow), name, () =>
           agent.callTool(
             sessionId,
             {

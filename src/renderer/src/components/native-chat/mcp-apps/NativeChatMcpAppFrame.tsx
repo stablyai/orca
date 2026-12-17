@@ -263,12 +263,17 @@ export function NativeChatMcpAppFrame({
         csp: snapshot.csp,
         post: link.post,
         hostContext,
-        callTool: (name, args, signal) =>
-          callMcpAppTool(row, name, args, (tool, checkOutcome) =>
-            confirm(
-              mcpAppToolPrompt(live.current.t, live.current.app.server, tool, args, checkOutcome),
-              signal
-            )
+        callTool: (name, args, signal, afterDelivery) =>
+          callMcpAppTool(
+            row,
+            name,
+            args,
+            (tool, checkOutcome) =>
+              confirm(
+                mcpAppToolPrompt(live.current.t, live.current.app.server, tool, args, checkOutcome),
+                signal
+              ),
+            afterDelivery
           ),
         readResource: (uri) => readMcpAppResource(row, uri),
         openLink: async (url) => {
