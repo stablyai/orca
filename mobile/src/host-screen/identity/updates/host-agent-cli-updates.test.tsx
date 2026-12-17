@@ -370,6 +370,7 @@ describe('host-agent-cli-updates state machine', () => {
       finish: () => Promise<void>
       answer: () => Promise<void>
       hold: () => () => void
+      reportCurrent: () => void
     }) => Promise<void>,
     offer = newer
   ) {
@@ -394,6 +395,7 @@ describe('host-agent-cli-updates state machine', () => {
             await run
             await flushMicrotasks()
           },
+          reportCurrent: () => host.setCheckReply({ updates: [], current: ['claude'] }),
           hold: () => host.holdNextCheck().release
         })
         await flushMicrotasks()
@@ -408,7 +410,7 @@ describe('host-agent-cli-updates state machine', () => {
     }
   }
 
-  it('keeps the newer offer read before the successful answer', async () => {
+  it('keeps the newer offer when a finish precedes the answer', async () => {
     const state = await checkOffer(async ({ finish, answer }) => {
       await finish()
       await answer()
@@ -419,6 +421,7 @@ describe('host-agent-cli-updates state machine', () => {
 
   it('accepts a newer offer from the finish check still in flight at settlement', async () => {
     const state = await checkOffer(async ({ finish, answer, hold }) => {
+      await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
       const release = hold()
       await finish()
       await answer()
@@ -445,17 +448,19 @@ describe('host-agent-cli-updates state machine', () => {
   })
 
   it('clears an old offer read by a delayed same-agent finish', async () => {
-    const state = await checkOffer(async ({ finish, answer }) => {
+    const state = await checkOffer(async ({ finish, answer, reportCurrent }) => {
       await finish()
+      reportCurrent()
       await answer()
-    }, cliOffer('claude'))
+    })
     expect(state.updates).toEqual([])
     expect(state.updated?.claude).toBe(true)
   })
 
-  it('drops an in-flight offer that still reports the pre-install version', async () => {
+  it('drops a late run’s in-flight offer that still reports the pre-install version', async () => {
     const state = await checkOffer(
       async ({ finish, answer, hold }) => {
+        await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
         const release = hold()
         await finish()
         await answer()

@@ -15,6 +15,7 @@ import {
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { agentCliUpdateRun, agentCliUpdatesCheck } from './agent-cli-update-operations'
 import {
+  checkUnansweredRun,
   clearHostUpdateEventState,
   dropActiveOwnRun,
   followLostRuns,
@@ -245,7 +246,7 @@ export async function runHostAgentCliUpdate(
   }
   const settled = settleRun(hostId, entry, agent, result, target, activeRun.finishEventCheck)
   if (late && settled) {
-    markUnanswered(hostId, entry, client, agent, settled, activeRun.finishEventCheck !== null)
+    markUnanswered(hostId, entry, client, agent, settled, activeRun)
     void late.then((answer) => {
       const stillSameRun =
         entries.get(hostId) === entry && entry.events.activeOwnRuns.get(agent) === activeRun
@@ -260,7 +261,7 @@ export async function runHostAgentCliUpdate(
     })
   } else if (!answered && settled) {
     dropActiveOwnRun(entry.events, agent, activeRun)
-    markUnanswered(hostId, entry, client, agent, settled, activeRun.finishEventCheck !== null)
+    markUnanswered(hostId, entry, client, agent, settled, activeRun)
   } else {
     dropActiveOwnRun(entry.events, agent, activeRun)
     recheckAfterOwnRunAnswer(entry.events, agent, activeRun, forceCheckFor(hostId, entry, client))
@@ -288,14 +289,13 @@ function markUnanswered(
   client: RpcClient,
   agent: AgentCliUpdateAgent,
   row: AgentCliUpdateRun,
-  finished: boolean
+  activeRun: ActiveOwnRun
 ): void {
   if (entries.get(hostId) !== entry) {
     return
   }
-  entry.events.unanswered.set(agent, { row, markedAt: Date.now(), finished })
   const recheck = forceCheckFor(hostId, entry, client)
-  const initialCheck = recheck()
+  const initialCheck = checkUnansweredRun(entry.events, agent, row, activeRun, recheck)
   followLostRuns(entry.events, client, recheck, isCurrentEntry(hostId, entry), initialCheck)
 }
 

@@ -377,4 +377,28 @@ describe('host-agent-cli-updates RPC and subscription contracts', () => {
       finish()
     })
   })
+
+  it('reads a deferred finish on a lost answer without leaving a follower', async () => {
+    const id = 'lost-after-event'
+    const host = createFakeAgentCliHost()
+    const stop = subscribeHostAgentCliUpdateEvents(id, host.client)
+    try {
+      host.setCheckReply({ updates: [], current: ['claude'] })
+      const run = runHostAgentCliUpdate(id, host.client, 'claude')
+      await flushMicrotasks()
+      host.emit({ type: 'agentCliUpdateFinished', agent: 'claude' })
+      await flushMicrotasks()
+      expect(host.getCheckCount()).toBe(0)
+      host.rejectRun('claude')
+      await run
+      await flushMicrotasks()
+      expect(host.getCheckCount()).toBe(1)
+      stop()
+      await flushMicrotasks()
+      expect(host.wireSubscriberCount()).toBe(0)
+    } finally {
+      stop()
+      forgetHostAgentCliUpdates(id)
+    }
+  })
 })
