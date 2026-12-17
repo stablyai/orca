@@ -1,26 +1,99 @@
 import { expect, it } from 'vitest'
 import { agentListStatusNeedsYou } from '../../../../../shared/agent-status/presentation/agent-list-status'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '../../../../../shared/worktree/types'
 import { activityThreadNeedsAttention } from './activity-thread-presentation'
-import { filterThreadsForView, selectBadgeCountThreads } from './activity-thread-view-filter'
-import type { AgentPaneThread } from './activity-thread-types'
+import {
+  filterThreadsForView,
+  selectBadgeCountThreads,
+  type ActivityThreadViewFilter
+} from './activity-thread-view-filter'
+import type { ActivityEvent, AgentPaneThread } from './activity-thread-types'
+
+const testWorktree: Worktree = {
+  id: 'worktree-1',
+  repoId: 'repo-1',
+  path: '/projects/orca/worktree-1',
+  head: 'abc123',
+  branch: 'feat/test',
+  isBare: false,
+  isMainWorktree: false,
+  displayName: 'Test worktree',
+  comment: '',
+  linkedIssue: null,
+  linkedPR: null,
+  linkedLinearIssue: null,
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 0
+}
+
+function makeTab(id: string): TerminalTab {
+  return {
+    id,
+    ptyId: null,
+    worktreeId: testWorktree.id,
+    title: 'Codex',
+    customTitle: null,
+    color: null,
+    sortOrder: 0,
+    createdAt: 0
+  }
+}
+
+function makeHistoricalEvent(
+  paneKey: string,
+  state: ActivityEvent['state'],
+  unread: boolean
+): ActivityEvent {
+  const entry: AgentStatusEntry = {
+    state,
+    prompt: '',
+    updatedAt: 1,
+    stateStartedAt: 1,
+    paneKey,
+    stateHistory: []
+  }
+  return {
+    id: `event-${paneKey}`,
+    state,
+    timestamp: 1,
+    observedAt: 1,
+    worktree: testWorktree,
+    repo: null,
+    entry,
+    tab: makeTab(`tab-${paneKey}`),
+    agentType: 'codex',
+    agentAlive: false,
+    unread
+  }
+}
 
 function makeThread(overrides: Partial<AgentPaneThread> & { paneKey: string }): AgentPaneThread {
   return {
     paneTitle: overrides.paneKey,
+    worktree: testWorktree,
+    repo: null,
+    tab: makeTab(`tab-${overrides.paneKey}`),
+    agentType: 'codex',
     unread: false,
     currentAgentState: null,
     currentAgentEntry: null,
+    responsePreview: '',
     latestTimestamp: 1,
     latestEvent: null,
     events: [],
     ...overrides
-  } as AgentPaneThread
+  }
 }
 
-const baseFilter = {
-  readFilter: 'all' as const,
+const baseFilter: ActivityThreadViewFilter = {
+  readFilter: 'all',
   needsYouOnly: false,
-  matchesSearchQuery: (() => true) as ((thread: AgentPaneThread) => boolean) | null,
+  matchesSearchQuery: () => true,
   effectiveSelectedPaneKey: null,
   showChildAgents: false,
   hiddenChildAgentPaneKeys: new Set<string>()
@@ -63,8 +136,17 @@ it('keeps only attention threads plus the selected row when needsYouOnly is on',
 
 it('composes needsYouOnly with the unread read filter', () => {
   const threads = [
-    makeThread({ paneKey: 'unread-blocked', currentAgentState: 'blocked', unread: true }),
-    makeThread({ paneKey: 'read-blocked', currentAgentState: 'blocked', unread: false }),
+    makeThread({
+      paneKey: 'unread-historical-blocked',
+      latestEvent: makeHistoricalEvent('unread-historical-blocked', 'blocked', true),
+      unread: true
+    }),
+    makeThread({
+      paneKey: 'read-historical-blocked',
+      latestEvent: makeHistoricalEvent('read-historical-blocked', 'blocked', false),
+      unread: false
+    }),
+    makeThread({ paneKey: 'read-live-blocked', currentAgentState: 'blocked', unread: false }),
     makeThread({ paneKey: 'unread-working', currentAgentState: 'working', unread: true })
   ]
 
@@ -74,7 +156,10 @@ it('composes needsYouOnly with the unread read filter', () => {
     needsYouOnly: true
   })
 
-  expect(visible.map((thread) => thread.paneKey)).toEqual(['unread-blocked'])
+  expect(visible.map((thread) => thread.paneKey)).toEqual([
+    'unread-historical-blocked',
+    'read-live-blocked'
+  ])
 })
 
 it('composes needsYouOnly with hidden child agent panes', () => {
