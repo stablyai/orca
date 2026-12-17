@@ -21,7 +21,8 @@ import {
   resolveSetupAgentSequenceLaunchCommand,
   SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV,
   SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV,
-  matchesSetupAgentGate
+  matchesSetupAgentGate,
+  isPosixSetupAgentSequenceLaunchCommand
 } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
 import { codexProfileHomeBinding } from '../../../codex/configuration/homes/codex-profile-home-binding'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
@@ -35,6 +36,7 @@ import { getLocalOrcaCodexHomeEnvKeysToDelete } from './codex-home'
 /** Codex runs a missing `--profile` on its default provider, so a launch naming one must find it.
  *  Returns the env that makes a setup wrapper check the file again when setup ends. */
 export async function assertCodexProfileFileForLaunch(args: {
+  isDaemonHostSpawn?: boolean
   envToDelete?: readonly string[]
   launchCommand: string | undefined
   /** The CODEX_HOME this launch gets; null keeps the user's own CODEX_HOME or ~/.codex. */
@@ -48,11 +50,19 @@ export async function assertCodexProfileFileForLaunch(args: {
 }): Promise<Record<string, string> | undefined> {
   // A setup sequence wraps the agent line; the line it runs afterwards names the profile.
   const command = resolveSetupAgentSequenceLaunchCommand(args.env ?? {}, args.launchCommand)
-  const launchHome =
-    args.selectedCodexHomePath ??
-    (getLocalOrcaCodexHomeEnvKeysToDelete(args.env ?? {}).includes('CODEX_HOME')
-      ? undefined
-      : (args.env?.CODEX_HOME ?? process.env.CODEX_HOME))
+  const removeHome = args.envToDelete?.includes('CODEX_HOME')
+  const launchHome = removeHome
+    ? undefined
+    : (args.selectedCodexHomePath ??
+      (getLocalOrcaCodexHomeEnvKeysToDelete(args.env ?? {}).includes('CODEX_HOME')
+        ? undefined
+        : (args.env?.CODEX_HOME ?? process.env.CODEX_HOME)))
+  if (
+    isPosixSetupAgentSequenceLaunchCommand(args.launchCommand) &&
+    !args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]?.trim()
+  ) {
+    throw new Error('Orca cannot verify the Codex profile after setup without the startup command.')
+  }
   const binding = args.env?.[CODEX_PROFILE_HOME_BINDING_ENV]
   const sequenced = !!args.env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]?.trim()
   const checks = new Map<string, string>()
@@ -60,7 +70,13 @@ export async function assertCodexProfileFileForLaunch(args: {
     if (!line) {
       continue
     }
-    for (const codex of codexCommandArgs(line, args.shell, launchHome)) {
+    const shell =
+      sequenced && line === command
+        ? isPosixSetupAgentSequenceLaunchCommand(args.launchCommand)
+          ? 'posix'
+          : 'powershell'
+        : args.shell
+    for (const codex of codexCommandArgs(line, shell, launchHome)) {
       const profiles = codexProfilesInArgs(codex.args)
       if (!profiles.length) {
         continue
@@ -71,7 +87,7 @@ export async function assertCodexProfileFileForLaunch(args: {
       }
       const home = inlineCodexHome(
         codex.codexHome === undefined ? '' : codex.codexHome,
-        args.shell,
+        shell,
         codex.cwdChanged ? undefined : args.cwd,
         codex.home === undefined ? args.env?.HOME : codex.home
       )
@@ -94,19 +110,12 @@ export async function assertCodexProfileFileForLaunch(args: {
   if (!checks.size) {
     return undefined
   }
-  if (
-    args.envToDelete?.some((key) =>
-      /^(?:HOME|USERPROFILE|CODEX_HOME|ORCA_CODEX_HOME|ORCA_SEQUENCED_.*)$/i.test(key)
-    )
-  ) {
+  if (args.envToDelete?.some((key) => /^(?:HOME|USERPROFILE|ORCA_SEQUENCED_.*)$/i.test(key))) {
     throw new Error(
       'Orca cannot verify a Codex profile when its launch environment is being removed.'
     )
   }
-  if (
-    sequenced &&
-    !matchesSetupAgentGate(args.env!, args.launchCommand, args.shell === 'powershell')
-  ) {
+  if (sequenced && !matchesSetupAgentGate(args.env!, args.launchCommand)) {
     throw new Error(
       'Orca cannot verify the Codex profile after setup. Restart setup with the current Orca version.'
     )
@@ -123,7 +132,15 @@ export async function assertCodexProfileFileForLaunch(args: {
     recheck[`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_${index}`] = source ?? ''
     index++
   }
-  return index && sequenced ? recheck : undefined
+  if (args.isDaemonHostSpawn && !args.selectedCodexHomePath && !removeHome) {
+    // Pin the checked home even if the persistent daemon inherited a different overlay.
+    return {
+      ...(sequenced ? recheck : {}),
+      CODEX_HOME: launchHome ?? '',
+      ORCA_VERIFIED_CODEX_HOME: '1'
+    }
+  }
+  return sequenced ? recheck : undefined
 }
 
 /** The home an inline `CODEX_HOME=` gives Codex, or null when this host cannot know it. */
@@ -153,6 +170,7 @@ function inlineCodexHome(
 }
 
 export type CodexProfileLaunchHost = {
+  isDaemonHostSpawn?: boolean
   envToDelete?: readonly string[]
   /** False when the agent runs on an SSH host, whose Codex home this host cannot check. */
   agentRunsOnThisHost: boolean
@@ -173,7 +191,8 @@ export async function codexProfileLaunchEnv(
   },
   launchCommand: string | undefined,
   selectedCodexHomePath: string | null,
-  env: Record<string, string> | undefined
+  env: Record<string, string> | undefined,
+  resumeHomeSelected = false
 ): Promise<Record<string, string> | undefined> {
   if (args.launchAgent !== 'codex' || args.preAdopted || args.attachOnlyView) {
     return env
@@ -181,6 +200,8 @@ export async function codexProfileLaunchEnv(
   if (!args.agentRunsOnThisHost || args.codexSelectionTarget.runtime === 'wsl') {
     const command = resolveSetupAgentSequenceLaunchCommand(env ?? {}, launchCommand)
     if (
+      (isPosixSetupAgentSequenceLaunchCommand(launchCommand) &&
+        !env?.[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]?.trim()) ||
       env?.[CODEX_PROFILE_HOME_BINDING_ENV] !== undefined ||
       (command &&
         codexCommandArgs(command, 'posix').some(
@@ -211,7 +232,10 @@ export async function codexProfileLaunchEnv(
   )
   const recheck = await assertCodexProfileFileForLaunch({
     launchCommand,
-    envToDelete: args.envToDelete,
+    isDaemonHostSpawn: args.isDaemonHostSpawn,
+    envToDelete: resumeHomeSelected
+      ? args.envToDelete?.filter((key) => key !== 'CODEX_HOME' && key !== 'ORCA_CODEX_HOME')
+      : args.envToDelete,
     selectedCodexHomePath,
     accountId: normalizeCodexRuntimeSelection(args.deps.getSettings?.() ?? {}).host,
     env,
