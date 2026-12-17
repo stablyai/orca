@@ -268,7 +268,7 @@ export async function acquireClaudeSession({
         naming
       }
     })
-    commitStructuredLaunchInstructions(launch, !acquisition.reattached)
+    commitStructuredLaunchInstructions(launch, acquisition.launchAccount.kind !== 'kept')
     session.reportedOptions = observedOptions
     liveSession = session
     session.firstRootInit = firstRootInit
