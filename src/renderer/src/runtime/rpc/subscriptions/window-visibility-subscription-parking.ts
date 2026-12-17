@@ -7,6 +7,7 @@ import {
   clearSubscriptionEntryRetry as clearRetry,
   stopSubscriptionEntry,
   createWindowVisibilitySubscriptionEntry,
+  widenScopedWakeForRetry,
   unsubscribeSubscriptionEntry as unsubscribeEntry,
   type SubscriptionEntry
 } from './window-visibility-subscription-entry'
@@ -96,6 +97,7 @@ export function installWindowVisibilitySubscriptionParking(
     entry.retryAttempt += 1
     entry.retryTimer = setTimeout(() => {
       entry.retryTimer = null
+      widenScopedWakeForRetry(entry, entries, options)
       startEntry(entry, spec)
     }, exponentialDelay + jitter)
   }
@@ -305,6 +307,7 @@ export function installWindowVisibilitySubscriptionParking(
     entries.forEach((entry, index) => {
       if (!disposed && entry.desired && entry.retryTimer !== null) {
         clearRetry(entry)
+        widenScopedWakeForRetry(entry, entries, options)
         startEntry(entry, specs[index])
       }
     })
