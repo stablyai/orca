@@ -38,20 +38,11 @@ export function useHostChatQueueFollowUps(
     preference?.getReportedSnapshot ?? unreported,
     unreported
   )
-  // The latest pick shows until the host reports any change; a report always wins over it.
+  // The latest pick shows until the host reports, even an unchanged value; a report always wins.
   const [pick, setPick] = useState<boolean | null>(null)
-  const reports = useRef(0)
   const latestWrite = useRef(0)
 
-  useEffect(() => {
-    if (!preference) {
-      return
-    }
-    return preference.subscribe(() => {
-      reports.current += 1
-      setPick(null)
-    })
-  }, [preference])
+  useEffect(() => preference?.onReport(() => setPick(null)), [preference])
 
   const write = useCallback(
     async (next: boolean): Promise<HostChatQueueWriteOutcome> => {
@@ -59,12 +50,16 @@ export function useHostChatQueueFollowUps(
         return 'failed'
       }
       const id = ++latestWrite.current
-      const reportsAtStart = reports.current
-      // A report or a newer pick since this write started is newer than anything it learns.
-      const settled = (): boolean =>
-        id === latestWrite.current && reports.current === reportsAtStart
-      const showHostValue = (value: boolean): void =>
-        setPick(value === preference.getReportedSnapshot() ? null : value)
+      // Open chats read the shared value, so the host's answer goes there, not only to this row.
+      const settle = (answer: (value: boolean) => void, value: boolean | null): void => {
+        if (id === latestWrite.current) {
+          if (value !== null) {
+            answer(value)
+          }
+          setPick(null)
+        }
+      }
+      const writeAnswer = preference.beginAnswer()
       setPick(next)
       try {
         const reply = await nativeChatQueueFollowUpsWrite.request(client, {
@@ -74,36 +69,29 @@ export function useHostChatQueueFollowUps(
         if (!verdict.accepted || verdict.value === null) {
           throw new Error('refused')
         }
-        if (settled()) {
-          showHostValue(verdict.value)
-        } else if (id === latestWrite.current) {
-          setPick(null)
-        }
+        settle(writeAnswer, verdict.value)
         return 'saved'
       } catch (error) {
         if (!isRpcDeliveryUnknown(error)) {
-          if (id === latestWrite.current) {
-            setPick(null)
-          }
+          settle(writeAnswer, null)
           return 'failed'
         }
       }
       // The host may have applied it, so show what it reports instead of asking for a retry.
       try {
         invalidateHostSettingsCache(client)
+        const rereadAnswer = preference.beginAnswer()
         const reread = nativeChatQueueFollowUpsRead.interpret(
           await nativeChatQueueFollowUpsRead.request(hostReadClient(client))
         )
         if (reread.accepted && reread.value !== null) {
-          if (settled()) {
-            showHostValue(reread.value)
-          }
+          settle(rereadAnswer, reread.value)
           return 'unconfirmed'
         }
-      } catch {}
-      if (id === latestWrite.current) {
-        setPick(null)
+      } catch {
+        // Unreadable: the row falls back to the computer's last report below.
       }
+      settle(writeAnswer, null)
       return 'unreadable'
     },
     [client, preference]

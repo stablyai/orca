@@ -119,6 +119,8 @@ export default function HostChatSettingsScreen({
     null
   )
   const [pendingWrites, setPendingWrites] = useState(0)
+  // A lost write reply left a guess on screen that no read of this computer has replaced yet.
+  const [unverified, setUnverified] = useState(false)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
   const writesStarted = useRef(0)
   // Writes snapshot this, not render state, so a queued write sees the settled result of the one before.
@@ -144,6 +146,7 @@ export default function HostChatSettingsScreen({
         // A write that started after this read already replied with newer settings.
         if (!cancelled && writesAtStart === writesStarted.current) {
           showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
+          setUnverified(false)
         }
       })
       .catch(() => {
@@ -189,9 +192,17 @@ export default function HostChatSettingsScreen({
         showSettings(verdict.value)
       } catch (error) {
         if (isRpcDeliveryUnknown(error)) {
-          // The host may have saved it; show what it kept rather than guessing.
-          setWriteNotice('unconfirmed')
-          setReadAttempt((attempt) => attempt + 1)
+          // The host may have saved it: keep the lock until it reports what it kept.
+          setUnverified(true)
+          const reread = await hostChatSettingsRead.request(client).then(
+            (reply) => hostChatSettingsRead.interpret(reply),
+            () => null
+          )
+          if (reread) {
+            showSettings(reread.accepted ? (reread.value ?? {}) : {})
+            setUnverified(false)
+          }
+          setWriteNotice(reread ? 'unconfirmed' : 'unreadable')
           return
         }
         // Revert only this key; a read may have landed since the snapshot.
@@ -276,7 +287,7 @@ export default function HostChatSettingsScreen({
                     <MobileSwitch
                       accessibilityLabel={copy.title}
                       value={settings[key] === true}
-                      disabled={saving}
+                      disabled={saving || unverified}
                       onValueChange={(next) => void write(key, next)}
                       testID={`host-chat-${key}`}
                     />
@@ -326,7 +337,7 @@ export default function HostChatSettingsScreen({
                 title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
                 value={idleStopLabel(idleStop, t)}
                 picker
-                disabled={saving}
+                disabled={saving || unverified}
                 onPress={() => setIdlePickerOpen(true)}
                 testID="host-chat-idle-stop"
               />
@@ -339,9 +350,11 @@ export default function HostChatSettingsScreen({
                 'This computer didn’t save the change. Try again.'
               )}
             </SettingsNote>
-          ) : writeNotice === 'unconfirmed' || writeNotice === 'unreadable' ? (
+          ) : writeNotice === 'unconfirmed' ||
+            writeNotice === 'unreadable' ||
+            (unverified && !saving) ? (
             <SettingsNote error>
-              {readFailed || writeNotice === 'unreadable'
+              {readFailed || writeNotice === 'unreadable' || unverified
                 ? t(
                     'settings.hostChatSettings.writeUnconfirmedStale',
                     'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'

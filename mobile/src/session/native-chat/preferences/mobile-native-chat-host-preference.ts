@@ -75,10 +75,13 @@ export function mobileNativeChatHostPreference(
 class MobileNativeChatHostPreference {
   private value: boolean | null = null
   private readonly listeners = new Set<() => void>()
+  private readonly reportListeners = new Set<() => void>()
   private stopState?: () => void
   private stopStream?: () => void
   private readVersion = 0
   private connectionVersion = 0
+  // The read order of the newest report that landed; events take a fresh slot.
+  private lastReportOrder = 0
 
   constructor(
     private readonly client: RpcClient,
@@ -87,6 +90,32 @@ class MobileNativeChatHostPreference {
 
   getSnapshot = (): boolean => this.value ?? this.kind.unreported
   getReportedSnapshot = (): boolean | null => this.value
+
+  /** Hears every host report, including ones that match the stored value. Needs a live subscriber. */
+  onReport = (listener: () => void): (() => void) => {
+    this.reportListeners.add(listener)
+    return () => this.reportListeners.delete(listener)
+  }
+
+  /**
+   * Starts an answer that orders like a read sent now, such as a settings write's reply or a reread.
+   * It lands only on this connection and only if no report sent after it landed first.
+   */
+  beginAnswer = (): ((value: boolean) => void) => {
+    const connectionVersion = this.connectionVersion
+    const generation = this.client.getGeneration?.() ?? 0
+    const order = this.readVersion
+    return (value) => {
+      if (
+        this.listeners.size > 0 &&
+        connectionVersion === this.connectionVersion &&
+        generation === (this.client.getGeneration?.() ?? 0) &&
+        this.lastReportOrder <= order
+      ) {
+        this.report(++this.readVersion, value)
+      }
+    }
+  }
 
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
@@ -105,6 +134,14 @@ class MobileNativeChatHostPreference {
         this.stopState = undefined
       }
     }
+  }
+
+  private report(order: number, value: boolean | null): void {
+    this.lastReportOrder = order
+    for (const listener of this.reportListeners) {
+      listener()
+    }
+    this.publish(value)
   }
 
   private publish(value: boolean | null): void {
@@ -135,7 +172,7 @@ class MobileNativeChatHostPreference {
         .then((response) => {
           const preference = this.kind.read.interpret(response)
           if (current() && version === this.readVersion && preference.accepted) {
-            this.publish(preference.value)
+            this.report(version, preference.value)
           }
         })
         .catch(() => {
@@ -168,8 +205,7 @@ class MobileNativeChatHostPreference {
         }
       }
       if (typeof value === 'boolean') {
-        this.readVersion += 1
-        this.publish(value)
+        this.report(++this.readVersion, value)
       }
     })
   }

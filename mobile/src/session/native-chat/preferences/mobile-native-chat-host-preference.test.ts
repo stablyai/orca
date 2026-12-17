@@ -1,0 +1,69 @@
+import { expect, it, vi } from 'vitest'
+import type { SharedClientEventListener } from '../../../transport/connection/shared-client-events'
+import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import {
+  mobileNativeChatHostPreference,
+  type MobileNativeChatHostPreferenceKind
+} from './mobile-native-chat-host-preference'
+
+const stream = vi.hoisted(() => ({ emit: (_event: unknown): void => {} }))
+vi.mock('../../../transport/connection/shared-client-events', () => ({
+  subscribeSharedClientEvents: (_client: unknown, listener: SharedClientEventListener) => {
+    stream.emit = listener as (event: unknown) => void
+    return () => {}
+  }
+}))
+vi.mock('../../../query/host-read-client', () => ({ hostReadClient: (client: unknown) => client }))
+vi.mock('../../../query/host-settings-query', () => ({ invalidateHostSettingsCache: () => {} }))
+vi.mock('./mobile-native-chat-host-preference-operations', () => ({
+  botQueueFollowUpsRead: {},
+  nativeChatQueueFollowUpsRead: {},
+  nativeChatCiResultLinesRead: {}
+}))
+
+function setup() {
+  const reads: ((value: boolean) => void)[] = []
+  const kind = {
+    read: {
+      request: () => new Promise<boolean>((resolve) => reads.push(resolve)),
+      interpret: (value: boolean) => ({ accepted: true, value })
+    },
+    changed: (event: { type: string; value?: boolean }) =>
+      event.type === 'changed' ? event.value : undefined,
+    snapshotKey: 'nativeChatQueueFollowUps',
+    unreported: true
+  } as unknown as MobileNativeChatHostPreferenceKind
+  const client = {
+    getState: () => 'connected',
+    onStateChange: () => () => {}
+  } as unknown as RpcClient
+  const preference = mobileNativeChatHostPreference(client, kind)
+  const reports = vi.fn()
+  preference.subscribe(() => {})
+  preference.onReport(reports)
+  return { preference, reads, reports }
+}
+
+const flush = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 0))
+
+it('lands a write answer over a read sent before it, but not over a later report', async () => {
+  const { preference, reads } = setup()
+  const answer = preference.beginAnswer()
+  reads[0](false)
+  await flush()
+  answer(true)
+  expect(preference.getReportedSnapshot()).toBe(true)
+
+  const stale = preference.beginAnswer()
+  stream.emit({ type: 'changed', value: false })
+  stale(true)
+  expect(preference.getReportedSnapshot()).toBe(false)
+})
+
+it('tells report listeners about a report that matches the stored value', async () => {
+  const { reads, reports } = setup()
+  reads[0](true)
+  await flush()
+  stream.emit({ type: 'changed', value: true })
+  expect(reports).toHaveBeenCalledTimes(2)
+})
