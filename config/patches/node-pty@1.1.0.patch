@@ -1713,7 +1713,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  }
  
 diff --git a/src/unixTerminal.ts b/src/unixTerminal.ts
-index 98733dc0cd752b554bd94e45904ca341ad141bba..f962b291f9a61c652e0012eb4e3ada5c41d7b25f 100644
+index 98733dc0cd752b554bd94e45904ca341ad141bba..9c08ed9302df0a2a4a5a0b76a10dbe4d13340a6f 100644
 --- a/src/unixTerminal.ts
 +++ b/src/unixTerminal.ts
 @@ -109,8 +109,7 @@ export class UnixTerminal extends Terminal {
@@ -1726,7 +1726,20 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..f962b291f9a61c652e0012eb4e3ada5c
      // setup
      this._socket.on('error', (err: any) => {
        // NOTE: fs.ReadStream gets EAGAIN twice at first:
-@@ -252,6 +251,15 @@ export class UnixTerminal extends Terminal {
+@@ -166,6 +165,12 @@ export class UnixTerminal extends Terminal {
+     this._forwardEvents();
+   }
+
++  protected _close(): void {
++    super._close();
++    this._fd = -1;
++    this._writeStream?.dispose();
++  }
++
+   protected _write(data: string | Buffer): void {
+     this._writeStream.write(data);
+   }
+@@ -252,6 +257,15 @@ export class UnixTerminal extends Terminal {
      } catch (e) { /* swallow */ }
    }
  
@@ -1742,7 +1755,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..f962b291f9a61c652e0012eb4e3ada5c
    /**
     * Gets the name of the process.
     */
-@@ -268,11 +276,11 @@ export class UnixTerminal extends Terminal {
+@@ -268,11 +282,11 @@ export class UnixTerminal extends Terminal {
     * TTY
     */
  
@@ -1756,7 +1769,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..f962b291f9a61c652e0012eb4e3ada5c
      this._cols = cols;
      this._rows = rows;
    }
-@@ -306,6 +314,16 @@ interface IWriteTask {
+@@ -306,6 +320,16 @@ interface IWriteTask {
    offset: number;
  }
  
@@ -1773,7 +1786,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..f962b291f9a61c652e0012eb4e3ada5c
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -314,22 +332,33 @@ interface IWriteTask {
+@@ -314,22 +338,33 @@ interface IWriteTask {
  class CustomWriteStream implements IDisposable {
  
    private readonly _writeQueue: IWriteTask[] = [];
@@ -1814,7 +1827,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..f962b291f9a61c652e0012eb4e3ada5c
      const buffer = typeof data === 'string'
        ? Buffer.from(data, this._encoding)
        : Buffer.from(data);
-@@ -342,47 +371,41 @@ class CustomWriteStream implements IDisposable {
+@@ -342,47 +377,41 @@ class CustomWriteStream implements IDisposable {
      }
    }
  
