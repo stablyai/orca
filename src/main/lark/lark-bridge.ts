@@ -1,5 +1,8 @@
 // Bridges LarkRouter events to ExternalConversationSeam and delegates reply outbox draining.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import type { ImStreamJournal } from '../im-stream/im-stream-delivery-turn'
+import type { LarkStream } from './lark-stream'
+import { answerLarkBridgePrompt, createLarkBridgeRuntime, followLarkStream } from './lark-bridge-runtime'
 import type {
   ConversationEvent,
   ConversationSnapshot
@@ -15,7 +18,7 @@ import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import { sendLarkFiles } from './lark-outbound-files'
-import { answerLarkPrompt, handleLarkPromptSeamEvent } from './lark-prompt-delivery'
+import { handleLarkPromptSeamEvent } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
@@ -23,7 +26,6 @@ import type { LarkStateStore } from './lark-state-store'
 import { patchLiveStatusCard } from './lark-status-card-patch'
 import { cancelLarkConversation, settleLarkTurnEnd } from './lark-status-card-updater'
 import {
-  bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkMessageTurn,
   releaseLarkTurn,
@@ -49,6 +51,7 @@ export type LarkBridgeDeps = {
   resolveActorName?: (appId: string, openId: string) => string
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
+  journal?: () => ImStreamJournal | undefined
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
   patchThrottleMs?: number
@@ -63,6 +66,7 @@ export class LarkBridge {
   private readonly turnUi: LarkTurnUi
   private readonly replyInThreadDisabled = new Set<string>()
   private readonly ackReactions: ConnectorAckReactions<string>
+  readonly stream: LarkStream
   private readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
 
@@ -80,13 +84,14 @@ export class LarkBridge {
     this.ackReactions = new ConnectorAckReactions<string>(async (appId, messageId, reactionId) => {
       await deps.getClient(appId)?.deleteReaction(messageId, reactionId)
     }, '[lark-bridge]')
-    this.drainer = new LarkReplyDrainer({
-      ...deps,
-      replyInThreadDisabled: this.replyInThreadDisabled,
-      ...bindStatusCardDrainerCallbacks(this.turnUi, deps.stateStore),
-      clearAckReactions: (appId, messageIds) => this.ackReactions.clear(appId, messageIds),
-      retryBaseMs: deps.outboxRetryBaseMs
-    })
+    const runtime = createLarkBridgeRuntime(
+      deps,
+      this.turnUi,
+      this.replyInThreadDisabled,
+      (appId, ids) => this.ackReactions.clear(appId, ids)
+    )
+    this.stream = runtime.stream
+    this.drainer = runtime.drainer
   }
 
   /** `replay`: an app just connected, so watch afresh (before releasing the old watch): its new
@@ -108,6 +113,7 @@ export class LarkBridge {
     this.turnUi.clearAccount()
     clearLarkTopicState()
     this.ackReactions.forget()
+    this.stream.stop()
     this.drainer.stop()
   }
 
@@ -119,6 +125,7 @@ export class LarkBridge {
     )
     clearLarkTopicState(appId)
     this.ackReactions.forget(appId)
+    this.stream.clearApp(appId)
     this.drainer.clearApp(appId)
   }
 
@@ -218,6 +225,7 @@ export class LarkBridge {
     })
     if (delivery.outcome === 'accepted') {
       markAccepted()
+      followLarkStream(this.deps.seam(), this.stream, appId, externalId)
       if (existing && (await this.turnUi.joinSlot(existing, messageId))) {
         return
       }
@@ -235,15 +243,7 @@ export class LarkBridge {
   }
 
   answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
-    return answerLarkPrompt({
-      ...this.deps,
-      seam: this.deps.seam(),
-      client: this.deps.getClient(prompt.appId),
-      router: this.deps.getRouter(),
-      prompt,
-      optionId,
-      actorOpenId
-    })
+    return answerLarkBridgePrompt(this.deps, prompt, optionId, actorOpenId)
   }
 
   cancelConversation(appId: string, extId: string, msgId?: string, turnId?: number) {
@@ -262,6 +262,7 @@ export class LarkBridge {
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
     }
+    followLarkStream(this.deps.seam(), this.stream, parsed.appId, externalId)
     const client = this.deps.getClient(parsed.appId)
     if (
       client &&
@@ -292,6 +293,7 @@ export class LarkBridge {
         now: this.now,
         patchThrottleMs: this.patchThrottleMs,
         isWatching: () => this.unwatch !== null,
+        isCardStreaming: (appId, msgId) => this.stream.isStreaming(appId, msgId),
         patchCard: (c, id, msgId, card) => patchLiveStatusCard(c, stateStore, id, msgId, card)
       })
       return

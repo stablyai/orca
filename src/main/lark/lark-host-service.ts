@@ -5,6 +5,7 @@ import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
+import { larkStreamJournal } from './lark-stream-journal'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
@@ -84,6 +85,7 @@ export class LarkHostService {
       replyJournal:
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
+      journal: larkStreamJournal,
       onSendOutcome: (appId, outcome) =>
         recordLarkSendOutcome(
           this.updateAppMetadata.bind(this),

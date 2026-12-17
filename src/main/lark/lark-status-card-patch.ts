@@ -72,7 +72,8 @@ export async function patchLiveStatusCard(
   stateStore: LarkStateStore,
   appId: string,
   messageId: string,
-  card: LarkCard2
+  card: LarkCard2,
+  options: { throwOnError?: boolean } = {}
 ): Promise<void> {
   let active = activityPatchesInFlight.get(stateStore)
   if (!active) {
@@ -88,7 +89,9 @@ export async function patchLiveStatusCard(
     ) {
       return
     }
-    await client.patchCardMessage(messageId, card).catch(() => undefined)
+    await (options.throwOnError
+      ? client.patchCardMessage(messageId, card)
+      : client.patchCardMessage(messageId, card).catch(() => undefined))
   })
   active.set(key, run)
   try {
