@@ -39,6 +39,8 @@ export type HostedReviewInfo = {
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState
+  /** Set by providers that do not report mergeability; their UNKNOWN never means "still computing". */
+  mergeableUnreported?: true
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
@@ -57,6 +59,7 @@ export type HostedReviewInfo = {
 }
 
 export type HostedReviewForBranchArgs = {
+  taskFolderWorktreeId?: string
   force?: boolean
   /** Only a manual click invalidates pre-click work; force also serves automatic polling. */
   userRefresh?: boolean

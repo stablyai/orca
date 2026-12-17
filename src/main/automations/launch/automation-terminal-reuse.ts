@@ -8,6 +8,8 @@ import {
   findReusableAutomationRun,
   type ReusableAutomationRun
 } from '../../../shared/automations/history/automation-session-reuse'
+import { readCodexPaneAccount } from '../../codex/configuration/homes/codex-pane-account-registry'
+import { isStaleCodexPaneRecord } from '../../codex/configuration/homes/codex-stale-pane-accounts'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { deliverTerminalAgentLaunchPrompt } from '../../runtime/rpc/methods/agent-launch/agent-launch-terminal-prompt'
 import { AutomationDispatchRefusedError } from '../dispatch/automation-launch-runner'
@@ -45,6 +47,20 @@ async function probeUnreportedPaneIdle(
     }
     throw error
   }
+}
+
+async function launchedOnAnotherCodexAccount(
+  runtime: OrcaRuntimeService,
+  agentId: Automation['agentId'],
+  ptyId: string
+): Promise<boolean> {
+  if (agentId !== 'codex') {
+    return false
+  }
+  const record = await readCodexPaneAccount(ptyId)
+  return (
+    record !== undefined && isStaleCodexPaneRecord(record, runtime.requireStore().getSettings())
+  )
 }
 
 export async function sendToReusableSession(
@@ -156,6 +172,14 @@ export async function sendToReusableSession(
     if (probe === 'busy') {
       throw new AutomationDispatchRefusedError(automationRunFailure('sessionBusy'))
     }
+  }
+
+  // Why after the busy checks: a busy stale pane still refuses so one worktree never runs twice;
+  // only an idle pane on the account selected before a switch is left for a fresh launch.
+  const staleCodexAccount = await launchedOnAnotherCodexAccount(runtime, automation.agentId, ptyId)
+  request.gate.check()
+  if (staleCodexAccount) {
+    return null
   }
 
   const delivered = await deliverTerminalAgentLaunchPrompt({

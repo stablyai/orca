@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { StructuredAgentSessionTargetSelection } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getStructuredAgentSessionStatusFeed,
@@ -157,11 +158,12 @@ function hostExecutionKey(summary: AgentSessionStatusSummary | undefined): strin
     summary.hostExecutionPhase ?? null,
     summary.stopping ? 1 : 0,
     structuredAgentSessionOptionStamp(summary),
-    summary.agent ?? null
+    summary.agent ?? null,
+    summary.stagedTargetSelection ?? null
   ])
 }
 
-/** One feed subscription per chat covering startup phase, stopping, options and active agent. */
+/** One feed subscription per chat covering startup phase, stopping, options, active agent and staged target. */
 export function useStructuredAgentSessionHostExecution(
   sessionId: string,
   target: RuntimeClientTarget
@@ -170,6 +172,7 @@ export function useStructuredAgentSessionHostExecution(
   stopping: boolean
   optionStamp: string
   agent: string | null
+  stagedTargetSelection: StructuredAgentSessionTargetSelection | null | undefined
 } {
   const { feed, subscribe } = useSessionFeed(sessionId, target)
   const key = useSyncExternalStore(
@@ -179,19 +182,27 @@ export function useStructuredAgentSessionHostExecution(
   )
   return useMemo(() => {
     if (!key) {
-      return { phase: null, stopping: false, optionStamp: '', agent: null }
+      return {
+        phase: null,
+        stopping: false,
+        optionStamp: '',
+        agent: null,
+        stagedTargetSelection: undefined
+      }
     }
-    const [phaseRaw, stoppingRaw, optionStamp, agentRaw]: [
+    const [phaseRaw, stoppingRaw, optionStamp, agentRaw, stagedTargetSelection]: [
       string | null,
       number,
       string,
-      string | null
+      string | null,
+      StructuredAgentSessionTargetSelection | null
     ] = JSON.parse(key)
     return {
       phase: phaseRaw === 'starting' || phaseRaw === 'ready' ? phaseRaw : null,
       stopping: stoppingRaw === 1,
       optionStamp: optionStamp ?? '',
-      agent: agentRaw || null
+      agent: agentRaw || null,
+      stagedTargetSelection: stagedTargetSelection ?? null
     }
   }, [key])
 }

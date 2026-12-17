@@ -30,6 +30,11 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
 // Every href parses as a link, file: included; routeMarkdownHref decides what a tap opens.
 markdown.validateLink = () => true
 endLinkifyUrlsAtProsePunctuation(markdown.linkify)
+// Like desktop's GFM autolinks, a host without a scheme links only after `www.`, so README.md and
+// setup.py stay words. linkify-it's fuzzyLink: false would drop www. links too.
+const linkifyMatch = markdown.linkify.match.bind(markdown.linkify)
+markdown.linkify.match = (text) =>
+  (linkifyMatch(text) ?? []).filter((link) => link.schema !== '' || /^www\./i.test(link.raw))
 
 const PATH_FLANK = /[\w\\/]/
 const LINE_BREAK_TAG = /^<br\s*\/?>$/i

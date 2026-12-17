@@ -1,8 +1,10 @@
+import type { AutomationPageBack } from '../AutomationsPageFrame'
 import React, { useEffect, useMemo, useRef, type CSSProperties } from 'react'
 import { ArrowUpRight, ChevronLeft, ChevronRight, KeyRound, Monitor } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { resolveNativeChatFontSizes } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
+import { withWindowNativeChatFontSize } from '../../native-chat/appearance/native-chat-appearance-style'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
@@ -42,6 +44,7 @@ import { AutomationsPageFrame, AutomationsPageTitle } from '../AutomationsPageFr
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 
 export function AutomationRunDetailsPage({
+  back,
   nav,
   automation,
   run: listedRun,
@@ -59,6 +62,7 @@ export function AutomationRunDetailsPage({
   onReviewSetup,
   onSelectRun
 }: {
+  back: AutomationPageBack
   nav: React.ReactNode
   automation: Automation | null
   run: AutomationRun
@@ -81,9 +85,11 @@ export function AutomationRunDetailsPage({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const { nativeChatAppearance, terminalFontSize } = useAppStore(
+  const { nativeChatAppearance, windowNativeChatFontSize, terminalFontSize } = useAppStoreFields(
+    ['settings', 'nativeChatFontSize'],
     useShallow((state) => ({
       nativeChatAppearance: state.settings?.nativeChatAppearance,
+      windowNativeChatFontSize: state.nativeChatFontSize,
       terminalFontSize: state.settings?.nativeChatAppearance?.matchTerminalInterface
         ? state.settings.terminalFontSize
         : undefined
@@ -91,7 +97,10 @@ export function AutomationRunDetailsPage({
   )
   const outputTextStyle = useMemo<CSSProperties & Record<`--${string}`, string>>(() => {
     const { fontSize, codeFontSize } = resolveNativeChatFontSizes({
-      nativeChatAppearance,
+      nativeChatAppearance: withWindowNativeChatFontSize(
+        nativeChatAppearance,
+        windowNativeChatFontSize
+      ),
       terminalFontSize
     })
     return {
@@ -99,7 +108,7 @@ export function AutomationRunDetailsPage({
       '--text-chat-code': `${codeFontSize}px`,
       '--chat-inline-code-ratio': `${codeFontSize / fontSize}em`
     }
-  }, [nativeChatAppearance, terminalFontSize])
+  }, [nativeChatAppearance, windowNativeChatFontSize, terminalFontSize])
   const full = useFullAutomationRun(listedRun, history)
   const run = full.run
   const failed = run.status === 'dispatch_failed'
@@ -174,7 +183,7 @@ export function AutomationRunDetailsPage({
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
-            <AutomationsPageTitle>
+            <AutomationsPageTitle back={back}>
               {formatAutomationRunLabel(run, t, intlLocale)}
             </AutomationsPageTitle>
             <AutomationRunStatusLabel status={run.status} pill />
