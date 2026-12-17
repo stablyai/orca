@@ -121,7 +121,7 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
     )
     const configPromise =
       entry.commonDir && entry.configFingerprint !== null
-        ? readEffectiveCheckoutConfigFingerprint(repoPath, entry.commonDir, options)
+        ? readEffectiveCheckoutConfigFingerprint(repoPath, entry.commonDir, dstGitDir, options)
         : Promise.resolve(entry.configFingerprint)
     // Observe rejection at creation so an abort during lockPromise never triggers unhandledRejection.
     void configPromise.catch(() => {})
@@ -140,7 +140,7 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
     }
 
     if (entry.commonDir && entry.configFingerprint !== null) {
-      // Retire the template if effective local/global/included checkout or filter config changed.
+      // Retire the template if the target's effective checkout or filter config differs, including branch includes.
       const currentFingerprint = await configPromise
       if (currentFingerprint === null || currentFingerprint !== entry.configFingerprint) {
         void discardCowTemplateEntry(entry)
