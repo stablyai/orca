@@ -34,6 +34,22 @@ function imageDownloadFileName(title: string, type: string): string {
   return `${base.replace(IMAGE_EXTENSION, '')}.${extension}`
 }
 
+// ICONDIR: reserved 0, type 1 (icon), then a non-zero image count.
+function isIcoBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 6 &&
+    bytes[0] === 0 &&
+    bytes[1] === 0 &&
+    bytes[2] === 1 &&
+    bytes[3] === 0 &&
+    (bytes[4] !== 0 || bytes[5] !== 0)
+  )
+}
+
+function sniffedImageType(bytes: Uint8Array): string {
+  return detectBrowserImageMimeType(bytes) ?? (isIcoBytes(bytes) ? 'image/x-icon' : '')
+}
+
 // orca-media has no fetch support; main reads it only for the renderer that minted the URL.
 async function readPreviewImageBlob(src: string): Promise<Blob> {
   const pieces: Uint8Array<ArrayBuffer>[] = []
@@ -51,7 +67,7 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
     offset += piece.bytes.byteLength
     if (piece.bytes.byteLength < PREVIEW_RANGE_READ_MAX_BYTES) {
       // The grant's type comes from the file name; the name's extension follows the bytes instead.
-      return new Blob(pieces, { type: detectBrowserImageMimeType(pieces[0]) ?? '' })
+      return new Blob(pieces, { type: sniffedImageType(pieces[0]) })
     }
   }
 }

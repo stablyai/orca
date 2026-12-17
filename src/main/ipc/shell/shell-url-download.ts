@@ -3,6 +3,8 @@ import { basename, extname, join } from 'node:path'
 
 // Why long: will-download waits for the response headers of a slow server.
 const WILL_DOWNLOAD_TIMEOUT_MS = 60_000
+// Why: two downloads of one URL both match its first item; each item settles one caller.
+const claimedItems = new WeakSet<DownloadItem>()
 
 export function httpUrl(rawUrl: string): string | null {
   try {
@@ -56,9 +58,10 @@ export async function downloadUrlThroughElectron(
       WILL_DOWNLOAD_TIMEOUT_MS
     )
     function onWillDownload(_event: Event, item: DownloadItem, contents: WebContents): void {
-      if (contents !== sender || requestedUrl(item) !== url) {
+      if (contents !== sender || requestedUrl(item) !== url || claimedItems.has(item)) {
         return
       }
+      claimedItems.add(item)
       stop(null)
       // An item that fails before its response starts may never emit done.
       if (item.getState() === 'interrupted') {

@@ -11,7 +11,9 @@ import {
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import {
   RemotePreviewPairingChangedError,
-  readRemotePreviewRange
+  readRemotePreviewRange,
+  statRemotePreviewFile,
+  type RemotePreviewFileSnapshot
 } from './remote-file-preview-reader'
 
 /** Bytes and the file version they came from; pass it back to keep later ranges on that version. */
@@ -21,6 +23,10 @@ export type PreviewRangeRequest = {
   offset: number
   length: number
   version?: unknown
+}
+
+function remoteVersionKey({ size, mtime, ctime }: RemotePreviewFileSnapshot): string {
+  return `${size}:${mtime}:${ctime ?? ''}`
 }
 
 function assertPinnedVersion(version: string, expected: unknown): string {
@@ -57,12 +63,16 @@ export async function readPreviewGrantRange(
     const lifetime = abortWhenRendererGone(sender)
     try {
       const version = await remotePreviewVersion(grant)
-      const { size, mtime, ctime } = version.snapshot
-      const pinned = assertPinnedVersion(`${size}:${mtime}:${ctime ?? ''}`, expectedVersion)
+      const pinned = assertPinnedVersion(remoteVersionKey(version.snapshot), expectedVersion)
       const read = remotePreviewReader(grant, version)
       const bytes = await read((remote) =>
-        readRemotePreviewRange(remote, offset, length, size, lifetime.signal)
+        readRemotePreviewRange(remote, offset, length, version.snapshot.size, lifetime.signal)
       )
+      if (expectedVersion !== undefined) {
+        // Why: the version above may be a reused stat; only one taken after the read proves these bytes.
+        const after = await read((remote) => statRemotePreviewFile(remote, lifetime.signal))
+        assertPinnedVersion(remoteVersionKey(after), expectedVersion)
+      }
       return { bytes, version: pinned }
     } catch (error) {
       if (error instanceof RemotePreviewPairingChangedError) {
