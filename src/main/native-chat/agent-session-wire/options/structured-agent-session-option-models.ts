@@ -7,7 +7,7 @@ import { unlistedModelLabel } from '../../../../shared/agent-session/options/mod
 import type { AgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 import {
-  clearPendingInteractionMode,
+  acknowledgePendingInteractionMode,
   pendingInteractionMode
 } from './structured-agent-session-interaction-mode-pending'
 
@@ -88,7 +88,8 @@ export function structuredAgentSessionInteractionMode(
   rules: { acceptsKey: (key: string) => boolean; interactionModeAdvertised?: true } | undefined,
   live: Pick<AgentSessionOptionsResult, 'current'> | null,
   saved: Readonly<Record<string, string>>,
-  sessionId: string
+  sessionId: string,
+  observedPendingVersion: number
 ): AgentSessionInteractionMode | undefined {
   if (rules?.acceptsKey('interactionMode') !== true) {
     return undefined
@@ -99,10 +100,10 @@ export function structuredAgentSessionInteractionMode(
   }
   const pending = pendingInteractionMode(sessionId, saved.interactionMode)
   if (pending !== undefined) {
-    if (liveMode === pending) {
-      clearPendingInteractionMode(sessionId, pending)
+    if (liveMode === pending.value) {
+      acknowledgePendingInteractionMode(sessionId, pending.value, observedPendingVersion)
     }
-    return pending
+    return pending.value
   }
   return liveMode ?? (saved.interactionMode === 'plan' ? 'plan' : 'default')
 }

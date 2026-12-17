@@ -6,6 +6,10 @@ import { AcpStructuredOptions } from '../options/acp-structured-options'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
 import { AcpAgentError } from '../transport/acp-errors'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
+import {
+  markPendingInteractionMode,
+  pendingInteractionModeEntry
+} from '../../native-chat/agent-session-wire/options/structured-agent-session-interaction-mode-pending'
 import { applyAcpMessageOptions } from './acp-message-execution-options'
 
 const FLASH = 'opencode-go/deepseek-v4.1-flash'
@@ -418,7 +422,11 @@ it('switches Copilot Build/Plan interactionMode via mode without disturbing allo
     setModel: async () => ({})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: option application reads only spec and options
-  const session = { spec: copilotSpec, options } as AcpStructuredSession
+  const session = {
+    sessionId: 'acp-mode-session',
+    spec: copilotSpec,
+    options
+  } as AcpStructuredSession
   const setOption = async (key: string, value: string): Promise<void> => {
     options.notePick(key)
     await writeAcpSessionOption(connection, options, options.write(key, value)!, {
@@ -428,9 +436,11 @@ it('switches Copilot Build/Plan interactionMode via mode without disturbing allo
       value
     })
   }
+  markPendingInteractionMode(session.sessionId, 'plan')
   await expect(
     applyAcpMessageOptions(session, { interactionMode: 'plan' }, setOption, () => true)
   ).resolves.toBe(true)
+  expect(pendingInteractionModeEntry(session.sessionId)).toBeUndefined()
   await expect(
     applyAcpMessageOptions(session, { interactionMode: 'plan' }, setOption, () => true)
   ).resolves.toBe(true)

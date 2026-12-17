@@ -28,6 +28,7 @@ import {
   type StructuredAgentSessionLiveOptions,
   type StructuredAgentSessionRestingOptions as RestingOptions
 } from './structured-agent-session-option-models'
+import { pendingInteractionModeVersion } from './structured-agent-session-interaction-mode-pending'
 import { structuredAgentSessionImmediatePermission } from './structured-agent-session-launch-permission'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
@@ -47,6 +48,7 @@ export async function readStructuredAgentSessionOptions(
     ? reader
     : { ...reader, deadline: reader.deadline ?? Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS }
   const { adapter, agents, store } = context.deps
+  let seen = 0
   const operation = context.deps.modelCatalog?.captureRead({
     agent: context.deps.store.getConversation(sessionId)?.provider ?? '',
     sessionId,
@@ -69,6 +71,7 @@ export async function readStructuredAgentSessionOptions(
       if (pending) {
         return { kind: 'pending' as const, pending, records: undefined }
       }
+      seen = pendingInteractionModeVersion(sessionId)
       const observed =
         child && child.phase !== 'starting'
           ? await adapter.readOptions?.({ sessionId, fence: child.fence })
@@ -174,7 +177,7 @@ export async function readStructuredAgentSessionOptions(
   const projected = live?.projectCurrent?.({ ...saved, ...(model ? { model } : {}) })
   const reportedEffort = projected?.confirmed?.includes('effort') ? projected.effort : undefined
   const rules = context.deps.agents.definition(agent)?.restingOptions
-  const interactionMode = structuredAgentSessionInteractionMode(rules, live, saved, sessionId)
+  const interactionMode = structuredAgentSessionInteractionMode(rules, live, saved, sessionId, seen)
   const current = {
     ...selected.current,
     ...options.current,

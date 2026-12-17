@@ -69,6 +69,7 @@ export function optionRefreshHost(agent: OptionRefreshAgent) {
     catalogReads: 0,
     passiveReads: 0,
     requests,
+    serialize: (_sessionId: string, task: () => Promise<unknown>): Promise<unknown> => task(),
     initialCatalog: deferred<AgentSessionModelCatalogResult>(),
     catalogCalls: 0,
     blockWrite: false,
@@ -117,7 +118,8 @@ export function optionRefreshHost(agent: OptionRefreshAgent) {
             }
           }
         },
-        serialize: (_sessionId: string, task: () => Promise<unknown>) => task(),
+        serialize: (sessionId: string, task: () => Promise<unknown>) =>
+          host.serialize(sessionId, task),
         openConversation: async () => conversation,
         conversation: async () => conversation,
         sessions: new Map([[sessionId, conversation]])

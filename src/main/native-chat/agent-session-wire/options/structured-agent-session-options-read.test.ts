@@ -219,6 +219,40 @@ it('keeps a pending Build/Plan pick until the live session applies it', async ()
   expect((await omp.read()).current.interactionMode).toBe('default')
 })
 
+it('does not clear a newer pending pick from an older live snapshot', async () => {
+  const omp = optionRefreshHost({
+    provider: 'omp',
+    options: {},
+    definition: acpStructuredAgentDefinition({
+      ...ANTIGRAVITY_LAUNCH_SPEC,
+      agent: 'omp',
+      dialect: OMP_ACP_DIALECT
+    })
+  })
+  omp.live = { models: [], current: { interactionMode: 'plan' }, steering: 'queue' }
+  const sampled = Promise.withResolvers<void>()
+  const release = Promise.withResolvers<void>()
+  let first = true
+  omp.serialize = async (_sessionId, task) => {
+    const result = await task()
+    if (first) {
+      first = false
+      sampled.resolve()
+      await release.promise
+    }
+    return result
+  }
+  const delayed = omp.read()
+  await sampled.promise
+  // A newer pick arrives after the old read sampled live Plan, and live has moved to Build.
+  omp.live = { models: [], current: { interactionMode: 'default' }, steering: 'queue' }
+  omp.record.options.interactionMode = 'plan'
+  markPendingInteractionMode('session-1', 'plan')
+  release.resolve()
+  expect((await delayed).current.interactionMode).toBe('plan')
+  expect((await omp.read()).current.interactionMode).toBe('plan')
+})
+
 const AGY_FAMILY_CATALOG = parseAgyModelListing(
   [
     'gemini-4-neon-xhigh\tGemini 4 Neon (Extra high)',

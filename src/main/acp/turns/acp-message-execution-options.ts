@@ -6,6 +6,11 @@ import {
 import type { AgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import { StructuredAgentSessionInputNotAdmitted } from '../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
+import {
+  clearPendingInteractionMode,
+  pendingInteractionModeEntry,
+  type PendingInteractionMode
+} from '../../native-chat/agent-session-wire/options/structured-agent-session-interaction-mode-pending'
 import { compareAppVersions } from '../../../shared/app-lifecycle/identity/app-version'
 import { confirmsListedEffortAtSend } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AcpAgentError } from '../transport/acp-errors'
@@ -90,8 +95,18 @@ export async function prepareAcpMessageOptions(
     return { applied: true }
   }
   const options = withListedModel(session, requested)
+  const acknowledgePendingMode = (
+    value: string | undefined,
+    entry: PendingInteractionMode | undefined
+  ): void => {
+    if (entry && value === entry.value && isCurrent()) {
+      clearPendingInteractionMode(session.sessionId, value, entry)
+    }
+  }
   // Thinking precedes effort, so a model's effort is set on the thinking mode it runs.
   for (const key of ['interactionMode', 'model', 'thinking', 'effort', 'fastMode'] as const) {
+    const pendingEntry =
+      key === 'interactionMode' ? pendingInteractionModeEntry(session.sessionId) : undefined
     const value = key === 'effort' ? offeredEffort(session, options.effort) : options[key]
     if (
       key === 'effort' &&
@@ -115,6 +130,7 @@ export async function prepareAcpMessageOptions(
             : session.options.matchesNativeRestoredOption(key, value) ||
               (key === 'effort' && !session.options.offersEffort(value))))
     ) {
+      acknowledgePendingMode(value, pendingEntry)
       continue
     }
     const write = session.options.write(key, value)
@@ -139,6 +155,7 @@ export async function prepareAcpMessageOptions(
         }
         await modelCommand(value)
       } else if (write && session.options.adoptSatisfiedWrite(key, value, write)) {
+        acknowledgePendingMode(value, pendingEntry)
         continue
       } else {
         await setOption(key, value).catch((error: unknown) =>
@@ -150,6 +167,7 @@ export async function prepareAcpMessageOptions(
             ? modelCommand(value)
             : Promise.reject(error)
         )
+        acknowledgePendingMode(value, pendingEntry)
       }
     } catch (error) {
       signal?.throwIfAborted()
