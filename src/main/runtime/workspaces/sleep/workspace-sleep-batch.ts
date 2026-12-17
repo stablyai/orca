@@ -28,9 +28,19 @@ export async function sleepWorkspaces(
       const chatsSettled = releases[index]
       // From the request, not the run: an open while this sleep waits its turn still keeps the VM up.
       const reopened = deps.watchReopen(target.worktreeId)
-      // Forced hostGone retries still run past a pause; keep the chat barrier until then.
+      // Forced hostGone retries still run past a sleep pause; keep the chat barrier until then.
       if (queue.paused(target) && request.hostGone !== true) {
         chatsSettled()
+      }
+      // Delete/close pauses block hostGone; refuse so independent batch peers can settle.
+      if (request.hostGone === true && queue.blocksHostGone(target)) {
+        chatsSettled()
+        return {
+          worktreeId: target.worktreeId,
+          failure: 'workspace_lifecycle_paused',
+          chatFailed: false,
+          receipts: []
+        }
       }
       try {
         return await queue.submit(target, {
