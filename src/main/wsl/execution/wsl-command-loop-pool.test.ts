@@ -224,8 +224,13 @@ describeOnPosix('WSL command loop pool after a failed self-test', { timeout: 20_
 
   it('writes nothing to a loop whose self-test passes after the pool is disposed', async () => {
     const held = fifos('ready')
+    let exited: Promise<unknown[]> | undefined
     const pool = createWslCommandLoopPool({
-      spawnLoop: (marker) => heldLoopChild(held.paths[0], marker, 'answer'),
+      spawnLoop: (marker) => {
+        const child = heldLoopChild(held.paths[0], marker, 'answer')
+        exited = once(child, 'close')
+        return child
+      },
       readyTimeoutMs: 10_000
     })
     try {
@@ -233,6 +238,8 @@ describeOnPosix('WSL command loop pool after a failed self-test', { timeout: 20_
       pool.dispose()
       writeFileSync(held.paths[0], '\n')
       expect(await pending).toBeNull()
+      // Its stdin was ended on dispose: the loop reads no command and its wsl.exe exits cleanly.
+      expect(await exited).toEqual([0, null])
     } finally {
       held.cleanup()
     }
