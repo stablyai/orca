@@ -51,7 +51,8 @@ export const QUEUED_BODIES_SQL = `SELECT json_extract(payload_json,'$.body') AS 
 export function queuedSendBytesRefusal(
   rows: readonly Record<string, unknown>[],
   body: AgentJournalMessageItem,
-  fromPerson: boolean
+  fromPerson: boolean,
+  operation: 'admit' | 'return' = 'admit'
 ): AgentSessionWireRefusal | null {
   let bytes = 0
   let audioBytes = 0
@@ -68,7 +69,9 @@ export function queuedSendBytesRefusal(
     count(JSON.parse(String(row.body)))
   }
   return queuedMessagePublishedBytesRefusal(
-    audioBytes > MAX_AUDIO_DATA_URL_BYTES ? Infinity : bytes,
+    // Returning an admitted recording transfers its reservation to the card.
+    // Even an over-budget legacy queue must keep it, subject to the wire limit.
+    operation === 'admit' && audioBytes > MAX_AUDIO_DATA_URL_BYTES ? Infinity : bytes,
     fromPerson
   )
 }

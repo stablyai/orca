@@ -223,7 +223,7 @@ function holdUnsent(
         body !== null && journalDomainQueueRow(db, target, submission.clientMessageId)
       if (body && returned && !existingCard) {
         const rows = db.prepare(QUEUED_BODIES_SQL).all(target.sessionId, target.epoch, '[]')
-        if (queuedSendBytesRefusal(rows, body, true)) {
+        if (queuedSendBytesRefusal(rows, body, true, 'return')) {
           body = null
         }
       }

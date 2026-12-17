@@ -88,7 +88,12 @@ export async function handleStructuredAgentSessionCreate(
   capture?: (surface: StructuredSessionSurface) => void
 ) {
   requireStructuredAgentAudience(ctx, params.agent)
-  if (params.envelope.expectedRuntimeFence !== null) {
+  // Dictation needs an existing session with a verified audio model.
+  if (
+    params.envelope.expectedRuntimeFence !== null ||
+    ('worktree' in params &&
+      params.firstMessage?.body.blocks.some((block) => block.type === 'audio'))
+  ) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'requestMalformed'
     })

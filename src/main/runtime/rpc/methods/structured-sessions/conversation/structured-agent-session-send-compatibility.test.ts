@@ -5,6 +5,7 @@ import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import {
   call,
   clearStructuredHostStub,
+  hostCalls,
   hostStub
 } from '../protocol/structured-agent-session-rpc.test-fixture'
 import {
@@ -12,6 +13,7 @@ import {
   OPERATION,
   STRUCTURED_CLIENT,
   STRUCTURED_MOBILE_CLIENT,
+  envelope,
   sendParams
 } from '../protocol/structured-agent-session-rpc-client.test-fixture'
 
@@ -56,6 +58,48 @@ function installStartingAgentHost() {
 }
 
 afterEach(clearStructuredHostStub)
+
+const recording = {
+  kind: 'message',
+  role: 'user',
+  blocks: [
+    {
+      type: 'audio',
+      dataUrl:
+        'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQIAAAAAAA=='
+    }
+  ]
+}
+
+it('only admits recordings from an opted-in local desktop before journal writes', async () => {
+  setStructuredAgentSessionHost(hostStub())
+  const desktop = { ...STRUCTURED_CLIENT, caller: { kind: 'desktop' as const } }
+  const remote = { ...STRUCTURED_CLIENT, pairedDeviceId: 'paired', clientId: 'paired' }
+  const voice = { enabled: true, preferNativeAudio: false }
+  const runtime = { requireStore: () => ({ getSettings: () => ({ voice }) }) }
+  const send = (client: typeof desktop | typeof remote) =>
+    call('agentSession.send', sendParams({ body: recording }), client, runtime)
+  expect((await send(desktop)).ok).toBe(false)
+  voice.preferNativeAudio = true
+  expect((await send(remote)).ok).toBe(false)
+  expect(hostCalls.send).not.toHaveBeenCalled()
+  expect((await send(desktop)).ok).toBe(true)
+  expect(hostCalls.send).toHaveBeenCalledOnce()
+})
+
+it('rejects audio in a create intent before creating the chat', async () => {
+  setStructuredAgentSessionHost(hostStub())
+  const params = {
+    envelope: envelope({ expectedRuntimeFence: null }),
+    agent: 'codex',
+    worktree: 'id:workspace-1',
+    firstMessage: { clientMessageId: OPERATION, body: recording }
+  }
+  await expect(call('agentSession.create', params, STRUCTURED_CLIENT)).resolves.toMatchObject({
+    ok: false,
+    error: { code: 'agent_session_operation_invalid' }
+  })
+})
 
 it('answers a current phone with the pending receipt while the agent is still starting', async () => {
   const waitForSendSettlement = installStartingAgentHost()
