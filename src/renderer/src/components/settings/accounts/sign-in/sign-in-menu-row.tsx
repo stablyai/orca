@@ -1,11 +1,7 @@
-import { Copy, EllipsisVertical } from 'lucide-react'
+import { Copy } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import {
-  DropdownMenuItem,
-  DropdownMenuSub,
-  DropdownMenuSubTrigger,
-  DropdownMenuSubContent
-} from '../../../ui/dropdown-menu'
+import { DropdownMenuItem } from '../../../ui/dropdown-menu'
+import { Tooltip, TooltipContent, TooltipTrigger } from '../../../ui/tooltip'
 
 export function SignInMenuRow({
   label,
@@ -20,29 +16,26 @@ export function SignInMenuRow({
   'aria-label'?: string
 }) {
   const t = useTranslate()
+  const copyLabel = t('accounts.antigravity.chatCopyLink', 'Copy sign-in link')
   return (
     <div className="flex items-center gap-1">
       <DropdownMenuItem className="flex-1" {...props} onSelect={onSignIn}>
         {label}
       </DropdownMenuItem>
       {onCopy && !props.disabled && (
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger
-            hideChevron
-            className="size-8 justify-center"
-            aria-label={t('accounts.rowMenu.moreActionsFor', 'More actions for {{label}}', {
-              label
-            })}
-          >
-            <EllipsisVertical />
-          </DropdownMenuSubTrigger>
-          <DropdownMenuSubContent sideOffset={10}>
-            <DropdownMenuItem onSelect={onCopy}>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DropdownMenuItem
+              className="size-8 justify-center"
+              aria-label={copyLabel}
+              textValue={copyLabel}
+              onSelect={onCopy}
+            >
               <Copy />
-              {t('accounts.antigravity.chatCopyLink', 'Copy sign-in link')}
             </DropdownMenuItem>
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
+          </TooltipTrigger>
+          <TooltipContent side="top">{copyLabel}</TooltipContent>
+        </Tooltip>
       )}
     </div>
   )
