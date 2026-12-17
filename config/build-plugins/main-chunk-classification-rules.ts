@@ -23,6 +23,17 @@ export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts'
 ] as const
 
+// The database class and the services an existing database starts at boot; inside
+// packed-backend-lazy-bots they would also load every bot, agent and connector module.
+export const PACKED_BACKEND_ORCHESTRATION_DB_CHUNK = 'packed-backend-lazy-orchestration-db'
+export const ORCHESTRATION_DB_ROOT_SUFFIXES = [
+  '/src/main/runtime/orchestration/db/orchestration-db.ts',
+  '/src/main/runtime/orchestration/federation/runtime-orchestration-federation.ts',
+  '/src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts',
+  '/src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-runner.ts',
+  '/src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts'
+] as const
+
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
   '/src/main/startup/main-process-ready-runtime.ts',
@@ -76,10 +87,6 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/repositories/runtime-repository-fork-backfill.ts',
   '/src/main/runtime/agent-session/lifecycle/pr-watch-workspace-sources.ts',
   '/src/main/runtime/rpc/methods/host-management/managed-runtime-install.ts',
-  '/src/main/runtime/orchestration/terminal-authority/runtime-legacy-worker-terminal-recovery-runner.ts',
-  '/src/main/runtime/orchestration/terminal-authority/release/stopped-worker-terminal-release.ts',
-  '/src/main/runtime/orchestration/federation/runtime-orchestration-federation.ts',
-  '/src/main/runtime/orchestration/federation/peer-mail/peer-mail-relay.ts',
   // Initial renderer requests, including the empty workspace.
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
@@ -104,6 +111,9 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/bot-groups.ts',
   '/src/main/runtime/rpc/methods/bots-access.ts',
   '/src/main/runtime/rpc/methods/mcp-stale-sessions.ts',
+  // MCP connections and WSL uploads read these; inside packed-backend-lazy-bots they would load every bot module.
+  '/src/main/bots/bot-of-caller.ts',
+  '/src/main/archive/ustar-entry-header.ts',
   // A new profile opens the home folder and a terminal.
   '/src/main/ipc/filesystem/watchers/filesystem-watcher-local-subscription.ts',
   '/src/main/ipc/filesystem/reads/filesystem-read-handlers.ts',
@@ -124,7 +134,11 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/releases/updater-release-policy.ts',
   // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
   '/src/shared/concurrency/coalescing-keyed-runner.ts',
-  '/src/main/archive/ustar-entry-header.ts'
+  // Boot agentSession.availability, preflight RPCs and plugin workspace names; inside
+  // packed-backend-lazy-orchestration-db they would load the database graph on every profile.
+  '/src/main/runtime/agent-session/launch/structured-agent-availability.ts',
+  '/src/main/runtime/rpc/methods/preflight/preflight.ts',
+  '/src/shared/worktree/naming/worktree-name-suggestion.ts'
 ] as const
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.
