@@ -287,3 +287,95 @@ describe('buildLayoutFrameSlices group fallback selection', () => {
     expect(groupA?.activeTabId).toBe('tab-chat')
   })
 })
+
+describe('buildLayoutFrameStorePatch focus after main closes the focused split', () => {
+  const wt = 'repo::/wt'
+  const leaf = (groupId: string) => ({ type: 'leaf' as const, groupId })
+  const terminalTab = (id: string, createdAt: number) => {
+    const leafId = `00000000-0000-4000-8000-00000000000${createdAt}`
+    return {
+      id,
+      kind: 'terminal' as const,
+      entityId: id,
+      executionHostId: 'local' as const,
+      createdAt,
+      customTitle: null,
+      color: null,
+      isPinned: false,
+      isPreview: false,
+      terminal: { root: { type: 'leaf' as const, leafId }, panes: [{ leafId }] }
+    }
+  }
+
+  // [A | N | B] as ((A | N) | B), focus in B; main closed B's last tab, so its frame drops B.
+  it('focuses the group beside the closed one, as a window close does', () => {
+    const aAndN = {
+      type: 'split' as const,
+      direction: 'horizontal' as const,
+      first: leaf('group-a'),
+      second: leaf('group-n')
+    }
+    const afterClose: PublishedWorkspaceLayout = {
+      worktreeId: wt,
+      groups: [
+        { id: 'group-a', tabIds: ['tab-a'] },
+        { id: 'group-n', tabIds: ['tab-n'] }
+      ],
+      groupLayout: aAndN,
+      tabs: [terminalTab('tab-a', 1), terminalTab('tab-n', 2)],
+      editorFiles: [],
+      browserTabs: []
+    }
+    const slices = buildLayoutFrameSlices({
+      layouts: { [wt]: afterClose },
+      facts: {
+        tabLabels: {},
+        terminalRows: {},
+        scrollback: {},
+        browserTabs: {},
+        browserPagesByWorkspace: {},
+        localOnlyScrollbackByTabId: {}
+      },
+      view: {
+        activeRepoId: null,
+        activeWorktreeId: wt,
+        activeTabId: null,
+        activeTabIdByWorktree: {},
+        activeGroupIdByWorktree: { [wt]: 'group-b' },
+        activeFileIdByWorktree: {},
+        activeBrowserTabIdByWorktree: {},
+        activeTabTypeByWorktree: {},
+        markdownFrontmatterVisible: {},
+        groups: {},
+        lastFocusedAt: {},
+        panes: {},
+        editorDrafts: {}
+      }
+    })
+    const group = (id: string, tabId: string) => ({
+      id,
+      worktreeId: wt,
+      activeTabId: tabId,
+      tabOrder: [tabId]
+    })
+    const state = {
+      ...storeState({}),
+      groupsByWorktree: {
+        [wt]: [group('group-a', 'tab-a'), group('group-b', 'tab-b'), group('group-n', 'tab-n')]
+      },
+      layoutByWorktree: {
+        [wt]: {
+          type: 'split' as const,
+          direction: 'horizontal' as const,
+          first: aAndN,
+          second: leaf('group-b')
+        }
+      },
+      activeGroupIdByWorktree: { [wt]: 'group-b' }
+    }
+
+    const patch = buildLayoutFrameStorePatch(state, slices, [wt])
+
+    expect(patch.activeGroupIdByWorktree?.[wt]).toBe('group-n')
+  })
+})

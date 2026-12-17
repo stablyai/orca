@@ -10,6 +10,7 @@ import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layou
 import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import { isEditorTabContentType } from '../../slices/editor/tabs/editor-tab-content-type'
+import { findClosedGroupSuccessorId } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { AppState } from '../../types'
 import type { LayoutFrameSlices } from './workspace-layout-frame-slices'
 import {
@@ -130,7 +131,10 @@ export function buildLayoutFrameStorePatch(
     fallback: HeldTabSelection[K]
   ) => (heldSelections.has(key) ? heldSelections.get(key)![field] : fallback)
   keyed('layoutByWorktree', (key) => built.layoutByWorktree[key])
-  keyed('activeGroupIdByWorktree', (key) => built.activeGroupIdByWorktree[key])
+  keyed(
+    'activeGroupIdByWorktree',
+    (key) => closedFocusSuccessor(state, built, key) ?? built.activeGroupIdByWorktree[key]
+  )
   keyed('activeTabIdByWorktree', (key) => heldOr(key, 'terminal', built.activeTabIdByWorktree[key]))
   // A file the window selected on open stays selected until main's frame draws its tab.
   const openingFileId = (key: string): string | null => {
@@ -272,4 +276,22 @@ export function buildLayoutFrameStorePatch(
     )
   }
   return patch
+}
+
+/** The window's focused group that main's frame closed hands focus to its neighbour, as a close here does. */
+function closedFocusSuccessor(
+  state: Pick<LayoutFrameStoreState, 'activeGroupIdByWorktree' | 'layoutByWorktree'>,
+  built: Pick<LayoutFrameSlices, 'groupsByWorktree'>,
+  key: string
+): string | undefined {
+  const focused = state.activeGroupIdByWorktree[key]
+  const layout = state.layoutByWorktree[key]
+  const groups = built.groupsByWorktree[key] ?? []
+  if (!focused || !layout || groups.some((group) => group.id === focused)) {
+    return undefined
+  }
+  const successor = findClosedGroupSuccessorId(layout, focused)
+  return successor !== null && groups.some((group) => group.id === successor)
+    ? successor
+    : undefined
 }
