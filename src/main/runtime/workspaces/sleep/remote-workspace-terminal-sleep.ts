@@ -97,6 +97,7 @@ async function waitForLegacySleepConvergence(
   deadline: number
 ): Promise<void> {
   let lastFailure: unknown = null
+  let observedLive = false
   for (let attempt = 0; attempt < LEGACY_SLEEP_VERIFY_ATTEMPTS; attempt += 1) {
     if (attempt > 0) {
       const delayMs = Math.min(LEGACY_SLEEP_VERIFY_INTERVAL_MS, deadline - Date.now())
@@ -123,6 +124,7 @@ async function waitForLegacySleepConvergence(
         return
       }
       if (hasLiveTerminal === true) {
+        observedLive = true
         // Legacy listing can discover a PTY the graph-based stop missed; stop again after discovery.
         await call('terminal.stop', { worktree: worktreeSelector }, legacySleepRpcTimeout(deadline))
         lastFailure = null
@@ -133,7 +135,12 @@ async function waitForLegacySleepConvergence(
       lastFailure = error
     }
   }
-  const error = new Error('terminal_worktree_sleep_legacy_unverified')
+  // Live evidence stays fail-closed; unanswered listing failures remain unverifiable.
+  const error = new Error(
+    observedLive
+      ? 'terminal_worktree_sleep_legacy_still_live'
+      : 'terminal_worktree_sleep_legacy_unverified'
+  )
   throw lastFailure ? Object.assign(error, { cause: lastFailure }) : error
 }
 

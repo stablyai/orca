@@ -135,6 +135,28 @@ describe('sleepWorkspace hostGone', () => {
     const result = await sleepWorkspace(
       deps({
         callEnvironment: () => async () => {
+          throw new Error('terminal_worktree_sleep_legacy_still_live')
+        },
+        suspendVm
+      }),
+      target(),
+      true,
+      batch(),
+      () => false,
+      undefined,
+      undefined,
+      true
+    )
+    expect(result.failure).toBe('terminal_worktree_sleep_legacy_still_live')
+    expect(result.unverifiable).toBe(false)
+    expect(suspendVm).not.toHaveBeenCalled()
+  })
+
+  it('with hostGone, treats unanswered legacy verification as lost contact', async () => {
+    const suspendVm = vi.fn(async () => true)
+    const result = await sleepWorkspace(
+      deps({
+        callEnvironment: () => async () => {
           throw new Error('terminal_worktree_sleep_legacy_unverified')
         },
         suspendVm
@@ -147,9 +169,9 @@ describe('sleepWorkspace hostGone', () => {
       undefined,
       true
     )
-    expect(result.failure).toBe('terminal_worktree_sleep_legacy_unverified')
-    expect(result.unverifiable).toBe(false)
-    expect(suspendVm).not.toHaveBeenCalled()
+    expect(result.failure).toBeUndefined()
+    expect(result.unverifiable).toBe(true)
+    expect(suspendVm).toHaveBeenCalledTimes(1)
   })
 
   it('with hostGone, keeps the workspace open when suspension is skipped', async () => {

@@ -131,12 +131,8 @@ export class WorkspaceSleepCoordinator {
       )
       return { worktreeId }
     }
-    const [slept] = await sleeping
-    // An unproven stop is never reported as asleep; keep unverifiable for web Sleep anyway.
-    if (slept?.failure) {
-      throw Object.assign(new Error(slept.failure), { unverifiable: slept.unverifiable === true })
-    }
-    return slept ?? { worktreeId }
+    // Return failures (including unverifiable) so RPC clients can offer Sleep anyway.
+    return (await sleeping)[0] ?? { worktreeId }
   }
 
   noteReopened(worktreeId: string): void {

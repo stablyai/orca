@@ -35,6 +35,7 @@ import { emitWebWorkspaceSleep } from './web-workspace-sleep-notices'
 import { translate } from '@/i18n/i18n'
 import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
 import type { WorkspaceSleepOutcome } from '../../../../../shared/workspace/lifecycle/workspace-sleep'
+import { webWorktreeSleepOutcome } from './web-worktree-sleep-outcome'
 
 // Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
 const WEB_WORKSPACE_SLEEP_TIMEOUT_MS = 150_000
@@ -188,27 +189,22 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
               // Why: the host stops the workspace's chats too, which can take up to two minutes.
               WEB_WORKSPACE_SLEEP_TIMEOUT_MS
             )
-            ended(true)
-            return {
-              worktreeId,
-              chatFailed: reply?.chatFailed === true,
-              receipts: Array.isArray(reply?.receipts) ? reply.receipts : [],
-              ...(reply?.unverifiable === true ? { unverifiable: true } : {})
-            }
+            // Failures stay on the success wire so unverifiable survives RPC.
+            const outcome = webWorktreeSleepOutcome(worktreeId, reply)
+            ended(outcome.failure === undefined)
+            return outcome
           } catch (error) {
             ended(false)
-            const failure = error instanceof Error ? error.message : String(error)
-            const unverifiable =
-              error instanceof Error &&
-              'unverifiable' in error &&
-              (error as Error & { unverifiable?: unknown }).unverifiable === true
-            return {
-              worktreeId,
-              failure,
+            return webWorktreeSleepOutcome(worktreeId, {
+              failure: error instanceof Error ? error.message : String(error),
               chatFailed: false,
               receipts: [],
-              ...(unverifiable ? { unverifiable: true } : {})
-            }
+              ...(error instanceof Error &&
+              'unverifiable' in error &&
+              (error as Error & { unverifiable?: unknown }).unverifiable === true
+                ? { unverifiable: true }
+                : {})
+            })
           }
         })
       ),

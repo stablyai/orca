@@ -67,8 +67,8 @@ const ANSWERED_ENVIRONMENT_FAILURES = new Set([
   'terminal_worktree_sleep_invalid_response'
 ])
 
-/** Legacy peers can confirm live PTYs without the modern still_live code; that is not lost contact. */
-const LEGACY_LIVE_TERMINAL_FAILURES = new Set(['terminal_worktree_sleep_legacy_unverified'])
+/** Legacy peers that still listed a live PTY after stop polls; that is not lost contact. */
+const LEGACY_LIVE_TERMINAL_FAILURES = new Set(['terminal_worktree_sleep_legacy_still_live'])
 
 /** Coded transport timeouts mean the paired host never answered, not a verified refusal. */
 const ENVIRONMENT_LOST_CONTACT_CODES = new Set(['runtime_timeout'])
