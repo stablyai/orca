@@ -1,6 +1,10 @@
 // An MCP App's document, tool call and result, kept in the chat's attachment store so it renders after its agent is gone.
 
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import {
+  hasVerifiedDocument,
+  recordDocumentResult,
+  type ResourceRow
+} from './mcp-app-verified-documents'
 import { randomUUID } from 'node:crypto'
 import { access, readFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -145,24 +149,6 @@ export async function captureMcpAppSnapshot(
   }
 }
 
-type ResourceRow = { sessionId: string; itemId: string; legacyRow?: string }
-// Only a verified document can outlive a missing result file. Never retain the inputs or result.
-const verifiedDocuments = new WeakMap<AgentSessionAttachmentStore, BoundedMap<string, true>>()
-function documentKey(row: ResourceRow, app: AgentJournalMcpApp) {
-  return JSON.stringify([
-    row.sessionId,
-    row.itemId,
-    row.legacyRow,
-    app.viewId,
-    app.revision,
-    app.server,
-    app.tool,
-    app.resourceUri,
-    app.documentPath,
-    app.snapshotPath
-  ])
-}
-
 // Authorize from the host's persisted result, including captures made before view IDs.
 export async function hasSuccessfulMcpAppResult(
   app: AgentJournalMcpApp,
@@ -184,15 +170,11 @@ export async function hasSuccessfulMcpAppResult(
     const call: unknown = JSON.parse(await readFile(app.snapshotPath, 'utf8'))
     const success = successfulCall(call)
     if (!success && row) {
-      verifiedDocuments.get(store)?.delete(documentKey(row, app))
+      recordDocumentResult(store, row, app, false)
     }
     return success
   } catch {
-    return (
-      allowResourceRecovery &&
-      !!row &&
-      verifiedDocuments.get(store)?.get(documentKey(row, app)) === true
-    )
+    return allowResourceRecovery && !!row && hasVerifiedDocument(store, row, app)
   }
 }
 
@@ -219,13 +201,10 @@ export async function readMcpAppSnapshot(
   if (snapshot && (app.previewState || app.cancelled || !successfulCall(snapshot))) {
     snapshot.input = null
     if (store && resource) {
-      verifiedDocuments.get(store)?.delete(documentKey(resource, app))
+      recordDocumentResult(store, resource, app, false)
     }
   } else if (snapshot && store && resource) {
-    const verified =
-      verifiedDocuments.get(store) ?? new BoundedMap<string, true>({ maxEntries: 256 })
-    verified.set(documentKey(resource, app), true)
-    verifiedDocuments.set(store, verified)
+    recordDocumentResult(store, resource, app, true)
   }
   return snapshot
 }

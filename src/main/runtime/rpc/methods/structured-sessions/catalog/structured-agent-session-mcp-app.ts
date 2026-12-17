@@ -2,10 +2,11 @@
 
 import { BoundedMap } from '../../../../../../shared/collections/bounded-map'
 import {
-  mcpAppLegacyRow,
-  journalMcpApp,
-  type AgentJournalMcpApp
-} from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+  capturedApp,
+  appOfRow,
+  actionableApp,
+  notAnApp
+} from './structured-agent-session-mcp-app-row'
 import {
   AgentSessionMcpAppCallToolParams,
   AgentSessionMcpAppDocumentParams,
@@ -17,14 +18,10 @@ import {
   type AgentSessionMcpAppReadResourceResult,
   type AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
-import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
 import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
-import {
-  hasSuccessfulMcpAppResult,
-  readMcpAppSnapshot
-} from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
+import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import {
   acknowledgeMcpAppCall,
   runMcpAppCall,
@@ -36,75 +33,8 @@ import {
   MCP_APP_MODEL_CONTEXT_MAX_BYTES,
   setMcpAppModelContext
 } from '../../../../../native-chat/mcp-apps/mcp-app-model-context'
-import { defineMethod, type RpcContext } from '../../../core'
-import {
-  requireInstalledStructuredHost,
-  requireStructuredSessionHost
-} from '../creation/structured-agent-session-gate'
-
-async function capturedApp(ctx: RpcContext, sessionId: string, itemId: string) {
-  const host = await requireInstalledStructuredHost(ctx, sessionId, true)
-  const item = await host.historyItem(sessionId, itemId)
-  if (item?.body.kind !== 'tool-call') {
-    return undefined
-  }
-  const app = journalMcpApp(item.body)
-  return (
-    app && {
-      ...app,
-      legacyRow: app.viewId ? undefined : mcpAppLegacyRow(item)
-    }
-  )
-}
-
-async function appOfRow(
-  ctx: RpcContext,
-  sessionId: string,
-  itemId: string,
-  viewId: string | undefined
-): Promise<(AgentJournalMcpApp & { legacyRow?: string }) | null> {
-  const app = await capturedApp(ctx, sessionId, itemId)
-  // Codex reuses item IDs. Never carry an approval or context across two views.
-  return app && app.viewId === viewId ? app : null
-}
-
-async function actionableApp(
-  ctx: RpcContext,
-  sessionId: string,
-  itemId: string,
-  viewId: string | undefined,
-  displayedRow: string | undefined,
-  resource = false
-) {
-  const captured = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
-  if (displayedRow !== undefined && displayedRow !== captured.legacyRow) {
-    return notAnApp()
-  }
-  const app = await resolveMcpAppCompletion(captured)
-  if (
-    app.previewState ||
-    app.cancelled ||
-    !(await hasSuccessfulMcpAppResult(
-      app,
-      { sessionId, itemId, legacyRow: captured.legacyRow },
-      resource
-    ))
-  ) {
-    throw new Error('App actions require a successful tool result.')
-  }
-  const agent = await agentOf(ctx, sessionId)
-  return { app, agent, legacyRow: captured.legacyRow }
-}
-
-async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
-  const host = await requireInstalledStructuredHost(ctx, sessionId)
-  const saved = host.deps.store.getRecord(sessionId)
-  const apps = saved && host.deps.agents.registration(saved.provider)?.adapter.mcpApps
-  if (!apps) {
-    throw new Error('This agent cannot answer app requests.')
-  }
-  return apps
-}
+import { defineMethod } from '../../../core'
+import { requireStructuredSessionHost } from '../creation/structured-agent-session-gate'
 
 async function answer<T>(
   run: () => Promise<T>
@@ -128,10 +58,6 @@ async function answer<T>(
     }
     return { ok: false, message: error instanceof Error ? error.message : String(error) }
   }
-}
-
-const notAnApp = (): never => {
-  throw new Error('This tool call has no app.')
 }
 
 // Only HTML is needed beyond page one. Retain at most four bounded documents, never tool data.
