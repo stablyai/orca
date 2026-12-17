@@ -68,6 +68,7 @@ export type StructuredAgentSessionMutationContext = {
   wakeQueuedDrain?: (sessionId: string) => void
   /** Abort provider waits from outside the serialization they block. */
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'abort' | 'begin' | 'captureOperations'>
+  cancelStartRetry?: (id: string) => void
   /** Advance on accepted child picks so earlier reports cannot persist stale values. */
   now: () => number
   /** Pre-turn snapshots for rewinding workspace files alongside conversation history. */

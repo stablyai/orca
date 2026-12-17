@@ -6,6 +6,8 @@ import {
   type AgyChatNotMoved,
   type AgyPreparedLogin
 } from '../../antigravity/agy-account-selection'
+import { noteAgyDirectLoginChanged } from '../../antigravity/agy-direct-login-revision'
+import { emitAntigravityChatAuthChanged } from '../../antigravity/antigravity-chat-auth-method'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -45,19 +47,39 @@ const CONFIG_OPTIONS = [
 const disposals: (() => Promise<void>)[] = []
 
 afterEach(async () => {
+  vi.useRealTimers()
   for (const dispose of disposals.splice(0)) {
     await dispose()
   }
 })
 
-async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
+async function openAntigravityChat(
+  prepare: () => Promise<AgyPreparedLogin>,
+  options?: {
+    recoveryCapsule?: true
+    beforeConnect?: (attempt: number) => void
+    beforeSpawn?: (attempt: number) => void
+  }
+) {
+  let spawnAttempts = 0
+  const baseSpec = acpLaunchSpecFor('antigravity')!
   const spec = {
-    ...acpLaunchSpecFor('antigravity')!,
+    ...baseSpec,
     resumePreference: 'resume' as const,
-    account: { ...acpLaunchSpecFor('antigravity')!.account, prepare }
+    account: { ...baseSpec.account, prepare },
+    ...(options?.beforeSpawn
+      ? {
+          processCwd: async ({ cwd }: { cwd: string }) => {
+            spawnAttempts += 1
+            options.beforeSpawn!(spawnAttempts)
+            return cwd
+          }
+        }
+      : {})
   }
   const agents: AcpScriptedAgent[] = []
-  let host: StructuredAgentSessionHost | undefined
+  let connects = 0
+  let getHost: () => StructuredAgentSessionHost | undefined = () => undefined
   const launch = async (input?: {
     identity?: { providerHandle?: { nativeId: string } | null }
   }) => {
@@ -81,7 +103,9 @@ async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
     dataDirectory: tmpdir(),
     readProcessStartTime: async () => 1,
     stopGraceMs: 1_000,
-    connect: (input, options) => {
+    connect: (input, connectOptions) => {
+      connects += 1
+      options?.beforeConnect?.(connects)
       const next = new AcpScriptedAgent()
       next.on('initialize', (req) =>
         next.reply(req, {
@@ -97,16 +121,17 @@ async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
         next.reply(frame, { configOptions: CONFIG_OPTIONS })
       )
       agents.push(next)
-      return new FakeAcpChild(input, options, next)
+      return new FakeAcpChild(input, connectOptions, next)
     },
-    onDispatchSettledLate: (settlement) => host?.settleLateDispatch(settlement),
-    onEvent: (event) => host?.handleAdapterEvent(event)
+    onDispatchSettledLate: (settlement) => getHost()?.settleLateDispatch(settlement),
+    onEvent: (event) => getHost()?.handleAdapterEvent(event)
   })
   const registry = new StructuredAgentRegistry([
     { definition: acpStructuredAgentDefinition(spec), adapter }
   ])
   const router = new StructuredAgentSessionAdapterRouter(registry, () => adapter.closeAll())
   const rig = await createQueuedMessageTestRig({
+    ...(options?.recoveryCapsule ? { recoveryCapsule: true as const } : {}),
     attach: {
       provider: 'antigravity',
       agent: 'antigravity',
@@ -115,7 +140,7 @@ async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
     },
     hostDeps: { agents: registry, adapter: router }
   })
-  host = rig.host
+  getHost = () => rig.host
   disposals.push(async () => {
     await router.closeAll()
     await rig.dispose()
@@ -126,7 +151,7 @@ async function openAntigravityChat(prepare: () => Promise<AgyPreparedLogin>) {
     await vi.waitFor(() => expect(frames(), JSON.stringify(target.frames)).toHaveLength(1))
     return frames()[0]!
   }
-  return { rig, agents, request }
+  return { rig, agents, request, connects: () => connects }
 }
 
 it.each([
@@ -404,6 +429,129 @@ it('refuses a restart continuation on a kept agent when a real switch happens af
     expect(agents[1]!.frames.filter(({ method }) => method === PROMPT)).toHaveLength(0)
   } finally {
     vi.restoreAllMocks()
+    AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  }
+})
+
+async function setupRetryingAntigravityRestart() {
+  AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
+  const chat = await openAntigravityChat(async () => ({ key: '', target: '' }), {
+    recoveryCapsule: true,
+    beforeConnect: (attempt) => {
+      if (attempt === 2) {
+        throw new Error('temporarily offline')
+      }
+    }
+  })
+  const initial = chat.rig.send('finish the task')
+  expect(await initial.result).toMatchObject({ ok: true })
+  await chat.request(chat.agents[0]!, PROMPT)
+  await chat.rig.quitRestartHostProcess()
+  expect(await chat.rig.restartOffers()).toHaveLength(1)
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  await chat.rig.host.restartResume.continueAfterRestart(undefined, 'launch', undefined, {
+    automatic: true
+  })
+  const done = chat.rig.host.restartResume.startRetryResult(HOST_TEST_SESSION)
+  expect(done).toBeDefined()
+  expect(chat.connects()).toBe(2)
+  expect(chat.agents).toHaveLength(1)
+  return { ...chat, done: done! }
+}
+
+it('cancels the next automatic retry wave when a direct agy login changes during backoff', async () => {
+  const { rig, agents, connects, done } = await setupRetryingAntigravityRestart()
+  noteAgyDirectLoginChanged()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await done).toBe(false)
+  expect(connects()).toBe(2)
+  expect(agents).toHaveLength(1)
+  expect(rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.restartSelection).toBe(
+    undefined
+  )
+})
+
+it('cancels the next automatic retry wave when the Antigravity auth method changes during backoff', async () => {
+  const { rig, agents, connects, done } = await setupRetryingAntigravityRestart()
+  emitAntigravityChatAuthChanged()
+  await vi.advanceTimersByTimeAsync(60_000)
+  expect(await done).toBe(false)
+  expect(connects()).toBe(2)
+  expect(agents).toHaveLength(1)
+  expect(rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.restartSelection).toBe(
+    undefined
+  )
+})
+
+it('retries and delivers the next automatic wave when the Antigravity account is unchanged', async () => {
+  const { rig, agents, request, connects, done } = await setupRetryingAntigravityRestart()
+  await vi.advanceTimersByTimeAsync(60_000)
+  await vi.waitFor(() => expect(agents).toHaveLength(2))
+  const prompt = await request(agents[1]!, PROMPT)
+  expect(prompt.params).toMatchObject({ sessionId: SESSION })
+  agents[1]!.reply(prompt, { stopReason: 'end_turn' })
+  expect(await done).toBe(true)
+  expect(connects()).toBe(3)
+  expect(rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.restartSelection).toBe(
+    undefined
+  )
+})
+
+it('refuses an automatic retry wave without spawning when the saved Antigravity selection switches after admission', async () => {
+  const accounts = [
+    { id: 'a', email: 'a@example.com' },
+    { id: 'b', email: 'b@example.com' }
+  ]
+  AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts })
+  let prepares = 0
+  try {
+    const chat = await openAntigravityChat(
+      async () => {
+        prepares += 1
+        const selected = AGY_HOST_SELECTION.current() ?? ''
+        return { key: selected, target: selected }
+      },
+      {
+        recoveryCapsule: true,
+        beforeConnect: (attempt) => {
+          if (attempt === 2) {
+            throw new Error('temporarily offline')
+          }
+        },
+        beforeSpawn: (attempt) => {
+          if (attempt === 3) {
+            AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts })
+          }
+        }
+      }
+    )
+    const initial = chat.rig.send('finish the task')
+    expect(await initial.result).toMatchObject({ ok: true })
+    await chat.request(chat.agents[0]!, PROMPT)
+    await chat.rig.quitRestartHostProcess()
+    expect(await chat.rig.restartOffers()).toHaveLength(1)
+
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    await chat.rig.host.restartResume.continueAfterRestart(undefined, 'launch', undefined, {
+      automatic: true
+    })
+    const done = chat.rig.host.restartResume.startRetryResult(HOST_TEST_SESSION)
+    expect(done).toBeDefined()
+    expect(chat.connects()).toBe(2)
+    expect(chat.agents).toHaveLength(1)
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(await done).toBe(false)
+    expect(prepares).toBe(3)
+    expect(chat.connects()).toBe(2)
+    expect(chat.agents).toHaveLength(1)
+    expect(
+      chat.rig.host.collaboratorsForTests().sessions.get(HOST_TEST_SESSION)?.restartSelection
+    ).toBe(undefined)
+    expect(await chat.rig.host.restartResume.listFailures()).toEqual([
+      expect.objectContaining({ sessionId: HOST_TEST_SESSION, retryable: true })
+    ])
+  } finally {
     AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
   }
 })

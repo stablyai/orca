@@ -23,6 +23,7 @@ export const openJournals: SqlAgentSessionJournal[] = []
 export const openSettlements: StructuredAgentSessionSendSettlement[] = []
 
 afterEach(async () => {
+  vi.useRealTimers()
   vi.restoreAllMocks()
   for (const settlement of openSettlements.splice(0)) {
     settlement.closeAll()
@@ -34,7 +35,14 @@ afterEach(async () => {
   }
 })
 
-type SessionBehavior = 'accept' | 'reject' | 'attempt-ended-unanswered' | 'hang' | 'slow-handover'
+type SessionBehavior =
+  | 'unknown'
+  | 'offline'
+  | 'accept'
+  | 'reject'
+  | 'attempt-ended-unanswered'
+  | 'hang'
+  | 'slow-handover'
 
 type HarnessSession = {
   sessionId: string

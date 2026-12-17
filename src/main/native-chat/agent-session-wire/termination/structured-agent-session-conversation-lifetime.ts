@@ -28,10 +28,7 @@ import {
   drainStructuredAgentSessionProviderEvidence,
   type StructuredAgentSessionStopEnding
 } from './structured-agent-session-host-stop-event'
-import type {
-  StructuredAgentSessionHostSession,
-  StructuredAgentSessionProviderChildIdentity
-} from '../host/structured-agent-session-host-types'
+import type * as Host from '../host/structured-agent-session-host-types'
 import { StructuredAgentSessionIdleSweep } from './structured-agent-session-idle-sweep'
 import '../operations/structured-agent-session-mutation-admission'
 import { AGENT_SESSION_NOT_ATTACHED } from '../operations/structured-agent-session-mutation-refusals'
@@ -136,6 +133,7 @@ export function createStructuredAgentSessionConversationLifetime(
         return null
       }
       await (admit && admitClosingStructuredAgentSession(host, sessionId, admit))
+      host.cancelStartRetry?.(sessionId)
       readRefusals.forget(sessionId)
       const record = deps().store.getConversation(sessionId)
       if (!record) {
@@ -222,7 +220,7 @@ export function createStructuredAgentSessionConversationLifetime(
      *  replaced, stopped or closed child only retires its owner. */
     failStartingChild: (
       sessionId: string,
-      failed: StructuredAgentSessionProviderChildIdentity,
+      failed: Host.StructuredAgentSessionProviderChildIdentity,
       verdict: AgentSessionStartFailure,
       openMs: number
     ): Promise<void> =>
@@ -274,7 +272,7 @@ export function createStructuredAgentSessionConversationLifetime(
       host.context().runtimeState.startupAttempts.dispose()
     },
     /** Reuse open handles without waiting for startup; serialize new opens. Use before await because close may drop them. */
-    conversation: async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
+    conversation: async (sessionId: string): Promise<Host.StructuredAgentSessionHostSession> => {
       const open = sessions.get(sessionId)
       if (open) {
         readRefusals.forget(sessionId)
@@ -312,10 +310,12 @@ export function createStructuredAgentSessionConversationLifetime(
     ) => {
       if (!admit) {
         cutClosingStructuredAgentSession(host, sessionId)
+        host.cancelStartRetry?.(sessionId, cause)
       }
       return serialize(sessionId, async () => {
         if (admit) {
           await admitClosingStructuredAgentSession(host, sessionId, admit, keepPersonInputAfter)
+          host.cancelStartRetry?.(sessionId, cause)
         }
         readRefusals.forget(sessionId)
         if (deps().store.selectWritableRecord(sessionId).kind !== 'unreadable') {

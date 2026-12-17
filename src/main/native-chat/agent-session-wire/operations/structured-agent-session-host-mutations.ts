@@ -219,6 +219,7 @@ function abortProviderWaitForStop(
   ) {
     return null
   }
+  context.cancelStartRetry?.(envelope.sessionId)
   return context.acquireAborts.abort(envelope.sessionId, 'stopped while starting')
 }
 

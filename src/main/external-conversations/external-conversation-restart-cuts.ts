@@ -183,6 +183,7 @@ export function endRestartCutTurns(
       cutByLastRun,
       signal,
       onDismissed: watch ? host.restartResume.onDismissed : undefined,
+      startRetryResult: host.restartResume.startRetryResult,
       onDeferredEnd: (event) => {
         if (!signal.aborted) {
           tell(event)
