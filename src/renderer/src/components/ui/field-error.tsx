@@ -1,0 +1,38 @@
+import { useId, useState } from 'react'
+import { useTranslate } from '@/i18n/use-translate'
+
+export function useSubmitAttempt(
+  open = true
+): [boolean, React.Dispatch<React.SetStateAction<boolean>>] {
+  const [attempted, setAttempted] = useState(false)
+  if (!open && attempted) {
+    setAttempted(false)
+  }
+  return [attempted, setAttempted]
+}
+
+export function useFieldError(error: boolean | string | null) {
+  const id = useId()
+  const t = useTranslate()
+  return {
+    props: error ? ({ 'aria-invalid': true, 'aria-describedby': id } as const) : {},
+    hint: error ? (
+      <p id={id} role="alert" className="text-xs text-destructive">
+        {error === true ? t('forms.required', 'This field is required.') : error}
+      </p>
+    ) : null
+  }
+}
+
+export function useRequiredField(value: string) {
+  const missing = !value.trim()
+  const [attempted, setAttempted] = useSubmitAttempt(missing)
+  const field = useFieldError(attempted && missing)
+  return {
+    ...field,
+    validate: (): boolean => {
+      setAttempted(missing)
+      return !missing
+    }
+  }
+}
