@@ -492,6 +492,102 @@ describe('agent state of a terminal tab main closed', () => {
     }
   )
 
+  it.each(
+    (['first snapshot', 'records after an empty snapshot'] as const).flatMap((opening) =>
+      (['its pty exit', 'a new user close'] as const).flatMap((ending) =>
+        viewCases.map((entry) => ({ ...entry, opening, ending }))
+      )
+    )
+  )(
+    'a workspace first seen with a tab reopened under its old close, then $ending in one flush; $opening, $view, drawn=$drawn',
+    async ({ opening, ending, view, drawn }) => {
+      const store = createTestStore()
+      const context = testContext()
+      const { model } = splitModel(context, [WORKER, MANUAL, REOPENED], [PLAIN])
+      const reopened = build(
+        context,
+        [close(REOPENED, 'user'), create(REOPENED, SIDE_GROUP)],
+        model
+      ).model
+      const { closedAt } = reopened.workspaces[WORKSPACE]!.closedTerminalTabs![REOPENED.tabId]!
+      // The saved session main loads: past its record's TTL, the write fence keeps the reopened row.
+      const loaded = loadMainLayoutModel(
+        LOCAL_EXECUTION_HOST_ID,
+        dropClosedTerminalTabs(
+          saveWorkspaceLayout(asLoaded(reopened)),
+          closedAt + CLOSED_TERMINAL_TAB_TOMBSTONE_TTL_MS + 1
+        )
+      )
+      // A close of a tab the first frame no longer lays out sits beside the old one.
+      const first = build(context, [close(WORKER, 'user')], loaded).model
+      const workspace = first.workspaces[WORKSPACE]!
+      const windowGroupId = workspace.groups.find((group) =>
+        group.tabOrder.includes(MANUAL.tabId)
+      )!.id
+      const next =
+        ending === 'its pty exit'
+          ? loadMainLayoutModel(
+              LOCAL_EXECUTION_HOST_ID,
+              retireTerminalSurfaceFromPersistence(saveWorkspaceLayout(asLoaded(first)), {
+                worktreeId: workspace.worktreeId,
+                parentTabId: REOPENED.tabId,
+                leafId: REOPENED.leafId,
+                ptyId: 'reopened-pty'
+              })
+            )
+          : build(context, [close(REOPENED, 'user')], first).model
+      const before = publishedLayoutsOf(first)[WORKSPACE]!
+      const after = publishedLayoutsOf(next)[WORKSPACE]!
+      expect(before.tabs.map((tab) => tab.entityId)).toContain(REOPENED.tabId)
+      expect(before.tabs.map((tab) => tab.entityId)).not.toContain(WORKER.tabId)
+      expect(after.tabs.map((tab) => tab.entityId)).not.toContain(REOPENED.tabId)
+      expect(after.closedTerminalTabs?.[REOPENED.tabId]?.closedAt === closedAt).toBe(
+        ending === 'its pty exit'
+      )
+      expect(after.closedTerminalTabs?.[WORKER.tabId]).toEqual(
+        before.closedTerminalTabs?.[WORKER.tabId]
+      )
+
+      const sender = mainLayoutFrameSender()
+      const runs = [WORKER, MANUAL, REOPENED]
+      if (opening === 'first snapshot') {
+        seedFinishedRuns(store, runs)
+        openSync(store, drawn)
+        sync!.receive(
+          structuredClone(
+            sender.snapshot({ [WORKSPACE]: windowLayout(first, view, windowGroupId) })
+          )
+        )
+      } else {
+        openSync(store, drawn)
+        await receive(sender.snapshot({}))
+        seedFinishedRuns(store, runs)
+        sync!.receive(
+          structuredClone(sender.records(WORKSPACE, windowLayout(first, view, windowGroupId)))
+        )
+      }
+      // One task delivers both frames, so one flush follows them.
+      sync!.receive(
+        structuredClone(sender.records(WORKSPACE, windowLayout(next, view, windowGroupId)))
+      )
+      await Promise.resolve()
+
+      expectRetired(store, WORKER)
+      expectKept(store, MANUAL)
+      if (ending === 'its pty exit') {
+        expectKept(store, REOPENED)
+      } else {
+        expectRetired(store, REOPENED)
+      }
+      const state = store.getState()
+      expect(Object.hasOwn(state.recentlyClosedAgentStatusTabIds, WORKER.tabId)).toBe(true)
+      expect(Object.hasOwn(state.recentlyClosedAgentStatusTabIds, REOPENED.tabId)).toBe(
+        ending === 'a new user close'
+      )
+      expect(state.workspaceUnreadRaisedByMarkers[WORKSPACE_HOST_ID]).toBe(true)
+    }
+  )
+
   it.each(viewCases)(
     'keeps a hidden tab closed and reopened in frames of one flush; $view, drawn=$drawn',
     async ({ view, drawn }) => {

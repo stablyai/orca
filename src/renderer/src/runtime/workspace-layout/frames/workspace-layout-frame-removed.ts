@@ -60,9 +60,12 @@ export function createRemovedWorkspaces(closes: MutableWorkspaceLayoutCache | nu
           if ((close.reason ?? 'user') !== 'user') {
             continue
           }
-          // A first snapshot lists closes long settled beside one made after the session was read.
+          // A first snapshot lists closes long settled beside one made after the session was read;
+          // a tab it lays out again under its closed id is no close, and its later exit no news.
           if (!prev) {
-            unseenClosedTabs.set(tabId, key)
+            if (closes && !laysOutAgain(closes, key, tabId)) {
+              unseenClosedTabs.set(tabId, key)
+            }
           } else if (prev.closedTerminalTabs?.[tabId]?.closedAt !== close.closedAt) {
             closedTabs.set(tabId, key)
           }
@@ -99,9 +102,7 @@ export function createRemovedWorkspaces(closes: MutableWorkspaceLayoutCache | nu
       // A tab main lays out again (moved or reopened, maybe in a group this window does not draw)
       // keeps what it has.
       const closed = [...closedTabs].filter(
-        ([tabId, key]) =>
-          closes?.workspacesWithTabEntity(tabId).length === 0 &&
-          closes.get(key)?.closedTerminalTabs?.[tabId]?.liveInLayout !== true
+        ([tabId, key]) => closes !== null && !laysOutAgain(closes, key, tabId)
       )
       closedTabs.clear()
       if (closes && closed.length > 0) {
@@ -111,6 +112,14 @@ export function createRemovedWorkspaces(closes: MutableWorkspaceLayoutCache | nu
     // Recorded closes outlive a redraw reset: a close during startup restore still retires.
     clear: (): void => removed.clear()
   }
+}
+
+/** Whether main lays a closed tab out again: in a layout this window has, or a group it does not draw. */
+function laysOutAgain(closes: MutableWorkspaceLayoutCache, key: string, tabId: string): boolean {
+  return (
+    closes.workspacesWithTabEntity(tabId).length > 0 ||
+    closes.get(key)?.closedTerminalTabs?.[tabId]?.liveInLayout === true
+  )
 }
 
 /** Whether the store still holds agent rows, markers or sleeping sessions of a tab. */
