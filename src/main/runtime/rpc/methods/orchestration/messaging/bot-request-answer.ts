@@ -9,7 +9,7 @@ import {
   botRequestSenderName
 } from '../../../../../bots/bot-request-view'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { runtimeBotGroups } from '../../../../../bots/bot-group-runtime'
+import { loadBotSubsystems } from '../../../../construction/bot-subsystems-slot'
 import { awaitsAnswer } from '../../../../../bots/bot-request-policy'
 import { passedOnRequestIds } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { readBotTurn } from './bot-recipient'
@@ -81,8 +81,8 @@ export async function groupAnswerTurn(
   if (!group || callerSessionId !== group.targetSessionId || !awaitsAnswer(record.purpose)) {
     return null
   }
-  return runtimeBotGroups(runtime)
-    .answerTurn(callerSessionId, body)
+  return loadBotSubsystems()
+    .then((bots) => bots.runtimeBotGroups(runtime).answerTurn(callerSessionId, body))
     .catch((error: unknown) => {
       console.warn('[bot-groups] could not find the room turn for an answer', error)
       return null

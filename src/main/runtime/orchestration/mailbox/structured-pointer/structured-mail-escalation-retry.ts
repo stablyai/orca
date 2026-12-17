@@ -30,7 +30,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
     const mailbox = message.to_handle
     if (
       admission.authority.ended(mailbox) ||
-      deps.host.mailHeld?.(target.sessionId) ||
+      deps.host.mailHeld?.(target.sessionId, mailbox) ||
       admission.startRetry?.held(mailbox, target.sessionId) ||
       deps.host.chatGone?.(target.sessionId)
     ) {
@@ -45,7 +45,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
     ) {
       return false
     }
-    const narrowed = deps.host.narrowBatch?.(target.sessionId, [message])
+    const narrowed = deps.host.narrowBatch?.(target.sessionId, [message], mailbox)
     if (narrowed && narrowed.messages.length === 0) {
       return false
     }

@@ -34,9 +34,22 @@ export function isDesktopOwnBrowserTab(
   worktreeId: string,
   browserTabId: string
 ): boolean {
-  const known = state.browserTabsByWorktree?.[worktreeId]?.some((tab) => tab.id === browserTabId)
+  const tab = state.browserTabsByWorktree?.[worktreeId]?.find((entry) => entry.id === browserTabId)
+  if (!tab) {
+    return false
+  }
+  const pages = state.browserPagesByWorkspace?.[browserTabId] ?? []
+  if (areDesktopPages(state, pages)) {
+    return true
+  }
   return (
-    known === true && areDesktopPages(state, state.browserPagesByWorkspace?.[browserTabId] ?? [])
+    tab.clientHost?.desktopOnly === true &&
+    pages.every(
+      (page) =>
+        (page.browserRuntimeEnvironmentId === null ||
+          page.browserRuntimeEnvironmentId === undefined) &&
+        !state.remoteBrowserPageHandlesByPageId?.[page.id]
+    )
   )
 }
 
