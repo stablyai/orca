@@ -107,3 +107,33 @@ it('places a child graph in the split target when the folder does not show it ye
     state.unifiedTabsByWorktree['folder:F'].find((tab) => tab.entityId === `${CHILD}::git-graph`)
   ).toMatchObject({ groupId: splitGroupId })
 })
+
+it('does not reuse a graph tab that belongs to another host', async () => {
+  store.setState(store.getInitialState(), true)
+  store.setState({
+    activeWorktreeId: 'folder:F',
+    repos: [
+      { ...repo('repo-1', '/repo'), executionHostId: 'ssh:host-a' },
+      { ...repo('repo-1', '/repo'), executionHostId: 'ssh:host-b' }
+    ],
+    worktreesByRepo: {
+      'repo-1': [
+        makeWorktree({ id: CHILD, repoId: 'repo-1', path: '/repo', hostId: 'ssh:host-a' }),
+        makeWorktree({ id: CHILD, repoId: 'repo-1', path: '/repo', hostId: 'ssh:host-b' })
+      ]
+    }
+  })
+  main = await drawTabsFromMain(store)
+
+  await open(CHILD, undefined, 'folder:F', 'ssh:host-a')
+  await open(CHILD, undefined, 'folder:F', 'ssh:host-b')
+  await open(CHILD, undefined, 'folder:F', 'ssh:host-a')
+
+  const state = store.getState()
+  const graphs = state.openFiles.filter((file) => file.mode === 'git-graph')
+  expect(graphs).toHaveLength(1)
+  expect(graphs[0]?.operationProvenance?.generation.route.executionHostId).toBe('ssh:host-a')
+  expect(
+    state.unifiedTabsByWorktree['folder:F']?.filter((tab) => tab.contentType === 'git-graph')
+  ).toHaveLength(1)
+})

@@ -137,10 +137,10 @@ export class GitGraphHistoryController {
   clearReveal = (): void => {
     this.view.setState({ revealId: undefined })
   }
-  refresh = (): Promise<GitHistoryResult | undefined> => {
+  refresh = (wakeWslDistro = true): Promise<GitHistoryResult | undefined> => {
     this.generation++
     this.pending = undefined
-    return this.retrieve(false, true)
+    return this.retrieve(false, wakeWslDistro)
   }
   loadMore = (): Promise<GitHistoryResult | undefined> => this.retrieve(true)
   settledResult = (): Promise<GitHistoryResult | undefined> =>

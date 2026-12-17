@@ -356,6 +356,7 @@ export function SourceControlPanelContent({
           key={currentWorktreeId}
           worktreeId={currentWorktreeId}
           executionHostId={graphExecutionHostId}
+          gitHistoryContextKey={model.gitHistoryContextKey}
           fileListScrollElement={fileListScrollElement}
           changeScope={changeScope}
           onSelectCommit={setChangeScope}

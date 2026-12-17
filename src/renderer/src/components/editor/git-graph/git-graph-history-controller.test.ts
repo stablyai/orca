@@ -119,6 +119,8 @@ describe('GitGraphHistoryController embedded refs', () => {
 
     await controller.refresh()
     expect(getRuntimeGitHistory.mock.calls[1]?.[1]).toMatchObject({ wakeWslDistro: true })
+    await controller.refresh(false)
+    expect(getRuntimeGitHistory.mock.calls[2]?.[1]).toMatchObject({ wakeWslDistro: false })
 
     detach()
     controller.dispose()

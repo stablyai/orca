@@ -25,9 +25,11 @@ import { GIT_GRAPH_TAB_CAPABILITY } from '../../../../../shared/source-control/r
 import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
+  LOCAL_EXECUTION_HOST_ID,
   getSshTargetIdForExecutionHost,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getOpenFileExecutionHostId } from '../../workspace/ownership/unified-tab-host-ownership'
 
 type ScopeState = WorktreeOperationRouteState &
   Pick<ReturnType<typeof useAppStore.getState>, 'repos' | 'worktreesByRepo'>
@@ -148,6 +150,25 @@ export async function openGitGraph(
     (tab) => tab.contentType === 'git-graph'
   )
   const id = existing?.entityId ?? `${worktreeId}::git-graph`
+  const existingGraphFile =
+    state.openFiles.find((file) => file.id === id) ??
+    state.openFiles.find((file) => file.mode === 'git-graph' && file.worktreeId === worktreeId)
+  if (existingGraphFile) {
+    const existingRoute = existingGraphFile.operationProvenance?.generation.route
+    const existingHostId = getOpenFileExecutionHostId(existingGraphFile)
+    const existingRuntimeId =
+      (
+        existingRoute?.runtimeEnvironmentId ??
+        existingGraphFile.runtimeEnvironmentId ??
+        null
+      )?.trim() || null
+    const requestedHostId = scope.route.executionHostId ?? LOCAL_EXECUTION_HOST_ID
+    const requestedRuntimeId = scope.route.runtimeEnvironmentId?.trim() || null
+    // 图谱标签页按 worktreeId 单例复用，主机或 runtime 不一致时不能复用另一主机的图谱。
+    if (existingHostId !== requestedHostId || existingRuntimeId !== requestedRuntimeId) {
+      return
+    }
+  }
   const label = translate('gitGraph.title', 'Git Graph')
   if (state.openFiles.some((file) => file.id === id)) {
     const placementHasTab =

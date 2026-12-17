@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { GitGraphModel } from '@/components/editor/git-graph/git-graph-model'
 import type { GitHistoryItem } from '../../../../../../shared/git/history/git-history-types'
@@ -25,6 +25,7 @@ const GRAPH_COLUMN_MAX_WIDTH = 66
 export function SourceControlGraphSection({
   worktreeId,
   executionHostId,
+  gitHistoryContextKey,
   fileListScrollElement,
   changeScope,
   onSelectCommit,
@@ -33,6 +34,7 @@ export function SourceControlGraphSection({
 }: {
   worktreeId: string
   executionHostId?: ExecutionHostId
+  gitHistoryContextKey: string
   fileListScrollElement: HTMLDivElement | null
   changeScope: SourceControlChangeScope
   onSelectCommit: (scope: SourceControlChangeScope) => void
@@ -44,9 +46,26 @@ export function SourceControlGraphSection({
   const graphPicked = changeScope.kind === 'commit' && changeScope.pickedFromGraphPage === true
   // 图谱提交的父节点由图谱历史负责，折叠时也保持挂载同步。
   const history = useSourceControlGraphHistory(worktreeId, expanded || graphPicked, executionHostId)
+  const historyResult = history.result
+  const refreshGraphHistory = history.refresh
   const [model] = useState(() => new GitGraphModel())
   const { rows, maxWidth } = model.update(history.result)
   const graphWidth = Math.max(44, Math.min(maxWidth, GRAPH_COLUMN_MAX_WIDTH))
+  const appliedHistoryContextKey = useRef(gitHistoryContextKey)
+
+  useEffect(() => {
+    if (!expanded && !graphPicked) {
+      return
+    }
+    if (appliedHistoryContextKey.current === gitHistoryContextKey) {
+      return
+    }
+    if (!historyResult) {
+      return
+    }
+    appliedHistoryContextKey.current = gitHistoryContextKey
+    void refreshGraphHistory(false)
+  }, [expanded, gitHistoryContextKey, graphPicked, historyResult, refreshGraphHistory])
 
   useEffect(() => {
     if (!history.result) {
