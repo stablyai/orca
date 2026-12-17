@@ -260,7 +260,7 @@ it('picks an unread Codex candidate in order without switch-time probes or retri
     await entered.promise
     await vi.advanceTimersByTimeAsync(16_000)
     expect(await pending).toBeUndefined()
-    expect(settings.accountCooldowns?.codex?.first).toBe(NOW + HOUR)
+    expect(settings.accountCooldowns?.codex?.['v1:m:first:all']).toBe(NOW + HOUR)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -642,10 +642,10 @@ it('ban-safety proof: zero switch-driven HTTP, CLI shim, or credential writes; m
         }
       })
     ).toBeUndefined()
-    expect(settings.accountCooldowns?.codex?.a).toBeGreaterThan(NOW)
+    expect(settings.accountCooldowns?.codex?.['v1:m:a:all']).toBeGreaterThan(NOW)
     rejectLateSelect(new Error('late pre-publish failure'))
     await new Promise((resolve) => setTimeout(resolve, 0))
-    expect(settings.accountCooldowns?.codex?.a).toBeUndefined()
+    expect(settings.accountCooldowns?.codex?.['v1:m:a:all']).toBeUndefined()
   } finally {
     rl.stop()
     server.close()

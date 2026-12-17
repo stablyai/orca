@@ -27,20 +27,15 @@ const grokConfigSchema = lazyZodSchema(() =>
   })
 )
 
-export function mapUnifiedGrokChannel(
-  channel: string,
-  explicitOnly = false
-): GrokUnifiedFeed | null {
+function mapUnifiedGrokChannel(channel: string): GrokUnifiedFeed | null {
   switch (channel.trim().toLowerCase()) {
     case 'unified':
     case 'unified-stable':
+    case 'stable':
       return 'unified'
     case 'unified-alpha':
-      return 'unified-alpha'
-    case 'stable':
-      return explicitOnly ? null : 'unified'
     case 'alpha':
-      return explicitOnly ? null : 'unified-alpha'
+      return 'unified-alpha'
     default:
       return null
   }
@@ -73,7 +68,7 @@ async function readGrokCliTable(
   }
 }
 
-export async function readGrokChannelPolicy(
+async function readGrokChannelPolicy(
   env: Readonly<Record<string, string | undefined>> = process.env,
   platform: NodeJS.Platform = process.platform
 ): Promise<{ artifactBase: boolean; channel: string | null }> {

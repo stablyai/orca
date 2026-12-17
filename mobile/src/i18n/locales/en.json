@@ -224,7 +224,26 @@
         "yesterday": "Yesterday",
         "undoAction": "Undo",
         "nothingToUndo": "Nothing left to undo: those lines changed since.",
-        "empty": "No changes yet."
+        "empty": "No changes yet.",
+        "tidied_one": "Tidied {{count}} line",
+        "tidied_other": "Tidied {{count}} lines",
+        "keptOne": "Kept a line another chat wrote over",
+        "keptMany": "Kept {{count}} lines other chats wrote over",
+        "added": "Added: {{fact}}",
+        "edited": "Edited: {{fact}}",
+        "forgot": "Forgot: {{fact}}",
+        "addedMany": "Added {{count}} lines",
+        "forgotMany": "Forgot {{count}} lines",
+        "changedMany": "Changed {{count}} lines",
+        "secret": "{{author}} · Can’t be undone: it held a secret",
+        "chat": "Chat “{{title}}”",
+        "aChat": "A chat",
+        "chatFrom": "{{chat}} · from {{source}}",
+        "kept": "Orca · {{chat}} wrote over it",
+        "owner": "You, in Settings",
+        "bot": "Forget, from {{chat}}",
+        "undo": "Undo",
+        "tidyUp": "Tidy-up · Undo puts back all of its MEMORY.md changes"
       },
       "githubStatus": {
         "notInstalled": "Orca not installed",
@@ -1006,6 +1025,7 @@
     },
     "activeAgents": {
       "heading": "Active",
+      "nothingRunning": "Nothing running",
       "seeAll": "See all agents"
     },
     "bots": {
@@ -1272,6 +1292,10 @@
       "update": "Orca needs iOS {{version}} or newer. Update it in Settings > General > Software Update.",
       "cannotUpdate": "Orca needs iOS {{version}} or newer, which this device can’t install.",
       "noUpdateOffered": "If no update is offered, Orca can’t run on this device."
+    },
+    "shellTooOld": {
+      "title": "Update Orca to open this workspace",
+      "body": "This version of the app cannot open the workspace it downloaded."
     }
   },
   "navigation": {
@@ -2013,7 +2037,36 @@
       "slackMirror": {
         "retry": "Retry",
         "switch": "Post this chat to Slack",
-        "delete": "Delete from Slack"
+        "delete": "Delete from Slack",
+        "channel": "Also posts to {{channel}} thread",
+        "detailChannel": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them. Tool calls and workers stay in Orca.",
+        "detailExternal": "Your messages and {{bot}}'s replies. Everyone in {{channel}} can see them, including people outside your workspace. Tool calls and workers stay in Orca.",
+        "detailFallback": "Posts as {{bot}} with your name. Update in Slack to post under your name.",
+        "detailOwnDm": "Your messages and {{bot}}'s replies. Only you see this DM. Tool calls and workers stay in Orca.",
+        "detailRemoved": "{{bot}} was removed from the channel.",
+        "detailRemovedFrom": "{{bot}} was removed from {{channel}}.",
+        "detailSomeonesDm": "Your messages and {{bot}}'s replies. The person in this DM sees them. Tool calls and workers stay in Orca.",
+        "detailTheirDm": "Your messages and {{bot}}'s replies. {{name}} sees them in their DM. Tool calls and workers stay in Orca.",
+        "detailThread": "Your messages and {{bot}}'s replies. Everyone in the channel can see them. Tool calls and workers stay in Orca.",
+        "detailUnavailable": "This Slack thread was deleted or its channel archived.",
+        "failed": "Not posted to Slack",
+        "failedEmpty": "Not posted to Slack · nothing to post",
+        "failedFile": "Not posted to Slack · file too large",
+        "failedTooLong": "Not posted to Slack · message too long",
+        "headingChannel": "Slack thread in {{channel}}",
+        "headingDm": "Slack DM",
+        "headingThread": "Slack thread",
+        "off": "Only in Orca",
+        "offNotInChannel": "Only in Orca · not in channel",
+        "offUnavailable": "Only in Orca · thread unavailable",
+        "ownDm": "Also posts to your DM with {{bot}}",
+        "posting": "Posting to Slack…",
+        "shortChannel": "{{channel}} thread",
+        "shortDm": "Slack DM",
+        "shortThread": "Slack thread",
+        "someonesDm": "Also posts to a DM with {{bot}}",
+        "theirDm": "Also posts to {{name}}'s DM with {{bot}}",
+        "thread": "Also posts to the Slack thread"
       },
       "dismissDeliveryNotice": "Dismiss",
       "typedBy": {
@@ -2694,7 +2747,8 @@
       "loading": "Loading media...",
       "needsNewerOrca": "Previewing media needs a newer version.",
       "updateRequired": "Update Orca Mobile to play media in this workspace",
-      "unsupportedCodec": "Unable to play this media file. Its codec may not be supported on this device."
+      "unsupportedCodec": "Unable to play this media file. Its codec may not be supported on this device.",
+      "changed": "File changed during download. Retry the preview"
     },
     "filePreviewBody": {
       "emptyFile": "Empty file",
@@ -4296,7 +4350,7 @@
       "explanation": "Continue, and the agent first checks whether its last step finished."
     },
     "restartNote": {
-      "continued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
+      "continued": "Orca asked the agent to continue after the restart.",
       "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
       "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
       "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
@@ -5067,7 +5121,8 @@
       "openOnComputer": "This file type can't be previewed on the phone. Open {{name}} on your computer.",
       "hostUpdateFeature": "Attachment previews need a newer version.",
       "loading": "Loading attachment…",
-      "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest."
+      "markdownTruncated": "Showing first {{loaded}} of {{total}}. Tap Source for the rest.",
+      "changed": "Attachment changed while it was loading."
     },
     "agentSession": {
       "launchFailed": "Could not open {{agent}} chat.",
@@ -6791,6 +6846,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, {{total}} bots, {{attention}} need you, {{unread}} unread, {{working}} working",
+      "loadingStatus": "Loading bots…",
+      "loadingShort": "Loading…",
       "newBot": "New bot",
       "reorderTitle": "Reorder bots",
       "reorder": "Reorder…"
@@ -6889,7 +6946,11 @@
       "peerNeedsNewerOrca": "Adding its bots to a group needs a newer version.",
       "stoppedBeforeReply": "Stopped before replying",
       "noReply": "Ended without a reply",
-      "continuedInNextMessage": "Continued with your next message"
+      "continuedInNextMessage": "Continued with your next message",
+      "correctMention": "Correct mention",
+      "unavailableBot": "Unavailable bot",
+      "allBotsCount": "All bots · {{count}}",
+      "mentionedCount": "{{count}} mentioned"
     },
     "templates": {
       "title": "Bot templates",
@@ -7357,10 +7418,16 @@
     "list": {
       "updateOrcaOn": "Update Orca on {{host}}",
       "cantReach": "Can’t reach {{host}}. Its bots show when it’s back.",
+      "waitingFor": "Waiting for {{host}}…",
+      "notConnected": "{{host}} isn’t connected. Check it on your computer.",
+      "checkOnComputer": "Check {{host}} on your computer.",
+      "wslStopped": "{{host}} is stopped. Start it on your computer.",
+      "wslUnavailable": "{{host}} isn’t connected. Open it on your computer.",
+      "discoveryFailed": "Couldn’t check servers. Pull to retry.",
       "noBotsYet": "No bots yet.",
       "offline": "Offline",
       "offEnd": "Bots are off on {{host}}.",
-      "readFailed": "Couldn’t load the bots on {{host}}.",
+      "readFailed": "Couldn’t load bots on {{host}}. Pull to retry.",
       "updateToSee": "Update Orca on {{host}} to see its bots.",
       "showMore": "Show {{count}} more",
       "showMoreBots_one": "Show {{count}} more bot",
@@ -7417,7 +7484,8 @@
       "needsYouCount": "{{count}} needs you",
       "open": "Open",
       "delete": "Delete chat",
-      "noMessages": "No messages yet"
+      "noMessages": "No messages yet",
+      "kindConnector": "{{source}} chat"
     },
     "row": {
       "replyingIn": "Replying in {{place}}",
@@ -7503,7 +7571,8 @@
         "needsYou": "Needs you only",
         "label": "Filter items",
         "clear": "Clear filter",
-        "clearAll": "Clear filters"
+        "clearAll": "Clear filters",
+        "owner": "Owner"
       },
       "tab": "Items",
       "field": {
@@ -7548,7 +7617,9 @@
         "retry": "Retry",
         "discard": "Discard",
         "mayHaveArrived": "May have arrived.",
-        "replyingTo": "Replying to: {{question}}. Go to the question"
+        "replyingTo": "Replying to: {{question}}. Go to the question",
+        "you": "You",
+        "anotherAgent": "Another agent"
       },
       "comment": {
         "offline": "{{host}} is offline. Your comment is kept; Comment works again when it’s back.",
@@ -7681,7 +7752,11 @@
         "until": "Snoozed until {{when}}",
         "pickTitle": "Snooze until",
         "pickDay": "Snooze until which day?",
-        "pickHour": "At what time?"
+        "pickHour": "At what time?",
+        "later": "Later today",
+        "monday": "Monday",
+        "week": "In a week",
+        "inHours": "In {{count}} hours"
       },
       "readFailedTitle": "Couldn’t load items",
       "ask": {

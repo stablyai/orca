@@ -8,7 +8,9 @@ import {
   resolveWorkerThreadEntryPath
 } from '../worker-threads/worker-thread-entry-path'
 import type {
-  WorkerThreadChildEvent,
+  DiscoveryQuery,
+  DiscoveryResult,
+  WorkerThreadServerEvent,
   WorkerThreadChildRequest,
   WorkerThreadChildSpec,
   WorkerThreadProviderOwnerSpec
@@ -38,7 +40,7 @@ export function isAbandonedWorkerChildError(error: unknown): boolean {
 }
 
 export class WorkerThreadChildProcessHost {
-  private readonly host: LazyWorkerThreadHost<WorkerThreadChildEvent>
+  private readonly host: LazyWorkerThreadHost<WorkerThreadServerEvent>
   private readonly children = new Map<number, WorkerThreadChildProcess>()
   private readonly providerOwners = new Map<
     number,
@@ -46,6 +48,7 @@ export class WorkerThreadChildProcessHost {
   >()
   // Detached provider owners whose uv_process_t lives on this worker; keep the worker alive until they exit so they are reaped.
   private readonly liveProviderOwners = new Set<number>()
+  private readonly discoveries = new Map<number, (result?: DiscoveryResult) => void>()
   private nextId = 1
   private workerAnswered = false
   private workerError: string | null = null
@@ -55,7 +58,7 @@ export class WorkerThreadChildProcessHost {
   private ready: { promise: Promise<boolean>; settle: (ready: boolean) => void } | null = null
 
   constructor(factory: WorkerThreadFactory) {
-    this.host = new LazyWorkerThreadHost<WorkerThreadChildEvent>({
+    this.host = new LazyWorkerThreadHost<WorkerThreadServerEvent>({
       factory,
       idleTeardownMs: IDLE_TEARDOWN_MS,
       onMessage: (event) => this.route(event),
@@ -69,10 +72,7 @@ export class WorkerThreadChildProcessHost {
             ? `Child process worker exited with code ${code}`
             : `Child process worker failed: ${this.workerError}`
         ),
-      isIdle: () =>
-        this.children.size === 0 &&
-        this.providerOwners.size === 0 &&
-        this.liveProviderOwners.size === 0,
+      isIdle: () => this.idle(),
       onUnavailable: (error) =>
         console.warn(
           `[worker-thread-child-process] worker unavailable. ${error instanceof Error ? error.message : String(error)}`
@@ -127,7 +127,10 @@ export class WorkerThreadChildProcessHost {
       child.receive({
         type: 'spawn-error',
         id,
-        error: { message: 'Child process worker is unavailable' }
+        error: {
+          message: 'Child process worker is unavailable',
+          code: 'ERR_ORCA_WORKER_UNAVAILABLE'
+        }
       })
     )
     return child
@@ -155,19 +158,53 @@ export class WorkerThreadChildProcessHost {
     })
   }
 
+  discover(query: DiscoveryQuery, signal?: AbortSignal): Promise<DiscoveryResult> {
+    const id = this.nextId++
+    return new Promise((resolve, reject) => {
+      if (workerDisabled() || signal?.aborted || !this.ensureWorker()) {
+        throw new Error('Discovery worker unavailable')
+      }
+      this.host.clearIdleTimer()
+      const finish = (result?: DiscoveryResult): void => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', cancel)
+        this.discoveries.delete(id)
+        this.scheduleIdleIfEmpty()
+        if (result) {
+          resolve(result)
+        } else {
+          reject(new Error('Windows discovery failed'))
+        }
+      }
+      const cancel = (): void => {
+        this.post({ type: 'cancel-discover', id })
+        finish()
+      }
+      signal?.addEventListener('abort', cancel)
+      const timer = setTimeout(cancel, 10_000)
+      timer.unref?.()
+      this.discoveries.set(id, finish)
+      if (!this.post({ type: 'discover', id, query, deadlineAt: Date.now() + 10000 })) {
+        finish()
+      }
+    })
+  }
+
+  private idle(): boolean {
+    const { children, discoveries, providerOwners, liveProviderOwners } = this
+    return !(children.size || discoveries.size || providerOwners.size || liveProviderOwners.size)
+  }
+
   private scheduleIdleIfEmpty(): void {
-    if (
-      this.children.size === 0 &&
-      this.providerOwners.size === 0 &&
-      this.liveProviderOwners.size === 0
-    ) {
+    if (this.idle()) {
       this.host.scheduleIdleTeardown()
     }
   }
 
   private post(request: WorkerThreadChildRequest): boolean {
     const worker = this.host.current
-    if (!worker || !this.children.has(request.id)) {
+    const { id } = request
+    if (!worker || (!this.discoveries.has(id) && !this.children.has(id))) {
       return false
     }
     try {
@@ -178,8 +215,12 @@ export class WorkerThreadChildProcessHost {
     }
   }
 
-  private route(event: WorkerThreadChildEvent): void {
+  private route(event: WorkerThreadServerEvent): void {
     this.workerAnswered = true
+    if (event.type === 'discovered') {
+      this.discoveries.get(event.id)?.(event.result)
+      return
+    }
     if (event.type === 'ready') {
       this.ready?.settle(true)
       // Every launch that started this worker may have been cancelled while it loaded.
@@ -244,6 +285,9 @@ export class WorkerThreadChildProcessHost {
     this.providerOwners.clear()
     this.liveProviderOwners.clear()
     this.host.destroy()
+    for (const finish of this.discoveries.values()) {
+      finish()
+    }
     for (const owner of abandonedOwners) {
       owner.reject(Object.assign(new Error(message), { code: WORKER_CHILD_ABANDONED_CODE }))
     }
@@ -272,7 +316,7 @@ function defaultWorkerFactory(): Worker {
 let sharedHost: WorkerThreadChildProcessHost | null = null
 const shared = (): WorkerThreadChildProcessHost =>
   (sharedHost ??= new WorkerThreadChildProcessHost(defaultWorkerFactory))
-const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
+export const workerDisabled = (): boolean => process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED === '1'
 
 export function spawnProcessOnWorkerThread(spec: WorkerThreadChildSpec): WorkerThreadChildProcess {
   // The worker has its own module state, so only main knows WSL was proven absent.
@@ -300,3 +344,8 @@ export function spawnProviderOwnerOnWorkerThread(
 export function canSpawnOnWorkerThread(): boolean {
   return shared().available()
 }
+
+export const queryWindowsDiscovery = (
+  query: DiscoveryQuery,
+  signal?: AbortSignal
+): Promise<DiscoveryResult> => shared().discover(query, signal)

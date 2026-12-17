@@ -13,10 +13,11 @@ type WindowsAwakeHoldOptions = {
   logger?: Logger
   loadAddon?: () => WindowsPowerAddon
   omitDisplay?: boolean
+  onDisplayRefused?: () => void
 }
 
 let addonUnavailable = false
-let traditionalSleep = false
+let confirmedModernStandby = false
 let lastAcquireFailure: string | null = null
 
 /**
@@ -32,11 +33,12 @@ export function holdWindowsAwake(
   }
   const logger = options.logger ?? console
   let native: WindowsPowerAddon
+  let modernStandby: boolean | null = false
   try {
     native = (options.loadAddon ?? loadWindowsPowerAddon)()
     if (!options.omitDisplay) {
-      // First native call loads the binary. Keep the detected hardware for the Electron fallback.
-      traditionalSleep = native.isModernStandbyCapable() === false
+      modernStandby = native.isModernStandbyCapable()
+      confirmedModernStandby = modernStandby ?? confirmedModernStandby
     }
   } catch (error) {
     addonUnavailable = true
@@ -47,7 +49,7 @@ export function holdWindowsAwake(
     // System survives a dark, locked or disconnected screen; execution keeps Orca running in standby.
     let types = native.POWER_REQUEST_SYSTEM | native.POWER_REQUEST_EXECUTION
     // Modern Standby starts at display-off and on battery ends the other requests 5 min past the sleep timeout; unknown hardware counts as Modern Standby.
-    if (!traditionalSleep && !options.omitDisplay) {
+    if (modernStandby !== false) {
       types |= native.POWER_REQUEST_DISPLAY
     }
     const request = native.acquirePowerRequest(reason, types)
@@ -61,6 +63,9 @@ export function holdWindowsAwake(
       lastAcquireFailure = failure
       logger.warn('[agent-awake] failed to hold a Windows power request', { error })
     }
+    if (modernStandby !== false) {
+      options.onDisplayRefused?.()
+    }
     return null
   }
 }
@@ -69,15 +74,15 @@ function loadWindowsPowerAddon(): WindowsPowerAddon {
   return requireFromMain('@orca/windows-power')
 }
 
-/** Electron's blocker when no full native request is held. App suspension is a system request only on Windows S3, known once the addon has run. */
+/** Electron holds only one request type, so only confirmed Modern Standby falls back to display sleep; unknown or missing-addon hosts keep app suspension for disconnected RDP (#63214). */
 export function windowsFallbackBlockerType(): 'prevent-app-suspension' | 'prevent-display-sleep' {
-  return traditionalSleep ? 'prevent-app-suspension' : 'prevent-display-sleep'
+  return confirmedModernStandby ? 'prevent-display-sleep' : 'prevent-app-suspension'
 }
 
 /** holdWindowsAwake, taken again whenever Windows may have ended it: on sleep entry, and on battery after the sleep timeout. */
 export function holdWindowsAwakeRenewed(
   reason: string,
-  options: { logger?: Logger; onLost?: () => void; omitDisplay?: boolean } = {}
+  options: WindowsAwakeHoldOptions & { onLost?: () => void } = {}
 ): (() => void) | null {
   let release = holdWindowsAwake(reason, options)
   if (!release) {
@@ -180,6 +185,7 @@ export class WindowsPowerRequestAssertion {
     }
     this.release = holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
       logger: this.options.logger,
+      onDisplayRefused: () => this.keepSystemAwake(),
       onLost: () => {
         this.release = null
         this.scheduleRetry()
@@ -213,19 +219,20 @@ export class WindowsPowerRequestAssertion {
     this.stop('dispose')
   }
 
+  // A non-interactive session can deny DISPLAY but still honor SYSTEM and EXECUTION.
+  private keepSystemAwake(): void {
+    this.releaseSystem ??= holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
+      omitDisplay: true,
+      onLost: () => {
+        this.releaseSystem = null
+      }
+    })
+  }
+
   // Without this, On mode with no agent activity would stay on Electron's weaker blocker.
   private scheduleRetry(): void {
     if (addonUnavailable) {
       return
-    }
-    // A non-interactive session can deny DISPLAY but still honor SYSTEM and EXECUTION.
-    if (!traditionalSleep) {
-      this.releaseSystem ??= holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
-        omitDisplay: true,
-        onLost: () => {
-          this.releaseSystem = null
-        }
-      })
     }
     const delay = RETRY_MS * Math.min(2 ** this.refusals, MAX_RETRY_BACKOFF_FACTOR)
     this.refusals += 1
