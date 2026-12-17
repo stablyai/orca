@@ -2,13 +2,14 @@ import { formatUsageLimitResetClock } from '../../../../shared/agent-session/fai
 import type { RateLimitWindow } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   CODEX_MONTHLY_WINDOW_MINUTES,
+  resolveCodexWindowMinutes,
   type CodexRateLimitWindowsSnapshot,
   type CodexRateWindowSnapshot
 } from './codex-rate-limit-window-classification'
 
 export function mapCodexRateLimitWindow(
   raw: CodexRateWindowSnapshot | null | undefined,
-  expectedWindowMinutes: number
+  fallbackWindowMinutes: number
 ): RateLimitWindow | null {
   if (!raw || typeof raw.usedPercent !== 'number' || !Number.isFinite(raw.usedPercent)) {
     return null
@@ -29,8 +30,7 @@ export function mapCodexRateLimitWindow(
 
   return {
     usedPercent: Math.min(100, Math.max(0, raw.usedPercent)),
-    // Normalize the one-minute duration drift in older app-server builds.
-    windowMinutes: expectedWindowMinutes,
+    windowMinutes: resolveCodexWindowMinutes(raw.windowDurationMins, fallbackWindowMinutes),
     resetsAt,
     resetDescription
   }

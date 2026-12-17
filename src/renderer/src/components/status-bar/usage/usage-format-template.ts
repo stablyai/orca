@@ -75,7 +75,8 @@ const WINDOW_KEYS: readonly [
   ['5h', 300, (p) => p.session],
   ['7d', 10080, (p) => p.weekly],
   ['fable', null, (p) => p.fableWeekly],
-  ['30d', 43200, (p) => p.monthly]
+  // Why: Codex Free/Go report their only (30-day) window in the session slot.
+  ['30d', 43200, (p) => p.monthly ?? p.session]
 ]
 
 function resolveTemplateWindow(

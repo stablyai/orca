@@ -58,16 +58,6 @@ function backendWindowToSnapshot(
   return { usedPercent: raw.used_percent, windowDurationMins, resetsAt: raw.reset_at }
 }
 
-function snapshotWindowMinutes(
-  snapshot: CodexRateWindowSnapshot | null,
-  fallbackWindowMinutes: number
-): number {
-  const duration = snapshot?.windowDurationMins
-  return typeof duration === 'number' && Number.isFinite(duration) && duration > 0
-    ? duration
-    : fallbackWindowMinutes
-}
-
 export async function fetchCodexRateLimitsViaBackend(
   request: CodexBackendRequest,
   options?: CodexRateLimitFetchOptions
@@ -127,14 +117,8 @@ export async function requestCodexBackendUsage(
     primary: backendWindowToSnapshot(payload.rate_limit?.primary_window),
     secondary: backendWindowToSnapshot(payload.rate_limit?.secondary_window)
   })
-  const session = mapCodexRateLimitWindow(
-    classified.session,
-    snapshotWindowMinutes(classified.session, CODEX_SESSION_WINDOW_MINUTES)
-  )
-  const weekly = mapCodexRateLimitWindow(
-    classified.weekly,
-    snapshotWindowMinutes(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
-  )
+  const session = mapCodexRateLimitWindow(classified.session, CODEX_SESSION_WINDOW_MINUTES)
+  const weekly = mapCodexRateLimitWindow(classified.weekly, CODEX_WEEKLY_WINDOW_MINUTES)
   const individualLimit = payload.spend_control?.individual_limit
   const extraUsage = mapCodexCredits({
     hasCredits: payload.credits?.has_credits,

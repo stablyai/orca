@@ -38,8 +38,7 @@ function isMappableCodexRateWindowSnapshot(
   return typeof raw?.usedPercent === 'number' && Number.isFinite(raw.usedPercent)
 }
 
-function classifyWindowDuration(raw: MappableCodexRateWindowSnapshot): CodexRateLimitWindowKind {
-  const duration = raw.windowDurationMins
+function classifyDurationMinutes(duration: unknown): CodexRateLimitWindowKind {
   if (typeof duration !== 'number' || !Number.isFinite(duration)) {
     return null
   }
@@ -52,6 +51,20 @@ function classifyWindowDuration(raw: MappableCodexRateWindowSnapshot): CodexRate
     return 'weekly'
   }
   return null
+}
+
+/** Reported window length with 5h/7d drift snapped; Free/Go plans report a single 30-day window. */
+export function resolveCodexWindowMinutes(duration: unknown, fallbackMinutes: number): number {
+  const kind = classifyDurationMinutes(duration)
+  if (kind === 'session') {
+    return CODEX_SESSION_WINDOW_MINUTES
+  }
+  if (kind === 'weekly') {
+    return CODEX_WEEKLY_WINDOW_MINUTES
+  }
+  return typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+    ? duration
+    : fallbackMinutes
 }
 
 export function classifyCodexRateLimitWindows(
@@ -69,7 +82,7 @@ export function classifyCodexRateLimitWindows(
     if (!window) {
       continue
     }
-    const kind = classifyWindowDuration(window)
+    const kind = classifyDurationMinutes(window.windowDurationMins)
     if (kind === 'session' && !session) {
       session = window
     } else if (kind === 'weekly' && !weekly) {
@@ -78,10 +91,10 @@ export function classifyCodexRateLimitWindows(
   }
 
   // Unknown durations preserve legacy primary/session and secondary/weekly mapping.
-  if (!session && primary && classifyWindowDuration(primary) === null) {
+  if (!session && primary && classifyDurationMinutes(primary.windowDurationMins) === null) {
     session = primary
   }
-  if (!weekly && secondary && classifyWindowDuration(secondary) === null) {
+  if (!weekly && secondary && classifyDurationMinutes(secondary.windowDurationMins) === null) {
     weekly = secondary
   }
 
