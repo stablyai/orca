@@ -52,8 +52,8 @@ export type DaemonDeathTracker = {
   observedOrderByKey: Map<string, number>
   /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
   lastObservedLive: ObservedIncarnation | null
-  /** Newest unproven live owner retained across failed/throttled retries independently of telemetry. */
-  lastUnprovenGuard: ObservedIncarnation | null
+  /** Unproven live owners retained independently of telemetry so one exiting never drops another live daemon. */
+  unprovenGuards: ObservedIncarnation[]
   /** Identities authenticated via direct reconnect during an in-flight serialized recovery. */
   observedDuringRecovery: ObservedIncarnation[] | null
   /** Per-spawner serialization tail from handle snapshot through lease transfer and tracker update. */
@@ -155,7 +155,7 @@ export function createDeathTracker(): DaemonDeathTracker {
     observationSeq: 0,
     observedOrderByKey: new Map<string, number>(),
     lastObservedLive: null,
-    lastUnprovenGuard: null,
+    unprovenGuards: [],
     observedDuringRecovery: null,
     tail: Promise.resolve(),
     recoveryInFlight: false,
@@ -170,6 +170,9 @@ export function sameObservedIncarnation(a: ObservedIncarnation, b: ObservedIncar
   }
   if (a.nonce && b.nonce) {
     return a.nonce === b.nonce
+  }
+  if (a.key === null && b.key === null && a.pid !== null && b.pid !== null) {
+    return a.pid === b.pid
   }
   return a.key !== null && b.key !== null && a.key === b.key
 }

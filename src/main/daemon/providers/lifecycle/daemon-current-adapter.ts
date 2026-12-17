@@ -210,7 +210,9 @@ export function createCurrentDaemonRespawnHandler(
                 provenStopped: details?.provenStopped
               })
             },
-            knownOwner
+            knownOwner,
+            getKnownOwner: () =>
+              reconcile.getKnownGuardOwner(spawner, getLastAuthenticatedIdentity?.() ?? null)
           })
         } catch (error) {
           if (tracker.observedDuringRecovery === observedDuringCall) {

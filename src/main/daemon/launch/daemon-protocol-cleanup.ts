@@ -92,6 +92,9 @@ export async function cleanupDaemonForProtocol(
       (expectedOwnerPid !== undefined && owner?.pid !== expectedOwnerPid) ||
       (typeof expectedOwner === 'object' && (!owner || !sameEndpointIdentity(expectedOwner, owner)))
     ) {
+      if (owner) {
+        safeCallback(() => options?.onLiveOwnerObserved?.(owner))
+      }
       throw new DaemonEndpointOwnershipError(
         'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
       )

@@ -8,6 +8,7 @@ import {
 } from './daemon-incarnation-match'
 
 const MAX_RETIRED_INCARNATIONS = 64
+const MAX_UNPROVEN_GUARDS = 16
 
 function addCappedKey(keys: Set<string>, key: string | null): void {
   if (!key) {
@@ -38,9 +39,9 @@ export function markIncarnationProvenStopped(
   }
   const inc = 'key' in target ? target : incarnationFromOwner(target)
   markKeyProvenStopped(tracker, inc.key)
-  if (tracker.lastUnprovenGuard && sameObservedIncarnation(tracker.lastUnprovenGuard, inc)) {
-    tracker.lastUnprovenGuard = null
-  }
+  tracker.unprovenGuards = tracker.unprovenGuards.filter(
+    (item) => !sameObservedIncarnation(item, inc)
+  )
 }
 
 export function retainUnprovenGuard(
@@ -50,15 +51,19 @@ export function retainUnprovenGuard(
   if (candidate.pid === null || (candidate.key && tracker.provenStoppedKeys.has(candidate.key))) {
     return
   }
-  const prev =
-    tracker.lastUnprovenGuard &&
-    (!tracker.lastUnprovenGuard.key ||
-      !tracker.provenStoppedKeys.has(tracker.lastUnprovenGuard.key))
-      ? tracker.lastUnprovenGuard
-      : null
-  tracker.lastUnprovenGuard = prev
-    ? pickNewerCandidate(prev, candidate, tracker.observedOrderByKey)
-    : candidate
+  const idx = tracker.unprovenGuards.findIndex((item) => sameObservedIncarnation(item, candidate))
+  if (idx !== -1) {
+    tracker.unprovenGuards[idx] = pickNewerCandidate(
+      tracker.unprovenGuards[idx],
+      candidate,
+      tracker.observedOrderByKey
+    )
+    return
+  }
+  tracker.unprovenGuards.push(candidate)
+  while (tracker.unprovenGuards.length > MAX_UNPROVEN_GUARDS) {
+    tracker.unprovenGuards.shift()
+  }
 }
 
 export function noteUnprovenLiveOwner(
@@ -72,8 +77,24 @@ export function noteUnprovenLiveOwner(
   if (inc.key && tracker.provenStoppedKeys.has(inc.key)) {
     return
   }
-  // Never bump an older incumbent above a successor authenticated during the wait; only assign order if unseen.
-  noteObservedOrder(tracker, inc)
+  // Never outrank a live successor authenticated during the in-flight recovery.
+  const hasNewerAuthDuringCall =
+    inc.key !== null &&
+    !tracker.observedOrderByKey.has(inc.key) &&
+    (tracker.observedDuringRecovery?.length ?? 0) > 0 &&
+    !tracker.observedDuringRecovery!.some((item) => sameObservedIncarnation(item, inc))
+  if (hasNewerAuthDuringCall && inc.key) {
+    let minOrder = tracker.observationSeq
+    for (const obs of tracker.observedDuringRecovery!) {
+      const order = obs.key ? tracker.observedOrderByKey.get(obs.key) : undefined
+      if (order !== undefined && order < minOrder) {
+        minOrder = order
+      }
+    }
+    tracker.observedOrderByKey.set(inc.key, minOrder - 1)
+  } else {
+    noteObservedOrder(tracker, inc)
+  }
   retainUnprovenGuard(tracker, inc)
 }
 
@@ -175,7 +196,7 @@ export function selectGuardOwner(
   const candidates = [
     handleInc,
     tracker.lastObservedLive,
-    tracker.lastUnprovenGuard,
+    ...tracker.unprovenGuards,
     authInc,
     ...tracker.pendingRestartStops.map((item) => item.target),
     ...tracker.pending,
@@ -191,6 +212,6 @@ export function selectGuardOwner(
     pickNewerCandidate(acc, next, tracker.observedOrderByKey)
   )
   noteObservedOrder(tracker, chosen)
-  tracker.lastUnprovenGuard = chosen
+  retainUnprovenGuard(tracker, chosen)
   return ownerFromIncarnation(chosen)
 }

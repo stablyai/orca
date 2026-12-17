@@ -14,8 +14,10 @@ import {
   shortDaemonSocketDir
 } from '../../endpoint/publication/daemon-socket-endpoint-path'
 import { probePreConnectCleanupResult } from '../../launch/daemon-cleanup-probes'
+import * as daemonHealth from '../../health/daemon-health'
 import * as endpointAdoption from '../../launch/daemon-endpoint-adoption'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
+import * as launchPaths from '../../launch/daemon-launch-paths'
 import * as launchedChild from '../../launch/daemon-launched-child'
 import { createOutOfProcessLauncher } from '../../launch/daemon-out-of-process-launcher'
 import {
@@ -35,7 +37,9 @@ import { killStaleDaemon } from '../../launch/daemon-stale-kill'
 import * as daemonLifecycleEvent from '../../observability/daemon-lifecycle-event'
 import {
   createCurrentDaemonRespawnHandler,
-  noteDaemonIncarnationObservedLive
+  getKnownGuardOwner,
+  noteDaemonIncarnationObservedLive,
+  noteDaemonIncarnationProvenStopped
 } from './daemon-current-adapter'
 
 function cleanupRelocatedSocketDir(dir: string): void {
@@ -477,6 +481,210 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       if (liveChildB.exitCode === null && liveChildB.signalCode === null) {
         liveChildB.kill('SIGKILL')
       }
+    }
+
+    // Round 42 (1): Manual cleanup seeing live B after A exited notifies onLiveOwnerObserved(B)
+    // and rejects with DaemonEndpointOwnershipError instead of losing B if pidPath then vanishes.
+    const r42DeadA = { pid: 9_401, startedAtMs: 1_000, launchNonce: 'r42-dead-A' }
+    const r42LiveB = { pid: 9_402, startedAtMs: 2_000, launchNonce: 'r42-live-B' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r42LiveB)
+    const killR421 = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === r42DeadA.pid) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    const probeR421 = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('missing')
+    const r42Observed: unknown[] = []
+    let r42Stopped = 0
+    try {
+      await expect(
+        probePreConnectCleanupResult({
+          socketPath,
+          pidPath,
+          idleOnly: false,
+          idleErrorExitWaitMs: 50,
+          expectedOwner: r42DeadA,
+          expectedOwnerPid: r42DeadA.pid,
+          observedPid: r42DeadA.pid,
+          preProbeLegacyPid: null,
+          options: {
+            waitForProcessExit: true,
+            onTargetStopped: () => void r42Stopped++,
+            onLiveOwnerObserved: (owner) => void r42Observed.push(owner)
+          }
+        })
+      ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(r42Stopped).toBe(1)
+      expect(r42Observed).toEqual([expect.objectContaining(r42LiveB)])
+    } finally {
+      killR421.mockRestore()
+      probeR421.mockRestore()
+    }
+
+    // Round 42 (2): Previously unseen PID-only A fails reprobe AFTER B authenticates mid-wait;
+    // B stays ranked ahead of A, and even after A exits B remains the active guard owner.
+    const r42UnseenA = { pid: 9_410, startedAtMs: 2_000, launchNonce: 'r42-unseen-A' }
+    const r42AuthB = { pid: 9_411, startedAtMs: 1_500, launchNonce: 'r42-auth-B' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r42UnseenA)
+    const killR422 = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+    })
+    const warnR422 = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const spawnerR422 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: r42UnseenA,
+          knownOwner,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            // B authenticates directly while reprobe for unseen A is in flight!
+            noteDaemonIncarnationObservedLive(spawnerR422, r42AuthB)
+            throw new Error('reprobe failed')
+          },
+          launchNonce: 'r42-next',
+          onIncumbentReplaced
+        })
+        throw new Error('unexpected spawn')
+      }
+    })
+    try {
+      const respawnR422 = createCurrentDaemonRespawnHandler(spawnerR422, () => null)
+      await expect(respawnR422('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(getKnownGuardOwner(spawnerR422, null)).toEqual(r42AuthB)
+      noteDaemonIncarnationProvenStopped(spawnerR422, r42UnseenA)
+      expect(getKnownGuardOwner(spawnerR422, null)).toEqual(r42AuthB)
+    } finally {
+      killR422.mockRestore()
+      warnR422.mockRestore()
+    }
+
+    // Round 42 (3): B authenticates mid-health-probe AFTER caller guard snapshot -> launcher rechecks
+    // getKnownOwner before spawning and refuses with DaemonEndpointOwnershipError instead of launching C.
+    const r42MidB = { pid: 9_420, startedAtMs: 2_000, launchNonce: 'r42-mid-B' }
+    await rm(pidPath, { force: true })
+    const killR423 = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    const healthR423 = vi.spyOn(daemonHealth, 'checkDaemonHealth').mockResolvedValue('unreachable')
+    const sessionsR423 = vi.spyOn(launchPaths, 'getAliveDaemonSessionCount').mockResolvedValue(null)
+    const spawnR423 = vi.spyOn(launchedChild, 'launchDaemonChild')
+    const spawnerR423 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: createOutOfProcessLauncher(dir)
+    })
+    healthR423.mockImplementationOnce(async () => {
+      noteDaemonIncarnationObservedLive(spawnerR423, r42MidB)
+      return 'unreachable'
+    })
+    try {
+      const respawnR423 = createCurrentDaemonRespawnHandler(spawnerR423, () => null)
+      await expect(respawnR423('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(spawnR423).not.toHaveBeenCalled()
+    } finally {
+      killR423.mockRestore()
+      healthR423.mockRestore()
+      sessionsR423.mockRestore()
+      spawnR423.mockRestore()
+    }
+
+    // Round 42 (4): Ready child B cleanup throws EPERM -> launcher still records unprovenLiveOwner(B).
+    await rm(pidPath, { force: true })
+    const liveChildR42 = spawn(process.execPath, ['-e', 'setInterval(() => {}, 60_000)'], {
+      stdio: 'ignore',
+      windowsHide: true
+    })
+    const r42ChildB = { pid: liveChildR42.pid!, startedAtMs: 2_000, launchNonce: 'r42-h4-B' }
+    const launchR424 = vi
+      .spyOn(launchedChild, 'launchDaemonChild')
+      .mockResolvedValue({ child: liveChildR42, identity: r42ChildB })
+    const leaseR424 = vi
+      .spyOn(endpointAdoption, 'holdDaemonAdoptionLease')
+      .mockRejectedValueOnce(new DaemonEndpointOwnershipError('lease mismatch'))
+    const cleanupR424 = vi
+      .spyOn(launchedChild, 'cleanupFailedChildLease')
+      .mockRejectedValueOnce(Object.assign(new Error('EPERM'), { code: 'EPERM' }))
+    const r424Calls: { id: unknown; unprovenLiveOwner?: boolean }[] = []
+    try {
+      await expect(
+        createOutOfProcessLauncher(dir)(
+          socketPath,
+          tokenPath,
+          pidPath,
+          r42ChildB.launchNonce,
+          undefined,
+          undefined,
+          undefined,
+          undefined,
+          (id, details) =>
+            void r424Calls.push({ id, unprovenLiveOwner: details?.unprovenLiveOwner })
+        )
+      ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(r424Calls).toEqual([{ id: r42ChildB, unprovenLiveOwner: true }])
+    } finally {
+      launchR424.mockRestore()
+      leaseR424.mockRestore()
+      cleanupR424.mockRestore()
+      if (liveChildR42.exitCode === null && liveChildR42.signalCode === null) {
+        liveChildR42.kill('SIGKILL')
+      }
+    }
+
+    // Round 42 (5): Direct preserveDaemon ENOENT after 2-session count retains preflight-only B on retry
+    // and emits NO false died_respawn for authenticated live B.
+    const r42BusyB = { pid: 9_430, startedAtMs: 2_000, launchNonce: 'r42-busy-B' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r42BusyB)
+    const healthR425 = vi.spyOn(daemonHealth, 'checkDaemonHealth').mockResolvedValue('unreachable')
+    const sessionsR425 = vi.spyOn(launchPaths, 'getAliveDaemonSessionCount').mockResolvedValue(2)
+    const warnR425 = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const trackR425 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
+      .mockImplementation(() => {})
+    const spawnerR425 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        const preserved = await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: r42BusyB,
+          knownOwner,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' })
+          },
+          launchNonce: 'r42-busy-next',
+          onIncumbentReplaced
+        })
+        return preserved ?? { launchNonce: 'unexpected', shutdown: async () => {} }
+      }
+    })
+    try {
+      noteDaemonIncarnationObservedLive(spawnerR425, r42BusyB)
+      const respawnR425 = createCurrentDaemonRespawnHandler(spawnerR425, () => r42BusyB)
+      await expect(respawnR425('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(trackR425).not.toHaveBeenCalled()
+      expect(getKnownGuardOwner(spawnerR425, null)).toEqual(r42BusyB)
+    } finally {
+      healthR425.mockRestore()
+      sessionsR425.mockRestore()
+      warnR425.mockRestore()
+      trackR425.mockRestore()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

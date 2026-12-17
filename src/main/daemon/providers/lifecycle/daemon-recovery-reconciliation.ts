@@ -259,6 +259,7 @@ export function createRestartCleanupHooks(
       death.retireProvenIncarnation(death.getDeathTracker(spawner), target, {
         provenStopped: false
       }),
+    onLiveOwnerObserved: (owner: DaemonPidOwner) => noteDaemonUnprovenLiveOwner(spawner, owner),
     onTargetStopped
   }
 }

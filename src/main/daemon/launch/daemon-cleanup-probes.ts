@@ -19,13 +19,21 @@ export const DAEMON_SELF_SHUTDOWN_WAIT_MS = 5_000
 const OWNERSHIP_CHANGED_ERROR =
   'Daemon cleanup aborted: the endpoint is owned by a different daemon than expected'
 
-export function safeCallback(fn?: () => void): void {
+export const safeCallback = (fn?: () => void): void => {
   try {
     fn?.()
   } catch {
     // Keep teardown/telemetry hooks isolated so listener errors never mask ownership guards.
   }
 }
+
+const notifyObservedLiveOwner = (
+  options: Pick<CleanupDaemonForProtocolOptions, 'onLiveOwnerObserved'> | undefined,
+  waitResult: exitWait.ShutdownExitWaitResult
+): void =>
+  waitResult.observedLiveOwner
+    ? safeCallback(() => options?.onLiveOwnerObserved?.(waitResult.observedLiveOwner!))
+    : undefined
 
 export async function verifyUnackedShutdownExit(params: {
   socketPath: string
@@ -34,7 +42,10 @@ export async function verifyUnackedShutdownExit(params: {
   target: DaemonEndpointIdentity | null
   error: unknown
   killedRelayCount?: number
-  options?: Pick<CleanupDaemonForProtocolOptions, 'onShutdownAccepted' | 'onTargetStopped'>
+  options?: Pick<
+    CleanupDaemonForProtocolOptions,
+    'onShutdownAccepted' | 'onTargetStopped' | 'onLiveOwnerObserved'
+  >
 }): Promise<{ shutdownAccepted: boolean }> {
   if (params.observedPid === undefined) {
     throw params.error
@@ -48,6 +59,7 @@ export async function verifyUnackedShutdownExit(params: {
     DAEMON_SELF_SHUTDOWN_WAIT_MS,
     { waitForProcessExit: true }
   )
+  notifyObservedLiveOwner(params.options, waitResult)
   // Let any already-reaped local child 'exit' callback fire before refreshing exit proof and classification.
   await new Promise<void>((resolve) => setImmediate(resolve))
   let targetExited =
@@ -104,7 +116,7 @@ export async function settleNonIdleShutdownExit(params: {
   killedRelayCount?: number
   options?: Pick<
     CleanupDaemonForProtocolOptions,
-    'waitForProcessExit' | 'onShutdownAccepted' | 'onTargetStopped'
+    'waitForProcessExit' | 'onShutdownAccepted' | 'onTargetStopped' | 'onLiveOwnerObserved'
   >
 }): Promise<void> {
   const stopInfo = { killedRelayCount: params.killedRelayCount }
@@ -120,6 +132,7 @@ export async function settleNonIdleShutdownExit(params: {
         acceptUnlinkedAfterRetire: params.observedPid === process.pid
       }
     )
+    notifyObservedLiveOwner(params.options, waitResult)
     await new Promise<void>((resolve) => setImmediate(resolve))
     let targetExited =
       waitResult.targetExited ||
@@ -196,6 +209,7 @@ export async function probePreConnectCleanupResult(params: {
         targetConfirmedExited: params.options.targetConfirmedExited
       }
     )
+    notifyObservedLiveOwner(params.options, waitResult)
     const targetExited =
       waitResult.status === 'exited' ||
       waitResult.targetExited ||
@@ -253,23 +267,19 @@ export async function probePreConnectCleanupResult(params: {
   return { cleaned: false, killedCount: 0 }
 }
 
-export function toUnackedExitResult(
+export const toUnackedExitResult = (
   waitStatus: 'exited' | 'replaced' | 'timeout',
   exitedOutcome?: 'retired'
-): OrphanedDaemonCleanupResult {
-  if (waitStatus === 'exited') {
-    return {
-      cleaned: true,
-      killedCount: 0,
-      ...(exitedOutcome ? { idleOutcome: exitedOutcome } : {})
-    }
-  }
-  return {
-    cleaned: false,
-    killedCount: 0,
-    ...(waitStatus === 'replaced' ? { idleOutcome: 'replaced' as const } : {})
-  }
-}
+): OrphanedDaemonCleanupResult =>
+  waitStatus === 'exited'
+    ? { cleaned: true, killedCount: 0, ...(exitedOutcome ? { idleOutcome: exitedOutcome } : {}) }
+    : {
+        cleaned: false,
+        killedCount: 0,
+        ...(waitStatus === 'replaced' ? { idleOutcome: 'replaced' as const } : {})
+      }
+
+const IDLE_DISCONNECT_CODES = new Set(['ENOENT', 'ECONNREFUSED', 'ECONNRESET', 'EPIPE', 'EOF'])
 
 export function isIdleCleanupDisconnectError(error: unknown): boolean {
   if (
@@ -292,13 +302,7 @@ export function isIdleCleanupDisconnectError(error: unknown): boolean {
     typeof error === 'object' && error !== null && 'code' in error && typeof error.code === 'string'
       ? error.code
       : ''
-  return (
-    code === 'ENOENT' ||
-    code === 'ECONNREFUSED' ||
-    code === 'ECONNRESET' ||
-    code === 'EPIPE' ||
-    code === 'EOF'
-  )
+  return IDLE_DISCONNECT_CODES.has(code)
 }
 
 export async function readPidRecord(pidPath: string) {

@@ -69,10 +69,9 @@ async function runRestartDaemon(
   const currentSpawner = daemonState.getDaemonSpawner()
   const currentAdapter = daemonState.getDaemonProvider()
   if (!currentSpawner || !currentAdapter) {
-    if (options.confirmedDaemon) {
-      throw new adoption.DaemonEndpointOwnershipError('Terminal service unavailable for restart')
-    }
-    throw new Error('restartDaemon called before initDaemonPtyProvider')
+    throw options.confirmedDaemon
+      ? new adoption.DaemonEndpointOwnershipError('Terminal service unavailable for restart')
+      : new Error('restartDaemon called before initDaemonPtyProvider')
   }
 
   const currentOnly = routing.getCurrentDaemonAdapter(currentAdapter)
@@ -235,6 +234,7 @@ async function runRestartDaemon(
     const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled, {
       restartOwnerStopped: primaryCleanup.cleaned,
       knownOwner,
+      getKnownOwner: () => lifecycle.getKnownGuardOwner(currentSpawner, expectedOwner),
       onIncumbentReplaced: restartTeardown.createRestartIncumbentReplacedHandler({
         expectedOwner,
         retireIncarnation: (id, opts) =>

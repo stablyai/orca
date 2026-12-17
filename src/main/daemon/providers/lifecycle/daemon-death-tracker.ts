@@ -39,9 +39,7 @@ export function reviveObservedIncarnation(
   if (incarnation) {
     match.noteObservedOrder(tracker, incarnation, true)
     tracker.lastObservedLive = incarnation
-    if (incarnation.pid !== null) {
-      tracker.lastUnprovenGuard = incarnation
-    }
+    match.retainUnprovenGuard(tracker, incarnation)
   }
 }
 

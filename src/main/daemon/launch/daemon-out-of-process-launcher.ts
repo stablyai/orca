@@ -1,4 +1,3 @@
-import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { runHostDaemonLaunch } from '../../startup/quit/host-shutdown-state'
 import { randomUUID } from 'node:crypto'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
@@ -7,6 +6,7 @@ import {
   resolveAotDaemonRustPtyHostBin
 } from './daemon-launched-child-spawn'
 import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
+import { assertNoLiveGuardBeforeSpawn, leaseOrCleanupLaunchedChild } from './daemon-preflight-guard'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
 import { LOCAL_PTY_STARTUP_FAIL_OPEN_TIMEOUT_MS } from '../../startup/pty-startup/first-window-startup-services'
@@ -51,7 +51,8 @@ export function createOutOfProcessLauncher(
     replaceReason,
     onIncumbentReplaced,
     knownOwner,
-    restartOwnerStopped
+    restartOwnerStopped,
+    getKnownOwner
   ) =>
     runHostDaemonLaunch(async (signal) => {
       signal.throwIfAborted()
@@ -229,6 +230,7 @@ export function createOutOfProcessLauncher(
           attributedReason: replaceReason ?? null,
           initialOwner,
           knownOwner,
+          getKnownOwner,
           restartOwner,
           restartOwnerStopped,
           isRestartCanceled,
@@ -245,6 +247,7 @@ export function createOutOfProcessLauncher(
         if (preservedHandle) {
           return preservedHandle
         }
+        assertNoLiveGuardBeforeSpawn(getKnownOwner, onIncumbentReplaced)
 
         const launchGeneration = await refreshAppImageGeneration()
         if (generation && 'fallback' in generation) {
@@ -277,18 +280,12 @@ export function createOutOfProcessLauncher(
           return await preserveDaemon()
         }
 
-        try {
-          return await leaseHandle(launchedChild.launchedDaemonHandle(launched), {
-            expectedIdentity: launched.identity
-          })
-        } catch (error) {
-          if (await launchedChild.cleanupFailedChildLease(launched, pidPath, error)) {
-            onIncumbentReplaced?.(launched.identity)
-          } else if (!childProcessHasExited(launched.child)) {
-            onIncumbentReplaced?.(launched.identity, { unprovenLiveOwner: true })
-          }
-          throw error
-        }
+        return await leaseOrCleanupLaunchedChild({
+          launched,
+          pidPath,
+          leaseHandle,
+          onIncumbentReplaced
+        })
       } catch (error) {
         releaseAdoptionClient()
         if (signal?.aborted) {

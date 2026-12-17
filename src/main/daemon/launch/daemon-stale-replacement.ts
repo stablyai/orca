@@ -11,6 +11,13 @@ import type { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
 import type { LiveHandoverAttemptResult } from './daemon-live-handover'
+import {
+  endpointIsProvenDead,
+  probeSocketConnect
+} from '../endpoint/publication/daemon-endpoint-probe'
+import { readPidRecord } from './daemon-cleanup-probes'
+import { daemonMayStillRunFromPidRecord } from './daemon-legacy-process-liveness'
+import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import type { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import type { DaemonProcessHandle } from './daemon-spawner'
 import type { OnIncumbentReplacedCallback } from './daemon-spawner-types'
@@ -136,27 +143,23 @@ export async function replaceStaleOrMismatchedDaemon(
   return null
 }
 
-export function resolvePreflightCallerGuard(options: {
-  restartOwner?: DaemonEndpointIdentity | null
-  restartOwnerStopped?: boolean
-  knownOwner?: DaemonPidOwner | null
-}): DaemonPidOwner | null {
-  if (!options.restartOwnerStopped) {
-    return options.restartOwner ?? options.knownOwner ?? null
+export async function reclaimPreviousBootDaemonPid(
+  pidPath: string,
+  socketPath: string,
+  isCanceled: () => boolean,
+  expected?: DaemonPidOwner
+): Promise<boolean> {
+  const record = await readPidRecord(pidPath)
+  if (!record || (expected && !sameEndpointIdentity(expected, record.owner))) {
+    return false
   }
-  return options.knownOwner &&
-    (!options.restartOwner || !sameEndpointIdentity(options.knownOwner, options.restartOwner))
-    ? options.knownOwner
-    : null
-}
-
-export function resolvePreflightRequiredNonce(
-  restartOwner: DaemonEndpointIdentity | null | undefined,
-  expectedOwner: DaemonPidOwner | null
-): string | undefined {
-  return restartOwner && expectedOwner && sameEndpointIdentity(restartOwner, expectedOwner)
-    ? restartOwner.launchNonce
-    : undefined
+  // Another cleanup can temporarily hold the path, so prove exit from the captured record.
+  return (
+    !(await daemonMayStillRunFromPidRecord(record.contents)) &&
+    !isCanceled() &&
+    endpointIsProvenDead(await probeSocketConnect(socketPath)) &&
+    claimAndUnlinkDaemonPidFile(pidPath, (text) => text === record.contents && !isCanceled())
+  )
 }
 
 /** Process-level recovery for an unresponsive incumbent, separating kill attribution from confirmed absence. */

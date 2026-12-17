@@ -69,7 +69,8 @@ export type DaemonLauncher = (
   replaceReason?: DaemonReplaceReason,
   onIncumbentReplaced?: OnIncumbentReplacedCallback,
   knownOwner?: DaemonPidOwner | null,
-  restartOwnerStopped?: boolean
+  restartOwnerStopped?: boolean,
+  getKnownOwner?: () => DaemonPidOwner | null
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonEnsureRunningOptions = {
@@ -81,6 +82,8 @@ export type DaemonEnsureRunningOptions = {
   onIncumbentReplaced?: OnIncumbentReplacedCallback
   /** Known live owner used strictly as a launch guard if pidPath vanished or tore (never as signal authorization). */
   knownOwner?: DaemonPidOwner | null
+  /** Live guard getter rechecked after async preflight probes and right before spawning a child. */
+  getKnownOwner?: () => DaemonPidOwner | null
   /** True when manual restart cleanup already verified exact exit of restartOwner. */
   restartOwnerStopped?: boolean
 }
@@ -140,6 +143,8 @@ export type CleanupDaemonForProtocolOptions = {
   onShutdownAccepted?: () => void
   /** Invoked once the target daemon is verified exited/stopped (for one-time local PTY/relay teardown). */
   onTargetStopped?: (info?: { killedRelayCount?: number }) => void
+  /** Invoked whenever cleanup observes a different live daemon owning the endpoint or PID record. */
+  onLiveOwnerObserved?: (owner: DaemonPidOwner) => void
 }
 
 export type ReplacementPreflightOptions = {
@@ -152,6 +157,7 @@ export type ReplacementPreflightOptions = {
   attributedReason: DaemonReplaceReason | null
   initialOwner: DaemonPidOwner | null
   knownOwner?: DaemonPidOwner | null
+  getKnownOwner?: () => DaemonPidOwner | null
   restartOwner?: DaemonEndpointIdentity | null
   restartOwnerStopped?: boolean
   isRestartCanceled?: () => boolean

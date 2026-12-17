@@ -150,6 +150,12 @@ export async function runIntentionalDaemonReplacement(params: {
     }
   }
   tracker.observedDuringRecovery = observedDuringCall
+  const getKnownOwner = () =>
+    selectGuardOwner(
+      incarnationFromHandle(spawner.getHandle()),
+      incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null),
+      tracker
+    )
   const knownOwner = selectGuardOwner(handleBefore, authBefore, tracker)
   try {
     // Preserve the live handle if throttled so a subsequent death is still observed.
@@ -157,7 +163,8 @@ export async function runIntentionalDaemonReplacement(params: {
       clearHandleOnAdmit: true,
       replaceReason: reason,
       onIncumbentReplaced,
-      knownOwner
+      knownOwner,
+      getKnownOwner
     })
   } catch (error) {
     clearObserved()
