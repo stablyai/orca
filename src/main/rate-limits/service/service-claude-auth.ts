@@ -49,7 +49,7 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     this.pendingReceipts = batch
     void resolve(target)
       .then((auth) => {
-        if (this.pendingReceipts === batch && !this.publicationStopped && !auth.usageError) {
+        if (this.pendingReceipts === batch && !this.publicationStopped) {
           this.rememberClaudeAuthSnapshot(auth, generation, target)
         }
       })
@@ -73,6 +73,11 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
       claudeGeneration !== this.claudeFetchGeneration ||
       !this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
     ) {
+      return
+    }
+    // A stopped distro can wake before the next poll. Leave any receipt resolution in flight.
+    if (authPreparation?.usageError) {
+      this.lastClaudeAuthSnapshot = null
       return
     }
     const snapshot = {
@@ -100,10 +105,8 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
       this.isSameClaudeTarget(pending.target, claudeTarget)
     ) {
       this.pendingReceipts = undefined
-      if (!authPreparation?.usageError) {
-        for (const { event, source } of pending.events) {
-          this.acceptRawClaudeRateLimits(event, source)
-        }
+      for (const { event, source } of pending.events) {
+        this.acceptRawClaudeRateLimits(event, source)
       }
     }
   }

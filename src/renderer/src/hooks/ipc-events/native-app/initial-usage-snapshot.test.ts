@@ -83,6 +83,34 @@ it('keeps newer snapshot usage and replays only fresher deltas for the same acco
   expect(published[0].inactiveClaudeAccounts[0].rateLimits).toEqual(reading(30, account))
 })
 
+it('keeps newer usage for the Ubuntu slot resolved by an unnamed WSL target on retry', async () => {
+  const { initial, published, attempt, disconnect } = setup()
+  const ubuntu = { accountId: null, runtime: 'wsl', wslDistro: 'Ubuntu' } as const
+  const active = { provider: 'claude', accountId: null, isFetching: false } as const
+  const usage = (updatedAt: number, usedPercent: number) => ({
+    ...reading(updatedAt, ubuntu),
+    session: { usedPercent, windowMinutes: 300, resetsAt: null, resetDescription: null }
+  })
+  const retry = disconnect()
+  await attempt
+  initial.setDemand(false)
+  const pending = initial.setDemand(true)
+  initial.remember([
+    { ...active, rateLimits: usage(20, 65) },
+    { ...active, rateLimits: reading(30, { ...ubuntu, wslDistro: 'Debian' }) },
+    { ...active, rateLimits: reading(40, { ...ubuntu, accountId: 'other' }) },
+    { ...active, rateLimits: reading(50, { ...ubuntu, wslDistro: null }) }
+  ])
+  retry.resolve(
+    createEmptyRateLimitState({
+      claudeTarget: { runtime: 'wsl', wslDistro: null },
+      claude: usage(10, 21)
+    })
+  )
+  await pending
+  expect(published[0].claude?.session?.usedPercent).toBe(65)
+})
+
 it('keeps a newer inactive host reading across a retry with WSL selected', async () => {
   const { initial, published, attempt, disconnect } = setup()
   const host = { accountId: 'local', runtime: 'host', wslDistro: null } as const

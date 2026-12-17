@@ -27,9 +27,10 @@ function newerThanSnapshot(state: RateLimitState, update: AccountUsageUpdate): b
     return false
   }
   const previous = usageSlot(current)
+  const defaultWsl = accountId === null && target.runtime === 'wsl' && target.wslDistro == null
   // Older hosts omit attribution. Never replace an attributed reading with an anonymous one.
   if (!slot) {
-    return !previous
+    return !previous && !defaultWsl
   }
   if (previous && !isSameUsageSlot(previous, slot)) {
     return false
@@ -42,10 +43,11 @@ function newerThanSnapshot(state: RateLimitState, update: AccountUsageUpdate): b
       !isSameUsageSlot(slot, usageSlot(selected))
     )
   }
-  return (
-    isSameUsageSlot(slot, { ...target, accountId: slot.accountId }) &&
-    !rows.some((item) => item.accountId === id)
-  )
+  // Only the matching selected slot above can identify the default distro.
+  const matchesTarget = defaultWsl
+    ? previous?.runtime === 'wsl'
+    : isSameUsageSlot(slot, { ...target, accountId: slot.accountId })
+  return matchesTarget && !rows.some((item) => item.accountId === id)
 }
 
 function rememberNewest(

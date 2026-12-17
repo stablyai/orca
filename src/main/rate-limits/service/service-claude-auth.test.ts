@@ -87,6 +87,49 @@ const ubuntuAuth: ClaudeRuntimeAuthPreparation = {
   readingAccount: { ...ubuntu, accountId: null }
 }
 
+it.each(['before', 'during'])(
+  'recovers Ubuntu usage when a stopped-distro poll fails %s receipt resolution',
+  async (timing) => {
+    const limits = new RateLimitService()
+    const stopped = Promise.withResolvers<ClaudeRuntimeAuthPreparation>()
+    const awake = Promise.withResolvers<ClaudeRuntimeAuthPreparation>()
+    limits.setClaudeOAuthUsageEnabledResolver(() => false)
+    limits.setClaudeFetchTarget({ runtime: 'wsl' })
+    limits.setClaudeAuthPreparationResolver(() => stopped.promise)
+    limits.start({ fetchImmediately: false })
+    const post = (percent: number) =>
+      limits.ingestLiveClaudeRateLimits(
+        { configDir: null, fiveHour: { used_percentage: percent }, sevenDay: null },
+        { runtime: 'wsl', wslDistro: 'ubuntu' }
+      )
+    try {
+      limits.setClaudeAuthPreparationResolver(() => awake.promise)
+      if (timing === 'during') {
+        post(46)
+      }
+      stopped.resolve({
+        configDir: '',
+        envPatch: {},
+        provenance: 'profile:unavailable',
+        usageError: 'WSL distro Ubuntu is not running.'
+      })
+      expect((await limits.getState()).claude?.status).toBe('unavailable')
+      if (timing === 'before') {
+        post(46)
+      }
+      awake.resolve(ubuntuAuth)
+      expect((await limits.getState()).claude).toMatchObject({
+        session: { usedPercent: 46 },
+        usageMetadata: { source: 'live-session', readingAccount: ubuntuAuth.readingAccount }
+      })
+      post(54)
+      expect(limits.usageReading('claude')?.session?.usedPercent).toBe(54)
+    } finally {
+      limits.stop()
+    }
+  }
+)
+
 it('does not replay a cold Windows System Default report into the selected WSL account', async () => {
   vi.stubEnv('CLAUDE_CONFIG_DIR', undefined)
   const limits = service()
