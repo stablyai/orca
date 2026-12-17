@@ -1,8 +1,9 @@
 // The user's own agent CLI on this host, as a new chat finds it; never Orca's copy.
 
-import { readFile, realpath } from 'node:fs/promises'
+import { access, readFile, realpath } from 'node:fs/promises'
+import { constants } from 'node:fs'
 import { homedir } from 'node:os'
-import { delimiter, isAbsolute, join, win32 } from 'node:path'
+import { dirname, delimiter, isAbsolute, join, win32 } from 'node:path'
 import { parseWindowsCmdShim } from '@orca/process-host/windows-cmd-shim-resolution'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -35,6 +36,8 @@ export type OwnAgentCli = {
   command: string
   /** Read as a chat's version check reads it. */
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
+  /** The folder holding the installed file, when this account can't write to it. */
+  unwritableDirectory?: string
 }
 
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
@@ -95,11 +98,39 @@ export async function findOwnAgentCli(
   ) {
     return null
   }
+  const unwritableDirectory = await unwritableInstallDirectory(realPath)
   return {
     program,
     realPath,
     env,
     command,
-    version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } }
+    version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
+    ...(unwritableDirectory ? { unwritableDirectory } : {})
   }
+}
+
+// A mise or Volta shim on PATH resolves to that manager's own binary; the CLI it runs lives elsewhere.
+const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
+
+// A self-updater replaces the installed file, which takes write access to its folder. Homebrew
+// keeps its own kegs writable only to itself, and Windows ACLs aren't what access() reads.
+export async function unwritableInstallDirectory(
+  realPath: string,
+  platform: NodeJS.Platform = process.platform
+): Promise<string | undefined> {
+  if (
+    platform === 'win32' ||
+    /\/(?:Cellar|Caskroom)\//.test(realPath) ||
+    SHIM_LAUNCHER.test(realPath)
+  ) {
+    return undefined
+  }
+  const directory = dirname(realPath)
+  return access(directory, constants.W_OK).then(
+    () => undefined,
+    (error: NodeJS.ErrnoException) =>
+      error.code === 'EACCES' || error.code === 'EPERM' || error.code === 'EROFS'
+        ? directory
+        : undefined
+  )
 }

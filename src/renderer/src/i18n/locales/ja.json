@@ -35058,6 +35058,7 @@
     "unreadAfterUpdate": "更新後、Orca は {{location}} のバージョンを読み取れませんでした。",
     "readsVersion": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。",
     "readsBehindLatest": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。最新リリースは {{latest}} です。",
+    "unwritableInstall": "Orca は {{agent}} を更新できません。{{directory}} にインストールされており、このアカウントには書き込み権限がありません。インストールに使ったツールで更新してください。",
     "statusCount_one": "{{count}} 件の CLI アップデート",
     "toastUpdating_one": "{{count}} 件中 {{current}} 件目の CLI を更新中",
     "toastDone_one": "{{count}} 件の CLI を更新しました",
