@@ -218,7 +218,9 @@ function FrontMatterBanner({ inner }: { inner: string }): React.JSX.Element {
           {t('auto.components.editor.EditorContent.56dba34e1a', '(edit in source mode)')}
         </span>
       </div>
-      <pre className="whitespace-pre-wrap text-xs text-muted-foreground font-mono">{inner}</pre>
+      <pre className="whitespace-pre-wrap break-words text-xs text-muted-foreground font-mono">
+        {inner}
+      </pre>
     </div>
   )
 }
