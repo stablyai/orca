@@ -20,7 +20,6 @@ const LINKED = {
 }
 
 const fake = new FakeConnectorCloud()
-let currentAccount: string | null | undefined
 fake.forced.set(START, {
   status: 200,
   body: { authorizeUrl: 'https://github.com/login/oauth/authorize?state=s' }
@@ -34,12 +33,8 @@ const context = {
   caller: { kind: 'mobile' },
   runtime: {
     bots: { assertEnabled: () => {} },
-    getConnectorCloud: () => {
-      const transport = new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
-      return currentAccount === undefined
-        ? transport
-        : Object.assign(transport, { knownAccount: () => currentAccount })
-    }
+    getConnectorCloud: () =>
+      new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
   }
 } as unknown as RpcContext
 
@@ -59,7 +54,6 @@ async function call<Name extends Method['name']>(
 }
 
 afterEach(async () => {
-  currentAccount = undefined
   fake.release(START)
   fake.release(LINEAR_START)
   await call('bots.connect.cancel', { source: 'github' })
@@ -171,69 +165,32 @@ it('refuses Slack identity-linking calls when team sharing is off without touchi
   }
 })
 
-it('forwards clientLoopback to cloud and binds redeem to the starting attempt and host account', async () => {
-  currentAccount = 'acct-ada'
-  const first = await call('bots.connect.start', {
+it('forwards clientLoopback to cloud and redeems once via bots.connect.redeem', async () => {
+  const started = await call('bots.connect.start', {
     source: 'linear',
     switchAccount: false,
     returnTo: 'client',
     clientLoopback: { port: 45_123, nonce: NONCE }
   })
-  if (!first.ok) {
-    throw new Error(first.error)
+  if (!started.ok) {
+    throw new Error(started.error)
   }
-  expect(first.value.clientLoopback).toBe(true)
+  expect(started.value.clientLoopback).toBe(true)
   expect(fake.requestsTo(LINEAR_START).map((request) => request.body)).toEqual([
     { v: 1, loopbackPort: 45_123, loopbackNonce: NONCE, loginKey: expect.any(String) }
   ])
-
-  const second = await call('bots.connect.start', {
-    source: 'linear',
-    switchAccount: false,
-    returnTo: 'client',
-    clientLoopback: { port: 45_124, nonce: NONCE }
+  expect(await call('bots.connect.wait', { tripId: started.value.tripId })).toEqual({
+    state: 'done',
+    result: { ok: true, value: null }
   })
-  if (!second.ok) {
-    throw new Error(second.error)
-  }
 
-  // First attempt's tripId is rejected without hitting cloud or dropping the newer attempt.
-  expect(
-    await call('bots.connect.redeem', {
-      source: 'linear',
-      result: RESULT,
-      tripId: first.value.tripId
-    })
-  ).toEqual({ ok: false, error: 'expired' })
-  expect(fake.requestsTo(LINEAR_REDEEM)).toHaveLength(0)
-
-  // Account switch on the host refuses redemption without touching cloud.
-  currentAccount = 'acct-bob'
-  expect(
-    await call('bots.connect.redeem', {
-      source: 'linear',
-      result: RESULT,
-      tripId: second.value.tripId
-    })
-  ).toEqual({ ok: false, error: 'account_changed' })
-  expect(fake.requestsTo(LINEAR_REDEEM)).toHaveLength(0)
-
-  // Fresh attempt with matching account and tripId redeems cleanly.
-  const third = await call('bots.connect.start', {
-    source: 'linear',
-    switchAccount: false,
-    returnTo: 'client',
-    clientLoopback: { port: 45_125, nonce: NONCE }
-  })
-  if (!third.ok) {
-    throw new Error(third.error)
-  }
   fake.forced.set(LINEAR_REDEEM, { status: 200, body: LINKED })
-  expect(
-    await call('bots.connect.redeem', {
-      source: 'linear',
-      result: RESULT,
-      tripId: third.value.tripId
-    })
-  ).toEqual({ ok: true, value: LINKED })
+  expect(await call('bots.connect.redeem', { source: 'linear', result: RESULT })).toEqual({
+    ok: true,
+    value: LINKED
+  })
+  expect(await call('bots.connect.redeem', { source: 'linear', result: RESULT })).toEqual({
+    ok: false,
+    error: 'expired'
+  })
 })

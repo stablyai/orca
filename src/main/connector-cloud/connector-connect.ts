@@ -56,17 +56,10 @@ export type KeepConnectLogin = (
   linked: ConnectorConnectRedeem
 ) => void | Promise<void>
 
-type PendingClientReturn = {
-  until: number
-  loginKey: LoginKey | null
-  tripId?: string
-  account?: string | null
-}
-
 const running = new Map<ConnectorConnectSource, AbortController>()
-// When a client-return trip stops accepting its result, the key its login is sealed to, and the
-// starting attempt/account it is bound to; only such a trip redeems.
-const fallbacks = new Map<ConnectorConnectSource, PendingClientReturn>()
+// When a client-return trip stops accepting its result, and the key its login is sealed to; only
+// such a trip redeems.
+const fallbacks = new Map<ConnectorConnectSource, { until: number; loginKey: LoginKey | null }>()
 
 /** Stops a trip still waiting on the browser; its listener closes and its "Open Orca" link is refused. */
 export function cancelConnectorConnect(source: ConnectorConnectSource): void {
@@ -105,40 +98,21 @@ async function keptLogin(
   return { ok: true, value: linked }
 }
 
-/** Redeems a client-returned result (local desktop loopback or "Open Orca" deep link) for an active trip. */
+/** Redeems an "Open Orca" deep link or client-loopback result for an active client-return trip. */
 export async function redeemConnectorFallback(
   source: ConnectorConnectSource,
   client: Pick<ConnectClient, 'redeemConnect'>,
   result: string,
-  keepLogin?: KeepConnectLogin,
-  options?: { tripId?: string; readCurrentAccount?: () => string | null | undefined }
+  keepLogin?: KeepConnectLogin
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
   const fallback = fallbacks.get(source)
-  const dropFallback = (): void => {
-    if (fallbacks.get(source) === fallback) {
-      fallbacks.delete(source)
-    }
-  }
   if (!fallback || fallback.until <= Date.now()) {
-    dropFallback()
+    fallbacks.delete(source)
     return { ok: false, error: EXPIRED }
-  }
-  if (options?.tripId !== undefined && fallback.tripId !== options.tripId) {
-    return { ok: false, error: EXPIRED }
-  }
-  const accountMatches = (): boolean =>
-    fallback.account === undefined || fallback.account === options?.readCurrentAccount?.()
-  if (!accountMatches()) {
-    dropFallback()
-    return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
   }
   const redeemed = await client.redeemConnect(source, result)
-  if (!accountMatches()) {
-    dropFallback()
-    return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
-  }
   if (redeemed.ok) {
-    dropFallback()
+    fallbacks.delete(source)
   }
   return await keptLogin(redeemed, fallback.loginKey, keepLogin)
 }
@@ -168,8 +142,6 @@ export async function connectConnector(
     addAccess?: ConnectAddAccess
     returnTo?: ConnectReturnTo
     clientLoopback?: ClientLoopback
-    tripId?: string
-    account?: string | null
   }
 ): Promise<BotSlackResult<ConnectorConnectRedeem | null>> {
   running.get(source)?.abort()
@@ -179,7 +151,7 @@ export async function connectConnector(
   const nonce = base64Url(randomBytes(32))
   const loginKey = options.keepLogin ? createConnectLoginKey() : null
   let listening = false
-  let fallback: PendingClientReturn | null = null
+  let fallback: { until: number; loginKey: LoginKey | null } | null = null
   const clearFallback = (): void => {
     if (fallback && fallbacks.get(source) === fallback) {
       fallbacks.delete(source)
@@ -204,12 +176,7 @@ export async function connectConnector(
       throw new Error(FLOW_ERRORS.cancelled)
     }
     if (clientReturn) {
-      fallback = {
-        until: Date.now() + CONNECT_TIMEOUT_MS,
-        loginKey,
-        ...(options.tripId !== undefined ? { tripId: options.tripId } : {}),
-        ...(options.account !== undefined ? { account: options.account } : {})
-      }
+      fallback = { until: Date.now() + CONNECT_TIMEOUT_MS, loginKey }
       fallbacks.set(source, fallback)
     }
     await options.openExternal(started.value.authorizeUrl)

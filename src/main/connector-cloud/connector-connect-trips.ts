@@ -46,7 +46,6 @@ export async function startConnectorTrip(
     addAccess?: ConnectAddAccess
     returnTo?: ConnectReturnTo
     clientLoopback?: ClientLoopback
-    account?: string | null
   }
 ): Promise<
   BotSlackResult<{
@@ -60,12 +59,11 @@ export async function startConnectorTrip(
   const page = new Promise<string>((resolve) => {
     opened = resolve
   })
-  const tripId = randomUUID()
   const outcome = connectConnector(source, client, {
     ...options,
-    tripId,
     openExternal: async (url) => opened(url)
   })
+  const tripId = randomUUID()
   const trip: Trip = { source, result: null, ended: Promise.resolve() }
   trip.ended = outcome.then((result) => {
     trip.result = result

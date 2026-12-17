@@ -278,11 +278,11 @@ export function connectorTripCalls(
         ? callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source }, scope)
         : callRuntimeRpc(botHostTarget(hostId), 'bots.connect.cancel', { source })
       ).catch(() => {}),
-    redeem: (result: string, tripId?: string) =>
+    redeem: (result: string) =>
       call<ConnectorConnectRedeem>(
         hostId,
         'bots.connect.redeem',
-        { source, result, ...(tripId ? { tripId } : {}) },
+        { source, result },
         undefined,
         scope
       )

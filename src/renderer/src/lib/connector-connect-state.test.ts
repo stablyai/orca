@@ -429,7 +429,6 @@ it.each(['linear', 'github'] as const)(
       },
       { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
     )
-    expect(localStorage.length).toBe(0)
 
     await act(async () => {
       waited.resolve({
@@ -443,10 +442,11 @@ it.each(['linear', 'github'] as const)(
     await vi.waitFor(() => {
       expect(result.current).toEqual({ status: 'linked', link })
     })
+    expect(localStorage.length).toBe(0)
     expect(rpc).toHaveBeenCalledWith(
       target,
       'bots.connect.redeem',
-      { source, result: code, tripId },
+      { source, result: code },
       { timeoutMs: undefined, expectedEnvironmentPairingRevision: 4 }
     )
     expect(oauthLoopback.finish).toHaveBeenCalledWith({

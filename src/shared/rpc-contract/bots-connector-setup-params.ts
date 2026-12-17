@@ -119,13 +119,11 @@ export const ConnectorConnectStart = lazyZodSchema(() =>
 )
 export const ConnectorConnectWait = lazyZodSchema(() => z.object({ tripId: z.uuid() }))
 export const ConnectorConnectCancel = lazyZodSchema(() => z.object({ source: Source }))
-/** The client-return result, from `orca://<source>/link` or the desktop loopback; the host checks its shape. */
+/** The "Open Orca" fallback's result, from orca://<source>/link; the host checks its shape. */
 export const ConnectorConnectRedeemParams = lazyZodSchema(() =>
   z.object({
     source: Source,
-    result: z.string().max(512),
-    /** Starting attempt id; when supplied, only that attempt redeems. */
-    tripId: z.uuid().optional()
+    result: z.string().max(512)
   })
 )
 
