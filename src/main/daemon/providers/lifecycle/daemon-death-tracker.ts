@@ -1,3 +1,4 @@
+import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import {
   daemonDiedRespawnMessage,
@@ -20,6 +21,8 @@ const MAX_PENDING_DEATHS = 16
 export type DaemonDeathTracker = {
   /** Un-emitted dead incarnations preserved individually across throttles, quits, and adapter swaps. */
   pending: ObservedIncarnation[]
+  /** Deferred inferred replacement events waiting on reversible quit/validation fences. */
+  pendingReplacements: { reason: DaemonReplaceReason; liveSessionCount: number | null }[]
   /** Incarnation keys already reported dead or superseded; touched on access so pinned auth never evicts. */
   retiredKeys: Set<string>
   /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
@@ -39,6 +42,7 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
   if (!tracker) {
     tracker = {
       pending: [],
+      pendingReplacements: [],
       retiredKeys: new Set<string>(),
       lastObservedLive: null,
       tail: Promise.resolve(),

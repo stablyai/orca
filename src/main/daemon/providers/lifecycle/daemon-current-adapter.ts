@@ -32,27 +32,35 @@ import {
   incarnationFromIdentity,
   sameObservedIncarnation
 } from './daemon-incarnation-match'
-import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
+import {
+  emitPendingReplacements,
+  isLaunchCancellationError,
+  runIntentionalDaemonReplacement
+} from './daemon-replacement-settlement'
 import { isDaemonRestartInFlight, LocalPtyProviderChangedError } from './daemon-restart-state'
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError'
+function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
+  return (
+    tracker.pending.some((item) => item.eligibleForFlush === true) ||
+    tracker.pendingReplacements.length > 0
+  )
+}
+
+function emitEligibleTelemetry(tracker: DaemonDeathTracker): void {
+  emitPendingDeaths(tracker, { eligibleOnly: true })
+  emitPendingReplacements(tracker)
 }
 
 function scheduleVetoFlush(tracker: DaemonDeathTracker): void {
   const reversibleFence = pendingHostQuitVeto() ?? pendingHostUninstallValidation()
-  if (
-    !reversibleFence ||
-    tracker.vetoFlushScheduled ||
-    !tracker.pending.some((item) => item.eligibleForFlush === true)
-  ) {
+  if (!reversibleFence || tracker.vetoFlushScheduled || !hasEligiblePendingTelemetry(tracker)) {
     return
   }
   tracker.vetoFlushScheduled = true
   void reversibleFence.finally(() => {
     tracker.vetoFlushScheduled = false
     if (!isHostStoppingOrShuttingDown()) {
-      emitPendingDeaths(tracker, { eligibleOnly: true })
+      emitEligibleTelemetry(tracker)
     } else {
       // Another reversible fence (e.g. quit pending behind uninstall validation) may still be open.
       scheduleVetoFlush(tracker)
@@ -60,9 +68,9 @@ function scheduleVetoFlush(tracker: DaemonDeathTracker): void {
   })
 }
 
-function flushOrDeferEligibleDeaths(tracker: DaemonDeathTracker): void {
+function flushOrDeferEligibleTelemetry(tracker: DaemonDeathTracker): void {
   if (!isHostStoppingOrShuttingDown()) {
-    emitPendingDeaths(tracker, { eligibleOnly: true })
+    emitEligibleTelemetry(tracker)
     return
   }
   scheduleVetoFlush(tracker)
@@ -93,7 +101,7 @@ export function reconcilePendingDeathsOnRestartCommit(spawner: DaemonSpawner): v
     tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))
   }
   markPendingEligibleForFlush(tracker)
-  flushOrDeferEligibleDeaths(tracker)
+  flushOrDeferEligibleTelemetry(tracker)
   reviveObservedIncarnation(tracker, nextInc)
 }
 
@@ -142,7 +150,7 @@ export function createCurrentDaemonRespawnHandler(
           entryShutdownGen,
           launchSignal,
           getLastAuthenticatedIdentity,
-          flushOrDeferEligibleDeaths
+          flushOrDeferEligibleTelemetry
         })
       }
 
@@ -167,12 +175,11 @@ export function createCurrentDaemonRespawnHandler(
       } catch (error) {
         if (
           !(error instanceof DaemonCrashLoopError) &&
-          !launchSignal.aborted &&
-          !isAbortError(error) &&
+          !isLaunchCancellationError(error, launchSignal) &&
           spawner.getShutdownGeneration() === entryShutdownGen
         ) {
           markPendingEligibleForFlush(tracker)
-          flushOrDeferEligibleDeaths(tracker)
+          flushOrDeferEligibleTelemetry(tracker)
         }
         throw error
       }
@@ -187,7 +194,7 @@ export function createCurrentDaemonRespawnHandler(
       tracker.completedRecoverySeq++
       dropReadoptedSurvivor(tracker, nextHandle, nextInc)
       markPendingEligibleForFlush(tracker)
-      flushOrDeferEligibleDeaths(tracker)
+      flushOrDeferEligibleTelemetry(tracker)
       reviveObservedIncarnation(tracker, nextInc)
       return release
     })

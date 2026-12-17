@@ -1,4 +1,3 @@
-import { isHostStoppingOrShuttingDown } from '../../../startup/quit/host-shutdown-state'
 import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
@@ -30,8 +29,39 @@ import {
   sameObservedIncarnation
 } from './daemon-incarnation-match'
 
-function isAbortError(error: unknown): boolean {
-  return error instanceof Error && error.name === 'AbortError'
+const MAX_PENDING_REPLACEMENTS = 16
+
+/** Distinguish real abort/uninstall cancellation errors from unrelated ordinary launch failures. */
+export function isLaunchCancellationError(error: unknown, launchSignal: AbortSignal): boolean {
+  if (error instanceof Error && error.name === 'AbortError') {
+    return true
+  }
+  if (launchSignal.aborted) {
+    if (error === launchSignal.reason) {
+      return true
+    }
+    if (
+      error instanceof Error &&
+      launchSignal.reason instanceof Error &&
+      error.message === launchSignal.reason.message
+    ) {
+      return true
+    }
+  }
+  return error instanceof Error && error.message === 'Provider startup canceled during uninstall'
+}
+
+export function emitPendingReplacements(tracker: DaemonDeathTracker): void {
+  if (tracker.pendingReplacements.length === 0) {
+    return
+  }
+  for (const item of tracker.pendingReplacements.splice(0)) {
+    try {
+      trackDaemonReplaced(item.reason, item.liveSessionCount)
+    } catch {
+      // Telemetry must never reject a completed recovery or drop its adoption lease.
+    }
+  }
 }
 
 export async function runIntentionalDaemonReplacement(params: {
@@ -41,7 +71,7 @@ export async function runIntentionalDaemonReplacement(params: {
   entryShutdownGen: number
   launchSignal: AbortSignal
   getLastAuthenticatedIdentity?: () => DaemonEndpointIdentity | null
-  flushOrDeferEligibleDeaths: (tracker: DaemonDeathTracker) => void
+  flushOrDeferEligibleTelemetry: (tracker: DaemonDeathTracker) => void
 }): Promise<(() => void) | undefined> {
   const {
     spawner,
@@ -50,7 +80,7 @@ export async function runIntentionalDaemonReplacement(params: {
     entryShutdownGen,
     launchSignal,
     getLastAuthenticatedIdentity,
-    flushOrDeferEligibleDeaths
+    flushOrDeferEligibleTelemetry
   } = params
   const handleBefore = incarnationFromHandle(spawner.getHandle())
   const observedBefore = tracker.lastObservedLive
@@ -81,16 +111,16 @@ export async function runIntentionalDaemonReplacement(params: {
       })
     }
   }
-  const commitInferredSelfRetirement = (emitTelemetry: boolean): void => {
+  const commitInferredSelfRetirement = (allowTelemetry: boolean): void => {
     const hadUnretiredActive = isActiveUnretired()
     consumeActiveExit()
     retireAttributedIncumbents(tracker, priorCandidates)
-    if (emitTelemetry && hadUnretiredActive) {
-      try {
-        trackDaemonReplaced(reason, 0)
-      } catch {
-        // Telemetry must never reject a completed recovery or drop its adoption lease.
+    if (allowTelemetry && hadUnretiredActive) {
+      tracker.pendingReplacements.push({ reason, liveSessionCount: 0 })
+      while (tracker.pendingReplacements.length > MAX_PENDING_REPLACEMENTS) {
+        tracker.pendingReplacements.shift()
       }
+      flushOrDeferEligibleTelemetry(tracker)
     }
   }
 
@@ -122,23 +152,24 @@ export async function runIntentionalDaemonReplacement(params: {
   } catch (error) {
     const isNormalFailure =
       !(error instanceof DaemonCrashLoopError) &&
-      !launchSignal.aborted &&
-      !isAbortError(error) &&
+      !isLaunchCancellationError(error, launchSignal) &&
       spawner.getShutdownGeneration() === entryShutdownGen
     if (!activeBeforeProvenReplaced && isActiveConfirmedCrashed()) {
       recordPendingDeath(tracker, activeBefore)
       if (isNormalFailure) {
         markPendingEligibleForFlush(tracker)
-        flushOrDeferEligibleDeaths(tracker)
+        flushOrDeferEligibleTelemetry(tracker)
       }
     } else if (!activeBeforeProvenReplaced && inferredSelfRetirement) {
-      commitInferredSelfRetirement(isNormalFailure && !isHostStoppingOrShuttingDown())
-    } else if (!activeBeforeProvenReplaced && isActiveUnretired() && activeExitKind() === 'clean') {
+      commitInferredSelfRetirement(isNormalFailure)
+    } else if (
+      !activeBeforeProvenReplaced &&
+      (provenOtherReplaced || (isActiveUnretired() && activeExitKind() === 'clean'))
+    ) {
       consumeActiveExit()
       retireAttributedIncumbents(tracker, priorCandidates)
     } else if (
       !activeBeforeProvenReplaced &&
-      !provenOtherReplaced &&
       activeBefore &&
       !tracker.retiredKeys.has(activeBefore.key ?? '')
     ) {
@@ -168,7 +199,7 @@ export async function runIntentionalDaemonReplacement(params: {
     if (isActiveConfirmedCrashed()) {
       recordPendingDeath(tracker, activeBefore)
     } else if (inferredSelfRetirement) {
-      commitInferredSelfRetirement(!isHostStoppingOrShuttingDown())
+      commitInferredSelfRetirement(true)
     } else if (activeExitKind() === 'clean') {
       consumeActiveExit()
       retireAttributedIncumbents(tracker, priorCandidates)
@@ -177,7 +208,7 @@ export async function runIntentionalDaemonReplacement(params: {
     }
   }
   markPendingEligibleForFlush(tracker)
-  flushOrDeferEligibleDeaths(tracker)
+  flushOrDeferEligibleTelemetry(tracker)
   if (nextInc) {
     for (const prior of priorCandidates) {
       if (prior?.key && !sameObservedIncarnation(prior, nextInc)) {

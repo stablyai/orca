@@ -10,7 +10,13 @@ vi.mock('../../../telemetry/client', () => ({
 }))
 
 import {
+  acquireHostUninstallValidationFence,
+  clearHostQuitPending,
+  markHostQuitPending
+} from '../../../startup/quit/host-shutdown-state'
+import {
   clearDaemonExitRecords,
+  getDaemonExitClassification,
   takeLastDaemonExit,
   watchLaunchedDaemonExit
 } from '../../launch/daemon-exit-record'
@@ -38,6 +44,7 @@ describe('intentional daemon replacement settlement invariants', () => {
   afterEach(() => {
     trackMock.mockReset()
     clearDaemonExitRecords()
+    clearHostQuitPending()
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -278,6 +285,187 @@ describe('intentional daemon replacement settlement invariants', () => {
         '[daemon] Daemon process died (pid 9401, code 139) — respawning'
       )
       expect(takeLastDaemonExit(clockMs, idTtlA)).toBeNull()
+    } finally {
+      nowSpy.mockRestore()
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('retires superseded A on other-ack launch failure, defers inferred replacement across vetoes, distinguishes ordinary failure from abort, and keeps exit matching/LRU consistent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-death-r14-'))
+    dirs.push(dir)
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    let clockMs = 200_000
+    const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => clockMs)
+    try {
+      // 1) Clean adopted/code-0 A self-retires, preflight acknowledges B's shutdown, C fails to launch ->
+      // automatic daemon_died retry MUST emit 0 phantom died_respawn for A.
+      for (const emitCleanCode0BeforeRetry of [false, true]) {
+        trackMock.mockClear()
+        const idA = id(9501, clockMs, `sup-A-${emitCleanCode0BeforeRetry}`)
+        const idB = id(9502, clockMs + 500, `sup-B-${emitCleanCode0BeforeRetry}`)
+        const idC = id(9503, clockMs + 1_000, `sup-C-${emitCleanCode0BeforeRetry}`)
+        const childA = new EventEmitter()
+        let step = 0
+        const s = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+            step++
+            if (step === 1) {
+              if (emitCleanCode0BeforeRetry) {
+                watchLaunchedDaemonExit(childA, idA)
+              }
+              return {
+                launchNonce: idA.launchNonce,
+                observedIdentity: idA,
+                shutdown: async () => {}
+              }
+            }
+            if (step === 2) {
+              onIncumbentReplaced?.(idB)
+              throw new Error('launch C failed')
+            }
+            return { launchNonce: idC.launchNonce, observedIdentity: idC, shutdown: async () => {} }
+          }
+        })
+        await s.ensureRunning()
+        const respawn = createCurrentDaemonRespawnHandler(s, () => idA)
+        await expect(respawn('stale_bundle')).rejects.toThrow('launch C failed')
+        if (emitCleanCode0BeforeRetry) {
+          childA.emit('exit', 0, null)
+        }
+        await respawn('daemon_died')
+        expect(trackMock).not.toHaveBeenCalled()
+      }
+
+      // 2) Clean A inferred self-retirement during reversible quit / validation fence defers stale_bundle
+      // and flushes it once vetoed on BOTH success and ordinary failure.
+      for (const failOrdinary of [false, true]) {
+        trackMock.mockClear()
+        const idA = id(9601, clockMs, `veto-rep-A-${failOrdinary}`)
+        const idB = id(9602, clockMs + 500, `veto-rep-B-${failOrdinary}`)
+        const childA = new EventEmitter()
+        let step = 0
+        const s = new DaemonSpawner({
+          runtimeDir: dir,
+          launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+            step++
+            if (step === 1) {
+              watchLaunchedDaemonExit(childA, idA)
+              return {
+                launchNonce: idA.launchNonce,
+                observedIdentity: idA,
+                shutdown: async () => {}
+              }
+            }
+            onIncumbentReplaced?.(null)
+            if (failOrdinary) {
+              throw new Error('spawn EACCES')
+            }
+            return { launchNonce: idB.launchNonce, observedIdentity: idB, shutdown: async () => {} }
+          }
+        })
+        await s.ensureRunning()
+        childA.emit('exit', 0, null)
+        const respawn = createCurrentDaemonRespawnHandler(s, () => idA)
+        const releaseFence = failOrdinary ? acquireHostUninstallValidationFence() : undefined
+        if (!failOrdinary) {
+          markHostQuitPending()
+        }
+        await (failOrdinary
+          ? expect(respawn('stale_bundle')).rejects.toThrow('spawn EACCES')
+          : respawn('stale_bundle'))
+        expect(trackMock).not.toHaveBeenCalled()
+        if (releaseFence) {
+          releaseFence()
+        } else {
+          clearHostQuitPending()
+        }
+        await Promise.resolve()
+        await Promise.resolve()
+        expect(trackMock.mock.calls).toEqual([
+          [
+            'daemon_lifecycle',
+            expect.objectContaining({ transition: 'replaced', reason: 'stale_bundle' })
+          ]
+        ])
+      }
+
+      // 3) Confirmed code 139 overlapping uninstall validation with an UNRELATED ordinary launch error
+      // (while launchSignal is aborted) MUST remain eligible and flush on validation veto.
+      trackMock.mockClear()
+      const idCrashA = id(9701, clockMs, 'val-crash-A')
+      const childCrashA = new EventEmitter()
+      let crashStep = 0
+      let releaseValidation!: () => void
+      const crashSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => {
+          crashStep++
+          if (crashStep === 1) {
+            watchLaunchedDaemonExit(childCrashA, idCrashA)
+            return {
+              launchNonce: idCrashA.launchNonce,
+              observedIdentity: idCrashA,
+              shutdown: async () => {}
+            }
+          }
+          // Validation fence starts mid-launch (aborting launchSignal), then an unrelated spawn error throws.
+          releaseValidation = acquireHostUninstallValidationFence()
+          throw new Error('unrelated EACCES during launch')
+        }
+      })
+      await crashSpawner.ensureRunning()
+      childCrashA.emit('exit', 139, null)
+      warnSpy.mockClear()
+      const crashRespawn = createCurrentDaemonRespawnHandler(crashSpawner, () => idCrashA)
+      await expect(crashRespawn('stale_bundle')).rejects.toThrow('unrelated EACCES during launch')
+      expect(trackMock).not.toHaveBeenCalled()
+      releaseValidation()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 9701, code 139) — respawning'
+      )
+
+      // 4) Exit-record consistency: PID reuse returns newest TTL-bound exit for PID-only queries,
+      // nonce match rejects conflicting startedAtMs, and reads refresh LRU recency.
+      clearDaemonExitRecords()
+      const oldReuse = id(9801, clockMs, 'reuse-old')
+      const newReuse = id(9801, clockMs + 20_000, 'reuse-new')
+      const cOld = new EventEmitter()
+      watchLaunchedDaemonExit(cOld, oldReuse)
+      cOld.emit('exit', 139, null)
+      clockMs += 20_000
+      const cNew = new EventEmitter()
+      watchLaunchedDaemonExit(cNew, newReuse)
+      cNew.emit('exit', 0, null)
+      expect(getDaemonExitClassification(9801, clockMs)).toBe('clean')
+      expect(getDaemonExitClassification({ pid: 9801 }, clockMs)).toBe('clean')
+      expect(
+        getDaemonExitClassification({ pid: 9801, launchNonce: 'reuse-old', startedAtMs: clockMs })
+      ).toBe('unknown')
+      expect(getDaemonExitClassification(oldReuse, clockMs)).toBe('abnormal')
+      expect(takeLastDaemonExit(clockMs, { pid: 9801 })?.code).toBe(0)
+      // PID-only query respects 60s TTL while identity-scoped query still resolves past TTL.
+      expect(getDaemonExitClassification(oldReuse, clockMs + 60_001)).toBe('abnormal')
+
+      // LRU recency refresh on read: entry #0 read before 64th insertion survives eviction while entry #1 evicts.
+      clearDaemonExitRecords()
+      const lruFirst = id(9900, clockMs, 'lru-0')
+      const lruSecond = id(9901, clockMs, 'lru-1')
+      for (let i = 0; i < 64; i++) {
+        const c = new EventEmitter()
+        watchLaunchedDaemonExit(c, id(9900 + i, clockMs, `lru-${i}`))
+        c.emit('exit', 11, null)
+      }
+      expect(getDaemonExitClassification(lruFirst, clockMs)).toBe('abnormal')
+      const cExtra = new EventEmitter()
+      watchLaunchedDaemonExit(cExtra, id(9964, clockMs, 'lru-64'))
+      cExtra.emit('exit', 11, null)
+      expect(getDaemonExitClassification(lruFirst, clockMs)).toBe('abnormal')
+      expect(getDaemonExitClassification(lruSecond, clockMs)).toBe('unknown')
     } finally {
       nowSpy.mockRestore()
       warnSpy.mockRestore()
