@@ -25,6 +25,7 @@ import type { GlobalSettings } from '../../../../../shared/settings/global-setti
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
 import type { SettingsHostScope } from '../host-scope/settings-host-scope'
+import { WorkerRoleSettings } from '../WorkerRoleSettings'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 
 const EXAMPLE_ICONS = {
@@ -157,6 +158,9 @@ export function OrchestrationPane({
           />
         ) : null}
       </SettingsGroup>
+      {showLocalRuntimeSettings ? (
+        <WorkerRoleSettings settings={settings} updateSettings={updateSettings} />
+      ) : null}
 
       {/* COMPAT(wsl-bridge): removed when WSL runs as an orcad host. */}
       {activeSkillRuntime.agentRuntime?.runtime === 'wsl' ? (

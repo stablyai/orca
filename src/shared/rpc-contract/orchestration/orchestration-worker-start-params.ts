@@ -5,6 +5,7 @@ import {
   CrossStoreParentRefSchema,
   WorkspaceBotOwnerSchema
 } from '../workspaces/cross-store-parent-params'
+import { WorkerRoleName } from '../../orchestration-worker-roles'
 
 export const OptionalWorkerLaunchPreference = lazyZodSchema(() =>
   z
@@ -35,8 +36,10 @@ export const WorkerStartParams = lazyZodSchema(() =>
       setup: z.enum(['run', 'skip', 'inherit']).optional(),
       terminal: OptionalString,
       agent: OptionalString,
+      role: WorkerRoleName.optional(),
       model: OptionalWorkerLaunchPreference,
       effort: OptionalWorkerLaunchPreference,
+      fastMode: z.boolean().optional(),
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
       devMode: z.boolean().optional(),

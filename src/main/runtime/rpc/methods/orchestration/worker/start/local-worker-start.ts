@@ -1,13 +1,8 @@
 import { createLocalWorkerStartDispatch } from './local-worker-start-dispatch'
 import type { RpcCallerScope } from '../../../../callers/rpc-caller-scope'
-import { resolveLocalWorkerStartLaunch } from './launch/worker-opencode-model-preflight'
 import type { OrcaRuntimeService } from '../../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
-import type {
-  DispatchContextRow,
-  RunRow,
-  TaskRow
-} from '../../../../../orchestration/db/orchestration-records'
+import type * as records from '../../../../../orchestration/db/orchestration-records'
 import type { OrchestrationEntryCaller } from '../../../../../orchestration/addressing/orchestration-caller-identity'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveDispatchCallerWorktreeId } from '../../orchestration-caller-workspace'
@@ -15,7 +10,6 @@ import {
   refuseUnmatchedWorkerSelector,
   workerStartTargetLabel
 } from './worker-start-selector-refusal'
-import { preflightWorkerLaunchMode } from './launch/worker-agent-host-preflight'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { EXISTING_WORKTREE_SETUP, placeWorkerAgent } from './placement/worker-start-agent-placement'
 import { resolveExistingWorkerWorkspace } from './placement/folder-worktree-placement'
@@ -50,19 +44,23 @@ import {
 } from '../../../../../orchestration/workers/launch/worker-start-card'
 import { rebindReusedStructuredWorker } from '../../structured-workers/orchestration-structured-worker-session'
 import { placedWorkerParty, type WorkerFollowUp } from '../follow-up/worker-follow-up-placement'
+import {
+  preflightLocalWorkerStartLaunch,
+  preflightPreparedWorkerStart
+} from '../worker-start-launch-preflight'
 
 export async function startLocalWorker(args: {
   params: WorkerStartInput
   runtime: OrcaRuntimeService
   db: OrchestrationDb
   /** Called only once effect-free validation passes, so a refused start binds no new Run. */
-  bindRun: () => RunRow
+  bindRun: () => records.RunRow
   taskDeps: string[] | undefined
   coordinator: OrchestrationCallerIdentity | null
   callerSession?: OrchestrationEntryCaller
   /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
   callerScope?: RpcCallerScope
-  existingTask?: TaskRow
+  existingTask?: records.TaskRow
   orchestrationMutation?: WorkerStartMutation
   /** Settings-driven; the executing host still gets to refuse below. */
   mode: WorkerStartModeReceipt
@@ -70,7 +68,7 @@ export async function startLocalWorker(args: {
   /** Stamped on the Dispatch so the workers this one starts start as chats too. */
   chatLineage?: boolean
   /** Set when a worker starts its own helper; the helper reports to this Dispatch. */
-  helperCreator?: DispatchContextRow
+  helperCreator?: records.DispatchContextRow
   followUp?: WorkerFollowUp
 }): Promise<unknown> {
   const { runtime, db, coordinator, callerSession, orchestrationMutation, followUp } = args
@@ -91,26 +89,27 @@ export async function startLocalWorker(args: {
   const existingWorktree =
     requestedWorktree === 'current' ? `id:${coordinatorWorktreeId}` : requestedWorktree
   const targetLabel = workerStartTargetLabel({ ...args.params, createsWorktree, requestedWorktree })
-  const resolvedLaunch = await resolveLocalWorkerStartLaunch({
+  const launchStart = await preflightLocalWorkerStartLaunch({
+    runtime,
     params,
-    createsWorktree,
     existingWorktree,
     reopensTerminal: followUp?.reopensTerminal,
     targetLabel,
-    runtime,
-    resolveTarget: async () =>
-      createsWorktree
-        ? { repo: (await creationTargetFor(coordinatorWorktreeId)).repoSelector }
-        : { worktree: existingWorktree }
+    createsWorktree,
+    creationTargetFor: () => creationTargetFor(coordinatorWorktreeId),
+    mode: args.mode,
+    chatLineage: args.chatLineage
   })
-  const { agent } = resolvedLaunch
+  const { agent, fastWorkspace } = launchStart
+
   const creationTarget = createsWorktree
     ? await creationTargetFor(coordinatorWorktreeId)
     : undefined
-  let resolvedWorktree: { id: string; repoId: string } | undefined =
-    await refuseUnmatchedWorkerSelector(targetLabel, () =>
+  let resolvedWorktree: Awaited<ReturnType<typeof placeWorkerAgent>>['worktree'] | undefined =
+    fastWorkspace ??
+    (await refuseUnmatchedWorkerSelector(targetLabel, () =>
       resolveExistingWorkerWorkspace(runtime, creationTarget, existingWorktree)
-    )
+    ))
   if (terminal) {
     await assertExplicitWorkerUsable({
       runtime,
@@ -121,16 +120,19 @@ export async function startLocalWorker(args: {
       resolvedWorktreeId: resolvedWorktree?.id
     })
   }
-  const preflight = await preflightWorkerLaunchMode({
-    ...args,
-    params,
-    agent,
-    resolvedWorktree,
-    creationTarget,
-    chat,
-    reopensTerminal: followUp?.reopensTerminal,
-    resolvedLaunch
-  })
+  const preflight = await preflightPreparedWorkerStart(
+    {
+      ...args,
+      params,
+      agent,
+      resolvedWorktree,
+      creationTarget,
+      chat,
+      createsWorktree,
+      reopensTerminal: followUp?.reopensTerminal
+    },
+    launchStart
+  )
   let { mode } = preflight
   const { launch, warning: retryLaunchWarning } = preflight
   if (followUp?.retainedChat) {
@@ -177,7 +179,7 @@ export async function startLocalWorker(args: {
       workerAddress: terminalHandle,
       task: task.spec,
       agent: agent ?? null,
-      followUp: args.followUp && { of: args.followUp.of, reopened: Boolean(placed?.reopened) }
+      followUp: followUp && { of: followUp.of, reopened: Boolean(placed?.reopened) }
     })
   }
   try {

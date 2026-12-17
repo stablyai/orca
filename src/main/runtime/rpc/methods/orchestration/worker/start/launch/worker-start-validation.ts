@@ -15,7 +15,7 @@ import {
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import { hostDetectionOptions } from '../../../../preflight/preflight'
-import type { FederationAttachStartInput } from '../../../../../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
+import type { FederationWorkerLaunchInput } from '../../../../../../../../shared/rpc-contract/orchestration/orchestration-federation-start-params'
 import {
   assertWorkerLaunchPreferencesCreateTerminal,
   createWorkerLaunchReceipt,
@@ -93,6 +93,8 @@ export async function prepareLocalWorkerStart(args: {
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
+  structuredFastModeSupported?: boolean
+  structuredFastServiceTier?: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const { params, createsWorktree, runtime } = args
   assertWorkerLaunchPreferencesCreateTerminal(params)
@@ -114,18 +116,22 @@ export async function prepareLocalWorkerStart(args: {
   return resolveWorkerStartAgent({
     runtime,
     openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
+    structuredFastModeSupported: args.structuredFastModeSupported,
+    structuredFastServiceTier: args.structuredFastServiceTier,
     createsWorktree,
     terminal: params.terminal,
     agent: params.agent,
     model: params.model,
     effort: params.effort,
     inheritedLaunchPreferences: params.inheritedLaunchPreferences,
+    fastMode: params.fastMode,
+    role: params.role,
     missingAgentMessage: 'A configured --agent is required when worker-start creates a terminal.'
   })
 }
 
 export async function prepareFederationAttachmentWorkerStart(args: {
-  params: FederationAttachStartInput
+  params: FederationWorkerLaunchInput
   createsWorktree: boolean
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
@@ -165,6 +171,8 @@ export async function prepareFederationAttachmentWorkerStart(args: {
     agent: params.agent,
     model: params.model,
     effort: params.effort,
+    fastMode: params.fastMode,
+    role: params.role,
     missingAgentMessage:
       'A configured --agent is required when federated worker-start creates a terminal.'
   })
@@ -173,6 +181,8 @@ export async function prepareFederationAttachmentWorkerStart(args: {
 async function resolveWorkerStartAgent(args: {
   runtime: OrcaRuntimeService
   openCodeModelLaunchSupported?: boolean
+  structuredFastModeSupported?: boolean
+  structuredFastServiceTier?: string
   createsWorktree: boolean
   surface?: AgentLaunchSurface
   terminal?: string
@@ -180,6 +190,8 @@ async function resolveWorkerStartAgent(args: {
   model?: string
   effort?: string
   inheritedLaunchPreferences?: boolean
+  fastMode?: boolean
+  role?: string
   missingAgentMessage: string
 }): Promise<{ agent: TuiAgent | undefined; launch: WorkerStartLaunch }> {
   const agent = args.agent
@@ -217,11 +229,15 @@ async function resolveWorkerStartAgent(args: {
       launch: resolveWorkerLaunchPreferences({
         agent,
         openCodeModelLaunchSupported: args.openCodeModelLaunchSupported,
+        structuredFastModeSupported: args.structuredFastModeSupported,
+        structuredFastServiceTier: args.structuredFastServiceTier,
         createsWorktree: args.createsWorktree,
         ...(args.surface ? { surface: args.surface } : {}),
         model: args.model,
         effort: args.effort,
-        inheritedLaunchPreferences: args.inheritedLaunchPreferences
+        inheritedLaunchPreferences: args.inheritedLaunchPreferences,
+        fastMode: args.fastMode,
+        role: args.role
       })
     }
   }

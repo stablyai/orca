@@ -2,11 +2,8 @@ import {
   prepareFederationConfiguredWorkerStart,
   resolveWorkerConfiguredAgentParams
 } from './worker-configured-agent-preflight'
-import { formatDroppedInheritedLaunchWarning } from './worker-launch-preferences'
-import {
-  prepareLocalWorkerStart,
-  type prepareFederationAttachmentWorkerStart
-} from './worker-start-validation'
+import { formatDroppedRetryLaunchWarning } from './worker-launch-preferences'
+import type { prepareFederationAttachmentWorkerStart } from './worker-start-validation'
 import {
   refuseUnmatchedWorkerSelector,
   type WorkerStartSelectorLabel
@@ -14,7 +11,6 @@ import {
 import type { WorkerStartInput } from '../worker-start-input'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
-import { OPENCODE_RESUME_PREFERENCES_REFUSAL } from '../../../../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
 
 export async function probeWorkerOpenCodeModelLaunchSupport(
   runtime: OrcaRuntimeService,
@@ -29,11 +25,10 @@ export async function probeWorkerOpenCodeModelLaunchSupport(
   )
 }
 
-export async function resolveLocalWorkerStartLaunch(args: {
+export async function resolveLocalWorkerStartPreferences(args: {
   params: WorkerStartInput
   createsWorktree: boolean
   existingWorktree: string
-  reopensTerminal?: true
   targetLabel: WorkerStartSelectorLabel
   runtime: OrcaRuntimeService
   resolveTarget: () => Promise<{ repo?: string; worktree?: string }>
@@ -44,17 +39,7 @@ export async function resolveLocalWorkerStartLaunch(args: {
   )
   let openCodeModelLaunchSupported = false
   let probeDropWarning: string | undefined
-  if (
-    args.reopensTerminal &&
-    launchParams.agent === 'opencode' &&
-    (launchParams.model || launchParams.effort)
-  ) {
-    // A follow-up's model and effort are always inherited, so they drop rather than refuse.
-    probeDropWarning = formatDroppedInheritedLaunchWarning(
-      launchParams,
-      OPENCODE_RESUME_PREFERENCES_REFUSAL
-    )
-  } else if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
+  if (!createsWorktree && launchParams.agent === 'opencode' && launchParams.model) {
     try {
       openCodeModelLaunchSupported = await refuseUnmatchedWorkerSelector(targetLabel, () =>
         probeWorkerOpenCodeModelLaunchSupport(runtime, launchParams, { worktree: existingWorktree })
@@ -65,22 +50,19 @@ export async function resolveLocalWorkerStartLaunch(args: {
         error instanceof OrchestrationError &&
         error.code === 'capability_unsupported'
       ) {
-        probeDropWarning = formatDroppedInheritedLaunchWarning(launchParams, error.message)
+        probeDropWarning = formatDroppedRetryLaunchWarning(launchParams, error.message)
       } else {
         throw error
       }
     }
   }
-  const prepared = await prepareLocalWorkerStart({
-    params: probeDropWarning
+  return {
+    launchParams: probeDropWarning
       ? { ...launchParams, model: undefined, effort: undefined, inheritedLaunchPreferences: false }
       : launchParams,
-    createsWorktree,
-    runtime,
-    openCodeModelLaunchSupported
-  })
-  const warning = probeDropWarning ?? prepared.launch.warning
-  return { ...prepared, ...(warning ? { warning } : {}) }
+    openCodeModelLaunchSupported,
+    probeDropWarning
+  }
 }
 
 export async function prepareFederationWorkerLaunchOnHost(
@@ -97,5 +79,17 @@ export async function prepareFederationWorkerLaunchOnHost(
     (await probeWorkerOpenCodeModelLaunchSupport(args.runtime, params, {
       worktree: params.worktree
     }))
-  return prepareFederationConfiguredWorkerStart({ ...args, params, openCodeModelLaunchSupported })
+  const prepared = await prepareFederationConfiguredWorkerStart({
+    ...args,
+    params,
+    openCodeModelLaunchSupported
+  })
+  if (prepared.agent && (params.role || params.fastMode !== undefined)) {
+    await args.runtime.preflightOrchestrationWorkerLaunch(
+      prepared.agent,
+      prepared.launch.preferences,
+      args.createsWorktree ? { repo: params.repo } : { worktree: params.worktree }
+    )
+  }
+  return prepared
 }
