@@ -7,6 +7,11 @@ import {
 import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { assertBotRunWanted, type BotRunFields } from './bot-run-message-body'
 import type { BotGroupRuntime } from './bot-group-runtime'
+import { isGroupStorageBusy } from './bot-group-write-retry'
+
+export function isGroupTurnReadFailure(error: unknown): boolean {
+  return error instanceof UnreadableBotGroupError || isGroupStorageBusy(error)
+}
 
 export function groupOperationTurn(
   groups: BotGroupRuntime,
@@ -59,7 +64,7 @@ export function assertGroupQueuedMessageAllowed(
   try {
     assertTurnActive(groups, found.message, found.turn)
   } catch (error) {
-    if (!(error instanceof UnreadableBotGroupError)) {
+    if (!isGroupTurnReadFailure(error)) {
       recordTurnError(groups, found.message.id, operationId, error)
       groups.changed(found.message.groupId)
     }

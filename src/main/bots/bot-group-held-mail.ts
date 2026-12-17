@@ -41,7 +41,7 @@ export function holdGroupMailForRecheck(
 
 // Coalesce membership failures across mailboxes, including a reoffer that meets another lock.
 async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): Promise<void> {
-  for (const delay of [50, 250, 1_000, 5_000, 30_000]) {
+  for (let delay = 50; heldGroupMail.get(db)?.size; delay = Math.min(delay * 5, 30_000)) {
     await sleep(delay, undefined, { ref: false })
     try {
       let resume = pendingBotWorkResume(runtime)
@@ -65,9 +65,6 @@ async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): P
         releaseVerifiedGroupMail(groups, group, (error) =>
           console.warn('[bot-groups] could not release verified mail', error)
         )
-      }
-      if (!heldGroupMail.get(db)?.size) {
-        break
       }
     } catch (error) {
       console.warn('[bot-groups] could not recheck held mail', error)

@@ -17,7 +17,8 @@ import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-sc
 import { botGroupRuntimes } from './bot-group-runtime-registry'
 import { notifyLocalBotOwnershipGone } from '../persistence/window-ownership-item-gone'
 import { BotGroupStore } from './bot-group-store'
-import { assertGroupQueuedMessageAllowed } from './bot-group-stopped-turn'
+import { QueuedMessageAdmissionUnavailableError } from '../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
+import { assertGroupQueuedMessageAllowed, isGroupTurnReadFailure } from './bot-group-stopped-turn'
 import { retryBotGroupRecovery } from './bot-group-recovery'
 import {
   createBotGroup,
@@ -129,8 +130,12 @@ export function assertBotGroupQueuedMessageAllowed(
   sessionId: string,
   messageId: string
 ): void {
-  if (isBotGroupMemberSession(sessionId)) {
-    runtimeBotGroups(runtime).assertQueuedMessageAllowed(sessionId, messageId)
+  try {
+    if (isBotGroupMemberSession(sessionId)) {
+      runtimeBotGroups(runtime).assertQueuedMessageAllowed(sessionId, messageId)
+    }
+  } catch (error) {
+    throw isGroupTurnReadFailure(error) ? new QueuedMessageAdmissionUnavailableError(error) : error
   }
 }
 

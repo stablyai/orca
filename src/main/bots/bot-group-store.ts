@@ -14,7 +14,10 @@ import {
   type BotGroupStoreDbMethods,
   type PendingGroupTurn
 } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
-import { MAX_REPLY_ORDER } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
+import {
+  MAX_REPLY_ORDER,
+  replyOrderSeed
+} from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import type { botGroupReplyDbMethods } from '../runtime/orchestration/db/bot-groups/bot-group-posted-replies-db'
 
 export type { BotGroupLatestOrder, PendingGroupTurn }
@@ -100,7 +103,7 @@ export class BotGroupStore {
   captureReply() {
     const endedAt = Date.now()
     const next = this.nextPost
-    const turn = { reply: endedAt }
+    const turn = { reply: replyOrderSeed(endedAt) }
     this.waitingForOrder.push(turn)
     return () => {
       if (this.waitingForOrder.length) {

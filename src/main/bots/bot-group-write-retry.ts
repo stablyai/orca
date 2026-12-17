@@ -12,8 +12,9 @@ export function isGroupStorageBusy(error: unknown): boolean {
 
 /** Keep an idempotent write on the database that captured it, even across a quit veto. */
 export async function retryBotGroupWrite<T>(
-  groups: BotGroupRuntime,
-  write: (retry: boolean) => T
+  groups: Pick<BotGroupRuntime, 'runtime' | 'ownsDatabase'>,
+  write: (retry: boolean) => T | Promise<T>,
+  shouldRetry = isGroupStorageBusy
 ): Promise<T | undefined> {
   let delay = 0
   while (!isHostShuttingDown() && groups.ownsDatabase()) {
@@ -24,9 +25,9 @@ export async function retryBotGroupWrite<T>(
       continue
     }
     try {
-      return write(delay > 0)
+      return await write(delay > 0)
     } catch (error) {
-      if (!isGroupStorageBusy(error)) {
+      if (!shouldRetry(error)) {
         throw error
       }
       delay = Math.min(delay ? delay * 2 : 50, 30_000)
@@ -37,7 +38,8 @@ export async function retryBotGroupWrite<T>(
 }
 
 export type ReplyOwnerVerified = (
-  folderWorkspaceId: string,
+  groups: BotGroupRuntime,
+  group: { id: string; folderWorkspaceId: string },
   endedAt: number,
   retry: boolean
 ) => void
@@ -61,7 +63,7 @@ export function reserveLiveReply(
       return
     }
     if (!owner) {
-      verified?.(member.group.folderWorkspaceId, endedAt, retry)
+      verified?.(groups, member.group, endedAt, retry)
     }
     owner = member
     const {

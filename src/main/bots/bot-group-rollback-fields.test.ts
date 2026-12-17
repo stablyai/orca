@@ -246,20 +246,21 @@ describe('a remote answer arriving', () => {
   })
 })
 
-it.each(['json', 'schema'])('isolates a broken %s row but blocks home deletion', (fault) => {
+it('protects uncertain homes without blocking unrelated deletions for a damaged revision', () => {
   const { orchestration, group, groups, db } = room()
   const sessionId = 'bot-group-member-lead'
   groups.store.put({ ...group, members: [{ botId: 'lead', sessionId }] })
-  const invalid = JSON.stringify({ ...group, id: 'broken', revision: 0 })
-  db.prepare("INSERT INTO bot_groups VALUES ('broken', ?)").run(fault === 'json' ? '{' : invalid)
+  const guard = (id: string) =>
+    assertNotBotGroupHomeFolderWorkspace({ getExistingOrchestrationDb: () => orchestration }, id)
+  const damage = db.prepare("INSERT OR REPLACE INTO bot_groups VALUES ('broken', ?)")
+  damage.run(JSON.stringify({ ...group, id: 'broken', revision: 0, folderWorkspaceId: 'other' }))
   expect(groups.store.listing().map(({ id }) => id)).toEqual(['group-1'])
   expect(groups.store.memberOf(sessionId)?.group.id).toBe('group-1')
-  expect(() =>
-    assertNotBotGroupHomeFolderWorkspace(
-      { getExistingOrchestrationDb: () => orchestration },
-      'unverified-folder'
-    )
-  ).toThrow()
+  expect(() => guard('ordinary')).not.toThrow()
+  expect(() => guard('other')).toThrow()
+  expect(() => guard('home-1')).toThrow()
+  damage.run('{')
+  expect(() => guard('ordinary')).toThrow()
 })
 
 it('discards malformed preview order without poisoning the next reply or pinning the room', () => {

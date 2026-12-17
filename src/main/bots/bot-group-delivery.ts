@@ -2,14 +2,14 @@ import { BotFailureError } from '../../shared/bots/bot-failure-copy'
 import type { z } from 'zod'
 import type { BotGroupMessage, BotGroupSend, BotGroupTurn } from '../../shared/bots/bot-group'
 import { botGroupAudience } from '../../shared/bots/bot-group-mentions'
-import { cutBotGroupThreadTitle } from '../../shared/bots/bot-group-schema'
+import { titleThread } from './bot-group-thread-rename'
 import { stripSentImagePromptMarkers } from '../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
-import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
+import { retryBotGroupWrite } from './bot-group-write-retry'
 import { botWorkAttempt, pendingBotWorkResume } from '../runtime/construction/bot-work-allowed'
 import { AutomationLaunchWithdrawnError } from '../automations/launch/automation-launch-gate'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
@@ -19,7 +19,7 @@ import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
-import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
+import { assertTurnActive, isGroupTurnReadFailure, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
@@ -128,23 +128,6 @@ export async function sendBotGroupMessage(
   return message
 }
 
-/** A thread is named by its first post, cut to one line, unless its owner named it first. */
-function titleThread(groups: BotGroupRuntime, threadId: string, message: BotGroupMessage): void {
-  const group = groups.store.get(message.groupId)
-  if (group.threads?.find((thread) => thread.id === threadId)?.title) {
-    return
-  }
-  const title = cutBotGroupThreadTitle(botGroupMessageSummary(message))
-  const titled = {
-    ...group,
-    threads: group.threads?.map((thread) =>
-      thread.id === threadId ? { ...thread, title } : thread
-    )
-  }
-  groups.store.put(titled)
-  groups.named(titled)
-}
-
 /** Resolves to the sent body's fingerprint once the member's session took the turn. `run`: the
  *  automation run this post is, sent as that run like a run in any other chat. */
 export async function deliverTurn(
@@ -218,35 +201,44 @@ export async function deliverTurn(
   groups.deliveries.add(turn.operationId)
   try {
     while (!isHostShuttingDown() && !groups.db?.isClosed) {
-      const context = groups.store.pendingContext(turn.operationId)
-      if (context === null) {
-        return undefined
-      }
       let resume: Promise<void> | undefined
       const isCurrent = botWorkAttempt(() => {
-        if (isHostShuttingDown()) {
+        if (isHostShuttingDown() || groups.db?.isClosed) {
           return false
         }
         resume = pendingBotWorkResume(groups.runtime)
         return !resume && (owns?.() ?? true)
       })
-      let fingerprint: string | undefined
-      try {
-        if (isCurrent()) {
-          fingerprint = await submit(context, isCurrent)
-        }
-      } catch (error) {
-        if (error instanceof UnreadableBotGroupError) {
-          return undefined
-        }
-        if (isCurrent()) {
-          recordTurnError(groups, message.id, turn.operationId, error)
-        }
+      const attempt = { runtime: groups.runtime, ownsDatabase: isCurrent }
+      const result = await retryBotGroupWrite(
+        attempt,
+        async () => {
+          const context = groups.store.pendingContext(turn.operationId)
+          if (context === null) {
+            return
+          }
+          try {
+            return { fingerprint: await submit(context, isCurrent) }
+          } catch (error) {
+            if (isGroupTurnReadFailure(error)) {
+              throw error
+            }
+            return { error }
+          }
+        },
+        isGroupTurnReadFailure
+      )
+      const fingerprint = result?.fingerprint
+      if (result) {
+        await retryBotGroupWrite(attempt, () => {
+          if ('error' in result) {
+            recordTurnError(groups, message.id, turn.operationId, result.error)
+          }
+          groups.store.delivered([turn.operationId])
+          groups.changed(message.groupId)
+        })
       }
-      if (isCurrent()) {
-        groups.store.delivered([turn.operationId])
-        groups.changed(message.groupId)
-      } else if (resume) {
+      if (resume) {
         // Keep the live launch gate and operation until the launcher receives the retry's result.
         if (run && !fingerprint) {
           await resume
@@ -258,6 +250,9 @@ export async function deliverTurn(
       }
       return fingerprint
     }
+    return undefined
+  } catch (error) {
+    console.warn('[bot-groups] could not settle a pending turn', error)
     return undefined
   } finally {
     groups.deliveries.delete(turn.operationId)

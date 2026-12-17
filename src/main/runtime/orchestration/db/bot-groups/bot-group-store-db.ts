@@ -1,7 +1,6 @@
 import {
   BotGroupLatestSchema,
   BotGroupSchema,
-  LegacyBotGroupSchema,
   type LegacyBotGroup
 } from '../../../../../shared/bots/bot-group-schema'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
@@ -9,6 +8,7 @@ import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-gr
 import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import * as botGroupMessageDbMethods from './bot-group-messages-db'
+import { botGroupOwnsFolder, parseRecord, readRecords } from './bot-group-records-db'
 import { botGroupMailDbMethods } from './bot-group-peer-mail-db'
 import {
   deleteBotGroupReplyIntent,
@@ -98,38 +98,12 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
-  ensureBotGroupReplyIntents(this)
   ensureBotGroupReplyTables(this)
+  ensureBotGroupReplyIntents(this)
   for (const [table, field] of KEPT_FIELDS) {
     this.db.exec(keepFieldTrigger(table, field))
   }
   return indexRemoteAsks(this)
-}
-
-function parseRecord(record: unknown): unknown {
-  try {
-    return JSON.parse(String(record))
-  } catch {
-    return null
-  }
-}
-
-function readRecords(
-  conn: OrchestrationDbConnection,
-  strict = false
-): (BotGroup | LegacyBotGroup)[] {
-  const groups: (BotGroup | LegacyBotGroup)[] = []
-  for (const row of conn.db.prepare('SELECT id, record FROM bot_groups ORDER BY rowid').all()) {
-    const record = parseRecord(row.record)
-    const group =
-      BotGroupSchema.safeParse(record).data ?? LegacyBotGroupSchema.safeParse(record).data
-    if (group && group.id === row.id) {
-      groups.push(group)
-    } else if (strict) {
-      throw new Error('Could not verify all group home folders.')
-    }
-  }
-  return groups
 }
 
 export function listBotGroups(this: OrchestrationDbConnection, strict = false): BotGroup[] {
@@ -266,6 +240,7 @@ const botGroupStoreDbMethods = {
   deleteBotGroupReplyIntent,
   ...botGroupReplyDbMethods,
   listLegacyBotGroups,
+  botGroupOwnsFolder,
   getBotGroup,
   readBotGroupRecord,
   botGroupExists,

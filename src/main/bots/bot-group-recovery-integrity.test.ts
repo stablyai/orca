@@ -3,24 +3,23 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { BOT_ITEM_MAIL_SENDER } from '../../shared/bots/bot-item-mail-sender'
-import type { BotGroup } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { selectOwnedMail } from '../runtime/orchestration/structured-mail-owner-narrowing'
 import { SortStampsProducer } from '../runtime/sidebar-inputs/temporal/sort-stamps-producer'
 import { WorkspaceViewers } from '../runtime/sidebar-inputs/temporal/workspace-viewers'
 import { resumeBotGroupReplies } from './bot-group-latest'
-import { botMailOwner, runtimeBotGroups } from './bot-group-runtime'
+import { botMailOwner } from './bot-group-runtime'
+import { busy, room, setup } from './bot-group-recovery.test-fixture'
 import { BotGroupStore } from './bot-group-store'
 import { groupTurnSnapshot } from './bot-journal-submission.test-fixture'
 import { botSessionHooks } from './bot-turn-ended'
 
+const sleep = vi.hoisted(() => vi.fn(async () => {}))
 vi.mock('node:timers/promises', async (load) => ({
   ...(await load<Record<string, unknown>>()),
-  setTimeout: async () => {}
+  setTimeout: sleep
 }))
 
 vi.mock('./bot-structured-host', async (load) => ({
@@ -38,58 +37,6 @@ vi.mock('./bot-structured-host', async (load) => ({
     })
   })
 }))
-
-const busy = (): never => {
-  throw new Error('SQLITE_BUSY')
-}
-
-function room(id = 'release'): BotGroup {
-  return {
-    id,
-    name: 'Release',
-    hostId: 'local',
-    revision: 1,
-    folder: 'release',
-    folderWorkspaceId: `home-${id}`,
-    createdAt: 0,
-    replyMode: { kind: 'all' },
-    members: [{ botId: 'scout', sessionId: `bot-group-member-${id}` }]
-  }
-}
-
-function setup(ports: object = {}) {
-  const db = new OrchestrationDb(':memory:')
-  onTestFinished(() => db.close())
-  const runtime = {
-    bots: { enabled: () => true, list: () => [{ id: 'scout', name: 'Scout' }] },
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDbForReceipts: () => db,
-    notifyBotGroupsChanged: () => {},
-    ...ports
-  }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the tests supply only the room lifecycle and notification ports.
-  const groups = runtimeBotGroups(runtime as unknown as OrcaRuntimeService)
-  const { store } = groups
-  function append(group: BotGroup) {
-    const {
-      id,
-      members: [member]
-    } = group
-    store.put(group)
-    return store.append(
-      {
-        id,
-        groupId: id,
-        author: { kind: 'owner' },
-        text: 'Check',
-        createdAt: 1,
-        turns: [{ ...member, botName: 'Scout', agent: 'claude', avatar: null, operationId: id }]
-      },
-      new Map([[id, 'context']])
-    )
-  }
-  return { db, groups, store, append }
-}
 
 it('rejects another room stored under the requested key before deletion or admission', () => {
   const { db, groups, store, append } = setup()
@@ -151,7 +98,7 @@ it('recovers only verified rooms and preserves unreadable rows until repair', as
   expect(store.message('json')?.turns[0].reply).toBe('Ready')
 })
 
-it('reoffers the same item mailbox after contention during narrowing and its first reoffer', async () => {
+it('reoffers the same item mailbox through six busy membership scans and a rehold', async () => {
   const group = room()
   const sessionId = group.members[0].sessionId
   const mailboxHandle = 'run:release'
@@ -193,6 +140,10 @@ it('reoffers the same item mailbox after contention during narrowing and its fir
     .mockImplementationOnce(lookup)
     .mockImplementationOnce(busy)
   expect(offer(sessionId, mailboxHandle)).toEqual([])
+  const list = vi.spyOn(store, 'list')
+  for (let i = 0; i < 6; i++) {
+    list.mockImplementationOnce(busy)
+  }
   expect(db.getUndeliveredUnreadMessages(mailboxHandle).map(({ id }) => id)).toEqual([mail.id])
   expect(await reoffered.promise).toEqual([mail.id])
 })
@@ -218,7 +169,7 @@ it.each(['tie', 'replyTie'])('keeps the latest preview after reopening an extrem
   expect(new BotGroupStore(db).reserveReplyOrder()).toBeGreaterThan(newer)
 })
 
-function contendedReply() {
+function contendedReply(stampBlocked?: Promise<void>) {
   const dir = mkdtempSync(join(tmpdir(), 'orca-room-news-'))
   testState.dir = dir
   onTestFinished(async () => {
@@ -253,15 +204,20 @@ function contendedReply() {
   append(group)
   vi.useFakeTimers({ toFake: ['Date'] })
   vi.setSystemTime(2_000_000_000_000)
-  vi.spyOn(db, 'listBotGroups').mockImplementationOnce(busy).mockImplementationOnce(busy)
-  vi.spyOn(db, 'reserveBotGroupReplyIntent').mockImplementationOnce(busy)
+  if (stampBlocked) {
+    sleep.mockReturnValueOnce(stampBlocked)
+    vi.spyOn(sortStamps, 'noteWorkspaceNews').mockImplementationOnce(busy)
+  } else {
+    vi.spyOn(db, 'listBotGroups').mockImplementationOnce(busy).mockImplementationOnce(busy)
+    vi.spyOn(db, 'reserveBotGroupReplyIntent').mockImplementationOnce(busy)
+  }
   botSessionHooks(groups.runtime).turnReplied(group.members[0].sessionId, group.id)
   vi.setSystemTime(2_000_000_100_000)
   const published = vi.waitFor(() => {
     expect(groups.store.listing()[0].latest?.text).toBe('Ready')
     expect(groups.store.pendingReplyIntents(0)).toEqual([])
   })
-  return { workspaceViewers, key, store, folder, published }
+  return { workspaceViewers, key, store, folder, published, groups }
 }
 
 it('stamps the original event time when reply membership is busy', async () => {
@@ -293,5 +249,32 @@ it('remembers a desktop view closed before reply membership recovers', async () 
   })
   workspaceViewers.dropClient('window')
   await published
+  expect(folder.isUnread).toBe(false)
+})
+
+it('retries unread news at the original time after the reply intent has settled', async () => {
+  const gate = Promise.withResolvers<void>()
+  const { folder, published } = contendedReply(gate.promise)
+  await published
+  expect(folder.isUnread).toBe(false)
+  gate.resolve()
+  await vi.waitFor(() =>
+    expect(folder).toMatchObject({ isUnread: true, lastActivityAt: 2_000_000_000_000 })
+  )
+})
+
+it.each(['view', 'read', 'delete'])('abandons a delayed stamp after a %s', async (action) => {
+  const gate = Promise.withResolvers<void>()
+  const { workspaceViewers, key, store, folder, published, groups } = contendedReply(gate.promise)
+  await published
+  if (action === 'view') {
+    workspaceViewers.openPhoneSession(key)()
+  } else if (action === 'read') {
+    store.updateFolderWorkspace(folder.id, { isUnread: false })
+  } else {
+    groups.store.deleteGroup('release')
+  }
+  gate.resolve()
+  await gate.promise
   expect(folder.isUnread).toBe(false)
 })

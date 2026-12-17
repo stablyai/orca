@@ -1,9 +1,9 @@
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { botGroupRoomOfSession } from './bot-group-runtime'
-import { isBotGroupMemberSession } from '../../shared/bots/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '../../shared/bots/bot-group'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { captureFolderWorkspaceReads } from '../persistence/restoring-sessions/folder-workspace-write-options'
-import type { WorkspaceViewers } from '../runtime/sidebar-inputs/temporal/workspace-viewers'
+import { retryBotGroupWrite, type ReplyOwnerVerified } from './bot-group-write-retry'
 import type { BotGroupRoomOfSession } from '../runtime/agent-session/lifecycle/structured-agent-session-mobile-attention'
 import type { BotRecentChatsSection } from './bot-recent-chats'
 import type { BotTurnNoteRead } from './bot-active-work'
@@ -50,43 +50,63 @@ function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: 
     return
   }
   const readSince = captureFolderWorkspaceReads()
-  let views: ReturnType<WorkspaceViewers['trackViews']> | undefined
+  const views = runtime.sidebarFacts?.workspaceViewers?.trackViews()
   let verified = false
-  const warn = (error: unknown) => console.warn('[bot-groups] could not mark a room unread', error)
-  const note = (id: string, at: number, retry: boolean) => {
+  const note: ReplyOwnerVerified = (groups, group, at, delayed) => {
     verified = true
-    try {
-      const key = folderWorkspaceKey(id)
-      const workspace = retry ? runtime.requireStore?.().getFolderWorkspace?.(id) : undefined
-      if (views?.seen(key) || (workspace && readSince(workspace))) {
-        return
-      }
-      const facts = runtime.sidebarFacts
-      if (facts) {
-        facts.sortStamps.noteWorkspaceNews(key, at)
-      } else {
-        void runtime
-          .updateFolderWorkspace(id, {
-            isUnread: true,
-            lastActivityAt: Math.max(at, workspace?.lastActivityAt ?? 0)
-          })
-          .catch(warn)
-      }
-    } catch (error) {
-      warn(error)
-    } finally {
-      views?.dispose()
-    }
+    const id = group.folderWorkspaceId
+    const key = folderWorkspaceKey(id)
+    // A failed stamp can outlive the reply intent. Keep observing views until it settles.
+    void retryBotGroupWrite(
+      groups,
+      async (retry) => {
+        const store = delayed || retry ? runtime.requireStore?.() : undefined
+        const workspace = store?.getFolderWorkspace?.(id)
+        if (
+          ((delayed || retry) && views?.seen(key)) ||
+          (workspace && readSince(workspace)) ||
+          (store?.getFolderWorkspace && (!workspace || workspace.isArchived))
+        ) {
+          return
+        }
+        if (retry) {
+          const room = groups.db.readBotGroupRecord(group.id)
+          if (room === 'unreadable') {
+            throw new Error('Group ownership is unavailable.')
+          }
+          if (
+            room === 'missing' ||
+            room.folderWorkspaceId !== id ||
+            !botGroupRoomMembers(room).some((members) =>
+              members.some((m) => m.sessionId === sessionId)
+            )
+          ) {
+            return
+          }
+        }
+        const facts = runtime.sidebarFacts
+        if (facts) {
+          return facts.sortStamps.noteWorkspaceNews(key, at)
+        }
+        await runtime.updateFolderWorkspace(id, {
+          isUnread: true,
+          lastActivityAt: Math.max(at, workspace?.lastActivityAt ?? 0)
+        })
+      },
+      () => true
+    )
+      .catch((error: unknown) => console.warn('[bot-groups] could not mark a room unread', error))
+      .finally(() => views?.dispose())
   }
-  const reply = noteBotGroupMemberReply(runtime, sessionId, turnId, note)
-  if (!verified) {
-    views = runtime.sidebarFacts?.workspaceViewers?.trackViews()
-  }
-  void reply
+  void noteBotGroupMemberReply(runtime, sessionId, turnId, note)
     .catch((error: unknown) =>
       console.warn('[bot-groups] could not note a reply for the sidebar', error)
     )
-    .finally(() => views?.dispose())
+    .finally(() => {
+      if (!verified) {
+        views?.dispose()
+      }
+    })
 }
 
 /** Bot session work the runtime base needs but only the whole runtime can do. */

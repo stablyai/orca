@@ -4,7 +4,6 @@ import { pendingBotWorkResume } from '../runtime/construction/bot-work-allowed'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
 import { releaseVerifiedGroupMail } from './bot-group-held-mail'
 import { removeBotGroupHome } from './bot-home-workspace'
-import { BotGroupStore } from './bot-group-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { requireStructuredHost } from './bot-chat-session'
@@ -100,13 +99,9 @@ export function isBotGroupHomeFolderWorkspace(
   folderWorkspaceId: string
 ): boolean {
   const orchestration = runtime.getExistingOrchestrationDb?.()
-  if (!orchestration) {
-    return false
-  }
-  const store = new BotGroupStore(orchestration)
   return (
-    store.list({ strict: true }).some((group) => group.folderWorkspaceId === folderWorkspaceId) ||
-    store.legacy().some((group) => group.reservedHome?.folderWorkspaceId === folderWorkspaceId)
+    orchestration?.botGroupStorageState() === 'populated' &&
+    orchestration.botGroupOwnsFolder(folderWorkspaceId)
   )
 }
 
