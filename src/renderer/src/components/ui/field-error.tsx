@@ -27,10 +27,10 @@ export function useFieldError(
   }
 }
 
-export function useRequiredField(value: string) {
+export function useRequiredField(value: string, serverError?: string) {
   const missing = !value.trim()
   const [attempted, setAttempted] = useSubmitAttempt(missing)
-  const field = useFieldError(attempted && missing)
+  const field = useFieldError(serverError ?? (attempted && missing))
   return {
     ...field,
     validate: (): boolean => {
