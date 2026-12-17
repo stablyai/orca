@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { resolveSymbolDefinitions, type DefinitionSearchHost } from './symbol-definition-resolver'
+import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 import { findAllDefinitionsInText } from './tree-sitter-document-queries'
 import { findDefinitionsInText } from './tree-sitter-runtime'
 
@@ -12,6 +14,54 @@ const ISSUE_SCRIPT = [
   '}',
   ''
 ].join('\n')
+
+const host: DefinitionSearchHost = {
+  searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+  pathsExist: async (paths) => paths.map(() => false),
+  readFile: async (path) =>
+    path === '/repo/env.sh' ? { content: 'export CONFIG_DIR=/srv/app\n' } : null
+}
+
+function usage(sourceText: string) {
+  const lines = sourceText.split('\n')
+  const index = lines.findLastIndex((line) => line.includes('CONFIG_DIR'))
+  const lineText = lines[index]!
+  return {
+    worktreePath: '/repo',
+    filePath: '/repo/start.sh',
+    relativePath: 'start.sh',
+    languageId: 'shell',
+    sourceText,
+    lineText,
+    lineNumber: index + 1,
+    column: lineText.lastIndexOf('CONFIG_DIR') + 1,
+    symbolName: 'CONFIG_DIR'
+  }
+}
+
+it('resolves Bash expansions against the script and a directly sourced file', async () => {
+  const request = usage(ISSUE_SCRIPT)
+  expect(await resolveSymbolDefinitions(request, host)).toMatchObject([
+    { relativePath: 'start.sh', line: 1, column: 1 }
+  ])
+  expect(await resolveSymbolHoverPreview(request, host, () => 'shell')).toMatchObject({
+    signature: 'CONFIG_DIR=/etc/app'
+  })
+  const sourced = usage('source "./env.sh"\nexport CONFIG_DIR\necho "${CONFIG_DIR}"')
+  expect(await resolveSymbolDefinitions(sourced, host)).toMatchObject([
+    { relativePath: 'env.sh', line: 1, column: 8 }
+  ])
+})
+
+it.each(['local CONFIG_DIR', 'read -r "CONFIG_DIR"', 'for CONFIG_DIR in *; do :; done'])(
+  'does not jump past %s to a global assignment or a same-named function',
+  async (write) => {
+    const shadowed = usage(
+      `CONFIG_DIR=/etc\nCONFIG_DIR() { :; }\nf() { ${write}; echo "$CONFIG_DIR"; }`
+    )
+    expect(await resolveSymbolDefinitions(shadowed, host)).toEqual([])
+  }
+)
 
 describe('Bash top-level variables in Go to Symbol', () => {
   it('lists top-level assignments but not function locals or command prefixes', async () => {

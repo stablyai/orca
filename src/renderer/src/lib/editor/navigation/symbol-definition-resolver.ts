@@ -8,6 +8,7 @@ import {
   mapWithBoundedConcurrency,
   selectRankedCrossFileCandidates
 } from './definition-candidate-ranking'
+import { resolveBashVariable } from './bash-variable-resolver'
 import { resolveDirectImportDefinitions } from './direct-import-definition-resolver'
 import { toModuleStartTarget } from './import-candidate-paths'
 import {
@@ -152,6 +153,16 @@ export async function resolveSymbolDefinitions(
 
   if (!request.symbolName || request.signal?.aborted) {
     return []
+  }
+
+  if (grammar.id === 'bash') {
+    const variableTargets = await resolveBashVariable(request, host)
+    if (variableTargets) {
+      if (variableTargets.length > 0 && !request.signal?.aborted) {
+        resolutionCache.set(cacheKey, variableTargets)
+      }
+      return variableTargets
+    }
   }
 
   const reexportAtCursor =

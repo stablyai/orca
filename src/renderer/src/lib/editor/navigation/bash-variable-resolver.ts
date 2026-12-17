@@ -1,0 +1,48 @@
+import { joinWorktreePath, normalizePosixUnderRoot } from './import-candidate-paths'
+import { scanBashVariable } from './navigation-worker-client'
+import type {
+  DefinitionSearchHost,
+  ResolveDefinitionRequest,
+  SymbolDefinitionTarget
+} from './symbol-definition-resolver'
+import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
+
+// null lets commands use function lookup. An unresolved expansion must never fall back to a function.
+export async function resolveBashVariable(
+  request: ResolveDefinitionRequest,
+  host: DefinitionSearchHost
+): Promise<SymbolDefinitionTarget[] | null> {
+  const { sourceText, symbolName, filePath, relativePath, worktreePath, signal, lineText } = request
+  const column = lineText.lastIndexOf(symbolName, request.column - 1)
+  if (
+    column === -1 ||
+    column + symbolName.length < request.column - 1 ||
+    !/\$(?:\{[#!]?)?$/.test(lineText.slice(0, column))
+  ) {
+    return null
+  }
+  const binding = await scanBashVariable(sourceText, symbolName, {
+    row: request.lineNumber - 1,
+    column
+  })
+  if (!binding || signal?.aborted) {
+    return []
+  }
+  if ('site' in binding) {
+    return [{ filePath, relativePath, ...binding.site }]
+  }
+  const directory = relativePath.replace(/[^/\\]*$/, '')
+  const source = normalizePosixUnderRoot(directory + binding.source)
+  if (!worktreePath || !source || source === relativePath) {
+    return []
+  }
+  const path = joinWorktreePath(worktreePath, source)
+  const file = await host.readFile(path).catch(() => null)
+  if (!file || file.isBinary || file.content.length > MAX_PARSE_BYTES || signal?.aborted) {
+    return []
+  }
+  const result = await scanBashVariable(file.content, symbolName)
+  return result && 'site' in result && !signal?.aborted
+    ? [{ filePath: path, relativePath: source, ...result.site }]
+    : []
+}
