@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useMemo } from 'react'
 import type React from 'react'
+import { worktreeOwnerIdentity } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
 import { useAppStore } from '@/store'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { textInputOwnsComposition } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
@@ -97,15 +98,22 @@ export function useWorktreeViewportKeyboardNavigation(args: {
     },
     [resetDeleteGesture]
   )
+  const selectedParent =
+    props.focusedWorktree ??
+    (props.selectedWorktrees.length === 1 ? props.selectedWorktrees[0] : null)
   const containerProps = useMemo(
     () => ({
+      'data-selected-worktree-id': selectedParent?.id,
+      'data-selected-worktree-owner': selectedParent
+        ? worktreeOwnerIdentity(selectedParent)
+        : undefined,
       onKeyDown: handleContainerKeyDown,
       onKeyUp: handleContainerKeyUp,
       onFocus: handleSidebarListFocus,
       onBlur: handleContainerBlur,
       onPointerDownCapture: handleSidebarListPointerDownCapture
     }),
-    [handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur]
+    [selectedParent, handleContainerKeyDown, handleContainerKeyUp, handleContainerBlur]
   )
   return {
     containerProps,

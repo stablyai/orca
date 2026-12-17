@@ -1,6 +1,6 @@
 import { getChildWorktreeComposerData } from '@/components/sidebar/workspace-actions/context-menu/worktree-context-menu-policy'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
-import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+import { findWorktreeById, getWorktreeLookupIndex } from '@/store/github/refresh/worktree-refresh'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { TOGGLE_QUICK_COMMANDS_MENU_EVENT } from '@/lib/terminal/quick-commands/quick-commands-menu-events'
 import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
@@ -15,7 +15,10 @@ import { useAppStore } from '../../store/index'
 import { showWorkspaceListThen } from '../../components/app-rail/app-rail-navigation'
 import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
-import { openNewWorkspaceFromShortcut } from './new-workspace-command'
+import {
+  openNewWorkspaceFromShortcut,
+  resolveSelectedChildWorktreeParent
+} from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
@@ -44,7 +47,12 @@ export function openWorkspaceFromShortcut(asChild = false): void {
   if (!id || parseWorkspaceKey(id)?.type === 'folder') {
     return
   }
-  const parent = findWorktreeById(state, id, sidebar?.selectedWorktreeHostId)
+  const parent = sidebar
+    ? resolveSelectedChildWorktreeParent(
+        getWorktreeLookupIndex(state).byId.get(id)?.owners,
+        sidebar.selectedWorktreeOwner
+      )
+    : findWorktreeById(state, id)
   if (!parent || getDeleteStateForWorktreeHost(parent, state.deleteStateByWorktreeId)?.isDeleting) {
     return
   }
