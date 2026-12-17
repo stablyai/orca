@@ -449,7 +449,7 @@ describe('subscriber catch-up whole-turn hydrate window perf contract', () => {
           expect(metrics.directions).toEqual(['hydrate'])
           expect(metrics.framesEmitted).toBe(1)
           expect(metrics.frameType).toBe('snapshot')
-          expect(metrics.headersScanned).toBeLessThanOrEqual(1_000)
+          expect(metrics.headersScanned).toBe(200)
           expect(metrics.ownRowsFormed).toBeGreaterThan(AGENT_SESSION_INITIAL_HISTORY_LIMIT)
           expect(metrics.ownRowsFormed).toBeLessThanOrEqual(500)
           expect(metrics.payloadBytes).toBeLessThanOrEqual(
@@ -482,7 +482,7 @@ describe('subscriber catch-up whole-turn hydrate window perf contract', () => {
       expect(desktop.directions).toEqual(['hydrate'])
       expect(desktop.framesEmitted).toBe(1)
       expect(desktop.frameType).toBe('snapshot')
-      expect(desktop.headersScanned).toBeLessThanOrEqual(1_000)
+      expect(desktop.headersScanned).toBe(501)
       expect(desktop.ownRowsFormed).toBe(500)
       expect(desktop.payloadBytes).toBeLessThanOrEqual(INITIAL_HISTORY_PAGE_CONTENT_BUDGET_BYTES)
 

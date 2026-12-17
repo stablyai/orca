@@ -41,7 +41,10 @@ import type {
 export type { AgentSessionTurnActivity, AgentSessionTurnRetryActivity, AgentSessionTurnRetryKind }
 
 /** The agent's guess at the user's next prompt; never journaled, replaced when a turn opens. */
-export type AgentSessionPromptSuggestion = { id: string; text: string }
+export type AgentSessionPromptSuggestion = {
+  id: string
+  text: string
+}
 
 /** Newest turn across the whole journal, including off-page long-running turns. null means no turn; older hosts omit it and clients derive from loaded rows. */
 export type AgentSessionLatestTurn = {
@@ -54,14 +57,7 @@ export type AgentSessionLatestTurn = {
 
 export const AGENT_SESSION_ID_MAX_LENGTH = 512
 
-/** Use 40 rows to match mobile's rendered page without visible fill-in. */
-export const AGENT_SESSION_HISTORY_DEFAULT_LIMIT = 40
-/** Initial desktop chat open window; older history pages in on scroll. */
-export const AGENT_SESSION_INITIAL_HISTORY_LIMIT = 75
-/** Target turns and own-row cap for host hydration snapshots. */
-export const AGENT_SESSION_HYDRATE_TARGET_TURNS = 10
-export const AGENT_SESSION_HYDRATE_MAX_OWN_ROWS = 500
-export const AGENT_SESSION_HISTORY_MAX_LIMIT = 200
+export * from './agent-session-history-limits'
 
 export const AGENT_SESSION_HISTORY_DIRECTIONS = ['tail', 'before', 'after'] as const
 /** tail/before read reduced history and survive compaction; after catches up from replayable rows. */

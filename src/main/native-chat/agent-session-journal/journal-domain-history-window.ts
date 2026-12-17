@@ -66,16 +66,17 @@ export function selectJournalDomainHistoryWindow(
   const inRangeSources = sources.filter(
     (source) => source.sequence >= from && source.sequence < end
   )
-  const canStopEarly = inRangeSources.length === 0
   const headers = [
-    ...selectJournalDomainHistoryHeaders(db, where, prefix, {
+    ...selectJournalDomainHistoryHeaders(
+      db,
+      where,
+      prefix,
       from,
       end,
       limit,
       maxOwnRows,
-      turnTarget: canStopEarly ? turnTarget : undefined,
-      canStopEarly
-    }),
+      inRangeSources.length === 0 ? turnTarget : undefined
+    ),
     ...inRangeSources
   ].sort(
     (a, b) => b.sequence - a.sequence || b.sequenceIndex - a.sequenceIndex || b.ordinal - a.ordinal
@@ -105,16 +106,12 @@ function selectJournalDomainHistoryHeaders(
   db: Database.Database,
   where: string,
   prefix: readonly [string, string],
-  bounds: {
-    from: number
-    end: number
-    limit: number
-    maxOwnRows: number
-    turnTarget?: JournalDomainHistoryTurnTarget
-    canStopEarly: boolean
-  }
+  from: number,
+  end: number,
+  limit: number,
+  maxOwnRows: number,
+  hydrateTarget?: JournalDomainHistoryTurnTarget
 ): JournalDomainHistoryHeader[] {
-  const { from, end, limit, maxOwnRows, turnTarget, canStopEarly } = bounds
   const columns = `item_id, sequence, sequence_index, ordinal, root, subagent_row, subagent_group_key, turn_marker,
     CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN 0 ELSE ${JOURNAL_DOMAIN_HISTORY_SUBMISSION_BYTES} END AS submission_bytes,
     COALESCE(CASE WHEN ${JOURNAL_DOMAIN_KNOWN_WIRE_SIZE_SQL} THEN item.wire_bytes END, octet_length(item.payload_json)) AS item_bytes,
@@ -125,37 +122,40 @@ function selectJournalDomainHistoryHeaders(
       `SELECT ${columns} FROM journal_items item WHERE ${where} AND ${extra} ORDER BY sequence DESC, sequence_index DESC, ordinal DESC LIMIT ?`
     )
   const cap = 2 * maxOwnRows
-  const rows: SqliteRow[] = []
-  let groupSeq: number | undefined
-  let [groupOwn, groupTurns, own, turns] = [0, 0, 0, 0]
-  let hasSubagentGroup = false
-  for (const row of select('sequence>=? AND sequence<?').iterate(...prefix, from, end, cap)) {
-    const sequence = Number(row.sequence)
-    if (groupSeq !== undefined && sequence !== groupSeq) {
-      own += groupOwn
-      turns += groupTurns
-      const reached =
-        canStopEarly &&
-        groupOwn > 0 &&
-        !hasSubagentGroup &&
-        windowTargetReached(own, turns, limit, turnTarget)
-      groupOwn = 0
-      groupTurns = 0
-      if (reached) {
-        break
+  const query = select('sequence>=? AND sequence<?')
+  let rows: SqliteRow[]
+  if (hydrateTarget) {
+    rows = []
+    let groupSeq: number | undefined
+    let [groupOwn, groupTurns, own, turns] = [0, 0, 0, 0]
+    let hasSubagentGroup = false
+    for (const row of query.iterate(...prefix, from, end, cap)) {
+      const sequence = Number(row.sequence)
+      if (groupSeq !== undefined && sequence !== groupSeq) {
+        own += groupOwn
+        turns += groupTurns
+        const reached =
+          groupOwn > 0 && !hasSubagentGroup && windowTargetReached(own, turns, limit, hydrateTarget)
+        groupOwn = 0
+        groupTurns = 0
+        if (reached) {
+          break
+        }
+      }
+      rows.push(row)
+      groupSeq = sequence
+      if (row.root === 1 && row.subagent_row === 0) {
+        groupOwn += 1
+        if (row.turn_marker === 1) {
+          groupTurns += 1
+        }
+      }
+      if (row.subagent_group_key !== null) {
+        hasSubagentGroup = true
       }
     }
-    rows.push(row)
-    groupSeq = sequence
-    if (row.root === 1 && row.subagent_row === 0) {
-      groupOwn += 1
-      if (row.turn_marker === 1) {
-        groupTurns += 1
-      }
-    }
-    if (row.subagent_group_key !== null) {
-      hasSubagentGroup = true
-    }
+  } else {
+    rows = query.all(...prefix, from, end, cap)
   }
   if (rows.length === cap) {
     const boundary = rows.at(-1)!.sequence

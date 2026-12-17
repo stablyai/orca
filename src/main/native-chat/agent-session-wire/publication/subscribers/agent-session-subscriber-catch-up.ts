@@ -56,20 +56,14 @@ async function unlessSuperseded<T>(delivery: Promise<T>): Promise<T | undefined>
   }
 }
 
-type SharedFrameFields = { hostNow: number; activity?: AgentSessionTurnActivity | null }
-
 async function deliver(
   port: SubscriberDeliveryPort,
   input: DeliveryInput
 ): Promise<SubscriberFrameCapture<unknown> | undefined> {
   const { subscriber, journal, hostNow, emitCheckpoint, activity } = input
-  const publishedActivity =
-    activity !== undefined
-      ? activity
-      : emitCheckpoint
-        ? port.activity(subscriber.sessionId)
-        : undefined
-  const shared: SharedFrameFields = {
+  const checkpointActivity = emitCheckpoint ? port.activity(subscriber.sessionId) : undefined
+  const publishedActivity = activity !== undefined ? activity : checkpointActivity
+  const shared = {
     hostNow,
     ...(publishedActivity !== undefined ? { activity: publishedActivity } : {})
   }
@@ -205,20 +199,25 @@ async function emitCaughtUp(
   subscriber: Subscriber,
   journal: AgentSessionJournal,
   emitCheckpoint: boolean,
-  shared: SharedFrameFields,
+  shared: {
+    hostNow: number
+    activity?: AgentSessionTurnActivity | null
+  },
   frame: SubscriberFrameCapture<unknown>
 ): Promise<void> {
   const commandsChanged = subscriberCommandsChanged(port.hooks, subscriber)
   // Ownership/exit changes without rows still require current-work restatement.
   const { work, queue } = frame
-  if (work !== undefined && work.workViewKey() !== subscriber.workView) {
-    return refreshPublishedWork(
+  const workChanged = work !== undefined && work.workViewKey() !== subscriber.workView
+  if (workChanged) {
+    await refreshPublishedWork(
       capturedPort(port, journal, frame),
       subscriber,
       journal,
       work,
       shared
     )
+    return
   }
   const queuedChanged = queue !== undefined && queue.value !== subscriber.queuePublication
   if (emitCheckpoint || shared.activity !== undefined || commandsChanged || queuedChanged) {
@@ -251,7 +250,7 @@ async function publishSnapshotFrame(
   subscriber: Subscriber,
   journal: AgentSessionJournal,
   fence: number,
-  shared: SharedFrameFields
+  shared: { hostNow: number; activity?: AgentSessionTurnActivity | null }
 ): Promise<SubscriberFrameCapture<unknown> | undefined> {
   // Owed until emitted: batches onto a view the client never received would leave it empty.
   subscriber.owedSnapshotFence = fence
