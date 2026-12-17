@@ -1,52 +1,7 @@
-import { join, posix, win32 } from 'node:path'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
-import { QODER_ACP_DIALECT } from '../acp/acp-dialects/qoder-cn-dialect'
-import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
-import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import {
-  resumeInvocationFromOptions,
-  type StructuredAgentSessionHistory
-} from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import { createQoderLaunchSpec } from './qoder-acp-launch-spec-factory'
 
-const QODER_SESSION_HISTORY: StructuredAgentSessionHistory = {
-  rowAgents: ['qoder'],
-  rowSessionId: (link) => link.handle.nativeId,
-  parseResumeArgs: (args) =>
-    resumeInvocationFromOptions(args, {
-      targetless: ['-c', '--continue'],
-      markers: ['-r', '--resume']
-    })
-}
-
-function resolveQoderConfigDirForEnv(
-  env: Readonly<Record<string, string>>,
-  homePath: string
-): string {
-  const configured = env.QODER_CONFIG_DIR?.trim()
-  return configured ? configured : join(homePath, '.qoder')
-}
-
-export function qoderInstallDirectories(
-  homePath: string,
-  platform: NodeJS.Platform = process.platform
-): string[] {
-  if (platform === 'win32') {
-    return [
-      win32.join(homePath, '.qoder', 'bin', 'qodercli'),
-      win32.join(homePath, '.qoder', 'bin'),
-      win32.join(homePath, '.qoder', 'entry')
-    ]
-  }
-  return [
-    posix.join(homePath, '.local', 'bin'),
-    posix.join(homePath, '.qoder', 'bin'),
-    posix.join(homePath, '.qoder', 'entry')
-  ]
-}
-
-/** Explicit allowlist of `qodercli --acp`-safe user flags: Orca owns the session's model, effort and
- *  permission mode, so only the launch-time context window is forwarded (`1000000` tokens = 1M). */
+/** Forward only the launch-time context window from saved Arguments; Orca owns model, effort and permissions. */
 function qoderUserLaunchArgs(tokens: readonly string[]): string[] {
   const forwarded: string[] = []
   for (let index = 0; index < tokens.length; index += 1) {
@@ -78,29 +33,10 @@ function qoderUserLaunchArgs(tokens: readonly string[]): string[] {
   return forwarded
 }
 
-export const QODER_LAUNCH_SPEC: AcpLaunchSpec = {
+export const QODER_LAUNCH_SPEC: AcpLaunchSpec = createQoderLaunchSpec({
   agent: 'qoder',
   command: 'qodercli',
-  args: () => ['--acp'],
-  env: {},
-  dialect: QODER_ACP_DIALECT,
-  loginCommand: agentSessionSetupFor('qoder')?.loginCommand ?? [],
-  account: directoryAccountBinding('QODER_CONFIG_DIR', (homePath) => join(homePath, '.qoder')),
-  installDirectories: ({ homePath }) => qoderInstallDirectories(homePath),
-  // `--list-models` prints display names only, while the chat's model select uses keys (dfmodel …).
-  // A disposable session lists the select's own ids, labels and effort options, so catalog rows match chats.
-  modelDiscovery: {
-    kind: 'session',
-    listingNamesConfiguredModel: false,
-    inPrivateFolder: true
-  },
-  modelConfigFiles: ({ env, homePath }) => [
-    join(resolveQoderConfigDirForEnv(env, homePath), 'settings.json')
-  ],
-  instructions: deliverAppendSystemPromptFileInstructions,
-  userLaunchArgs: qoderUserLaunchArgs,
-  // Its ACP server rejects non-absolute stdio MCP commands (e.g. `npx`), so resolve or omit them.
-  absoluteMcpCommands: true,
-  transcriptImport: null,
-  sessionHistory: QODER_SESSION_HISTORY
-}
+  configDirName: '.qoder',
+  configDirEnv: 'QODER_CONFIG_DIR',
+  userLaunchArgs: qoderUserLaunchArgs
+})

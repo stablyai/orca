@@ -5,7 +5,7 @@ import type { AcpStructuredSession } from '../session/acp-structured-session-con
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
 import { QODER_CN_LAUNCH_SPEC } from '../../qoder-cn/qoder-cn-acp-launch-spec'
 
-describe('QODER_CN_ACP_DIALECT model selection', () => {
+describe('QODER_ACP_DIALECT model selection', () => {
   type Choice = { value: string; name: string }
   // qoder-cli's ACP model select: values are model keys, names are display names.
   const builtIn: Choice[] = [
@@ -66,7 +66,7 @@ describe('QODER_CN_ACP_DIALECT model selection', () => {
   })
 })
 
-describe('QODER_CN_ACP_DIALECT reasoning effort', () => {
+describe('QODER_ACP_DIALECT reasoning effort', () => {
   it('reads the CLI reasoning_effort select filed under category model as Orca efforts', () => {
     const options = new AcpStructuredOptions(QODER_CN_LAUNCH_SPEC.dialect)
     const modelSelect: SessionConfigOption = {

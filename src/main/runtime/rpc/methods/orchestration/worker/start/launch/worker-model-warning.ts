@@ -7,7 +7,7 @@ import { ellipsizeCodeUnits } from '../../../../../../../../shared/text/surrogat
 import { antigravityListedFamilySelection } from '../../../../../../../acp/acp-dialects/antigravity-dialect'
 import { CURSOR_ACP_DIALECT } from '../../../../../../../acp/acp-dialects/cursor-dialect'
 import { DSH_ACP_DIALECT } from '../../../../../../../acp/acp-dialects/dsh-dialect'
-import { QODER_CN_ACP_DIALECT } from '../../../../../../../acp/acp-dialects/qoder-cn-dialect'
+import { QODER_ACP_DIALECT } from '../../../../../../../acp/acp-dialects/qoder-dialect'
 import type { OrchestrationWorkerLaunchReceipt } from './worker-launch-preferences'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { WorkerStructuredSession } from '../placement/worker-surface-factory'
@@ -97,7 +97,7 @@ function isRequestedModelListed(
     return Boolean(DSH_ACP_DIALECT.unlistedChatModel?.(modelId, models))
   }
   if (agent === 'qoder' || agent === 'qoder-cn') {
-    return Boolean(QODER_CN_ACP_DIALECT.unlistedChatModel?.(modelId, models))
+    return Boolean(QODER_ACP_DIALECT.unlistedChatModel?.(modelId, models))
   }
   return false
 }
