@@ -71,7 +71,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
   function publishText(
     text: unknown,
     kind: ClipboardTextWriteKind = 'terminal',
-    shouldWrite?: () => boolean
+    shouldWrite?: () => boolean | Promise<boolean>
   ): Promise<void> {
     if (typeof text !== 'string') {
       return Promise.reject(new Error('Clipboard text must be a string'))
@@ -92,7 +92,7 @@ export function createClipboardPublisher(deps: ClipboardTextPublisherDeps) {
     return enqueue(async () => {
       try {
         const safeText = await deps.validate(text)
-        if (shouldWrite && !shouldWrite()) {
+        if (shouldWrite && !(await shouldWrite())) {
           return
         }
         if (!wayland) {

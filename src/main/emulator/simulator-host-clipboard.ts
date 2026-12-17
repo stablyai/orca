@@ -7,13 +7,14 @@ import { readSimulatorPasteboard, orcaStagedSimulatorTextCheck } from './simulat
 export type SimulatorHostClipboard = {
   /** The person's setting, read when a pane starts showing a simulator and again for each copy. */
   enabled: () => boolean
-  /** `shouldWrite` is checked again in the clipboard queue, right before the write. */
-  write: (text: string, shouldWrite: () => boolean) => Promise<unknown>
+  /** `shouldWrite` runs in the clipboard queue right before the write; false drops it. */
+  write: (text: string, shouldWrite: () => Promise<boolean>) => Promise<unknown>
 }
 
 // The guest pasteboard daemon posts this Darwin notification for each change, from apps and simctl alike.
 const PASTEBOARD_CHANGED = 'com.apple.pasteboard.notify.changed'
-const HOST_READ_TIMEOUT_MS = 5_000
+// Also runs inside the shared clipboard queue, so a slow read must not hold other writes for long.
+const HOST_READ_TIMEOUT_MS = 2_000
 const RESPAWN_MIN_MS = 1_000
 const RESPAWN_MAX_MS = 30_000
 
@@ -53,15 +54,46 @@ export function watchSimulatorClipboard(udid: string): () => void {
   }
 }
 
-// Run as a subprocess: an Electron read on main can block on a promised pasteboard item (#58572).
-async function readHostClipboard(): Promise<string | null> {
+// changeCount tells a newer host copy apart even when its text matches; escaping keeps it locale-proof.
+const HOST_CLIPBOARD_SCRIPT = String.raw`ObjC.import('AppKit')
+const pasteboard = $.NSPasteboard.generalPasteboard
+const text = pasteboard.stringForType($.NSPasteboardTypeString)
+JSON.stringify({ changeCount: Number(pasteboard.changeCount), text: text.isNil() ? null : ObjC.unwrap(text) })
+  .replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))`
+
+type HostClipboardState = { changeCount: number; text: string | null }
+
+function parseHostClipboard(stdout: string): HostClipboardState | null {
+  try {
+    const parsed: unknown = JSON.parse(stdout)
+    if (
+      typeof parsed !== 'object' ||
+      parsed === null ||
+      !('changeCount' in parsed) ||
+      !('text' in parsed)
+    ) {
+      return null
+    }
+    const { changeCount, text } = parsed
+    return typeof changeCount === 'number' && (typeof text === 'string' || text === null)
+      ? { changeCount, text }
+      : null
+  } catch {
+    return null
+  }
+}
+
+// A subprocess: an Electron read on main can block on a promised pasteboard item (#58572).
+async function readHostClipboard(): Promise<HostClipboardState | null> {
   const result = await runProcess({
-    program: '/usr/bin/pbpaste',
-    args: [],
+    program: '/usr/bin/osascript',
+    args: ['-l', 'JavaScript', '-e', HOST_CLIPBOARD_SCRIPT],
     timeoutMs: HOST_READ_TIMEOUT_MS,
     env: psLocaleEnvironment()
   })
-  return result.code === 0 && !result.stdoutTruncated ? result.stdout : null
+  return result.code === 0 && !result.timedOut && !result.stdoutTruncated
+    ? parseHostClipboard(result.stdout)
+    : null
 }
 
 async function copyToHost(
@@ -73,20 +105,23 @@ async function copyToHost(
   if (!allowed()) {
     return
   }
+  // Read first: a host copy made after this is newer than the simulator's, so it wins.
+  const hostBefore = await readHostClipboard()
   const isOrcaStaged = orcaStagedSimulatorTextCheck(udid)
   const text = await readSimulatorPasteboard(udid)
-  if (!text || isOrcaStaged(text)) {
+  // Simulator.app syncs the host clipboard in; writing that back as plain text would drop the
+  // files or rich text it came with. Unread, the host may hold exactly that, so nothing is written.
+  if (!hostBefore || !text || isOrcaStaged(text) || hostBefore.text === text || !allowed()) {
     return
   }
-  // Simulator.app syncs the host clipboard in; writing it back as plain text would drop the files
-  // or rich text it came with. Unread, the host may hold exactly that, so nothing is written.
-  const hostText = await readHostClipboard()
-  // The reads can take seconds: the pane may have closed or the setting turned off meanwhile.
-  if (hostText === null || hostText === text || !allowed()) {
-    return
-  }
-  // Queued behind other clipboard writes, so checked again right before the write itself.
-  await clipboard.write(text, allowed)
+  // Rechecked in the queue: the pane, the setting or the host clipboard may have changed meanwhile.
+  await clipboard.write(text, async () => {
+    if (!allowed()) {
+      return false
+    }
+    const hostNow = await readHostClipboard()
+    return allowed() && hostNow?.changeCount === hostBefore.changeCount
+  })
 }
 
 function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void {

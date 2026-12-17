@@ -78,8 +78,8 @@ export function registerEmulatorVideoStreamHandlers(
               owner.send('emulator:frameStreamError', { streamId, message })
             }
           }
-          // simctl only reaches simulators on this computer, not a paired server's. Synced only once a
-          // picture arrives (a config packet only sets up the decoder); an error releases the watch.
+          // simctl only reaches simulators on this computer, not a paired server's. Synced only from the
+          // first keyframe, the first picture the pane can show; an error releases the watch.
           const local = pairedForwardAvccUrl(streamUrl) === null
           let unwatchClipboard: (() => void) | null = null
           const stream = new AvccFrameStream(iosVideoStreamUrl, {
@@ -88,6 +88,7 @@ export function registerEmulatorVideoStreamHandlers(
                 if (
                   local &&
                   !frame.config &&
+                  frame.keyFrame &&
                   !unwatchClipboard &&
                   subscriptions.get(streamId) === pendingSubscription
                 ) {
