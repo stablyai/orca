@@ -12,12 +12,11 @@ import { openBotHomePanelFromSidebar } from '@/components/bots/BotRow'
 import { openBotItem } from '@/components/bots/items/bot-item-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { botRefKey } from '@/lib/bot-hosts'
 import {
-  cancelPendingBotThreadOpen,
-  runBotThreadOpen
-} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
-import { botItemsLastRead } from '@/components/bots/items/use-bot-items'
+  botItemLastRead,
+  botItemsLastRead,
+  isBotItemsReadLanded
+} from '@/components/bots/items/use-bot-items'
 import {
   botNeedsYouItemsLastRead,
   readBotChatItems,
@@ -192,13 +191,22 @@ function showBotHomePanel(): void {
   setRightSidebarOpen(true)
 }
 
+let pendingBotChatItemLookup: { token: number; controller: AbortController } | null = null
+let nextBotChatItemLookupToken = 0
+
+function cancelPendingBotChatItemLookup(): void {
+  const previous = pendingBotChatItemLookup
+  pendingBotChatItemLookup = null
+  previous?.controller.abort()
+}
+
 /** Opens the item for a bot home chat from cache, or does one chat-scoped read on demand. */
 function openBotChatItem(bot: Bot, thread: AgentPaneThread): void {
+  cancelPendingBotChatItemLookup()
   const cached =
     botItemForChat(thread, botNeedsYouItemsLastRead(bot)) ??
     botItemForChat(thread, botItemsLastRead(bot))
   if (cached) {
-    cancelPendingBotThreadOpen()
     openBotItem(bot, cached.uid)
     return
   }
@@ -211,14 +219,18 @@ function openBotChatItem(bot: Bot, thread: AgentPaneThread): void {
   }
   const chatId = chatSessionIdOfTab(thread.tab.id)
   if (!chatId) {
-    cancelPendingBotThreadOpen()
     return
   }
-  void runBotThreadOpen(
-    `activity-chat-item:${botRefKey(bot)}:${chatId}`,
-    async (signal) => {
-      const read = await readBotChatItems(bot, chatId).catch(() => null)
-      if (signal.aborted || !read) {
+  const token = ++nextBotChatItemLookupToken
+  const controller = new AbortController()
+  pendingBotChatItemLookup = { token, controller }
+  void readBotChatItems(bot, chatId)
+    .catch(() => null)
+    .then((read) => {
+      if (pendingBotChatItemLookup?.token === token) {
+        pendingBotChatItemLookup = null
+      }
+      if (controller.signal.aborted || token !== nextBotChatItemLookupToken || !read) {
         return
       }
       if (ownedHere && useAppStore.getState().activeWorktreeId !== thread.worktree.id) {
@@ -228,9 +240,7 @@ function openBotChatItem(bot: Bot, thread: AgentPaneThread): void {
       if (item) {
         openBotItem(bot, item.uid)
       }
-    },
-    { supersede: true }
-  )
+    })
 }
 
 function AgentEntryRow({
@@ -266,6 +276,7 @@ function AgentEntryRow({
         if (entry.gone) {
           return
         }
+        cancelPendingBotChatItemLookup()
         onOpenThread(thread)
         // A chat in the bot's own home: the right side is that bot's page, so open the item this chat is
         // about, else its Home. A workspace nested under the home is no bot page, and an item request
@@ -311,13 +322,16 @@ function ItemEntryRow({
     entry.gone && botItemLeftNeedsYou(list, item.uid, now, hostLive)
       ? t('activityInbox.itemNoLongerNeedsYou', 'No longer needs you')
       : ask || t('activityInbox.itemNeedsYou', 'Needs you')
-  const canOpenInBot = !(entry.gone && botDropped)
+  const canOpenInBot =
+    !entry.gone ||
+    (!botDropped && (!isBotItemsReadLanded(bot) || Boolean(botItemLastRead(bot, item.uid))))
   const controls = useActivityInboxRowControls(entry)
   const openFullInBot = (): void => {
     onClosePopover?.()
     if (!canOpenInBot) {
       return
     }
+    cancelPendingBotChatItemLookup()
     if (!isWorkspaceOwnedByThisWindow(folderWorkspaceKey(bot.folderWorkspaceId), bot.hostId)) {
       openBotItem(bot, item.uid)
       return
@@ -350,7 +364,7 @@ function ItemEntryRow({
           popupControlsId={controlsId}
           onOpen={(event) => {
             onOpened(entry)
-            // Answered since it was listed (it shows as you saw it), or removed: open it only while its bot still has it.
+            // Kept after leaving Needs you: open while the bot is live, unless a landed full Items list already dropped it.
             if (!canOpenInBot) {
               onClosePopover?.()
               return

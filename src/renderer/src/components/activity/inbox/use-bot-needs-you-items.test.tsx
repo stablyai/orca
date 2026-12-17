@@ -10,6 +10,7 @@ import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schem
 import { makeTestBotItem } from '../../../../../shared/bots/bot-item.test-fixture'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { botThreadOpenRevision } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import type { BotItemsNeedingYou } from './ActivityInboxBotRows'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
@@ -74,8 +75,18 @@ vi.mock('@/components/bots/items/use-bot-items-seen-mark', () => ({
   useBotItemsSeenMark: () => 'e1'
 }))
 
+const itemsCache = vi.hoisted(
+  (): {
+    landed: boolean
+    items: BotItem[] | null
+  } => ({ landed: false, items: null })
+)
+
 vi.mock('@/components/bots/items/use-bot-items', () => ({
-  botItemsLastRead: () => null
+  botItemsLastRead: () => itemsCache.items,
+  botItemLastRead: (_bot: { id: string }, uid: string) =>
+    itemsCache.items?.find((item) => item.uid === uid) ?? null,
+  isBotItemsReadLanded: () => itemsCache.landed
 }))
 
 vi.mock('@/lib/bot-catalog-snapshot', () => ({
@@ -170,6 +181,8 @@ beforeEach(() => {
   actions.rightSidebarOpen = false
   actions.ownedHere = true
   actions.activeWorktreeId = null
+  itemsCache.landed = false
+  itemsCache.items = null
 })
 
 afterEach(() => {
@@ -398,7 +411,7 @@ describe('bot chat-row click on-demand chatId lookup (Option a)', () => {
     ])
   })
 
-  it('ignores a stale chatId RPC reply if a newer click supersedes it while in flight', async () => {
+  it('supersedes an earlier in-flight chatId lookup without incrementing botThreadOpenRevision', async () => {
     const bot = makeBot()
     const itemA = makeItem(41, {
       status: 'working',
@@ -441,9 +454,11 @@ describe('bot chat-row click on-demand chatId lookup (Option a)', () => {
         </div>
       </TooltipProvider>
     )
+    const revisionBefore = botThreadOpenRevision()
     const buttons = view.getAllByRole('button')
     fireEvent.click(buttons[0]!)
     fireEvent.click(buttons[1]!)
+    expect(botThreadOpenRevision()).toBe(revisionBefore)
 
     // Even if A resolves after B, A's stale reply must be discarded and only B opens.
     await act(async () => {
@@ -453,6 +468,7 @@ describe('bot chat-row click on-demand chatId lookup (Option a)', () => {
     })
 
     expect(actions.openedItems).toEqual([{ botId: bot.id, uid: itemB.uid }])
+    expect(botThreadOpenRevision()).toBe(revisionBefore)
   })
 
   it('falls back cleanly to the bot Home panel when the chat has no item or the RPC fails', async () => {
