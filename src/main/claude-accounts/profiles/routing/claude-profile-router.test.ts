@@ -67,3 +67,26 @@ it('runs a fresh setup after joining one already underway', async () => {
     rmSync(dataRoot, { recursive: true, force: true })
   }
 })
+
+it('does not make registration depend on settings sync success', async () => {
+  const dataRoot = mkdtempSync(join(tmpdir(), 'claude-profile-router-'))
+  const runSetup = vi.fn(async () => ({
+    outcome: 'prepared' as const,
+    surfaces: { 'settings.json': 'failed' as const },
+    warnings: []
+  }))
+  const router = new ClaudeProfileRouter({
+    getSettings: settings,
+    dataRoot,
+    userHome: dataRoot,
+    env: {},
+    runSetup
+  })
+
+  try {
+    await expect(router.prepareAccount('acct-1')).resolves.toContain('acct-1')
+    await expect(router.prepareAccount('acct-1', false, true)).rejects.toThrow()
+  } finally {
+    rmSync(dataRoot, { recursive: true, force: true })
+  }
+})

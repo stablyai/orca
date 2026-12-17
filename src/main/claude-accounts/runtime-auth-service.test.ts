@@ -21,7 +21,11 @@ it('refreshes only host-managed profiles that exist on disk', async () => {
       dataRoot: string
       router: {
         systemDefaultHome(): string
-        prepareAccount(accountId: string, fresh: boolean): Promise<string>
+        prepareAccount(
+          accountId: string,
+          fresh: boolean,
+          requireSettingsSynced: boolean
+        ): Promise<string>
       }
       store: {
         getSettings(): {
@@ -57,7 +61,7 @@ it('refreshes only host-managed profiles that exist on disk', async () => {
     await service.refreshProfileSettings()
 
     expect(prepareAccount).toHaveBeenCalledTimes(1)
-    expect(prepareAccount).toHaveBeenCalledWith('host-account', true)
+    expect(prepareAccount).toHaveBeenCalledWith('host-account', true, true)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

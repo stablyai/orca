@@ -269,7 +269,7 @@ export class ClaudeRuntimeAuthService {
         return
       }
       try {
-        await this.router.prepareAccount(accountId, true)
+        await this.router.prepareAccount(accountId, true, true)
         this.pendingProfileSettings.delete(accountId)
       } catch (error) {
         this.pendingProfileSettings.add(accountId)

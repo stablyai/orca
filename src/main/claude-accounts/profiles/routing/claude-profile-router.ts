@@ -213,10 +213,11 @@ export class ClaudeProfileRouter {
     return this.describe(accountId).home
   }
 
-  async prepareAccount(accountId: string, afterActiveSetup = false): Promise<string> {
+  async prepareAccount(accountId: string, afterActiveSetup = false, requireSettingsSynced = false) {
     const profile = this.describe(accountId)
     const report = await this.setUp(profile, afterActiveSetup).catch(() => null)
-    if (report?.outcome !== 'prepared' || report.surfaces['settings.json'] === 'failed') {
+    const settingsFailed = requireSettingsSynced && report?.surfaces['settings.json'] === 'failed'
+    if (report?.outcome !== 'prepared' || settingsFailed) {
       throw new Error(CLAUDE_PROFILE_SETUP_FAILED_MESSAGE)
     }
     return profile.home
