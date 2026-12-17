@@ -8,7 +8,10 @@ import { scrcpyDeviceIdFromStreamUrl } from './streaming/emulator-scrcpy-stream-
 import { useEmulatorInputCheck } from './input/use-emulator-input-check'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useEffect, useMemo } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
+import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { EMULATOR_FAILURE_COPY } from '../../../../shared/emulator/emulator-failure-copy'
 import { emulatorServerLabel } from '@/lib/simulator/runtime/emulator-runtime-target'
 import { EMULATOR_STREAM_LOST_EVENT } from '@/lib/simulator/runtime/emulator-runtime-attach'
 
@@ -48,13 +51,26 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
     tabId: tab?.id,
     autoAttachOnMount: isActive
   })
-  const { inputError, checkOnInteraction } = useEmulatorInputCheck(
+  const { deviceHubNotice, checkOnInteraction } = useEmulatorInputCheck(
     worktreeId,
     isLive ? (previewUrl ?? null) : null,
     streamKey
   )
-  const visibleError = error ?? inputError
   const serverLabel = useMemo(() => emulatorServerLabel(worktreeId), [worktreeId])
+  // Input routed through Xcode can fail before Orca is approved there; fire-and-forget calls would hide that.
+  const [inputFailure, setInputFailure] = useState<string | null>(null)
+  const sendInput = useCallback((sent: Promise<unknown>): void => {
+    setInputFailure(null)
+    sent.catch((failure: unknown) => {
+      if (
+        hasRuntimeRpcErrorCode(failure, 'emulator_input_blocked') ||
+        hasRuntimeRpcErrorCode(failure, 'emulator_error')
+      ) {
+        setInputFailure(emulatorErrorText(failure, EMULATOR_FAILURE_COPY.deviceHubInputBlocked))
+      }
+    })
+  }, [])
+  const visibleError = error ?? inputFailure
   // A server workspace's stream forward closed (the server disconnected): offer Connect again.
   useEffect(() => {
     const onLost = (event: Event): void => {
@@ -84,8 +100,8 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
         }}
         onAttach={() => void attach(selectedUdid ?? undefined)}
         onShutdown={() => void shutdown(selectedUdid ?? undefined)}
-        onHome={() => void sendButton('home')}
-        onRotate={() => void sendRotate()}
+        onHome={() => sendInput(sendButton('home'))}
+        onRotate={() => sendInput(sendRotate())}
       />
 
       {selectionRequired && (
@@ -93,6 +109,15 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
           {emulatorOpeningMessage(selectionRequired, t, serverLabel)}
         </p>
       )}
+      {deviceHubNotice && !visibleError ? (
+        <p
+          role="status"
+          data-emulator-device-hub=""
+          className="border-b border-border px-3 py-2 text-xs text-muted-foreground"
+        >
+          {deviceHubNotice}
+        </p>
+      ) : null}
       {visibleError ? (
         <div
           data-emulator-error=""
@@ -126,8 +151,9 @@ export default function EmulatorPane({ tab, worktreeId, isActive = true }: Emula
             isLive={isLive}
             visualOrientation={visualOrientation}
             isActive={isActive}
-            onTap={(x, y) => void sendTap(x, y)}
-            onGesture={(points) => void sendGesture(points)}
+            deviceHubInput={deviceHubNotice !== null}
+            onTap={(x, y) => sendInput(sendTap(x, y))}
+            onGesture={(points) => sendInput(sendGesture(points))}
             onStreamLost={scrcpyDeviceIdFromStreamUrl(previewUrl) ? markStreamLost : undefined}
           />
         </MobileEmulatorAgentSetupGuideLayer>

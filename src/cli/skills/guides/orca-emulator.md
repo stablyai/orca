@@ -97,12 +97,12 @@ and retry.
   stream.
 - Run `kill` when you are done. A helper left running holds the device until Orca quits.
 - The iOS backend drives private simulator APIs, so an Xcode update can change its behavior.
-- While Xcode's Device Hub is running, the simulator drops Orca's touch and keyboard input, so
-  `tap`, `type`, and `gesture` fail with `emulator_input_blocked`. Quit Device Hub, which shuts
-  the simulator down, then attach again. If Device Hub must stay open, run
-  `xcrun simctl spawn <udid> notifyutil -s com.apple.coredevice.dtuhidd.active 0` and
-  `xcrun simctl spawn <udid> launchctl kickstart -k system/com.apple.backboardd` (this closes
-  running apps), then `kill` and attach again.
+- While Xcode's Device Hub is running, the simulator drops serve-sim's touch and keyboard input,
+  so Orca sends `tap`, `type`, `gesture`, `button`, and `rotate` through Xcode's own device
+  interaction tools (`xcrun mcpbridge`, Xcode 27 or later) instead. Each call then takes one to
+  a few seconds, and the first may wait for Xcode to approve Orca. Buttons are limited to `home`,
+  `swipe_home`, `app_switcher`, `side_button`, `lock`, `power`, `volume_up`, and `volume_down`.
+  The pane keeps its live view; its drags play back on release. `kill` closes the Xcode session.
 
 ## Examples
 

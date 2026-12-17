@@ -45,6 +45,8 @@ type EmulatorDeviceFrameProps = {
   visualOrientation: EmulatorDeviceVisualOrientation
   /** False when backgrounded; parks the stream with the pane's visibility. */
   isActive: boolean
+  /** Device Hub shadows the helper socket's HID input; touches and keys then go through main. */
+  deviceHubInput?: boolean
   onTap: (x: number, y: number) => void
   onGesture: (points: EmulatorGesturePoint[]) => void
   onStreamLost?: () => void
@@ -68,6 +70,7 @@ export function EmulatorDeviceFrame({
   isLive,
   visualOrientation,
   isActive,
+  deviceHubInput = false,
   onTap,
   onGesture,
   onStreamLost
@@ -88,7 +91,15 @@ export function EmulatorDeviceFrame({
   }
   const canInteract = isLive && !loading && !streamError
   const scrcpyDeviceId = scrcpyDeviceIdFromStreamUrl(previewUrl)
-  const controlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
+  const liveControlStream = useEmulatorControlStream(wsUrl, canInteract, scrcpyDeviceId)
+  // Refusing live frames makes taps and drags fall back to onTap/onGesture and keys to typed text.
+  const controlStream = useMemo(
+    () =>
+      deviceHubInput
+        ? { ...liveControlStream, sendTouch: () => false, sendKeyboardFrames: () => false }
+        : liveControlStream,
+    [deviceHubInput, liveControlStream]
+  )
   const { connected, reportedOrientation, sendTouch } = controlStream
   const visualStreamGeometry = useMemo(
     () => resolveVisualStreamGeometry(streamSize, visualOrientation, reportedOrientation),

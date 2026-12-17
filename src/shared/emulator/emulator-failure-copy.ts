@@ -17,7 +17,7 @@ export const EMULATOR_FAILURE_COPY = {
   serveSimNoEndpoints: 'serve-sim did not return stream endpoints.',
   serveSimEndpointUnreachable: 'serve-sim started but its stream endpoint is not reachable.',
   deviceHubInputBlocked:
-    "Xcode's Device Hub has taken over input for this simulator, so taps and typing won't reach it. Quit Device Hub, then attach the simulator again.",
+    "Xcode's Device Hub is open, so Orca drives this simulator through Xcode. Taps take a moment, and drags play back when you release.",
   androidSdkMissing: 'Android SDK not found. Install Android Studio and set ANDROID_HOME.',
   adbUnavailable: 'adb is unavailable.',
   noAndroidDevices: 'No Android devices or AVDs found. Create one in Android Studio.',

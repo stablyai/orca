@@ -1,5 +1,5 @@
 import type React from 'react'
-import { Smartphone } from 'lucide-react'
+import { MobileEmulatorIcon } from '../../emulator-pane/mobile-emulator-icon'
 import { CommandItem } from '@/components/ui/command'
 import { getPaletteHostBadge } from '@/components/cmd-j/palette-host-badge'
 import { useTranslate } from '@/i18n/use-translate'
@@ -68,7 +68,7 @@ export function WorktreeJumpPaletteSimulatorRow({
       shape="palette-row"
     >
       <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground/85">
-        <Smartphone className="size-3.5" aria-hidden="true" />
+        <MobileEmulatorIcon className="size-3.5" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1 overflow-hidden">
         <div className="flex items-center justify-between gap-2.5">
