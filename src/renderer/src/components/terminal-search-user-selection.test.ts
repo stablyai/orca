@@ -66,6 +66,19 @@ describe('terminal search refresh after output', () => {
     expect(terminal.getSelection()).toBe('plain')
   })
 
+  it('reports the first arriving match without replacing the user selection', async () => {
+    const results: { resultIndex: number; resultCount: number }[] = []
+    search.onDidChangeResults((event) => results.push(event))
+    search.findNext('arrival', { decorations: SEARCH_DECORATIONS })
+    expect(results.at(-1)).toEqual({ resultIndex: -1, resultCount: 0 })
+    terminal.select(0, 1, 5)
+
+    await writeAndFlush(terminal, 'arrival\r\n')
+
+    expect(results.at(-1)).toEqual({ resultIndex: 0, resultCount: 1 })
+    expect(terminal.getSelection()).toBe('plain')
+  })
+
   it('drops a pending refresh after a find without decorations', async () => {
     terminal.write('needle two\r\n')
     await vi.advanceTimersByTimeAsync(50)
