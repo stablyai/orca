@@ -928,14 +928,7 @@
       "windowWeeklyModel": "モデル別の週間",
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
-      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
-      "autoContinueCancelFailed": "自動続行をキャンセルできませんでした。もう一度お試しください。",
-      "autoContinueCancel": "続けない",
-      "statusResetAt": "{{time}} にリセット済み",
-      "statusResetsAt": "{{time}} にリセット",
-      "statusContinuesShortly": "Orca がまもなく続けます",
-      "statusContinuesThen": "その時点で Orca が続けます",
-      "statusWontContinue": "Orca は自動的には続けません"
+      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。"
     },
     "useImageUpload": {
       "attachFailed": "添付に失敗しました。",

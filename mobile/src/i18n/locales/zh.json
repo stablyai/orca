@@ -928,14 +928,7 @@
       "windowWeeklyModel": "模型每周",
       "switchAccount": "切换账号",
       "accounts": "账户",
-      "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体",
-      "autoContinueCancelFailed": "无法取消自动继续。请重试",
-      "autoContinueCancel": "不要继续",
-      "statusResetAt": "已于 {{time}} 重置",
-      "statusResetsAt": "将于 {{time}} 重置",
-      "statusContinuesShortly": "Orca 即将继续",
-      "statusContinuesThen": "届时 Orca 将继续",
-      "statusWontContinue": "Orca 不会自动继续"
+      "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体"
     },
     "useImageUpload": {
       "imageCountLimit": "每条消息最多可附加 {{max}} 张图片。请移除其他图片或拆分这张截图。",
