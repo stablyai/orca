@@ -12,12 +12,7 @@ import {
 } from './structured-agent-session-runtime-teardown'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import {
-  closeAgentSessionRecordStoreDatabase,
-  describeAgentSessionRecordStoreOpenStage,
-  openAgentSessionRecordStoreOnce,
-  retireAgentSessionRecordStore
-} from '../records/agent-session-record-store-slot'
+import * as storeSlot from '../records/agent-session-record-store-slot'
 import { agentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
 import {
   neverThrowingStructuredAgentSessionLogger,
@@ -211,8 +206,12 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
   )
   const failures: unknown[] = []
   try {
-    await retireAgentSessionRecordStore(async (recordStore) => {
+    await storeSlot.retireAgentSessionRecordStore(async (recordStore) => {
       await installed
+      if (recordStore) {
+        const { stopBotSwitchJournal } = await import('../../../bots/bot-switch-journal')
+        await stopBotSwitchJournal(recordStore.store)
+      }
       setStructuredAgentSessionHost(null)
       stopAgentSessionAttachments()
       const teardownFailures: unknown[] = []
@@ -220,7 +219,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
         recordStore &&
         ![...outstanding].some((runtime) => runtime.journalDatabase === recordStore.journalDatabase)
       try {
-        await closeAgentSessionRecordStoreDatabase(
+        await storeSlot.closeAgentSessionRecordStoreDatabase(
           standalone ? recordStore.journalDatabase : undefined
         )
       } catch (error) {
@@ -247,7 +246,7 @@ async function finishStop(trigger: AgentSessionResumeTrigger): Promise<void> {
 
 function describeInstallStage(stage: string): string {
   const detail =
-    stage === 'opening chat record store' && describeAgentSessionRecordStoreOpenStage?.()
+    stage === 'opening chat record store' && storeSlot.describeAgentSessionRecordStoreOpenStage?.()
   return detail ? `${stage} (${detail})` : stage
 }
 
@@ -270,7 +269,7 @@ async function install(
   // The store launch admission may already have opened; a failed install leaves it to that slot.
   const { stateDirectory, resolveAgentFullAccess } = deps
   attempt.stage = 'opening chat record store'
-  const recordStorePromise = openAgentSessionRecordStoreOnce(
+  const recordStorePromise = storeSlot.openAgentSessionRecordStoreOnce(
     withPRWatchRecovery({
       stateDirectory,
       legacySessionTabIds: deps.legacySessionTabIds ?? [],

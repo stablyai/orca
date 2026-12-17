@@ -1,3 +1,4 @@
+import { retryWhileWaiting, type Pending } from './bot-switch-retry'
 import { AGENT_SESSION_WRITE_NOTICE_COPY } from '../../shared/agent-session/failures/agent-session-write-notice-copy'
 import type { StructuredAgentSessionTargetSelection as Picked } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { randomUUID } from 'node:crypto'
@@ -43,16 +44,14 @@ const Journal = lazyZodSchema(() => {
 
 type Batch = z.infer<typeof Journal>
 type Store = Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>
-type Pending = {
-  id: string
-  sessions: Set<string>
-  released: Promise<void>
-  release: () => void
-  waiting?: boolean
-  retrying?: boolean
-  recover?: () => Promise<void>
+type Publish = (sessionId: string) => void | Promise<void>
+type Slot = {
+  stopped?: boolean
+  file: string
+  pending?: Pending
+  cleanup?: boolean
+  active: Map<string, number>
 }
-type Slot = { file: string; pending?: Pending; cleanup?: boolean; active: Map<string, number> }
 const slots = new WeakMap<Store, Slot>()
 const openings = new WeakMap<Store, Promise<void>>()
 
@@ -61,6 +60,9 @@ export function enterBotChat(store: Store, session: string, owner?: string) {
   const slot = slots.get(store)
   if (!slot) {
     return () => {}
+  }
+  if (slot.stopped) {
+    return null
   }
   const pending = slot.pending
   if (pending?.sessions.has(session) && pending.id !== owner) {
@@ -92,27 +94,35 @@ export function enterAutomationSeat(store: Store, session: string) {
 
 // Group delivery already owns a durable reservation. Leave it pending until the switch releases.
 export async function waitForBotSwitch(store: Store, session: string) {
-  const pending = slots.get(store)?.pending
+  const slot = slots.get(store)
+  const pending = slot?.pending
   if (pending?.sessions.has(session)) {
     pending.waiting = true
     retryWhileWaiting(pending)
     await pending.released
   }
+  if (slot?.stopped) {
+    throw new Error(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending)
+  }
 }
 
-// One timer per transaction, even if multiple seats or resumed queues are waiting.
-function retryWhileWaiting(pending: Pending, delay = 250) {
-  if (!pending.waiting || !pending.recover || pending.retrying) {
+// Retire before the next store can reuse the same journal path. Leave failed
+// transactions on disk for the next owner, without admitting stale waiters.
+export async function stopBotSwitchJournal(store: Store) {
+  const slot = slots.get(store)
+  if (!slot) {
     return
   }
-  pending.retrying = true
-  const timer = setTimeout(() => {
-    void pending.recover?.().catch(() => {
-      pending.retrying = false
-      retryWhileWaiting(pending, Math.min(delay * 2, 10_000))
-    })
-  }, delay)
-  timer.unref()
+  slot.stopped = true
+  const pending = slot.pending
+  if (pending) {
+    pending.stopped = true
+    clearTimeout(pending.timer)
+    pending.recover = undefined
+    await pending.writing?.catch(() => undefined)
+    await pending.running?.catch(() => undefined)
+    pending.release()
+  }
 }
 
 async function retire(slot: Slot, committed: boolean) {
@@ -174,7 +184,7 @@ async function initialize(
   store: Store,
   directory: string,
   committed: (bot: string) => string | undefined = () => undefined,
-  publish?: (sessionId: string) => void
+  publish?: Publish
 ) {
   const file = join(directory, 'bot-provider-switch.json')
   const raw = await readFile(file, 'utf8').catch((error: NodeJS.ErrnoException) => {
@@ -222,7 +232,7 @@ export async function beginBotSwitch(
   rows: { session: string; provider: string; before: Picked | null; planned: Picked | null }[]
 ) {
   const slot = slots.get(store)
-  if (!slot || slot.pending || rows.some((row) => slot.active.has(row.session))) {
+  if (!slot || slot.stopped || slot.pending || rows.some((row) => slot.active.has(row.session))) {
     if (slot?.pending?.recover) {
       await slot.pending.recover()
     }
@@ -230,6 +240,12 @@ export async function beginBotSwitch(
   }
   const batch = Journal.parse({ id: randomUUID(), bot, rows })
   const owned = ownBatch(store, slot, batch)
+  owned.pending.writing = writeJournal(slot, batch, owned)
+  await owned.pending.writing
+  return slot.stopped ? null : { id: batch.id, finish: owned.finish }
+}
+
+async function writeJournal(slot: Slot, batch: Batch, owned: ReturnType<typeof ownBatch>) {
   const temp = `${slot.file}.${batch.id}.tmp`
   try {
     if (slot.cleanup) {
@@ -240,7 +256,7 @@ export async function beginBotSwitch(
     await writeFile(temp, JSON.stringify(batch), { mode: 0o600, flush: true, flag: 'wx' })
     await renameFileWithWindowsRetryAsync(temp, slot.file)
   } catch (error) {
-    owned.release()
+    owned.pending.release()
     await rm(temp, { force: true }).catch(() => undefined)
     throw error
   }
@@ -251,7 +267,6 @@ export async function beginBotSwitch(
     await owned.finish(false)
     throw error
   }
-  return { id: batch.id, finish: owned.finish }
 }
 
 function ownBatch(store: Store, slot: Slot, batch: Batch) {
@@ -261,32 +276,35 @@ function ownBatch(store: Store, slot: Slot, batch: Batch) {
     sessions: new Set(batch.rows.map((row) => row.session)),
     released: promise,
     release: () => {
+      clearTimeout(pending.timer)
       pending.recover = undefined
       slot.pending = undefined
       resolve()
     }
   }
   slot.pending = pending
-  const complete = async (committed: boolean, publish: (id: string) => void) => {
+  const complete = async (committed: boolean, publish: Publish) => {
     if (!committed) {
       await restore(store, batch)
     }
     for (const row of batch.rows) {
-      publish(row.session)
+      await publish(row.session)
     }
     await retire(slot, committed)
     pending.release()
   }
   return {
-    release: pending.release,
-    async finish(committed: boolean, publish: (id: string) => void = () => {}) {
-      let retry: Promise<void> | undefined
+    pending,
+    async finish(committed: boolean, publish: Publish = () => {}) {
       const recover = () => {
-        retry ??= complete(committed, publish).catch((error: unknown) => {
-          retry = undefined
+        if (pending.stopped) {
+          return Promise.reject(new Error(AGENT_SESSION_WRITE_NOTICE_COPY.botSwitchPending))
+        }
+        pending.running ??= complete(committed, publish).catch((error: unknown) => {
+          pending.running = undefined
           throw error
         })
-        return retry
+        return pending.running
       }
       try {
         await recover()

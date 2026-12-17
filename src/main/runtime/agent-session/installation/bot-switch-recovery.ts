@@ -12,7 +12,7 @@ export function recoverBotSwitch(
     // time so a retry can refresh saved and live chats, but never another profile's host.
     const host = getStructuredAgentSessionHost()
     if (host?.deps.store === store) {
-      host.publishBotSwitchStatus(id)
+      return host.publishBotSwitchStatus(id)
     }
   })
 }

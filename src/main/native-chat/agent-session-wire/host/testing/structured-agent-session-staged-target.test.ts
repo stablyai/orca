@@ -8,6 +8,7 @@ import {
 import {
   beginBotSwitch,
   openBotSwitchJournal,
+  stopBotSwitchJournal,
   enterBotChat,
   enterAutomationSeat,
   waitForBotSwitch
@@ -264,10 +265,18 @@ describe('staged target selection for non-composer wakes', () => {
     await open()
     const events: string[] = []
     const waiting = waitForBotSwitch(current.store, SESSION).then(() => events.push('delivery'))
-    await batch!.finish(false, (id) => {
+    const projection = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    const finishing = batch!.finish(false, async (id) => {
+      started.resolve()
+      await projection.promise
       expect(current.store.getRecord(id)?.stagedTargetSelection).toBeUndefined()
       events.push('restored')
     })
+    await started.promise
+    expect(enterBotChat(current.store, SESSION)).toBeNull()
+    projection.resolve()
+    await finishing
     await waiting
     expect(events).toEqual(['restored', 'delivery'])
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toBeUndefined()
@@ -293,6 +302,30 @@ describe('staged target selection for non-composer wakes', () => {
     release()
     const next = await start()
     await next!.finish(true)
+  })
+
+  it('drains a retry before another store can reuse the journal', async () => {
+    const current = await createIdleRig()
+    const store = current.store
+    await openBotSwitchJournal(store, current.root)
+    const batch = await beginBotSwitch(store, 'bot', [
+      { session: SESSION, provider: 'claude', before: null, planned: AGY_PICK }
+    ])
+    const retired = join(current.root, 'bot-provider-switch.json.retired')
+    await mkdir(retired)
+    await expect(batch!.finish(false)).rejects.toThrow()
+    const waiting = waitForBotSwitch(store, SESSION)
+    expect(enterBotChat(store, SESSION)).toBeNull()
+    await stopBotSwitchJournal(store)
+    await expect(waiting).rejects.toThrow()
+    await rm(retired, { recursive: true })
+    expect(enterBotChat(store, SESSION)).toBeNull()
+    await expect(beginBotSwitch(store, 'bot', [])).resolves.toBeNull()
+    await current.crashRestartHostFromDisk()
+    await openBotSwitchJournal(current.store, current.root)
+    const replacement = await beginBotSwitch(current.store, 'bot', [])
+    expect(replacement).toBeTruthy()
+    await replacement!.finish(true)
   })
 
   it('keeps other chats usable when a known switch cannot retire during startup', async () => {
