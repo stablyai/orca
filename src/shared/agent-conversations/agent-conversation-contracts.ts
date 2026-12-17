@@ -38,8 +38,22 @@ export type AgentShowResult = {
 
 export type AgentReadTool = { name: string; state?: string }
 
-/** Every entry may say `shortened`: its text was cut to fit one reply; the app keeps it whole. */
-export type AgentReadEntry = AgentReadEntryBody & { shortened?: true }
+/** Every entry may say `shortened`: its text was too large to return whole, and the rest is
+ *  missing; the agent's own history keeps it whole.
+ *  `unreadable`: it stands in for a transcript record longer than one read's scan window, which no
+ *  view shows.
+ *  `id`, `observedAt`: chat entries only; absent from terminal entries and older hosts. */
+export type AgentReadEntry = AgentReadEntryBody & {
+  shortened?: true
+  unreadable?: true
+  /** Opaque; the same across reads and revisions. Rarely, a reply still streaming is replaced on
+   *  completion by an entry with a new one; `/compact`, a rewind or a re-import may change it. */
+  id?: string
+  /** Epoch ms when the host first saw the entry, not its last change; for a sent message, when it
+   *  was last placed in the conversation, such as at its handover or rejection. Imported history
+   *  can carry the message's original time. */
+  observedAt?: number
+}
 
 type AgentReadEntryBody =
   /** `tools`: the tool calls a transcript message made, folded into its one entry. */
@@ -60,8 +74,15 @@ export type AgentReadResult = {
    *  `working`; check `orca agent show`. */
   state?: AgentStatusState
   entries: AgentReadEntry[]
-  /** Conversation content was omitted or an entry was shortened. */
+  /** Conversation content was omitted or an entry was shortened. Kept for older CLIs; use
+   *  `nextCursor` and each entry's `shortened`. */
   limited: boolean
+  /** Reads the next older page ("next" means older) when passed back as `cursor`; null when no
+   *  older page can be read. Absent only from hosts that can't page. */
+  nextCursor?: string | null
+  /** The page ended at a chat's `/clear`: the next older page (if `nextCursor` is set) is the
+   *  earlier conversation, or (if null) an earlier conversation exists that can't be read. */
+  clearedBefore?: true
 }
 
 export const AGENT_READ_DEFAULT_LIMIT = 20
@@ -76,7 +97,11 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  /** The cursor was valid but no longer fits the agent's history: read again without it. */
+  cursorStale: 'agent_cursor_stale',
+  /** The cursor was never valid for this agent: malformed, unknown version, or another agent's. */
+  cursorInvalid: 'agent_cursor_invalid'
 } as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000

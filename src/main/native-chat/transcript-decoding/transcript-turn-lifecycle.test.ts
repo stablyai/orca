@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { mergeNativeChatLiveSession } from '../../../shared/native-chat/transcript/streaming/native-chat-live-status'
-import { readNativeChatTranscriptTail } from '../transcript-tail-reader'
+import { readNativeChatTranscriptTail } from '../transcript-session-tail-read'
 
 const START = Date.UTC(2026, 11, 8, 10)
 
