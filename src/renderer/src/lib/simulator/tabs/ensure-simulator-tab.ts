@@ -22,12 +22,15 @@ import {
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { frameDrawnServerEnvironmentId } from '@/runtime/workspace-layout/frames/paired-server-workspace'
 import { SIMULATOR_DEFAULT_TAB_LABEL } from './simulator-tab-label'
+import type { OpenedTabFolder } from '@/components/tab-bar/folders/opened-tab-folder'
 
 type EnsureSimulatorTabOptions = {
   targetGroupId?: string
   placement?: 'activeGroup' | 'rightSplit'
   surfacePane?: boolean
   executionHostId?: ExecutionHostId
+  /** Absent: the user's own open, into the row its pane shows (opened-tab-folder). */
+  tabFolder?: OpenedTabFolder
 }
 
 type ExistingSimulatorTab = {
@@ -180,6 +183,7 @@ export function ensureSimulatorTab(
     label,
     groupId,
     rightSplit,
+    tabFolder: options?.tabFolder,
     surface: (tabId) => {
       if (shouldSurface) {
         surfaceCreatedSimulatorTab(worktreeId, tabId)

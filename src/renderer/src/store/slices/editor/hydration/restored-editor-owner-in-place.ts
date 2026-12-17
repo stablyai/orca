@@ -1,5 +1,6 @@
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AppState } from '../../../types'
+import { renameTabFolderMembers } from '../../../../../../shared/workspace-layout/tab-groups/tab-folders'
 import {
   replaceRecordEntries,
   replaceTabBuckets
@@ -42,7 +43,8 @@ export function rekeyRestoredEditorTabsInPlace(
           ...group,
           activeTabId: group.activeTabId ? tabId(group.activeTabId) : group.activeTabId,
           tabOrder: group.tabOrder.map(tabId),
-          ...(group.recentTabIds ? { recentTabIds: group.recentTabIds.map(tabId) } : {})
+          ...(group.recentTabIds ? { recentTabIds: group.recentTabIds.map(tabId) } : {}),
+          ...(group.folders ? { folders: renameTabFolderMembers(group.folders, tabId) } : {})
         }))
       ]
     ]),

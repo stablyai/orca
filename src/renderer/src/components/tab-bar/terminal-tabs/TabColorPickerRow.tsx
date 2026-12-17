@@ -82,6 +82,11 @@ const TAB_COLORS = [
 
 type TabColorEntry = (typeof TAB_COLORS)[number]
 
+/** The palette's colors, without "None". */
+export const TAB_COLOR_VALUES: readonly string[] = TAB_COLORS.flatMap((color) =>
+  color.value ? [color.value] : []
+)
+
 function ColorStripEdgeButton({
   direction,
   label,
@@ -117,10 +122,13 @@ function ColorStripEdgeButton({
 
 export function TabColorPickerRow({
   selectedColor,
-  onSelectColor
+  onSelectColor,
+  title
 }: {
   selectedColor: string | null | undefined
   onSelectColor: (color: string | null) => void
+  /** The row's heading; a tab's color by default. */
+  title?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const rowRef = useRef<HTMLDivElement>(null)
@@ -270,7 +278,7 @@ export function TabColorPickerRow({
     <div ref={rowRef} className="w-0 min-w-full px-2.5 pt-1.5 pb-1">
       <div className="mb-1 flex items-center justify-between gap-2">
         <span className="text-2xs font-semibold text-muted-foreground">
-          {t('auto.components.tab.bar.SortableTabContextMenu.35e8892fd0', 'Tab Color')}
+          {title ?? t('auto.components.tab.bar.SortableTabContextMenu.35e8892fd0', 'Tab Color')}
         </span>
         {displayedLabel ? (
           <span

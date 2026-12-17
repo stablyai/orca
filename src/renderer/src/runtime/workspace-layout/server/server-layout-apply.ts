@@ -38,6 +38,8 @@ export const SERVER_ROUTED_LAYOUT_COMMANDS = [
   'setTabProps',
   'setChatPane',
   'renameTab',
+  'setTabFolder',
+  'updateTabFolder',
   'movePaneToNewTab',
   'setDefaultTabsApplied',
   'openEditorTab',
@@ -152,6 +154,15 @@ export function serverLayoutApplyFor(
         ? ownedEditorFileId(parsed.filePath, worktreeId, undefined)
         : command.fileId
     return { route, command: { ...command, fileId } }
+  }
+  if (command.type === 'updateTabFolder') {
+    return { route, command }
+  }
+  if (command.type === 'setTabFolder') {
+    const tabIds = command.tabIds.flatMap((id) => route.serverTabId(id) ?? [])
+    return tabIds.length === command.tabIds.length
+      ? { route, command: { ...command, tabIds } }
+      : null
   }
   if (command.type === 'closeTabs') {
     // A tab the server's frames never held is this desktop's alone to close.

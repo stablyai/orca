@@ -1,5 +1,6 @@
 import { structuredAgentSessionHostTabId } from '../../agent-session/view/structured-agent-session-host-tab-id'
 import type { TabGroup } from '../tab-groups/tab-types'
+import { renameTabFolderMembers } from '../tab-groups/tab-folders'
 import type { LayoutTab } from '../workspace-layout-model'
 import type { OrderCandidate } from './workspace-layout-load-order'
 
@@ -48,7 +49,8 @@ export function normalizeLegacyChatGroupReferences(
       ...group,
       activeTabId: group.activeTabId ? resolveLegacy(group.activeTabId) : null,
       tabOrder,
-      ...(group.recentTabIds ? { recentTabIds: group.recentTabIds.map(resolveLegacy) } : {})
+      ...(group.recentTabIds ? { recentTabIds: group.recentTabIds.map(resolveLegacy) } : {}),
+      ...(group.folders ? { folders: renameTabFolderMembers(group.folders, resolveLegacy) } : {})
     }
   })
   const groupsById = new Map(storedGroups.map((group) => [group.id, group]))

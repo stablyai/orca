@@ -115,6 +115,14 @@ const COMMANDS: { [T in CommandType]?: { type: T } & Record<string, unknown> } =
     renames: [{ workspace: WS, tabId: TAB_ID, title: 'generated' }]
   },
   setTabProps: { type: 'setTabProps', workspace: WS, tabId: TAB_ID, isPinned: true },
+  setTabFolder: { type: 'setTabFolder', workspace: WS, tabIds: [TAB_ID], folder: { name: 'W' } },
+  updateTabFolder: {
+    type: 'updateTabFolder',
+    workspace: WS,
+    groupId: 'group-missing',
+    folderId: 'folder-missing',
+    name: 'W'
+  },
   movePaneToNewTab: {
     type: 'movePaneToNewTab',
     workspace: WS,
@@ -505,7 +513,8 @@ describe('RPC methods on the layout surfaces', () => {
     ['terminal.closeTab', (handle: string) => ({ terminal: handle })],
     ['terminal.rename', (handle: string) => ({ terminal: handle, title: 'renamed' })],
     ['terminal.setPaneTitle', (handle: string) => ({ terminal: handle, title: 'pane' })],
-    ['terminal.focus', (handle: string) => ({ terminal: handle })]
+    ['terminal.focus', (handle: string) => ({ terminal: handle })],
+    ['layout.setTabGroup', (handle: string) => ({ terminal: handle, group: 'Workers' })]
   ] as const)('%s names a frame showing its commit', async (name, params) => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const watch = watchFrames(fixture.runtime)

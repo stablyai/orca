@@ -7,11 +7,9 @@ import { recomputeOn } from '@/lib/recompute-on'
 import { readLiveRuntimePaneTitlesRecord } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { useLiveTabTitlesVersion } from '@/store/keyed-subscriptions/use-keyed-store-hooks'
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
-import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorTooltip'
 import StatusIndicator from '@/components/sidebar/workspace-card/surface/StatusIndicator'
 import '@/components/sidebar/workspace-card/activity/worktree-card-empty-inputs'
-import { FilledBellIcon } from '@/components/sidebar/workspace-card/identity/worktree-card-glyphs'
 import {
   buildExplicitEntriesByTabId,
   type TabPaneInputSources
@@ -31,10 +29,13 @@ import {
 } from '@/lib/workspace/search/palette/recent-workspace-tab-rows'
 import {
   resolveTerminalTabAttentionBadge,
-  terminalTabHasUnreadActivity,
-  type TerminalTabAttentionBadge
+  terminalTabHasUnreadActivity
 } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
 import { useTranslate } from '@/i18n/use-translate'
+import {
+  TerminalTabAttentionBadgeGlyph,
+  terminalTabAttentionBadgeLabel
+} from '@/components/tab-bar/terminal-tabs/TerminalTabAttentionBadgeGlyph'
 
 import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
@@ -288,11 +289,7 @@ export function PaletteRecentTabStatusDot({
   if (badge == null) {
     return <>{fallback}</>
   }
-  const statusLabel =
-    badge === 'unread'
-      ? // Reuse the translated tab-bar label for the same unread signal.
-        t('auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea', 'Unread agent completion')
-      : getWorktreeStatusLabel(badge)
+  const statusLabel = terminalTabAttentionBadgeLabel(badge, t)
   // Why: the outer hit target owns the tooltip because the overlaid pip ignores pointer events.
   return (
     <StateIndicatorTooltip label={statusLabel}>
@@ -303,21 +300,10 @@ export function PaletteRecentTabStatusDot({
           className="pointer-events-none absolute -right-0.5 -bottom-0.5 flex items-center justify-center rounded-full bg-popover ring-2 ring-popover"
           aria-hidden="true"
         >
-          <RecentTabAttentionBadgeGlyph badge={badge} />
+          <TerminalTabAttentionBadgeGlyph badge={badge} />
         </span>
         <span className="sr-only">{statusLabel}</span>
       </span>
     </StateIndicatorTooltip>
   )
-}
-
-function RecentTabAttentionBadgeGlyph({
-  badge
-}: {
-  badge: TerminalTabAttentionBadge
-}): React.JSX.Element {
-  if (badge === 'unread') {
-    return <FilledBellIcon className="size-2.5 text-amber-500 drop-shadow-sm" />
-  }
-  return <AgentStateDot state={badge} size="sm" title={null} />
 }

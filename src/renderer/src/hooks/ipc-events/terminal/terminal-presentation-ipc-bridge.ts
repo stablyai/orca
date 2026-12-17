@@ -140,13 +140,16 @@ export function registerTerminalPresentationIpcBridge(unsubs: (() => void)[]): v
                   ...(afterTabId ? { afterTabId } : {}),
                   // Why: CLI-spawned PTYs bake the pane key into env; adopt the same tab id so hook-event attribution keeps working.
                   ...(tabId !== undefined ? { id: tabId } : {}),
-                  ...(leafId ? { initialLeafId: leafId } : {})
+                  ...(leafId ? { initialLeafId: leafId } : {}),
+                  // Main asked for it; main's own create carries any folder it knows for the tab.
+                  tabFolder: null
                 })
               : store.createTab(worktreeId, targetGroupId, shellOverride, {
                   ...(shouldActivate ? {} : { activate: false, recordInteraction: false }),
                   ...(cwd ? { startupCwd: cwd } : {}),
                   ...(afterTabId ? { afterTabId } : {}),
-                  ...(startup ? { pendingStartup: startup } : {})
+                  ...(startup ? { pendingStartup: startup } : {}),
+                  tabFolder: null
                 }))
           if (reusedTab && afterTabId) {
             const unifiedTabs = useAppStore.getState().unifiedTabsByWorktree[worktreeId] ?? []

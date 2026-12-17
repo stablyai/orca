@@ -18,4 +18,6 @@ export type BrowserTabCreateRequest = {
   browserTabId?: string
   /** Layout owner: the tab-bar entry the new tab follows in its group. */
   afterTabId?: string
+  /** The tab the call came from: the new tab joins that tab's folder. Absent: no folder. */
+  openedFromTabId?: string
 }

@@ -59,6 +59,8 @@ that the CLI is installed; a missing one fails as an `agent_readiness` timeout.
   report then.
 - If a receipt has `next`, follow it. When Orca has nothing for you, end your
   turn.
+- A worker whose tab opens in your pane joins your tab group, if your tab is in
+  one. To keep a run's workers together under a name, pass `--group <name>`.
 - `--worktree current` uses your workspace (folder projects stay in `current` or
   an existing workspace selector; `new-child` and `new-top-level` create Git
   worktrees only). For another existing workspace—when the user names or passes

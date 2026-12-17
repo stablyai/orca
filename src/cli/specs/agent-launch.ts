@@ -6,7 +6,7 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
     path: ['agent', 'launch'],
     summary: 'Start an agent in an existing workspace, as a chat or a terminal',
     usage:
-      'orca agent launch --agent <id> [--worktree <selector>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--focus] [--retry-launch <operationId>] [--json]',
+      'orca agent launch --agent <id> [--worktree <selector>] [--prompt <text>] [--model <id>] [--effort <level>] [--surface chat|terminal] [--group <name>] [--focus] [--retry-launch <operationId>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'agent',
@@ -16,7 +16,8 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
       'effort',
       'surface',
       'focus',
-      'retry-launch'
+      'retry-launch',
+      'group'
     ],
     notes: [
       'Starts the agent the way a new agent tab does: as a chat when your Chat | CLI choice for the agent is Chat and the agent and host support it, otherwise as a terminal. The result says which (`outcome.kind`) and why (`receipt.detail`).',
@@ -24,12 +25,14 @@ export const AGENT_LAUNCH_COMMAND_SPECS: CommandSpec[] = [
       '--worktree defaults to the native folder workspace or worktree containing the current directory. For a new checkout with its agent, use `orca worktree create --agent`.',
       '--model takes a provider model id (OMP also takes its model roles and selectors) and --effort a reasoning effort for that model; --effort requires --model. Pi takes a `provider/id` model and maps --effort to `--thinking` (off, minimal, low, medium, high, xhigh, max). DeepSeek Harness (dsh) takes a listed model id, `provider/model`, or bare model id and optional --effort in Chat mode only (switch dsh to Chat mode or pass --surface chat); other supported agents apply them to either surface.',
       'The tab opens without switching focus; pass --focus to switch to it.',
+      '--group <name> puts the new tab in the tab group with that name in its pane, made when the pane has none, so agents one coordinator starts sit together. A host that cannot group tabs refuses before starting anything.',
       'If the launch reply is lost, re-issue the same command from the same directory on the same host with --retry-launch <operationId> from the error. Never retry as a fresh launch; older hosts require inspecting the workspace first.'
     ],
     examples: [
       'orca agent launch --agent codex --json',
       'orca agent launch --agent codex --model gpt-6-astra --effort high --prompt "Write the design doc" --json',
-      'orca agent launch --agent claude --worktree path:/projects/myapp --focus'
+      'orca agent launch --agent claude --worktree path:/projects/myapp --focus',
+      'orca agent launch --agent codex --group "Review run 7" --prompt "Review the parser" --json'
     ]
   },
   {

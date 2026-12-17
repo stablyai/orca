@@ -4,9 +4,7 @@ import {
   redactKagiSessionToken
 } from '../../../../shared/browser/navigation/browser-url'
 import { createBrowserTabInRenderer } from './browser-tab-renderer-create'
-import type { RuntimeNavigationTarget } from '../../../../shared/remote-runtime/session-graph/runtime-navigation'
-import type { BrowserPageCreationPlacement } from '../../../../shared/browser/client-hosting/browser-client-host-placement'
-import type { BrowserTabSplitDirection } from '../../../../shared/browser/workspaces/browser-tab-split-direction'
+import type { BrowserTabCreateCaller, BrowserTabCreateRequest } from './browser-tab-create-contract'
 import {
   publishCreatedBrowserSessionTab,
   resolveBrowserTabCreateFocus,
@@ -26,35 +24,6 @@ import {
   openBrowserUrlOnClient,
   opensOnPairedDesktop
 } from '../client-pages/server-agent-tab-placement'
-
-type BrowserTabCreateRequest = {
-  url?: string
-  worktree?: string
-  page?: string
-  profileId?: string
-  waitForRegistration?: boolean
-  activate?: boolean
-  navigation?: RuntimeNavigationTarget
-  targetGroupId?: string
-  placement?: BrowserPageCreationPlacement
-  split?: BrowserTabSplitDirection
-  splitFromTabId?: string
-  /** Layout owner: the server tab the new tab follows in its group. */
-  afterTabId?: string
-  /** Layout owner: an existing tab the page joins instead of opening a new tab. */
-  browserTabId?: string
-}
-
-type BrowserTabCreateCaller = {
-  pairedDeviceId?: string
-  clientKind?: 'mobile' | 'runtime'
-  selectsHostList?: boolean
-  agent?: true
-  opensPageLink?: boolean
-  /** Only screens showing this terminal tab follow the new tab; the rest just list it. */
-  followsFromTabId?: string
-  signal?: AbortSignal
-}
 
 export class RuntimeBrowserTabCreation {
   constructor(
@@ -180,7 +149,12 @@ export class RuntimeBrowserTabCreation {
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
       // A window's page joins, or follows, the tab a paired desktop named.
-      { browserTabId: params.browserTabId, afterTabId: params.afterTabId, hostId: worktree?.hostId }
+      {
+        browserTabId: params.browserTabId,
+        afterTabId: params.afterTabId,
+        hostId: worktree?.hostId,
+        ...(caller?.openedFromTabId ? { openedFromTabId: caller.openedFromTabId } : {})
+      }
     )
 
     // Wait for operability, but retain the created id if mounting times out.
@@ -256,7 +230,8 @@ export class RuntimeBrowserTabCreation {
           ...(params.profileId ? { profileId: params.profileId } : {}),
           ...(params.targetGroupId ? { groupId: params.targetGroupId } : {}),
           ...(params.afterTabId ? { afterTabId: params.afterTabId } : {}),
-          ...(params.browserTabId ? { browserTabId: params.browserTabId } : {})
+          ...(params.browserTabId ? { browserTabId: params.browserTabId } : {}),
+          ...(caller?.openedFromTabId ? { tabFolder: { withTabId: caller.openedFromTabId } } : {})
         },
         () => startPage(pageId)
       )

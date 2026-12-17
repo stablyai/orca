@@ -13,6 +13,9 @@ import { startedMainTerminalSurfaces } from '../../terminal/surface/main-termina
 import { paneTitlesForDesktopWindow } from '../publication/desktop-pane-title-forwarding'
 import { botHomeChatPinRefusal, botHomeSessionId } from '../chat/bot-home-snapshot'
 import { renameStructuredSessionConversation } from '../chat/structured-session-tab-rename'
+import { agentSessionRowId } from '../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { RuntimeTabGroupSet } from '../../../../shared/rpc-contract/workspace-layout/workspace-layout-tab-group-params'
+import { tabFolderName } from '../../../../shared/workspace-layout/tab-groups/tab-folders'
 
 type MainOwnedPane = {
   worktreeId: string
@@ -107,6 +110,48 @@ export abstract class OrcaRuntimeWithMainLayoutRenames extends OrcaRuntimeWithMa
       title: written
     })
     return { handle, tabId: pane.tabId, title }
+  }
+
+  /** `layout.setTabGroup`: a tab main owns into the folder named `group` of its tab group, made
+   *  when that group has none; null takes it out. */
+  async setTabGroup(
+    target: { terminal: string } | { sessionId: string },
+    group: string | null
+  ): Promise<RuntimeTabGroupSet> {
+    let located: { worktreeId: string; tabId: string } | null
+    if ('terminal' in target) {
+      const pane = this.mainOwnedPaneOfHandle(target.terminal)
+      const tab = pane
+        ? startedMainTerminalSurfaces(this)?.ownedTabOf(pane.worktreeId, pane.tabId)
+        : null
+      located = pane && tab ? { worktreeId: pane.worktreeId, tabId: tab.id } : null
+    } else {
+      located = this.ownedChatTab(target.sessionId)
+    }
+    if (!located) {
+      // Codes the CLI receives as they are: a handle that names no tab is stale, as for a rename.
+      throw new Error('terminal' in target ? 'terminal_handle_stale' : 'selector_not_found')
+    }
+    await this.applyMainRename({
+      type: 'setTabFolder',
+      workspace: located.worktreeId,
+      tabIds: [located.tabId],
+      folder: group === null ? null : { name: group }
+    })
+    return { ...located, group: group === null ? null : tabFolderName(group) }
+  }
+
+  /** The tab main owns for a chat session, and its workspace; null when main holds none. */
+  ownedChatTab(sessionId: string): { worktreeId: string; tabId: string } | null {
+    const surfaces = startedMainTerminalSurfaces(this)
+    const rowId = agentSessionRowId(sessionId)
+    for (const worktreeId of surfaces?.ownedWorkspaces() ?? []) {
+      const tab = surfaces?.ownedTabOf(worktreeId, rowId)
+      if (tab) {
+        return { worktreeId, tabId: tab.id }
+      }
+    }
+    return null
   }
 
   /** `terminal.setPaneTitle` of a pane main owns: names that pane in main's layout. */

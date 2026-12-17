@@ -11,10 +11,21 @@ import { workspaceTeammateOf } from '../../../../bots/team-share/agent-workspace
 import { ensureBundledMobileWebBundleCheckedAsync } from '../mobile-delivery/bundled-mobile-web-bundle'
 import { warmGitBashAvailabilityWithin } from '../../../../pty/shell-startup/git-bash'
 import { sessionTabsHideAllAgentSessions } from '../session-tabs/session-tab-agent-status-projection'
+import { SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export function receiptStatus(context: RpcContext) {
   const token = isConsentDesktop(context) && context.runtime.agentCliAutoUpdate().loaded?.token()
   return token ? { agentCliReceiptToken: token } : {}
+}
+
+function withoutTabFolders(status: RuntimeStatus): RuntimeStatus {
+  return {
+    ...status,
+    capabilities: status.capabilities?.filter(
+      (capability) => capability !== SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY
+    )
+  }
 }
 
 export const STATUS_METHODS = [
@@ -30,7 +41,8 @@ export const STATUS_METHODS = [
         return { runtimeId: runtime.getRuntimeId(), graphStatus: runtime.getGraphStatus() }
       }
       // A workspace teammate reads the host as a paired client does, all but the update offer
-      // (updates are the owner's); any other teammate, only what their Orca checks.
+      // (updates are the owner's) and tab groups (layout.setTabGroup refuses them, so their CLI
+      // refuses --group before creating a tab); any other teammate, only what their Orca checks.
       const teammate = workspaceTeammateOf(context)
       const share = teammate ? undefined : botShareScopedView(context)?.['status.get']
       if (share) {
@@ -48,7 +60,7 @@ export const STATUS_METHODS = [
       const snapshot = await getRemoteServerUpdaterSnapshot(runtime.getRuntimeId())
       const hostDescriptor = getPublishedHostDescriptor(runtime.getRuntimeId())
       return {
-        ...runtime.getStatus(),
+        ...(teammate ? withoutTabFolders(runtime.getStatus()) : runtime.getStatus()),
         ...receiptStatus(context),
         ...(hostDescriptor ? { hostDescriptor } : {}),
         ...(hostMachine ? { hostMachine } : {}),

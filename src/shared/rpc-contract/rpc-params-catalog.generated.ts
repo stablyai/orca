@@ -1223,6 +1223,7 @@ import {
   LayoutSubscribeParams,
   LayoutUnsubscribeParams
 } from './workspace-layout/workspace-layout-params'
+import { LayoutSetTabGroupParams } from './workspace-layout/workspace-layout-tab-group-params'
 import {
   WorkspaceSpaceAnalysisPageParams,
   WorkspaceSpaceScanParams
@@ -2142,6 +2143,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'layout.getRemoteSnapshots': null,
   'layout.reopenHeldPanes': LayoutReopenHeldPanesParams,
   'layout.reportView': LayoutReportViewParams,
+  'layout.setTabGroup': LayoutSetTabGroupParams,
   'layout.startWslHeldPanes': LayoutReopenHeldPanesParams,
   'layout.subscribe': LayoutSubscribeParams,
   'layout.unsubscribe': LayoutUnsubscribeParams,

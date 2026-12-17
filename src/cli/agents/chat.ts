@@ -3,10 +3,25 @@ import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { formatTabGroupSet, readGroupFlag, setTabGroup } from '../terminals/tab-group-cli'
 
 type ChatRenameResult = { name: string | null; applied: boolean }
 
 export const CHAT_HANDLERS: Record<string, CommandHandler> = {
+  'chat set-group': async ({ flags, client, json }) => {
+    // An empty --session must not fall back to this chat; the injected id is local-only.
+    const sessionId =
+      getPresentStringFlag(flags, 'session') ??
+      (client.isRemote ? undefined : readInjectedAgentSessionId())
+    if (!sessionId) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        'Missing required --session: name the chat by the session id `orca agent launch` printed.'
+      )
+    }
+    const result = await setTabGroup(client, { sessionId }, readGroupFlag(flags) ?? null)
+    printResult(result, json, formatTabGroupSet)
+  },
   'chat rename': async ({ flags, client, json }) => {
     const name = getRequiredStringFlag(flags, 'name')
     // An empty --session must not fall back to this chat; the injected id is local-only.

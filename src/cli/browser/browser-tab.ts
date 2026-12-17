@@ -22,6 +22,8 @@ import { escapeTerminalControlCharacters } from '../../shared/terminal/output/te
 import { isBrowserTabSplitDirection } from '../../shared/browser/workspaces/browser-tab-split-direction'
 import { getBrowserWorktreeSelector } from '../workspace-selection/workspace-selector'
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
+import { readCallerPaneKey } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
+import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 
 export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
   'open-url': async ({ flags, client, cwd, json }) => {
@@ -95,6 +97,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
     // Why the caller's tab: the split should sit beside the terminal that ran the command, not
     // wherever the user last clicked. Spread conditionally so a plain create keeps its old payload.
     const callerTabId = process.env.ORCA_TAB_ID
+    // The pane or chat it ran in names a caller only on this host; the tab joins that tab's group.
+    const callerPaneKey = client.isRemote ? undefined : readCallerPaneKey(process.env)
+    const callerSessionId = client.isRemote ? undefined : readInjectedAgentSessionId()
     const result = await client.call<{ browserPageId: string }>(
       'browser.tabCreate',
       {
@@ -104,7 +109,9 @@ export const BROWSER_TAB_HANDLERS: Record<string, CommandHandler> = {
         ...(split ? { split, ...(callerTabId ? { splitFromTabId: callerTabId } : {}) } : {}),
         ...(flags.has('headless') ? { placement: { kind: 'server' } } : {}),
         // A CLI has no screen, so a paired caller's default 'caller' audience would show it nowhere.
-        ...(flags.has('focus') ? { activate: true, navigation: 'all' } : {})
+        ...(flags.has('focus') ? { activate: true, navigation: 'all' } : {}),
+        ...(callerPaneKey ? { callerPaneKey } : {}),
+        ...(callerSessionId ? { callerSessionId } : {})
       },
       { timeoutMs: 60_000 }
     )
