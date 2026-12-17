@@ -1,5 +1,6 @@
 import type { StructuredAgentDefinition } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
+import { usesAgentProfileModel } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { agentHostName } from '../../../shared/agent-launch/catalog/agent-host-name'
 import {
   isManagedAgentCli,
@@ -52,7 +53,7 @@ export function acpStructuredAgentDefinition(spec: AcpLaunchSpec): StructuredAge
     ...(hostBackend?.ownLogin && { usesOwnLogin: hostBackend.ownLogin }),
     restingOptions: {
       acceptsKey: (key) =>
-        (agent !== 'freehand' && isAcpStructuredOptionKey(key)) ||
+        (!usesAgentProfileModel(agent) && isAcpStructuredOptionKey(key)) ||
         (spec.dialect.fastConfigId !== undefined && key === 'fastMode') ||
         (spec.dialect.interactionModes !== undefined && key === 'interactionMode'),
       // Populate catalogs from live agents.

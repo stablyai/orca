@@ -1,3 +1,8 @@
+/** Freehand ACP uses its profile model and exposes no model selector or listing. */
+export function usesAgentProfileModel(agent: string): boolean {
+  return agent === 'freehand'
+}
+
 export function independentAgentModelCatalog(agent: string): boolean {
   return agent === 'claude' || agent === 'codex'
 }

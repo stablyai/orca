@@ -1,4 +1,5 @@
 import { defaultFilter } from 'cmdk'
+import { usesAgentProfileModel } from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
 import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
@@ -208,6 +209,9 @@ export function agentLaunchSetupCatalogState(
   t: Translate = translate
 ) {
   const hasModels = models.some((model) => !model.hidden)
+  if (usesAgentProfileModel(entry.agent)) {
+    return { hasModels, catalogPending: false, catalogMessage: null, catalogRetryable: false }
+  }
   const hasUsableModels =
     hasModels || Boolean(currentModel && !models.some((model) => model.id === currentModel))
   const catalogPending = !hasUsableModels && entry.catalogRead === 'pending'

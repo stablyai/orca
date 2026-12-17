@@ -22,6 +22,7 @@ import {
 } from './agent-launch-picker-rows'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
+import { usesAgentProfileModel } from '../../agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
@@ -254,7 +255,8 @@ export function agentPickerEntriesFromRows(
       ],
       defaultSurface: chatDefault ? 'chat' : 'terminal',
       ...seed(agent),
-      catalog: { origin: 'unknown' }
+      catalog: { origin: 'unknown' },
+      ...(usesAgentProfileModel(agent) ? { catalogRead: 'unsupported' as const } : {})
     }
   })
   // Agents ready on this host lead, so the many it lacks never bury the few it has.

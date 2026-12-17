@@ -34,7 +34,10 @@ import {
   isHostModelListingWaitInFlight,
   joinHostModelListingWait
 } from '../../../../../../../shared/agent-session/options/model-catalog/host-model-listing-waits'
-import { usesModelSpecificAcpEfforts } from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  usesAgentProfileModel,
+  usesModelSpecificAcpEfforts
+} from '../../../../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 
 const subscribeToNothing = (): (() => void) => () => {}
@@ -75,7 +78,7 @@ export function useHostModelCatalogUpgrade(args: {
   const {
     activeOptionRecordRef,
     agent,
-    enabled,
+    enabled: visible,
     fence,
     newLaunch,
     onListingLanded,
@@ -85,6 +88,7 @@ export function useHostModelCatalogUpgrade(args: {
     updateOptionState,
     worktree
   } = args
+  const enabled = visible && !usesAgentProfileModel(agent)
   const receiver = useRef(args.receiveCatalog)
   const recordsNewChat = useRef(newLaunch && args.hasTurn !== true)
   const recordingWait = useRef<string | null>(null)
