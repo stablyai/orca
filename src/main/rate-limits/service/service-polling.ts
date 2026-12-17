@@ -294,9 +294,8 @@ export abstract class RateLimitServicePolling extends RateLimitServiceCodebuddyL
           ? this.fetchClaudeOnly({ force: true })
           : p === 'codex'
             ? this.fetchCodexOnly({ force: true })
-            : p === 'codebuddy'
-              ? // Watcher-driven, not user-manual: the rejection lock still applies.
-                this.fetchCodebuddyOnly({ force: true })
+            : p === 'codebuddy' // Watcher-driven, not user-manual: the rejection lock still applies.
+              ? this.fetchCodebuddyOnly({ force: true })
               : this.fetchKimiOnly({ force: true })
     })
   }
