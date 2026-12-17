@@ -201,36 +201,59 @@ export class WindowsPowerRequestAssertion {
 
   constructor(private readonly options: WindowsPowerRequestAssertionOptions = {}) {}
 
-  start(reason: string, keepScreenOn = false): boolean {
+  start(_reason: string, keepScreenOn = false): boolean {
     if ((this.options.platform ?? process.platform) !== 'win32') {
       return false
     }
-    if (this.keepScreenOn !== keepScreenOn) {
-      this.stop(reason)
+    const changed = this.keepScreenOn !== keepScreenOn
+    if (changed) {
       this.keepScreenOn = keepScreenOn
-    }
-    // A pending retry means Windows just refused; agent status changes must not hammer it.
-    if (this.release || this.retryTimer) {
+      if (this.retryTimer) {
+        clearTimeout(this.retryTimer)
+        this.retryTimer = null
+      }
+      this.refusals = 0
+    } else if (this.release || this.retryTimer) {
+      // A pending retry means Windows just refused; agent status changes must not hammer it.
       return this.release !== null
     }
-    this.release = holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
+    const previous = this.release
+    const keepSystem = changed && previous !== null && keepScreenOn && traditionalSleep
+    let next: (() => void) | null = null
+    next = holdWindowsAwakeRenewed(KEEP_AWAKE_REASON, {
       logger: this.options.logger,
       keepScreenOn,
-      onDisplayRefused: () => this.keepSystemAwake(),
+      onDisplayRefused: () => {
+        if (this.releaseSystem === next) {
+          this.releaseSystem = null
+        }
+        this.keepSystemAwake()
+      },
       onLost: () => {
-        this.release = null
-        this.scheduleRetry()
-        this.options.onUnexpectedFailure?.('windows-power-request-lost')
+        if (this.release === next) {
+          this.release = null
+          this.scheduleRetry()
+          this.options.onUnexpectedFailure?.('windows-power-request-lost')
+        } else if (this.releaseSystem === next) {
+          this.releaseSystem = null
+        }
       }
     })
-    if (this.release) {
+    this.release = next
+    if (next) {
+      previous?.()
       this.releaseSystem?.()
       this.releaseSystem = null
       this.refusals = 0
-    } else {
-      this.scheduleRetry()
+      return true
     }
-    return this.release !== null
+    if (keepSystem && !this.releaseSystem) {
+      this.releaseSystem = previous
+    } else {
+      previous?.()
+    }
+    this.scheduleRetry()
+    return false
   }
 
   stop(_reason: string): void {

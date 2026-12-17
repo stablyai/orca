@@ -2,6 +2,7 @@ import { prepareAgentCliConsent } from '../../agent-cli-update/agent-cli-consent
 import { nativeTheme, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { AgentAwakeService } from '../../power/agent-awake-service'
 import { sanitizeRendererSettingsUpdate } from './renderer-settings-update'
 import { sanitizeFloatingWorkspaceDirectorySetting } from '../worktrees/floating-workspace-directory'
 import { sanitizeNetworkSettings } from './network-settings-sanitization'
@@ -29,6 +30,7 @@ import { applySettingsUpdateSideEffects } from './settings-update-side-effects'
 
 export async function handleSettingsSet(
   store: Store,
+  _agentAwakeService: AgentAwakeService | undefined,
   event: { sender: Pick<IpcMainInvokeEvent['sender'], 'id'> },
   args: Partial<GlobalSettings>,
   pendingRailSaves?: Set<Promise<GlobalSettings>>

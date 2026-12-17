@@ -5,10 +5,16 @@ const SYSTEM = 1
 const DISPLAY = 2
 const EXECUTION = 4
 
-function requestedTypes(modernStandby: boolean | null, keepScreenOn = false): number {
+type HoldOpts = Omit<NonNullable<Parameters<typeof holdWindowsAwake>[1]>, 'loadAddon'>
+function requestedTypes(
+  modernStandby: boolean | null,
+  opts: HoldOpts = {},
+  fail?: (t: number) => boolean
+): number {
   let requested = 0
   const release = holdWindowsAwake('test', {
-    keepScreenOn,
+    logger: { warn: vi.fn() },
+    ...opts,
     loadAddon: () => ({
       POWER_REQUEST_SYSTEM: SYSTEM,
       POWER_REQUEST_DISPLAY: DISPLAY,
@@ -16,6 +22,9 @@ function requestedTypes(modernStandby: boolean | null, keepScreenOn = false): nu
       isModernStandbyCapable: () => modernStandby,
       acquirePowerRequest: (_reason, types) => {
         requested = types
+        if (fail?.(types)) {
+          throw new Error('refused')
+        }
         return { __brand: 'OrcaPowerRequest' }
       },
       releasePowerRequest: () => {}
@@ -43,10 +52,21 @@ async function fallbackTypeAfterFailure(
 describe('holdWindowsAwake', () => {
   // Display-only let disconnected RDP hosts sleep (#63214); execution-only let Modern Standby laptops sleep (#68750).
   it('always holds a system request and adds the display only where standby follows the screen', () => {
+    const onDisplayRefused = vi.fn()
     expect(requestedTypes(false)).toBe(SYSTEM | EXECUTION)
     expect(requestedTypes(true)).toBe(SYSTEM | EXECUTION | DISPLAY)
     expect(requestedTypes(null)).toBe(SYSTEM | EXECUTION | DISPLAY)
-    expect(requestedTypes(false, true)).toBe(SYSTEM | EXECUTION | DISPLAY)
+    expect(requestedTypes(false, { keepScreenOn: true })).toBe(SYSTEM | EXECUTION | DISPLAY)
+    expect(requestedTypes(false, { keepScreenOn: true, omitDisplay: true })).toBe(
+      SYSTEM | EXECUTION
+    )
+    expect(
+      requestedTypes(false, { keepScreenOn: true, onDisplayRefused }, (t) => !!(t & DISPLAY))
+    ).toBe(SYSTEM | EXECUTION | DISPLAY)
+    expect(requestedTypes(false, { keepScreenOn: false, onDisplayRefused }, () => true)).toBe(
+      SYSTEM | EXECUTION
+    )
+    expect(onDisplayRefused).toHaveBeenCalledTimes(1)
   })
 
   it('falls back to prevent-app-suspension unless the addon confirms Modern Standby', async () => {
@@ -117,40 +137,5 @@ describe('holdWindowsAwake', () => {
       })
     ).toBeNull()
     expect(mod.windowsFallbackBlockerType()).toBe('prevent-display-sleep')
-  })
-
-  it('fires onDisplayRefused on S3 only when DISPLAY was requested and skips DISPLAY on omitDisplay', () => {
-    const logger = { warn: vi.fn() }
-    const requested: number[] = []
-    const onDisplayRefused = vi.fn()
-    const run = (opts: Parameters<typeof holdWindowsAwake>[1], failAll = false) =>
-      holdWindowsAwake('t', {
-        logger,
-        onDisplayRefused,
-        loadAddon: () => ({
-          POWER_REQUEST_SYSTEM: SYSTEM,
-          POWER_REQUEST_DISPLAY: DISPLAY,
-          POWER_REQUEST_EXECUTION: EXECUTION,
-          isModernStandbyCapable: () => false,
-          acquirePowerRequest: (_r, types) => {
-            requested.push(types)
-            if (failAll || types & DISPLAY) {
-              throw new Error('refused')
-            }
-            return { __brand: 'OrcaPowerRequest' }
-          },
-          releasePowerRequest: () => {}
-        }),
-        ...opts
-      })
-    expect(run({ keepScreenOn: true })).toBeNull()
-    run({ keepScreenOn: true, omitDisplay: true })?.()
-    expect(run({ keepScreenOn: false }, true)).toBeNull()
-    expect(onDisplayRefused).toHaveBeenCalledTimes(1)
-    expect(requested).toEqual([
-      SYSTEM | EXECUTION | DISPLAY,
-      SYSTEM | EXECUTION,
-      SYSTEM | EXECUTION
-    ])
   })
 })

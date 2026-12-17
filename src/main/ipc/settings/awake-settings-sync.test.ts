@@ -3,14 +3,14 @@ import { fixture } from '../../persistence/loading-store/profile-writing/profile
 import { AgentAwakeService } from '../../power/agent-awake-service'
 import { registerSettingsHandlers } from './settings'
 
-const handlers = new Map<string, (...args: unknown[]) => unknown>()
+const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
 let releaseProxy: (() => void) | null = null
 vi.mock('electron', () => ({
   app: { isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
   nativeTheme: { themeSource: 'system' },
   ipcMain: {
-    handle: (ch: string, fn: (...args: unknown[]) => unknown) => handlers.set(ch, fn),
+    handle: (c: string, fn: (...a: unknown[]) => Promise<unknown>) => handlers.set(c, fn),
     on: vi.fn(),
     removeHandler: vi.fn()
   }
@@ -31,11 +31,18 @@ it('keeps awake mode and screen hold synced across proxy waits and rolled-back d
     powerMonitor: null
   })
   registerSettingsHandlers(store, service)
-  const set = (p: Record<string, unknown>) =>
-    Promise.resolve(handlers.get('settings:set')!({ sender: { id: 1 } }, p))
-  const waitProxy = () => vi.waitFor(() => expect(releaseProxy).not.toBeNull())
+  const set = (p: object) => handlers.get('settings:set')!({ sender: { id: 1 } }, p)
+  const failDurable = async (p: Record<string, unknown>, during: () => Promise<unknown>) => {
+    await store.flushPendingOrThrowAsync()
+    const [g] = [authority.pause(), authority.failNextWrite()]
+    const req = set({ alwaysForceDeleteWorktrees: true, ...p })
+    await g.started.promise
+    await during()
+    g.finish.resolve()
+    await expect(req).rejects.toThrow('profile_state_write_failed')
+  }
   const p1 = set({ httpProxyUrl: 'http://1.1.1.1:8', computerAwakeMode: 'on', keepScreenOn: true })
-  await waitProxy()
+  await vi.waitFor(() => expect(releaseProxy).not.toBeNull())
   await set({ computerAwakeMode: 'off' })
   releaseProxy!()
   await p1
@@ -43,19 +50,14 @@ it('keeps awake mode and screen hold synced across proxy waits and rolled-back d
   releaseProxy = null
   await set({ computerAwakeMode: 'on', keepScreenOn: false })
   mac.start.mockClear()
-  const proxyPatch = set({ httpProxyUrl: 'http://127.0.0.1:8081', keepScreenOn: false })
-  await waitProxy()
-  await store.flushPendingOrThrowAsync()
-  const gate = authority.pause()
-  authority.failNextWrite()
-  const failingDurable = set({ alwaysForceDeleteWorktrees: true, keepScreenOn: true })
-  await gate.started.promise
-  expect(store.getSettings().keepScreenOn).toBe(true)
-  releaseProxy!()
-  await proxyPatch
-  gate.finish.resolve()
-  await expect(failingDurable).rejects.toThrow('profile_state_write_failed')
+  const p2 = set({ httpProxyUrl: 'http://1.1.1.1:9', keepScreenOn: false })
+  await vi.waitFor(() => expect(releaseProxy).not.toBeNull())
+  await failDurable({ keepScreenOn: true }, () => (releaseProxy!(), p2))
   expect(store.getSettings().keepScreenOn).toBe(false)
   expect(mac.start).not.toHaveBeenCalledWith(expect.any(String), true)
+  await set({ computerAwakeMode: 'off', keepScreenOn: false })
+  await failDurable({ computerAwakeMode: 'auto' }, () => set({ computerAwakeMode: 'on' }))
+  const s = store.getSettings()
+  expect([s.computerAwakeMode, s.keepComputerAwakeWhileAgentsRun]).toEqual(['on', true])
   service.dispose()
 })

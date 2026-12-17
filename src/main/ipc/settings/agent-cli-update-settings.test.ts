@@ -25,7 +25,7 @@ const event = { sender: { id: 7 } }
 
 it('persists both representations without accepting a renderer prompt claim', async () => {
   const store = createStore()
-  const write = await handleSettingsSet(store, event, {
+  const write = await handleSettingsSet(store, undefined, event, {
     agentCliUpdateMode: 'auto',
     agentCliAutoUpdatePromptSeen: true
   })
@@ -34,12 +34,12 @@ it('persists both representations without accepting a renderer prompt claim', as
   const reopened = createStore()
   expect(reopened.getSettings().agentCliUpdateMode).toBe('auto')
   expect(reopened.getSettings().agentCliAutoUpdatePromptSeen).toBeUndefined()
-  await handleSettingsSet(reopened, event, { checkAgentCliUpdates: false })
+  await handleSettingsSet(reopened, undefined, event, { checkAgentCliUpdates: false })
   expect(reopened.getSettings()).toMatchObject({
     agentCliUpdateMode: 'off',
     checkAgentCliUpdates: false
   })
-  await handleSettingsSet(reopened, event, { checkAgentCliUpdates: true })
+  await handleSettingsSet(reopened, undefined, event, { checkAgentCliUpdates: true })
   expect(reopened.getSettings().agentCliUpdateMode).toBe('remind')
 })
 
@@ -52,9 +52,9 @@ it('rolls back the mode and legacy key together on durable write failure', async
       throw new Error('disk full')
     }
   )
-  await expect(handleSettingsSet(store, event, { agentCliUpdateMode: 'auto' })).rejects.toThrow(
-    'disk full'
-  )
+  await expect(
+    handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto' })
+  ).rejects.toThrow('disk full')
   expect(store.getSettings().checkAgentCliUpdates).toBe(false)
   expect(store.getSettings().agentCliUpdateMode).toBeUndefined()
 })
@@ -70,7 +70,7 @@ it.each(['auto', 'off', 'remind', 'pending'] as const)(
       { agentCliUpdateMode: 'auto' as const },
       { agentCliUpdateMode: 'off' as const, checkAgentCliUpdates: true, theme: 'dark' as const }
     ]) {
-      await expect(handleSettingsSet(store, event, args)).rejects.toThrow('managed')
+      await expect(handleSettingsSet(store, undefined, event, args)).rejects.toThrow('managed')
     }
     expect(store.getSettings()).toBe(before)
   }
@@ -84,11 +84,11 @@ it('refuses a queued combined save without applying the theme or blocking later 
     .mockReturnValueOnce('member')
     .mockReturnValue('off')
   await expect(
-    handleSettingsSet(store, event, { agentCliUpdateMode: 'auto', theme: 'dark' })
+    handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'auto', theme: 'dark' })
   ).rejects.toThrow('managed')
   expect(nativeTheme.themeSource).toBe(previous)
   policy.mockReturnValue('member')
-  await handleSettingsSet(store, event, { agentCliUpdateMode: 'remind' })
+  await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind' })
   expect(store.getSettings().agentCliUpdateMode).toBe('remind')
 })
 
@@ -96,9 +96,9 @@ it('keeps a newer theme when an older combined save finishes', async () => {
   const store = createStore()
   vi.spyOn(store, 'updateSettingsAndFlush').mockImplementationOnce(async (updates) => {
     const saved = store.updateSettings(updates)
-    await handleSettingsSet(store, event, { theme: 'light' })
+    await handleSettingsSet(store, undefined, event, { theme: 'light' })
     return saved
   })
-  await handleSettingsSet(store, event, { agentCliUpdateMode: 'remind', theme: 'dark' })
+  await handleSettingsSet(store, undefined, event, { agentCliUpdateMode: 'remind', theme: 'dark' })
   expect(nativeTheme.themeSource).toBe('light')
 })

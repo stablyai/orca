@@ -24,6 +24,7 @@ it('keeps a native menu off/on edit made while Keep waits for admission', async 
   store.updateSettings({ experimentalAppRail: false, showTasksButton: true })
   const save = handleSettingsSet(
     store,
+    undefined,
     { sender: { id: 7 } },
     {
       experimentalAppRail: true,
@@ -55,6 +56,7 @@ it.each([
   )
   const save = handleSettingsSet(
     store,
+    undefined,
     { sender: { id: 7 } },
     {
       experimentalAppRail: true,
