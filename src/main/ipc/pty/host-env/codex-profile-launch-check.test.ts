@@ -250,6 +250,9 @@ it('defers a missing profile only to a setup wrapper with a final file check', a
       shell: 'posix',
       cwd: root
     })
+  await expect(
+    check({ ...sequence.startupEnv, ORCA_SEQUENCED_STARTUP_COMMAND: '' })
+  ).rejects.toThrow(/after setup/)
   await expect(check(sequence.startupEnv)).resolves.toMatchObject({
     [`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_0`]: join(root, 'work.config.toml')
   })
@@ -260,7 +263,7 @@ it('defers a missing profile only to a setup wrapper with a final file check', a
     })
   ).rejects.toThrow(/after setup/)
   await expect(check(sequence.startupEnv, 'codex -p other')).rejects.toThrow(/after setup/)
-  await expect(check({ CODEX_HOME: root }, 'codex -p work', ['CODEX_HOME'])).rejects.toThrow(
+  await expect(check({ CODEX_HOME: root }, 'codex -p work', ['HOME'])).rejects.toThrow(
     /being removed/
   )
 })
@@ -289,4 +292,43 @@ it('rejects a matching profile name after a managed account switch and consumes 
     /account changed/
   )
   await expect(launch(codexProfileHomeBinding(root))).resolves.toEqual({})
+})
+
+it.skipIf(process.platform === 'win32')(
+  'checks the system home when resuming without an inherited overlay',
+  async () => {
+    home = await mkdtemp(join(tmpdir(), 'codex-system-'))
+    await mkdir(join(home, '.codex'))
+    await writeFile(join(home, '.codex', 'work.config.toml'), 'model="test"')
+    const args = {
+      launchCommand: 'codex -p work',
+      selectedCodexHomePath: null,
+      env: { HOME: home, CODEX_HOME: home },
+      shell: 'posix' as const,
+      cwd: home
+    }
+    await expect(
+      assertCodexProfileFileForLaunch({ ...args, envToDelete: ['CODEX_HOME', 'ORCA_CODEX_HOME'] })
+    ).resolves.toBeUndefined()
+    await expect(assertCodexProfileFileForLaunch(args)).rejects.toThrow(/not found/)
+  }
+)
+
+it('accepts a Windows setup gate from cmd', async () => {
+  const gate = createSequencedSetupAgentCommands({
+    runnerScriptPath: 'C:/setup.cmd',
+    startupCommand: 'codex -p work',
+    platform: 'windows'
+  })
+  await expect(
+    assertCodexProfileFileForLaunch({
+      launchCommand: gate.startupCommand,
+      env: gate.startupEnv,
+      shell: 'cmd',
+      cwd: tmpdir(),
+      selectedCodexHomePath: tmpdir()
+    })
+  ).resolves.toMatchObject({
+    [`${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_0`]: join(tmpdir(), 'work.config.toml')
+  })
 })

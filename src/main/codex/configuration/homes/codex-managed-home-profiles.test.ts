@@ -3,7 +3,9 @@ import type * as NodeOs from 'node:os'
 import type * as NodeFsPromises from 'node:fs/promises'
 import {
   type PathLike,
+  chmodSync,
   closeSync,
+  linkSync,
   openSync,
   writeSync,
   lstatSync,
@@ -19,8 +21,9 @@ import {
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-const { homedirMock, beforeRename, afterRename } = vi.hoisted(() => ({
+const { homedirMock, beforeLink, beforeRename, afterRename } = vi.hoisted(() => ({
   homedirMock: vi.fn<() => string>(),
+  beforeLink: vi.fn<(path: PathLike) => void>(),
   beforeRename: vi.fn<(path: PathLike) => void>(),
   afterRename: vi.fn<(path: PathLike) => void>()
 }))
@@ -29,6 +32,10 @@ vi.mock('node:fs/promises', async () => {
   const actual = await vi.importActual<typeof NodeFsPromises>('node:fs/promises')
   return {
     ...actual,
+    async link(...args: Parameters<typeof actual.link>) {
+      beforeLink(args[0])
+      await actual.link(...args)
+    },
     async rename(...args: Parameters<typeof actual.rename>) {
       beforeRename(args[0])
       await actual.rename(...args)
@@ -46,8 +53,12 @@ const { syncCodexGlobalInstructionsIntoManagedHome } = await import('./codex-hom
 
 const { publishProfileCopy, isMirroredProfile } =
   await import('./codex-managed-home-resource-copy-marker')
-const { copiedCodexProfileSource, listCodexProfileNames, syncManagedCodexProfiles } =
-  await import('./codex-managed-home-profiles')
+const {
+  assertCodexProfileFile,
+  copiedCodexProfileSource,
+  listCodexProfileNames,
+  syncManagedCodexProfiles
+} = await import('./codex-managed-home-profiles')
 
 let root: string
 beforeEach(() => {
@@ -57,6 +68,7 @@ beforeEach(() => {
   mkdirSync(join(root, 'managed'), { recursive: true })
 })
 afterEach(() => {
+  beforeLink.mockReset()
   beforeRename.mockReset()
   afterRename.mockReset()
   rmSync(root, { recursive: true, force: true })
@@ -214,23 +226,59 @@ it.each(['legacy copy', 'edited copy'])('treats a %s as owned by the account', a
   await expect(copiedCodexProfileSource(target)).resolves.toBeNull()
 })
 
-it('restores a profile after an interruption between retirement and ownership validation', async () => {
+it('retries an interrupted restore without inheriting the system profile', async () => {
   const home = join(root, 'managed')
-  const target = join(home, 'work.config.toml')
+  const name = 'work.config.toml'
+  const target = join(home, name)
+  writeFileSync(join(root, 'user', '.codex', name), 'system profile')
   const markers = join(home, '.orca-resource-copies')
   mkdirSync(markers)
   const directory = mkdtempSync(join(markers, 'profile-retired-'))
-  writeFileSync(join(directory, 'work.config.toml'), 'account profile')
+  const pending = join(directory, name)
+  writeFileSync(pending, 'account profile')
+
+  beforeLink.mockImplementationOnce(() => {
+    throw Object.assign(new Error('interrupted restore'), { code: 'EIO' })
+  })
+  await syncManagedCodexProfiles(home)
+  expect(lstatSync(target, { throwIfNoEntry: false })).toBeUndefined()
+  expect(readFileSync(pending, 'utf8')).toBe('account profile')
 
   await syncManagedCodexProfiles(home)
   expect(readFileSync(target, 'utf8')).toBe('account profile')
   expect(readdirSync(markers)).toEqual([])
 })
 
+it('clears the retirement entry after an interrupted restore already published the file', async () => {
+  const home = join(root, 'managed')
+  const name = 'work.config.toml'
+  const target = join(home, name)
+  const markers = join(home, '.orca-resource-copies')
+  mkdirSync(markers)
+  const directory = mkdtempSync(join(markers, 'profile-retired-'))
+  const pending = join(directory, name)
+  writeFileSync(pending, 'account profile')
+  linkSync(pending, target)
+
+  await syncManagedCodexProfiles(home)
+  expect(readFileSync(target, 'utf8')).toBe('account profile')
+  expect(readdirSync(markers)).toEqual([])
+})
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'refuses a regular profile that cannot be opened',
+  async () => {
+    const file = join(root, 'user', '.codex', 'work.config.toml')
+    writeFileSync(file, 'model="account"')
+    chmodSync(file, 0)
+    await expect(assertCodexProfileFile('work', file)).rejects.toThrow(/EACCES/)
+  }
+)
+
 it('lists the same profiles before and after account preparation without modifying the home', async () => {
   const system = join(root, 'user', '.codex')
   const home = join(root, 'managed')
-  for (const name of ['shared', 'blocked', 'shadowed', 'retired']) {
+  for (const name of ['shared', 'blocked', 'shadowed', 'retired', 'stale', 'unchanged']) {
     writeFileSync(join(system, `${name}.config.toml`), 'model="system"')
   }
   writeFileSync(join(home, 'own.config.toml'), 'model="own"')
@@ -239,11 +287,21 @@ it('lists the same profiles before and after account preparation without modifyi
   const retired = join(system, 'retired.config.toml')
   await publishProfileCopy(retired, join(home, 'retired.config.toml'))
   rmSync(retired)
-  const expected = ['own', 'shadowed', 'shared']
+  for (const name of ['stale.config.toml', 'unchanged.config.toml']) {
+    await publishProfileCopy(join(system, name), join(home, name))
+  }
+  writeFileSync(join(system, 'stale.config.toml'), 'model="updated"')
+  const expected = ['own', 'shadowed', 'shared', 'unchanged']
   expect(await listCodexProfileNames(home)).toEqual(expected)
   expect(lstatSync(join(home, 'shared.config.toml'), { throwIfNoEntry: false })).toBeUndefined()
   await syncManagedCodexProfiles(home)
   expect(await listCodexProfileNames(home)).toEqual(expected)
   expect(readFileSync(join(home, 'shadowed.config.toml'), 'utf8')).toBe('model="account"')
-  expect(await listCodexProfileNames(system)).toEqual(['blocked', 'shadowed', 'shared'])
+  expect(await listCodexProfileNames(system)).toEqual([
+    'blocked',
+    'shadowed',
+    'shared',
+    'stale',
+    'unchanged'
+  ])
 })

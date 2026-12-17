@@ -35,6 +35,10 @@ import type { GlobalSettings } from '../../settings/global-settings-types'
 import { managedDataAccountResumeEnv } from '../../agent-launch/environment/managed-data-account-resume'
 import { buildAntigravityReferenceStartup } from './ai-vault-antigravity-reference-startup'
 import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../agent-launch/startup/codex-profile'
+import {
+  CODEX_PROFILE_LAUNCH_FINGERPRINT_ENV,
+  type AiVaultChatForkSource
+} from './ai-vault-resume-preparation'
 
 export type AiVaultResumeCommandSession = Pick<
   AiVaultSession,
@@ -42,7 +46,8 @@ export type AiVaultResumeCommandSession = Pick<
 > &
   Partial<
     Pick<AiVaultSession, 'executionHostId' | 'executionHostPlatform' | 'resumeCommand' | 'filePath'>
-  > & { profile?: string }
+  > &
+  Pick<AiVaultChatForkSource, 'profile' | 'profileFingerprint'>
 
 export type AiVaultResumeStartup = {
   agent?: AiVaultSession['agent']
@@ -264,7 +269,11 @@ export function buildAiVaultForkStartup(
       codexHome,
       shell: liveShell
     }),
-    ...(plan.env ? { env: plan.env } : {}),
+    ...(session.profileFingerprint
+      ? { env: { ...plan.env, [CODEX_PROFILE_LAUNCH_FINGERPRINT_ENV]: session.profileFingerprint } }
+      : plan.env
+        ? { env: plan.env }
+        : {}),
     ...realHomeCodexResumeEnvDeletion(session),
     ...(session.cwd ? { cwd: session.cwd } : {}),
     launchConfig: plan.launchConfig

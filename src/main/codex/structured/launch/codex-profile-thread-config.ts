@@ -1,6 +1,8 @@
+import { createHmac, randomBytes } from 'node:crypto'
 import { isDeepStrictEqual } from 'node:util'
 import { join } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { openLocalRegularFile } from '../../../filesystem/local-file-io/local-regular-file-read'
 import {
   codexProfileFileName,
@@ -23,9 +25,48 @@ export async function readCodexProfileThreadConfig(
   profile: string,
   previousHome?: string
 ): Promise<Record<string, unknown>> {
-  const config = await readProfile(codexHome, profile)
+  const { config } = await loadCodexProfileThreadConfig(codexHome, profile, previousHome, false)
+  return config
+}
+
+// The authority signs and verifies in the same process, keeping a private key off the client.
+const launchFingerprintKey = randomBytes(32)
+
+export async function codexProfileLaunchFingerprint(
+  codexHome: string,
+  profile: string,
+  previousHome?: string
+): Promise<string> {
+  const { profileText, accountText } = await loadCodexProfileThreadConfig(
+    codexHome,
+    profile,
+    previousHome,
+    true
+  )
+  return createHmac('sha256', launchFingerprintKey)
+    .update(
+      JSON.stringify([
+        normalizeRuntimePathForLocalPlatform(codexHome, process.platform),
+        profile,
+        profileText,
+        accountText
+      ])
+    )
+    .digest('hex')
+}
+
+async function loadCodexProfileThreadConfig(
+  codexHome: string,
+  profile: string,
+  previousHome: string | undefined,
+  includeAccountSettings: boolean
+): Promise<{ config: Record<string, unknown>; profileText: string; accountText: string | null }> {
+  const { config, text: profileText } = await readProfile(codexHome, profile)
   if (previousHome !== undefined) {
-    if (!previousHome || !isDeepStrictEqual(config, await readProfile(previousHome, profile))) {
+    if (
+      !previousHome ||
+      !isDeepStrictEqual(config, (await readProfile(previousHome, profile)).config)
+    ) {
       throw new Error(
         `Cannot resume this chat because Codex profile "${profile}" does not match across accounts. Switch back to the original account or match the profile settings.`
       )
@@ -36,15 +77,22 @@ export async function readCodexProfileThreadConfig(
     ])
     if (
       !ACCOUNT_PROVIDER_AND_TOOL_SETTINGS.every((key) =>
-        matchesUnderProfile(current[key], previous[key], config[key], key === 'features')
+        matchesUnderProfile(
+          current.config[key],
+          previous.config[key],
+          config[key],
+          key === 'features'
+        )
       )
     ) {
       throw new Error(
         `Cannot resume this chat because the provider or tool settings for Codex profile "${profile}" do not match across accounts. Switch back to the original account or match the settings in config.toml.`
       )
     }
+    return { config, profileText, accountText: current.text }
   }
-  return config
+  const accountText = includeAccountSettings ? (await readCodexAccountConfig(codexHome)).text : null
+  return { config, profileText, accountText }
 }
 
 const ACCOUNT_PROVIDER_AND_TOOL_SETTINGS = [
@@ -68,7 +116,10 @@ const ACCOUNT_PROVIDER_AND_TOOL_SETTINGS = [
   'computer_use'
 ] as const
 
-async function readCodexAccountConfig(codexHome: string): Promise<Record<string, unknown>> {
+async function readCodexAccountConfig(codexHome: string): Promise<{
+  config: Record<string, unknown>
+  text: string | null
+}> {
   const file = join(codexHome, 'config.toml')
   try {
     const opened = await openLocalRegularFile(file).catch((error: NodeJS.ErrnoException) => {
@@ -78,10 +129,11 @@ async function readCodexAccountConfig(codexHome: string): Promise<Record<string,
       throw error
     })
     if (!opened) {
-      return {}
+      return { config: {}, text: null }
     }
     try {
-      return parseToml(await opened.handle.readFile('utf8'))
+      const text = await opened.handle.readFile('utf8')
+      return { config: parseToml(text), text }
     } finally {
       await opened.handle.close()
     }
@@ -129,7 +181,13 @@ function matchesUnderProfile(
   )
 }
 
-async function readProfile(codexHome: string, profile: string): Promise<Record<string, unknown>> {
+async function readProfile(
+  codexHome: string,
+  profile: string
+): Promise<{
+  config: Record<string, unknown>
+  text: string
+}> {
   if (!isCodexProfileName(profile)) {
     throw new Error(codexProfileInvalidMessage(profile))
   }
@@ -137,7 +195,7 @@ async function readProfile(codexHome: string, profile: string): Promise<Record<s
   const text = await readCodexProfileFile(profile, file)
   await copiedCodexProfileSource(file, text)
   try {
-    return parseToml(text)
+    return { config: parseToml(text), text }
   } catch (error) {
     throw new Error(
       `Codex profile "${profile}" could not be read: ${file} is not valid TOML (${error instanceof Error ? error.message : String(error)}). Orca did not start Codex.`

@@ -13,6 +13,10 @@ export const AiVaultChatForkSourceSchema = lazyZodSchema(() =>
     codexHome: z.string().min(1).nullable(),
     // Optional, so an older host's source still parses.
     profile: z.string().refine(isCodexProfileName).optional(),
+    profileFingerprint: z
+      .string()
+      .regex(/^[a-f0-9]{64}$/)
+      .optional(),
     executionHostPlatform: z.enum([
       'aix',
       'android',

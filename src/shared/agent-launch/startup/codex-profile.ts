@@ -1,5 +1,7 @@
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
+import { getCommandTokenPathBasename } from '../../shell/command-resolution/command-token-scanner'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { readCodexEnvOptions, type CodexCommandWord } from './codex-profile-env'
 import {
   quoteStartupArg,
   tokenizeStartupCommand,
@@ -89,8 +91,8 @@ export function codexCommandArgs(
   }
   const commands: CodexCommand[] = []
   type Variable = { local: string | null | undefined; exported: boolean | null }
-  const homeState: Variable = { local: undefined, exported: true }
-  const codexState: Variable = {
+  let homeState: Variable = { local: undefined, exported: true }
+  let codexState: Variable = {
     local: inheritedCodexHome,
     exported: inheritedCodexHome !== undefined
   }
@@ -101,14 +103,19 @@ export function codexCommandArgs(
     return expanded || value.startsWith('~') ? null : value
   }
   let cwdChanged = false
-  let words: { text: string; expanded: boolean }[] = []
+  let foreground: { homeState: Variable; codexState: Variable; cwdChanged: boolean } | undefined
+  let words: CodexCommandWord[] = []
   let previous = ''
   const endCommand = (next = ''): void => {
     if (!words.length) {
       return
     }
     const conditional = previous === '&&' || previous === '||'
-    const isolated = previous === '|' || next === '|' || next === '&'
+    const isolated = previous === '|' || next === '|'
+    const listContinues = next === '&&' || next === '||' || next === '|'
+    if (shell === 'posix' && !foreground && (listContinues || next === '&')) {
+      foreground = { homeState: { ...homeState }, codexState: { ...codexState }, cwdChanged }
+    }
     previous = next
     const exporting = shell === 'posix' && words[0]?.text === 'export'
     const unsetting = shell === 'posix' && words[0].text === 'unset'
@@ -124,15 +131,32 @@ export function codexCommandArgs(
     const operand = head
     let home = visible(homeState, null)
     let codexHome = visible(codexState, '')
-    while (head < words.length && /^[A-Za-z_]\w*=/.test(words[head].text)) {
-      const word = words[head++]
-      if (word.text.startsWith('CODEX_HOME=')) {
-        codexHome = literal(word)
-      } else if (word.text.startsWith('HOME=')) {
-        home = literal(word)
+    const readAssignments = (pattern: RegExp): void => {
+      while (head < words.length && pattern.test(words[head].text)) {
+        const word = words[head++]
+        if (word.text.startsWith('CODEX_HOME=')) {
+          codexHome = literal(word)
+        } else if (word.text.startsWith('HOME=')) {
+          home = literal(word)
+        }
       }
     }
-    if (shell === 'posix' && (exporting || unsetting || head === words.length)) {
+    readAssignments(/^[A-Za-z_]\w*=/)
+    const envWrapped =
+      shell === 'posix' &&
+      !exporting &&
+      !unsetting &&
+      getCommandTokenPathBasename(words[head]?.text ?? '') === 'env'
+    let commandCwdChanged = cwdChanged
+    if (envWrapped) {
+      const env = readCodexEnvOptions(words, head + 1, { home, codexHome, cwdChanged })
+      head = env.head
+      home = env.home
+      codexHome = env.codexHome
+      commandCwdChanged = env.cwdChanged
+      readAssignments(/=/)
+    }
+    if (shell === 'posix' && !envWrapped && (exporting || unsetting || head === words.length)) {
       const valid = exporting ? /^[np]*$/.test(options) : /^[vn]*$/.test(options)
       if (!isolated && valid) {
         for (const word of words.slice(operand)) {
@@ -159,28 +183,38 @@ export function codexCommandArgs(
           }
         }
       }
-    } else if (
-      shell === 'powershell' &&
-      !isCodexExecutable(words[head]?.text) &&
-      words.some(({ text }) => /(?:^|[${])env:(CODEX_HOME|HOME)(?:$|[}=])/i.test(text))
-    ) {
-      // PowerShell can change the process environment with assignments and provider commands.
-      codexState.local = null
-      codexState.exported = true
     } else if (head < words.length && isCodexExecutable(words[head].text)) {
       const args = words.slice(head + 1)
       commands.push({
         args: args.map((word) => word.text),
-        cwdChanged,
+        cwdChanged: commandCwdChanged,
         home,
         ...(codexHome === undefined ? {} : { codexHome })
       })
     } else if (
+      !envWrapped &&
+      !isolated &&
       /^(cd|chdir|pushd|popd|set-location|push-location|pop-location)$/i.test(
         words[head]?.text ?? ''
       )
     ) {
       cwdChanged = true
+    } else if (shell === 'powershell') {
+      // PowerShell can change the process environment with assignments and provider commands.
+      if (words.some(({ text }) => /(?:^|[${])env:HOME(?:$|[}=])/i.test(text))) {
+        homeState.local = null
+      }
+      if (words.some(({ text }) => /(?:^|[${])env:CODEX_HOME(?:$|[}=])/i.test(text))) {
+        codexState = { local: null, exported: true }
+      }
+    }
+    if (next === '&' && foreground) {
+      homeState = foreground.homeState
+      codexState = foreground.codexState
+      cwdChanged = foreground.cwdChanged
+    }
+    if (!listContinues) {
+      foreground = undefined
     }
     words = []
   }
@@ -189,21 +223,11 @@ export function codexCommandArgs(
     if (index && command.slice(line.spans[index - 1].end, span.start).includes('\n')) {
       endCommand()
     }
-    // An unquoted `;`, `&` or `|` ends a command, also when it is joined to a word (`work;`);
-    // so does PowerShell's call operator `&`.
-    // shortcut: splits at every `;&|` of a token that has an unquoted one, also a quoted one
-    // before it; a profile name has no such character, so that refuses the name instead of dropping it.
-    const parts = span.divergesFromShell ? token.split(/(&&|\|\||[;&|])/) : [token]
-    parts.forEach((part, partIndex) => {
-      if (partIndex % 2 === 1) {
-        endCommand(part)
-        return
-      }
-      // The split leaves empty fragments around a separator; a quoted '' stays an argument.
-      if (part || parts.length === 1) {
-        words.push({ text: part, expanded: span.shellExpands })
-      }
-    })
+    if (span.commandSeparator) {
+      endCommand(token)
+    } else {
+      words.push({ text: token, expanded: span.shellExpands })
+    }
   }
   endCommand()
   return commands

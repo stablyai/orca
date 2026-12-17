@@ -17,6 +17,7 @@ export type AiVaultPrepareSessionResumeArgs = Pick<
   }
 
 export const AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY = 'ai-vault.chat-fork-source.v1' as const
+export const CODEX_PROFILE_LAUNCH_FINGERPRINT_ENV = 'ORCA_CODEX_PROFILE_LAUNCH_FINGERPRINT'
 
 export type AiVaultChatForkSource = Pick<
   AiVaultSession,
@@ -26,6 +27,7 @@ export type AiVaultChatForkSource = Pick<
   sourceAgent: AiVaultAgent
   /** The Codex profile of the source chat; its thread runs on that profile's provider. */
   profile?: string
+  profileFingerprint?: string
 }
 
 export type AiVaultPrepareChatForkArgs = {

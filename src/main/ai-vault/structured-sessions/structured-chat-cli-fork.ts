@@ -2,7 +2,7 @@ import { stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
 import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-paths'
 import { codexDatedRolloutRelativePath } from '../../codex/history/resume/codex-session-resume-home'
-import { readCodexProfileThreadConfig } from '../../codex/structured/launch/codex-profile-thread-config'
+import { codexProfileLaunchFingerprint } from '../../codex/structured/launch/codex-profile-thread-config'
 import {
   agentForksConversations,
   agentForksThroughChat
@@ -25,10 +25,7 @@ import { readPiSessionHeader } from '../../pi/rpc/launch/rpc-launch-resolution'
 import { copyStructuredChatRecordConversation } from './structured-chat-conversation-copy'
 import { isAiVaultAgent } from '../listing/session-list-result-validation'
 import type { JournalSavedContent } from '../../native-chat/agent-session-journal/journal-domain-fork-reads'
-import {
-  CODEX_PROFILE_SESSION_OPTION_ID,
-  isCodexProfileName
-} from '../../../shared/agent-launch/startup/codex-profile'
+import { CODEX_PROFILE_SESSION_OPTION_ID } from '../../../shared/agent-launch/startup/codex-profile'
 
 function assertNativeConversationContent(content: JournalSavedContent): void {
   if (content !== 'content') {
@@ -170,16 +167,17 @@ export async function prepareStructuredChatCliFork(
     agent === 'codex' && isLegacyAgentSessionAccountHome(record.accountHome)
       ? record.accountHome.path
       : null
-  const validateProfileHome = async (targetHome: string): Promise<void> => {
+  const validateProfileHome = async (targetHome: string): Promise<string> => {
     if (!profile || !codexHome) {
       throw new Error('The original Codex account home is unavailable.')
     }
-    await readCodexProfileThreadConfig(
+    const fingerprint = await codexProfileLaunchFingerprint(
       targetHome,
       profile,
       targetHome === codexHome ? undefined : codexHome
     )
     requireCurrent()
+    return fingerprint
   }
   requireCurrent()
   const result = await prepare({
@@ -215,9 +213,9 @@ export async function prepareStructuredChatCliFork(
       throw new Error('The prepared conversation is unavailable in the selected account.')
     }
   }
-  if (profile) {
-    await validateProfileHome(preparedHome ?? getSystemCodexHomePath())
-  }
+  const profileFingerprint = profile
+    ? await validateProfileHome(preparedHome ?? getSystemCodexHomePath())
+    : undefined
   return {
     ...result,
     cliForkSource: {
@@ -227,7 +225,7 @@ export async function prepareStructuredChatCliFork(
       filePath,
       cwd,
       codexHome: preparedHome,
-      ...(profile && isCodexProfileName(profile) ? { profile } : {}),
+      ...(profile && profileFingerprint ? { profile, profileFingerprint } : {}),
       executionHostPlatform: process.platform
     }
   }
