@@ -36,7 +36,7 @@ function ConnectorPeople({
   const connector = ACCOUNT_CONNECTORS.find((candidate) => candidate.id === entry.kind)
   return (
     <section className="flex min-w-0 flex-col gap-2">
-      <h3 className="flex items-center gap-2 px-1 text-xs font-medium text-muted-foreground">
+      <h3 className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
         {connector ? <connector.Icon className="size-3.5 shrink-0" /> : null}
         <span className="min-w-0 truncate">{botConnectorTitleText(entry.title)}</span>
       </h3>

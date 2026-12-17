@@ -50,7 +50,13 @@ export function start(
       StructuredAgentSessionClientDelivery,
       'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
     >
-    conversationDelivery: { hasPendingWake(id: string): boolean }
+    conversationDelivery: {
+      hasPendingWake(id: string): boolean
+      pendingGoneRunRepairs?: {
+        bindRecovered(listener: (id: string) => void): void
+        promoteOnReaderSuccess(): void
+      }
+    }
     runtimeState: { hasDeliveryWork(id: string): boolean }
   }
 ): StructuredAgentSessionUsageLimitContinue {
@@ -81,6 +87,7 @@ export function start(
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
     readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
+    onReadSuccess: () => conversationDelivery.pendingGoneRunRepairs?.promoteOnReaderSuccess(),
     serialize: context.serialize,
     agentHasOpenWork: async (id, fence) => {
       if (context.sessions.get(id)?.child?.fence !== fence) {
@@ -118,6 +125,7 @@ export function start(
     stopRootCommits: db.onSessionCommit(unopenedRoots.committed),
     now: context.now
   })
+  conversationDelivery.pendingGoneRunRepairs?.bindRecovered((id) => limit?.recovered(id))
   limit.start()
   return limit
 }

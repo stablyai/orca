@@ -10,6 +10,7 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { useActiveEditorTransientDraft } from './active-diff-comment-drafts'
 import type { AiReviewNoteTag } from '../../../../shared/ai-review/ai-review-types'
 import { AiReviewNoteTagLine } from '../ai-review/AiReviewNoteTagLine'
+import { DiffCommentQuote } from './DiffCommentQuote'
 
 // Render note cards in per-zone React roots; keep persisted DiffComment names while UI says Note to distinguish PR review comments.
 
@@ -274,11 +275,7 @@ export function DiffCommentCard({
         {aiReview ? <AiReviewNoteTagLine tag={aiReview} /> : null}
 
         {/* Quote Block */}
-        {quote ? (
-          <div className="orca-diff-comment-quote">
-            <div className="orca-diff-comment-quote-text">{quote}</div>
-          </div>
-        ) : null}
+        <DiffCommentQuote quote={quote} />
 
         {/* Body or Edit Mode */}
         {editing ? (

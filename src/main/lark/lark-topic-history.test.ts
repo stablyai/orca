@@ -19,9 +19,8 @@ import {
   topicMentionEvent,
   type TopicHarnessTracker
 } from './__tests__/lark-topic-test-harness'
-import { larkReplyAccount } from './lark-bridge'
 import { LarkHostService } from './lark-host-service'
-import { larkConversationExternalId } from './lark-message-text'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import { LarkStateStore } from './lark-state-store'
 
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -509,6 +508,7 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
 
     await h1.stateStore.flush()
     expect(readFileSync(stateFile, 'utf8')).not.toContain('"now":')
+    const connectionsBeforeRestart = h1.server.connectCounts.get(APP_SCOUT) ?? 0
     h1.service.stop()
 
     oldHistory.push(
@@ -545,7 +545,12 @@ describe('Feishu/Lark group topic context (real router + bridge + stubbed REST)'
     })
     services.push(restarted)
     await restarted.start()
-    await h1.server.waitForClient(APP_SCOUT)
+    // The server can still see the previous socket as open after stop().
+    await vi.waitFor(
+      () =>
+        expect(h1.server.connectCounts.get(APP_SCOUT)).toBeGreaterThan(connectionsBeforeRestart),
+      { timeout: 5_000 }
+    )
 
     await h1.server.pushEvent(
       APP_SCOUT,
