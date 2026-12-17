@@ -13,7 +13,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SkeletonBar } from '@/components/ui/skeleton-bar'
 import { cn } from '@/lib/class-names'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -21,7 +21,7 @@ import { appStoreActions } from '@/store/actions'
 import { classifyCheckOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import { CHECK_COLOR, CHECK_ICON, checkPresentationKey } from './check-presentation'
-import { CheckTimeTip, checkTimeLine, checkWord } from './check-row-time-tip'
+import { CheckTimeTip, checkWord, hasCheckTimeLine } from './check-row-time-tip'
 import { useChecksListState } from '../refresh/use-checks-list-state'
 import { callSidebarGitHub } from '../review-data/use-pull-request-sidebar-details'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
@@ -79,7 +79,6 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
     initialChecksExpanded: false
   })
   const { rows, detailsByCheckKey, requestCheckDetails, resolvedWorktreeId } = list
-  const intlLocale = useIntlLocale()
   const openEditor = (row: (typeof rows)[number]) => {
     if (!resolvedWorktreeId) {
       return
@@ -235,7 +234,7 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
             const rank = checkRank(row.check)
             const word = checkWord(row.check, rank, t)
             // Whether a line exists never depends on the clock; the open tooltip reads the time.
-            const hasTip = checkTimeLine(row.check, rank, 0, t, intlLocale) !== null
+            const hasTip = hasCheckTimeLine(row.check, rank, t)
             const onRow = (e: React.MouseEvent) =>
               row.key === '__pipeline__'
                 ? row.check.url && openAppHttpLink(row.check.url, { event: e })

@@ -214,7 +214,7 @@ export function ReviewCommentThread(
     <div className="flex min-w-0 flex-col gap-1 py-0.5" data-testid="pr-activity-thread">
       {head(root, true)}
       {root.path && (
-        <div className="min-w-0 pl-[26px]">
+        <div className="min-w-0 ps-[26px]">
           <CommentLocationLabel
             comment={root}
             className={LOC}
@@ -332,7 +332,7 @@ export function ReviewCommentThread(
         </div>
       </div>
       {reply && (
-        <div className="space-y-1 pl-[26px] pt-0.5">
+        <div className="space-y-1 ps-[26px] pt-0.5">
           <div className="flex items-center gap-1.5">
             <ImeInput
               autoFocus

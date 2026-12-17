@@ -33,6 +33,27 @@ const parseMs = (iso: string | undefined) => {
   return Number.isFinite(v) ? v : null
 }
 
+/** The finished check's status in its tooltip; null when the tooltip has none. */
+function finishedStatus(check: PRCheckDetail, rank: number, t: Translate): string | null {
+  return check.gitlabAllowedFailure && check.conclusion?.toLowerCase() === 'neutral'
+    ? t('pullRequestSidebar.checkFailed', 'Failed')
+    : rank === 5
+      ? t('pullRequestSidebar.checkPassed', 'Passed')
+      : checkWord(check, rank, t)
+}
+
+/** Whether checkTimeLine has a line, without formatting it. */
+export function hasCheckTimeLine(check: PRCheckDetail, rank: number, t: Translate): boolean {
+  if (check.notLatestCommitSha || (rank === 1 && parseMs(check.startedAt) !== null)) {
+    return true
+  }
+  if (check.status !== 'completed' || !finishedStatus(check, rank, t)) {
+    return false
+  }
+  const ran = checkRunDurationMs(check)
+  return (ran !== null && ran >= 1000) || parseMs(check.completedAt) !== null
+}
+
 /** One tooltip line: how long the check ran and when it finished, or how long it has been running. */
 export function checkTimeLine(
   check: PRCheckDetail,
@@ -41,7 +62,6 @@ export function checkTimeLine(
   t: Translate,
   intlLocale: string
 ): string | null {
-  const conclusion = check.conclusion?.toLowerCase()
   const startedMs = parseMs(check.startedAt)
   const commit = check.notLatestCommitSha
     ? t(
@@ -52,17 +72,11 @@ export function checkTimeLine(
     : null
   let timed: string | null = null
   if (rank === 1 && startedMs !== null) {
-    timed = t('pullRequestSidebar.checkRunningTime', 'Running for {{duration}} · started {{age}}', {
-      duration: formatElapsed(nowMs - startedMs, intlLocale),
-      age: formatAge(nowMs - startedMs, t, intlLocale)
+    timed = t('pullRequestSidebar.checkRunningTime', 'Running for {{duration}}', {
+      duration: formatElapsed(nowMs - startedMs, intlLocale)
     })
   } else if (check.status === 'completed') {
-    const status =
-      check.gitlabAllowedFailure && conclusion === 'neutral'
-        ? t('pullRequestSidebar.checkFailed', 'Failed')
-        : rank === 5
-          ? t('pullRequestSidebar.checkPassed', 'Passed')
-          : checkWord(check, rank, t)
+    const status = finishedStatus(check, rank, t)
     const ran = checkRunDurationMs(check)
     const duration = ran !== null && ran >= 1000 ? formatRunDuration(ran, intlLocale) : null
     const doneMs = parseMs(check.completedAt)

@@ -35619,7 +35619,7 @@
     "checkCancelled": "Cancelled",
     "checkSkipped": "Skipped",
     "checkPassed": "Passed",
-    "checkRunningTime": "Running for {{duration}} · started {{age}}",
+    "checkRunningTime": "Running for {{duration}}",
     "checkFinishedTime": "{{status}} after {{duration}} · finished {{age}}",
     "checkFinishedAge": "{{status}} · finished {{age}}",
     "checkFinishedAfter": "{{status}} after {{duration}}"
