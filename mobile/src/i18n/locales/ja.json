@@ -613,7 +613,7 @@
       "explanation": "続行すると、Agent はまず最後の手順が完了したかどうかを確認します。"
     },
     "restartNote": {
-      "continued": "再起動後、Orca はこの Agent に続行を依頼しました。あなたのプロンプトは再送信されていません。",
+      "continued": "再起動後、Orca は Agent に続行を依頼しました。",
       "refused": "再起動後、Orca はこのチャットを続行できませんでした。続けるにはメッセージを送信してください。",
       "unconfirmed": "再起動後、Orca はこの Agent に続行を依頼しましたが、実行されたかどうか確認できませんでした。別のメッセージを送信する前に、最新の返信を確認してください。",
       "notConnected": "再起動後、Orca はこのチャットに再接続できなかったため、Agent に続行を依頼していません。"
@@ -928,14 +928,7 @@
       "windowWeeklyModel": "モデル別の週間",
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
-      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
-      "autoContinueCancelFailed": "自動続行をキャンセルできませんでした。もう一度お試しください。",
-      "autoContinueCancel": "続けない",
-      "statusResetAt": "{{time}} にリセット済み",
-      "statusResetsAt": "{{time}} にリセット",
-      "statusContinuesShortly": "Orca がまもなく続けます",
-      "statusContinuesThen": "その時点で Orca が続けます",
-      "statusWontContinue": "Orca は自動的には続けません"
+      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。"
     },
     "useImageUpload": {
       "attachFailed": "添付に失敗しました。",
@@ -1538,7 +1531,8 @@
       "openOnComputer": "このファイル形式はスマートフォンでプレビューできません。コンピューターで {{name}} を開いてください。",
       "hostUpdateFeature": "添付ファイルのプレビューには新しいバージョンが必要です。",
       "loading": "添付ファイルを読み込み中…",
-      "markdownTruncated": "{{total}} 中の先頭 {{loaded}} を表示しています。残りは「ソース」をタップしてください。"
+      "markdownTruncated": "{{total}} 中の先頭 {{loaded}} を表示しています。残りは「ソース」をタップしてください。",
+      "changed": "読み込み中に添付ファイルが変更されました。"
     },
     "agentSession": {
       "launchFailed": "{{agent}} チャットを開けませんでした。",
@@ -2206,7 +2200,17 @@
         "model": "モデルを選択",
         "effort": "推論レベルを選択",
         "planSwitch": "プランモードに切り替え",
-        "buildSwitch": "ビルドモードに切り替え"
+        "buildSwitch": "ビルドモードに切り替え",
+        "antigravityBoost": "複雑なタスク向けに Boost マルチ Agent オーケストレーターを呼び出す",
+        "antigravityBrowser": "Web タスク向けにブラウザ Agent を呼び出す",
+        "antigravityCompact": "今すぐ会話を圧縮（履歴を要約してコンテキストウィンドウを解放）",
+        "antigravityGoal": "指定された目標が完全に完了するまで実行",
+        "antigravityGrillMe": "質問を通じて計画の認識を合わせる",
+        "antigravityLearn": "最近の成功や修正を振り返り、再利用可能なスキルやルールとして記録",
+        "antigravityPlan": "タスクを実行する前に慎重に計画を立てる",
+        "antigravitySchedule": "定期スケジュールまたは 1 回限りのタイマーで指示を実行",
+        "antigravityTeamwork": "Agent チームを呼び出して大規模プロジェクトを自律的に進める",
+        "antigravityUsage": "セッションのトークン使用量とアカウントのクォータを表示"
       },
       "turnDiff": {
         "changed_one": "変更されたファイル {{count}} 個",
@@ -2267,7 +2271,36 @@
       "slackMirror": {
         "retry": "再試行",
         "switch": "このチャットを Slack に投稿",
-        "delete": "Slack から削除"
+        "delete": "Slack から削除",
+        "channel": "{{channel}} のスレッドにも投稿します",
+        "detailChannel": "あなたのメッセージと {{bot}} の返信です。{{channel}} の全員が見られます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailExternal": "あなたのメッセージと {{bot}} の返信です。ワークスペース外の人を含め、{{channel}} の全員が見られます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailFallback": "あなたの名前を添えて {{bot}} として投稿します。あなたの名前で投稿するには Slack で更新してください。",
+        "detailOwnDm": "あなたのメッセージと {{bot}} の返信です。この DM が見えるのはあなただけです。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailRemoved": "{{bot}} はチャンネルから削除されました。",
+        "detailRemovedFrom": "{{bot}} は {{channel}} から削除されました。",
+        "detailSomeonesDm": "あなたのメッセージと {{bot}} の返信です。この DM の相手に表示されます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailTheirDm": "あなたのメッセージと {{bot}} の返信です。{{name}} さんの DM に表示されます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailThread": "あなたのメッセージと {{bot}} の返信です。チャンネルの全員が見られます。ツール呼び出しとワーカーは Orca 内にとどまります。",
+        "detailUnavailable": "この Slack スレッドは削除されたか、チャンネルがアーカイブされました。",
+        "failed": "Slack に投稿されませんでした",
+        "failedEmpty": "Slack に投稿されませんでした · 投稿する内容がありません",
+        "failedFile": "Slack に投稿されませんでした · ファイルが大きすぎます",
+        "failedTooLong": "Slack に投稿されませんでした · メッセージが長すぎます",
+        "headingChannel": "{{channel}} の Slack スレッド",
+        "headingDm": "Slack DM",
+        "headingThread": "Slack スレッド",
+        "off": "Orca のみ",
+        "offNotInChannel": "Orca のみ · チャンネルに参加していません",
+        "offUnavailable": "Orca のみ · スレッドを利用できません",
+        "ownDm": "{{bot}} とのあなたの DM にも投稿します",
+        "posting": "Slack に投稿しています…",
+        "shortChannel": "{{channel}} のスレッド",
+        "shortDm": "Slack DM",
+        "shortThread": "Slack スレッド",
+        "someonesDm": "{{bot}} との DM にも投稿します",
+        "theirDm": "{{name}} さんの {{bot}} との DM にも投稿します",
+        "thread": "Slack スレッドにも投稿します"
       },
       "dismissDeliveryNotice": "閉じる",
       "typedBy": {
@@ -2309,15 +2342,7 @@
         "failed": "失敗",
         "unexpected": "予期せず停止しました",
         "stopping": "停止中…",
-        "workerCount_one": "{{count}} 件のワーカー",
-        "workerCount_other": "{{count}} 件のワーカー",
-        "taskCount_one": "{{count}} 件のタスク",
-        "taskCount_other": "{{count}} 件のタスク",
-        "failedCount": "失敗 {{count}} 件",
-        "needsYouCount": "対応待ち {{count}} 件",
-        "runningCount": "実行中 {{count}} 件",
-        "workersRegion": "ワーカー",
-        "stopOnComputer": "ワーカーの停止やクリアは、実行中のコンピュータで行ってください"
+        "unavailable": "状態不明"
       },
       "steer": {
         "notAnswered": "未回答",
@@ -2799,7 +2824,8 @@
       "loading": "メディアを読み込んでいます…",
       "needsNewerOrca": "メディアのプレビューには新しいバージョンが必要です。",
       "updateRequired": "このワークスペースでメディアを再生するには Orca Mobile を更新してください",
-      "unsupportedCodec": "このメディアファイルを再生できません。コーデックがこのデバイスに対応していない可能性があります。"
+      "unsupportedCodec": "このメディアファイルを再生できません。コーデックがこのデバイスに対応していない可能性があります。",
+      "changed": "ダウンロード中にファイルが変更されました。プレビューを再試行してください"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH 接続を確認できませんでした。ホストに再接続して、再試行してください。"
@@ -2977,6 +3003,7 @@
     },
     "activeAgents": {
       "heading": "アクティブ",
+      "nothingRunning": "実行中のものはありません",
       "seeAll": "すべての Agent を表示"
     },
     "bots": {
@@ -3014,6 +3041,21 @@
       "workspaceCount_one": "{{count}} 件のワークスペース",
       "workspaceCount_other": "{{count}} 件のワークスペース",
       "workspaceListUnavailable": "ワークスペース一覧を取得できません"
+    },
+    "search": {
+      "placeholder": "検索または新規作成",
+      "start": "新規作成",
+      "newWorkspace": "新規ワークスペース",
+      "newBot": "新規ボット",
+      "workspaces": "ワークスペース",
+      "agents": "Agent",
+      "noResults": "「{{query}}」に一致するボット、ワークスペース、Agent はありません。",
+      "hint": "すべてのコンピューターのボット、ワークスペース、Agent を検索します。"
+    },
+    "start": {
+      "title": "新規作成",
+      "sideChatWith": "サイドチャットを始める",
+      "allBots": "すべてのボット"
     }
   },
   "hooks": {
@@ -4607,7 +4649,6 @@
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",
-      "running": "完了2分後に閉じる",
       "finished": "{{countdown}}後に閉じる"
     },
     "terminalLayoutSheet": {
@@ -4871,6 +4912,11 @@
         "heading": "使用率",
         "description": "「ホーム」と「アカウント」の使用量バーには、各上限の使用済みまたは残りの量が表示されます。このスマートフォンに保存されます。"
       },
+      "files": {
+        "compactFolders": "フォルダーをまとめて表示",
+        "heading": "ファイル",
+        "compactFoldersDescription": "ネストしたフォルダーを src/main/kotlin のように 1 行で表示します。"
+      },
       "theme": {
         "dark": "ダーク",
         "description": "「システム」はこのデバイスのライト／ダーク設定に従います。",
@@ -5042,7 +5088,26 @@
         "yesterday": "昨日",
         "undoAction": "元に戻す",
         "nothingToUndo": "元に戻せるものはありません: それらの行はその後変更されています。",
-        "empty": "まだ変更はありません。"
+        "empty": "まだ変更はありません。",
+        "aChat": "チャット",
+        "added": "追加: {{fact}}",
+        "addedMany": "{{count}} 行を追加しました",
+        "bot": "メモリーから削除 · {{chat}} で実行",
+        "changedMany": "{{count}} 行を変更しました",
+        "chat": "チャット「{{title}}」",
+        "chatFrom": "{{chat}} · {{source}} から",
+        "edited": "編集: {{fact}}",
+        "forgot": "削除: {{fact}}",
+        "forgotMany": "{{count}} 行を削除しました",
+        "kept": "Orca · {{chat}} が上書きしました",
+        "keptMany": "他のチャットが上書きした {{count}} 行を残しました",
+        "keptOne": "別のチャットが上書きした 1 行を残しました",
+        "owner": "あなた(設定から)",
+        "secret": "{{author}} · 元に戻せません: シークレットが含まれていました",
+        "tidied_other": "{{count}} 行を整理しました",
+        "tidied_one": "{{count}} 行を整理しました",
+        "tidyUp": "整理 · 元に戻すと、この整理で行った MEMORY.md の変更をすべて取り消します",
+        "undo": "元に戻す"
       },
       "githubStatus": {
         "notInstalled": "Orca 未インストール",
@@ -6431,6 +6496,10 @@
       "update": "Orca には iOS {{version}} 以降が必要です。「設定」>「一般」>「ソフトウェアアップデート」から更新してください。",
       "cannotUpdate": "Orca には iOS {{version}} 以降が必要ですが、このデバイスにはインストールできません。",
       "noUpdateOffered": "アップデートが表示されない場合、このデバイスでは Orca を使用できません。"
+    },
+    "shellTooOld": {
+      "title": "このワークスペースを開くには Orca を更新してください",
+      "body": "このバージョンのアプリでは、ダウンロードしたワークスペースを開けません。"
     }
   },
   "workspace": {
@@ -7411,7 +7480,11 @@
       "membersHere_one": "{{names}} が参加しています。",
       "stoppedBeforeReply": "返信する前に停止しました",
       "noReply": "返信なしで終了しました",
-      "continuedInNextMessage": "次のメッセージで続行しました"
+      "continuedInNextMessage": "次のメッセージで続行しました",
+      "allBotsCount": "すべてのボット · {{count}}",
+      "correctMention": "メンションを修正",
+      "mentionedCount": "メンション先 {{count}} 体",
+      "unavailableBot": "利用できないボット"
     },
     "templates": {
       "title": "ボットテンプレート",
@@ -7933,7 +8006,8 @@
         "needsYou": "対応が必要なもののみ",
         "label": "項目をフィルター",
         "clear": "フィルターをクリア",
-        "clearAll": "フィルターをクリア"
+        "clearAll": "フィルターをクリア",
+        "owner": "オーナー"
       },
       "tab": "アイテム",
       "field": {
@@ -7978,7 +8052,9 @@
         "startedAfterActor": "開始：",
         "answeredSummary": "{{summary}} · {{count}} 件の質問",
         "expandAnsweredAsk": "回答済みの質問を表示：{{summary}}",
-        "expandPreviousAsk": "前の質問を表示：{{summary}}"
+        "expandPreviousAsk": "前の質問を表示：{{summary}}",
+        "anotherAgent": "別の Agent",
+        "you": "あなた"
       },
       "comment": {
         "offline": "{{host}} はオフラインです。コメントは保持され、オンラインに戻ると「コメント」を再び使えます。",
@@ -8078,7 +8154,11 @@
         "until": "{{when}} までスヌーズ中",
         "pickTitle": "スヌーズの終了日時",
         "pickDay": "何日までスヌーズしますか？",
-        "pickHour": "何時までスヌーズしますか？"
+        "pickHour": "何時までスヌーズしますか？",
+        "later": "今日の夕方",
+        "monday": "月曜日",
+        "week": "1 週間後",
+        "inHours": "{{count}} 時間後"
       },
       "readFailedTitle": "項目を読み込めませんでした",
       "readFailedClosedPage": "クローズ済みの項目をこれ以上読み込めませんでした。",
@@ -8749,6 +8829,7 @@
       "open": "開く",
       "delete": "チャットを削除",
       "noMessages": "まだメッセージはありません",
+      "kindConnector": "{{source}} チャット",
       "showMoreWorkers_one": "さらに {{count}} 個のワーカーを表示",
       "moreMatches_one": "他 {{count}} 件が一致しました。絞り込むには名前の続きを入力してください。"
     },
@@ -8830,6 +8911,7 @@
       "groupNameTaken": "{{name}} はすでにこのグループにいます。メンションを区別できるよう、メンバーには別々の名前が必要です。",
       "groupPostFromHost": "他のコンピューター上のボットがいるグループに投稿するには、{{host}} を使用してください。",
       "groupPeerTooOld": "{{host}} の Orca を更新すると、そのボットをグループに追加できます。",
+      "groupRelayedWslHost": "別のコンピューターの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "attachmentUnreadable": "{{name}} を読み取れません。",
       "attachmentTooLarge": "{{name}} は {{maxMb}} MB を超えています。",
       "attachmentUploading": "{{name}} はまだアップロード中です。",
@@ -9685,10 +9767,16 @@
     "list": {
       "updateOrcaOn": "{{host}} の Orca を更新",
       "cantReach": "{{host}} に接続できません。オンラインに戻るとボットが表示されます。",
+      "waitingFor": "{{host}} の接続待ち…",
+      "notConnected": "{{host}} は接続されていません。コンピュータで確認してください。",
+      "checkOnComputer": "コンピュータで {{host}} を確認してください。",
+      "wslStopped": "{{host}} は停止しています。コンピュータで起動してください。",
+      "wslUnavailable": "{{host}} は接続されていません。コンピュータで開いてください。",
+      "discoveryFailed": "サーバーを確認できませんでした。下に引いて再試行してください。",
       "noBotsYet": "ボットはまだありません。",
       "offline": "オフライン",
       "offEnd": "{{host}} のボットはオフです。",
-      "readFailed": "{{host}} のボットを読み込めませんでした。",
+      "readFailed": "{{host}} のボットを読み込めませんでした。下に引いて再試行してください。",
       "updateToSee": "ボットを表示するには、{{host}} の Orca を更新してください。",
       "showMore": "さらに {{count}} 件を表示",
       "showMoreBots_other": "さらに {{count}} 件のボットを表示",
@@ -9704,6 +9792,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}、ボット {{total}} 件、対応が必要 {{attention}} 件、未読 {{unread}} 件、作業中 {{working}} 件",
+      "loadingStatus": "ボットを読み込み中…",
+      "loadingShort": "読み込み中…",
       "newBot": "新規ボット",
       "reorderTitle": "ボットを並べ替え",
       "reorder": "並べ替え…"
