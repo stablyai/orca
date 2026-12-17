@@ -147,6 +147,8 @@ export default function HostChatSettingsScreen({
         if (!cancelled && writesAtStart === writesStarted.current) {
           showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
           setUnverified(false)
+          // The reload succeeded, so only the unconfirmed write is still worth flagging.
+          setWriteNotice((notice) => (notice === 'unreadable' ? 'unconfirmed' : notice))
         }
       })
       .catch(() => {

@@ -69,6 +69,8 @@ export function useHostChatQueueFollowUps(
         if (!verdict.accepted || verdict.value === null) {
           throw new Error('refused')
         }
+        // A cached pre-write read must not answer a reread while the change stream is down.
+        invalidateHostSettingsCache(client)
         settle(writeAnswer, verdict.value)
         return 'saved'
       } catch (error) {
