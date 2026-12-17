@@ -65,6 +65,13 @@ export function selectedWorkspaceChat(
     return null
   }
   const owner = structuredAgentSessionOwnerForTab(state, tab)
+  if (
+    state.activeWorkspaceExecutionHostId &&
+    state.activeWorkspaceExecutionHostId !== owner &&
+    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) === worktreeId
+  ) {
+    return null
+  }
   return owner &&
     structuredAgentSessionTargetForHost(owner) &&
     isTabOwnedByThisWindow(worktreeId, tab.id, owner, ownership)

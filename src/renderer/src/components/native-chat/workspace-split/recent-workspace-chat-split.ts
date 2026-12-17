@@ -71,10 +71,7 @@ export function recentWorkspaceChatSplit(
   }
   const activeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
   const active = activeId && selectedWorkspaceChat(state, activeId)
-  if (
-    !active ||
-    (state.activeWorkspaceExecutionHostId && state.activeWorkspaceExecutionHostId !== active.owner)
-  ) {
+  if (!active) {
     return null
   }
 

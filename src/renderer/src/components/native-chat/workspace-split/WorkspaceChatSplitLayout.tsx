@@ -55,6 +55,9 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
   )
   const anchorId = entry.anchorGroupId!
   const removeLabel = t('workspaceChatSplit.remove', 'Remove chat from split view')
+  const buttonVariant = entry.isFocusedGroup ? 'ghost-on-accent' : 'ghost'
+  const detailColor =
+    !entry.isFocusedGroup && 'text-muted-foreground group-hover/chat:text-accent-foreground'
   const setBodyRef = useCallback(
     (node: HTMLDivElement | null) => (node ? registerTabGroupBody(anchorId, node) : undefined),
     [anchorId]
@@ -67,22 +70,22 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
       <div
         className={cn(
           'flex shrink-0 items-center border-b p-1',
-          entry.isFocusedGroup && 'bg-accent'
+          entry.isFocusedGroup && 'bg-accent text-accent-foreground'
         )}
       >
         <Button
-          variant="ghost"
+          variant={buttonVariant}
           size="sm"
-          className="h-auto min-w-0 flex-1 text-left"
+          className="group/chat h-auto min-w-0 flex-1 text-left"
           onClick={() => focusWorkspaceChatSplitPane(entry)}
           aria-pressed={entry.isFocusedGroup}
         >
           <span className="flex w-full min-w-0 flex-col gap-0.5">
             <span className="flex w-full min-w-0 items-center gap-2 text-xs">
               <span className="truncate">{workspaceName}</span>
-              <span className="ml-auto truncate text-muted-foreground">{hostName}</span>
+              <span className={cn('ml-auto truncate', detailColor)}>{hostName}</span>
             </span>
-            <span className="w-full truncate text-xs text-muted-foreground">
+            <span className={cn('w-full truncate text-xs', detailColor)}>
               {entry.tab.customLabel || entry.tab.generatedLabel || entry.tab.label}
             </span>
           </span>
@@ -90,7 +93,7 @@ function WorkspaceChatSplitPane({ entry }: { entry: ShownNativeChatSurfaceEntry 
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
-              variant="ghost"
+              variant={buttonVariant}
               size="icon-xs"
               aria-label={removeLabel}
               onClick={() => removeWorkspaceChatSplitPane(entry)}
