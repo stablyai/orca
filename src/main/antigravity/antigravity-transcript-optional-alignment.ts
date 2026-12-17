@@ -1,13 +1,16 @@
 import {
+  collectOptionalAlignmentEndpoints,
   collectPreservedTurnItemIds,
   consumesRepliedTurnWithFailure,
   finalizePartialOptionalAlignment,
-  findReplyMatchedUnskippedFailure,
+  findFirstUnanchoredDirtyFailure,
   findUnconfirmedUnskippedRewind,
   isOptionalAntigravityTurn,
+  reconstructOptionalAlignmentPrefix,
   type OmittedAntigravityTurn,
   type OptionalAlignmentResult
 } from './antigravity-transcript-optional-alignment-guards'
+import { findReplyMatchedUnskippedFailure } from './antigravity-transcript-optional-alignment-reply-guard'
 import {
   antigravityRewindIsConfirmed,
   antigravityUserPromptsMatch,
@@ -20,7 +23,6 @@ const MAX_OPTIONAL_ALIGNMENT_CELLS = 65_536
 
 export { collectPreservedTurnItemIds, isOptionalAntigravityTurn, type OptionalAlignmentResult }
 
-type DpEndpoint = { endRow: number; s: number }
 type ConfirmedPartial = {
   endRow: number
   rawCandidate: AntigravityJournalTurn[]
@@ -31,14 +33,14 @@ type ConfirmedPartial = {
 
 export function alignPreservingRequiredTurns(
   journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  exactDigestCache = new Map<string, string>()
 ): OptionalAlignmentResult {
   const firstOptional = journalTurns.findIndex(isOptionalAntigravityTurn)
   const recorded = transcriptTurns.length
   if (firstOptional === -1 || firstOptional > recorded) {
     return { kind: 'no-match' }
   }
-  const exactDigestCache = new Map<string, string>()
   for (let i = 0; i < firstOptional; i++) {
     if (!antigravityUserPromptsMatch(journalTurns[i]!, transcriptTurns[i]!, exactDigestCache)) {
       return { kind: 'no-match' }
@@ -127,30 +129,12 @@ export function alignPreservingRequiredTurns(
     maxPrevSkip = nextMaxSkip
   }
 
-  const reconstructPrefix = (endRow: number, finalS: number, table: Uint8Array = choice) => {
-    const keptPrefix = journalTurns.slice(0, firstOptional)
-    const keptIndices = Array.from({ length: firstOptional }, (_, i) => i)
-    const suffix: AntigravityJournalTurn[] = []
-    const suffixIndices: number[] = []
-    const omitted: OmittedAntigravityTurn[] = []
-    let curS = finalS
-    for (let row = endRow; row >= 0; row--) {
-      const index = firstOptional + row
-      const turn = journalTurns[index]!
-      if (table[row * width + curS] === 1) {
-        suffix.push(turn)
-        suffixIndices.push(index)
-      } else {
-        omitted.push({ index, turn })
-        curS--
-      }
-    }
-    return {
-      keptPrefix: [...keptPrefix, ...suffix.toReversed()],
-      keptIndices: [...keptIndices, ...suffixIndices.toReversed()],
-      omitted: omitted.toReversed()
-    }
-  }
+  const reconstructPrefix = (endRow: number, finalS: number, table: Uint8Array = choice) =>
+    reconstructOptionalAlignmentPrefix(journalTurns, firstOptional, width, endRow, finalS, table)
+  const prefixOf = (turns: readonly AntigravityJournalTurn[], start: number) =>
+    findAntigravityReconcileMatchedPrefix(turns, transcriptTurns, start, exactDigestCache)
+  const confirmed = (turns: readonly AntigravityJournalTurn[], prefix: number) =>
+    antigravityRewindIsConfirmed(turns, transcriptTurns, prefix, exactDigestCache)
 
   const findReplyGuard = (
     turns: readonly AntigravityJournalTurn[],
@@ -176,7 +160,7 @@ export function alignPreservingRequiredTurns(
       }
       const { keptPrefix, keptIndices, omitted } = reconstructPrefix(rows - 1, s)
       const len = keptPrefix.length
-      if (findAntigravityReconcileMatchedPrefix(keptPrefix, transcriptTurns, len) !== len) {
+      if (prefixOf(keptPrefix, len) !== len) {
         continue
       }
       const replyMatched = findReplyGuard(keptPrefix, keptIndices, omitted, len)
@@ -189,10 +173,16 @@ export function alignPreservingRequiredTurns(
         keptPrefix,
         keptIndices,
         omitted,
-        len
+        len,
+        exactDigestCache
       ) ?? { kind: 'matched', journalTurns: keptPrefix, matchedPrefix: len }
       if (consumesRepliedTurnWithFailure(keptPrefix, transcriptTurns, len)) {
-        fallbackMatch ??= candidate
+        if (
+          candidate.kind !== 'matched' ||
+          findFirstUnanchoredDirtyFailure(keptPrefix, transcriptTurns, len) === -1
+        ) {
+          fallbackMatch ??= candidate
+        }
         continue
       }
       return candidate
@@ -202,34 +192,18 @@ export function alignPreservingRequiredTurns(
     }
   }
 
-  const collectEndpoints = (
-    targetK: number,
-    table: Uint8Array = choice,
-    limitRows: number = completedRows
-  ): DpEndpoint[] => {
-    if (targetK === firstOptional) {
-      return [{ endRow: -1, s: 0 }]
-    }
-    const list: DpEndpoint[] = []
-    for (let row = 0; row < limitRows; row++) {
-      const s = firstOptional + row + 1 - targetK
-      if (s >= 0 && s < width && table[row * width + s] === 1) {
-        list.push({ endRow: row, s })
-      }
-    }
-    return list
-  }
-
   let bestConfirmed: ConfirmedPartial | undefined
-  for (const { endRow, s } of collectEndpoints(bestMatchedK)) {
+  for (const { endRow, s } of collectOptionalAlignmentEndpoints(
+    bestMatchedK,
+    firstOptional,
+    width,
+    choice,
+    completedRows
+  )) {
     const { keptPrefix, keptIndices, omitted } = reconstructPrefix(endRow, s)
     const rawCandidate = [...keptPrefix, ...journalTurns.slice(firstOptional + endRow + 1)]
-    const rawMatchedPrefix = findAntigravityReconcileMatchedPrefix(
-      rawCandidate,
-      transcriptTurns,
-      bestMatchedK
-    )
-    if (!antigravityRewindIsConfirmed(rawCandidate, transcriptTurns, rawMatchedPrefix)) {
+    const rawMatchedPrefix = prefixOf(rawCandidate, bestMatchedK)
+    if (!confirmed(rawCandidate, rawMatchedPrefix)) {
       // Preserve raw candidate so downstream rewind confirmation keeps protecting later aligned turns.
       return { kind: 'partial', journalTurns: rawCandidate, matchedPrefix: rawMatchedPrefix }
     }
@@ -260,34 +234,50 @@ export function alignPreservingRequiredTurns(
     idx: number[],
     omit: OmittedAntigravityTurn[],
     prefix: number
-  ) => finalizePartialOptionalAlignment(journalTurns, transcriptTurns, cand, idx, omit, prefix)
+  ) =>
+    finalizePartialOptionalAlignment(
+      journalTurns,
+      transcriptTurns,
+      cand,
+      idx,
+      omit,
+      prefix,
+      exactDigestCache
+    )
   if (
     consumesRepliedTurnWithFailure(rawCandidate, transcriptTurns, effectiveMatchedPrefix) &&
     bestCleanMatchedK > firstOptional
   ) {
-    const cleanEndpoints = collectEndpoints(bestCleanMatchedK, cleanChoice, cleanCompletedRows)
+    const cleanEndpoints = collectOptionalAlignmentEndpoints(
+      bestCleanMatchedK,
+      firstOptional,
+      width,
+      cleanChoice,
+      cleanCompletedRows
+    )
     for (const { endRow, s } of cleanEndpoints.toReversed()) {
       const alt = reconstructPrefix(endRow, s, cleanChoice)
-      const altPrefix = findAntigravityReconcileMatchedPrefix(
-        alt.keptPrefix,
-        transcriptTurns,
-        bestCleanMatchedK
-      )
+      const altPrefix = prefixOf(alt.keptPrefix, bestCleanMatchedK)
       const altCandidate = [...alt.keptPrefix, ...journalTurns.slice(firstOptional + endRow + 1)]
       if (
-        !antigravityRewindIsConfirmed(altCandidate, transcriptTurns, altPrefix) ||
+        !confirmed(altCandidate, altPrefix) ||
         findReplyGuard(altCandidate, alt.keptIndices, alt.omitted, altPrefix)
       ) {
         continue
       }
       const altFinal = finalize(altCandidate, alt.keptIndices, alt.omitted, altPrefix)
-      if (
-        altFinal.kind === 'partial' &&
-        antigravityRewindIsConfirmed(altFinal.journalTurns, transcriptTurns, altFinal.matchedPrefix)
-      ) {
+      if (altFinal.kind === 'partial' && confirmed(altFinal.journalTurns, altFinal.matchedPrefix)) {
         return altFinal
       }
     }
+  }
+  const unanchoredDirty = findFirstUnanchoredDirtyFailure(
+    rawCandidate,
+    transcriptTurns,
+    effectiveMatchedPrefix
+  )
+  if (unanchoredDirty !== -1) {
+    effectiveMatchedPrefix = unanchoredDirty
   }
   return (
     findReplyGuard(rawCandidate, keptIndices, omitted, effectiveMatchedPrefix) ??

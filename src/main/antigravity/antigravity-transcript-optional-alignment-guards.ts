@@ -3,7 +3,6 @@ import {
   antigravityAssistantsMatch,
   antigravityRewindIsConfirmed,
   antigravityRewindTurnMatches,
-  antigravityUserPromptsMatch,
   findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
   type AntigravityTranscriptTurn
@@ -43,11 +42,96 @@ export function consumesRepliedTurnWithFailure(
   return false
 }
 
+export function findFirstUnanchoredDirtyFailure(
+  turns: readonly AntigravityJournalTurn[],
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  prefix: number
+): number {
+  let lastAnchor = -1
+  for (let i = prefix - 1; i >= 0; i--) {
+    const turn = turns[i]!
+    const transcriptTurn = transcriptTurns[i]
+    if (
+      transcriptTurn &&
+      !turn.importedOnly &&
+      !isOptionalAntigravityTurn(turn) &&
+      turn.hasAssistText &&
+      turn.assistTextDigest !== null &&
+      antigravityAssistantsMatch(turn, transcriptTurn)
+    ) {
+      lastAnchor = i
+      break
+    }
+  }
+  for (let i = lastAnchor + 1; i < prefix; i++) {
+    if (turns[i]!.unrecordedFailure === true && transcriptTurns[i]?.hasAssistText === true) {
+      return i
+    }
+  }
+  return -1
+}
+
 export function collectPreservedTurnItemIds(
   turns: readonly AntigravityJournalTurn[]
 ): ReadonlySet<string> | undefined {
   const ids = new Set(turns.flatMap((turn) => [...turn.turnItemIds]))
   return ids.size > 0 ? ids : undefined
+}
+
+export function reconstructOptionalAlignmentPrefix(
+  journalTurns: readonly AntigravityJournalTurn[],
+  firstOptional: number,
+  width: number,
+  endRow: number,
+  finalS: number,
+  table: Uint8Array
+): {
+  keptPrefix: AntigravityJournalTurn[]
+  keptIndices: number[]
+  omitted: OmittedAntigravityTurn[]
+} {
+  const keptPrefix = journalTurns.slice(0, firstOptional)
+  const keptIndices = Array.from({ length: firstOptional }, (_, i) => i)
+  const suffix: AntigravityJournalTurn[] = []
+  const suffixIndices: number[] = []
+  const omitted: OmittedAntigravityTurn[] = []
+  let curS = finalS
+  for (let row = endRow; row >= 0; row--) {
+    const index = firstOptional + row
+    const turn = journalTurns[index]!
+    if (table[row * width + curS] === 1) {
+      suffix.push(turn)
+      suffixIndices.push(index)
+    } else {
+      omitted.push({ index, turn })
+      curS--
+    }
+  }
+  return {
+    keptPrefix: [...keptPrefix, ...suffix.toReversed()],
+    keptIndices: [...keptIndices, ...suffixIndices.toReversed()],
+    omitted: omitted.toReversed()
+  }
+}
+
+export function collectOptionalAlignmentEndpoints(
+  targetK: number,
+  firstOptional: number,
+  width: number,
+  table: Uint8Array,
+  limitRows: number
+): { endRow: number; s: number }[] {
+  if (targetK === firstOptional) {
+    return [{ endRow: -1, s: 0 }]
+  }
+  const list: { endRow: number; s: number }[] = []
+  for (let row = 0; row < limitRows; row++) {
+    const s = firstOptional + row + 1 - targetK
+    if (s >= 0 && s < width && table[row * width + s] === 1) {
+      list.push({ endRow: row, s })
+    }
+  }
+  return list
 }
 
 export function findUnconfirmedUnskippedRewind(
@@ -56,7 +140,8 @@ export function findUnconfirmedUnskippedRewind(
   keptTurns: readonly AntigravityJournalTurn[],
   keptIndices: readonly number[],
   omitted: readonly OmittedAntigravityTurn[],
-  matchedPrefix: number
+  matchedPrefix: number,
+  exactDigestCache?: Map<string, string>
 ): OptionalAlignmentResult | null {
   if (matchedPrefix >= transcriptTurns.length || omitted.length === 0) {
     return null
@@ -77,7 +162,8 @@ export function findUnconfirmedUnskippedRewind(
     const unskippedPrefix = findAntigravityReconcileMatchedPrefix(
       unskipped,
       transcriptTurns,
-      keptPos
+      keptPos,
+      exactDigestCache
     )
     const guardPrefix = Math.min(unskippedPrefix, keptPos)
     const scanStart = Math.max(guardPrefix + 1, matchedPrefix)
@@ -90,7 +176,7 @@ export function findUnconfirmedUnskippedRewind(
       const transcriptTurn = transcriptTurns[index]!
       if (
         (journalTurn.unrecordedFailure === true && transcriptTurn.hasAssistText) ||
-        !antigravityRewindTurnMatches(journalTurn, transcriptTurn)
+        !antigravityRewindTurnMatches(journalTurn, transcriptTurn, exactDigestCache)
       ) {
         continue
       }
@@ -116,7 +202,8 @@ export function finalizePartialOptionalAlignment(
   rawCandidate: readonly AntigravityJournalTurn[],
   keptIndices: readonly number[],
   omitted: readonly OmittedAntigravityTurn[],
-  rawMatchedPrefix: number
+  rawMatchedPrefix: number,
+  exactDigestCache?: Map<string, string>
 ): OptionalAlignmentResult {
   let maxOptionalSkip = 0
   while (
@@ -136,7 +223,8 @@ export function finalizePartialOptionalAlignment(
     rawCandidate,
     keptIndices,
     keptOmitted,
-    rawMatchedPrefix
+    rawMatchedPrefix,
+    exactDigestCache
   )
   if (unconfirmed) {
     return unconfirmed
@@ -148,7 +236,14 @@ export function finalizePartialOptionalAlignment(
       ...rawCandidate.slice(0, rawMatchedPrefix),
       ...rawCandidate.slice(tailStart)
     ]
-    if (!antigravityRewindIsConfirmed(fullSkipped, transcriptTurns, rawMatchedPrefix)) {
+    if (
+      !antigravityRewindIsConfirmed(
+        fullSkipped,
+        transcriptTurns,
+        rawMatchedPrefix,
+        exactDigestCache
+      )
+    ) {
       return { kind: 'partial', journalTurns: fullSkipped, matchedPrefix: rawMatchedPrefix }
     }
     if (rawCandidate.slice(tailStart).some((turn) => !turn.importedOnly)) {
@@ -167,7 +262,7 @@ export function finalizePartialOptionalAlignment(
           const transcriptTurn = transcriptTurns[index]!
           if (
             !(turn.unrecordedFailure === true && transcriptTurn.hasAssistText) &&
-            antigravityRewindTurnMatches(turn, transcriptTurn)
+            antigravityRewindTurnMatches(turn, transcriptTurn, exactDigestCache)
           ) {
             return {
               kind: 'partial',
@@ -188,110 +283,4 @@ export function finalizePartialOptionalAlignment(
     matchedPrefix: rawMatchedPrefix,
     ...(preservedTurnItemIds ? { preservedTurnItemIds } : {})
   }
-}
-
-export function findReplyMatchedUnskippedFailure(
-  journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[],
-  keptTurns: readonly AntigravityJournalTurn[],
-  keptIndices: readonly number[],
-  omitted: readonly OmittedAntigravityTurn[],
-  matchedPrefix: number,
-  exactDigestCache?: Map<string, string>
-): OptionalAlignmentResult | null {
-  if (omitted.length === 0) {
-    return null
-  }
-  let lastReplyDiscrepancy = -1
-  for (let idx = 0; idx < matchedPrefix; idx++) {
-    if (keptTurns[idx]!.hasAssistText && !transcriptTurns[idx]!.hasAssistText) {
-      lastReplyDiscrepancy = idx
-    }
-  }
-  if (lastReplyDiscrepancy === -1) {
-    return null
-  }
-  let keptPos = 0
-  for (let omittedIndex = 0; omittedIndex < omitted.length; omittedIndex++) {
-    const entry = omitted[omittedIndex]!
-    while (keptPos < keptIndices.length && keptIndices[keptPos]! < entry.index) {
-      keptPos++
-    }
-    if (keptPos > lastReplyDiscrepancy || keptPos >= keptIndices.length) {
-      break
-    }
-    const unskipped = [...keptTurns.slice(0, keptPos), ...journalTurns.slice(entry.index)]
-    let discrepancyIdx = -1
-    const alignedEnd = Math.min(matchedPrefix, unskipped.length)
-    for (let idx = keptPos; idx < alignedEnd; idx++) {
-      if (!antigravityUserPromptsMatch(unskipped[idx]!, transcriptTurns[idx]!, exactDigestCache)) {
-        break
-      }
-      if (unskipped[idx]!.unrecordedFailure === true && transcriptTurns[idx]!.hasAssistText) {
-        break
-      }
-      if (
-        keptTurns[idx]!.hasAssistText &&
-        !transcriptTurns[idx]!.hasAssistText &&
-        !unskipped[idx]!.hasAssistText
-      ) {
-        discrepancyIdx = idx
-        break
-      }
-    }
-    if (discrepancyIdx === -1) {
-      continue
-    }
-    const unskippedPrefix = findAntigravityReconcileMatchedPrefix(
-      unskipped,
-      transcriptTurns,
-      keptPos
-    )
-    let hasAnchoredLaterRequiredTurn = false
-    for (let after = discrepancyIdx + 1; after < matchedPrefix; after++) {
-      const turn = keptTurns[after]!
-      const unskippedOrigIndex = keptPos + (keptIndices[after]! - entry.index)
-      if (
-        unskippedOrigIndex >= unskippedPrefix &&
-        !turn.importedOnly &&
-        !isOptionalAntigravityTurn(turn) &&
-        antigravityAssistantsMatch(turn, transcriptTurns[after]!)
-      ) {
-        hasAnchoredLaterRequiredTurn = true
-        break
-      }
-    }
-    if (hasAnchoredLaterRequiredTurn) {
-      continue
-    }
-    const unskippedKeptIndices = [
-      ...keptIndices.slice(0, keptPos),
-      ...Array.from({ length: unskipped.length - keptPos }, (_, offset) => entry.index + offset)
-    ]
-    const omittedBeforeEntry = omitted.slice(0, omittedIndex)
-    if (unskippedPrefix === unskipped.length) {
-      return (
-        findUnconfirmedUnskippedRewind(
-          journalTurns,
-          transcriptTurns,
-          unskipped,
-          unskippedKeptIndices,
-          omittedBeforeEntry,
-          unskippedPrefix
-        ) ?? { kind: 'matched', journalTurns: unskipped, matchedPrefix: unskippedPrefix }
-      )
-    }
-    if (!antigravityRewindIsConfirmed(unskipped, transcriptTurns, unskippedPrefix)) {
-      return { kind: 'partial', journalTurns: unskipped, matchedPrefix: unskippedPrefix }
-    }
-    return finalizePartialOptionalAlignment(
-      journalTurns,
-      transcriptTurns,
-      unskipped,
-      unskippedKeptIndices,
-      omittedBeforeEntry,
-      unskippedPrefix
-    )
-  }
-  return null
 }

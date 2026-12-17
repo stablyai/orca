@@ -162,17 +162,19 @@ export function antigravityAssistantsExplicitlyDiffer(
 export function findAntigravityReconcileMatchedPrefix(
   journalTurns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[],
-  matchedPrefix = 0
+  matchedPrefix = 0,
+  digestCache?: Map<string, string>
 ): number {
   const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
+  let matched = matchedPrefix
   while (
-    matchedPrefix < commonLength &&
-    antigravityUserPromptsMatch(journalTurns[matchedPrefix]!, transcriptTurns[matchedPrefix]!)
+    matched < commonLength &&
+    antigravityUserPromptsMatch(journalTurns[matched]!, transcriptTurns[matched]!, digestCache)
   ) {
-    matchedPrefix++
+    matched++
   }
-  let candidate = matchedPrefix
-  let rewindTo = matchedPrefix
+  let candidate = matched
+  let rewindTo = matched
   while (candidate > 0) {
     const turn = journalTurns[candidate - 1]!
     if (!turn.importedOnly) {
@@ -188,7 +190,8 @@ export function findAntigravityReconcileMatchedPrefix(
 
 export function antigravityRewindTurnMatches(
   journalTurn: AntigravityJournalTurn,
-  transcriptTurn: AntigravityTranscriptTurn
+  transcriptTurn: AntigravityTranscriptTurn,
+  digestCache?: Map<string, string>
 ): boolean {
   return (
     journalTurn.userItemId !== null &&
@@ -196,7 +199,7 @@ export function antigravityRewindTurnMatches(
       ? transcriptTurn.user !== null &&
         journalTurn.hasAssistText &&
         antigravityAssistantsMatch(journalTurn, transcriptTurn)
-      : antigravityUserPromptsMatch(journalTurn, transcriptTurn))
+      : antigravityUserPromptsMatch(journalTurn, transcriptTurn, digestCache))
   )
 }
 
@@ -207,21 +210,15 @@ export function antigravityRewindTurnMatches(
 export function antigravityRewindIsConfirmed(
   journalTurns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[],
-  matchedPrefix: number
+  matchedPrefix: number,
+  digestCache?: Map<string, string>
 ): boolean {
-  let hasNativeTail = false
-  for (let index = matchedPrefix; index < journalTurns.length; index++) {
-    if (!journalTurns[index]!.importedOnly) {
-      hasNativeTail = true
-      break
-    }
-  }
-  if (!hasNativeTail) {
+  if (!journalTurns.slice(matchedPrefix).some((turn) => !turn.importedOnly)) {
     return true
   }
   const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
   for (let index = matchedPrefix + 1; index < commonLength; index++) {
-    if (antigravityRewindTurnMatches(journalTurns[index]!, transcriptTurns[index]!)) {
+    if (antigravityRewindTurnMatches(journalTurns[index]!, transcriptTurns[index]!, digestCache)) {
       return false
     }
   }

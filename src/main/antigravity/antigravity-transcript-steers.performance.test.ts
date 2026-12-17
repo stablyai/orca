@@ -1,5 +1,23 @@
-// #60355, #70827. Reopening a chat must not reread the matched history for each missing steer.
-import { expect, it } from 'vitest'
+// #60355, #70827, #71454. Reopening a chat must not reread matched history for missing steers or rehash/rescan quadratically across unrecorded failed turns.
+import type * as NodeCrypto from 'node:crypto'
+import { expect, it, vi } from 'vitest'
+
+let sha256Calls = 0
+
+vi.mock('node:crypto', async (original) => {
+  const actual = await original<typeof NodeCrypto>()
+  const createHash: typeof actual.createHash = (algorithm, options) => {
+    if (algorithm === 'sha256') {
+      sha256Calls++
+    }
+    return actual.createHash(algorithm, options)
+  }
+  return {
+    ...actual,
+    createHash
+  }
+})
+
 import { digestAntigravityText } from './antigravity-transcript-prompt-digests'
 import { matchAntigravityTranscript } from './antigravity-transcript-steers'
 import type {
@@ -51,6 +69,7 @@ it('matches a repeated request once per recorded turn when agy omitted the inter
   expect(prompts).toBeLessThanOrEqual(72)
 })
 
+// Guards #71454: avoid quadratic SHA-256 rehashing across optional failed turns inside alignment budget.
 it('avoids quadratic prompt rehashing across repeated failed turns inside the alignment budget', () => {
   const largePrompt = 'X'.repeat(8192)
   const largeDigest = digestAntigravityText(largePrompt)
@@ -110,6 +129,7 @@ it('avoids quadratic prompt rehashing across repeated failed turns inside the al
     makeTranscriptTurn(200, donePrompt, doneDigest)
   ]
 
+  sha256Calls = 0
   const result = matchAntigravityTranscript(journal, recorded)
 
   expect(result.matchedPrefix).toBe(201)
@@ -117,7 +137,80 @@ it('avoids quadratic prompt rehashing across repeated failed turns inside the al
   expect(result.alignmentBudgetExceeded).toBeUndefined()
   // Base steer pass (201) + 1 read per optional row (255) + required tail (201) stays linear vs >30k quadratic.
   expect(promptReads).toBeLessThanOrEqual(750)
+  // Cache reuses the repeated exact-text digest (2 hashes vs 401 without cache reuse or >31k without next[s] skipping).
+  expect(sha256Calls).toBeLessThanOrEqual(10)
 })
+
+// Guards #71454: clean-DP comparisons (when next[s] is already set) and required-tail DP rows must reuse exact-text SHA-256 digests.
+it('reuses exact-text SHA-256 digests across clean-path and required-tail DP comparisons', () => {
+  const largePrompt = 'X'.repeat(8192)
+  const largeDigest = digestAntigravityText(largePrompt)
+  const replyDigest = digestAntigravityText('Reply')
+  const extReplyDigest = digestAntigravityText('External reply')
+
+  const makeJournalTurn = (
+    i: number,
+    unrecordedFailure: boolean,
+    assistTextDigest: string | null
+  ): AntigravityJournalTurn => ({
+    userItemId: String(i),
+    userTextDigest: largeDigest,
+    userTextLength: largePrompt.length,
+    agyRecordedPrompt: null,
+    userTextEmpty: false,
+    hasNonText: false,
+    importedOnly: false,
+    hasAssistText: assistTextDigest !== null,
+    assistTextDigest,
+    startPosition: { sequence: i },
+    endPosition: { sequence: i },
+    turnItemIds: new Set(),
+    unansweredSteer: false,
+    unrecordedFailure
+  })
+
+  const makeTranscriptTurn = (
+    i: number,
+    assistTextDigest: string | null
+  ): AntigravityTranscriptTurn => ({
+    user: {
+      recordId: String(i),
+      role: 'user',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: largePrompt }] },
+      bodyDigest: largeDigest,
+      fullText: largePrompt,
+      boundedText: largePrompt
+    },
+    assistants: [],
+    hasAssistText: assistTextDigest !== null,
+    fullAssistDigest: assistTextDigest,
+    boundedAssistDigest: assistTextDigest
+  })
+
+  const journal: AntigravityJournalTurn[] = [
+    makeJournalTurn(0, true, null),
+    makeJournalTurn(1, false, extReplyDigest),
+    ...Array.from({ length: 126 }, (_, i) => makeJournalTurn(i + 2, true, null)),
+    ...Array.from({ length: 128 }, (_, i) => makeJournalTurn(i + 128, false, replyDigest))
+  ]
+
+  const recorded: AntigravityTranscriptTurn[] = [
+    makeTranscriptTurn(0, extReplyDigest),
+    ...Array.from({ length: 70 }, (_, i) => makeTranscriptTurn(i + 1, null)),
+    ...Array.from({ length: 128 }, (_, i) => makeTranscriptTurn(i + 71, replyDigest))
+  ]
+
+  sha256Calls = 0
+  const result = matchAntigravityTranscript(journal, recorded)
+
+  expect(result.matchedPrefix).toBe(199)
+  expect(result.journalTurns).toHaveLength(199)
+  expect(result.alignmentBudgetExceeded).toBeUndefined()
+  // Exact-text cache computes each distinct prompt digest once (vs >10k SHA-256 calls without reuse).
+  expect(sha256Calls).toBeLessThanOrEqual(10)
+})
+
+// Guards #71454: avoid quadratic candidate scans after a failed turn with a long matching suffix.
 
 it('avoids quadratic candidate scans when a single failed turn precedes a long matching suffix and trailing rewind', () => {
   const openerPrompt = 'A opener'
@@ -195,6 +288,7 @@ it('avoids quadratic candidate scans when a single failed turn precedes a long m
     )
   ]
 
+  sha256Calls = 0
   const result = matchAntigravityTranscript(journal, recorded)
 
   expect(result.matchedPrefix).toBe(502)
@@ -202,4 +296,5 @@ it('avoids quadratic candidate scans when a single failed turn precedes a long m
   expect(result.alignmentBudgetExceeded).toBeUndefined()
   // Single-pass DP + confirmation reads stays linear (~1,005 reads vs >126k quadratic).
   expect(promptReads).toBeLessThanOrEqual(1_500)
+  expect(sha256Calls).toBeLessThanOrEqual(20)
 })

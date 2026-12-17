@@ -25,9 +25,15 @@ function samePrompt(a: AntigravityJournalTurn, b: AntigravityJournalTurn): boole
 
 function matchAntigravitySteers(
   journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  exactDigestCache?: Map<string, string>
 ): { journalTurns: readonly AntigravityJournalTurn[]; matchedPrefix: number } {
-  let matchedPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, transcriptTurns)
+  let matchedPrefix = findAntigravityReconcileMatchedPrefix(
+    journalTurns,
+    transcriptTurns,
+    0,
+    exactDigestCache
+  )
   let kept: AntigravityJournalTurn[] | undefined
   let index = 0
   let sameThrough = 0
@@ -49,7 +55,8 @@ function matchAntigravitySteers(
       const next = findAntigravityReconcileMatchedPrefix(
         kept,
         transcriptTurns,
-        Math.min(sameThrough, matchedPrefix)
+        Math.min(sameThrough, matchedPrefix),
+        exactDigestCache
       )
       // With one fewer turn, even the same prefix leaves fewer turns to rewind.
       if (next >= matchedPrefix) {
@@ -73,15 +80,22 @@ export type AntigravityTranscriptMatch = {
 
 function alignSuffixPastRawPrefix(
   journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  exactDigestCache?: Map<string, string>
 ): AntigravityTranscriptMatch | null {
-  const rawPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, transcriptTurns)
+  const rawPrefix = findAntigravityReconcileMatchedPrefix(
+    journalTurns,
+    transcriptTurns,
+    0,
+    exactDigestCache
+  )
   if (rawPrefix === 0 || consumesRepliedTurnWithFailure(journalTurns, transcriptTurns, rawPrefix)) {
     return null
   }
   const tail = alignPreservingRequiredTurns(
     journalTurns.slice(rawPrefix),
-    transcriptTurns.slice(rawPrefix)
+    transcriptTurns.slice(rawPrefix),
+    exactDigestCache
   )
   if (tail.kind !== 'matched') {
     return null
@@ -89,14 +103,16 @@ function alignSuffixPastRawPrefix(
   const kept = [...journalTurns.slice(0, rawPrefix), ...tail.journalTurns]
   return kept.length === transcriptTurns.length &&
     !consumesRepliedTurnWithFailure(kept, transcriptTurns, kept.length) &&
-    findAntigravityReconcileMatchedPrefix(kept, transcriptTurns, kept.length) === kept.length
+    findAntigravityReconcileMatchedPrefix(kept, transcriptTurns, kept.length, exactDigestCache) ===
+      kept.length
     ? { journalTurns: kept, matchedPrefix: kept.length }
     : null
 }
 
 function trimTrailingUnrecordedFailures(
   base: { journalTurns: readonly AntigravityJournalTurn[]; matchedPrefix: number },
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  exactDigestCache?: Map<string, string>
 ): AntigravityTranscriptMatch | null {
   if (
     base.matchedPrefix !== transcriptTurns.length ||
@@ -111,7 +127,8 @@ function trimTrailingUnrecordedFailures(
     const trimmedPrefix = findAntigravityReconcileMatchedPrefix(
       trimmed,
       transcriptTurns,
-      base.matchedPrefix
+      base.matchedPrefix,
+      exactDigestCache
     )
     return trimmedPrefix === trimmed.length
       ? { journalTurns: trimmed, matchedPrefix: trimmedPrefix }
@@ -137,7 +154,8 @@ function trimTrailingUnrecordedFailures(
   const trimmedPrefix = findAntigravityReconcileMatchedPrefix(
     trimmed,
     transcriptTurns,
-    base.matchedPrefix
+    base.matchedPrefix,
+    exactDigestCache
   )
   if (trimmedPrefix !== base.matchedPrefix) {
     return null
@@ -157,7 +175,8 @@ export function matchAntigravityTranscript(
   journalTurns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): AntigravityTranscriptMatch {
-  const base = matchAntigravitySteers(journalTurns, transcriptTurns)
+  const exactDigestCache = new Map<string, string>()
+  const base = matchAntigravitySteers(journalTurns, transcriptTurns, exactDigestCache)
   const hasUnrecordedFailure = journalTurns.some((turn) => turn.unrecordedFailure === true)
   const consumesRepliedFailure =
     hasUnrecordedFailure &&
@@ -168,7 +187,7 @@ export function matchAntigravityTranscript(
   ) {
     return base
   }
-  const aligned = alignPreservingRequiredTurns(journalTurns, transcriptTurns)
+  const aligned = alignPreservingRequiredTurns(journalTurns, transcriptTurns, exactDigestCache)
   if (aligned.kind === 'matched') {
     return { journalTurns: aligned.journalTurns, matchedPrefix: aligned.matchedPrefix }
   }
@@ -185,8 +204,8 @@ export function matchAntigravityTranscript(
     return base
   }
   return (
-    alignSuffixPastRawPrefix(journalTurns, transcriptTurns) ??
-    trimTrailingUnrecordedFailures(base, transcriptTurns) ?? {
+    alignSuffixPastRawPrefix(journalTurns, transcriptTurns, exactDigestCache) ??
+    trimTrailingUnrecordedFailures(base, transcriptTurns, exactDigestCache) ?? {
       ...base,
       alignmentBudgetExceeded: true
     }

@@ -620,6 +620,120 @@ it('skips output-less failed turns instead of swallowing replied external turns 
     'orca:2',
     'orca:3'
   ])
+
+  const unanchoredDifferingTranscript = [
+    mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+    mkSyntheticTranscriptTurn(1, 'Fail', 'AGY reply.'),
+    mkSyntheticTranscriptTurn(2, 'B', 'New B reply.')
+  ]
+  const unanchoredDifferingReply = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Unrec', { unrecordedFailure: true, turnItemIds: ['turn-f0'] }),
+      mkSyntheticJournalTurn(2, 'Fail', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(3, 'B', { assistText: 'Old B reply.' })
+    ],
+    unanchoredDifferingTranscript
+  )
+  expect(unanchoredDifferingReply.matchedPrefix).toBe(1)
+  expect(
+    antigravityRewindIsConfirmed(
+      unanchoredDifferingReply.journalTurns,
+      unanchoredDifferingTranscript,
+      unanchoredDifferingReply.matchedPrefix
+    )
+  ).toBe(false)
+
+  const missingBothEvidenceTranscript = [
+    mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+    mkSyntheticTranscriptTurn(1, 'Fail', 'AGY reply.'),
+    mkSyntheticTranscriptTurn(2, 'B')
+  ]
+  const missingBothEvidence = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Unrec', { unrecordedFailure: true, turnItemIds: ['turn-f0'] }),
+      mkSyntheticJournalTurn(2, 'Fail', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(3, 'B')
+    ],
+    missingBothEvidenceTranscript
+  )
+  expect(missingBothEvidence.matchedPrefix).toBe(1)
+  expect(
+    antigravityRewindIsConfirmed(
+      missingBothEvidence.journalTurns,
+      missingBothEvidenceTranscript,
+      missingBothEvidence.matchedPrefix
+    )
+  ).toBe(false)
+
+  const nullDigestEvidenceTranscript = [
+    mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+    mkSyntheticTranscriptTurn(1, 'Fail', 'AGY reply.'),
+    {
+      ...mkSyntheticTranscriptTurn(2, 'B'),
+      hasAssistText: true,
+      fullAssistDigest: null,
+      boundedAssistDigest: null
+    }
+  ]
+  const nullDigestEvidence = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Unrec', { unrecordedFailure: true, turnItemIds: ['turn-f0'] }),
+      mkSyntheticJournalTurn(2, 'Fail', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      { ...mkSyntheticJournalTurn(3, 'B'), hasAssistText: true, assistTextDigest: null }
+    ],
+    nullDigestEvidenceTranscript
+  )
+  expect(nullDigestEvidence.matchedPrefix).toBe(1)
+  expect(
+    antigravityRewindIsConfirmed(
+      nullDigestEvidence.journalTurns,
+      nullDigestEvidenceTranscript,
+      nullDigestEvidence.matchedPrefix
+    )
+  ).toBe(false)
+
+  const partialUnanchoredDiffering = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Unrec', { unrecordedFailure: true, turnItemIds: ['turn-f0'] }),
+      mkSyntheticJournalTurn(2, 'Fail', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(3, 'B', { assistText: 'Old B reply.' }),
+      mkSyntheticJournalTurn(4, 'C', { assistText: 'C reply.' })
+    ],
+    unanchoredDifferingTranscript
+  )
+  expect(partialUnanchoredDiffering.matchedPrefix).toBe(1)
+  expect(
+    antigravityRewindIsConfirmed(
+      partialUnanchoredDiffering.journalTurns,
+      unanchoredDifferingTranscript,
+      partialUnanchoredDiffering.matchedPrefix
+    )
+  ).toBe(false)
+
+  const anchoredThenTrailingDirty = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Fail', { unrecordedFailure: true, turnItemIds: ['turn-f1'] }),
+      mkSyntheticJournalTurn(2, 'B', { assistText: 'B reply.' }),
+      mkSyntheticJournalTurn(3, 'Fail 2', { unrecordedFailure: true, turnItemIds: ['turn-f2'] })
+    ],
+    [
+      mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+      mkSyntheticTranscriptTurn(1, 'Fail', 'AGY reply.'),
+      mkSyntheticTranscriptTurn(2, 'B', 'B reply.'),
+      mkSyntheticTranscriptTurn(3, 'Fail 2', 'AGY reply 2.')
+    ]
+  )
+  expect(anchoredThenTrailingDirty.matchedPrefix).toBe(3)
+  expect(anchoredThenTrailingDirty.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:1',
+    'orca:2'
+  ])
 })
 
 it('reuses exact-text prompt digests via cache while preserving suffix matching', () => {
@@ -630,6 +744,17 @@ it('reuses exact-text prompt digests via cache while preserving suffix matching'
   ).toBe(true)
   expect(cache.size).toBe(1)
   expect(cache.get('Exact prompt')).toBe(exactDigest)
+
+  const sentinelCache = new Map<string, string>([['Exact prompt', 'cached-sentinel']])
+  expect(
+    matchesAntigravityPromptText(
+      'Exact prompt',
+      'cached-sentinel',
+      'Exact prompt'.length,
+      false,
+      sentinelCache
+    )
+  ).toBe(true)
 
   const suffixDigest = digestAntigravityText('Suffix prompt')
   expect(

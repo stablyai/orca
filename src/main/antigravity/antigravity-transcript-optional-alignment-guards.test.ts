@@ -368,3 +368,55 @@ it('keeps budget cooldown when budget fallbacks would pair an output-less failur
   expect(promptOnly.matchedPrefix).toBe(1)
   expect(promptOnly.journalTurns.map((turn) => turn.userItemId)).toEqual(['orca:0'])
 })
+
+it('rejects unanchored dirty matches produced via reply-discrepancy unskipping unless anchored later', () => {
+  const j = mkSyntheticJournalTurn
+  const t = mkSyntheticTranscriptTurn
+  const f = (i: number, s: string, id: string) =>
+    j(i, s, { unrecordedFailure: true, turnItemIds: [id] })
+  const ids = (r: ReturnType<typeof matchAntigravityTranscript>) =>
+    r.journalTurns.map((x) => x.userItemId)
+
+  const replyGuardTranscript = [t(0, 'A', 'A reply.'), t(1, 'X', 'Ext X reply.'), t(2, 'Y')]
+  const unanchoredReplyGuard = matchAntigravityTranscript(
+    [
+      j(0, 'A', { assistText: 'A reply.' }),
+      f(1, 'X', 'turn-fx'),
+      f(2, 'Y', 'turn-fy'),
+      j(3, 'Y', { assistText: 'Y reply 1.' })
+    ],
+    replyGuardTranscript
+  )
+  expect(unanchoredReplyGuard.matchedPrefix).toBe(1)
+  expectUnconfirmedRewind(unanchoredReplyGuard, replyGuardTranscript)
+
+  const unanchoredFullTranscript = [
+    t(0, 'A', 'A reply.'),
+    t(1, 'X', 'Ext X reply.'),
+    t(2, 'Y'),
+    t(3, 'Y', 'Y reply 2.')
+  ]
+  const unanchoredFull = matchAntigravityTranscript(
+    [
+      j(0, 'A', { assistText: 'A reply.' }),
+      f(1, 'X', 'turn-fx'),
+      f(2, 'Y', 'turn-fy'),
+      j(3, 'Y', { assistText: 'Y reply 1.' })
+    ],
+    unanchoredFullTranscript
+  )
+  expect(unanchoredFull.matchedPrefix).toBe(1)
+  expectUnconfirmedRewind(unanchoredFull, unanchoredFullTranscript)
+
+  const anchoredFull = matchAntigravityTranscript(
+    [
+      j(0, 'A', { assistText: 'A reply.' }),
+      f(1, 'X', 'turn-fx'),
+      f(2, 'Y', 'turn-fy'),
+      j(3, 'Y', { assistText: 'Y reply 1.' })
+    ],
+    [t(0, 'A', 'A reply.'), t(1, 'X', 'Ext X reply.'), t(2, 'Y'), t(3, 'Y', 'Y reply 1.')]
+  )
+  expect(anchoredFull.matchedPrefix).toBe(4)
+  expect(ids(anchoredFull)).toEqual(['orca:0', 'orca:1', 'orca:2', 'orca:3'])
+})
