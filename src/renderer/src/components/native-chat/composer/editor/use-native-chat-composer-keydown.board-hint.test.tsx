@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 
-import React, { StrictMode, useState } from 'react'
+import React, { StrictMode, useRef, useState } from 'react'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -8,6 +8,7 @@ import { useAppStore } from '@/store'
 import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import SidebarToolbar from '../../../sidebar/chrome/SidebarToolbar'
 import { isMacPlatform } from '../../pane/routing/native-chat-shortcut'
+import { useNativeChatSteerChordPreview } from '../controls/use-native-chat-steer-chord-preview'
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import { useNativeChatComposerKeyDown } from './use-native-chat-composer-keydown'
 
@@ -41,6 +42,18 @@ function Composer({
   alternateSend?: NativeChatFollowUpBehavior
 }): React.JSX.Element {
   const [draft, setDraft] = useState(initialDraft)
+  const root = useRef<HTMLDivElement>(null)
+  const send = (intent?: NativeChatComposerSendIntent) => {
+    onSend?.(intent)
+    setDraft('')
+  }
+  const steerChord = useNativeChatSteerChordPreview(
+    root,
+    { alternateSend, hasDraft: draft.trim() !== '', chordSteersHead },
+    steerHead,
+    send,
+    false
+  )
   const onKeyDown = useNativeChatComposerKeyDown({
     autocomplete: { mode: 'none' },
     mentionFiles: { files: [], loading: false, failed: false },
@@ -52,18 +65,26 @@ function Composer({
     dispatchPickerCommand: () => {},
     dismissPicker: () => {},
     interrupt,
-    send: (intent) => {
-      onSend?.(intent)
-      setDraft('')
-    },
+    send,
     steerHead,
     chordSteersHead,
     alternateSend,
+    chordHold: steerChord.hold,
     setActiveSuggestion: () => {},
     setDraft,
     setCaret: () => {}
   })
-  return <textarea aria-label="Message" value={draft} onChange={() => {}} onKeyDown={onKeyDown} />
+  return (
+    <div ref={root}>
+      <textarea
+        data-native-chat-prompt-editor="true"
+        aria-label="Message"
+        value={draft}
+        onChange={() => {}}
+        onKeyDown={onKeyDown}
+      />
+    </div>
+  )
 }
 
 it('stops a running turn on Escape while the "board moved" hint shows', () => {
@@ -98,7 +119,7 @@ it('stops a running turn on Escape while the "board moved" hint shows', () => {
   expect(interrupt).toHaveBeenCalledTimes(1)
 })
 
-it('blocks empty-composer steer after Mod+Enter queues a draft until a fresh modifier press', () => {
+it('blocks empty-composer steer after Mod+Enter queues a draft until the hold ends', () => {
   const onSend = vi.fn()
   const steerHead = vi.fn(() => true)
   render(
@@ -115,14 +136,13 @@ it('blocks empty-composer steer after Mod+Enter queues a draft until a fresh mod
   const mac = isMacPlatform()
   const modKey = mac ? 'Meta' : 'Control'
   const modFlag = mac ? { metaKey: true } : { ctrlKey: true }
-  const press = (init: KeyboardEventInit) =>
+  const press = (init: KeyboardEventInit, type: 'keydown' | 'keyup' = 'keydown') =>
     act(() => {
-      composer.dispatchEvent(
-        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
-      )
+      composer.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }))
     })
 
   // First Mod+Enter queues the draft.
+  press({ key: modKey, ...modFlag })
   press({ key: 'Enter', ...modFlag })
   expect(onSend).toHaveBeenCalledTimes(1)
   expect(onSend).toHaveBeenCalledWith({ alternate: true })
@@ -134,8 +154,10 @@ it('blocks empty-composer steer after Mod+Enter queues a draft until a fresh mod
   press({ key: 'Enter', ...modFlag })
   expect(steerHead).not.toHaveBeenCalled()
 
-  // A fresh modifier press clears the latch; Mod+Enter steers once, and a repeat does nothing.
-  press({ key: modKey, ...modFlag, repeat: false })
+  // Window blur (e.g. Cmd+Tab away and back) ends the hold so the next empty Mod+Enter steers.
+  act(() => {
+    window.dispatchEvent(new Event('blur'))
+  })
   press({ key: 'Enter', ...modFlag })
   press({ key: 'Enter', ...modFlag, repeat: true })
   expect(steerHead).toHaveBeenCalledTimes(1)
