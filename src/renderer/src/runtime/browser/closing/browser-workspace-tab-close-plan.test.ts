@@ -4,6 +4,10 @@ import {
   installSharedBotHostCatalog,
   sharedBotHostsAnswered
 } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  isFrameDrawnServerWorkspace,
+  setFrameDrawnServerWorkspaces
+} from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { planBrowserWorkspaceTabClose } from './browser-workspace-tab-close-plan'
 
 const KNOWN = 'env-known-1'
@@ -55,11 +59,11 @@ function stateWith(ownersByWorkspace: Record<string, (string | null)[]>): PlanSt
   }
 }
 
-function plan(state: PlanState, workspaceId: string) {
+function plan(state: PlanState, workspaceId: string, focusedEnvironmentId: string | null = null) {
   return planBrowserWorkspaceTabClose({
     state,
     workspaceId,
-    focusedEnvironmentId: null,
+    focusedEnvironmentId,
     isEnvironmentActive: (environmentId) => Boolean(environmentId?.trim())
   })
 }
@@ -91,6 +95,26 @@ describe('planBrowserWorkspaceTabClose', () => {
   afterEach(() => {
     stopCatalog()
     vi.unstubAllGlobals()
+  })
+
+  it('targets the same server before and after adopting a frame-drawn page', () => {
+    const state = stateWith({ ws: [null], desktop: [null] })
+    const page = state.browserPagesByWorkspace.ws![0]!
+    delete page.browserRuntimeEnvironmentId
+    setFrameDrawnServerWorkspaces(KNOWN, new Set([page.worktreeId]))
+    try {
+      const owner = isFrameDrawnServerWorkspace(KNOWN, page.worktreeId) ? KNOWN : null
+      expect(plan(state, 'ws')).toEqual(LOCAL_CLOSE)
+      expect(plan(state, 'desktop', owner)).toEqual(LOCAL_CLOSE)
+      expect(plan(state, 'ws', owner)).toEqual(KNOWN_HOST_CLOSE)
+      state.remoteBrowserPageHandlesByPageId[page.id] = {
+        environmentId: KNOWN,
+        remotePageId: page.id
+      }
+      expect(plan(state, 'ws', owner)).toEqual(KNOWN_HOST_CLOSE)
+    } finally {
+      setFrameDrawnServerWorkspaces(KNOWN, new Set())
+    }
   })
 
   it('closes a tab locally when its page names a server that is no longer known', () => {

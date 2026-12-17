@@ -98,8 +98,16 @@ export async function placeUnshownLiveTerminals(
   if (inventory) {
     // Reuse bound-PTY snapshot only within a synchronous run; cleared before any await so it cannot go stale.
     let bound: Set<string> | null = null
-    // Snapshot records: inventory and concurrent spawns can change them across awaits.
-    for (const pty of Array.from(ports.ptys())) {
+    // Snapshot and order deterministically: reclaim recorded panes before appending unrecorded ones.
+    const candidates = Array.from(ports.ptys())
+      .map((pty) => ({ pty, hasRecordedPane: recordedPaneKeyOf(ports, pty) !== undefined }))
+      .toSorted((a, b) => {
+        if (a.hasRecordedPane !== b.hasRecordedPane) {
+          return a.hasRecordedPane ? -1 : 1
+        }
+        return a.pty.ptyId < b.pty.ptyId ? -1 : a.pty.ptyId > b.pty.ptyId ? 1 : 0
+      })
+    for (const { pty } of candidates) {
       try {
         if (!isPlacementCandidate(pty, inventory) || ports.isStillBinding(pty)) {
           continue

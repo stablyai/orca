@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode
+} from 'react'
 import { FlatList, StyleSheet, View } from 'react-native'
 import { Plus } from 'lucide-react-native'
 
@@ -15,6 +22,8 @@ type PickerListItem = { id: string; label: string; detail?: string }
 type Props<T extends PickerListItem> = {
   visible: boolean
   title: string
+  subtitle?: string
+  trailing?: ComponentProps<typeof SheetHeader>['trailing']
   items: T[]
   selectedId: string
   onSelect: (item: T) => void
@@ -27,6 +36,8 @@ type Props<T extends PickerListItem> = {
 export function PickerListDrawer<T extends PickerListItem>({
   visible,
   title,
+  subtitle,
+  trailing,
   items,
   selectedId,
   onSelect,
@@ -92,7 +103,7 @@ export function PickerListDrawer<T extends PickerListItem>({
       contentScrollable={false}
     >
       <View style={styles.header}>
-        <SheetHeader title={title} />
+        <SheetHeader title={title} subtitle={subtitle} trailing={trailing} />
       </View>
       <FlatList
         data={items}

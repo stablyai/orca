@@ -302,6 +302,7 @@ describe('staged target selection for non-composer wakes', () => {
     await current.crashRestartHostFromDisk()
     expect(current.store.getRecord(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
     await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    await eventually(() => expect(current.host.readStatusSummary(SESSION)).toBeDefined())
     expect(current.host.readStatusSummary(SESSION)?.stagedTargetSelection).toEqual(AGY_PICK)
 
     const before = current.dispatch.mock.calls.length
