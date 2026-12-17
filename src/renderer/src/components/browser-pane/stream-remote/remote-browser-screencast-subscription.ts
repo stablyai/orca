@@ -230,8 +230,8 @@ function dispatchScreencastResponse(
   } else if (event.type === 'fileChooser') {
     events.pagePrompts.chooseFiles(event.request, dialogPage)
   } else if (event.type === 'agentCursor') {
-    const { x, y, viewportWidth, viewportHeight, press } = event
-    events.onAgentCursor({ x, y, viewportWidth, viewportHeight, press })
+    const { x, y, viewportWidth, viewportHeight, press, activityId } = event
+    events.onAgentCursor({ x, y, viewportWidth, viewportHeight, press, activityId })
   } else if (event.type === 'driver') {
     events.onDriver({ browserPageId: event.browserPageId, driver: event.driver })
   } else if (

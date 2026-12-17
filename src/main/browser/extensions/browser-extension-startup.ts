@@ -9,10 +9,12 @@ import {
   getBrowserExtensionProfileIdForSession
 } from './api-runtime/browser-extension-api-host'
 import {
+  clearBrowserExtensionStartupDeferred,
   isBrowserExtensionSupportEnabled,
   setBrowserExtensionSupportEnabled,
   takePendingSavedBrowserTabs
 } from './browser-extension-support'
+import { CookieClearInProgress } from '../sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { notifyBrowserExtensionActionsChanged } from './actions/browser-extension-action-registry'
 import {
@@ -42,8 +44,9 @@ import {
 import {
   installIdleBrowserExtensionProfiles,
   isBrowserExtensionPageContents,
+  scheduleIdleChecksForEmptyExtensionProfiles,
   trackBrowserExtensionPage
-} from './profile-sessions/browser-extension-idle-profiles'
+} from './profile-sessions/browser-extension-idle-tracking'
 import {
   associateBrowserExtensionSidePanelGuest,
   isBrowserExtensionSidePanelGuest
@@ -90,6 +93,59 @@ export function initializeBrowserExtensionSupport(options: {
   }
 }
 
+/** Runs lazily when startup deferred extension loading for an empty profile and extensions are first used. */
+export function ensureBrowserExtensionSupportLoaded(options?: {
+  savedBrowserTabs?: SavedBrowserTabsSource
+}): void {
+  if (initialized) {
+    return
+  }
+  initializeBrowserExtensionSupport({
+    enabled: true,
+    savedBrowserTabs: options?.savedBrowserTabs
+  })
+  attachExtensionsToOpenContents()
+}
+
+function attachExtensionsToOpenContents(): void {
+  // Why: pages already open, server, SSH and This-device pages included, were created before extensions ran.
+  for (const contents of webContents.getAllWebContents()) {
+    if (contents.isDestroyed()) {
+      continue
+    }
+    const profileId =
+      browserSessionRegistry.profileIdForSession(contents.session) ??
+      linkBrowserExtensionsToRouteSession(contents.session)
+    // A hidden helper, such as a cookie save's CDP target, is not a page.
+    if (profileId && !isHiddenHelperContents(contents)) {
+      void attachExtensionsToOpenPage(contents, profileId)
+    }
+    observeExtensionContents(contents)
+  }
+  scheduleIdleChecksForEmptyExtensionProfiles()
+}
+
+async function attachExtensionsToOpenPage(
+  contents: Electron.WebContents,
+  profileId: string
+): Promise<void> {
+  do {
+    try {
+      await browserSessionRegistry.attachExtensions(profileId)
+      return
+    } catch (error) {
+      if (!(error instanceof CookieClearInProgress)) {
+        return // The registry logs attach failures.
+      }
+      await error.cleared
+    }
+  } while (
+    isBrowserExtensionSupportEnabled() &&
+    !contents.isDestroyed() &&
+    browserSessionRegistry.profileIdForSession(contents.session) === profileId
+  )
+}
+
 /**
  * The extensions setting changed while Orca runs. Off unloads every profile's extensions and
  * keeps their data; on loads them into each profile that has a page open.
@@ -99,22 +155,17 @@ export function switchBrowserExtensionSupport(enabled: boolean): Promise<void> {
   switching = switching
     .then(async () => {
       if (enabled === isBrowserExtensionSupportEnabled()) {
+        if (enabled && !initialized) {
+          ensureBrowserExtensionSupportLoaded({
+            savedBrowserTabs: takePendingSavedBrowserTabs() ?? undefined
+          })
+        }
         return
       }
       setBrowserExtensionSupportEnabled(enabled)
       if (enabled) {
         installBrowserExtensionSupport()
-        // Why: pages already open, server, SSH and This-device pages included, were created before extensions ran.
-        for (const contents of webContents.getAllWebContents()) {
-          const profileId =
-            browserSessionRegistry.profileIdForSession(contents.session) ??
-            linkBrowserExtensionsToRouteSession(contents.session)
-          // A hidden helper, such as a cookie save's CDP target, is not a page.
-          if (profileId && !isHiddenHelperContents(contents)) {
-            browserSessionRegistry.attachExtensions(profileId)
-          }
-          observeExtensionContents(contents)
-        }
+        attachExtensionsToOpenContents()
       } else {
         const [
           { detachBrowserExtensionsFromAllProfileSessions },
@@ -143,6 +194,7 @@ function installBrowserExtensionSupport(): void {
     return
   }
   initialized = true
+  clearBrowserExtensionStartupDeferred()
   registerBrowserExtensionRuntimeHooks({
     trackMainWindow: trackBrowserExtensionMainWindow,
     recordActivePage: recordActiveBrowserPage,

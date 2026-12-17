@@ -284,7 +284,14 @@ export function WorktreeCardMetaDetailsHover({
       cliProvenance={card.metaCliProvenance}
       bot={card.metaBot}
       autoNameFailure={card.autoNameFailure}
-      detailsAfter={card.hasPorts ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
+      detailsAfter={
+        card.hasPorts ? (
+          <WorktreeCardPortsDetails
+            ports={workspacePorts}
+            runtimeTarget={card.workspacePortTarget}
+          />
+        ) : null
+      }
       hoverControl={card.detailsHoverControl}
       onEditIssue={affiliateListMode ? undefined : card.handleEditIssue}
       onEditComment={affiliateListMode ? undefined : card.handleEditComment}
@@ -355,7 +362,12 @@ export function WorktreeCardIdentityHover({
                 workspaceMenuEnabled={!affiliateListMode}
               />
             ) : null}
-            {workspacePorts.length > 0 ? <WorktreeCardPortsDetails ports={workspacePorts} /> : null}
+            {workspacePorts.length > 0 ? (
+              <WorktreeCardPortsDetails
+                ports={workspacePorts}
+                runtimeTarget={card.workspacePortTarget}
+              />
+            ) : null}
           </>
         ) : null
       }

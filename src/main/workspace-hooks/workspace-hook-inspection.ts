@@ -8,7 +8,7 @@ import { MAX_ORCA_YAML_BYTES } from '../../shared/workspace-setup/orca-yaml-file
 import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { blockedWslDistroForPath } from '../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineDistroOfPath } from '../wsl/host-lifecycle/wsl-bridge-offline'
-import { orcaYamlPath } from './hooks'
+import { orcaYamlPath } from './orca-yaml-path'
 import { iterateLfScriptLines } from './setup-runner-script-text'
 
 // Unknown keys suggest a newer config format; let the UI offer an update.
