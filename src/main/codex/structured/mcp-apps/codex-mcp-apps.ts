@@ -137,8 +137,8 @@ export class CodexMcpAppCapture {
     // Codex may reuse an item id in a later turn, for another call.
     const key = codexTurnItemKey(threadId, turnId, item.id)
     const running = item.status === 'inProgress'
-    const failed = item.status === 'failed'
-    const value = readMcpAppToolResult(item.result)
+    const failed = item.status === 'failed' || (item.status === 'completed' && item.error != null)
+    const value = item.status === 'completed' || failed ? readMcpAppToolResult(item.result) : null
     const message =
       isRecord(item.error) && typeof item.error.message === 'string'
         ? item.error.message
