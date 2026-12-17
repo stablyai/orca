@@ -26,7 +26,8 @@ vi.mock('../../../workspace-hooks/hooks', () => ({
 }))
 vi.mock('../../../workspace-hooks/worktree-runner-script', () => ({
   createSetupRunnerScript: createSetupRunnerScriptMock,
-  resolveSetupRunnerShell: vi.fn(() => ({ family: 'posix' as const }))
+  resolveSetupRunnerShell: vi.fn(() => ({ family: 'posix' as const })),
+  resolveSetupRunnerShellAsync: vi.fn(async () => ({ family: 'posix' as const }))
 }))
 
 import {
