@@ -5,6 +5,7 @@ import {
 /** A message to a worker that finished becomes its next Task: worker-start run for the sender, on that same worker.
  *  Open workers take it in place, closed ones reopen in their saved conversation, and agents that keep none start fresh. */
 
+import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
 import { dispatchItemUid } from '../../../../../bots/bot-item-dispatch-facts'
 import { resolveItem } from '../../bots-items-write-support'
 import { BOT_ITEM_ORIGIN_PREFIX } from '../../bots-items-worker-origin'
@@ -86,13 +87,20 @@ export function splitForItem<P extends { item?: string; files?: string[] }>(
   return { forItem, params: { ...params, item: undefined } }
 }
 
+function newItemWorker(item: number | '<n>', workspaceId?: string | null): string {
+  const workspace = workspaceId
+    ? ` --worktree ${quotePosixDoubleQuotedUnlessPlain(`id:${workspaceId}`)}`
+    : ''
+  return `Start a new worker without --terminal using \`orchestration worker-start --item ${item} --agent <agent>${workspace} --spec "<task>"\`. Nothing was sent.`
+}
+
 /** `send --to dispatch: --item`: only a finished worker's follow-up takes work for an item; a working
  *  worker's report would answer for both. Refused before anything is sent. */
 export function assertFollowUpForItem(forItem: string | undefined, followsUp: boolean): void {
   if (forItem !== undefined && !followsUp) {
     throw new OrchestrationError(
       'invalid_argument',
-      "--item gives a finished worker on this computer a follow-up for that item, and this one can't take one now: it is still working, runs on another computer, or another send just gave it work. Wait for its report, or start one with `orchestration worker-start --item <n>`. Nothing was sent.",
+      `--item gives a finished worker on this computer a follow-up for that item. This worker is still working, runs on another computer, or just took another follow-up. Wait for its report to continue the same item. ${newItemWorker('<n>')}`,
       { effectsApplied: false }
     )
   }
@@ -138,7 +146,7 @@ async function assertSameItem(
   if (unchecked && !elsewhere) {
     throw new OrchestrationError(
       'invalid_argument',
-      `This worker's history is too long to check that it worked only for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
+      `This worker's history is too long to check that it worked only for item ${item.number}. ${newItemWorker(item.number, plan.resource?.worktree_id)}`,
       { effectsApplied: false }
     )
   }
@@ -150,7 +158,7 @@ async function assertSameItem(
   if (elsewhere) {
     throw new OrchestrationError(
       'invalid_argument',
-      `This worker has worked for another item, so it can't take work for item ${item.number}. Start one for it with \`orchestration worker-start --item ${item.number}\`. Nothing was sent.`,
+      `This worker has worked for another item, so it can't take work for item ${item.number}. ${newItemWorker(item.number, plan.resource?.worktree_id)}`,
       { effectsApplied: false }
     )
   }

@@ -4,6 +4,8 @@ import {
   type OrcaSessionId
 } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
+import { isStructuredWorkerHandle } from '../../../../../shared/orchestration/workers/structured-worker-handle'
+import { quotePosixDoubleQuotedUnlessPlain } from '../../../../../shared/shell/launch/shell-argument-quoting'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AgentLaunchModeReceipt as WorkerStartModeReceipt } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { observeChatAssignee } from '../../../orchestration/workers/lifecycle/chat-assignee'
@@ -26,11 +28,32 @@ export function chatAssigneeOf(party: OrchestrationParty): OrcaSessionId | null 
   return party.orcaSessionId
 }
 
+function closedWorkerChatMessage(
+  db: OrchestrationDb,
+  terminal: string,
+  chatWorkspaceId: string | null | undefined
+): string {
+  const latest = isStructuredWorkerHandle(terminal)
+    ? db.getLatestDispatchForTerminal(terminal)
+    : undefined
+  const worker = latest && db.getWorkerDispatch(latest.id)
+  const workspaceId = worker?.worktree_id ?? chatWorkspaceId
+  const workspace = workspaceId
+    ? quotePosixDoubleQuotedUnlessPlain(`id:${workspaceId}`)
+    : '<workspace>'
+  const followUp =
+    worker?.stage === 'settled'
+      ? ` To continue the same item, use \`orchestration send --to dispatch:${worker.dispatch_id} --subject "<follow-up>"\`.`
+      : ''
+  return `The target worker's chat is closed, so \`--terminal ${terminal}\` cannot reuse it. Start a new worker without --terminal using \`orchestration worker-start --worktree ${workspace} --agent <agent> --spec "<task>"\`. Add \`--item <n>\` for a new bot item.${followUp} ${NO_EFFECTS}`
+}
+
 /** Use the same reach rules as mail before creating anything; return the assignee's currently running session. */
 export async function admitChatAssignee(
   runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
   sessionId: OrcaSessionId,
-  db: OrchestrationDb
+  db: OrchestrationDb,
+  workerTerminal?: string
 ): Promise<AgentSessionConversationView> {
   // A failed install leaves no store, which the refusal below names.
   await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
@@ -45,7 +68,15 @@ export async function admitChatAssignee(
     NO_EFFECTS
   )
   if (refusal) {
-    throw new OrchestrationError(refusal.code, refusal.message, { effectsApplied: false })
+    const message =
+      workerTerminal && refusal.unreachable === 'ended'
+        ? closedWorkerChatMessage(
+            db,
+            workerTerminal,
+            store?.getRecord(sessionId)?.location.workspaceId
+          )
+        : refusal.message
+    throw new OrchestrationError(refusal.code, message, { effectsApplied: false })
   }
   const observed = observeChatAssignee(sessionId, db, store)
   if (observed.status !== 'live') {

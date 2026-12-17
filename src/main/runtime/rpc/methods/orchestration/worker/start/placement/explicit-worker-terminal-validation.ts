@@ -97,7 +97,7 @@ export async function explicitWorkerWorkspace(
   }
   const chat = chatAssigneeOf(terminal)
   const workspaceId = chat
-    ? (await admitChatAssignee(runtime, chat, db)).location.workspaceId
+    ? (await admitChatAssignee(runtime, chat, db, terminal.address)).location.workspaceId
     : (
         await refuseUnmatchedWorkerSelector({ flag: '--terminal', value: terminal.address }, () =>
           runtime.showTerminal(terminal.address)
@@ -126,6 +126,7 @@ async function assertExplicitWorkerChatUsable(args: {
   runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
   db: OrchestrationDb
   chat: OrcaSessionId
+  terminal: OrchestrationParty
   coordinator: OrchestrationCallerIdentity | null
   resolvedWorktreeId: string | undefined
 }): Promise<void> {
@@ -134,7 +135,7 @@ async function assertExplicitWorkerChatUsable(args: {
     coordinatorSessionId: args.coordinator?.orcaSessionId,
     remedy: 'Pass --terminal for a different agent, or omit it so worker-start creates one.'
   })
-  const session = await admitChatAssignee(args.runtime, args.chat, args.db)
+  const session = await admitChatAssignee(args.runtime, args.chat, args.db, args.terminal.address)
   if (session.location.workspaceId !== args.resolvedWorktreeId) {
     throw new OrchestrationError(
       'terminal_worktree_mismatch',
