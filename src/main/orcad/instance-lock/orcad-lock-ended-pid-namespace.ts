@@ -13,7 +13,7 @@
  *   (SessionLeader or Relay) is visible in /proc and, like this process, sits at the /proc mount's
  *   own namespace level (one NSpid entry);
  * - every process this uid owns in /proc is placed outside the lock's namespace: by its namespace
- *   link, or, when that link cannot be read (a non-dumpable process such as `systemd --user`), by a
+ *   link, or, when that link is unreadable (ptrace denied, as for `systemd --user`), by a
  *   single NSpid entry in its world-readable status, which puts it in this /proc's own namespace,
  *   ours. Our own namespace must be among the links read. A namespace started below this one (a
  *   container) shows its processes here with more NSpid entries, so a live holder in one is still
@@ -119,8 +119,9 @@ export function readLinuxPidNamespaceView(
       if (hasErrorCode(error, 'ENOENT')) {
         continue
       }
-      // Non-dumpable (e.g. `systemd --user`): its world-readable status still places it. One NSpid
-      // entry is this /proc's own namespace, ours, so not the lock's; nested or unreadable may be.
+      // Link unreadable (ptrace denied, e.g. `systemd --user`): its world-readable status places it.
+      // One NSpid entry is this /proc's own namespace, ours, so not the lock's; nested or unreadable
+      // may be.
       const status = readProcStatus(dir)
       if (status === undefined) {
         continue // Exited since the listing.

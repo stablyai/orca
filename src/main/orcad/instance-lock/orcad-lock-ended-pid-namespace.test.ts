@@ -182,8 +182,8 @@ describe('readLinuxPidNamespaceView', () => {
     expect(view({ '9': { ...init, comm: 'Relay(51)' }, '50': { ns: '[222]' } })).toBe('ended')
   })
 
-  // Windows QA, systemd distro: `systemd --user` and `(sd-pam)` are ours but non-dumpable.
-  it('places non-dumpable processes of ours by their single NSpid entry (systemd distro)', () => {
+  // Windows QA, systemd distro: `systemd --user` and `(sd-pam)` are ours, but their ns links are unreadable (ptrace denied).
+  it('places processes of ours whose ns link is unreadable (ptrace denied) by their single NSpid entry (systemd distro)', () => {
     expect(
       view({
         '305': { ...init, nspid: '305', unreadable: true },

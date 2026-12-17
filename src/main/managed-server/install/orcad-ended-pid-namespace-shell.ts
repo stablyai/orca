@@ -10,10 +10,11 @@ import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platfo
  *   (SessionLeader or Relay) is visible in /proc, and it and this shell each have one NSpid entry,
  *   so neither sits in a namespace nested below the /proc mount's;
  * - every process this uid owns that still exists is placed: by its namespace link, or, when that
- *   link cannot be read (a non-dumpable process such as `systemd --user`), by a single NSpid entry
- *   in its status, which puts it in this /proc's own namespace (ours, so not `<ns>`). Our own
- *   namespace is among the links, and none is `<ns>`. A namespace started below this one shows its processes here, so a live holder
- *   in a container started inside this instance is still seen.
+ *   link is unreadable (ptrace denied, as for `systemd --user` on a systemd distro), by a single
+ *   NSpid entry in its status, which puts it in this /proc's own namespace (ours, so not `<ns>`).
+ *   Our own namespace is among the links, and none is `<ns>`. A namespace started below this one
+ *   shows its processes here, so a live holder in a container started inside this instance is
+ *   still seen.
  * Off WSL a foreign namespace may be one this cannot see (a container's host), so it never counts.
  */
 export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): string[] {
@@ -32,7 +33,7 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
       // Why set --: positional words are split the same in sh and zsh; an unquoted list is not.
       '[ -O "$orcad_np" ] && set -- "$@" "$orcad_np/ns/pid"; done; ' +
       '[ "$orcad_ninit" = 1 ] && [ "$#" -gt 0 ] || return 1; ' +
-      // One ls reads every link. A link it could not read (non-dumpable, like `systemd --user`) is
+      // One ls reads every link. A link it could not read (ptrace denied, like `systemd --user`) is
       // judged by the world-readable status: one NSpid entry puts the process in this /proc's own
       // namespace, which is ours and not the lock's. Nested (2+ entries) or unreadable status keeps
       // the lock, unless the process has exited since the loop.

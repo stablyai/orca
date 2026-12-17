@@ -36,7 +36,7 @@ type FakeProcess = {
   argv0?: string
   /** NSpid values; more than one means nested below the /proc mount's namespace. */
   nspid?: string
-  /** Its namespace link cannot be read (a non-dumpable process). */
+  /** Its namespace link cannot be read (ptrace denied). */
   unreadable?: boolean
   /** Its status cannot be read either. */
   statusUnreadable?: boolean
@@ -202,8 +202,8 @@ describeOnPosix.each(SHELLS)(
       expect(lockDead({ ...restartedDistro, ...change }, shell)).toBe(1)
     })
 
-    // Windows QA, systemd distro: `systemd --user` and `(sd-pam)` are ours but non-dumpable.
-    it('places non-dumpable processes of ours by their single NSpid entry (systemd distro)', () => {
+    // Windows QA, systemd distro: `systemd --user` and `(sd-pam)` are ours, but their ns links are unreadable (ptrace denied).
+    it('places processes of ours whose ns link is unreadable (ptrace denied) by their single NSpid entry (systemd distro)', () => {
       const systemdDistro: Scenario = {
         ...restartedDistro,
         processes: {
