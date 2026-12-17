@@ -17238,6 +17238,7 @@
             "createPrIntentPushing": "Commits werden gepusht…",
             "createPrIntentFastForwarding": "Branch wird aktualisiert…",
             "createPrIntentRemoteFailed": "Entfernter Branch konnte nicht aktualisiert werden. „PR erstellen“ erneut versuchen.",
+            "createPrIntentAutostashConflict": "Deine nicht committeten Änderungen stehen im Konflikt mit dem aktualisierten Branch. Konflikte lösen und anschließend „PR erstellen“ erneut versuchen.",
             "createPrIntentGeneratingDetails": "Review-Details werden generiert…",
             "createPrIntentBranchChangedDuringDetails": "Branch wurde während der Generierung der Review-Details geändert. „PR erstellen“ erneut versuchen.",
             "createPrIntentCreatingReview": "Review wird erstellt…",
@@ -17366,7 +17367,8 @@
             "operationRunChangedDescription": "Der Vorgang hat sich geändert, nachdem „Abbrechen“ gewählt wurde. Prüfe den aktuellen Stand und versuche es erneut.",
             "operationRunUnknown": "Es ist nicht erkennbar, welcher Lauf angehalten ist, daher ist „Abbrechen“ hier deaktiviert. Aktualisiere die Quellcodeverwaltung oder brich ihn im Terminal ab.",
             "generateCommitFailed": "Commit-Nachricht konnte nicht generiert werden",
-            "loadCommitsFailed": "Commits konnten nicht geladen werden"
+            "loadCommitsFailed": "Commits konnten nicht geladen werden",
+            "pullAutostashConflict": "Pull abgeschlossen. Deine nicht committeten Änderungen konnten nicht sauber wieder angewendet werden; sie sind im Stash gespeichert."
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "Der ausgewählte Agent konnte nicht gestartet werden.",
@@ -22153,6 +22155,14 @@
         "dismiss": "Verstanden"
       },
       "LinuxPackageInstallRecoveryCard": {
+        "title": "Update manuell installieren",
+        "body": "Orca beenden und den Befehl anschließend in einem Terminal ausführen.",
+        "bodyCommandUnavailable": "Orca beenden und anschließend das Paket installieren.",
+        "copyCommand": "Befehl kopieren",
+        "showPackage": "Paket anzeigen",
+        "download": "Herunterladen",
+        "downloadManually": "Manuell herunterladen",
+        "checking": "Wird geprüft…",
         "53c4b8e148": "Kein verwendbarer Authentifizierungsagent hat auf die Installationsanfrage mit erhöhten Rechten geantwortet.",
         "aa57fa4f80": "Befehl kopiert. Orca beenden, den Befehl in einem Systemterminal ausführen, um {{value0}} zu installieren, und anschließend Orca erneut öffnen.",
         "b7e7c5bc95": "Orca gleicht die heruntergeladene Datei beim Erstellen dieses Befehls mit den Release-Metadaten ab. Die Signatur des Systempakets selbst wird nicht geprüft, und Orca kann danach nicht mehr für die Datei bürgen."
@@ -23526,6 +23536,11 @@
         "noOtherChats": "Keine anderen Chats",
         "retryChats": "Erneut versuchen",
         "uploadStalled": "Upload hängt — Verbindung prüfen und erneut versuchen",
+        "uploadTooLarge": "{{name}} ist zu groß (max. {{limit}})",
+        "uploadMissing": "{{name}} wurde nicht gefunden",
+        "uploadUnreadable": "{{name}} konnte nicht gelesen werden",
+        "uploadOldHost": "{{host}} kann keine Dateien empfangen. Orca dort aktualisieren.",
+        "uploadMoreNotAttached": "{{count}} weitere Dateien wurden nicht angehängt",
         "mcpSkillConnecting": "Verbindung wird hergestellt… Skills erscheinen, sobald der Server bereit ist.",
         "mcpSkillNeedsSignIn": "Anmeldung erforderlich. Melde dich über /mcp an, um diese Skills zu nutzen.",
         "mcpSkillSignInNotShared": "Der Chat kann diesen Server nicht nach Skills durchsuchen: Die Anmeldung liegt bei Claude Code.",
@@ -25068,6 +25083,8 @@
         "titleCanContinueNow": "{{agent}} kann jetzt fortfahren",
         "turnOnAutoContinue": "Beim Zurücksetzen automatisch fortsetzen",
         "titleLimitHit": "{{agent}} hat das Limit erreicht",
+        "titleModelLimitHit": "Limit für {{model}} erreicht",
+        "titleUnnamedModelLimitHit": "Modell-Limit erreicht",
         "titleIsBack": "{{agent}} ist wieder verfügbar",
         "backAt": "Wieder da um {{time}}",
         "backOn": "Wieder da: {{time}}",
@@ -28304,6 +28321,8 @@
     "automaticSwitchReason": {
       "noOtherAccount": "Das Kontingent von {{agent}} ist erschöpft. Du hast nur ein {{agent}}-Konto gespeichert, daher gibt es keines zum Wechseln.",
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
+      "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
+      "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allPaused": "Das Kontingent von {{agent}} ist erschöpft und deine anderen Konten sind pausiert. Aktiviere eines in den Einstellungen, um zu wechseln.",
       "notSignedIn": "Das Kontingent von {{agent}} ist erschöpft. Deine anderen Konten müssen erneut angemeldet werden, bevor Orca wechseln kann.",
       "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
@@ -29479,12 +29498,19 @@
     },
     "install": {
       "title": "{{name}} hinzufügen?",
-      "profileDescription": "Die Erweiterung läuft in Tabs, die das Profil {{profile}} verwenden.",
-      "description": "Die Erweiterung läuft in Orca-Browser-Tabs.",
-      "noAccess": "Die Erweiterung fordert keinen Zugriff zum Lesen oder Ändern von Daten auf Websites an.",
-      "canHeading": "Die Erweiterung kann:",
       "cancel": "Abbrechen",
-      "confirm": "Erweiterung hinzufügen"
+      "noAccessSummary": "Kein Zugriff auf Website-Daten",
+      "allSitesSummary": "Vollzugriff auf alle Websites",
+      "hideDetails": "Ausblenden",
+      "moreDetails": "{{count}} weitere",
+      "details": "Details",
+      "batchTitle_one": "{{count}} Erweiterung hinzufügen?",
+      "batchTitle_other": "{{count}} Erweiterungen hinzufügen?",
+      "accessLabel": "Zugriff",
+      "extensionsLabel": "Erweiterungen",
+      "profileLabel": "Profil",
+      "unsupportedLabel": "Noch nicht in Orca",
+      "add": "Hinzufügen"
     },
     "uninstall": {
       "title": "{{name}} entfernen?",
@@ -35060,6 +35086,7 @@
     "readsVersion": "Orca verwendet {{agent}} {{version}} aus {{location}}.",
     "readsBehindLatest": "Orca verwendet {{agent}} {{version}} aus {{location}}; die neueste Version ist {{latest}}.",
     "unwritableInstall": "Orca kann {{agent}} nicht aktualisieren: Es ist in {{directory}} installiert, und dieses Konto hat dort keine Schreibrechte. Aktualisiere es mit dem Tool, mit dem es installiert wurde.",
+    "npmReleaseTooNew": "Deine npm-Konfiguration setzt {{settings}}. Dadurch installiert npm keine zu neuen Versionen, und die neueste Version von {{agent}} ist zu neu. Ändere diese Einstellung, um jetzt zu aktualisieren.",
     "failedStatus": "Fehlgeschlagen",
     "cliOnHost": "{{cli}} auf {{host}}",
     "openInstructions": "Update-Anleitung öffnen",

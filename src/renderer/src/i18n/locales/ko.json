@@ -29596,12 +29596,19 @@
     },
     "install": {
       "title": "{{name}}을(를) 추가하시겠습니까?",
-      "profileDescription": "{{profile}} 프로필을 사용하는 탭에서 실행됩니다.",
-      "description": "Orca 브라우저 탭에서 실행됩니다.",
-      "noAccess": "웹사이트의 데이터를 읽거나 변경할 권한을 요청하지 않습니다.",
-      "canHeading": "다음 작업을 할 수 있습니다:",
       "cancel": "취소",
-      "confirm": "확장 프로그램 추가"
+      "noAccessSummary": "웹사이트 데이터에 접근하지 않음",
+      "allSitesSummary": "모든 웹사이트에 대한 전체 액세스",
+      "hideDetails": "숨기기",
+      "moreDetails": "{{count}}개 더 보기",
+      "details": "자세히",
+      "batchTitle_one": "확장 프로그램 {{count}}개를 추가할까요?",
+      "batchTitle_other": "확장 프로그램 {{count}}개를 추가할까요?",
+      "accessLabel": "액세스",
+      "extensionsLabel": "확장 프로그램",
+      "profileLabel": "프로필",
+      "unsupportedLabel": "Orca에서 아직 지원 안 함",
+      "add": "추가"
     },
     "uninstall": {
       "title": "{{name}}을(를) 제거하시겠습니까?",
@@ -35090,6 +35097,7 @@
     "readsVersion": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다.",
     "readsBehindLatest": "Orca는 {{location}}에서 {{agent}} {{version}}을(를) 읽습니다. 최신 릴리스는 {{latest}}입니다.",
     "unwritableInstall": "Orca가 {{agent}}을(를) 업데이트할 수 없습니다. {{directory}}에 설치되어 있으며 이 계정에는 쓰기 권한이 없습니다. 설치할 때 사용한 도구로 업데이트하세요.",
+    "npmReleaseTooNew": "npm 설정에 {{settings}}이(가) 지정되어 있어 npm이 너무 최근에 나온 릴리스를 설치하지 않으며, {{agent}}의 최신 릴리스가 여기에 해당합니다. 지금 업데이트하려면 이 설정을 변경하세요.",
     "failedStatus": "실패",
     "cliOnHost": "{{host}}의 {{cli}}",
     "openInstructions": "업데이트 안내 열기",

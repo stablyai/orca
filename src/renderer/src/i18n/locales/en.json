@@ -24185,6 +24185,8 @@
         "paused": "Paused",
         "resume": "Resume",
         "fromSender": "From",
+        "automationSender": "Automation",
+        "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
         "pausedSendFailedWaiting": "Couldn't send — press Send to retry once the agent finishes.",
         "save": "Save",
         "editingMessage": "Editing message",
@@ -29528,12 +29530,19 @@
     },
     "install": {
       "title": "Add {{name}}?",
-      "profileDescription": "It runs in tabs that use the {{profile}} profile.",
-      "description": "It runs in Orca browser tabs.",
-      "noAccess": "It does not ask to read or change data on websites.",
-      "canHeading": "It can:",
       "cancel": "Cancel",
-      "confirm": "Add extension"
+      "noAccessSummary": "No access to website data",
+      "allSitesSummary": "Full access to all websites",
+      "hideDetails": "Hide",
+      "moreDetails": "{{count}} more",
+      "details": "Details",
+      "batchTitle_one": "Add {{count}} extension?",
+      "batchTitle_other": "Add {{count}} extensions?",
+      "accessLabel": "Access",
+      "extensionsLabel": "Extensions",
+      "profileLabel": "Profile",
+      "unsupportedLabel": "Not in Orca yet",
+      "add": "Add"
     },
     "uninstall": {
       "title": "Remove {{name}}?",
@@ -34652,7 +34661,10 @@
         "credentialsUnreadableDetail": "Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.",
         "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.",
         "appNotEnabled": "App not enabled",
-        "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work."
+        "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.",
+        "cantSendReplies": "Can’t send replies",
+        "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
+        "openPermissions": "Open {{service}} permissions"
       }
     },
     "toolOauth": {
@@ -35153,6 +35165,7 @@
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
     "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
     "unwritableInstall": "Orca can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
+    "npmReleaseTooNew": "Your npm config sets {{settings}}, which keeps npm from installing releases that are too new, and the latest {{agent}} release is. To update now, change that setting.",
     "openInstructions": "Open update instructions",
     "open": "Open",
     "updateInstructions": "Update instructions:",
