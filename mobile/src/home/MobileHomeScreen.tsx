@@ -75,6 +75,7 @@ export function MobileHomeScreen() {
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
+  const [feedBarHeight, setFeedBarHeight] = useState(0)
   const [focused, setFocused] = useState(true)
   useFocusEffect(
     useCallback(() => {
@@ -82,9 +83,13 @@ export function MobileHomeScreen() {
       return () => setFocused(false)
     }, [])
   )
-  // What Home's bottom chrome covers: the tab bar, plus the Agents or Bots bar above it.
-  const bottomCovered =
-    tabBarHeight + (tab === 'agents' ? agentsBarHeight : tab === 'bots' ? botsBarHeight : 0)
+  // What Home's bottom chrome covers: the tab bar, plus the Feed, Agents or Bots bar above it.
+  const barHeights: Partial<Record<HomeTabId, number>> = {
+    feed: data.hostCatalog.length ? feedBarHeight : 0,
+    agents: agentsBarHeight,
+    bots: botsBarHeight
+  }
+  const bottomCovered = tabBarHeight + (barHeights[tab] ?? 0)
   // The pill floats over whatever screen is on top, so only a focused Home asks it to clear Home's bars.
   useMobileDictationClearance(focused ? bottomCovered : 0)
   const agentActions = useAgentListRowActions(
@@ -214,24 +219,10 @@ export function MobileHomeScreen() {
   const actionTargetConnected =
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
-  const automationsHostConnected =
-    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const newWorkspace = () =>
     data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
-  const feedHasFab = data.connectedHosts.length > 0
-  const automationsHasFab = automationsHostId != null && automationsHostConnected
-  // + shows only where it can work: Feed with a computer connected, Automations on a connected one.
-  const fab =
-    tab === 'feed' && feedHasFab
-      ? { label: t('home.bottomBar.newWorkspace', 'New workspace'), onPress: newWorkspace }
-      : tab === 'automations' && automationsHasFab
-        ? {
-            label: t('home.automationsTab.newAutomation', 'New automation'),
-            onPress: () => openMobileAutomations(automationsHostId, { create: true })
-          }
-        : null
-  // Per-tab FAB clearance keeps scrolled controls clear without re-rendering other tabs on switch.
-  const feedBottomInset = spacing.xl + (feedHasFab ? FAB_CLEARANCE : 0)
+  const automationsHasFab =
+    automationsHostId != null && data.hostStates[automationsHostId] === 'connected'
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   return (
@@ -245,7 +236,7 @@ export function MobileHomeScreen() {
                 {id === 'feed' ? (
                   <MobileHomeFeedTab
                     data={data}
-                    bottomInset={feedBottomInset}
+                    bottomInset={spacing.xl}
                     agentHandlers={agentActions.handlers}
                     onSeeAllAgents={seeAllAgents}
                     onOpenBot={openBot}
@@ -256,7 +247,11 @@ export function MobileHomeScreen() {
                     onPastePairingCode={pastePairingCode}
                     onOpenTasks={openTasks}
                     onOpenSettings={openSettings}
-                    active={id === tab}
+                    onNewWorkspace={data.connectedHosts.length > 0 ? newWorkspace : undefined}
+                    onNewBot={canCreateBot ? openNewBot : undefined}
+                    barHeight={feedBarHeight}
+                    onBarHeightChange={setFeedBarHeight}
+                    active={focused && id === tab}
                   />
                 ) : id === 'bots' ? (
                   <MobileHomeBotsTab
@@ -307,10 +302,12 @@ export function MobileHomeScreen() {
             ) : null
           )}
           <MobileHomeFab
-            visible={fab != null}
-            accessibilityLabel={fab?.label ?? ''}
+            visible={tab === 'automations' && automationsHasFab}
+            accessibilityLabel={t('home.automationsTab.newAutomation', 'New automation')}
             bottom={spacing.lg}
-            onPress={() => fab?.onPress()}
+            onPress={() =>
+              automationsHasFab && openMobileAutomations(automationsHostId, { create: true })
+            }
           />
         </View>
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>

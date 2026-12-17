@@ -7929,6 +7929,7 @@
               "statusEnabled": "Activé",
               "statusOff": "Désactivé",
               "recentCombinedActivity": "Activité récente combinée des tokens Claude, Codex, OpenCode et Muse.",
+              "usageUnavailableForDay": "Les données d’utilisation du {{day}} sont indisponibles.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens : {{tokens}}",
               "sessionCount_one": "{{formatted}} session",
@@ -8945,7 +8946,6 @@
           "0eb643f07f": "Envoyer un commentaire",
           "60b721e857": "Échec de l'envoi du commentaire. Réessayez.",
           "7a46c228b8": "Merci pour votre commentaire.",
-          "a2fd890d9e": "Saisissez un commentaire avant d'envoyer.",
           "f2e42e1307": "Envoyer",
           "69969ba364": "Envoi…",
           "imageReadFailed": "Impossible de lire les images jointes. Essayez de les joindre à nouveau.",
@@ -9728,7 +9728,6 @@
           "sshPortInvalid": "Le port doit être compris entre 1 et 65535.",
           "sshSaved": "Hôte SSH ajouté.",
           "sshSaveFailed": "Échec de l'ajout de l'hôte SSH.",
-          "serverFieldsRequired": "Le nom du serveur et le code d'appairage sont requis.",
           "serverSaved": "Serveur distant ajouté.",
           "serverAlreadyPaired": "Ce serveur est déjà associé sous le nom {{value0}} ; sa connexion a été mise à jour.",
           "serverSaveFailed": "Échec de l'ajout du serveur distant.",
@@ -10248,7 +10247,6 @@
           "e4a28e8894": "Reconnectez-vous à Codex sur {{value0}} avant de démarrer de nouvelles sessions.",
           "75ca9b718e": "Codex signale que le compte actif doit être reconnecté. Réauthentifiez-le avant de démarrer de nouvelles sessions Codex.",
           "e05d0ff737": "Utiliser la connexion Claude sur {{value0}}.",
-          "2f24f244a4": "Le cookie MiniMax est requis.",
           "8e6f0cb1d8": "Le cookie MiniMax n'a pas été enregistré.",
           "8d61637a77": "Cookie MiniMax enregistré.",
           "b43e761fe5": "Échec de la mise à jour du cookie MiniMax.",
@@ -10300,7 +10298,6 @@
           "codexLoginLinkCopy": "Copier le lien",
           "codexLoginLinkOpen": "Ouvrir",
           "codexLoginLinkCopyFailed": "Impossible de copier le lien.",
-          "d6f1b9b6a2": "La clé API MiniMax est requise.",
           "7c5d8a4e1b": "La clé API MiniMax n'a pas été enregistrée.",
           "4d2c7b9e83": "Clé API MiniMax enregistrée.",
           "f8a4b9d210": "Point de terminaison MiniMax",
@@ -21109,7 +21106,6 @@
           "244727e655": "Automatisation mise à jour.",
           "32534e7c9c": "Choisissez un espace de travail disponible avant d'enregistrer.",
           "2360ffc956": "Choisissez un agent activé avant d'enregistrer.",
-          "6e91dab317": "Saisissez une planification avancée valide avant d'enregistrer.",
           "64bdb2304f": "Choisissez une planification prise en charge avant d'enregistrer.",
           "2430fecf53": "Choisissez un lieu d'exécution et saisissez un prompt avant d'enregistrer.",
           "376631ef2b": "Reprendre",
@@ -29515,7 +29511,8 @@
       "comment": "Commentaire",
       "back": "Retour",
       "apply": "Changer le statut",
-      "empty": "Aucun changement de statut disponible."
+      "empty": "Aucun changement de statut disponible.",
+      "leadingWhitespace": "Supprimez les espaces au début du commentaire."
     },
     "board": {
       "currentSprint": "Sprint en cours",
@@ -29547,6 +29544,9 @@
       "siteMismatch": "Choisissez un projet sur le site Jira du favori, ou effacez le filtre de projets.",
       "truncated": "Certains favoris n'ont pas pu être listés. Gérez vos favoris dans Jira pour réduire la liste.",
       "unsupported": "Mettez à jour l'hôte Jira pour utiliser les favoris."
+    },
+    "filters": {
+      "tooLong": "Raccourcissez la requête JQL."
     }
   },
   "updates": {
@@ -30124,12 +30124,20 @@
     },
     "install": {
       "title": "Ajouter {{name}} ?",
-      "profileDescription": "Elle s'exécute dans les onglets qui utilisent le profil {{profile}}.",
-      "description": "Elle s'exécute dans les onglets du navigateur Orca.",
-      "noAccess": "Elle ne demande pas à lire ni à modifier des données sur les sites Web.",
-      "canHeading": "Elle peut :",
       "cancel": "Annuler",
-      "confirm": "Ajouter l'extension"
+      "noAccessSummary": "Aucun accès aux données des sites",
+      "allSitesSummary": "Accès complet à tous les sites",
+      "hideDetails": "Masquer",
+      "moreDetails": "{{count}} de plus",
+      "details": "Détails",
+      "batchTitle_one": "Ajouter {{count}} extension ?",
+      "batchTitle_many": "Ajouter {{count}} extensions ?",
+      "batchTitle_other": "Ajouter {{count}} extensions ?",
+      "accessLabel": "Accès",
+      "extensionsLabel": "Extensions",
+      "profileLabel": "Profil",
+      "unsupportedLabel": "Pas encore dans Orca",
+      "add": "Ajouter"
     },
     "uninstall": {
       "title": "Supprimer {{name}} ?",
@@ -33562,7 +33570,8 @@
       "import": "Importer",
       "importing": "Importation…",
       "fromExport": "Depuis un export",
-      "back": "Retour"
+      "back": "Retour",
+      "chooseExport": "Choisissez un dossier ou déposez ici les fichiers exportés."
     },
     "share": {
       "none": "Rien",
@@ -35675,6 +35684,8 @@
     "readsVersion": "Orca lit {{agent}} {{version}} depuis {{location}}.",
     "readsBehindLatest": "Orca lit {{agent}} {{version}} depuis {{location}} ; la dernière version est {{latest}}.",
     "unwritableInstall": "Orca ne peut pas mettre à jour {{agent}} : il est installé dans {{directory}}, où ce compte ne peut pas écrire. Mettez-le à jour avec l'outil qui l'a installé.",
+    "npmReleaseTooNew": "Votre configuration npm définit {{settings}}, ce qui empêche npm d'installer des versions trop récentes, et la dernière version de {{agent}} l'est. Pour mettre à jour maintenant, modifiez ce réglage.",
+    "npmDependencyTooNew": "Votre configuration npm définit {{settings}}, ce qui empêche npm d'installer des versions trop récentes, et un paquet nécessaire à la mise à jour de {{agent}} ({{package}}) l'est. Pour mettre à jour maintenant, modifiez ce réglage.",
     "failedStatus": "Échec",
     "cliOnHost": "{{cli}} sur {{host}}",
     "openInstructions": "Ouvrir les instructions de mise à jour",
@@ -36311,5 +36322,9 @@
     "destinationLinkUnconfirmed": "Impossible de confirmer le lien du dossier sur l’hôte de destination.",
     "sourceLinkUnconfirmed": "La destination a été ajoutée, mais le lien de la source n’a pas pu être confirmé. Reconnectez la source et relancez cette configuration.",
     "folderLinkUpdateRequired": "Mettez à jour Orca sur cet hôte pour lier des projets de dossier."
+  },
+  "forms": {
+    "required": "Ce champ est obligatoire.",
+    "port": "Saisissez un port entre 1 et 65535."
   }
 }

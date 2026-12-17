@@ -134,10 +134,10 @@ export function SidebarBotsSectionContent({
   for (const fact of savedFacts) {
     const key = botSidebarEntryKey(fact.bot)
     const home = getFolderWorkspaceHostIdentity(fact.home)
-    const active =
-      botWorkspaceId === folderWorkspaceKey(fact.home.id) ||
-      homeWorkersByHostIdentity.get(home)?.workers.some((w) => w.id === activeWorkspaceId)
-    if (botPreviewSignal(fact) === null && !poppedOutEntryKeys.has(key) && !active) {
+    const sleeping = botPreviewSignal(fact) === null && !poppedOutEntryKeys.has(key)
+    const workers = homeWorkersByHostIdentity.get(home)?.workers
+    const away = botWorkspaceId !== folderWorkspaceKey(fact.home.id)
+    if (sleeping && away && !workers?.some((w) => w.id === activeWorkspaceId)) {
       asleepIds.add(key)
     }
   }
