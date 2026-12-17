@@ -4,7 +4,6 @@
 # the default host, through defaultCreationHost. Everything else routes by the owner.
 # Prune after removing reads: pnpm check:focus-read-ratchet --prune
 1 src/renderer/src/app-shell/ActiveWorkspaceSyncGate.tsx # existing watch selector now visible through useCallback; includes its import-path occurrence
-2 src/renderer/src/app-shell/use-app-shell-services.ts
 1 src/renderer/src/attention/unread/UnreadDockBadgeSync.tsx # Dock count follows the sidebar's default host
 3 src/renderer/src/attention/unread/unread-badge-count-selector.ts # Dock count follows the sidebar's default host
 1 src/renderer/src/component-fixtures/component-fixture-explorer.tsx # dev-only fixture page seeds default settings
@@ -113,7 +112,6 @@
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-filters.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-section-rows.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/visible-worktree-options-from-state.ts
-1 src/renderer/src/components/sidebar/worktree-list/listing/visible-worktrees.ts
 1 src/renderer/src/components/sidebar/worktree-list/listing/worktree-filter-visibility.ts
 1 src/renderer/src/components/sidebar/worktree-list/rows/ProjectGroupDialogs.tsx
 1 src/renderer/src/components/skills/SkillsPage.tsx
@@ -240,7 +238,7 @@
 5 src/renderer/src/runtime/web-session-tabs-sync/subscriptions/use-runtime-session-mirror-environment-key.ts
 1 src/renderer/src/runtime/web-session-tabs-sync/tracking/tracking-decisions.ts
 3 src/renderer/src/runtime/web-session-tabs-sync/use-web-session-tabs-sync.ts
-8 src/renderer/src/store/index.ts
+7 src/renderer/src/store/index.ts
 2 src/renderer/src/store/project-groups/project-group-mutations.ts
 1 src/renderer/src/store/repos/all-host-repo-catalog-actions.ts
 2 src/renderer/src/store/repos/create-repo-slice.ts
@@ -250,7 +248,7 @@
 1 src/renderer/src/store/repos/repo-reorder-host-split.ts
 1 src/renderer/src/store/repos/repo-update.ts
 1 src/renderer/src/store/repos/runtime-repo-catalog-actions.ts
-1 src/renderer/src/store/slices/browser/browser-async-actions.ts
+2 src/renderer/src/store/slices/browser/browser-async-actions.ts
 1 src/renderer/src/store/slices/browser/create-browser-slice.ts
 1 src/renderer/src/store/slices/browser/hosts/browser-host-actions.ts
 6 src/renderer/src/store/slices/browser/hosts/browser-host-state.ts

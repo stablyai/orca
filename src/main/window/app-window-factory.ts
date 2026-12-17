@@ -12,6 +12,7 @@ import { installPrivilegedWindowNavigationPolicy } from './security/privileged-w
 import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
 import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
+import { installBrowserClientPagesWhenHubLoads } from '../browser/hub/browser-hub-loader'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
 import {
@@ -204,6 +205,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     applyAsyncWindowIcon(window, settings?.appIcon)
     installMainWindowWebviewSecurity(window)
     installWebviewHtmlFullscreenEscape(window)
+    installBrowserClientPagesWhenHubLoads(window.webContents, { primary: false })
     if (pumpHiddenFrames) {
       stopHiddenWindowFramePumpOnShow(window)
     }

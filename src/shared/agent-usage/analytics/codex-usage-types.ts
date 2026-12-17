@@ -14,6 +14,7 @@ export type CodexUsageScanState = {
 export type CodexUsageSummary = {
   scope: CodexUsageScope
   range: CodexUsageRange
+  rangeStartDay?: string | null
   sessions: number
   events: number
   inputTokens: number

@@ -28,6 +28,7 @@ type HostScans = {
   target: RuntimeClientTarget
   followable: boolean
   idle: boolean
+  observation?: { scan: WorkspacePortScanResult; receivedAt: number }
   generation: number
   pollGeneration?: number
   pending?: {
@@ -39,6 +40,20 @@ type HostScans = {
 }
 
 const hosts = new Map<string, HostScans>()
+
+export const WORKSPACE_PORT_SCAN_INTERVAL_MS = 30_000
+
+export function hasFreshWorkspacePortScan(
+  key: string,
+  scan: WorkspacePortScanResult | undefined
+): boolean {
+  const observation = hosts.get(key)?.observation
+  if (!observation || observation.scan !== scan) {
+    return false
+  }
+  const age = Date.now() - observation.receivedAt
+  return age >= 0 && age < WORKSPACE_PORT_SCAN_INTERVAL_MS
+}
 
 /** A returning host keeps its key, but requests from before the outage cannot publish or be joined. */
 export function setWorkspacePortScanTargets(targets: readonly RuntimeClientTarget[]): void {
@@ -166,11 +181,28 @@ export function startWorkspacePortScan(
       return true
     },
     release,
-    result: result.finally(() => {
-      if (!holdUntilSettled) {
-        release()
-      }
-    })
+    result: result
+      .then(
+        (scan) => {
+          // Remote clocks can differ. Only reuse a successful reply still published for this host.
+          if (isCurrent()) {
+            host.observation =
+              scan.skipped || scan.unavailableReason ? undefined : { scan, receivedAt: Date.now() }
+          }
+          return scan
+        },
+        (error) => {
+          if (isCurrent()) {
+            host.observation = undefined
+          }
+          throw error
+        }
+      )
+      .finally(() => {
+        if (!holdUntilSettled) {
+          release()
+        }
+      })
   }
   const next = { mode, fresh, queued, request }
   host.pending = next
