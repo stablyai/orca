@@ -27,6 +27,7 @@ export type AgentSessionQueuedMessagesResumeResult = {
 }
 
 export type AgentSessionQueueBatch = {
+  liveTurnId?: string
   revision: string
   messageIds: string[]
 }

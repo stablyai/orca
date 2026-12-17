@@ -24,7 +24,6 @@ export function startOrcadSchedulers(
   })
   runtime.agentCliAutoUpdate().activate()
   registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
-  registerCleanup(() => runtime.disposeTerminalUsageLimit())
   return { automations }
 }
 
