@@ -66,10 +66,17 @@ const TASK_SCOPE_QUALIFIERS = new Map<string, 'issue' | 'pr'>([
   ['type:pr', 'pr']
 ])
 
+const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
+  !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
+
 export function hasExplicitTaskScope(rawQuery: string): boolean {
-  return tokenizeSearchQueryWithRaw(rawQuery).some(
-    ({ value, raw }) => !/^["']/.test(raw) && TASK_SCOPE_QUALIFIERS.has(value.toLowerCase())
-  )
+  return tokenizeSearchQueryWithRaw(rawQuery).some(isTaskScopeToken)
+}
+
+/** Replaces every unquoted type qualifier with one for `scope`; other tokens keep their raw text. */
+export function withTaskScope(rawQuery: string, scope: 'issue' | 'pr'): string {
+  const kept = tokenizeSearchQueryWithRaw(rawQuery).filter((token) => !isTaskScopeToken(token))
+  return [`is:${scope}`, ...kept.map(({ raw }) => raw)].join(' ')
 }
 
 export function parseTaskQuery(rawQuery: string): ParsedTaskQuery {
