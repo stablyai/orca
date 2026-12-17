@@ -33,7 +33,7 @@ export function useMarkupEditor(
   onCancel: () => void,
   /** Strokes of a reopened drawing (Undo after a discard). */
   initialShapes?: readonly MarkupShape[],
-  /** The page this drawing belongs to, for Esc ownership. */
+  /** The page this drawing belongs to; Undo/Redo and Esc act only for keys that resolve to it. */
   ownerPageId?: string
 ) {
   const rootRef = useRef<HTMLDivElement | null>(null)

@@ -35,7 +35,8 @@ import type {
 
 export const EMPTY_PROJECT_GROUPS: readonly ProjectGroup[] = []
 export type VirtualizedWorktreeViewportProps = {
-  occurrencePlan?: WorktreeOccurrencePlan<Worktree>
+  occurrencePlan: WorktreeOccurrencePlan<Worktree>
+  settings: AppState['settings']
   visibleProjectRepoIdsBySection?: ReadonlyMap<string, ReadonlySet<string>>
   rows: HostSectionRow[]
   hostOptions?: readonly ExecutionHostRegistryEntry[]
@@ -48,7 +49,7 @@ export type VirtualizedWorktreeViewportProps = {
   toggleGroup: (key: string) => void
   onToggleAllProjects?: () => void
   collapsedGroups: Set<string>
-  handleCreateForRepo: (repo: Repo, options: { pinHost: boolean }) => void
+  handleCreateForRepo: (repo: Repo, options: { pinHost: boolean; hostLocalized?: boolean }) => void
   handleOpenRepoSettings: (projectId: string, sectionId?: string) => void
   handleOpenWorktreeVisibility: (repo: Repo) => void
   handleShowImportedWorktrees: (projectId: string) => void

@@ -1,6 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import { getOpenFilesForExternalFileChange, type EditorPathMutationTarget } from './editor-autosave'
 import {
   resolveEditorModelOwner,
@@ -64,7 +64,7 @@ export function pathMutationHoldKeys(
       },
       state
     ),
-    joinPath(target.worktreePath, target.relativePath)
+    joinGitFilePath(target.worktreePath, target.relativePath)
   )
   // Unknown owners remain private per-tab keys and cannot supply shared holds.
   if (targetKey !== null) {

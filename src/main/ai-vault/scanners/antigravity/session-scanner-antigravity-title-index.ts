@@ -31,6 +31,9 @@ export function readAntigravityMetadataTitles(
   metadataPath: string,
   signal?: AbortSignal
 ): Promise<Map<string, string>> {
+  if (signal?.aborted) {
+    return Promise.resolve(new Map())
+  }
   const scope = titleLookupScope.getStore()
   const existing = scope?.get(metadataPath)
   if (existing) {
@@ -79,8 +82,19 @@ async function loadTitles(
     return cachedTitles
   }
 
-  const pending = readLocalAntigravityHistory(metadataPath, signal).then(
-    (content) => ({ signature, titles: antigravityMetadataTitles(content) }),
+  let transientError = false
+  const pending = readLocalAntigravityHistory(metadataPath, signal, () => {
+    transientError = true
+  }).then(
+    (content) => {
+      if (transientError || signal?.aborted) {
+        if (metadataTitleCache.get(metadataPath) === pending) {
+          metadataTitleCache.delete(metadataPath)
+        }
+        return { signature, titles: new Map<string, string>() }
+      }
+      return { signature, titles: antigravityMetadataTitles(content) }
+    },
     () => {
       if (metadataTitleCache.get(metadataPath) === pending) {
         metadataTitleCache.delete(metadataPath)

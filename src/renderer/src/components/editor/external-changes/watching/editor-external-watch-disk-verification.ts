@@ -94,12 +94,11 @@ function readFileForEchoVerification(args: {
   ].join('::')
   const read = (): EchoVerificationRead =>
     readRuntimeFileContent({
+      ...args,
       target: runtimeTargetForOwnerEnvironment(args.runtimeEnvironmentId ?? null),
-      filePath: args.filePath,
-      relativePath: args.relativePath,
       worktreeId: args.worktreeId ?? undefined,
-      connectionId: args.connectionId,
-      expectedExternalSshTargetId: args.expectedExternalSshTargetId
+      // Why: echo checks compare an open notebook tab's disk text; they never show it raw.
+      notebookLimit: true
     })
   const slot = echoVerificationReads.get(key)
   if (!slot) {

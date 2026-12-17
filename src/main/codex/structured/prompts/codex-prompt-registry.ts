@@ -11,6 +11,8 @@ import {
   MAX_CODEX_PROMPT_REGISTRY_BYTES,
   MAX_CODEX_PROMPT_REGISTRY_ENTRIES,
   codexJournalPromptIdPart,
+  codexMcpElicitationItemId,
+  codexMcpElicitationRelayFence,
   codexPromptMatchesTurn,
   codexPromptRegistryEntryBytes,
   codexPromptTurnIdentity,
@@ -69,30 +71,19 @@ export function isCodexPromptMethod(method: string): boolean {
   )
 }
 
-/** A fresh registry id fences elicitation request ids reused after app-server restart. */
-function readPromptItemId(
-  request: { id: number | string; method: string; params: unknown },
-  registryId: string,
-  isForm: boolean
-) {
-  if (request.method === CODEX_MCP_ELICITATION_METHOD) {
-    // Turn-less elicitations escape turn stop and cleanup, so they keep the safe decline.
-    return (isForm || isCodexMcpToolApproval(request.params)) &&
-      readString(request.params, 'turnId')
-      ? `mcp-elicitation:${registryId}:${request.id}`
-      : null
-  }
-  return readString(request.params, 'itemId')
-}
-
 // Callback ownership is session-local and cannot be reconstructed from the journal.
 export class CodexPromptRegistry {
-  private readonly registryId = randomUUID()
+  private registryId: string = randomUUID()
   private readonly byAddress = new Map<string, CodexPendingPrompt>()
   private readonly journalItemIds = new Map<string, string>()
   private readonly boundPrompts = new Map<string, CodexPendingPrompt>()
   private readonly claims = new Map<CodexPendingPrompt, CodexPromptClaim>()
   private abandonedCommands: CodexAbandonedCommand[] = []
+
+  /** Bind the app-server's relay fence before any buffered server request registers. */
+  useRelayFence(relayId: string): void {
+    this.registryId = codexMcpElicitationRelayFence(relayId)
+  }
 
   get sizes(): { prompts: number; journalBindings: number } {
     return { prompts: this.byAddress.size, journalBindings: this.journalItemIds.size }
@@ -111,7 +102,15 @@ export class CodexPromptRegistry {
       request.method === CODEX_MCP_ELICITATION_METHOD
         ? codexMcpFormPresentation(request.params)
         : null
-    const codexItemId = readPromptItemId(request, this.registryId, form !== null)
+    const codexItemId =
+      request.method === CODEX_MCP_ELICITATION_METHOD
+        ? codexMcpElicitationItemId(
+            request.id,
+            this.registryId,
+            readString(request.params, 'turnId'),
+            form !== null || isCodexMcpToolApproval(request.params)
+          )
+        : readString(request.params, 'itemId')
     const threadId = readString(request.params, 'threadId')
     if (!isCodexPromptMethod(request.method) || !codexItemId || !threadId) {
       return null

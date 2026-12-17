@@ -33,7 +33,9 @@ async function readOpenCodeHandoffText(
     signal,
     agent === 'zcode' ? 'zcode' : undefined
   )
-  return 'error' in read ? '' : read.messages.map(formatWorkerTranscriptMessage).join('\n\n')
+  return 'error' in read
+    ? ''
+    : read.messages.flatMap((message) => formatWorkerTranscriptMessage(message) ?? []).join('\n\n')
 }
 
 async function readCapturedSqliteHandoffText(

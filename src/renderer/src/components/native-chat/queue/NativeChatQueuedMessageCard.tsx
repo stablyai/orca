@@ -50,6 +50,9 @@ import type { QueuedMessageInlineEditor } from '@/components/native-chat/queue/e
 import { nativeChatImageLabelCopy } from '@/components/native-chat/media/images/native-chat-image-label'
 import { QueuedMessageFullText } from '@/components/native-chat/queue/NativeChatQueuedMessageFullText'
 import { QueuedMessageExpandToggle } from '@/components/native-chat/queue/NativeChatQueuedMessageExpandToggle'
+import { AgentVariantIcon } from '@/components/agent/icons/AgentVariantIcon'
+import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
+import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 
 /** The visible caption under the text; the default waiting hold needs none. */
 export function queuedMessageCardCaption(
@@ -97,6 +100,7 @@ export function NativeChatQueuedMessageCard({
   agentWorking,
   steerInterrupts = false,
   steerHeld = false,
+  hideSwitchBadge = false,
   pending = null,
   onSteer,
   onDelete,
@@ -119,6 +123,8 @@ export function NativeChatQueuedMessageCard({
   steerInterrupts?: boolean
   /** The chat reads Stopping: the card waits for the stop (`NativeChatQueuedMessageList`). */
   steerHeld?: boolean
+  /** Hide the "Switches to <agent>" badge before any turn has started. */
+  hideSwitchBadge?: boolean
   /** Disable the card during its own action or Clear all; spin only the pressed action. */
   pending?: QueuedMessagesPendingAction | null
   onSteer: () => void
@@ -181,20 +187,41 @@ export function NativeChatQueuedMessageCard({
       </li>
     )
   }
+  const switchBadge =
+    !caption && card.switchesTo && !hideSwitchBadge ? (
+      <p
+        className={cn(
+          'flex items-center gap-1 text-xs text-muted-foreground',
+          card.waitsForBackgroundTasks ? 'pl-4.5' : 'truncate'
+        )}
+      >
+        {isTuiAgent(card.switchesTo) ? (
+          <span aria-hidden className="inline-flex shrink-0">
+            <AgentVariantIcon agent={card.switchesTo} size={12} />
+          </span>
+        ) : null}
+        <span className={card.waitsForBackgroundTasks ? 'break-words' : 'truncate'}>
+          {t('components.native-chat.queuedMessages.switchesTo', 'Switches to {{agent}}', {
+            agent: structuredAgentLabel(card.switchesTo)
+          })}
+          {card.waitsForBackgroundTasks
+            ? ` · ${t('components.native-chat.writeNotice.backgroundTasksRunning', 'Background tasks are still running.')}`
+            : null}
+        </span>
+      </p>
+    ) : null
   const editable = card.hold !== 'sending' && !card.notEditable && onEdit !== undefined
-  const toolCount = card.hold === 'sending' ? 0 : editable ? 2 : 1
-  const toolStyle:
-    | (React.CSSProperties & { '--queued-tools-mask': string; '--queued-tools-width': string })
-    | undefined =
-    toolCount > 0
-      ? {
-          '--queued-tools-mask': queuedRowToolsMask(toolCount),
-          '--queued-tools-width':
-            toolCount === 1
-              ? 'max(24px, calc(var(--spacing) * 6))'
-              : 'calc(max(24px, calc(var(--spacing) * 6)) + max(24px, calc(var(--spacing) * 6)) + 1px)'
-        }
-      : undefined
+  const toolCount = editable ? 2 : 1
+  const toolStyle: React.CSSProperties & {
+    '--queued-tools-mask': string
+    '--queued-tools-width': string
+  } = {
+    '--queued-tools-mask': queuedRowToolsMask(toolCount),
+    '--queued-tools-width':
+      toolCount === 1
+        ? 'max(24px, calc(var(--spacing) * 6))'
+        : 'calc(max(24px, calc(var(--spacing) * 6)) + max(24px, calc(var(--spacing) * 6)) + 1px)'
+  }
   return (
     <li
       ref={drag?.rowRef}
@@ -207,6 +234,7 @@ export function NativeChatQueuedMessageCard({
         'group/queued relative px-2.5 py-1.5 outline-none',
         // Lit while the chat's composer shows Steer queued: the card that press would send.
         showsSteerShortcut &&
+          !busy &&
           '[[data-native-chat-root]:has([data-native-chat-steer-preview=steer-queued])_&]:bg-accent'
       )}
     >
@@ -283,7 +311,9 @@ export function NativeChatQueuedMessageCard({
               ) : null}
               {caption}
             </p>
-          ) : null}
+          ) : card.waitsForBackgroundTasks ? null : (
+            switchBadge
+          )}
         </div>
         {/* Each glyph's own box spacing (an icon button's 5px, the image count's padding) sets the even
             rhythm. A 1px seam separates every target, the hover-revealed tools included: at a fractional x
@@ -335,14 +365,14 @@ export function NativeChatQueuedMessageCard({
               onToggle={() => setExpanded(!expanded)}
             />
           ) : null}
-          {/* Every row keeps its own Steer at rest, since each sends that one message. A command never
-              steers: its Send shows only while the agent is idle. */}
-          {card.hold !== 'sending' && !card.waitsForAgent ? (
+          {/* Every row keeps its own Steer at rest, since each sends that one message. A command
+              never steers: its Send shows only while the agent is idle. */}
+          {!card.waitsForAgent ? (
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   type="button"
-                  variant={showsSteerShortcut ? 'queued-head-steer' : 'ghost'}
+                  variant={showsSteerShortcut && !busy ? 'queued-head-steer' : 'ghost'}
                   size="xs"
                   className="min-h-[24px] min-w-[24px]"
                   data-queued-message-send
@@ -373,6 +403,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
         </div>
       </div>
+      {card.waitsForBackgroundTasks ? switchBadge : null}
     </li>
   )
 }

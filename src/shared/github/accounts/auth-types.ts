@@ -1,12 +1,18 @@
 import type { GhAccountBinding } from './account-binding'
 
+export type GhAuthEnvToken =
+  | 'GITHUB_TOKEN'
+  | 'GH_TOKEN'
+  | 'GITHUB_ENTERPRISE_TOKEN'
+  | 'GH_ENTERPRISE_TOKEN'
+
 export type GhAuthAccount = {
   host: string
   user: string
   /** True when this is the account gh would use for the next call. */
   active: boolean
   /** Credential environment variable, or null for keyring/file auth. Env-token accounts cannot use gh auth refresh. */
-  envToken: 'GITHUB_TOKEN' | 'GH_TOKEN' | null
+  envToken: GhAuthEnvToken | null
   source: 'env' | 'keyring'
   scopes: string[]
 }
@@ -17,7 +23,7 @@ export type GhAuthDiagnostic = {
   activeAccount: GhAuthAccount | null
   accounts: GhAuthAccount[]
   /** Token visible to Electron itself; gh may report a different environment source inherited through its shell. */
-  envTokenInProcess: 'GITHUB_TOKEN' | 'GH_TOKEN' | null
+  envTokenInProcess: GhAuthEnvToken | null
   missingScopes: string[]
   requiredScopes: string[]
   /** A non-env keyring account on this or another host is available after unsetting the token variable. */

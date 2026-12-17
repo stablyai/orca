@@ -14,7 +14,7 @@ import type {
   AutomationTriggeredBy,
   BotRequestAsker
 } from '../../../../../../shared/bots/bot-acts-for'
-import { workspaceOf } from '../../../../../bots/bot-stamped-askers'
+import { workspaceOfConversation } from '../../../../../bots/bot-stamped-askers'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
@@ -39,9 +39,15 @@ export async function readBotTurn(
   actsFor: BotRequestAsker[]
   triggeredBy: AutomationTriggeredBy | null
 }> {
-  const key = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))?.key
-  const conversation = key ? { source: key.source, externalId: key.externalId } : null
-  const workspaceId = conversation ? workspaceOf(conversation.externalId) : null
+  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
+  const conversation: BotRequestConversation | null = target
+    ? {
+        source: target.key.source,
+        externalId: target.key.externalId,
+        ...(target.slackPlace ? { slackPlace: target.slackPlace } : {})
+      }
+    : null
+  const workspaceId = conversation ? workspaceOfConversation(conversation) : null
   const host = await requireStructuredHost(runtime)
   const root = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
   const people = botTurnPeople(runtime, sessionId)
@@ -75,7 +81,7 @@ export async function readBotTurn(
 }
 
 /** The shared agent whose chat this is and its teammates' names, for who typed or was run for. */
-export function botTurnPeople(
+function botTurnPeople(
   runtime: OrcaRuntimeService,
   sessionId: string
 ): Required<Pick<BotActingTurnLookups, 'bot' | 'personName'>> {
@@ -87,7 +93,7 @@ export function botTurnPeople(
 }
 
 /** How every read of this chat's turns classifies a message, against `actsFor`. */
-export function botTurnLookups(
+function botTurnLookups(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,
@@ -101,7 +107,7 @@ export function botTurnLookups(
     conversationActsFor: actsFor,
     automationPlace: (run?: AutomationRunMessage) =>
       automationPlace(runtime, sessionId, run, conversation),
-    conversationWorkspaceId: conversation ? workspaceOf(conversation.externalId) : null,
+    conversationWorkspaceId: conversation ? workspaceOfConversation(conversation) : null,
     ...people
   }
 }

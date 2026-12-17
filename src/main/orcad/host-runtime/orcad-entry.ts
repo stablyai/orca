@@ -13,6 +13,8 @@ import { trackManagedProviderRelayOwnership } from '../../provider-relay/provide
 export async function startOrcad(options: OrcadOptions = {}): Promise<OrcadHandle> {
   installOrcadHostAdapters()
   trackManagedProviderRelayOwnership()
+  // Worker-row writers read the boot id synchronously; prime it before any worker starts.
+  void import('../../system/system-boot').then(({ readSystemBootId }) => readSystemBootId())
   // Inherited terminal identity must not fence orcad’s CLI children to the launching desktop.
   stampRuntimeSourceEnv(process.env, null)
   const userDataPath = resolveUserDataPath()

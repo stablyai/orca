@@ -4,8 +4,12 @@ import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
 } from '../../native-chat/agent-launch/structured-agent-command-resolution'
+import type { AgentSessionOptionChoice } from '../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { AcpSessionModelDiscovery } from './acp-model-discovery-policy'
+import {
+  applyConfigModelEfforts,
+  type AcpSessionModelDiscovery
+} from './acp-model-discovery-policy'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import {
   acpSessionAuthOptions,
@@ -27,6 +31,7 @@ import type {
 import type { AgentModelCatalogReady } from '../../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import type { AgentModelCatalogProgress } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import { AcpAgentError } from '../transport/acp-errors'
+import { rethrowClassifiedAcpAuthError } from '../launch/acp-auth-error-classifier'
 
 /** Session-free capability boundary: no session methods are exposed. */
 export type AcpModelCatalogConnection = {
@@ -39,6 +44,7 @@ export type AcpModelCatalogSessionConnection = Omit<
   AcpModelCatalogConnection,
   'requestSessionFreeExtension'
 > & {
+  readonly pid?: number
   start(options: AcpSessionStartOptions): Promise<AcpSessionStarted>
   setConfigOption(configId: string, value: string): Promise<SetSessionConfigOptionResponse>
   deleteSession(sessionId: string): Promise<unknown>
@@ -64,6 +70,13 @@ async function startListingSession(
   )
 }
 
+export type AcpReadSessionModelsResult = {
+  models: AgentSessionModelOption[]
+  attemptedModels: string[]
+  /** With an agent's own settings read, what its new chats start on; `{}` when unknown. */
+  configured?: { model?: string; effort?: string }
+}
+
 /** Lists models from a disposable session, learning menus for the models it starts on or switches to. */
 export async function readSessionModels(
   spec: AcpLaunchSpec,
@@ -86,13 +99,12 @@ export async function readSessionModels(
   authContext?: {
     env: Readonly<Record<string, string>>
     antigravityChatAuth?: AntigravityChatAuthConfig
-  }
-): Promise<{
-  models: AgentSessionModelOption[]
-  attemptedModels: string[]
-  /** With an agent's own settings read, what its new chats start on; `{}` when unknown. */
-  configured?: { model?: string; effort?: string }
-}> {
+    launchArgs?: readonly string[]
+    launchCwd?: string
+    launchedAtMs?: number
+  },
+  configEfforts?: ReadonlyMap<string, readonly AgentSessionOptionChoice[]>
+): Promise<AcpReadSessionModelsResult> {
   const initialized = await connection.initialize()
   assertStructuredAgentResolutionCurrent(operation)
   observeAcpForkSupport(spec.agent, initialized)
@@ -103,7 +115,19 @@ export async function readSessionModels(
   const auth = authContext
     ? acpSessionAuthOptions(spec, initialized, authContext.env, authContext.antigravityChatAuth)
     : undefined
-  const started = await startListingSession(connection, workspace, operation, auth)
+  const started = await startListingSession(connection, workspace, operation, auth).catch(
+    (error: unknown) =>
+      authContext?.launchArgs && authContext.launchCwd
+        ? rethrowClassifiedAcpAuthError(spec.classifyAuthError, error, {
+            args: authContext.launchArgs,
+            cwd: authContext.launchCwd,
+            env: authContext.env,
+            pid: connection.pid,
+            launchedAtMs: authContext.launchedAtMs,
+            antigravityChatAuth: authContext.antigravityChatAuth
+          })
+        : Promise.reject(error)
+  )
   onSessionStarted?.(started.sessionId)
   let stopped = false
   const cleanup = async (): Promise<void> => {
@@ -119,7 +143,7 @@ export async function readSessionModels(
   // Read before probing moves the session: a chat its settings do not move starts here.
   const openedOn =
     spec.configuredModel && launchedModel === undefined ? options.configuredDefault() : undefined
-  let models = [...options.read().models]
+  let models = applyConfigModelEfforts(options.read().models, configEfforts, 'unknown-only')
   const attemptedModels: string[] = []
   const snapshot = () => ({ models: [...models], attemptedModels: [...attemptedModels] })
   const partial = () => {
@@ -140,17 +164,23 @@ export async function readSessionModels(
       }
       progress()
     } else if (spec.dialect.effortChangesModel || spec.dialect.probesModelEfforts) {
-      progress()
       const indices = new Map(models.map((model, index) => [model.id, index]))
-      const remaining = new Set(selectedModels ?? models.map((model) => model.id))
+      const directEffortProbe =
+        !spec.dialect.effortChangesModel && Boolean(spec.dialect.probesModelEfforts)
+      const eagerEffortProbe = directEffortProbe && spec.dialect.probesModelEfforts === 'eager'
+      // effortChangesModel and on-demand agents probe only demanded models, never the whole catalog.
+      const remaining = new Set(
+        selectedModels ?? (eagerEffortProbe ? models.map((model) => model.id) : [])
+      )
       const visited = new Set<string>()
       const initialDemanded = new Set(selectedModels)
       const known = (id: string) => {
         const index = indices.get(id)
         return index !== undefined && models[index].effortsKnown !== false
       }
-      const directEffortProbe =
-        !spec.dialect.effortChangesModel && Boolean(spec.dialect.probesModelEfforts)
+      if ([...remaining].some((id) => indices.has(id) && !known(id))) {
+        progress()
+      }
       let hasUnpublishedUpdates = false
       while (!stopped) {
         const demanded = deferred?.demanded() ?? initialDemanded
@@ -259,7 +289,7 @@ export async function readSessionModels(
     // when the session lists it, else where it opened, so a removed model cannot stay the default.
     const settings = acpConfiguredSelection(
       spec.dialect,
-      await spec.configuredModel(authContext.env),
+      await spec.configuredModel(authContext.env, authContext.antigravityChatAuth),
       started.response.models?.availableModels,
       models
     )

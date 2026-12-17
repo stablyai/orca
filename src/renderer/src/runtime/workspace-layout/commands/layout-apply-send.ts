@@ -132,6 +132,7 @@ export type WindowLayoutCommand =
       split?: NewGroupSplit
     }
   | { type: 'promotePreviewTab'; tabId: string }
+  | { type: 'clearEditorFileUntitled'; fileId: string }
   | {
       type: 'openRoomTab'
       tabId: string
@@ -221,7 +222,9 @@ export function sendLayoutApply(
   const tabHold = tabHolds.length > 0 ? holdDrawnTabs(tabHolds) : null
   const { replied, release } = releaseLayoutApplyHolds(command.type, [hold, tabHold])
   const target: RuntimeClientTarget = server
-    ? { kind: 'environment', environmentId: server.route.environmentId }
+    ? server.viaDesktopMain
+      ? { kind: 'local' }
+      : { kind: 'environment', environmentId: server.route.environmentId }
     : { kind: 'local' }
   const { framed } = handlers
   const stopWatching =
@@ -261,7 +264,8 @@ export function sendLayoutApply(
     server?.command ?? command,
     answer,
     onReplied,
-    server ? undefined : handlers.call
+    server ? undefined : handlers.call,
+    server?.route.environmentId
   )
   return true
 }
