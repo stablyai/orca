@@ -5,16 +5,17 @@ import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/s
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { replacedPaneBindingState } from '../../../persistence/loading-store/terminal-bindings/replaced-pane-binding'
-import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { WorktreeSleepResumeRecorder } from '../../terminal/stop/worktree-sleep-resume-records'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentSessionResumeClaim } from './agent-session-resume-claims'
 import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import { personWorkspacePartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
-import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
-import type { AgentPaneRestartRefusal, AgentPaneRestartResult } from './restart-agent-pane-types'
+import type {
+  AgentPaneRestartRefusal,
+  AgentPaneRestartResult,
+  AgentPaneRestartSession
+} from './restart-agent-pane-types'
 
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
@@ -32,17 +33,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
    *  move. A null `providerSession` starts the agent afresh. */
   async restartAgentPaneInPlace(
     ptyId: string,
-    session: {
-      agent: TuiAgent
-      providerSession: AgentProviderSessionMetadata | null
-      followupPrompt?: string
-      followupBeforePaste?: (ptyId: string) => Promise<string | undefined>
-      assertBeforeCreate?: () => void
-      assertBeforeFollowup?: () => void
-      alreadyAtRest?: boolean
-      useSelectedAccount?: true
-      claudeResumeFolder?: ClaudeResumeFolder
-    },
+    session: AgentPaneRestartSession,
     stillCurrent: () => boolean | Promise<boolean> = () => true,
     beforeStop: (current: RuntimePtyWorktreeRecord) => boolean = () => true
   ): Promise<AgentPaneRestartResult> {
@@ -207,7 +198,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
           undefined,
           {
             command: resume.command,
-            env: resume.env,
+            env: session.extraLaunchEnv ? { ...resume.env, ...session.extraLaunchEnv } : resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {
