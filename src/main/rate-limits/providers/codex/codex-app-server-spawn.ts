@@ -23,6 +23,7 @@ import {
 } from '../../../../shared/network/network-proxy'
 import { CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
 import { resolveCodexCommandAsync } from '../../../codex-cli/command'
+import { resolveConfiguredCodexCommand } from './codex-probe-command'
 // Import the pure helper directly so CLI-command mocks do not replace it.
 import { withCliRuntimeOnPath } from '../../../../shared/shell/command-resolution/node-cli-command-resolution'
 import { terminateCodexProbeChild } from '../../../codex-cli/codex-probe-termination'
@@ -141,7 +142,10 @@ export async function runCodexAppServerProbe<T>(
     ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
     : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
-  const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
+  // A WSL home runs the distro's own codex; this machine's Command setting never reaches it.
+  const configured = wslCodex ? null : await resolveConfiguredCodexCommand()
+  const codexCommand =
+    configured?.command ?? (wslCodex ? 'codex' : await resolveCodexCommandAsync())
   const env = withCliRuntimeOnPath(
     codexCommand,
     options.envOverride ?? {
@@ -155,7 +159,7 @@ export async function runCodexAppServerProbe<T>(
     let spawnError: Error | null = null
     const child = spawnProcessOnWorkerThread({
       program: wslCodex ? wslCodex.command : codexCommand,
-      args: wslCodex ? wslCodex.args : codexArgs,
+      args: wslCodex ? wslCodex.args : [...(configured?.prefixArgs ?? []), ...codexArgs],
       cwd,
       env
     })

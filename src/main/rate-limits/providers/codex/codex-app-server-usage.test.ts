@@ -38,6 +38,7 @@ vi.mock(import('../../../codex/history/index/codex-state-db-off-main'), async (i
 
 import { setDefaultProxySessionResolver } from '../../../network/electron-default-proxy-session'
 import { consumeCodexRateLimitResetCredit, fetchCodexRateLimits } from './codex-fetcher'
+import { setCodexCommandResolver } from './codex-probe-command'
 import { readCodexRateLimitsViaRpc } from './codex-rpc-rate-limit-probe'
 import {
   chatgptAuth,
@@ -56,6 +57,7 @@ const NOW_MS = NOW_SECONDS * 1000
 
 afterEach(() => {
   setDefaultProxySessionResolver(null)
+  setCodexCommandResolver(null)
   vi.unstubAllEnvs()
   vi.useRealTimers()
 })
@@ -287,5 +289,54 @@ describe('Codex reset credit redemption via app-server first', () => {
     await expect(
       consumeCodexRateLimitResetCredit({ codexHomePath: home, idempotencyKey: 'key-crash' })
     ).resolves.toBe('reset')
+  })
+})
+
+describe('Codex Command setting', () => {
+  const configured =
+    '/Applications/ChatGPT.app/Contents/Resources/codex/CodexCLI.app/Contents/MacOS/codex'
+
+  it('probes usage with the configured Command, its own args first', async () => {
+    setCodexCommandResolver(async () => ({
+      command: configured,
+      prefixArgs: ['--profile', 'orca']
+    }))
+    spawn.mockImplementation(() => usageRpcChild(41))
+
+    const result = await fetchCodexRateLimits({
+      codexHomePath: homeWithAuth(chatgptAuth(NOW_SECONDS + 3600))
+    })
+
+    expect(result.session?.usedPercent).toBe(41)
+    expect(spawn).toHaveBeenCalledTimes(1)
+    expect(spawn.mock.calls[0]?.[0]).toMatchObject({ program: configured })
+    expect(spawn.mock.calls[0]?.[0]?.args.slice(0, 2)).toEqual(['--profile', 'orca'])
+  })
+
+  it("keeps the distro's own codex for a WSL home", async () => {
+    const realPlatform = process.platform
+    Object.defineProperty(process, 'platform', { value: 'win32' })
+    const resolve = vi.fn(async () => ({ command: 'C:\\Tools\\codex.exe', prefixArgs: [] }))
+    setCodexCommandResolver(resolve)
+    try {
+      spawn.mockImplementation(() =>
+        createFakeAppServerChild((req, emitStdout) => {
+          if (req.method === 'initialize') {
+            emitStdout(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: {} }))
+          } else if (req.method === 'account/rateLimitResetCredit/consume') {
+            emitStdout(JSON.stringify({ jsonrpc: '2.0', id: req.id, result: { outcome: 'reset' } }))
+          }
+        })
+      )
+
+      await expect(
+        consumeCodexRateLimitResetCredit({ codexHomePath: wslHome, idempotencyKey: 'key-wsl' })
+      ).resolves.toBe('reset')
+
+      expect(resolve).not.toHaveBeenCalled()
+      expect(spawn.mock.calls[0]?.[0]?.program).toMatch(/wsl\.exe$/)
+    } finally {
+      Object.defineProperty(process, 'platform', { value: realPlatform })
+    }
   })
 })
