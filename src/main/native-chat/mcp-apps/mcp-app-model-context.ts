@@ -1,5 +1,10 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import {
+  hasMcpAppActions,
+  invalidateMcpAppActions,
+  pauseMcpAppActions
+} from './mcp-app-action-guard'
 import { randomUUID } from 'node:crypto'
 import type { McpAppContextInspection } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 
@@ -12,6 +17,23 @@ export type McpAppModelContextUpdate = {
   server: string
   tool: string
   text: string
+}
+
+function makeRoom<T>(
+  entries: Map<string, T>,
+  limit: number,
+  evictable: (value: T) => boolean
+): void {
+  if (entries.size < limit) {
+    return
+  }
+  for (const [key, entry] of entries) {
+    if (evictable(entry)) {
+      entries.delete(key)
+      return
+    }
+  }
+  throw new Error('App context is full. Try again after the pending send.')
 }
 
 class McpAppModelContext {
@@ -39,6 +61,7 @@ class McpAppModelContext {
     if (text.trim() === '') {
       return
     }
+    makeRoom(this.latest, MAX_APPS, (entry) => entry.writers === 0)
     // The row id needs no escaping; server and tool names are free text, so they stay out of the tag.
     const id = itemId.replace(/[^\w.:-]/g, '_')
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
@@ -49,16 +72,14 @@ class McpAppModelContext {
       raw: text,
       quoted: `<mcp-app-context id="${id}">\nThe ${server} app (${tool}) in this chat reports:\n${body}\n</mcp-app-context>`
     })
-    for (const oldest of this.latest.keys()) {
-      if (this.latest.size <= MAX_APPS) {
-        break
-      }
-      this.latest.delete(oldest)
-    }
   }
 
   discard(itemId: string): void {
     this.latest.delete(itemId)
+  }
+
+  evictable(): boolean {
+    return [...this.latest.values()].every((entry) => entry.writers === 0)
   }
 
   empty(): boolean {
@@ -103,7 +124,7 @@ export type McpAppModelContextSend = Disposable & { text: string; delivered: () 
 // Kept per chat on its host, so a turn that starts its agent again still carries it.
 const contexts = new Map<string, McpAppModelContext>()
 
-// Chats whose apps spoke but that never sent again; the least recent is let go past this.
+// Chats whose apps spoke but that never sent again; the least recent unreserved chat is let go past this.
 const MAX_CHATS = 64
 
 export function setMcpAppModelContext(sessionId: string, update: McpAppModelContextUpdate): void {
@@ -113,13 +134,8 @@ export function setMcpAppModelContext(sessionId: string, update: McpAppModelCont
   if (context.empty()) {
     return
   }
+  makeRoom(contexts, MAX_CHATS, (chat) => chat.evictable())
   contexts.set(sessionId, context)
-  for (const oldest of contexts.keys()) {
-    if (contexts.size <= MAX_CHATS) {
-      break
-    }
-    contexts.delete(oldest)
-  }
 }
 
 export function inspectMcpAppModelContext(
@@ -144,18 +160,28 @@ export function reconcileMcpAppContext(
   changes: readonly { itemId: string }[]
 ): void {
   const context = contexts.get(sessionId)
-  if (!context) {
+  if (!context && !hasMcpAppActions(sessionId)) {
     return
   }
   for (const { itemId } of changes) {
-    context.discard(itemId)
+    invalidateMcpAppActions(sessionId, itemId)
+    context?.discard(itemId)
   }
-  if (context.empty()) {
+  if (context?.empty()) {
     contexts.delete(sessionId)
   }
 }
 
+export function replaceMcpAppEpoch(sessionId: string, replaced: Promise<unknown>): void {
+  const resume = pauseMcpAppActions(sessionId)
+  void replaced.then(() => {
+    dropMcpAppModelContext(sessionId)
+    resume()
+  }, resume)
+}
+
 export function dropMcpAppModelContext(sessionId: string): void {
+  invalidateMcpAppActions(sessionId)
   contexts.delete(sessionId)
 }
 

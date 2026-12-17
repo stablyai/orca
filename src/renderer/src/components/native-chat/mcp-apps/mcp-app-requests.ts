@@ -18,6 +18,7 @@ export type McpAppRow = {
   target: RuntimeClientTarget
   sessionId: string
   itemId: string
+  legacyRow?: string
   tabId?: string
 }
 
@@ -25,8 +26,8 @@ export type McpAppRow = {
 const KEPT_DOCUMENTS = 8
 const keptDocuments = new Map<string, Promise<McpAppSnapshot | null>>()
 
-const rowKey = ({ target, sessionId, itemId }: McpAppRow): string =>
-  `${target.kind === 'environment' ? target.environmentId : 'local'}\u0000${sessionId}\u0000${itemId}`
+const rowKey = (row: McpAppRow): string =>
+  JSON.stringify([row.target, row.sessionId, row.itemId, row.legacyRow])
 
 /** Null when the host has no snapshot for this row; only a snapshot is kept, so a failed or
  *  missing read is asked again. */
@@ -108,9 +109,11 @@ export function readMcpAppResource(row: McpAppRow, uri: string): Promise<unknown
   return request(row, 'agentSession.mcpAppReadResource', { uri })
 }
 
-export async function inspectMcpAppContext(
+type AppContext = { content?: unknown[]; structuredContent?: Record<string, unknown> }
+
+async function contextRequest(
   row: McpAppRow,
-  removeIf?: string
+  params: AppContext | { inspect: true } | { removeIf: string }
 ): Promise<McpAppContextInspection | 'unsupported'> {
   const proof =
     row.target.kind === 'environment'
@@ -122,11 +125,11 @@ export async function inspectMcpAppContext(
   const supported = proof
     ? proof.supported
     : (await ensureLocalRuntimeCapabilities())?.includes(MCP_APP_CONTEXT_INSPECTION_CAPABILITY)
-  if (supported === false) {
-    return 'unsupported'
-  }
-  if (!supported) {
+  if (supported === undefined) {
     throw new Error('App context capabilities unavailable.')
+  }
+  if (!supported && ('inspect' in params || 'removeIf' in params)) {
+    return 'unsupported'
   }
   const answer = await callStructuredAgentSession<
     AgentSessionMcpAppRequestResult<McpAppContextInspection>
@@ -136,7 +139,8 @@ export async function inspectMcpAppContext(
     {
       sessionId: row.sessionId,
       itemId: row.itemId,
-      ...(removeIf === undefined ? { inspect: true } : { removeIf })
+      ...params,
+      ...(supported && row.legacyRow ? { legacyRow: row.legacyRow } : {})
     },
     proof
       ? {
@@ -151,9 +155,16 @@ export async function inspectMcpAppContext(
   return answer.value
 }
 
-export function setMcpAppModelContext(
+export function inspectMcpAppContext(
   row: McpAppRow,
-  context: { content?: unknown[]; structuredContent?: Record<string, unknown> }
-): Promise<void> {
-  return request<null>(row, 'agentSession.mcpAppSetModelContext', context).then(() => {})
+  removeIf?: string
+): Promise<McpAppContextInspection | 'unsupported'> {
+  return contextRequest(row, removeIf === undefined ? { inspect: true } : { removeIf })
+}
+
+export async function setMcpAppModelContext(row: McpAppRow, context: AppContext): Promise<void> {
+  await contextRequest(row, {
+    content: context.content,
+    structuredContent: context.structuredContent
+  })
 }

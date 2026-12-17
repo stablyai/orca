@@ -1,6 +1,7 @@
 // An MCP App's document and requests; its server comes from the journal row the host captured, never the client.
 
 import {
+  mcpAppLegacyRow,
   journalMcpApp,
   type AgentJournalMcpApp
 } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -16,6 +17,7 @@ import {
   type AgentSessionMcpAppRequestResult
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 import type { StructuredAgentSessionMcpApps } from '../../../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import { McpAppConfirmationRequired } from '../../../../../native-chat/mcp-apps/mcp-app-confirmation'
 import {
@@ -36,7 +38,7 @@ async function capturedApp(ctx: RpcContext, sessionId: string, itemId: string) {
     return undefined
   }
   const app = journalMcpApp(item.body)
-  return app && { ...app, legacyRow: JSON.stringify([item.sequence, item.revision]) }
+  return app && { ...app, legacyRow: mcpAppLegacyRow(item) }
 }
 
 async function appOfRow(
@@ -127,9 +129,21 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppModelContextParams,
-    handler: ({ sessionId, itemId, content, structuredContent, inspect, removeIf }, ctx) =>
+    handler: (
+      { sessionId, itemId, legacyRow, content, structuredContent, inspect, removeIf },
+      ctx
+    ) =>
       answer(async () => {
+        using action = guardMcpAppAction(sessionId, itemId, undefined)
         const app = (await appOfRow(ctx, sessionId, itemId)) ?? notAnApp()
+        action.check()
+        // Pre-inspection clients can only write and do not send a row generation.
+        if (
+          (inspect || removeIf !== undefined || legacyRow !== undefined) &&
+          legacyRow !== app.legacyRow
+        ) {
+          throw new Error('This app view has changed.')
+        }
         if (inspect || removeIf !== undefined) {
           requireStructuredSessionHost(ctx, sessionId)
           return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.legacyRow)
@@ -144,10 +158,11 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         // Only agents that answer app requests carry the context into their turns.
         await agentOf(ctx, sessionId)
         const current = await appOfRow(ctx, sessionId, itemId)
-        requireStructuredSessionHost(ctx, sessionId)
+        action.check()
         if (current?.legacyRow !== app.legacyRow) {
           return notAnApp()
         }
+        requireStructuredSessionHost(ctx, sessionId)
         setMcpAppModelContext(sessionId, {
           itemId,
           legacyRow: app.legacyRow,

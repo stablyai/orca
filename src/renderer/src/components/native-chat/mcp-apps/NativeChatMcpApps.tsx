@@ -59,9 +59,10 @@ function NativeChatMcpApp({
       target: owner.target,
       sessionId: owner.sessionId,
       itemId: app.itemId,
+      legacyRow: app.legacyRow,
       tabId: owner.tabId
     }),
-    [app.itemId, owner.tabId, owner.sessionId, owner.target]
+    [app.itemId, app.legacyRow, owner.tabId, owner.sessionId, owner.target]
   )
 
   useEffect(() => {
@@ -185,6 +186,7 @@ export function NativeChatMcpApps({
             owner.target.kind === 'environment' ? owner.target.environmentId : null,
             owner.sessionId,
             owner.tabId,
+            app.legacyRow,
             app.itemId
           ])}
           disabled={mode === 'disabled'}
