@@ -4,6 +4,7 @@ import {
   formatToolInput,
   truncateToolDetail
 } from '../../../shared/native-chat/tools/native-chat-tool-summary'
+import { isCommandToolName } from '../../../shared/native-chat/tools/native-chat-tool-activity'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import {
   pendingAcpResolution,
@@ -26,26 +27,44 @@ import {
 export function acpPermissionPresentation(
   params: unknown,
   description?: string,
-  call?: () => AgentJournalToolCallItem | undefined
+  call?: () => AgentJournalToolCallItem | undefined,
+  dialect?: AcpDialect
 ): AcpRequestPresentation {
   // Runtime parsing already reported dropped fields.
   const request = readAcpPermissionRequest(params, () => {})
   if (!request) {
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
-  const { toolCall, options } = request
+  const { options } = request
+  const toolCall = dialect?.permissionInput
+    ? dialect.permissionInput(request.toolCall)
+    : request.toolCall
   const idOnly =
     !toolCall.title &&
     !toolCall.name &&
     (toolCall.rawInput === undefined || toolCall.rawInput === null)
   const announced = idOnly ? call?.() : undefined
+  // A permission card without its own detail reads the named call's input, so the command is
+  // expandable instead of clamped away. Empty JSON shapes stay null.
+  const detail = announced ? toolInputDetail(announced.input) : toolInputDetail(toolCall.rawInput)
+  // Only a dialect whose titles are bare tool names may swap the card title for the command
+  // copy; agents that write sentences (Gemini, Antigravity) keep their title verbatim.
+  const namesTools = dialect?.namesApprovalTools === true
+  const commandName = typeof toolCall.name === 'string' ? toolCall.name : null
+  const namedCommand =
+    namesTools && commandName !== null && isCommandToolName(commandName) && detail !== null
   return {
     body: {
       kind: 'approval',
-      title: announced ? `Allow ${announced.name}?` : (toolCall.title ?? 'Permission requested'),
+      title: announced
+        ? `Allow ${announced.name}?`
+        : namedCommand
+          ? 'Run a command?'
+          : (toolCall.title ?? 'Permission requested'),
       ...(announced ? { toolName: announced.name } : {}),
+      ...(namedCommand ? { toolName: commandName } : {}),
       ...(description ? { description } : {}),
-      detail: announced ? toolInputDetail(announced.input) : null,
+      detail,
       options: options.map((option) => ({
         id: option.optionId,
         label: option.name,
@@ -195,7 +214,12 @@ export function translateAcpRequest(
   const presentation =
     options.dialect.request?.(method, params) ??
     (method === 'session/request_permission'
-      ? acpPermissionPresentation(params, undefined, () => runningCall(options.tools, callId))
+      ? acpPermissionPresentation(
+          params,
+          undefined,
+          () => runningCall(options.tools, callId),
+          options.dialect
+        )
       : undefined) ??
     (method === ACP_FORM_ELICITATION_METHOD
       ? isAcpUrlElicitation(params)

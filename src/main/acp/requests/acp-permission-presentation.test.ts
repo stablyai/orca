@@ -60,12 +60,17 @@ describe('a generic ACP permission card', () => {
     })
   })
 
-  it('keeps the title an OpenCode request sends and adds no tool name or arguments', () => {
+  it('keeps the title an OpenCode request sends and adds no tool name', () => {
     const { call, permission } = lane()
     const frames = opencodeFrames()
     call(frames.call)
     const body = permission(frames.toolCall)
-    expect(body).toMatchObject({ title: frames.toolCall.title, detail: null })
+    if (body?.kind !== 'approval') {
+      return
+    }
+    // The request's own input is now the expandable detail; the title stays the agent's.
+    expect(body).toMatchObject({ title: frames.toolCall.title })
+    expect(JSON.parse(String(body.detail))).toEqual(frames.toolCall.rawInput)
     expect(body).not.toHaveProperty('toolName')
   })
 

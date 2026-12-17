@@ -210,6 +210,8 @@ export const OPENCODE_ACP_DIALECT: AcpDialect = {
   effortChangesModel: true,
   interactionModes: { default: 'build', plan: 'plan' },
   linksFileMentions: true,
+  // Titles are the bare tool name (`bash`), so the card may ask "Run a command?" instead.
+  namesApprovalTools: true,
   normalizeToolUpdate,
   notification: (method, params) =>
     openCodeChildUpdate(method, params) ?? openCodeGoalNotification(method, params),
