@@ -122,9 +122,16 @@ export function MobileBotPanel(props: {
   const { settings, showSettings } = useBotItemsPageLanding(props.open, pager)
   // Whether it is still in front when a worker lookup lands.
   const shownRef = useRef(props.shown)
+  // The page in front, so a file lookup from one item or Settings does not land on another.
+  const pageRef = useRef(pager.page)
   useEffect(() => {
     shownRef.current = props.shown
+    pageRef.current = pager.page
   })
+  const fileOpener = (path: string) => {
+    const from = pager.page
+    props.onOpenFile(path, showToast, () => shownRef.current && pageRef.current === from)
+  }
   useEffect(() => {
     scrollDivider.reset()
   }, [tab, scrollDivider])
@@ -353,7 +360,7 @@ export function MobileBotPanel(props: {
           home={props.home}
           accessRequests={accessRequests}
           onAskInChat={props.onStartSuggestion}
-          onOpenFile={(path) => props.onOpenFile(path, showToast, () => shownRef.current)}
+          onOpenFile={fileOpener}
           upNext={upNext}
         />
       </SheetPageScroll>
@@ -378,7 +385,7 @@ export function MobileBotPanel(props: {
         setSheet={setSheet}
         onOpenChat={props.onOpenItemChat}
         onOpenWorker={openWorker}
-        onOpenFile={(path) => props.onOpenFile(path, showToast, () => shownRef.current)}
+        onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
       />
     ) : null
