@@ -550,8 +550,12 @@
     "sshEgress": {
       "routedTooltip": "Browsing through {{value0}}",
       "localTooltip": "Browsing from this device, not {{value0}}",
-      "routedDetail": "Network traffic and DNS go through the workspace's SSH host.",
+      "routedDetail": "Traffic and DNS route through {{value0}}.",
       "localDetail": "Pages load from this machine and its network.",
+      "localSshTitle": "Browsing from this device",
+      "localSshDetail": "Uses this device's network, not {{value0}}.",
+      "localSshAgentControlPaused": "Agent browser control paused.",
+      "useHost": "Use {{value0}}",
       "settingsLink": "Routing settings"
     },
     "remoteEgress": {
@@ -1398,13 +1402,14 @@
         "rowDescription": "Applies to new pages. Traffic always goes through the remote server."
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "Hosts browsing from this device instead:",
         "optionHost": "SSH host",
-        "optionHostTooltip": "Traffic and DNS go through the workspace's SSH host.",
+        "optionHostTooltip": "Route traffic and DNS through the SSH host.",
         "optionDevice": "This device",
-        "optionDeviceTooltip": "Pages browse from this machine's network.",
+        "optionDeviceTooltip": "Use this device's network (pauses SSH agent control).",
         "rowTitle": "SSH workspaces",
-        "rowDescription": "Where browser traffic leaves from. Pages always render on this device.",
+        "rowDescription": "Route traffic through the SSH host or this device.",
+        "deviceAgentControlPausedNote": "SSH agent browser control paused while using this device.",
+        "agentControlPausedBadge": "Agent control paused",
         "useHost": "Use SSH host"
       },
       "remoteBrowsing": {
@@ -12172,8 +12177,11 @@
           "proxyConnectionReuseHelp": "Faster connects through slow ProxyCommand or ProxyJump hosts. Only enable if your ssh_config doesn't rely on host-specific Match or %h rules.",
           "reconnectOnLaunch": "Reconnect on launch",
           "reconnectOnLaunchHelp": "When off, Orca leaves this host, and any Orca server reached through it, disconnected at launch until you connect it.",
-          "allowRemoteCliControl": "Allow this host to control Orca browser tabs in its workspaces",
-          "allowRemoteCliControlHelp": "On by default for new hosts. Agents and orca commands on this host can open, read and use Orca browser tabs on this desktop, only in this host's workspaces and only while it is connected. Tabs it controls show its name. Terminals started on this host by an older Orca also need this on to run orca orchestration commands. It cannot read your files, clipboard or cookies.",
+          "allowRemoteCliControl": "Browser tab control",
+          "allowRemoteCliControlHelp": "Lets agents on this host use browser tabs in its workspaces. No access to files, clipboard, or cookies.",
+          "allowRemoteCliControlPausedBadge": "Paused",
+          "allowRemoteCliControlPausedGlobal": "Paused by \"This device\" routing.",
+          "allowRemoteCliControlPausedHost": "Paused while this host uses this device.",
           "editTitle": "Edit SSH host",
           "addTitle": "Add SSH host",
           "editDescription": "Update connection details for this machine. Changes apply on next connect.",
