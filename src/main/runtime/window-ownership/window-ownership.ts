@@ -227,9 +227,9 @@ export class WindowOwnershipService {
     windowKey: string,
     item?: WindowClaim,
     opts?: { readonly discardUnsavedBrowserPages?: boolean }
-  ): Promise<void> =>
+  ): Promise<boolean> =>
     windowKey === MAIN_WINDOW_KEY
-      ? Promise.resolve()
+      ? Promise.resolve(true)
       : this.enqueueMutation(() =>
           runReleaseWindowClaims({ ...this.claimCtx(), windowKey, item, ...opts })
         )
@@ -237,9 +237,9 @@ export class WindowOwnershipService {
   releaseItems = (
     items: readonly WindowClaim[],
     opts?: { readonly discardUnsavedBrowserPages?: boolean }
-  ): Promise<void> =>
+  ): Promise<boolean> =>
     items.length === 0
-      ? Promise.resolve()
+      ? Promise.resolve(true)
       : this.enqueueMutation(() =>
           runReleaseWindowClaimItems({ ...this.claimCtx(), items, ...opts })
         )
@@ -331,7 +331,7 @@ export class WindowOwnershipService {
     const { targetReadyTimeoutMs, initialRowsWaitTimeoutMs } = this
     return { ...this.baseCtx(), targetReadyTimeoutMs, initialRowsWaitTimeoutMs }
   }
-  private enqueueMutation(task: () => Promise<void>): Promise<void> {
+  private enqueueMutation<T>(task: () => Promise<T>): Promise<T> {
     const next = this.mutationQueue.then(task, task)
     this.mutationQueue = next.then(
       () => {},

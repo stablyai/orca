@@ -10,13 +10,13 @@ import type {
 import type { OwnershipMoveFailedRetry } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
   claimedGroupsOf,
+  createClosingBrowserPageCommitGuard,
   finishHeld,
   noClaimChange,
   ownerOfWorkspace,
   quiesceTabs,
   reportQuiesceTabsFailure,
   runCommit,
-  withClosingBrowserPageGuard,
   type GroupLayoutCommand,
   type Committed,
   type GroupTransferContext
@@ -122,12 +122,12 @@ export async function executeSplitWorkspaceCommand(
       // Re-validated after quiesce: a destination that closed or changed hands meanwhile refuses.
       if (destination === destinationOf() && (!destination || ports.windows.isLive(destination))) {
         const anchor = anchorOf()
-        const beforeCommit = withClosingBrowserPageGuard(
+        const canCloseWindows = createClosingBrowserPageCommitGuard(
           ctx,
           ws,
           targetWindowKey,
           held.closingSources,
-          { retry }
+          { retry, allSources: held.transfers.map((t) => t.windowKey) }
         )
         committed = await runCommit(
           ctx,
@@ -144,7 +144,7 @@ export async function executeSplitWorkspaceCommand(
           {
             ...(visibility ? { visibility } : {}),
             ...(destination ? { liveTarget: destination } : {}),
-            ...(beforeCommit ? { beforeCommit } : {})
+            ...(canCloseWindows ? { canCloseWindows } : {})
           }
         )
       }

@@ -30,7 +30,10 @@ export async function retryUnsavedBrowserPageMove(retry: OwnershipMoveFailedRetr
     return
   }
   if (retry.kind === 'claim') {
-    await claimWindowItems(retry.items, retry.target, opts)
+    await claimWindowItems(retry.items, retry.target, {
+      ...opts,
+      ...(retry.dropPoint ? { dropPoint: retry.dropPoint } : {})
+    })
     return
   }
   const ref = workspaceRefForRenderer(retry.workspace)

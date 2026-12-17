@@ -133,17 +133,20 @@ export async function quiesceAffectedSources(params: {
             reason: 'draft_flush_incomplete',
             workspaces
           })
-        } else if (
-          checkProtected &&
-          closing &&
-          ports.windows.isLive(sourceWindowKey) &&
-          ports.windows.hasSyncProtectedClientPages?.(sourceWindowKey)
-        ) {
-          failedSources.push({
-            sourceKey: sourceWindowKey,
-            reason: 'unsaved_browser_page',
-            workspaces
-          })
+        } else if (checkProtected && closing && ports.windows.isLive(sourceWindowKey)) {
+          const syncProtected =
+            ports.windows.hasSyncProtectedClientPages?.(sourceWindowKey) === true
+          const asyncProtected =
+            !syncProtected &&
+            ports.windows.hasProtectedClientPages !== undefined &&
+            (await ports.windows.hasProtectedClientPages(sourceWindowKey))
+          if (syncProtected || asyncProtected) {
+            failedSources.push({
+              sourceKey: sourceWindowKey,
+              reason: 'unsaved_browser_page',
+              workspaces
+            })
+          }
         }
       } catch {
         // A crashed/disposing source window skips quiesce cleanly; a live source that fails aborts.

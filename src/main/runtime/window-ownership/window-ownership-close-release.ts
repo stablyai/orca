@@ -106,7 +106,7 @@ export async function runReleaseWindowClaims(params: {
   readonly targetReadyTimeoutMs: number
   readonly groups?: WindowGroupOwnership
   readonly discardUnsavedBrowserPages?: boolean
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, ports, windowKey, item, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (params.groups?.isTabWindow(windowKey)) {
     const tabClaims = state.claimsByWindow.get(windowKey) ?? []
@@ -125,19 +125,18 @@ export async function runReleaseWindowClaims(params: {
           reason: 'target_not_ready'
         })
       }
-      return
+      return false
     }
     const { discardUnsavedBrowserPages: discard } = params
-    await params.groups.releaseNow(windowKey, item, 'release', false, undefined, discard)
-    return
+    return await params.groups.releaseNow(windowKey, item, 'release', false, undefined, discard)
   }
   const claims = state.claimsByWindow.get(windowKey)
   if (!claims || claims.length === 0) {
-    return
+    return true
   }
   const preview = releaseWindowClaims(state.currentWindowClaims(), windowKey, item)
   if (preview.affectedWindowKeys.length === 0) {
-    return
+    return true
   }
   const closesWindow = preview.windowsToClose.includes(windowKey)
   const targetItemId = item ? claimItemIdentity(item) : null
@@ -161,9 +160,9 @@ export async function runReleaseWindowClaims(params: {
         reason: 'target_not_ready'
       })
     }
-    return
+    return false
   }
-  await executeClaimMutationReconcile({
+  return await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
@@ -182,14 +181,14 @@ export async function runReleaseWindowClaimItems(params: {
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
   readonly discardUnsavedBrowserPages?: boolean
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, ports, items, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (items.length === 0) {
-    return
+    return true
   }
   const preview = releaseWindowClaimItems(state.currentWindowClaims(), items)
   if (preview.affectedWindowKeys.length === 0) {
-    return
+    return true
   }
   const itemIds = new Set(items.map((claim) => claimItemIdentity(claim)))
   const closingSet = new Set(preview.windowsToClose)
@@ -223,9 +222,9 @@ export async function runReleaseWindowClaimItems(params: {
         })
       }
     }
-    return
+    return false
   }
-  await executeClaimMutationReconcile({
+  return await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaimItems(current, items),

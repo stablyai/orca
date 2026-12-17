@@ -35,7 +35,7 @@ export async function moveIntoTabWindow(
   tabIds: readonly string[],
   windowKey: string,
   held: HeldInput,
-  beforeCommit?: () => boolean
+  canCloseWindows?: (windowsToClose: readonly string[]) => boolean
 ): Promise<Committed> {
   const { state, ports } = ctx
   const layout = ports.layout.readWorkspace?.(ws)
@@ -70,7 +70,7 @@ export async function moveIntoTabWindow(
         ),
       held,
       'claim',
-      { liveTarget: windowKey, ...(beforeCommit ? { beforeCommit } : {}) }
+      { liveTarget: windowKey, ...(canCloseWindows ? { canCloseWindows } : {}) }
     )
     if (!moved.ok) {
       return moved
@@ -79,7 +79,7 @@ export async function moveIntoTabWindow(
   const singles = tabIds.filter((id) => !whole.some((group) => group.tabOrder.includes(id)))
   return singles.length === 0
     ? { ok: true }
-    : joinGroup(ctx, ws, claim.workspaceKey, target, singles, held, windowKey, beforeCommit)
+    : joinGroup(ctx, ws, claim.workspaceKey, target, singles, held, windowKey, canCloseWindows)
 }
 
 function mergeMutations(
@@ -105,7 +105,7 @@ export async function joinGroup(
   tabIds: readonly string[],
   held: HeldInput,
   liveTarget: string,
-  beforeCommit?: () => boolean
+  canCloseWindows?: (windowsToClose: readonly string[]) => boolean
 ): Promise<Committed> {
   const layout = ctx.ports.layout.readWorkspace?.(ws)
   if (!layout) {
@@ -122,7 +122,7 @@ export async function joinGroup(
       noClaimChange,
       held,
       'claim',
-      { liveTarget, ...(beforeCommit ? { beforeCommit } : {}) }
+      { liveTarget, ...(canCloseWindows ? { canCloseWindows } : {}) }
     )
     if (!moved.ok) {
       return moved
@@ -136,7 +136,7 @@ export async function joinGroup(
       noClaimChange,
       held,
       'claim',
-      beforeCommit ? { beforeCommit } : {}
+      canCloseWindows ? { canCloseWindows } : {}
     )
     if (!closed.ok) {
       return closed
@@ -155,10 +155,10 @@ export async function popOut(
     tabIds: readonly string[]
     windowKey: string
     held: HeldInput
-    beforeCommit?: () => boolean
+    canCloseWindows?: (windowsToClose: readonly string[]) => boolean
   }
 ): Promise<Committed> {
-  const { ws, hostId, workspaceKey, tabIds, windowKey, held, beforeCommit } = args
+  const { ws, hostId, workspaceKey, tabIds, windowKey, held, canCloseWindows } = args
   const layout = ctx.ports.layout.readWorkspace?.(ws)
   const first = tabIds[0]!
   const sourceId = layout ? groupOfTab(layout, first) : undefined
@@ -190,7 +190,7 @@ export async function popOut(
     const claimed = await runCommit(ctx, ws, null, assign(source.id), held, 'claim', {
       targetView: () => targetView(source.id),
       liveTarget: windowKey,
-      ...(beforeCommit ? { beforeCommit } : {})
+      ...(canCloseWindows ? { canCloseWindows } : {})
     })
     if (!claimed.ok) {
       return claimed
@@ -221,12 +221,12 @@ export async function popOut(
       {
         targetView: () => (groupId ? targetView(groupId) : undefined),
         liveTarget: windowKey,
-        ...(beforeCommit ? { beforeCommit } : {})
+        ...(canCloseWindows ? { canCloseWindows } : {})
       }
     )
     if (!split.ok || !groupId) {
       return split.ok ? { ok: false, code: 'commit_failed' } : split
     }
   }
-  return joinGroup(ctx, ws, workspaceKey, groupId, tabIds, held, windowKey, beforeCommit)
+  return joinGroup(ctx, ws, workspaceKey, groupId, tabIds, held, windowKey, canCloseWindows)
 }

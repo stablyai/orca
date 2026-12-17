@@ -321,7 +321,20 @@ describe('tab window transfer failure and crash recovery lifecycle', () => {
 
     // 4. Explicit discardUnsavedBrowserPages ("Move anyway") moves back and closes the pop-out cleanly.
     h.setReleaseOverride(null)
-    await h.service.release(popout, undefined, { discardUnsavedBrowserPages: true })
+    // A beforeunload-only draft created during requestRelease (without sync edit latch) is caught by post-release async re-probe.
+    let jsOnlyDraftAfterRelease = false
+    h.setSyncProtectedPagesOverride(null)
+    h.setProtectedPagesOverride(async (key) => key === popout && jsOnlyDraftAfterRelease)
+    h.setReleaseOverride(async (_windowKey, request) => {
+      jsOnlyDraftAfterRelease = true
+      return { transferId: request.transferId, heldInput: {} }
+    })
+    expect(await h.service.release(popout)).toBe(false)
+    expect(h.closed).toEqual([])
+    h.setReleaseOverride(null)
+    expect(await h.service.release(popout, undefined, { discardUnsavedBrowserPages: true })).toBe(
+      true
+    )
     expect(h.closed).toEqual([popout])
     expect(h.service.groups.ownerOfTab(WS_ID, browserTabId)).toBe(MAIN_WINDOW_KEY)
 

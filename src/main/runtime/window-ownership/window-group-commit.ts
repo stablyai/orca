@@ -24,10 +24,10 @@ import type { WindowOwnershipState } from './window-ownership-state'
 import type { GroupTransferContext, HeldInput } from './window-group-quiesce'
 
 export {
+  createClosingBrowserPageCommitGuard,
   finishHeld,
   quiesceTabs,
   reportQuiesceTabsFailure,
-  withClosingBrowserPageGuard,
   type GroupTransferContext,
   type HeldInput,
   type QuiesceTabsFailure
@@ -49,6 +49,8 @@ export type CommitExtra = {
   readonly liveTarget?: string
   /** Optional revalidation run right before committing (e.g. crash recovery aborts if renderer recovered). */
   readonly beforeCommit?: () => boolean
+  /** Optional synchronous veto on the exact windows about to close before commit mutates state. */
+  readonly canCloseWindows?: (windowsToClose: readonly string[]) => boolean
 }
 
 export function noClaimChange(windows: readonly WindowClaims[]): WindowClaimMutationResult {
@@ -128,7 +130,8 @@ function commitGroups(
       insideLayoutWrite: extra.insideLayoutWrite,
       forceHolderSync: [ws],
       ...(extra.liveTarget ? { requiredLiveTargetWindowKey: extra.liveTarget } : {}),
-      ...(extra.targetView ? { resolveTargetView: extra.targetView } : {})
+      ...(extra.targetView ? { resolveTargetView: extra.targetView } : {}),
+      ...(extra.canCloseWindows ? { canCloseWindows: extra.canCloseWindows } : {})
     })
     if (result.ok) {
       return { ok: true }

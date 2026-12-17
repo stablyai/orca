@@ -55,12 +55,15 @@ export function waitForBrowserGuestUnloadIdle(
 export function probeBrowserGuestBeforeUnload(
   guest: Electron.WebContents,
   options: { signal?: AbortSignal; timeoutMs?: number } = {}
-): Promise<'allowed' | 'prevented' | 'aborted' | 'timed-out' | 'uninstalled'> {
+): Promise<'allowed' | 'prevented' | 'aborted' | 'timed-out' | 'busy' | 'uninstalled'> {
   if (!unloadPolicyInstalled.has(guest)) {
     return Promise.resolve('uninstalled')
   }
-  if (!canAttemptBrowserGuestUnload(guest) || options.signal?.aborted) {
+  if (options.signal?.aborted || guest.isDestroyed()) {
     return Promise.resolve('aborted')
+  }
+  if (!canAttemptBrowserGuestUnload(guest)) {
+    return Promise.resolve('busy')
   }
   return new Promise((resolve) => {
     let checked = false

@@ -142,13 +142,20 @@ export async function quiesceTabs(
         }
         if (response.flushIncomplete && ports.windows.isLive(windowKey)) {
           failedSources.push({ windowKey, reason: 'draft_flush_incomplete' })
-        } else if (
-          checkProtected &&
-          closing &&
-          ports.windows.isLive(windowKey) &&
-          ports.windows.hasSyncProtectedClientPages?.(windowKey)
-        ) {
-          failedSources.push({ windowKey, reason: 'unsaved_browser_page' })
+        } else if (checkProtected && ports.windows.isLive(windowKey)) {
+          // Re-evaluate closing state after requestRelease in case another tab in this window closed mid-move.
+          const closingNow = closing || isClosingTabWindow(state, ws, windowKey, moving, read(ws))
+          if (closingNow) {
+            closingSources.add(windowKey)
+            const syncProtected = ports.windows.hasSyncProtectedClientPages?.(windowKey) === true
+            const asyncProtected =
+              !syncProtected &&
+              ports.windows.hasProtectedClientPages !== undefined &&
+              (await ports.windows.hasProtectedClientPages(windowKey))
+            if (syncProtected || asyncProtected) {
+              failedSources.push({ windowKey, reason: 'unsaved_browser_page' })
+            }
+          }
         }
       } catch {
         // A crashed or closing source skips quiesce; a live source that fails aborts.
@@ -161,8 +168,8 @@ export async function quiesceTabs(
   return { byPty, delivered: new Set(), transfers, failedSources, closingSources }
 }
 
-/** Synchronous pre-commit guard catching edits typed between requestRelease and commit. */
-export function withClosingBrowserPageGuard(
+/** Synchronous pre-commit guard checking closing windows (including any emptied mid-move) and notifying all sources. */
+export function createClosingBrowserPageCommitGuard(
   ctx: GroupTransferContext,
   ws: WorkspaceIdentity,
   targetWindowKey: string,
@@ -170,36 +177,45 @@ export function withClosingBrowserPageGuard(
   options?: {
     readonly discardUnsavedBrowserPages?: boolean
     readonly retry?: OwnershipMoveFailedRetry
-    readonly beforeCommit?: () => boolean
+    readonly allSources?: readonly string[]
   }
-): (() => boolean) | undefined {
-  const prev = options?.beforeCommit
+): ((windowsToClose: readonly string[]) => boolean) | undefined {
   if (
     options?.discardUnsavedBrowserPages === true ||
-    closingSources.size === 0 ||
     !ctx.ports.windows.hasSyncProtectedClientPages
   ) {
-    return prev
+    return undefined
   }
-  return () => {
-    if (prev && !prev()) {
-      return false
-    }
-    for (const source of closingSources) {
+  return (windowsToClose) => {
+    const candidates = new Set([...closingSources, ...windowsToClose])
+    const protectedSources: string[] = []
+    for (const source of candidates) {
       if (
+        source !== MAIN_WINDOW_KEY &&
         ctx.ports.windows.isLive(source) &&
         ctx.ports.windows.hasSyncProtectedClientPages?.(source)
       ) {
-        ctx.ports.windows.sendMoveFailed(source, {
-          workspaces: [ws],
-          targetWindowKey,
-          reason: 'unsaved_browser_page',
-          ...(options?.retry ? { retry: options.retry } : {})
-        })
-        return false
+        protectedSources.push(source)
       }
     }
-    return true
+    if (protectedSources.length === 0) {
+      return true
+    }
+    const protectedSet = new Set(protectedSources)
+    const notifySources = new Set([...protectedSources, ...(options?.allSources ?? [])])
+    for (const source of notifySources) {
+      if (!ctx.ports.windows.isLive(source)) {
+        continue
+      }
+      const isProtected = protectedSet.has(source)
+      ctx.ports.windows.sendMoveFailed(source, {
+        workspaces: [ws],
+        targetWindowKey,
+        reason: isProtected ? 'unsaved_browser_page' : 'other_window_unsaved_browser_page',
+        ...(isProtected && options?.retry ? { retry: options.retry } : {})
+      })
+    }
+    return false
   }
 }
 

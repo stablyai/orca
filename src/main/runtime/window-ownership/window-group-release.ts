@@ -18,11 +18,11 @@ import {
   finishHeld,
   noClaimChange,
   ownerOfWorkspace,
+  createClosingBrowserPageCommitGuard,
   quiesceTabs,
   reportQuiesceTabsFailure,
   runCommit,
   moveSteps,
-  withClosingBrowserPageGuard,
   type CommitExtra,
   type Committed,
   type GroupTransferContext,
@@ -266,7 +266,7 @@ export async function executeGroupRelease(
     // Read after quiesce: tabs closed or opened in the window meanwhile go with it.
     const claims = claimsOf()
     const tabIds = tabsOf()
-    const guardedBeforeCommit = withClosingBrowserPageGuard(
+    const canCloseWindows = createClosingBrowserPageCommitGuard(
       ctx,
       ws,
       ownerOfWorkspace(state, ws),
@@ -274,15 +274,16 @@ export async function executeGroupRelease(
       {
         discardUnsavedBrowserPages: params.skipQuiesce || params.discardUnsavedBrowserPages,
         retry,
-        beforeCommit: params.beforeCommit
+        allSources: held.transfers.map((t) => t.windowKey)
       }
     )
-    const commitExtra: CommitExtra = guardedBeforeCommit
-      ? { beforeCommit: guardedBeforeCommit }
-      : {}
+    const commitExtra: CommitExtra = {
+      ...(params.beforeCommit ? { beforeCommit: params.beforeCommit } : {}),
+      ...(canCloseWindows ? { canCloseWindows } : {})
+    }
     let committed: Committed = { ok: false, code: 'commit_failed' }
     try {
-      if (guardedBeforeCommit && !guardedBeforeCommit()) {
+      if (params.beforeCommit && !params.beforeCommit()) {
         return false
       }
       // Unknown layout (a paired host offline) or empty groups: the claims drop and nothing moves.

@@ -504,12 +504,19 @@ describe('BrowserClientPageMemorySaver cross-window relocation', () => {
       expect(await moveToMain).toBe('unavailable')
       expect(g206.guest.isDestroyed()).toBe(false)
 
-      // 9. Immediate move to Window 3 while previous aborted probe's native reply is still pending waits and succeeds cleanly.
-      const moveToThird = wakeOutcome('page-a', 33, 7)
+      // 9. Concurrent waiters resuming when a cancelled probe clears the slot never bypass a live beforeunload refusal.
+      g206.setBeforeUnload('prevent')
+      const competingCheck = hasProtectedClientPagesInRenderer(22, ['page-a'])
+      const moveToThirdBlocked = wakeOutcome('page-a', 33, 7)
       await new Promise((r) => setTimeout(r, 0))
-      g206.setBeforeUnload('allow')
       g206.releaseHeldBeforeUnload(true)
-      expect(await moveToThird).toBe('woken')
+      expect(await competingCheck).toBe(true)
+      expect(await moveToThirdBlocked).toBe('protected')
+      expect(g206.guest.isDestroyed()).toBe(false)
+
+      // Once clean, moving to Window 3 succeeds.
+      g206.setBeforeUnload('allow')
+      expect(await wakeOutcome('page-a', 33, 7)).toBe('woken')
 
       // 10. Concurrent closePage aborts an in-flight relocation probe without deadlock.
       const g207 = createGuest(207, 'https://example.com/close')

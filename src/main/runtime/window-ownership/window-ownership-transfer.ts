@@ -201,7 +201,12 @@ export async function transferClaimsToWindow(params: {
       getClosingWindows: () =>
         new Set(params.plan(targetWindowKey).mutate(state.currentWindowClaims()).windowsToClose),
       discardUnsavedBrowserPages: opts.discardUnsavedBrowserPages,
-      retry: { kind: 'claim', items: livePlan.retryItems ?? livePlan.claims, target },
+      retry: {
+        kind: 'claim',
+        items: livePlan.retryItems ?? livePlan.claims,
+        target,
+        ...(opts.dropPoint ? { dropPoint: opts.dropPoint } : {})
+      },
       commit: ({ heldInputByPty, deliveredHeldPtys, quiescedWorkspacesBySource, allowReQuiesce }) =>
         commitOwnershipTransferSync({
           state,

@@ -153,6 +153,7 @@ export type OwnershipMoveFailedRetry =
       readonly kind: 'claim'
       readonly items: readonly WindowClaim[]
       readonly target: ClaimTarget
+      readonly dropPoint?: WindowDropPoint
     }
   | {
       readonly kind: 'moveTabs'

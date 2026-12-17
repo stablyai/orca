@@ -15,12 +15,12 @@ import type {
   OwnershipMoveFailedRetry
 } from '../../../shared/window-ownership/window-ownership-contracts'
 import {
+  createClosingBrowserPageCommitGuard,
   finishHeld,
   groupClaim,
   ownerOfWorkspace,
   quiesceTabs,
   reportQuiesceTabsFailure,
-  withClosingBrowserPageGuard,
   type Committed,
   type GroupTransferContext
 } from './window-group-commit'
@@ -167,12 +167,16 @@ export async function executeTabsMove(
       if (moving.length > 0) {
         const targetForNotice =
           targetKey === null || intoTabWindow ? windowKey : ownerOfWorkspace(state, ws)
-        const beforeCommit = withClosingBrowserPageGuard(
+        const canCloseWindows = createClosingBrowserPageCommitGuard(
           ctx,
           ws,
           targetForNotice,
           held.closingSources,
-          { discardUnsavedBrowserPages: discardUnsaved, retry: retryFor(moving) }
+          {
+            discardUnsavedBrowserPages: discardUnsaved,
+            retry: retryFor(moving),
+            allSources: held.transfers.map((t) => t.windowKey)
+          }
         )
         if (targetKey === null || intoTabWindow) {
           const row = ports.catalog.findWorkspaceRow(hostId, workspaceKey)
@@ -186,14 +190,14 @@ export async function executeTabsMove(
               tabIds: moving,
               windowKey,
               held,
-              beforeCommit
+              canCloseWindows
             })
           } else {
-            committed = await moveIntoTabWindow(ctx, ws, moving, windowKey, held, beforeCommit)
+            committed = await moveIntoTabWindow(ctx, ws, moving, windowKey, held, canCloseWindows)
           }
         } else {
           receiver = ownerOfWorkspace(state, ws)
-          const extra = beforeCommit ? { beforeCommit } : {}
+          const extra = canCloseWindows ? { canCloseWindows } : {}
           committed = await moveBack(ctx, ws, moving, held, 'release', extra)
         }
       }

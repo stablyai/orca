@@ -1,5 +1,8 @@
 import { isBlankBrowserUrl } from '../../../../shared/browser/browser-blank-page'
-import type { BrowserClientPageWakeOutcome } from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import {
+  BROWSER_GUEST_UNLOAD_TIMEOUT_MS,
+  type BrowserClientPageWakeOutcome
+} from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { hasBrowserGuestUnsavedState } from '../../guest-lifecycle/manager/registration/browser-guest-unsaved-state'
 import { canAttemptBrowserGuestUnload } from '../../guest-lifecycle/navigation/browser-guest-unload-policy'
 import {
@@ -54,36 +57,53 @@ export async function checkGuestUnsavedBeforeMove(
   signal?: AbortSignal,
   timeoutMs?: number
 ): Promise<'allow' | 'protected' | 'aborted'> {
-  if (guest.isDestroyed()) {
-    return 'allow'
-  }
-  if (hasBrowserGuestUnsavedState(guest)) {
-    return 'protected'
-  }
-  if (isCleanDirectRelocation(guest)) {
-    return 'allow'
-  }
-  if (!canAttemptBrowserGuestUnload(guest)) {
-    const settled = await waitForBrowserGuestUnloadIdle(guest, signal, timeoutMs ?? 600)
-    if (settled === 'prevented' || settled === 'timed-out' || hasBrowserGuestUnsavedState(guest)) {
+  const budgetMs = timeoutMs ?? BROWSER_GUEST_UNLOAD_TIMEOUT_MS
+  const deadline = performance.now() + budgetMs
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    if (guest.isDestroyed()) {
+      return 'allow'
+    }
+    if (hasBrowserGuestUnsavedState(guest)) {
       return 'protected'
     }
-    if (settled === 'aborted') {
-      return 'aborted'
+    if (isCleanDirectRelocation(guest)) {
+      return 'allow'
     }
+    const remaining = Math.ceil(deadline - performance.now())
+    if (remaining <= 0) {
+      return 'protected'
+    }
+    if (!canAttemptBrowserGuestUnload(guest)) {
+      const settled = await waitForBrowserGuestUnloadIdle(guest, signal, remaining)
+      if (
+        settled === 'prevented' ||
+        settled === 'timed-out' ||
+        hasBrowserGuestUnsavedState(guest)
+      ) {
+        return 'protected'
+      }
+      if (settled === 'aborted') {
+        return 'aborted'
+      }
+      continue
+    }
+    const outcome = await probeBrowserGuestBeforeUnload(guest, { signal, timeoutMs: remaining })
+    if (outcome === 'busy') {
+      continue
+    }
+    if (outcome === 'prevented' || outcome === 'timed-out' || hasBrowserGuestUnsavedState(guest)) {
+      return 'protected'
+    }
+    if (outcome === 'aborted') {
+      if (signal?.aborted) {
+        return 'aborted'
+      }
+      return guest.isDestroyed() || isCleanDirectRelocation(guest) ? 'allow' : 'protected'
+    }
+    // Allowed or uninstalled without edits: safe to relocate.
+    return 'allow'
   }
-  if (guest.isDestroyed() || isCleanDirectRelocation(guest)) {
-    return hasBrowserGuestUnsavedState(guest) ? 'protected' : 'allow'
-  }
-  const outcome = await probeBrowserGuestBeforeUnload(guest, { signal, timeoutMs })
-  if (outcome === 'prevented' || outcome === 'timed-out' || hasBrowserGuestUnsavedState(guest)) {
-    return 'protected'
-  }
-  if (outcome === 'aborted' && signal?.aborted) {
-    return 'aborted'
-  }
-  // Allowed, uninstalled, or clean navigation without edits: safe to relocate.
-  return 'allow'
+  return 'protected'
 }
 
 export function cancelClientPageRelocationInProbes(
@@ -137,17 +157,34 @@ export async function hasProtectedClientPageInHost(
   browserPageIds?: readonly string[],
   signal?: AbortSignal
 ): Promise<boolean> {
+  const guests: Electron.WebContents[] = []
   for (const live of livePagesInRenderer(pages, rendererWebContentsId, browserPageIds)) {
     const guest = readGuest?.(live.registration.webContentsId)
-    if (
-      guest &&
-      !guest.isDestroyed() &&
-      (await checkGuestUnsavedBeforeMove(guest, signal, 450)) === 'protected'
-    ) {
+    if (!guest || guest.isDestroyed()) {
+      continue
+    }
+    if (hasBrowserGuestUnsavedState(guest)) {
       return true
     }
+    guests.push(guest)
   }
-  return false
+  if (guests.length === 0) {
+    return false
+  }
+  // Probe all loaded guests in the closing window concurrently so one page cannot become dirty while waiting on another.
+  const localAbort = new AbortController()
+  const combined = signal ? AbortSignal.any([signal, localAbort.signal]) : localAbort.signal
+  let foundProtected = false
+  await Promise.all(
+    guests.map(async (guest) => {
+      const verdict = await checkGuestUnsavedBeforeMove(guest, combined, 450)
+      if (verdict === 'protected') {
+        foundProtected = true
+        localAbort.abort()
+      }
+    })
+  )
+  return foundProtected
 }
 
 export function probeAndRelocateLivePage(input: {
