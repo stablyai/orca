@@ -387,7 +387,7 @@ it.each([true, false])(
         expect(await reader.begin()).toBe('unknown')
         expect(reader.snapshot()).toEqual({ cleanup: true })
         await reader.acknowledge(reader.snapshot()!, async () => {
-          throw Error('Unexpected host request')
+          throw new Error('Unexpected host request')
         })
       }
       expect(rows.size).toBe(0)
