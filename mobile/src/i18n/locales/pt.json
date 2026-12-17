@@ -551,7 +551,13 @@
       "task": "Tarefa",
       "scheduling": "Agendando",
       "scheduled": "Agendado",
-      "opensDetails": "Abre os detalhes"
+      "opensDetails": "Abre os detalhes",
+      "checkingSubagents": "Verificando subagentes",
+      "checkedSubagents": "Subagentes verificados",
+      "stoppingSubagent": "Parando um subagente",
+      "stoppedSubagent": "Subagente parado",
+      "stoppingSubagents": "Parando todos os subagentes",
+      "stoppedSubagents": "Todos os subagentes parados"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tentar carregar mensagem completa",

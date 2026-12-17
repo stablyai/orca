@@ -543,7 +543,13 @@
       "task": "Görev",
       "scheduling": "Planlanıyor",
       "scheduled": "Planlandı",
-      "opensDetails": "Ayrıntıları açar"
+      "opensDetails": "Ayrıntıları açar",
+      "checkingSubagents": "Alt ajanlar kontrol ediliyor",
+      "checkedSubagents": "Alt ajanlar kontrol edildi",
+      "stoppingSubagent": "Bir alt ajan durduruluyor",
+      "stoppedSubagent": "Bir alt ajan durduruldu",
+      "stoppingSubagents": "Tüm alt ajanlar durduruluyor",
+      "stoppedSubagents": "Tüm alt ajanlar durduruldu"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Tam mesajı yeniden yükle",
