@@ -12,6 +12,8 @@ import { larkReplyAccount } from './lark-bridge'
 import { LarkCredentialStore } from './lark-credential-store'
 import { LarkHostService } from './lark-host-service'
 import { LarkRestClient } from './lark-rest-client'
+import { recordLarkSendOutcome } from './lark-send-permission'
+import { saveAndConnectLarkApp } from './lark-setup-service'
 import { LarkStateStore } from './lark-state-store'
 
 const APP_SCOUT = 'cli_a1b2c3d4e5f60001'
@@ -49,7 +51,7 @@ describe('Feishu/Lark send-as-bot permission detection and recovery', () => {
     }
   })
 
-  it('accepts legacy im:message:send, detects missing scope on probe and runtime 99991672/230027 refusals, and clears on recovery', async () => {
+  it('accepts legacy im:message:send, detects missing scope on probe and runtime 99991672, keeps 230027 retrying, serializes concurrent outcomes, and preserves canSendReplies on reconnect 503', async () => {
     const server = new FakeLarkServer()
     servers.push(server)
     await server.start()
@@ -177,17 +179,38 @@ describe('Feishu/Lark send-as-bot permission detection and recovery', () => {
         expect((await service.listAppStates(bot.id))[0]?.canSendReplies).toBe(true)
       })
 
-      // Runtime 230027 ("Lack of necessary permissions") on send also flips card and stops retrying.
+      // 230027 (can be external-group capability) does not flip the app-wide card and retries.
       server.registerApp({
         ...appConfig,
         sendErrors: [{ httpStatus: 400, code: 230027, msg: 'Lack of necessary permissions' }]
       })
-      pushRow('om_perm_230027', 'Refused with 230027.')
+      pushRow('om_perm_230027', 'Retried after 230027.')
       await service.bridge.drainReplies(APP_SCOUT)
-      expect(rows).toHaveLength(0)
-      await vi.waitFor(async () => {
-        expect((await service.listAppStates(bot.id))[0]?.canSendReplies).toBe(false)
+      await vi.waitFor(() => expect(rows).toHaveLength(0))
+      expect((await service.listAppStates(bot.id))[0]?.canSendReplies).toBe(true)
+
+      // Concurrent missing_permission followed by sent before the first write settles resolves to true.
+      const cached = (await service.credentialStore.getApp(APP_SCOUT))!
+      recordLarkSendOutcome(service.updateAppMetadata.bind(service), cached, 'missing_permission')
+      recordLarkSendOutcome(service.updateAppMetadata.bind(service), cached, 'sent')
+      // Reading through the serialized credential store waits for both queued writes to settle.
+      expect((await service.credentialStore.getApp(APP_SCOUT))?.canSendReplies).toBe(true)
+
+      // Reconnecting the same installation while GET /scopes returns 503 preserves known canSendReplies: false.
+      await service.updateAppMetadata(APP_SCOUT, { canSendReplies: false })
+      server.registerApp({
+        ...appConfig,
+        scopesError: { httpStatus: 503, code: 99991401, msg: 'service unavailable' }
       })
+      const reconnected = await saveAndConnectLarkApp(service, async () => undefined, {
+        botId: bot.id,
+        appId: APP_SCOUT,
+        appSecret: 'sec_perm_1',
+        region: 'feishu',
+        replaceAppId: APP_SCOUT
+      })
+      expect(reconnected.status).toBe('connected')
+      expect((await service.credentialStore.getApp(APP_SCOUT))?.canSendReplies).toBe(false)
     } finally {
       warnSpy.mockRestore()
     }

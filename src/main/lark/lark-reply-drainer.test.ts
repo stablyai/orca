@@ -378,15 +378,16 @@ describe('LarkReplyDrainer', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     try {
       await drainer.drain(APP)
-      // Documented permanent refusals are marked done immediately; only 99991672 + 230027 flip card.
+      // Documented permanent refusals are marked done immediately; only 99991672 flips card.
       expect(sent.has(sentKey('d_01_perm_99991672'))).toBe(true)
-      expect(sent.has(sentKey('d_02_perm_230027'))).toBe(true)
       expect(sent.has(sentKey('d_03_not_in_chat'))).toBe(true)
       expect(sent.has(sentKey('d_04_dissolved'))).toBe(true)
-      expect(outcomes).toEqual(['missing_permission', 'missing_permission'])
+      expect(outcomes).toEqual(['missing_permission'])
 
-      // Rate limit 230020, codeless 403/404, 230006, and file-upload 99991672 stay owed and retry.
+      // 230027 (can be external-group capability), rate limit 230020, codeless 403/404, 230006,
+      // and file-upload 99991672 stay owed and retry without flipping the app-wide card.
       for (const id of [
+        'd_02_perm_230027',
         'd_05_rate_230020',
         'd_06_proxy_403',
         'd_07_proxy_404',
@@ -396,8 +397,9 @@ describe('LarkReplyDrainer', () => {
         expect(sent.has(sentKey(id))).toBe(false)
       }
 
-      // Scheduled retry delivers all 5 retried rows cleanly.
+      // Scheduled retry delivers all 6 retried rows cleanly.
       await vi.waitFor(() => expect(sent.size).toBe(owed.length))
+      expect(server.ops.map((op) => op.targetId)).toContain('oc_perm2')
       expect(server.ops.map((op) => op.targetId)).toContain('oc_rate')
       expect(server.ops.map((op) => op.targetId)).toContain('oc_403')
       expect(server.ops.map((op) => op.targetId)).toContain('oc_404')

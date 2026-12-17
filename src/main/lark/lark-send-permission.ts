@@ -15,22 +15,21 @@ import {
 // Per Feishu send-message docs, any one of these three tenant scopes allows sending as an app.
 const SEND_AS_BOT_SCOPES = new Set(['im:message:send_as_bot', 'im:message', 'im:message:send'])
 const SEND_SCOPE_IN_MSG = /(?:^|[\s,[\]('"])im:message(?::send(?:_as_bot)?)?(?:$|[\s,[\])'".])/
-const SEND_PATH = /^\/open-apis\/im\/v1\/messages(?:\/[^/]+\/reply)?$/
 
 // Documented non-permission send/reply refusals that can never recover on retry:
 // 230001 invalid request param; 230002 bot not in group; 230011 message recalled;
 // 230013 bot has no availability to user; 232009 chat already dissolved.
 const PERMANENT_SEND_CODES = new Set([230001, 230002, 230011, 230013, 232009])
+const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
 
 export function isLarkSendPermissionError(error: unknown): boolean {
-  if (!(error instanceof LarkApiError)) {
-    return false
-  }
-  return error.code === 99991672
-    ? SEND_SCOPE_IN_MSG.test(error.apiMessage.toLowerCase())
-    : error.code === 230027 && SEND_PATH.test(error.path)
+  return (
+    error instanceof LarkApiError &&
+    error.code === 99991672 &&
+    SEND_SCOPE_IN_MSG.test(error.apiMessage.toLowerCase())
+  )
 }
 
 export function isLarkPermanentSendFailure(error: unknown): boolean {
@@ -79,15 +78,29 @@ export function recordLarkSendOutcome(
   app: LarkAppCredential | undefined,
   outcome: LarkSendOutcome
 ): void {
-  const next = outcome === 'sent'
-  if (!app || (next ? app.canSendReplies !== false : app.canSendReplies === false)) {
+  if (!app) {
     return
   }
+  const next = outcome === 'sent'
+  const active = inFlightOutcomeWrites.get(app.appId) ?? 0
+  if (active === 0 && (next ? app.canSendReplies !== false : app.canSendReplies === false)) {
+    return
+  }
+  inFlightOutcomeWrites.set(app.appId, active + 1)
   void updateMetadata(
     app.appId,
     { canSendReplies: next },
-    (existing) => existing.installationId === app.installationId && existing.canSendReplies !== next
-  )
+    (existing) =>
+      existing.installationId === app.installationId &&
+      (next ? existing.canSendReplies === false : existing.canSendReplies !== false)
+  ).finally(() => {
+    const remaining = (inFlightOutcomeWrites.get(app.appId) ?? 1) - 1
+    if (remaining <= 0) {
+      inFlightOutcomeWrites.delete(app.appId)
+    } else {
+      inFlightOutcomeWrites.set(app.appId, remaining)
+    }
+  })
 }
 
 export async function runLarkOutboxSend(ctx: {
