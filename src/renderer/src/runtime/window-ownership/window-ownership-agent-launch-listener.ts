@@ -1,5 +1,9 @@
 import { launchSessionForkInWindow } from '@/components/terminal-pane/session-fork/terminal-agent-session-fork-launch'
 import { translate } from '@/i18n/i18n'
+import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
+import { openRunChat } from '@/components/automations/runs/automation-run-workspace-action'
+import { resumeAiVaultSessionInNewChat } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-session-resume-in-chat-launch'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { launchWorkItemDirectFromCrossWindowPayload } from '@/lib/workspace/creation/work-item/launch-work-item-direct-cross-window'
 import { launchCreatedWorktreeFromCrossWindowPayload } from '@/lib/workspace/creation/worktree-creation-flow-launch'
 import {
@@ -42,6 +46,39 @@ async function executeOwnerWindowAgentLaunch(
 ): Promise<OwnerLaunchExecutionOutcome> {
   const { workspaceKey: worktreeId, hostId } = request.workspace
   switch (request.payload.kind) {
+    case 'foreground': {
+      const payload = request.payload
+      if (payload.action === 'fix-checks') {
+        return {
+          ok: await startFixChecksAgent({
+            worktreeId,
+            ownerHostId: hostId,
+            requestId: request.requestId,
+            repoId: payload.repoId,
+            basePrompt: payload.basePrompt,
+            launchSource: 'task_page'
+          })
+        }
+      }
+      if (payload.action === 'resume') {
+        void resumeAiVaultSessionInNewChat(
+          { executionHostId: hostId, sessionId: payload.sessionId, prepared: true },
+          payload.agent,
+          worktreeId,
+          request.requestId
+        )
+      } else {
+        const options = {
+          executionHostId: hostId,
+          runtimeEnvironmentId: payload.environmentId,
+          providesInitialSurface: true
+        }
+        void openRunChat(worktreeId, payload.sessionId, payload.environmentId, (id) =>
+          activateAndRevealWorkspace(id, options)
+        )
+      }
+      return { ok: true }
+    }
     case 'work-item-direct':
       return launchWorkItemDirectFromCrossWindowPayload(
         request.requestId,
@@ -185,6 +222,9 @@ export function createOwnerWindowAgentLaunchHandler(
       const { workspaceKey, hostId } = request.workspace
       if (useAppStore.getState().getKnownWorktreeById(workspaceKey, hostId)) {
         return true
+      }
+      if (request.payload.kind === 'foreground') {
+        return false
       }
       await useAppStore
         .getState()
