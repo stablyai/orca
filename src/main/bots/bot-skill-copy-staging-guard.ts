@@ -156,6 +156,16 @@ export async function pruneOrphanedSkillCopies(args: {
   platform: NodeJS.Platform
 }): Promise<boolean> {
   const { home, realHome, agentSkillsDir, recorded, activeKeys, platform } = args
+  let hasOrphanCandidate = false
+  for (const [entry, record] of recorded.entries()) {
+    if (!record.pendingBackup && !activeKeys.has(normalizeSkillEntryKey(entry, platform))) {
+      hasOrphanCandidate = true
+      break
+    }
+  }
+  if (!hasOrphanCandidate) {
+    return false
+  }
   let changed = false
   const parentState = await inspectPathState(join(home, '.agents', 'skills'))
   if (parentState.state === 'unreadable') {

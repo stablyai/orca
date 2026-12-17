@@ -9,9 +9,15 @@ import { JournalSqlStatusContext } from './journal-sql-status-context'
 import { journalDomainContextHead } from './journal-sql-continuation-context'
 import type { JournalRequestFailureRead, JournalRequestMark } from './journal-request-failure'
 import { SEND_ANSWERED_TURN_SQL } from './database/journal-submission-window-indexes'
+import { nativeChatUsageLimitOfRow } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { readUsageLimitChain } from './journal-sql-status-cuts'
 
+export type JournalRequestFailureSnapshot = AgentJournalSnapshot & {
+  quotaStop?: { resetsAt?: number; retries: string[] }
+}
 export type JournalRequestFailureResult =
-  | { kind: 'request-failure'; snapshot: AgentJournalSnapshot }
+  | { kind: 'request-failure'; snapshot: JournalRequestFailureSnapshot }
   | { kind: 'running-request'; request: JournalRequestMark | null }
 
 /** One request's words, including late scoped diagnostics, share one reader snapshot. */
@@ -47,6 +53,7 @@ export function readJournalSqlRequestFailure(
   const { db, prefix } = scope
   const items: AgentJournalRenderItem[] = []
   const submissions: AgentJournalSubmission[] = []
+  let quotaStop: JournalRequestFailureSnapshot['quotaStop']
   if (operation.requestKind === 'refused-send') {
     const row = db
       .prepare(`SELECT payload_json FROM journal_submission_attempts
@@ -99,7 +106,49 @@ export function readJournalSqlRequestFailure(
             Number(b.ordinal) - Number(a.ordinal)
         )[0]
       if (last) {
-        items.push(scope.decode<AgentJournalRenderItem>(scope.examined(last).payload_json))
+        const row = scope.decode<AgentJournalRenderItem>(scope.examined(last).payload_json)
+        items.push(row)
+        const limit = last === scoped ? nativeChatUsageLimitOfRow(row) : null
+        if (limit && readAgentJournalTurn(items[0]?.body)?.outcome === 'failure') {
+          const position = {
+            sequence: Number(turn.sequence),
+            sequenceIndex: Number(turn.sequence_index),
+            ordinal: Number(turn.ordinal)
+          }
+          const retries: string[] = []
+          quotaStop = { resetsAt: limit.resetsAt, retries }
+          if (limit.resetsAt !== undefined) {
+            const state = new JournalSqlStatusContext(scope)
+            const payerKey = (id: string) => {
+              const payer = state.itemLaunchAccount(id)
+              const account =
+                payer?.accountId ?? (payer?.route === 'system' ? payer.fence : undefined)
+              return account === undefined
+                ? null
+                : JSON.stringify([payer?.route, payer?.accountHome, account])
+            }
+            readUsageLimitChain(
+              state,
+              operation.id,
+              position,
+              { remaining: 64 },
+              (id, previous, prior) => {
+                const payer = payerKey(id)
+                if (
+                  readAgentJournalTurn(previous.item.body)?.outcome !== 'failure' ||
+                  !payer ||
+                  payer !== payerKey(previous.item.itemId) ||
+                  prior.resetsAt !== limit.resetsAt ||
+                  prior.window !== limit.window
+                ) {
+                  return false
+                }
+                retries.push(previous.item.itemId)
+                return true
+              }
+            )
+          }
+        }
       }
       const rejected = db
         .prepare(`SELECT payload_json FROM journal_submission_attempts
@@ -121,7 +170,8 @@ export function readJournalSqlRequestFailure(
       sessionId: scope.sessionId,
       cursor: journalDomainContextHead(db, scope),
       items,
-      submissions
+      submissions,
+      ...(quotaStop ? { quotaStop } : {})
     }
   }
 }

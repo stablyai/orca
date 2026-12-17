@@ -33,6 +33,7 @@ import zapierLogo from '@/assets/connector-brands/zapier.svg'
 import { DiscordIcon } from '../../icons/DiscordIcon'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { GoogleIcon } from '../../icons/GoogleIcon'
+import { IMessageIcon } from '../../icons/IMessageIcon'
 import { LarkIcon } from '../../icons/LarkIcon'
 import { WeComIcon } from '../../icons/WeComIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
@@ -58,7 +59,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   slack: { logo: slackLogo, Icon: SlackIcon },
   discord: { Icon: DiscordIcon },
   telegram: { logo: telegramLogo, Icon: TelegramIcon },
-  imessage: { logo: imessageLogo },
+  imessage: { logo: imessageLogo, Icon: IMessageIcon },
   lark: { logo: larkLogo, Icon: LarkIcon },
   wecom: { Icon: WeComIcon },
   google: { logo: googleLogo, Icon: GoogleIcon },
