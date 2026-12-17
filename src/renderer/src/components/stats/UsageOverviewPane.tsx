@@ -7,6 +7,7 @@ import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { StatCard } from './StatCard'
+import { CurrentAllowances } from './CurrentAllowances'
 import { getRecentUsageDays } from './usage-overview-daily-series'
 import { buildUsageOverview, formatUsageCost } from './usage-overview-model'
 import { formatTokens } from './usage-formatters'
@@ -199,6 +200,8 @@ export function UsageOverviewPane(): React.JSX.Element {
             </TooltipContent>
           </Tooltip>
         </div>
+
+        <CurrentAllowances />
 
         {allProvidersKnown && !overview.hasAnyEnabledProvider ? (
           <div className="mt-4 rounded-lg border border-dashed border-border/60 bg-card/30 px-4 py-5">
