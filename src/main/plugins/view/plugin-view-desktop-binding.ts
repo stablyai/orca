@@ -87,7 +87,10 @@ export function bindPluginDesktopViews(
           executionHostId: 'local',
           alias
         })
-        if (!target) {
+        if (target === null) {
+          return contents()
+        }
+        if (target === undefined) {
           throw new Error('Orca cannot resolve the workspace for this file.')
         }
         const ws = runtime.resolveWorkspaceIdentity(target.worktree.id, target.executionHostId)

@@ -52,7 +52,10 @@ export abstract class OrcaRuntimeWithResolveKnownWorkspaceFileTarget extends Run
   }
 
   peekPublishedWorkspaceFileTarget(request: FileTargetRequest) {
-    return this.findWorkspaceFileTarget(this.resolvedWorktrees.peek()?.worktrees ?? [], request)
+    const snapshot = this.resolvedWorktrees.peek()
+    const target = this.findWorkspaceFileTarget(snapshot?.worktrees ?? [], request)
+    // Only a published list can establish that a file is outside every workspace.
+    return target ?? (snapshot ? null : undefined)
   }
 
   private findWorkspaceFileTarget(
