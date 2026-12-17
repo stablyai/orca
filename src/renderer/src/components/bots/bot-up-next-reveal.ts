@@ -6,7 +6,7 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { beginBotSuggestionsRequest, cancelBotSuggestionsRequest } from './items/bot-item-open'
-import { askPanelBeforeSwitchingBots } from './settings-view/bot-settings-leave-guard'
+import { askPanelBeforeOpeningSuggestions } from './settings-view/bot-settings-leave-guard'
 import { readBotSettingsPlace } from './settings-view/bot-settings-place'
 import { watchBotPanelNavigation } from './use-bot-panel-memory'
 
@@ -65,13 +65,13 @@ export async function openBotUpNext(bot: Bot, latestClick: () => boolean): Promi
     readBotSettingsPlace('panel') === place
   let opened = false
   try {
-    // Switching workspaces unmounts the source editor before the target can take the request.
-    if (!isActive(bot) && place?.page) {
+    // Switching bots unmounts the editor. Even the active bot can wait for a chat tab past a Memory write.
+    if (place?.page && (place.page === 'memory' || !isActive(bot))) {
       stopSwitch = subscribeAppStoreKeys(
         ['activeWorktreeId', 'activeWorkspaceExecutionHostId', 'activeView'],
         cancelBotSuggestionsRequest
       )
-      if (!(await askPanelBeforeSwitchingBots(() => opening.finish(false))) || !current()) {
+      if (!(await askPanelBeforeOpeningSuggestions(() => opening.finish(false))) || !current()) {
         return false
       }
       stopSwitch()

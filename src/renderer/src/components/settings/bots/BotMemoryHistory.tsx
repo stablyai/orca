@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ChevronRight, Minus, Pencil, Plus, RotateCcw, Sparkles, Undo2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { SettingsInsetGroup } from '@/components/bots/settings-view/BotSettingsRows'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useBotMemoryWrite } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { botErrorMessage } from '@/components/bots/bot-presentation'
 import { cn } from '@/lib/class-names'
 import type { BotMemoryHistoryView } from '../../../../../shared/bots/bot-memory-history'
@@ -149,9 +150,10 @@ export function BotMemoryHistory({
     }
   }, [load, version, undone])
 
+  const write = useBotMemoryWrite(useId())
   const undoRow = async (id: string): Promise<void> => {
     try {
-      if (!(await undo(id))) {
+      if (!(await write(() => undo(id)))) {
         toast(
           t(
             'settings.bots.memoryHistory.nothingToUndo',

@@ -3,12 +3,13 @@ import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-li
 import { afterEach, expect, it } from 'vitest'
 import { beginBotSuggestionsRequest } from '@/components/bots/items/bot-item-open'
 import {
-  askPanelBeforeSwitchingBots,
+  askPanelBeforeOpeningSuggestions,
   BotSettingsLeaveGuardContext,
   createBotSettingsLeaveGuards,
   usePanelLeaveGuards
 } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { setBotSettingsPlace } from '@/components/bots/settings-view/bot-settings-place'
+import { BotMemoryHistory } from './BotMemoryHistory'
 import { BotMemoryList } from './BotMemoryList'
 
 afterEach(() => {
@@ -65,6 +66,67 @@ it('does not write an accepted draft twice when closing before the refresh retur
   expect(disk).toEqual(['Amber', 'Blue', 'Only once'])
 })
 
+it('keeps both close-time writes protected after Facts unmounts, even if one fails', async () => {
+  const guards = createBotSettingsLeaveGuards()
+  const add = Promise.withResolvers<void>()
+  const reword = Promise.withResolvers<void>()
+  const { unmount } = render(
+    <BotSettingsLeaveGuardContext.Provider value={guards}>
+      <BotMemoryList
+        file={{ disk: '- Amber', refresh: async () => {} }}
+        edits={{ add: () => add.promise, reword: () => reword.promise, forget: async () => {} }}
+      />
+    </BotSettingsLeaveGuardContext.Provider>
+  )
+  fireEvent.change(screen.getByRole('textbox'), { target: { value: 'Blue' } })
+  fireEvent.click(screen.getByText('Amber'))
+  fireEvent.change(screen.getByRole('textbox', { name: 'Memory' }), { target: { value: 'Red' } })
+  unmount()
+  expect.soft(await guards.ask('suggestions')).toBe(false)
+  await act(async () => reword.reject(new Error('Write failed')))
+  expect.soft(await guards.ask('suggestions')).toBe(false)
+  await act(async () => add.resolve())
+  expect(await guards.ask('suggestions')).toBe(true)
+})
+
+it('revokes a previously approved switch even when Undo finds nothing left to change', async () => {
+  const guards = createBotSettingsLeaveGuards()
+  const undo = Promise.withResolvers<boolean>()
+  renderHook(() => usePanelLeaveGuards(guards))
+  const { unmount } = render(
+    <BotSettingsLeaveGuardContext.Provider value={guards}>
+      <BotMemoryHistory
+        version="- Amber"
+        load={async () => [
+          {
+            id: 'one',
+            at: 1,
+            by: { kind: 'owner' },
+            chat: null,
+            change: { added: [{ line: '- Amber', after: null }], removed: [] },
+            undoable: true
+          }
+        ]}
+        undo={() => undo.promise}
+        onChanged={async () => {}}
+      />
+    </BotSettingsLeaveGuardContext.Provider>
+  )
+  fireEvent.click(await screen.findByRole('button'))
+  const opening = beginBotSuggestionsRequest({ id: 'other', hostId: 'local' }, () => {})
+  try {
+    expect(await askPanelBeforeOpeningSuggestions(() => opening.finish(false))).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    unmount()
+    expect.soft(await guards.ask('suggestions')).toBe(false)
+    await act(async () => undo.resolve(false))
+    expect(await guards.ask('suggestions')).toBe(true)
+    expect(opening.current()).toBe(false)
+  } finally {
+    opening.finish(false)
+  }
+})
+
 it('keeps a pending write across an equivalent Memory reopen after the list unmounts', async () => {
   const place = { botId: 'bot', hostId: 'local', page: 'memory' } as const
   setBotSettingsPlace('panel', place)
@@ -92,7 +154,7 @@ it('revokes an approved bot switch even if the new write finishes before activat
   renderHook(() => usePanelLeaveGuards(guards))
   const opening = beginBotSuggestionsRequest({ id: 'other', hostId: 'local' }, () => {})
   try {
-    expect(await askPanelBeforeSwitchingBots(() => opening.finish(false))).toBe(true)
+    expect(await askPanelBeforeOpeningSuggestions(() => opening.finish(false))).toBe(true)
     fireEvent.click(forget[0])
     await act(async () => first.resolve())
     expect(opening.current()).toBe(false)
