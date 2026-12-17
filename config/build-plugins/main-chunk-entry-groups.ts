@@ -305,6 +305,10 @@ export function classifyPackedBackendLazyChunk(id: string): string {
   if (normalized.includes('/src/main/persistence/moving-wsl-projects/')) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}remote`
   }
+  // MCP hosting shares its SDK transport with agent MCP skills; in integrations it makes GitHub PR refresh load agents.
+  if (/\/src\/(?:main|shared)\/mcp-servers\//.test(normalized)) {
+    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
+  }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {
     if (rule.pattern.test(normalized)) {
       return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${rule.chunk.slice(PACKED_LAZY_CHUNK_PREFIX.length)}`

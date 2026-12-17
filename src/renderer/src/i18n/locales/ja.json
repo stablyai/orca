@@ -32959,7 +32959,6 @@
       "there": "そこ",
       "executionComputer": "この Agent が実行されるコンピュータ",
       "yourComputer": "自分のコンピュータ",
-      "confirmRoleWarning": "{{server}} で {{roles}} のロールを持つ人は、後から追加された人も含め、{{name}} に依頼してそのツールを利用できます。承認には引き続き本人の許可が必要です。",
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿"
@@ -34578,13 +34577,9 @@
         "appAlreadyLinked": "この {{service}} アプリはすでに別のコンピューターで接続されています。そちらで接続を解除するか、別のアプリを使用してください。"
       },
       "whoCanAsk": {
-        "searchIn": "{{org}} のユーザーを検索",
         "peopleIn": "{{org}} のユーザー",
-        "noMatch": "「{{query}}」に一致するユーザーが見つかりません",
-        "noMatchDetail": "{{name}} が {{org}} で確認したユーザーがここに表示されます。",
         "outsiders": "{{org}} のその他のユーザーには、オーナーまたは招待された人のみが依頼できる旨が返信されます。",
-        "notYet": "{{org}} のユーザーを追加するには {{service}} に再接続してください。",
-        "loadFailed": "{{service}} からユーザーを読み込めませんでした。もう一度お試しください。"
+        "notYet": "{{org}} のユーザーを追加するには {{service}} に再接続してください。"
       },
       "connection": {
         "diagnosticsCopied": "診断情報をクリップボードにコピーしました",

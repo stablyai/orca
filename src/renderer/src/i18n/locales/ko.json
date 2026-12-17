@@ -32945,7 +32945,6 @@
       "there": "그곳",
       "executionComputer": "이 에이전트가 실행되는 컴퓨터",
       "yourComputer": "내 컴퓨터",
-      "confirmRoleWarning": "{{server}}에서 {{roles}} 역할이 있는 사람은 나중에 추가되더라도 {{name}}에 요청하고 해당 도구를 사용할 수 있습니다. 승인에는 여전히 사용자의 허가가 필요합니다.",
       "reachDiscord": "{{name}} 이름으로 Discord에 게시",
       "reachTelegram": "{{name}} 이름으로 Telegram에 게시",
       "reachLark": "{{name}} 이름으로 Feishu / Lark에 게시"
@@ -34567,13 +34566,9 @@
         "appAlreadyLinked": "이 {{service}} 앱은 이미 다른 컴퓨터에 연결되어 있습니다. 그곳에서 연결을 해제하거나 별도의 앱을 사용하세요."
       },
       "whoCanAsk": {
-        "searchIn": "{{org}}에서 사람 검색",
         "peopleIn": "{{org}}의 사람",
-        "noMatch": "“{{query}}”와(과) 일치하는 사람이 없습니다",
-        "noMatchDetail": "{{name}}이(가) {{org}}에서 확인한 사람이 여기에 표시됩니다.",
         "outsiders": "{{org}}의 나머지 사용자에게는 소유자 또는 초대된 사람만 질문할 수 있다고 안내됩니다.",
-        "notYet": "{{org}}에서 사람을 추가하려면 {{service}}를 다시 연결하세요.",
-        "loadFailed": "{{service}}에서 사람을 불러오지 못했습니다. 다시 시도하세요."
+        "notYet": "{{org}}에서 사람을 추가하려면 {{service}}를 다시 연결하세요."
       },
       "connection": {
         "diagnosticsCopied": "진단 정보가 클립보드에 복사되었습니다",
