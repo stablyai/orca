@@ -38,11 +38,13 @@ export const BOT_SET_HANDLERS: Record<string, CommandHandler> = {
       updates: { ...(edit.agent ? { agent: setup.agent } : {}), launch: launch ?? null }
     })
     printResult(result, json, ({ bot: updated }) => {
-      const agentNote = updated.agent === bot.agent ? '' : ` on ${updated.agent}`
       const model = updated.launch?.model ?? 'the default model'
       const effort = updated.launch?.options?.effort
       const effortNote = effort ? ` (effort ${effort})` : ''
-      return `Updated ${updated.name} to use ${model}${effortNote}${agentNote}. On hosts that sync bot settings to open chats, chats using its defaults switch on their next turn.`
+      const message = `Updated ${updated.name} to use ${model}${effortNote}`
+      return updated.agent === bot.agent
+        ? `${message}.`
+        : `${message} on ${updated.agent}. The owner’s Home Chat follows on its next turn unless you choose another agent in the chat. Existing side chats keep their agent.`
     })
   }
 }

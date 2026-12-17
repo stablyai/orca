@@ -130,7 +130,7 @@ it('changes only the requested agent and launch choices and preserves them when 
     expect(sent).toEqual({ agent: 'codex', launch: null })
     expect(bot).not.toHaveProperty('launch')
 
-    // Choices passed with --agent are checked against the new agent and saved together.
+    // Pi requires provider/id even when the current agent accepts bare model IDs.
     expect(await set('--agent', 'pi', '--model', 'bare-model')).toMatchObject({
       ok: false,
       error: { code: 'invalid_argument', message: expect.stringContaining('provider/id') }

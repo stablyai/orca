@@ -59,9 +59,10 @@ export const BOT_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca bot set --bot <name> [--agent <id>] [--model <id>] [--effort <level>] [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'bot', 'agent', 'model', 'effort'],
     notes: [
-      'Pass --agent, --model, --effort or a mix. A choice you leave out keeps its current value.',
-      '--agent switches the bot to another agent (claude, codex…; a wrong id lists them all), as Bot Settings does. The new agent starts on its own default model and effort unless --model or --effort come with it; those are checked against the new agent.',
-      'On hosts that sync bot settings to open chats, chats using the bot’s defaults pick up the change on their next turn.'
+      'Pass at least one of --agent, --model or --effort. Omitted settings stay the same unless you switch agents, in which case the new agent’s defaults apply.',
+      'The CLI checks the agent ID and rejects blank or overly long model and effort values. Pi requires a provider/id model. The CLI does not verify that the agent supports the model or effort.',
+      'The owner’s Home Chat follows the new agent on its next turn unless you choose another agent in the chat. Existing side chats keep their agent.',
+      'Hosts that sync model and effort changes apply them only to eligible chats already using the bot’s agent.'
     ]
   },
   {

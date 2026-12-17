@@ -34,7 +34,7 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   'bot item list': { cursor: '--cursor <c>           Cursor printed with the previous page' },
   'bot set': {
     bot: '--bot <name>           The bot to change',
-    agent: '--agent <id>           The agent the bot runs on',
+    agent: "--agent <id>           The bot's default agent",
     model: "--model <id>           The bot's default model",
     effort: "--effort <level>       The bot's default reasoning effort"
   },
