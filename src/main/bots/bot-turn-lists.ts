@@ -35,10 +35,6 @@ export function freshBotLists(): BotListReceipt {
   return { chats: EMPTY, work: EMPTY }
 }
 
-export function forgottenBotLists({ chats, work }: BotListReceipt): BotListReceipt {
-  return { chats: chats === EMPTY ? EMPTY : UNKNOWN, work: work === EMPTY ? EMPTY : UNKNOWN }
-}
-
 function listUpdate(
   before: string,
   list: BotTurnList | null | undefined,

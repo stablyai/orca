@@ -1,6 +1,7 @@
 // Durable host-side drain coordinator for item_slack_intents: per-item serialization, bounded
 // parallelism, startup recovery, unlink retirement, and clean cancellation on profile/account switch.
 import { CONNECTOR_ITEM_ASK_CARD_FEATURE } from '../../shared/connector-cloud-features'
+import { BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED } from './bot-item-question-origin-card'
 import {
   cycleKey,
   reconcileUnlinkedOpenIntents,
@@ -89,11 +90,25 @@ export class BotItemSlackDrain {
         return
       }
       await store.reconcileSlackIntents(this.rt.now())
-      if (!this.rt.stale(epoch, signal)) {
+      if (this.rt.stale(epoch, signal)) {
+        return
+      }
+      if (!this.isEnabled()) {
+        const hostId = await this.deps.hostId()
+        if (hostId && !this.rt.stale(epoch, signal)) {
+          await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())
+        }
+      } else {
         await reconcileUnlinkedOpenIntents({ rt: this.rt, store, accountId: '', epoch, signal })
+      }
+      if (!this.rt.stale(epoch, signal)) {
         this.nudge()
       }
     })
+
+  private isEnabled(): boolean {
+    return this.deps.enabled ? this.deps.enabled() : BOT_ITEM_QUESTION_ORIGIN_CARD_ENABLED
+  }
 
   onUnlinked = (b: SlackDrainUnlinkedBinding): Promise<void> =>
     b.source !== 'slack'
@@ -116,6 +131,22 @@ export class BotItemSlackDrain {
             this.nudge()
           }
         })
+
+  /** Host opted out: retire all open intents for this host with `continue_in_orca` and flush now. */
+  onDisabled = (): Promise<void> =>
+    this.guarded(async (epoch, signal) => {
+      const [hostId, store] = await Promise.all([this.deps.hostId(), this.deps.existingStore()])
+      if (!hostId || !store || this.rt.stale(epoch, signal)) {
+        return
+      }
+      if (
+        (await store.retireSlackIntents({ hostId, all: true }, 'continue_in_orca', this.rt.now())) >
+          0 &&
+        !this.rt.stale(epoch, signal)
+      ) {
+        this.nudge()
+      }
+    })
 
   private async guarded(fn: (epoch: number, signal: AbortSignal) => Promise<void>): Promise<void> {
     if (this.disposed) {

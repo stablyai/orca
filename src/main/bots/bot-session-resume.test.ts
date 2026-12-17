@@ -405,6 +405,36 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
+it('reasserts empty lists after compaction overtakes a send, once each becomes readable', async () => {
+  const { state, open } = listChat()
+  state.chats = []
+  state.work = []
+  const chat = open()
+  await chat.started()
+  expect((await chat.send())?.text ?? '').toBe('')
+  state.chats = ['tango']
+  state.work = [7]
+  const pending = await chat.send(false)
+  expect(pending?.text).toContain('tango')
+  expect(pending?.text).toContain('Item 7')
+
+  chat.compacted()
+  state.chats = []
+  state.work = []
+  state.offline = true
+  const first = await chat.send()
+  expect(first?.text).toContain('no live work')
+  expect(first?.text).not.toContain('no other chats')
+  state.offline = false
+  const next = await chat.send()
+  expect(next?.text).toContain('no other chats')
+  expect(next?.text).not.toContain('no live work')
+
+  pending?.given(TAKEN)
+  expect(pending?.uncertain?.()).toBeUndefined()
+  expect(await chat.send()).toBeNull()
+})
+
 it('distinguishes lost receipts from a fresh or confirmed empty thread', async () => {
   const { state, open } = listChat()
   state.chats = []

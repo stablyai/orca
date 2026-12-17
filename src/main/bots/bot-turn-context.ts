@@ -29,8 +29,8 @@ import {
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
-import { readBotHomeFiles } from './bot-preamble'
-import { botTurnFirstRunRules } from './bot-turn-first-run'
+import { botRulesBlock, readBotHomeFiles } from './bot-preamble'
+import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
 
@@ -61,7 +61,7 @@ export function createBotTurnContext(
   /** The chats and live work visible to this turn. */
   recentChats: BotTurnNotes['recentChats'] = async () => null,
   /** Idle work for this chat and, outside automation runs, its owner-question reminders. */
-  unansweredQuestionNote: BotTurnNoteRead = async () => null,
+  turnNote: BotTurnNoteRead = async () => null,
   /** Current metadata, so a rename also reaches an already-running chat. */
   currentBotName: (botId: string) => string | null = () => null,
   turnEndWaitMs?: number
@@ -102,7 +102,11 @@ export function createBotTurnContext(
   }
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
-    const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
+    const known = {
+      ...entry.orcaRules,
+      ...(entry.orcaRules.agent ? { block: botRulesBlock(entry.orcaRules.agent) } : {}),
+      name: currentBotName(entry.botId) ?? entry.orcaRules.name
+    }
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
@@ -173,9 +177,7 @@ export function createBotTurnContext(
         relinked(sessionId, stored),
         readBotHomeFiles(fs, stored.folder),
         readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId, message, undefined, recordedIdle).catch(
-          () => null
-        )
+        turnNote(sessionId, stored.botId, message, undefined, recordedIdle).catch(() => null)
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(files.memory),
@@ -184,8 +186,11 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
+      const rules = carriesBotFirstRunRules(message)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        : null
       const skillsNow = skillsUpdate(entry)
-      const text = [...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
+      const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
       const idleKey = unanswered?.idleKey
       const botContextKeys =
         home.contextKeys || idleKey
@@ -227,13 +232,7 @@ export function createBotTurnContext(
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
-        unansweredQuestionNote(
-          sessionId,
-          stored.botId,
-          message,
-          clientMessageId,
-          recordedIdle
-        ).catch(() => null)
+        turnNote(sessionId, stored.botId, message, clientMessageId, recordedIdle).catch(() => null)
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(files.memory),
@@ -243,10 +242,9 @@ export function createBotTurnContext(
       })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true)
       const skillsNow = skillsUpdate(entry)
-      const rules =
-        message.memorySource || message.origin === 'connector'
-          ? null
-          : await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+      const rules = carriesBotFirstRunRules(message)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        : null
       const lists = recent && botTurnListsUpdate(entry.lists, recent)
       const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
       const idleKey = unanswered?.idleKey

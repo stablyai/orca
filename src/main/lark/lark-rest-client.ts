@@ -57,6 +57,8 @@ export type LarkAccessProbeResult = {
 type OutboundMsgType = 'text' | 'interactive' | 'file' | 'image' | 'post'
 type PageResult<T> = { items: T[]; hasMore: boolean; pageToken?: string }
 
+export const LARK_DELETE_REACTION_TIMEOUT_MS = 5_000
+
 const enc = encodeURIComponent
 const toBlob = (b: Buffer | Blob): Blob => (b instanceof Blob ? b : new Blob([new Uint8Array(b)]))
 const toContent = (c: string | LarkRawRecord): string =>
@@ -225,7 +227,10 @@ export class LarkRestClient {
 
   async deleteReaction(messageId: string, reactionId: string): Promise<void> {
     const path = `/open-apis/im/v1/messages/${enc(messageId)}/reactions/${enc(reactionId)}`
-    await this.transport.authedJson('DELETE', path)
+    await this.transport.authedJson('DELETE', path, undefined, {
+      maxRateLimitRetries: 0,
+      timeoutMs: LARK_DELETE_REACTION_TIMEOUT_MS
+    })
   }
 
   async uploadFile(input: {

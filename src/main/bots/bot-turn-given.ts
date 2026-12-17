@@ -1,12 +1,7 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
 import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
-import {
-  type BotListReceipt,
-  restoredBotLists,
-  freshBotLists,
-  forgottenBotLists
-} from './bot-turn-lists'
+import { type BotListReceipt, restoredBotLists, freshBotLists } from './bot-turn-lists'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
   botMemoryKnown,
@@ -131,7 +126,8 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     soul: null,
     memory: null,
     memoryText: null,
-    lists: forgottenBotLists(entry.lists),
+    // An in-flight send can populate even a previously empty list after compaction.
+    lists: restoredBotLists(),
     idleItems: null,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
@@ -142,9 +138,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
 
 /** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
 export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  return held === null && entry.orcaRules.recorded !== null
-    ? { ...clearedBotTurnFiles(entry), lists: restoredBotLists() }
-    : {}
+  return held === null && entry.orcaRules.recorded !== null ? clearedBotTurnFiles(entry) : {}
 }
 
 /** SOUL.md, MEMORY.md and memory/ as a turn of any kind sends them: each that differs from what the
