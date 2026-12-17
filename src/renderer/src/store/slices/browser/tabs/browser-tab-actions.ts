@@ -45,6 +45,7 @@ export function createBrowserTabActions(
   | 'openBrowserProfileTabInActiveWorkspace'
 > {
   return {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a split can be refused, so the no-split overload always returns a tab.
     createBrowserTab: ((
       worktreeId: string,
       url: string,
