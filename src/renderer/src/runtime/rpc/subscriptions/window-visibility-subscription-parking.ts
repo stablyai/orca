@@ -20,7 +20,7 @@ import {
 export const WINDOW_VISIBILITY_SUBSCRIPTION_PARK_DELAY_BACKOFF_LIMIT = 8
 export const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_INITIAL_MS = 1_000
 const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_MAX_MS = 30_000
-const WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_JITTER_MS = 250
+const RETRY_JITTER_MS = 250
 
 export type WindowVisibilitySubscriptionContext = {
   visibilityGeneration: number
@@ -89,17 +89,17 @@ export function installWindowVisibilitySubscriptionParking(
     if (disposed || !entry.desired || entry.retryTimer !== null) {
       return
     }
-    const exponentialDelay = Math.min(
+    const base = Math.min(
       WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_INITIAL_MS * 2 ** Math.min(entry.retryAttempt, 5),
       WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_MAX_MS
     )
-    const jitter = Math.floor(Math.random() * WINDOW_VISIBILITY_SUBSCRIPTION_RETRY_JITTER_MS)
+    const delay = entry.wakeWorktreeId ? 0 : base + Math.floor(Math.random() * RETRY_JITTER_MS)
     entry.retryAttempt += 1
     entry.retryTimer = setTimeout(() => {
       entry.retryTimer = null
       widenScopedWakeForRetry(entry, entries, options)
       startEntry(entry, spec)
-    }, exponentialDelay + jitter)
+    }, delay)
   }
 
   function endEntry(
