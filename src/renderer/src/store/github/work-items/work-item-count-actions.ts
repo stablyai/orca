@@ -109,7 +109,8 @@ export const createWorkItemCountActions = (
     const valid = counts.flatMap((count) => (count === undefined ? [] : [count]))
     const answer = {
       totalCount: valid.reduce((sum, count) => sum + count, 0),
-      totalPages: getWorkItemCountedTotalPages(valid, perRepoLimit)
+      totalPages: getWorkItemCountedTotalPages(valid, perRepoLimit),
+      byScope: Object.fromEntries(attempts.map((attempt, index) => [attempt.scope, valid[index]]))
     }
     return attempts.every((attempt) => attempt.binding)
       ? owner.answer(key, attempts, answer, query, perRepoLimit)

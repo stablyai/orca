@@ -23,7 +23,7 @@ type Evidence = {
   empty: boolean
   fetchedAt: number
 }
-type CountAnswer = { totalCount: number; totalPages: number }
+type CountAnswer = { totalCount: number; totalPages: number; byScope: Record<string, number> }
 type CountRecord = {
   answer: CountAnswer
   scopes: string[]
@@ -117,10 +117,12 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
     }
     // Collected first so the one pass never visits the aliases it adds.
     const aliases = new Map<string, CountRecord>()
-    for (const value of this.counts.values()) {
-      if (value.scopes.some((scope) => scopes.has(scope))) {
-        const next = value.scopes.map((scope) => scopes.get(scope) ?? scope)
-        aliases.set(this.countKey(next, value.query, value.limit), { ...value, scopes: next })
+    for (const v of this.counts.values()) {
+      if (v.scopes.some((scope) => scopes.has(scope))) {
+        const next = v.scopes.map((scope) => scopes.get(scope) ?? scope)
+        const byScope = Object.fromEntries(v.scopes.map((s, i) => [next[i], v.answer.byScope[s]]))
+        const answer = { ...v.answer, byScope }
+        aliases.set(this.countKey(next, v.query, v.limit), { ...v, scopes: next, answer })
       }
     }
     for (const [key, value] of aliases) {
@@ -132,9 +134,10 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
   private evidenceKey(attempt: Attempt, query: string) {
     return JSON.stringify([attempt.scope, query.trim()])
   }
-  private retire(scope: string, query?: string) {
+  private retire(scope: string, query?: string, keepZero = false) {
     for (const [key, value] of this.counts) {
-      if (value.scopes.includes(scope) && (query === undefined || value.query === query)) {
+      const hit = value.scopes.includes(scope) && !(keepZero && value.answer.byScope[scope] === 0)
+      if (hit && (query === undefined || value.query === query)) {
         this.counts.delete(key)
       }
     }
@@ -218,7 +221,8 @@ export class GitHubSourceCollections extends GitHubSourceOwnership {
         fetchedAt: Date.now()
       })
       if (empty) {
-        this.retire(attempt.scope, query.trim())
+        // An empty page contradicts only a count that saw rows for this scope; zero-count repos keep the shared pages.
+        this.retire(attempt.scope, query.trim(), true)
       }
     }
     return true
