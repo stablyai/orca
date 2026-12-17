@@ -35,14 +35,18 @@ async function isSocket(path: string): Promise<boolean> {
 
 async function resolveStandaloneRuntimeDir(
   env: NodeJS.ProcessEnv,
-  canonicalDir: string | null
+  canonicalDir: string | null,
+  allowPrivateSocket: boolean
 ): Promise<string | null> {
   for (const dir of new Set([canonicalDir, env.XDG_RUNTIME_DIR])) {
     if (!dir) {
       continue
     }
-    // Only the standalone probe verifies that a session bus alone supports systemd-run.
-    if ((await isSocket(join(dir, 'systemd', 'private'))) || (await isSocket(join(dir, 'bus')))) {
+    // Keep deferred desktop launches independent of private-only managers.
+    if (
+      (await isSocket(join(dir, 'bus'))) ||
+      (allowPrivateSocket && (await isSocket(join(dir, 'systemd', 'private'))))
+    ) {
       return dir
     }
   }
@@ -132,6 +136,7 @@ export async function resolveAppProviderOwnerScope(
 }
 
 export type StandaloneAppProviderScopeDeps = {
+  allowPrivateSocket?: boolean
   platform?: NodeJS.Platform
   env?: NodeJS.ProcessEnv
   uid?: number
@@ -185,7 +190,7 @@ export async function resolveStandaloneAppProviderOwnerScope(
     find('true'),
     deps.resolveManagerRuntimeDir
       ? deps.resolveManagerRuntimeDir(env, canonicalDir)
-      : resolveStandaloneRuntimeDir(env, canonicalDir)
+      : resolveStandaloneRuntimeDir(env, canonicalDir, deps.allowPrivateSocket === true)
   ])
   if (!systemdRun || !envBinary || !trueBinary || !managerRuntimeDir) {
     return null
@@ -242,7 +247,7 @@ export async function resolveStandaloneAppProviderOwnerScope(
     ) {
       return null
     }
-    const alternate = await resolveStandaloneRuntimeDir(env, null)
+    const alternate = await resolveStandaloneRuntimeDir(env, null, deps.allowPrivateSocket === true)
     if (!alternate || !(await acceptsScope(alternate))) {
       return null
     }
@@ -285,9 +290,15 @@ export function initializeAppProviderOwnerScope(pidPath: string | null): Promise
 
 /** Populate the cached app-side provider scope asynchronously; a failed standalone probe never clobbers a valid daemon scope. */
 async function populateAppProviderOwnerScope(pidPath: string | null): Promise<void> {
+  let daemonSlicePresent = false
   if (pidPath) {
     const daemonBacked = await resolveAppProviderOwnerScope({
-      readDaemonScopeUnit: async () => (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null
+      readDaemonScopeUnit: async () =>
+        (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null,
+      sliceExists: async (path) => {
+        daemonSlicePresent = await pathExistsAsync(path)
+        return daemonSlicePresent
+      }
     })
     if (daemonBacked) {
       cachedAppProviderScope = daemonBacked
@@ -297,7 +308,9 @@ async function populateAppProviderOwnerScope(pidPath: string | null): Promise<vo
   if (cachedAppProviderScope) {
     return
   }
-  standaloneScopeProbeInFlight ??= resolveStandaloneAppProviderOwnerScope().finally(() => {
+  standaloneScopeProbeInFlight ??= resolveStandaloneAppProviderOwnerScope({
+    allowPrivateSocket: daemonSlicePresent
+  }).finally(() => {
     standaloneScopeProbeInFlight = null
   })
   const standalone = await standaloneScopeProbeInFlight
