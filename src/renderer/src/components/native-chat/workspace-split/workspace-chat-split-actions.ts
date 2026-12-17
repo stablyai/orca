@@ -9,7 +9,8 @@ import type { ShownNativeChatSurfaceEntry } from '../pane/routing/native-chat-su
 import {
   createWorkspaceChatSplitSelector,
   selectedWorkspaceChat,
-  useWorkspaceChatSplitStore
+  useWorkspaceChatSplitStore,
+  workspaceChatMatchesHost
 } from './workspace-chat-split'
 
 export function startWorkspaceChatSplit(worktreeId: string, owner: ExecutionHostId): void {
@@ -25,7 +26,7 @@ export function startWorkspaceChatSplit(worktreeId: string, owner: ExecutionHost
   }
   const first = selectedWorkspaceChat(state, activeId)
   const second = selectedWorkspaceChat(state, worktreeId)
-  if (first && second && second.owner === owner) {
+  if (first && second && workspaceChatMatchesHost(state, second, owner)) {
     const { split } = useWorkspaceChatSplitStore.getState()
     if (split && createWorkspaceChatSplitSelector(split)(state)) {
       if (split.panes.some((pane) => pane.worktreeId === worktreeId)) {
@@ -54,7 +55,7 @@ export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry)
   }
   const remaining = entries.filter((_, paneIndex) => paneIndex !== index)
   if (entries[index]!.isFocusedGroup) {
-    focusWorkspaceChatSplitPane(remaining[Math.min(index, remaining.length - 1)]!, 'focus-only')
+    focusWorkspaceChatSplitPane(remaining[Math.min(index, remaining.length - 1)]!)
     if (useWorkspaceChatSplitStore.getState().split !== split) {
       return
     }
@@ -67,10 +68,7 @@ export function removeWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry)
   })
 }
 
-export function focusWorkspaceChatSplitPane(
-  entry: ShownNativeChatSurfaceEntry,
-  navigationIntent?: 'focus-only'
-): void {
+export function focusWorkspaceChatSplitPane(entry: ShownNativeChatSurfaceEntry): void {
   const state = useAppStore.getState()
   const current = selectedWorkspaceChat(state, entry.worktreeId)
   if (current?.tabId !== entry.tab.id || current.owner !== entry.owner) {
@@ -78,14 +76,17 @@ export function focusWorkspaceChatSplitPane(
     return
   }
   const activeId = getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId)
-  if (activeId !== entry.worktreeId || state.activeWorkspaceExecutionHostId !== entry.owner) {
+  if (
+    activeId !== entry.worktreeId ||
+    !workspaceChatMatchesHost(state, current, state.activeWorkspaceExecutionHostId)
+  ) {
     const host = parseExecutionHostId(entry.owner)
     if (!host) {
       return
     }
     const activated = activateAndRevealWorkspace(entry.worktreeId, {
       executionHostId: host.id,
-      navigationIntent,
+      navigationIntent: 'focus-only',
       providesInitialSurface: true,
       revealInSidebar: false
     })

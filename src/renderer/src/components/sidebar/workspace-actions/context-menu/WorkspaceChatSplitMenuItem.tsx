@@ -8,6 +8,7 @@ import {
   createWorkspaceChatSplitSelector,
   selectedWorkspaceChat,
   useWorkspaceChatSplitStore,
+  workspaceChatMatchesHost,
   workspaceChatSplitKeys
 } from '@/components/native-chat/workspace-split/workspace-chat-split'
 import { startWorkspaceChatSplit } from '@/components/native-chat/workspace-split/workspace-chat-split-actions'
@@ -44,7 +45,7 @@ export function WorkspaceChatSplitMenuItem({
       activeId !== null &&
       activeId !== worktreeId &&
       selectedWorkspaceChat(state, activeId, ownership) !== null &&
-      selectedWorkspaceChat(state, worktreeId, ownership)?.owner === owner
+      workspaceChatMatchesHost(state, selectedWorkspaceChat(state, worktreeId, ownership), owner)
     )
   })
   if (!available || entries?.some((entry) => entry.worktreeId === worktreeId)) {

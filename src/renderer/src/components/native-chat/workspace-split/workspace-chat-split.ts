@@ -3,8 +3,10 @@ import {
   getWindowOwnershipSnapshot,
   isTabOwnedByThisWindow
 } from '@/lib/workspace/ownership/window-ownership-client'
+import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import type { AppState } from '@/store/types'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   SEAM_TAB_MAP_FIELDS,
   SEAM_WORKSPACE_RECORD_FIELDS
@@ -50,6 +52,22 @@ export const workspaceChatSplitKeys = [
 
 type WorkspaceChatSplitState = Pick<AppState, (typeof workspaceChatSplitKeys)[number]>
 
+export function workspaceChatMatchesHost(
+  state: WorkspaceChatSplitState,
+  chat: WorkspaceChatSplitPane | null | undefined,
+  host: ExecutionHostId | null
+): boolean {
+  if (!chat || !host) {
+    return false
+  }
+  if (chat.owner === host) {
+    return true
+  }
+  const rows = selectWorktreesByRepo(state)
+  const owner = findIndexedWorktreeOwnerForHost(rows, chat.worktreeId, chat.owner)
+  return owner !== null && owner === findIndexedWorktreeOwnerForHost(rows, chat.worktreeId, host)
+}
+
 export function selectedWorkspaceChat(
   state: WorkspaceChatSplitState,
   worktreeId: string,
@@ -66,17 +84,21 @@ export function selectedWorkspaceChat(
   }
   const owner = structuredAgentSessionOwnerForTab(state, tab)
   if (
-    state.activeWorkspaceExecutionHostId &&
-    state.activeWorkspaceExecutionHostId !== owner &&
-    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) === worktreeId
+    !owner ||
+    !structuredAgentSessionTargetForHost(owner) ||
+    !isTabOwnedByThisWindow(worktreeId, tab.id, owner, ownership)
   ) {
     return null
   }
-  return owner &&
-    structuredAgentSessionTargetForHost(owner) &&
-    isTabOwnedByThisWindow(worktreeId, tab.id, owner, ownership)
-    ? { worktreeId, tabId: tab.id, owner }
-    : null
+  const chat = { worktreeId, tabId: tab.id, owner }
+  if (
+    state.activeWorkspaceExecutionHostId &&
+    getActiveSidebarWorkspaceId(state.activeWorkspaceKey, state.activeWorktreeId) === worktreeId &&
+    !workspaceChatMatchesHost(state, chat, state.activeWorkspaceExecutionHostId)
+  ) {
+    return null
+  }
+  return chat
 }
 
 export function createWorkspaceChatSplitSelector(
@@ -97,7 +119,7 @@ export function createWorkspaceChatSplitSelector(
       state.activePendingCreationId ||
       !activePane ||
       (state.activeWorkspaceExecutionHostId &&
-        state.activeWorkspaceExecutionHostId !== activePane.owner)
+        !workspaceChatMatchesHost(state, activePane, state.activeWorkspaceExecutionHostId))
     ) {
       return null
     }

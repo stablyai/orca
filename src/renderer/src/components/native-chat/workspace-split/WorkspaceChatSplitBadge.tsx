@@ -8,6 +8,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import {
   createWorkspaceChatSplitSelector,
   useWorkspaceChatSplitStore,
+  workspaceChatMatchesHost,
   workspaceChatSplitKeys
 } from './workspace-chat-split'
 
@@ -21,17 +22,15 @@ export const WorkspaceChatSplitBadge = memo(function WorkspaceChatSplitBadge({
   const t = useTranslate()
   const split = useWorkspaceChatSplitStore((state) => state.split)
   const ownership = useWindowOwnershipSnapshot()
-  const included = split?.panes.some(
-    (pane) => pane.worktreeId === worktreeId && pane.owner === owner
-  )
+  const pane = split?.panes.find((entry) => entry.worktreeId === worktreeId)
   const selectEntries = useMemo(
     () => createWorkspaceChatSplitSelector(split, ownership),
     [split, ownership]
   )
   const visible = useAppStoreFieldsWhen(
-    Boolean(included),
+    Boolean(pane),
     workspaceChatSplitKeys,
-    (state) => selectEntries(state) !== null,
+    (state) => workspaceChatMatchesHost(state, pane, owner) && selectEntries(state) !== null,
     false
   )
   if (!visible) {

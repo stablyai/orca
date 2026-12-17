@@ -184,11 +184,14 @@ function replayParkedWorktreeResumeSweep(
   options: ResumeSleepingAgentSessionsOptions | undefined
 ): void {
   // Mirror verdicts can settle after navigation; replayed resumes must not steal the current surface.
-  const isActive = useAppStore.getState().activeWorktreeId === worktreeId
+  const { activeWorktreeId, focusOnlyWorktreeId } = useAppStore.getState()
   // Drop park-time skipClaimKeys; an in-place wake that failed since parking must remain resumable.
   resumeSleepingAgentSessionsForWorktree(worktreeId, {
     ...(options?.onSessionLaunched ? { onSessionLaunched: options.onSessionLaunched } : {}),
-    ...(isActive ? {} : { suppressNavigation: true })
+    suppressNavigation:
+      options?.suppressNavigation ||
+      activeWorktreeId !== worktreeId ||
+      focusOnlyWorktreeId === worktreeId
   })
 }
 
