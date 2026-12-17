@@ -19,7 +19,7 @@ import type {
   AutomaticSwitchTerminalLimit,
   AutomaticSwitchTerminalPane
 } from '../../../providers/accounts/automatic-switch-adapter'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
+import { isHostAccountCoolingDown } from '../../../../shared/agent-accounts/next-account-in-order'
 import type { AutomaticSwitchLimitReachedDeduper } from '../../../telemetry/automatic-account-switch-limit-telemetry'
 import type { AutomaticPaneMover } from '../../session-lifecycle/projection/automatic-pane-move'
 
@@ -50,19 +50,19 @@ export const isTerminalAccountSpent = (
   adapter.terminal?.isAccountSpent
     ? adapter.terminal.isAccountSpent(accountId, cooldowns, now, group)
     : (adapter.provider === 'claude' || adapter.provider === 'codex') &&
-      (cooldowns?.[hostCooldownAccountKey(adapter.provider, accountId)] ?? 0) > now
+      isHostAccountCoolingDown(adapter.provider, accountId, cooldowns, now, group)
 
 export function detectClaudeTerminalUsageLimit(
   row: AgentStatusIpcPayload,
   now: number
 ): AutomaticSwitchTerminalLimit | null {
-  const failure = row.mainAgent?.failure
-  const at = row.mainAgent?.stateStartedAt ?? now
-  if (/session or weekly (?:usage )?limit/i.test(failure?.message ?? '')) {
+  const f = row.mainAgent?.failure
+  if (/session or weekly (?:usage )?limit/i.test(f?.message ?? '')) {
     return null
   }
-  const fact = claudeStopFailureFact(failure, at)
-  return fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
+  const fact = claudeStopFailureFact(f, row.mainAgent?.stateStartedAt ?? now)
+  const lim = fact?.kind === 'usageLimitReached' ? (fact.usageLimit ?? {}) : null
+  return lim && row.model ? { ...lim, group: row.model } : lim
 }
 
 export function detectCodexTerminalUsageLimit(

@@ -89,6 +89,7 @@ export function structuredAgentSessionRideAlong(
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
   let held: string | null | undefined
+  let compactionGen = 0
   let replacementTarget:
     | { linkId: string; beforeFence: number; wslDistro: string | null; announce?: string }
     | undefined
@@ -117,6 +118,7 @@ export function structuredAgentSessionRideAlong(
       }
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
+      compactionGen = ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0
       const [read, named] = await Promise.all([
         readPlan(scope, signal),
         agentSessionSendDeliversStoppedHistory(submission, body)
@@ -186,10 +188,13 @@ export function structuredAgentSessionRideAlong(
         return
       }
       const key = plan.instructionsKey
+      const compacted =
+        (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
+      const botContextKeys = compacted ? undefined : plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
-        key !== undefined && context !== null && writeReceipt
-          ? await writeReceipt(key, context)
+        (key !== undefined || botContextKeys !== undefined) && context !== null && writeReceipt
+          ? await writeReceipt(key, context, botContextKeys)
           : false
       plan.given({ instructionsRecorded })
       if (!plan.note) {

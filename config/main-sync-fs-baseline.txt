@@ -292,6 +292,7 @@
 16 src/main/orcad/instance-lock/orcad-instance-lock-reclaim.ts
 4 src/main/orcad/instance-lock/orcad-instance-lock.ts
 1 src/main/orcad/instance-lock/orcad-lock-clone-machine.ts
+8 src/main/orcad/instance-lock/orcad-lock-ended-pid-namespace.ts # one-shot orcad start (and the stale-lock reclaim tool): stats the data root and / for their device, reads /proc (self status, then each pid's comm, cmdline, status, owner and ns link) only for a same-boot lock from another PID namespace on a WSL host orcad
 6 src/main/orcad/instance-lock/orcad-process-start-time.ts
 3 src/main/orcad/instance-lock/orcad-stale-lock-reclaim.ts
 1 src/main/orcad/instance-lock/orcad-wsl-holder-release.ts

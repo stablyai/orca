@@ -35675,6 +35675,7 @@
     "readsVersion": "Orca lee {{agent}} {{version}} desde {{location}}.",
     "readsBehindLatest": "Orca lee {{agent}} {{version}} desde {{location}}; la versión más reciente es {{latest}}.",
     "unwritableInstall": "Orca no puede actualizar {{agent}}: está instalado en {{directory}}, donde esta cuenta no puede escribir. Actualízalo con la herramienta que lo instaló.",
+    "npmReleaseTooNew": "Tu configuración de npm establece {{settings}}, lo que impide que npm instale versiones demasiado recientes, y la última versión de {{agent}} lo es. Para actualizar ahora, cambia ese ajuste.",
     "failedStatus": "Falló",
     "cliOnHost": "{{cli}} en {{host}}",
     "openInstructions": "Abrir instrucciones de actualización",

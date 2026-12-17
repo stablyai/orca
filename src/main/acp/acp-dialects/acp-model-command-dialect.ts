@@ -1,8 +1,5 @@
 import type { AcpAgentError } from '../transport/acp-errors'
 
-// Model-selection hooks live beside each other, so AcpDialect takes them through one import.
-export type { AcpEffortDialect } from './acp-effort-dialect'
-
 /** What the agent's own model command reported: the model it now runs, or why it refused. */
 export type AcpModelCommandReply =
   | { applied: string }
