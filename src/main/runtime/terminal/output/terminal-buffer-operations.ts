@@ -1,15 +1,10 @@
-import {
-  onHeadlessReady,
-  type HeadlessTerminalModel,
-  PendingHeadlessTerminal,
-  retainedSeedBytes
-} from './headless-emulator-gate'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type {
   HeadlessSeedMetadata,
   ProviderTerminalBufferWait,
-  RuntimeTerminalBufferSnapshot
+  RuntimeHeadlessTerminal
 } from '../records/runtime-terminal-state-records'
+import type { OrcaRuntimeWithSerializeTerminalBufferFromAvailableState } from './terminal-buffer-selection'
 import { OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged } from '../layout/terminal-view-presence'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import {
@@ -31,10 +26,31 @@ import type { AgentStatus } from '../../../../shared/agent-status/title/agent-ti
 
 export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged {
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
+  protected abstract serializePreferredRestoredTerminalBuffer(
+    ptyId: string,
+    opts?: { scrollbackRows?: number }
+  ): ReturnType<
+    OrcaRuntimeWithSerializeTerminalBufferFromAvailableState['serializePreferredRestoredTerminalBuffer']
+  >
   protected abstract serializeHeadlessTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number; includeEmpty?: boolean }
-  ): Promise<(RuntimeTerminalBufferSnapshot & { source: 'headless' }) | null>
+  ): Promise<{
+    data: string
+    cols: number
+    rows: number
+    cwd?: string | null
+    lastTitle?: string
+    seq?: number
+    source?: 'headless'
+    oscLinks?: TerminalOscLinkRange[]
+    alternateScreen?: boolean
+    scrollbackAnsi?: string
+    kittyKeyboardFlags?: number
+    terminalOwner?: 'shell'
+    // Restore dangling escapes after all resets so the next live chunk completes them (#7329).
+    pendingEscapeTailAnsi?: string
+  } | null>
   abstract serializeRendererTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number }
@@ -64,28 +80,65 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
   abstract resolveLeafForHandle(handle: string): { ptyId: string | null } | null
   abstract clearHeadlessTerminalBuffer(ptyId: string): Promise<void>
   abstract resetHeadlessTerminalInputModes(ptyId: string): Promise<void>
-  protected abstract getOrCreateHeadlessTerminal(
+  protected abstract createPtyHeadlessTerminalState(
     ptyId: string,
-    size?: { cols: number; rows: number }
-  ): HeadlessTerminalModel
+    dims: { cols: number; rows: number }
+  ): RuntimeHeadlessTerminal
   protected abstract applySeededAgentStatus(ptyId: string, title: string): void
 
   serializeMainTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
-  ): Promise<RuntimeTerminalBufferSnapshot | null> {
+  ): Promise<{
+    data: string
+    frameRestoreAnsi?: string
+    cols: number
+    rows: number
+    seq?: number
+    cwd?: string | null
+    lastTitle?: string
+    source?: 'headless' | 'renderer'
+    oscLinks?: TerminalOscLinkRange[]
+    alternateScreen?: boolean
+    scrollbackAnsi?: string
+    pendingEscapeTailAnsi?: string
+    terminalOwner?: 'shell'
+  } | null> {
     return this.serializeHeadlessTerminalBuffer(ptyId, { ...opts, includeEmpty: true })
   }
 
-  serializeHiddenOutputRecoveryBuffer(
+  async serializeHiddenOutputRecoveryBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
-  ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    return this.serializeTerminalBufferFromAvailableState(
-      ptyId,
-      { ...opts, requireRendererCoverage: true },
-      true
-    )
+  ): Promise<{
+    data: string
+    frameRestoreAnsi?: string
+    cols: number
+    rows: number
+    cwd?: string | null
+    lastTitle?: string
+    seq?: number
+    source?: 'headless' | 'renderer'
+    oscLinks?: TerminalOscLinkRange[]
+    alternateScreen?: boolean
+    scrollbackAnsi?: string
+    pendingEscapeTailAnsi?: string
+    terminalOwner?: 'shell'
+  } | null> {
+    const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts)
+    if (restoredSnapshot) {
+      return restoredSnapshot
+    }
+    const headlessSnapshot = await this.serializeHeadlessTerminalBuffer(ptyId, {
+      ...opts,
+      includeEmpty: true
+    })
+    if (headlessSnapshot) {
+      return headlessSnapshot
+    }
+    // Before headless state exists, use the mounted xterm for desktop recovery instead of falsely reporting no snapshot.
+    const rendererSnapshot = await this.serializeRendererTerminalBuffer(ptyId, opts)
+    return rendererSnapshot ?? this.serializeProviderTerminalBuffer(ptyId, opts)
   }
 
   async clearTerminalBuffer(handle: string): Promise<{ handle: string; cleared: boolean }> {
@@ -132,12 +185,13 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     ptyId: string,
     data: string,
     size?: { cols: number; rows: number },
-    metadata: HeadlessSeedMetadata & { seq?: number; pendingEscapeTailAnsi?: string } = {}
+    metadata: HeadlessSeedMetadata = {}
   ): void {
     if (!data) {
       return
     }
-    if (this.headlessEmulatorGate.has(ptyId)) {
+    const existing = this.headlessTerminals.get(ptyId)
+    if (existing) {
       // Why: emulator already has live data — re-seeding would duplicate
       // every byte. The seed is only valid when the emulator is fresh.
       if (metadata.preferProviderIfExisting) {
@@ -145,58 +199,50 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
       }
       return
     }
-    const model = this.getOrCreateHeadlessTerminal(ptyId, size)
-    const seededSequence = metadata.seq ?? this.getPtyOutputSequence(ptyId)
-    const offset = this.providerSequenceOffsetByPtyId.get(ptyId)
+    const dims = size ?? this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
+    const state = this.createPtyHeadlessTerminalState(ptyId, dims)
+    const seededSequence = this.getPtyOutputSequence(ptyId)
+    this.headlessTerminals.set(ptyId, state)
     this.recordOsc7MetadataForPty(ptyId, data)
     this.recordRecentPtyOutput(ptyId, data)
-    onHeadlessReady(
-      model,
-      (state) => {
-        state.writeChain = state.writeChain
-          .then(async () => {
-            // Why: seed writes never set forwardQueryReplies — the main-side
-            // replay guard. A snapshot containing old queries must answer no one.
-            await state.emulator.write(data)
-            // Why only now: a reader comparing sequences must not take the unseeded grid as current.
-            state.outputSequence = seededSequence
-            if (metadata.pendingEscapeTailAnsi) {
-              state.seedCoverage = {
-                seq: seededSequence,
-                escapeTail: metadata.pendingEscapeTailAnsi
-              }
-            }
-            // Replay kitty flags after seed data for deterministic parsing; both must remain silent to historical queries.
-            if (typeof metadata.kittyKeyboardFlags === 'number') {
-              await state.emulator.applyKittyKeyboardFlags(metadata.kittyKeyboardFlags)
-            }
-            if (metadata.cwd !== undefined) {
-              state.emulator.setCwd(metadata.cwd)
-            }
-            if (metadata.oscLinks !== undefined) {
-              state.emulator.setRestoredOscLinks(metadata.oscLinks)
-            }
-            // Why derived from the emulator: the seed bytes bypass ownership.scan,
-            // so the scanner must inherit the restored alternate-screen state or a
-            // pane seeded mid-TUI never arms its recovery trigger.
-            state.ownership.seedOwner(metadata.terminalOwner, {
-              alternateScreen: state.emulator.isAlternateScreen
-            })
-            if (
-              this.headlessTerminals.get(ptyId) === state &&
-              this.providerSequenceOffsetByPtyId.get(ptyId) === offset
-            ) {
-              this.providerSnapshotPreferredPtys.delete(ptyId)
-              this.headlessHydrationState.set(ptyId, 'done')
-            }
-          })
-          .catch(() => {
-            // Seeding is best-effort; live data will continue to populate the
-            // emulator even if the snapshot replay fails.
-          })
-      },
-      model instanceof PendingHeadlessTerminal ? retainedSeedBytes(data, metadata) : 0
-    )
+    state.writeChain = state.writeChain
+      .then(async () => {
+        if (this.headlessTerminals.get(ptyId) !== state) {
+          return
+        }
+        // Why: seed writes never set forwardQueryReplies — the main-side
+        // replay guard. A snapshot containing old queries must answer no one.
+        await state.emulator.write(data)
+        if (this.headlessTerminals.get(ptyId) !== state) {
+          return
+        }
+        // Why only now: a reader comparing sequences must not take the unseeded grid as current.
+        state.outputSequence = seededSequence
+        // Replay kitty flags after seed data for deterministic parsing; both must remain silent to historical queries.
+        if (typeof metadata.kittyKeyboardFlags === 'number') {
+          await state.emulator.applyKittyKeyboardFlags(metadata.kittyKeyboardFlags)
+          if (this.headlessTerminals.get(ptyId) !== state) {
+            return
+          }
+        }
+        if (metadata.cwd !== undefined) {
+          state.emulator.setCwd(metadata.cwd)
+        }
+        if (metadata.oscLinks !== undefined) {
+          state.emulator.setRestoredOscLinks(metadata.oscLinks)
+        }
+        // Why derived from the emulator: the seed bytes bypass ownership.scan,
+        // so the scanner must inherit the restored alternate-screen state or a
+        // pane seeded mid-TUI never arms its recovery trigger.
+        state.ownership.seedOwner(metadata.terminalOwner, {
+          alternateScreen: state.emulator.isAlternateScreen
+        })
+        this.providerSnapshotPreferredPtys.delete(ptyId)
+      })
+      .catch(() => {
+        // Seeding is best-effort; live data will continue to populate the
+        // emulator even if the snapshot replay fails.
+      })
   }
 
   /** A surviving process main never saw live still has its agent's last own report, which the hook
@@ -222,7 +268,7 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     void Promise.all([
       this.ptyForegroundAgent.identifyForeground(ptyId),
       // Why: the ready-screen read needs the seeded snapshot applied.
-      this.headlessEmulatorGate.writes(ptyId),
+      this.headlessTerminals.get(ptyId)?.writeChain,
       ...paneKeys.map((paneKey) => agentHookServer.readRestoredAgentStatus(paneKey))
     ]).then(async ([agent, , ...reports]) => {
       const report = reports.find((candidate) => candidate !== null)

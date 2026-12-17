@@ -6,6 +6,7 @@ import {
   recordEndpointLoss,
   translateProviderSnapshotSequence as translateSnapshotSequence
 } from '../output/provider-sequence-reconciliation'
+import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RuntimeTerminalWriteOptions } from '../input/runtime-terminal-writer'
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
@@ -14,10 +15,7 @@ import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runti
 import { addListenerToMap } from './terminal-listener-map'
 import { notifyRuntimeListeners } from '../../events/runtime-listener-delivery'
 import type { RuntimeTerminalAttention } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
-import type {
-  RuntimeTerminalBufferOptions,
-  RuntimeTerminalBufferSnapshot
-} from '../records/runtime-terminal-state-records'
+import type { RuntimeTerminalBufferSnapshot } from '../records/runtime-terminal-state-records'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from '../output/provider-snapshot-budget'
 import { assertTerminalInputWithinLimitWithYield } from '../input/terminal-send-payload'
 import { TerminalViewerDevices } from './terminal-viewer-devices'
@@ -32,9 +30,22 @@ export type RemoteTerminalViewer = { deviceId: string | undefined; followsHostRe
 export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged extends OrcaRuntimeWithRecordAgentPromptLifecycleState {
   protected abstract serializeTerminalBufferFromAvailableState(
     ptyId: string,
-    opts?: RuntimeTerminalBufferOptions,
-    includeEmpty?: boolean
-  ): Promise<RuntimeTerminalBufferSnapshot | null>
+    opts?: { scrollbackRows?: number }
+  ): Promise<{
+    data: string
+    frameRestoreAnsi?: string
+    cols: number
+    rows: number
+    cwd?: string | null
+    lastTitle?: string
+    seq?: number
+    source?: 'headless' | 'renderer'
+    oscLinks?: TerminalOscLinkRange[]
+    alternateScreen?: boolean
+    pendingEscapeTailAnsi?: string
+    kittyKeyboardFlags?: number
+    terminalOwner?: 'shell'
+  } | null>
   protected abstract serializeProviderTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number },
@@ -299,7 +310,7 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
 
   serializeTerminalBuffer(
     ptyId: string,
-    opts: RuntimeTerminalBufferOptions = {}
+    opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
     return this.serializeTerminalBufferFromAvailableState(ptyId, opts)
   }
@@ -308,14 +319,10 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    const generation = this.getPtyLifecycleGeneration(ptyId)
     const providerSnapshot = await this.serializeProviderTerminalBuffer(ptyId, opts, {
       timeoutMs: AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
       retireOnTimeout: true
     })
-    if (this.ptyLifecycleGenerationById.get(ptyId) !== generation) {
-      return null
-    }
     if (providerSnapshot) {
       return providerSnapshot
     }
@@ -341,9 +348,6 @@ export abstract class OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged ext
   }
 
   hasHeadlessTerminalState(ptyId: string): boolean {
-    return (
-      this.headlessEmulatorGate.has(ptyId) &&
-      this.headlessHydrationState.get(ptyId) !== 'incomplete'
-    )
+    return this.headlessTerminals.has(ptyId)
   }
 }

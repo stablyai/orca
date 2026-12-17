@@ -64,7 +64,6 @@ export type TerminalMultiplexStream = {
   ptyId: string
   client: TerminalViewportClient | undefined
   isMobile: boolean
-  presenceId: symbol
   ackOutput: boolean
   ackInFlightBytes: number
   ackWindowBytes: number

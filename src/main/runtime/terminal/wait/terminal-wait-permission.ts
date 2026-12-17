@@ -1,4 +1,4 @@
-import { TerminalMailDeliveryGuard } from './terminal-mail-delivery-guard'
+import { OrcaRuntimeWithAgentPromptRequestCorrelation } from '../input/orca-runtime-agent-prompt-request-correlation'
 import type { RuntimeTerminalAgentStatusSnapshot } from '../query/runtime-terminal-agent-status-query'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import type { RuntimeTerminalWaitBlockedReason } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -27,6 +27,8 @@ import {
   retainedTailIncludes,
   type TuiIdleHookTurn
 } from './tui-idle-hook-lane'
+import { isPtyActivelyTyping, type PtyDeliveryHold } from './terminal-delivery-hold'
+import { isHeadlessScreenLagging } from './blocked-tail-screen-clear'
 import { isShellInFront } from '../input/terminal-command-paint-record'
 
 export type TerminalWaitPermissionInputs = ReturnType<
@@ -44,7 +46,7 @@ export type TerminalInteractiveWaitEvidence = {
   unconfirmed: boolean
 }
 
-export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission extends TerminalMailDeliveryGuard {
+export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission extends OrcaRuntimeWithAgentPromptRequestCorrelation {
   readOpenCodeStartupPromptOwner(ptyId: string, incarnationId: string, launchToken: string) {
     const pty = this.ptysById.get(ptyId)
     if (!pty || pty.incarnationId !== incarnationId) {
@@ -64,14 +66,6 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     return this.terminalRunFacts.read(ptyId, incarnationId)
   }
 
-  protected isHeadlessScreenLagging(ptyId: string): boolean {
-    return (
-      this.headlessHydrationState.get(ptyId) === 'pending' ||
-      (this.headlessEmulatorGate.has(ptyId) &&
-        this.headlessTerminals.get(ptyId)?.outputSequence !== this.getPtyOutputSequence(ptyId))
-    )
-  }
-
   /** Undefined when the pane changed or exited during a screen read; the caller then has no answer. */
   protected readTerminalInteractiveWaitEvidence(
     handle: string,
@@ -79,12 +73,18 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     paneAgent: TerminalAgent | null = this.getPaneAgentForTuiIdle(ptyId)
   ): TerminalInteractiveWaitEvidence | Promise<TerminalInteractiveWaitEvidence | undefined> {
     const readScreen =
-      (paneAgent === 'claude' || paneAgent === 'copilot') &&
-      (this.headlessEmulatorGate.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId))
+      (paneAgent === 'claude' || paneAgent === 'copilot') && this.headlessTerminals.has(ptyId)
     const immediate = readScreen
       ? null
       : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
-    if (immediate && (!immediate.promptReason || !this.isHeadlessScreenLagging(ptyId))) {
+    if (
+      immediate &&
+      (!immediate.promptReason ||
+        !isHeadlessScreenLagging(
+          this.headlessTerminals.get(ptyId),
+          this.getPtyOutputSequence(ptyId)
+        ))
+    ) {
       return immediate
     }
     return this.readCurrentTerminalWaitScreen(ptyId).then((screen) =>
@@ -174,6 +174,62 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
       resolveBlockedText: (state, row) =>
         this.resolveTuiIdleHookBlockedText(ptyId, join.handles, state, row)
     })
+  }
+
+  protected hasOpenApproval(_paneKey?: string): boolean {
+    return false
+  }
+
+  protected hasOpenApprovalForPty(ptyId: string): boolean {
+    if (!this.hasOpenApproval()) {
+      return false
+    }
+    for (const paneKey of this.collectPaneKeysForPty(ptyId)) {
+      if (this.hasOpenApproval(paneKey)) {
+        return true
+      }
+    }
+    const ptyPaneKey = this.paneOfPty(this.ptysById.get(ptyId)).paneKey
+    return Boolean(ptyPaneKey && this.hasOpenApproval(ptyPaneKey))
+  }
+
+  protected isPtyAwaitingUserInput(ptyId: string): boolean {
+    return (
+      this.hasOpenApprovalForPty(ptyId) ||
+      this.isClaudeDialogHoldingPty(ptyId) ||
+      this.isAntigravityAwaitingUserInput(ptyId)
+    )
+  }
+
+  /** Single-pass delivery input hold: O(1) approval hold, Claude dialog, or fail-closed agy signal/screen. */
+  protected readPtyDeliveryInputHold(ptyId: string): Exclude<PtyDeliveryHold, 'draft'> {
+    return this.hasOpenApprovalForPty(ptyId) || this.isClaudeDialogHoldingPty(ptyId)
+      ? 'prompt'
+      : this.readAntigravityDeliveryScreenHold(ptyId)
+  }
+
+  protected isPtyBlockedForMailDelivery(ptyId: string): boolean {
+    return this.readPtyDeliveryInputHold(ptyId) !== null
+  }
+
+  protected canResumeDeferredMailEnter(ptyId: string): boolean {
+    return (
+      !this.isPtyBlockedForMailDelivery(ptyId) && !isPtyActivelyTyping(this.terminalRunFacts, ptyId)
+    )
+  }
+
+  protected async preparePtyScreenBeforeEnter(
+    ptyId: string,
+    options?: { deferred?: boolean }
+  ): Promise<void> {
+    if (
+      !this.isPtyAwaitingUserInput(ptyId) &&
+      (options?.deferred === true ||
+        this.isAntigravityMailGuardTarget(ptyId) ||
+        this.getPaneAgentForTuiIdle(ptyId) === 'claude')
+    ) {
+      await this.catchUpTrustedScreen(ptyId)
+    }
   }
 
   private resolveTuiIdleHookBlockedText(

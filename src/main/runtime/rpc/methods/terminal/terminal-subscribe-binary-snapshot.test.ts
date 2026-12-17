@@ -12,8 +12,6 @@ import {
   visibleRowStyles,
   writeToTerminal
 } from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
-import { createTerminalOutputCredit } from './terminal-output-credit'
-import { sendTerminalCreditRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import { publishTerminalSubscribeBinarySnapshot } from './terminal-subscribe-binary-snapshot'
 import type { TerminalOutputChunk } from './terminal-stream-types'
 import type {
@@ -31,7 +29,6 @@ type PhonePublication = {
   beforeCut?: string
   /** Live bytes the phone receives once the stream is live. */
   afterCut?: string
-  creditRecovery?: boolean
   pendingQuery?: TerminalReplyQuerySequence
   /** Output buffered while the snapshot was taken. */
   pendingOutput?: TerminalOutputChunk[]
@@ -59,7 +56,6 @@ function registrationFixture(): TerminalSubscriptionRegistration {
 async function publishToPhone({
   beforeCut = BEFORE_CUT,
   afterCut = AFTER_CUT,
-  creditRecovery,
   pendingQuery,
   pendingOutput = []
 }: PhonePublication = {}): Promise<string[]> {
@@ -130,28 +126,6 @@ async function publishToPhone({
     serializerGenerationBeforeMobileFit: 0
   }
   model.dispose()
-  if (creditRecovery) {
-    const delivered = Promise.withResolvers<void>()
-    const credit = createTerminalOutputCredit({
-      send: (data, meta) => {
-        live.push(data)
-        if (meta) {
-          delivered.resolve()
-        }
-      },
-      sendRecoverySnapshot: () => sendTerminalCreditRecoverySnapshot(args, state)
-    })
-    const fullWindow = ' '.repeat(512 * 1024)
-    credit.deliver(fullWindow)
-    live.length = 0
-    const held = beforeCut + afterCut
-    credit.deliver(held, { seq: held.length, rawLength: held.length })
-    credit.recoverHeldOutput()
-    credit.acknowledge(fullWindow.length)
-    await delivered.promise
-    credit.dispose()
-    return [snapshotChunks.join(''), ...live]
-  }
   await publishTerminalSubscribeBinarySnapshot(args, state, null)
   // The phone resets its xterm and writes `ESC[0m` + the snapshot, then live output.
   return [`\x1b[0m${snapshotChunks.join('')}`, ...live, afterCut]
@@ -197,17 +171,6 @@ describe('phone terminal snapshot cut inside an escape', () => {
     await expectPhoneMatchesDesktop(phone, beforeCut + AFTER_CUT)
   })
 
-  it('recovers held output with one query reply and the exact parser state at the cut', async () => {
-    const beforeCut = 'abc\x1b[6n\x1b['
-    const afterCut = '31mRED'
-    const { phone, cursorReplies } = await writePhone(
-      await publishToPhone({ beforeCut, afterCut, creditRecovery: true })
-    )
-    expect(cursorReplies).toBe(1)
-    expect(visibleRows(phone.terminal)[0]).toBe('abcRED')
-    await expectPhoneMatchesDesktop(phone, beforeCut + afterCut)
-  })
-
   it('lets a buffered chunk that crosses the snapshot finish the cut query', async () => {
     const beforeCut = '$ ls\r\n\x1b[6'
     const startSeq = beforeCut.length - 3
@@ -229,28 +192,4 @@ describe('phone terminal snapshot cut inside an escape', () => {
     expect(cursorReplies).toBe(1)
     await expectPhoneMatchesDesktop(phone, `${beforeCut}nok`)
   })
-})
-
-it('replays only the query completed after credit ran out across a recovery reset', async () => {
-  const sent: string[] = []
-  const resumed = Promise.withResolvers<void>()
-  const window = `\x1b[5n${' '.repeat(512 * 1024 - 7)}\x1b[6`
-  const held = `n${' '.repeat(2 * 1024 * 1024)}`
-  const seq = window.length + held.length
-  const credit = createTerminalOutputCredit({
-    send: (data) => {
-      sent.push(data)
-      if (data === 'live') {
-        resumed.resolve()
-      }
-    },
-    sendRecoverySnapshot: async () => ({ seq, escapeTail: '' })
-  })
-  credit.deliver(window, { seq: window.length, rawLength: window.length })
-  credit.deliver(held, { seq, rawLength: held.length })
-  credit.deliver('live', { seq: seq + 4, rawLength: 4 })
-  credit.acknowledge(window.length)
-  await resumed.promise
-  expect(sent.slice(1)).toEqual(['\x1b[6n', 'live'])
-  credit.dispose()
 })

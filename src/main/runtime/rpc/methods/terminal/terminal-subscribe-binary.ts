@@ -150,7 +150,7 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
     }
   )
   const unsubscribeStreamData = runtime.subscribeToTerminalData(ptyId, (data, meta) => {
-    if (closed || registration.ptyExited) {
+    if (closed) {
       return
     }
     if (buffering) {

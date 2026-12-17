@@ -1,16 +1,12 @@
-import { PendingHeadlessTerminal, type HeadlessTerminalModel } from './headless-emulator-gate'
 import { OrcaRuntimeWithCreatePtyHeadlessTerminalState } from './headless-terminal-state'
+import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type {
   PtyHistorySeed,
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
 import { DAEMON_SESSION_SCROLLBACK_ROWS } from '../../../daemon/sessions/daemon-session-scrollback-window'
-import type {
-  ProviderTerminalBufferWait,
-  RuntimeTerminalBufferOptions,
-  RuntimeTerminalBufferSnapshot
-} from '../records/runtime-terminal-state-records'
+import type { ProviderTerminalBufferWait } from '../records/runtime-terminal-state-records'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import { AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 
@@ -23,103 +19,119 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     generation: number
   ): Promise<PtyProviderBufferSnapshot | null>
 
-  protected abstract readableHeadlessTerminal(ptyId: string): HeadlessTerminalModel | undefined
-
   protected async serializeTerminalBufferFromAvailableState(
     ptyId: string,
-    { requireRendererCoverage, ...opts }: RuntimeTerminalBufferOptions = {},
-    includeEmpty = false,
-    retryReplacement = true
-  ): Promise<RuntimeTerminalBufferSnapshot | null> {
-    const rendererFrame = async () => {
-      const frame = await this.serializeRendererTerminalBuffer(ptyId, opts)
-      // A history request must never erase a newer live screen.
-      if (!frame || (frame.seq ?? 0) !== this.getPtyOutputSequence(ptyId)) {
-        return null
-      }
-      return frame.data || (!model && !requireRendererCoverage) ? frame : null
+    opts: { scrollbackRows?: number } = {}
+  ): Promise<{
+    data: string
+    frameRestoreAnsi?: string
+    cols: number
+    rows: number
+    cwd?: string | null
+    lastTitle?: string
+    seq?: number
+    source?: 'headless' | 'renderer'
+    oscLinks?: TerminalOscLinkRange[]
+    alternateScreen?: boolean
+    pendingEscapeTailAnsi?: string
+    kittyKeyboardFlags?: number
+    terminalOwner?: 'shell'
+  } | null> {
+    const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts)
+    if (restoredSnapshot) {
+      return restoredSnapshot
     }
-    const model = this.readableHeadlessTerminal(ptyId)
-    const headless = () => this.serializeHeadlessTerminalBuffer(ptyId, { ...opts, includeEmpty })
-    if (model && !this.headlessEmulatorGate.has(ptyId)) {
-      return headless()
-    }
-    const generation = this.getPtyLifecycleGeneration(ptyId)
-    const state = model instanceof PendingHeadlessTerminal ? await model.ready.promise : model
-    if (
-      model instanceof PendingHeadlessTerminal ||
-      this.headlessHydrationState.get(ptyId) === 'pending'
-    ) {
-      await state?.writeChain
-    }
-    const live = () => this.ptyLifecycleGenerationById.get(ptyId) === generation
-    const current = () => live() && (!state || this.readableHeadlessTerminal(ptyId) === state)
-    const replaced = () => {
-      if (live() && retryReplacement) {
-        return this.serializeTerminalBufferFromAvailableState(
-          ptyId,
-          { ...opts, requireRendererCoverage },
-          includeEmpty,
-          false
-        )
-      }
-      // Only a publication's own held model may still be read after exit.
-      return state &&
-        !this.headlessEmulatorGate.has(ptyId) &&
-        this.readableHeadlessTerminal(ptyId) === state
-        ? headless()
-        : null
-    }
-    if (!current()) {
-      return replaced()
+    const headlessSnapshot = await this.serializeHeadlessTerminalBuffer(ptyId, opts)
+    if (headlessSnapshot) {
+      return headlessSnapshot
     }
 
-    const partial = this.providerSnapshotPreferredPtys.has(ptyId)
-    const history = (opts.scrollbackRows ?? 0) > 0
-    if (partial || (history && state?.providerOwnsScrollback)) {
-      const provider = await this.serializeProviderTerminalBuffer(ptyId, opts)
-      // Provider images belong to the process, even if its execution context changed mid-read.
-      if (provider && live() && (current() || provider.seq >= this.getPtyOutputSequence(ptyId))) {
-        return provider
-      }
-      if (!current()) {
-        return replaced()
-      }
+    const rendererSnapshot = await this.serializeRendererTerminalBuffer(ptyId, opts)
+    if (!rendererSnapshot) {
+      return this.serializeProviderTerminalBuffer(ptyId, opts)
     }
-    const missingHistory = history && this.headlessHydrationState.get(ptyId) === 'incomplete'
-    if (partial || missingHistory) {
-      const renderer = await rendererFrame()
-      if (!current()) {
-        return replaced()
-      }
-      if (renderer) {
-        return renderer
-      }
+    if (rendererSnapshot.data.length > 0) {
+      return rendererSnapshot
     }
-    const snapshot = await headless()
-    if (!current()) {
-      return replaced()
-    }
-    if (snapshot || partial || missingHistory) {
-      return snapshot
-    }
+    // Why: parked desktop panes register serializers before their xterm has
+    // hydrated. Treat that empty shell as provisional so retained provider
+    // history can restore mobile without forcing the desktop pane to mount.
+    const providerSnapshot = await this.serializeProviderTerminalBuffer(ptyId, opts)
+    return providerSnapshot &&
+      (providerSnapshot.data.length > 0 || Boolean(providerSnapshot.scrollbackAnsi))
+      ? providerSnapshot
+      : rendererSnapshot
+  }
 
-    const renderer = await rendererFrame()
-    if (!current()) {
-      return replaced()
-    }
-    if (renderer && (includeEmpty || renderer.data.length > 0)) {
-      return renderer
-    }
-    // A parked renderer can register an empty grid before its retained history arrives.
-    const provider = await this.serializeProviderTerminalBuffer(ptyId, opts)
-    if (!live()) {
+  protected async serializePreferredRestoredTerminalBuffer(
+    ptyId: string,
+    opts: { scrollbackRows?: number } = {}
+  ) {
+    if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
+      if (
+        (opts.scrollbackRows ?? 0) > 0 &&
+        this.headlessTerminals.get(ptyId)?.providerOwnsScrollback
+      ) {
+        return this.serializeProviderTerminalBuffer(ptyId, opts)
+      }
       return null
     }
-    if (!provider && !current()) {
-      return replaced()
+    // Pre-attach bytes are only a suffix; older providers can fall back to the renderer.
+    return (
+      (await this.serializeProviderTerminalBuffer(ptyId, opts)) ??
+      (await this.serializeRendererTerminalBuffer(ptyId, opts))
+    )
+  }
+
+  async serializeRendererTerminalBuffer(
+    ptyId: string,
+    opts: { scrollbackRows?: number } = {}
+  ): Promise<{
+    data: string
+    frameRestoreAnsi?: string
+    cols: number
+    rows: number
+    seq?: number
+    cwd?: string | null
+    lastTitle?: string
+    source?: 'renderer'
+    oscLinks?: TerminalOscLinkRange[]
+    pendingEscapeTailAnsi?: string
+    kittyKeyboardFlags?: number
+  } | null> {
+    if (this.ptyController?.hasRendererSerializer?.(ptyId) === false) {
+      return null
     }
-    return !renderer || provider?.data || provider?.scrollbackAnsi ? provider : renderer
+    let rendererSnapshot: {
+      data: string
+      cols: number
+      rows: number
+      seq?: number
+      cwd?: string | null
+      lastTitle?: string
+      oscLinks?: TerminalOscLinkRange[]
+      pendingEscapeTailAnsi?: string
+      kittyKeyboardFlags?: number
+    } | null = null
+    try {
+      rendererSnapshot = await (this.ptyController?.serializeBuffer?.(ptyId, {
+        scrollbackRows: opts.scrollbackRows
+      }) ?? Promise.resolve(null))
+    } catch {
+      // Why: terminal snapshots should not depend on a mounted renderer pane.
+      // If renderer serialization races reload/unmount, callers can still use
+      // their existing null fallback paths.
+    }
+    return rendererSnapshot
+      ? this.preferTrackedLastTitle(ptyId, {
+          ...rendererSnapshot,
+          cwd: rendererSnapshot.cwd ?? this.terminalCwdByPtyId.get(ptyId),
+          source: 'renderer' as const,
+          ...(rendererSnapshot.pendingEscapeTailAnsi
+            ? { pendingEscapeTailAnsi: rendererSnapshot.pendingEscapeTailAnsi }
+            : {})
+        })
+      : null
   }
 
   protected async serializeProviderTerminalBuffer(
@@ -127,12 +139,7 @@ export abstract class OrcaRuntimeWithSerializeTerminalBufferFromAvailableState e
     opts: PtyProviderBufferSnapshotOptions = {},
     wait: { timeoutMs?: number; retireOnTimeout?: boolean } = {}
   ): Promise<PtyProviderBufferSnapshot | null> {
-    const minimum = this.getPtyOutputSequence(ptyId)
-    const { snapshot } = await this.awaitProviderTerminalBuffer(ptyId, opts, wait)
-    // A shared capture can predate output this reader never buffered.
-    return snapshot && Number.isSafeInteger(snapshot.seq) && snapshot.seq >= minimum
-      ? snapshot
-      : null
+    return (await this.awaitProviderTerminalBuffer(ptyId, opts, wait)).snapshot
   }
 
   /** `late` is the capture still running when the bounded wait gave up, so a caller can act once it lands. */

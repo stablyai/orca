@@ -1,54 +1,27 @@
-import type { HeadlessEmulator } from './headless-emulator'
+import type * as HeadlessEmulators from './headless-emulator-entry'
 
-export type HeadlessEmulatorClass = typeof HeadlessEmulator
+type Emulators = typeof HeadlessEmulators
 
-export function createHeadlessEmulatorLoader() {
-  let loaded: HeadlessEmulatorClass | null = null
-  let pending: Promise<HeadlessEmulatorClass> | null = null
+let loaded: Emulators | undefined
+let pending: Promise<Emulators> | undefined
 
-  async function importEmulator(): Promise<HeadlessEmulatorClass> {
-    try {
-      const { HeadlessEmulator } = await import('./headless-emulator')
-      loaded = HeadlessEmulator
-      return loaded
-    } catch (error) {
-      pending = null
+export function loadHeadlessEmulator(): Promise<Emulators> {
+  pending ??= import('./headless-emulator-entry').then(
+    (emulators) => {
+      loaded = emulators
+      return emulators
+    },
+    (error: unknown) => {
+      pending = undefined
       throw error
     }
-  }
-
-  function loadHeadlessEmulator(): Promise<HeadlessEmulatorClass> {
-    pending ??= importEmulator()
-    return pending
-  }
-
-  function getLoadedHeadlessEmulator(): HeadlessEmulatorClass | null {
-    return loaded
-  }
-
-  function isHeadlessEmulatorLoading(): boolean {
-    return pending !== null && loaded === null
-  }
-
-  /** Let spawn issue I/O before the bundled CommonJS read. Early output joins this same load. */
-  async function preloadHeadlessEmulator(): Promise<void> {
-    if (!loaded) {
-      pending ??= new Promise<void>((resolve) => setImmediate(resolve)).then(importEmulator)
-      await pending.catch(() => {})
-    }
-  }
-
-  return {
-    loadHeadlessEmulator,
-    getLoadedHeadlessEmulator,
-    isHeadlessEmulatorLoading,
-    preloadHeadlessEmulator
-  }
+  )
+  return pending
 }
 
-export const {
-  loadHeadlessEmulator,
-  getLoadedHeadlessEmulator,
-  isHeadlessEmulatorLoading,
-  preloadHeadlessEmulator
-} = createHeadlessEmulatorLoader()
+export function getLoadedHeadlessEmulator(): Emulators['HeadlessEmulator'] {
+  if (!loaded) {
+    throw new Error('Load the headless emulator before attaching a PTY or delivering its output')
+  }
+  return loaded.HeadlessEmulator
+}

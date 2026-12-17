@@ -37,7 +37,6 @@ export async function initializeMultiplexStream(
     ptyId,
     client: request.client,
     isMobile,
-    presenceId: Symbol('multiplex subscription'),
     ackOutput: request.capabilities?.ackOutput === 1,
     ackInFlightBytes: 0,
     ackWindowBytes: TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES,
@@ -146,9 +145,7 @@ export async function initializeMultiplexStream(
   }
 
   if (isMobile && request.client?.id) {
-    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport, {
-      presenceId: stream.presenceId
-    })
+    await runtime.handleMobileSubscribe(ptyId, request.client.id, request.viewport)
   } else if (request.client?.id && request.viewport) {
     // Subscribe records cleanup/geometry without ownership; later activity claims it.
     stream.registeredRemoteDesktopDriver = true

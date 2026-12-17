@@ -236,14 +236,15 @@ export type RuntimePtyTitleTrackerEntry = {
 
 export type RuntimeHeadlessTerminal = {
   emulator: HeadlessEmulator
-  createEmulator: (cols: number, rows: number) => HeadlessEmulator
   outputSequence: number
   writeChain: Promise<void>
   ownership: PtyShellOwnershipMirror
   /** True when the owning daemon holds authoritative scrollback, so main mirrors only the viewport. */
   providerOwnsScrollback?: boolean
-  /** Live bytes through this translated sequence are already painted by a provider or renderer seed. */
-  seedCoverage?: { seq: number; escapeTail?: string }
+  /** Output seq a renderer hydration seed already painted; queued live chunks at/below it are not rewritten. */
+  rendererSeedSeq?: number
+  /** Unfinished escape from skipped seed-covered chunks, written before the next uncovered chunk. */
+  rendererSeedEscapeTail?: string
   /** The grid a reattach reflowed the model onto, until a PTY resize off it repaints the TUI. */
   unrepaintedReflowGrid?: { cols: number; rows: number }
   launchUnexpectedComposerCache?: {
@@ -276,11 +277,6 @@ export type ProviderBufferAcquisition = {
   timedOut: boolean
 }
 
-export type RuntimeTerminalBufferOptions = {
-  scrollbackRows?: number
-  requireRendererCoverage?: boolean
-}
-
 export type RuntimeTerminalBufferSnapshot = {
   data: string
   frameRestoreAnsi?: string
@@ -295,7 +291,6 @@ export type RuntimeTerminalBufferSnapshot = {
   scrollbackAnsi?: string
   pendingEscapeTailAnsi?: string
   kittyKeyboardFlags?: number
-  terminalOwner?: 'shell'
 }
 
 export type HeadlessSeedMetadata = {

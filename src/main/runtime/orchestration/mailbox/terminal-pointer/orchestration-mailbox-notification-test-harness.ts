@@ -83,26 +83,7 @@ export function insertDirectRunMessage(db: OrchestrationDb, runId: string, subje
   return db.getMessageById(message.id)!
 }
 
-const firstTab = {
-  tabId: TAB_ID,
-  worktreeId: WORKTREE_ID,
-  title: 'Codex',
-  activeLeafId: LEAF_ID,
-  layout: null
-}
-const firstLeaf = {
-  tabId: TAB_ID,
-  worktreeId: WORKTREE_ID,
-  leafId: LEAF_ID,
-  paneRuntimeId: 1,
-  ptyId: PTY_ID
-}
-
 class MailboxRuntime extends OrcaRuntimeService {
-  override getTerminalSize(ptyId: string) {
-    return this.ptyController?.getSize ? super.getTerminalSize(ptyId) : { cols: 80, rows: 24 }
-  }
-
   /** Stands in for the process main spawns into a restored pane: resolves to the started terminal. */
   startRestoredPane:
     | ((pane: RestoredPane, trigger: RestoredPaneTrigger) => Promise<string>)
@@ -226,8 +207,24 @@ export async function createRuntime(
   }
   runtime.attachWindow(1)
   await runtime.syncWindowGraph(1, {
-    tabs: [{ ...firstTab }],
-    leaves: [{ ...firstLeaf }],
+    tabs: [
+      {
+        tabId: TAB_ID,
+        worktreeId: WORKTREE_ID,
+        title: 'Codex',
+        activeLeafId: LEAF_ID,
+        layout: null
+      }
+    ],
+    leaves: [
+      {
+        tabId: TAB_ID,
+        worktreeId: WORKTREE_ID,
+        leafId: LEAF_ID,
+        paneRuntimeId: 1,
+        ptyId: PTY_ID
+      }
+    ],
     // mountedLeaves tells main this pane is live rather than cold-parked.
     mountedLeaves: [{ tabId: TAB_ID, leafId: LEAF_ID, paneRuntimeId: 1 }]
   })
@@ -248,7 +245,17 @@ export async function registerSecondPane(
   runtime.registerPreAllocatedHandleForPty(SECOND_PTY_ID, SECOND_TERMINAL_HANDLE)
   await runtime.syncWindowGraph(1, {
     tabs: [
-      ...(includeFirstPane ? [{ ...firstTab }] : []),
+      ...(includeFirstPane
+        ? [
+            {
+              tabId: TAB_ID,
+              worktreeId: WORKTREE_ID,
+              title: 'Codex',
+              activeLeafId: LEAF_ID,
+              layout: null
+            }
+          ]
+        : []),
       {
         tabId: SECOND_TAB_ID,
         worktreeId: WORKTREE_ID,
@@ -258,7 +265,17 @@ export async function registerSecondPane(
       }
     ],
     leaves: [
-      ...(includeFirstPane ? [{ ...firstLeaf }] : []),
+      ...(includeFirstPane
+        ? [
+            {
+              tabId: TAB_ID,
+              worktreeId: WORKTREE_ID,
+              leafId: LEAF_ID,
+              paneRuntimeId: 1,
+              ptyId: PTY_ID
+            }
+          ]
+        : []),
       {
         tabId: SECOND_TAB_ID,
         worktreeId: WORKTREE_ID,

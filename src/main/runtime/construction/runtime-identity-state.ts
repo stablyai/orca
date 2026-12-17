@@ -82,7 +82,6 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
   protected getLeafKey(tabId: string, leafId: string): string {
     return `${tabId}::${leafId}`
   }
-  abstract hasHeadlessTerminalState(ptyId: string): boolean
   protected abstract claimIdleShellPromptForPty(ptyId: string): Promise<boolean>
   protected abstract readCaughtUpCursor(ptyId: string, rows?: number): TerminalCursorContext | null
   protected abstract terminalHandleAccess(): TerminalHandleAccess
@@ -375,7 +374,7 @@ export abstract class OrcaRuntimeWithRuntimeId extends RuntimeBotConstructionHoo
       awaitsLaunchPaint: (ptyId) => awaitsTerminalLaunchPaint(this.ptysById.get(ptyId) ?? {}),
       // Runtime emulator reads avoid a provider round trip on every poll.
       readVisibleScreen: (ptyId) =>
-        this.hasHeadlessTerminalState(ptyId)
+        this.headlessTerminals.has(ptyId)
           ? this.readHeadlessVisibleTerminalState(ptyId).then(
               (screen) => screen?.lines.join('\n') ?? null
             )

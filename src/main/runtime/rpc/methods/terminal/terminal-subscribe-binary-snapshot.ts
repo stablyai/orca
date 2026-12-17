@@ -6,6 +6,7 @@ import {
 } from './terminal-snapshot-publication'
 import {
   bufferedOutputAfterSnapshot,
+  getOutputAfterSnapshotSeq,
   isTerminalReadPayloadIncomplete,
   snapshotCoveredQueryReplay,
   trimPendingOutputCoveredBySnapshot
@@ -18,8 +19,8 @@ import { deepenHeadlessCopyToDesktopDepth } from './headless-copy-desktop-depth'
 import { sendTerminalSubscribeRecoverySnapshot } from './terminal-subscribe-recovery-snapshot'
 import type { TerminalStreamToken } from './terminal-stream-tokens'
 import { tryPublishResumedOutput } from './terminal-subscribe-binary-resume'
-import { rendererReplaySuffix, waitForMobileRenderer } from './terminal-subscribe-renderer'
-import type { SerializedSnapshot } from './terminal-stream-types'
+
+const MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS = 3_000
 
 export function publishTerminalSubscribeBinarySnapshot(
   args: TerminalSubscriptionArgs,
@@ -45,9 +46,10 @@ async function publishSnapshot(
     clientId,
     isMobile,
     missingHeadlessStateBeforeMobileFit,
-    rendererMountRequestedBeforePty
+    rendererMountRequestedBeforePty,
+    serializerGenerationBeforeMobileFit
   } = args
-  const publication = runtime.bindTerminalPublication(ptyId)
+  const { signal } = registration
   if (isMobile && clientId) {
     await registration.addMobilePresence(ptyId, clientId, params.viewport, params.intent)
   } else if (clientId && params.viewport) {
@@ -59,17 +61,13 @@ async function publishSnapshot(
     return
   }
   // After presence: fitting the PTY to this phone first is what lets a quick tab flip land on an unchanged grid.
-  if (
-    params.resume &&
-    publication.isCurrent() &&
-    tryPublishResumedOutput(args, state, streamToken, params.resume)
-  ) {
+  if (params.resume && tryPublishResumedOutput(args, state, streamToken, params.resume)) {
     return
   }
 
   // After an exit only the held model is read: renderer seeding would build a model for a dead PTY.
   const seedsFromRenderer = (): boolean =>
-    missingHeadlessStateBeforeMobileFit && publication.isCurrent() && !registration.ptyExited
+    missingHeadlessStateBeforeMobileFit && !registration.ptyExited
   // Fit first so the seed uses the phone-owned grid.
   const hydratedFromRenderer =
     seedsFromRenderer() && (await runtime.maybeHydrateHeadlessFromRenderer?.(ptyId)) === true
@@ -77,12 +75,11 @@ async function publishSnapshot(
     return
   }
   // Binary subscribers render from the serialized binary snapshot frames and ignore subscribed.lines.
-  let read =
-    sendBinary || !publication.isCurrent() ? null : await runtime.readTerminal(params.terminal)
+  let read = sendBinary ? null : await runtime.readTerminal(params.terminal)
   // Share metadata with publication; re-read displayMode is omitted here and budgeted at its widest.
   const scrollbackFrame = { kind: 'scrollback' } as const
   let serialized = await serializeBudgetedMobileSnapshot(
-    publication,
+    runtime,
     ptyId,
     mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, scrollbackFrame)
   )
@@ -92,48 +89,106 @@ async function publishSnapshot(
   // Missing model state, unlike blank text, means never-attached; null renderer answers fall back to mount wait even for stale host flags.
   const needsRendererScreen =
     seedsFromRenderer() && !hydratedFromRenderer && serialized?.source !== 'renderer'
-  const captureRenderer = () =>
-    serializeStableMobileRendererSnapshot(
-      runtime,
-      ptyId,
-      mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, scrollbackFrame),
-      publication.isCurrent
-    )
-  let rendererCandidate: SerializedSnapshot = needsRendererScreen ? await captureRenderer() : null
+  let rendererReady =
+    needsRendererScreen &&
+    (await runtime.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 })) !== null
   if (state.closed) {
     return
   }
-  if (
+  const mountRequested =
     needsRendererScreen &&
-    !rendererCandidate &&
-    seedsFromRenderer() &&
+    !rendererReady &&
     (rendererMountRequestedBeforePty || runtime.requestRendererTerminalTabMount(params.terminal))
-  ) {
-    const ready = await waitForMobileRenderer(args, state)
-    if (state.closed || registration.signal.aborted) {
+  if (mountRequested) {
+    // Idle PTYs emit no later bytes; wait for evidence this remount settled before replay.
+    const mountWaitController = new AbortController()
+    const abortMountWait = (): void => mountWaitController.abort()
+    state.abortRendererMountWait = abortMountWait
+    if (signal.aborted) {
+      abortMountWait()
+    } else {
+      signal.addEventListener('abort', abortMountWait, { once: true })
+    }
+    const rendererReadyPromise = runtime
+      .waitForRendererTerminalSerializer(
+        ptyId,
+        serializerGenerationBeforeMobileFit,
+        undefined,
+        mountWaitController.signal
+      )
+      .catch(() => false)
+    const finishMountWait = (): void => {
+      signal.removeEventListener('abort', abortMountWait)
+      if (state.abortRendererMountWait === abortMountWait) {
+        state.abortRendererMountWait = () => {}
+      }
+    }
+    void rendererReadyPromise.then(finishMountWait, finishMountWait)
+    let deadlineTimer: ReturnType<typeof setTimeout> | null = null
+    const initialDeadline = new Promise<boolean>((resolve) => {
+      deadlineTimer = setTimeout(() => resolve(false), MOBILE_RENDERER_MOUNT_READY_TIMEOUT_MS)
+      if (typeof deadlineTimer.unref === 'function') {
+        deadlineTimer.unref()
+      }
+    })
+    rendererReady = await Promise.race([rendererReadyPromise, initialDeadline])
+    if (deadlineTimer) {
+      clearTimeout(deadlineTimer)
+    }
+    if (state.closed || signal.aborted) {
       return
     }
-    if (ready && seedsFromRenderer()) {
-      rendererCandidate = await captureRenderer()
+    if (!rendererReady) {
+      // Observe after the bounded initial response too, so an idle PTY can recover without output.
+      state.lateRendererReadyPromise = rendererReadyPromise
     }
   }
-  if (rendererCandidate && !sendBinary && publication.isCurrent()) {
-    read = await runtime.readTerminal(params.terminal)
-  }
-  if (state.closed) {
-    return
+  let rendererSeed: { seq?: number } | null = null
+  if (rendererReady && seedsFromRenderer()) {
+    if (!sendBinary) {
+      read = await runtime.readTerminal(params.terminal)
+    }
+    const stableRendererSnapshot = await serializeStableMobileRendererSnapshot(
+      runtime,
+      ptyId,
+      // Budget the scrollback frame actually sent below.
+      mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, scrollbackFrame)
+    )
+    if (state.closed) {
+      return
+    }
+    // Blank may mean unhydrated; seq-less snapshots are safe only with no pending bytes that replay could duplicate.
+    if (
+      stableRendererSnapshot?.data.length &&
+      (typeof stableRendererSnapshot.seq === 'number' || state.pendingOutput.length === 0)
+    ) {
+      serialized = stableRendererSnapshot
+      // The PTY may have exited during the awaits: the phone still gets this screen, but a seed would outlive the PTY.
+      if (seedsFromRenderer()) {
+        const trailingOutput = state.pendingOutput.flatMap((item) => {
+          const output = getOutputAfterSnapshotSeq(item, stableRendererSnapshot.seq)
+          const seq = item.meta?.seq
+          return output && typeof seq === 'number' ? [{ data: output.data, seq }] : []
+        })
+        runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(
+          ptyId,
+          stableRendererSnapshot,
+          trailingOutput
+        )
+        rendererSeed = stableRendererSnapshot
+      }
+    }
   }
   let initialOutputOverflowed = false
   if (state.pendingOutputOverflowed) {
-    rendererCandidate = null
     state.pendingOutput.splice(0)
     state.pendingOutputBytes = 0
     state.pendingOutputOverflowed = false
-    if (!sendBinary && publication.isCurrent()) {
+    if (!sendBinary) {
       read = await runtime.readTerminal(params.terminal)
     }
     serialized = await serializeBudgetedMobileSnapshot(
-      publication,
+      runtime,
       ptyId,
       mobileSnapshotByteBudget(params.snapshotByteBudget, state.streamId, {
         kind: 'scrollback',
@@ -150,38 +205,10 @@ async function publishSnapshot(
       state.pendingOutputOverflowed = false
     }
   }
-  const current = publication.isCurrent()
-  if (!current && !registration.ptyExited) {
-    registration.release()
-    return
-  }
-  let rendererSeed: { seq?: number } | null = null
-  if (serialized?.source === 'renderer') {
-    rendererCandidate = serialized
-    serialized = null
-  }
-  if (rendererCandidate?.data && current) {
-    const suffix = rendererReplaySuffix(
-      rendererCandidate.seq,
-      runtime.getPtyOutputSequence(ptyId),
-      state.pendingOutput
-    )
-    if (suffix) {
-      serialized = rendererCandidate
-      if (seedsFromRenderer() && !initialOutputOverflowed) {
-        runtime.replaceHeadlessTerminalFromRendererSnapshotForRecovery(
-          ptyId,
-          rendererCandidate,
-          suffix
-        )
-        rendererSeed = rendererCandidate
-      }
-    }
-  }
-  const size = current ? runtime.getTerminalSize(ptyId) : null
-  state.displayMode = current ? runtime.getMobileDisplayMode(ptyId) : 'auto'
+  const size = runtime.getTerminalSize(ptyId)
+  state.displayMode = runtime.getMobileDisplayMode(ptyId)
   // Layout seq is the mobile stale-event high-water; undefined is fail-open (docs/mobile-terminal-layout-state-machine.md).
-  const layoutSeq = current ? runtime.getLayout(ptyId)?.seq : undefined
+  const layoutSeq = runtime.getLayout(ptyId)?.seq
   // Only output offsets cover buffered bytes; layout versions use a separate domain.
   let snapshotOutputSeq = serialized?.seq
   // Phones have no escape-tail field: end the image in it so the next live chunk finishes the escape.
@@ -227,12 +254,7 @@ async function publishSnapshot(
     truncatedByByteBudget: serialized?.truncatedByByteBudget === true
   })
   if (rendererSeed) {
-    void deepenHeadlessCopyToDesktopDepth(
-      runtime,
-      ptyId,
-      rendererSeed,
-      () => !state.closed && publication.isCurrent()
-    )
+    void deepenHeadlessCopyToDesktopDepth(runtime, ptyId, rendererSeed, () => !state.closed)
   }
   // Initial replay already rewrapped to these columns; seed resize replay gating.
   state.lastResizeCols = serialized?.cols ?? size?.cols
@@ -241,23 +263,22 @@ async function publishSnapshot(
   while (state.pendingOutputOverflowed && recoveryAttempts < 2) {
     state.pendingOutputOverflowed = false
     recoveryAttempts += 1
-    const cut = await sendTerminalSubscribeRecoverySnapshot(
+    const recoverySeq = await sendTerminalSubscribeRecoverySnapshot(
       args,
       state,
-      'pending-output-overflow',
-      publication
+      'pending-output-overflow'
     )
     if (state.closed) {
       return
     }
-    if (!cut) {
+    if (recoverySeq === undefined) {
       break
     }
-    const trimmed = trimPendingOutputCoveredBySnapshot(state.pendingOutput, cut.seq)
+    const trimmed = trimPendingOutputCoveredBySnapshot(state.pendingOutput, recoverySeq)
     state.pendingOutput = trimmed.chunks
     state.pendingOutputBytes = trimmed.bytes
-    snapshotOutputSeq = cut.seq
-    escapeTail = cut.escapeTail
+    snapshotOutputSeq = recoverySeq
+    escapeTail = '' // The recovery image replaced the screen that ended in this tail.
   }
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq)
   state.buffering = false

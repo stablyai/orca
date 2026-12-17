@@ -1,4 +1,3 @@
-import { onHeadlessReady } from './headless-emulator-gate'
 import { OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector } from './terminal-derived-agent-facts'
 import type { AgentStatus } from '../../../../shared/agent-status/title/agent-title-core'
 import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
@@ -20,7 +19,17 @@ import {
 } from './provider-sequence-reconciliation'
 
 export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends OrcaRuntimeWithCreateTerminalSideEffectCommandCodeDetector {
+  private readonly ptyLifecycleCancellation = new Map<string, AbortController>()
   private readonly publishedOutputRings = new TerminalPublishedOutputRings()
+
+  protected getPtyLifecycleSignal(ptyId: string): AbortSignal {
+    let controller = this.ptyLifecycleCancellation.get(ptyId)
+    if (!controller) {
+      controller = new AbortController()
+      this.ptyLifecycleCancellation.set(ptyId, controller)
+    }
+    return controller.signal
+  }
 
   protected recordAgentPromptLifecycleState(ptyId: string, status: AgentStatus | null): void {
     if (status === 'permission') {
@@ -85,6 +94,20 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
         current.workingSequence + (status === 'working' && current.status !== 'working' ? 1 : 0),
       updatedAt: Date.now()
     })
+  }
+
+  getPtyOutputSequence(ptyId: string): number {
+    return this.ptyOutputSequenceById.get(ptyId) ?? 0
+  }
+
+  protected getPtyLifecycleGeneration(ptyId: string): number {
+    const existing = this.ptyLifecycleGenerationById.get(ptyId)
+    if (existing !== undefined) {
+      return existing
+    }
+    const generation = this.nextPtyLifecycleGeneration++
+    this.ptyLifecycleGenerationById.set(ptyId, generation)
+    return generation
   }
 
   protected advancePtyLifecycleGeneration(ptyId: string): void {
@@ -242,17 +265,12 @@ export abstract class OrcaRuntimeWithRecordAgentPromptLifecycleState extends Orc
       this.providerSnapshotPreferredPtys.delete(ptyId)
     }
 
-    if (!wasInitialized && providerSequence.generation === 'continued') {
+    const headless = this.headlessTerminals.get(ptyId)
+    if (headless && !wasInitialized && providerSequence.generation === 'continued') {
       // Why: daemon bytes can reach main just before spawn resolves. Queue the
       // baseline behind those writes so their emulator sequence is rebased too.
-      onHeadlessReady(this.headlessEmulatorGate.get(ptyId), (state) => {
-        state.writeChain = state.writeChain.then(() => {
-          const seed = state.seedCoverage
-          // Only a cut at the old high-water has a known position in the new stream.
-          state.seedCoverage =
-            seed?.seq === currentSequence ? { ...seed, seq: synchronizedSequence } : undefined
-          state.outputSequence = synchronizedSequence
-        })
+      headless.writeChain = headless.writeChain.then(() => {
+        headless.outputSequence = synchronizedSequence
       })
     }
     return synchronizedSequence

@@ -10,6 +10,7 @@ import type {
 import { assertAgentPromptRequestActive, waitForAgentPromptPromise } from './agent-prompt-signals'
 import { OrcaRuntimeWithResubmitHeldAgentPrompt } from './terminal-agent-prompt-resubmit'
 import { detectTerminalWaitBlockedReason } from '../wait/terminal-wait-detection'
+import { isHeadlessScreenLagging } from '../wait/blocked-tail-screen-clear'
 import {
   projectTerminalVisibleLines,
   restoreProjectedComposerDraft
@@ -126,7 +127,7 @@ export abstract class OrcaRuntimeWithAgentPromptWriteGuards extends OrcaRuntimeW
     ): boolean =>
       current.status === 'permission' &&
       (guardBaseline === null || current.permissionSequence <= guardBaseline.permissionSequence) &&
-      this.isHeadlessScreenLagging(ptyId)
+      isHeadlessScreenLagging(this.headlessTerminals.get(ptyId), this.getPtyOutputSequence(ptyId))
     const catchUp = async (
       signal: AbortSignal,
       waitTextCache?: AgentPromptWaitTextCache

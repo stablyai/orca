@@ -26,7 +26,6 @@ export type SerializeResult = {
   rows: number
   seq?: number
   lastTitle?: string
-  pendingEscapeTailAnsi?: string
   kittyKeyboardFlags?: number
 } | null
 

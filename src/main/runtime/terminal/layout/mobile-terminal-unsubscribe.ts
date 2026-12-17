@@ -2,13 +2,13 @@ import { OrcaRuntimeWithHandleMobileSubscribeInternal } from './mobile-terminal-
 
 export abstract class OrcaRuntimeWithHandleMobileUnsubscribe extends OrcaRuntimeWithHandleMobileSubscribeInternal {
   // Only the last subscriber schedules restore; surviving peers retain the floor and elect their most recent actor. Debounce avoids tab-switch resize thrashing.
-  handleMobileUnsubscribe(ptyId: string, clientId: string, presenceId?: symbol): void {
+  handleMobileUnsubscribe(ptyId: string, clientId: string): void {
     const inner = this.mobileSubscribers.get(ptyId)
     if (!inner) {
       return
     }
     const subscriber = inner.get(clientId)
-    if (!subscriber || subscriber.presenceId !== presenceId) {
+    if (!subscriber) {
       return
     }
     const wasResizedToPhone = subscriber.wasResizedToPhone

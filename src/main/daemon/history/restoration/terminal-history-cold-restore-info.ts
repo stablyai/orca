@@ -6,6 +6,7 @@ import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-fi
 import type { TerminalHistoryLogContents } from '../storage/terminal-history-log'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
 import type { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
 import { replayIncrementalLogBatches } from './terminal-history-probe'
@@ -116,7 +117,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   let replay: ColdRestoreReplayWriter | undefined
   let continuing = false
   try {
-    const { DurableHistoryReplayEmulator } = await import('./durable-history-replay-emulator')
+    const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
     emulator = new DurableHistoryReplayEmulator({
       cols: checkpoint?.cols ?? meta.cols,
       rows: checkpoint?.rows ?? meta.rows,

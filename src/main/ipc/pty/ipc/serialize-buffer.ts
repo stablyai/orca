@@ -1,7 +1,3 @@
-import {
-  extractPartialEscapeTail,
-  MAX_PARTIAL_ESCAPE_TAIL_LENGTH
-} from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import { randomUUID } from 'node:crypto'
 import { getPtyIpc } from '../pty-host-bindings'
 import { parseTerminalKittyKeyboardFlags } from '../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
@@ -37,7 +33,6 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
           rows?: unknown
           seq?: unknown
           lastTitle?: unknown
-          pendingEscapeTailAnsi?: unknown
           kittyKeyboardFlags?: unknown
         } | null
       }
@@ -61,7 +56,14 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
         typeof snapshot.cols === 'number' &&
         typeof snapshot.rows === 'number'
       ) {
-        const result: NonNullable<SerializeResult> = {
+        const result: {
+          data: string
+          cols: number
+          rows: number
+          seq?: number
+          lastTitle?: string
+          kittyKeyboardFlags?: number
+        } = {
           data: snapshot.data,
           cols: snapshot.cols,
           rows: snapshot.rows
@@ -71,16 +73,6 @@ export function installPtySerializeBufferIpc(session: PtyIpcSession): void {
         }
         if (typeof snapshot.lastTitle === 'string' && snapshot.lastTitle.length > 0) {
           result.lastTitle = snapshot.lastTitle
-        }
-        const tail = snapshot.pendingEscapeTailAnsi
-        if (
-          result.seq !== undefined &&
-          typeof tail === 'string' &&
-          tail.length > 0 &&
-          tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH &&
-          extractPartialEscapeTail(tail) === tail
-        ) {
-          result.pendingEscapeTailAnsi = tail
         }
         // Kitty flags require their sequence boundary to reconcile against live bytes.
         const kittyKeyboardFlags = parseTerminalKittyKeyboardFlags(snapshot.kittyKeyboardFlags)

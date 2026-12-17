@@ -25,7 +25,6 @@ import {
 import type { TerminalProcessInspection as PtyProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import { setPtyOwnerHostColors } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
-import { preloadHeadlessEmulator } from '../../daemon/emulation/headless-emulator-loader'
 import {
   advanceLoadGeneration,
   getLoadGeneration,
@@ -73,7 +72,6 @@ export class LocalPtyProvider implements IPtyProvider {
   }
 
   async spawn(args: PtySpawnOptions): Promise<PtySpawnResult> {
-    void preloadHeadlessEmulator()
     const result = await spawnLocalPty(args, () => this.opts)
     if (result.isReattach && ptyIncarnations.get(result.id) === result.incarnationId) {
       this.refreshLoadGeneration(result.id)

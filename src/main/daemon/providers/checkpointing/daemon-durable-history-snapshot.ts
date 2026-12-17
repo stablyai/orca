@@ -1,3 +1,4 @@
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import {
@@ -124,8 +125,7 @@ export async function buildDurableCheckpointSnapshot(opts: {
   let emulator: DurableHistoryReplayEmulator | undefined
   let replay: ColdRestoreReplayWriter | undefined
   try {
-    const { DurableHistoryReplayEmulator } =
-      await import('../../history/restoration/durable-history-replay-emulator')
+    const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
     emulator = new DurableHistoryReplayEmulator({
       cols: restoreInfo?.cols ?? liveSnapshot.cols,
       rows: restoreInfo?.rows ?? liveSnapshot.rows,

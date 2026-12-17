@@ -92,35 +92,41 @@ export abstract class OrcaRuntimeWithRestoredAgentDialogScreen extends OrcaRunti
     })
   }
 
-  /** Use one deadline even if a failed mirror has to fall back to a provider frame. */
+  /** Bounded async catch-up of the trusted screen before sending a sensitive keystroke like Enter.
+   *  Never uses loadVisibleTerminalState's primary-screen empty fallback on provider-preferred PTYs. */
   protected async catchUpTrustedScreen(ptyId: string): Promise<void> {
-    await withTimeout(
-      this.settleTrustedScreen(ptyId),
-      TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
-      undefined
-    )
-  }
-
-  private async settleTrustedScreen(ptyId: string): Promise<void> {
-    const generation = this.getPtyLifecycleGeneration(ptyId)
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
-      await this.headlessEmulatorGate.writes(ptyId)
+      const state = this.headlessTerminals.get(ptyId)
+      if (
+        state &&
+        (state.outputSequence < this.getPtyOutputSequence(ptyId) ||
+          this.headlessHydrationState.get(ptyId) === 'pending')
+      ) {
+        await withTimeout(
+          state.writeChain.then(
+            () => true,
+            () => false
+          ),
+          TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
+          false
+        )
+      }
+      return
     }
-    if (
-      this.ptyLifecycleGenerationById.get(ptyId) === generation &&
-      this.providerSnapshotPreferredPtys.has(ptyId) &&
-      !this.readCurrentProviderVisibleState(ptyId)
-    ) {
-      await this.captureProviderVisibleState(ptyId)
+    if (!this.readCurrentProviderVisibleState(ptyId)) {
+      await withTimeout(
+        this.captureProviderVisibleState(ptyId),
+        TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
+        null
+      )
     }
   }
 
   /** Coalesced, non-blocking provider frame capture when waiting delivery is held on a reattached pane. */
   protected requestDeliveryProviderScreen(ptyId: string, onLanded: () => void): void {
     if (
+      !this.isAntigravityMailGuardTarget(ptyId) ||
       !this.providerSnapshotPreferredPtys.has(ptyId) ||
-      (this.getPaneAgentForTuiIdle(ptyId) !== 'claude' &&
-        !this.isAntigravityMailGuardTarget(ptyId)) ||
       this.readCurrentProviderVisibleState(ptyId) ||
       this.deliveryProviderCaptureInFlight.has(ptyId)
     ) {

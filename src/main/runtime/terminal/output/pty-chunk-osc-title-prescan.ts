@@ -4,8 +4,6 @@ import { extractOscTitleScanTail } from '../../../../shared/agent-status/title/o
 const EMPTY_OSC_TITLE_ENTRIES: readonly { title: string; end: number }[] = []
 
 export type PreScannedHeadlessTerminalChunk = {
-  rawLength?: number
-  transformed?: boolean
   escapeTail?: { before: string; after: string }
   oscTitle?: {
     title: string | null

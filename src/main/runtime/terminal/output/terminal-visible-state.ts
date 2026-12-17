@@ -1,5 +1,4 @@
-import { PendingHeadlessTerminal } from './headless-emulator-gate'
-import { ProviderVisibleState } from './provider-visible-state'
+import { OrcaRuntimeWithCaptureProviderTerminalBuffer } from './provider-buffer-capture'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import type { RuntimeTerminalProjection } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { buildPreview } from './tail/terminal-tail-state'
@@ -8,7 +7,10 @@ import type {
   RuntimeHeadlessTerminal,
   RuntimeVisibleTerminalState
 } from '../records/runtime-terminal-state-records'
-import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
+import {
+  VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS,
+  VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS
+} from './provider-snapshot-budget'
 import {
   projectTerminalRows,
   projectTerminalTailLines,
@@ -17,14 +19,16 @@ import {
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
+import { loadHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 
-export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends ProviderVisibleState {
+export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeWithCaptureProviderTerminalBuffer {
   protected async visibleSnapshotPreview(ptyId: string, preview: string): Promise<string> {
     const knownAlternateScreen = this.isTerminalAlternateScreen(ptyId)
     const providerModeUnknown =
       this.providerSnapshotPreferredPtys.has(ptyId) && !this.providerModeTrackersByPtyId.has(ptyId)
-    if (!providerModeUnknown && !knownAlternateScreen && !this.headlessEmulatorGate.has(ptyId)) {
+    if (!providerModeUnknown && !knownAlternateScreen && !this.headlessTerminals.has(ptyId)) {
       return preview
     }
     const visibleState = await this.readVisibleTerminalState(ptyId)
@@ -73,32 +77,128 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends ProviderVisi
   protected async loadVisibleTerminalState(
     ptyId: string
   ): Promise<RuntimeVisibleTerminalState | null> {
-    const generation = this.getPtyLifecycleGeneration(ptyId)
-    const model = this.headlessEmulatorGate.get(ptyId)
-    if (model instanceof PendingHeadlessTerminal) {
-      const state = await model.ready.promise
-      await state?.writeChain
-      if (
-        this.ptyLifecycleGenerationById.get(ptyId) !== generation ||
-        (state && this.headlessTerminals.get(ptyId) !== state)
-      ) {
-        return null
-      }
-    }
     if (!this.providerSnapshotPreferredPtys.has(ptyId)) {
       return this.readHeadlessVisibleTerminalState(ptyId)
     }
 
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    const outputSequence = this.getPtyOutputSequence(ptyId)
     const cached = this.readCurrentProviderVisibleState(ptyId)
     if (cached) {
       return cached
     }
     const trackedMode = this.providerModeTrackersByPtyId.get(ptyId)
-    if (trackedMode && !trackedMode.isAlternateScreen && this.hasUsableHeadlessProjection(ptyId)) {
+    if (trackedMode && !trackedMode.isAlternateScreen) {
       const headlessState = await this.readHeadlessVisibleTerminalState(ptyId)
-      return headlessState ? { ...headlessState, isAlternateScreen: false } : null
+      return headlessState
+        ? { ...headlessState, isAlternateScreen: false }
+        : {
+            lines: [],
+            isAlternateScreen: false,
+            sequence: outputSequence,
+            generation
+          }
     }
     return this.captureProviderVisibleState(ptyId)
+  }
+
+  /** The provider's last frame while no later output or mode switch has outdated it. */
+  protected readCurrentProviderVisibleState(ptyId: string): RuntimeVisibleTerminalState | null {
+    const cached = this.providerVisibleStateByPtyId.get(ptyId)
+    const trackedMode = this.providerModeTrackersByPtyId.get(ptyId)
+    return cached?.generation === this.getPtyLifecycleGeneration(ptyId) &&
+      this.getPtyOutputSequence(ptyId) <= cached.sequence &&
+      (!trackedMode || trackedMode.isAlternateScreen === cached.isAlternateScreen)
+      ? cached
+      : null
+  }
+
+  /** Asks the provider for its current frame and caches it; null while it cannot give one now. */
+  protected async captureProviderVisibleState(
+    ptyId: string
+  ): Promise<RuntimeVisibleTerminalState | null> {
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    if ((this.providerVisibleRetryAtByPtyId.get(ptyId) ?? 0) > Date.now()) {
+      return null
+    }
+
+    const { snapshot, late } = await this.awaitProviderTerminalBuffer(
+      ptyId,
+      { scrollbackRows: 0, visibleProjection: true },
+      { timeoutMs: VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS }
+    )
+    if (late && this.ptyLifecycleGenerationById.get(ptyId) === generation) {
+      // Why: later reads must not re-await a slow capture; its frame lands in the cache instead.
+      this.providerVisibleRetryAtByPtyId.set(ptyId, Number.POSITIVE_INFINITY)
+      void late
+        .then((landed) => {
+          if (this.ptyLifecycleGenerationById.get(ptyId) !== generation) {
+            return
+          }
+          return this.adoptProviderVisibleSnapshot(ptyId, generation, landed)
+        })
+        .catch(() => {})
+      return null
+    }
+    return this.adoptProviderVisibleSnapshot(ptyId, generation, snapshot)
+  }
+
+  private async adoptProviderVisibleSnapshot(
+    ptyId: string,
+    generation: number,
+    snapshot: PtyProviderBufferSnapshot | null
+  ): Promise<RuntimeVisibleTerminalState | null> {
+    if (!snapshot || this.getPtyLifecycleGeneration(ptyId) !== generation) {
+      this.providerVisibleRetryAtByPtyId.set(ptyId, Date.now() + VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS)
+      return null
+    }
+    this.providerVisibleRetryAtByPtyId.delete(ptyId)
+    if (this.providerSnapshotsWithLiveModeTransition.has(snapshot)) {
+      // Why: the provider frame can predate a mode switch observed while its
+      // RPC was pending; the ordered live emulator owns the post-switch grid.
+      const liveState = await this.readHeadlessVisibleTerminalState(ptyId)
+      if (liveState && liveState.isAlternateScreen === (snapshot.alternateScreen ?? false)) {
+        return liveState
+      }
+    }
+    const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
+    if (
+      this.getPtyLifecycleGeneration(ptyId) !== generation ||
+      this.getPtyOutputSequence(ptyId) > snapshot.seq
+    ) {
+      return null
+    }
+    const visibleState: RuntimeVisibleTerminalState = {
+      ...projection,
+      isAlternateScreen: snapshot.alternateScreen ?? false,
+      sequence: snapshot.seq,
+      generation
+    }
+    this.providerVisibleStateByPtyId.set(ptyId, visibleState)
+    return visibleState
+  }
+
+  protected async readHeadlessVisibleTerminalState(
+    ptyId: string
+  ): Promise<RuntimeVisibleTerminalState | null> {
+    const state = this.headlessTerminals.get(ptyId)
+    if (!state) {
+      return null
+    }
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    await state.writeChain
+    if (
+      this.headlessTerminals.get(ptyId) !== state ||
+      this.getPtyLifecycleGeneration(ptyId) !== generation
+    ) {
+      return null
+    }
+    return {
+      ...projectTerminalVisibleLines(state.emulator),
+      isAlternateScreen: state.emulator.isAlternateScreen,
+      sequence: state.outputSequence,
+      generation
+    }
   }
 
   protected async readCurrentTerminalWaitScreen(
@@ -189,6 +289,28 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends ProviderVisi
     return state
   }
 
+  protected async parseVisibleSnapshot(snapshot: {
+    data: string
+    cols: number
+    rows: number
+  }): Promise<RuntimeTerminalProjection> {
+    if (snapshot.data.length === 0) {
+      return { lines: [] }
+    }
+    const { HeadlessEmulator } = await loadHeadlessEmulator()
+    const emulator = new HeadlessEmulator({
+      cols: snapshot.cols,
+      rows: snapshot.rows,
+      scrollback: 0
+    })
+    try {
+      await emulator.write(`\x1b[2J\x1b[3J\x1b[H${snapshot.data}`)
+      return projectTerminalVisibleLines(emulator)
+    } finally {
+      emulator.dispose()
+    }
+  }
+
   protected async readRendererVisibleSnapshotLines(
     ptyId: string
   ): Promise<RuntimeTerminalProjection> {
@@ -202,14 +324,14 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends ProviderVisi
     try {
       // Raw tails can be blank while full-screen TUIs paint visible cells; ask renderer for the active screen.
       const snapshot = await withTimeout(
-        this.serializeRendererTerminalBuffer(ptyId, { scrollbackRows: 0 }),
+        controller.serializeBuffer(ptyId, { scrollbackRows: 0 }),
         VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS,
         null
       )
-      if (!snapshot?.data || (snapshot.seq ?? 0) !== this.getPtyOutputSequence(ptyId)) {
+      if (!snapshot || snapshot.data.length === 0) {
         return { lines: [] }
       }
-      return (await this.parseVisibleSnapshot(snapshot)) ?? { lines: [] }
+      return await this.parseVisibleSnapshot(snapshot)
     } catch {
       return { lines: [] }
     }

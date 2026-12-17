@@ -1,8 +1,6 @@
 import { OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobileTerminals } from '../../session-tabs/restoration/renderer-session-terminal-rescue'
-import type {
-  RuntimeLeafRecord,
-  RuntimeTerminalBufferSnapshot
-} from '../records/runtime-terminal-state-records'
+import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
+import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 
@@ -114,13 +112,16 @@ export abstract class OrcaRuntimeWithWaitForLeafPtyId extends OrcaRuntimeWithRes
 
   replaceHeadlessTerminalFromRendererSnapshotForRecovery(
     ptyId: string,
-    snapshot: RuntimeTerminalBufferSnapshot,
+    snapshot: {
+      data: string
+      cols: number
+      rows: number
+      cwd?: string | null
+      oscLinks?: TerminalOscLinkRange[]
+    },
     trailingOutput: { data: string; seq: number }[] = []
   ): void {
-    if (
-      !snapshot.data ||
-      (snapshot.seq !== undefined && snapshot.seq > this.getPtyOutputSequence(ptyId))
-    ) {
+    if (!snapshot.data) {
       return
     }
     // Why: a redraw byte can create a suffix-only model before the renderer settles; replace it with the exact snapshot already sent mobile.
@@ -130,13 +131,7 @@ export abstract class OrcaRuntimeWithWaitForLeafPtyId extends OrcaRuntimeWithRes
       ptyId,
       snapshot.data,
       { cols: snapshot.cols, rows: snapshot.rows },
-      {
-        cwd: snapshot.cwd,
-        oscLinks: snapshot.oscLinks,
-        seq: snapshot.seq,
-        pendingEscapeTailAnsi: snapshot.pendingEscapeTailAnsi,
-        kittyKeyboardFlags: snapshot.seq === undefined ? undefined : snapshot.kittyKeyboardFlags
-      }
+      { cwd: snapshot.cwd, oscLinks: snapshot.oscLinks }
     )
     // Why: a hidden pane answers at its own size; later bytes paint the PTY grid.
     const ptyGrid = this.getTerminalSize(ptyId)

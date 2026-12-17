@@ -183,8 +183,8 @@ export async function replayTerminalSnapshot(
   opts: { scrollbackRows?: number } = {}
 ): Promise<HeadlessEmulator> {
   const scrollbackRows = opts.scrollbackRows ?? snapshot.scrollbackLines
-  const Emulator = await loadHeadlessEmulator()
-  const emulator = new Emulator({
+  const { HeadlessEmulator } = await loadHeadlessEmulator()
+  const emulator = new HeadlessEmulator({
     cols: snapshot.cols,
     rows: snapshot.rows,
     scrollback: Math.max(0, Math.min(50_000, scrollbackRows))
