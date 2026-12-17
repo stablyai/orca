@@ -5,6 +5,7 @@ import {
   pendingHostUninstallValidation
 } from '../../../startup/quit/host-shutdown-state'
 import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
+import { getDaemonExitClassification } from '../../launch/daemon-exit-record'
 import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import {
   getDaemonPidPath,
@@ -26,6 +27,7 @@ import {
   type DaemonDeathTracker
 } from './daemon-death-tracker'
 import {
+  exitMatchForIncarnation,
   incarnationFromHandle,
   incarnationFromIdentity,
   incarnationFromOwner,
@@ -127,11 +129,23 @@ export function noteDaemonIncarnationObservedLive(
   observeDirectAuthenticatedLive(getDeathTracker(spawner), identity)
 }
 
-/** Flush any pre-existing already-dead throttled incarnation once manual restart commits recovery. */
-export function reconcilePendingDeathsOnRestartCommit(spawner: DaemonSpawner): void {
+/** Flush any pre-existing already-dead throttled or crashed target incarnation once manual restart commits recovery. */
+export function reconcilePendingDeathsOnRestartCommit(
+  spawner: DaemonSpawner,
+  replacedTarget?: DaemonEndpointIdentity | null
+): void {
   const tracker = getDeathTracker(spawner)
   promoteConfirmedUncertainPredecessors(tracker)
   const nextInc = incarnationFromHandle(spawner.getHandle())
+  const targetInc = incarnationFromIdentity(replacedTarget ?? null)
+  if (
+    targetInc &&
+    (!nextInc || !sameObservedIncarnation(targetInc, nextInc)) &&
+    (!targetInc.key || !tracker.retiredKeys.has(targetInc.key)) &&
+    getDaemonExitClassification(exitMatchForIncarnation(targetInc)) === 'abnormal'
+  ) {
+    recordPendingDeath(tracker, targetInc, { eligibleForFlush: true })
+  }
   if (nextInc) {
     // A late timeout from the outgoing adapter must never emit or retire the newly committed successor.
     tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))

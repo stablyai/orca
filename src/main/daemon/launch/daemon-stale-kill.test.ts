@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
@@ -98,6 +98,10 @@ describe('killStaleDaemon signal errors', () => {
     clearDaemonExitRecords()
     vi.useRealTimers()
     vi.restoreAllMocks()
+    const relocatedDir = dirname(getDaemonSocketPath(dir))
+    if (relocatedDir !== dir) {
+      rmSync(relocatedDir, { recursive: true, force: true })
+    }
     rmSync(dir, { recursive: true, force: true })
   })
 
@@ -361,6 +365,189 @@ describe('killStaleDaemon signal errors', () => {
     expect(await runShutdownScenario('unacked-clean-0')).toEqual({ accepted: 1, stopped: 1 })
     expect(takeLastDaemonExit(undefined, ownerA)).toBeNull()
     expect(await runShutdownScenario('acked')).toEqual({ accepted: 1, stopped: 1 })
+
+    // 1b) M1: Failed shutdown write with A STILL ALIVE & connected, while B's live PID record is in pidPath:
+    //     must reject with DaemonEndpointOwnershipError WITHOUT invoking onTargetStopped or onShutdownAccepted.
+    rmSync(socketPath, { force: true })
+    rmSync(pidPath, { force: true })
+    clearDaemonExitRecords()
+    const liveOwnerB = { pid: daemonPid + 2, startedAtMs: 3, launchNonce: 'live-B' }
+    publishDaemonPidFile(pidPath, ownerA)
+    const liveServerA = createServer((sock) => {
+      let buf = ''
+      sock.on('data', (chunk) => {
+        buf += chunk.toString('utf8')
+        for (;;) {
+          const nl = buf.indexOf('\n')
+          if (nl === -1) {
+            break
+          }
+          const line = buf.slice(0, nl)
+          buf = buf.slice(nl + 1)
+          const msg = JSON.parse(line)
+          if (msg.type === 'hello') {
+            sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
+          } else if (msg.type === 'listSessions') {
+            sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
+          } else if (msg.type === 'shutdown') {
+            rmSync(pidPath, { force: true })
+            publishDaemonPidFile(pidPath, liveOwnerB)
+            sock.destroy()
+          }
+        }
+      })
+    })
+    await new Promise<void>((resolve) => liveServerA.listen(socketPath, resolve))
+    const m1KillSpy = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    let m1Accepted = 0
+    let m1Stopped = 0
+    try {
+      await expect(
+        cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
+          onShutdownAccepted: () => {
+            m1Accepted++
+          },
+          onTargetStopped: () => {
+            m1Stopped++
+          }
+        })
+      ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(m1Accepted).toBe(0)
+      expect(m1Stopped).toBe(0)
+    } finally {
+      m1KillSpy.mockRestore()
+      await new Promise<void>((resolve) => liveServerA.close(() => resolve()))
+      rmSync(socketPath, { force: true })
+    }
+
+    // 1c) M2: A accepts one socket probe after shutdown disconnect, then exits 139 before liveness inspection:
+    //     re-probe must see dead socket and return cleaned:true (not false takeover abort) while preserving 139.
+    rmSync(socketPath, { force: true })
+    rmSync(pidPath, { force: true })
+    clearDaemonExitRecords()
+    const m2Child = new EventEmitter()
+    watchLaunchedDaemonExit(m2Child, ownerA)
+    publishDaemonPidFile(pidPath, ownerA)
+    let m2Alive = true
+    let m2ShutdownSeen = false
+    const m2Server = createServer((sock) => {
+      if (m2ShutdownSeen) {
+        // First exit probe connects, then A crashes with 139 and removes its endpoint before re-probe.
+        m2Alive = false
+        m2Child.emit('exit', 139, null)
+        sock.destroy()
+        m2Server.close()
+        rmSync(socketPath, { force: true })
+        rmSync(pidPath, { force: true })
+        return
+      }
+      let buf = ''
+      sock.on('data', (chunk) => {
+        buf += chunk.toString('utf8')
+        for (;;) {
+          const nl = buf.indexOf('\n')
+          if (nl === -1) {
+            break
+          }
+          const line = buf.slice(0, nl)
+          buf = buf.slice(nl + 1)
+          const msg = JSON.parse(line)
+          if (msg.type === 'hello') {
+            sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
+          } else if (msg.type === 'listSessions') {
+            sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
+          } else if (msg.type === 'shutdown') {
+            m2ShutdownSeen = true
+            sock.destroy()
+          }
+        }
+      })
+    })
+    await new Promise<void>((resolve) => m2Server.listen(socketPath, resolve))
+    const m2KillSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      if (pid === daemonPid && signal === 0 && !m2Alive) {
+        throw errno('ESRCH')
+      }
+      return true
+    })
+    let m2Accepted = 0
+    let m2Stopped = 0
+    try {
+      const m2Res = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
+        onShutdownAccepted: () => {
+          m2Accepted++
+        },
+        onTargetStopped: () => {
+          m2Stopped++
+        }
+      })
+      expect(m2Res).toEqual({ cleaned: true, killedCount: 0, killedRelayCount: 0 })
+      expect(m2Accepted).toBe(0)
+      expect(m2Stopped).toBe(1)
+      expect(takeLastDaemonExit(undefined, ownerA)?.code).toBe(139)
+    } finally {
+      m2KillSpy.mockRestore()
+      m2Server.close()
+      rmSync(socketPath, { force: true })
+    }
+
+    // 1d) L1: PID reuse (signal 0 stays live) + missing socket + missing pidPath + matching watched clean exit 0:
+    //     must immediately reconcile clean exit instead of timing out for 5s and rethrowing.
+    rmSync(socketPath, { force: true })
+    rmSync(pidPath, { force: true })
+    clearDaemonExitRecords()
+    const l1Child = new EventEmitter()
+    watchLaunchedDaemonExit(l1Child, ownerA)
+    publishDaemonPidFile(pidPath, ownerA)
+    const l1Server = createServer((sock) => {
+      let buf = ''
+      sock.on('data', (chunk) => {
+        buf += chunk.toString('utf8')
+        for (;;) {
+          const nl = buf.indexOf('\n')
+          if (nl === -1) {
+            break
+          }
+          const line = buf.slice(0, nl)
+          buf = buf.slice(nl + 1)
+          const msg = JSON.parse(line)
+          if (msg.type === 'hello') {
+            sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
+          } else if (msg.type === 'listSessions') {
+            sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
+          } else if (msg.type === 'shutdown') {
+            l1Child.emit('exit', 0, null)
+            sock.destroy()
+            l1Server.close()
+            rmSync(socketPath, { force: true })
+            rmSync(pidPath, { force: true })
+          }
+        }
+      })
+    })
+    await new Promise<void>((resolve) => l1Server.listen(socketPath, resolve))
+    // PID reused immediately by an unrelated live process: kill(daemonPid, 0) keeps succeeding!
+    const l1KillSpy = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    let l1Accepted = 0
+    let l1Stopped = 0
+    try {
+      const l1Res = await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, ownerA, {
+        onShutdownAccepted: () => {
+          l1Accepted++
+        },
+        onTargetStopped: () => {
+          l1Stopped++
+        }
+      })
+      expect(l1Res).toEqual({ cleaned: true, killedCount: 0, killedRelayCount: 0 })
+      expect(l1Accepted).toBe(1)
+      expect(l1Stopped).toBe(1)
+      expect(takeLastDaemonExit(undefined, ownerA)).toBeNull()
+    } finally {
+      l1KillSpy.mockRestore()
+      l1Server.close()
+      rmSync(socketPath, { force: true })
+    }
 
     // 2) Acknowledged A exits cleanly, but successor B claims socketPath before the first exit probe:
     //    must fire both onShutdownAccepted and onTargetStopped BEFORE throwing DaemonEndpointOwnershipError.

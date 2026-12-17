@@ -29,10 +29,16 @@ const sessions = new Set<string>()
 const primary = { pid: 101, startedAtMs: 1000, launchNonce: 'primary' }
 const relay = { pid: 102, startedAtMs: 2000, launchNonce: 'lazy' }
 const confirmed = { confirmedDaemon: primary, confirmedRelay: relay }
+let fanoutShouldThrow = false
 const adapter = {
   getDaemonIdentity: () => primary,
   getActiveSessionIds: () => [...sessions],
-  fanoutSyntheticExits: () => sessions.clear()
+  fanoutSyntheticExits: () => {
+    sessions.clear()
+    if (fanoutShouldThrow) {
+      throw new Error('pty listener boom')
+    }
+  }
 }
 const ensureRunning = vi.fn(async () => {
   throw new Error('stop after cleanup')
@@ -100,6 +106,7 @@ describe('daemon restart', () => {
   beforeEach(() => {
     sessions.clear()
     sessions.add('session-1')
+    fanoutShouldThrow = false
     stoppedRelayHosts.length = 0
     connectedRelay = lazyRelayClient
     activeSpawner = {
@@ -343,7 +350,56 @@ describe('daemon restart', () => {
         '[daemon] Daemon process died (pid 202, code 139) — respawning'
       )
       expect(takeLastDaemonExit(undefined, idB)).toBeNull()
+
+      // 3) M3: Unacknowledged shutdown lost reply to watched code-139 crash WITHOUT concurrent listProcesses:
+      //    reconcilePendingDeathsOnRestartCommit(spawner, primary) must emit 1 died_respawn and consume 139.
+      const childM3 = new EventEmitter()
+      watchLaunchedDaemonExit(childM3, primary)
+      const spawnerM3 = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async () => ({
+          launchNonce: idB.launchNonce,
+          observedIdentity: idB,
+          shutdown: async () => {}
+        })
+      })
+      await spawnerM3.ensureRunning()
+      childM3.emit('exit', 139, null)
+      warnSpy.mockClear()
+      reconcilePendingDeathsOnRestartCommit(spawnerM3, primary)
+      expect(warnSpy).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 101, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(undefined, primary)).toBeNull()
+
+      // 4) L2: Throwing PTY exit listener during takeover teardown must NOT skip relay hostStopped
+      //    and must NOT mask DaemonEndpointOwnershipError.
+      connectedRelay = lazyRelayClient
+      sessions.clear()
+      sessions.add('session-l2')
+      stoppedRelayHosts.length = 0
+      fanoutShouldThrow = true
+      activeSpawner = spawner2
+      cleanupDaemonForProtocol.mockImplementation(
+        async (
+          targetDir: string,
+          _protocol: number,
+          _owner: unknown,
+          opts?: { onShutdownAccepted?: () => void; onTargetStopped?: () => void }
+        ) => {
+          if (targetDir === '/runtime/relay') {
+            return { cleaned: true, killedCount: 0 }
+          }
+          opts?.onShutdownAccepted?.()
+          opts?.onTargetStopped?.()
+          throw new DaemonEndpointOwnershipError('successor claimed endpoint')
+        }
+      )
+      await expect(restartDaemon(confirmed)).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(stoppedRelayHosts).toEqual([primaryRelayClient])
     } finally {
+      fanoutShouldThrow = false
       warnSpy.mockRestore()
     }
   })

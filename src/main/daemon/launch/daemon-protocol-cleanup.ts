@@ -20,6 +20,7 @@ import { DaemonConnectionLostError } from '../protocol/daemon-errors'
 import {
   isIdleCleanupDisconnectError,
   readPidRecord,
+  safeCallback,
   settleNonIdleShutdownExit,
   toUnackedExitResult,
   verifyUnackedShutdownExit,
@@ -222,10 +223,10 @@ export async function cleanupDaemonForProtocol(
         }
       })
       if (outcome.killed) {
-        options?.onShutdownAccepted?.()
+        safeCallback(options?.onShutdownAccepted)
       }
       if (outcome.killed || ownerAbsent) {
-        options?.onTargetStopped?.()
+        safeCallback(options?.onTargetStopped)
       }
       if (outcome.liveOwnerSurvived) {
         // A surviving owner prevents a replacement from publishing; do not report successful cleanup.
@@ -302,10 +303,10 @@ export async function cleanupDaemonForProtocol(
   }
 
   if (shutdownAccepted) {
-    options?.onShutdownAccepted?.()
+    safeCallback(options?.onShutdownAccepted)
   }
   if (didRequestShutdown) {
-    options?.onTargetStopped?.()
+    safeCallback(options?.onTargetStopped)
   }
   return { cleaned: didRequestShutdown, killedCount, killedRelayCount }
 }

@@ -34,6 +34,7 @@ import {
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { isHoldingForNewerProtocolDaemon } from '../routing/daemon-newer-protocol-hold'
+import { safeCallback } from '../../launch/daemon-cleanup-probes'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import {
   assertRestartSpawnerOwner,
@@ -198,11 +199,11 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     }
     notified = true
     const restartExit = { replacedByRestart: true as const, cause: HOST_LOST_EXIT_CAUSE }
-    currentOnly.fanoutSyntheticExits(-1, restartExit)
+    safeCallback(() => currentOnly.fanoutSyntheticExits(-1, restartExit))
     if (currentAdapter instanceof DegradedDaemonPtyProvider) {
-      currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit)
+      safeCallback(() => currentAdapter.fanoutCurrentDaemonSyntheticExits(-1, restartExit))
     }
-    deferred.endProviderRelaysOfStoppedHost(primaryRelayHost)
+    safeCallback(() => deferred.endProviderRelaysOfStoppedHost(primaryRelayHost))
   }
 
   let launched = false
@@ -262,7 +263,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     currentOnly.retireForRestart()
     daemonState.replaceDaemonProvider(newProvider)
     committed = true
-    reconcilePendingDeathsOnRestartCommit(currentSpawner)
+    reconcilePendingDeathsOnRestartCommit(currentSpawner, expectedOwner)
     rebindLocalProviderListeners()
     if (!targeted && getSeveredDaemon() === quarantine) {
       clearSeveredDaemon()
