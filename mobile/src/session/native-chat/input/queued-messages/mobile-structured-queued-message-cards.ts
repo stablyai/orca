@@ -58,11 +58,15 @@ function queuedMessageCardCaption(
       return null
     case 'turn':
     case 'queue-paused':
-      return card.switchesTo
-        ? t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
-            agent: mobileTuiAgentLabel(card.switchesTo)
-          })
-        : null
+      if (!card.switchesTo) {
+        return null
+      }
+      const destination = t('session.queuedMessageCardRow.switchesTo', 'Switches to {{agent}}', {
+        agent: mobileTuiAgentLabel(card.switchesTo)
+      })
+      return card.waitsForBackgroundTasks
+        ? `${destination} · ${t('session.writeNotice.backgroundTasksRunning', 'Background tasks are still running.')}`
+        : destination
   }
 }
 
@@ -73,6 +77,7 @@ export function mobileQueuedMessageCards(
   facts: {
     agentWorking?: boolean
     chatAgent?: string
+    nextWhileMonitoring?: string | null
     queuePaused?: boolean
     agentName?: string
     statedFailures?: readonly AgentSessionFailureFact[]

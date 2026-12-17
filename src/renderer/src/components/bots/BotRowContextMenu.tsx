@@ -352,10 +352,20 @@ export function BotGroupContextMenuBody({
   )
 }
 
-// Restoring the menu's previous focus would blur and close the newly opened editor.
-export function keepBotRenameFocus(event: Event): void {
-  if (document.activeElement?.hasAttribute('data-worktree-title-rename-input')) {
-    event.preventDefault()
+// Restoring focus can close the editor or cancel a pending rename before its lazy row mounts.
+export function useBotMenuRename(onRename: () => void) {
+  const requested = React.useRef(false)
+  return {
+    onRename: () => {
+      requested.current = true
+      onRename()
+    },
+    onCloseAutoFocus: (event: Event) => {
+      if (requested.current) {
+        requested.current = false
+        event.preventDefault()
+      }
+    }
   }
 }
 
@@ -374,12 +384,18 @@ export function BotRowContextMenuContent({
     bot.hostId,
     useWindowOwnershipIndex()
   )
+  const rename = useBotMenuRename(onRename)
   return (
     <ContextMenuContent
       className={windowKey ? 'w-56' : 'w-52'}
-      onCloseAutoFocus={keepBotRenameFocus}
+      onCloseAutoFocus={rename.onCloseAutoFocus}
     >
-      <BotRowContextMenuBody bot={bot} home={home} windowKey={windowKey} onRename={onRename} />
+      <BotRowContextMenuBody
+        bot={bot}
+        home={home}
+        windowKey={windowKey}
+        onRename={rename.onRename}
+      />
     </ContextMenuContent>
   )
 }

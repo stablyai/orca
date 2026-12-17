@@ -32,40 +32,44 @@ import { supportsAcpStructuredLocation } from './acp-structured-location-support
 import { acpAcquireFailure } from './start/acp-startup-outcome'
 import { openAcpStart } from './start/acp-structured-start-open'
 import { orchestrationMailNotice } from '../../../shared/agent-session/journal/agent-session-message-source'
+import { AcpSessionDispatchGates } from './acp-dispatch-gates'
 
 type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
+type SetOptionInput = adapterTypes.StructuredAgentSessionSetOptionInput
 type DispatchOutcome = adapterTypes.AgentSessionDispatchOutcome
 
 export class AcpStructuredSessionAdapter implements SessionAdapter {
   readonly atRestCommands: adapterDeps.AcpStructuredSessionAdapterDeps['atRestCommands']
   readonly reconcileAtRestHistory?: SessionAdapter['reconcileAtRestHistory']
-  private readonly clearAdvanceProof?: () => void
-  readonly proveExternalHistoryAdvance?: SessionAdapter['proveExternalHistoryAdvance']
   readonly forgetAtRestHistory?: SessionAdapter['forgetAtRestHistory']
   private readonly children: AcpStructuredChildren
   private readonly copies: AcpConversationCopies
   private readonly textTasks: AcpTextTasks
   private readonly sharedServers: ReturnType<typeof sharedPool.resolveAcpSharedServerPool>
-  /** Mail still preparing holds the steering slot, so the host keeps the next one unprepared. */
-  private readonly preparingMail = new WeakMap<AcpStructuredSession, number>()
+  private readonly dispatchGates = new AcpSessionDispatchGates()
   constructor(private readonly deps: adapterDeps.AcpStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
-    this.reconcileAtRestHistory = deps.spec.reconcileAtRestHistory
-    Object.assign(this, deps.spec.createAdvanceProof?.())
+    const { reconcileAtRestHistory, forgetAtRestHistory } = deps.spec
+    Object.assign(this, reconcileAtRestHistory && { reconcileAtRestHistory, forgetAtRestHistory })
     this.children = new AcpStructuredChildren(deps)
     this.copies = new AcpConversationCopies(deps)
     this.textTasks = new AcpTextTasks(deps)
     this.sharedServers = sharedPool.resolveAcpSharedServerPool(deps)
   }
 
-  generateText: NonNullable<SessionAdapter['generateText']> = (i) => this.textTasks.generate(i)
-  copyConversation: NonNullable<SessionAdapter['copyConversation']> = (i) => this.copies.copy(i)
-  supportsLocation = (loc: AgentSessionExecutionLocation): boolean =>
-    supportsAcpStructuredLocation(this.deps.spec, loc, this.deps.isWindowsProcessStartTimeAvailable)
+  generateText: NonNullable<SessionAdapter['generateText']> = (input) =>
+    this.textTasks.generate(input)
+
+  copyConversation: NonNullable<SessionAdapter['copyConversation']> = (input) =>
+    this.copies.copy(input)
+
+  supportsLocation = (location: AgentSessionExecutionLocation): boolean => {
+    const { spec, isWindowsProcessStartTimeAvailable } = this.deps
+    return supportsAcpStructuredLocation(spec, location, isWindowsProcessStartTimeAvailable)
+  }
 
   async acquire(input: Parameters<SessionAdapter['acquire']>[0]) {
     const sessionId = input.identity.sessionId
-    this.forgetAtRestHistory?.(sessionId)
     const gate = this.deps.spec.launchGate?.enter(input.signal)
     const attempt = this.children.starts.begin(gate?.signal ?? input.signal)
     try {
@@ -108,15 +112,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       return rejectedAcpDispatch(lost)
     }
     const session = this.live(input.sessionId)
-    if (orchestrationMailNotice(input.body.from) === null) {
-      return this.dispatchTo(session, input, false)
-    }
-    this.preparingMail.set(session, (this.preparingMail.get(session) ?? 0) + 1)
-    try {
-      return await this.dispatchTo(session, input, true)
-    } finally {
-      this.preparingMail.set(session, (this.preparingMail.get(session) ?? 1) - 1)
-    }
+    const mail = orchestrationMailNotice(input.body.from) !== null
+    return this.dispatchGates.track(session, mail, () => this.dispatchTo(session, input, mail))
   }
 
   private async dispatchTo(
@@ -250,7 +247,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   answerPrompt: SessionAdapter['answerPrompt'] = (input) =>
     this.live(input.sessionId).prompts.answer(input)
 
-  setOption = (input: adapterTypes.StructuredAgentSessionSetOptionInput) => {
+  setOption = (input: SetOptionInput) => {
     const s = this.live(input.sessionId)
     const onSwitch = () => reportAcpModelOptionSwitch(s, this.deps.onEvent)
     // Bound option writes so they cannot hold the session queue indefinitely.
@@ -262,7 +259,7 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   private writeBound = (session: AcpStructuredSession, signal?: AbortSignal) =>
     acpOptionWriteBound(this.deps, session, signal, (e) => this.children.connectionLost(session, e))
 
-  canSetOptionWhileIdle = (input: adapterTypes.StructuredAgentSessionSetOptionInput): boolean =>
+  canSetOptionWhileIdle = (input: SetOptionInput): boolean =>
     childState.canSetAcpOptionWhileIdle(this.children.sessions.get(input.sessionId), input)
 
   readOptions = async (input: { sessionId: string; fence: number }) =>
@@ -286,12 +283,15 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
       session.turns.running &&
       session.turns.steersMail &&
       session.turns.takesSteerNow &&
-      !this.preparingMail.get(session)
+      !this.dispatchGates.preparing(session)
       ? 'inject'
       : 'queue'
   }
 
   takesSendNow = (id: string) => childState.takesSteer(this.children.sessions.get(id))
+
+  queueBoundaryState = (id: string) =>
+    this.dispatchGates.queueBoundaryState(this.children.sessions.get(id))
 
   private session = (id: string) => this.children.sessions.get(id)
   confirmIdle = (id: string) => relayWork.acpChildConfirmIdle(this.session(id), this.now())
@@ -340,14 +340,12 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
     this.children.retiringCompactions.has(sessionId)
   forceCloseSession = (sessionId: string): Promise<boolean> => this.children.close(sessionId, false)
 
-  closeAll = (): Promise<void> => {
-    this.clearAdvanceProof?.()
-    return sharedPool.closeAdapterWithSharedServers(
+  closeAll = (): Promise<void> =>
+    sharedPool.closeAdapterWithSharedServers(
       this.children,
       [this.atRestCommands?.closeAll?.(), this.copies.closeAll(), this.textTasks.closeAll()],
       this.sharedServers
     )
-  }
 
   drainPendingWrites = () => this.children.drainPendingWrites()
 

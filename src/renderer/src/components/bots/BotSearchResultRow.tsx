@@ -2,7 +2,7 @@ import React, { memo, useMemo, useState } from 'react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useBotWorkspaceActivityStatus } from './use-bot-home-status'
-import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-surface'
+import { WORKTREE_CARD_SURFACE_CLASS_NAME } from '@/components/sidebar/workspace-card/surface/worktree-card-frame-geometry'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import {
@@ -37,7 +37,7 @@ import { BotGroupFaces } from './BotGroupFaces'
 import {
   BotGroupContextMenuBody,
   BotRowContextMenuBody,
-  keepBotRenameFocus
+  useBotMenuRename
 } from './BotRowContextMenu'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import { BotTeamShareDialogHost } from './team-share/BotTeamShareDialogHost'
@@ -127,6 +127,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
   const t = useTranslate()
   const ownershipIndex = useWindowOwnershipIndex()
   const { entry, nameRanges, purpose } = match
+  const rename = useBotMenuRename(() => menuActions.onRename(entry.id))
   const menuWindowKey = getSidebarWorkspaceMarkerWindowKey(
     folderWorkspaceKey(entry.home.id),
     entry.kind === 'bot' ? entry.bot.hostId : entry.group.hostId,
@@ -226,14 +227,14 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
       <ContextMenuTrigger asChild>{trigger}</ContextMenuTrigger>
       <ContextMenuContent
         className={menuWindowKey ? 'w-56' : 'w-52'}
-        onCloseAutoFocus={keepBotRenameFocus}
+        onCloseAutoFocus={rename.onCloseAutoFocus}
       >
         {entry.kind === 'bot' ? (
           <BotRowContextMenuBody
             bot={entry.bot}
             home={entry.home}
             windowKey={menuWindowKey}
-            onRename={() => menuActions.onRename(entry.id)}
+            onRename={rename.onRename}
             onShare={
               menuActions.onShareBot
                 ? () => menuActions.onShareBot?.(botSidebarEntryKey(entry.bot))
@@ -245,7 +246,7 @@ export const BotSearchResultRow = memo(function BotSearchResultRow({
             group={entry.group}
             home={entry.home}
             windowKey={menuWindowKey}
-            onRename={() => menuActions.onRename(entry.id)}
+            onRename={rename.onRename}
             onManageMembers={() => menuActions.onManageGroupMembers(entry.group)}
           />
         )}

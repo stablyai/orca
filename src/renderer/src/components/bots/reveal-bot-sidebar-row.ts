@@ -34,6 +34,10 @@ function scrollListToRow(list: HTMLElement, row: HTMLElement): void {
   }
 }
 
+function readBotSidebarList(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-bot-sidebar-list]')
+}
+
 function findListedRow(
   sidebarKey: string,
   getList: () => HTMLElement | null
@@ -54,7 +58,7 @@ export function revealBotSidebarRow({
   isCurrent,
   focusName,
   defer = true,
-  getList = () => document.querySelector<HTMLElement>('[data-bot-sidebar-list]')
+  getList = readBotSidebarList
 }: {
   /** `botSidebarEntryKey`: the row's `data-bot-sidebar-entry`, host-qualified. */
   sidebarKey: string
@@ -208,7 +212,9 @@ export function revealBotSidebarRowAfterOpen({
     if (!live()) {
       return
     }
-    if (!destinationTabHasFocus(destinationTabId)) {
+    // The lazy section's empty placeholder also has a list, but cannot unfold a member.
+    const list = readBotSidebarList()
+    if (!destinationTabHasFocus(destinationTabId) || !list || !botSidebarGroupUnfolders.has(list)) {
       requestAnimationFrame(wait)
       return
     }

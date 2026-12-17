@@ -29,6 +29,7 @@ import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
 import { startAcpSessionClassified } from '../../launch/acp-auth-error-classifier'
 import type { AcpStructuredConnection } from '../../process/acp-structured-connection'
 import type { AcpStructuredLane } from '../../journal/acp-structured-lane'
+import { notifyAcpAuthObserved } from '../../launch/acp-launch-invocation'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import type { AcpStructuredOptions } from '../../options/acp-structured-options'
 import type { AcpStructuredPrompts } from '../../requests/acp-structured-prompts'
@@ -81,7 +82,7 @@ export async function initializeAcpStructuredSession(
 ): Promise<StructuredAgentSessionProviderOpenResult> {
   const { acquire, deps, launch, connection, options, prompts, child, onSettled } = input
   const { spec, cwd, env, resume } = launch
-  const authSnapshot = spec.captureAuthSnapshot?.(launch)
+  const authSnapshot = launch.authSnapshot ?? spec.captureAuthSnapshot?.(launch)
   const backend = spec.conversationBackend
   const sessionId = acquire.identity.sessionId
   const now = deps.now ?? Date.now
@@ -276,14 +277,17 @@ export async function initializeAcpStructuredSession(
   child.childStops = childStops
   child.lane = liveLane
   cursorSync.bindAcpResumeCursor(child, deps, resumeCursor)
+  const steering = spec.dialect.sessionSteering
   child.turns = new AcpStructuredTurns({
-    steeringSessionId: spec.dialect.sessionSteering?.(initialized) ? started.sessionId : undefined,
+    steering: steering?.supported(initialized)
+      ? { sessionId: started.sessionId, protocol: steering }
+      : undefined,
     connection,
     withdrawRequests: () => prompts.withdrawAll(),
     withdrawPromptRequests: (clientMessageId) => prompts.withdrawPrompt(clientMessageId),
     lane: liveLane,
     agentName,
-    ...acpTurnsDialectDeps(launch, child.cwd, started.sessionId),
+    ...acpTurnsDialectDeps(launch, child.cwd, started.sessionId, child),
     now,
     settle: onSettled,
     sessionLost: input.onSessionLost,
@@ -298,7 +302,7 @@ export async function initializeAcpStructuredSession(
   if (takeover && resume) {
     input.poisoned?.clear(resume.sessionId)
   }
-  spec.onAuthObserved?.(true, { ...launch, authSnapshot })
+  notifyAcpAuthObserved(spec, true, launch, authSnapshot)
   return {
     link,
     reportedOptions: options.observedCurrent(child.permissionModes),

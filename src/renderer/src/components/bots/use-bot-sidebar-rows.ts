@@ -131,5 +131,14 @@ export function useBotSidebarRows({
       botSidebarGroupUnfolders.delete(list)
     }
   }, [listRef, unfoldGroupFor])
-  return { entries, rows, visibleEntries, facts, factsByKey, poppedOutEntryKeys, unfoldGroupFor }
+  return {
+    entries,
+    rows,
+    visibleEntries,
+    facts,
+    factsByKey,
+    homeWorkers: savedHomeWorkers,
+    poppedOutEntryKeys,
+    unfoldGroupFor
+  }
 }

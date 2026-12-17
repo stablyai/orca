@@ -10,7 +10,7 @@ import {
 import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import { showChatOpenUnavailable } from './chat-open-failure-toast'
-import { pairedServerTerminalFeedback } from './paired-server-open'
+import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
 import type { StructuredSessionOpenFeedback } from './activate-ai-vault-structured-session'
 import { useAppStore } from '@/store/index'
 import {
@@ -37,6 +37,8 @@ import type { AgentMessageSource } from '../../../../../shared/agent-session/jou
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { unreachableOpenFailure } from '../../../../../shared/agent-session/view/structured-session-open-failure-detail'
 import { agentMessageShownName } from '../../../../../shared/agent-session/view/messages/agent-message-presentation'
+
+export { terminalEnvironmentId }
 
 type Sender = AgentMessageSource['senders'][number]
 const opensInFlight = new Map<string, Promise<void>>()
@@ -149,33 +151,28 @@ async function openSender(
     { target: host, retry }
   )
   if (result.kind === 'terminal') {
+    const targetEnvId = terminalEnvironmentId(host, result)
+    const terminalTarget: RuntimeClientTarget = targetEnvId
+      ? { kind: 'environment', environmentId: targetEnvId }
+      : { kind: 'local' }
     if (
       agentMessageSenderReplacedOnHandle(
         useAppStore.getState(),
         sender,
-        executionHostIdForStructuredTarget(host),
+        executionHostIdForStructuredTarget(terminalTarget),
         result.handle
       )
     ) {
       toast.info(agentMessageSenderUnavailableText({ kind: 'replaced' }, name))
       return
     }
-    await focusTerminal(result.handle, terminalEnvironmentId(host, result), {
+    await focusTerminal(result.handle, targetEnvId, {
       lookupFailure: (failure) => showLookupFailure(failure, name)
     })
   }
 }
 
 type TerminalFocusFeedback = Parameters<typeof focusTerminal>[2]
-
-/** The server a located terminal runs on: the answering host, or the paired server this desktop's own
- *  host says started it (a remote host's server ids name its own pairings, not this desktop's). */
-export function terminalEnvironmentId(
-  host: RuntimeClientTarget,
-  result: { environmentId?: string }
-): string | null {
-  return host.kind === 'environment' ? host.environmentId : (result.environmentId ?? null)
-}
 
 /** Opens an orchestration party by address on its host; a terminal worker Orca closed reopens there. */
 export async function openOrchestrationDispatch(

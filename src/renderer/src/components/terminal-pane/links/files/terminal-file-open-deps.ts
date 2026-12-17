@@ -6,6 +6,14 @@ import {
   isPathOutsideAllowedDirectoriesError,
   isUncHostAccessCancelledError
 } from '../../../../../../shared/file-access/local-file-access'
+import { isSshWorkspaceGrantRefusal } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import type { TerminalFileContext } from '../../host-files/terminal-file-path-mapping'
+import {
+  CLIENT_LOCAL_FILE_TARGET,
+  hostGrantedEditorFields,
+  resolveHostWorkspaceFile,
+  type HostWorkspaceFile
+} from '../../host-files/terminal-host-workspace-file'
 import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
@@ -22,6 +30,10 @@ export type TerminalFileOpenDeps = {
   browserDestination?: HttpLinkDestination
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
+  /** Original relative link text so paired servers resolve against live terminal cwd first. */
+  relativeLinkPath?: string | null
+  /** Pane cwd fallback sent to the host when live terminal cwd is unavailable. */
+  relativeLinkCwd?: string | null
   hostFileOnly?: boolean
   /** Reports a path that could not be verified before opening; skipped once a later open supersedes it. */
   onOpenFailure?: (failure: FileOpenFailure) => void
@@ -143,4 +155,115 @@ export async function statConfinedFile(
     return null
   }
   return { isDirectory: false, escapesWorktree: false }
+}
+
+export type ResolvedTerminalOpenState = {
+  worktreeId: string
+  worktreePath: string
+  mappedFilePath: string
+  fileContext: TerminalFileContext
+  hostWorkspaceFile: HostWorkspaceFile | null
+  hostGrant: ReturnType<typeof hostGrantedEditorFields> | null
+  clientLocal: boolean
+  statResult: { isDirectory: boolean; escapesWorktree: boolean }
+}
+
+/** Resolve or stat a terminal file path; paired relative links check the terminal's live cwd first. */
+export async function resolveOrStatTerminalFile(
+  fileContext: TerminalFileContext,
+  worktreeId: string,
+  worktreePath: string,
+  mappedFilePath: string,
+  deps: TerminalFileOpenDeps,
+  openWithSystemDefault: boolean,
+  isCurrentRequest: () => boolean
+): Promise<ResolvedTerminalOpenState | null> {
+  const fromOwner = (
+    owner: NonNullable<Awaited<ReturnType<typeof resolveHostWorkspaceFile>>>
+  ): ResolvedTerminalOpenState => {
+    if (owner.kind === 'grant') {
+      return {
+        worktreeId,
+        worktreePath,
+        mappedFilePath: owner.absolutePath,
+        fileContext,
+        hostWorkspaceFile: null,
+        hostGrant: hostGrantedEditorFields(owner),
+        clientLocal: false,
+        statResult: { isDirectory: false, escapesWorktree: true }
+      }
+    }
+    if (owner.kind === 'client') {
+      return {
+        worktreeId,
+        worktreePath,
+        mappedFilePath,
+        fileContext: { ...fileContext, target: CLIENT_LOCAL_FILE_TARGET, connectionId: undefined },
+        hostWorkspaceFile: null,
+        hostGrant: null,
+        clientLocal: true,
+        statResult: { isDirectory: owner.isDirectory, escapesWorktree: false }
+      }
+    }
+    if (owner.kind === 'host') {
+      return {
+        worktreeId: owner.worktreeId,
+        worktreePath: owner.worktreePath,
+        mappedFilePath: owner.absolutePath,
+        fileContext: {
+          ...fileContext,
+          worktreeId: owner.worktreeId,
+          worktreePath: owner.worktreePath
+        },
+        hostWorkspaceFile: owner,
+        hostGrant: null,
+        clientLocal: false,
+        statResult: { isDirectory: owner.isDirectory, escapesWorktree: false }
+      }
+    }
+    throw new Error(`Unable to open terminal file target: ${mappedFilePath}`)
+  }
+
+  if (deps.relativeLinkPath && deps.runtimeEnvironmentId && deps.terminalHandle) {
+    try {
+      const liveOwner = await resolveHostWorkspaceFile(fileContext, deps.relativeLinkPath, {
+        ...deps,
+        openWithSystemDefault,
+        hostFileOnly: true,
+        forceHostResolve: true,
+        cwd: deps.relativeLinkCwd
+      })
+      if (liveOwner) {
+        return fromOwner(liveOwner)
+      }
+    } catch (liveError) {
+      if (!isCurrentRequest()) {
+        return null
+      }
+      if (!isMissingRuntimePathError(liveError) && !isSshWorkspaceGrantRefusal(liveError)) {
+        throw liveError
+      }
+    }
+    if (!isCurrentRequest()) {
+      return null
+    }
+  }
+  const owner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
+    ...deps,
+    openWithSystemDefault
+  })
+  if (owner) {
+    return fromOwner(owner)
+  }
+  const statResult = await statUserOpenedPath(fileContext, mappedFilePath)
+  return {
+    worktreeId,
+    worktreePath,
+    mappedFilePath,
+    fileContext,
+    hostWorkspaceFile: null,
+    hostGrant: null,
+    clientLocal: false,
+    statResult
+  }
 }

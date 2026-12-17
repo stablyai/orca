@@ -5,6 +5,8 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { handPendingRevealToBots } from '@/components/sidebar/worktree-list/navigation/pending-reveal-inputs'
 import {
   SCROLL_TO_CURRENT_WORKSPACE_REVEAL_REQUEST_EVENT,
   type ScrollToCurrentWorkspaceRevealRequestDetail
@@ -27,6 +29,7 @@ import {
 import { startBotsRevealGlow, type BotsRevealGlow } from './bots-sidebar-reveal-glow'
 import type { BotsRevealContextValue, BotsRevealRequest } from './bots-sidebar-reveal-context'
 import { seekDistantBotSidebarRow } from './bot-sidebar-virtual-scroll'
+import type { BotHomeWorkersEntry } from './use-bot-sidebar-arrangement'
 
 /** Long enough for a paired server's chat read; past it, the bot row stands as the reveal. */
 export const BOTS_REVEAL_MAX_WAIT_MS = 10_000
@@ -50,8 +53,8 @@ export function useBotsSidebarReveal(
   listRef: React.RefObject<HTMLDivElement | null>,
   listShown: boolean,
   entries: readonly BotsRevealEntry[],
-  /** Runs as a request starts, with the row it reveals: a search hiding the list ends, and a
-   *  folded group holding the row unfolds, so the revealed row shows. */
+  homeWorkers: readonly BotHomeWorkersEntry[],
+  /** End search and open a folded group holding the requested row. */
   beforeReveal: (entryKey: string) => void
 ): BotsRevealContextValue {
   const [request, setRequest] = useState<BotsRevealRequest | null>(null)
@@ -164,8 +167,7 @@ export function useBotsSidebarReveal(
         }
       }
       if (last) {
-        revealRow()
-        return
+        return revealRow()
       }
       const frame = window.requestAnimationFrame(() => {
         entry.frames = entry.frames.filter((id) => id !== frame)
@@ -259,6 +261,17 @@ export function useBotsSidebarReveal(
     }, BOTS_REVEAL_MAX_WAIT_MS)
     return () => window.clearTimeout(timer)
   }, [request, attempt, finish])
+
+  const pending = useAppStoreFields(['activeView', 'pendingRevealWorktree'], (state) =>
+    state.activeView === 'terminal' ? state.pendingRevealWorktree : null
+  )
+  useEffect(() => {
+    if (!pending || pending.rowKey) {
+      return
+    }
+    const frame = window.requestAnimationFrame(() => handPendingRevealToBots(pending))
+    return () => window.cancelAnimationFrame(frame)
+  }, [pending, entries, homeWorkers])
 
   // Rows mount as folds open and reads land: look again on each change to the list.
   useEffect(() => {

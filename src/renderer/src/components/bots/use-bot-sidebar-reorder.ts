@@ -15,7 +15,7 @@ import {
 } from '../../../../shared/window-ownership/window-claims'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import { useFloatingProjectGroupHeaderDrag } from '@/components/sidebar/worktree-list/drag/use-floating-project-group-header-drag'
-import type { BotSidebarEntryDrag } from './BotSidebarEntry'
+import type { BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import { getBotSidebarDragBuckets } from './bot-sidebar-drag-buckets'
 import { botGroupMemberEntryKeys } from './bot-sidebar-entry-keys'
 import { useBotGroupJoinDrag, type BotGroupJoinTarget } from './use-bot-group-join-drag'

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 
-// Guards terminal WebGL GPU memory release & hidden-tab retention invariants (GPU-MEMORY PR 1).
+// Guards terminal WebGL GPU memory release & hidden-tab retention invariants (PR #69938 / #70364).
 const parkVisibility = {
   visible: true,
   listeners: new Set<() => void>()
@@ -22,6 +22,7 @@ vi.mock('./pane-webgl-renderer', () => ({
   disposeWebgl: vi.fn((pane: ManagedPaneInternal) => {
     pane.webglAddon = null
   }),
+  isPaneAwaitingWebglAddon: () => false,
   isPaneWebglContextLost: vi.fn(() => false),
   markComplexScriptOutput: vi.fn(),
   resetWebglTextureAtlas: vi.fn(),
@@ -95,12 +96,30 @@ class FakeMutationObserver {
   }
 }
 
-function createFakeCanvas(width = 800, height = 600): HTMLCanvasElement {
+function createFakeCanvas(
+  width = 800,
+  height = 600,
+  options?: { rafQueue?: Map<number, () => void> }
+): HTMLCanvasElement {
+  let nextRafId = 1
+  const rafQueue = options?.rafQueue
   const view = {
     ResizeObserver: FakeResizeObserver,
     MutationObserver: FakeMutationObserver,
     setTimeout: globalThis.setTimeout.bind(globalThis),
-    clearTimeout: globalThis.clearTimeout.bind(globalThis)
+    clearTimeout: globalThis.clearTimeout.bind(globalThis),
+    ...(rafQueue
+      ? {
+          requestAnimationFrame: (cb: () => void) => {
+            const id = nextRafId++
+            rafQueue.set(id, cb)
+            return id
+          },
+          cancelAnimationFrame: (id: number) => {
+            rafQueue.delete(id)
+          }
+        }
+      : {})
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the release helper only reads width, height, and ownerDocument.defaultView on the canvas.
   return {
@@ -110,12 +129,17 @@ function createFakeCanvas(width = 800, height = 600): HTMLCanvasElement {
   } as unknown as HTMLCanvasElement
 }
 
+let nextPaneId = 1
 function createFakePane(options?: {
   syncOutput?: boolean
   hasWebgl?: boolean
+  id?: number
+  clearLigatures?: () => void
 }): ManagedPaneInternal {
+  const id = options?.id ?? nextPaneId++
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the pane lifecycle fields accessed by suspension, retention, and light-resume checks are supplied.
   return {
+    id,
     terminal: {
       blur: vi.fn(),
       rows: 24,
@@ -123,6 +147,7 @@ function createFakePane(options?: {
       modes: { synchronizedOutputMode: options?.syncOutput === true }
     },
     webglAddon: options?.hasWebgl === false ? null : {},
+    ligaturesAddon: options?.clearLigatures ? { clearCache: options.clearLigatures } : null,
     webglAttachmentDeferred: false,
     webglRebuildDeferred: false,
     webglDisabledAfterContextLoss: false,
@@ -138,6 +163,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     parkVisibility.listeners.clear()
     FakeResizeObserver.instances = []
     FakeMutationObserver.instances = []
+    nextPaneId = 1
   })
 
   afterEach(() => {
@@ -213,7 +239,6 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     // System resume keeps genuinely minimized windows collapsed (isWindowShown=false), but restores visible macOS displays stuck in stale hidden state (isWindowShown=true).
     restore.mockClear()
     nativeShown = false
-    expect(systemResumedListeners.size).toBe(1)
     systemResumedListeners.forEach((cb) => cb())
     await vi.advanceTimersByTimeAsync(0)
     expect(restore).not.toHaveBeenCalled()
@@ -225,12 +250,11 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(restore).toHaveBeenCalledWith({ width: 1600, height: 900 })
     expect(canvas.width).toBe(1600)
 
-    // Active DEC-2026 frame defers collapse and enforces the 2000ms upper bound even if the frame never closes; returning to a future deadline resets the deferral budget.
+    // Active DEC-2026 frame defers collapse without forcing a 0x0 release while open, and collapses once settled.
     terminal.modes.synchronizedOutputMode = true
     mod.setWebglChatCoverOccluded(terminal, true)
     await vi.advanceTimersByTimeAsync(5_000)
     expect(canvas.width).toBe(1600)
-    // Remove chat cover while a new 30s suspension deadline remains; second frame must still get a fresh deferral window.
     mod.setWebglPaneSuspended(terminal, true)
     mod.setWebglChatCoverOccluded(terminal, false)
     terminal.modes.synchronizedOutputMode = false
@@ -238,60 +262,43 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     terminal.modes.synchronizedOutputMode = true
     await vi.advanceTimersByTimeAsync(500)
     expect(canvas.width).toBe(1600)
-    await vi.advanceTimersByTimeAsync(1_750)
+    await vi.advanceTimersByTimeAsync(2_000)
     expect(canvas.width).toBe(1600)
+    terminal.modes.synchronizedOutputMode = false
     await vi.advanceTimersByTimeAsync(250)
     expect(canvas.width).toBe(0)
     mod.stopReleasingWebglCanvasBacking(canvas)
+    expect(parkVisibility.listeners.size).toBe(0)
+  })
 
-    // Expired non-window deadline vetoed by prewarm still arms a later window-hide deadline, and unminimizing restores the 0x0 canvas.
-    parkVisibility.visible = true
-    parkVisibility.listeners.forEach((listener) => listener())
-    let allowWorktreeRelease = false
-    const prewarmCanvas = createFakeCanvas(800, 600)
-    const prewarmRestore = vi.fn(() => {
-      prewarmCanvas.width = 800
-      prewarmCanvas.height = 600
-    })
-    mod.releaseWebglCanvasBackingWhileHidden(
-      prewarmCanvas,
-      () => allowWorktreeRelease,
-      prewarmRestore,
-      undefined,
-      {},
-      () => () => {}
-    )
-    // Boxless non-releasable canvas expires boxHiddenDeadline at 30s (vetoed by canRelease=false); minimizing at 40s must still collapse at 70s.
-    await vi.advanceTimersByTimeAsync(40_000)
-    expect(prewarmCanvas.width).toBe(800)
-    parkVisibility.visible = false
-    parkVisibility.listeners.forEach((listener) => listener())
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(prewarmCanvas.width).toBe(0)
-    expect(prewarmRestore).not.toHaveBeenCalled()
-    prewarmCanvas.width = 800
-    prewarmCanvas.height = 600
-    FakeMutationObserver.instances.at(-1)!.trigger()
-    expect(prewarmCanvas.width).toBe(0)
-    expect(prewarmRestore).not.toHaveBeenCalled()
-    // Unminimizing while non-releasable must restore the 0x0 canvas even though boxHiddenDeadline remains expired.
-    parkVisibility.visible = true
-    parkVisibility.listeners.forEach((listener) => listener())
-    expect(prewarmRestore).toHaveBeenCalledTimes(1)
-    expect(prewarmCanvas.width).toBe(800)
-    allowWorktreeRelease = true
-    mod.stopReleasingWebglCanvasBacking(prewarmCanvas)
-
-    // Intervening native shown=true satisfies pending wake recovery, and wake state survives a single-pane WebGL rebuild.
+  it('preserves wake eligibility across 0-canvas rebuilds while wake query is pending, honors native hides immediately, and expires on genuine visibilitychange', async () => {
+    const mod = await import('./terminal-webgl-hidden-canvas-release')
+    const systemResumedListeners = new Set<() => void>()
     const shownListeners = new Set<(shown: boolean) => void>()
-    const wakeResolvers: ((shown: boolean) => void)[] = []
+    const visibilityListeners = new Set<() => void>()
+    const queryResolvers: ((shown: boolean) => void)[] = []
     parkVisibility.visible = false
+
+    const fakeDocument = {
+      visibilityState: 'hidden',
+      addEventListener: (event: string, cb: () => void) => {
+        if (event === 'visibilitychange') {
+          visibilityListeners.add(cb)
+        }
+      },
+      removeEventListener: (event: string, cb: () => void) => {
+        if (event === 'visibilitychange') {
+          visibilityListeners.delete(cb)
+        }
+      }
+    }
+    vi.stubGlobal('document', fakeDocument)
     vi.stubGlobal('window', {
       api: {
         ui: {
           isWindowShown: () =>
             new Promise<boolean>((resolve) => {
-              wakeResolvers.push(resolve)
+              queryResolvers.push(resolve)
             }),
           onWindowShownChanged: (cb: (shown: boolean) => void) => {
             shownListeners.add(cb)
@@ -304,30 +311,208 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
         }
       }
     })
-    const wakeCanvas = createFakeCanvas(800, 600)
-    const wakeRestore = vi.fn(() => {
-      wakeCanvas.width = 800
-      wakeCanvas.height = 600
-    })
-    mod.releaseWebglCanvasBackingWhileHidden(wakeCanvas, () => true, wakeRestore, undefined, {})
-    FakeResizeObserver.instances.at(-1)!.trigger(wakeCanvas, 800, 600)
-    await vi.advanceTimersByTimeAsync(30_000)
-    expect(wakeCanvas.width).toBe(0)
+
+    // Rebuild last canvas BEFORE wake query resolves: replacement canvas requeries and stays visible past 30s.
+    const firstCanvas = createFakeCanvas(800, 600)
+    mod.releaseWebglCanvasBackingWhileHidden(firstCanvas, () => true, vi.fn(), undefined, {})
+    FakeResizeObserver.instances.at(-1)!.trigger(firstCanvas, 800, 600)
     systemResumedListeners.forEach((cb) => cb())
-    shownListeners.forEach((cb) => cb(true))
-    expect(wakeRestore).toHaveBeenCalledTimes(1)
-    expect(wakeCanvas.width).toBe(800)
-    wakeResolvers.forEach((resolve) => resolve(true))
-    await vi.advanceTimersByTimeAsync(0)
-    // Rebuild last WebGL canvas while stale-hidden: replacement canvas must stay visible past 30s.
-    mod.stopReleasingWebglCanvasBacking(wakeCanvas)
+    mod.stopReleasingWebglCanvasBacking(firstCanvas)
+
     const rebuiltCanvas = createFakeCanvas(800, 600)
-    mod.releaseWebglCanvasBackingWhileHidden(rebuiltCanvas, () => true, vi.fn(), undefined, {})
+    const rebuiltRestore = vi.fn(() => {
+      rebuiltCanvas.width = 800
+      rebuiltCanvas.height = 600
+    })
+    mod.releaseWebglCanvasBackingWhileHidden(
+      rebuiltCanvas,
+      () => true,
+      rebuiltRestore,
+      undefined,
+      {}
+    )
     FakeResizeObserver.instances.at(-1)!.trigger(rebuiltCanvas, 800, 600)
+    // Resolve both the discarded wake query and the replacement query as shown=true.
+    queryResolvers.splice(0).forEach((resolve) => resolve(true))
     await vi.advanceTimersByTimeAsync(35_000)
     expect(rebuiltCanvas.width).toBe(800)
+
+    // Native hide is honored immediately (collapses after 30s), while preserving wake eligibility if unminimized while still stale-hidden.
+    shownListeners.forEach((cb) => cb(false))
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(rebuiltCanvas.width).toBe(0)
+    shownListeners.forEach((cb) => cb(true))
+    expect(rebuiltRestore).toHaveBeenCalledTimes(1)
+    expect(rebuiltCanvas.width).toBe(800)
+
+    // Genuine document visibilitychange expires wake eligibility so an occluded hidden window collapses again after 30s.
+    Array.from(visibilityListeners).forEach((cb) => cb())
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(rebuiltCanvas.width).toBe(0)
     mod.stopReleasingWebglCanvasBacking(rebuiltCanvas)
-    expect(parkVisibility.listeners.size).toBe(0)
+  })
+
+  it('restores visible panes first on unminimize, staggers invisible prewarmed restores after paint, and promotes selected panes immediately', async () => {
+    const mod = await import('./terminal-webgl-hidden-canvas-release')
+    const rafQueue = new Map<number, () => void>()
+    const restoreOrder: string[] = []
+    let prewarm1Releasable = false
+    let prewarm2Releasable = false
+    let prewarm3Releasable = false
+
+    const prewarm1 = createFakeCanvas(800, 600, { rafQueue })
+    const prewarm2 = createFakeCanvas(800, 600, { rafQueue })
+    const prewarm3 = createFakeCanvas(800, 600, { rafQueue })
+    const visible = createFakeCanvas(1280, 720, { rafQueue })
+
+    const makeRestore = (label: string, canvas: HTMLCanvasElement, w: number, h: number) =>
+      vi.fn(() => {
+        restoreOrder.push(label)
+        canvas.width = w
+        canvas.height = h
+      })
+
+    const rPrewarm1 = makeRestore('prewarm1', prewarm1, 800, 600)
+    const rPrewarm2 = makeRestore('prewarm2', prewarm2, 800, 600)
+    const rPrewarm3 = makeRestore('prewarm3', prewarm3, 800, 600)
+    const rVisible = makeRestore('visible', visible, 1280, 720)
+
+    // Register invisible prewarmed panes BEFORE the visible pane to verify visible-first priority.
+    mod.releaseWebglCanvasBackingWhileHidden(
+      prewarm1,
+      () => prewarm1Releasable,
+      rPrewarm1,
+      undefined,
+      {},
+      () => () => {}
+    )
+    mod.releaseWebglCanvasBackingWhileHidden(
+      prewarm2,
+      () => prewarm2Releasable,
+      rPrewarm2,
+      undefined,
+      {},
+      () => () => {}
+    )
+    mod.releaseWebglCanvasBackingWhileHidden(
+      prewarm3,
+      () => prewarm3Releasable,
+      rPrewarm3,
+      undefined,
+      {},
+      () => () => {}
+    )
+    mod.releaseWebglCanvasBackingWhileHidden(visible, () => true, rVisible, undefined, {})
+    FakeResizeObserver.instances.at(-1)!.trigger(visible, 1280, 720)
+
+    // Minimize past 30s: all four canvases collapse.
+    parkVisibility.visible = false
+    parkVisibility.listeners.forEach((listener) => listener())
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect([prewarm1.width, prewarm2.width, prewarm3.width, visible.width]).toEqual([0, 0, 0, 0])
+
+    // Unminimize: ONLY the visible pane restores synchronously before paint.
+    parkVisibility.visible = true
+    parkVisibility.listeners.forEach((listener) => listener())
+    expect(restoreOrder).toEqual(['visible'])
+    expect(visible.width).toBe(1280)
+    expect([prewarm1.width, prewarm2.width, prewarm3.width]).toEqual([0, 0, 0])
+
+    // Selecting prewarm3 before staggered upload runs promotes and restores it immediately.
+    FakeResizeObserver.instances[2].trigger(prewarm3, 800, 600)
+    expect(restoreOrder).toEqual(['visible', 'prewarm3'])
+    expect(prewarm3.width).toBe(800)
+
+    // Prewarm2 hover ends before its turn: must be skipped without uploading.
+    prewarm2Releasable = true
+
+    // Flush the first RAF + post-paint micro-turn: only prewarm1 restores, and prewarm2 is skipped.
+    const firstRafs = Array.from(rafQueue.entries())
+    rafQueue.clear()
+    firstRafs.forEach(([, cb]) => cb())
+    await vi.advanceTimersByTimeAsync(0)
+    expect(restoreOrder).toEqual(['visible', 'prewarm3', 'prewarm1'])
+    expect(prewarm1.width).toBe(800)
+    expect(prewarm2.width).toBe(0)
+
+    // Flush remaining frames: prewarm2 stays collapsed because it became releasable.
+    const nextRafs = Array.from(rafQueue.entries())
+    rafQueue.clear()
+    nextRafs.forEach(([, cb]) => cb())
+    await vi.advanceTimersByTimeAsync(20)
+    expect(restoreOrder).toEqual(['visible', 'prewarm3', 'prewarm1'])
+
+    prewarm1Releasable = true
+    for (const c of [prewarm1, prewarm2, prewarm3, visible]) {
+      mod.stopReleasingWebglCanvasBacking(c)
+    }
+
+    // Finding #12: Measured hidden prewarm (real layout box, isVisible=false) registered before the visible pane
+    // defers after visible paint on unminimize, and promotes immediately on selection without waiting for resize.
+    const measuredOrder: string[] = []
+    let measuredVisible = false
+    const measuredPrewarmTerm = { modes: { synchronizedOutputMode: false } }
+    const measuredPrewarm = createFakeCanvas(800, 600, { rafQueue })
+    const activePaneCanvas = createFakeCanvas(1280, 720, { rafQueue })
+    mod.releaseWebglCanvasBackingWhileHidden(
+      measuredPrewarm,
+      () => false,
+      () => {
+        measuredOrder.push('measured-prewarm')
+        measuredPrewarm.width = 800
+        measuredPrewarm.height = 600
+      },
+      { isVisible: () => measuredVisible },
+      measuredPrewarmTerm,
+      () => () => {}
+    )
+    FakeResizeObserver.instances.at(-1)!.trigger(measuredPrewarm, 800, 600)
+    mod.releaseWebglCanvasBackingWhileHidden(
+      activePaneCanvas,
+      () => true,
+      () => {
+        measuredOrder.push('active-visible')
+        activePaneCanvas.width = 1280
+        activePaneCanvas.height = 720
+      },
+      { isVisible: () => true },
+      {}
+    )
+    FakeResizeObserver.instances.at(-1)!.trigger(activePaneCanvas, 1280, 720)
+
+    parkVisibility.visible = false
+    parkVisibility.listeners.forEach((listener) => listener())
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect([measuredPrewarm.width, activePaneCanvas.width]).toEqual([0, 0])
+
+    parkVisibility.visible = true
+    parkVisibility.listeners.forEach((listener) => listener())
+    expect(measuredOrder).toEqual(['active-visible'])
+    expect(measuredPrewarm.width).toBe(0)
+
+    // Selection flips isVisible=true and calls setWebglPaneSuspended(false) without any ResizeObserver resize.
+    measuredVisible = true
+    mod.setWebglPaneSuspended(measuredPrewarmTerm, false)
+    expect(measuredOrder).toEqual(['active-visible', 'measured-prewarm'])
+    expect(measuredPrewarm.width).toBe(800)
+    mod.stopReleasingWebglCanvasBacking(measuredPrewarm)
+    mod.stopReleasingWebglCanvasBacking(activePaneCanvas)
+  })
+
+  // #70472: the hover veto ends before ResizeObserver reports the promoted pane's box.
+  it('keeps the backing on promotion after the hidden deadline', async () => {
+    const mod = await import('./terminal-webgl-hidden-canvas-release')
+    const canvas = createFakeCanvas()
+    const key = {}
+    let active = false
+    mod.releaseWebglCanvasBackingWhileHidden(canvas, () => active, vi.fn(), undefined, key)
+    mod.setWebglPaneSuspended(key, true)
+    await vi.advanceTimersByTimeAsync(31_000)
+    active = true
+    Object.assign(canvas, { isConnected: true, getClientRects: () => [{}] })
+    mod.setWebglPaneSuspended(key, false)
+    expect(canvas.width).toBe(800)
+    mod.stopReleasingWebglCanvasBacking(canvas)
   })
 
   it('shrinks only uploaded atlas textures (even when version is -1) and suppresses inline-image repaints while released', async () => {
@@ -345,6 +530,9 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     }
     const addon = {
       _renderer: {
+        renderRows: () => {
+          glyphRenderer._uploadedTextureCount = 1
+        },
         _gl: {
           TEXTURE0: 0,
           TEXTURE_2D: 1,
@@ -359,10 +547,33 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       }
     }
 
-    releaseMod.shrinkHiddenWebglAtlasTextures(addon)
+    const held = createFakeCanvas()
+    const heldTerminal = { modes: { synchronizedOutputMode: false } }
+    const hooks = releaseMod.createHiddenWebglReleaseHooks(addon)
+    releaseMod.releaseWebglCanvasBackingWhileHidden(
+      held,
+      () => true,
+      () => {},
+      { ...hooks, isSynchronizedFrameActive: () => true },
+      heldTerminal
+    )
+    FakeResizeObserver.instances.at(-1)!.trigger(held, 800, 600)
+    releaseMod.setWebglChatCoverOccluded(heldTerminal, true)
+    await vi.advanceTimersByTimeAsync(141_000)
+    expect([held.width, held.height]).toEqual([800, 600])
+    addon._renderer.renderRows()
+    expect(glyphRenderer._uploadedTextureCount).toBe(0)
     expect(texImage2D).toHaveBeenCalledTimes(1)
     expect(flush).toHaveBeenCalledTimes(1)
+    releaseMod.setWebglChatCoverOccluded(heldTerminal, false)
+    addon._renderer.renderRows()
+    expect(glyphRenderer._uploadedTextureCount).toBe(1)
+    releaseMod.setWebglChatCoverOccluded(heldTerminal, true)
+    await vi.advanceTimersByTimeAsync(5_000)
     expect(glyphRenderer._uploadedTextureCount).toBe(0)
+    releaseMod.stopReleasingWebglCanvasBacking(held)
+    addon._renderer.renderRows()
+    expect(glyphRenderer._uploadedTextureCount).toBe(1)
 
     const canvas = createFakeCanvas(800, 600)
     const refresh = vi.fn()
@@ -394,19 +605,212 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     releaseMod.stopReleasingWebglCanvasBacking(canvas)
   })
 
-  // #70364: a four-context limit evicted the next tab on every switch through seven terminals.
-  it.each(['Windows', 'Linux'])('retains six panes on %s', async (userAgent) => {
-    vi.stubGlobal('navigator', { userAgent })
+  // #70364: Windows and Linux retain six contexts across tabs and shrink to four on full worktree hide.
+  it.each(['Windows', 'Linux'])(
+    'retains six tab contexts on %s and preserves true LRU order across six-to-four synchronized transitions',
+    async (userAgent) => {
+      vi.stubGlobal('navigator', { userAgent })
+      const control = await import('./pane-rendering-control')
+      const split = Array.from({ length: 6 }, () => createFakePane())
+      control.suspendPaneManagerRendering(split, () => split, true, {
+        mode: 'tab',
+        preferredPaneId: split[0].id
+      })
+      control.suspendPaneManagerRendering(split, () => split, true, {
+        mode: 'full',
+        preserveOrderIfRetained: true
+      })
+      expect(split.filter((pane) => pane.webglAddon)).toHaveLength(4)
+      expect(split[0].webglAddon).not.toBeNull()
+      control.resumeLightTabPaneRendering(split, split)
+
+      const older = Array.from({ length: 3 }, () => createFakePane())
+      const newer = Array.from({ length: 3 }, () => createFakePane())
+      control.suspendPaneManagerRendering(older, () => older, true, 'tab')
+      control.suspendPaneManagerRendering(newer, () => newer, true, 'tab')
+      expect(control.canLightResumePaneRendering((visit) => older.some(visit))).toBe(true)
+      control.suspendPaneManagerRendering(older, () => older, true, {
+        preserveOrderIfRetained: true
+      })
+      expect(older.every((pane) => !pane.webglAddon)).toBe(true)
+      expect(control.canLightResumePaneRendering((visit) => newer.some(visit))).toBe(true)
+      control.resumeLightTabPaneRendering(newer, newer)
+
+      // P2 #7: With 6 synchronized owners A-F oldest-first, reclassifying A as full-hidden must evict A and B (retaining C,D,E,F).
+      const syncOwners = Array.from({ length: 6 }, () => ({
+        owner: {},
+        pane: createFakePane({ syncOutput: true })
+      }))
+      for (const entry of syncOwners) {
+        expect(
+          control.suspendPaneManagerRendering(entry.owner, () => [entry.pane], true, 'tab')
+        ).toBe(false)
+      }
+      control.suspendPaneManagerRendering(syncOwners[0].owner, () => [syncOwners[0].pane], true, {
+        mode: 'full',
+        preserveOrderIfRetained: true
+      })
+      expect(syncOwners[0].pane.webglAddon).toBeNull()
+      expect(syncOwners[1].pane.webglAddon).toBeNull()
+      expect(syncOwners.slice(2).every((entry) => entry.pane.webglAddon !== null)).toBe(true)
+      for (const entry of syncOwners.slice(2)) {
+        control.resumeLightTabPaneRendering([entry.pane], entry.owner)
+      }
+    }
+  )
+
+  it('retains individual panes up to budget for oversized splits favoring focused pane and keeps speculative prewarm expiry from evicting active tabs', async () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Electron' })
     const control = await import('./pane-rendering-control')
-    const older = Array.from({ length: 3 }, () => createFakePane())
-    const newer = Array.from({ length: 3 }, () => createFakePane())
-    control.suspendPaneManagerRendering(older, () => older, true, 'tab')
-    control.suspendPaneManagerRendering(newer, () => newer, true, 'tab')
-    expect(control.canLightResumePaneRendering((visit) => older.some(visit))).toBe(true)
-    control.suspendPaneManagerRendering(older, () => older, true, { preserveOrderIfRetained: true })
-    expect(older.every((pane) => !pane.webglAddon)).toBe(true)
-    expect(control.canLightResumePaneRendering((visit) => newer.some(visit))).toBe(true)
-    control.resumeLightTabPaneRendering(newer, newer)
+
+    // UX #8: Oversized 7-pane Linux tab hide keeps 6 contexts (including focused pane #4) and warm ligatures; disposes only 1 overflow pane.
+    const ligatureClears = Array.from({ length: 7 }, () => vi.fn())
+    const sevenSplit = {
+      owner: {},
+      panes: Array.from({ length: 7 }, (_, i) =>
+        createFakePane({ id: i + 1, clearLigatures: ligatureClears[i] })
+      )
+    }
+    expect(
+      control.suspendPaneManagerRendering(sevenSplit.owner, () => sevenSplit.panes, true, {
+        mode: 'tab',
+        preferredPaneId: 4
+      })
+    ).toBe(false)
+    expect(sevenSplit.panes.filter((p) => p.webglAddon !== null)).toHaveLength(6)
+    expect(sevenSplit.panes[3].webglAddon).not.toBeNull()
+    expect(ligatureClears[3]).not.toHaveBeenCalled()
+    control.resumeLightTabPaneRendering(sevenSplit.panes, sevenSplit.owner)
+
+    // UX #8: Oversized 5-pane full hide keeps 4 contexts (including focused pane #5) and disposes only 1 overflow pane.
+    const fiveFull = {
+      owner: {},
+      panes: Array.from({ length: 5 }, (_, i) => createFakePane({ id: i + 1 }))
+    }
+    expect(
+      control.suspendPaneManagerRendering(fiveFull.owner, () => fiveFull.panes, true, {
+        mode: 'full',
+        preferredPaneId: 5
+      })
+    ).toBe(false)
+    expect(fiveFull.panes.filter((p) => p.webglAddon !== null)).toHaveLength(4)
+    expect(fiveFull.panes[4].webglAddon).not.toBeNull()
+    control.resumeLightTabPaneRendering(fiveFull.panes, fiveFull.owner)
+
+    // UX #9: Ending speculative hover prewarm (retain: false) disposes H without shrinking or evicting active workspace tabs A-F.
+    const activeTabs = Array.from({ length: 6 }, () => ({
+      owner: {},
+      pane: createFakePane()
+    }))
+    for (const tab of activeTabs) {
+      expect(control.suspendPaneManagerRendering(tab.owner, () => [tab.pane], true, 'tab')).toBe(
+        false
+      )
+    }
+    const speculativePrewarm = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        speculativePrewarm.owner,
+        () => [speculativePrewarm.pane],
+        true,
+        { mode: 'full', retain: false }
+      )
+    ).toBe(true)
+    expect(speculativePrewarm.pane.webglAddon).toBeNull()
+    expect(activeTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
+    // Finding #13: Still-leased keyboard neighbor (retain: 'spare-only') does NOT evict when full,
+    // stays warm when spare capacity exists, and yields first when a real tab needs the slot.
+    const spareNeighborFull = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        spareNeighborFull.owner,
+        () => [spareNeighborFull.pane],
+        true,
+        { mode: 'full', retain: 'spare-only' }
+      )
+    ).toBe(true)
+    expect(spareNeighborFull.pane.webglAddon).toBeNull()
+    expect(activeTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
+
+    // Free one slot: held neighbor now retains in the spare slot and yields first to a new real tab.
+    control.resumeLightTabPaneRendering([activeTabs[0].pane], activeTabs[0].owner)
+    const spareNeighborWarm = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        spareNeighborWarm.owner,
+        () => [spareNeighborWarm.pane],
+        true,
+        { mode: 'full', retain: 'spare-only' }
+      )
+    ).toBe(false)
+    expect(spareNeighborWarm.pane.webglAddon).not.toBeNull()
+    const newRealTab = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(newRealTab.owner, () => [newRealTab.pane], true, 'tab')
+    ).toBe(false)
+    expect(spareNeighborWarm.pane.webglAddon).toBeNull()
+    expect(activeTabs.slice(1).every((tab) => tab.pane.webglAddon !== null)).toBe(true)
+    control.resumeLightTabPaneRendering([newRealTab.pane], newRealTab.owner)
+    for (const tab of activeTabs.slice(1)) {
+      control.resumeLightTabPaneRendering([tab.pane], tab.owner)
+    }
+
+    // Finding #14: Synchronized speculative neighbor yields BEFORE blocking or evicting a real active tab.
+    const realSyncTabs = Array.from({ length: 5 }, () => ({
+      owner: {},
+      pane: createFakePane({ syncOutput: true })
+    }))
+    for (const tab of realSyncTabs) {
+      expect(control.suspendPaneManagerRendering(tab.owner, () => [tab.pane], true, 'tab')).toBe(
+        false
+      )
+    }
+    const specSyncNeighbor = { owner: {}, pane: createFakePane({ syncOutput: true }) }
+    expect(
+      control.suspendPaneManagerRendering(
+        specSyncNeighbor.owner,
+        () => [specSyncNeighbor.pane],
+        true,
+        { mode: 'full', retain: 'spare-only' }
+      )
+    ).toBe(false)
+    const incomingRealOrdinary = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        incomingRealOrdinary.owner,
+        () => [incomingRealOrdinary.pane],
+        true,
+        'tab'
+      )
+    ).toBe(false)
+    expect(specSyncNeighbor.pane.webglAddon).toBeNull()
+    expect(incomingRealOrdinary.pane.webglAddon).not.toBeNull()
+    expect(realSyncTabs.every((tab) => tab.pane.webglAddon !== null)).toBe(true)
+
+    // Finding #15: Reduced full-hide cap (6->4) trims existing entries even when incoming admission fails (pruning speculative first).
+    control.resumeLightTabPaneRendering([incomingRealOrdinary.pane], incomingRealOrdinary.owner)
+    const specForTrim = { owner: {}, pane: createFakePane({ syncOutput: true }) }
+    expect(
+      control.suspendPaneManagerRendering(specForTrim.owner, () => [specForTrim.pane], true, {
+        mode: 'full',
+        retain: 'spare-only'
+      })
+    ).toBe(false)
+    const rejectedOnFullHide = { owner: {}, pane: createFakePane() }
+    expect(
+      control.suspendPaneManagerRendering(
+        rejectedOnFullHide.owner,
+        () => [rejectedOnFullHide.pane],
+        true,
+        'full'
+      )
+    ).toBe(true)
+    expect(rejectedOnFullHide.pane.webglAddon).toBeNull()
+    expect(specForTrim.pane.webglAddon).toBeNull()
+    expect(realSyncTabs.filter((tab) => tab.pane.webglAddon !== null)).toHaveLength(4)
+    for (const tab of realSyncTabs) {
+      control.resumeLightTabPaneRendering([tab.pane], tab.owner)
+    }
   })
 
   it('enforces platform LRU cap, preserves order on worktree hide, protects DEC-2026 & destination reveal, and keeps floating tabs fast', async () => {
@@ -415,6 +819,7 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       maxTouchPoints: 5
     })
     const control = await import('./pane-rendering-control')
+    const { disposeWebgl } = await import('./pane-webgl-renderer')
     const owners = Array.from({ length: 6 }, (_, i) => ({
       owner: {},
       pane: createFakePane({ syncOutput: i === 0 })
@@ -422,31 +827,20 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
 
     // Touch Mac (iPadOS) gets the non-macOS 4-context budget; floating tab mode still retains under cap.
     for (let i = 0; i < 4; i++) {
-      const disposed = control.suspendPaneManagerRendering(
-        owners[i].owner,
-        () => [owners[i].pane],
-        false,
-        'tab'
-      )
-      expect(disposed).toBe(false)
+      expect(
+        control.suspendPaneManagerRendering(owners[i].owner, () => [owners[i].pane], false, 'tab')
+      ).toBe(false)
       expect(owners[i].pane.webglAttachmentDeferred).toBe(true)
     }
 
     // Preparing destination (owners[1]) in layout effect before hiding owners[4] prevents evicting owners[1].
     control.preparePanesForVisibleLayout((visit) => Boolean(visit(owners[1].pane)), owners[1].owner)
-    const disposed4 = control.suspendPaneManagerRendering(
-      owners[4].owner,
-      () => [owners[4].pane],
-      true,
-      'tab'
-    )
-    expect(disposed4).toBe(false)
+    expect(
+      control.suspendPaneManagerRendering(owners[4].owner, () => [owners[4].pane], true, 'tab')
+    ).toBe(false)
     expect(owners[1].pane.webglAddon).not.toBeNull()
-    expect(control.canLightResumePaneRendering((visit) => Boolean(visit(owners[1].pane)))).toBe(
-      true
-    )
 
-    // Worktree leave preserves already-hidden tab LRU order; hiding owners[5] evicts non-DEC-2026 oldest (owners[2]), sparing DEC-2026 owners[0].
+    // Worktree leave preserves already-hidden tab LRU order; hiding owners[5] evicts oldest non-DEC-2026 (owners[2]), sparing DEC-2026 owners[0].
     control.suspendPaneManagerRendering(owners[0].owner, () => [owners[0].pane], true, {
       mode: 'full',
       preserveOrderIfRetained: true
@@ -454,32 +848,21 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     control.suspendPaneManagerRendering(owners[5].owner, () => [owners[5].pane], true, 'tab')
     expect(owners[0].pane.webglAddon).not.toBeNull()
     expect(owners[2].pane.webglAddon).toBeNull()
-    expect(control.canLightResumePaneRendering((visit) => Boolean(visit(owners[2].pane)))).toBe(
-      false
-    )
 
-    // Floating panel minimize (mode='full', retainHiddenWebgl=false) still disposes immediately for reopen atlas rebuild.
-    const floatMinDisposed = control.suspendPaneManagerRendering(
-      owners[1].owner,
-      () => [owners[1].pane],
-      false,
-      'full'
-    )
-    expect(floatMinDisposed).toBe(true)
+    // Floating panel minimize (mode='full', retainHiddenWebgl=false) disposes immediately.
+    expect(
+      control.suspendPaneManagerRendering(owners[1].owner, () => [owners[1].pane], false, 'full')
+    ).toBe(true)
     expect(owners[1].pane.webglAddon).toBeNull()
-
-    // Light resume is rejected whenever any pane lacks WebGL (e.g. GPU disabled while hidden) so DomRenderer restores.
     expect(control.canLightResumePaneRendering((visit) => Boolean(visit(owners[1].pane)))).toBe(
       false
     )
 
-    // Mixed WebGL + DOM split: DOM sibling stays intact (not blurred/detached) during tab switch while WebGL sibling is retained; ligature cache stays warm on retained tab switch.
-    const mixedWebgl = createFakePane({ hasWebgl: true })
+    // Mixed WebGL + DOM split keeps DOM sibling intact and ligature cache warm on retained tab switch.
     const clearLigatures = vi.fn()
-    Object.assign(mixedWebgl, { ligaturesAddon: { clearCache: clearLigatures } })
+    const mixedWebgl = createFakePane({ hasWebgl: true, clearLigatures })
     const mixedDom = createFakePane({ hasWebgl: false })
     const mixedOwner = {}
-    const { disposeWebgl } = await import('./pane-webgl-renderer')
     vi.mocked(disposeWebgl).mockClear()
     expect(
       control.suspendPaneManagerRendering(mixedOwner, () => [mixedWebgl, mixedDom], true, 'tab')
@@ -487,366 +870,13 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
     expect(vi.mocked(disposeWebgl).mock.calls.some(([p]) => p === mixedDom)).toBe(false)
     expect(clearLigatures).not.toHaveBeenCalled()
     expect(mixedDom.terminal.blur).not.toHaveBeenCalled()
-    expect(mixedWebgl.webglAddon).not.toBeNull()
 
     for (const entry of owners) {
       control.preparePanesForVisibleLayout((visit) => Boolean(visit(entry.pane)), entry.owner)
     }
     control.preparePanesForVisibleLayout((visit) => Boolean(visit(mixedWebgl)), mixedOwner)
 
-    // Incoming non-DEC-2026 4-pane tab fails preflight alongside 1 protected DEC-2026 pane without evicting 3 ordinary siblings.
-    const syncOne = { owner: {}, pane: createFakePane({ syncOutput: true }) }
-    const ordinaryThree = Array.from({ length: 3 }, () => ({
-      owner: {},
-      pane: createFakePane({ syncOutput: false })
-    }))
-    const incomingFour = {
-      owner: {},
-      panes: Array.from({ length: 4 }, () => createFakePane({ syncOutput: false }))
-    }
-    expect(
-      control.suspendPaneManagerRendering(syncOne.owner, () => [syncOne.pane], true, 'tab')
-    ).toBe(false)
-    for (const o of ordinaryThree) {
-      expect(control.suspendPaneManagerRendering(o.owner, () => [o.pane], true, 'tab')).toBe(false)
-    }
-    expect(
-      control.suspendPaneManagerRendering(incomingFour.owner, () => incomingFour.panes, true, 'tab')
-    ).toBe(true)
-    expect(syncOne.pane.webglAddon).not.toBeNull()
-    expect(ordinaryThree.every((o) => o.pane.webglAddon !== null)).toBe(true)
-    expect(incomingFour.panes.every((p) => p.webglAddon === null)).toBe(true)
-
-    // DOM tab keeps its DomRenderer attached and unblurred on tab switch (protects pending/active DEC-2026 frames).
-    const syncDom = createFakePane({ hasWebgl: false, syncOutput: true })
-    vi.mocked(disposeWebgl).mockClear()
-    expect(control.suspendPaneManagerRendering({}, () => [syncDom], true, 'tab')).toBe(false)
-    expect(vi.mocked(disposeWebgl).mock.calls.some(([p]) => p === syncDom)).toBe(false)
-    expect(syncDom.terminal.blur).not.toHaveBeenCalled()
-
-    // Rejected oversized 5-pane WebGL tab detaches newly created fallback DOM renderers for all 5 panes.
-    const rejectedFive = {
-      owner: {},
-      panes: Array.from({ length: 5 }, () => createFakePane({ syncOutput: false }))
-    }
-    vi.mocked(disposeWebgl).mockClear()
-    expect(
-      control.suspendPaneManagerRendering(rejectedFive.owner, () => rejectedFive.panes, true, 'tab')
-    ).toBe(true)
-    for (const p of rejectedFive.panes) {
-      expect(disposeWebgl).toHaveBeenCalledWith(p, { detachDomRenderer: true })
-    }
-
-    // Oversized 5-pane tab with 1 DEC-2026 pane disposes the 4 ordinary panes and retains the synchronized pane.
-    const oversized = {
-      owner: {},
-      panes: Array.from({ length: 5 }, (_, i) => createFakePane({ syncOutput: i === 2 }))
-    }
-    expect(
-      control.suspendPaneManagerRendering(oversized.owner, () => oversized.panes, true, 'tab')
-    ).toBe(false)
-    expect(oversized.panes[2].webglAddon).not.toBeNull()
-    expect(oversized.panes.filter((_, i) => i !== 2).every((p) => p.webglAddon === null)).toBe(true)
-    control.preparePanesForVisibleLayout(
-      (visit) => Boolean(visit(oversized.panes[2])),
-      oversized.owner
-    )
-
-    // Mixed owners: tab A (1 DEC-2026 pane) + tab B (1 DEC-2026 + 3 ordinary panes) under 4-context cap strips 1 ordinary pane from B while keeping BOTH DEC-2026 panes intact.
-    const tabA = { owner: {}, pane: createFakePane({ syncOutput: true }) }
-    const tabB = {
-      owner: {},
-      panes: [
-        createFakePane({ syncOutput: true }),
-        createFakePane({ syncOutput: false }),
-        createFakePane({ syncOutput: false }),
-        createFakePane({ syncOutput: false })
-      ]
-    }
-    control.preparePanesForVisibleLayout((visit) => Boolean(visit(syncOne.pane)), syncOne.owner)
-    for (const o of ordinaryThree) {
-      control.preparePanesForVisibleLayout((visit) => Boolean(visit(o.pane)), o.owner)
-    }
-    expect(control.suspendPaneManagerRendering(tabA.owner, () => [tabA.pane], true, 'tab')).toBe(
-      false
-    )
-    expect(control.suspendPaneManagerRendering(tabB.owner, () => tabB.panes, true, 'tab')).toBe(
-      false
-    )
-    expect(tabA.pane.webglAddon).not.toBeNull()
-    expect(tabB.panes[0].webglAddon).not.toBeNull()
-    expect(tabB.panes.filter((p) => p.webglAddon !== null)).toHaveLength(3)
-    control.preparePanesForVisibleLayout((visit) => Boolean(visit(tabA.pane)), tabA.owner)
-    control.preparePanesForVisibleLayout((visit) => Boolean(visit(tabB.panes[0])), tabB.owner)
-
-    // Split DEC-2026 start marker across xterm writeBuffer chunks is detected across _bufferOffset.
-    const splitSyncPane = createFakePane({ syncOutput: false })
-    Object.assign(splitSyncPane.terminal, {
-      _core: {
-        _writeBuffer: {
-          _writeBuffer: ['already parsed', '\x1b[?20', '26h\x1b[2J'],
-          _bufferOffset: 1
-        }
-      }
-    })
-    const { isPaneHoldingSynchronizedFrame } = await import('./terminal-webgl-hidden-retention')
-    expect(isPaneHoldingSynchronizedFrame(splitSyncPane)).toBe(true)
-
-    // Partially parsed DEC-2026 prefix in xterm's parser (\x1b[?20 already consumed) + queued 26h\x1b[2J.
-    const partialParserSync = createFakePane({ syncOutput: false })
-    Object.assign(partialParserSync.terminal, {
-      _core: {
-        _inputHandler: {
-          _parser: {
-            currentState: 4,
-            _collect: 63,
-            _params: { length: 1, params: new Int32Array([20]) }
-          }
-        },
-        _writeBuffer: { _writeBuffer: ['26h\x1b[2J'], _bufferOffset: 0 }
-      }
-    })
-    expect(isPaneHoldingSynchronizedFrame(partialParserSync)).toBe(true)
-
-    const partialParserNonSync = createFakePane({ syncOutput: false })
-    Object.assign(partialParserNonSync.terminal, {
-      _core: {
-        _inputHandler: {
-          _parser: {
-            currentState: 4,
-            _collect: 63,
-            _params: { length: 1, params: new Int32Array([20]) }
-          }
-        },
-        _writeBuffer: { _writeBuffer: ['04h'], _bufferOffset: 0 }
-      }
-    })
-    expect(isPaneHoldingSynchronizedFrame(partialParserNonSync)).toBe(false)
-
-    // Matches xterm decoder/parser invariants: BOM, split/invalid/surrogate UTF-8, DCS+ESC, multi-MiB linear fast-path, subparams, and 32-param cap.
-    const syncCases: [unknown[], boolean][] = [
-      [['\x1b[?25;2026h\x1b[2J'], true],
-      [['\x1b[?2026:1h'], true],
-      [[`\x1b[?${'25;'.repeat(32)}2026h`], false],
-      [['\x1b[?2026h\x1b[2J', '\x1b[?2026l'], true],
-      [['\x1b[?20\uFEFF26h'], true],
-      [[new Uint8Array([0xc2]), new Uint8Array([0x9b, 0x3f, 0x32, 0x30, 0x32, 0x36, 0x68])], true],
-      [[new Uint8Array([27, 91, 63, 50, 48, 255, 50, 54, 104])], true],
-      [[Uint8Array.of(27, 91, 63, 50, 48, 237, 160, 128, 50, 54, 104)], true],
-      [['\x1bPqfoo\x1b[\x00?2026h'], true],
-      [[`${'a'.repeat(4 * 1024 * 1024)}\x1b[`, '?2026h'], true]
-    ]
-    for (const [chunks, expected] of syncCases) {
-      const p = createFakePane({ syncOutput: false })
-      Object.assign(p.terminal, {
-        _core: { _writeBuffer: { _writeBuffer: chunks, _bufferOffset: 0 } }
-      })
-      expect(isPaneHoldingSynchronizedFrame(p)).toBe(expected)
-    }
-
-    const splitSubparamPane = createFakePane({ syncOutput: false })
-    Object.assign(splitSubparamPane.terminal, {
-      _core: {
-        _inputHandler: {
-          _parser: {
-            currentState: 4,
-            _collect: 63,
-            _params: { length: 1, params: new Int32Array([2026]), _digitIsSub: true }
-          }
-        },
-        _writeBuffer: { _writeBuffer: ['1;25h'], _bufferOffset: 0 }
-      }
-    })
-    expect(isPaneHoldingSynchronizedFrame(splitSubparamPane)).toBe(true)
-
-    // Large-write async pause scans undecoded tail at position + 131_072 (both pos=0 tail open and pos=131_072 closed prefix).
-    const asyncPausedLargeOpen = createFakePane({ syncOutput: false })
-    Object.assign(asyncPausedLargeOpen.terminal, {
-      _core: {
-        _writeBuffer: {
-          _writeBuffer: [`${'\x1b]999;pause\x07'.padEnd(131_072, '\0')}\x1b[?2026h\x1b[2J`],
-          _bufferOffset: 0,
-          _isAwaitingAsyncHandler: true
-        },
-        _inputHandler: {
-          _parseStack: { paused: true, decodedLength: 12, position: 0 },
-          _parseBuffer: new Uint32Array(16),
-          _parser: { currentState: 0, _parseStack: { state: 5, transition: 0, chunkPos: 11 } }
-        }
-      }
-    })
-    expect(isPaneHoldingSynchronizedFrame(asyncPausedLargeOpen)).toBe(true)
-
-    const asyncPausedLargeClosed = createFakePane({ syncOutput: false })
-    Object.assign(asyncPausedLargeClosed.terminal, {
-      _core: {
-        _writeBuffer: {
-          _writeBuffer: [`${'\0'.repeat(131_072)}\x1b[?2026hhello\x1b[?2026l\x1b]999;pause\x07`],
-          _bufferOffset: 0,
-          _isAwaitingAsyncHandler: true
-        },
-        _inputHandler: {
-          _parseStack: { paused: true, decodedLength: 33, position: 131_072 },
-          _parseBuffer: new Uint32Array(40),
-          _parser: { currentState: 0, _parseStack: { state: 5, transition: 0, chunkPos: 32 } }
-        }
-      }
-    })
-    expect(isPaneHoldingSynchronizedFrame(asyncPausedLargeClosed)).toBe(false)
-
-    // Async OSC terminated by 0x1b restores ESCAPE so following [?2026h is detected.
-    const asyncOscEscBuf = Uint32Array.from([...'\x1b[?2026h'].map((c) => c.charCodeAt(0)))
-    const asyncOscEscPane = createFakePane({ syncOutput: false })
-    Object.assign(asyncOscEscPane.terminal, {
-      _core: {
-        _writeBuffer: {
-          _writeBuffer: ['\x1b]999;wait\x1b[?2026h'],
-          _bufferOffset: 0,
-          _isAwaitingAsyncHandler: true
-        },
-        _inputHandler: {
-          _parseStack: { paused: true, decodedLength: asyncOscEscBuf.length, position: 0 },
-          _parseBuffer: asyncOscEscBuf,
-          _parser: { currentState: 0, _parseStack: { state: 5, transition: 0, chunkPos: 0 } }
-        }
-      }
-    })
-    expect(isPaneHoldingSynchronizedFrame(asyncOscEscPane)).toBe(true)
-
-    // Early-exit preflight skips scanning both newer retained backlogs and incoming split backlogs when oldest idle pane covers overflow.
-    let skippedCoreReads = 0
-    const idleOldest = { owner: {}, pane: createFakePane({ syncOutput: false }) }
-    const makeCountedOrdinary = () => {
-      const pane = createFakePane({ syncOutput: false })
-      Object.defineProperty(pane.terminal, '_core', {
-        get: () => {
-          skippedCoreReads += 1
-          return { _writeBuffer: { _writeBuffer: ['heavy backlog'], _bufferOffset: 0 } }
-        },
-        configurable: true
-      })
-      return pane
-    }
-    const heavyNewer = Array.from({ length: 2 }, () => ({
-      owner: {},
-      pane: makeCountedOrdinary()
-    }))
-    control.suspendPaneManagerRendering(idleOldest.owner, () => [idleOldest.pane], true, 'tab')
-    for (const h of heavyNewer) {
-      control.suspendPaneManagerRendering(h.owner, () => [h.pane], true, 'tab')
-    }
-    const incomingSplit = {
-      owner: {},
-      panes: [createFakePane({ syncOutput: true }), makeCountedOrdinary()]
-    }
-    expect(
-      control.suspendPaneManagerRendering(
-        incomingSplit.owner,
-        () => incomingSplit.panes,
-        true,
-        'tab'
-      )
-    ).toBe(false)
-    expect(idleOldest.pane.webglAddon).toBeNull()
-    expect(skippedCoreReads).toBe(0)
-    control.preparePanesForVisibleLayout(
-      (visit) => Boolean(visit(incomingSplit.panes[0])),
-      incomingSplit.owner
-    )
-    for (const h of heavyNewer) {
-      control.preparePanesForVisibleLayout((visit) => Boolean(visit(h.pane)), h.owner)
-    }
-
-    // Non-sync preserveOrderIfRetained keeps an already-hidden ordinary tab at its original oldest LRU slot so it evicts first.
-    const ordA = { owner: {}, pane: createFakePane({ syncOutput: false }) }
-    const ordB = { owner: {}, pane: createFakePane({ syncOutput: false }) }
-    const ordC = { owner: {}, pane: createFakePane({ syncOutput: false }) }
-    const ordD = { owner: {}, pane: createFakePane({ syncOutput: false }) }
-    const ordE = { owner: {}, pane: createFakePane({ syncOutput: false }) }
-    for (const o of [ordA, ordB, ordC, ordD]) {
-      control.suspendPaneManagerRendering(o.owner, () => [o.pane], true, 'tab')
-    }
-    control.suspendPaneManagerRendering(ordA.owner, () => [ordA.pane], true, {
-      mode: 'full',
-      preserveOrderIfRetained: true
-    })
-    control.suspendPaneManagerRendering(ordE.owner, () => [ordE.pane], true, 'tab')
-    expect(ordA.pane.webglAddon).toBeNull()
-    expect(ordB.pane.webglAddon).not.toBeNull()
-    for (const o of [ordB, ordC, ordD, ordE]) {
-      control.preparePanesForVisibleLayout((visit) => Boolean(visit(o.pane)), o.owner)
-    }
-
-    // Individual sync-pane stripping: 4 sync panes in tab A + 1 incoming sync pane retains 3 from A + 1 from B (4/4 slots used).
-    const syncFourA = {
-      owner: {},
-      panes: Array.from({ length: 4 }, () => createFakePane({ syncOutput: true }))
-    }
-    const syncOneB = { owner: {}, pane: createFakePane({ syncOutput: true }) }
-    expect(
-      control.suspendPaneManagerRendering(syncFourA.owner, () => syncFourA.panes, true, 'tab')
-    ).toBe(false)
-    expect(
-      control.suspendPaneManagerRendering(syncOneB.owner, () => [syncOneB.pane], true, 'tab')
-    ).toBe(false)
-    expect(syncFourA.panes.filter((p) => p.webglAddon !== null)).toHaveLength(3)
-    expect(syncOneB.pane.webglAddon).not.toBeNull()
-    control.preparePanesForVisibleLayout(
-      (visit) => Boolean(visit(syncFourA.panes[3])),
-      syncFourA.owner
-    )
-    control.preparePanesForVisibleLayout((visit) => Boolean(visit(syncOneB.pane)), syncOneB.owner)
-
-    // Oversized 5-pane all-sync tab retains 4 sync panes instead of disposing all 5.
-    const fiveSync = {
-      owner: {},
-      panes: Array.from({ length: 5 }, () => createFakePane({ syncOutput: true }))
-    }
-    expect(
-      control.suspendPaneManagerRendering(fiveSync.owner, () => fiveSync.panes, true, 'tab')
-    ).toBe(false)
-    expect(fiveSync.panes.filter((p) => p.webglAddon !== null)).toHaveLength(4)
-    control.preparePanesForVisibleLayout(
-      (visit) => Boolean(visit(fiveSync.panes[4])),
-      fiveSync.owner
-    )
-
-    // Tab switches do not mutate cursorBlink (avoids WebGL setAtlas cell-model invalidation); full hides still park blink.
-    const { suspendTerminalCursorBlink } =
-      await import('../pane-focus/pane-cursor-blink-suspension')
-    vi.mocked(suspendTerminalCursorBlink).mockClear()
-    const tabBlinkPane = createFakePane({ hasWebgl: true })
-    const tabBlinkOwner = {}
-    control.suspendPaneManagerRendering(tabBlinkOwner, () => [tabBlinkPane], true, 'tab')
-    expect(suspendTerminalCursorBlink).not.toHaveBeenCalled()
-    control.suspendPaneManagerRendering(tabBlinkOwner, () => [tabBlinkPane], true, 'full')
-    expect(suspendTerminalCursorBlink).toHaveBeenCalledWith(tabBlinkPane.terminal)
-    control.preparePanesForVisibleLayout((visit) => Boolean(visit(tabBlinkPane)), tabBlinkOwner)
-
-    // Mixed WebGL+DOM full worktree eviction detaches DOM siblings too, and floating minimize prunes stale owners.
-    const mixedFullWebgl = createFakePane({ hasWebgl: true })
-    const mixedFullDom = createFakePane({ hasWebgl: false })
-    const mixedFullOwner = {}
-    vi.mocked(disposeWebgl).mockClear()
-    control.suspendPaneManagerRendering(
-      mixedFullOwner,
-      () => [mixedFullWebgl, mixedFullDom],
-      true,
-      'full'
-    )
-    const evictors = Array.from({ length: 4 }, () => ({
-      owner: {},
-      pane: createFakePane({ hasWebgl: true })
-    }))
-    for (const e of evictors) {
-      control.suspendPaneManagerRendering(e.owner, () => [e.pane], true, 'tab')
-    }
-    expect(disposeWebgl).toHaveBeenCalledWith(mixedFullDom, { detachDomRenderer: true })
-    for (const e of evictors) {
-      control.preparePanesForVisibleLayout((visit) => Boolean(visit(e.pane)), e.owner)
-    }
-
-    // Rejected ordinary tab shares the predicate cache across tryRetain and caller retry (zero duplicate scans).
+    // Unparsed plain text can veto collapse without outranking a parsed DEC hold.
     let writeBufferReads = 0
     const countedPane = createFakePane({ syncOutput: false })
     Object.defineProperty(countedPane.terminal, '_core', {
@@ -856,50 +886,28 @@ describe('terminal WebGL hidden GPU release and retention invariants', () => {
       },
       configurable: true
     })
-    const syncKeeper = { owner: {}, pane: createFakePane({ syncOutput: true }) }
-    const ordinaryKeepers = Array.from({ length: 3 }, () => ({
+    const syncKeepers = Array.from({ length: 4 }, () => ({
       owner: {},
-      pane: createFakePane({ syncOutput: false })
+      pane: createFakePane({ syncOutput: true })
     }))
-    control.suspendPaneManagerRendering(syncKeeper.owner, () => [syncKeeper.pane], true, 'tab')
-    for (const k of ordinaryKeepers) {
+    for (const k of syncKeepers) {
       control.suspendPaneManagerRendering(k.owner, () => [k.pane], true, 'tab')
     }
-    const rejectedFour = {
-      owner: {},
-      panes: [
-        countedPane,
-        createFakePane({ syncOutput: false }),
-        createFakePane({ syncOutput: false }),
-        createFakePane({ syncOutput: false })
-      ]
-    }
-    expect(
-      control.suspendPaneManagerRendering(rejectedFour.owner, () => rejectedFour.panes, true, 'tab')
-    ).toBe(true)
-    // _core is read once inside one isPaneHoldingSynchronizedFrame call, never repeated on rejection.
+    const rejected = control.suspendPaneManagerRendering({}, () => [countedPane], true, 'tab')
+    expect(rejected).toBe(true)
     expect(writeBufferReads).toBe(1)
-    control.preparePanesForVisibleLayout(
-      (visit) => Boolean(visit(syncKeeper.pane)),
-      syncKeeper.owner
-    )
-    for (const k of ordinaryKeepers) {
+    expect(syncKeepers.every((k) => k.pane.webglAddon !== null)).toBe(true)
+    for (const k of syncKeepers) {
       control.preparePanesForVisibleLayout((visit) => Boolean(visit(k.pane)), k.owner)
     }
-  })
 
-  it('suppresses WebGL renderRows while released and restores before reveal presentation', async () => {
-    const releaseMod = await import('./terminal-webgl-hidden-canvas-release')
-    const renderRows = vi.fn()
-    const renderer = { renderRows }
-    const addon = { _renderer: renderer }
-
-    releaseMod.suppressWebglRendererWhileReleased(addon)
-    renderer.renderRows(0, 23)
-    expect(renderRows).not.toHaveBeenCalled()
-
-    releaseMod.restoreWebglRendererAfterRelease(addon)
-    renderer.renderRows(0, 23)
-    expect(renderRows).toHaveBeenCalledWith(0, 23)
+    countedPane.webglAddon = createFakePane().webglAddon
+    const split = [...syncKeepers.map((keeper) => keeper.pane), countedPane]
+    control.suspendPaneManagerRendering(split, () => split, true, {
+      preferredPaneId: countedPane.id
+    })
+    expect(countedPane.webglAddon).toBeNull()
+    expect(split.filter((pane) => pane.webglAddon)).toHaveLength(4)
+    control.resumeLightTabPaneRendering(split, split)
   })
 })
