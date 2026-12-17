@@ -613,7 +613,7 @@
       "explanation": "繼續後，代理程式會先檢查其上一步是否已完成。"
     },
     "restartNote": {
-      "continued": "Orca 在重新啟動後已請此代理程式繼續。你自己的提示詞未重新傳送。",
+      "continued": "Orca 在重新啟動後已請代理程式繼續。",
       "refused": "Orca 在重新啟動後無法繼續此聊天。請傳送訊息以繼續。",
       "unconfirmed": "Orca 在重新啟動後已請此代理程式繼續，但無法確認它是否照做。傳送其他訊息前，請先查看它的最新回覆。",
       "notConnected": "Orca 在重新啟動後無法重新連線到此聊天，因此未請代理程式繼續。"
@@ -2352,7 +2352,7 @@
         "antigravityBrowser": "呼叫瀏覽器代理程式執行網頁任務",
         "antigravityCompact": "立即壓縮對話（摘要歷史記錄以釋放上下文視窗）",
         "antigravityGoal": "持續執行直至指定目標完全達成",
-        "antigravityGrillMe": "透過提問訪談對齊計畫",
+        "antigravityGrillMe": "透過提問與我確認計畫",
         "antigravityLearn": "回顧近期的成功或修正以整理成可重複使用的技能或規則",
         "antigravityPlan": "執行任務前先仔細規劃",
         "antigravitySchedule": "依定期排程或一次性計時器執行指令",
@@ -7395,6 +7395,8 @@
     "section": {
       "title": "機器人",
       "summary": "{{title}}，共 {{total}} 個機器人，{{attention}} 個需要你，{{unread}} 個未讀，{{working}} 個執行中",
+      "loadingStatus": "正在載入機器人…",
+      "loadingShort": "載入中…",
       "newBot": "新機器人",
       "reorderTitle": "重新排序機器人",
       "reorder": "重新排序…"
@@ -7965,10 +7967,16 @@
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
       "cantReach": "無法連線至 {{host}}。恢復連線後會顯示其機器人。",
+      "waitingFor": "正在等待 {{host}}…",
+      "notConnected": "{{host}} 未連線。請在電腦上檢查。",
+      "checkOnComputer": "請在電腦上檢查 {{host}}。",
+      "wslStopped": "{{host}} 已停止。請在電腦上啟動。",
+      "wslUnavailable": "{{host}} 未連線。請在電腦上開啟。",
+      "discoveryFailed": "無法檢查伺服器。下拉即可重試。",
       "noBotsYet": "還沒有機器人。",
       "offline": "離線",
       "offEnd": "{{host}} 已關閉機器人功能。",
-      "readFailed": "無法載入 {{host}} 上的機器人。",
+      "readFailed": "無法載入 {{host}} 上的機器人。下拉即可重試。",
       "updateToSee": "請更新 {{host}} 上的 Orca，以檢視其機器人。",
       "showMore": "再顯示 {{count}} 個",
       "showMoreBots_other": "再顯示 {{count}} 個機器人",
@@ -9014,6 +9022,7 @@
       "open": "開啟",
       "delete": "刪除聊天",
       "noMessages": "尚無訊息",
+      "kindConnector": "{{source}} 聊天",
       "showMoreWorkers_one": "再顯示 {{count}} 個工作者",
       "moreMatches_one": "還有 {{count}} 個符合項目。請輸入更完整的名稱來縮小搜尋範圍。"
     },
