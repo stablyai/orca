@@ -187,19 +187,23 @@ export function startWslCommandLoop(
   })
   child.on('close', (code, signal) => {
     alive = false
-    if (!stopRequested && !(code !== null && WSL_COMMAND_LOOP_SCRIPT_EXITS.includes(code))) {
-      unrequestedExitListener()
+    try {
+      if (!stopRequested && !(code !== null && WSL_COMMAND_LOOP_SCRIPT_EXITS.includes(code))) {
+        unrequestedExitListener()
+      }
+    } finally {
+      // A throwing listener must not leave readiness pending or a running command unsettled.
+      if (!isReady) {
+        failReady(
+          // loopExitCode lets the pool tell a guest without the tools (97/98) from a transient exit.
+          Object.assign(new Error(`The WSL command loop exited (${code ?? signal ?? 'unknown'})`), {
+            loopExitCode: code
+          })
+        )
+      }
+      // A command cut off by the loop's exit reads like a killed wsl.exe child.
+      settle(null, signal ?? 'SIGTERM')
     }
-    if (!isReady) {
-      failReady(
-        // loopExitCode lets the pool tell a guest without the tools (97/98) from a transient exit.
-        Object.assign(new Error(`The WSL command loop exited (${code ?? signal ?? 'unknown'})`), {
-          loopExitCode: code
-        })
-      )
-    }
-    // A command cut off by the loop's exit reads like a killed wsl.exe child.
-    settle(null, signal ?? 'SIGTERM')
   })
 
   return {

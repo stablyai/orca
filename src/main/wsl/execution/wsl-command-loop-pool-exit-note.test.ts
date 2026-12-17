@@ -102,6 +102,35 @@ describeOnPosix('WSL command loop pool: loop exits nobody asked for', { timeout:
     expect(notes()).toBe(0)
   })
 
+  it('stays silent when a caller closes a running command (a command timeout or abort)', async () => {
+    const { pool, children, notes } = poolWith('answers')
+    const channel = await pool.run('sleep 30')
+    const closed = once(children[0], 'close')
+    // remote-exec's timeout and abort close the channel; inside a loop that kills the loop alone.
+    channel!.close()
+    await closed
+    expect(notes()).toBe(0)
+  })
+
+  it('stays silent for a loop wsl.exe that fails to start', async () => {
+    const children: ChildProcessWithoutNullStreams[] = []
+    let notes = 0
+    const pool = createWslCommandLoopPool({
+      spawnLoop: () => {
+        const child = spawn('/nonexistent/orca-wsl-loop-stand-in')
+        children.push(child)
+        return child
+      },
+      onUnrequestedLoopExit: () => {
+        notes += 1
+      }
+    })
+    pools.push(pool)
+    expect(await pool.run('true')).toBeNull()
+    await once(children[0], 'close')
+    expect(notes).toBe(0)
+  })
+
   it('stays silent for an idle retire and for dispose', async () => {
     const idle = poolWith('answers', 20)
     expect(await output((await idle.pool.run('echo a'))!)).toBe('a\n')
