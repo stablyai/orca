@@ -115,7 +115,7 @@ async function hydrateLocalPtyRegistry(
   let complete = inventory.complete
 
   for (;;) {
-    const referencedRepos = new Map<string, Repo>()
+    const referencedRepos: Repo[] = []
     for (const info of inventory.sessions) {
       if (isPtyRegistered(info.sessionId)) {
         continue
@@ -124,22 +124,18 @@ async function hydrateLocalPtyRegistry(
       if (!parsed || resolvedRepoIds.has(parsed.repoId)) {
         continue
       }
+      resolvedRepoIds.add(parsed.repoId)
       const repo = repoCatalog.byId.get(parsed.repoId)
-      if (!repo || isFolderRepo(repo)) {
-        resolvedRepoIds.add(parsed.repoId)
-        continue
+      if (repo && !isFolderRepo(repo)) {
+        referencedRepos.push(repo)
       }
-      referencedRepos.set(repo.id, repo)
     }
-    if (referencedRepos.size === 0) {
+    if (referencedRepos.length === 0) {
       break
-    }
-    for (const repo of referencedRepos.values()) {
-      resolvedRepoIds.add(repo.id)
     }
 
     const worktreeResults = await mapSettledWithConcurrency(
-      [...referencedRepos.values()],
+      referencedRepos,
       LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY,
       async (repo) => {
         throwIfSignalAborted(signal)
@@ -198,11 +194,13 @@ async function hydrateLocalPtyRegistry(
       LOCAL_PTY_REGISTRY_GIT_ENUMERATION_CONCURRENCY,
       (verify) => verify(signal)
     )
-    const aliases = new Set(verified.filter((id) => id !== null))
+    const aliases = new Map(
+      verified.filter((alias) => alias !== null).map((alias) => [alias.worktreeId, alias])
+    )
     if (aliases.size) {
       inventory = await collectSessionInfos(provider, signal)
       complete = complete && inventory.complete
-      registerVerifiedSessions((id) => aliases.has(id))
+      registerVerifiedSessions((id) => aliases.get(id)?.isCurrent() === true)
     }
   }
   return complete

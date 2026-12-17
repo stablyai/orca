@@ -14,7 +14,10 @@ import type { WorktreeCatalogOutcome } from './repo-worktree-catalog-observation
 import { sameLocalCheckout } from './folder-upgrade-worktree-path'
 import { LOCAL_WORKTREE_PATH_PROBE_TIMEOUT_MS } from './local-worktree-path-presence'
 
-type WorktreeIdentityStore = Pick<RuntimeStore, 'peekWorktreeMetaForHost'> | null | undefined
+type WorktreeIdentityStore =
+  | Pick<RuntimeStore, 'peekWorktreeMetaForHost' | 'getRepoForHost'>
+  | null
+  | undefined
 
 /** Keep Git's root for path-based callers even when the catalog retains an existing workspace ID. */
 export async function localWorktreeCatalogRows(
@@ -38,7 +41,8 @@ export async function preserveRegisteredMainWorktreePath(
   worktrees: GitWorktreeInfo[]
 ): Promise<GitWorktreeInfo[]> {
   const verify = createRegisteredMainWorktreeProbe(store, repo, worktrees)
-  if (!verify || !(await verify())) {
+  const alias = verify && (await verify())
+  if (!alias?.isCurrent()) {
     return worktrees
   }
   const rows = [...worktrees]
@@ -46,7 +50,13 @@ export async function preserveRegisteredMainWorktreePath(
   return rows
 }
 
-export type RegisteredMainWorktreeProbe = (signal?: AbortSignal) => Promise<string | null>
+export type RegisteredMainWorktreeProbe = (
+  signal?: AbortSignal
+) => Promise<{ worktreeId: string; isCurrent(): boolean } | null>
+
+function isLocalGitCheckout(repo: Repo): boolean {
+  return !repo.folderUpgradeGitRootPath && !isFolderRepo(repo) && isRepoOnCatalogHost(repo)
+}
 
 /** PTY hydration can register Git's direct matches before waiting on these filesystem reads. */
 export function createRegisteredMainWorktreeProbe(
@@ -60,9 +70,7 @@ export function createRegisteredMainWorktreeProbe(
     !main?.isMainWorktree ||
     main.path === repo.path ||
     main.isBare ||
-    repo.folderUpgradeGitRootPath ||
-    isFolderRepo(repo) ||
-    !isRepoOnCatalogHost(repo) ||
+    !isLocalGitCheckout(repo) ||
     main.path.toLowerCase() !== repo.path.toLowerCase() ||
     !store?.peekWorktreeMetaForHost
   ) {
@@ -70,7 +78,8 @@ export function createRegisteredMainWorktreeProbe(
   }
 
   // Older registrations can already use Git's spelling. Never switch those or merge two identities.
-  const registeredId = composeWorktreeId(repo.id, repo.path)
+  const registeredPath = repo.path
+  const registeredId = composeWorktreeId(repo.id, registeredPath)
   const listedId = composeWorktreeId(repo.id, main.path)
   const existingInstance = (): string | undefined => {
     const meta = store.peekWorktreeMetaForHost?.(registeredId, LOCAL_EXECUTION_HOST_ID)
@@ -93,11 +102,26 @@ export function createRegisteredMainWorktreeProbe(
   return async (signal) => {
     throwIfSignalAborted(signal)
     const same = await withTimeout(
-      sameLocalCheckout(repo.path, main.path),
+      sameLocalCheckout(registeredPath, main.path),
       LOCAL_WORKTREE_PATH_PROBE_TIMEOUT_MS,
       false
     )
     throwIfSignalAborted(signal)
-    return same && existingInstance() === instanceId ? registeredId : null
+    if (!same) {
+      return null
+    }
+    return {
+      worktreeId: registeredId,
+      isCurrent() {
+        const current = store.getRepoForHost
+          ? store.getRepoForHost(repo.id, LOCAL_EXECUTION_HOST_ID)
+          : repo
+        return (
+          current?.path === registeredPath &&
+          isLocalGitCheckout(current) &&
+          existingInstance() === instanceId
+        )
+      }
+    }
   }
 }
