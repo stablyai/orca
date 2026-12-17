@@ -1,11 +1,13 @@
 // Recent calls in words: the cloud's verdict, then the run's outcome in the run history's own labels.
 import { translate } from '@/i18n/i18n'
-import { botResultsPlace } from '../../../../../shared/automation-bot-target'
-import type { AutomationBotResultsTo } from '../../../../../shared/automations/automation-definition'
+import {
+  botResultsPlace,
+  type BotResultsDisplay
+} from '../../../../../shared/automation-bot-target'
 import type { WebhookCallRow } from '../../../../../shared/rpc-contract/webhooks-params'
 
 /** "run #12 in Chat": the run a call started, and where its results go. */
-function runLine(runNumber: number | undefined, resultsTo: AutomationBotResultsTo): string | null {
+function runLine(runNumber: number | undefined, resultsTo: BotResultsDisplay): string | null {
   if (runNumber === undefined) {
     return null
   }
@@ -27,7 +29,7 @@ function runLine(runNumber: number | undefined, resultsTo: AutomationBotResultsT
 export function webhookCallLine(
   row: WebhookCallRow,
   botName: string,
-  resultsTo: AutomationBotResultsTo
+  resultsTo: BotResultsDisplay
 ): { label: string; detail: string } {
   if (row.kind !== 'call') {
     const count = { count: row.count }

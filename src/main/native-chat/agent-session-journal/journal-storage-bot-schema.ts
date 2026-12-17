@@ -154,6 +154,7 @@ export const storedAutomationSaved = {
     z
       .union([
         z.string(),
+        z.object({ owner: z.literal(true), label: z.string() }),
         z.object({ channel: z.string(), ...resultPlace }),
         z.object({ linearIssue: z.string(), ...resultPlace })
       ])

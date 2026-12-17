@@ -1,3 +1,4 @@
+import { botResultsDisplay } from '../../shared/automation-bot-target'
 // The machine's webhook routes in Orca Cloud, as calls; the paths and answers are the shared mirror's.
 import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
@@ -122,7 +123,7 @@ export function webhookSummary(
     automationName: automation.name,
     deletesAutomation: webhookIsOnlyStart(automation),
     filters,
-    resultsTo: automation.bot?.resultsTo ?? 'chat',
+    resultsTo: botResultsDisplay(automation.bot?.resultsTo ?? 'chat'),
     // This is the hook's host; a viewer elsewhere says offline or needs an update itself.
     host: 'online'
   }

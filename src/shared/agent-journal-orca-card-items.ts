@@ -4,7 +4,7 @@ import type {
   AgentJournalAgentStartItem as PublicAgentStartItem
 } from './agent-session/journal/agent-journal-creation-facts'
 import type { AgentType } from './agent-status/contracts/agent-status-types'
-import type { AutomationBotResultsTo } from './automation-bot-target'
+import type { BotResultsDisplay } from './automation-bot-target'
 import type { BotAutomationFacts } from './bots/bot-automation-rows'
 import type { BotOwnTool } from './bot-tools'
 import type { WaitEnding } from './automation-once'
@@ -27,7 +27,7 @@ export type AgentJournalAutomationSavedItem = {
   change: 'created' | 'updated'
   automation: BotAutomationFacts
   /** A bot automation's destination; absent for a project automation, whose results stay in its runs. */
-  resultsTo?: AutomationBotResultsTo
+  resultsTo?: BotResultsDisplay
   /** A bot automation's own agent for its runs; absent on the bot's. */
   agentSetup?: BotAgentSetup
 }
