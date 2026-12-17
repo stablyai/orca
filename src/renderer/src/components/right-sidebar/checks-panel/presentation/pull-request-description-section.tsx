@@ -207,6 +207,7 @@ export function PullRequestDescriptionSection(props: {
                   bodyImageUrls={bodyImageUrls}
                   variant="document"
                   className="text-sm"
+                  chatSyntax={false}
                   extension={DESCRIPTION_MEDIA}
                 />
               </div>
