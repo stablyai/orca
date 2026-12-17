@@ -71,7 +71,12 @@ export type StopContext = {
   taskReady?: boolean
   /** The user lets the coordinator allow this machine's workers' prompts. */
   coordinatorApprovals?: boolean
+  /** A headless automation coordinator names itself and its Run on each command. */
+  automationRetry?: { from: string; runId: string }
 }
+
+const retryFlags = (c: StopContext) =>
+  c.automationRetry ? ` --from ${c.automationRetry.from} --run ${c.automationRetry.runId}` : ''
 
 /** Failure text (a remote selector, a URL, a provider's echo) can carry a capability or credential. */
 export function redactFailure(text: string): string {
@@ -84,7 +89,7 @@ function describeUsageLimitNextStep(
   context: StopContext
 ): string[] {
   const at = (ms: number) => new Date(ms).toISOString()
-  const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>\``
+  const move = `stop the worker with your Orca CLI's \`orchestration worker-stop --dispatch ${context.dispatchId}\` and retry the task on another agent with \`orchestration worker-start --task ${context.taskId} --retry-of ${context.dispatchId} --agent <other>${retryFlags(context)}\``
   if (limit?.stalledSince !== undefined) {
     const expected =
       limit.promisedAt !== undefined
@@ -234,10 +239,8 @@ function describeBackgroundWait(stop: WorkerTurnStop, { task, dispatchId }: Stop
 }
 
 // The reader runs its own CLI build, so name the subcommand, never an executable.
-function describeNextStep(
-  stop: WorkerTurnStop,
-  { taskId, dispatchId, chatCoordinator, taskReady, coordinatorApprovals }: StopContext
-): string[] {
+function describeNextStep(stop: WorkerTurnStop, context: StopContext): string[] {
+  const { taskId, dispatchId, chatCoordinator, taskReady, coordinatorApprovals } = context
   if (stop.settled === 'circuit_broken') {
     return [
       'Its Dispatch is closed as failed, and its task has failed too many times to be retried automatically. Tell the user.'
@@ -245,7 +248,7 @@ function describeNextStep(
   }
   if (stop.settled === 'failed') {
     // A Task Orca put back to ready starts afresh; --retry-of also takes a local attempt's, keeping its retry chain.
-    const start = `orchestration worker-start --task ${taskId}${taskReady ? '' : ` --retry-of ${dispatchId}`}`
+    const start = `orchestration worker-start --task ${taskId}${taskReady ? '' : ` --retry-of ${dispatchId}`}${retryFlags(context)}`
     if (stop.reason === 'never-ready') {
       return [
         `Its Dispatch is closed as failed. A retry (your Orca CLI's \`${start}\`, with the same placement and agent) starts a new agent, which helps when this one launch hung. If its screen below shows a sign-in, trust or other prompt, or this machine is overloaded, the retry stops at the same place, so tell the user instead.`,

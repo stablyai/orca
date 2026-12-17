@@ -13,6 +13,7 @@ import type { WorkerApprovalPayload } from '../../../../../shared/orchestration/
 import { recordRemoteQuotaReceipt, relayWorkerReport } from './worker-stop-report-relay'
 import { describeApprovalClosed } from './worker-approval-text'
 import { describeStop, describeStopSubject } from './worker-turn-stop-wording'
+import { automationRetryContext } from './automation-retry-context'
 import type { AgentBackgroundWait } from '../../../../../shared/agent-status/lifecycle/agent-background-wait'
 import type { UnconfirmedStartEvidence } from './unconfirmed-start-evidence'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
@@ -265,7 +266,8 @@ function mailWorkerReport(
           dispatchId: dispatch.id,
           chatCoordinator: deps.isChatMailbox?.(dispatchReportMailbox(db, dispatch)) === true,
           taskReady: db.getTask(dispatch.task_id)?.status === 'ready',
-          coordinatorApprovals: deps.coordinatorApprovals?.() === true
+          coordinatorApprovals: deps.coordinatorApprovals?.() === true,
+          automationRetry: automationRetryContext(db, dispatch)
         })
       }),
       payload: { taskId: dispatch.task_id, ...payload },
