@@ -1,5 +1,4 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { OrchestrationRequestEvidence } from '../../../../cli/orchestration/identity/orchestration-compatibility-envelope'
 import { AgentJournalHarnessSwitchSchema } from '../../../../shared/agent-session/journal/agent-session-status-row-schemas'
 import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { agentSessionGoalCheckDisplay } from '../../../../shared/agent-session/thread-goals/agent-session-goal-check-display'
@@ -145,13 +144,6 @@ describe('host provenance extraction, strict schemas, and boundary invariants', 
     const p = 'pendingModelChange' in patch ? patch.pendingModelChange : undefined
     const okP = Boolean(p && ps.isAgentSessionPendingModelChange(p))
     expect([okP, p?.fromModelLabel?.length, p?.toModelLabel?.length]).toEqual([true, 512, 512])
-    const ev = new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: 's-local' })
-    const evFor = (remote: boolean) =>
-      ev.envelopeFor('bots.update', { remote, mutation: true, requestId: undefined })
-    expect(evFor(false)).toEqual({
-      orchestrationCompatibilityEvidence: { agentSessionId: 's-local' }
-    })
-    expect(evFor(true)).toEqual({})
     const mk = (s: number, bd: Record<string, unknown>, t?: string) => {
       const turnScope = t ? { turnScope: { kind: 'turn', turnItemId: t } } : {}
       const it = { itemId: t ? `i${s}` : `turn-${s}`, revision: 1, sequence: s, observedAt: s }

@@ -531,7 +531,7 @@ describe('bot launch settings apply on the next turn', () => {
         const b = (await statusRows(hsPres)).at(-1)?.body
         return b?.kind === 'status' ? b.harnessSwitch : undefined
       }
-      const wait = (a: string[]) => eventually(() => eq(dispatched, a))
+      const expectDispatched = (a: string[]) => eventually(() => eq(dispatched, a))
       const pick = { targetSelection: { agent: 'codex' as const, options: { model: 'gpt-5.4' } } }
       const pickS = { targetSelection: { agent: 'claude' as const, options: { model: sonnet } } }
       dispatched.length = 0
@@ -542,7 +542,7 @@ describe('bot launch settings apply on the next turn', () => {
       eq((await cur.send('Queued', 'queue-if-active', pick).result).ok, true)
       await save({ agent: 'gemini' })
       await cur.settleAccepted(activeId, 't-4')
-      await wait(['claude', 'gemini'])
+      await expectDispatched(['claude', 'gemini'])
       eq([saved.agent, saved.chatAgent, stg()], ['gemini', 'gemini', undefined])
       const hs = await lastHs()
       eq([hs?.fromAgent, hs?.toAgent, hs?.changedBy?.via], ['claude', 'gemini', 'cli'])
@@ -555,7 +555,7 @@ describe('bot launch settings apply on the next turn', () => {
       const rp = await cur.host.history({ sessionId: sid, direction: 'tail' })
       const qId = rp.ok ? rp.page.queuedMessages![0]!.messageId : ''
       eq((await cur.sendNow(qId)).ok, true)
-      await wait(['claude', 'gemini', 'claude'])
+      await expectDispatched(['claude', 'gemini', 'claude'])
       eq([rec()?.options, saved.launch, stg()], [{ model: opus }, { model: opus }, undefined])
       eq(cur.dispatch.mock.calls.at(-1)![0].executionOptions, undefined)
       eq([(await lastHs())?.toModel, (await lastHs())?.changedBy?.via], [opus, 'cli'])
@@ -565,7 +565,7 @@ describe('bot launch settings apply on the next turn', () => {
       eq((await cur.send('AfterCancel', 'queue-if-active', pick).result).ok, true)
       await stagePick(null)
       await settleLast('t-5')
-      await wait(['claude', 'gemini', 'claude', 'codex'])
+      await expectDispatched(['claude', 'gemini', 'claude', 'codex'])
       eq([rec()?.provider, saved.agent, saved.launch], ['codex', 'codex', undefined])
       settings = {}
       await settleLast('t-5b')
@@ -574,7 +574,7 @@ describe('bot launch settings apply on the next turn', () => {
       await save({ launch: { model: opus } })
       const f = () => cur.store.getConversation(sid)!.currentFence
       eq((await cur.send('StaleDesktop', undefined, { fence: f(), ...pickS }).result).ok, true)
-      await wait(['claude', 'gemini', 'claude', 'codex', 'claude'])
+      await expectDispatched(['claude', 'gemini', 'claude', 'codex', 'claude'])
       const hsA = await lastHs()
       eq([rec()?.options, saved.launch], [{ model: opus }, { model: opus }])
       eq([hsA?.toModel, hsA?.changedBy?.via], [opus, 'cli'])
@@ -600,12 +600,12 @@ describe('bot launch settings apply on the next turn', () => {
       await save({ name: 'Renamed Bot' }, DESKTOP_RPC_CALLER)
       expect(saved.updatedAt).toBeGreaterThan(dismissedAt!)
       await mail('Stay', 1)
-      await wait(['claude'])
+      await expectDispatched(['claude'])
       await mail('Prequeued', 2)
       await save({ launch: { model: 'gpt-5.4' } }, DESKTOP_RPC_CALLER)
       eq([rec()?.defaultSwitchDismissedAt, stg()?.changedBy?.via], [undefined, 'settings'])
       await settleLast('t-6')
-      await wait(['claude', 'codex'])
+      await expectDispatched(['claude', 'codex'])
       // Cross-agent Repro A: stale codex send after gemini update commits gemini via default-follow.
       await settleLast('t-6b')
       await save({ agent: 'claude' })
@@ -614,7 +614,7 @@ describe('bot launch settings apply on the next turn', () => {
       await save({ agent: 'gemini' })
       const x = { fence: f(), targetSelection: { agent: 'codex' as const } }
       eq((await cur.send('StaleX', undefined, x).result).ok, true)
-      await wait(['claude', 'codex', 'claude', 'gemini'])
+      await expectDispatched(['claude', 'codex', 'claude', 'gemini'])
       const hsB = await lastHs()
       eq([rec()?.provider, saved.agent, hsB?.toAgent], ['gemini', 'gemini', 'gemini'])
       eq([sw.mock.calls.at(-1)?.[3], hsB?.changedBy?.via], ['default-follow', 'cli'])
