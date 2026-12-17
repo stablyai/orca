@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import { exitCausedByDeliveredSignal } from './daemon-child-termination'
+import { safeCallback } from './daemon-cleanup-probes'
 import { peekDaemonExitRecord, takeLastDaemonExit } from './daemon-exit-record'
 import { getDaemonPidPath } from './daemon-spawner'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
@@ -18,6 +19,7 @@ import {
   inspectDaemonProcessIdentity,
   isNoSuchProcessError
 } from '../endpoint/identity/daemon-pid-identity'
+import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
 const KILL_WAIT_MS = 3_000
@@ -71,6 +73,30 @@ export async function killStaleDaemon(
   const isCanceled = options?.isCanceled
   const probeEndpoint = options?.probeEndpoint ?? probeSocketConnect
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
+  const isPidExited = (pid: number): boolean => {
+    try {
+      process.kill(pid, 0)
+      return false
+    } catch (error) {
+      return isNoSuchProcessError(error)
+    }
+  }
+  let ownerAbsenceNotified = false
+  const notifyOwnerAbsent = (): void => {
+    if (ownerAbsenceNotified) {
+      return
+    }
+    ownerAbsenceNotified = true
+    safeCallback(options?.onOwnerConfirmedAbsent)
+  }
+  const notifyOwnerAbsentIfExited = (pid: number): void => {
+    if (!options?.onOwnerConfirmedAbsent || ownerAbsenceNotified) {
+      return
+    }
+    if (isPidExited(pid)) {
+      notifyOwnerAbsent()
+    }
+  }
   let killedDaemon = false
   let confirmedAbsent = false
   let liveOwnerSurvived = false
@@ -79,166 +105,203 @@ export async function killStaleDaemon(
   let malformedRecord = false
   try {
     record = await readFile(pidPath, 'utf8')
-    const parsedPid = parseDaemonPidOwner(record)
-    const expected = options?.expectedOwner
-    if (
-      parsedPid &&
-      expected !== undefined &&
-      (!expected || !sameEndpointIdentity(expected, parsedPid))
-    ) {
+  } catch (error) {
+    if (!hasErrorCode(error, 'ENOENT') || options?.requiredLaunchNonce !== undefined) {
       return { killed: false, liveOwnerSurvived: true }
     }
-    malformedRecord = parsedPid === null
-    const identity = parsedPid
-      ? await inspectDaemonProcessIdentity(
-          parsedPid.pid,
-          socketPath,
-          tokenPath,
-          parsedPid.startedAtMs,
-          parsedPid.launchSocketPath,
-          parsedPid.launchTokenPath,
-          options?.requiredLaunchNonce
-        )
-      : 'mismatch'
-    if (parsedPid && identity === 'mismatch') {
-      options?.onOwnerConfirmedAbsent?.()
+    if (options?.expectedOwner) {
+      notifyOwnerAbsentIfExited(options.expectedOwner.pid)
     }
-    if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
-      return { killed: false, liveOwnerSurvived: true }
-    }
-    if (
-      parsedPid &&
-      identity === 'unknown' &&
-      !endpointIsProvenDead(await probeEndpoint(socketPath))
-    ) {
-      // Neither failed inspection nor an inconclusive endpoint probe proves the owner gone.
-      console.warn(
-        '[daemon] Preserving daemon that could not be inspected: reason=identity_probe_failed'
-      )
-      return { killed: false, liveOwnerSurvived: true }
-    }
-    if (parsedPid && identity === 'match') {
-      const { pid, startedAtMs } = parsedPid
-      const recheckIdentity = () =>
-        inspectDaemonProcessIdentity(
-          pid,
-          socketPath,
-          tokenPath,
-          startedAtMs,
-          parsedPid.launchSocketPath,
-          parsedPid.launchTokenPath,
-          options?.requiredLaunchNonce
-        )
-      const stillOwned = async (): Promise<boolean> => {
-        const current = await readDaemonPidRecordAsync(pidPath)
-        // The PID can be recycled during the read without changing the record.
-        return (
-          current !== null &&
-          sameEndpointIdentity(parsedPid, current) &&
-          (await recheckIdentity()) === 'match'
-        )
-      }
-      if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
+  }
+  if (record !== undefined) {
+    try {
+      const parsedPid = parseDaemonPidOwner(record)
+      const expected = options?.expectedOwner
+      if (
+        parsedPid &&
+        expected !== undefined &&
+        (!expected || !sameEndpointIdentity(expected, parsedPid))
+      ) {
+        if (expected) {
+          notifyOwnerAbsentIfExited(expected.pid)
+        }
         return { killed: false, liveOwnerSurvived: true }
       }
-      const sentSignals = new Set<NodeJS.Signals>()
-      try {
-        process.kill(pid, 'SIGTERM')
-        sentSignals.add('SIGTERM')
-      } catch (error) {
-        // Only ESRCH proves absence; other errors must not authorize a competing daemon.
-        if (!isNoSuchProcessError(error)) {
+      malformedRecord = parsedPid === null
+      const identity = parsedPid
+        ? await inspectDaemonProcessIdentity(
+            parsedPid.pid,
+            socketPath,
+            tokenPath,
+            parsedPid.startedAtMs,
+            parsedPid.launchSocketPath,
+            parsedPid.launchTokenPath,
+            options?.requiredLaunchNonce
+          )
+        : 'mismatch'
+      if (parsedPid && identity === 'mismatch') {
+        notifyOwnerAbsent()
+      }
+      if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
+        return { killed: false, liveOwnerSurvived: true }
+      }
+      if (parsedPid && identity === 'unknown') {
+        // Inconclusive process inspection never proves absence, even if the socket is missing.
+        safeCallback(() =>
+          console.warn(
+            '[daemon] Preserving daemon that could not be inspected: reason=identity_probe_failed'
+          )
+        )
+        return { killed: false, liveOwnerSurvived: true }
+      }
+      if (parsedPid && identity === 'match') {
+        const { pid, startedAtMs } = parsedPid
+        const recheckIdentity = () =>
+          inspectDaemonProcessIdentity(
+            pid,
+            socketPath,
+            tokenPath,
+            startedAtMs,
+            parsedPid.launchSocketPath,
+            parsedPid.launchTokenPath,
+            options?.requiredLaunchNonce
+          )
+        const checkStillOwned = async (): Promise<'owned' | 'absent' | 'unverified'> => {
+          const current = await readDaemonPidRecordAsync(pidPath)
+          if (current === null || !sameEndpointIdentity(parsedPid, current)) {
+            return options?.onOwnerConfirmedAbsent && isPidExited(pid) ? 'absent' : 'unverified'
+          }
+          const recheck = await recheckIdentity()
+          if (recheck === 'match') {
+            return 'owned'
+          }
+          return recheck === 'mismatch' ? 'absent' : 'unverified'
+        }
+        const preSignalOwnership = await checkStillOwned()
+        if (preSignalOwnership !== 'owned' || isCanceled?.() || options?.maySignal?.() === false) {
+          if (preSignalOwnership === 'absent') {
+            notifyOwnerAbsent()
+          } else {
+            notifyOwnerAbsentIfExited(pid)
+          }
           return { killed: false, liveOwnerSurvived: true }
         }
-      }
-      const abortWithWatchedKillCheck = async (): Promise<StaleDaemonKillOutcome> => {
-        // Reconcile any watched exit that arrived during post-SIGTERM rechecks while keeping the ownership guard.
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        const exitMatch = { pid, launchNonce: parsedPid.launchNonce ?? null, startedAtMs }
-        const watchedExit = peekDaemonExitRecord(exitMatch)
-        if (watchedExit) {
-          options?.onOwnerConfirmedAbsent?.()
-          if (exitCausedByDeliveredSignal(watchedExit.code, watchedExit.signal, sentSignals)) {
-            takeLastDaemonExit(undefined, exitMatch)
-            return { killed: true, liveOwnerSurvived: true }
+        const sentSignals = new Set<NodeJS.Signals>()
+        try {
+          process.kill(pid, 'SIGTERM')
+          sentSignals.add('SIGTERM')
+        } catch (error) {
+          // Only ESRCH proves absence; other errors must not authorize a competing daemon.
+          if (!isNoSuchProcessError(error)) {
+            return { killed: false, liveOwnerSurvived: true }
           }
         }
-        return { killed: false, liveOwnerSurvived: true }
-      }
-      let exited = sentSignals.size === 0
-      if (sentSignals.size > 0) {
-        exited = await waitForProcessExit(pid, KILL_WAIT_MS)
-        if (!exited) {
-          // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
-          const recheck = await recheckIdentity()
-          if (options?.requiredLaunchNonce !== undefined && recheck !== 'match') {
-            return await abortWithWatchedKillCheck()
-          }
-          if (recheck === 'mismatch') {
-            console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
-            exited = true
-          } else if (recheck === 'unknown') {
-            // Unknown identity never proves exit, even if the socket is already missing.
-            console.warn(
-              '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
-            )
-            return await abortWithWatchedKillCheck()
+        const abortWithWatchedKillCheck = async (): Promise<StaleDaemonKillOutcome> => {
+          // Reconcile any watched exit that arrived during post-SIGTERM rechecks while keeping the ownership guard.
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          const exitMatch = { pid, launchNonce: parsedPid.launchNonce ?? null, startedAtMs }
+          const watchedExit = peekDaemonExitRecord(exitMatch)
+          if (watchedExit) {
+            notifyOwnerAbsent()
+            if (exitCausedByDeliveredSignal(watchedExit.code, watchedExit.signal, sentSignals)) {
+              takeLastDaemonExit(undefined, exitMatch)
+              return { killed: true, liveOwnerSurvived: true }
+            }
           } else {
-            if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
+            notifyOwnerAbsentIfExited(pid)
+          }
+          return { killed: false, liveOwnerSurvived: true }
+        }
+        let exited = sentSignals.size === 0
+        if (sentSignals.size > 0) {
+          exited = await waitForProcessExit(pid, KILL_WAIT_MS)
+          if (!exited) {
+            // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
+            const recheck = await recheckIdentity()
+            if (options?.requiredLaunchNonce !== undefined && recheck !== 'match') {
+              if (recheck === 'mismatch') {
+                notifyOwnerAbsent()
+              }
               return await abortWithWatchedKillCheck()
             }
-            try {
-              process.kill(pid, 'SIGKILL')
-              sentSignals.add('SIGKILL')
-            } catch (error) {
-              exited = isNoSuchProcessError(error)
-            }
-            // A process in an uninterruptible syscall may survive SIGKILL until the syscall returns.
-            exited = exited || (await waitForProcessExit(pid, SIGKILL_CONFIRM_WAIT_MS))
-            if (!exited) {
-              const watched = await abortWithWatchedKillCheck()
-              if (watched.killed) {
-                return watched
+            if (recheck === 'mismatch') {
+              safeCallback(() =>
+                console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
+              )
+              exited = true
+            } else if (recheck === 'unknown') {
+              // Unknown identity never proves exit, even if the socket is already missing.
+              safeCallback(() =>
+                console.warn(
+                  '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
+                )
+              )
+              return await abortWithWatchedKillCheck()
+            } else {
+              const preKillOwnership = await checkStillOwned()
+              if (
+                preKillOwnership !== 'owned' ||
+                isCanceled?.() ||
+                options?.maySignal?.() === false
+              ) {
+                if (preKillOwnership === 'absent') {
+                  notifyOwnerAbsent()
+                }
+                return await abortWithWatchedKillCheck()
               }
-              console.warn('[daemon] Daemon survived SIGKILL: reason=unconfirmed_exit')
+              try {
+                process.kill(pid, 'SIGKILL')
+                sentSignals.add('SIGKILL')
+              } catch (error) {
+                exited = isNoSuchProcessError(error)
+              }
+              // A process in an uninterruptible syscall may survive SIGKILL until the syscall returns.
+              exited = exited || (await waitForProcessExit(pid, SIGKILL_CONFIRM_WAIT_MS))
+              if (!exited) {
+                const watched = await abortWithWatchedKillCheck()
+                if (watched.killed) {
+                  return watched
+                }
+                safeCallback(() =>
+                  console.warn('[daemon] Daemon survived SIGKILL: reason=unconfirmed_exit')
+                )
+              }
             }
           }
         }
-      }
-      confirmedAbsent = exited
-      if (confirmedAbsent) {
-        options?.onOwnerConfirmedAbsent?.()
-      }
-      let causedBySignal = sentSignals.size > 0 && exited
-      if (causedBySignal) {
-        // Let any already-reaped local child 'exit' callback run so zombie crashes aren't mistaken for kills.
-        await new Promise<void>((resolve) => setImmediate(resolve))
-        const exitMatch = {
-          pid,
-          launchNonce: parsedPid.launchNonce ?? null,
-          startedAtMs
+        confirmedAbsent = exited
+        if (confirmedAbsent) {
+          notifyOwnerAbsent()
         }
-        const watchedExit = peekDaemonExitRecord(exitMatch)
-        if (watchedExit) {
-          causedBySignal = exitCausedByDeliveredSignal(
-            watchedExit.code,
-            watchedExit.signal,
-            sentSignals
-          )
-          if (causedBySignal) {
-            takeLastDaemonExit(undefined, exitMatch)
+        let causedBySignal = sentSignals.size > 0 && exited
+        if (causedBySignal) {
+          // Let any already-reaped local child 'exit' callback run so zombie crashes aren't mistaken for kills.
+          await new Promise<void>((resolve) => setImmediate(resolve))
+          const exitMatch = {
+            pid,
+            launchNonce: parsedPid.launchNonce ?? null,
+            startedAtMs
+          }
+          const watchedExit = peekDaemonExitRecord(exitMatch)
+          if (watchedExit) {
+            causedBySignal = exitCausedByDeliveredSignal(
+              watchedExit.code,
+              watchedExit.signal,
+              sentSignals
+            )
+            if (causedBySignal) {
+              takeLastDaemonExit(undefined, exitMatch)
+            }
           }
         }
+        killedDaemon = causedBySignal
+        // Unconfirmed exit preserves ownership to prevent a competing replacement.
+        liveOwnerSurvived = liveOwnerSurvived || !exited
       }
-      killedDaemon = causedBySignal
-      // Unconfirmed exit preserves ownership to prevent a competing replacement.
-      liveOwnerSurvived = liveOwnerSurvived || !exited
-    }
-  } catch {
-    if (options?.requiredLaunchNonce !== undefined) {
+    } catch {
+      // Any unexpected error after reading a PID record must preserve the PID claim.
       return { killed: false, liveOwnerSurvived: true }
     }
-    // Preserve endpoint probing below when the PID record cannot be inspected.
   }
 
   if (liveOwnerSurvived) {

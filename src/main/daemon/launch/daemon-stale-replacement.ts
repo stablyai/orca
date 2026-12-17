@@ -163,8 +163,7 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     }
   } else if (
     incumbent &&
-    (ownerAbsent ||
-      (!killOutcome.liveOwnerSurvived && inspectProcessLiveness(incumbent.pid).status === 'exited'))
+    (ownerAbsent || inspectProcessLiveness(incumbent.pid).status === 'exited')
   ) {
     params.onIncumbentReplaced?.(incumbent, { confirmedAbsentOnly: true })
   }

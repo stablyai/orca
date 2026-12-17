@@ -5,7 +5,7 @@ import { getPsProcessIdentityAsync, type ProcessIdentity } from './daemon-proces
 import { queryWindowsProcess } from './daemon-process-inspection'
 import {
   START_TIME_TOLERANCE_MS,
-  startTimeMatches,
+  getProcessStartedAtMs,
   startTimesWithinTolerance
 } from './daemon-process-start-time'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -166,7 +166,22 @@ export async function inspectDaemonProcessIdentity(
       launchTokenPath,
       requiredLaunchNonce
     )
-  const verdict = (matches: boolean): DaemonProcessIdentity => (matches ? 'match' : 'mismatch')
+  const verdict = (
+    cmdMatches: boolean,
+    actualStartedAtMs: number | null,
+    toleranceMs: number
+  ): DaemonProcessIdentity => {
+    if (!cmdMatches) {
+      return 'mismatch'
+    }
+    if (requireStart && (actualStartedAtMs === null || startedAtMs === null)) {
+      // Unavailable required OS start time cannot verify ownership or prove process absence.
+      return 'unknown'
+    }
+    return startTimesWithinTolerance(actualStartedAtMs, startedAtMs, toleranceMs, requireStart)
+      ? 'match'
+      : 'mismatch'
+  }
 
   if (process.platform === 'win32') {
     const identity = await queryWindowsProcessIdentity(pid)
@@ -175,33 +190,21 @@ export async function inspectDaemonProcessIdentity(
     }
     // Image names alone cannot distinguish a recycled PID from this protocol endpoint.
     return verdict(
-      matches(identity.commandLine) &&
-        startTimesWithinTolerance(
-          identity.startedAtMs,
-          startedAtMs,
-          WIN32_START_TIME_TOLERANCE_MS,
-          requireStart
-        )
+      matches(identity.commandLine),
+      identity.startedAtMs,
+      WIN32_START_TIME_TOLERANCE_MS
     )
   }
 
   try {
     const cmdline = readFileSync(`/proc/${pid}/cmdline`, 'utf8')
-    return verdict(matches(cmdline) && startTimeMatches(pid, startedAtMs, requireStart))
+    return verdict(matches(cmdline), getProcessStartedAtMs(pid), START_TIME_TOLERANCE_MS)
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
     if (!identity) {
       return 'unknown'
     }
-    return verdict(
-      matches(identity.commandLine) &&
-        startTimesWithinTolerance(
-          identity.startedAtMs,
-          startedAtMs,
-          START_TIME_TOLERANCE_MS,
-          requireStart
-        )
-    )
+    return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
   }
 }
 

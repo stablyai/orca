@@ -305,7 +305,10 @@ export function createCurrentDaemonAdapter(
   let adapter: DaemonPtyAdapter | null = null
   const respawn = createCurrentDaemonRespawnHandler(
     spawner,
-    () => adapter?.getLastAuthenticatedDaemonIdentity() ?? null,
+    () =>
+      adapter?.getLatestObservedDaemonIdentity?.() ??
+      adapter?.getLastAuthenticatedDaemonIdentity() ??
+      null,
     () => adapter?.isPermanentlyClosed() === true
   )
   adapter = new DaemonPtyAdapter({

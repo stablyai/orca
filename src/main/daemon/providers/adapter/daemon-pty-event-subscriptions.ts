@@ -197,7 +197,10 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     if (this.idleRetirementState !== 'retiring') {
       return false
     }
-    const latest = this.client.getDaemonIdentity() ?? this.getLastAuthenticatedDaemonIdentity()
+    const latest =
+      this.client.getDaemonIdentity() ??
+      this.client.getLastHelloDaemonIdentity() ??
+      this.getLastAuthenticatedDaemonIdentity()
     return latest === null || latest.launchNonce === this.retiredInstance
   }
 

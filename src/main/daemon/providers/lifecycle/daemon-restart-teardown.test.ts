@@ -1,13 +1,20 @@
 import { EventEmitter } from 'node:events'
+import { existsSync, rmdirSync, rmSync } from 'node:fs'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import {
   clearHostQuitPending,
   markHostQuitPending
 } from '../../../startup/quit/host-shutdown-state'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
+import * as processIdentityQuery from '../../endpoint/identity/daemon-process-identity-query'
+import {
+  ensureDaemonSocketDir,
+  SHORT_DAEMON_SOCKET_DIR_PREFIX,
+  shortDaemonSocketDir
+} from '../../endpoint/publication/daemon-socket-endpoint-path'
 import {
   clearDaemonExitRecords,
   takeLastDaemonExit,
@@ -22,6 +29,7 @@ import {
   getDaemonTokenPath,
   publishDaemonPidFile
 } from '../../launch/daemon-spawner'
+import { killStaleDaemon } from '../../launch/daemon-stale-kill'
 import * as daemonLifecycleEvent from '../../observability/daemon-lifecycle-event'
 import { DaemonServer } from '../../server/daemon-server'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
@@ -34,9 +42,11 @@ import { teardownRestartTargetIfStillOwned } from './daemon-restart-teardown'
 
 it('tracks freshest raw hello through disconnect for restart teardown and propagates ESRCH absence in preflight', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-raw-hello-m1-'))
+  const socketPath = getDaemonSocketPath(dir)
+  ensureDaemonSocketDir(socketPath)
   const makeServer = (launchNonce: string) =>
     new DaemonServer({
-      socketPath: getDaemonSocketPath(dir),
+      socketPath,
       tokenPath: getDaemonTokenPath(dir),
       launchNonce,
       spawnSubprocess: () => {
@@ -61,15 +71,22 @@ it('tracks freshest raw hello through disconnect for restart teardown and propag
     }
   }
   const adapter = new RawHelloProbeAdapter({
-    socketPath: getDaemonSocketPath(dir),
+    socketPath,
+    tokenPath: getDaemonTokenPath(dir)
+  })
+  const idleAdapter = new RawHelloProbeAdapter({
+    socketPath,
     tokenPath: getDaemonTokenPath(dir)
   })
   try {
-    // 1) Cached X -> raw hello to A (cache stays X) -> teardown for A MUST clear A's panes & relays.
+    // 1) Cached X -> raw hello to A (cache stays X) -> teardown for A MUST clear A's panes & relays,
+    //    and acknowledged shutdownIfIdle followed by immediate disconnect MUST still report retiring (M4).
     await srvX.start()
     await adapter.establishLifecycleLease()
+    await idleAdapter.establishLifecycleLease()
     const idX = adapter.getLastAuthenticatedDaemonIdentity()!
     adapter.disconnectRaw()
+    idleAdapter.disconnectRaw()
     await srvX.shutdown()
     await srvA.start()
     await adapter.rawHelloOnly()
@@ -90,32 +107,47 @@ it('tracks freshest raw hello through disconnect for restart teardown and propag
     expect(adapter.getActiveSessionIds()).toEqual([])
     expect(relayEnded).toBe(1)
 
+    adapter.disconnectRaw()
+    await idleAdapter.rawHelloOnly()
+    expect(idleAdapter.getLastAuthenticatedDaemonIdentity()).toEqual(idX)
+    const idleResult = await idleAdapter.requestIdleRetirement(idA.launchNonce)
+    expect(idleResult.state).toBe('retiring')
+    idleAdapter.disconnectRaw()
+    expect(idleAdapter.hasRetiredForIdle()).toBe(true)
+
     // 2) Cached A -> raw hello to B then disconnect (connected=null, cache=A) -> delayed teardown for A MUST preserve B.
-    await adapter.establishLifecycleLease()
-    expect(adapter.getLastAuthenticatedDaemonIdentity()).toEqual(idA)
-    adapter.disconnectRaw()
-    await srvA.shutdown()
-    await srvB.start()
-    await adapter.rawHelloOnly()
-    const idB = adapter.getDaemonIdentity()!
-    adapter.disconnectRaw()
-    await srvB.shutdown()
-    expect(adapter.getDaemonIdentity()).toBeNull()
-    expect(adapter.getLastAuthenticatedDaemonIdentity()).toEqual(idA)
-    expect(adapter.getLatestObservedDaemonIdentity()).toEqual(idB)
-    adapter.seedActive(['pane-b1'])
-    relayEnded = 0
-    teardownRestartTargetIfStillOwned({
-      expectedOwner: idA,
-      currentOnly: adapter,
-      currentAdapter: adapter,
-      primaryRelayHost: null,
-      endRelays: () => {
-        relayEnded++
-      }
-    })
-    expect(adapter.getActiveSessionIds()).toEqual(['pane-b1'])
-    expect(relayEnded).toBe(0)
+    const srvA2 = makeServer('raw-A')
+    try {
+      await srvA.shutdown().catch(() => {})
+      await srvA2.start()
+      await adapter.establishLifecycleLease()
+      const idA2 = adapter.getLastAuthenticatedDaemonIdentity()!
+      adapter.disconnectRaw()
+      await srvA2.shutdown()
+      await srvB.start()
+      await adapter.rawHelloOnly()
+      const idB = adapter.getDaemonIdentity()!
+      adapter.disconnectRaw()
+      await srvB.shutdown()
+      expect(adapter.getDaemonIdentity()).toBeNull()
+      expect(adapter.getLastAuthenticatedDaemonIdentity()).toEqual(idA2)
+      expect(adapter.getLatestObservedDaemonIdentity()).toEqual(idB)
+      adapter.seedActive(['pane-b1'])
+      relayEnded = 0
+      teardownRestartTargetIfStillOwned({
+        expectedOwner: idA2,
+        currentOnly: adapter,
+        currentAdapter: adapter,
+        primaryRelayHost: null,
+        endRelays: () => {
+          relayEnded++
+        }
+      })
+      expect(adapter.getActiveSessionIds()).toEqual(['pane-b1'])
+      expect(relayEnded).toBe(0)
+    } finally {
+      await srvA2.shutdown().catch(() => {})
+    }
 
     // 3) Real preflight ESRCH on missing-socket restart propagates confirmedAbsentOnly without kill attribution.
     const esrchOwner = { pid: 9_199, startedAtMs: 1, launchNonce: 'preflight-esrch' }
@@ -133,7 +165,7 @@ it('tracks freshest raw hello through disconnect for restart teardown and propag
     try {
       await prepareDaemonReplacement({
         runtimeDir: dir,
-        socketPath: getDaemonSocketPath(dir),
+        socketPath,
         tokenPath: getDaemonTokenPath(dir),
         entryPath: '/entry',
         recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
@@ -158,9 +190,205 @@ it('tracks freshest raw hello through disconnect for restart teardown and propag
     }
   } finally {
     adapter.dispose()
+    idleAdapter.dispose()
     await srvX.shutdown().catch(() => {})
     await srvA.shutdown().catch(() => {})
     await srvB.shutdown().catch(() => {})
+    const uid = process.getuid?.()
+    if (process.platform !== 'win32' && uid !== undefined) {
+      const relocatedDir = dirname(socketPath)
+      if (
+        socketPath.startsWith(`${SHORT_DAEMON_SOCKET_DIR_PREFIX}${uid}/`) &&
+        relocatedDir === shortDaemonSocketDir(dir, uid)
+      ) {
+        rmSync(socketPath, { force: true })
+        try {
+          rmdirSync(relocatedDir)
+        } catch {
+          // Ignore ENOENT/ENOTEMPTY when another socket or no relocated dir exists.
+        }
+      }
+    }
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('distinguishes unverified start time from exit, notifies pre-signal ESRCH, and preserves PID claims on unknown/logging errors', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-stale-r34-'))
+  const socketPath = getDaemonSocketPath(dir)
+  const tokenPath = getDaemonTokenPath(dir)
+  const pidPath = getDaemonPidPath(dir)
+  try {
+    // M1: unavailable required OS start time with matching live PID/argv/nonce returns 'unknown' (not 'mismatch')
+    // and never triggers onOwnerConfirmedAbsent.
+    const liveOwner = { pid: 9_201, startedAtMs: 1_000, launchNonce: 'r34-unverified' }
+    publishDaemonPidFile(pidPath, liveOwner)
+    const psSpy = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
+      commandLine: `orca-terminal-host --socket ${socketPath} --token ${tokenPath} --launch-nonce ${liveOwner.launchNonce}`,
+      startedAtMs: null
+    })
+    const killLiveSpy = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    try {
+      if (process.platform !== 'win32') {
+        expect(
+          await pidIdentity.inspectDaemonProcessIdentity(
+            liveOwner.pid,
+            socketPath,
+            tokenPath,
+            liveOwner.startedAtMs,
+            undefined,
+            undefined,
+            liveOwner.launchNonce
+          )
+        ).toBe('unknown')
+      }
+      let absentCalls = 0
+      const inspectUnknown = vi
+        .spyOn(pidIdentity, 'inspectDaemonProcessIdentity')
+        .mockResolvedValue('unknown')
+      try {
+        expect(
+          await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+            expectedOwner: liveOwner,
+            requiredLaunchNonce: liveOwner.launchNonce,
+            probeEndpoint: async () => 'refused',
+            onOwnerConfirmedAbsent: () => {
+              absentCalls++
+            }
+          })
+        ).toEqual({ killed: false, liveOwnerSurvived: true })
+        expect(absentCalls).toBe(0)
+        expect(existsSync(pidPath)).toBe(true)
+
+        // M3 (initial unknown + missing socket + throwing console.warn): MUST preserve PID claim.
+        const warnThrow = vi.spyOn(console, 'warn').mockImplementation(() => {
+          throw new Error('broken stderr')
+        })
+        try {
+          expect(
+            await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+              expectedOwner: liveOwner,
+              probeEndpoint: async () => 'refused',
+              onOwnerConfirmedAbsent: () => {
+                absentCalls++
+              }
+            })
+          ).toEqual({ killed: false, liveOwnerSurvived: true })
+          expect(absentCalls).toBe(0)
+          expect(existsSync(pidPath)).toBe(true)
+        } finally {
+          warnThrow.mockRestore()
+        }
+      } finally {
+        inspectUnknown.mockRestore()
+      }
+    } finally {
+      psSpy.mockRestore()
+      killLiveSpy.mockRestore()
+    }
+
+    // M2: final pre-signal recheck ESRCH notifies onOwnerConfirmedAbsent while preserving ownership guard,
+    // and preflight notifies confirmedAbsentOnly even when liveOwnerSurvived is true (replacement wrote pidPath).
+    const deadA = { pid: 9_202, startedAtMs: 1_000, launchNonce: 'r34-dead-A' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, deadA)
+    let inspectStep = 0
+    const inspectM2 = vi
+      .spyOn(pidIdentity, 'inspectDaemonProcessIdentity')
+      .mockImplementation(async () => (++inspectStep === 1 ? 'match' : 'mismatch'))
+    const killEsrch = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+    })
+    let m2Absent = 0
+    try {
+      expect(
+        await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+          expectedOwner: deadA,
+          requiredLaunchNonce: deadA.launchNonce,
+          onOwnerConfirmedAbsent: () => {
+            m2Absent++
+          }
+        })
+      ).toEqual({ killed: false, liveOwnerSurvived: true })
+      expect(m2Absent).toBe(1)
+
+      // Preflight when replacement B overwrites pidPath mid-inspection (liveOwnerSurvived=true) while deadA is ESRCH.
+      await rm(pidPath, { force: true })
+      publishDaemonPidFile(pidPath, deadA)
+      inspectM2.mockImplementationOnce(async () => {
+        await rm(pidPath, { force: true })
+        publishDaemonPidFile(pidPath, { pid: 9_299, startedAtMs: 2_000, launchNonce: 'r34-live-B' })
+        return 'match'
+      })
+      const preflightCalls: { id: unknown; confirmedAbsentOnly?: boolean }[] = []
+      await expect(
+        prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: deadA,
+          restartOwner: deadA,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw new Error('reprobe failed')
+          },
+          launchNonce: 'next-nonce',
+          onIncumbentReplaced: (id, details) => {
+            preflightCalls.push({ id, confirmedAbsentOnly: details?.confirmedAbsentOnly })
+          }
+        })
+      ).rejects.toThrow('could not be confirmed stopped')
+      expect(preflightCalls).toEqual([{ id: deadA, confirmedAbsentOnly: true }])
+    } finally {
+      inspectM2.mockRestore()
+      killEsrch.mockRestore()
+    }
+
+    // M3 (post-SIGTERM unknown + missing socket + throwing console.warn): MUST preserve PID claim.
+    vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
+    const m3Owner = { pid: 9_203, startedAtMs: 1_000, launchNonce: 'r34-m3-warn' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, m3Owner)
+    let m3Inspect = 0
+    const inspectM3 = vi
+      .spyOn(pidIdentity, 'inspectDaemonProcessIdentity')
+      .mockImplementation(async () => (++m3Inspect <= 2 ? 'match' : 'unknown'))
+    const sigtermSent = Promise.withResolvers<void>()
+    const killM3 = vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+      if (signal === 'SIGTERM') {
+        sigtermSent.resolve()
+      }
+      return true
+    })
+    const warnM3 = vi.spyOn(console, 'warn').mockImplementation(() => {
+      throw new Error('broken stderr')
+    })
+    let m3Absent = 0
+    try {
+      const pending = killStaleDaemon(dir, socketPath, tokenPath, undefined, {
+        expectedOwner: m3Owner,
+        probeEndpoint: async () => 'refused',
+        onOwnerConfirmedAbsent: () => {
+          m3Absent++
+        }
+      })
+      await sigtermSent.promise
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(await pending).toEqual({ killed: false, liveOwnerSurvived: true })
+      expect(m3Absent).toBe(0)
+      expect(existsSync(pidPath)).toBe(true)
+    } finally {
+      warnM3.mockRestore()
+      killM3.mockRestore()
+      inspectM3.mockRestore()
+      vi.useRealTimers()
+    }
+  } finally {
     await rm(dir, { recursive: true, force: true })
   }
 })
