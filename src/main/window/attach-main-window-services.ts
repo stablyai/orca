@@ -143,13 +143,10 @@ export async function attachMainWindowServices(
         ])
         return { ...getKnownWorktreeIdsForHistoryGc(store), liveSessionIds: ids && new Set(ids) }
       },
-      process.platform === 'win32'
-        ? async () => {
-            const { getActiveProfileHistoryWorktreeIds } =
-              await import('../pty/history/history-gc-worktree-ids')
-            return getActiveProfileHistoryWorktreeIds(store)
-          }
-        : undefined
+      async () =>
+        (await import('../pty/history/history-gc-worktree-ids')).getActiveProfileHistoryWorktreeIds(
+          store
+        )
     )
   })
   if (!openCodeConfigDirGcScheduled) {

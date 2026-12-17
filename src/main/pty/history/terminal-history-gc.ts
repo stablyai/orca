@@ -313,7 +313,7 @@ export function cancelHistoryGc(): void {
 /** Use already-known worktree IDs; do not probe repo paths. */
 export function scheduleHistoryGc(
   getOwners: LoadOwners,
-  getPreview?: () => Promise<Set<string>>
+  getWindowsPreview?: () => Promise<Set<string>>
 ): void {
   if (scheduledHistoryGcTimer !== null || historyGcStarting || activeHistoryGc !== null) {
     return
@@ -324,7 +324,7 @@ export function scheduleHistoryGc(
     scheduledHistoryGcTimer = null
     historyGcStarting = true
     try {
-      const { liveWorktreeIds, owners } = await resolveHistoryGcOwners(getOwners, getPreview)
+      const { liveWorktreeIds, owners } = await resolveHistoryGcOwners(getOwners, getWindowsPreview)
       if (!historyGcCancelled) {
         await runHistoryGc(liveWorktreeIds, owners)
       }

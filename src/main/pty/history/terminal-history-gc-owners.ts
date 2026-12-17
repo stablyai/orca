@@ -66,10 +66,10 @@ export async function canDrainWslHistory(scan: GcScan, root: string): Promise<bo
 
 export async function resolveHistoryGcOwners(
   getOwners: LoadOwners,
-  getPreview?: () => Promise<Set<string>>
+  getWindowsPreview?: () => Promise<Set<string>>
 ): Promise<{ liveWorktreeIds: Set<string>; owners: SessionFolderGcOwners | LoadOwners | null }> {
-  if (getPreview) {
-    return { liveWorktreeIds: await getPreview(), owners: getOwners }
+  if (process.platform === 'win32' && getWindowsPreview) {
+    return { liveWorktreeIds: await getWindowsPreview(), owners: getOwners }
   }
   const { liveWorktreeIds, liveSessionIds, ...rest } = await getOwners()
   return { liveWorktreeIds, owners: liveSessionIds ? { ...rest, liveSessionIds } : null }
