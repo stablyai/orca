@@ -32,7 +32,6 @@ import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useWorktreeLoadingStatus, WorktreeViewport } from '../viewport/WorktreeViewport'
 import { selectSidebarCycleOrigin } from '../navigation/sidebar-keyboard-cycle-state'
-import { cancelPendingProjectsReveal } from '../navigation/pending-reveal-inputs'
 import { markSidebarWorktreeActiveImmediately } from '../rows/option-dom'
 import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from '../drag/drop-commit-context'
@@ -52,7 +51,7 @@ import { useWorkspaceBoardStatuses } from '../../workspace-status/presentation/u
 import { ProjectsCollapseAllButton } from '../controls/ProjectsCollapseAllButton'
 import { useProjectsCollapseShortcut } from '../controls/use-projects-collapse-shortcut'
 import { useProjectsCollapseAllAnnouncement } from '../controls/use-projects-collapse-all-announcement'
-import { areAllProjectsCollapsed, setAllProjectsCollapsed } from './project-collapse-all'
+import { useToggleAllProjects } from './use-toggle-all-projects'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
@@ -136,8 +135,7 @@ const WorktreeList = React.memo(function WorktreeList({
   const {
     clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow,
-    toggleCollapsedGroup: toggleGroup,
-    setCollapsedGroups
+    toggleCollapsedGroup: toggleGroup
   } = getAppStoreState()
   const activeModal = useAppStoreKey('activeModal')
   const pendingRevealWorktree = useAppStoreKey('pendingRevealWorktree')
@@ -212,20 +210,8 @@ const WorktreeList = React.memo(function WorktreeList({
       ]).size,
     [rowModel.occurrencePlan, visibleScope.visibleProjectGroupsForRows]
   )
-  const allProjectsCollapsed = areAllProjectsCollapsed(
-    projectCollapseKeys,
-    effectiveCollapsedGroups
-  )
-  const handleToggleAllProjects = useCallback(() => {
-    void useAppStore.getState().recordFeatureInteraction('projects-collapse-all')
-    // Direction follows what is displayed, which may differ from stored state while a picker forces sections open.
-    const collapse = !allProjectsCollapsed
-    if (collapse) {
-      cancelPendingProjectsReveal()
-    }
-    const current = useAppStore.getState().collapsedGroups
-    setCollapsedGroups(setAllProjectsCollapsed(current, projectCollapseKeys, collapse))
-  }, [allProjectsCollapsed, projectCollapseKeys, setCollapsedGroups])
+  const { allProjectsCollapsed, handleToggleAllProjects, recordSectionToggleScrollAnchorRef } =
+    useToggleAllProjects(projectCollapseKeys, effectiveCollapsedGroups)
   // Full-page Tasks/Activity views have no selected worktree card; the shortcut starts from the same one.
   const activeCardWorktreeId = useAppStore(selectSidebarCycleOrigin)
   const selection = useSidebarWorktreeSelection({
@@ -339,6 +325,7 @@ const WorktreeList = React.memo(function WorktreeList({
         projectOrderBy={projectOrderBy}
         toggleGroup={handleToggleGroup}
         onToggleAllProjects={projectCollapseKeys.length > 0 ? handleToggleAllProjects : undefined}
+        recordSectionToggleScrollAnchorRef={recordSectionToggleScrollAnchorRef}
         collapsedGroups={effectiveCollapsedGroups}
         handleCreateForRepo={openHeaderCreateComposer}
         handleOpenRepoSettings={handleOpenRepoSettings}

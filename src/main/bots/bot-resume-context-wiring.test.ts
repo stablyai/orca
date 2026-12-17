@@ -25,6 +25,9 @@ import {
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { writeStructuredAgentSessionOrcaNote } from '../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import { subscribeTurnContextFeeds } from '../runtime/agent-session/installation/structured-agent-session-turn-context-feeds'
+import { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
+import { starterSoul } from '../../shared/bot-soul'
+import { deliver, type BotChatSender } from './bot-chat-delivery'
 import { botFirstRun } from './bot-first-run'
 import { localBotHomeFilesystem } from './bot-home'
 import { createBotMemoryRecord } from './bot-memory-record'
@@ -102,6 +105,8 @@ async function setupWiredBotChat(options?: {
   let turnSeq = 0
   let turnEnds = 0
   let now = HOST_TEST_NOW
+  const planOrigins: string[] = []
+  const launchUpdateOrigins: string[] = []
 
   const location = {
     ...HOST_TEST_LOCATION,
@@ -130,13 +135,19 @@ async function setupWiredBotChat(options?: {
   }
 
   const wiredTurnContext = {
-    plan: (...args: Parameters<typeof turnContext.plan>) => turnContext.plan(...args),
-    launchUpdate: (...args: Parameters<NonNullable<typeof turnContext.launchUpdate>>) =>
-      turnContext.launchUpdate?.(...args) ?? Promise.resolve(null),
+    plan: (...args: Parameters<typeof turnContext.plan>) => {
+      planOrigins.push(args[1].origin ?? 'user')
+      return turnContext.plan(...args)
+    },
+    launchUpdate: (...args: Parameters<NonNullable<typeof turnContext.launchUpdate>>) => {
+      launchUpdateOrigins.push(args[1].origin ?? 'user')
+      return turnContext.launchUpdate?.(...args) ?? Promise.resolve(null)
+    },
     launchedInstructions: (id: string) => turnContext.launchedInstructions?.(id) ?? null,
     compacted: (id: string) => turnContext.compacted?.(id),
     compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
     handedOver: (id: string, msg: AgentJournalMessageItem) => turnContext.handedOver?.(id, msg),
+    turnRunning: (id: string) => turnContext.turnRunning?.(id),
     turnEnded: (...args: Parameters<NonNullable<typeof turnContext.turnEnded>>) => {
       turnEnds += 1
       const [sessionId, turnId, readItems, ...rest] = args
@@ -189,29 +200,11 @@ async function setupWiredBotChat(options?: {
   })
   wireFeeds()
 
-  const sendAndComplete = async (
-    body: AgentJournalMessageItem,
-    {
-      internal = false,
-      duringTurn
-    }: { internal?: boolean; duringTurn?: (turnId: string) => Promise<void> } = {}
-  ): Promise<string> => {
-    const beforeDispatches = rig!.dispatch.mock.calls.length
+  const completeTurn = async (
+    sendId: string,
+    duringTurn?: (turnId: string) => Promise<void>
+  ): Promise<void> => {
     turnSeq += 1
-    const sendId = hostTestOperationId()
-    const fence = rig!.store.getRecord(SESSION)!.lease.runtimeFence
-    const fields = { body: agentSessionMessagePayload(body) }
-    const env = rig!.envelope(fields, 'agentSession.send', sendId)
-    const sent = await rig!.host.send(QUEUED_RIG_CALLER, {
-      envelope: { ...env, expectedRuntimeFence: fence },
-      body,
-      ...(internal ? {} : { userSend: true as const })
-    })
-    if (!sent.ok) {
-      throw new Error(`send refused: ${JSON.stringify(sent)}`)
-    }
-    await eventually(() => expect(rig!.dispatch.mock.calls.length).toBe(beforeDispatches + 1))
-    const dispatched = rig!.dispatch.mock.calls.at(-1)?.[0]
     const turnId = `turn-${turnSeq}`
     await rig!.settleAccepted(sendId, turnId)
     rig!
@@ -242,6 +235,41 @@ async function setupWiredBotChat(options?: {
     )
     rig!.providerEvents().publish()
     await rig!.host.flushStreamedEvents(SESSION)
+  }
+
+  const sendAndComplete = async (
+    body: AgentJournalMessageItem,
+    {
+      internal = false,
+      duringTurn
+    }: { internal?: boolean; duringTurn?: (turnId: string) => Promise<void> } = {}
+  ): Promise<string> => {
+    const beforeDispatches = rig!.dispatch.mock.calls.length
+    const sendId = hostTestOperationId()
+    const fence = rig!.store.getRecord(SESSION)!.lease.runtimeFence
+    const fields = { body: agentSessionMessagePayload(body) }
+    const env = rig!.envelope(fields, 'agentSession.send', sendId)
+    const sent = await rig!.host.send(QUEUED_RIG_CALLER, {
+      envelope: { ...env, expectedRuntimeFence: fence },
+      body,
+      ...(internal ? {} : { userSend: true as const })
+    })
+    if (!sent.ok) {
+      throw new Error(`send refused: ${JSON.stringify(sent)}`)
+    }
+    await eventually(() => expect(rig!.dispatch.mock.calls.length).toBe(beforeDispatches + 1))
+    const dispatched = rig!.dispatch.mock.calls.at(-1)?.[0]
+    await completeTurn(sendId, duringTurn)
+    return dispatched ? sentText(dispatched.body) : ''
+  }
+
+  const deliverAndComplete = async (text: string, from?: BotChatSender): Promise<string> => {
+    const beforeDispatches = rig!.dispatch.mock.calls.length
+    const delivered = deliver(rig!.host, rig!.host, BOT_ID, SESSION, text, from)
+    await eventually(() => expect(rig!.dispatch.mock.calls.length).toBe(beforeDispatches + 1))
+    const dispatched = rig!.dispatch.mock.calls.at(-1)?.[0]
+    await completeTurn(dispatched!.clientMessageId)
+    await delivered
     return dispatched ? sentText(dispatched.body) : ''
   }
 
@@ -267,7 +295,10 @@ async function setupWiredBotChat(options?: {
   return {
     homeDir,
     bot: () => botState,
+    planOrigins,
+    launchUpdateOrigins,
     sendAndComplete,
+    deliverAndComplete,
     idleEvict,
     restartOrca,
     writeSoul: (text: string) => writeFile(join(homeDir, 'SOUL.md'), text),
@@ -355,18 +386,19 @@ it('treats legacy sessions saved without botContextKeys as unknown and sends onc
   expect(await chat.sendAndComplete(textMsg('Following turn'))).toBe('Following turn')
 })
 
-it('clears firstRun after an automation-driven Home Chat turn, skips it on non-owner mail, and keeps #52989 onboarding', async () => {
+it('delivers first-run rules via launchUpdate for kickoff, takeover, card-answer, and attachments while skipping mail, automation, and connector turns', async () => {
   const chat = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
 
-  // Kickoff completes: firstRun stays active so #52989 onboarding still applies to a pre-written SOUL.md.
-  const kickoff = await chat.sendAndComplete(
-    textMsg('Orca: you were just created. Start your first-run setup.', { origin: 'bot-created' })
-  )
-  expect(kickoff).toContain(BOT_APPEND_FIRST_RUN_RULES)
+  // Real deliver(..., 'bot-created') omits personsMessage and routes through launchUpdate.
+  const kickoff = await chat.deliverAndComplete(BOT_CREATED_KICKOFF, 'bot-created')
+  expect(chat.launchUpdateOrigins).toEqual(['bot-created'])
+  expect(chat.planOrigins).toEqual([])
+  expect(kickoff).toContain('## First run')
+  expect(kickoff.startsWith(BOT_APPEND_FIRST_RUN_RULES)).toBe(true)
   expect(kickoff).not.toContain(BOT_FIRST_RUN_RULES)
   expect(chat.bot().firstRun).toBe(true)
 
-  // Non-owner launchUpdate mail turn does not prepend first-run notice.
+  // Worker mail through launchUpdate does not prepend first-run notice, and clears firstRun.
   const mail = await chat.sendAndComplete(
     textMsg('Worker completed check', {
       from: { kind: 'agent', senders: [], orchestration: null }
@@ -376,17 +408,78 @@ it('clears firstRun after an automation-driven Home Chat turn, skips it on non-o
   expect(mail).not.toContain('## First run')
   await eventually(() => expect(chat.bot().firstRun).toBeUndefined())
 
-  // Fresh firstRun bot driven by an automation run clears firstRun after the automation turn completes.
+  // Workspace takeover first turn routes through launchUpdate and carries first-run rules.
+  await rig!.dispose()
+  rig = undefined
+  const takeover = await setupWiredBotChat({ soul: starterSoul('Pip'), firstRun: true })
+  const tookOverTurn = await takeover.deliverAndComplete('Orca handed you workspace ws-alpha.', {
+    kind: 'took-over',
+    tookOver: { workspace: 'ws-alpha', goal: 'Check CI', home: true }
+  })
+  expect(takeover.launchUpdateOrigins).toEqual(['took-over'])
+  expect(takeover.planOrigins).toEqual([])
+  expect(tookOverTurn).toContain('## First run')
+  expect(tookOverTurn).toContain(BOT_FIRST_RUN_RULES)
+  await eventually(() => expect(takeover.bot().firstRun).toBeUndefined())
+
+  // Immediate card-answer on an idle chat routes through launchUpdate and carries first-run rules.
+  await rig!.dispose()
+  rig = undefined
+  const card = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
+  await card.deliverAndComplete(BOT_CREATED_KICKOFF, 'bot-created')
+  const cardTurn = await card.deliverAndComplete(
+    'Connected account sample@example.com.',
+    'card-answer'
+  )
+  expect(card.launchUpdateOrigins).toEqual(['bot-created', 'card-answer'])
+  expect(card.planOrigins).toEqual([])
+  expect(cardTurn).toContain('## First run')
+  expect(cardTurn).toContain(BOT_APPEND_FIRST_RUN_RULES)
+  await eventually(() => expect(card.bot().firstRun).toBeUndefined())
+
+  // Owner message with an image attachment routes through launchUpdate and carries first-run rules.
+  await rig!.dispose()
+  rig = undefined
+  const attach = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
+  await attach.deliverAndComplete(BOT_CREATED_KICKOFF, 'bot-created')
+  const attachTurn = await attach.sendAndComplete({
+    kind: 'message',
+    role: 'user',
+    blocks: [
+      { type: 'text', text: 'Please review this screenshot' },
+      { type: 'image-ref', path: '/tmp/sample-screenshot.png' }
+    ]
+  })
+  expect(attach.launchUpdateOrigins).toEqual(['bot-created', 'user'])
+  expect(attach.planOrigins).toEqual([])
+  expect(attachTurn).toContain('## First run')
+  expect(attachTurn).toContain(BOT_APPEND_FIRST_RUN_RULES)
+  await eventually(() => expect(attach.bot().firstRun).toBeUndefined())
+
+  // Automation turn does not prepend first-run rules and clears firstRun.
   await rig!.dispose()
   rig = undefined
   const automated = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
   const autoTurn = await automated.sendAndComplete(
-    textMsg('Run morning triage', { memorySource: 'automation:morning-triage' })
+    textMsg('Run morning triage', {
+      origin: 'automation-run',
+      memorySource: 'automation:morning-triage'
+    })
   )
   expect(autoTurn).not.toContain('## First run')
   await eventually(() => expect(automated.bot().firstRun).toBeUndefined())
   const laterOwner = await automated.sendAndComplete(textMsg('Status?'))
   expect(laterOwner).not.toContain('## First run')
+
+  // Connector turn does not prepend first-run rules.
+  await rig!.dispose()
+  rig = undefined
+  const connector = await setupWiredBotChat({ soul: SOUL_V1, firstRun: true })
+  const connectorTurn = await connector.sendAndComplete(
+    textMsg('Check the build', { origin: 'connector', memorySource: 'Slack #ops' })
+  )
+  expect(connectorTurn).not.toContain('## First run')
+  await eventually(() => expect(connector.bot().firstRun).toBeUndefined())
 })
 
 it('persists agent-authored SOUL.md and MEMORY.md edits so an external revert before restart still resends', async () => {

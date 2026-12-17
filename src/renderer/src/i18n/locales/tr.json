@@ -2893,8 +2893,8 @@
       "move": {
         "title": "{{name}} Orca'ya taşınsın mı?",
         "allTitle": "{{count}} sunucu Orca'ya taşınsın mı?",
-        "line": "Bu ana makinenin sunucu girdisini ekleyin veya mevcut girdiyi kullanın. Orca, kaldırılabilecek kopyaları kaldırmayı denemeden önce {{agents}} ayarlarını yedekler.",
-        "allLine": "Sunucuları tek tek taşıyın; hata durumunda durun. Orca, her ana makine girdisini ekler veya mevcut girdiyi kullanır ve kaldırılabilecek kopyaları kaldırmayı denemeden önce {{agents}} ayarlarını yedekler.",
+        "line": "Bu ana makinenin sunucu girdisini ekleyin veya mevcut girdiyi kullanın. Orca, {{agents}} ayarlarından uygun kopyaları kaldırmayı dener. Her ayar dosyasını değiştirmeden önce o dosyayı yedekler.",
+        "allLine": "Sunucuları tek tek taşıyın; hata durumunda durun. Orca, her ana makine girdisini ekler veya mevcut girdiyi kullanır ve {{agents}} ayarlarından uygun kopyaları kaldırmayı dener. Her ayar dosyasını değiştirmeden önce o dosyayı yedekler.",
         "confirm": "Taşı",
         "allTitle_one": "{{count}} sunucu Orca'ya taşınsın mı?",
         "allTitle_other": "{{count}} sunucu Orca'ya taşınsın mı?"
@@ -3322,17 +3322,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT çalışma zamanı",
         "description": "Daha hızlı başlangıç ve daha az bellek kullanımı için yerel bir çalışma zamanı indirin.",
-        "copy": "Arka plan yardımcılarını daha hızlı başlatmak ve daha az bellek kullanmak için Bun AOT (~88 MB) indirin. Uygulamak için yeniden başlatın. Electron'a dönmek için kapatın.",
+        "copy": "Daha hızlı başlangıç ve daha az bellek kullanımı için arka plan yardımcılarını yerel Bun AOT çalışma zamanında çalıştırır. Electron’a dönmek için kapatın; bu deneysel anahtar yeniden başlatma sonrasında gizlenecektir.",
         "active": "Bu oturumda etkin.",
         "toggleLabel": "Bun AOT çalışma zamanını aç/kapat",
         "restartBanner": "Çalışma zamanı değişikliğini uygulamak için Orca'yı yeniden başlatın.",
+        "restartDisableBanner": "Electron’a dönmek için Orca’yı yeniden başlatın. Bu deneysel anahtar yeniden başlatma sonrasında gizlenecektir.",
+        "hiddenOnCloseBanner": "Bu deney yeni katılımlar için duraklatıldığından Ayarlar’ı kapattıktan sonra bu anahtar gizlenecektir.",
         "restarting": "Yeniden başlatılıyor…",
         "restartNow": "Şimdi yeniden başlat",
         "dialog": {
           "disableTitle": "Standart çalışma zamanına dönmek için yeniden başlatın",
           "readyTitle": "Bun AOT çalışma zamanı hazır",
           "downloadTitle": "Bun AOT çalışma zamanı indiriliyor",
-          "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir.",
+          "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir. Bu deney yeni katılımlar için duraklatıldığından yeniden başlatma sonrasında bu anahtar gizlenecektir.",
           "readyDesc": "Arka plan yardımcılarını derlenmiş Bun AOT çalışma zamanıyla başlatmak için Orca'yı yeniden başlatın.",
           "downloadDesc": "Makineniz için yerel Bun AOT yardımcı ikili dosyası indiriliyor. Standart çalışma zamanında kalmak için istediğiniz zaman iptal edebilirsiniz."
         },
@@ -35120,6 +35122,7 @@
     "readsBehindLatest": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}.",
     "unwritableInstall": "Orca, {{agent}} programını güncelleyemiyor: {{directory}} konumuna kurulu ve bu hesabın oraya yazma izni yok. Onu kuran araçla güncelleyin.",
     "npmReleaseTooNew": "npm yapılandırmanızda {{settings}} ayarlı; bu yüzden npm çok yeni sürümleri yüklemiyor ve en son {{agent}} sürümü çok yeni. Şimdi güncellemek için bu ayarı değiştirin.",
+    "npmDependencyTooNew": "npm yapılandırmanızda {{settings}} ayarlı; bu yüzden npm çok yeni sürümleri yüklemiyor ve {{agent}} güncellemesi için gereken bir paket ({{package}}) çok yeni. Şimdi güncellemek için bu ayarı değiştirin.",
     "failedStatus": "Başarısız",
     "cliOnHost": "{{host}} üzerindeki {{cli}}",
     "openInstructions": "Güncelleme talimatlarını aç",
