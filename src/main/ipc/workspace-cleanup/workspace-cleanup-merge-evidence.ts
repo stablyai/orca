@@ -26,8 +26,10 @@ import {
 import {
   compareCleanupBase,
   createTrackedCleanupDefault,
+  readMatchingCleanupTip,
+  resolveCommitOid,
   type CleanupBase
-} from './workspace-cleanup-tracked-default'
+} from './workspace-cleanup-base-refs'
 
 /** One scan's branch lookups for a repo: `refs/heads` and `refs/remotes` are shared by all of its worktrees. */
 export type WorkspaceCleanupRepoRefs = {
@@ -135,38 +137,43 @@ async function readMergeEvidence(
   const gitCwd = missingCheckout ? repo.path : worktree.path
   const git = cleanupGit(gitCwd, signal)
   const base = await resolveWorkspaceCleanupBase(worktree, repo, repoRefs)
+  const branchName = worktree.branch.replace(/^refs\/heads\//, '')
+  const verifiedTip =
+    base?.upstream && !missingCheckout ? await readMatchingCleanupTip(git, branchName) : null
   // Read HEAD now: the listing's head can predate an agent's newest commit.
   const headOid = missingCheckout
     ? await resolveWorkspaceCleanupMissingCheckoutHeadOid(worktree, repoRefs)
-    : await resolveCommitOid(git, 'HEAD')
+    : (verifiedTip ?? (await resolveCommitOid(git, 'HEAD')))
   if (!base || !headOid) {
     return undefined
   }
-  const branchName = worktree.branch.replace(/^refs\/heads\//, '')
-  // Verify that the worktree's HEAD is still the listed branch before using its tip.
-  let branchAtHead: Promise<boolean> | undefined
+  // Verify the branch under the proof's replacement policy, then pin both proofs to that tip.
+  // Prove against the target alone: the default target list includes the worktree's HEAD, the branch itself.
+  let branchAtHead: Promise<boolean> | undefined = verifiedTip ? Promise.resolve(true) : undefined
   const isBranchAtHead = (): Promise<boolean> =>
     (branchAtHead ??=
       branchName.length > 0
-        ? resolveCommitOid(git, `refs/heads/${branchName}`).then((oid) => oid === headOid)
+        ? resolveCommitOid(
+            (argv) => git(['--no-replace-objects', ...argv]),
+            `refs/heads/${branchName}`
+          ).then((oid) => oid === headOid)
         : Promise.resolve(false))
   const { target, aheadOfDefault } = await compareCleanupBase(git, base, headOid, isBranchAtHead)
   if (!Number.isFinite(aheadOfDefault)) {
     return undefined
   }
   const trackedCheckout = target !== base.recorded && !missingCheckout
-  const headLandedIn = async (targetOid: string, branchOid?: string): Promise<boolean> =>
+  const headLandedIn = async (targetOid: string): Promise<boolean> =>
     (await isBranchAtHead()) &&
     localBranchHasNoUnmergedChanges({
       cwd: gitCwd,
       branchName,
-      ...(branchOid ? { branchOid } : {}),
+      branchOid: headOid,
       targetRefs: [targetOid],
       refreshRemoteTargets: false,
       options: { signal }
     })
-  const headInDefaultBranch =
-    aheadOfDefault === 0 || (await headLandedIn(target, trackedCheckout ? headOid : undefined))
+  const headInDefaultBranch = aheadOfDefault === 0 || (await headLandedIn(target))
   const review = readWorkspaceReviewPR(worktree, repo, prCache)
   const head = headOid.toLowerCase()
   const reviewContainsHead =
@@ -262,19 +269,6 @@ async function resolveBranchBase(
       ? await repoRefs.trackedDefault(family, recorded)
       : null
   return { recorded, upstream }
-}
-
-async function resolveCommitOid(git: GitExec, ref: string): Promise<string | null> {
-  if (ref.startsWith('-')) {
-    return null
-  }
-  try {
-    return (
-      (await git(['rev-parse', '--verify', '--quiet', `${ref}^{commit}`])).stdout.trim() || null
-    )
-  } catch {
-    return null
-  }
 }
 
 export async function readWorkspaceCleanupUnpushedCommitCount(

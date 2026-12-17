@@ -8,7 +8,17 @@ type ImageHold = {
   count: number
   viewers: number
   expired: boolean
+  fingerprint?: { type: string; hashes: Uint8Array[] }
   invalidated?: InvalidatedImage
+}
+
+const candidates = new Map<string, Set<string>>()
+
+function forgetCandidate(key: string, url: string): void {
+  const urls = candidates.get(key)
+  if (urls?.delete(url) && !urls.size) {
+    candidates.delete(key)
+  }
 }
 
 const heldUrls = new Map<string, ImageHold>()
@@ -28,7 +38,8 @@ export function holdLocalImageUrl(url: string, owner: 'viewer' | 'tile' = 'viewe
   return () => {
     hold.count -= 1
     hold.viewers -= owner === 'viewer' ? 1 : 0
-    if (!hold.viewers) {
+    if (!hold.viewers && hold.invalidated) {
+      forgetCandidate(hold.invalidated.key, url)
       delete hold.invalidated
     }
     if (hold.count === 0 && heldUrls.get(url) === hold) {
@@ -51,6 +62,9 @@ export function retireLocalImageUrl(url: string, invalidated?: InvalidatedImage)
   } else {
     URL.revokeObjectURL(url)
   }
+  if (invalidated && !hold?.viewers) {
+    forgetCandidate(invalidated.key, url)
+  }
 }
 
 export function clearLocalImageUrlHolds(): void {
@@ -60,6 +74,7 @@ export function clearLocalImageUrlHolds(): void {
     }
   }
   heldUrls.clear()
+  candidates.clear()
 }
 
 function revokePendingBlobUrls(forceAll = false): void {
@@ -90,6 +105,12 @@ function revokePendingBlobUrls(forceAll = false): void {
 export function scheduleBlobUrlRevocation(entries: [string, string, number][]): void {
   const revokeAt = monotonicNow() + BLOB_URL_REVOCATION_GRACE_MS
   for (const [key, url, bytes] of entries) {
+    let urls = candidates.get(key)
+    if (!urls) {
+      urls = new Set()
+      candidates.set(key, urls)
+    }
+    urls.add(url)
     pendingBlobUrlRevocations.set(url, { key, bytes, revokeAt })
   }
   if (pendingBlobUrlRevocationTimer !== null || pendingBlobUrlRevocations.size === 0) {
@@ -101,33 +122,48 @@ export function scheduleBlobUrlRevocation(entries: [string, string, number][]): 
   )
 }
 
-// Compare only live originals, in bounded slices so large images never need two full ArrayBuffers.
+// Bound transient memory even for large originals. Cache only digests while a viewer holds the URL.
 async function matchesOriginal(
   url: string,
+  hold: ImageHold,
   blob: Blob,
   superseded: () => boolean
 ): Promise<boolean> {
-  const response = await fetch(url)
-  const original = await response.blob()
-  if (original.size !== blob.size || original.type !== blob.type) {
+  const cached = hold.fingerprint
+  const original = cached ? null : await (await fetch(url)).blob()
+  if ((original && original.size !== blob.size) || (cached?.type ?? original?.type) !== blob.type) {
     return false
   }
-  const chunk = 512 * 1024
+  // For small images a direct comparison avoids two asynchronous digest jobs.
+  const useDigest = blob.size >= 64 * 1024 && crypto.subtle
+  const chunk = useDigest ? 4 * 1024 * 1024 : 512 * 1024
+  const hashes: Uint8Array[] = []
   for (let offset = 0; offset < blob.size; offset += chunk) {
     if (superseded()) {
       return false
     }
-    const [a, b] = await Promise.all([
-      original.slice(offset, offset + chunk).arrayBuffer(),
-      blob.slice(offset, offset + chunk).arrayBuffer()
+    const digest = async (source: Blob): Promise<Uint8Array> => {
+      const bytes = await source.slice(offset, offset + chunk).arrayBuffer()
+      return new Uint8Array(useDigest ? await crypto.subtle.digest('SHA-256', bytes) : bytes)
+    }
+    const [left, right] = await Promise.all([
+      original ? digest(original) : cached?.hashes[offset / chunk],
+      digest(blob)
     ])
-    const left = new Uint8Array(a)
-    const right = new Uint8Array(b)
+    if (!left || left.length !== right.length) {
+      return false
+    }
     for (let i = 0; i < left.length; i++) {
       if (left[i] !== right[i]) {
         return false
       }
     }
+    if (useDigest && !cached) {
+      hashes.push(left)
+    }
+  }
+  if (hashes.length) {
+    hold.fingerprint = { type: blob.type, hashes }
   }
   return true
 }
@@ -137,16 +173,21 @@ export async function findMatchingLocalImageUrl(
   blob: Blob,
   superseded: () => boolean
 ): Promise<string | undefined> {
-  for (const [url, hold] of heldUrls) {
+  const urls = candidates.get(key)
+  if (!urls) {
+    return undefined
+  }
+  for (const url of urls) {
+    const hold = heldUrls.get(url)
     // A tile alone can't attest to a successful full decode.
-    const original = hold.invalidated ?? pendingBlobUrlRevocations.get(url)
-    if (!hold.viewers || original?.key !== key || original.bytes !== blob.size) {
+    const original = hold?.invalidated ?? pendingBlobUrlRevocations.get(url)
+    if (!hold?.viewers || original?.key !== key || original.bytes !== blob.size) {
       continue
     }
     if (superseded()) {
       break
     }
-    if (await matchesOriginal(url, blob, superseded).catch(() => false)) {
+    if (await matchesOriginal(url, hold, blob, superseded).catch(() => false)) {
       return url
     }
   }
@@ -158,6 +199,7 @@ export function reclaimLocalImageUrl(key: string, url: string): boolean {
   if (!hold?.viewers || (hold.invalidated ?? pendingBlobUrlRevocations.get(url))?.key !== key) {
     return false
   }
+  forgetCandidate(key, url)
   hold.expired = false
   delete hold.invalidated
   pendingBlobUrlRevocations.delete(url)

@@ -233,6 +233,9 @@ async function acceptRuntimeRegisteredLocalWorktreeRemoval(args: {
         await guard.verify()
       }
       await args.beforeCheckoutDelete?.(refreshed)
+      if (args.expectedCleanupHead && linkedPaths.length > 0) {
+        await guard.verify()
+      }
       await removeLinkedPaths()
       accepted = true
     } finally {

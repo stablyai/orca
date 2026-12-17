@@ -20,6 +20,7 @@ import {
 import { registerDictationInputOwner } from '@/components/dictation/dictation-insertion-target'
 import { BotItemAnswerSentContext } from '@/components/bots/items/bot-item-answer-sent'
 import { BotItemLinkOpenedContext } from '@/components/bots/items/bot-item-link-opened'
+import { ActivityItemLinkBotContext } from '@/components/native-chat/markdown/native-chat-markdown-item-links'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import {
@@ -348,7 +349,9 @@ function ActivityInboxBotItemPopoverPane({
         {/* Sending an answer or opening a link closes the popover and returns focus to its row when idle. */}
         <BotItemAnswerSentContext value={onClose}>
           <BotItemLinkOpenedContext value={onClose}>
-            {children(commentRef)}
+            <ActivityItemLinkBotContext value={bot}>
+              {children(commentRef)}
+            </ActivityItemLinkBotContext>
           </BotItemLinkOpenedContext>
         </BotItemAnswerSentContext>
       </fieldset>
