@@ -95,7 +95,9 @@ export class DaemonSpawner {
   async ensureRunning(
     signal?: AbortSignal,
     restartOwner?: DaemonEndpointIdentity | null,
-    isRestartCanceled?: () => boolean
+    isRestartCanceled?: () => boolean,
+    /** Runs synchronously only when a fresh launch is admitted, right before `launcher(...)` starts. Optional return runs in a sync `finally` after `launcher(...)` is invoked. */
+    onLaunchAdmitted?: () => (() => void) | void
   ): Promise<DaemonConnectionInfo> {
     if (this.handle) {
       return { socketPath: this.socketPath, tokenPath: this.tokenPath }
@@ -113,15 +115,22 @@ export class DaemonSpawner {
     // A launch nonce prevents detached cleanup from deleting a replacement's PID record.
     const startGeneration = this.shutdownGeneration
     const start = (async (): Promise<DaemonConnectionInfo> => {
-      const launched = await this.launcher(
-        this.socketPath,
-        this.tokenPath,
-        this.pidPath,
-        randomUUID(),
-        signal,
-        restartOwner,
-        isRestartCanceled
-      )
+      const afterLaunchSync = onLaunchAdmitted?.()
+      let launchPromise: Promise<DaemonProcessHandle>
+      try {
+        launchPromise = this.launcher(
+          this.socketPath,
+          this.tokenPath,
+          this.pidPath,
+          randomUUID(),
+          signal,
+          restartOwner,
+          isRestartCanceled
+        )
+      } finally {
+        afterLaunchSync?.()
+      }
+      const launched = await launchPromise
       if (this.shutdownGeneration !== startGeneration) {
         launched.releaseAdoptionLease?.()
         const lateShutdown =
