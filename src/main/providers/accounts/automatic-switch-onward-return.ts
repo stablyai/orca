@@ -16,7 +16,12 @@ import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
 } from './automatic-switch-adapter'
-import { boundedSwitchAwait, SWITCH_BOUNDED_TIMEOUT } from './automatic-switch-onward'
+import { withTimeoutResult } from '../../../shared/concurrency/promise-timeout-fallback'
+import {
+  boundedSwitchAwait,
+  SWITCH_BOUNDED_TIMEOUT,
+  SWITCH_LOCAL_OP_TIMEOUT_MS
+} from './automatic-switch-onward'
 import type { AccountSwitchSettings, ManagedAccountLane } from './automatic-switch-reason'
 import {
   latestAccountReading,
@@ -28,6 +33,8 @@ import { claudeRecoveryLogin, hasCodexSubscription } from './next-account-sign-i
 type Account = ClaudeManagedAccount | CodexManagedAccount
 
 export type OnwardReturnRequest = {
+  /** Today's stop result, already recorded; returned whenever the host does not move. */
+  stop: AutomaticAccountSwitchResult
   trigger: AutomaticAccountSwitchCut
   next: Extract<NextHostAccountResolution, { reason: unknown }>
   /** Settings this run read after marking the stopped host signed out. */
@@ -67,6 +74,7 @@ type OnwardReturnDeps = Pick<
 >
 
 const superseded = new Error('Onward return superseded')
+const unsettled = new Error('Onward return still publishing')
 const signedOut = (a: Account | undefined) =>
   a?.signedOutAt !== undefined && a.lastAuthenticatedAt <= a.signedOutAt
 
@@ -96,7 +104,7 @@ export async function returnHostAfterOnwardStop(
     ? deps.lane.accounts(req.settings)?.find((a) => a.id === originId)
     : undefined
   if (!account || switchDestinationBlock(account, readPausedAccountIds(req.settings, provider))) {
-    return undefined
+    return req.stop
   }
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
   const rejected = (a: Account, covered: boolean) =>
@@ -119,11 +127,11 @@ export async function returnHostAfterOnwardStop(
             deps.now
           ))
     if (!login?.checkLogin || rejected(account, login.covered)) {
-      return undefined
+      return req.stop
     }
     const ok = await boundedSwitchAwait(login.checkLogin(), req.deadlineAt, deps.now)
     if (ok !== true) {
-      return undefined
+      return req.stop
     }
     const after = automaticAccountSwitchAfter(req.settings, provider)
     let committed = false
@@ -149,21 +157,29 @@ export async function returnHostAfterOnwardStop(
     const moved = await req.commitAtCut(req.trigger, async () => {
       const selectP = deps.select(account.id, beforeCommit)
       const sel = await (selectP
-        ? boundedSwitchAwait(selectP, req.deadlineAt, deps.now).catch((error: unknown) => {
-            // beforeCommit refuses past the deadline, so a timed-out select either committed
-            // already or never will.
-            if (error !== SWITCH_BOUNDED_TIMEOUT) {
+        ? boundedSwitchAwait(selectP, req.deadlineAt, deps.now).catch(async (error: unknown) => {
+            // beforeCommit refuses past the deadline, so only a select it already let through can
+            // still land; wait for its real outcome rather than trusting the saved pointer.
+            if (error !== SWITCH_BOUNDED_TIMEOUT || !committed) {
               throw error
             }
-            return committed && deps.lane.hostId(deps.settings()) === account.id
-              ? { activeAccountId: account.id }
-              : undefined
+            const late = await withTimeoutResult(
+              selectP.then(
+                (value) => ({ value }),
+                () => ({ value: undefined })
+              ),
+              SWITCH_LOCAL_OP_TIMEOUT_MS
+            )
+            if (!late.ok) {
+              throw unsettled
+            }
+            return late.value.value
           })
         : undefined)
       return sel?.activeAccountId === account.id
     })
     if (!moved) {
-      return undefined
+      return req.stop
     }
     const names = req.settings.managedAccountDisplayNames
     return {
@@ -174,10 +190,13 @@ export async function returnHostAfterOnwardStop(
       handled: req.handled
     }
   } catch (error) {
-    if (error === superseded || error === SWITCH_BOUNDED_TIMEOUT) {
+    if (error === unsettled) {
+      // Neither note would be true yet, and the stop marker already keeps this cut from retrying.
       return undefined
     }
-    console.warn('[accounts] Could not return the host to its earlier account:', error)
-    return undefined
+    if (error !== superseded && error !== SWITCH_BOUNDED_TIMEOUT) {
+      console.warn('[accounts] Could not return the host to its earlier account:', error)
+    }
+    return req.stop
   }
 }
