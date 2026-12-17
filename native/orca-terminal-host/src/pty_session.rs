@@ -825,25 +825,18 @@ impl PtySession {
 
     #[cfg(windows)]
     fn enqueue_windows_write(self: &Arc<Self>, data: &[u8]) -> Result<(), String> {
-        self.enqueue_windows_write_with_limit(data, MAX_PENDING_WRITE_BYTES, false)
+        self.enqueue_windows_write_with_priority(data, false)
     }
 
     #[cfg(windows)]
     fn enqueue_windows_control(self: &Arc<Self>, data: &[u8]) -> Result<(), String> {
-        // Reserve dedicated headroom above startup query replies so full query headroom
-        // cannot starve priority Ctrl+C interrupts.
-        self.enqueue_windows_write_with_limit(
-            data,
-            MAX_PENDING_WRITE_BYTES + QUERY_REPLY_HEADROOM_BYTES + CONTROL_WRITE_HEADROOM_BYTES,
-            true,
-        )
+        self.enqueue_windows_write_with_priority(data, true)
     }
 
     #[cfg(windows)]
-    fn enqueue_windows_write_with_limit(
+    fn enqueue_windows_write_with_priority(
         self: &Arc<Self>,
         data: &[u8],
-        max_pending_bytes: usize,
         priority_front: bool,
     ) -> Result<(), String> {
         if self.disposed.load(Ordering::Acquire)
@@ -852,14 +845,14 @@ impl PtySession {
         {
             return Err("PTY input is closed".to_string());
         }
-        let query_headroom_cap = MAX_PENDING_WRITE_BYTES + QUERY_REPLY_HEADROOM_BYTES;
         let need_spawn = {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
             match queue.enqueue(
                 data,
                 Instant::now(),
-                max_pending_bytes,
-                query_headroom_cap,
+                MAX_PENDING_WRITE_BYTES,
+                QUERY_REPLY_HEADROOM_BYTES,
+                CONTROL_WRITE_HEADROOM_BYTES,
                 priority_front,
             ) {
                 Ok(need_spawn) => {

@@ -56,6 +56,8 @@ enum VtScanState {
 #[derive(Debug, Default)]
 pub struct StartupVisibleOutputScanner {
     state: VtScanState,
+    /// State to restore after an ignored UTF-8 BOM (`Normal`, `Esc`, or `EscIntermediate`).
+    bom_return: VtScanState,
     /// Remaining UTF-8 continuation bytes inside CSI/OSC/StringSeq so bytes like `0x9C`
     /// in UTF-8 characters (`Ü` = `C3 9C`, `М` = `D0 9C`) are never mistaken for C1 ST.
     utf8_remaining: u8,
@@ -79,14 +81,26 @@ impl StartupVisibleOutputScanner {
                 if b == 0xBB {
                     self.state = VtScanState::Bom2;
                     false
-                } else {
+                } else if self.bom_return == VtScanState::Normal {
                     self.state = VtScanState::Normal;
                     true
+                } else {
+                    self.state = VtScanState::Normal;
+                    self.step_normal(b)
                 }
             }
             VtScanState::Bom2 => {
-                self.state = VtScanState::Normal;
-                b != 0xBF
+                let ret = self.bom_return;
+                if b == 0xBF {
+                    self.state = ret;
+                    false
+                } else if ret == VtScanState::Normal {
+                    self.state = VtScanState::Normal;
+                    true
+                } else {
+                    self.state = VtScanState::Normal;
+                    self.step_normal(b)
+                }
             }
             VtScanState::Utf8C1Lead => match b {
                 // UTF-8 C1 controls U+0080..=U+009F and NBSP U+00A0.
@@ -292,6 +306,7 @@ impl StartupVisibleOutputScanner {
                 false
             }
             0xEF => {
+                self.bom_return = VtScanState::Normal;
                 self.state = VtScanState::Bom1;
                 false
             }
@@ -340,8 +355,12 @@ impl StartupVisibleOutputScanner {
 
     fn step_c1_or_normal(&mut self, b: u8) {
         self.utf8_remaining = 0;
+        let prev = self.state;
         self.state = match b {
-            0xEF => VtScanState::Bom1,
+            0xEF => {
+                self.bom_return = prev;
+                VtScanState::Bom1
+            }
             0xC2 => VtScanState::Utf8C1Lead,
             0x9B => VtScanState::Csi,
             0x9D => VtScanState::Osc,
@@ -355,10 +374,8 @@ fn is_ascii_digits(bytes: &[u8]) -> bool {
     !bytes.is_empty() && bytes.iter().all(u8::is_ascii_digit)
 }
 
-fn is_ascii_digits_and_semicolons(bytes: &[u8]) -> bool {
-    !bytes.is_empty()
-        && bytes.iter().all(|&b| b.is_ascii_digit() || b == b';')
-        && bytes.iter().any(u8::is_ascii_digit)
+fn is_non_empty_digit_segments(bytes: &[u8]) -> bool {
+    !bytes.is_empty() && bytes.split(|&b| b == b';').all(is_ascii_digits)
 }
 
 fn parse_two_non_negative_ints(bytes: &[u8]) -> Option<(u32, u32)> {
@@ -384,12 +401,12 @@ fn parse_two_positive_ints(bytes: &[u8]) -> Option<(u32, u32)> {
 fn is_valid_csi_query_reply(params: &[u8], final_byte: u8) -> bool {
     match final_byte {
         // DA1 (`\x1b[?...c`), DA2 (`\x1b[>Pp;Pv;Pcc`), DA3 (`\x1b[=...;...c`).
-        // Rejects queries such as bare `\x1b[c`, `\x1b[>0c`, and `\x1b[=0c`.
+        // Rejects queries and empty segments such as `\x1b[c`, `\x1b[>0c`, `\x1b[>0;c`, `\x1b[=0c`.
         b'c' => match params.first() {
-            Some(b'?') => is_ascii_digits_and_semicolons(&params[1..]),
+            Some(b'?') => is_non_empty_digit_segments(&params[1..]),
             Some(b'>' | b'=') => {
                 let rest = &params[1..];
-                rest.contains(&b';') && is_ascii_digits_and_semicolons(rest)
+                rest.contains(&b';') && is_non_empty_digit_segments(rest)
             }
             _ => false,
         },
@@ -491,7 +508,11 @@ fn is_valid_osc_query_reply(body: &[u8]) -> bool {
     let Some(sep) = body.iter().position(|&b| b == b';') else {
         return false;
     };
-    let Ok(code) = std::str::from_utf8(&body[..sep])
+    let code_bytes = &body[..sep];
+    if !is_ascii_digits(code_bytes) {
+        return false;
+    }
+    let Ok(code) = std::str::from_utf8(code_bytes)
         .ok()
         .and_then(|s| s.parse::<u32>().ok())
         .ok_or(())
@@ -709,23 +730,22 @@ pub enum NextWriteAction {
     Idle,
 }
 
-#[cfg_attr(not(windows), allow(dead_code))]
-struct ImmediateChunk {
-    bytes: Vec<u8>,
-    /// True for terminal query replies accepted during startup so priority SIGINT promotion
-    /// preserves already-accepted handshake replies (CPR, OSC 7501, DA1) ahead of Ctrl+C,
-    /// while still preempting bulk ordinary writes.
-    is_query_reply: bool,
-}
-
-/// O(1) Windows ConPTY write queue that holds early `0x03` (and subsequent FIFO writes) during
-/// the startup grace window while letting non-ETX writes, terminal query replies, and
-/// post-readiness `SIGINT` priority preemption proceed without quadratic scans or oversized writes.
+/// O(1) Windows ConPTY write queue with separate per-tier FIFOs and independent headroom caps:
+/// 1. `query_replies`: startup handshake replies (DA1/CPR/OSC 7501/etc.) — always drain first.
+/// 2. `priority_ready`: ready priority control interrupts (`signal("INT")`) — preempt bulk writes.
+/// 3. `immediate`: ready ordinary writes (and promoted `deferred` tail via O(1) `append`).
+/// 4. `deferred` / `deferred_priority_interrupt`: held during startup grace until visible output
+///    + 100ms settle or the 5s silent ceiling.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub struct WindowsStartupWriteQueue {
-    immediate: VecDeque<ImmediateChunk>,
+    query_replies: VecDeque<Vec<u8>>,
+    priority_ready: VecDeque<Vec<u8>>,
+    immediate: VecDeque<Vec<u8>>,
     deferred: VecDeque<Vec<u8>>,
     deferred_priority_interrupt: VecDeque<Vec<u8>>,
+    ordinary_bytes: usize,
+    query_reply_bytes: usize,
+    control_bytes: usize,
     pub queued_bytes: usize,
     pub draining: bool,
     pub overflow_warned: bool,
@@ -738,9 +758,14 @@ pub struct WindowsStartupWriteQueue {
 impl WindowsStartupWriteQueue {
     pub fn new(now: Instant) -> Self {
         Self {
+            query_replies: VecDeque::new(),
+            priority_ready: VecDeque::new(),
             immediate: VecDeque::new(),
             deferred: VecDeque::new(),
             deferred_priority_interrupt: VecDeque::new(),
+            ordinary_bytes: 0,
+            query_reply_bytes: 0,
+            control_bytes: 0,
             queued_bytes: 0,
             draining: false,
             overflow_warned: false,
@@ -750,60 +775,19 @@ impl WindowsStartupWriteQueue {
         }
     }
 
-    fn insert_priority_at_safe_front(&mut self, bytes: Vec<u8>) {
-        // Keep already-accepted startup handshake replies (DA1, CPR, OSC 7501, etc.) ahead of
-        // promoted SIGINT while still preempting queued bulk ordinary writes.
-        let mut insert_at = 0;
-        while self
-            .immediate
-            .get(insert_at)
-            .is_some_and(|c| c.is_query_reply)
-        {
-            insert_at += 1;
-        }
-        self.immediate.insert(
-            insert_at,
-            ImmediateChunk {
-                bytes,
-                is_query_reply: false,
-            },
-        );
-    }
-
     fn promote_deferred(&mut self) {
         self.startup_ready = true;
-        // Preempt remaining bulk writes with deferred priority SIGINTs in FIFO order,
-        // without overtaking already-accepted handshake query replies.
-        while let Some(chunk) = self.deferred_priority_interrupt.pop_back() {
-            self.insert_priority_at_safe_front(chunk);
-        }
-        // Preserve FIFO of ordinary writes: pre-ETX immediate chunks stay before deferred tail.
-        while let Some(bytes) = self.deferred.pop_front() {
-            self.immediate.push_back(ImmediateChunk {
-                bytes,
-                is_query_reply: false,
-            });
-        }
-    }
-
-    fn push_back_immediate(&mut self, data: &[u8], is_query_reply: bool) {
-        for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
-            self.immediate.push_back(ImmediateChunk {
-                bytes: slice.to_vec(),
-                is_query_reply,
-            });
-        }
+        // O(1) amortized promotion: pending `query_replies` remain strictly ahead of promoted
+        // `priority_ready` interrupts, which remain ahead of remaining bulk `immediate` writes,
+        // which remain ahead of the promoted `deferred` ordinary tail.
+        self.priority_ready
+            .append(&mut self.deferred_priority_interrupt);
+        self.immediate.append(&mut self.deferred);
     }
 
     fn push_back_raw(target: &mut VecDeque<Vec<u8>>, data: &[u8]) {
         for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
             target.push_back(slice.to_vec());
-        }
-    }
-
-    fn push_front_priority_sliced(&mut self, data: &[u8]) {
-        for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES).rev() {
-            self.insert_priority_at_safe_front(slice.to_vec());
         }
     }
 
@@ -823,56 +807,59 @@ impl WindowsStartupWriteQueue {
         true
     }
 
-    /// Enqueues `data` with O(1) amortized queue operations, 8 KiB chunk slicing, and separate
-    /// headroom tiers (normal <= `max_pending_bytes`, startup query replies <= `query_headroom_cap`,
-    /// priority control writes <= `max_pending_bytes` when caller passes control headroom).
-    /// Returns `Ok(need_spawn)` or `Err(())` when the pending byte cap would be exceeded.
+    /// Enqueues `data` with O(1) amortized queue operations, 8 KiB chunk slicing, and independent
+    /// per-tier caps so 16 MiB of ordinary input + priority INT never starves a 4 KiB query reply
+    /// and 4 KiB of query replies never starves a priority INT.
+    /// Returns `Ok(need_spawn)` or `Err(())` when that tier's byte cap would be exceeded.
     pub fn enqueue(
         &mut self,
         data: &[u8],
         now: Instant,
-        max_pending_bytes: usize,
-        query_headroom_cap: usize,
+        max_ordinary_bytes: usize,
+        query_headroom_bytes: usize,
+        control_headroom_bytes: usize,
         priority_front: bool,
     ) -> Result<bool, ()> {
         if !self.startup_ready && now >= self.startup_deadline {
             self.promote_deferred();
         }
         let is_query_reply = !self.startup_ready && !priority_front && is_terminal_query_reply(data);
-        let effective_limit = if is_query_reply {
-            max_pending_bytes.max(query_headroom_cap)
-        } else {
-            max_pending_bytes
-        };
-        if self.queued_bytes.saturating_add(data.len()) > effective_limit {
-            return Err(());
-        }
-        self.queued_bytes += data.len();
-
-        if self.startup_ready {
-            if priority_front {
-                self.push_front_priority_sliced(data);
-            } else {
-                self.push_back_immediate(data, false);
+        if is_query_reply {
+            if self.query_reply_bytes.saturating_add(data.len()) > query_headroom_bytes {
+                return Err(());
             }
-        } else if is_query_reply {
-            // Deliver startup terminal query replies ahead of deferred Ctrl+C without tearing.
-            self.push_back_immediate(data, true);
+            self.query_reply_bytes += data.len();
+            self.queued_bytes += data.len();
+            Self::push_back_raw(&mut self.query_replies, data);
         } else if priority_front {
-            if data.contains(&0x03) {
-                Self::push_back_raw(&mut self.deferred_priority_interrupt, data);
-            } else {
-                self.push_front_priority_sliced(data);
+            if self.control_bytes.saturating_add(data.len()) > control_headroom_bytes {
+                return Err(());
             }
-        } else if !self.deferred.is_empty() || !self.deferred_priority_interrupt.is_empty() {
-            // Hold subsequent ordinary writes behind any deferred Ctrl+C (inline or signal("INT"))
-            // so a later command cannot execute before an already-issued interrupt.
-            Self::push_back_raw(&mut self.deferred, data);
-        } else if let Some(ctrl_c_idx) = data.iter().position(|&b| b == 0x03) {
-            self.push_back_immediate(&data[..ctrl_c_idx], false);
-            Self::push_back_raw(&mut self.deferred, &data[ctrl_c_idx..]);
+            self.control_bytes += data.len();
+            self.queued_bytes += data.len();
+            if self.startup_ready || !data.contains(&0x03) {
+                Self::push_back_raw(&mut self.priority_ready, data);
+            } else {
+                Self::push_back_raw(&mut self.deferred_priority_interrupt, data);
+            }
         } else {
-            self.push_back_immediate(data, false);
+            if self.ordinary_bytes.saturating_add(data.len()) > max_ordinary_bytes {
+                return Err(());
+            }
+            self.ordinary_bytes += data.len();
+            self.queued_bytes += data.len();
+            if self.startup_ready {
+                Self::push_back_raw(&mut self.immediate, data);
+            } else if !self.deferred.is_empty() || !self.deferred_priority_interrupt.is_empty() {
+                // Hold subsequent ordinary writes behind any deferred Ctrl+C (inline or signal("INT"))
+                // so a later command cannot execute before an already-issued interrupt.
+                Self::push_back_raw(&mut self.deferred, data);
+            } else if let Some(ctrl_c_idx) = data.iter().position(|&b| b == 0x03) {
+                Self::push_back_raw(&mut self.immediate, &data[..ctrl_c_idx]);
+                Self::push_back_raw(&mut self.deferred, &data[ctrl_c_idx..]);
+            } else {
+                Self::push_back_raw(&mut self.immediate, data);
+            }
         }
 
         if self.draining {
@@ -883,16 +870,27 @@ impl WindowsStartupWriteQueue {
         }
     }
 
-    pub fn next_action(&mut self, now: Instant, max_pending_bytes: usize) -> NextWriteAction {
+    pub fn next_action(&mut self, now: Instant, max_ordinary_bytes: usize) -> NextWriteAction {
         if !self.startup_ready && now >= self.startup_deadline {
             self.promote_deferred();
         }
-        if let Some(chunk) = self.immediate.pop_front() {
-            self.queued_bytes = self.queued_bytes.saturating_sub(chunk.bytes.len());
-            if self.queued_bytes <= max_pending_bytes / 2 {
+        if let Some(bytes) = self.query_replies.pop_front() {
+            self.query_reply_bytes = self.query_reply_bytes.saturating_sub(bytes.len());
+            self.queued_bytes = self.queued_bytes.saturating_sub(bytes.len());
+            return NextWriteAction::Write(bytes);
+        }
+        if let Some(bytes) = self.priority_ready.pop_front() {
+            self.control_bytes = self.control_bytes.saturating_sub(bytes.len());
+            self.queued_bytes = self.queued_bytes.saturating_sub(bytes.len());
+            return NextWriteAction::Write(bytes);
+        }
+        if let Some(bytes) = self.immediate.pop_front() {
+            self.ordinary_bytes = self.ordinary_bytes.saturating_sub(bytes.len());
+            self.queued_bytes = self.queued_bytes.saturating_sub(bytes.len());
+            if self.ordinary_bytes <= max_ordinary_bytes / 2 {
                 self.overflow_warned = false;
             }
-            return NextWriteAction::Write(chunk.bytes);
+            return NextWriteAction::Write(bytes);
         }
         if !self.startup_ready
             && (!self.deferred.is_empty() || !self.deferred_priority_interrupt.is_empty())
@@ -906,9 +904,14 @@ impl WindowsStartupWriteQueue {
     }
 
     pub fn clear(&mut self) {
+        self.query_replies.clear();
+        self.priority_ready.clear();
         self.immediate.clear();
         self.deferred.clear();
         self.deferred_priority_interrupt.clear();
+        self.ordinary_bytes = 0;
+        self.query_reply_bytes = 0;
+        self.control_bytes = 0;
         self.queued_bytes = 0;
         self.draining = false;
         self.overflow_warned = false;
@@ -981,9 +984,9 @@ mod tests {
         let mut s_nel = StartupVisibleOutputScanner::default();
         assert!(!s_nel.feed(b"\x1b]0;title\xC2\x85"));
         assert!(s_nel.feed(b"P"));
-        // ESC followed by UTF-8 BOM or NBSP must not falsely signal readiness.
+        // ESC followed by UTF-8 BOM + OSC title must restore ESC so `]0;title\x07` is still OSC.
         let mut s_esc_bom = StartupVisibleOutputScanner::default();
-        assert!(!s_esc_bom.feed(b"\x1b\xEF\xBB\xBF\x1b\xC2\xA0"));
+        assert!(!s_esc_bom.feed(b"\x1b\xEF\xBB\xBF]0;title\x07\x1b\xC2\xA0"));
         assert!(s_esc_bom.feed(b"P"));
     }
 
@@ -1038,8 +1041,11 @@ mod tests {
         assert!(!is_terminal_query_reply(b"\x1b[?1;0c\x03"));
         assert!(!is_terminal_query_reply(b"\x1b[A"));
         assert!(!is_terminal_query_reply(b"\x1b[>0c")); // DA2 query, not reply
+        assert!(!is_terminal_query_reply(b"\x1b[>0;c")); // Malformed trailing semicolon
+        assert!(!is_terminal_query_reply(b"\x1b[?;1c")); // Malformed leading semicolon
         assert!(!is_terminal_query_reply(b"\x1b[=0c")); // DA3 query, not reply
         assert!(!is_terminal_query_reply(b"\x1b[+2;3R")); // Malformed signed int
+        assert!(!is_terminal_query_reply(b"\x1b]+10;rgb:ffff/ffff/ffff\x07")); // Signed OSC code
         assert!(!is_terminal_query_reply(b"\x1b[?6n")); // DECXCPR query, not reply
         assert!(!is_terminal_query_reply(b"\x1b[?996n")); // Color-scheme query, not reply
         assert!(!is_terminal_query_reply(b"\x1b[97u")); // Kitty key 'a'
@@ -1062,21 +1068,21 @@ mod tests {
     }
 
     #[test]
-    fn startup_queue_preempts_bulk_writes_holds_commands_behind_sigint_and_keeps_separate_headroom()
+    fn startup_queue_preempts_bulk_writes_holds_commands_behind_sigint_and_keeps_independent_headrooms()
     {
         let t0 = Instant::now();
         let cap = 16 * 1024 * 1024;
-        let query_cap = cap + 4 * 1024;
-        let control_cap = cap + 8 * 1024;
+        let query_cap = 4 * 1024;
+        let control_cap = 4 * 1024;
         let mut q = WindowsStartupWriteQueue::new(t0);
 
         // Queue 64 KiB of normal input (8 slices of 8 KiB) before startup is ready.
         let bulk = vec![b'a'; 64 * 1024];
-        assert_eq!(q.enqueue(&bulk, t0, cap, query_cap, false), Ok(true));
+        assert_eq!(q.enqueue(&bulk, t0, cap, query_cap, control_cap, false), Ok(true));
         // Send priority SIGINT (`signal("INT")`) during startup.
-        assert_eq!(q.enqueue(b"\x03", t0, control_cap, query_cap, true), Ok(false));
+        assert_eq!(q.enqueue(b"\x03", t0, cap, query_cap, control_cap, true), Ok(false));
         // A later ordinary command arriving after signal("INT") must NOT overtake signal("INT").
-        assert_eq!(q.enqueue(b"later\r", t0, cap, query_cap, false), Ok(false));
+        assert_eq!(q.enqueue(b"later\r", t0, cap, query_cap, control_cap, false), Ok(false));
 
         // First slice drains immediately while startup is still pending.
         let first = q.next_action(t0, cap);
@@ -1100,32 +1106,36 @@ mod tests {
         }
         assert!(drained.ends_with(b"later\r"));
 
-        // Separate headroom tiers: query replies filling 4 KiB headroom cannot starve signal("INT").
+        // Independent per-tier caps: 16 MiB held ordinary input + priority INT still admits a full
+        // 4096-byte startup query reply, and full query headroom cannot starve priority SIGINT.
         let mut q2 = WindowsStartupWriteQueue::new(t0);
         let max_deferred = vec![b'x'; cap - 1];
-        assert_eq!(q2.enqueue(b"\x03", t0, cap, query_cap, false), Ok(true));
-        assert_eq!(q2.enqueue(&max_deferred, t0, cap, query_cap, false), Ok(false));
-        assert_eq!(q2.enqueue(b"y", t0, cap, query_cap, false), Err(()));
-        // Fill query headroom with DA1 replies.
-        let da1 = b"\x1b[?1;0c";
-        for _ in 0..(4 * 1024 / da1.len()) {
-            assert_eq!(q2.enqueue(da1, t0, cap, query_cap, false), Ok(false));
-        }
-        // Further query reply at 4 KiB headroom fails, yet priority SIGINT still fits in control_cap.
-        assert_eq!(q2.enqueue(da1, t0, cap, query_cap, false), Err(()));
-        assert_eq!(q2.enqueue(b"\x03", t0, control_cap, query_cap, true), Ok(false));
+        assert_eq!(q2.enqueue(b"\x03", t0, cap, query_cap, control_cap, false), Ok(true));
+        assert_eq!(q2.enqueue(&max_deferred, t0, cap, query_cap, control_cap, false), Ok(false));
+        assert_eq!(q2.enqueue(b"y", t0, cap, query_cap, control_cap, false), Err(()));
+        assert_eq!(q2.enqueue(b"\x03", t0, cap, query_cap, control_cap, true), Ok(false));
+        // Build an exact 4096-byte valid XTVERSION DCS query reply (`\x1bP>|` + 4089*'v' + `\x1b\\`).
+        let mut full_reply = b"\x1bP>|".to_vec();
+        full_reply.extend(std::iter::repeat_n(b'v', 4096 - 6));
+        full_reply.extend_from_slice(b"\x1b\\");
+        assert_eq!(full_reply.len(), 4096);
+        assert!(is_terminal_query_reply(&full_reply));
+        assert_eq!(q2.enqueue(&full_reply, t0, cap, query_cap, control_cap, false), Ok(false));
+        // Query headroom is now full, yet another priority SIGINT still fits in control_cap.
+        assert_eq!(q2.enqueue(b"\x1b[?1;0c", t0, cap, query_cap, control_cap, false), Err(()));
+        assert_eq!(q2.enqueue(b"\x03", t0, cap, query_cap, control_cap, true), Ok(false));
     }
 
     #[test]
     fn startup_queue_preserves_later_command_behind_signal_int_when_only_priority_int_queued() {
         let t0 = Instant::now();
         let cap = 16 * 1024 * 1024;
-        let query_cap = cap + 4 * 1024;
-        let control_cap = cap + 8 * 1024;
+        let query_cap = 4 * 1024;
+        let control_cap = 4 * 1024;
         let mut q = WindowsStartupWriteQueue::new(t0);
 
-        assert_eq!(q.enqueue(b"\x03", t0, control_cap, query_cap, true), Ok(true));
-        assert_eq!(q.enqueue(b"echo after\r", t0, cap, query_cap, false), Ok(false));
+        assert_eq!(q.enqueue(b"\x03", t0, cap, query_cap, control_cap, true), Ok(true));
+        assert_eq!(q.enqueue(b"echo after\r", t0, cap, query_cap, control_cap, false), Ok(false));
         // Neither may run before startup is ready.
         assert!(matches!(q.next_action(t0, cap), NextWriteAction::Wait(_)));
 
@@ -1139,69 +1149,102 @@ mod tests {
     }
 
     #[test]
-    fn startup_queue_preserves_pending_handshake_replies_ahead_of_promoted_sigint_and_does_not_rearm_after_deadline()
+    fn startup_queue_mixed_backlog_drains_query_replies_before_promoted_sigint_and_remaining_bulk()
     {
         let t0 = Instant::now();
         let cap = 16 * 1024 * 1024;
-        let query_cap = cap + 4 * 1024;
-        let control_cap = cap + 8 * 1024;
-        let mut q = WindowsStartupWriteQueue::new(t0);
+        let query_cap = 4 * 1024;
+        let control_cap = 4 * 1024;
 
-        // Priority SIGINT queued at 0ms; handshake replies (CPR, OSC 7501, DA1) accepted at 4999ms.
-        let t_4999 = t0 + Duration::from_millis(4999);
-        assert_eq!(q.enqueue(b"\x03", t0, control_cap, query_cap, true), Ok(true));
-        assert_eq!(q.enqueue(b"\x1b[1;2R", t_4999, cap, query_cap, false), Ok(false));
-        assert_eq!(
-            q.enqueue(
-                b"\x1b]7501;?:states=idle:kinds=permission\x1b\\",
-                t_4999,
-                cap,
-                query_cap,
-                false
-            ),
-            Ok(false)
-        );
-        assert_eq!(q.enqueue(b"\x1b[?1;0c", t_4999, cap, query_cap, false), Ok(false));
+        // Test BOTH readiness deadlines (post-visible settle AND 5s silent ceiling) with a mixed
+        // backlog: 16 KiB paste (slice 0 drained), then SIGINT, then CPR + OSC 7501 + DA1.
+        for use_visible_settle in [false, true] {
+            let mut q = WindowsStartupWriteQueue::new(t0);
+            let paste = vec![b'p'; 16 * 1024];
+            assert_eq!(q.enqueue(&paste, t0, cap, query_cap, control_cap, false), Ok(true));
+            // Drain first 8 KiB slice so second 8 KiB slice remains in `immediate`.
+            let s0 = q.next_action(t0, cap);
+            assert!(matches!(s0, NextWriteAction::Write(ref b) if b.len() == WINDOWS_WRITE_SLICE_BYTES));
 
-        // Drainer polls at 5000ms (deadline elapsed): ALL accepted handshake replies must still
-        // drain strictly ahead of the promoted SIGINT.
-        let t_5000 = t0 + WINDOWS_STARTUP_CTRL_C_GRACE;
-        assert_eq!(q.next_action(t_5000, cap), NextWriteAction::Write(b"\x1b[1;2R".to_vec()));
-        assert_eq!(
-            q.next_action(t_5000, cap),
-            NextWriteAction::Write(b"\x1b]7501;?:states=idle:kinds=permission\x1b\\".to_vec())
-        );
-        assert_eq!(q.next_action(t_5000, cap), NextWriteAction::Write(b"\x1b[?1;0c".to_vec()));
-        assert_eq!(q.next_action(t_5000, cap), NextWriteAction::Write(vec![0x03]));
-        assert_eq!(q.next_action(t_5000, cap), NextWriteAction::Idle);
+            // Now enqueue priority SIGINT and startup replies (CPR, OSC 7501, DA1).
+            let t_mid = t0 + Duration::from_millis(50);
+            assert_eq!(q.enqueue(b"\x03", t_mid, cap, query_cap, control_cap, true), Ok(false));
+            assert_eq!(q.enqueue(b"\x1b[1;2R", t_mid, cap, query_cap, control_cap, false), Ok(false));
+            assert_eq!(
+                q.enqueue(
+                    b"\x1b]7501;?:states=idle:kinds=permission\x1b\\",
+                    t_mid,
+                    cap,
+                    query_cap,
+                    control_cap,
+                    false
+                ),
+                Ok(false)
+            );
+            assert_eq!(q.enqueue(b"\x1b[?1;0c", t_mid, cap, query_cap, control_cap, false), Ok(false));
+
+            let t_ready = if use_visible_settle {
+                assert!(q.on_visible_output(t_mid));
+                t_mid + WINDOWS_STARTUP_POST_VISIBLE_SETTLE
+            } else {
+                t0 + WINDOWS_STARTUP_CTRL_C_GRACE
+            };
+
+            // Order MUST be: CPR -> OSC 7501 -> DA1 -> promoted SIGINT -> remaining 8 KiB bulk!
+            assert_eq!(q.next_action(t_ready, cap), NextWriteAction::Write(b"\x1b[1;2R".to_vec()));
+            assert_eq!(
+                q.next_action(t_ready, cap),
+                NextWriteAction::Write(b"\x1b]7501;?:states=idle:kinds=permission\x1b\\".to_vec())
+            );
+            assert_eq!(q.next_action(t_ready, cap), NextWriteAction::Write(b"\x1b[?1;0c".to_vec()));
+            assert_eq!(q.next_action(t_ready, cap), NextWriteAction::Write(vec![0x03]));
+            let s1 = q.next_action(t_ready, cap);
+            assert!(matches!(s1, NextWriteAction::Write(ref b) if b.len() == WINDOWS_WRITE_SLICE_BYTES));
+            assert_eq!(q.next_action(t_ready, cap), NextWriteAction::Idle);
+        }
 
         // First visible output arriving at 60s (after 5s deadline, with no prior poll) must mark
         // startup ready immediately instead of re-arming a 100ms hold.
         let mut q2 = WindowsStartupWriteQueue::new(t0);
         let t_60s = t0 + Duration::from_secs(60);
         assert!(q2.on_visible_output(t_60s));
-        assert_eq!(q2.enqueue(b"\x03", t_60s, cap, query_cap, false), Ok(true));
+        assert_eq!(q2.enqueue(b"\x03", t_60s, cap, query_cap, control_cap, false), Ok(true));
         assert_eq!(q2.next_action(t_60s, cap), NextWriteAction::Write(vec![0x03]));
     }
 
     #[test]
-    fn startup_queue_handles_many_small_deferred_writes_in_linear_time() {
+    fn startup_queue_handles_many_small_writes_and_mixed_promotions_in_linear_time() {
         let t0 = Instant::now();
         let cap = 16 * 1024 * 1024;
-        let query_cap = cap + 4 * 1024;
+        let query_cap = 256 * 1024;
+        let control_cap = 256 * 1024;
         let mut q = WindowsStartupWriteQueue::new(t0);
-        assert_eq!(q.enqueue(b"\x03", t0, cap, query_cap, false), Ok(true));
+        assert_eq!(q.enqueue(b"\x03", t0, cap, query_cap, control_cap, false), Ok(true));
         for _ in 0..32_000 {
-            assert_eq!(q.enqueue(b"x", t0, cap, query_cap, false), Ok(false));
+            assert_eq!(q.enqueue(b"x", t0, cap, query_cap, control_cap, false), Ok(false));
         }
-        assert_eq!(q.queued_bytes, 32_001);
+        // Also stress O(1) promotion with thousands of replies and interrupts (no quadratic scan).
+        for _ in 0..8_000 {
+            assert_eq!(q.enqueue(b"\x1b[I", t0, cap, query_cap, control_cap, false), Ok(false));
+            assert_eq!(q.enqueue(b"\x03", t0, cap, query_cap, control_cap, true), Ok(false));
+        }
         let t_ready = t0 + WINDOWS_STARTUP_CTRL_C_GRACE;
-        assert_eq!(q.next_action(t_ready, cap), NextWriteAction::Write(vec![0x03]));
-        let mut drained = 0usize;
+        let mut replies = 0usize;
+        let mut ints = 0usize;
+        let mut ordinary = 0usize;
         while let NextWriteAction::Write(chunk) = q.next_action(t_ready, cap) {
-            drained += chunk.len();
+            if chunk == b"\x1b[I" {
+                assert_eq!(ints, 0, "replies must drain before interrupts");
+                replies += 1;
+            } else if chunk == b"\x03" && ordinary == 0 && ints < 8_000 {
+                ints += 1;
+            } else {
+                ordinary += chunk.len();
+            }
         }
-        assert_eq!(drained, 32_000);
+        assert_eq!(replies, 8_000);
+        assert_eq!(ints, 8_000);
+        assert_eq!(ordinary, 32_001);
         assert_eq!(q.queued_bytes, 0);
     }
 }
