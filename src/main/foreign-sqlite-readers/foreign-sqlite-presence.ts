@@ -1,4 +1,3 @@
-import { codexStatePaths } from './codex-state-paths'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
@@ -65,29 +64,35 @@ export async function codexGoalsAbsent(
   return directory !== null && sqliteDatabaseAbsent(join(directory, 'goals_1.sqlite'))
 }
 
-export async function codexStateAbsent(
-  {
-    codexHomePath,
-    sqliteHomeEnv,
-    countSessions
-  }: {
-    codexHomePath: string
-    sqliteHomeEnv: string | null
-    countSessions?: boolean
-  },
-  found?: (paths: ReturnType<typeof codexStatePaths>) => void
-): Promise<boolean> {
-  const directory = await codexDatabaseDirectory(codexHomePath, sqliteHomeEnv)
-  if (directory === null) {
+export async function codexStateAbsent({
+  codexHomePath,
+  sqliteHomeEnv,
+  countSessions
+}: {
+  codexHomePath: string
+  sqliteHomeEnv: string | null
+  countSessions?: boolean
+}): Promise<boolean> {
+  if (isShare(codexHomePath)) {
+    return false
+  }
+  // Let the worker resolve configured homes once, alongside the SQLite read.
+  try {
+    const config = await stat(join(codexHomePath, 'config.toml'))
+    if (!config.isFile() || config.size > 0) {
+      return false
+    }
+  } catch (error) {
+    if (!isMissingPath(error)) {
+      return false
+    }
+  }
+  const directory = sqliteHomeEnv?.trim() || codexHomePath
+  if (isShare(directory)) {
     return false
   }
   try {
     const entries = await readdir(directory)
-    const paths = codexStatePaths(directory, entries)
-    if (paths.length) {
-      found?.(paths)
-      return false
-    }
     if (entries.some((name) => /^state_\d+\.sqlite(?:-wal|-journal|-shm)?$/i.test(name))) {
       return false
     }
@@ -206,16 +211,4 @@ export async function probeOpenCodeBinderSessions(dbPath: string, cursor: OpenCo
     }
   }
   return undefined
-}
-
-export function codexStateProbe<T extends Parameters<typeof codexStateAbsent>[0]>(request: T) {
-  const result: { stateDbPaths?: ReturnType<typeof codexStatePaths> } = {}
-  return {
-    // A queued read must discover upgrades after the preceding worker request finishes.
-    request: (busy: boolean) => (busy ? request : { ...request, ...result }),
-    absent: () =>
-      codexStateAbsent(request, (paths) => {
-        result.stateDbPaths = paths
-      })
-  }
 }

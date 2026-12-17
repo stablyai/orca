@@ -1,4 +1,3 @@
-import { codexStatePaths } from '../../../foreign-sqlite-readers/codex-state-paths'
 import { readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import SyncDatabase from '../../../sqlite/sync-database'
@@ -8,6 +7,7 @@ import { readCodexConfiguredSqliteHome } from '../../configuration/toml/config-t
 
 // Synchronous by design: only the foreign SQLite reader worker calls in (codex-state-db-off-main).
 
+const STATE_DB_FILE_PATTERN = /^state_(\d+)\.sqlite$/
 const INDEXED_THREADS_QUERY_CHUNK_SIZE = 500
 
 export type CodexStateDbIndexedThreadsResult =
@@ -30,12 +30,19 @@ function findCodexStateDbPaths(codexHomePath: string): { version: number; path: 
   } catch {
     return []
   }
-  return codexStatePaths(codexHomePath, entries)
+  const found: { version: number; path: string }[] = []
+  for (const name of entries) {
+    const match = STATE_DB_FILE_PATTERN.exec(name)
+    if (match) {
+      found.push({ version: Number(match[1]), path: join(codexHomePath, name) })
+    }
+  }
+  return found
 }
 
-function findNewestCodexStateDbPath(paths: ReturnType<typeof codexStatePaths>): string | null {
+function findNewestCodexStateDbPath(codexHomePath: string): string | null {
   let newest: { version: number; path: string } | null = null
-  for (const entry of paths) {
+  for (const entry of findCodexStateDbPaths(codexHomePath)) {
     if (!newest || entry.version > newest.version) {
       newest = entry
     }
@@ -68,11 +75,10 @@ export function resolveCodexSqliteHome(
 // No default: the worker's env is a spawn-time copy, so main's live value is always passed in.
 export function readCodexStateDbBackfillStatus(
   codexHomePath: string,
-  sqliteHomeEnv: string | null,
-  paths?: ReturnType<typeof codexStatePaths>
+  sqliteHomeEnv: string | null
 ): CodexStateDbBackfillStatus {
   const stateDbPath = findNewestCodexStateDbPath(
-    paths ?? findCodexStateDbPaths(resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv))
+    resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv)
   )
   if (!stateDbPath) {
     return { kind: 'missing' }
@@ -167,11 +173,9 @@ export function codexStateDbBackfillPendingStateFromStatus(
 export function readCodexStateDbIndexedThreads(
   codexHomePath: string,
   sqliteHomeEnv: string | null,
-  threadIds: readonly string[],
-  paths?: ReturnType<typeof codexStatePaths>
+  threadIds: readonly string[]
 ): CodexStateDbIndexedThreadsResult {
-  const stateDbPaths =
-    paths ?? findCodexStateDbPaths(resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv))
+  const stateDbPaths = findCodexStateDbPaths(resolveCodexSqliteHome(codexHomePath, sqliteHomeEnv))
   if (stateDbPaths.length === 0) {
     return { kind: 'missing' }
   }

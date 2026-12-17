@@ -143,12 +143,9 @@ type CodexStateThreadInfoRequest = {
   threadId: string
 }
 
-export type CodexStateDbPath = { version: number; path: string }
-
 type CodexStateDbBackfillRequest = {
   id: number
   kind: 'codexStateDbBackfill'
-  stateDbPaths?: CodexStateDbPath[]
   codexHomePath: string
   sqliteHomeEnv: string | null
   countSessions: boolean
@@ -157,7 +154,6 @@ type CodexStateDbBackfillRequest = {
 type CodexStateDbIndexedThreadsRequest = {
   id: number
   kind: 'codexStateDbIndexedThreads'
-  stateDbPaths?: CodexStateDbPath[]
   codexHomePath: string
   sqliteHomeEnv: string | null
   threadIds: readonly string[]
