@@ -187,7 +187,7 @@ describe('MobileNativeChatComposerField.web', () => {
   })
 
   it('latches afterDraftInHold after submitting a draft until a fresh primary modifier press', () => {
-    const calls: Array<{ value: string; afterDraftInHold: boolean | undefined }> = []
+    const calls: { value: string; afterDraftInHold: boolean | undefined }[] = []
     const { editor } = mount({
       initialValue: 'queued draft',
       onKeyboardSubmit: (current, clear, afterDraftInHold) => {
