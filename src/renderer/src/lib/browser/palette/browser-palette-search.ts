@@ -1,5 +1,5 @@
 import '../../../../../shared/orca-profiles/constants'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
+import { isBlankBrowserUrl } from '../../../../../shared/browser/browser-blank-page'
 import type {
   BrowserPage,
   BrowserWorkspace
@@ -98,9 +98,7 @@ function isBrowserPaletteQueryTooLarge(
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export function isBlankBrowserUrl(url: string): boolean {
-  return url === 'about:blank' || url === ORCA_BROWSER_BLANK_URL
-}
+export { isBlankBrowserUrl }
 
 export function formatBrowserPaletteUrl(url: string): string {
   if (isBlankBrowserUrl(url)) {

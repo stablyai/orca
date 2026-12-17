@@ -259,6 +259,21 @@ function compareRanked(a: RankedResult, b: RankedResult): number {
   return a.result.id.localeCompare(b.result.id)
 }
 
+export function prepareCmdJMiddleQuery(query: string) {
+  if (isCmdJPaletteQueryTooLarge(query)) {
+    return null
+  }
+  const normalizedQuery = normalizeCmdJPaletteQuery(query)
+  if (
+    !isCmdJPaletteQueryLongEnough(normalizedQuery) ||
+    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
+  ) {
+    return null
+  }
+  const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
+  return queryTokens.length > 0 ? { normalizedQuery, queryTokens } : null
+}
+
 export function rankCmdJMiddleResults({
   query,
   settingsResults,
@@ -268,17 +283,11 @@ export function rankCmdJMiddleResults({
   settingsResults: readonly CmdJSettingsResult[]
   actionResults: readonly CmdJActionResult[]
 }): CmdJRankedMiddleResult[] {
-  if (isCmdJPaletteQueryTooLarge(query)) {
+  const prepared = prepareCmdJMiddleQuery(query)
+  if (!prepared) {
     return []
   }
-  const normalizedQuery = normalizeCmdJPaletteQuery(query)
-  if (
-    !isCmdJPaletteQueryLongEnough(normalizedQuery) ||
-    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
-  ) {
-    return []
-  }
-  const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
+  const { normalizedQuery, queryTokens } = prepared
   const settings = settingsResults
   const actions = actionResults
   const actionVerbKeywords = actions.flatMap((action) => action.verbKeywords)
