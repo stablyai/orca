@@ -17,22 +17,26 @@ import {
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { formatBareUsagePercentage, formatScopedUsageTitle } from './usage-percentage-label'
 import { getUsageHealthTone } from './usage-health-tone'
-import { UsageBar, UsageValue } from './usage-meter'
+import { UsageBar, UsagePaceDelta, UsageValue } from './usage-meter'
 import { formatSummaryPoolGroupLabel } from './usage-pool-label'
+import { evaluateUsagePace, getUsagePaceTextStyle } from '@/lib/usage-pace'
 
 function ScopedUsageFlag({
   p,
   section,
   display,
+  now,
   className
 }: {
   p: ProviderRateLimits
   section: UsageSection
   display: UsagePercentageDisplay
+  now: number
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const label = formatSummaryPoolGroupLabel(p, section.window) ?? section.label
+  const pace = evaluateUsagePace(section.window, now)
   return (
     <span
       data-usage-scoped-urgent
@@ -43,7 +47,10 @@ function ScopedUsageFlag({
           : 'shrink-0 text-2xs tabular-nums text-muted-foreground'
       }
     >
-      {`${label} ${formatBareUsagePercentage(section.window.usedPercent, display, t)}`}
+      {`${label} `}
+      <span className="usage-pace-text" style={getUsagePaceTextStyle(pace.color)}>
+        {formatBareUsagePercentage(section.window.usedPercent, display, t)}
+      </span>
     </span>
   )
 }
@@ -73,6 +80,7 @@ export function UsageRosterRowSummary({
   if (!headline) {
     // Why: a Fable/MCP-only reading is still a reading; show it where the value goes, at any level.
     const only = getTopScopedSection(p, t)
+    const onlyPace = only ? evaluateUsagePace(only.window, now) : null
     return (
       <span className="ml-auto flex shrink-0 items-center gap-2">
         {only ? (
@@ -82,7 +90,12 @@ export function UsageRosterRowSummary({
             className="text-right text-[12px] font-medium tabular-nums"
           >
             <span className="text-[11px] font-normal text-muted-foreground">{only.label}</span>{' '}
-            {formatBareUsagePercentage(only.window.usedPercent, display, t)}
+            <span
+              className="usage-pace-text"
+              style={onlyPace ? getUsagePaceTextStyle(onlyPace.color) : undefined}
+            >
+              {formatBareUsagePercentage(only.window.usedPercent, display, t)}
+            </span>
           </span>
         ) : (
           <span data-usage-not-checked className="text-[11px] text-muted-foreground">
@@ -116,6 +129,7 @@ export function UsageRosterRowSummary({
             p={p}
             section={scoped}
             display={display}
+            now={now}
             className={poolLabel ? '@max-[380px]:hidden' : undefined}
           />
           {poolLabel ? (
@@ -128,12 +142,17 @@ export function UsageRosterRowSummary({
           ) : null}
         </>
       ) : resetLabel ? (
-        <span
-          data-usage-reset
-          aria-label={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
-          className="text-2xs text-muted-foreground @max-[340px]:hidden"
-        >
-          {resetLabel}
+        <span className="flex items-center gap-1.5 @max-[340px]:hidden">
+          <span
+            data-usage-reset
+            aria-label={formatResetsInCaption(resetsAt, now, intlLocale, t) ?? undefined}
+            className="text-2xs text-muted-foreground"
+          >
+            {resetLabel}
+          </span>
+          {!blocker ? (
+            <UsagePaceDelta window={headline.window} now={now} className="text-2xs opacity-85" />
+          ) : null}
         </span>
       ) : null}
       {poolLabel ? (
@@ -144,11 +163,16 @@ export function UsageRosterRowSummary({
       <UsageBar
         usedPercent={headline.window.usedPercent}
         display={display}
-        className="h-[5px] w-[30px]"
+        tone={blocker ? 'plain' : 'pace'}
+        window={headline.window}
+        now={now}
+        className="h-[6px] w-[44px]"
       />
       <UsageValue
         usedPercent={headline.window.usedPercent}
         display={display}
+        window={blocker ? undefined : headline.window}
+        now={now}
         className="w-9 text-right text-[12px] font-medium"
       />
     </span>

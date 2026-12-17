@@ -9,15 +9,14 @@ import type {
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import {
-  getDisplayedUsagePercentage,
   normalizeUsagePercentageDisplay,
   clampUsedPercent
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
-import { usageBarClass } from './usage-health-tone'
+import { UsageBar, UsageValue } from './usage-meter'
 import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
 import { formatResetDuration } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { formatBareUsagePercentage, formatUsagePercentageLabel } from './usage-percentage-label'
+import { formatUsagePercentageLabel } from './usage-percentage-label'
 import { getUsageRosterRowState } from './usage-roster-row-state'
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -138,15 +137,21 @@ export function InlineUsageBars({
             }${blockedReason ? `, ${blockedReason}` : ''}`}
           >
             <span className="truncate">{window.label}</span>
-            <div className="h-1 overflow-hidden rounded-full bg-muted">
-              <div
-                className={`h-full rounded-full ${usageBarClass(window.used, blocker ? 'plain' : 'health')}`}
-                style={{ width: `${getDisplayedUsagePercentage(window.used, display)}%` }}
-              />
-            </div>
-            <span className="text-right tabular-nums">
-              {formatBareUsagePercentage(window.used, display, t)}
-            </span>
+            <UsageBar
+              usedPercent={window.used}
+              display={display}
+              tone={blocker ? 'plain' : 'pace'}
+              window={window.source}
+              now={now}
+              className="h-1.5 w-full"
+            />
+            <UsageValue
+              usedPercent={window.used}
+              display={display}
+              window={blocker ? undefined : window.source}
+              now={now}
+              className="text-right"
+            />
             <span className="text-right break-keep tabular-nums">{resetDuration}</span>
           </div>
         )

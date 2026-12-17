@@ -10,6 +10,7 @@ import { compareUsageWindows } from '../../../../../shared/agent-usage/display/u
 import { formatPoolWindowLabel } from './usage-pool-label'
 import { formatBareUsagePercentage } from './usage-percentage-label'
 import { useTranslate } from '../../../i18n/use-translate'
+import { evaluateUsagePace, getUsagePaceTextStyle } from '@/lib/usage-pace'
 
 // Why not `name`: it repeats when agy omits bucket names, so key by length and its occurrence count.
 function keyedWindows(
@@ -28,12 +29,14 @@ export function GroupedPoolUsage({
   visibleBuckets,
   allBuckets,
   display,
-  now
+  now,
+  paceNow
 }: {
   visibleBuckets: readonly GroupedUsagePool[]
   allBuckets: readonly RateLimitBucket[]
   display: UsagePercentageDisplay
   now?: number
+  paceNow?: number
 }): React.JSX.Element {
   const t = useTranslate()
   const poolLabels = createPoolGroupLabelIndex(allBuckets)
@@ -58,10 +61,16 @@ export function GroupedPoolUsage({
             {windows.map(({ bucket, key }, index) => {
               const percentage = formatBareUsagePercentage(bucket.usedPercent, display, t)
               const window = formatPoolWindowLabel(bucket, t, now)
+              const pace = evaluateUsagePace(bucket, paceNow ?? now)
               return (
                 <React.Fragment key={key}>
                   {index > 0 ? <span className="text-muted-foreground">·</span> : null}
-                  <span className="tabular-nums">{`${percentage} ${window}`.trim()}</span>
+                  <span
+                    className="usage-pace-text tabular-nums"
+                    style={getUsagePaceTextStyle(pace.color)}
+                  >
+                    {`${percentage} ${window}`.trim()}
+                  </span>
                 </React.Fragment>
               )
             })}
