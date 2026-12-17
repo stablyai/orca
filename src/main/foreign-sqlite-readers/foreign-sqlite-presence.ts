@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs'
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
@@ -40,12 +41,14 @@ async function codexDatabaseDirectory(home: string, sqliteHomeEnv: string | null
   if (isShare(home)) {
     return null
   }
+  let stamp = 'missing'
   let configured: string | null = null
   try {
     // Leave large configs and uncertain reads to the worker.
     const config = await readNodeFileWithinLimit(join(home, 'config.toml'), 64 * 1024, {
       regularFileOnly: true
     })
+    stamp = stampToken(config.stats)
     configured = readCodexConfiguredSqliteHome(config.buffer.toString('utf8'))
   } catch (error) {
     if (!isMissingPath(error)) {
@@ -53,16 +56,19 @@ async function codexDatabaseDirectory(home: string, sqliteHomeEnv: string | null
     }
   }
   const directory = configured || sqliteHomeEnv?.trim() || home
-  return isShare(directory) ? null : directory
+  return isShare(directory) ? null : { directory, stamp }
 }
 
 export async function codexGoalsAbsent(
   home: string,
   sqliteHomeEnv: string | null
 ): Promise<boolean> {
-  const directory = await codexDatabaseDirectory(home, sqliteHomeEnv)
-  return directory !== null && sqliteDatabaseAbsent(join(directory, 'goals_1.sqlite'))
+  const resolved = await codexDatabaseDirectory(home, sqliteHomeEnv)
+  return resolved !== null && sqliteDatabaseAbsent(join(resolved.directory, 'goals_1.sqlite'))
 }
+
+// A hint can only dispatch a fresh worker read, never select a database or prove absence.
+const lastLocalIndex = new Map<string, { config: string; path: string }>()
 
 export async function codexStateAbsent({
   codexHomePath,
@@ -73,27 +79,34 @@ export async function codexStateAbsent({
   sqliteHomeEnv: string | null
   countSessions?: boolean
 }): Promise<boolean> {
-  if (isShare(codexHomePath)) {
-    return false
-  }
-  // Let the worker resolve configured homes once, alongside the SQLite read.
-  try {
-    const config = await stat(join(codexHomePath, 'config.toml'))
-    if (!config.isFile() || config.size > 0) {
+  const hint = lastLocalIndex.get(codexHomePath)
+  if (hint && !sqliteHomeEnv?.trim()) {
+    const stamp = await statStamp(join(codexHomePath, 'config.toml'))
+    if (
+      (stamp === 'missing' ? 'missing' : stamp?.token) === hint.config &&
+      !(await absent(hint.path))
+    ) {
       return false
     }
-  } catch (error) {
-    if (!isMissingPath(error)) {
-      return false
-    }
+    lastLocalIndex.delete(codexHomePath)
   }
-  const directory = sqliteHomeEnv?.trim() || codexHomePath
-  if (isShare(directory)) {
+  const resolved = await codexDatabaseDirectory(codexHomePath, sqliteHomeEnv)
+  if (!resolved) {
     return false
   }
+  const { directory, stamp: config } = resolved
   try {
     const entries = await readdir(directory)
-    if (entries.some((name) => /^state_\d+\.sqlite(?:-wal|-journal|-shm)?$/i.test(name))) {
+    const candidate = entries.find((name) =>
+      /^state_\d+\.sqlite(?:-wal|-journal|-shm)?$/i.test(name)
+    )
+    if (candidate) {
+      if (directory === codexHomePath && !sqliteHomeEnv?.trim()) {
+        if (lastLocalIndex.size >= 32) {
+          lastLocalIndex.clear()
+        }
+        lastLocalIndex.set(codexHomePath, { config, path: join(directory, candidate) })
+      }
       return false
     }
   } catch (error) {
@@ -124,11 +137,15 @@ type SqliteTripletStamp =
   | { missing: true }
   | { missing: false; token: string | null; settled: boolean }
 
+function stampToken(info: Stats): string {
+  return `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`
+}
+
 async function statStamp(path: string): Promise<StatStamp> {
   try {
     const info = await stat(path)
     return {
-      token: `${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`,
+      token: stampToken(info),
       newestMs: Math.max(info.mtimeMs, info.ctimeMs)
     }
   } catch (error) {
