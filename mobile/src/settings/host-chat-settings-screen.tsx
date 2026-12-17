@@ -138,11 +138,17 @@ export default function HostChatSettingsScreen({
     }
     let cancelled = false
     const writesAtStart = writesStarted.current
+    const generation = client.getGeneration?.()
     setReadFailed(false)
     void hostChatSettingsRead
       .request(client)
       .then((reply) => {
         const verdict = hostChatSettingsRead.interpret(reply)
+        // A snapshot from before a transport migration may be stale, so read again.
+        if (!cancelled && client.getGeneration?.() !== generation) {
+          setReadAttempt((attempt) => attempt + 1)
+          return
+        }
         // A write that started after this read already replied with newer settings.
         if (!cancelled && writesAtStart === writesStarted.current) {
           showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
@@ -191,33 +197,42 @@ export default function HostChatSettingsScreen({
       // Only writes that reply with full settings make an earlier read stale.
       writesStarted.current += 1
       showSettings({ ...previous, [key]: value })
+      const writeGeneration = client.getGeneration?.()
       try {
         const reply = await hostChatSettingWrite.request(client, { [key]: value })
         const verdict = hostChatSettingWrite.interpret(reply)
         if (!verdict.accepted || !verdict.value) {
           throw new Error('refused')
         }
-        showSettings(verdict.value)
-      } catch (error) {
-        if (isRpcDeliveryUnknown(error)) {
-          // The host may have saved it: keep the lock until it reports what it kept.
-          setUnverified(true)
-          const reread = await hostChatSettingsRead.request(client).then(
-            (reply) => hostChatSettingsRead.interpret(reply),
-            () => null
-          )
-          // A refused reread reports nothing, so the guess and its lock stay.
-          if (reread?.accepted) {
-            showSettings(reread.value ?? {})
-            setUnverified(false)
-          }
-          setWriteNotice(reread?.accepted ? 'unconfirmed' : 'unreadable')
+        // A reply from before a transport migration is saved but may be stale: reread below.
+        if (client.getGeneration?.() === writeGeneration) {
+          showSettings(verdict.value)
           return
         }
-        // Revert only this key; a read may have landed since the snapshot.
-        showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
-        setWriteNotice('failed')
+      } catch (error) {
+        if (!isRpcDeliveryUnknown(error)) {
+          // Revert only this key; a read may have landed since the snapshot.
+          showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
+          setWriteNotice('failed')
+          return
+        }
       }
+      // The host may have saved it: keep the lock until it reports what it kept.
+      setUnverified(true)
+      const rereadGeneration = client.getGeneration?.()
+      const reread = await hostChatSettingsRead.request(client).then(
+        (reply) => hostChatSettingsRead.interpret(reply),
+        () => null
+      )
+      // A refused or pre-migration reread reports nothing current, so the guess and its lock stay.
+      const current = reread?.accepted && client.getGeneration?.() === rereadGeneration
+      if (current) {
+        showSettings(reread.value ?? {})
+        setUnverified(false)
+      } else if (client.getGeneration?.() !== rereadGeneration) {
+        setReadAttempt((attempt) => attempt + 1)
+      }
+      setWriteNotice(current ? 'unconfirmed' : 'unreadable')
     })
   }
 

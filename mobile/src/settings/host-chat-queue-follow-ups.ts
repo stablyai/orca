@@ -75,6 +75,8 @@ export function useHostChatQueueFollowUps(
         return shown
       }
       const writeAnswer = preference.beginAnswer()
+      // A report any time after the write began shows the current value, so it settles the write.
+      const reportsBeforeWrite = reports.current
       setPick(next)
       try {
         const reply = await nativeChatQueueFollowUpsWrite.request(client, {
@@ -86,8 +88,13 @@ export function useHostChatQueueFollowUps(
         }
         // A cached pre-write read must not answer a reread while the change stream is down.
         invalidateHostSettingsCache(client)
-        settle(writeAnswer, verdict.value)
-        return 'saved'
+        if (settle(writeAnswer, verdict.value)) {
+          return 'saved'
+        }
+        // A declined answer (another connection) is unconfirmed until the computer reports again.
+        setPick(null)
+        setUnverified(true)
+        return 'unreadable'
       } catch (error) {
         if (!isRpcDeliveryUnknown(error)) {
           settle(writeAnswer, null)
@@ -95,7 +102,6 @@ export function useHostChatQueueFollowUps(
         }
       }
       // The host may have applied it, so show what it reports instead of asking for a retry.
-      const reportsBeforeReread = reports.current
       try {
         invalidateHostSettingsCache(client)
         const rereadAnswer = preference.beginAnswer()
@@ -110,8 +116,7 @@ export function useHostChatQueueFollowUps(
         // Unreadable: the row falls back to the computer's last report below.
       }
       settle(writeAnswer, null)
-      // A report during the reread already shows the current value, so it settles the write.
-      if (reports.current !== reportsBeforeReread) {
+      if (reports.current !== reportsBeforeWrite) {
         return 'unconfirmed'
       }
       if (id === latestWrite.current) {
