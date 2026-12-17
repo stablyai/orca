@@ -36,6 +36,8 @@ export type OrcaProfileCloudSummary = {
     cloudProfileId: string
     mode: 'not_governed' | 'member' | 'off' | 'remind' | 'auto' | 'unknown'
   }
+  /** Persisted when a revoked/rejected session is cleared; cleared on sign-in or explicit sign-out. */
+  unexpectedSignoutEventId?: string
 }
 
 export type OrcaCloudOrgSummary = {
@@ -53,6 +55,8 @@ export type OrcaProfileAuthState = 'local' | 'unconfigured' | 'connected' | 'rec
 export type OrcaProfileAuthStatus = {
   activeProfileId: string
   configured: boolean
+  /** Configured Orca Cloud sign-in origin (e.g. production or staging), when cloud auth is configured. */
+  signInOrigin?: string
   state: OrcaProfileAuthState
   persistence: OrcaCloudSessionPersistence
   cloud?: OrcaProfileCloudSummary

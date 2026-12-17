@@ -1,9 +1,11 @@
+import { focusedWindow } from '../../window/app-window-registry'
+import { resolveSenderWindow } from '../../window/app-window-routing'
 import { translateMain } from '../../i18n/main-i18n'
 import {
   PET_BUNDLE_DEFAULT_LABEL,
   PetImportError
 } from '../../../shared/pets/pet-import-failure-copy'
-import { BrowserWindow, dialog } from 'electron'
+import { dialog } from 'electron'
 import { mkdir, readFile, rename, rm, stat } from 'node:fs/promises'
 import { randomUUID } from 'node:crypto'
 import { basename, dirname, join } from 'node:path'
@@ -19,8 +21,7 @@ import { copyFileNoFollow, isSymlink } from './pet-symlink-safe-copy'
 export async function importPetBundle(
   event: Electron.IpcMainInvokeEvent
 ): Promise<CustomPet | null> {
-  const senderWindow =
-    BrowserWindow.fromWebContents(event.sender) ?? BrowserWindow.getFocusedWindow()
+  const senderWindow = resolveSenderWindow(event.sender) ?? focusedWindow()?.window ?? null
   // Finder may select pet.json inside the bundle; accept it and use its parent.
   const options: Electron.OpenDialogOptions = {
     title: translateMain('native.dialog.importPetBundle', 'Pick a .codex-pet bundle'),

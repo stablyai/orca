@@ -1,18 +1,21 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { agentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
+import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { AgentSessionExecutionOptions } from '../../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { queueBatchCompatibility } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
 import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
   QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
+  HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestOperationId
@@ -392,6 +395,144 @@ describe('send-bound in-chat switching edge invariants', () => {
     }).result
     expect(queuedPick).toMatchObject({ ok: true, value: { queued: {} } })
     expect(hasOpenDispatch).toHaveBeenCalledTimes(1)
+
+    if (!queuedPick.ok || !('queued' in queuedPick.value)) {
+      throw new Error('expected a queued pick')
+    }
+    const { messageId } = queuedPick.value.queued
+    const deliveries = current.dispatch.mock.calls.length
+    expect(await current.sendNow(messageId)).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', details: { reason: 'workerTaskOpen' } }
+    })
+    expect(await current.handoff(messageId)).toBeUndefined()
+    expect(await card(current, messageId)).toMatchObject({ state: 'waiting' })
+
+    // Send all also refuses a cross-agent batch while the worker task is open, leaving both cards intact.
+    const secondPick = await current.send('Second queued while owed', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!secondPick.ok || !('queued' in secondPick.value)) {
+      throw new Error('expected a second queued pick')
+    }
+    const secondId = secondPick.value.queued.messageId
+    const page = await current.host.history({ sessionId: SESSION, direction: 'tail' })
+    if (!page.ok || !page.page.queuedMessages || page.page.queuedMessages.length !== 2) {
+      throw new Error('expected two queued picks')
+    }
+    const batch = {
+      revision: page.page.queuedMessages[0]!.batchRevision!,
+      messageIds: page.page.queuedMessages.map((entry) => entry.messageId)
+    }
+    const batchId = hostTestOperationId()
+    expect(
+      await current.host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+        envelope: {
+          ...current.envelope({ batch }, 'agentSession.queuedMessagesSendAll', batchId),
+          expectedRuntimeFence: current.store.getConversation(SESSION)!.currentFence
+        },
+        batch
+      })
+    ).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', details: { reason: 'workerTaskOpen' } }
+    })
+    expect(await current.handoff(messageId)).toBeUndefined()
+    expect(await current.handoff(secondId)).toBeUndefined()
+    expect(await card(current, messageId)).toMatchObject({ state: 'waiting' })
+    expect(await card(current, secondId)).toMatchObject({ state: 'waiting' })
+
+    owed = false
+    expect(await current.sendNow(messageId)).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  })
+
+  it('refuses cross-agent sendNow during a running worker turn and queues/refuses while child work owes a wake-up', async () => {
+    let owed = true
+    let childWork: AgentChildWorkView[] = []
+    const current = await createRig({
+      hostDeps: {
+        hasOpenDispatch: () => owed,
+        statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+      }
+    })
+    const running = await current.workingSend()
+    const picked = await current.send('Switch while worker runs', 'queue-if-active', {
+      targetSelection: { agent: 'codex' }
+    }).result
+    if (!picked.ok || !('queued' in picked.value)) {
+      throw new Error('expected pick to queue while worker runs')
+    }
+    expect(await current.sendNow(picked.value.queued.messageId)).toMatchObject({
+      ok: false,
+      refusal: { code: 'agent_session_operation_invalid', details: { reason: 'workerTaskOpen' } }
+    })
+    expect(current.interruptTurn).not.toHaveBeenCalled()
+
+    await current.settleAccepted(running, 'running')
+    expect(
+      await current.host.queuedMessageDelete(QUEUED_RIG_CALLER, {
+        envelope: current.envelope(
+          { messageId: picked.value.queued.messageId },
+          'agentSession.queuedMessageDelete',
+          hostTestOperationId()
+        ),
+        messageId: picked.value.queued.messageId
+      })
+    ).toMatchObject({ ok: true, value: { deleted: true } })
+
+    // Worker task ended, but settled child work still owes the current agent a wake-up turn.
+    owed = false
+    childWork = [
+      childRecord({ id: 'bg-1', kind: 'command', state: 'done', settledAt: HOST_TEST_NOW + 60_000 })
+    ]
+    const bgPick = await current.send('Switch while background task owes wake-up', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(bgPick).toMatchObject({ ok: true, value: { queued: {} } })
+    if (!bgPick.ok || !('queued' in bgPick.value)) {
+      throw new Error('expected pick to queue while child work owes wake-up')
+    }
+    expect(await current.sendNow(bgPick.value.queued.messageId)).toMatchObject({
+      ok: false,
+      refusal: {
+        code: 'agent_session_operation_invalid',
+        details: { reason: 'backgroundTasksRunning' }
+      }
+    })
+    expect(await current.handoff(bgPick.value.queued.messageId)).toBeUndefined()
+
+    // Once the owed wake-up clears, the queued drain automatically switches and dispatches.
+    childWork = []
+    const deliveries = current.dispatch.mock.calls.length
+    current.host.collaboratorsForTests().clientDelivery.publishGenerationEnded(SESSION)
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+  })
+
+  it('switches away from an exited agent whose child work settled after its last turn', async () => {
+    let childWork: AgentChildWorkView[] = []
+    const current = await createRig({
+      hostDeps: {
+        statusSink: { publish: () => {}, forget: () => {}, readChildWork: () => childWork }
+      }
+    })
+    await current.settleAccepted(await current.workingSend(), 'running')
+    const { lifetime } = current.host.collaboratorsForTests()
+    await current.host.serialize(SESSION, () =>
+      lifetime.stopAgent(SESSION, { cause: 'evict', resting: true })
+    )
+    childWork = [
+      childRecord({ id: 'bg-1', kind: 'agent', state: 'done', settledAt: HOST_TEST_NOW + 60_000 })
+    ]
+    const deliveries = current.dispatch.mock.calls.length
+    const pick = await current.send('Switch after stop', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    expect(pick).toMatchObject({ ok: true })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(deliveries + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
   })
 
   it('failed switch account lookup returns a typed agentSwitchFailed card with display names and no divider', async () => {

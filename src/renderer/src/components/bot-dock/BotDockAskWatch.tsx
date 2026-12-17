@@ -2,7 +2,7 @@
 // (without marking it seen), and hands the dock's bridge the ask, a way to answer it, and its chat.
 import { useEffect, useMemo } from 'react'
 import { openBotHomeTab } from '@/lib/bot-catalog'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotDockAsk } from '../../../../shared/bots/bot-dock-snapshot'
 import { botWaitingChats } from '../../../../shared/bots/bot-now'
@@ -66,9 +66,9 @@ export function BotDockAskWatch({
   botKey: string
   onAsk: BotDockAskReport
 }): React.JSX.Element | null {
-  const homeWaits = useAppStore((state) => {
+  const homeWaits = useAppStoreKey('agentStatusByPaneKey', (statuses) => {
     const status = bot.chatSessionId
-      ? state.agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state
+      ? statuses.get(chatPaneKey(bot.chatSessionId))?.state
       : undefined
     return status === 'waiting' || status === 'blocked'
   })

@@ -1,5 +1,5 @@
-// The Bots sidebar's saved list and each bot's state, read once, so the sidebar and the Bot Dock
-// never disagree about a bot.
+// Every saved bot and its state for the Bot Dock, built from the same reads as the Bots sidebar.
+// Unlike the sidebar, this is not scoped to a window.
 import { useMemo } from 'react'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { useBotHomeWorkspaces, useBots } from '@/lib/bot-catalog'

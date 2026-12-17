@@ -7,6 +7,7 @@ import { applyStartupAppTheme, useAppThemePaint } from './app-shell/appearance/u
 import { buildAppFontFamily } from './app-shell/appearance/app-font-family'
 import { I18nProvider } from './i18n/I18nProvider'
 import { useAppStore } from './store/index'
+import { useAppStoreKey } from './store/use-app-store-keys'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
@@ -40,7 +41,7 @@ if (!rootElement) {
 }
 
 function DockSettingsSync(): null {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   useReduceVisualEffects(settings?.reduceVisualEffects)
   useAppThemePaint()
   useEffect(() => {

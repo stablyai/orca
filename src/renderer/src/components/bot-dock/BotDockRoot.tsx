@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } fr
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { parseBotAvatar } from '../../../../shared/bot-avatar'
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
@@ -167,7 +167,9 @@ export function BotDockRoot(): React.JSX.Element {
   const [pictures, setPictures] = useState<BotDockPictures>(NO_PICTURES)
   const [expanded, setExpanded] = useState(false)
   const [sentAsks, markSent] = useBotDockSentAsks()
-  const side = useAppStore((state) => (state.settings?.botDockSide === 'left' ? 'left' : 'right'))
+  const side = useAppStoreKey('settings', (settings) =>
+    settings?.botDockSide === 'left' ? 'left' : 'right'
+  )
   useEffect(() => {
     const api = window.api.botDock
     if (!api) {

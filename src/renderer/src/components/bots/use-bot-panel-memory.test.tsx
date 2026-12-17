@@ -9,6 +9,8 @@ import {
   persistedUIWriteFieldsToWireUpdate
 } from '@/store/slices/ui/persisted-ui-write-baseline'
 import { makePersistedUI } from '@/store/slices/ui/ui-slice-test-harness'
+import { makeVisiblePendingWorktreeCreation } from '@/lib/workspace/creation/pending-worktree-creation.test-fixture'
+import { selectRightSidebarOwnerWorktreeId } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useBotPanelMemory } from './use-bot-panel-memory'
 
 const BOT_HOME = 'bot-home'
@@ -30,6 +32,17 @@ function launch(persisted: PersistedUIState, workspaceId: string): void {
 
 function navigate(workspaceId: string): void {
   act(() => useAppStore.setState({ activeWorktreeId: workspaceId }))
+}
+
+/** Shows the creation surface over the active workspace, as starting a new workspace does. */
+function startCreation(): void {
+  act(() =>
+    useAppStore.setState({
+      activeView: 'terminal',
+      pendingWorktreeCreations: { c1: makeVisiblePendingWorktreeCreation('c1') },
+      activePendingCreationId: 'c1'
+    })
+  )
 }
 
 /** What the persisted-UI writer would save now. */
@@ -102,6 +115,22 @@ describe('useBotPanelMemory', () => {
     expect(useAppStore.getState().rightSidebarOpenBeforeBots).toBeNull()
     expect(pendingWrite()).toEqual({})
   })
+  it('does not auto-open or hijack right sidebar persistence in a popped-out tab window', () => {
+    vi.stubGlobal('api', {
+      ui: { set: async () => {} },
+      ownership: { windowKey: 'tab-bot-1', windowKind: 'tab' }
+    })
+
+    launch(makePersistedUI({ rightSidebarOpen: false }), BOT_HOME)
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+    expect(useAppStore.getState().rightSidebarOpenBeforeBots).toBeNull()
+    expect(pendingWrite()).toEqual({})
+
+    act(() => useAppStore.getState().toggleRightSidebar())
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    expect(pendingWrite()).toEqual({ rightSidebarOpen: true })
+    expect(window.localStorage.getItem('orca.bots.panelClosed')).toBeNull()
+  })
 
   it('keeps the workspace tab when a bot page tab is picked', () => {
     launch(makePersistedUI({ rightSidebarOpen: true, rightSidebarTab: 'source-control' }), 'ws')
@@ -125,5 +154,36 @@ describe('useBotPanelMemory', () => {
     })
     expect(useAppStore.getState().rightSidebarTab).toBe('checks')
     expect(pendingWrite()).toEqual({ rightSidebarTab: 'checks' })
+  })
+
+  it('shows the panel from before bots while a workspace is created from a bot page', () => {
+    launch(makePersistedUI({ rightSidebarOpen: false }), 'ws')
+    navigate(BOT_HOME)
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+
+    startCreation()
+    expect(selectRightSidebarOwnerWorktreeId(useAppStore.getState())).toBeNull()
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+
+    // Activation hands off in one write (as setActiveWorktree does), so no bot page shows in between.
+    act(() => useAppStore.setState({ activeWorktreeId: 'ws', activePendingCreationId: null }))
+    expect(selectRightSidebarOwnerWorktreeId(useAppStore.getState())).toBe('ws')
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+    expect(window.localStorage.getItem('orca.bots.panelClosed')).toBeNull()
+    expect(pendingWrite()).toEqual({})
+  })
+
+  it('reopens the bot panel when creation from its page is cancelled', () => {
+    launch(makePersistedUI({ rightSidebarOpen: false }), 'ws')
+    navigate(BOT_HOME)
+    startCreation()
+    expect(useAppStore.getState().rightSidebarOpen).toBe(false)
+
+    act(() => useAppStore.getState().setActivePendingWorktreeCreation(null))
+
+    expect(selectRightSidebarOwnerWorktreeId(useAppStore.getState())).toBe(BOT_HOME)
+    expect(useAppStore.getState().rightSidebarOpen).toBe(true)
+    expect(window.localStorage.getItem('orca.bots.panelClosed')).toBeNull()
+    expect(pendingWrite()).toEqual({})
   })
 })

@@ -12,6 +12,7 @@ import { DialogCancel, DialogWarning } from '@/components/ui/dialog-parts'
 import { Button } from '@/components/ui/button'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useAppStore } from '@/store'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { toSshExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
@@ -46,23 +47,29 @@ function isForgetModalData(data: unknown): data is ForgetSshWorkspaceModalData {
 
 export function ForgetSshWorkspaceDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  const modalData = useAppStore((s) => s.modalData)
+  const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
-  const hostLabel = useAppStore((s) => {
-    const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
-    const targetId = resolution && resolution.kind !== 'not-ssh' ? resolution.targetId : undefined
-    if (!targetId) {
-      return ''
+  const hostLabel = useAppStoreFields(
+    ['modalData', 'sshTargetLabels', 'removedSshTargetLabels'],
+    (s) => {
+      const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
+      const targetId = resolution && resolution.kind !== 'not-ssh' ? resolution.targetId : undefined
+      if (!targetId) {
+        return ''
+      }
+      // Retain removed-host labels for ghost workspaces before falling back to raw IDs.
+      return s.sshTargetLabels.get(targetId) ?? s.removedSshTargetLabels.get(targetId) ?? targetId
     }
-    // Retain removed-host labels for ghost workspaces before falling back to raw IDs.
-    return s.sshTargetLabels.get(targetId) ?? s.removedSshTargetLabels.get(targetId) ?? targetId
-  })
-  const connectionStatus = useAppStore((s): SshConnectionStatus | undefined => {
-    const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
-    return resolution?.kind === 'saved'
-      ? s.sshConnectionStates.get(resolution.targetId)?.status
-      : undefined
-  })
+  )
+  const connectionStatus = useAppStoreFields(
+    ['modalData', 'sshConnectionStates'],
+    (s): SshConnectionStatus | undefined => {
+      const resolution = isForgetModalData(s.modalData) ? s.modalData.resolution : null
+      return resolution?.kind === 'saved'
+        ? s.sshConnectionStates.get(resolution.targetId)?.status
+        : undefined
+    }
+  )
   const [busy, setBusy] = useState(false)
   const mountedRef = useMountedRef()
   const unsavedTargets = useMemo(

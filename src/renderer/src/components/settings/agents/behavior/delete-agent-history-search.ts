@@ -5,11 +5,11 @@ import { translateSearchKeyword } from '../../search/settings-search-keywords'
 export const getDeleteAgentHistorySearchEntry = createLocalizedCatalog(() => ({
   title: translate(
     'components.settings.agents.deleteHistoryWithWorkspace.cliTitle',
-    'Delete Claude Code and Codex history when a workspace is deleted'
+    'Delete Claude Code and Codex chats with workspaces'
   ),
   description: translate(
     'components.settings.agents.deleteHistoryWithWorkspace.cliDescription',
-    "Claude Code and Codex transcripts from deleted workspaces are removed automatically to free disk space. They can't be recovered."
+    'Permanently delete Claude Code and Codex transcripts when you delete a workspace.'
   ),
   keywords: [
     ...translateSearchKeyword('components.settings.agents.deleteHistoryWithWorkspace.chat', 'chat'),
@@ -35,11 +35,11 @@ export const getDeleteAgentHistorySearchEntry = createLocalizedCatalog(() => ({
 export const getDeleteOrcaChatsSearchEntry = createLocalizedCatalog(() => ({
   title: translate(
     'components.settings.agents.deleteHistoryWithWorkspace.orcaTitle',
-    'Delete Orca chats when a workspace is deleted'
+    'Delete Orca chats with workspaces'
   ),
   description: translate(
     'components.settings.agents.deleteHistoryWithWorkspace.orcaDescription',
-    "Orca chats from deleted workspaces are removed automatically to free disk space. They can't be recovered."
+    'Permanently delete Orca chats when you delete a workspace.'
   ),
   keywords: getDeleteAgentHistorySearchEntry().keywords
 }))
