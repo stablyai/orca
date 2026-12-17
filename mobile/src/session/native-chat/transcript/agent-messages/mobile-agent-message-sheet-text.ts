@@ -24,13 +24,16 @@ function withoutJsonBlocks(lines: readonly string[]): string[] {
       continue
     }
     const closing = new RegExp(`^ {0,3}[${marker[0]}]{${marker.length},}\\s*$`)
-    const end = lines.findIndex((line, index) => index > at && closing.test(line))
+    let end = lines.findIndex((line, index) => index > at && closing.test(line))
     if (end === -1) {
       kept.push(...lines.slice(at))
       break
     }
     if (!isJson(lines.slice(at + 1, end).join('\n'))) {
       kept.push(...lines.slice(at, end + 1))
+    } else if (kept.at(-1)?.trim() === '' && lines[end + 1]?.trim() === '') {
+      // The block's gap goes with it: one blank line, not two, where it stood.
+      end += 1
     }
     at = end
   }
@@ -68,8 +71,5 @@ export function mobileAgentMessageSheetText(text: string, title: string | null):
       lines.splice(first, 1)
     }
   }
-  return lines
-    .join('\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim()
+  return lines.join('\n').trim()
 }

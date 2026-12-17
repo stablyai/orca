@@ -38,3 +38,8 @@ it('keeps a block whose inner fence is shorter than its own', () => {
   const nested = ['````md', '```json', '{"a":1}', '```', '````'].join('\n')
   expect(mobileAgentMessageSheetText(nested, null)).toBe(nested)
 })
+
+it('leaves blank lines inside a kept block as written', () => {
+  const code = ['```py', 's = """a', '', '', 'b"""', '```'].join('\n')
+  expect(mobileAgentMessageSheetText(code, null)).toBe(code)
+})

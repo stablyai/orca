@@ -214,6 +214,7 @@ const MobileSingleAgentMessageCard = memo(function MobileSingleAgentMessageCard(
                           fontScale={fontScale}
                           dispatchId={senderDispatchId}
                           recipient={agentMessageHeadingNamesRecipient(heading)}
+                          close={close}
                         />
                       ))}
                     </View>
@@ -328,7 +329,8 @@ function OpenSender({
   unnamed,
   fontScale,
   dispatchId,
-  recipient = false
+  recipient = false,
+  close
 }: {
   from: AgentMessageSource
   sender: Sender
@@ -337,6 +339,8 @@ function OpenSender({
   dispatchId?: string
   /** The name stands alone for who received it; German says "an Eule". */
   recipient?: boolean
+  /** The sheet it sits in, closed before the sender's chat opens. */
+  close: (after?: () => void) => void
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -352,7 +356,7 @@ function OpenSender({
       accessibilityLabel={t('chat.agentMessage.open', 'Open {{name}}', {
         name: name ?? t('session.agentMessageAttribution.unnamedSender', 'an agent')
       })}
-      onPress={() => open(from, sender)}
+      onPress={() => close(() => open(from, sender))}
       style={({ pressed }) => [styles.named, pressed && pressedStyle]}
     >
       <Text numberOfLines={1} style={[styles.namedText, chatMetaType(fontScale)]}>
