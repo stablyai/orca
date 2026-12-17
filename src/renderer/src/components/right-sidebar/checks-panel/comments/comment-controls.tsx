@@ -165,21 +165,26 @@ export function formatLineRange(comment: PRComment): string | null {
 export function CommentLocationLabel({
   comment,
   className,
-  onOpenLocation
+  onOpenLocation,
+  fullPath = false
 }: {
   comment: PRComment
   className: string
   onOpenLocation?: (path: string, line: number) => void
+  /** Show the whole path, cut from the start so the file name and line stay visible. */
+  fullPath?: boolean
 }): React.JSX.Element | null {
   const { path, line } = comment
   if (!path) {
     return null
   }
   const lineRange = formatLineRange(comment)
-  const label = `${basename(path)}${lineRange ? `:${lineRange}` : ''}`
+  const text = `${fullPath ? path : basename(path)}${lineRange ? `:${lineRange}` : ''}`
+  const label = fullPath ? <bdi>{text}</bdi> : text
+  const dir = fullPath ? 'rtl' : undefined
   if (!onOpenLocation || !line) {
     return (
-      <span className={className} title={path}>
+      <span className={className} title={path} dir={dir}>
         {label}
       </span>
     )
@@ -192,6 +197,7 @@ export function CommentLocationLabel({
         'cursor-pointer rounded text-left hover:text-foreground hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50'
       )}
       title={path}
+      dir={dir}
       onClick={(event) => {
         event.stopPropagation()
         onOpenLocation(path, comment.startLine ?? line)

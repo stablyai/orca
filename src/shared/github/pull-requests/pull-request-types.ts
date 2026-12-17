@@ -130,6 +130,7 @@ export type GitHubPRReviewSummary = {
   login: string
   state?: string | null
   avatarUrl?: string | null
+  submittedAt?: string
 }
 
 export type GitHubPRFileViewedState = 'DISMISSED' | 'VIEWED' | 'UNVIEWED'

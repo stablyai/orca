@@ -35611,6 +35611,15 @@
     "searchLabels": "Search labels",
     "reviewersSaveFailed": "Couldn't update reviewers",
     "reviewerTeam": "Team",
-    "reviewerLocked": "{{value0}} already reviewed"
+    "reviewerLocked": "{{value0}} already reviewed",
+    "checkFailed": "Failed",
+    "checkRunning": "Running",
+    "checkCancelled": "Cancelled",
+    "checkSkipped": "Skipped",
+    "checkPassed": "Passed",
+    "checkRunningTime": "Running for {{duration}}",
+    "checkFinishedTime": "{{status}} after {{duration}} · finished {{age}}",
+    "checkFinishedAge": "{{status}} · finished {{age}}",
+    "checkFinishedAfter": "{{status}} after {{duration}}"
   }
 }

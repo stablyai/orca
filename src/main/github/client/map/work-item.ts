@@ -66,6 +66,10 @@ export function mapPullRequestWorkItem(
       (item.files as { totalCount?: unknown } | undefined)?.totalCount
   )
   const mergeable = normalizePRMergeable(item.mergeable)
+  const rawMergedAt = item.merged_at ?? item.mergedAt
+  // A zero or unparseable date is no merge.
+  const mergedAt =
+    typeof rawMergedAt === 'string' && Date.parse(rawMergedAt) > 0 ? rawMergedAt : undefined
   const headSha =
     typeof item.headRefOid === 'string'
       ? item.headRefOid
@@ -80,7 +84,7 @@ export function mapPullRequestWorkItem(
     number: Number(item.number),
     title: String(item.title ?? ''),
     state:
-      state === 'merged' || item.merged_at || item.mergedAt
+      state === 'merged' || mergedAt
         ? 'merged'
         : state === 'closed'
           ? 'closed'
@@ -108,6 +112,7 @@ export function mapPullRequestWorkItem(
       typeof item.base === 'object' && item.base !== null && 'ref' in item.base
         ? String((item.base as { ref?: unknown }).ref ?? '')
         : String(item.baseRefName ?? ''),
+    ...(mergedAt ? { mergedAt } : {}),
     ...(headSha ? { headSha } : {}),
     ...(baseOwnerRepo
       ? {

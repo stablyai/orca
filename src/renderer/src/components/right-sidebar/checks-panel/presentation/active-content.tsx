@@ -196,7 +196,7 @@ export function ChecksPanelActiveContent({
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
-        <div className="space-y-2 border-t border-border px-4 py-2.5">
+        <div className="space-y-2 px-4">
           {detachedHeadDisplay && <DetachedHeadBadge display={detachedHeadDisplay} side="bottom" />}
           {activeReview.provider === 'github' && pr?.stack ? (
             <GitHubPRStackMap
@@ -207,7 +207,6 @@ export function ChecksPanelActiveContent({
           ) : null}
         </div>
       )}
-      <div className="h-px bg-border" />
       <PullRequestProperties
         key={`props:${stableReviewKey}`}
         model={model}
@@ -249,91 +248,94 @@ export function ChecksPanelActiveContent({
           {refreshError}
         </div>
       )}
-      {activeWorktree && repo ? (
-        <PullRequestActionScope key={`actions:${stableReviewKey}`} model={model}>
-          {renderTop}
-        </PullRequestActionScope>
-      ) : (
-        renderTop(null)
-      )}
-      <PullRequestDescriptionSection
-        key={`desc:${stableReviewKey}`}
-        repo={repo}
-        pr={githubPr}
-        descriptionState={detailStates.description}
-        onRetry={reloadDetails}
-        onBodySaved={setBody}
-      />
-      <PullRequestActivitySection
-        key={`act:${stableReviewKey}`}
-        review={activeReview}
-        pr={githubPr}
-        details={details}
-        checks={checks}
-        gitLabPipelineCheck={gitLabPipelineCheck}
-        imageUploadAddress={
-          githubPr && model.repo
-            ? () => ({
-                runtime: forgeCredentialTarget({
-                  repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
-                    model.repo!,
-                    activeWorktree
-                  )
-                }),
-                target: {
-                  kind: 'repo',
-                  repo: model.repo!.id,
-                  source: 'origin',
-                  ownerRepo: githubPr.prRepo ?? undefined
-                }
-              })
-            : undefined
-        }
-        editImageUploadAddress={
-          githubPr?.prRepo && model.repo
-            ? () => ({
-                runtime: forgeCredentialTarget({
-                  repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
-                    model.repo!,
-                    activeWorktree
-                  )
-                }),
-                target: { kind: 'slug', ...githubPr.prRepo!, wakeWslDistro: true }
-              })
-            : undefined
-        }
-        comments={comments}
-        commentsError={manualRefreshError ? null : commentsError}
-        commentsLoading={commentsLoading}
-        commentsRead={commentsLoaded}
-        loadingSkeleton={coldComments}
-        commentsDisabled={!canTargetPRComments}
-        commentsDisabledReason={commentsDisabledReason}
-        selectionContextKey={stateRequestKey}
-        selectionClearRequest={commentsSelectionClearRequest}
-        resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
-        resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
-        onAddComment={githubPr ? handleAddPRComment : undefined}
-        onResolveSelectedCommentsWithAI={
-          sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
-        }
-        onReply={githubPr ? handleReplyToComment : undefined}
-        onResolve={githubPr || activeGitLabReview ? handleResolve : undefined}
-        onEditComment={githubPr ? handleEditComment : undefined}
-        onDeleteComment={githubPr ? handleDeleteComment : undefined}
-        onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
-        onOpenLocation={
-          activeWorktree
-            ? (path, line) =>
-                openAnnotationLocation({
-                  worktreeId: activeWorktree.id,
-                  executionHostId: activeWorktree.hostId,
-                  path,
-                  line
+      {/* Sections are separated by space alone; rules stay inside components. */}
+      <div className="space-y-5 pb-4">
+        {activeWorktree && repo ? (
+          <PullRequestActionScope key={`actions:${stableReviewKey}`} model={model}>
+            {renderTop}
+          </PullRequestActionScope>
+        ) : (
+          renderTop(null)
+        )}
+        <PullRequestDescriptionSection
+          key={`desc:${stableReviewKey}`}
+          repo={repo}
+          pr={githubPr}
+          descriptionState={detailStates.description}
+          onRetry={reloadDetails}
+          onBodySaved={setBody}
+        />
+        <PullRequestActivitySection
+          key={`act:${stableReviewKey}`}
+          review={activeReview}
+          pr={githubPr}
+          details={details}
+          checks={checks}
+          gitLabPipelineCheck={gitLabPipelineCheck}
+          imageUploadAddress={
+            githubPr && model.repo
+              ? () => ({
+                  runtime: forgeCredentialTarget({
+                    repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
+                      model.repo!,
+                      activeWorktree
+                    )
+                  }),
+                  target: {
+                    kind: 'repo',
+                    repo: model.repo!.id,
+                    source: 'origin',
+                    ownerRepo: githubPr.prRepo ?? undefined
+                  }
                 })
-            : undefined
-        }
-      />
+              : undefined
+          }
+          editImageUploadAddress={
+            githubPr?.prRepo && model.repo
+              ? () => ({
+                  runtime: forgeCredentialTarget({
+                    repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(
+                      model.repo!,
+                      activeWorktree
+                    )
+                  }),
+                  target: { kind: 'slug', ...githubPr.prRepo!, wakeWslDistro: true }
+                })
+              : undefined
+          }
+          comments={comments}
+          commentsError={manualRefreshError ? null : commentsError}
+          commentsLoading={commentsLoading}
+          commentsRead={commentsLoaded}
+          loadingSkeleton={coldComments}
+          commentsDisabled={!canTargetPRComments}
+          commentsDisabledReason={commentsDisabledReason}
+          selectionContextKey={stateRequestKey}
+          selectionClearRequest={commentsSelectionClearRequest}
+          resolveCommentsWithAIDisabled={Boolean(resolveCommentsWithAIDisabledReason)}
+          resolveCommentsWithAIDisabledReason={resolveCommentsWithAIDisabledReason}
+          onAddComment={githubPr ? handleAddPRComment : undefined}
+          onResolveSelectedCommentsWithAI={
+            sourceControlAiActionsVisible ? handleResolveCommentsWithAI : undefined
+          }
+          onReply={githubPr ? handleReplyToComment : undefined}
+          onResolve={githubPr || activeGitLabReview ? handleResolve : undefined}
+          onEditComment={githubPr ? handleEditComment : undefined}
+          onDeleteComment={githubPr ? handleDeleteComment : undefined}
+          onSetReaction={canTargetPRComments ? handleSetReaction : undefined}
+          onOpenLocation={
+            activeWorktree
+              ? (path, line) =>
+                  openAnnotationLocation({
+                    worktreeId: activeWorktree.id,
+                    executionHostId: activeWorktree.hostId,
+                    path,
+                    line
+                  })
+              : undefined
+          }
+        />
+      </div>
       <SourceControlAgentActionDialog
         open={sourceControlAiActionsVisible && agentComposerState !== null}
         onOpenChange={(open) => {
