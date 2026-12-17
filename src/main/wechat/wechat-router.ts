@@ -30,6 +30,11 @@ export class WechatRouter {
     if (!bot || bot.paused) {
       return
     }
+    // Revoked at admission: the bot record no longer lists this account, so its credential is
+    // stale even while its poller still runs; refuse instead of answering an unlinked account.
+    if (!(bot.wechatBots ?? []).some((wx) => wx.wechatBotId === app.wechatBotId)) {
+      return
+    }
     // v1 answers the owner's DM only; a group_id means the message came from a group chat.
     const role = localSenderRole(
       bot,

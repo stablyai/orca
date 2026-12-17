@@ -25,6 +25,8 @@ export type WechatConnectParams = {
   ownerUserId: string
   ownerName?: string
   replaceWechatBotId?: string
+  /** The host a confirmed QR bind returned; absent falls back to the default gateway. */
+  baseUrl?: string
 }
 
 /** The credential a connect writes, so a recovery can start the host from it alone. */
@@ -35,7 +37,7 @@ export function wechatCredentialInput(params: WechatConnectParams, wechatBotId: 
     botId: params.botId,
     ownerUserId: params.ownerUserId,
     ...(params.ownerName ? { ownerName: params.ownerName } : {}),
-    baseUrl: WECHAT_ILINK_BASE_URL
+    baseUrl: params.baseUrl ?? WECHAT_ILINK_BASE_URL
   } satisfies WechatBotCredentialInput
 }
 
@@ -74,6 +76,13 @@ export async function connectWechatBot(
     return { status: 'failed', error: BOT_WECHAT_LINK_LIMIT }
   }
 
+  // One iLink account belongs to one bot: an account already linked to another bot is refused
+  // here, so the other bot's binding cannot be orphaned by an overwrite.
+  const prior = initialHost ? await initialHost.credentialStore.getBot(wechatBotId) : null
+  if (prior && prior.botId !== params.botId) {
+    return { status: 'failed', error: 'wechat_bot_owned' }
+  }
+
   // Soft probe: a fresh token has no live session yet, so getupdates answers errcode -14 or holds
   // the 35s long poll past this 10s window. Only a clear 401 rejects; everything else binds and lets
   // the poller own liveness, the way the openclaw bridge connects straight to monitoring.
@@ -96,19 +105,30 @@ export async function connectWechatBot(
   const saved = await host.credentialStore.saveBot(credInput)
 
   // Update the bot record: add or replace the wechatBots entry.
-  await updateBot(params.botId, (saved) => ({
-    ...saved,
-    wechatBots: [
-      ...botWechatBots(saved).filter((wx) =>
-        params.replaceWechatBotId ? wx.wechatBotId !== params.replaceWechatBotId : true
-      ),
-      {
-        wechatBotId,
-        ownerUserId: params.ownerUserId,
-        ...(params.ownerName ? { ownerName: params.ownerName } : {})
-      }
-    ]
-  }))
+  try {
+    await updateBot(params.botId, (saved) => ({
+      ...saved,
+      wechatBots: [
+        // Drop the replaced account and any prior link of this same account, so one account
+        // leaves at most one binding across bot records.
+        ...botWechatBots(saved).filter(
+          (wx) => wx.wechatBotId !== wechatBotId && wx.wechatBotId !== params.replaceWechatBotId
+        ),
+        {
+          wechatBotId,
+          ownerUserId: params.ownerUserId,
+          ...(params.ownerName ? { ownerName: params.ownerName } : {})
+        }
+      ]
+    }))
+  } catch {
+    // The bot update failed (e.g. the bot was deleted mid-setup): roll the credential back so a
+    // failed link leaves no orphan, and a replacement keeps the credential it had before.
+    await (
+      prior ? host.credentialStore.saveBot(prior) : host.credentialStore.deleteBot(wechatBotId)
+    ).catch(() => undefined)
+    return { status: 'failed', error: 'bot_update_failed' }
+  }
 
   // Start the poller.
   await host.connectBotWithRetry(saved)

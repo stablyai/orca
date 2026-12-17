@@ -10,7 +10,8 @@ const BotStateSchema = lazyZodSchema(() =>
   z.object({
     getUpdatesBuf: z.string().default(''),
     seenMessageIds: z.array(z.string()).max(500).default([]),
-    contextTokens: z.record(z.string().min(1), z.string().min(1)).default({})
+    contextTokens: z.record(z.string().min(1), z.string().min(1)).default({}),
+    messageContextTokens: z.record(z.string().min(1), z.string().min(1)).default({})
   })
 )
 const PersistedStateSchema = lazyZodSchema(() =>
@@ -26,7 +27,12 @@ export function defaultWechatStatePath(userDataPath?: string): string {
   return join(connectorStateFolder('wechat', userDataPath), 'state.json')
 }
 
-const EMPTY_BOT_STATE: WechatBotState = { getUpdatesBuf: '', seenMessageIds: [], contextTokens: {} }
+const EMPTY_BOT_STATE: WechatBotState = {
+  getUpdatesBuf: '',
+  seenMessageIds: [],
+  contextTokens: {},
+  messageContextTokens: {}
+}
 
 export class WechatStateStore {
   private readonly filePath: string
@@ -84,6 +90,11 @@ export class WechatStateStore {
     return this.botState(wechatBotId).contextTokens[userId]
   }
 
+  /** The token of one inbound message, kept so a reply answers the message it came from. */
+  messageContextToken(wechatBotId: string, messageId: string): string | undefined {
+    return this.botState(wechatBotId).messageContextTokens[messageId]
+  }
+
   isSeen(wechatBotId: string, messageId: string): boolean {
     return this.botState(wechatBotId).seenMessageIds.includes(messageId)
   }
@@ -95,6 +106,19 @@ export class WechatStateStore {
 
   setContextToken(wechatBotId: string, userId: string, token: string): void {
     this.ensure(wechatBotId).contextTokens[userId] = token
+    this.schedulePersist()
+  }
+
+  /** Stores one message's token, keeping only the newest `limit`, like seen ids. */
+  setMessageContextToken(wechatBotId: string, messageId: string, token: string, limit = 500): void {
+    const entry = this.ensure(wechatBotId)
+    entry.messageContextTokens[messageId] = token
+    const ids = Object.keys(entry.messageContextTokens)
+    if (ids.length > limit) {
+      for (const id of ids.slice(0, ids.length - limit)) {
+        delete entry.messageContextTokens[id]
+      }
+    }
     this.schedulePersist()
   }
 
@@ -133,11 +157,16 @@ export class WechatStateStore {
   private schedulePersist(): void {
     const snapshot = JSON.stringify(this.state)
     this.persist = this.persist.then(async () => {
-      const dir = dirname(this.filePath)
-      await mkdir(dir, { recursive: true })
-      const tmp = `${this.filePath}.${process.pid}.tmp`
-      await writeFile(tmp, snapshot, 'utf-8')
-      await rename(tmp, this.filePath)
+      try {
+        const dir = dirname(this.filePath)
+        await mkdir(dir, { recursive: true })
+        const tmp = `${this.filePath}.${process.pid}.tmp`
+        await writeFile(tmp, snapshot, 'utf-8')
+        await rename(tmp, this.filePath)
+      } catch (error) {
+        // A failed write must not poison the queue: the next write of the latest state still runs.
+        console.warn('[wechat] state persist failed', error)
+      }
     })
   }
 }

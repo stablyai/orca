@@ -75,6 +75,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       'Only the owner can change connector bindings through bots.update.'
     )
   }
+  // A WeChat binding owns its credential and poller; removing it here would leave both live,
+  // so bindings change only through the disconnect lifecycle.
+  if (u.wechatBots !== undefined) {
+    throw new InvalidArgumentError(
+      'WeChat bindings change through bots.wechat.disconnect, not bots.update.'
+    )
+  }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
   const bot = await context.runtime.bots.update(params.botId, (current) => {

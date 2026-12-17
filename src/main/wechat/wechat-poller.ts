@@ -5,18 +5,28 @@ import {
   type WechatPollState
 } from '../../shared/connector-bot-wechat-contract'
 import type { WechatApiClient } from './wechat-api-client'
-import { isStaleWechatTokenError } from './wechat-api-client'
+import { isStaleWechatTokenError, type WechatInboundMedia } from './wechat-api-client'
 import type { WechatStateStore } from './wechat-state-store'
 
 const RETRY_DELAY_MS = 2_000
 const BACKOFF_AFTER_CONSECUTIVE_FAILURES = 3
 const MAX_BACKOFF_MS = 5 * 60_000
+// iLink's -14 is a one-hour account session pause, not a revoked token: the same token resumes.
+const STALE_SESSION_PAUSE_MS = 60 * 60 * 1000
+
+/** One inbound media item, as the attachment pipeline wants it: kind, optional name, CDN locator. */
+export type WechatInboundMediaItem = {
+  kind: 'image' | 'audio' | 'file'
+  name?: string
+  media: WechatInboundMedia
+}
 
 export type WechatInboundMessage = {
   wechatBotId: string
   messageId: string
   fromUserId: string
   text: string
+  media?: WechatInboundMediaItem[]
   contextToken?: string
 }
 
@@ -78,9 +88,6 @@ export class WechatPoller {
           this.deps.stateStore.getUpdatesBuf(this.deps.wechatBotId),
           { abortSignal: this.abort.signal }
         )
-        if (resp.get_updates_buf) {
-          this.deps.stateStore.setGetUpdatesBuf(this.deps.wechatBotId, resp.get_updates_buf)
-        }
         consecutiveFailures = 0
         backoffMs = RETRY_DELAY_MS
         if (this.status.state !== 'connected') {
@@ -89,15 +96,22 @@ export class WechatPoller {
         for (const message of resp.msgs ?? []) {
           await this.handleMessage(message)
         }
+        // The cursor moves only after the batch is admitted; a failure above retries the whole
+        // batch, and a message marked seen is one that reached the conversation.
+        if (resp.get_updates_buf) {
+          this.deps.stateStore.setGetUpdatesBuf(this.deps.wechatBotId, resp.get_updates_buf)
+        }
       } catch (error) {
         if (this.abort.signal.aborted) {
           return
         }
         consecutiveFailures += 1
         if (isStaleWechatTokenError(error)) {
-          this.setStatus('auth_error', error instanceof Error ? error.message : String(error))
-          // The server paused this bot's session; a fresh token is the only way out.
-          return
+          // The server paused this bot's session for about an hour; wait it out and poll again
+          // with the same token, so monitoring resumes without a re-setup.
+          this.setStatus('reconnecting', error instanceof Error ? error.message : String(error))
+          await sleep(STALE_SESSION_PAUSE_MS, this.abort.signal).catch(() => undefined)
+          continue
         }
         this.setStatus('reconnecting', error instanceof Error ? error.message : String(error))
         if (consecutiveFailures >= BACKOFF_AFTER_CONSECUTIVE_FAILURES) {
@@ -113,11 +127,23 @@ export class WechatPoller {
     message_id?: string | number
     from_user_id?: string | number
     message_type?: number
-    item_list?: { type?: number; text_item?: { text?: string } }[]
+    group_id?: string
+    item_list?: {
+      type?: number
+      text_item?: { text?: string }
+      image_item?: { media?: WechatInboundMedia }
+      voice_item?: { media?: WechatInboundMedia }
+      file_item?: { file_name?: string; media?: WechatInboundMedia }
+    }[]
     context_token?: string
   }): Promise<void> {
     // Only USER messages from a user id; the bot's own sends come back as message_type 2.
     if (message.message_type !== undefined && message.message_type !== 1) {
+      return
+    }
+    // v1 answers direct chats only; a group_id means the message came from a group, so it is
+    // refused before its context is stored or it is dispatched as a private prompt.
+    if (message.group_id) {
       return
     }
     const fromUserId =
@@ -136,20 +162,58 @@ export class WechatPoller {
       .filter((part) => part.length > 0)
       .join('\n')
       .trim()
-    this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
-    if (!text) {
+    const media = this.extractMedia(message.item_list)
+    if (!text && media.length === 0) {
+      // An intentional terminal rejection: nothing to admit, so it is never retried.
+      this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
       return
     }
     if (message.context_token) {
       this.deps.stateStore.setContextToken(this.deps.wechatBotId, fromUserId, message.context_token)
+      this.deps.stateStore.setMessageContextToken(
+        this.deps.wechatBotId,
+        messageId,
+        message.context_token
+      )
     }
     await this.deps.onInbound({
       wechatBotId: this.deps.wechatBotId,
       messageId,
       fromUserId,
       text,
+      ...(media.length ? { media } : {}),
       ...(message.context_token ? { contextToken: message.context_token } : {})
     })
+    // Seen only after the message is admitted; a failure above leaves it retryable.
+    this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
+  }
+
+  private extractMedia(
+    itemList:
+      | {
+          type?: number
+          text_item?: { text?: string }
+          image_item?: { media?: WechatInboundMedia }
+          voice_item?: { media?: WechatInboundMedia }
+          file_item?: { file_name?: string; media?: WechatInboundMedia }
+        }[]
+      | undefined
+  ): WechatInboundMediaItem[] {
+    const out: WechatInboundMediaItem[] = []
+    for (const item of itemList ?? []) {
+      if (item.image_item?.media) {
+        out.push({ kind: 'image', media: item.image_item.media })
+      } else if (item.voice_item?.media) {
+        out.push({ kind: 'audio', media: item.voice_item.media })
+      } else if (item.file_item?.media) {
+        out.push({
+          kind: 'file',
+          ...(item.file_item.file_name ? { name: item.file_item.file_name } : {}),
+          media: item.file_item.media
+        })
+      }
+    }
+    return out
   }
 
   private setStatus(state: WechatPollState, error?: string): void {

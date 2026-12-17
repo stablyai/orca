@@ -173,7 +173,10 @@ async function connectConfirmed(
     {
       botId: pending.botId,
       token: status.botToken,
-      ownerUserId: status.ilinkUserId
+      ownerUserId: status.ilinkUserId,
+      // The confirmed bind names the host the account lives on; store it so later polling and
+      // replies use it. Absent falls back to the default gateway inside connectWechatBot.
+      ...(status.baseurl ? { baseUrl: status.baseurl } : {})
     },
     recovery
   )

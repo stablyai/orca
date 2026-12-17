@@ -279,7 +279,9 @@ export function installConnectorHost({
       getBots: () => store.getBots(),
       seam: () => runtime.getExternalConversationSeam(),
       host: () => runtimeConversationHost(runtime),
-      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] })
+      onStateChanged: () => runtime.notifyBotsChanged({ kinds: ['settings'] }),
+      automations: () => store.listAutomations(),
+      runForEvent: (id, event) => runtime.runAutomationForEvent(id, event)
     },
     onInstance: (service) => {
       runtime.wechatHost = service

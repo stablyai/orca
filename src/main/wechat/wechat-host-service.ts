@@ -62,7 +62,9 @@ export class WechatHostService {
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
       now: deps.now,
-      outboxRetryBaseMs: deps.outboxRetryBaseMs
+      outboxRetryBaseMs: deps.outboxRetryBaseMs,
+      automations: deps.automations,
+      runForEvent: deps.runForEvent
     })
     this.router = new WechatRouter({
       getBot: (botId) => deps.getBots().find((b) => b.id === botId) ?? null,
@@ -112,11 +114,20 @@ export class WechatHostService {
       await this.stateStore.load()
     }
     const bots = await this.credentialStore.listBots()
-    const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
+    const records = this.deps.getBots()
     for (const bot of bots) {
-      if (validBotIds.has(bot.botId)) {
-        await this.connectBotWithRetry(bot)
+      const record = records.find((b) => b.id === bot.botId)
+      if (!record) {
+        continue
       }
+      // Revoked at recovery: the bot record no longer lists this account, so its credential is
+      // orphaned; drop it instead of reconnecting an account the owner unlinked.
+      if (!(record.wechatBots ?? []).some((wx) => wx.wechatBotId === bot.wechatBotId)) {
+        await this.credentialStore.deleteBot(bot.wechatBotId)
+        this.stateStore.purgeBot(bot.wechatBotId)
+        continue
+      }
+      await this.connectBotWithRetry(bot)
     }
   }
 
@@ -141,6 +152,9 @@ export class WechatHostService {
       return false
     }
     this.clearRetryTimer(credential.wechatBotId)
+    // A re-setup with the same account id replaces the poller; stop the old loop first so it
+    // does not keep running behind the replacement.
+    this.pollers.get(credential.wechatBotId)?.stop()
     this.botsCache.set(credential.wechatBotId, credential)
     const client = new WechatApiClient({
       token: credential.token,

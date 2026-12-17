@@ -30,6 +30,8 @@ export class WechatReplyDrainer {
   private readonly again = new Set<string>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly retryAttempts = new Map<string, number>()
+  /** Bumped on stop or clear so a drain still in flight knows its account is gone. */
+  private readonly generations = new Map<string, number>()
 
   constructor(deps: WechatReplyDrainerDeps) {
     this.deps = deps
@@ -43,6 +45,9 @@ export class WechatReplyDrainer {
     }
     this.retryTimers.clear()
     this.retryAttempts.clear()
+    for (const id of this.generations.keys()) {
+      this.generations.set(id, (this.generations.get(id) ?? 0) + 1)
+    }
   }
 
   clearBot(wechatBotId: string): void {
@@ -53,6 +58,7 @@ export class WechatReplyDrainer {
       this.retryTimers.delete(wechatBotId)
     }
     this.retryAttempts.delete(wechatBotId)
+    this.generations.set(wechatBotId, (this.generations.get(wechatBotId) ?? 0) + 1)
   }
 
   async drain(onlyWechatBotId?: string): Promise<void> {
@@ -87,6 +93,9 @@ export class WechatReplyDrainer {
     if (!client) {
       return
     }
+    // A stop or clear mid-drain invalidates this run: every wait and send checks it first.
+    const generation = this.generations.get(wechatBotId) ?? 0
+    const stale = (): boolean => (this.generations.get(wechatBotId) ?? 0) !== generation
     const account = wechatReplyAccount(wechatBotId)
     // Page with a cursor so rows that keep failing don't hide the rows behind them.
     let after: string | null = null
@@ -97,7 +106,12 @@ export class WechatReplyDrainer {
         page = await journal.readOwed(account, after, OUTBOX_PAGE_SIZE)
       } catch (error) {
         console.warn('[wechat] could not read reply outbox', error)
-        this.scheduleRetry(wechatBotId)
+        if (!stale()) {
+          this.scheduleRetry(wechatBotId)
+        }
+        return
+      }
+      if (stale()) {
         return
       }
       after = page.at(-1)?.deliveryId ?? after
@@ -107,6 +121,9 @@ export class WechatReplyDrainer {
         'wechat',
         page,
         async (first, ids) => {
+          if (stale()) {
+            return false
+          }
           await this.sendRow(client, wechatBotId, first, ids)
           return true
         },
@@ -120,7 +137,9 @@ export class WechatReplyDrainer {
       }
     }
     if (hadFailure) {
-      this.scheduleRetry(wechatBotId)
+      if (!stale()) {
+        this.scheduleRetry(wechatBotId)
+      }
       return
     }
     this.retryAttempts.delete(wechatBotId)
@@ -141,8 +160,11 @@ export class WechatReplyDrainer {
     if (!peerUserId) {
       return
     }
-    const contextToken = this.deps.stateStore.contextToken(wechatBotId, peerUserId)
-    await client.sendMessage(peerUserId, markdown, contextToken)
+    // The token of the message this row answers, stored when the message was admitted; a row
+    // whose message carried none sends without one, never with a later message's token.
+    const contextToken = this.deps.stateStore.messageContextToken(wechatBotId, row.messageId)
+    // sendTextMessage checks errcode through sendItems, so a rejected answer stays owed.
+    await client.sendTextMessage({ toUserId: peerUserId, text: markdown, contextToken })
   }
 
   private scheduleRetry(wechatBotId: string): void {

@@ -8,6 +8,8 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { WechatPollState } from '../../shared/connector-bot-wechat-contract'
+import type { Automation } from '../../shared/automations/automation-definition'
+import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 
 export type WechatHostServiceDeps = {
   userDataPath: string
@@ -21,6 +23,9 @@ export type WechatHostServiceDeps = {
   fetchFn?: typeof fetch
   now?: () => number
   onStateChanged?: () => void
+  /** The host's automations and its run path, so wechat.message rules run on this host. */
+  automations?: () => readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
+  runForEvent?: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
   /** Test hooks: retry pacing only; the base URL comes from each credential. */
   connectRetryBaseMs?: number
   outboxRetryBaseMs?: number

@@ -221,6 +221,18 @@ export function useWechatQrSession(
       )
       return
     }
+    // Terminal host outcomes (blocked PIN, already bound) end the session; resuming the poll
+    // would only report expired and hide the instruction to start again.
+    if (value.status === 'error') {
+      setSessionId(null)
+      setError(toWechatQrError(value.error))
+      return
+    }
+    if (value.status === 'expired') {
+      setSessionId(null)
+      setExpired(true)
+      return
+    }
     setPhase('waiting')
     setVerifyCode('')
     setVerifyCodeError(null)

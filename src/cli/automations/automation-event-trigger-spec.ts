@@ -7,6 +7,10 @@ import {
   type AutomationConnectorEventTrigger,
   type AutomationEventTrigger
 } from '../../shared/automation-event-triggers'
+import {
+  assertWechatTrigger,
+  type AutomationWechatTrigger
+} from '../../shared/automation-wechat-triggers'
 import { legacyPlaceOf, legacySubjectOf } from '../../shared/connector-place-names'
 import { RuntimeClientError } from '../runtime/connection/types'
 import * as own from './automation-own-trigger-spec'
@@ -93,6 +97,38 @@ function entriesOf(
   })
 }
 
+/** `wechat.message from=...`: the one WeChat event; from narrows it to those user ids, and no
+ *  other filter applies, so anything else is refused rather than silently ignored. */
+function parseWechatTrigger(
+  spec: string,
+  entries: readonly [key: string, value: string, written: string][]
+): AutomationWechatTrigger {
+  const from: string[] = []
+  for (const [key, value] of entries) {
+    if (key !== 'from') {
+      throw invalid(
+        `--on "${spec}" does not take a ${key}= filter; wechat.message takes from= only.`
+      )
+    }
+    for (const who of value.split(',')) {
+      const trimmed = who.trim()
+      if (trimmed) {
+        from.push(trimmed)
+      }
+    }
+  }
+  const rule: Omit<AutomationWechatTrigger, 'id'> = {
+    source: 'wechat' as const,
+    event: 'message' as const,
+    ...(from.length ? { from } : {})
+  }
+  assertWechatTrigger({ id: '', ...rule })
+  return {
+    id: createHash('sha256').update(JSON.stringify(rule)).digest('hex').slice(0, 16),
+    ...rule
+  }
+}
+
 function filtersOf(spec: string, tokens: RegExpMatchArray[]): Map<FilterKey, string> {
   const filters = new Map<FilterKey, string>()
   for (const [key, value, written] of entriesOf(spec, tokens)) {
@@ -151,6 +187,9 @@ export function parseAutomationEventTrigger(spec: string): AutomationEventTrigge
   }
   if (head[3] === 'gmail.new_email' || head[3] === 'calendar.starting_soon') {
     return parseGoogleTrigger(spec, head[3], entriesOf(spec, rest))
+  }
+  if (head[3] === 'wechat.message') {
+    return parseWechatTrigger(spec, entriesOf(spec, rest))
   }
   const filters = filtersOf(spec, rest)
   const sourceEvent = eventOf(head[3])

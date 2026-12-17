@@ -3,11 +3,16 @@
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { resolveInboundAttachments } from '../external-conversations/connector-inbound-attachments'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { isWechatTrigger } from '../../shared/automation-wechat-triggers'
+import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
+import type { Automation } from '../../shared/automations/automation-definition'
 import { wechatConversationExternalId, wechatReplyAccount } from './wechat-addressing'
 import type { WechatRoutedMessage } from './wechat-router'
 import { WechatReplyDrainer } from './wechat-reply-drainer'
+import { WechatAttachmentAdapter } from './wechat-attachments'
 import type { WechatApiClient } from './wechat-api-client'
 import type { WechatStateStore } from './wechat-state-store'
 
@@ -25,6 +30,9 @@ export type WechatBridgeDeps = {
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number
   outboxRetryBaseMs?: number
+  /** The host's automations, so a wechat.message rule can be matched and run locally. */
+  automations?: () => readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
+  runForEvent?: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
 }
 
 /** The bridge only needs the router's shape; kept loose so tests can stub it. */
@@ -93,11 +101,26 @@ export class WechatBridge {
     const { app, bot, message, role } = routed
     const externalId = wechatConversationExternalId(app.wechatBotId, message.fromUserId)
     const key = { source: 'wechat' as const, externalId }
+    // Media is downloaded and attached after the sender is admitted, before the turn starts.
+    const client = this.deps.getClient(app.wechatBotId)
+    let prompt = message.text
+    let images: string[] | undefined
+    if (client && message.media?.length) {
+      const resolved = await resolveInboundAttachments(
+        new WechatAttachmentAdapter(client, message.media),
+        undefined,
+        { agent: bot.agent }
+      )
+      prompt = [message.text, ...resolved.promptLines].filter((part) => part.length > 0).join('\n')
+      if (resolved.inlineImagePaths.length > 0) {
+        images = resolved.inlineImagePaths
+      }
+    }
     const asker: ConnectorAsker = {
       userId: message.fromUserId,
       ...(routed.app.ownerName && role === 'owner' ? { name: routed.app.ownerName } : {}),
       role,
-      text: message.text,
+      text: prompt,
       place: { kind: 'direct_message', id: message.fromUserId },
       context: []
     }
@@ -106,7 +129,8 @@ export class WechatBridge {
     const delivery = await deliverLocalMessage(seam, host, key, message.messageId, {
       agent: bot.agent,
       target: { kind: 'bot-chat', botId: bot.id },
-      prompt: message.text,
+      prompt,
+      ...(images ? { images } : {}),
       asker,
       reply
     })
@@ -116,6 +140,40 @@ export class WechatBridge {
         wechatBotId: app.wechatBotId,
         reason: delivery.reason
       })
+    }
+    void this.runMessageTriggers(routed)
+  }
+
+  /** A wechat.message rule this bot owns: the admitted message is its event, run like any trigger. */
+  private async runMessageTriggers(routed: WechatRoutedMessage): Promise<void> {
+    const run = this.deps.runForEvent
+    if (!run) {
+      return
+    }
+    for (const automation of this.deps.automations?.() ?? []) {
+      if (!automation.enabled || automation.bot?.botId !== routed.bot.id) {
+        continue
+      }
+      for (const trigger of automation.on ?? []) {
+        if (!isWechatTrigger(trigger) || trigger.event !== 'message') {
+          continue
+        }
+        if (trigger.from?.length && !trigger.from.includes(routed.message.fromUserId)) {
+          continue
+        }
+        const event: AutomationRunEvent = {
+          triggerId: trigger.id,
+          source: 'wechat',
+          event: 'message',
+          key: routed.message.messageId,
+          occurredAt: this.deps.now?.() ?? Date.now(),
+          actorId: routed.message.fromUserId,
+          ...(routed.message.text ? { text: routed.message.text } : {})
+        }
+        await run(automation.id, event).catch((error: unknown) => {
+          console.warn('[wechat] automation run failed', { automationId: automation.id, error })
+        })
+      }
     }
   }
 

@@ -3,6 +3,7 @@
 // media (image/voice/file), with the token and app headers the CGI gateway expects.
 // Mirrors the protocol the openclaw-weixin bridge proved out.
 import { createCipheriv, createHash, randomBytes } from 'node:crypto'
+import { createDecipheriv } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import * as z from 'zod'
@@ -29,20 +30,37 @@ export type WechatUploadMediaType =
 const BOT_AGENT = 'Orca'
 
 const TextItemSchema = lazyZodSchema(() => z.object({ text: z.string().optional() }))
+/** The CDN locator an inbound media item carries: where to fetch it and how to undo the seal. */
+const InboundMediaSchema = lazyZodSchema(() =>
+  z.object({
+    encrypt_query_param: z.string().optional(),
+    aes_key: z.string().optional(),
+    full_url: z.string().optional()
+  })
+)
+/** One inbound media item's CDN locator, as the poller carries it to the attachment pipeline. */
+export type WechatInboundMedia = z.infer<typeof InboundMediaSchema>
 const VoiceItemSchema = lazyZodSchema(() =>
   z.object({
     encode_type: z.number().optional(),
     bits_per_sample: z.number().optional(),
     sample_rate: z.number().optional(),
     playtime: z.number().optional(),
-    text: z.string().optional()
+    text: z.string().optional(),
+    media: InboundMediaSchema.optional()
   })
 )
 const FileItemSchema = lazyZodSchema(() =>
   z.object({
     file_name: z.string().optional(),
     md5: z.string().optional(),
-    len: z.string().optional()
+    len: z.string().optional(),
+    media: InboundMediaSchema.optional()
+  })
+)
+const ImageItemSchema = lazyZodSchema(() =>
+  z.object({
+    media: InboundMediaSchema.optional()
   })
 )
 const MessageItemSchema = lazyZodSchema(() =>
@@ -50,7 +68,8 @@ const MessageItemSchema = lazyZodSchema(() =>
     type: z.number().optional(),
     text_item: TextItemSchema.optional(),
     voice_item: VoiceItemSchema.optional(),
-    file_item: FileItemSchema.optional()
+    file_item: FileItemSchema.optional(),
+    image_item: ImageItemSchema.optional()
   })
 )
 const WeixinMessageSchema = lazyZodSchema(() =>
@@ -188,6 +207,33 @@ export class WechatApiClient {
       })
     }
     return resp.message_id ?? ''
+  }
+
+  /**
+   * Fetch one inbound media item's ciphertext from the CDN and undo its AES-128-ECB seal, the
+   * mirror of the upload pipeline. The key arrives hex, as the upload writes it.
+   */
+  async downloadMedia(media: WechatInboundMedia): Promise<Buffer> {
+    const base = media.full_url?.trim()
+    if (!base) {
+      throw new WechatApiError('downloadMedia: media carries no full_url')
+    }
+    const url = new URL(base)
+    const param = media.encrypt_query_param?.trim()
+    if (param) {
+      url.searchParams.set('encrypt_query_param', param)
+    }
+    const res = await this.fetchFn(url.toString(), { method: 'GET' })
+    if (!res.ok) {
+      throw new WechatApiError(`downloadMedia HTTP ${res.status}`, { httpStatus: res.status })
+    }
+    const ciphertext = Buffer.from(await res.arrayBuffer())
+    const keyHex = media.aes_key?.trim()
+    if (!keyHex) {
+      return ciphertext
+    }
+    const decipher = createDecipheriv('aes-128-ecb', Buffer.from(keyHex, 'hex'), null)
+    return Buffer.concat([decipher.update(ciphertext), decipher.final()])
   }
 
   /**

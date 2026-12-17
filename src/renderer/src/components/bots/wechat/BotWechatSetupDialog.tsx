@@ -136,6 +136,25 @@ export function BotWechatSetupDialog({
               onManual={() => setMode('manual')}
               onClose={() => onOpenChange(false)}
             />
+          ) : qr.error ? (
+            <div className="space-y-2">
+              <p className="text-xs text-destructive">
+                {t('bots.wechat.setup.qrStartFailed', 'The QR code could not be prepared.')}
+              </p>
+              <div className="flex gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void qr.start().catch(() => {})}
+                >
+                  {t('bots.wechat.setup.qrRetry', 'Try again')}
+                </Button>
+                <Button type="button" size="sm" variant="outline" onClick={() => setMode('manual')}>
+                  {t('bots.wechat.setup.manualToken', 'Paste token')}
+                </Button>
+              </div>
+            </div>
           ) : (
             <div className="flex h-48 items-center justify-center text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />

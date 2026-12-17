@@ -11,8 +11,7 @@ import { credentialFileExists, inCredentialFileOrder } from '../credentials/cred
 import {
   CredentialDecryptionError,
   readStoredCredentialToken,
-  restrictCredentialFileToOwner,
-  writeEncryptedCredential
+  restrictCredentialFileToOwner
 } from '../credentials/integration-credential-file'
 import { WECHAT_ILINK_BASE_URL } from './wechat-api-client'
 
@@ -189,7 +188,13 @@ export class WechatCredentialStore {
     } catch {
       // The owner-only mode is best-effort; the sealed file is what matters.
     }
-    await writeEncryptedCredential('WeChat', this.filePath, JSON.stringify({ version: 1, bots }))
+    // Sealed-only, like overwriteWithBot: a host without secret storage fails the write instead
+    // of leaving the bot token as plaintext in bots.enc.
+    await writeSealedConnectorCredentials(
+      'WeChat',
+      this.filePath,
+      JSON.stringify({ version: 1, bots })
+    )
     await restrictCredentialFileToOwner(this.filePath)
   }
 }
