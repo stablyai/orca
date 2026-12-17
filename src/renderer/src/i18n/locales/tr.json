@@ -9663,7 +9663,7 @@
                   "5f9ffac036": "Uzak bir Git reposunu klonla",
                   "7edb8ebe24": "URL'den clone'la",
                   "serverSshTitle": "Bu sunucunun SSH sunucusundaki proje",
-                  "serverSshManagedServerGuidance": "Başka bir sunucu üzerinden kullanılamaz. O ana bilgisayarın yönetilen Orca sunucusuna doğrudan bağlanın veya bu sunucuda bir klasör açın.",
+                  "serverSshManagedServerGuidance": "Başka bir sunucu üzerinden kullanılamaz. O SSH sunucusundaki yönetilen Orca sunucusuna doğrudan bağlanın veya bu sunucuda bir klasör açın.",
                   "fb4fc5380e": "Yerel proje, Git reposu veya birçok repo içeren klasör",
                   "2281fdc8c7": "Klasöre göz at",
                   "runtimeBrowseDescription": "Bu ana makinedeki mevcut Git reposu veya klasör"
@@ -35112,6 +35112,7 @@
     "unreadAfterUpdate": "Orca, güncellemeden sonra {{location}} konumundaki programın sürümünü okuyamadı.",
     "readsVersion": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor.",
     "readsBehindLatest": "Orca, {{agent}} {{version}} sürümünü {{location}} konumundan okuyor; en son sürüm {{latest}}.",
+    "unwritableInstall": "Orca, {{agent}} programını güncelleyemiyor: {{directory}} konumuna kurulu ve bu hesabın oraya yazma izni yok. Onu kuran araçla güncelleyin.",
     "failedStatus": "Başarısız",
     "cliOnHost": "{{host}} üzerindeki {{cli}}",
     "openInstructions": "Güncelleme talimatlarını aç",
