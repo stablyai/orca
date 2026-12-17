@@ -12,13 +12,21 @@ import { TERMINAL_SET_PANE_TITLE_COMMAND_SPEC } from './terminal-set-pane-title'
 export const CORE_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['open'],
-    summary: 'Launch Orca and wait for the runtime to be reachable',
-    usage: 'orca open [--json]',
-    allowedFlags: [...GLOBAL_FLAGS],
+    summary: 'Launch Orca, or open a project, workspace, or bot in a new window',
+    usage: 'orca open [--new-window [<project|workspace> | --bot <bot>]] [--host <host>] [--json]',
+    allowedFlags: [...GLOBAL_FLAGS, 'new-window', 'target', 'project', 'worktree', 'bot', 'host'],
+    positionalArgs: ['target'],
     notes: [
-      'Starts Orca without taking the foreground and does nothing when an Orca window is already open. Agents should run it only when the user asks or `orca status --json` reports Orca is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.'
+      'Without --new-window, starts Orca without taking the foreground and does nothing when an Orca window is already open. Agents should run it only when the user asks or `orca status --json` reports Orca is not running or still cannot connect after about 30 seconds of retries, never to retry a failed command.',
+      'With --new-window <project|workspace> or --new-window --bot <bot>, opens that project, workspace, or bot in its own desktop window (starting Orca first if needed). Pass --project, --worktree, or --bot to disambiguate, and --host when the same target exists on multiple hosts.'
     ],
-    examples: ['orca open', 'orca open --json']
+    examples: [
+      'orca open',
+      'orca open --json',
+      'orca open --new-window acme-api',
+      'orca open --new-window branch:fix-login',
+      'orca open --new-window --bot layout-owner'
+    ]
   },
   ...SERVE_COMMAND_SPECS,
   {
@@ -101,6 +109,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Needs an explicit workspace: --worktree current and active are refused, and the error names the selector they resolve to right now, as `git worktree remove` needs a path. For a non-root folder workspace, removes its Orca entry and stops its sessions without deleting the folder or touching Git. The folder project root cannot be removed with this command. For a group folder workspace (folder:<id>, or a path:/name: selector that matches one), Orca forgets it and the folder stays on disk; --delete-branch is refused; --run-hooks runs its group Archive script on supported hosts.',
       'Use --worktree "id:<full-instance-id>" with the full id from orca worktree list --json to select one folder workspace; several entries can share the same path.',
+      'Works from a terminal or agent session inside the workspace it removes: after every check passes, Orca answers with removing: true and stopsCaller: true, then stops that workspace, the caller included, and removes it. A failure after that answer keeps the workspace and reaches only the Orca log. An Orca too old to answer first refuses instead.',
       'Repo-defined orca.yaml archive hooks are skipped unless --run-hooks is passed.',
       'With --run-hooks, a failed archive hook blocks the removal: nothing is stopped, deleted or deregistered, and the command exits non-zero with error code worktree_archive_hook_failed. --force does not waive this.',
       'Pass --allow-failed-archive-hook to delete anyway after the hook has run and failed; the waived failure is reported back on result.archiveHookOverride. It requires --run-hooks and is rejected without it, because with no hook running there is no failure to waive.',
@@ -169,16 +178,6 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'terminal', 'for', 'timeout-ms']
   },
   {
-    path: ['terminal', 'stop'],
-    hidden: true,
-    summary: 'Deprecated compatibility command for stopping terminal processes',
-    usage: 'orca terminal stop --worktree <selector> [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
-    notes: [
-      'Deprecated: use terminal close --worktree <selector> --all to stop the processes and durably remove their terminal surfaces.'
-    ]
-  },
-  {
     path: ['terminal', 'create'],
     summary: 'Create a terminal session in the current worktree',
     usage:
@@ -186,6 +185,7 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'worktree', 'command', 'shell', 'title', 'focus', 'keep-open'],
     notes: [
       'Creates a visible terminal tab without switching focus when possible; falls back to a background handle if the UI cannot adopt it. Pass --focus to switch to it.',
+      'With --json, pass result.terminal.handle to --terminal on the same host.',
       'This creates a terminal and runs --command in it. To start an agent, use `orca agent launch` (or `orca worktree create --agent` for a new checkout), which follows your Chat | CLI choice.',
       'Run from an orchestration worker, the terminal closes when that worker closes; pass --keep-open to keep it.',
       '--shell picks the shell the terminal IS on a Windows host (cmd.exe, powershell.exe, pwsh.exe, wsl.exe, bash.exe, git-bash); --command is typed into whatever shell the host started, so `--command cmd.exe` leaves a cmd running INSIDE the default shell and exiting it drops back to that shell.',

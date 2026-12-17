@@ -31,6 +31,8 @@ export type NativeChatComposerDraft = {
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   /** The editor's document for exactly `text`; dropped when the text changes without one. */
   readonly document?: JSONContent
+  /** Command-position skill token picked from the slash menu; kept across restarts while valid. */
+  readonly skillOrigin?: string
   readonly images: readonly NativeChatComposerDraftImage[]
   readonly targetSelection?: NativeChatComposerTargetSelection
 }
@@ -203,6 +205,10 @@ export function parseStoredNativeChatComposerDraft(
       )
     : undefined
   const owner = parseOwner(value.owner)
+  const skillOrigin =
+    typeof value.skillOrigin === 'string' && value.skillOrigin !== ''
+      ? value.skillOrigin
+      : undefined
   // Unreleased, a pick saved by a build with switching on is dropped, as builds before picks did.
   const targetSelection = isAgentSessionProviderSwitchReleased()
     ? parseTargetSelection(value.targetSelection)
@@ -211,6 +217,7 @@ export function parseStoredNativeChatComposerDraft(
     text,
     ...(pastedTextFiles ? { pastedTextFiles } : {}),
     ...(isEditorDocument(document) ? { document } : {}),
+    ...(skillOrigin ? { skillOrigin } : {}),
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
     ...(owner ? { owner } : {}),
@@ -243,6 +250,8 @@ export type NativeChatComposerDraftChange = {
   pastedTextFiles?: Readonly<Record<string, string>>
   /** Present, even as undefined, to replace the document. */
   document?: JSONContent
+  /** Present, even as undefined, to replace the picked command-position skill origin. */
+  skillOrigin?: string
   images?: readonly NativeChatComposerDraftImage[]
   /** Present, even as undefined, to replace the picked agent. */
   targetSelection?: NativeChatComposerTargetSelection

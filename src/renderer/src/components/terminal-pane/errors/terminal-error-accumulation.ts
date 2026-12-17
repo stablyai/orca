@@ -1,6 +1,11 @@
 import { flattenRetainedSlice } from '../../../lib/terminal/output/flatten-retained-slice'
 import { isTerminalResourceLimitError } from '../../../../../shared/terminal/pty/lifecycle/terminal-spawn-resource-error'
 import { withoutTerminalHostCapCounts } from '../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
+import {
+  isSshReconnectOwnedTerminalError,
+  type TerminalPaneErrorCode,
+  type TerminalPaneErrorOptions
+} from './terminal-error-display'
 
 // Legacy tab messages render as newline-joined text and need whole-run dedup; pane errors stay separate until render.
 function containsWholeLineRun(accumulated: string, message: string): boolean {
@@ -15,11 +20,13 @@ function containsWholeLineRun(accumulated: string, message: string): boolean {
 type PaneTerminalError = {
   message: string
   resourceLimit: boolean
+  code?: TerminalPaneErrorCode
 }
 export type TerminalErrorsByPaneId = Record<number, readonly PaneTerminalError[]>
 type TerminalErrorSurface = {
   error: string
   resourceLimit: boolean
+  sshReconnectOwned: boolean
 }
 const MAX_TERMINAL_ERRORS_PER_PANE = 8
 export const MAX_TERMINAL_ERROR_LINES = 24
@@ -44,9 +51,11 @@ export function boundTerminalErrorSurface(
 export function appendPaneTerminalError(
   errorsByPaneId: TerminalErrorsByPaneId,
   paneId: number,
-  message: string
+  message: string,
+  options?: TerminalPaneErrorOptions
 ): TerminalErrorsByPaneId {
   const resourceLimit = isTerminalResourceLimitError(message)
+  const code = options?.code
   // Refusals differing only in the cap's counts are one error.
   const boundedMessage = boundTerminalErrorSurface(withoutTerminalHostCapCounts(message))
   const current = errorsByPaneId[paneId] ?? []
@@ -54,6 +63,7 @@ export function appendPaneTerminalError(
     current.some(
       (entry) =>
         entry.resourceLimit === resourceLimit &&
+        entry.code === code &&
         (entry.message === boundedMessage ||
           (!boundedMessage.includes('\n') && containsWholeLineRun(entry.message, boundedMessage)))
     )
@@ -64,7 +74,7 @@ export function appendPaneTerminalError(
     ...errorsByPaneId,
     [paneId]: [
       ...current.slice(-(MAX_TERMINAL_ERRORS_PER_PANE - 1)),
-      { message: boundedMessage, resourceLimit }
+      { message: boundedMessage, resourceLimit, ...(code ? { code } : {}) }
     ]
   }
 }
@@ -103,13 +113,13 @@ export function clearPaneTerminalError(
 
 export function mapPaneTerminalErrors(
   errorsByPaneId: TerminalErrorsByPaneId,
-  mapMessage: (message: string) => string | null
+  mapMessage: (message: string, code?: TerminalPaneErrorCode) => string | null
 ): TerminalErrorsByPaneId {
   let next = errorsByPaneId
   for (const [rawPaneId, messages] of Object.entries(errorsByPaneId)) {
     const paneId = Number(rawPaneId)
     const mapped = messages.flatMap((entry) => {
-      const message = mapMessage(entry.message)
+      const message = mapMessage(entry.message, entry.code)
       return message === null ? [] : [message === entry.message ? entry : { ...entry, message }]
     })
     if (
@@ -142,13 +152,18 @@ export function terminalErrorForPane(
     messages !== undefined &&
     messages.length > 0 &&
     messages.every((entry) => entry.resourceLimit)
+  const sshReconnectOwned =
+    !tabError &&
+    messages !== undefined &&
+    messages.length > 0 &&
+    messages.every((entry) => isSshReconnectOwnedTerminalError(entry.message, entry.code))
   const paneError = messages?.map((entry) => entry.message).join('\n') || null
   const error = paneError
     ? tabError
       ? appendTerminalErrorMessage(tabError, paneError)
       : boundTerminalErrorSurface(paneError)
     : tabError
-  return error ? { error, resourceLimit } : null
+  return error ? { error, resourceLimit, sshReconnectOwned } : null
 }
 
 export function appendTerminalErrorMessage(accumulated: string | null, message: string): string {

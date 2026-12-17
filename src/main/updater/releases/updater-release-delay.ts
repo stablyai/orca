@@ -3,6 +3,8 @@ import { compareVersions } from './updater-fallback'
 import { listMainRepoReleaseBuildsUntil } from './updater-release-builds'
 import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
 import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
+import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { UpdaterCodedError } from '../lifecycle/updater-coded-error'
 import { AUTO_UPDATE_CHECK_INTERVAL_MS } from '../lifecycle/updater-state'
 
 // Absorbs clock skew between this host and GitHub's feed timestamps.
@@ -14,7 +16,14 @@ type OlderReleasesCacheEntry = {
   expiresAt: number
   exhaustive: boolean
 }
-type OlderReleasesInFlightResult = { tags: DatedReleaseTag[]; exhaustive: boolean } | null
+type OlderReleasesInFlightResult =
+  | { kind: 'ok'; tags: DatedReleaseTag[]; exhaustive: boolean }
+  | { kind: 'error'; codedFailure?: UpdaterCodedMessage }
+
+export type OlderReleaseTagsResult = {
+  tags: DatedReleaseTag[] | null
+  codedFailure?: UpdaterCodedMessage
+}
 const olderReleasesCache = new Map<string, OlderReleasesCacheEntry>()
 const olderReleasesInFlight = new Map<string, Promise<OlderReleasesInFlightResult>>()
 
@@ -106,13 +115,27 @@ export function getDelayedUpdateWakeDelayMs(
   return Math.max(untilClearedMs, 0) + DELAYED_UPDATE_CLEAR_BUFFER_MS
 }
 
+function extractRateLimitFailure(error: unknown): UpdaterCodedMessage | undefined {
+  return error instanceof UpdaterCodedError && error.coded.messageCode?.startsWith('rateLimited')
+    ? error.coded
+    : undefined
+}
+
 export async function fetchOlderReleaseTags(
   settlesDelay: (tags: DatedReleaseTag[]) => boolean,
   now: number,
   options: { platform?: NodeJS.Platform; requiredAsset?: string; signal?: AbortSignal } = {}
 ): Promise<DatedReleaseTag[] | null> {
+  return (await fetchOlderReleaseTagsWithStatus(settlesDelay, now, options)).tags
+}
+
+export async function fetchOlderReleaseTagsWithStatus(
+  settlesDelay: (tags: DatedReleaseTag[]) => boolean,
+  now: number,
+  options: { platform?: NodeJS.Platform; requiredAsset?: string; signal?: AbortSignal } = {}
+): Promise<OlderReleaseTagsResult> {
   if (options.signal?.aborted) {
-    return null
+    return { tags: null }
   }
   const targetPlatform = options.platform ?? process.platform
   const targetArch = targetPlatform === process.platform ? process.arch : undefined
@@ -120,16 +143,24 @@ export async function fetchOlderReleaseTags(
   for (;;) {
     const cached = olderReleasesCache.get(cacheKey)
     if (cached && cached.expiresAt > now && (cached.exhaustive || settlesDelay(cached.tags))) {
-      return cached.tags
+      return { tags: cached.tags }
     }
     const existing = olderReleasesInFlight.get(cacheKey)
     if (existing) {
       const shared = await raceWithAbort(existing, options.signal)
-      if (options.signal?.aborted || shared === null) {
-        return null
+      if (options.signal?.aborted) {
+        return { tags: null }
+      }
+      if (shared === null || shared.kind === 'error') {
+        return {
+          tags: null,
+          ...(shared?.kind === 'error' && shared.codedFailure
+            ? { codedFailure: shared.codedFailure }
+            : {})
+        }
       }
       if (shared.exhaustive || settlesDelay(shared.tags)) {
-        return shared.tags
+        return { tags: shared.tags }
       }
       // Loop back through cache/in-flight acquisition so deeper waiters coalesce into one walk.
       continue
@@ -150,10 +181,10 @@ export async function fetchOlderReleaseTags(
           expiresAt: now + OLDER_RELEASES_TTL_MS,
           exhaustive
         })
-        return { tags, exhaustive }
-      } catch {
-        // Rate limits or outages keep the Atom-only result, which holds the update (fail closed).
-        return null
+        return { kind: 'ok', tags, exhaustive }
+      } catch (error) {
+        // Callers without failOnHistoryError fall back to Atom-only results; paired server checks surface the failure when no Atom target applies.
+        return { kind: 'error', codedFailure: extractRateLimitFailure(error) }
       }
     })()
     olderReleasesInFlight.set(cacheKey, load)
@@ -163,7 +194,16 @@ export async function fetchOlderReleaseTags(
       }
     })
     const result = await raceWithAbort(load, options.signal)
-    return result?.tags ?? null
+    if (options.signal?.aborted || result === null) {
+      return { tags: null }
+    }
+    if (result.kind === 'error') {
+      return {
+        tags: null,
+        ...(result.codedFailure ? { codedFailure: result.codedFailure } : {})
+      }
+    }
+    return { tags: result.tags }
   }
 }
 

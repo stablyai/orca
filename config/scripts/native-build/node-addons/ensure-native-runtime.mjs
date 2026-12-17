@@ -337,6 +337,10 @@ function loadNativeModule(moduleName) {
     require(moduleName).getFocusAssistState()
     return
   }
+  if (moduleName === '@orca/windows-power') {
+    require(moduleName).isModernStandbyCapable()
+    return
+  }
   if (moduleName === '@orca/windows-registry') {
     probeWindowsRegistryModule(require, moduleName)
     return
@@ -347,7 +351,8 @@ function loadNativeModule(moduleName) {
     if (
       !security.currentUserSid() ||
       !security.hasNativeExport('tcpClientOwnerAsync') ||
-      !security.hasNativeExport('compareAndWriteGenericCredential')
+      !security.hasNativeExport('compareAndWriteGenericCredential') ||
+      !security.hasNativeExport('dpapiUnprotectData')
     ) {
       throw new Error('stale build without the newest export; rebuild it')
     }

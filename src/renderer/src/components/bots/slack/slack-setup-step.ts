@@ -85,33 +85,40 @@ export async function initialSlackSetupStep(
   if (slack.state === 'installed' && !slack.updateNeeded && !slack.updateAvailable) {
     return { kind: 'installed', teamId: slack.teamId }
   }
+  const chooseWorkspace = async (): Promise<BotSlackSetupStep> => {
+    const { teamIds, sharedAccountId } = await setupTeams(bot, target, signal)
+    if (teamIds.length > 1) {
+      return { kind: 'pick', teamIds, sharedAccountId }
+    }
+    return teamIds[0]
+      ? { kind: 'prepare', teamId: teamIds[0], update: false, handOff, sharedAccountId }
+      : { kind: 'token', reconnect: false, error: null }
+  }
   switch (slack.state) {
     case 'installed':
     case 'created': {
       const opened =
         resume === undefined ? openedSlackPages.get(openedKey(bot, slack.teamId)) : undefined
-      return opened
-        ? { kind: 'waiting', teamId: slack.teamId, ...opened, copied: false }
-        : {
-            kind: 'prepare',
-            teamId: slack.teamId,
-            update: slack.state === 'installed',
-            handOff: slack.state === 'created' ? handOff : undefined
-          }
+      if (opened) {
+        return { kind: 'waiting', teamId: slack.teamId, ...opened, copied: false }
+      }
+      // Generic Connect Slack after removing local links: don't pin to a leftover cloud app.
+      if (slack.state === 'created' && target === undefined) {
+        return chooseWorkspace()
+      }
+      return {
+        kind: 'prepare',
+        teamId: slack.teamId,
+        update: slack.state === 'installed',
+        handOff: slack.state === 'created' ? handOff : undefined
+      }
     }
     case 'uncertain':
       return { kind: 'uncertain', teamId: slack.teamId }
     case 'grant_expired':
       return { kind: 'token', reconnect: true, error: null, teamId: slack.teamId }
-    case 'not_created': {
-      const { teamIds, sharedAccountId } = await setupTeams(bot, target, signal)
-      if (teamIds.length > 1) {
-        return { kind: 'pick', teamIds, sharedAccountId }
-      }
-      return teamIds[0]
-        ? { kind: 'prepare', teamId: teamIds[0], update: false, handOff, sharedAccountId }
-        : { kind: 'token', reconnect: false, error: null }
-    }
+    case 'not_created':
+      return chooseWorkspace()
   }
 }
 

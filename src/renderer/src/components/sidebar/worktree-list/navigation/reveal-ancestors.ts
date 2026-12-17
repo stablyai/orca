@@ -6,7 +6,7 @@ import {
 } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import type { ProjectGroupingModel } from '../../../../../../shared/sidebar-list/sections/project-section-grouping'
 import { useAppStore } from '@/store'
-import { selectBotsEnabled } from '@/lib/bots-enabled'
+import { selectSidebarBotsShown } from './sidebar-keyboard-cycle-state'
 
 function getProjectIdFromHeaderRowKey(rowKey: string): string | null {
   if (!rowKey.startsWith('project:')) {
@@ -97,11 +97,9 @@ export function getSidebarRowRevealAncestorKeys(args: {
 
 /** Projects folds only while Bots is shown, so a saved fold key alone doesn't hide its rows. */
 export function isProjectsSectionFolded(collapsedGroups: ReadonlySet<string>): boolean {
-  const state = useAppStore.getState()
   return (
     collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY) &&
-    state.sidebarBody !== 'agents' &&
-    selectBotsEnabled(state)
+    selectSidebarBotsShown(useAppStore.getState())
   )
 }
 

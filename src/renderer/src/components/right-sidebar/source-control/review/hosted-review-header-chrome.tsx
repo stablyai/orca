@@ -6,6 +6,9 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
+import { openPullRequestTab } from '@/lib/source-control/review/pull-request-tab'
+import { useAppStore } from '@/store/index'
+import { useSourceControlScope } from '../panel/worktree-scope'
 
 export function hostedReviewLabel(review: Pick<HostedReviewInfo, 'provider' | 'number'>): string {
   return `${review.provider === 'gitlab' ? 'MR' : 'PR'} #${review.number}`
@@ -55,6 +58,7 @@ export function HostedReviewHeaderLink({
   onOpenHostedReviewInChecks: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const scope = useSourceControlScope()
   const label = hostedReviewLabel(review)
   const accessibleLabel = formatHostedReviewHeaderLabel(review, t)
   const content = (
@@ -74,6 +78,17 @@ export function HostedReviewHeaderLink({
         aria-label={accessibleLabel}
         onClick={(e) => {
           e.stopPropagation()
+          if (e.altKey || e.metaKey || e.ctrlKey) {
+            const targetWorktreeId = scope?.worktreeId ?? useAppStore.getState().activeWorktreeId
+            if (
+              targetWorktreeId &&
+              openPullRequestTab(targetWorktreeId, {
+                placementWorkspaceId: scope?.placementWorkspaceId ?? targetWorktreeId
+              })
+            ) {
+              return
+            }
+          }
           // Keep review details in Orca’s Checks tab.
           onOpenHostedReviewInChecks()
         }}

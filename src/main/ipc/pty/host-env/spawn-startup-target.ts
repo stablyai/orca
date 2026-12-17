@@ -130,7 +130,6 @@ export async function resolvePtySpawnStartupTarget(
                 source.connectionId
               ),
         args.shellOverride,
-        process.env.COMSPEC || 'powershell.exe',
         { deferGitBashFallback: true }
       )
   const heldWslDistro =

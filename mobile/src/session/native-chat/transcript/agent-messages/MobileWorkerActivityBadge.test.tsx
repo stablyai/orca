@@ -21,7 +21,7 @@ vi.mock('../../../../components/code-presentation/MobileSourceCopyButton', () =>
   MobileSourceCopyButton: () => null
 }))
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
-  useReducedMotionEnabled: () => true
+  useReduceMotion: () => true
 }))
 
 it.each([1, 2] as const)(

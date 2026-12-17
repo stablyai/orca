@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
 import { answerShutdown, answerShutdownIfIdle } from './daemon-shutdown-requests'
@@ -65,6 +66,7 @@ export class DaemonRequestRouter {
       case 'toolRelayFrontServe':
       case 'toolRelayFrontRevoke':
         throw new Error('Tool relay front requests are answered before routing')
+      case 'canImportHandover':
       case 'exportHandoverState':
       case 'importHandoverState':
       case 'abortHandoverState':
@@ -115,7 +117,8 @@ export class DaemonRequestRouter {
           client,
           request.payload.sessionId,
           request.payload.cols,
-          request.payload.rows
+          request.payload.rows,
+          request.payload.cell
         )
       case 'pausePty':
         this.options.host.pauseProducer(request.payload.sessionId)
@@ -239,10 +242,11 @@ export class DaemonRequestRouter {
     client: ConnectedDaemonClient | undefined,
     sessionId: string,
     cols: number,
-    rows: number
+    rows: number,
+    cell?: PtyCellSize
   ): Record<string, never> {
     try {
-      this.options.host.resize(sessionId, cols, rows)
+      this.options.host.resize(sessionId, cols, rows, cell)
     } catch (error) {
       if (error instanceof SessionNotFoundError) {
         this.sendSessionLostEvent(client, sessionId)

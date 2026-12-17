@@ -1,6 +1,6 @@
-import React, { useCallback, useMemo } from 'react'
+import React, { useCallback, useMemo, useRef } from 'react'
 import { LoaderCircle, GitMerge, ChevronDown, GitPullRequestClosed } from 'lucide-react'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip'
@@ -11,7 +11,10 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator
 } from '@/components/ui/dropdown-menu'
-import { presentGitHubPRMergeState } from '@/components/github/github-pr-merge-state'
+import {
+  presentGitHubPRMergeState,
+  viewerMergeDeniedTooltip
+} from '@/components/github/github-pr-merge-state'
 import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -40,6 +43,8 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { getGitHubPRStackMergeBlocker, getGitHubPRStackMergeScope } from './github-pr-stack-merge'
+import { useGitHubPRMergeabilityRecheck } from '@/components/github/use-github-pr-mergeability-recheck'
+import { getTaskPageRepoSourceContext } from '@/lib/work-items/task-repo-source-context'
 
 export default function HostedReviewActions({
   review,
@@ -56,8 +61,10 @@ export default function HostedReviewActions({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const isDeletingWorktree = useAppStore(
-    (s) => getDeleteStateForWorktreeHost(worktree, s.deleteStateByWorktreeId)?.isDeleting ?? false
+  const isDeletingWorktree = useAppStoreKey(
+    'deleteStateByWorktreeId',
+    (deleteStateByWorktreeId) =>
+      getDeleteStateForWorktreeHost(worktree, deleteStateByWorktreeId)?.isDeleting ?? false
   )
   const isGitLab = review.provider === 'gitlab'
   const { shortLabel, reviewLabel } = localizedHostedReviewCopy(isGitLab ? 'gitlab' : 'github', t)
@@ -83,25 +90,48 @@ export default function HostedReviewActions({
             { pr: review.number, count: stackMergeScope.count }
           )
       : stackMergeScope?.label
+  const mergeActionRowRef = useRef<HTMLDivElement>(null)
+  const githubMergeInput = useMemo(
+    () =>
+      isGitLab
+        ? null
+        : {
+            ...githubPR,
+            state: review.state,
+            mergeable: review.mergeable,
+            mergeableUnreported: review.mergeableUnreported,
+            mergeStateStatus: review.mergeStateStatus,
+            reviewDecision: review.reviewDecision,
+            checksStatus: review.status,
+            checksSummary: review.checksSummary,
+            autoMergeEnabled: review.autoMergeEnabled,
+            autoMergeAllowed: review.autoMergeAllowed,
+            mergeQueueRequired: review.mergeQueueRequired
+          },
+    [githubPR, isGitLab, review]
+  )
+  const mergeabilityTarget = useMemo(
+    () =>
+      review.provider === 'github' && githubPR?.url
+        ? {
+            url: githubPR.url,
+            repoPath: repo.path,
+            repoId: repo.id,
+            sourceContext: getTaskPageRepoSourceContext(repo, 'github')
+          }
+        : null,
+    [githubPR?.url, repo, review.provider]
+  )
+  const rechecked = useGitHubPRMergeabilityRecheck(
+    githubMergeInput,
+    mergeabilityTarget,
+    mergeActionRowRef
+  )
   const mergePresentation = useMemo(() => {
-    if (isGitLab) {
-      return { ...presentGitLabMRMergeState(review, t), autoMergeAction: null }
+    if (!githubMergeInput) {
+      return { ...presentGitLabMRMergeState(review, t), autoMergeAction: null, checking: false }
     }
-    const presentation = presentGitHubPRMergeState(
-      {
-        ...githubPR,
-        state: review.state,
-        mergeable: review.mergeable,
-        mergeStateStatus: review.mergeStateStatus,
-        reviewDecision: review.reviewDecision,
-        checksStatus: review.status,
-        checksSummary: review.checksSummary,
-        autoMergeEnabled: review.autoMergeEnabled,
-        autoMergeAllowed: review.autoMergeAllowed,
-        mergeQueueRequired: review.mergeQueueRequired
-      },
-      t
-    )
+    const presentation = presentGitHubPRMergeState({ ...githubMergeInput, ...rechecked }, t)
     if (!githubPR?.stack || !stackMergeScope) {
       return presentation
     }
@@ -111,27 +141,31 @@ export default function HostedReviewActions({
       label: stackMergeLabel ?? stackMergeScope.label,
       tooltip:
         stackBlocker ??
-        (stackUsesMergeQueue
-          ? t(
-              'auto.components.right.sidebar.HostedReviewActions.3de88351c5',
-              'GitHub will add this pull request and every pull request below it to the merge queue.'
-            )
-          : t(
-              'auto.components.right.sidebar.HostedReviewActions.a32fe6dba6',
-              'GitHub will merge this pull request and every pull request below it in the stack.'
-            )),
+        (githubPR.viewerCanMerge === false
+          ? viewerMergeDeniedTooltip(t)
+          : stackUsesMergeQueue
+            ? t(
+                'auto.components.right.sidebar.HostedReviewActions.3de88351c5',
+                'GitHub will add this pull request and every pull request below it to the merge queue.'
+              )
+            : t(
+                'auto.components.right.sidebar.HostedReviewActions.a32fe6dba6',
+                'GitHub will merge this pull request and every pull request below it in the stack.'
+              )),
       directMergeAvailable: resolveGitHubPRStackMergeDecision({
         stack: githubPR.stack,
         reviewMergeQueueRequired: review.mergeQueueRequired,
         stackMergeQueueRequired: githubPR.mergeQueueRequired,
-        directMergeAvailable: presentation.directMergeAvailable
+        directMergeAvailable: presentation.directMergeAvailable,
+        viewerCanMerge: githubPR.viewerCanMerge
       }).directMergeAvailable,
       autoMergeAction: null
     }
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
   }, [
     githubPR,
-    isGitLab,
+    githubMergeInput,
+    rechecked,
     review,
     stackMergeLabel,
     stackMergeScope,
@@ -197,7 +231,10 @@ export default function HostedReviewActions({
     return (
       <div className="space-y-1.5">
         <TooltipProvider>
-          <div className={RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS}>
+          <div
+            ref={mergeActionRowRef}
+            className={cn(RIGHT_SIDEBAR_SPLIT_ACTION_ROW_CLASS, '[&_[data-checking]]:opacity-50')}
+          >
             <Tooltip>
               <TooltipTrigger asChild>
                 {/* The span receives tooltip pointer events when the merge button is disabled. */}
@@ -268,6 +305,8 @@ export default function HostedReviewActions({
                     'bg-green-600 text-white hover:bg-green-700',
                     'disabled:opacity-50 disabled:cursor-not-allowed'
                   )}
+                  // While checking, the chevron still opens the menu but reads as part of the dimmed control.
+                  data-checking={mergePresentation.checking || undefined}
                   disabled={menuDisabled}
                   aria-label={t(
                     'auto.components.right.sidebar.HostedReviewActions.2bfaf4379c',

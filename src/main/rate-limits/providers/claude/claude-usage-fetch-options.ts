@@ -12,6 +12,8 @@ export type ClaudeRateLimitFetchOptions = {
   networkProxySettings?: NetworkProxySettings
   /** By login home; a token listed here is re-sent at most hourly. */
   rejectedTokensByHome?: Map<string, ClaudeRejectedToken>
+  /** Bypass the rejected-token hold for this read without clearing holds on unread accounts. */
+  ignoreRejectedTokenHold?: boolean
   /** Defaults true for the active host account; inactive account reads set false. */
   includeResetGrants?: boolean
   signal?: AbortSignal
@@ -23,5 +25,6 @@ export type ClaudeManagedAccountUsageOptions = {
   /** One cycle's reads by login home, so accounts sharing a login are read once. */
   readsByHome?: Map<string, Promise<ProviderRateLimits>>
   rejectedTokensByHome?: Map<string, ClaudeRejectedToken>
+  ignoreRejectedTokenHold?: boolean
   signal?: AbortSignal
 }

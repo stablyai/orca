@@ -19,9 +19,14 @@ export const ConnectorFailure = lazyZodSchema(() =>
     category: z.enum(CONNECTOR_FAILURE_CATEGORIES),
     /** The agent's display name, e.g. "Codex". */
     agentName: z.string().optional(),
-    /** Only what the agent said: which limit, and when it resets (epoch ms). */
+    /** Only what the agent said: which limit, and when it resets (epoch ms). `model` names the
+     *  model family a `weeklyModel` limit counts against, e.g. "Fable". */
     usageLimit: z
-      .object({ window: z.string().optional(), resetsAt: z.number().optional() })
+      .object({
+        window: z.string().optional(),
+        resetsAt: z.number().optional(),
+        model: z.string().optional()
+      })
       .optional(),
     /** This machine's IANA time zone, for sources that can't show a time in each reader's clock. */
     timeZone: z.string().optional()
