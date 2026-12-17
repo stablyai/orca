@@ -266,7 +266,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     const followUp = followUpReleases.get(response.transferId)
     if (followUp && followUp.webContentsId === event.sender.id) {
       for (const [ptyId, segments] of Object.entries(response.heldInput)) {
-        core.deliverLateHeldInput(ptyId, segments, followUp.workspaces)
+        core.deliverLateHeldInput(ptyId, segments, followUp.workspaces, followUp.webContentsId)
       }
       return
     }

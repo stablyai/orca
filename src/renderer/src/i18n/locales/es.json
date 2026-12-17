@@ -1504,6 +1504,15 @@
     "keepAwake": {
       "teamDisabled": "Tu equipo desactivó «Mantener la computadora activa»."
     },
+    "keepScreenOn": {
+      "title": "Mantener la pantalla encendida",
+      "description": "La pantalla permanece encendida mientras Orca mantiene activa esta computadora. Si desactivas esta opción, la pantalla puede apagarse y bloquearse.",
+      "descriptionRequired": "Esta computadora puede suspenderse cuando se apaga la pantalla, así que Orca la deja encendida siempre que mantiene activa la computadora.",
+      "menuDescription": "No dejar que la pantalla se apague",
+      "menuRequired": "Esta computadora la necesita para seguir activa",
+      "keywordScreen": "pantalla",
+      "keywordLock": "bloqueo"
+    },
     "artifacts": {
       "teamDisabled": "Tu equipo desactivó el uso compartido de artefactos.",
       "hostReadFailed": "No se pudo cargar desde {{host}} la configuración de publicación de artefactos.",
@@ -15733,7 +15742,7 @@
           "uncompared": "Orca no pudo comparar esta versión con la que aprobaste. Revisa a qué puede acceder antes de actualizar.",
           "newInVersion": "Novedades de esta versión:",
           "titleMany": "Revisar {{value0}} actualizaciones",
-          "history": "Ver sus cambios en GitHub"
+          "history": "Ver sus cambios en {{value0}}"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "su editor",
@@ -28816,8 +28825,6 @@
       "recover": "Cambiar a {{branch}}",
       "copy": "Copiar nombre de la rama",
       "create": "Crear la rama {{name}} desde {{branch}}",
-      "open": "Abrir espacio de trabajo",
-      "occupied": "Activa en {{path}}",
       "remote": "remota",
       "statusFailed": "Orca no pudo leer los cambios de esta copia de trabajo. Actualiza Control de código fuente antes de cambiar.",
       "statusUnknown": "Lee los cambios de esta copia de trabajo antes de cambiar.",

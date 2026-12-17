@@ -34,7 +34,9 @@ async function readShellStartupFileContents(
   if (name === 'zsh') {
     const zshEnvPath = posix.join(home, ZSH_ENV_FILE)
     const zshEnv = await readTextOrNull(zshEnvPath)
-    const zshDir = zshEnv ? (parseAssignedValue(zshEnv, 'ZDOTDIR', home, 'export') ?? home) : home
+    const zshDir = zshEnv
+      ? (parseAssignedValue(zshEnv, 'ZDOTDIR', home, 'parameter') ?? home)
+      : home
     const rest = await Promise.all(
       ZSH_AFTER_ENV_FILES.map((file) => readTextOrNull(posix.join(zshDir, file)))
     )
