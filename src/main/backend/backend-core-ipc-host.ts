@@ -251,7 +251,8 @@ export function createBackendCoreIpcHost(options?: {
         signal.addEventListener('abort', onAbort, { once: true })
       }
       try {
-        const sender = senders.get(params.senderId)
+        const sender =
+          params.senderId === 0 ? senders.getExistingOrEphemeral(0) : senders.get(params.senderId)
         if (params.senderWindow) {
           senderWindows.set(sender, params.senderWindow)
         }

@@ -90,7 +90,10 @@ export function createBackendWindowHostBridge(
       closing.add(windowKey)
       try {
         return (await invoke({ call: 'closing', args: { windowKey, bounds } })) === true
-      } catch {
+      } catch (error) {
+        if (error instanceof Error && 'code' in error && error.code === 'runtime_error') {
+          throw error
+        }
         return true // Backend unavailable: destroy so secondary windows never stick open.
       } finally {
         closing.delete(windowKey)

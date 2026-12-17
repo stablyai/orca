@@ -33,6 +33,7 @@ async function catalog(folder = true) {
     })
   )
   const runtime = new OrcaRuntimeService(store)
+  runtime.noteWindowLayoutSubscriptionOpened('main')
   const events: unknown[] = []
   const host = createBackendCoreIpcHost({
     sendToRenderer: (id, channel, args) => events.push([id, channel, ...args])

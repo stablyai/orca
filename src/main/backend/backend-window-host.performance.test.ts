@@ -20,7 +20,6 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
 import { MAIN_WINDOW_KEY, workspaceIdentityOf } from '../../shared/window-ownership/window-claims'
 import { OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL } from '../../shared/window-ownership/window-ownership-contracts'
-import type { MainHeldPtyInputSegment } from '../ipc/pty/delivery/pty-window-holder-bridge'
 import {
   closeTestStores,
   createStore,
@@ -34,26 +33,16 @@ import type { SecondaryAppWindowKind } from '../window/window-list/window-list-t
 
 type IpcFn = (event: unknown, ...args: unknown[]) => unknown
 
-const harness = vi.hoisted(
-  (): {
-    ipcListeners: Map<string, Set<IpcFn>>
-    webContentsById: Map<number, FakeWebContents>
-    openedWindows: Map<string, FakeWindow>
-    actionLog: string[]
-  } => ({
-    ipcListeners: new Map(),
-    webContentsById: new Map(),
-    openedWindows: new Map(),
-    actionLog: []
-  })
-)
+const harness = vi.hoisted(() => ({
+  ipcListeners: new Map<string, Set<IpcFn>>(),
+  webContentsById: new Map<number, FakeWebContents>(),
+  openedWindows: new Map<string, FakeWindow>(),
+  actionLog: new Array<string>()
+}))
 
-const transferIdOf = (payload: unknown): string =>
-  typeof payload === 'object' &&
-  payload !== null &&
-  'transferId' in payload &&
-  typeof payload.transferId === 'string'
-    ? payload.transferId
+const transferIdOf = (p: unknown): string =>
+  typeof p === 'object' && p !== null && 'transferId' in p && typeof p.transferId === 'string'
+    ? p.transferId
     : ''
 
 class FakeWebContents extends EventEmitter {
@@ -104,8 +93,15 @@ class FakeWindow extends EventEmitter {
 }
 
 type AppWinArg = Parameters<typeof registerAppWindow>[0]
+type AppWinOpts = Parameters<typeof registerAppWindow>[1]
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests exercise only the BrowserWindow subset on FakeWindow
 const asWin = (w: FakeWindow): AppWinArg => w as unknown as AppWinArg
+const regWin = (w: FakeWindow, kind: AppWinOpts['kind'], windowKey: string) =>
+  registerAppWindow(asWin(w), {
+    kind,
+    restore: kind === 'dashboard' ? 'none' : 'window-list',
+    windowKey
+  })
 
 vi.mock('electron', async () => {
   const { EventEmitter: EE } = await import('node:events')
@@ -131,11 +127,7 @@ vi.mock('../window/app-window-factory', () => ({
   openAppWindow: (opts: { kind: SecondaryAppWindowKind; windowKey: string }) => {
     harness.actionLog.push(`open:${opts.windowKey}`)
     const win = new FakeWindow()
-    registerAppWindow(asWin(win), {
-      kind: opts.kind,
-      restore: 'window-list',
-      windowKey: opts.windowKey
-    })
+    regWin(win, opts.kind, opts.windowKey)
     harness.openedWindows.set(opts.windowKey, win)
     return asWin(win)
   }
@@ -189,16 +181,8 @@ describe('backend window host scaling contract and cross-process round trip', ()
     let sent = 0
     const mainWin = new FakeWindow()
     const secWin = new FakeWindow()
-    registerAppWindow(asWin(mainWin), {
-      kind: 'main',
-      restore: 'window-list',
-      windowKey: MAIN_WINDOW_KEY
-    })
-    registerAppWindow(asWin(secWin), {
-      kind: 'workspace',
-      restore: 'window-list',
-      windowKey: 'win-sec'
-    })
+    regWin(mainWin, 'main', MAIN_WINDOW_KEY)
+    regWin(secWin, 'workspace', 'win-sec')
     const visibility = installBackendWorktreeVisibility({
       async callRuntimeControl() {
         sent += 1
@@ -215,11 +199,7 @@ describe('backend window host scaling contract and cross-process round trip', ()
           mainWin.focus()
           mainWin.show()
           const companion = new FakeWindow()
-          registerAppWindow(asWin(companion), {
-            kind: 'dashboard',
-            restore: 'none',
-            windowKey: 'dashboard'
-          })
+          regWin(companion, 'dashboard', 'dashboard')
           companion.focus()
           companion.destroy()
         }
@@ -330,11 +310,7 @@ describe('backend window host scaling contract and cross-process round trip', ()
         getMainActiveRepoId: () => null
       },
       ptys: {
-        movePtyToWindow: (
-          ptyId: string,
-          target: string,
-          held?: readonly MainHeldPtyInputSegment[]
-        ) => {
+        movePtyToWindow: (ptyId, target, held) => {
           for (const seg of held ?? []) {
             delivered.push({ ptyId, target, data: seg.data })
             seg.onSettled?.(true)
@@ -391,11 +367,7 @@ describe('backend window host scaling contract and cross-process round trip', ()
       callHost: (p) => backendRpc.call(BACKEND_RUNTIME_CORE_IPC_HOST_METHOD, p)
     })
     const mainWin = new FakeWindow()
-    registerAppWindow(asWin(mainWin), {
-      kind: 'main',
-      restore: 'window-list',
-      windowKey: MAIN_WINDOW_KEY
-    })
+    regWin(mainWin, 'main', MAIN_WINDOW_KEY)
 
     try {
       visibility.connectionChanged(true)
@@ -483,6 +455,24 @@ describe('backend window host scaling contract and cross-process round trip', ()
       const [secKey2, secWin2] = [...harness.openedWindows.entries()][1]!
       runtime.noteWindowLayoutSubscriptionOpened(secKey2)
       expect((await claim2).ok).toBe(true)
+
+      expect(coreIpc.syntheticSenderCount()).toBe(0)
+      const closeErr = vi
+        .spyOn(runtime.windowOwnership, 'handleWindowClosing')
+        .mockRejectedValueOnce(new Error('close failed'))
+      secWin2.emit('close', { defaultPrevented: false, preventDefault: vi.fn() })
+      await vi.waitFor(() =>
+        expect(secWin2.webContents.sent).toContainEqual({
+          channel: 'ownership:moveFailed',
+          payload: {
+            workspaces: [],
+            targetWindowKey: MAIN_WINDOW_KEY,
+            reason: 'close_transfer_failed'
+          }
+        })
+      )
+      expect(secWin2.isDestroyed()).toBe(false)
+      closeErr.mockRestore()
 
       backendRpc.close()
       mainRpc.close()
