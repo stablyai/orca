@@ -192,7 +192,9 @@ export class BotItemsEdits extends BotItemsReads {
       this.writeFields(item, fields)
       const note =
         changes.note && status !== 'done' && waitNote === undefined ? { note: changes.note } : {}
-      eventId = this.appendEvent(uid, 'edited', actor, { fields, ...note }, mail, now)
+      // The status the edit was applied at; a reopen in the same write already moved it.
+      const at = reopening && status !== undefined ? status : item.status
+      eventId = this.appendEvent(uid, 'edited', actor, { fields, ...note, status: at }, mail, now)
     }
     const comment =
       commentData === undefined

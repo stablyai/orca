@@ -126,7 +126,7 @@ export function botItemNoteEntry(
       return {
         ...base,
         ...(title ? { title } : {}),
-        status: item.status,
+        status: statusOf(event.data.status, item.status),
         event: 'edited',
         fields: Object.keys(fields),
         ...(doneMeans !== undefined ? { doneMeans } : {})
