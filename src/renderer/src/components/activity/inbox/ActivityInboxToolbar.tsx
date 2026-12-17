@@ -34,6 +34,8 @@ export function ActivityInboxToolbar({
   onUnreadsOnlyChange,
   statusFilter = 'all',
   onStatusFilterChange,
+  showAllChats = false,
+  onShowAllChatsChange,
   searchQuery = '',
   onSearchQueryChange,
   onPickAll,
@@ -51,6 +53,9 @@ export function ActivityInboxToolbar({
   onUnreadsOnlyChange: (on: boolean) => void
   statusFilter?: ActivityInboxStatusFilter
   onStatusFilterChange?: (filter: ActivityInboxStatusFilter) => void
+  /** Also list running chats and bots' finished turns. */
+  showAllChats?: boolean
+  onShowAllChatsChange?: (on: boolean) => void
   searchQuery?: string
   onSearchQueryChange?: (query: string) => void
   /** The checkbox: picks every pickable row, or none once all are picked. */
@@ -275,6 +280,17 @@ export function ActivityInboxToolbar({
                     active={statusFilter === 'failed'}
                     onSelect={() => onStatusFilterChange('failed')}
                   />
+                  {onShowAllChatsChange ? (
+                    <>
+                      <DropdownMenuSeparator />
+                      <StatusFilterItem
+                        label={t('activityInbox.showAllChats', 'Show all chats')}
+                        active={showAllChats}
+                        toggle
+                        onSelect={() => onShowAllChatsChange(!showAllChats)}
+                      />
+                    </>
+                  ) : null}
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}

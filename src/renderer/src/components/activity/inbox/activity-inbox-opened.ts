@@ -25,10 +25,14 @@ export function withOpenedEntry(
   }
   const thread = threads.find((candidate) => candidate.paneKey === opened.thread.paneKey)
   if (!thread) {
+    // A closed running chat left nothing to read, and would still say Working.
+    if (opened.running) {
+      return entries
+    }
     return [...entries, { ...opened, gone: true }]
   }
   // Listed again only once it no longer waits on you, so it is no to-do now.
-  const { todo: _wasToDo, ...rest } = opened
+  const { todo: _wasToDo, running: _wasRunning, ...rest } = opened
   return [
     ...entries,
     {
