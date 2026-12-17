@@ -74,6 +74,8 @@ type ClaudeOAuthRequestOptions = {
   body?: string
   timeoutMs?: number
   userAgent?: string
+  /** Keeps an optional side lookup's failure from blocking the account's usage requests. */
+  skipProxyBackoff?: boolean
   shouldAbortBeforeSend?: () => boolean
   onBeforeDispatch?: () => void
 }
@@ -158,7 +160,8 @@ export async function requestClaudeOAuthEndpoint(
     }
     const isPost = options.method === 'POST'
     const proxyKey = `${accountProxy.httpProxyUrl}\0${accountProxy.httpProxyBypassRules}`
-    const failed = !isPost ? failedAccountProxyBackoff.get(proxyKey) : undefined
+    const useBackoff = !isPost && !options.skipProxyBackoff
+    const failed = useBackoff ? failedAccountProxyBackoff.get(proxyKey) : undefined
     if (failed && failed.until > Date.now()) {
       throw new Error(failed.message)
     }
@@ -173,7 +176,7 @@ export async function requestClaudeOAuthEndpoint(
       failedAccountProxyBackoff.delete(proxyKey)
       return response
     } catch (error) {
-      if (!signal?.aborted && !isPost && !options.shouldAbortBeforeSend?.()) {
+      if (!signal?.aborted && useBackoff && !options.shouldAbortBeforeSend?.()) {
         recordFailedAccountProxy(proxyKey, error, Date.now())
       }
       throw error

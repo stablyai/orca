@@ -165,6 +165,9 @@ async function readActiveClaudeRateLimits(
     const planType =
       (await fetchClaudeProfilePlanType(credentials.token, options?.signal, proxyAccount)) ??
       credentials.planType
+    if (options?.signal?.aborted) {
+      return abortedClaudeRateLimitResult()
+    }
     return {
       ...usage,
       ...(planType ? { planType } : {}),

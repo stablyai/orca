@@ -32,3 +32,14 @@ it('returns undefined on an error so the stored credential plan is used', async 
   clearClaudeProfilePlanCacheForTest()
   expect(await fetchClaudeProfilePlanType('token-c')).toBeUndefined()
 })
+
+it('ignores an unrecognised organization type so the stored plan stays', async () => {
+  request.mockImplementation(async () => profile('claude_unknown', 'default_claude_ai'))
+  expect(await fetchClaudeProfilePlanType('token-d')).toBeUndefined()
+})
+
+it('asks the request helper to skip the shared proxy backoff', async () => {
+  request.mockImplementation(async () => profile('claude_pro', 'default_claude_ai'))
+  await fetchClaudeProfilePlanType('token-e')
+  expect(request.mock.calls[0][2]).toMatchObject({ skipProxyBackoff: true })
+})
