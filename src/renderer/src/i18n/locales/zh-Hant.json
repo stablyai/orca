@@ -480,6 +480,9 @@
       "details": "詳細資料",
       "noBrowserTitle": "無法在此開啟此分頁",
       "noBrowserBody": "此伺服器沒有瀏覽器。",
+      "unsavedInOtherWindowTitle": "另一個視窗中有未儲存的變更",
+      "unsavedInOtherWindowBody": "將此分頁移回即可保留你的編輯內容；在此重新開啟則不會保留。",
+      "reopenHere": "在此重新開啟",
       "download": {
         "started": "正在下載 {{filename}}…",
         "completed": "已下載 {{filename}}",
@@ -3359,6 +3362,17 @@
           "performance": "效能",
           "startup": "啟動"
         }
+      },
+      "slackQuestionCards": {
+        "title": "Bots 的 Slack 提問卡片",
+        "description": "當項目需要你回答時，bots 會在 Slack 中以卡片提問。",
+        "kw": {
+          "slack": "slack",
+          "question": "問題",
+          "cards": "卡片",
+          "bots": "bots",
+          "items": "項目"
+        }
       }
     },
     "recoverServer": {
@@ -3940,6 +3954,7 @@
         "nonConnectableDestination": "此存取連結包含無法連線的目標位址。",
         "loopback": "回送位址",
         "tailscale": "Tailscale 位址",
+        "vpn": "VPN 位址",
         "lan": "私有 LAN 位址",
         "public": "公用位址",
         "custom": "自訂主機名稱",
@@ -16116,6 +16131,7 @@
           "updateFailedLead": "上次更新未完成。",
           "unreachableHint": "請確認伺服器上正在執行 Orca，且此電腦可連線至其位址。",
           "tailscaleTip": "這是 Tailscale 位址，因此兩台電腦都必須登入同一個 tailnet。",
+          "vpnTip": "這是 VPN 位址（例如 Tailscale），因此兩台電腦都必須連線至同一個 VPN。",
           "loopbackTip": "127.0.0.1 位址只能透過 SSH 通道使用。",
           "lastSeen": "上次上線：{{when}}",
           "retry": "重試",
@@ -25791,6 +25807,12 @@
         "composerMarkdownCopy": "在訊息輸入框中預覽格式。代理程式收到的是原始 Markdown。",
         "composerMarkdownSearchMarkdown": "Markdown",
         "composerMarkdownSearchRichText": "格式化文字",
+        "backgroundCompactionToggleLabel": "切換背景壓縮",
+        "backgroundCompactionTitle": "背景壓縮",
+        "backgroundCompactionCopy": "在代理程式工作時預先準備上下文摘要，適用於 Codex、Claude、Pi 和 OpenCode 2.3.1+。即使聊天在壓縮前就結束，預先產生的摘要仍會計入用量。",
+        "backgroundCompactionSearchCompact": "壓縮",
+        "backgroundCompactionSearchBackground": "背景",
+        "backgroundCompactionSearchContext": "上下文",
         "claudeArtifactToolCopy": "允許 Claude 發布至 claude.ai。從下次啟動代理程式起，每次請求都會加入上下文並增加用量。",
         "claudeArtifactToolSearchArtifacts": "成品",
         "claudeArtifactToolSearchPublish": "發佈",
@@ -35424,7 +35446,10 @@
       "moveFailedTitle": "無法將工作區移至視窗",
       "reparentedTitle": "{{name}} 已隨其父項移至 {{window}}",
       "moveFailedNoActiveWorkspace": "請先選取工作區，再移至新視窗",
-      "moveFailedArchived": "已封存的工作區無法在新視窗中開啟"
+      "moveFailedArchived": "已封存的工作區無法在新視窗中開啟",
+      "moveFailedUnsavedBrowserPage": "此視窗的瀏覽器分頁有未儲存的變更",
+      "moveFailedOtherWindowUnsavedBrowserPage": "另一個視窗的瀏覽器分頁有未儲存的變更",
+      "moveAnywayAction": "仍要移動"
     }
   },
   "ownership": {
