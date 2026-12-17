@@ -18,7 +18,12 @@ import {
   summarizeToolInput
 } from './native-chat-tool-summary'
 import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
-import { ANTIGRAVITY_SUBAGENT_ROWS } from './native-chat-subagent-tool-rows'
+import {
+  ANTIGRAVITY_SUBAGENT_ROW_NAMES,
+  ANTIGRAVITY_SUBAGENT_ROWS,
+  withoutSerializedInput
+} from './native-chat-subagent-tool-rows'
+import { isCodexCollabToolRowName } from '../../agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../native-chat-types'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
@@ -198,13 +203,6 @@ const ANTIGRAVITY_TASK_ROWS = new Map<string, NativeChatTaskRow>([
 // Claude's WebFetch and Antigravity's read_url_content fetch one URL rather than search.
 const WEB_FETCH_ROW_WORDS = new Set(['webfetch', 'read_url_content'])
 
-/** A row never shows a tool's input as JSON: with no readable field, it names the tool alone. */
-function withoutSerializedInput(label: string, input: unknown): string {
-  return input !== null && typeof input === 'object' && label === summarizeToolInput(input)
-    ? ''
-    : label
-}
-
 /** What a tool row says: the verb for its category and state, and the target it names. */
 export function nativeChatToolLineLabel(
   call: NativeChatToolCallBlock,
@@ -242,7 +240,11 @@ export function nativeChatToolLineLabel(
       }
     }
     const fallback = createNormalizedToolInputDisplay(input)
-    const label = withoutSerializedInput(fallback.label, input)
+    const label = withoutSerializedInput(
+      fallback.label,
+      input,
+      ANTIGRAVITY_SUBAGENT_ROW_NAMES.has(call.name.trim().toLowerCase())
+    )
     return {
       verb,
       target: label,
@@ -261,7 +263,8 @@ export function nativeChatToolLineLabel(
   let commandDetail: string | null = null
   let commandLanguage: string | null = null
   let verb: NativeChatToolRowVerb | null = null
-  let target = withoutSerializedInput(display.label, normalizeToolInput(call.input))
+  const quiet = category === 'subAgentActivity' || isCodexCollabToolRowName(call.name)
+  let target = withoutSerializedInput(display.label, normalizeToolInput(call.input), quiet)
   let title = display.filePath ?? target
   // Only reads/edits target files; Codex Diff’s N files summary names no openable path.
   const filePath =

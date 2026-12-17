@@ -155,10 +155,10 @@ describe('Antigravity task rows', () => {
     expect(nativeChatToolRunClauses(calls)).toEqual([{ category: 'other', count: 3 }])
   })
 
-  it('leaves todo_write rows unnamed rather than showing their input as JSON', () => {
+  it('leaves todo_write rows as they were', () => {
     expect(
       row('todo_write', { todos: [{ content: 'build', status: 'in_progress' }] })
-    ).toMatchObject({ verb: null, target: '', title: '' })
+    ).toMatchObject({ verb: null, target: '{"todos":["[…]"]}', title: '{"todos":["[…]"]}' })
   })
 })
 
