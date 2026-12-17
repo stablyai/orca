@@ -33,23 +33,17 @@ async function isSocket(path: string): Promise<boolean> {
   }
 }
 
-async function resolveManagerRuntimeDirAsync(
+async function resolveStandaloneRuntimeDir(
   env: NodeJS.ProcessEnv,
-  canonicalDir: string | null,
-  allowBusOnly = false
+  canonicalDir: string | null
 ): Promise<string | null> {
-  const dirs = [canonicalDir, env.XDG_RUNTIME_DIR]
-  for (const dir of dirs) {
-    if (dir && (await isSocket(join(dir, 'systemd', 'private')))) {
-      return dir
+  for (const dir of new Set([canonicalDir, env.XDG_RUNTIME_DIR])) {
+    if (!dir) {
+      continue
     }
-  }
-  // A session bus alone may not support systemd-run. Only the standalone probe verifies it.
-  if (allowBusOnly) {
-    for (const dir of dirs) {
-      if (dir && (await isSocket(join(dir, 'bus')))) {
-        return dir
-      }
+    // Only the standalone probe verifies that a session bus alone supports systemd-run.
+    if ((await isSocket(join(dir, 'systemd', 'private'))) || (await isSocket(join(dir, 'bus')))) {
+      return dir
     }
   }
   return null
@@ -107,19 +101,23 @@ export async function resolveAppProviderOwnerScope(
   const env = deps.env ?? process.env
   const find =
     deps.findExecutable ?? ((name: string) => findSystemFirstExecutableAsync(name, env.PATH))
-  const [systemdRun, envBinary] = await Promise.all([find('systemd-run'), find('env')])
-  if (!systemdRun || !envBinary) {
-    return null
-  }
   const canonicalDir =
     deps.canonicalRuntimeDir !== undefined ? deps.canonicalRuntimeDir : `/run/user/${uid}`
-  const resolveRuntimeDir = deps.resolveManagerRuntimeDir ?? resolveManagerRuntimeDirAsync
-  const [noExpandEnvironment, managerRuntimeDir] = await Promise.all([
-    deps.supportsNoExpandEnvironment
-      ? deps.supportsNoExpandEnvironment(systemdRun)
-      : probeNoExpandEnvironmentAsync(systemdRun, undefined, env).then((res) => res.supported),
-    resolveRuntimeDir(env, canonicalDir)
+  // The daemon slice cannot prove a different XDG runtime directory accepts scopes.
+  const [systemdRun, envBinary, managerRuntimeDir] = await Promise.all([
+    find('systemd-run'),
+    find('env'),
+    deps.resolveManagerRuntimeDir
+      ? deps.resolveManagerRuntimeDir(env, canonicalDir)
+      : canonicalDir &&
+        isSocket(join(canonicalDir, 'systemd', 'private')).then((ok) => (ok ? canonicalDir : null))
   ])
+  if (!systemdRun || !envBinary || !managerRuntimeDir) {
+    return null
+  }
+  const noExpandEnvironment = deps.supportsNoExpandEnvironment
+    ? await deps.supportsNoExpandEnvironment(systemdRun)
+    : (await probeNoExpandEnvironmentAsync(systemdRun, undefined, env)).supported
   if (noExpandEnvironment === null) {
     return null
   }
@@ -187,7 +185,7 @@ export async function resolveStandaloneAppProviderOwnerScope(
     find('true'),
     deps.resolveManagerRuntimeDir
       ? deps.resolveManagerRuntimeDir(env, canonicalDir)
-      : resolveManagerRuntimeDirAsync(env, canonicalDir, true)
+      : resolveStandaloneRuntimeDir(env, canonicalDir)
   ])
   if (!systemdRun || !envBinary || !trueBinary || !managerRuntimeDir) {
     return null
@@ -199,8 +197,6 @@ export async function resolveStandaloneAppProviderOwnerScope(
     return null
   }
   const pid = deps.pid ?? process.pid
-  const probeEnv: NodeJS.ProcessEnv = { ...env, XDG_RUNTIME_DIR: managerRuntimeDir }
-  delete probeEnv.DBUS_SESSION_BUS_ADDRESS
   const probeArgs = [
     '--user',
     '--scope',
@@ -212,28 +208,45 @@ export async function resolveStandaloneAppProviderOwnerScope(
     '--',
     trueBinary
   ]
-  try {
-    const probe = deps.runScopeProbe
-      ? await deps.runScopeProbe(systemdRun, probeArgs, probeEnv)
-      : await runProcess({
-          program: systemdRun,
-          args: probeArgs,
-          env: probeEnv,
-          stdio: 'ignore',
-          timeoutMs: STANDALONE_SCOPE_PROBE_TIMEOUT_MS
-        })
-    if (probe.code !== 0 || probe.timedOut) {
+  const acceptsScope = async (dir: string): Promise<boolean> => {
+    const probeEnv: NodeJS.ProcessEnv = { ...env, XDG_RUNTIME_DIR: dir }
+    delete probeEnv.DBUS_SESSION_BUS_ADDRESS
+    try {
+      const probe = deps.runScopeProbe
+        ? await deps.runScopeProbe(systemdRun, probeArgs, probeEnv)
+        : await runProcess({
+            program: systemdRun,
+            args: probeArgs,
+            env: probeEnv,
+            stdio: 'ignore',
+            timeoutMs: STANDALONE_SCOPE_PROBE_TIMEOUT_MS
+          })
+      return probe.code === 0 && !probe.timedOut
+    } catch {
+      return false
+    }
+  }
+  let verifiedDir = managerRuntimeDir
+  if (!(await acceptsScope(managerRuntimeDir))) {
+    if (
+      managerRuntimeDir !== canonicalDir ||
+      !env.XDG_RUNTIME_DIR ||
+      env.XDG_RUNTIME_DIR === canonicalDir
+    ) {
       return null
     }
-  } catch {
-    return null
+    const alternate = await resolveStandaloneRuntimeDir(env, null)
+    if (!alternate || !(await acceptsScope(alternate))) {
+      return null
+    }
+    verifiedDir = alternate
   }
   return {
     slice: APP_PROVIDER_SLICE,
     systemdRun,
     envBinary,
     noExpandEnvironment,
-    managerRuntimeDir,
+    managerRuntimeDir: verifiedDir,
     launchId: `app_${pid}`
   }
 }
@@ -269,7 +282,7 @@ async function populateAppProviderOwnerScope(pidPath: string | null): Promise<vo
     const daemonBacked = await resolveAppProviderOwnerScope({
       readDaemonScopeUnit: async () => (await readDaemonPidRecordAsync(pidPath))?.cgroupUnit ?? null
     })
-    if (daemonBacked?.managerRuntimeDir) {
+    if (daemonBacked) {
       cachedAppProviderScope = daemonBacked
       return
     }
