@@ -29,7 +29,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-async function seedWarmIdleClaudeChat(size: number) {
+async function seedWarmIdleClaudeChat(size: number, io: ReturnType<typeof countIo>) {
   const claudeConfigDir = fs.realpathSync.native(
     fs.mkdtempSync(join(tmpdir(), 'orca-focus-chat-io-'))
   )
@@ -45,11 +45,11 @@ async function seedWarmIdleClaudeChat(size: number) {
     agents,
     idleSweep: { intervalMs: 60_000, idleMs: () => null }
   })
-  // Seed N additional saved chats in the record store to prove focus I/O is independent of fleet size.
   await seedTestAgentSessionRecordStore(rig.root, {
     records: Array.from({ length: size }, (_, i) => scaleRecord(`fleet-${i}`))
   })
   await rig.restart({ agents, idleSweep: { intervalMs: 60_000, idleMs: () => null } })
+  io.spy('sql', rig.store, 'listConversations', 'listRecords')
 
   rig.adapter.acquire.mockImplementation(async ({ fence, spawnToken }) => ({
     acquisitionGeneration: `gen-${fence}`,
@@ -74,21 +74,27 @@ async function seedWarmIdleClaudeChat(size: number) {
   )
   expect(attached.ok).toBe(true)
   await rig.store.setSessionTabVisibility(SESSION, true)
-  const sent = await rig.host.send(
-    REST_TEST_CALLER,
-    restTestSend('hello', attached.ok ? attached.fence : 1)
-  )
+  const sendInput = restTestSend('hello', attached.ok ? attached.fence : 1)
+  const sent = await rig.host.send(REST_TEST_CALLER, sendInput)
   expect(sent.ok).toBe(true)
-  await vi.waitFor(() => {
-    expect(rig.adapter.dispatch).toHaveBeenCalledTimes(1)
-    expect(rig.host.collaboratorsForTests().runtimeState.hasDeliveryWork(SESSION)).toBe(false)
+  await rig.host.waitForSendSettlement(SESSION, sendInput.envelope.clientOperationId, {
+    until: 'dispatched'
   })
-  const session = rig.host.collaboratorsForTests().sessions.get(SESSION)!
-  await session.journal.appendItem(
-    { provider: 'orca', clientMessageId: 'turn-1' },
-    { kind: 'turn', turnId: 'turn-1', state: 'completed', completedAt: rig.clock.now + 500 },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
+
+  // Seed N completed turns in this chat's journal so focus also guards against full-journal scans.
+  const { journal } = await rig.host.conversation(SESSION)
+  for (let i = 1; i <= size; i++) {
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: `turn-${i}` },
+      {
+        kind: 'turn',
+        turnId: `turn-${i}`,
+        state: 'completed',
+        completedAt: rig.clock.now + i * 10
+      },
+      { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    )
+  }
 
   let reportShown: ((shown: boolean) => void) | undefined
   let sawSnapshot = false
@@ -122,13 +128,13 @@ async function seedWarmIdleClaudeChat(size: number) {
   }
 }
 
-it('focusing a warm idle Claude chat does zero fs, RPC, or SQLite reads at N and 10N saved chats (#69798)', async () => {
+it('focusing a warm idle Claude chat does zero fs, RPC, or SQLite reads at N and 10N saved chats and turns (#69798)', async () => {
   const io = countIo()
   io.spy('sql', SyncDatabase.prototype, 'prepare', 'exec')
   io.spy('sql', JournalSqlReaderPool.prototype, 'point', 'database', 'domainHistoryFrame')
   try {
     await expectIoAtScale(
-      (size) => seedWarmIdleClaudeChat(size),
+      (size) => seedWarmIdleClaudeChat(size, io),
       async ({ focus }) => {
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
         try {

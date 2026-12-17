@@ -11,6 +11,7 @@ import * as homes from '../../../codex/configuration/homes/codex-home-paths'
 import { CODEX_STRUCTURED_AGENT } from '../../../codex/structured/launch/codex-structured-agent-definition'
 import { CodexStructuredSessionAdapter } from '../../../codex/structured/session-lifecycle/codex-structured-session-adapter'
 import * as foreignReads from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+// Preload lazy import in structured-agent-session-conversation-open so module load is not counted as fs I/O.
 import '../../../github/pr-watch/pr-event-delivery'
 import { JournalSqlReaderPool } from '../../agent-session-journal/journal-sql-reader-pool'
 import {
@@ -144,11 +145,16 @@ async function seedCodexOpen(
   }
 }
 
-it('opening an idle Codex chat stays flat at N and 10N dated session directories (#69783)', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: NOW + 10_000 })
+function openIo() {
   const io = countIo()
   io.spy('sql', SyncDatabase.prototype, 'prepare', 'exec')
   io.spy('sql', JournalSqlReaderPool.prototype, 'point', 'database', 'domainHistoryFrame')
+  return io
+}
+
+it('opening an idle Codex chat does zero filesystem reads at N and 10N dated session directories (#69783)', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: NOW + 10_000 })
+  const io = openIo()
   try {
     await expectIoAtScale(
       (size) => seedCodexOpen(size, false, io),
@@ -164,11 +170,9 @@ it('opening an idle Codex chat stays flat at N and 10N dated session directories
   }
 })
 
-it('opening a Codex chat with a gone running turn stays flat at N and 10N dated session directories (#69049)', async () => {
+it('opening a Codex chat with a gone running turn does zero filesystem reads at N and 10N dated session directories (#69049)', async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: NOW + 10_000 })
-  const io = countIo()
-  io.spy('sql', SyncDatabase.prototype, 'prepare', 'exec')
-  io.spy('sql', JournalSqlReaderPool.prototype, 'point', 'database', 'domainHistoryFrame')
+  const io = openIo()
   try {
     await expectIoAtScale(
       (size) => seedCodexOpen(size, true, io),
