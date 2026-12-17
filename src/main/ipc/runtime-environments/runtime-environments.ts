@@ -19,10 +19,10 @@ import {
 import { isRuntimeEnvironmentManuallyDisconnected } from './connectivity/runtime-environment-manual-disconnect'
 import {
   closeRemoteRuntimeRequestConnection,
-  getOwnedRuntimeEnvironmentStatusOwner,
   getRuntimeEnvironmentStatusOwner,
   getRuntimeEnvironmentStatusSnapshots
 } from './connections/runtime-environment-request-connections'
+import { createSavedRuntimeEnvironmentStatusActivator } from './status/runtime-environment-status-activation'
 import { setRefusedPairingHandlers } from './pairing/runtime-environment-pairing-refusal-registry'
 import { setManagedOrcadPairingRepairedListener } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
 import { forgetManagedOrcadAutomaticFailures } from '../../managed-server/lifecycle/orcad-managed-loaded-state'
@@ -173,6 +173,9 @@ const pendingSubscriptions = new Map<string, PendingRuntimeSubscription>()
 let stopPreferenceWatch: (() => void) | undefined
 let retireRemovedHosts: (() => Promise<void>) | null = null
 let removedServers: RemovedRuntimeEnvironmentReconciler | undefined
+let savedEnvironmentsRoot: string | null = null
+let savedEnvironmentsGeneration = 0
+let handlersRegistered = false
 
 /** A share ended or was removed: its host's saved session goes now, not at a later restart. */
 export function retireStateOfEndedSharedHosts(): Promise<void> {
@@ -186,7 +189,10 @@ export async function startSavedRuntimeEnvironments(
 ): Promise<void> {
   stopPreferenceWatch?.()
   removedServers?.stop()
-  const seen = new Set<string>()
+  const generation = ++savedEnvironmentsGeneration
+  const isCurrent = (): boolean => generation === savedEnvironmentsGeneration
+  savedEnvironmentsRoot = getUserDataPath()
+  const statusActivator = createSavedRuntimeEnvironmentStatusActivator(getUserDataPath, isCurrent)
   // Settings' Remove invalidates its own server; a CLI or script removal only rewrites the
   // registry, and the server's sockets would otherwise redial until restart (#20995).
   const reconciler = createRemovedRuntimeEnvironmentReconciler({
@@ -197,7 +203,7 @@ export async function startSavedRuntimeEnvironments(
     listHeldIds: listHeldEnvironmentIds,
     retire: (environmentId) => {
       // Its owner goes with it, so a same-id re-add the next pass lists counts as new.
-      seen.delete(environmentId)
+      statusActivator.forget(environmentId)
       return invalidateRuntimeEnvironmentTransport(environmentId)
     }
   })
@@ -227,59 +233,37 @@ export async function startSavedRuntimeEnvironments(
     await holdLaunchReconnectOptOuts(store.getSshTargets?.() ?? [])
   })()
   stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
+    if (!isCurrent()) {
+      return
+    }
     reconciler.request()
     try {
       // CLI and recipe removals skip the Settings path; drop their session partitions here too.
       await retireStateOfRemovedEnvironments(store)
+      if (!isCurrent()) {
+        return
+      }
       publishRuntimeEnvironmentCatalogChanged()
       // Headless serve has no window to open status for a server saved while it runs (CLI add).
       await launchReady
-      await activateSavedRuntimeEnvironmentStatus(seen, { onlyNew: true })
+      if (!isCurrent()) {
+        return
+      }
+      await statusActivator.activate({ onlyNew: true })
     } catch (error) {
       console.warn('[runtime-environments] registry watch update failed:', error)
     }
   })
   await launchReady
+  if (!isCurrent()) {
+    return
+  }
   reconciler.request()
   await retireStateOfRemovedEnvironments(store)
-  await activateSavedRuntimeEnvironmentStatus(seen)
-}
-
-/** `onlyNew` opens only servers saved since the last pass that nothing holds yet; a launch
- *  opt-out stays held until its Connect settles, and a same-id re-add keeps its socket. */
-async function activateSavedRuntimeEnvironmentStatus(
-  seen: Set<string>,
-  options?: { onlyNew: true }
-): Promise<void> {
-  const environments = await listEnvironments(getUserDataPath())
-  const listed = new Set(environments.map((environment) => environment.id))
-  for (const id of seen) {
-    if (!listed.has(id)) {
-      seen.delete(id)
-    }
+  if (!isCurrent()) {
+    return
   }
-  await Promise.all(
-    environments.map(async (environment) => {
-      const isNew =
-        !seen.has(environment.id) && !getOwnedRuntimeEnvironmentStatusOwner(environment.id)
-      seen.add(environment.id)
-      if (
-        (isNew || !options?.onlyNew) &&
-        !isRuntimeEnvironmentManuallyDisconnected(environment.id) &&
-        !isGatedOffWslHost(environment)
-      ) {
-        try {
-          const owner = await getRuntimeEnvironmentStatusOwner(getUserDataPath(), environment.id)
-          if (!isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-            owner.activate()
-          }
-        } catch (error) {
-          seen.delete(environment.id)
-          throw error
-        }
-      }
-    })
-  )
+  await statusActivator.activate()
 }
 
 export async function registerRuntimeEnvironmentHandlers(
@@ -292,8 +276,13 @@ export async function registerRuntimeEnvironmentHandlers(
     pending.close()
   }
   pendingSubscriptions.clear()
-  // Direct re-registration must not accumulate binary-send listeners.
-  resetSharedControlSupport()
+  // Opening a desktop window on a running headless serve keeps its live owners and sockets intact.
+  const keepLiveServeOwners = !handlersRegistered && savedEnvironmentsRoot === getUserDataPath()
+  handlersRegistered = true
+  if (!keepLiveServeOwners) {
+    // Direct re-registration must not accumulate binary-send listeners.
+    resetSharedControlSupport()
+  }
   for (const channel of RUNTIME_ENVIRONMENT_HANDLER_CHANNELS) {
     ipcMain.removeHandler(channel)
   }
