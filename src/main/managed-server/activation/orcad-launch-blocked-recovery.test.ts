@@ -16,7 +16,8 @@ import {
   withOrcadActivationIncumbentStopped
 } from './orcad-activation-transaction-transitions'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
-import { orcadLaunchBlockedReason } from './orcad-launch-blocked'
+import { describeOrcadLaunchBlocked, orcadLaunchBlockedReason } from './orcad-launch-blocked'
+import { orcadLaunchCommand } from '../install/orcad-remote-launch'
 
 const transport = vi.hoisted((): { host: FakeOrcadHost | null; launchBlocked: string | null } => ({
   host: null,
@@ -92,10 +93,10 @@ function interruptedHost(launchBlocked: string | null): FakeOrcadHost {
 
 describe('recovery whose relaunch the slot guard refuses', () => {
   it('names the refusing check instead of an unverifiable retry, and finishes once it clears', async () => {
-    const host = interruptedHost('marker:BAD_META:11')
+    const host = interruptedHost('F:BAD_META:11')
     const refused = await recoverInterruptedOrcadActivation(slot)
     expect(refused).toMatchObject({ outcome: 'refused', code: 'orcad_recovery_launch_blocked' })
-    expect('reason' in refused ? refused.reason : '').toContain('launch check: marker:BAD_META:11')
+    expect('reason' in refused ? refused.reason : '').toContain('launch check F:BAD_META:11')
     // Nothing was started, so the journal and an ownerless fence stay for the next connect.
     expect(host.journal).not.toBeNull()
     expect(host.alive.size).toBe(0)
@@ -109,12 +110,61 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     expect(host.alive).toEqual(new Set([OLD]))
   })
 
-  it('keeps a launch-mutex wait as the retried unverifiable refusal', async () => {
-    interruptedHost('mutex-busy')
-    await expect(recoverInterruptedOrcadActivation(slot)).resolves.toMatchObject({
-      outcome: 'refused',
-      code: 'orcad_recovery_unverifiable'
-    })
+  it.each(['M1', 'M2', 'M3', 'P1', 'F:UNKNOWN:11', 'F:BUSY:11', 'U:UNKNOWN', 'U:BUSY'])(
+    'keeps %s, which can clear by itself, a retried refusal that says to connect again',
+    async (code) => {
+      interruptedHost(code)
+      const refused = await recoverInterruptedOrcadActivation(slot)
+      expect(refused).toMatchObject({ outcome: 'refused', code: 'orcad_recovery_unverifiable' })
+      const reason = 'reason' in refused ? refused.reason : ''
+      expect(reason).toContain(`launch check ${code}`)
+      expect(reason).toContain('connect again in a moment')
+      expect(reason).not.toContain('wsl --terminate')
+    }
+  )
+
+  it.each(['P2', 'S1', 'U1', 'U2', 'U:REFUSED', 'F:MISSING_SOCK:11'])(
+    'surfaces %s with what to clear on the host',
+    async (code) => {
+      interruptedHost(code)
+      const refused = await recoverInterruptedOrcadActivation(slot)
+      expect(refused).toMatchObject({ outcome: 'refused', code: 'orcad_recovery_launch_blocked' })
+      expect('reason' in refused ? refused.reason : '').toContain('wsl --terminate')
+    }
+  )
+})
+
+describe('the guard reason codes', () => {
+  it('spells out every fixed code the launch guard can print', () => {
+    const guard = [
+      ...posixSlotLaunchGuardCommands({
+        host: getRemoteHostPlatform('linux-x64'),
+        lockPath: '/x/launch.lock',
+        pidFile: '/x/pid',
+        readinessFile: '/x/ready',
+        slotBootTag: 'tag',
+        crossNsProbe: 'echo UNKNOWN',
+        launcher: '',
+        server: '',
+        standalone: ''
+      }),
+      orcadLaunchCommand(getRemoteHostPlatform('linux-x64'), {
+        remoteInstallDir: '/home/u/.orca-remote/orcad-0.1.0+aa01',
+        nodePath: '/usr/bin/node',
+        fullVersion: '0.1.0+aa01',
+        userDataDir: '/home/u/.orca',
+        bindHost: '127.0.0.1',
+        port: 7777,
+        activationRoot: '/home/u/.orca-remote/.orcad-activation-transaction'
+      })
+    ].join(' ')
+    const codes = [...guard.matchAll(/(?:orcad_guard_abort|_o\d+) "?([A-Z][A-Z0-9]?:?[A-Z_]*)/gu)]
+      .map((match) => match[1])
+      .filter((code) => /^[A-Z][0-9]$/u.test(code))
+    expect(new Set(codes)).toEqual(new Set(['M1', 'M2', 'M3', 'P1', 'P2', 'S1', 'U1', 'U2']))
+    for (const code of codes) {
+      expect(describeOrcadLaunchBlocked(code)).not.toContain('a launch check failed')
+    }
   })
 })
 
@@ -134,14 +184,12 @@ describeOnPosix('the guard abort line', () => {
     expect(abort).toBeDefined()
     const definition = /orcad_guard_abort\(\) \{.*?exit 1; \};/u.exec(abort!)?.[0]
     expect(definition).toBeDefined()
-    const run = spawnSync(
-      '/bin/sh',
-      ['-c', `${definition} orcad_guard_abort 'marker:BAD META;$y:11'`],
-      { encoding: 'utf8' }
-    )
+    const run = spawnSync('/bin/sh', ['-c', `${definition} orcad_guard_abort 'F:BAD META;$y:11'`], {
+      encoding: 'utf8'
+    })
     expect(run.status).toBe(1)
     const error = sshCommandExitError('launch', 1, run.stdout)
-    expect(orcadLaunchBlockedReason(error)).toBe('marker:BAD_META__y:11')
+    expect(orcadLaunchBlockedReason(error)).toBe('F:BAD_META__y:11')
     expect(
       orcadLaunchBlockedReason(
         sshCommandExitError('launch', 1, 'ORCAD_LAUNCH_SPAWNED\n1\nORCAD_LAUNCH_BLOCKED\n')

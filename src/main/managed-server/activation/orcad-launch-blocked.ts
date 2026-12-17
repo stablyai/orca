@@ -8,7 +8,7 @@ import {
 
 export const ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE = 'orcad_recovery_launch_blocked'
 
-/** The guard's reason when a launch refused before spawning; null for any other failure. */
+/** The guard's reason code when a launch refused before spawning; null for any other failure. */
 export function orcadLaunchBlockedReason(error: unknown): string | null {
   if (!isSshCommandExitError(error)) {
     return null
@@ -23,21 +23,42 @@ export function orcadLaunchBlockedReason(error: unknown): string | null {
   return reason.replace(/[^A-Za-z0-9_:=.-]/gu, '_').slice(0, 120) || 'unspecified'
 }
 
-/** Only another launch holding the slot's launch mutex clears by itself; retrying anything else repeats the same refusal. */
+// Guard codes (orcad-remote-pid-marker.ts); F: and U: carry the data-root probe's answer.
+const CHECKS: Record<string, string> = {
+  M1: 'another start of this server held its launch lock (flock)',
+  M2: 'another start of this server held its launch lock',
+  M3: 'the launch lock was taken over before the server started',
+  P1: 'a process named in the server PID file could not be identified',
+  P2: 'another user’s process is named in the server PID file',
+  S1: 'the running processes could not all be checked for this server version',
+  U1: 'the server readiness file belongs to another data folder',
+  U2: 'the server readiness file is too large to check'
+}
+
+/** Another launch, a probe that timed out or a process mid-exit can clear on its own; a retry is the right answer. */
 export function orcadLaunchBlockClearsItself(reason: string): boolean {
-  return reason.startsWith('mutex-')
+  const probe = /^[FU]:([A-Z_]*)/u.exec(reason)?.[1]
+  return reason.startsWith('M') || reason === 'P1' || probe === 'UNKNOWN' || probe === 'BUSY'
+}
+
+function describeCheck(reason: string): string {
+  const probe = /^([FU]):([A-Z_]*)/u.exec(reason)
+  if (!probe) {
+    return CHECKS[reason] ?? 'a launch check failed'
+  }
+  const which = probe[1] === 'F' ? 'an earlier server instance' : 'this server version'
+  return probe[2] === 'BUSY'
+    ? `another Orca server still answers on the server data folder (${which})`
+    : `Orca could not prove that no earlier server still owns the server data folder (${which}, probe ${probe[2] || 'silent'})`
 }
 
 export function describeOrcadLaunchBlocked(reason: string): string {
-  const cause = orcadLaunchBlockClearsItself(reason)
-    ? 'another start of this server was still running on the host'
-    : reason.startsWith('pid-') || reason.startsWith('slot-scan')
-      ? 'a process Orca cannot identify may already be running this server version'
-      : 'Orca could not prove that no earlier Orca server still owns the server data folder'
+  const advice = orcadLaunchBlockClearsItself(reason)
+    ? 'This usually clears by itself; connect again in a moment.'
+    : 'Stop any orcad process left running on the host, or restart the host (for WSL, run ' +
+      'wsl --terminate on the distro), then connect again; Orca then finishes the interrupted activation.'
   return (
-    `The interrupted activation could not be finished: the server did not start because ${cause} ` +
-    `(launch check: ${reason}). Nothing was started or changed. Stop any orcad process left ` +
-    'running on the host, or restart the host (for WSL, run wsl --terminate on the distro), then ' +
-    'connect again; Orca then finishes the interrupted activation.'
+    `The interrupted activation could not be finished: the server did not start because ` +
+    `${describeCheck(reason)} (launch check ${reason}). Nothing was started or changed. ${advice}`
   )
 }

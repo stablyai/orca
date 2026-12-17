@@ -23,19 +23,24 @@ const GUARD_SHARED_SHELL_NAMES = new Set(
   ).split(' ')
 )
 
+const SHELL_NAME = /(?<![/.])\borcad_[a-z0-9_]+\b/gu
+
 /** Shortens guard-internal `orcad_*` shell identifiers at emit time so WSL launches stay well within Windows command budgets. */
-export function compactPosixGuardShell(parts: readonly string[]): string {
+export function compactPosixGuardShell(
+  parts: readonly string[],
+  keep: ReadonlySet<string> = GUARD_SHARED_SHELL_NAMES
+): string {
   const map = new Map<string, string>()
   let idx = 0
-  return parts.join(' ').replace(/(?<![/.])\borcad_[a-z0-9_]+\b/gu, (name) => {
-    if (GUARD_SHARED_SHELL_NAMES.has(name)) {
+  return parts.join(' ').replace(SHELL_NAME, (name) => {
+    if (keep.has(name)) {
       return name
     }
     const existing = map.get(name)
     if (existing) {
       return existing
     }
-    const short = `_o${idx++}`
+    const short = `_o${(idx++).toString(36)}`
     map.set(name, short)
     return short
   })
@@ -113,14 +118,44 @@ export function posixCrossNamespaceDeadProbeCommand(
   )
 }
 
+type SlotLaunchGuardSpec = { remoteInstallDir: string; userDataDir: string; nodePath: string }
+
+/** A sourced SSH_AUTH_SOCK script assigns this name, so the launch must keep it. */
+const LAUNCH_EXTERNAL_SHELL_NAMES: ReadonlySet<string> = new Set(['orcad_auth_sock_env'])
+
+/**
+ * Compacts every `orcad_*` name in the whole launch command, not only the guard's, so the WSL
+ * direct-exec command keeps its margin under the Windows limit. A host value that could itself
+ * contain such a name (a path like `/home/my-orcad_x`) falls back to guard-only compaction.
+ */
+export function compactOrcadLaunchCommand(
+  host: RemoteHostPlatform,
+  spec: SlotLaunchGuardSpec,
+  /** Every host-supplied value the command embeds, serialized. */
+  hostValues: string,
+  assemble: (guard: string) => string
+): string {
+  const whole = assemble(slotLaunchGuardParts(host, spec).join(' '))
+  const unsafe = /\b_o[0-9a-z]+\b/u.test(whole) || hostValues.includes('orcad_')
+  return unsafe
+    ? assemble(buildCompactSlotLaunchGuard(host, spec))
+    : compactPosixGuardShell([whole], LAUNCH_EXTERNAL_SHELL_NAMES)
+}
+
 /** Builds the compacted slot launch guard bound to `$orcad_sd`, `$orcad_ud`, `$orcad_pid`, and `orcad_pick_rt`. */
 export function buildCompactSlotLaunchGuard(
   host: RemoteHostPlatform,
-  spec: { remoteInstallDir: string; userDataDir: string; nodePath: string }
+  spec: SlotLaunchGuardSpec
 ): string {
+  const [legacyRuntime, ...guard] = slotLaunchGuardParts(host, spec)
+  return `${legacyRuntime} ${compactPosixGuardShell(guard)}`
+}
+
+function slotLaunchGuardParts(host: RemoteHostPlatform, spec: SlotLaunchGuardSpec): string[] {
   const slotBootTag = createHash('sha256').update(spec.remoteInstallDir).digest('hex').slice(0, 16)
-  const compacted = compactPosixGuardShell(
-    posixSlotLaunchGuardCommands({
+  return [
+    `orcad_legacy_rt=${quotePosixShell(spec.nodePath)};`,
+    ...posixSlotLaunchGuardCommands({
       host,
       lockPath: '"$orcad_sd/.orcad-launch.lock"',
       pidFile: '"$orcad_pid"',
@@ -141,6 +176,5 @@ export function buildCompactSlotLaunchGuard(
       server: `"$orcad_sd/${ORCAD_SERVER_ENTRY_FILENAME}"`,
       standalone: `"$orcad_sd/${ORCAD_STANDALONE_POSIX_EXECUTABLE}"`
     })
-  )
-  return `orcad_legacy_rt=${quotePosixShell(spec.nodePath)}; ${compacted}`
+  ]
 }

@@ -32,7 +32,7 @@ import {
   posixWaitForSlotExecCommand,
   writeOrcadPidAtomicallyCommand
 } from './orcad-remote-pid-marker'
-import { buildCompactSlotLaunchGuard } from './orcad-cross-ns-probe'
+import { compactOrcadLaunchCommand } from './orcad-cross-ns-probe'
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { selectOrcadSlotRuntimeCommand } from './orcad-remote-runtime'
 import { ORCAD_STOP_REQUEST_FILENAME } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
@@ -114,46 +114,49 @@ export function orcadLaunchCommand(
   const selectRt = selectOrcadSlotRuntimeCommand(host, spec.remoteInstallDir, spec.nodePath, {
     dirVar: 'orcad_sd'
   })
-  return [
-    `orcad_sd=${quotePosixShell(spec.remoteInstallDir.replace(/\/+$/, '') || '/')}; orcad_ud=${quotePosixShell(spec.userDataDir.replace(/\/+$/, '') || '/')}; orcad_pid="$orcad_sd/${ORCAD_PID_FILENAME}"; orcad_pick_rt() { ${selectRt}; };`,
-    buildCompactSlotLaunchGuard(host, spec),
-    `orcad_wait_exec() { ${posixWaitForSlotExecCommand('"$1"')} }; { chmod 700 ${privateDirs.join(' ')} 2>/dev/null || :; } && cd ${dir} && orcad_pick_rt &&`,
-    `if [ -x ${standalone} ]; then orcad_launch_entry=; orcad_launch_v8_flags=; else orcad_launch_entry=${entry}; orcad_launch_v8_flags=${quotePosixShell(ORCAD_RUNTIME_V8_FLAGS)}; fi &&`,
-    '{ orcad_lock_claim "$orcad_ldir" || orcad_guard_abort mutex-lost; } &&',
-    // Atomically stage and replace boot ownership markers before truncating readiness or spawning, restoring original data-root marker on failure.
-    '{ if [ -n "$orcad_lboot" ]; then orcad_dbt="$orcad_data_boot.tmp.$$"; orcad_pbt="$orcad_pid-boot.tmp.$$"; orcad_dbb="$orcad_data_boot.bak.$$"; ' +
-      'mkdir -p "$orcad_ud" 2>/dev/null && [ ! -d "$orcad_data_boot" ] && [ ! -d "$orcad_pid-boot" ] && { [ ! -e "$orcad_data_boot" ] || ln "$orcad_data_boot" "$orcad_dbb" 2>/dev/null || cp -p "$orcad_data_boot" "$orcad_dbb" 2>/dev/null; } && ' +
-      'printf "%s\\n" "$orcad_lboot" > "$orcad_dbt" 2>/dev/null && printf "%s\\n%s\\n%s\\n" "$orcad_lboot" "$orcad_lmid" "${orcad_flk:+pre:$orcad_flk}" > "$orcad_pbt" 2>/dev/null && ' +
-      'command mv -f "$orcad_dbt" "$orcad_data_boot" 2>/dev/null && ' +
-      '{ { command mv -f "$orcad_pbt" "$orcad_pid-boot" 2>/dev/null && { rm -f "$orcad_dbb" 2>/dev/null || :; }; } || { if [ -e "$orcad_dbb" ]; then command mv -f "$orcad_dbb" "$orcad_data_boot" 2>/dev/null; else rm -f "$orcad_data_boot" 2>/dev/null; fi; false; }; }; ' +
-      'else rm -f "$orcad_pid-boot" "$orcad_data_boot" 2>/dev/null; fi; } &&',
-    `: > ${readiness} && chmod 600 ${readiness} && { chmod 600 ${pidFile} ${log} 2>/dev/null || :; } && rm -f ${quotePosixShell(ORCAD_STOP_REQUEST_FILENAME)} || exit 1;`,
-    // Record the launching machine right before spawning; absent boot_id on macOS leaves it empty.
-    `{ ${ORCAD_LAUNCH_MACHINE_COMMAND};}>"$orcad_pid${ORCAD_PID_MACHINE_FILENAME.slice(ORCAD_PID_FILENAME.length)}" 2>/dev/null;`,
-    ...(recordSession ? [captureOrcadLaunchSshSessionCommand()] : []),
-    ...authSock.sync,
-    // A failed write must not leave the previous run's PID to be judged instead (#51014). Not in the
-    // && chain: nohup backgrounds that whole chain, where this would race the PID write below.
-    `rm -f ${pidFile};`,
-    ...(detach === 'setsid'
-      ? setsidLaunchTail(spec, readiness, log, pidFile, launchEnv, hostEnv)
-      : [
-          // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
-          `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
-          ...authSock.exportEnv,
-          ...launchEnv,
-          // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
-          'exec nohup "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
-          `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)};`,
-          `} > ${readiness} 2>> ${log} < /dev/null & orcad_bg=$!; printf "%s\\n%s\\n" ${ORCAD_LAUNCH_SPAWNED_MARKER} "$orcad_bg";`,
-          `if ${writeOrcadPidAtomicallyCommand('"$orcad_bg"', '$orcad_pid')}; then {`,
-          'orcad_wait_exec "$orcad_bg";',
-          ...(recordSession
-            ? [`${writeOrcadLaunchSshSessionCommand(host, spec.userDataDir)} &&`]
-            : []),
-          `cat ${pidFile}; }; else orcad_wait_exec "$orcad_bg"; false; fi`
-        ])
-  ].join(' ')
+  const hostValues = JSON.stringify([spec, hostEnv, options.preparedSshAuthSock ?? null])
+  return compactOrcadLaunchCommand(host, spec, hostValues, (guard) =>
+    [
+      `orcad_sd=${quotePosixShell(spec.remoteInstallDir.replace(/\/+$/, '') || '/')}; orcad_ud=${quotePosixShell(spec.userDataDir.replace(/\/+$/, '') || '/')}; orcad_pid="$orcad_sd/${ORCAD_PID_FILENAME}"; orcad_pick_rt() { ${selectRt}; };`,
+      guard,
+      `orcad_wait_exec() { ${posixWaitForSlotExecCommand('"$1"')} }; { chmod 700 ${privateDirs.join(' ')} 2>/dev/null || :; } && cd ${dir} && orcad_pick_rt &&`,
+      `if [ -x ${standalone} ]; then orcad_launch_entry=; orcad_launch_v8_flags=; else orcad_launch_entry=${entry}; orcad_launch_v8_flags=${quotePosixShell(ORCAD_RUNTIME_V8_FLAGS)}; fi &&`,
+      '{ orcad_lock_claim "$orcad_ldir" || orcad_guard_abort M3; } &&',
+      // Atomically stage and replace boot ownership markers before truncating readiness or spawning, restoring original data-root marker on failure.
+      '{ if [ -n "$orcad_lboot" ]; then orcad_dbt="$orcad_data_boot.tmp.$$"; orcad_pbt="$orcad_pid-boot.tmp.$$"; orcad_dbb="$orcad_data_boot.bak.$$"; ' +
+        'mkdir -p "$orcad_ud" 2>/dev/null && [ ! -d "$orcad_data_boot" ] && [ ! -d "$orcad_pid-boot" ] && { [ ! -e "$orcad_data_boot" ] || ln "$orcad_data_boot" "$orcad_dbb" 2>/dev/null || cp -p "$orcad_data_boot" "$orcad_dbb" 2>/dev/null; } && ' +
+        'printf "%s\\n" "$orcad_lboot" > "$orcad_dbt" 2>/dev/null && printf "%s\\n%s\\n%s\\n" "$orcad_lboot" "$orcad_lmid" "${orcad_flk:+pre:$orcad_flk}" > "$orcad_pbt" 2>/dev/null && ' +
+        'command mv -f "$orcad_dbt" "$orcad_data_boot" 2>/dev/null && ' +
+        '{ { command mv -f "$orcad_pbt" "$orcad_pid-boot" 2>/dev/null && { rm -f "$orcad_dbb" 2>/dev/null || :; }; } || { if [ -e "$orcad_dbb" ]; then command mv -f "$orcad_dbb" "$orcad_data_boot" 2>/dev/null; else rm -f "$orcad_data_boot" 2>/dev/null; fi; false; }; }; ' +
+        'else rm -f "$orcad_pid-boot" "$orcad_data_boot" 2>/dev/null; fi; } &&',
+      `: > ${readiness} && chmod 600 ${readiness} && { chmod 600 ${pidFile} ${log} 2>/dev/null || :; } && rm -f ${quotePosixShell(ORCAD_STOP_REQUEST_FILENAME)} || exit 1;`,
+      // Record the launching machine right before spawning; absent boot_id on macOS leaves it empty.
+      `{ ${ORCAD_LAUNCH_MACHINE_COMMAND};}>"$orcad_pid${ORCAD_PID_MACHINE_FILENAME.slice(ORCAD_PID_FILENAME.length)}" 2>/dev/null;`,
+      ...(recordSession ? [captureOrcadLaunchSshSessionCommand()] : []),
+      ...authSock.sync,
+      // A failed write must not leave the previous run's PID to be judged instead (#51014). Not in the
+      // && chain: nohup backgrounds that whole chain, where this would race the PID write below.
+      `rm -f ${pidFile};`,
+      ...(detach === 'setsid'
+        ? setsidLaunchTail(spec, readiness, log, pidFile, launchEnv, hostEnv)
+        : [
+            // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
+            `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
+            ...authSock.exportEnv,
+            ...launchEnv,
+            // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
+            'exec nohup "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
+            `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)};`,
+            `} > ${readiness} 2>> ${log} < /dev/null & orcad_bg=$!; printf "%s\\n%s\\n" ${ORCAD_LAUNCH_SPAWNED_MARKER} "$orcad_bg";`,
+            `if ${writeOrcadPidAtomicallyCommand('"$orcad_bg"', '$orcad_pid')}; then {`,
+            'orcad_wait_exec "$orcad_bg";',
+            ...(recordSession
+              ? [`${writeOrcadLaunchSshSessionCommand(host, spec.userDataDir)} &&`]
+              : []),
+            `cat ${pidFile}; }; else orcad_wait_exec "$orcad_bg"; false; fi`
+          ])
+    ].join(' ')
+  )
 }
 
 // Any stripped BUN_OPTIONS sets the boolean skip signal without shell flag matching.
