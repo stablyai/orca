@@ -65,7 +65,13 @@ export function sendNativeChatObservedWrites(
             return
           }
           markWriteStarted()
-          void sendRuntimePtyInputVerified(ptyId, write.data, 'driving', writeOptions)
+          void sendRuntimePtyInputVerified(
+            ptyId,
+            write.data,
+            'driving',
+            writeOptions,
+            options.beforeSend
+          )
             .then((accepted) => {
               if (isCancelled()) {
                 return

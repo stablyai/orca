@@ -11,10 +11,10 @@ installRuntimeFileClientEnvironment()
 
 const host = { id: 'server', createdAt: 1 }
 
-function save() {
+function save(environmentId = 'server') {
   return writeRemoteFileIfUnchanged(
     {
-      target: { kind: 'environment', environmentId: 'server' },
+      target: { kind: 'environment', environmentId },
       worktreeId: 'wt-1',
       worktreePath: '/repo'
     },
@@ -57,4 +57,17 @@ it('discards a matching read that outlives the pairing that issued it', async ()
 
   await expect(save()).rejects.toThrow(/pairing changed/)
   await expect(save()).resolves.toEqual({ ok: true, unchanged: true })
+})
+
+it('compares a relayed WSL file on its own host under the parent pairing', async () => {
+  const wsl = 'relayed-wsl:server:wsl%3AUbuntu'
+  replaceRuntimeEnvironmentRevisions([{ ...host, pairingRevision: 7 }])
+  runtimeEnvironmentCall.mockImplementation(({ selector, expectedEnvironmentPairingRevision }) => ({
+    ok: true,
+    result: {
+      content: selector === wsl && expectedEnvironmentPairingRevision === 7 ? 'draft' : 'other'
+    }
+  }))
+
+  await expect(save(wsl)).resolves.toEqual({ ok: true, unchanged: true })
 })

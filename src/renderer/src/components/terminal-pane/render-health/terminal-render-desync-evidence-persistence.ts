@@ -1,5 +1,4 @@
-import type { SentinelEvidence } from './terminal-render-desync-sentinel'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import type { SentinelEvidence } from './terminal-render-desync-snapshot'
 
 /** Persist before recovery; failed writes leave the live pane as the only evidence, so callers recover only with a returned capture directory. */
 export async function persistCorruptEvidence(entry: SentinelEvidence): Promise<string | null> {
@@ -50,13 +49,4 @@ export async function persistHealedReference(
   } catch (error) {
     console.error('[terminal] could not persist healed render reference', error)
   }
-}
-
-/** Use only leaf identity plus UUID nonce to fit main’s 120-character capture-ID cap; full tab:leaf keys overflow it. */
-const MAX_CAPTURE_ID_PANE_PART_LENGTH = 40
-
-export function createCaptureId(paneKey: string): string {
-  const panePart = paneKey.replace(/[^a-zA-Z0-9_-]/g, '-').slice(-MAX_CAPTURE_ID_PANE_PART_LENGTH)
-  const nonce = createBrowserUuid()
-  return `${Date.now()}-${panePart}-${nonce}`
 }

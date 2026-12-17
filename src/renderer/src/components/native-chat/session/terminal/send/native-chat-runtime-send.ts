@@ -47,7 +47,7 @@ export function sendNativeChatMessage(
   text: string,
   options?: NativeChatSendOptions
 ): NativeChatSendHandle {
-  if (options?.onWriteRejected || options?.onDeliverySettled) {
+  if (options?.onWriteRejected || options?.onDeliverySettled || options?.beforeSend) {
     return sendNativeChatObservedWrites(
       ptyId,
       [
@@ -105,7 +105,8 @@ export function sendNativeChatMessage(
 export async function typeNativeChatCommand(
   ptyId: string,
   command: string,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  beforeSend?: () => void
 ): Promise<boolean> {
   cancelNativeChatPtySends(ptyId)
   await waitForNativeChatPtyIdle(ptyId)
@@ -113,7 +114,9 @@ export async function typeNativeChatCommand(
     command,
     signal,
     write: async (key) =>
-      (await sendRuntimePtyInputVerified(ptyId, key, 'driving')) ? 'accepted' : 'rejected'
+      (await sendRuntimePtyInputVerified(ptyId, key, 'driving', undefined, beforeSend))
+        ? 'accepted'
+        : 'rejected'
   })
   return outcome === 'accepted'
 }

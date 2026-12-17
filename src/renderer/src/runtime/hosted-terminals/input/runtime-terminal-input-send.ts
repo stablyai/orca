@@ -12,7 +12,8 @@ const DESKTOP_RUNTIME_CLIENT = { id: 'orca-desktop', type: 'desktop' } as const
 export function sendRuntimePtyInput(
   ptyId: string,
   data: string,
-  inputKind: TerminalInputKind
+  inputKind: TerminalInputKind,
+  beforeSend?: () => void
 ): boolean {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (tooLarge === true) {
@@ -27,20 +28,21 @@ export function sendRuntimePtyInput(
     void tooLarge
       .then((resolvedTooLarge) => {
         if (!resolvedTooLarge) {
-          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind)
+          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, beforeSend)
         }
       })
       .catch(() => {})
     return true
   }
-  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind)
+  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, beforeSend)
 }
 
 // Only local writes accept launch kind; terminal.send’s query-reply kind is mobile-only, so host classifies desktop remote writes by bytes.
 function sendRuntimePtyInputWithinLimit(
   ptyId: string,
   data: string,
-  inputKind: TerminalInputKind
+  inputKind: TerminalInputKind,
+  beforeSend?: () => void
 ): boolean {
   const owner = getRemoteRuntimePtyOwner(ptyId)
   if (!owner) {
@@ -55,7 +57,7 @@ function sendRuntimePtyInputWithinLimit(
     owner.target,
     'terminal.send',
     { terminal: owner.terminal, text: data, client: DESKTOP_RUNTIME_CLIENT },
-    { timeoutMs: 15_000 }
+    { timeoutMs: 15_000, beforeSend }
   )
     .then((result) => {
       if (result.send.accepted === true) {

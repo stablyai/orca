@@ -3,9 +3,24 @@ import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
+import { captureRuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { waitForAgentDraftInputReady } from './agent-draft-readiness'
 
 const SEAM_PTY_IDS_FIELDS = ['ptyIdsByTabId'] as const
+
+export async function waitForAgentDraftInputReadyOnPty(
+  ptyId: string,
+  timeoutMs: number,
+  readySignal: Parameters<typeof waitForAgentDraftInputReady>[2]
+) {
+  const pairing = captureRuntimePtyPairing(ptyId)
+  const ready = await waitForAgentDraftInputReady(ptyId, timeoutMs, readySignal)
+  return ready === null || pairing?.isCurrent() === false
+    ? null
+    : { ptyId, ready, beforeSend: pairing?.assertCurrent }
+}
+
+type DraftReadiness = Awaited<ReturnType<typeof waitForAgentDraftInputReadyOnPty>>
 
 export function waitForAgentDraftInputReadyOnTab(args: {
   tabId: string
@@ -13,13 +28,13 @@ export function waitForAgentDraftInputReadyOnTab(args: {
   readinessTimeoutMs: number
   readySignal: Parameters<typeof waitForAgentDraftInputReady>[2]
   launchPty?: Promise<string | null>
-}): Promise<{ ptyId: string; ready: boolean } | null> {
+}): Promise<DraftReadiness> {
   return new Promise((resolve) => {
-    const readinessByPtyId = new Map<string, Promise<boolean>>()
+    const readinessByPtyId = new Map<string, Promise<DraftReadiness>>()
     let settled = false
     let spawnTimer: number | null = null
     let unsubscribeStore: (() => void) | null = null
-    const finish = (result: { ptyId: string; ready: boolean } | null): void => {
+    const finish = (result: DraftReadiness): void => {
       if (settled) {
         return
       }
@@ -30,12 +45,12 @@ export function waitForAgentDraftInputReadyOnTab(args: {
       unsubscribeStore?.()
       resolve(result)
     }
-    const watchPty = (ptyId: string): Promise<boolean> => {
+    const watchPty = (ptyId: string): Promise<DraftReadiness> => {
       const existing = readinessByPtyId.get(ptyId)
       if (existing) {
         return existing
       }
-      const readiness = waitForAgentDraftInputReady(
+      const readiness = waitForAgentDraftInputReadyOnPty(
         ptyId,
         args.readinessTimeoutMs,
         args.readySignal
@@ -51,7 +66,7 @@ export function waitForAgentDraftInputReadyOnTab(args: {
         window.clearTimeout(spawnTimer)
       }
       unsubscribeStore?.()
-      void watchPty(ptyId).then((ready) => finish({ ptyId, ready }))
+      void watchPty(ptyId).then(finish)
     }
     const bindFromState = (state: ReturnType<typeof useAppStore.getState>): void => {
       const ptyIds = state.ptyIdsByTabId[args.tabId] ?? []

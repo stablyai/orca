@@ -50,6 +50,10 @@ async function loadUntitledFileCreation(
   const creation = await loadChunkWithRetry(() => import('./untitled-markdown-creation'), {
     reloadKey: 'create-untitled-file',
     canRecover: () => {
+      // Reopen may hold the only copy of removed-workspace edits outside the reload checkpoint.
+      if (options.recoveredDocument) {
+        return false
+      }
       try {
         assertCurrent()
         return true

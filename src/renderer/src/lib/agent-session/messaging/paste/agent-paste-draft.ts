@@ -10,7 +10,6 @@ import { runTerminalPtyInputTransaction } from '@/components/terminal-pane/input
 import { waitForAgentReady } from './agent-ready-wait'
 import { sendAgentDraftPasteContentNow } from './agent-draft-paste-content'
 import { agentDeliversDraftViaNativePrefill } from './agent-native-draft-prefill'
-import { waitForAgentDraftInputReady } from './agent-draft-readiness'
 import { shellReplacedAgentInPty } from './agent-exited-shell-check'
 import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
 import { remotePtyOwnerMachineForPtyId } from '@/components/terminal-pane/pty-transport/host-ownership/pty-owner-machine-platform'
@@ -19,6 +18,7 @@ import {
   waitForAgentPasteEnterDelay
 } from './agent-paste-enter-delay'
 import {
+  waitForAgentDraftInputReadyOnPty,
   waitForAgentDraftInputReadyOnTab,
   waitForAgentOnPty,
   withDeadline
@@ -104,6 +104,7 @@ export async function pasteDraftWhenAgentReady(args: {
     submit: submit === true,
     agent,
     inputKind: 'launch',
+    beforeSend: readiness.beforeSend,
     beforePaste: args.beforePaste
   })
 }
@@ -130,8 +131,12 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
 
   const readySignal = resolvePasteReadySignal(agentConfig, submit === true)
   const budget = resolveDraftPasteReadyTimeoutMs(agent, timeoutMs)
-  const ready = await waitForAgentDraftInputReady(ptyId, budget, readySignal)
-  if (!ready) {
+  const readiness = await waitForAgentDraftInputReadyOnPty(ptyId, budget, readySignal)
+  if (!readiness) {
+    onTimeout?.()
+    return false
+  }
+  if (!readiness.ready) {
     const fallbackReady =
       agent && agent !== 'codex' ? await waitForAgentOnPty(ptyId, agent, 1000) : false
     if (!fallbackReady) {
@@ -150,6 +155,7 @@ export async function pasteDraftToAgentPtyWhenReady(args: {
     submit: submit === true,
     agent,
     inputKind: 'launch',
+    beforeSend: readiness.beforeSend,
     beforePaste: args.beforePaste
   })
 }
@@ -180,13 +186,17 @@ async function sendBracketedPasteToAgent(args: {
   submit: boolean
   agent?: TuiAgent
   inputKind: TerminalInputKind
+  beforeSend?: () => void
   beforePaste?: () => boolean | Promise<boolean>
 }): Promise<boolean> {
-  const { ptyId, agent, inputKind } = args
+  const { ptyId, agent, inputKind, beforeSend } = args
+  const write = (data: string) =>
+    sendRuntimePtyInputVerified(ptyId, data, inputKind, undefined, beforeSend)
   const submitRetryDelayMs = agent ? TUI_AGENT_CONFIG[agent]?.submitRetryDelayMs : undefined
   try {
     // Keep paste, Enter and retry under one PTY lock or another paste could submit a half-written prompt.
     return await runTerminalPtyInputTransaction(ptyId, async () => {
+      beforeSend?.()
       if ((await args.beforePaste?.()) === false) {
         return false
       }
@@ -194,7 +204,12 @@ async function sendBracketedPasteToAgent(args: {
       if (!evaluated.allowed) {
         return false
       }
-      const pastedBytes = await sendAgentDraftPasteContentNow(ptyId, evaluated.text, inputKind)
+      const pastedBytes = await sendAgentDraftPasteContentNow(
+        ptyId,
+        evaluated.text,
+        inputKind,
+        beforeSend ? write : undefined
+      )
       const pasted = pastedBytes !== null
       if (!pasted || !evaluated.submit) {
         return pasted
@@ -207,7 +222,7 @@ async function sendBracketedPasteToAgent(args: {
       if (evaluated.confirmSubmit && !(await evaluated.confirmSubmit())) {
         return pasted
       }
-      const submitted = await sendRuntimePtyInputVerified(ptyId, '\r', inputKind)
+      const submitted = await write('\r')
 
       if (submitRetryDelayMs !== undefined) {
         // Some composers render before accepting Enter; retry best-effort without downgrading the first submission verdict.
@@ -216,7 +231,7 @@ async function sendBracketedPasteToAgent(args: {
           return submitted
         }
         try {
-          await sendRuntimePtyInputVerified(ptyId, '\r', inputKind)
+          await write('\r')
         } catch {
           // Why: a rejected retry leaves the first Enter's verdict untouched.
         }

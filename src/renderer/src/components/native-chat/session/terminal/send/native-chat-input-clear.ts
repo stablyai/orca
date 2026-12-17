@@ -7,6 +7,8 @@ import { readNativeChatInputLine } from './native-chat-paste-landed'
 export const NATIVE_CHAT_CLEAR_CONFIRM_MS = 140
 
 export type NativeChatSendOptions = {
+  /** Pins delayed clears, body and Enter to the command's original host. */
+  beforeSend?: () => void
   /** The host refused a write; nothing after it was sent. */
   onWriteRejected?: () => void
   /** A write's acknowledgment was lost; it may or may not have landed. */
@@ -24,7 +26,7 @@ export function clearUnsubmittedAgentInput(ptyId: string, options?: NativeChatSe
   if (options?.clearInput === '' || options?.clearInput === null) {
     return
   }
-  sendRuntimePtyInput(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving')
+  sendRuntimePtyInput(ptyId, AGENT_TUI_CLEAR_INPUT_MAX, 'driving', options?.beforeSend)
 }
 
 /** Clear before body. Agent TUIs take a clear that arrives with the body as pasted text and drop
@@ -52,7 +54,7 @@ export function clearThenWrite(
   }
   // Time the gap from the host's acknowledgment so transport latency cannot rejoin clear and body.
   const clearAlone = (bytes: string, then: () => void): void => {
-    void sendRuntimePtyInputVerified(ptyId, bytes, 'driving').then(
+    void sendRuntimePtyInputVerified(ptyId, bytes, 'driving', undefined, options?.beforeSend).then(
       // Through delay so a send cancelled meanwhile stays silent.
       (accepted) => delay(accepted ? NATIVE_CHAT_CLEAR_CONFIRM_MS : 0, accepted ? then : refuse),
       () => delay(NATIVE_CHAT_CLEAR_CONFIRM_MS, then)

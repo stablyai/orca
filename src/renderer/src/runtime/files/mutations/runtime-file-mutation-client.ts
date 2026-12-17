@@ -119,11 +119,13 @@ export async function writeRuntimeFile(
 export async function createRuntimePath(
   context: RuntimeFileOperationArgs,
   path: string,
-  kind: 'file' | 'directory'
+  kind: 'file' | 'directory',
+  beforeSend?: () => void
 ): Promise<void> {
   const remoteArgs = getRemoteFileArgs(context, path)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
+    beforeSend?.()
     await (kind === 'directory'
       ? window.api.fs.createDir(
           withSshMutationExpectation(context, { dirPath: path, connectionId: context.connectionId })
@@ -143,7 +145,9 @@ export async function createRuntimePath(
       worktree: remoteArgs.worktreeSelector,
       relativePath: remoteArgs.relativePath
     }),
-    15_000
+    15_000,
+    context.expectedEnvironmentPairingRevision,
+    beforeSend
   )
 }
 
@@ -220,11 +224,12 @@ export async function deleteRuntimePath(
   context: RuntimeFileOperationArgs,
   targetPath: string,
   recursive?: boolean,
-  options?: { permanent?: boolean }
+  options?: { permanent?: boolean; beforeSend?: () => void }
 ): Promise<void> {
   const remoteArgs = getRemoteFileArgs(context, targetPath)
   if (!remoteArgs) {
     assertLocalFilesystemFallbackAllowed(context)
+    options?.beforeSend?.()
     await window.api.fs.deletePath(
       withSshMutationExpectation(context, {
         targetPath,
@@ -243,7 +248,9 @@ export async function deleteRuntimePath(
       relativePath: remoteArgs.relativePath,
       recursive
     }),
-    15_000
+    15_000,
+    context.expectedEnvironmentPairingRevision,
+    options?.beforeSend
   )
 }
 

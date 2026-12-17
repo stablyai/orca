@@ -3,6 +3,7 @@ import { subscribeToPtyData } from '@/components/terminal-pane/pty-transport/del
 import { replayPreHandlerPtyData } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
 import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { subscribeToRuntimeTerminalData } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
+import { isRuntimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { createDraftPasteReadyScanner } from '../../../../../../shared/agent-launch/startup/readiness/draft-paste-ready-scanner'
 
 const BRACKETED_PASTE_QUIET_MS = 1500
@@ -12,8 +13,8 @@ export function waitForAgentDraftInputReady(
   ptyId: string,
   timeoutMs: number,
   readySignal: DraftPasteReadySignal
-): Promise<boolean> {
-  return new Promise<boolean>((resolve) => {
+): Promise<boolean | null> {
+  return new Promise((resolve) => {
     let settled = false
     const scanner = createDraftPasteReadyScanner(readySignal)
     let quietTimer: number | null = null
@@ -21,7 +22,7 @@ export function waitForAgentDraftInputReady(
     let hardTimer: number | null = null
     let unsubscribe: (() => void) | null = null
 
-    const finish = (value: boolean): void => {
+    const finish = (value: boolean | null): void => {
       if (settled) {
         return
       }
@@ -67,7 +68,12 @@ export function waitForAgentDraftInputReady(
       const controller = new AbortController()
       unsubscribe = () => controller.abort()
       void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData, {
-        signal: controller.signal
+        signal: controller.signal,
+        onError: (message) => {
+          if (isRuntimeEnvironmentPairingChangedError(message)) {
+            finish(null)
+          }
+        }
       })
         .then((remoteUnsubscribe) => {
           if (settled) {
@@ -76,7 +82,8 @@ export function waitForAgentDraftInputReady(
           }
           unsubscribe = remoteUnsubscribe
         })
-        .catch(() => finish(false))
+        // Only an ordinary readiness miss permits process/title fallback.
+        .catch((error) => finish(isRuntimeEnvironmentPairingChangedError(error) ? null : false))
     } else {
       unsubscribe = subscribeToPtyData(ptyId, observeData)
       // Replay early buffered Codex output to this observer without consuming xterm’s primary copy.

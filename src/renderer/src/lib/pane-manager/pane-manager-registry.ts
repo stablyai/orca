@@ -1,6 +1,7 @@
 import { recordTerminalWebglDiagnostic } from '../../../../shared/terminal/diagnostics/terminal-webgl-diagnostics'
 import { registerRendererMemoryProfileContributor } from '../../diagnostics/memory/renderer-memory-profile'
 import type { ManagedPaneInternal, PaneRenderingDiagnostics } from './pane-manager-types'
+import type { snapshotManualRenderDesync } from '@/components/terminal-pane/render-health/terminal-render-desync-snapshot'
 
 export type RegisteredPaneManager = {
   resetWebglTextureAtlases(): void
@@ -9,6 +10,7 @@ export type RegisteredPaneManager = {
   fitAllPanes?: () => void
   refreshAllPanes?: () => void
   getRenderingDiagnostics?: () => PaneRenderingDiagnostics[]
+  snapshotManualRenderDesync?: typeof snapshotManualRenderDesync
   getPanes?: (limit?: number) => { id: number; terminal: unknown }[]
   getPaneCount?: () => number
   isVisibleForAtlasRecovery?: () => boolean
@@ -202,7 +204,11 @@ export function getLivePaneCensus(): { managers: number; panes: number } {
  * ids stay stable when an earlier manager unregisters without retaining it.
  */
 export function forEachLivePaneForDesyncSentinel(
-  visit: (paneKey: string, pane: { id: number; terminal: unknown }) => void
+  visit: (
+    paneKey: string,
+    pane: { id: number; terminal: unknown },
+    manager: RegisteredPaneManager
+  ) => void
 ): void {
   for (const manager of liveManagers) {
     const managerId = managerIds.get(manager)
@@ -217,7 +223,7 @@ export function forEachLivePaneForDesyncSentinel(
     }
     for (const pane of panes) {
       try {
-        visit(`m${managerId}:p${pane.id}`, pane)
+        visit(`m${managerId}:p${pane.id}`, pane, manager)
       } catch {
         // One pane’s failure must not stop sentinel coverage of others.
       }

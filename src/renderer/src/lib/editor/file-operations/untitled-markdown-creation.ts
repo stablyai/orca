@@ -55,13 +55,13 @@ export async function createUntitledFile(
     const filePath = joinPath(worktreePath, fileName)
 
     assertCurrent()
-    if (await runtimePathExists(context, filePath)) {
+    if (await runtimePathExists(context, filePath, context.expectedEnvironmentPairingRevision)) {
       continue
     }
 
     try {
       assertCurrent()
-      await createRuntimePath(context, filePath, 'file')
+      await createRuntimePath(context, filePath, 'file', assertCurrent)
       const content =
         recovered?.content ??
         (newFile ? newFile.content || null : null) ??
@@ -77,14 +77,21 @@ export async function createUntitledFile(
         try {
           assertCurrent()
           // Why guarded: only the empty file this create made may be filled, never another writer's.
-          written = await writeRuntimeFile(context, filePath, content, undefined, {
-            expectedSignature: getDiskBaselineSignature('')
-          })
+          written = await writeRuntimeFile(
+            context,
+            filePath,
+            content,
+            undefined,
+            { expectedSignature: getDiskBaselineSignature('') },
+            assertCurrent
+          )
         } catch (error) {
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
           if (!recovered) {
-            await deleteRuntimePath(context, filePath).catch(() => undefined)
+            await deleteRuntimePath(context, filePath, undefined, {
+              beforeSend: assertCurrent
+            }).catch(() => undefined)
           }
           throw error
         }

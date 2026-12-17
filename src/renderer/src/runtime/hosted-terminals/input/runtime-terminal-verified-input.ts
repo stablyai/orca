@@ -5,6 +5,7 @@ import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../../../s
 import { readTerminalSendAcknowledgment } from '../../../../../shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import { classifyTerminalProcessInspectionFailure } from '../../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { isRuntimeEnvironmentPairingChangedError } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
 import {
@@ -24,7 +25,8 @@ export async function sendRuntimePtyInputVerified(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  options?: { requireWriteSettlement?: true; requireStartupDialog?: string }
+  options?: { requireWriteSettlement?: true; requireStartupDialog?: string },
+  beforeSend?: () => void
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -90,7 +92,7 @@ export async function sendRuntimePtyInputVerified(
           ? { requireStartupDialog: options.requireStartupDialog }
           : {})
       },
-      { timeoutMs: 15_000 }
+      { timeoutMs: 15_000, beforeSend }
     )
     if (result.send.accepted === true) {
       recordRuntimeTerminalInputForPtyId(ptyId)
@@ -101,7 +103,10 @@ export async function sendRuntimePtyInputVerified(
     }
     return acknowledgment === 'accepted'
   } catch (error) {
-    if (classifyTerminalProcessInspectionFailure(error) === 'terminal_gone') {
+    if (
+      isRuntimeEnvironmentPairingChangedError(error) ||
+      classifyTerminalProcessInspectionFailure(error) === 'terminal_gone'
+    ) {
       return false
     }
     throw error

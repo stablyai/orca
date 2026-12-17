@@ -1,4 +1,5 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { runtimeEnvironmentPairingChangedError } from './runtime-environment-pairing-refresh'
 import {
   getRuntimeEnvironmentRegistration,
@@ -10,7 +11,7 @@ export function captureRuntimeTargetPairing(
   target: RuntimeClientTarget,
   expectedRevision?: number
 ) {
-  const id = target.kind === 'environment' ? target.environmentId : null
+  const id = target.kind === 'environment' ? pairingEnvironmentId(target.environmentId) : null
   const registration = id === null ? undefined : getRuntimeEnvironmentRegistration(id)
   const revision = expectedRevision ?? (id === null ? undefined : getRuntimeEnvironmentRevision(id))
   const isCurrent = (): boolean =>
