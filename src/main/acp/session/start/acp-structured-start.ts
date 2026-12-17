@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { isUnnamedAgyLogin } from '../../../antigravity/agy-login-key'
 import {
   AgentSessionAcquisitionExitProvenError,
   AgentSessionAcquisitionExitUnprovenError,
@@ -75,7 +76,8 @@ export async function startAcpStructuredSession(
             !foreign &&
             typeof accountKey === 'string' &&
             accountKey.length > 0 &&
-            launchedAccountId === accountKey
+            launchedAccountId === accountKey &&
+            !isUnnamedAgyLogin(launch.spec.agent, accountKey)
         }
         connection.onExit((_exit, requested, lost) => {
           if (!requested) {
