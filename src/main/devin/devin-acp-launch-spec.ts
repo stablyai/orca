@@ -25,7 +25,14 @@ export const DEVIN_LAUNCH_SPEC: AcpLaunchSpec = {
   agent: 'devin',
   command: 'devin',
   // A configured daemon would own the session and keep the environment of the chat that started it.
-  args: () => ['acp', '--process-model', 'in-process'],
+  args: ({ model }) => [
+    'acp',
+    '--process-model',
+    'in-process',
+    ...(model ? ['--model', model] : [])
+  ],
+  // ACP config options take listed UIDs only; the CLI also resolves family slugs, aliases and fuzzy names.
+  launchesWithModel: true,
   env: {},
   dialect: DEVIN_ACP_DIALECT,
   loginCommand: agentSessionSetupFor('devin')?.loginCommand ?? [],
