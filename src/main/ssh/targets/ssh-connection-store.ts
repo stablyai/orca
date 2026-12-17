@@ -277,7 +277,8 @@ export class SshConnectionStore {
     const duplicateOf = await findSshRouteDuplicates(
       inserts,
       this.listTargets(),
-      this.routeResolvers
+      this.routeResolvers,
+      signal
     )
     signal?.throwIfAborted()
     this.latestRouteSnapshot = {

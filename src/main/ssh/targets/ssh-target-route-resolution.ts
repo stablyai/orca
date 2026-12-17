@@ -27,7 +27,8 @@ export type SshRouteResolvers = {
   /** `ssh -G` with system ssh's own destination args, so OpenSSH applies its precedence. */
   systemRoute?: (
     target: SshTarget,
-    options: { aliasClaimedByConfig?: false }
+    options: { aliasClaimedByConfig?: false },
+    signal?: AbortSignal
   ) => Promise<SshResolvedConfig | null>
   /** Whether the user's config still has a Host block for the alias; the connection asks the same. */
   aliasClaimed?: (alias: string) => boolean
@@ -36,11 +37,12 @@ export type SshRouteResolvers = {
 // System ssh runs without -F, so neither does this; -G only prints the route system ssh would take.
 async function resolveSystemSshRoute(
   target: SshTarget,
-  options: { aliasClaimedByConfig?: false }
+  options: { aliasClaimedByConfig?: false },
+  signal?: AbortSignal
 ): Promise<SshResolvedConfig | null> {
   const args = ['-G']
   appendSshTargetDestinationArgs(args, target, options)
-  return runSshG(args)
+  return runSshG(args, signal)
 }
 
 function resolvedRouteProxy(resolved: SshResolvedConfig): SshRoute['proxy'] | null {
@@ -54,14 +56,19 @@ function resolvedRouteProxy(resolved: SshResolvedConfig): SshRoute['proxy'] | nu
 }
 
 // A target may connect through ssh2 or system ssh, which order host and proxy differently, so both must agree.
-async function resolveRouteKey(target: SshTarget, resolvers: SshRouteResolvers): Promise<string> {
+async function resolveRouteKey(
+  target: SshTarget,
+  resolvers: SshRouteResolvers,
+  signal?: AbortSignal
+): Promise<string> {
   // The connection resolves the same alias; without that answer the route is unknown, not alias-equal.
   const resolved = await (resolvers.config ?? resolveWithSshG)(
-    target.configHost || target.label
+    target.configHost || target.label,
+    signal
   ).catch(() => null)
   // `%n` is the destination system ssh is given.
   const alias = target.configHost || target.host
-  if (!resolved) {
+  if (signal?.aborted || !resolved) {
     return ''
   }
   const ssh2Key = sshRouteKey(
@@ -81,6 +88,7 @@ async function resolveRouteKey(target: SshTarget, resolvers: SshRouteResolvers):
   const sameConfigAsSystemSsh = !(
     await sshGArgsForHost(target.configHost || target.label)
   ).includes('-F')
+  signal?.throwIfAborted()
   const system =
     Boolean(target.configHost) &&
     isOpenSshConfigBackedTarget(target) &&
@@ -89,7 +97,8 @@ async function resolveRouteKey(target: SshTarget, resolvers: SshRouteResolvers):
       ? resolved
       : await (resolvers.systemRoute ?? resolveSystemSshRoute)(
           target,
-          aliasClaimed ? {} : { aliasClaimedByConfig: false }
+          aliasClaimed ? {} : { aliasClaimedByConfig: false },
+          signal
         ).catch(() => null)
   const systemProxy = system ? resolvedRouteProxy(system) : null
   if (!system || systemProxy === null) {
@@ -108,17 +117,20 @@ async function resolveRouteKey(target: SshTarget, resolvers: SshRouteResolvers):
 /** Route keys for each target, in order, at most four `ssh -G` at once; '' where the route is unknown. */
 export async function resolveSshRouteKeys(
   targets: readonly SshTarget[],
-  resolvers: SshRouteResolvers = {}
+  resolvers: SshRouteResolvers = {},
+  signal?: AbortSignal
 ): Promise<string[]> {
   const keys: string[] = []
   let next = 0
   const worker = async (): Promise<void> => {
     while (next < targets.length) {
+      signal?.throwIfAborted()
       const index = next++
-      keys[index] = await resolveRouteKey(targets[index]!, resolvers).catch(() => '')
+      keys[index] = await resolveRouteKey(targets[index]!, resolvers, signal).catch(() => '')
     }
   }
   await Promise.all(Array.from({ length: Math.min(RESOLVE_CONCURRENCY, targets.length) }, worker))
+  signal?.throwIfAborted()
   return keys
 }
 
@@ -157,7 +169,8 @@ export function sshRouteSnapshotFingerprint(input: {
 export async function findSshRouteDuplicates(
   inserts: readonly { alias: string; candidate: SshTarget }[],
   existingTargets: readonly SshTarget[],
-  resolvers?: SshRouteResolvers
+  resolvers?: SshRouteResolvers,
+  signal?: AbortSignal
 ): Promise<Map<string, string>> {
   const duplicates = new Map<string, string>()
   if (inserts.length === 0 || existingTargets.length === 0) {
@@ -169,7 +182,8 @@ export async function findSshRouteDuplicates(
       ...inserts.map(({ candidate }) => ({ ...candidate, source: 'ssh-config' as const })),
       ...existingTargets
     ],
-    resolvers
+    resolvers,
+    signal
   )
   const labelByRoute = new Map<string, string>()
   existingTargets.forEach((target, index) => {
