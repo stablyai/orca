@@ -220,13 +220,9 @@ export function earliestOtherCoolingDownAccountResetAt(
     r: Parameters<typeof demandEval.evaluatePayerDemand>[1],
     auth?: { lastAuthenticatedAt: number }
   ) => {
-    const opts = {
-      payers: [cdCodec.hostCooldownPayer(p, id)],
-      cd,
-      staleMs: STALE_THRESHOLD_MS,
-      auth
-    }
-    const v = demandEval.evaluatePayerDemand(demand, r, now, opts)
+    const payers = [cdCodec.hostCooldownPayer(p, id)]
+    const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, retainStale: p !== 'antigravity', auth }
+    const v = demandEval.evaluatePayerDemand(demand, r, now, o)
     if (freshness && v.freshUntil !== undefined) {
       freshness.staleAt = Math.min(freshness.staleAt, v.freshUntil - 1)
     }
@@ -234,8 +230,10 @@ export function earliestOtherCoolingDownAccountResetAt(
   }
   if (p === 'antigravity') {
     const agy = rl?.cachedAntigravityAccounts() ?? []
+    const c = (id: string) => cdCodec.canonicalCooldownPayerId(p, id)
+    const sc = typeof sourceId === 'string' ? c(sourceId) : sourceId
     const isSrc = (a: (typeof agy)[number]) =>
-      sourceId !== undefined ? a.accountId === sourceId : Boolean(a.selected ?? a.active)
+      sourceId !== undefined ? c(a.accountId) === sc : Boolean(a.selected ?? a.active)
     const vs =
       agy.length < 2
         ? []
@@ -264,10 +262,8 @@ export function usageLimitAutoContinueSwitchDeps(
   updateSettings?: (patch: Partial<GlobalSettings>) => void,
   recovery?: AccountRecoveryOptions
 ) {
-  const cache = new Map<
-    string,
-    { s: unknown; rl: unknown; rev: number; until: number; val?: number }
-  >()
+  type CE = { s: unknown; rl: unknown; rev: number; until: number; val?: number }
+  const cache = new Map<string, CE>()
   return {
     isEnabled: () => continuesAfterUsageLimit(settings()),
     isAutomaticAccountSwitchingOn: () => settings().automaticAccountSwitching === true,
@@ -302,7 +298,8 @@ export function usageLimitAutoContinueSwitchDeps(
       const rev = rl?.cachedUsageRevision() ?? 0
       const m = rec.options?.model
       const srcId = rec.launchedAccount?.accountId
-      const src = srcId ?? (p === 'antigravity' ? '' : (hostSelectionId(p, s) ?? ''))
+      const rawSrc = srcId ?? (p === 'antigravity' ? '' : (hostSelectionId(p, s) ?? ''))
+      const src = rawSrc ? cdCodec.canonicalCooldownPayerId(p, rawSrc) : ''
       const d = demandEval.deriveAccountQuotaDemand({ provider: p, model: m })
       const key = `${rec.location?.executionHostId ?? 'local'}:${rec.location?.wslDistro ?? 'host'}|${src}|${d.provider}:${d.scope}`
       const hit = cache.get(key)

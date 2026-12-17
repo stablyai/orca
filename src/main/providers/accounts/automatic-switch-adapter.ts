@@ -79,9 +79,9 @@ export function provenManagedSwitchCooldown(
   }
   const proven = affected.filter(isProvenChargeCut)
   const resetSource = proven.length > 0 ? proven : affected
-  const hasExplicit = (e: AutomaticAccountSwitchCut) =>
+  const hasEx = (e: AutomaticAccountSwitchCut) =>
     e.cut.resetsAt !== undefined || Boolean(e.cut.blockers?.some((b) => b.resetsAt !== undefined))
-  const explicitCuts = resetSource.filter(hasExplicit)
+  const explicitCuts = resetSource.filter(hasEx)
   const deadlineSource = explicitCuts.length > 0 ? explicitCuts : resetSource
   const acc: Record<'explicit' | 'guessed', Record<string, number>> = { explicit: {}, guessed: {} }
   const fallback = proven.length ? sourcePayer() : undefined
@@ -95,11 +95,9 @@ export function provenManagedSwitchCooldown(
   if (guessedEntries.length > 0 && recovery) {
     const obs = recovery.rateLimits?.cachedAccountUsage(provider, true)
     const rec = createProviderRecoveryCheck(provider, obs, recovery.hasRecoveredAfter)
-    for (const [k, u] of guessedEntries) {
-      if (rec(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
-        delete acc.guessed[k]
-      }
-    }
+    guessedEntries.forEach(
+      ([k, u]) => rec(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS) && delete acc.guessed[k]
+    )
   }
   const resetAt = Math.max(
     0,

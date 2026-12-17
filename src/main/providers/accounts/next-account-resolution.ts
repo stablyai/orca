@@ -102,12 +102,13 @@ const evalClaude = (
 
 /** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
  *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
+type MW = 'fableWeekly' | undefined
 export const spentUntilKnownReset = (
   r: AccountReading,
   a: AccountAuthentication,
-  w: 'fableWeekly' | undefined,
-  now: number
-) => evalClaude(r, a, w, now, 0).knownResetAt
+  w: MW,
+  n: number
+) => evalClaude(r, a, w, n, 0).knownResetAt
 
 // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
 export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
@@ -118,9 +119,9 @@ export function usageRejectsLogin(latest: AccountReading, account: AccountAuthen
 export const classifyAccountUsage = (
   r: AccountReading,
   a: AccountAuthentication,
-  w: 'fableWeekly' | undefined,
-  now: number
-) => evalClaude(r, a, w, now, STALE_THRESHOLD_MS).status
+  w: MW,
+  n: number
+) => evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }
@@ -166,16 +167,12 @@ export async function resolveNextHostAccount(input: {
   const readClaudeLogin = router && claudeRecoveryLogin(router, launchEnv)
   const resolveHome = memoizeStringResult(canonicalPath, 2 * roster.length)
   const demand = recoveryDemand(provider, input.affectedChats)
-  const cdSrc = cooldowns
-    ? {
-        accountCooldowns: { [provider]: cooldowns },
-        accountFallbackCooldowns: settings.accountFallbackCooldowns
-      }
-    : undefined
-  const cooldownIndex = codec.indexProviderCooldowns(
-    provider,
-    cdSrc && effectiveProviderCooldowns(cdSrc, provider, observations, now)
-  )
+  const cs = cooldowns && {
+    accountCooldowns: { [provider]: cooldowns },
+    accountFallbackCooldowns: settings.accountFallbackCooldowns
+  }
+  const effCd = cs && effectiveProviderCooldowns(cs, provider, observations, now)
+  const cooldownIndex = codec.indexProviderCooldowns(provider, effCd)
   const names = settings.managedAccountDisplayNames
   const flags = {
     historyBlocked: false,
@@ -267,12 +264,8 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
-    const payers = login.covered
-      ? [
-          codec.hostCooldownPayer(provider, null, true),
-          codec.hostCooldownPayer(provider, account.id)
-        ]
-      : [codec.hostCooldownPayer(provider, account.id)]
+    const idP = codec.hostCooldownPayer(provider, account.id)
+    const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
     if (usage === 'spent') {

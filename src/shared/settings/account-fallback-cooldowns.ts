@@ -1,4 +1,4 @@
-import { decodeAccountCooldownKey as decodeKey } from '../agent-accounts/account-cooldown-codec'
+import * as cdCodec from '../agent-accounts/account-cooldown-codec'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../agent-accounts/host-system-default-usage'
 import {
   getObservedAccountUsage,
@@ -93,6 +93,8 @@ const pack = (s: CS, p: P, cd: Record<string, number>, fb: Record<string, number
   accountCooldowns: { ...s.accountCooldowns, [p]: cd },
   accountFallbackCooldowns: { ...s.accountFallbackCooldowns, [p]: fb }
 })
+const [decodeKey, payerKey] = [cdCodec.decodeAccountCooldownKey, cdCodec.cooldownPayerMapKey]
+const keySig = (p: P, k: string, d = decodeKey(p, k)) => d && `${payerKey(d.payer)}\0${d.bucket}`
 /** Provider resets replace guesses even when shorter; guesses never overwrite or mark a provider reset. */
 export function applyManagedCooldownUpdates(
   s: CS,
@@ -120,6 +122,16 @@ export function applyManagedCooldownUpdates(
     for (const [k, u] of Object.entries(updates)) {
       if ((isGuess && k in explicit) || !isActive(u, now)) {
         continue
+      }
+      const sig = keySig(p, k)
+      const eq = sig ? Object.keys(nextC).filter((ek) => ek !== k && keySig(p, ek) === sig) : []
+      if (isGuess && eq.some((ek) => nextM[ek] !== nextC[ek] || nextC[ek] >= u)) {
+        continue
+      }
+      for (const ek of eq) {
+        if (nextM[ek] === nextC[ek]) {
+          changed = delete nextC[ek] && delete nextM[ek]
+        }
       }
       const prior = nextC[k]
       const pg = prior !== undefined && nextM[k] === prior
@@ -161,8 +173,7 @@ function clearFallbackCooldownKeys(
 }
 export const clearFallbackCooldownAfterSuccess = (s: CS, p: P, k: string, at: number) => {
   const [src, target] = [decodeKey(p, k), hostKey(p, k)]
-  return clearFallbackCooldownKeys(s, p, (key, t) => {
-    const d = decodeKey(p, key)
+  return clearFallbackCooldownKeys(s, p, (key, t, d = decodeKey(p, key)) => {
     const ok = !isModelB(d?.bucket) || src?.bucket === d?.bucket
     return hostKey(p, key, d) === target && at > t && ok
   })
@@ -175,13 +186,9 @@ export const clearFallbackCooldownsAfterReadings = (
 ) =>
   obs
     ? clearFallbackCooldownKeys(s, p, (k, start) => {
-        const d = decodeKey(p, k)
-        const h = hostKey(p, k, d)
+        const [d, h] = [decodeKey(p, k), hostKey(p, k)]
         const r = hostReading(obs, p, k, h)
         const ok = showsRoomAfter(r, start, d?.bucket)
-        if (ok && rateLimitShowsRoom(r!)) {
-          onCleared?.(h, r!.updatedAt)
-        }
-        return Boolean(ok)
+        return Boolean(ok && (!rateLimitShowsRoom(r!) || (onCleared?.(h, r!.updatedAt), true)))
       })
     : null

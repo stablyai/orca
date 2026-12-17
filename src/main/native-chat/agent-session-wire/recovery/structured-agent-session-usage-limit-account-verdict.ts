@@ -12,13 +12,9 @@ export const recordQuotaDemand = (
   group?: string
 ) => {
   const p = r?.provider
-  return p === 'claude' || p === 'codex' || p === 'antigravity'
-    ? demandEval.deriveAccountQuotaDemand({
-        provider: p,
-        model: r?.options?.model,
-        group: group || undefined
-      })
-    : undefined
+  const ok = p === 'claude' || p === 'codex' || p === 'antigravity'
+  const i = ok ? { provider: p, model: r?.options?.model, group: group || undefined } : undefined
+  return i && demandEval.deriveAccountQuotaDemand(i)
 }
 
 export type UsageLimitAccountHold = {

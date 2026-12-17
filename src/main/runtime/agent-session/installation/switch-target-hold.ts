@@ -33,15 +33,18 @@ export function switchTargetHold(
         observations: ReturnType<RateLimitService['cachedAccountUsage']>
       }
     | undefined
-  let eff:
-    | { raw?: codec.CooldownMap; fb?: codec.CooldownMap; obs?: unknown; cd?: codec.CooldownMap }
-    | undefined
+  type CM = codec.CooldownMap
+  let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM } | undefined
   return (
     account: string | null | undefined,
     group: string | demandEval.AccountQuotaDemand | undefined,
     now: number
   ) => {
     const [service, state] = [rateLimits(), settings()]
+    const [raw, fb] = [
+      state.accountCooldowns?.[provider],
+      state.accountFallbackCooldowns?.[provider]
+    ]
     const demand =
       typeof group === 'object'
         ? group
@@ -49,18 +52,10 @@ export function switchTargetHold(
             provider,
             ...(provider === 'antigravity' ? { group } : { model: group || undefined })
           })
-    const evalHold = (
-      selected: string | null,
-      reading: ProviderRateLimits | null,
-      cd = state.accountCooldowns?.[provider]
-    ) => {
-      const v = demandEval.evaluatePayerDemand(demand, reading, now, {
-        payers: [codec.hostCooldownPayer(provider, selected)],
-        cd,
-        staleMs: STALE_THRESHOLD_MS,
-        allowOverage: true,
-        retainStale: false
-      })
+    const evalHold = (selected: string | null, reading: ProviderRateLimits | null, cd = raw) => {
+      const payers = [codec.hostCooldownPayer(provider, selected)]
+      const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, allowOverage: true, retainStale: false }
+      const v = demandEval.evaluatePayerDemand(demand, reading, now, o)
       return v.status === 'spent' ? v.freesAt : undefined
     }
     if (provider === 'antigravity') {
@@ -89,10 +84,6 @@ export function switchTargetHold(
       })
     }
     const obs = service ? cached?.observations : undefined
-    const [raw, fb] = [
-      state.accountCooldowns?.[provider],
-      state.accountFallbackCooldowns?.[provider]
-    ]
     if (!eff || eff.raw !== raw || eff.fb !== fb || eff.obs !== obs) {
       const cd = obs ? effectiveProviderCooldowns(state, provider, obs, -Infinity) : raw
       eff = { raw, fb, obs, cd }

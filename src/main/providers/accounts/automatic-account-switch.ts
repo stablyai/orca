@@ -5,10 +5,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getManagedAccountDisplayName } from '../../../shared/agent-accounts/managed-account-display-names'
-import {
-  effectiveCutCooldownResetAt,
-  hostCooldownPayer
-} from '../../../shared/agent-accounts/account-cooldown-codec'
+import * as cdCodec from '../../../shared/agent-accounts/account-cooldown-codec'
 import {
   automaticAccountSwitchAfter,
   readAutomaticAccountSwitchHandledCuts,
@@ -138,7 +135,7 @@ export async function switchAccountAfterLimit(
     accounts.length,
     handled,
     cutIdOf,
-    effectiveCutCooldownResetAt,
+    cdCodec.effectiveCutCooldownResetAt,
     isCurrent
   )
   const first = pending[0]
@@ -251,7 +248,7 @@ export async function switchAccountAfterLimit(
             affected,
             onward,
             now,
-            () => hostCooldownPayer(provider, id, covered),
+            () => cdCodec.hostCooldownPayer(provider, id, covered),
             deps
           ),
         handledIds,

@@ -5,29 +5,27 @@ import { switchTargetHold } from '../../runtime/agent-session/installation/switc
 import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import type { ClaudeManagedAccount as A } from '../../../shared/agent-accounts/managed-account-types'
 import type { AccountSwitchSettings as S } from './automatic-account-switch'
-// Perf contract for Item 1760 B2: cooldown lookups, AGY roster sweep, switchTargetHold sweep
-// (including active fallback cooldowns), and earliestSwitchResetAt scale O(N) at N=10 vs 10N=100.
+// Perf contract (Item 1760 B2): cooldown/AGY/targetHold/earliestSwitchResetAt scale O(N).
 const NOW = 1_800_000_000_000
-const track = (cd: Record<string, number>) => {
-  const c = { ownKeys: 0, gets: 0 }
-  const proxy = new Proxy(cd, {
+const track = (cd: Record<string, number>, c = { ownKeys: 0, gets: 0 }) => ({
+  c,
+  proxy: new Proxy(cd, {
     ownKeys: (t) => ((c.ownKeys += 1), Reflect.ownKeys(t)),
     get: (t, p, r) => ((c.gets += 1), Reflect.get(t, p, r))
   })
-  return { proxy, c }
-}
+})
 describe('B2 scale contract (N=10 vs 10N=100)', () => {
   it('runs 0 reads OFF, 0 roster walks warm, and O(N) lookups on AGY & targetHold sweeps', () => {
-    const [id0, loc] = ['acct-0', { executionHostId: 'local', wslDistro: null }]
-    const [opts, la] = [{ model: 'claude-sonnet-4-6' }, { accountId: id0 }]
-    const rec = { provider: 'claude', options: opts, location: loc, launchedAccount: la }
-    const activeClaudeManagedAccountIdsByRuntime = { host: id0, wsl: {} }
-    const s0 = { activeClaudeManagedAccountId: id0, activeClaudeManagedAccountIdsByRuntime }
+    const [id0, ord] = ['acct-0', { provider: 'claude' as const, scope: 'ordinary' as const }]
+    const [o, la, r] = [{ model: 'claude-sonnet-4-6' }, { accountId: id0 }, { host: id0, wsl: {} }]
+    const loc = { executionHostId: 'local', wslDistro: null }
+    const rec = { provider: 'claude', options: o, location: loc, launchedAccount: la }
+    const s0 = { activeClaudeManagedAccountId: id0, activeClaudeManagedAccountIdsByRuntime: r }
     const a0 = { authMethod: 'subscription-oauth' as const, managedAuthPath: '', createdAt: 0 }
     const baseA = { ...a0, updatedAt: 0, lastAuthenticatedAt: NOW - 10_000 }
+    const mkA = (_: unknown, i: number): A => ({ id: `acct-${i}`, email: `u${i}@e`, ...baseA })
     const run = (n: number) => {
-      const mkA = (i: number): A => ({ id: `acct-${i}`, email: `u${i}@e`, ...baseA })
-      const accts = Array.from({ length: n }, (_, i) => mkA(i))
+      const accts = Array.from({ length: n }, mkA)
       const [maps, obs] = [vi.spyOn(accts, 'map'), new Map()]
       const [gets, u] = [vi.spyOn(obs, 'get'), vi.fn(() => obs)]
       const [cd, agyCd]: [Record<string, number>, Record<string, number>] = [{}, {}]
@@ -49,13 +47,10 @@ describe('B2 scale contract (N=10 vs 10N=100)', () => {
       expect(deps.earliestSwitchResetAt(rec, NOW)).toBe(NOW + 120_000)
       const cold = snap()
       accts.forEach(() => expect(deps.earliestSwitchResetAt(rec, NOW + 100)).toBe(NOW + 120_000))
-      const warm = snap()
-      const [agy, claude] = [track(agyCd), track(cd)]
-      const k0 = 'v1:m:acct-0:c.5h'
-      const [ac, af] = [{ claude: claude.proxy }, { claude: { [k0]: cd[k0] } }]
-      const holdSt = { accountCooldowns: ac, accountFallbackCooldowns: af }
+      const [warm, agy, claude] = [snap(), track(agyCd), track(cd)]
+      const af = { claude: { 'v1:m:acct-0:c.5h': cd['v1:m:acct-0:c.5h'] } }
+      const holdSt = { accountCooldowns: { claude: claude.proxy }, accountFallbackCooldowns: af }
       const hold = switchTargetHold('claude', () => holdSt, getRl)
-      const ord = { provider: 'claude' as const, scope: 'ordinary' as const }
       for (let i = 0; i < n; i += 1) {
         expect(agyCooldownUntil(agy.proxy, `acct-${i}`, 'gemini', NOW)).toBe(NOW + 60_000)
         expect(hold(`acct-${i}`, ord, NOW)).toBe(NOW + (i + 1) * 60_000)

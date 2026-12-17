@@ -85,12 +85,10 @@ export function deriveAccountQuotaDemand(i: DemandIn): Demand {
   return { provider: p, scope, ...(ig ? { integration: ig } : {}) }
 }
 export const combineAccountQuotaDemands = (p: P, ds: readonly Demand[]): Demand => {
-  if (!ds.length) {
-    return deriveAccountQuotaDemand({ provider: p })
-  }
   const same = ds.every((d) => d.scope === ds[0].scope && d.integration === ds[0].integration)
   const unk = p === 'antigravity' || ds.some((d) => d.scope === 'unknown')
-  return same ? ds[0] : { provider: p, scope: unk ? 'unknown' : 'all' }
+  const fb: Demand = { provider: p, scope: unk ? 'unknown' : 'all' }
+  return !ds.length ? deriveAccountQuotaDemand({ provider: p }) : same ? ds[0] : fb
 }
 export const bucketAppliesToDemand = (p: P, b: CooldownBucket, d: Demand) => {
   if (b === 'all') {

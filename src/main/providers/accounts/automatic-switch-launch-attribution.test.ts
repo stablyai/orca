@@ -685,17 +685,20 @@ describe('Cross-provider launch proof and immutable root-turn attribution invari
       ...deps,
       hasRecoveredAfter
     })
-    const m = applyManagedCooldownUpdates({}, 'codex', {}, { a: g0 }, NOW)!
-    const r = applyManagedCooldownUpdates(m, 'codex', { a: NOW + HOUR }, {}, NOW)!
+    const x3 = { 'v1:m:a:x.w.300': NOW + 3 * HOUR }
+    const m = applyManagedCooldownUpdates({}, 'codex', x3, { a: g0 }, NOW)!
+    const r = applyManagedCooldownUpdates(m, 'codex', { 'v1:m:a:all': NOW + HOUR }, {}, NOW)!
+    const want = [undefined, true, false, null, { codex: x3 }, { ...x3, 'v1:m:a:all': NOW + HOUR }]
     expect([
       state.accountCooldowns?.codex,
       isEligibleSwitchChain(1),
       isEligibleSwitchChain(5),
       clearFallbackCooldownAfterSuccess(m, 'codex', 'a', NOW - 1),
       clearFallbackCooldownAfterSuccess(m, 'codex', 'a', NOW + 1)?.accountCooldowns,
+      r.accountCooldowns.codex,
       r.accountFallbackCooldowns,
       applyManagedCooldownUpdates(r, 'codex', {}, { a: g0 }, NOW),
       clearFallbackCooldownAfterSuccess(r, 'codex', 'a', NOW + 1)
-    ]).toEqual([undefined, true, false, null, { codex: {} }, { codex: {} }, null, null])
+    ]).toEqual([...want, { codex: {} }, null, null])
   })
 })

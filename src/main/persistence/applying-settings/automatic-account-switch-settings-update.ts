@@ -3,7 +3,7 @@ import {
   AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS,
   dismissAutomaticAccountSwitchCuts
 } from '../../../shared/settings/host-owned-settings'
-import { pruneProviderCooldownMarks } from '../../providers/accounts/automatic-switch-source-recording'
+import * as srcRec from '../../providers/accounts/automatic-switch-source-recording'
 import {
   normalizePausedAccounts,
   samePausedAccountIds,
@@ -14,15 +14,6 @@ const MANAGED_ROSTER_KEYS = {
   claude: 'claudeManagedAccounts',
   codex: 'codexManagedAccounts'
 } as const
-
-const accountIdKey = (
-  a:
-    | GlobalSettings['claudeManagedAccounts'][number]
-    | GlobalSettings['codexManagedAccounts'][number]
-) =>
-  'managedHomePath' in a
-    ? `${a.email}|${a.providerAccountId ?? ''}|${a.workspaceAccountId ?? ''}|${a.managedHomePath}`
-    : `${a.email}|${a.organizationUuid ?? ''}`
 
 export function applyAutomaticAccountSwitchSettingsUpdate(
   current: GlobalSettings,
@@ -50,12 +41,14 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
       if (provider === 'claude' || provider === 'codex') {
         const nextAccounts = updates[MANAGED_ROSTER_KEYS[provider]]
         if (nextAccounts) {
-          const liveById = new Map(nextAccounts.map((a) => [a.id, accountIdKey(a)] as const))
+          const liveById = new Map(nextAccounts.map((a) => [a.id, srcRec.accountIdKey(a)] as const))
           const previousAccounts = current[MANAGED_ROSTER_KEYS[provider]] ?? []
           const removedIds = new Set(
-            previousAccounts.filter((a) => liveById.get(a.id) !== accountIdKey(a)).map((a) => a.id)
+            previousAccounts
+              .filter((a) => liveById.get(a.id) !== srcRec.accountIdKey(a))
+              .map((a) => a.id)
           )
-          const prunedCooldowns = pruneProviderCooldownMarks(
+          const prunedCooldowns = srcRec.pruneProviderCooldownMarks(
             (updates.accountCooldowns ?? current.accountCooldowns)?.[provider],
             provider,
             removedIds
@@ -66,7 +59,7 @@ export function applyAutomaticAccountSwitchSettingsUpdate(
               [provider]: prunedCooldowns
             }
           }
-          const prunedFallbacks = pruneProviderCooldownMarks(
+          const prunedFallbacks = srcRec.pruneProviderCooldownMarks(
             (updates.accountFallbackCooldowns ?? current.accountFallbackCooldowns)?.[provider],
             provider,
             removedIds

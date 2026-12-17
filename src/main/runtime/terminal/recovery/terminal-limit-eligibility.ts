@@ -120,16 +120,14 @@ export function limitProjector(
       }
       return observed.get(lane)
     }
-    const effCd = effectiveProviderCooldowns(settings, provider, readObserved, now)
-    const cdIdx = codec.indexProviderCooldowns(provider, effCd)
-    const cooldown = (id: string | null) =>
-      demandEval.payerCooldownUntil(
-        provider,
-        [codec.hostCooldownPayer(provider, id)],
-        demand,
-        cdIdx,
-        now
-      ) ?? 0
+    const cdIdx = codec.indexProviderCooldowns(
+      provider,
+      effectiveProviderCooldowns(settings, provider, readObserved, now)
+    )
+    const cooldown = (id: string | null) => {
+      const p = [codec.hostCooldownPayer(provider, id)]
+      return demandEval.payerCooldownUntil(provider, p, demand, cdIdx, now) ?? 0
+    }
     const holdOpts = { staleMs: STALE, allowOverage: true, retainStale: false }
     const freshSpent = (r: Reading) => {
       const v = demandEval.evaluatePayerDemand(demand, r, now, holdOpts)

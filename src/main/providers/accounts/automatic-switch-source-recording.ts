@@ -29,16 +29,19 @@ import {
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../shared/settings/account-fallback-cooldowns'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import {
-  isEligibleSwitchChain,
-  usageLimitContinueIdentity
-} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
-export { isEligibleSwitchChain }
+import * as chain from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+export const isEligibleSwitchChain = chain.isEligibleSwitchChain
 import type { AccountSwitchStatePatch } from './automatic-account-switch'
 import { isProvenChargeCut, type AutomaticAccountSwitchCut } from './automatic-switch-adapter'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 
 const EMPTY_PAUSED: ReadonlySet<string> = new Set()
+type RecS = AutomaticAccountSwitchSettings &
+  Partial<Pick<AccountSwitchSettings, 'claudeManagedAccounts' | 'codexManagedAccounts'>>
+export const accountIdKey = (a: ClaudeManagedAccount | CodexManagedAccount) =>
+  'managedHomePath' in a
+    ? `${a.email.trim().toLowerCase()}|${a.providerAccountId ?? ''}|${a.workspaceAccountId ?? ''}|${a.managedHomePath}`
+    : `${a.email.trim().toLowerCase()}|${a.organizationUuid ?? ''}`
 
 /** Resolves a verified cooldown key for a Claude/Codex cut independently of current selection. */
 export function resolveManagedCutSourceKey(
@@ -86,7 +89,7 @@ export function resolveManagedCutSourceKey(
 }
 
 /** Records valid source cooldowns idempotently without consuming handled IDs; returns updated settings. */
-export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwitchSettings>(
+export async function recordManagedSourceCooldowns<T extends RecS>(
   provider: OrderedAccountProvider,
   cuts: readonly AutomaticAccountSwitchCut[],
   after: number,
@@ -105,8 +108,9 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
   const explicitUpdates: Record<string, number> = {}
   const guessedUpdates: Record<string, number> = {}
   const skippedHomes = new Map<string, boolean>()
+  const ready: [AutomaticAccountSwitchCut, string, string][] = []
   for (const entry of cuts) {
-    const cutId = `${entry.id}:${usageLimitContinueIdentity(entry.cut)}`
+    const cutId = `${entry.id}:${chain.usageLimitContinueIdentity(entry.cut)}`
     if (
       entry.onward ||
       !isEligibleSwitchChain(entry.cut.chain) ||
@@ -129,18 +133,24 @@ export async function recordManagedSourceCooldowns<T extends AutomaticAccountSwi
     if (!key) {
       continue
     }
-    const isSys =
-      entry.sourceProof?.kind === 'system' || key === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
-    const account = isSys ? undefined : accounts.find((a) => a.id === key)
-    const payer = codec.hostCooldownPayer(provider, key, isSys)
-    if (payer && (!account || account.lastAuthenticatedAt <= entry.cut.turnEndedAt)) {
-      codec.mergeCooldownUpdates(
-        { explicit: explicitUpdates, guessed: guessedUpdates },
-        codec.cooldownUpdatesFromCut(provider, payer, entry.cut, now)
-      )
-    }
+    ready.push([entry, key, cutId])
   }
   // Recheck synchronously after awaits so a concurrent turn completion cannot be overwritten.
+  const [cur, upd] = [deps.settings(), { explicit: explicitUpdates, guessed: guessedUpdates }]
+  const roster = provider === 'claude' ? cur.claudeManagedAccounts : cur.codexManagedAccounts
+  const [live, liveH] = [roster ?? accounts, readAutomaticAccountSwitchHandledCuts(cur, provider)]
+  for (const [e, key, cid] of ready) {
+    const sys = e.sourceProof?.kind === 'system' || key === HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
+    const [a0, a1] = sys ? [] : [accounts.find((a) => a.id === key), live.find((a) => a.id === key)]
+    const same = a0 && a1 && accountIdKey(a0) === accountIdKey(a1)
+    const ok = same && a1.lastAuthenticatedAt <= e.cut.turnEndedAt
+    const m = live === accounts || resolveManagedCutSourceKey(provider, e, live) === key
+    const valid = !readHandledSwitchRoot(liveH, cid).present && isCurrent(e) && (sys || (ok && m))
+    const payer = valid ? codec.hostCooldownPayer(provider, key, sys) : undefined
+    if (payer) {
+      codec.mergeCooldownUpdates(upd, codec.cooldownUpdatesFromCut(provider, payer, e.cut, now))
+    }
+  }
   const guessedEntries = Object.entries(guessedUpdates)
   if (guessedEntries.length > 0) {
     const obs = deps.rateLimits?.cachedAccountUsage(provider, true)

@@ -1,7 +1,6 @@
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from './host-system-default-usage'
 import type { AgentSessionUsageLimit as UsageLimit } from '../agent-session/failures/agent-session-usage-limit'
 import type { AutomaticAccountSwitchProvider as P } from './automatic-switch-providers'
-
 const SYS_ID: Partial<Record<P, string>> = HOST_SYSTEM_DEFAULT_USAGE_IDS
 const DAY_FALLBACK_MS = 5 * 60 * 60 * 1000
 const CLAUDE_B = new Set('c.5h c.7d c.fableWeekly c.ordinaryWeekly c.credits'.split(' '))
@@ -27,16 +26,14 @@ type Payer = CooldownPayer
 type CD = CooldownMap | ProviderCooldownIndex
 type CM = CooldownMap | undefined
 type Applies = (b: CooldownBucket) => boolean
-
 const fin = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 const SYS: CooldownPayer = { kind: 'system' }
 const agySuf = (s: string) => AGY_LEG.find((x) => s.endsWith(`:${x}`) && s.length > x.length + 1)
 const AGY_PFX = 'auth:oauth-business:'
 export const canonicalCooldownPayerId = (p: P, id: string) =>
   p === 'antigravity' ? id.replace(/^auth:oauth-business:(?!boot:)/, '') : id
-const canon = canonicalCooldownPayerId
 export const cooldownPayerMapKey = (x: CooldownPayer) => (x.kind === 'system' ? 's' : `m:${x.id}`)
-const mkKey = cooldownPayerMapKey
+const [canon, mkKey] = [canonicalCooldownPayerId, cooldownPayerMapKey]
 export const hostCooldownPayer = (p: P, id?: string | null, cov = false) =>
   p !== 'antigravity' && (cov || id === null)
     ? SYS
@@ -45,7 +42,7 @@ export const hostCooldownPayer = (p: P, id?: string | null, cov = false) =>
       : undefined
 function safePart(v: string, dec: boolean): string | undefined {
   try {
-    const r = dec ? (v.length <= 768 ? decodeURIComponent(v) : '') : v
+    const r = dec ? (v.length <= 3072 ? decodeURIComponent(v) : '') : v
     const ok = r && r.length <= 256 && (!dec || encodeURIComponent(r) === v)
     return ok ? (dec ? r : encodeURIComponent(r)) : undefined
   } catch {
@@ -66,7 +63,7 @@ export const encodeAccountCooldownKey = (p: P, x: Payer, b = 'all') => {
 }
 const encKey = encodeAccountCooldownKey
 export function decodeAccountCooldownKey(p: P, raw: string) {
-  if (!raw || raw.length > 1024) {
+  if (!raw || raw.length > 3200) {
     return undefined
   }
   const agy = p === 'antigravity'
@@ -107,16 +104,16 @@ export function cooldownUpdatesFromCut(p: P, x: CooldownPayer, cut: Cut, now: nu
   }
   const mapped = cut.blockers?.map((b) => {
     const cx =
-      b.provider === 'codex' ? (b.scope === 'credits' ? 'x.credits' : `x.w.${b.minutes}`) : ''
+      b.provider !== 'codex' ? '' : b.scope === 'credits' ? 'x.credits' : `x.w.${b.minutes}`
     const t = p === 'claude' && b.provider === 'claude' ? `c.${b.scope}` : p === 'codex' ? cx : ''
-    const u = fin(b.resetsAt) ? b.resetsAt : fb
-    return [t ? encKey(p, x, t) : undefined, u, fin(b.resetsAt)] as const
+    const [u, has] = fin(b.resetsAt) ? [b.resetsAt, true] : [fb, false]
+    return [t ? encKey(p, x, t) : undefined, u, has] as const
   })
   if (mapped?.length && mapped.every(([k]) => k !== undefined)) {
     mapped.forEach(([k, u, has]) => put(has, k, u))
     return out
   }
-  const has = cut.blockers?.length ? cut.blockers.some((b) => fin(b.resetsAt)) : fin(cut.resetsAt)
+  const has = cut.blockers?.length ? cut.blockers.every((b) => fin(b.resetsAt)) : fin(cut.resetsAt)
   put(has, encKey(p, x, fbB), effectiveCutCooldownResetAt(cut, now))
   return out
 }
@@ -170,9 +167,7 @@ export function matchCooldownUntil(p: P, ps: readonly Payer[], cd: CD, now: numb
 export const prunePayerCooldowns = (p: P, cd: CM, ps: readonly (Payer | undefined)[]) => {
   const targets = new Set(ps.filter((x) => x !== undefined).map(mkKey))
   const entries = cd && targets.size ? Object.entries(cd) : undefined
-  const kept = entries?.filter(([k]) => {
-    const d = decodeAccountCooldownKey(p, k)
-    return !(d && targets.has(mkKey(d.payer)))
-  })
+  const hit = (k: string, d = decodeAccountCooldownKey(p, k)) => d && targets.has(mkKey(d.payer))
+  const kept = entries?.filter(([k]) => !hit(k))
   return kept && kept.length !== entries!.length ? Object.fromEntries(kept) : undefined
 }
