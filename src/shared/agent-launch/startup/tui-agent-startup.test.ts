@@ -8,7 +8,7 @@ import {
   hasControlByte
 } from '../../shell/launch/startup-command-submission'
 import type { TuiAgent } from '../catalog/tui-agent'
-import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
+import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
 function promptLaunch(
   agentArgs: string,
@@ -166,8 +166,8 @@ describe('argv reserved prompts', () => {
 })
 
 describe('Windows PTY startup-command control-byte handling', () => {
-  const allAgents = Object.keys(TUI_AGENT_CONFIG).filter((key): key is TuiAgent =>
-    Object.hasOwn(TUI_AGENT_CONFIG, key)
+  const terminalAgents = Object.keys(TUI_AGENT_CONFIG).filter(
+    (key): key is TuiAgent => isTuiAgent(key) && !TUI_AGENT_CONFIG[key].chatOnly
   )
 
   it.each([
@@ -180,7 +180,7 @@ describe('Windows PTY startup-command control-byte handling', () => {
     'fix bug\x08\x7fcontinue'
   ])('keeps raw C0/DEL bytes out of cmd and PowerShell launchCommand: %j', (prompt) => {
     for (const shell of ['cmd', 'powershell'] as const) {
-      for (const agent of allAgents) {
+      for (const agent of terminalAgents) {
         const plan = buildAgentStartupPlan({
           agent,
           prompt,
