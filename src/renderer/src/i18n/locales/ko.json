@@ -1480,6 +1480,15 @@
     "keepAwake": {
       "teamDisabled": "팀에서 컴퓨터 절전 방지를 꺼 두었습니다."
     },
+    "keepScreenOn": {
+      "title": "화면 켜 두기",
+      "description": "Orca가 이 컴퓨터의 절전을 방지하는 동안 화면을 켜 둡니다. 이 설정을 끄면 화면이 꺼지고 잠길 수 있습니다.",
+      "descriptionRequired": "이 컴퓨터는 화면이 꺼지면 절전 모드로 전환될 수 있으므로, Orca가 절전을 방지하는 동안 화면을 켜 둡니다.",
+      "menuDescription": "화면이 꺼지지 않게 합니다",
+      "menuRequired": "절전을 방지하려면 켜져 있어야 합니다",
+      "keywordScreen": "화면",
+      "keywordLock": "잠금"
+    },
     "artifacts": {
       "teamDisabled": "팀에서 아티팩트 공유를 꺼 두었습니다.",
       "hostReadFailed": "{{host}}에서 아티팩트 게시 설정을 불러올 수 없습니다.",
@@ -15508,7 +15517,7 @@
           "uncompared": "Orca가 이 버전을 승인한 버전과 비교하지 못했습니다. 업데이트하기 전에 접근 범위를 확인하세요.",
           "newInVersion": "이 버전의 새로운 점:",
           "titleMany": "업데이트 {{value0}}개 검토",
-          "history": "GitHub에서 변경 사항 보기"
+          "history": "{{value0}}에서 변경 사항 보기"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "게시자",
@@ -23065,7 +23074,6 @@
         "fromSender": "보낸 사람:",
         "pausedSendFailedWaiting": "보낼 수 없습니다. 에이전트가 끝나면 보내기를 눌러 다시 시도하세요.",
         "save": "저장",
-        "editingMessage": "메시지 편집 중",
         "editChanged": "편집하는 동안 이 메시지가 변경되었습니다. 편집한 내용은 채팅 입력란에 있습니다.",
         "editChangedPrompt": "편집하는 동안 이 메시지가 변경되었습니다. 에이전트에 답하면 편집한 내용이 채팅 입력란에 표시됩니다.",
         "editChangedNotSaved": "편집하는 동안 이 메시지가 변경되었습니다. 편집한 내용은 저장되지 않았습니다.",
@@ -27554,8 +27562,6 @@
       "recover": "{{branch}}(으)로 전환",
       "copy": "브랜치 이름 복사",
       "create": "{{branch}}에서 {{name}} 브랜치 만들기",
-      "open": "워크스페이스 열기",
-      "occupied": "{{path}}에서 체크아웃됨",
       "remote": "원격",
       "statusFailed": "Orca가 이 체크아웃의 변경 사항을 읽지 못했습니다. 전환하기 전에 소스 제어를 새로고침하세요.",
       "statusUnknown": "전환하기 전에 이 체크아웃의 변경 사항을 읽으세요.",

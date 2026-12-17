@@ -384,8 +384,6 @@
       "recover": "Trocar para {{branch}}",
       "copy": "Copiar nome do branch",
       "create": "Criar branch {{name}} a partir de {{branch}}",
-      "open": "Abrir espaço de trabalho",
-      "occupied": "Em uso em {{path}}",
       "remote": "remoto",
       "statusFailed": "O Orca não conseguiu ler as alterações desta cópia de trabalho. Atualize o Controle de código-fonte antes de trocar.",
       "statusUnknown": "Leia as alterações desta cópia de trabalho antes de trocar.",
@@ -3771,6 +3769,15 @@
     },
     "keepAwake": {
       "teamDisabled": "“Manter o computador ativo” foi desativado pela sua equipe."
+    },
+    "keepScreenOn": {
+      "title": "Manter a tela ligada",
+      "description": "A tela fica ligada enquanto o Orca mantém este computador ativo. Com esta opção desativada, a tela pode desligar e bloquear.",
+      "descriptionRequired": "Este computador pode ser suspenso quando a tela desliga, então o Orca a deixa ligada sempre que mantém o computador ativo.",
+      "menuDescription": "Não deixar a tela desligar",
+      "menuRequired": "Este computador precisa dela ligada para ficar ativo",
+      "keywordScreen": "tela",
+      "keywordLock": "bloqueio"
     },
     "artifacts": {
       "teamDisabled": "O compartilhamento de Artefatos foi desativado pela sua equipe.",
@@ -12922,7 +12929,7 @@
           "uncompared": "O Orca não conseguiu comparar esta versão com a que você aprovou. Confira o que ela pode acessar antes de atualizar.",
           "newInVersion": "Novidades nesta versão:",
           "titleMany": "Revisar {{value0}} atualizações",
-          "history": "Ver as alterações no GitHub"
+          "history": "Ver as alterações no {{value0}}"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "seu editor",
@@ -25461,7 +25468,6 @@
         "fromSender": "De",
         "pausedSendFailedWaiting": "Não foi possível enviar — pressione Enviar para tentar novamente quando o agente terminar.",
         "save": "Salvar",
-        "editingMessage": "Editando mensagem",
         "editChanged": "Esta mensagem mudou durante a edição. Sua versão está no campo de texto do chat.",
         "editChangedPrompt": "Esta mensagem mudou durante a edição. Sua versão estará no campo de texto do chat depois que você responder ao agente.",
         "editChangedNotSaved": "Esta mensagem mudou durante a edição. Sua versão não foi salva.",

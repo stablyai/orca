@@ -1981,6 +1981,15 @@
     "keepAwake": {
       "teamDisabled": "你的团队已关闭「保持电脑唤醒」。"
     },
+    "keepScreenOn": {
+      "title": "保持屏幕常亮",
+      "description": "Orca 防止此电脑休眠期间，屏幕保持常亮。关闭此设置后，屏幕可以关闭并锁定。",
+      "descriptionRequired": "此电脑在屏幕关闭后可能会休眠，因此 Orca 在防止电脑休眠时会保持屏幕常亮。",
+      "menuDescription": "不让屏幕关闭",
+      "menuRequired": "此电脑需要屏幕常亮才能不休眠",
+      "keywordScreen": "屏幕",
+      "keywordLock": "锁定"
+    },
     "shareSkills": {
       "hostReadFailed": "无法从 {{host}} 加载技能发布设置。",
       "hostUnsupported": "{{host}} 不支持发布技能。"
@@ -15481,7 +15490,7 @@
           "uncompared": "Orca 无法将此版本与你批准的版本进行比较。更新前请检查它可以访问的内容",
           "newInVersion": "此版本新增：",
           "titleMany": "审核 {{value0}} 个更新",
-          "history": "在 GitHub 上查看更改"
+          "history": "在 {{value0}} 上查看更改"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "其发布者",
@@ -22942,7 +22951,6 @@
         "fromSender": "来自",
         "pausedSendFailedWaiting": "无法发送，智能体完成后，点按发送以重试",
         "save": "保存",
-        "editingMessage": "正在编辑消息",
         "editChanged": "你编辑时此消息已更改，你编辑的内容已放入聊天输入框",
         "editChangedPrompt": "你编辑时此消息已更改，回答智能体后，你编辑的内容会出现在聊天输入框中",
         "editChangedNotSaved": "你编辑时此消息已更改，你的编辑未保存",
@@ -27537,8 +27545,6 @@
       "recover": "切换到 {{branch}}",
       "copy": "复制分支名称",
       "create": "从 {{branch}} 创建分支 {{name}}",
-      "open": "打开工作区",
-      "occupied": "已在 {{path}} 中检出",
       "remote": "远程",
       "statusFailed": "Orca 无法读取此工作树的更改。请先刷新源代码管理再切换",
       "statusUnknown": "切换前请先读取此工作树的更改",

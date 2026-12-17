@@ -17,6 +17,7 @@ import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-hand
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToAllFullWindows } from '../window/app-window-routing'
+import { createBackendWindowHostBridge } from '../window/ownership/backend-window-host-bridge'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
@@ -142,6 +143,12 @@ export async function initializeBackendOwnedMainProcessReady(
     getMainWindow: () => mainWindow() ?? undefined,
     trackSender: (sender) => forwarder.trackSender(sender)
   })
+  const windowHostBridge = createBackendWindowHostBridge({
+    backend,
+    nativeSettings,
+    isQuitting: () => state.isQuitting,
+    getKeybindings: () => state.core.keybindings?.getOverrides()
+  })
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
@@ -180,6 +187,7 @@ export async function initializeBackendOwnedMainProcessReady(
     jiraImages.clear()
     unsubscribeBackendState()
     visibility.dispose()
+    windowHostBridge.dispose()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
     coreIpcForwarder.dispose()
