@@ -242,13 +242,18 @@ async function settleGoneGeneration(
       if (!fg || isPermanentJournalFailure(error)) {
         throw error
       }
-      transient = true
       const fields = { scope: 'open-gone-run-history', sessionId: record.sessionId, error }
       deps.logger.warn("reading a gone agent's running turn on open failed", fields)
       return undefined
     })
     assertCurrent?.()
-    if (options?.readHistory && running && isRootAgentJournalItem(running.item)) {
+    let repaired =
+      running === undefined &&
+      (await repairRunningUsageLimitTurn(journal, record.currentFence, undefined, (r) => {
+        running = r
+      }))
+    assertCurrent?.()
+    if (options?.readHistory && !repaired && running && isRootAgentJournalItem(running.item)) {
       const incomplete = await catchUpGoneRun(deps, record, journal, assertCurrent, running.item)
       assertCurrent?.()
       if (incomplete && options.skipStaleOnIncomplete) {
@@ -258,12 +263,10 @@ async function settleGoneGeneration(
       running = await journal.reads.runningTurn({ root: true })
       assertCurrent?.()
     }
-    const repaired =
-      running !== null &&
-      (await repairRunningUsageLimitTurn(journal, record.currentFence, running, (r) => {
-        running = r
-      }))
-    assertCurrent?.()
+    if (!repaired && running) {
+      repaired = await repairRunningUsageLimitTurn(journal, record.currentFence, running)
+      assertCurrent?.()
+    }
     const prove = deps.agents?.registration(record.provider)?.adapter.proveGoneRunUsageLimit
     const cap = fg && transient && !repaired && prove ? running?.item : undefined
     const rep = deps.store?.replacedRuntime(record.sessionId)

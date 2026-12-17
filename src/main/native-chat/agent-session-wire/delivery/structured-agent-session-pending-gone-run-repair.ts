@@ -1,5 +1,5 @@
 // Host-delivery in-memory scheduler for foreground gone-run turns settled during transient outages.
-import { keptRunningProviderRelayPid as keptPid } from '../../../provider-relay/app-provider-relays'
+import * as relays from '../../../provider-relay/app-provider-relays'
 import { journalSqlReads } from '../../agent-session-journal/journal-sql-reads'
 import type { AgentSessionJournal as Journal } from '../../agent-session-journal/journal-store'
 import { openAgentSessionJournal } from '../../agent-session-journal/journal-store-factory'
@@ -7,11 +7,11 @@ import { journalIdentityFor } from '../acquisition/structured-agent-session-atta
 import { buildAtRestAuthorityCheck } from '../host/structured-agent-session-at-rest-history-refresh'
 import { attachParamsForRecord } from '../host/structured-agent-session-conversation-open'
 import type * as HostTypes from '../host/structured-agent-session-host-types'
-import { structuredAgentSessionKeptAtOpen as isKeptAtOpen } from '../host/structured-agent-session-kept-at-open'
 import * as retryPolicy from '../recovery/structured-agent-session-recovery-retry'
 import * as commit from './structured-agent-session-pending-gone-run-commit'
 
 type Ev = commit.PendingGoneRunRepairEvidence
+type Ctx = commit.PendingGoneRunCommitCtx
 type Entry = {
   ev: Ev
   retry: retryPolicy.RecoveryRetry
@@ -20,17 +20,12 @@ type Entry = {
   inFlight?: AbortController
   warned?: boolean
 }
-type RepairStore = Pick<
-  HostTypes.StructuredAgentSessionHostDeps['store'],
+type HostDeps = HostTypes.StructuredAgentSessionHostDeps
+type RStore = Pick<
+  HostDeps['store'],
   'getConversation' | 'replacedRuntime' | 'usageLimitContinueCancelReceipt' | 'onRecordsChanged'
 >
-type Deps = Pick<
-  HostTypes.StructuredAgentSessionHostDeps,
-  'journalDatabase' | 'logger' | 'agents' | 'now'
-> & { store: RepairStore }
-export type StructuredAgentSessionPendingGoneRunRepairs = ReturnType<
-  typeof createStructuredAgentSessionPendingGoneRunRepairs
->
+type Deps = Pick<HostDeps, 'journalDatabase' | 'logger' | 'agents' | 'now'> & { store: RStore }
 /** Owns Map<sessionId, Entry> and one unref'd earliest-deadline timer, disarmed when empty. */
 export function createStructuredAgentSessionPendingGoneRunRepairs(input: {
   deps: Deps
@@ -50,44 +45,43 @@ export function createStructuredAgentSessionPendingGoneRunRepairs(input: {
   const warn = (msg: string, sessionId: string, error: unknown) =>
     disposed ? undefined : logger.warn(msg, { scope: 'pending-gone-run-repair', sessionId, error })
   const setTimer = (due: number, force = false) => {
-    if (!force && due >= dueAt) {
-      return
-    }
-    clearTimeout(timer ?? undefined)
-    timer = null
-    dueAt = Infinity
-    if (Number.isFinite(due) && !disposed && entries.size) {
-      dueAt = due
-      timer = setTimeout(tick, Math.max(0, due - now()))
-      timer.unref?.()
+    if (force || due < dueAt) {
+      clearTimeout(timer ?? undefined)
+      timer = null
+      dueAt = Infinity
+      if (Number.isFinite(due) && !disposed && entries.size) {
+        dueAt = due
+        timer = setTimeout(tick, Math.max(0, due - now()))
+        timer.unref?.()
+      }
     }
   }
   const drop = (id: string, entry?: Entry, recovered = false) => {
     const cur = entries.get(id)
-    if (!cur || (entry && cur !== entry)) {
-      return
+    if (cur && (!entry || cur === entry)) {
+      entries.delete(id)
+      void (entry ? undefined : cur.inFlight?.abort())
+      setTimer(entries.size ? dueAt : Infinity, !entries.size)
+      void (recovered ? onRecovered?.(id) : undefined)
     }
-    entries.delete(id)
-    void (entry ? undefined : cur.inFlight?.abort())
-    setTimer(entries.size ? dueAt : Infinity, !entries.size)
-    void (recovered ? onRecovered?.(id) : undefined)
   }
   const valid = (id: string, ev: Ev) => {
     const r = store.getConversation(id)
     return r && commit.authorityMatchesPendingRepair(r, ev, store.replacedRuntime(id)) ? r : null
   }
-  const stopRecords = store.onRecordsChanged?.((ids) =>
-    ids.forEach((id) => {
+  const stopRecords = store.onRecordsChanged?.((ids) => {
+    for (const id of disposed ? [] : ids) {
       const e = entries.get(id)
-      if (!disposed && e && !valid(id, e.ev)) {
+      if (e && !valid(id, e.ev)) {
         drop(id)
       }
-    })
-  )
+    }
+  })
   const liveAuth = (id: string, entry: Entry, sig: AbortSignal) => {
     const ok = () => {
       const s1 = disposed || sig.aborted || entries.get(id) !== entry || sessions.get(id)?.child
-      const s2 = input.runtimeState?.startFlights?.get(id) !== undefined || keptPid(id) !== null
+      const kp = relays.keptRunningProviderRelayPid(id) !== null
+      const s2 = input.runtimeState?.startFlights?.get(id) !== undefined || kp
       return s1 || s2 ? null : valid(id, entry.ev)
     }
     const record = ok()
@@ -98,7 +92,7 @@ export function createStructuredAgentSessionPendingGoneRunRepairs(input: {
     }
     return record ? { record, check: buildAtRestAuthorityCheck(store, record, onStale) } : null
   }
-  const openTemp = (id: string, r: NonNullable<ReturnType<Deps['store']['getConversation']>>) => {
+  const openTemp = (id: string, r: NonNullable<ReturnType<RStore['getConversation']>>) => {
     const req = {
       clientOperationId: `pending-gone-run-repair:${id}`,
       expectedRuntimeFence: r.currentFence
@@ -110,12 +104,12 @@ export function createStructuredAgentSessionPendingGoneRunRepairs(input: {
     id: string,
     entry: Entry,
     signal: AbortSignal,
-    fn: (ctx: commit.PendingGoneRunCommitCtx) => Promise<T>
+    fn: (c: Ctx) => Promise<T>
   ) =>
     serialize(id, async (): Promise<T | 'cancel'> => {
       const live = liveAuth(id, entry, signal)
       const adopted = sessions.get(id)
-      if (!live || adopted?.child || (await isKeptAtOpen(live.record))) {
+      if (!live) {
         return 'cancel'
       }
       live.check()
@@ -127,15 +121,8 @@ export function createStructuredAgentSessionPendingGoneRunRepairs(input: {
       try {
         live.check()
         const j = adopted?.journal ?? temp!
-        return await fn({
-          store,
-          sessions,
-          j,
-          r: live.record,
-          adopted,
-          check: live.check,
-          signal
-        })
+        const ctx = { store, sessions, j, r: live.record, adopted, check: live.check, signal }
+        return await fn(ctx)
       } finally {
         const msg = 'closing a temporary gone-run repair journal failed'
         await temp?.close().catch((e: unknown) => warn(msg, id, e))
@@ -148,17 +135,23 @@ export function createStructuredAgentSessionPendingGoneRunRepairs(input: {
     const defer = () => (entry.retry = retryPolicy.deferRecovery(now(), entry.retry))
     try {
       const pre = liveAuth(id, entry, ctl.signal)
-      const reg = pre && deps.agents?.registration(pre.record.provider)
-      const prove = reg?.adapter.proveGoneRunUsageLimit
-      if (!pre || !prove || (await isKeptAtOpen(pre.record))) {
+      const prove =
+        pre && deps.agents?.registration(pre.record.provider)?.adapter.proveGoneRunUsageLimit
+      if (!pre || !prove) {
         return drop(id, entry)
       }
+      const liveness = await relays.providerRelayRunLiveness(pre.record, {
+        waitMs: 1_500,
+        observe: true
+      })
+      if (!cur() || liveness !== 'gone') {
+        return void (cur() && (liveness === 'kept' ? drop(id, entry) : defer()))
+      }
       const { ev } = entry
-      if (cur() && entry.uncertain) {
+      if (entry.uncertain) {
         const st = await withJournal(id, entry, ctl.signal, async ({ j, check }) => {
           const res = await commit.readPendingGoneRunTurnStatus(j, ev)
-          check()
-          return res.kind
+          return (check(), res.kind)
         })
         if (st !== 'eligible') {
           return drop(id, entry, st === 'committed')
@@ -174,25 +167,23 @@ export function createStructuredAgentSessionPendingGoneRunRepairs(input: {
       if (proof.kind !== 'usage-limit') {
         return void (proof.kind === 'no-match' ? drop(id, entry) : defer())
       }
-      const out = await withJournal(id, entry, ctl.signal, (c) =>
-        commit.executePendingGoneRunCommit(c, ev, proof)
-      )
+      const run = (c: Ctx) => commit.executePendingGoneRunCommit(c, ev, proof)
+      const out = await withJournal(id, entry, ctl.signal, run)
       return void (out === 'uncertain'
         ? ((entry.uncertain = true), defer())
         : drop(id, entry, out === 'committed'))
     } catch (error) {
-      if (!cur()) {
-        return
+      if (cur()) {
+        const sup = error instanceof Error && error.message.startsWith('session-')
+        if (retryPolicy.isPermanentJournalFailure(error) || sup) {
+          return drop(id, entry)
+        }
+        if (!entry.warned) {
+          entry.warned = true
+          warn('retrying foreground gone-run repair failed', id, error)
+        }
+        defer()
       }
-      const sup = error instanceof Error && error.message.startsWith('session-')
-      if (retryPolicy.isPermanentJournalFailure(error) || sup) {
-        return drop(id, entry)
-      }
-      if (!entry.warned) {
-        entry.warned = true
-        warn('retrying foreground gone-run repair failed', id, error)
-      }
-      defer()
     } finally {
       entry.inFlight = entry.inFlight === ctl ? undefined : entry.inFlight
       void (cur() ? setTimer(entry.retry.due) : undefined)

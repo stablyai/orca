@@ -86,16 +86,9 @@ export async function settleStaleAndCapturePendingRepair(
   }
   const settle = { before, after: j.cursor(), count, opts }
   const began = Math.max(t.requestedAt ?? 0, t.startedAt ?? 0)
-  return {
-    sessionId: r.sessionId,
-    epoch: j.physicalCursor().epoch,
-    rootItemId: cap.itemId,
-    turnId: t.turnId,
-    userItemId: t.userItemId,
-    began,
-    authorityKey: authKey(r, rep),
-    settle
-  }
+  const { turnId, userItemId } = t
+  const id = { sessionId: r.sessionId, epoch: j.physicalCursor().epoch, rootItemId: cap.itemId }
+  return { ...id, turnId, userItemId, began, authorityKey: authKey(r, rep), settle }
 }
 export async function readPendingGoneRunTurnStatus(j: Journal, ev: Ev) {
   const item = j.physicalCursor().epoch === ev.epoch ? await j.reads.item(ev.rootItemId) : null
@@ -159,10 +152,8 @@ export async function executePendingGoneRunCommit(
   }
   const base = heldWork(store, r.sessionId, j, adopted)
   const authority = { ...base, reopenFloor: j.reopenFloor(), stopRevision: 0, stop }
-  const obs = await j.reads.observer(
-    { authority, start: 0, firstInputSubmissionKey: null, includeLatestRequestTurnId: true },
-    { signal }
-  )
+  const q = { start: 0, firstInputSubmissionKey: null, includeLatestRequestTurnId: true as const }
+  const obs = await j.reads.observer({ authority, ...q }, { signal })
   check()
   const wc = j.queuedMessages.waitingCount()
   const wait =
@@ -204,11 +195,8 @@ export async function executePendingGoneRunCommit(
     mutations.push({ kind: 'tombstone', itemId: stopRow })
   }
   try {
-    await j.appendLifecycleBatch({
-      settlementId: proof.settlementId,
-      fence: r.currentFence,
-      mutations
-    })
+    const batch = { settlementId: proof.settlementId, fence: r.currentFence, mutations }
+    await j.appendLifecycleBatch(batch)
     return 'committed'
   } catch (error) {
     const perm = isPermanentJournalFailure(error)
