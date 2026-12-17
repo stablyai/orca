@@ -16,7 +16,10 @@ import { toSshExecutionHostId } from '../../../shared/execution-host/execution-h
 import { runTargetLifecycle } from './ssh-target-lifecycle-queue'
 import { forgetPortForwardRestoreState } from './ssh-managed-port-forward-restore'
 import { errorMessage } from '../../../shared/errors/error-message'
-import { loadedLegacyRelayBridge } from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
+import {
+  forgetLegacyRelayTarget,
+  stopLegacyRelayBridge
+} from '../../ssh/legacy-relay/bridge/legacy-relay-bridge-loaded'
 
 export async function disconnectRegisteredSshTarget(targetId: string): Promise<void> {
   invalidateConnectAttempt(targetId)
@@ -50,7 +53,7 @@ export async function removeRegisteredSshTarget(
       console.warn(`[ssh] Failed to disconnect removed target ${targetId}: ${errorMessage(err)}`)
     }
     persistedStore?.removeSshRemotePtyLeases(targetId)
-    loadedLegacyRelayBridge()?.forgetLegacyRelayTarget(targetId)
+    forgetLegacyRelayTarget(targetId)
     store.removeTarget(targetId)
     // Target removal also retires its scoped browser cookie storage.
     try {
@@ -81,7 +84,7 @@ function dropRemovedSshTargetDisplayLabel(targetId: string): void {
 
 export async function teardownSshTargetTransport(targetId: string): Promise<void> {
   // COMPAT(legacy-relay-bridge): hangs up only this client; the relays keep their terminals.
-  loadedLegacyRelayBridge()?.stopLegacyRelayBridge(targetId)
+  stopLegacyRelayBridge(targetId)
   forgetPortForwardRestoreState(targetId)
   // Release listeners before reconnect; independent system-SSH tunnels also retain ports after session disconnect.
   const [forwards, managedTunnels, disconnect] = await Promise.allSettled([
@@ -135,7 +138,7 @@ export async function abandonDecisionTransport(
   ) {
     return
   }
-  loadedLegacyRelayBridge()?.stopLegacyRelayBridge(targetId)
+  stopLegacyRelayBridge(targetId)
   try {
     await connectionManager!.disconnectConnection(targetId, opened)
   } catch (error) {

@@ -10,7 +10,8 @@ import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import {
   isLegacyRelayBridgedPty,
   loadedLegacyRelayBridge,
-  loadLegacyRelayBridge
+  loadLegacyRelayBridge,
+  setLegacyRelayOutputPaused
 } from './legacy-relay-bridge-loaded'
 import { LegacyRelayReattachRepaint } from './legacy-relay-reattach-repaint'
 
@@ -105,11 +106,7 @@ export function registerLegacyRelayBridgeIpc(args: {
   ipcMain.on(CHANNELS.setOutputPaused, (_event, payload: unknown) => {
     const args = PausedArgsSchema.safeParse(payload)
     if (args.success) {
-      loadedLegacyRelayBridge()?.setLegacyRelayOutputPaused(
-        args.data.ptyId,
-        args.data.paused,
-        args.data.replayNeeded
-      )
+      setLegacyRelayOutputPaused(args.data.ptyId, args.data.paused, args.data.replayNeeded)
     }
   })
   ipcMain.on(CHANNELS.detach, (_event, payload: unknown) => {
