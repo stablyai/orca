@@ -75,7 +75,7 @@ export function OrcaYamlApprovalRow({
   const t = useTranslate()
   const isPairedHost = isPairedRuntimeHostId(hostId)
   const [pending, setPending] = useState(false)
-  const { pairedTrustState, refreshTrust } = usePairedHookTrust(hostId)
+  const { pairedTrustState, refreshTrust, unconfirmed, setUnconfirmed } = usePairedHookTrust(hostId)
   const abortRef = useRef<AbortController | null>(null)
   useEffect(
     () => () => {
@@ -134,10 +134,31 @@ export function OrcaYamlApprovalRow({
               'Server revocation not confirmed. Check the connection and server version, then retry.'
             )
       )
+      setUnconfirmed({ hostId, repoId })
       refreshTrust()
     }
     setPending(false)
   }
+  const revokeButton = (scope: string | undefined, revoke: () => void): React.JSX.Element => (
+    <Button
+      type="button"
+      variant="ghost"
+      size="xs"
+      disabled={pending}
+      onClick={revoke}
+      aria-label={[
+        t(
+          'components.settings.RepositoryHooksSection.revokeOrcaYamlApprovalAria',
+          'Revoke approval of orca.yaml scripts'
+        ),
+        scope
+      ]
+        .filter(Boolean)
+        .join(' · ')}
+    >
+      {t('components.settings.RepositoryHooksSection.revokeOrcaYamlApproval', 'Revoke')}
+    </Button>
+  )
   const scopeApproval = (
     scope: string | undefined,
     approved: boolean,
@@ -159,26 +180,7 @@ export function OrcaYamlApprovalRow({
                 'Needs approval'
               )}
       </Badge>
-      {canRevoke && (
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          disabled={pending}
-          onClick={revoke}
-          aria-label={[
-            t(
-              'components.settings.RepositoryHooksSection.revokeOrcaYamlApprovalAria',
-              'Revoke approval of orca.yaml scripts'
-            ),
-            scope
-          ]
-            .filter(Boolean)
-            .join(' · ')}
-        >
-          {t('components.settings.RepositoryHooksSection.revokeOrcaYamlApproval', 'Revoke')}
-        </Button>
-      )}
+      {canRevoke && revokeButton(scope, revoke)}
     </span>
   )
 
@@ -245,7 +247,7 @@ export function OrcaYamlApprovalRow({
             {scopeApproval(
               isPairedHost ? deviceLabel : undefined,
               desktopApproved,
-              desktopApproved,
+              Boolean(repoTrust),
               () => appStoreActions.clearOrcaHookTrustForRepo(repoId)
             )}
             {pairedTrustLoading ? (
@@ -265,6 +267,10 @@ export function OrcaYamlApprovalRow({
                 () => void handleServerRevoke()
               )
             ) : null}
+            {(pairedTrustLoading || pairedTrustError) &&
+              unconfirmed?.hostId === hostId &&
+              unconfirmed.repoId === repoId &&
+              revokeButton(serverLabel, () => void handleServerRevoke())}
           </div>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>

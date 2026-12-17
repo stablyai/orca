@@ -9,6 +9,10 @@ import type { PersistedTrustedOrcaHooks } from '../../../../../../shared/workspa
 
 export function usePairedHookTrust(hostId: ExecutionHostId) {
   const isPairedHost = isPairedRuntimeHostId(hostId)
+  const [unconfirmed, setUnconfirmed] = useState<{
+    hostId: ExecutionHostId
+    repoId: string
+  } | null>(null)
   const [trustRefresh, setTrustRefresh] = useState(0)
   const [pairedTrustState, setPairedTrustState] = useState<{
     hostId: ExecutionHostId
@@ -26,6 +30,7 @@ export function usePairedHookTrust(hostId: ExecutionHostId) {
       revision += 1
       status = 'ready'
       setPairedTrustState({ hostId, trust, status: 'ready' })
+      setUnconfirmed(null)
     }
     const unsubscribe = subscribePairedHostOrcaHookTrust(hostId, (trust) => {
       if (!controller.signal.aborted) {
@@ -71,5 +76,5 @@ export function usePairedHookTrust(hostId: ExecutionHostId) {
     )
     setTrustRefresh((revision) => revision + 1)
   }
-  return { pairedTrustState, refreshTrust }
+  return { pairedTrustState, refreshTrust, unconfirmed, setUnconfirmed }
 }
