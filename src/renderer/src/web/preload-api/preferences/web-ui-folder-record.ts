@@ -33,9 +33,8 @@ export function stampBotSidebarFolders<T extends object>(state: T): T {
   if (stored) {
     return { ...state, botSidebarFolders: stored }
   }
-  const current = (state as { botSidebarFolders?: BotSidebarFolders }).botSidebarFolders
-  if (current) {
-    writeStoredBotSidebarFolders(current)
+  if ('botSidebarFolders' in state && state.botSidebarFolders) {
+    writeStoredBotSidebarFolders(normalizeBotSidebarFolders(state.botSidebarFolders))
   }
   return state
 }
