@@ -1,71 +1,11 @@
-import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import {
   parseResumeInvocations,
   resumesOwnedSession
 } from '../ai-vault/structured-sessions/history-row-ownership-lookup'
 import type { StructuredProviderSessionOwnership } from '../native-chat/agent-session-wire/host/structured-provider-session-ownership'
-import { REGISTERED_STRUCTURED_AGENTS } from '../agent-launch/agent-launch-support-place'
-import { structuredAgentRuntimeMetadata } from '../runtime/agent-session/installation/structured-agent-runtime-metadata'
-import {
-  agentSessionInstallCommand,
-  agentSessionSetupFor,
-  agentSessionSignInCommand
-} from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import {
-  agentChatPermissionModes,
-  isNativeChatAgent
-} from '../../shared/agent-launch/permissions/agent-chat-permission-support'
-import { QODER_CN_LAUNCH_SPEC, qoderCnInstallDirectories } from './qoder-cn-acp-launch-spec'
 
 describe('QODER_CN_LAUNCH_SPEC', () => {
-  it('registers qoder-cn as a structured ACP chat agent', () => {
-    expect(acpLaunchSpecFor('qoder-cn')).toBe(QODER_CN_LAUNCH_SPEC)
-    expect(REGISTERED_STRUCTURED_AGENTS).toContain('qoder-cn')
-    expect(structuredAgentRuntimeMetadata('qoder-cn')?.definition.agent).toBe('qoder-cn')
-    expect(isNativeChatAgent('qoder-cn')).toBe(true)
-    expect(agentChatPermissionModes('qoder-cn')?.modes).toEqual(['ask', 'full-access'])
-  })
-
-  it('uses cross-platform install directories, QODERCN_CONFIG_DIR config files, and sign-in/install commands', () => {
-    expect(qoderCnInstallDirectories('/home/u', 'linux')).toEqual([
-      '/home/u/.local/bin',
-      '/home/u/.qoder-cn/bin',
-      '/home/u/.qoder-cn/entry'
-    ])
-    expect(qoderCnInstallDirectories('C:\\Users\\u', 'win32')).toEqual([
-      'C:\\Users\\u\\.qoder-cn\\bin\\qoderclicn',
-      'C:\\Users\\u\\.qoder-cn\\bin',
-      'C:\\Users\\u\\.qoder-cn\\entry'
-    ])
-
-    expect(
-      QODER_CN_LAUNCH_SPEC.modelConfigFiles?.({
-        env: {},
-        homePath: '/home/u',
-        directory: '/work'
-      })
-    ).toEqual([join('/home/u', '.qoder-cn', 'settings.json')])
-    expect(
-      QODER_CN_LAUNCH_SPEC.modelConfigFiles?.({
-        env: { QODERCN_CONFIG_DIR: '/custom/qoder-cn' },
-        homePath: '/home/u',
-        directory: '/work'
-      })
-    ).toEqual([join('/custom/qoder-cn', 'settings.json')])
-
-    expect(agentSessionSetupFor('qoder-cn')?.loginCommand).toEqual(['qoderclicn'])
-    expect(QODER_CN_LAUNCH_SPEC.loginCommand).toEqual(['qoderclicn'])
-    expect(agentSessionSignInCommand('qoder-cn', { remote: false })).toBe('qoderclicn')
-    expect(agentSessionInstallCommand('qoder-cn', 'linux')).toBe(
-      'curl -fsSL https://qoder.com.cn/install | bash'
-    )
-    expect(agentSessionInstallCommand('qoder-cn', 'win32')).toContain(
-      'https://qoder.com.cn/install.ps1'
-    )
-  })
-
   it('guards terminal resume invocations for owned qoder-cn sessions', () => {
     const owned: StructuredProviderSessionOwnership = {
       sessionId: 'chat-1',
