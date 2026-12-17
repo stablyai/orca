@@ -20,8 +20,6 @@ import { promptCacheProviderViews } from './prompt-cache-stats-model'
 import { providerLabel, usePromptCacheBreakdown } from './PromptCacheStatsSection'
 import { formatSharePercent } from './usage-formatters'
 
-const LISTED_PROVIDERS = ['claude', 'codex', 'grok', 'antigravity']
-
 /** First and resumed runs together: the provider's headline hit rate; null when none was measured. */
 function headlineRate(summary: PromptCacheSummary): number | null {
   const { first, resumed } = summary
@@ -62,9 +60,7 @@ export function PromptCacheOverviewSummary({
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
-  const providers = promptCacheProviderViews(breakdown.rows).filter(
-    (provider) => LISTED_PROVIDERS.includes(provider.agent) || hasPromptCacheRuns(provider.total)
-  )
+  const providers = promptCacheProviderViews(breakdown.rows)
   const total = mergePromptCacheSummaries(providers.map((provider) => provider.total))
   return (
     <section className="rounded-lg border border-border/60 bg-card/40 p-4">
