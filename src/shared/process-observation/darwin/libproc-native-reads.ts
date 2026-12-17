@@ -139,6 +139,11 @@ export async function readFreshNativeTable(
     } else if (hasNativeReadSlot()) {
       read = submitRead(addon, query, key)
     } else {
+      const wakeAt = Math.min(deadline, stallDeadline)
+      if (wakeAt > monotonicNow()) {
+        await waitForSlot(wakeAt)
+      }
+      // A completion can wake the queue before an overdue timer runs.
       const now = monotonicNow()
       if (now >= stallDeadline) {
         if (isNativeReaderHealthy()) {
@@ -147,11 +152,9 @@ export async function readFreshNativeTable(
         unhealthyUntil = now + STALLED_POOL_COOL_DOWN_MS
         return 'stalled'
       }
-      // The caller still gets its ps fallback when the queue outlives its budget.
       if (now >= deadline) {
         return 'stalled'
       }
-      await waitForSlot(Math.min(deadline, stallDeadline))
       continue
     }
     const settled = await read.wait(deadline)
