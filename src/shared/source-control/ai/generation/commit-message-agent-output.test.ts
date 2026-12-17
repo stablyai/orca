@@ -118,12 +118,20 @@ describe('agent failure redaction', () => {
     expect(excerptAgentFailureOutput('', `failed: ${split}`)).toBe('failed: [redacted:openai-key]')
   })
 
-  it('redacts failure detail that did not come from an excerpt', () => {
+  it('redacts failure detail tokens while preserving ordinary error prose and env prefixes', () => {
     expect(sanitizeAgentFailureDetail(`auth failed for ${fakeOpenAiKey}`)).toBe(
       'auth failed for [redacted:openai-key]'
     )
-    expect(sanitizeAgentFailureDetail('MY_SETTING=fake-value\nnext line')).toBe(
-      'MY_SETTING=[redacted:env-value] next line'
+    expect(
+      sanitizeAgentFailureDetail(
+        excerptAgentFailureOutput(
+          '',
+          'NODE_ENV=production\nfatal: model gpt-5 not found\nhint: run codex login'
+        )
+      )
+    ).toBe('NODE_ENV=production fatal: model gpt-5 not found hint: run codex login')
+    expect(sanitizeAgentFailureDetail('error: token: expired, please run codex login')).toBe(
+      'error: token: expired, please run codex login'
     )
   })
 

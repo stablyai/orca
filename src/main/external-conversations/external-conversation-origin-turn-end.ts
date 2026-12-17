@@ -32,7 +32,11 @@ export function resolveOriginTurnEnd(input: {
   const reported =
     originReported || (origin === 'local' && nonHome && opensConversationReport(opener?.body, link))
   const answerDeliveryId =
-    reported && !turn.turnAnsweredOthers && !turn.typedByAnother && !turn.turnHasLocalSteer
+    reported &&
+    !turn.turnAnsweredOthers &&
+    !turn.typedByAnother &&
+    !turn.turnHasLocalSteer &&
+    !(originReported && turn.originAttributionSuppressed)
       ? openerAnswerDeliveryId((originReported ? turn.originOpener : opener)?.body, link)
       : undefined
   const endOrigin: 'delivery' | 'local' = reported ? 'delivery' : origin

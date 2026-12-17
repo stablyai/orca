@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import {
   PLAIN_SSH_TERMINAL_CHANNELS,
   type PlainSshTerminalEvent,
@@ -27,7 +28,6 @@ export const plainSshTerminalApi: PlainSshTerminalApi = {
   onEvent: (callback) => {
     const listener = (_event: Electron.IpcRendererEvent, payload: PlainSshTerminalEvent): void =>
       callback(payload)
-    ipcRenderer.on(PLAIN_SSH_TERMINAL_CHANNELS.event, listener)
-    return () => ipcRenderer.removeListener(PLAIN_SSH_TERMINAL_CHANNELS.event, listener)
+    return subscribeToIpc(PLAIN_SSH_TERMINAL_CHANNELS.event, listener)
   }
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import {
   getPairedMobileDevicesSnapshot,
@@ -38,7 +39,10 @@ import { useMobilePairingPolicySync } from './use-mobile-pairing-policy-sync'
 
 export function MobilePane(): React.JSX.Element {
   const t = useTranslate()
-  const autoRestoreFitMs = useAppStore((s) => s.settings?.mobileAutoRestoreFitMs ?? null)
+  const autoRestoreFitMs = useAppStoreKey(
+    'settings',
+    (settings) => settings?.mobileAutoRestoreFitMs ?? null
+  )
   const updateSettings = appStoreActions.updateSettings
   const [qrDataUrl, setQrDataUrl] = useState<string | null>(null)
   const [qrSize, setQrSize] = useState<number | null>(null)
@@ -53,8 +57,11 @@ export function MobilePane(): React.JSX.Element {
   const [refreshingNetworkInterfaces, setRefreshingNetworkInterfaces] = useState(false)
   const [codeCopied, setCodeCopied] = useState(false)
   const [deviceCountAtQr, setDeviceCountAtQr] = useState<number | null>(null)
-  const signedIn = useAppStore((state) => state.orcaProfileAuthStatus?.state === 'connected')
-  const settingsSearchQuery = useAppStore((state) => state.settingsSearchQuery)
+  const signedIn = useAppStoreFields(
+    ['orcaProfileAuthStatus'],
+    (state) => state.orcaProfileAuthStatus?.state === 'connected'
+  )
+  const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
   const [connectionMode, setConnectionMode] = useMobilePairingConnectionMode()
   const relayLocalPath = useMobilePairingRelayLocalPath()
   const [rotateNextQr, setRotateNextQr] = useState(false)

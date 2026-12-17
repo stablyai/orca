@@ -14,6 +14,7 @@ import {
   type NativeExecutableSelection
 } from './native-executable-resolution'
 import { resolveWindowsPathExecutable } from './windows-path-executable'
+import { syncSpawnBoundary } from './spawn-observer'
 
 type AttemptObserver = (file: string, args: readonly string[], blockMs: number) => void
 
@@ -82,6 +83,8 @@ export function spawnNativeProcess(
       : { program: safeProgram, file: safeProgram }
   const file = nativeExecutableResolver.file(selected, options.env)
   const launch = (binary: string): ChildProcess => {
+    const boundary = syncSpawnBoundary
+    const start = boundary?.enter('child_process.spawn', options.shell ? '<shell>' : binary)
     try {
       const child = spawn(binary, [...args], {
         ...options,
@@ -90,6 +93,9 @@ export function spawnNativeProcess(
       dropInheritedNiceBoost(child.pid)
       return child
     } finally {
+      if (start !== undefined) {
+        boundary?.exit(start, 'child_process.spawn', options.shell ? '<shell>' : binary)
+      }
       observe?.(binary, args, performance.now() - startedAt)
       startedAt = performance.now()
     }
@@ -151,6 +157,7 @@ function logicalError(error: unknown, file: string, program: string): void {
 }
 
 function runNativeSync<T>(
+  source: string,
   program: string,
   args: readonly string[],
   options: SpawnSyncOptions,
@@ -167,6 +174,8 @@ function runNativeSync<T>(
     : { program: safeProgram, file: safeProgram }
   const file = nativeExecutableResolver.file(selected, options.env)
   const launch = (binary: string): T => {
+    const boundary = syncSpawnBoundary
+    const start = boundary?.enter(source, options.shell ? '<shell>' : binary)
     try {
       return run(binary, {
         ...options,
@@ -177,6 +186,9 @@ function runNativeSync<T>(
       logicalError(error, binary, program)
       throw error
     } finally {
+      if (start !== undefined) {
+        boundary?.exit(start, source, options.shell ? '<shell>' : binary)
+      }
       observe?.(binary, args, performance.now() - startedAt)
       startedAt = performance.now()
     }
@@ -234,6 +246,7 @@ export function spawnNativeProcessSync(
   observe?: AttemptObserver
 ): SpawnSyncReturns<Buffer> {
   return runNativeSync(
+    'child_process.spawnSync',
     program,
     args,
     options,
@@ -250,6 +263,7 @@ export function execNativeFileSync(
   observe?: AttemptObserver
 ): string | Buffer {
   return runNativeSync(
+    'child_process.execFileSync',
     program,
     args,
     options,

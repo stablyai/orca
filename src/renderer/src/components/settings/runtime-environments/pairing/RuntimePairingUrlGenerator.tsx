@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
 import { Label } from '../../../ui/label'
 import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
@@ -68,8 +68,8 @@ export function RuntimePairingUrlGenerator({
   const mountedRef = useMountedRef()
   const { copiedTarget, copyGeneratedUrl, setContainerNode } = useRuntimePairingUrlCopy(mountedRef)
   const updateSettings = appStoreActions.updateSettings
-  const chosenInterface = useAppStore((state) =>
-    readRuntimePairingInterface(state.settings?.runtimePairingInterface)
+  const chosenInterface = useAppStoreKey('settings', (settings) =>
+    readRuntimePairingInterface(settings?.runtimePairingInterface)
   )
 
   const loadNetworkInterfaces = useCallback(

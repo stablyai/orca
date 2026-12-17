@@ -113,7 +113,8 @@ export async function fetchAskerImages(
   chat: { bot?: { botId: string }; agent: string },
   conversation: { source: string; externalId: string },
   message: { asker?: ConnectorAsker; later?: readonly { asker?: ConnectorAsker }[] },
-  signal: AbortSignal
+  signal: AbortSignal,
+  agent = chat.agent
 ): Promise<string[]> {
   if (!chat.bot || !askerImages || (!message.asker && !message.later?.length)) {
     return []
@@ -123,7 +124,7 @@ export async function fetchAskerImages(
     conversation,
     asker: message.asker,
     later: message.later,
-    agent: chat.agent,
+    agent,
     signal
   }).catch(() => [])
 }
