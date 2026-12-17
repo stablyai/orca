@@ -44,7 +44,7 @@ export const BOT_GROUP_METHODS = [
     handler: (_params, { runtime }) => ({
       // A profile without orchestration.db has no rooms; creating it here costs boot a checkpoint thread.
       groups:
-        runtime.bots.enabled() && runtime.getExistingOrchestrationDb()
+        runtime.bots.enabled() && runtime.getExistingOrchestrationDbForReceipts()
           ? runtimeBotGroups(runtime).store.listing()
           : []
     })

@@ -160,12 +160,15 @@ export function createBotTurnContext(
       }
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
+      const recordedIdle = (given.get(sessionId) ?? stored).idleItems
       const receiptVersion = record.version(stored.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
         relinked(sessionId, stored),
         readBotHomeFiles(fs, stored.folder),
         readTopics(stored.folder),
-        unansweredQuestionNote(sessionId, stored.botId, message).catch(() => null)
+        unansweredQuestionNote(sessionId, stored.botId, message, undefined, recordedIdle).catch(
+          () => null
+        )
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(files.memory),
@@ -176,19 +179,28 @@ export function createBotTurnContext(
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
       const skillsNow = skillsUpdate(entry)
       const text = [...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
+      const idleKey = unanswered?.idleKey
+      const botContextKeys =
+        home.contextKeys || idleKey
+          ? { ...home.contextKeys, ...(idleKey ? { idleItems: idleKey } : {}) }
+          : undefined
       const taken = withNoteGiven(unanswered, () => {
         if ((compactions.get(sessionId) ?? 0) !== gen) {
           return
         }
-        update(sessionId, { ...home.given(), ...(skillsNow ? { skills: skillsNow.skills } : {}) })
+        update(sessionId, {
+          ...home.given(),
+          ...(skillsNow ? { skills: skillsNow.skills } : {}),
+          ...(idleKey ? { idleItems: idleKey } : {})
+        })
       })
       const plan =
-        text.length === 0
+        text.length === 0 && !unanswered
           ? null
           : {
               text: text.join('\n\n'),
               ...(home.note ? { note: home.note } : {}),
-              ...(home.contextKeys ? { botContextKeys: home.contextKeys } : {}),
+              ...(botContextKeys ? { botContextKeys } : {}),
               given: taken
             }
       return withOrcaRules(sessionId, entry, held, plan)
@@ -200,6 +212,7 @@ export function createBotTurnContext(
       }
       const gen = compactions.get(sessionId) ?? 0
       update(sessionId, rewoundBotTurnFiles(stored, held))
+      const recordedIdle = (given.get(sessionId) ?? stored).idleItems
       const receiptVersion = record.version(stored.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
         relinked(sessionId, stored),
@@ -207,7 +220,13 @@ export function createBotTurnContext(
         workNote(sessionId, message).catch(() => null),
         readTopics(stored.folder),
         recentChats(stored.botId, sessionId).catch(() => null),
-        unansweredQuestionNote(sessionId, stored.botId, message, clientMessageId).catch(() => null)
+        unansweredQuestionNote(
+          sessionId,
+          stored.botId,
+          message,
+          clientMessageId,
+          recordedIdle
+        ).catch(() => null)
       ])
       update(sessionId, {
         memoryAtStart: fingerprint(files.memory),
@@ -225,11 +244,14 @@ export function createBotTurnContext(
       const others = recent && recentKey !== entry.recentChats ? recent.text : null
       const nextRecent =
         recentKey && recentKey !== entry.recentChats ? { recentChats: recentKey } : undefined
+      const idleKey = unanswered?.idleKey
       const botContextKeys =
-        home.contextKeys || nextRecent ? { ...home.contextKeys, ...nextRecent } : undefined
+        home.contextKeys || nextRecent || idleKey
+          ? { ...home.contextKeys, ...nextRecent, ...(idleKey ? { idleItems: idleKey } : {}) }
+          : undefined
       const workNotes = [work, unanswered?.text].filter(Boolean)
       const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
-      if (updates.length === 0 && !rules && workNotes.length === 0) {
+      if (updates.length === 0 && !rules && workNotes.length === 0 && !unanswered) {
         return withOrcaRules(sessionId, entry, held, null)
       }
       return withOrcaRules(sessionId, entry, held, {
@@ -243,7 +265,8 @@ export function createBotTurnContext(
           update(sessionId, {
             ...home.given(),
             ...(recentKey ? { recentChats: recentKey } : {}),
-            ...(skillsNow ? { skills: skillsNow.skills } : {})
+            ...(skillsNow ? { skills: skillsNow.skills } : {}),
+            ...(idleKey ? { idleItems: idleKey } : {})
           })
         })
       })

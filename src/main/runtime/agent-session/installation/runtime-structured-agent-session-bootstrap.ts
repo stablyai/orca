@@ -60,7 +60,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   getCommitMessageAgentEnvironmentResolvers: NamingRuntime['getAgentEnvResolvers']
   getOrchestrationDbIfAvailable: () => OrchestrationDb | null
   getExistingOrchestrationDb: () => OrchestrationDb | null
-  getOrchestrationDb: () => OrchestrationDb
+  withOrchestrationDb: (write: (db: OrchestrationDb) => void) => void
   readWorkerDockSource: (
     source: string
   ) => ReturnType<NonNullable<StructuredHostDeps['readWorkerDockPresence']>>
@@ -211,7 +211,7 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         )
       },
       statusSink: workerDockFailureSink(context.structuredAgentStatusSinkFn, {
-        getOrchestrationDb: context.getOrchestrationDb
+        withOrchestrationDb: context.withOrchestrationDb
       }),
       conversationNaming: nameChat,
       onSessionTabHidden: (sessionId) => context.onStructuredSessionTabHidden(sessionId),
