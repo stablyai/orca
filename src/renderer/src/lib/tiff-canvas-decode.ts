@@ -120,8 +120,8 @@ function assertDrawableLayout(page: UTIF.IFD, littleEndian: boolean): void {
     (samples !== null &&
       bits.every((bit) => bit === depth) &&
       UTIF_DRAWN_BITS[photometric]?.includes(depth) === true &&
-      // Why: 32-bit samples are floats, and only the RGB branch byte-swaps big-endian ones.
-      (depth !== 32 || (tagValues(page, 't339')[0] === 3 && (littleEndian || photometric === 2))) &&
+      // Why: 32-bit samples are read as host-order floats; the RGB branch only guesses at swapping.
+      (depth !== 32 || (littleEndian && tagValues(page, 't339')[0] === 3)) &&
       (photometric === 2
         ? depth === 8
           ? samples !== 2
@@ -234,6 +234,44 @@ async function assertStripData(
   }
 }
 
+// JPEG start-of-frame markers: every SOFn except DHT (C4), JPG (C8) and DAC (CC).
+const JPEG_FRAME_MARKERS = new Set([
+  0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf
+])
+
+// Why: utif2's JPEG decoders size their buffers from each frame header, not the TIFF tags, and
+// entropy-coded data never holds a bare 0xFF 0xCn, so a scan finds every frame they would read.
+function assertJpegFrames(
+  page: UTIF.IFD,
+  bytes: ArrayBuffer,
+  maxPixels: number,
+  maxEdge: number
+): void {
+  const data = new Uint8Array(bytes)
+  const tiled = page.t322 !== undefined
+  const offsets = tagValues(page, tiled || page.t273 === undefined ? 't324' : 't273')
+  const counts = tagValues(page, tiled || page.t279 === undefined ? 't325' : 't279')
+  const interchange = tagValues(page, 't513')[0]
+  const ranges: [Uint8Array, number, number][] = [
+    [Uint8Array.from(tagValues(page, 't347')), 0, tagValues(page, 't347').length],
+    ...offsets.map((offset, i): [Uint8Array, number, number] => [data, offset, offset + counts[i]])
+  ]
+  if (interchange !== undefined) {
+    ranges.push([data, interchange, data.length])
+  }
+  for (const [source, start, end] of ranges) {
+    for (let i = start; i + 8 < Math.min(end, source.length); i++) {
+      if (source[i] === 0xff && JPEG_FRAME_MARKERS.has(source[i + 1])) {
+        const frameHeight = (source[i + 5] << 8) | source[i + 6]
+        const frameWidth = (source[i + 7] << 8) | source[i + 8]
+        if (frameWidth * frameHeight > maxPixels || frameWidth > maxEdge || frameHeight > maxEdge) {
+          throw new Error('Image is empty or too large')
+        }
+      }
+    }
+  }
+}
+
 /** The first page of a TIFF on a canvas of its own size; throws when it is damaged, uses an
  *  unsupported compression, or exceeds `maxPixels` or `maxEdge`. */
 export async function decodeTiffFirstPage(
@@ -266,6 +304,9 @@ export async function decodeTiffFirstPage(
     assertDrawableLayout(page, littleEndian)
   }
   await assertStripData(page, source, first.compression)
+  if (JPEG_COMPRESSIONS.has(first.compression)) {
+    assertJpegFrames(page, source, maxPixels, maxEdge)
+  }
   UTIF.decodeImage(source, page)
   assertDrawableLayout(page, littleEndian)
   const rgba = UTIF.toRGBA8(page)
