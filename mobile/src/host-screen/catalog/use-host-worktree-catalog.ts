@@ -9,7 +9,6 @@ import { useFocusEffect } from 'expo-router'
 import { useQueryClient } from '@tanstack/react-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
-import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import {
   startHostWorktreeRefresh,
   type BotsChangeScope
@@ -28,11 +27,9 @@ import {
   NO_SERVER_WORKSPACES
 } from '../../worktree/execution-hosts/server-workspaces'
 import { relayHostsFeed, useRelayHosts } from '../../worktree/execution-hosts/relay-hosts-feed'
-import { WorktreeCatalogReadError } from '../../worktree/catalog/worktree-catalog-snapshot-client'
 import { useHostQuery } from '../../query/host-query'
 import { hostReadClient } from '../../query/host-read-client'
 import { hostScopeKey } from '../../query/host-query-key'
-import { isHostNotConnectedError } from '../../query/host-query-errors'
 import { refetchHostQueryAfterInFlight } from '../../query/host-event-router'
 import {
   isHostListQuery,
@@ -46,17 +43,8 @@ import {
   NO_HOST_LIST_INPUT,
   refetchServerRowsAfterInFlight
 } from './host-list-queries'
-
-// Shown verbatim so broken remote hosts stay diagnosable instead of looking empty (STA-3123).
-function catalogErrorCode(error: unknown): string | null {
-  if (isHostNotConnectedError(error)) {
-    return null
-  }
-  if (error instanceof WorktreeCatalogReadError) {
-    return error.code
-  }
-  return error instanceof RpcIncompatibleReplyError ? 'invalid_response' : 'network_error'
-}
+import { catalogErrorCode } from './catalog-error-code'
+import { clearsActionError, holdActionError, type FetchWorktreesOptions } from './held-action-error'
 
 export function useHostWorktreeCatalog(args: {
   client: RpcClient | null
@@ -153,6 +141,8 @@ export function useHostWorktreeCatalog(args: {
 
   // Set by a read the new-workspace sheet asked for; other reads wait for the sheet to close.
   const applyDuringModalRef = useRef(false)
+  // Confirmed catalog reads that leave the action error in place.
+  const heldActionErrorReads = useRef(0)
   // The first page drawn while the full catalog was out, until a confirmed catalog replaces it.
   const firstPageRef = useRef<Worktree[] | null>(null)
   // Even unchanged replies reassert host truth over optimistic local edits.
@@ -171,7 +161,9 @@ export function useHostWorktreeCatalog(args: {
     firstPageRef.current = null
     setCatalogError(null)
     // A confirmed catalog proves a transient action failure is no longer current.
-    setActionError('')
+    if (clearsActionError(heldActionErrorReads)) {
+      setActionError('')
+    }
     // Reuse identical snapshot arrays to avoid rebuilding SectionList/sorts on the tap path; compare once.
     let nextRows = confirmed
     setWorktrees((current) =>
@@ -252,7 +244,7 @@ export function useHostWorktreeCatalog(args: {
   }, [client, listedRelayHosts, relays, relaysRuledOut, servers.data, servers.dataUpdatedAt])
 
   const fetchWorktrees = useCallback(
-    async (options: { allowDuringModal?: boolean; serverRows?: boolean } = {}) => {
+    async (options: FetchWorktreesOptions = {}) => {
       if (!hostId) {
         return
       }
@@ -266,6 +258,7 @@ export function useHostWorktreeCatalog(args: {
         return
       }
       applyDuringModalRef.current ||= options.allowDuringModal === true
+      holdActionError(heldActionErrorReads, query, options)
       // After any read in flight: it may predate the change this read is for.
       refetchHostQueryAfterInFlight(queryClient, query)
     },

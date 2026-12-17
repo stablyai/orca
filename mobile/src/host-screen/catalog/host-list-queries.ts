@@ -19,6 +19,12 @@ import {
   type ServerWorkspaces
 } from '../../worktree/execution-hosts/server-workspaces'
 import {
+  recordServerProjectRemoval,
+  serverReadMark,
+  settleServerProjectRemovals,
+  withoutRemovedServerProjects
+} from '../../worktree/execution-hosts/server-project-removals'
+import {
   readWorktreeCatalogSnapshot,
   type WorktreeCatalogSnapshot
 } from '../../worktree/catalog/worktree-catalog-snapshot-client'
@@ -155,9 +161,12 @@ export const hostServerWorkspacesQuery = defineHostQuery<{ deltas: boolean }, Se
   family: 'relayHosts.workspaces',
   fetch: async (client, _target, input, previous) => {
     const snapshots = input.deltas ? serverRowSnapshots.deltas : serverRowSnapshots.full
+    const readMark = serverReadMark()
     const fetched = await fetchServerWorkspaces(client, snapshots)
-    const held = previous ?? NO_SERVER_WORKSPACES
-    return fetched ? applyServerWorkspaces(held, fetched) : held
+    const held = withoutRemovedServerProjects(previous ?? NO_SERVER_WORKSPACES)
+    return fetched
+      ? applyServerWorkspaces(held, settleServerProjectRemovals(fetched, readMark))
+      : held
   },
   staleTime: HOST_LIST_POLL_MS,
   gcTime: 30 * 60_000,
@@ -296,6 +305,23 @@ export function refetchServerRowsAfterInFlight(queryClient: QueryClient, hostId:
   for (const query of serverRows) {
     refetchHostQueryAfterInFlight(queryClient, query)
   }
+}
+
+/** A server project removed from this phone leaves the stored rows now, and every later server-row
+ *  answer until its server answers a read sent after the removal. */
+export function forgetRemovedServerProject(
+  queryClient: QueryClient,
+  hostId: string,
+  project: { serverHostId: string; repoId: string }
+): void {
+  recordServerProjectRemoval(project.serverHostId, project.repoId)
+  queryClient.setQueriesData<ServerWorkspaces>(
+    {
+      queryKey: hostScopeKey(hostId),
+      predicate: (query) => query.queryKey[2] === hostServerWorkspacesQuery.family
+    },
+    (data) => data && withoutRemovedServerProjects(data)
+  )
 }
 
 /** The host's repo.list rows as this JS world last read them, or null. */

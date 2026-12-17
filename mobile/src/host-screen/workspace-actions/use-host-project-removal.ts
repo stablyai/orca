@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import * as z from 'zod'
 import { MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/mobile-runtime-capabilities'
 import { triggerError, triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -9,6 +10,8 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
 import type { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { forgetRemovedServerProject } from '../catalog/host-list-queries'
+import type { FetchWorktreesOptions } from '../catalog/held-action-error'
 
 // The host stops the project's terminals within 10 s before it answers; desktop's own budget for repo.rm.
 const REMOVE_PROJECT_TIMEOUT_MS = 15_000
@@ -36,13 +39,14 @@ export type ProjectRemovalTarget = {
 /** Desktop's Remove project for a phone row's project: Orca forgets it on that host; files stay on disk. */
 export function useHostProjectRemoval(args: {
   clientForRow: (item: Worktree) => RpcClient | null
-  fetchWorktrees: (options?: { serverRows?: boolean }) => Promise<void>
+  fetchWorktrees: (options?: FetchWorktreesOptions) => Promise<void>
   hostCapabilities: readonly string[]
   hostId: string | undefined
   state: HostScreenState
 }) {
   const { clientForRow, fetchWorktrees, hostCapabilities, hostId, state } = args
   const { setActionError, setLastKnownWorktrees, setServerWorkspaces, setWorktrees } = state
+  const queryClient = useQueryClient()
   const desktopAdmits = hostCapabilities.includes(MOBILE_PROJECT_REMOVAL_RUNTIME_CAPABILITY)
   // A late answer must not land on the screen of a host the user switched to meanwhile; a layout
   // effect updates the ref inside the switch's commit, before any awaited result can resume.
@@ -83,6 +87,7 @@ export function useHostProjectRemoval(args: {
       }
       const startedOn = currentHostId.current
       const stillHere = () => currentHostId.current === startedOn
+      let failed = false
       try {
         repoRemove.interpret(
           await repoRemove.request(
@@ -91,6 +96,13 @@ export function useHostProjectRemoval(args: {
             { timeoutMs: REMOVE_PROJECT_TIMEOUT_MS }
           )
         )
+        if (serverGates !== null && startedOn && row.hostId) {
+          // A failed or older server read must not bring it back.
+          forgetRemovedServerProject(queryClient, startedOn, {
+            serverHostId: row.hostId,
+            repoId: row.repoId
+          })
+        }
         if (!stillHere()) {
           return
         }
@@ -105,6 +117,7 @@ export function useHostProjectRemoval(args: {
         if (!stillHere()) {
           return
         }
+        failed = true
         triggerError()
         const reason = error instanceof Error ? error.message : String(error)
         setActionError(
@@ -112,11 +125,11 @@ export function useHostProjectRemoval(args: {
         )
       } finally {
         if (stillHere()) {
-          void fetchWorktrees({ serverRows: true })
+          void fetchWorktrees({ serverRows: true, keepActionError: failed })
         }
       }
     },
-    [desktopAdmits, clientForRow, fetchWorktrees]
+    [desktopAdmits, clientForRow, fetchWorktrees, queryClient]
   )
 
   return { removeProject }
