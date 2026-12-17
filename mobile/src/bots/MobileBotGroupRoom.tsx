@@ -28,7 +28,7 @@ import { botGroupReplyDraft } from '../../../src/shared/bots/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'
-import { readCurrentBotQueueFollowUps } from '../session/native-chat/preferences/mobile-native-chat-host-preference-operations'
+import { useMobileBotQueueFollowUps } from '../session/native-chat/preferences/use-mobile-native-chat-queue-follow-ups'
 import { groupNewThread, sendGroupPost, groupStop } from './bot-group-operations'
 import { MobileBotGroupRoomBar } from './MobileBotGroupRoomBar'
 import { useMobileBotGroupThreads } from './use-closed-bot-group-threads'
@@ -110,6 +110,8 @@ export function MobileBotGroupRoom({
     setError
   )
   const { data, group: anyRoomGroup, apply, bots, readers } = transcript
+  // Null until the paired desktop reports it, so the execution host applies its own.
+  const followUps = useMobileBotQueueFollowUps(executionHost ? pairedHostClient : null, visible)
   const botFolderById = useMemo(
     () => new Map(bots.map((bot) => [bot.id, bot.folderWorkspaceId] as const)),
     [bots]
@@ -315,9 +317,7 @@ export function MobileBotGroupRoom({
                   revision: group.revision,
                   threadId: threads.threadId,
                   text,
-                  queueFollowUps: executionHost
-                    ? await readCurrentBotQueueFollowUps(pairedHostClient)
-                    : null,
+                  queueFollowUps: followUps,
                   images: sent.map((image) => image.path)
                 })
                 apply({ kind: 'sent', message: result.message })

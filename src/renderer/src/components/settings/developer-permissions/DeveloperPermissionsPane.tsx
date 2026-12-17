@@ -128,7 +128,7 @@ const PERMISSIONS: PermissionDefinition[] = [
     get description() {
       return translate(
         'auto.components.settings.DeveloperPermissionsPane.7ca17b62c8',
-        "macOS names Orca when the agents it runs read other apps' data, because Orca is the responsible process for terminal commands. Grant this to Orca to reduce those prompts. Then quit and reopen Orca."
+        'macOS attributes agent and terminal access to Orca. Grant access and restart Orca to reduce prompts when reading other apps’ data.'
       )
     },
     get actionLabel() {
@@ -169,7 +169,7 @@ const PERMISSIONS: PermissionDefinition[] = [
     get description() {
       return translate(
         'auto.components.settings.DeveloperPermissionsPane.f903bf20b5',
-        "Allows terminals and development tools to connect to services on your local network. macOS does not report this permission's current status to Orca."
+        'Let terminals and tools connect to services on your local network. macOS doesn’t report this permission’s status.'
       )
     },
     get actionLabel() {
@@ -328,7 +328,7 @@ export function DeveloperPermissionsPane(): React.JSX.Element {
         }
         description={t(
           'auto.components.settings.DeveloperPermissionsPane.6326a4c5cc',
-          'Use these controls when a CLI, local app, or automation tool needs macOS privacy access. Orca does not ask at startup.'
+          'Grant macOS privacy permissions as needed for commands, apps or automations.'
         )}
         action={
           <Button variant="outline" size="sm" className="gap-1.5" onClick={() => void refresh()}>
@@ -380,7 +380,7 @@ export function DeveloperPermissionsPane(): React.JSX.Element {
                             {' '}
                             {t(
                               'auto.components.settings.DeveloperPermissionsPane.terminalHostRecovery',
-                              'If a terminal cannot read protected files, save its work and close it in Terminal → Manage Sessions. Restart the daemon if new terminals are also affected; restarting closes its current terminals.'
+                              'Save work and close affected terminals in Terminal → Manage Sessions. If new terminals still fail, restart the daemon. This closes its terminals.'
                             )}
                           </>
                         )}

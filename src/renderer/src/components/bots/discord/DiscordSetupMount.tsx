@@ -1,9 +1,11 @@
 import { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import { useTranslate } from '@/i18n/use-translate'
 import { useBots } from '@/lib/bot-catalog'
 import { isSameBot } from '@/lib/bot-hosts'
+import { ConnectorSetupLoadingDialog } from '../ConnectorSetupLoadingDialog'
 import { ConnectorSetupWorkspaceGuard } from '../connector-setup-mount'
-import { closeDiscordSetup, discordSetup } from './discord-setup-request'
+import { closeDiscordSetup, discordSetup, useDiscordSetupRequest } from './discord-setup-request'
 
 export {
   closeDiscordSetup,
@@ -21,10 +23,18 @@ function DiscordSetupDialogHost({
 }: {
   current: NonNullable<ReturnType<typeof discordSetup.useRequest>>
 }): React.JSX.Element {
+  const t = useTranslate()
   const liveBot = useBots().find((entry) => isSameBot(entry, current.bot)) ?? current.bot
   return (
     <>
-      <Suspense fallback={null}>
+      <Suspense
+        fallback={
+          <ConnectorSetupLoadingDialog
+            title={t('bots.discord.setupTitle', 'Set up Discord')}
+            onCancel={() => closeDiscordSetup(current.key)}
+          />
+        }
+      >
         <BotDiscordSetupDialog
           key={current.key}
           bot={liveBot}
@@ -53,6 +63,6 @@ function DiscordSetupDialogHost({
 
 /** Setup survives the switch from Settings or the bot page to the browser tab. */
 export function DiscordSetupMount(): React.JSX.Element | null {
-  const current = discordSetup.useRequest()
+  const current = useDiscordSetupRequest()
   return current ? <DiscordSetupDialogHost current={current} /> : null
 }

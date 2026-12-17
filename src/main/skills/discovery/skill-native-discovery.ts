@@ -238,13 +238,9 @@ export async function discoverSkills(args: {
   const startedAt = Date.now()
   const homeDir = args.homeDir ?? homedir()
   const refresh = args.refresh === true
-  // Plugin inventory belongs to explicit workspaces; untargeted Settings scans retain their existing scope/cost.
-  const pluginCwd =
-    args.cwd &&
-    args.includeCwd !== false &&
-    (!args.sourceKinds?.length || args.sourceKinds.includes('plugin'))
-      ? args.cwd
-      : undefined
+  const includePlugins = !args.sourceKinds?.length || args.sourceKinds.includes('plugin')
+  // Project/local plugin installs belong to explicit workspaces; global user plugins still scan without cwd.
+  const pluginCwd = args.cwd && args.includeCwd !== false && includePlugins ? args.cwd : undefined
   const gateStopped = args.readStoppedWslRootsFor !== 'all'
   const mayReadStopped = stoppedRootReader(args.readStoppedWslRootsFor)
   const pluginCwdStopped =
@@ -256,9 +252,13 @@ export async function discoverSkills(args: {
   // Filter before the WSL gate: a home-only scan must not ask wsl.exe about repo roots it drops.
   const candidateRoots = [
     ...buildSkillDiscoverySources({ ...args, homeDir }),
-    ...(pluginCwd && !pluginCwdStopped
+    ...(includePlugins
       ? await waitForPromiseWithSignal(
-          discoverPluginSkillSources({ homeDir, cwd: pluginCwd, signal: args.signal }),
+          discoverPluginSkillSources({
+            homeDir,
+            ...(pluginCwd && !pluginCwdStopped ? { cwd: pluginCwd } : {}),
+            signal: args.signal
+          }),
           args.signal
         )
       : [])

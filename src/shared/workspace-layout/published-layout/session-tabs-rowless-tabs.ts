@@ -31,22 +31,23 @@ type RowTab = {
   editorView?: { view: { mode: string; diffSource?: string } }
 }
 
+/** Views that have no session row even when handed over with a file. */
+export function isRowlessEditorView(
+  kind: TabContentType,
+  editorView: RowTab['editorView']
+): boolean {
+  return ROWLESS_KINDS.has(kind) || (kind === 'diff' && isRowlessDiffView(editorView?.view))
+}
+
 /** Whether session.tabs lists no row for this editor-kind tab of `workspace`; false for every
  *  other kind, whose closes go by their own paths. */
 export function sessionTabsListNoRow(
   tab: RowTab,
   workspace: Parameters<typeof editorTabFile>[0]
 ): boolean {
-  if (ROWLESS_KINDS.has(tab.kind)) {
-    return true
-  }
-  if (tab.kind === 'diff') {
-    return isRowlessDiffView(tab.editorView?.view)
+  if (tab.kind !== 'editor') {
+    return isRowlessEditorView(tab.kind, tab.editorView)
   }
   // A markdown preview is listed from its view; any other editor tab from the file it shows.
-  return (
-    tab.kind === 'editor' &&
-    tab.editorView?.view.mode !== 'markdown-preview' &&
-    !editorTabFile(workspace, tab.entityId)
-  )
+  return tab.editorView?.view.mode !== 'markdown-preview' && !editorTabFile(workspace, tab.entityId)
 }
