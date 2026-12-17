@@ -244,14 +244,16 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     const row = { sessionId: 's', itemId: 'item' }
     await readMcpAppSnapshot(saved, true, row)
     await writeFile(saved.snapshotPath, '{')
-    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(true)
-    expect(await hasSuccessfulMcpAppResult(saved)).toBe(false)
-    expect(await hasSuccessfulMcpAppResult({ ...saved, viewId: 'replacement' }, row)).toBe(false)
-    expect(await hasSuccessfulMcpAppResult(saved, { ...row, sessionId: 'other' })).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row, true)).toBe(true)
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult({ ...saved, viewId: 'replacement' }, row, true)).toBe(
+      false
+    )
+    expect(await hasSuccessfulMcpAppResult(saved, { ...row, sessionId: 'other' }, true)).toBe(false)
     await writeFile(saved.snapshotPath, JSON.stringify({ result: { content: [], isError: true } }))
     expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
     await writeFile(saved.snapshotPath, '{')
-    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row, true)).toBe(false)
   } finally {
     setAgentSessionAttachmentStore(previous, claimer)
     await rm(dir, { recursive: true, force: true })

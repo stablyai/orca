@@ -148,7 +148,7 @@ export async function captureMcpAppSnapshot(
 type ResourceRow = { sessionId: string; itemId: string; legacyRow?: string }
 // Only a verified document can outlive a missing result file. Never retain the inputs or result.
 const verifiedDocuments = new WeakMap<AgentSessionAttachmentStore, BoundedMap<string, true>>()
-function documentKey(row: ResourceRow, app: SnapshotRow) {
+function documentKey(row: ResourceRow, app: AgentJournalMcpApp) {
   return JSON.stringify([
     row.sessionId,
     row.itemId,
@@ -166,7 +166,8 @@ function documentKey(row: ResourceRow, app: SnapshotRow) {
 // Authorize from the host's persisted result, including captures made before view IDs.
 export async function hasSuccessfulMcpAppResult(
   app: AgentJournalMcpApp,
-  resource?: ResourceRow
+  row?: ResourceRow,
+  allowResourceRecovery = false
 ): Promise<boolean> {
   const store = getAgentSessionAttachmentStore()
   if (
@@ -182,12 +183,16 @@ export async function hasSuccessfulMcpAppResult(
     await store.whenWritten(app.snapshotPath)
     const call: unknown = JSON.parse(await readFile(app.snapshotPath, 'utf8'))
     const success = successfulCall(call)
-    if (!success && resource) {
-      verifiedDocuments.get(store)?.delete(documentKey(resource, app))
+    if (!success && row) {
+      verifiedDocuments.get(store)?.delete(documentKey(row, app))
     }
     return success
   } catch {
-    return !!resource && verifiedDocuments.get(store)?.get(documentKey(resource, app)) === true
+    return (
+      allowResourceRecovery &&
+      !!row &&
+      verifiedDocuments.get(store)?.get(documentKey(row, app)) === true
+    )
   }
 }
 
@@ -203,11 +208,9 @@ function successfulCall(call: unknown): boolean {
   )
 }
 
-type SnapshotRow = AgentJournalMcpApp
-
 // A preview may already run server scripts. Only a successful call releases its arguments.
 export async function readMcpAppSnapshot(
-  app: SnapshotRow,
+  app: AgentJournalMcpApp,
   includeHtml = true,
   resource?: ResourceRow
 ): Promise<McpAppSnapshot | null> {
@@ -229,7 +232,7 @@ export async function readMcpAppSnapshot(
 
 /** Only this app's files inside this host's store; null for any other path or a gone file. */
 async function readStoredSnapshot(
-  app: SnapshotRow,
+  app: AgentJournalMcpApp,
   includeHtml: boolean
 ): Promise<McpAppSnapshot | null> {
   const store = getAgentSessionAttachmentStore()
