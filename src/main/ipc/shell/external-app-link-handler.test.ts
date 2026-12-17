@@ -56,7 +56,12 @@ it('opens a terminal app link only after the asking app window answers Open', as
 
   expect(appWindow.sent).toHaveLength(1)
   const { requestId, details } = appWindow.sent[0].payload
-  expect(details).toMatchObject({ appName: 'Chat', scheme: 'chat', terminalLink: LINK })
+  expect(details).toMatchObject({
+    // Linux skips the name lookup: it returns a .desktop file ID.
+    appName: process.platform === 'linux' ? null : 'Chat',
+    scheme: 'chat',
+    terminalLink: LINK
+  })
   expect(mocks.openExternal).not.toHaveBeenCalled()
 
   const otherWindow = mockContents('window')
