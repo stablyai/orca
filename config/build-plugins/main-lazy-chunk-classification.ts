@@ -35,6 +35,11 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
       /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
   },
   {
+    // Above browser: the vault helpers these import land here, so a key check never loads the browser hub.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}agent-secrets`,
+    pattern: /\/src\/(?:main|shared)\/(?:agent-secrets|api-keys)\//
+  },
+  {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}browser`,
     pattern:
       /\/src\/(?:main|shared)\/(?:browser|computer|emulator)\/(?!extensions\/declarative-net-request\/)/
