@@ -98,11 +98,6 @@ type NativeChatMarkdownProps = Omit<
 }
 
 const NO_NAMES: readonly string[] = []
-const NO_EXTENSION: CommentMarkdownExtension = {
-  remarkPlugins: [],
-  sanitizeAttributes: {},
-  components: {}
-}
 
 const renderNativeChatCarouselImage: CommentMarkdownCarouselImageRenderer = (image) => (
   <NativeChatMarkdownImage src={image.src} alt={image.alt} />
@@ -249,13 +244,13 @@ function createNativeChatImageExtension(
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
   renderImages: boolean,
-  documentVariant: boolean,
-  chatSyntax: boolean
+  chatSyntax: boolean,
+  documentVariant: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
   const base = chatSyntax
     ? withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople)
-    : NO_EXTENSION
+    : { remarkPlugins: [], sanitizeAttributes: {}, components: {} }
   return {
     ...base,
     ...(documentVariant
@@ -356,8 +351,8 @@ export function NativeChatMarkdown({
           slackMentions,
           slackPeople,
           renderImages,
-          variant === 'document',
-          chatSyntax
+          chatSyntax,
+          variant === 'document'
         ),
         callerExtension
       ),
