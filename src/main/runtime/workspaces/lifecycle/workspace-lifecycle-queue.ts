@@ -16,6 +16,7 @@ import {
   WorkspaceLifecycleCreations,
   type WorkspaceCreationHandle
 } from './workspace-lifecycle-creations'
+import { cancelQueuedEntries } from './workspace-lifecycle-queue-cancel'
 
 type Entry = {
   kind: WorkspaceLifecycleKind
@@ -171,7 +172,19 @@ export class WorkspaceLifecycleQueue {
       }
     }
     if (command.kind === 'delete') {
-      this.cancelQueued(queue)
+      queue.entries = cancelQueuedEntries(
+        queue.entries,
+        (e) => e.state === 'queued',
+        WORKSPACE_DELETED_ERROR
+      )
+    }
+    // Forced hostGone Sleep must not wait behind an earlier unforced Sleep.
+    if (command.kind === 'sleep' && command.force === true) {
+      queue.entries = cancelQueuedEntries(
+        queue.entries,
+        (e) => e.state === 'queued' && e.kind === 'sleep' && e.command?.force !== true,
+        'superseded_by_host_gone_sleep'
+      )
     }
     let settle!: (attempt: LifecycleAttempt) => void
     const reply = new Promise<unknown>((resolve, reject) => {
@@ -235,14 +248,6 @@ export class WorkspaceLifecycleQueue {
       queue.entries.splice(index, 1)
       this.revision.bump()
       void this.drain(key)
-    }
-  }
-
-  private cancelQueued(queue: WorkspaceQueue): void {
-    const cancelled = queue.entries.filter((entry) => entry.state === 'queued')
-    queue.entries = queue.entries.filter((entry) => entry.state !== 'queued')
-    for (const entry of cancelled) {
-      entry.settle({ outcome: 'settled', error: new Error(WORKSPACE_DELETED_ERROR), threw: true })
     }
   }
 
