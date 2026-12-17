@@ -3,10 +3,11 @@ import {
   type PtyFencedTerminationRequest,
   type PtyFencedTerminationOutcome
 } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+import { supportsMode2031UnsubscribeFact } from '../../protocol/daemon-protocol-version'
 import {
-  FENCED_TERMINATION_PROTOCOL_VERSION,
-  supportsMode2031UnsubscribeFact
-} from '../../protocol/daemon-protocol-version'
+  daemonFencedKillPayload,
+  supportsDaemonFencedTermination
+} from '../../protocol/daemon-fenced-kill-request'
 import { emitPtyListeners, createPtyExitPayload } from './daemon-pty-listener-emission'
 import type { DaemonPtyRouterExitEvent } from '../../protocol/daemon-pty-router-events'
 import { logWslPaneDiagnostic } from '../wsl/daemon-wsl-diagnostic-log'
@@ -19,14 +20,14 @@ import type { DaemonEvent } from '../../protocol/daemon-stream-events'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import type { DeveloperPermissionStatus } from '../../../../shared/app-lifecycle/permissions/developer-permissions-types'
-import {
-  AUTOMATIC_WORK_RESUME_UNSUPPORTED,
-  type AutomaticWorkResumeOutcome,
-  type AutomaticWorkResumeResult,
-  type AutomaticWorkStatus
+import type {
+  AutomaticWorkResumeOutcome,
+  AutomaticWorkResumeResult,
+  AutomaticWorkStatus,
+  AutomaticWorkStatusOutcome
 } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
-import type { AutomaticWorkRequestType } from '../../admission/daemon-automatic-work-protocol'
+import { requestAutomaticWork } from '../../admission/daemon-automatic-work-protocol'
 import type {
   DaemonAsyncIoHealth,
   DaemonAsyncIoStatus
@@ -38,30 +39,25 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   constructor(opts: DaemonPtyAdapterOptions) {
     super(opts)
     // Registered after the base listener, which marks the sessions awaiting recovery first.
-    this.client.onDisconnected(() => this.recoverAfterEndpointLoss())
+    this.removeRecoveryListener = this.client.onDisconnected(() => this.recoverAfterEndpointLoss())
   }
 
-  supportsFencedTermination(_id: string): boolean {
-    return this.protocolVersion >= FENCED_TERMINATION_PROTOCOL_VERSION
+  supportsFencedTermination(_id: string, requireIdle?: true): boolean {
+    return supportsDaemonFencedTermination(this.protocolVersion, requireIdle)
   }
 
   async killFenced(request: PtyFencedTerminationRequest): Promise<PtyFencedTerminationOutcome> {
-    if (!this.supportsFencedTermination(request.id)) {
+    const payload = daemonFencedKillPayload(request, this.protocolVersion)
+    if (!payload) {
       return { outcome: 'refused', reason: 'unsupported' }
     }
     // Capture the checked identity before waiting on connection or lifecycle locks.
-    const { id, expectedIncarnationId, requireNoAgentOwner, requireUnattached } = request
+    const { id, expectedIncarnationId } = request
     try {
       return await this.withHistorySpawnLock(id, async () => {
         const incarnationBeforeKill = this.sessionIncarnations.get(id)
         await this.ensureConnected()
-        const result = await this.client.request<unknown>('kill', {
-          sessionId: id,
-          immediate: true,
-          expectedIncarnationId,
-          requireNoAgentOwner,
-          requireUnattached
-        })
+        const result = await this.client.request<unknown>('kill', payload)
         if (!isPtyFencedTerminationOutcome(result)) {
           return { outcome: 'refused', reason: 'unverifiable' }
         }
@@ -138,8 +134,15 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
     return this.client.getDaemonIdentity()
   }
 
+  async assertRestartHealth(launchNonce: string): Promise<void> {
+    const health = await this.client.request<{ healthy: true }>('ptySpawnHealth', undefined, 3_000)
+    if (health?.healthy !== true || this.getDaemonIdentity()?.launchNonce !== launchNonce) {
+      throw new Error('Could not verify the restarted terminal daemon')
+    }
+  }
+
   protected setupEventRouting(): void {
-    if (this.removeEventListener) {
+    if (this.removeEventListener || !this.removeRecoveryListener) {
       return
     }
 
@@ -227,13 +230,13 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
         ) {
           // A stale exit may still be a reboot's; the respawn that beat it re-reads its boot id.
           if (wslDistro) {
-            this.wslBridgeBootIdentity.noteStaleExit(event.sessionId, wslDistro)
+            this.wslBridgeBootIdentity.noteStaleExit(event.sessionId, wslDistro, event.payload)
           }
           return
         }
-        // Every bridge exit marks a possible stop (unseen to the user; covers poweroff or --shutdown).
+        // Every bridge exit marks a possible stop; one its guest shell reported needs only the settle.
         if (wslDistro) {
-          this.wslBridgeBootIdentity.noteExit(wslDistro)
+          this.wslBridgeBootIdentity.noteExit(wslDistro, event.payload)
         }
         // A terminate never exits 0 (awin: -1 per bridge pane; `exit`/`exit 0` gave 0): a clean exit is
         // the user's own, so it closes at once, without the settle wait or classification.
@@ -248,9 +251,20 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
   }
 
   private finishExit(sessionId: string, exit: Omit<DaemonPtyRouterExitEvent, 'id'>): void {
-    this.clearExitedSessionState(sessionId, exit.code, exit.incarnationId)
+    const isHostLoss =
+      exit.hostLost === true ||
+      (exit.cause?.kind === 'unknown' && exit.cause.reason === 'host_lost')
+    if (isHostLoss) {
+      this.hostLossSessionIds.add(sessionId)
+    }
+    this.clearExitedSessionState(
+      sessionId,
+      exit.code,
+      exit.incarnationId,
+      isHostLoss ? { closeHistory: false } : undefined
+    )
     emitPtyListeners(this.exitListeners, (listener) =>
-      listener(createPtyExitPayload(sessionId, exit))
+      listener(createPtyExitPayload(sessionId, isHostLoss ? { ...exit, hostLost: true } : exit))
     )
   }
 
@@ -284,42 +298,25 @@ export class DaemonPtyAdapter extends DaemonPtyPreservedHostLoss implements IPty
       this.finishExit(sessionId, exit)
       return
     }
-    const hostLoss = {
+    this.finishExit(sessionId, {
       code: WSL_DISTRO_LOSS_EXIT_CODE,
       incarnationId: exit.incarnationId,
-      hostLost: true as const
-    }
-    this.hostLossSessionIds.add(sessionId)
-    this.clearExitedSessionState(sessionId, hostLoss.code, hostLoss.incarnationId, {
-      closeHistory: false
+      hostLost: true
     })
-    emitPtyListeners(this.exitListeners, (listener) =>
-      listener(createPtyExitPayload(sessionId, hostLoss))
-    )
   }
 
-  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatus | null> {
-    const status = await this.requestAutomaticWork<AutomaticWorkStatus>('automaticWorkStatus')
-    return status === AUTOMATIC_WORK_RESUME_UNSUPPORTED ? null : status
-  }
-
-  resumeAutomaticWork(): Promise<AutomaticWorkResumeOutcome> {
-    return this.requestAutomaticWork<AutomaticWorkResumeResult>('resumeAutomaticWork')
-  }
-
-  private async requestAutomaticWork<T>(
-    type: AutomaticWorkRequestType
-  ): Promise<T | typeof AUTOMATIC_WORK_RESUME_UNSUPPORTED> {
+  async getAutomaticWorkStatus(): Promise<AutomaticWorkStatusOutcome> {
     await this.ensureConnected()
-    try {
-      return await this.client.request<T>(type, undefined)
-    } catch (error) {
-      // Unsupported requests cannot prove a recorded pause is absent.
-      if (isUnknownRequestTypeError(error)) {
-        return AUTOMATIC_WORK_RESUME_UNSUPPORTED
-      }
-      throw error
-    }
+    return requestAutomaticWork<AutomaticWorkStatus>(this.client, 'automaticWorkStatus')
+  }
+
+  async resumeAutomaticWork(daemonNonce: string): Promise<AutomaticWorkResumeOutcome> {
+    await this.ensureConnected()
+    return requestAutomaticWork<AutomaticWorkResumeResult>(
+      this.client,
+      'resumeAutomaticWork',
+      daemonNonce
+    )
   }
 
   async closeStartupQueryAuthority(id: string): Promise<number> {

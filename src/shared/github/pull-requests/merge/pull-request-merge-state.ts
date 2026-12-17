@@ -8,6 +8,9 @@ import {
 export type GitHubPRMergeStateInput = GitHubPRAutoMergeAvailabilityInput & {
   checksStatus?: CheckStatus
   checksSummary?: ProviderCheckSummary
+  viewerCanMerge?: boolean | null
+  /** The provider does not report mergeability, so UNKNOWN means "not reported" rather than "still computing". */
+  mergeableUnreported?: boolean
 }
 
 export type GitHubPRMergeStateKind =
@@ -38,6 +41,8 @@ export type GitHubPRMergeStateDecision = {
   kind: GitHubPRMergeStateKind
   directMergeAvailable: boolean
   autoMergeAction: GitHubPRAutoMergeActionIntent | null
+  /** The PR state allows a merge or auto-merge, but the viewer lacks write access. */
+  viewerMergeDenied: boolean
 }
 
 function checksState(item: GitHubPRMergeStateInput): CheckStatus | 'none' | undefined {
@@ -116,8 +121,13 @@ function resolveMergeStateKind(item: GitHubPRMergeStateInput): GitHubPRMergeStat
     }
     return checkState === 'success' ? 'mergeable_checks_passed' : 'mergeable'
   }
-  // Main-process preflight rechecks blockers when GitHub mergeability is still intermediate despite green checks.
-  return checkState === 'success' ? 'checks_passed' : 'checking'
+  // GitHub's UNKNOWN means it is still computing; only providers that never report keep the checks fallback.
+  return item.mergeableUnreported && checkState === 'success' ? 'checks_passed' : 'checking'
+}
+
+/** GitHub is still computing this open PR's mergeability, so a short re-read can resolve it. */
+export function isGitHubMergeabilityComputing(item: GitHubPRMergeStateInput): boolean {
+  return item.mergeableUnreported !== true && resolveMergeStateKind(item) === 'checking'
 }
 
 const DIRECT_MERGE_KINDS: ReadonlySet<GitHubPRMergeStateKind> = new Set([
@@ -132,10 +142,17 @@ export function resolveGitHubPRMergeState(
   item: GitHubPRMergeStateInput
 ): GitHubPRMergeStateDecision {
   const kind = resolveMergeStateKind(item)
+  const stateAllowsDirectMerge = DIRECT_MERGE_KINDS.has(kind)
+  const autoMergeAction = resolveAutoMergeAction(item)
+  // Only a known lack of write access blocks; unknown permission leaves GitHub's answer to the merge itself.
+  const viewerCannotMerge = item.viewerCanMerge === false
+  const autoMergeDenied =
+    viewerCannotMerge && autoMergeAction !== null && autoMergeAction !== 'disable_auto_merge'
   return {
     kind,
-    directMergeAvailable: DIRECT_MERGE_KINDS.has(kind),
-    autoMergeAction: resolveAutoMergeAction(item)
+    directMergeAvailable: stateAllowsDirectMerge && !viewerCannotMerge,
+    autoMergeAction: autoMergeDenied ? null : autoMergeAction,
+    viewerMergeDenied: viewerCannotMerge && (stateAllowsDirectMerge || autoMergeDenied)
   }
 }
 

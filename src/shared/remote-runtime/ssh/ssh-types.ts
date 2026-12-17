@@ -41,6 +41,8 @@ export type SshTarget = {
   username: string
   /** Path to private key file, if using key-based auth. */
   identityFile?: string
+  /** True when ssh_config set IdentityFile none with no explicit key path. */
+  identityFileNone?: boolean
   /** SSH agent socket path from IdentityAgent, if configured. */
   identityAgent?: string
   /** Whether OpenSSH IdentitiesOnly should limit public-key auth attempts. */
@@ -405,10 +407,7 @@ export type SshPtyConsumerRecovery = {
   clientGeneration: number
   ownerGeneration: number
   ownerLease: string
-  outputFlowControl?: {
-    version: 1
-    windowSu: number
-  }
+  outputFlowControl?: { version: 1; windowSu: number }
 }
 
 export type PortForwardEntry = {

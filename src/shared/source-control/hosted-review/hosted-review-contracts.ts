@@ -1,3 +1,4 @@
+import type { GitLabProjectRef } from '../../gitlab/gitlab-types'
 import type { StackedReviewFailureReason } from './stacked-hosted-review-failure-copy'
 import type {
   CheckStatus,
@@ -19,7 +20,7 @@ export type HostedReviewProvider =
 export type HostedReviewState = 'open' | 'closed' | 'merged' | 'draft'
 
 // Bitbucket Cloud has no draft API; offering the toggle would publish live or fail.
-export function hostedReviewProviderSupportsDraft(provider: HostedReviewProvider): boolean {
+export function hostedReviewProviderSupportsDraft(provider: string): boolean {
   return provider !== 'bitbucket'
 }
 
@@ -38,6 +39,8 @@ export type HostedReviewInfo = {
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState
+  /** Set by providers that do not report mergeability; their UNKNOWN never means "still computing". */
+  mergeableUnreported?: true
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
@@ -46,6 +49,8 @@ export type HostedReviewInfo = {
   headSha?: string
   /** GitHub repository that owns the PR; absent on older runtimes and other providers. */
   githubRepository?: GitHubRepositoryIdentity
+  /** GitLab project the merge request was read from; absent on older runtimes and other providers. */
+  gitlabProject?: GitLabProjectRef
   // Mirror PRInfo containment proof so merged-review cache checks retain confirmed worktree heads.
   confirmedContainedHeadOid?: string
   /** Target branch name for review-created worktree compare-base repair. */
@@ -54,6 +59,7 @@ export type HostedReviewInfo = {
 }
 
 export type HostedReviewForBranchArgs = {
+  taskFolderWorktreeId?: string
   force?: boolean
   /** Only a manual click invalidates pre-click work; force also serves automatic polling. */
   userRefresh?: boolean
@@ -158,6 +164,8 @@ export type CreateHostedReviewFailureReason =
   | 'same_base_branch'
   /** Bitbucket, Azure DevOps and Gitea need a base branch, head branch and title. */
   | 'base_head_title_required'
+  /** GitHub and GitLab need a base branch and title. */
+  | 'base_and_title_required'
   | 'rejected'
   | 'repository_not_found'
   | 'create_failed'

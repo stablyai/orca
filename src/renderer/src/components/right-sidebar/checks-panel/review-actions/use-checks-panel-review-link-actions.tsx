@@ -1,4 +1,6 @@
 import { useCallback, useLayoutEffect, useRef } from 'react'
+import { toast } from 'sonner'
+
 import { openGitHubPRLinkModal } from '../../hosted-review/provider-actions/github-pr-link-modal'
 import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
 import { useUnlinkGitHubPullRequest } from './use-unlink-github-pull-request'
@@ -51,23 +53,26 @@ export function useChecksPanelReviewLinkActions(
     updateWorktreeMeta
   })
 
-  const handleUnlinkReview = useCallback(() => {
+  const handleUnlinkReview = useCallback(async () => {
     if (!activeWorktreeId || !activeWorktree || !activeReview) {
       return
     }
     reviewLinkActionGenerationRef.current += 1
     if (activeReview.provider === 'github') {
-      void unlinkGitHubPullRequest()
+      await unlinkGitHubPullRequest()
       return
     }
     if (linkedGitLabMR === null) {
       return
     }
-    void updateWorktreeMeta(
+    const result = await updateWorktreeMeta(
       activeWorktreeId,
       { linkedGitLabMR: null },
       { executionHostId: activeWorktree.hostId }
     )
+    if (!result.ok) {
+      toast.error(result.error)
+    }
   }, [
     activeReview,
     activeWorktree,

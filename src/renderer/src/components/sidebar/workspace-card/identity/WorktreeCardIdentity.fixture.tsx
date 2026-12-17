@@ -122,3 +122,50 @@ export const classicRepoBadgePlacement = defineFixture({
     </div>
   )
 })
+
+const folderRepo = {
+  ...makeRepo(),
+  id: 'repo-folder',
+  displayName: 'design-notes',
+  kind: 'folder' as const,
+  badgeColor: '#f97316'
+}
+
+const folderWorktree = makeWorktree('status-folder', 'design-notes', {
+  repoId: folderRepo.id,
+  branch: ''
+})
+
+export const compactFolderRepoChip = defineFixture({
+  width: 340,
+  store: {
+    settings: {
+      ...getDefaultSettings('/home/fixture'),
+      experimentalNewWorktreeCardStyle: false,
+      compactWorktreeCards: true
+    },
+    repos: [imageRepo, folderRepo],
+    worktreesByRepo: {
+      [imageRepo.id]: [statusGroupWorktree],
+      [folderRepo.id]: [folderWorktree]
+    },
+    worktreeCardProperties: ['status', 'branch']
+  },
+  render: () => (
+    <div className="flex flex-col gap-2 bg-worktree-sidebar p-2 text-worktree-sidebar-foreground">
+      <div className="px-2 text-xs font-semibold text-muted-foreground">In progress</div>
+      <WorktreeCard
+        worktree={statusGroupWorktree}
+        repo={imageRepo}
+        isActive={false}
+        nativeDragEnabled={false}
+      />
+      <WorktreeCard
+        worktree={folderWorktree}
+        repo={folderRepo}
+        isActive={false}
+        nativeDragEnabled={false}
+      />
+    </div>
+  )
+})

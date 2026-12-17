@@ -6,6 +6,7 @@ import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orc
 import { AppRailAccountMenu } from './AppRailAccountMenu'
 import { AppRail } from './AppRail'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 
 const SIGNED_OUT: OrcaProfileAuthStatus = {
@@ -28,10 +29,12 @@ const SETUP: SetupMilestones = { done: 3, total: 5 }
 
 function RailShell({
   milestones = null,
-  height = 600
+  height = 600,
+  settingsActive = false
 }: {
   milestones?: SetupMilestones | null
   height?: number
+  settingsActive?: boolean
 }): React.JSX.Element {
   const help = useHelpMenuController(null, 'grouped')
   return (
@@ -40,7 +43,7 @@ function RailShell({
         <AppRailAccountMenu
           help={help}
           milestones={milestones}
-          settingsActive={false}
+          settingsActive={settingsActive}
           onOpenSettings={() => {}}
           tabStop
         />
@@ -68,6 +71,17 @@ export const signedOut = defineFixture({
   width: 300,
   store: { orcaProfileAuthStatus: SIGNED_OUT },
   render: () => <RailShell height={120} />
+})
+/** Settings is the open page: the avatar's own fill strengthens, with no tile behind it. */
+export const signedInActive = defineFixture({
+  width: 300,
+  store: { orcaProfileAuthStatus: ALEX },
+  render: () => <RailShell height={120} settingsActive />
+})
+export const signedOutActive = defineFixture({
+  width: 300,
+  store: { orcaProfileAuthStatus: SIGNED_OUT },
+  render: () => <RailShell height={120} settingsActive />
 })
 export const setupSignedIn = defineFixture({
   width: 300,
@@ -145,7 +159,7 @@ const SettingsPage = React.lazy(() => import('../settings/Settings'))
 
 /** The rail next to the page area, mounting the real Settings page the way the app shell does. */
 function RailWithPage(): React.JSX.Element {
-  const activeView = useAppStore((s) => s.activeView)
+  const activeView = useAppStoreKey('activeView')
   return (
     <div className="flex" style={{ height: 640 }}>
       <div className="flex w-10 shrink-0 flex-col">

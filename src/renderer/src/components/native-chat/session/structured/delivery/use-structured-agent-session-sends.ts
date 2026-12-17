@@ -2,6 +2,7 @@ import type {
   StructuredAgentSessionSendControl,
   StructuredAgentSessionAttachment
 } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { structuredAgentSessionSendWire } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-delivery'
 import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
 import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import type { StructuredAgentSessionSendRequest } from './structured-agent-session-send-slot'
@@ -33,6 +34,7 @@ import { useNativeChatPaneLifetimeEffect } from '../../../pane/ownership/native-
 export function useStructuredAgentSessionSends(args: {
   sessionId: string
   target: RuntimeClientTarget
+  activeAgent: string
   fence: number | null
   cursor?: AgentJournalCursor | null
   submissions: readonly AgentJournalSubmission[]
@@ -45,10 +47,14 @@ export function useStructuredAgentSessionSends(args: {
   /** The chat reads Stopping: a send made now is drawn after the turn being stopped. */
   stopping?: boolean
   /** The composer's model and effort each send carries; undefined to a host that takes none. */
-  sendSelection?: () => Pick<StructuredAgentSessionSendControl, 'options' | 'selection'>
+  sendSelection?: () => Pick<
+    StructuredAgentSessionSendControl,
+    'options' | 'selection' | 'optionsAgent'
+  >
   sendOptions?: () => Readonly<Record<string, string>> | undefined
 }) {
   const {
+    activeAgent,
     cursor,
     fence,
     historyLoaded,
@@ -116,7 +122,12 @@ export function useStructuredAgentSessionSends(args: {
       if (!text.trim() && attachments.length === 0) {
         return false
       }
-      const delivery = structuredAgentSessionQueueRequest(queue, request?.alternate)
+      const wire = structuredAgentSessionSendWire({
+        requested: structuredAgentSessionQueueRequest(queue, request?.alternate),
+        queueSupported: queue.capability === 'supported',
+        targetSelection: request?.targetSelection,
+        currentAgent: activeAgent
+      })
       const captured = sendSelection?.() ?? { options: sendOptions?.() }
       const sent = sendStructuredAgentSessionMessage({
         sessionId,
@@ -126,10 +137,11 @@ export function useStructuredAgentSessionSends(args: {
         attachments,
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),
         ...(request?.callerKeepsText ? { callerKeepsText: request.callerKeepsText } : {}),
+        ...(request?.replyCustody ? { replyCustody: request.replyCustody } : {}),
         ...(request?.usageLimitContinuationOfTurnItemId
           ? { usageLimitContinuationOfTurnItemId: request.usageLimitContinuationOfTurnItemId }
           : {}),
-        ...(delivery ? { delivery } : {}),
+        ...wire,
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
@@ -150,6 +162,7 @@ export function useStructuredAgentSessionSends(args: {
         : true
     },
     [
+      activeAgent,
       isWorking,
       queue,
       queuedMessageIds,

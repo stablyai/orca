@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createManagedCommandMatcher } from './managed-hook-command-matching'
-import { wrapPosixHookCommand } from './posix-hook-command'
+import { POSIX_HOOK_ASYNC_FLAG, wrapPosixHookCommand } from './posix-hook-command'
 import {
   wrapRuntimeHomeHookCommand,
   wrapRuntimeHomePosixHookCommand
@@ -18,7 +18,11 @@ import {
   CODEX_EVENTS
 } from '../../../codex/hooks/definitions/codex-hook-definition'
 import { planRealHomeCodexHookEntries } from '../../../codex/hooks/reconciliation/codex-real-home-hook-entry-plan'
-import { getPosixManagedCommand as getCursorPosixManagedCommand } from '../../../cursor/hook-script'
+import {
+  getPosixManagedCommand as getCursorPosixManagedCommand,
+  getWindowsManagedCommand as getCursorWindowsManagedCommand,
+  isCursorManagedCommand
+} from '../../../cursor/hook-script'
 import { getPosixManagedCommand as getCopilotPosixManagedCommand } from '../../../copilot/copilot-managed-hook-definitions'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { quoteStartupArg } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
@@ -86,8 +90,7 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     }
   })
 
-  it('matches Cursor POSIX (portable sh -c quoting) and Windows (UTF-8 PowerShell) hook commands', () => {
-    const matchesCursor = createManagedCommandMatcher('cursor-hook.sh')
+  it('matches Cursor POSIX (portable sh -c quoting) and Windows (direct .cmd and UTF-8 PowerShell) hook commands', () => {
     const posixWrapped = `/bin/sh -c ${quoteStartupArg(
       getCursorPosixManagedCommand(
         '/Users/dev/.orca/agent-hooks/cursor-hook.sh',
@@ -95,16 +98,38 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
       ),
       'posix'
     )}`
-    const windowsPs = wrapWindowsPowerShellEncodedCommand(
+    const windowsPromptDirect = getCursorWindowsManagedCommand(
+      'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
+      'beforeSubmitPrompt'
+    )
+    const legacyWindowsPs = wrapWindowsPowerShellEncodedCommand(
       `[Console]::InputEncoding = New-Object System.Text.UTF8Encoding; $OutputEncoding = [Console]::InputEncoding; ${buildWindowsHookPowerShellCommand(
-        'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\cursor-hook.cmd',
+        'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
         { ORCA_CURSOR_HOOK_RESPONSE: '{"continue":true}' },
         { fallbackStdout: '{"continue":true}' }
       )}`
     )
 
-    expect(matchesCursor(posixWrapped)).toBe(true)
-    expect(matchesCursor(windowsPs)).toBe(true)
+    expect(isCursorManagedCommand(posixWrapped)).toBe(true)
+    expect(isCursorManagedCommand(windowsPromptDirect)).toBe(true)
+    expect(
+      isCursorManagedCommand(
+        getCursorWindowsManagedCommand(
+          'C:\\Users\\dev\\.orca\\agent-hooks\\cursor-hook.cmd',
+          'stop'
+        )
+      )
+    ).toBe(true)
+    expect(
+      isCursorManagedCommand(
+        getCursorWindowsManagedCommand(
+          'C:\\Users\\Jane Doe\\.orca\\agent-hooks\\cursor-hook.cmd',
+          'beforeSubmitPrompt'
+        )
+      )
+    ).toBe(true)
+    expect(isCursorManagedCommand(legacyWindowsPs)).toBe(true)
+    expect(isCursorManagedCommand(`${windowsPromptDirect} & echo user`)).toBe(false)
   })
 
   it('matches Copilot, Kiro, Claude, and Antigravity managed hook commands', () => {
@@ -151,7 +176,19 @@ describe('createManagedCommandMatcher ownership across Orca hook builders', () =
     expect(
       matchesClaude(wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true }))
     ).toBe(true)
+    expect(
+      matchesClaude(
+        wrapRuntimeHomeHookCommand('claude-hook', {
+          neutralJsonWhenMissing: true,
+          posixExecDrain: false
+        })
+      )
+    ).toBe(true)
     expect(matchesClaude(wrapRuntimeHomePosixHookCommand('claude-hook'))).toBe(true)
+    const claudeAsync = `${POSIX_HOOK_ASYNC_FLAG}${wrapRuntimeHomeHookCommand('claude-hook', { neutralJsonWhenMissing: true })}`
+    expect(matchesClaude(claudeAsync)).toBe(true)
+    expect(matchesClaude(`${claudeAsync}; echo user`)).toBe(false)
+    expect(matchesClaude(`${POSIX_HOOK_ASYNC_FLAG}echo user; ${claudeAsync}`)).toBe(false)
 
     const matchesAntigravity = createManagedCommandMatcher('antigravity-hook.sh')
     const agyInner = wrapPosixHookCommand(

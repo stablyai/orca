@@ -5,9 +5,8 @@ import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { colors, spacing } from '../theme/mobile-theme'
-import { themedStyleSheet } from '../theme/themed-styles'
-import { useMobileColorScheme } from '../theme/use-mobile-color-scheme'
+import { spacing } from '../theme/mobile-theme'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
 import { MobileBotAvatar } from './MobileBotAvatar'
 import type { MobileBotGroupItemsRead } from './use-mobile-bot-group-items'
@@ -19,7 +18,7 @@ export function MobileBotGroupItemsFilter({
   read: MobileBotGroupItemsRead
   onDone: () => void
 }) {
-  useMobileColorScheme()
+  const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { members, botIds, setBotIds, needsYouOnly, setNeedsYouOnly, clearFilter } = read
   return (
@@ -33,7 +32,22 @@ export function MobileBotGroupItemsFilter({
         trailing={{ label: t('common.done', 'Done'), onPress: onDone }}
       />
       <ScrollView style={styles.root} contentContainerStyle={styles.scrollContent}>
-        <SectionHeader title={t('bots.groups.items.filterBot', 'Bot')} first />
+        <SectionHeader title={t('bots.groups.items.filterShow', 'Show items from')} first />
+        <ListGroup>
+          <ListRow
+            title={read.group?.name ?? t('bots.groups.group', 'Group')}
+            selected={read.scope === 'group'}
+            accessibilityRole="radio"
+            onPress={() => read.setScope('group')}
+          />
+          <ListRow
+            title={t('bots.groups.items.filterEverywhere', 'Everywhere')}
+            selected={read.scope === 'all'}
+            accessibilityRole="radio"
+            onPress={() => read.setScope('all')}
+          />
+        </ListGroup>
+        <SectionHeader title={t('bots.groups.items.filterBot', 'Bot')} />
         <ListGroup>
           {members.map((bot) => {
             const on = botIds === null || botIds.includes(bot.id)
@@ -74,7 +88,7 @@ export function MobileBotGroupItemsFilter({
   )
 }
 
-const styles = themedStyleSheet(() => ({
+const stylesSheet = themedStyleSheet((colors) => ({
   root: { flex: 1 },
   page: { flex: 1, backgroundColor: colors.sheetSurface },
   scrollContent: { paddingBottom: spacing.lg },

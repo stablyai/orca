@@ -1,4 +1,5 @@
 // A bot chat's row glyphs, the same in the Activity panel and the sidebar; never the bot's picture.
+import type { ComponentType } from 'react'
 import { CalendarClock, House, MessageSquare } from 'lucide-react'
 import { GaugeMaxIcon } from '@/components/icons/GaugeMaxIcon'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
@@ -6,23 +7,25 @@ import { StateIndicatorTooltip } from '@/components/agent/status/StateIndicatorT
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { BotChatOrigin, BotChatTreeChat } from '../../../../shared/bots/bot-chat-tree'
-import { GitHubIcon } from '../icons/GitHubIcon'
-import { LinearIcon } from '../icons/LinearIcon'
+import { CONNECTOR_SOURCE_NAMES } from '../../../../shared/connectors/external-conversation-link'
+import { CONNECTOR_SOURCE_ICONS } from '../native-chat/NativeChatConnectorAskerTag'
 import { usageLimitStopTip } from './BotUsageLimitMark'
 import type { BotUsageLimitStop } from './use-bot-usage-limit-stops'
-import { SlackIcon } from '../icons/SlackIcon'
 
-const ORIGIN_ICONS = {
+const ORIGIN_ICONS: Record<BotChatOrigin, ComponentType<{ className?: string }>> = {
   home: House,
-  slack: SlackIcon,
-  linear: LinearIcon,
-  github: GitHubIcon,
+  ...CONNECTOR_SOURCE_ICONS,
   automation: CalendarClock,
   side: MessageSquare
-} as const
+}
 
-function useChatKindLabel(origin: BotChatOrigin): string {
+type ChatKind = Pick<BotChatTreeChat, 'origin' | 'homeOf'>
+
+function useChatKindLabel({ origin, homeOf }: ChatKind): string {
   const t = useTranslate()
+  if (homeOf) {
+    return t('bots.chats.personHome', '{{name}}’s Home', { name: homeOf })
+  }
   switch (origin) {
     case 'home':
       return t('bots.chats.home', 'Home Chat')
@@ -32,6 +35,13 @@ function useChatKindLabel(origin: BotChatOrigin): string {
       return t('bots.chats.kindLinear', 'Linear issue')
     case 'github':
       return t('bots.chats.kindGithub', 'GitHub thread')
+    case 'discord':
+    case 'telegram':
+    case 'lark':
+    case 'imessage':
+      return t('bots.chats.kindConnector', '{{source}} chat', {
+        source: CONNECTOR_SOURCE_NAMES[origin]
+      })
     case 'automation':
       return t('bots.chats.kindAutomation', 'Automation run')
     case 'side':
@@ -51,15 +61,15 @@ function useBotChatStateLabel(live: BotChatTreeChat['live']): string | null {
 
 /** A chat row's spoken name: title · kind · state, the kind skipped when the title already says it. */
 export function useBotChatLabel(
-  chat: Pick<BotChatTreeChat, 'origin' | 'live'>,
+  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>,
   title: string
 ): string {
-  const kind = useChatKindLabel(chat.origin)
+  const kind = useChatKindLabel(chat)
   const state = useBotChatStateLabel(chat.live)
   return [title, kind === title ? null : kind, state].filter(Boolean).join(' · ')
 }
 
-// A 1 px gap around the 7 px corner badge, which sits 3 px past the icon's edge (as BotAgentAvatar's chip).
+// A 1 px gap around the 7 px corner badge, which sits 3 px past the icon's edge.
 const BADGE_CUTOUT: React.CSSProperties = {
   maskImage:
     'radial-gradient(circle at calc(100% - 0.5px) calc(100% - 0.5px), transparent 4.5px, #000 5px)'
@@ -74,7 +84,7 @@ export function BotChatStatusSlot({
   stop = null,
   onClick
 }: {
-  chat: Pick<BotChatTreeChat, 'origin' | 'live'>
+  chat: Pick<BotChatTreeChat, 'origin' | 'live' | 'homeOf'>
   className?: string
   iconClassName?: string
   /** Stopped on its usage limit while quiet: the corner shows the stopped mark. */
@@ -82,11 +92,12 @@ export function BotChatStatusSlot({
   onClick?: (event: React.MouseEvent) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const kind = useChatKindLabel(chat.origin)
+  const kind = useChatKindLabel(chat)
   const liveState = useBotChatStateLabel(chat.live)
   const stopped = liveState === null && stop !== null
   const state = stopped ? usageLimitStopTip(t, stop) : liveState
-  const Icon = ORIGIN_ICONS[chat.origin]
+  // Another person's Home Chat draws a house, as the viewer's own does.
+  const Icon = ORIGIN_ICONS[chat.homeOf ? 'home' : chat.origin]
   return (
     <StateIndicatorTooltip label={state ? `${kind} · ${state}` : kind}>
       {/* The row's label carries kind and state. */}
@@ -104,7 +115,7 @@ export function BotChatStatusSlot({
               {stopped ? (
                 <GaugeMaxIcon className="size-[8px] text-status-warning" strokeWidth={3} />
               ) : chat.live === 'replying' ? (
-                <AgentWorkingSpinner className="size-[7px]" />
+                <AgentWorkingSpinner size={7} />
               ) : (
                 <span className="block size-[7px] rounded-full bg-agent-question" />
               )}

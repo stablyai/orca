@@ -12,6 +12,7 @@ import { AgentHookServerHydration } from './server-hydration'
 import { pruneAgentExits, serializeAgentExits } from './agent-exit-evidence'
 import { KeyedDeadlines } from '../../../shared/collections/keyed-deadlines'
 import { selectedStatusEntries } from './last-status-saved-rows'
+import { toSavedAgentPresence } from './windows-hook-agent-process'
 
 /** The saved last-status document for some or all panes; the save path decides which panes. */
 export abstract class AgentHookServerStatusFile extends AgentHookServerHydration {
@@ -86,6 +87,7 @@ export abstract class AgentHookServerStatusFile extends AgentHookServerHydration
         persistedPayload.payload
       entries[paneKey] = {
         ...persistedPayload,
+        agentPresence: toSavedAgentPresence(persistedPayload.agentPresence),
         payload: persistedStatus,
         ...(launchTokenHash ? { launchTokenHash } : {}),
         ...(enrichedPayload.executionHost === 'shared' ? { executionHost: 'shared' as const } : {})

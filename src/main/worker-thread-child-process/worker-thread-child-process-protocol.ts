@@ -1,10 +1,33 @@
+import type { WorkerThreadChildPort } from './worker-thread-child-process-server'
+import type { WindowsPowerShellImplementation } from '../providers/shell-launch/windows/powershell'
+import type { RegistryPathRead } from '../pty/environment/windows-path-registry-fallback'
+
+export type DiscoveryQuery =
+  | { kind: 'identity'; pid: number }
+  | { kind: 'shell'; shell: string; implementation?: WindowsPowerShellImplementation }
+  | { kind: 'registry' }
+export type DiscoveryResult =
+  | { kind: 'identity'; born: number | null }
+  | { kind: 'shell'; shell: string; gitBashPath: string | null; fallback: string | null }
+  | { kind: 'registry'; reads: RegistryPathRead[] }
+
+export type WorkerThreadGitEnvRecipe = {
+  optionalLocksDisabled?: true
+  nonInteractive?: true
+  untranslatedOutput?: true
+}
+
 /** Structured-clone-safe subset of ProcessSpec; stdio is always three pipes. */
 export type WorkerThreadChildSpec = {
   program: string
   args: string[]
   cwd?: string
   env?: Record<string, string | undefined>
+  /** Applied on the worker's live SHARE_ENV process.env when `env` is omitted. */
+  gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
+  boundOutputAfterExit?: true
+  treeRoot?: { id?: number; pid: number; creationTimeMs?: number | null; createdBefore?: number }
 }
 
 export type WorkerThreadProviderOwnerSpec = {
@@ -17,6 +40,8 @@ export type WorkerThreadProviderOwnerSpec = {
 }
 
 export type WorkerThreadChildRequest =
+  | { type: 'discover'; id: number; query: DiscoveryQuery; deadlineAt: number }
+  | { type: 'cancel-discover'; id: number }
   | { type: 'spawn'; id: number; spec: WorkerThreadChildSpec }
   | { type: 'spawn-provider-owner'; id: number; spec: WorkerThreadProviderOwnerSpec }
   | { type: 'stdin-write'; id: number; data: string | Uint8Array }
@@ -40,11 +65,15 @@ export type WorkerThreadChildErrorPayload = {
   path?: string
 }
 
+export type WorkerThreadServerEvent =
+  | WorkerThreadChildEvent
+  | { type: 'discovered'; id: number; result?: DiscoveryResult }
+
 export type WorkerThreadChildEvent =
   // Posted once the server listens, before it handles any request: a worker lost before it ran nothing.
   | { type: 'ready' }
-  // Posted in the same turn the process is created, so a worker lost after that still reported the pid.
-  | { type: 'spawn'; id: number; pid: number | undefined }
+  // Posted in the same turn the process is created, so a worker lost after that still reported the pid and Windows creation time.
+  | { type: 'spawn'; id: number; pid: number | undefined; creationTimeMs?: number | null }
   | { type: 'group-terminated'; id: number }
   // Emitted when a worker-owned group stop finishes without proving every member exited.
   | { type: 'group-stop-unverified'; id: number }
@@ -64,3 +93,58 @@ export type WorkerThreadChildEvent =
       signal: NodeJS.Signals | null
       retained?: true
     }
+
+type Discover = Extract<WorkerThreadChildRequest, { type: 'discover' }>
+
+export function discoveryQueue(port: WorkerThreadChildPort) {
+  const pending = new Map<number, Discover>()
+  let scheduled = false
+  const next = (): void => {
+    const request = pending.values().next().value
+    if (!request) {
+      scheduled = false
+      return
+    }
+    const { id, query, deadlineAt } = request
+    const active = (): boolean => pending.has(id) && Date.now() < deadlineAt
+    const run = async (): Promise<DiscoveryResult | undefined> => {
+      if (!active()) {
+        return
+      }
+      if (query.kind === 'identity') {
+        const table = await import('../windows/windows-process-table.js')
+        return active()
+          ? { kind: 'identity', born: table.readWindowsProcessCreationTime(query.pid) }
+          : undefined
+      }
+      if (query.kind === 'shell') {
+        const { selectWindowsShell } =
+          await import('../startup/shell-environment/windows-shell-path-hydration.js')
+        return active() ? selectWindowsShell(query) : undefined
+      }
+      const { readRegistryHives } = await import('../pty/environment/windows-environment-path.js')
+      return active()
+        ? { kind: 'registry', reads: await readRegistryHives(process.env, ';') }
+        : undefined
+    }
+    const finish = (result?: DiscoveryResult): void => {
+      if (active()) {
+        port.postMessage({ type: 'discovered', id, result })
+      }
+      pending.delete(id)
+      setImmediate(next)
+    }
+    void run().then(finish, () => finish())
+  }
+  return (request: Discover | { type: 'cancel-discover'; id: number }): void => {
+    if (request.type === 'cancel-discover') {
+      pending.delete(request.id)
+    } else {
+      pending.set(request.id, request)
+      if (!scheduled) {
+        scheduled = true
+        setImmediate(next)
+      }
+    }
+  }
+}

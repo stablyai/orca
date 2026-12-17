@@ -31,11 +31,19 @@ export type ProviderChild = Pick<
     readonly leaderExited?: boolean
     /** Lost outcome or retirement revokes unvalidated numeric signals without proving exit. */
     readonly numericIdentityRetired?: boolean
+    /** Detaches an inherited output pipe so surviving descendants never get EPIPE or retain this child. */
+    detachInheritedStream?: (stream: 'stdout' | 'stderr') => void
   }
 
 /** The native owner process: a direct child, or one whose launch completes asynchronously. */
 export type ProviderOwnerProcess = Pick<ChildProcess, 'pid' | 'stdout' | 'stderr'> &
-  EventEmitter & { readonly stdio?: readonly (Readable | Writable | null | undefined)[] }
+  EventEmitter & {
+    readonly stdio?: readonly (Readable | Writable | null | undefined)[]
+    /** Bounded cold-start promise for a deferred macOS daemon before the bootstrap deadline starts. */
+    readonly hostColdStartReady?: Promise<void>
+    readonly canceled?: boolean
+    readonly onCanceled?: (listener: () => void) => () => void
+  }
 
 /** True until Node reaps a directly spawned owner, so its pid (and adopted tree) can't be reused yet; unknown otherwise. */
 export function directOwnerUnreaped(owner: ProviderOwnerProcess): boolean | undefined {
@@ -61,6 +69,19 @@ export function notifyProviderChild(child: EventEmitter, event: string, ...args:
 
 /** Late transport errors must not retain a launch's closure scope. */
 export function ignoreProviderTransportError(): void {}
+
+/** Keeps an inherited child output pipe open, unref'd, and draining without owner listeners so
+ *  surviving descendants neither hit EPIPE nor block on a full pipe buffer. */
+export function detachInheritedReadable(stream: Readable): void {
+  stream.off('error', ignoreProviderTransportError)
+  stream.on('error', ignoreProviderTransportError)
+  if ('unref' in stream && typeof stream.unref === 'function') {
+    stream.unref()
+  }
+  if (!stream.destroyed && !stream.readableEnded) {
+    stream.resume()
+  }
+}
 
 /** A signal name as an exit reports it (a relay's arrives as a plain string). */
 export function isProviderExitSignal(name: string | null): name is NodeJS.Signals {

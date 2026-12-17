@@ -18,7 +18,12 @@ import {
   CONNECTOR_WAKE_FEATURE,
   ConnectorHelloWakeOfferSchema
 } from '../../../cloud/packages/connector-contract/src/wake-messages'
+import {
+  CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
+  CONNECTOR_SHARE_NAMES_FEATURE
+} from '../../shared/connector-cloud-features'
 import type { ConnectorResult } from './connector-cloud-request'
+import { ITEM_LINKS_FEATURE } from '../../../cloud/packages/connector-contract/src/item-links'
 import type { ConnectorMachine, ConnectorTransport } from './connector-machine'
 import { jsonBytes } from './connector-snapshot'
 
@@ -29,7 +34,11 @@ import { jsonBytes } from './connector-snapshot'
 // ownDmChats: a bot start for a DM that ran in the bot's Chat opens the DM a chat of its own.
 // askerNote: Orca's lines on where a bot was asked come apart from the asker's words.
 // connector-wake-v1: takes a wake offer (connector-wake-channel.ts). resume: a send's `resume`
-// continues a chat whose newest turn failed (external-conversation-resume.ts).
+// continues a chat whose newest turn failed (external-conversation-resume.ts). bots.shares: it
+// handles every share delivery (share_resolved, share_accept, share_send); said whether or not
+// sharing is on, since while it is off each one is answered unsupported and the cloud keeps it.
+// answers.itemLinks: an agent's item link reaches the cloud only for an item this machine has
+// (connector-item-links.ts).
 const FEATURES = [
   'answer',
   CONNECTOR_ANSWER_TEXT_FEATURE,
@@ -45,11 +54,14 @@ const FEATURES = [
   'askerNote',
   CONNECTOR_REPLIES_OUTBOX_FEATURE,
   CONNECTOR_WAKE_FEATURE,
-  CONNECTOR_RESUME_FEATURE
+  CONNECTOR_RESUME_FEATURE,
+  CONNECTOR_CLOUD_BOT_SHARES_FEATURE,
+  CONNECTOR_SHARE_NAMES_FEATURE,
+  ITEM_LINKS_FEATURE
 ]
 const PROMPT_KINDS = ['approval', 'question']
 // Listed by hand: a source joins only once this build's seam handles its conversations.
-const SOURCES = ['slack', 'linear', 'github']
+const SOURCES = ['slack', 'linear', 'github', 'discord']
 
 // The answer as this machine reads it: the shared contract's wake offer beside the rest.
 export const ConnectorHelloAnswer = lazyZodSchema(() =>
@@ -66,6 +78,8 @@ export type ConnectorHelloSaid = {
   /** Only the first bots, to an older cloud that takes no pages. */
   cut: boolean
   triggers: ConnectorTrigger[]
+  /** The key teammates seal held messages to; null from a machine without one (it holds nothing). */
+  hostKey: string | null
 }
 
 /**
@@ -76,20 +90,44 @@ export type ConnectorHelloSaid = {
  */
 export function connectorHelloSaid(
   machine: ConnectorMachine,
-  cloudFeatures: ReadonlySet<string> | null
+  cloudFeatures: ReadonlySet<string> | null,
+  read?: 'cached'
 ): ConnectorHelloSaid {
-  const bots = machine.bots()
+  const bots = machine.bots(read)
   const triggers = machine.triggers()
+  // Only from a machine that takes share_send: without it, the cloud holds nothing for this machine.
+  const hostKey = machine.shareSend?.hostKey() ?? null
   const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
   if (bots.length <= maxHelloBots) {
-    return { bots, paged: false, cut: false, triggers }
+    return { bots, paged: false, cut: false, triggers, hostKey }
   }
   if (cloudFeatures === null) {
-    return { bots: null, paged: false, cut: false, triggers }
+    return { bots: null, paged: false, cut: false, triggers, hostKey }
   }
   return cloudFeatures.has('bots.pages' satisfies ConnectorCloudFeature)
-    ? { bots, paged: true, cut: false, triggers }
-    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers }
+    ? { bots, paged: true, cut: false, triggers, hostKey }
+    : { bots: bots.slice(0, maxHelloBots), paged: false, cut: true, triggers, hostKey }
+}
+
+function helloBotPages(said: ConnectorHelloSaid) {
+  // Fresh each hello: the cloud takes the staged pages it names.
+  return said.paged && said.bots
+    ? {
+        inventoryId: randomUUID(),
+        pages: Math.ceil(said.bots.length / CONNECTOR_CLIENT_LIMITS.maxHelloBots)
+      }
+    : undefined
+}
+
+/** What this host would have to omit now. Use the same projection for both the rule and byte limits. */
+export function omittedTriggers(
+  machine: ConnectorMachine,
+  features: ReadonlySet<string> | null
+): ConnectorTrigger[] {
+  // A CLI read must not schedule a refresh of the account’s GitHub installations.
+  const said = connectorHelloSaid(machine, features, 'cached')
+  const { body } = connectorHello(machine, said, helloBotPages(said))
+  return body.triggersTruncated ? said.triggers.slice(body.triggers.length) : []
 }
 
 /** Says `said`, after staging a paged hello's bots: the cloud's answer, and whether it left any out. */
@@ -99,11 +137,9 @@ export async function sayConnectorHello(
   transport: ConnectorTransport,
   signal: AbortSignal
 ): Promise<ConnectorResult<{ answer: z.infer<typeof ConnectorHelloAnswer>; trimmed: boolean }>> {
-  let botPages: { inventoryId: string; pages: number } | undefined
-  if (said.paged && said.bots) {
+  const botPages = helloBotPages(said)
+  if (botPages && said.bots) {
     const { maxHelloBots } = CONNECTOR_CLIENT_LIMITS
-    // Fresh each hello: the cloud's hello takes the pages it names, so a retry stages them again.
-    botPages = { inventoryId: randomUUID(), pages: Math.ceil(said.bots.length / maxHelloBots) }
     for (let index = 0; index < botPages.pages; index++) {
       const bots = said.bots.slice(index * maxHelloBots, (index + 1) * maxHelloBots)
       const staged = await transport.call(
@@ -125,6 +161,12 @@ export async function sayConnectorHello(
   return answer.ok ? { ok: true, value: { answer: answer.value, trimmed } } : answer
 }
 
+// The signed-in account's name, which teammates see the bots it shares by; an older cloud drops it.
+function ownerName(machine: ConnectorMachine): { ownerName?: string } {
+  const name = machine.ownerName?.()
+  return name ? { ownerName: name } : {}
+}
+
 /**
  * The hello body. Inline bots always fit: each is cut to its share of the request cap
  * (connector-places.ts), which leaves room for triggers up to their cap.
@@ -134,7 +176,10 @@ export function connectorHello(
   said: ConnectorHelloSaid,
   /** For a paged hello: the staged pages it names. */
   botPages?: { inventoryId: string; pages: number }
-): { body: unknown; trimmed: boolean } {
+): {
+  body: Record<string, unknown> & { triggers: ConnectorTrigger[]; triggersTruncated: boolean }
+  trimmed: boolean
+} {
   const envelope = {
     v: 1,
     contract: CONNECTOR_CONTRACT_VERSION,
@@ -142,6 +187,8 @@ export function connectorHello(
     platform: process.platform,
     runtime: machine.runtime,
     hostName: machine.hostName(),
+    ...ownerName(machine),
+    ...(said.hostKey ? { hostKey: said.hostKey } : {}),
     // Older clouds require both lists; they stay empty now that only bots start conversations.
     // TODO: drop both once every connector cloud ships the contract without them.
     agents: [],
