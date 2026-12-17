@@ -501,8 +501,8 @@
       "imageTooLarge": "图片过大",
       "previousImage": "上一张图片",
       "nextImage": "下一张图片",
-      "imageLoading": "正在载入图片",
-      "imageLoadFailed": "无法载入图片"
+      "imageLoading": "正在加载图片",
+      "imageLoadFailed": "无法加载图片"
     },
     "nativeChatProse": {
       "attachedImage": "附件图片",
@@ -613,7 +613,7 @@
       "explanation": "继续后，智能体会先检查其上一步是否已完成"
     },
     "restartNote": {
-      "continued": "重启后 Orca 已让此智能体继续，你自己的提示词没有重新发送",
+      "continued": "重启后 Orca 已让智能体继续",
       "refused": "重启后 Orca 无法继续此聊天，请发送一条消息来继续",
       "unconfirmed": "重启后 Orca 已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
       "notConnected": "重启后 Orca 无法重新连接此聊天，因此没有让智能体继续"
@@ -2212,7 +2212,7 @@
         "antigravityBrowser": "调用浏览器智能体执行网页任务",
         "antigravityCompact": "立即压缩对话（总结历史以释放上下文窗口）",
         "antigravityGoal": "持续运行直至指定目标完全达成",
-        "antigravityGrillMe": "通过提问访谈对齐计划",
+        "antigravityGrillMe": "通过提问与我对齐计划",
         "antigravityLearn": "回顾近期的成功或纠正以沉淀可复用技能或规则",
         "antigravityPlan": "执行任务前先仔细规划",
         "antigravitySchedule": "按定期计划或一次性计时器执行指令",
@@ -2323,7 +2323,7 @@
         "commandDescription": "从最新回复为此聊天创建分支"
       },
       "usage": {
-        "description": "显示此聊天的账号和用量",
+        "description": "显示此聊天的账户和用量",
         "sharedAccount": "当前共享账户",
         "failed": "无法加载 {{provider}} 用量。",
         "codexVersion": "此 Codex 版本不报告用量，请更新 Codex",
@@ -2332,13 +2332,13 @@
         "loading": "正在加载 {{provider}} 用量…",
         "account": "此聊天使用的账户",
         "retry": "重试",
-        "noQuota": "无法获取此账号的配额。",
-        "claudeAccount": "Claude 账号",
-        "googleAccount": "已保存的 Google 账号",
+        "noQuota": "无法获取此账户的配额。",
+        "claudeAccount": "Claude 账户",
+        "googleAccount": "已保存的 Google 账户",
         "customAuth": "API 密钥或自定义端点",
         "geminiKey": "Gemini API 密钥",
         "signedOut": "未登录",
-        "unknown": "账号不可用",
+        "unknown": "账户不可用",
         "payPerUse": "按量付费"
       },
       "workerDock": {
@@ -4913,6 +4913,11 @@
         "heading": "用量百分比",
         "description": "首页和“账户”页面上的用量条会显示各项限额的已用或剩余比例。该设置保存在此手机上"
       },
+      "files": {
+        "compactFolders": "合并显示文件夹",
+        "heading": "文件",
+        "compactFoldersDescription": "将嵌套文件夹显示在同一行，例如 src/main/kotlin。"
+      },
       "theme": {
         "dark": "深色",
         "description": "选择“系统”时，将跟随此设备的浅色或深色设置",
@@ -7331,6 +7336,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}，{{total}} 个 bot，{{attention}} 个需要你，{{unread}} 个未读，{{working}} 个工作中",
+      "loadingStatus": "正在加载 bots…",
+      "loadingShort": "正在加载…",
       "newBot": "新建 bot",
       "reorderTitle": "调整 bots 顺序",
       "reorder": "调整顺序…"
@@ -7901,10 +7908,16 @@
     "list": {
       "updateOrcaOn": "更新 {{host}} 上的 Orca",
       "cantReach": "无法连接到 {{host}}。它恢复连接后会显示其 bots",
+      "waitingFor": "正在等待 {{host}}…",
+      "notConnected": "{{host}} 未连接。请在电脑上检查。",
+      "checkOnComputer": "请在电脑上检查 {{host}}。",
+      "wslStopped": "{{host}} 已停止。请在电脑上启动。",
+      "wslUnavailable": "{{host}} 未连接。请在电脑上打开。",
+      "discoveryFailed": "无法检查服务器。下拉即可重试。",
       "noBotsYet": "还没有 bots",
       "offline": "离线",
       "offEnd": "{{host}} 上的 Bots 已关闭",
-      "readFailed": "无法加载 {{host}} 上的 bots",
+      "readFailed": "无法加载 {{host}} 上的 bots。下拉即可重试",
       "updateToSee": "更新 {{host}} 上的 Orca 以查看它的 bots",
       "showMore": "再显示 {{count}} 个",
       "showMoreBots_one": "再显示 {{count}} 个 bot",
@@ -9062,7 +9075,7 @@
       "groupNameTaken": "{{name}} 已在这个群组中。成员需要不同的名称，提及才不会混淆",
       "groupPostFromHost": "要在包含其他电脑上机器人的群组中发帖，请使用 {{host}}",
       "groupPeerTooOld": "请更新 {{host}} 上的 Orca，才能把它的机器人加入群组",
-      "groupRelayedWslHost": "另一台电脑的 WSL 主机上的机器人只能与同一主机上的机器人组成群组",
+      "groupRelayedWslHost": "另一台电脑的 WSL 主机上的 bots 只能与同一主机上的 bots 组成群组",
       "attachmentUnreadable": "无法读取 {{name}}",
       "attachmentTooLarge": "{{name}} 超过 {{maxMb}} MB",
       "attachmentUploading": "{{name}} 仍在上传",
@@ -9658,7 +9671,8 @@
       "needsYouCount": "{{count}} 项需要你",
       "open": "打开",
       "delete": "删除聊天",
-      "noMessages": "暂无消息"
+      "noMessages": "暂无消息",
+      "kindConnector": "{{source}} 聊天"
     },
     "row": {
       "replyingIn": "正在 {{place}} 中回复",
