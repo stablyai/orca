@@ -1003,6 +1003,10 @@
       "needsNewerOrca": "Automations need a newer version.",
       "loading": "Loading automations…"
     },
+    "tabBar": {
+      "usage": "Usage",
+      "automations": "Automate"
+    },
     "tabs": {
       "automations": "Automations",
       "feed": "Feed",
