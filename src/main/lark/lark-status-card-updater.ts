@@ -101,7 +101,7 @@ export async function settleLarkTurnEnd(
     if (endedId && turnUi.trimSlotDeliveries(head, new Set([endedId]))) {
       await turnUi.persist(head)
       if (!event.stateOnly || !hasJournal) {
-        await ackReactions.clear(appId, [endedId])
+        void ackReactions.clear(appId, [endedId]).catch(() => undefined)
       }
       await drainer.handleTurnEnded(appId, event, undefined, nowMs)
       return

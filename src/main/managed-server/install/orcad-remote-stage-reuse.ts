@@ -15,7 +15,11 @@ import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
 import { sweepReusedLocalInstall, type OrcadLocalInstallOptions } from './orcad-install-artifacts'
 import { sweepLockedRemotePosixStagesCommand } from './orcad-remote-stage-commands'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
-import { acquireInstallLock, type InstallLockWait } from './remote-install-lock'
+import {
+  acquireInstallLock,
+  RemoteInstallLockGcClaimBusyError,
+  type InstallLockWait
+} from './remote-install-lock'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
 import type { InstallLockHolder } from './remote-install-lock-holder'
@@ -163,7 +167,13 @@ export async function acquireInstallLockOrReuse(options: {
     options.onLockState(false)
     return 'acquired-for-sweep'
   } catch (error) {
-    if (options.signal?.aborted || isUnconfirmedSshCommandTermination(error)) {
+    // A cleanup claim that outlived its wait means GC may be deleting this slot, so a
+    // complete-looking slot is not safe to reuse.
+    if (
+      options.signal?.aborted ||
+      isUnconfirmedSshCommandTermination(error) ||
+      error instanceof RemoteInstallLockGcClaimBusyError
+    ) {
       throw error
     }
     options.onLockState(false)

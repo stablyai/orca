@@ -19,6 +19,16 @@ import { BunAotRuntimeExperimentalSetting } from './BunAotRuntimeExperimentalSet
 import { AppRailExperimentalSetting } from '../../app-rail/AppRailExperimentalSetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
+  LOCAL_SETTINGS_HOST_SCOPE,
+  type SettingsHostScope
+} from '../host-scope/settings-host-scope'
+import {
+  getHostSettingUnsupportedNote,
+  getHostSettingUpdateFailedMessage,
+  useHostSetting,
+  useSettingsHostLabel
+} from '../host-scope/use-host-setting'
+import {
   MAX_AGENT_HIBERNATION_IDLE_MS,
   MIN_AGENT_HIBERNATION_IDLE_MS,
   getEffectiveAgentHibernationIdleMs
@@ -29,6 +39,8 @@ const MS_PER_MINUTE = 60 * 1000
 type ExperimentalPaneProps = {
   settings: GlobalSettings
   updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
+  /** Host picked in Settings; host-owned experimental rows read and write this host. */
+  hostScope?: SettingsHostScope
   /** Unlocked by Option-clicking the Experimental title. */
   hiddenExperimentalUnlocked?: boolean
   /** From useOptInOnlyExperimentRows, held by the Settings page for the whole visit. */
@@ -38,6 +50,7 @@ type ExperimentalPaneProps = {
 export function ExperimentalPane({
   settings,
   updateSettings,
+  hostScope = LOCAL_SETTINGS_HOST_SCOPE,
   hiddenExperimentalUnlocked = false,
   optInOnlyExperimentRows
 }: ExperimentalPaneProps): React.JSX.Element {
@@ -58,6 +71,38 @@ export function ExperimentalPane({
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
   ])
+  const showSlackQuestionCards = matchesSettingsSearch(searchQuery, [
+    getExperimentalSearchEntry().slackQuestionCards
+  ])
+  const hostLabel = useSettingsHostLabel(hostScope.target)
+  const slackQuestionCards = useHostSetting({
+    owner: hostScope.target,
+    available: hostScope.available,
+    settingKey: 'experimentalSlackQuestionCards',
+    localSettings: settings,
+    updateLocalSettings: updateSettings,
+    updateFailedMessage: getHostSettingUpdateFailedMessage(hostLabel, t)
+  })
+  const slackQuestionCardsTitle = t(
+    'settings.experimental.slackQuestionCards.title',
+    'Slack question cards for Bots'
+  )
+  const slackQuestionCardsDescription = t(
+    'settings.experimental.slackQuestionCards.description',
+    'Bots ask in Slack with a card when an item needs your answer.'
+  )
+  const slackQuestionCardsCopy =
+    slackQuestionCards.setting.state === 'error' || !hostScope.available
+      ? t('components.settings.hostScope.loadFailed', 'Could not load settings for this host.')
+      : slackQuestionCards.setting.state === 'unsupported' || slackQuestionCards.readOnly
+        ? getHostSettingUnsupportedNote(hostLabel, t)
+        : slackQuestionCardsDescription
+  const slackQuestionCardsEnabled =
+    slackQuestionCards.setting.state === 'ready' && slackQuestionCards.setting.value
+  const slackQuestionCardsDisabled =
+    !hostScope.available ||
+    slackQuestionCards.setting.state !== 'ready' ||
+    slackQuestionCards.readOnly
   const agentHibernationEnabled = settings.experimentalAgentHibernation === true
   // Use the planner’s clamped millisecond value/default while editing minutes.
   const agentHibernationIdleMinutes = Math.round(
@@ -232,7 +277,32 @@ export function ExperimentalPane({
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
-        <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        {optInOnlyExperimentRows.bunAotRuntime ? (
+          <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
+
+        {showSlackQuestionCards ? (
+          <SearchableSetting
+            title={slackQuestionCardsTitle}
+            description={slackQuestionCardsDescription}
+            keywords={getExperimentalSearchEntry().slackQuestionCards.keywords}
+            className="space-y-3 py-3"
+            id="experimental-slack-question-cards"
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div className="min-w-0 shrink space-y-0.5">
+                <Label>{slackQuestionCardsTitle}</Label>
+                <p className="text-xs text-muted-foreground">{slackQuestionCardsCopy}</p>
+              </div>
+              <Switch
+                aria-label={slackQuestionCardsTitle}
+                checked={slackQuestionCardsEnabled}
+                disabled={slackQuestionCardsDisabled}
+                onCheckedChange={(checked) => void slackQuestionCards.update(checked)}
+              />
+            </div>
+          </SearchableSetting>
+        ) : null}
       </SettingsGroup>
 
       {hiddenExperimentalUnlocked ? <HiddenExperimentalGroup /> : null}
