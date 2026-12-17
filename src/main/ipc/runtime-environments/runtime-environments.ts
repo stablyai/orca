@@ -20,7 +20,8 @@ import { isRuntimeEnvironmentManuallyDisconnected } from './connectivity/runtime
 import {
   closeRemoteRuntimeRequestConnection,
   getOwnedRuntimeEnvironmentStatusOwner,
-  getRuntimeEnvironmentStatusOwner
+  getRuntimeEnvironmentStatusOwner,
+  getRuntimeEnvironmentStatusSnapshots
 } from './connections/runtime-environment-request-connections'
 import { setRefusedPairingHandlers } from './pairing/runtime-environment-pairing-refusal-registry'
 import { setManagedOrcadPairingRepairedListener } from '../../managed-server/lifecycle/orcad-managed-pairing-repaired-listener'
@@ -227,13 +228,16 @@ export async function startSavedRuntimeEnvironments(
   })()
   stopPreferenceWatch = watchRuntimeEnvironmentPreference(store, getUserDataPath(), async () => {
     reconciler.request()
-    // CLI and recipe removals skip the Settings path; drop their session partitions here too.
-    await retireStateOfRemovedEnvironments(store)
-    publishRuntimeEnvironmentCatalogChanged()
-    // Headless serve has no window to open status for a server saved while it runs (CLI add).
-    await launchReady
-      .then(() => activateSavedRuntimeEnvironmentStatus(seen, { onlyNew: true }))
-      .catch((error) => console.warn('[runtime-environments] status activation failed:', error))
+    try {
+      // CLI and recipe removals skip the Settings path; drop their session partitions here too.
+      await retireStateOfRemovedEnvironments(store)
+      publishRuntimeEnvironmentCatalogChanged()
+      // Headless serve has no window to open status for a server saved while it runs (CLI add).
+      await launchReady
+      await activateSavedRuntimeEnvironmentStatus(seen, { onlyNew: true })
+    } catch (error) {
+      console.warn('[runtime-environments] registry watch update failed:', error)
+    }
   })
   await launchReady
   reconciler.request()
@@ -264,9 +268,14 @@ async function activateSavedRuntimeEnvironmentStatus(
         !isRuntimeEnvironmentManuallyDisconnected(environment.id) &&
         !isGatedOffWslHost(environment)
       ) {
-        const owner = await getRuntimeEnvironmentStatusOwner(getUserDataPath(), environment.id)
-        if (!isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
-          owner.activate()
+        try {
+          const owner = await getRuntimeEnvironmentStatusOwner(getUserDataPath(), environment.id)
+          if (!isRuntimeEnvironmentManuallyDisconnected(environment.id)) {
+            owner.activate()
+          }
+        } catch (error) {
+          seen.delete(environment.id)
+          throw error
         }
       }
     })
@@ -294,7 +303,11 @@ export async function registerRuntimeEnvironmentHandlers(
     getUserDataPath,
     invalidateTransport: invalidateRuntimeEnvironmentTransport
   })
-  registerRuntimeEnvironmentPortForwardHandlers({ getUserDataPath, store })
+  registerRuntimeEnvironmentPortForwardHandlers({
+    getUserDataPath,
+    store,
+    getStatusSnapshots: getRuntimeEnvironmentStatusSnapshots
+  })
   registerRuntimeEnvironmentPassiveHandlers(
     getUserDataPath,
     readDesktopConnectorAccount,
