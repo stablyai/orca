@@ -178,6 +178,7 @@ export function createClosingBrowserPageCommitGuard(
     readonly discardUnsavedBrowserPages?: boolean
     readonly retry?: OwnershipMoveFailedRetry
     readonly allSources?: readonly string[]
+    readonly movingTabIds?: readonly string[]
   }
 ): ((windowsToClose: readonly string[]) => boolean) | undefined {
   if (
@@ -188,6 +189,15 @@ export function createClosingBrowserPageCommitGuard(
   }
   return (windowsToClose) => {
     const candidates = new Set([...closingSources, ...windowsToClose])
+    if (options?.movingTabIds && options.movingTabIds.length > 0) {
+      const moving = new Set(options.movingTabIds)
+      const layout = ctx.state.readWorkspace(ws)
+      for (const source of options.allSources ?? []) {
+        if (isClosingTabWindow(ctx.state, ws, source, moving, layout)) {
+          candidates.add(source)
+        }
+      }
+    }
     const protectedSources: string[] = []
     for (const source of candidates) {
       if (

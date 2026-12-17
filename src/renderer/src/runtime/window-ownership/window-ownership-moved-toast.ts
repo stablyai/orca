@@ -22,28 +22,44 @@ import { moveFailedMessage, resolveWorkspaceIdentityLabel } from './window-owner
 export async function retryUnsavedBrowserPageMove(retry: OwnershipMoveFailedRetry): Promise<void> {
   const opts = { discardUnsavedBrowserPages: true } as const
   if (retry.kind === 'release') {
-    await releaseWindowItem(retry.windowKey, retry.item, opts)
-    return
-  }
-  if (retry.kind === 'releaseItems') {
-    await releaseWindowItems(retry.items, opts)
-    return
-  }
-  if (retry.kind === 'claim') {
-    await claimWindowItems(retry.items, retry.target, {
-      ...opts,
-      ...(retry.dropPoint ? { dropPoint: retry.dropPoint } : {})
-    })
-    return
-  }
-  const ref = workspaceRefForRenderer(retry.workspace)
-  if (retry.target === 'new-window') {
-    if (retry.tabIds.length > 0) {
-      await moveTabToNewWindow(ref, retry.tabIds[0], undefined, opts)
+    const ok = await releaseWindowItem(retry.windowKey, retry.item, opts)
+    if (!ok) {
+      toast.error(moveFailedMessage({ workspaces: [], targetWindowKey: '', reason: 'move_failed' }))
     }
     return
   }
-  await moveTabsToWindow(ref, retry.tabIds, retry.target.windowKey, opts)
+  if (retry.kind === 'releaseItems') {
+    const ok = await releaseWindowItems(retry.items, opts)
+    if (!ok) {
+      toast.error(moveFailedMessage({ workspaces: [], targetWindowKey: '', reason: 'move_failed' }))
+    }
+    return
+  }
+  const result =
+    retry.kind === 'claim'
+      ? await claimWindowItems(retry.items, retry.target, {
+          ...opts,
+          ...(retry.dropPoint ? { dropPoint: retry.dropPoint } : {})
+        })
+      : retry.target === 'new-window'
+        ? retry.tabIds.length > 0
+          ? await moveTabToNewWindow(
+              workspaceRefForRenderer(retry.workspace),
+              retry.tabIds[0],
+              undefined,
+              opts
+            )
+          : { ok: true as const, windowKey: '' }
+        : await moveTabsToWindow(
+            workspaceRefForRenderer(retry.workspace),
+            retry.tabIds,
+            retry.target.windowKey,
+            opts
+          )
+  // commit_failed already sends an ownership:moveFailed notice from main.
+  if (!result.ok && result.code !== 'commit_failed') {
+    toast.error(moveFailedMessage({ workspaces: [], targetWindowKey: '', reason: result.code }))
+  }
 }
 
 function activeWorkspaceIdentityOfStore(): WorkspaceIdentity | null {

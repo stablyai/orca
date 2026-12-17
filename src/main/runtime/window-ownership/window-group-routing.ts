@@ -127,7 +127,7 @@ export async function executeSplitWorkspaceCommand(
           ws,
           targetWindowKey,
           held.closingSources,
-          { retry, allSources: held.transfers.map((t) => t.windowKey) }
+          { retry, allSources: held.transfers.map((t) => t.windowKey), movingTabIds: moved }
         )
         committed = await runCommit(
           ctx,

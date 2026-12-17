@@ -175,7 +175,8 @@ export async function executeTabsMove(
           {
             discardUnsavedBrowserPages: discardUnsaved,
             retry: retryFor(moving),
-            allSources: held.transfers.map((t) => t.windowKey)
+            allSources: held.transfers.map((t) => t.windowKey),
+            movingTabIds: moving
           }
         )
         if (targetKey === null || intoTabWindow) {

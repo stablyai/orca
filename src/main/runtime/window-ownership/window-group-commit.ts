@@ -172,6 +172,11 @@ export async function runCommit(
   if (extra.liveTarget && !ctx.ports.windows.isLive(extra.liveTarget)) {
     return { ok: false, code: 'target_failed' }
   }
+  // Check closing protected pages synchronously BEFORE apply so remote layouts never commit when refused.
+  if (extra.canCloseWindows && !extra.canCloseWindows([])) {
+    return { ok: false, code: 'commit_failed' }
+  }
+  const { canCloseWindows: _checkedBeforeApply, ...applyExtra } = extra
   let committed: Committed | undefined
   const reply = await apply(
     ws,
@@ -186,7 +191,7 @@ export async function runCommit(
         held,
         reason,
         {
-          ...extra,
+          ...applyExtra,
           insideLayoutWrite: true
         }
       )
@@ -207,7 +212,7 @@ export async function runCommit(
     held,
     reason,
     {
-      ...extra,
+      ...applyExtra,
       insideLayoutWrite: false
     }
   )

@@ -44,11 +44,13 @@ export const WINDOW_OWNERSHIP_METHODS = [
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
       const cause = params.cause ?? (ctx.windowKey ? 'user' : 'agent')
+      const discardUnsavedBrowserPages =
+        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
       const opts = {
         cause,
         ...(params.dropPoint ? { dropPoint: params.dropPoint } : {}),
         ...(params.select !== undefined ? { select: params.select } : {}),
-        ...(params.discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
+        ...(discardUnsavedBrowserPages ? { discardUnsavedBrowserPages: true } : {})
       }
       if ('items' in params) {
         const parsedItems = params.items
@@ -87,8 +89,10 @@ export const WINDOW_OWNERSHIP_METHODS = [
       if (!hostId) {
         return { ok: false as const, code: 'item_not_found' as const }
       }
+      const discardUnsavedBrowserPages =
+        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
       return ctx.runtime.windowOwnership.groups.moveTabs(
-        { ...params, hostId },
+        { ...params, hostId, discardUnsavedBrowserPages },
         { cause: ctx.windowKey ? 'user' : 'agent' }
       )
     }
@@ -100,6 +104,8 @@ export const WINDOW_OWNERSHIP_METHODS = [
     params: WindowReleaseParams,
     handler: async (params, ctx) => {
       assertLocalCaller(ctx)
+      const discardUnsavedBrowserPages =
+        ctx.windowKey !== undefined && params.discardUnsavedBrowserPages === true
       if ('items' in params) {
         const parsedItems = params.items
           .map((entry) => parseWindowClaim(entry))
@@ -108,7 +114,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
           throw new Error('Invalid window claim item')
         }
         const ok = await ctx.runtime.windowOwnership.releaseItems(parsedItems, {
-          discardUnsavedBrowserPages: params.discardUnsavedBrowserPages
+          discardUnsavedBrowserPages
         })
         return { ok }
       }
@@ -120,7 +126,7 @@ export const WINDOW_OWNERSHIP_METHODS = [
         params.windowKey,
         parsedItem ?? undefined,
         {
-          discardUnsavedBrowserPages: params.discardUnsavedBrowserPages
+          discardUnsavedBrowserPages
         }
       )
       return { ok }
