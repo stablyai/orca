@@ -24,6 +24,7 @@ import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fi
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
+import { ACP_QUEUE_BOUNDARY_SETTLE_MS } from '../turns/acp-queue-boundary'
 
 const MAIL: AgentMessageSource = {
   kind: 'agent',
@@ -540,6 +541,260 @@ describe('ACP concurrent session/prompt steering', () => {
       expect(await chat.submissions(messageId)).toMatchObject([{ dispatchState: 'accepted' }])
     })
     expect(chat.methods()).toEqual([PROMPT, PROMPT])
+  })
+
+  it('drains queued follow-ups at the model-step boundary while background work keeps the prompt open, keeping later mail behind them in order', async () => {
+    const chat = await openAntigravityChat()
+    // Launch a background command in step 1 and close step 1, then begin step 2 while bg-cmd stays live.
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'bg-cmd',
+        kind: 'execute',
+        title: 'sleep 600',
+        status: 'in_progress'
+      }
+    })
+    chat.say('Started the background build.')
+    chat.endReply()
+    chat.say('Checking initial output while it runs.')
+
+    // Mid-step (before usage_update), queue a user message and then send inbound worker mail:
+    // the older user message stays waiting for the step end, and newer mail waits behind it.
+    const earlyQueued = await chat.rig.send('Check the logs next.', 'queue-if-active').result
+    if (!earlyQueued.ok || !('queued' in earlyQueued.value)) {
+      throw new Error(`Expected queued user message: ${JSON.stringify(earlyQueued)}`)
+    }
+    const earlyId = earlyQueued.value.queued.messageId
+    const mail1Id = await chat.mail('Worker 1 finished.')
+    await chat.rig.host.wakeQueuedMessages.andDeliver(HOST_TEST_SESSION)
+    expect(chat.methods()).toEqual([PROMPT])
+
+    // Model step closes on usage_update; mail arriving inside the settle window stays behind earlyUser.
+    chat.endReply()
+    const mail2Id = await chat.mail('Worker 2 finished.')
+
+    // Once the settle window confirms background-wait, earlyUser drains first, followed by mail1 and mail2.
+    const mail2Prompt = await chat.request(PROMPT, 3)
+    const firstBatch = chat.agent.frames.filter(({ method }) => method === PROMPT)
+    const drained = firstBatch[1]!
+    const mail1Prompt = firstBatch[2]!
+    expect(drained.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Check the logs next.' }]
+    })
+    expect(mail1Prompt.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Worker 1 finished.' }]
+    })
+    expect(mail2Prompt.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Worker 2 finished.' }]
+    })
+
+    // agy replies to the batch and resolves prompt 1 after usage_update (reverse order):
+    // promote() must still re-arm the model-step queue boundary.
+    chat.say('Checked the logs and both workers.')
+    chat.endReply()
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    await vi.waitFor(() => expect(chat.adapter.queueBoundaryState(HOST_TEST_SESSION)).toBe('drain'))
+
+    // Queue [user2, user3, mail3] at the settled boundary: user2 drains first, and while user2's
+    // step is in flight, mail3 must NOT overtake user3.
+    const user2 = await chat.rig.send('Summarize status.', 'queue-if-active').result
+    if (!user2.ok || !('queued' in user2.value)) {
+      throw new Error(`Expected queued user message: ${JSON.stringify(user2)}`)
+    }
+    const user2Id = user2.value.queued.messageId
+    const user3 = await chat.rig.send('Then list next steps.', 'queue-if-active').result
+    if (!user3.ok || !('queued' in user3.value)) {
+      throw new Error(`Expected queued user message: ${JSON.stringify(user3)}`)
+    }
+    const user3Id = user3.value.queued.messageId
+    const mail3Id = await chat.mail('Worker 3 finished.')
+
+    const user2Prompt = await chat.request(PROMPT, 4)
+    expect(user2Prompt.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Summarize status.' }]
+    })
+    await chat.rig.host.wakeQueuedMessages.andDeliver(HOST_TEST_SESSION)
+    expect(chat.agent.frames.filter(({ method }) => method === PROMPT)).toHaveLength(5)
+
+    // After user2's step closes and settles, user3 drains second and mail3 follows third.
+    chat.agent.reply(drained, { stopReason: 'end_turn' })
+    chat.agent.reply(mail1Prompt, { stopReason: 'end_turn' })
+    chat.agent.reply(mail2Prompt, { stopReason: 'end_turn' })
+    chat.say('Status summarized.')
+    chat.endReply()
+    const mail3Prompt = await chat.request(PROMPT, 6)
+    const allPrompts = chat.agent.frames.filter(({ method }) => method === PROMPT)
+    const user3Prompt = allPrompts[5]!
+    expect(user3Prompt.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Then list next steps.' }]
+    })
+    expect(mail3Prompt.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Worker 3 finished.' }]
+    })
+
+    chat.agent.reply(user2Prompt, { stopReason: 'end_turn' })
+    chat.say('Next steps plus worker 3.')
+    chat.endReply()
+    chat.agent.reply(user3Prompt, { stopReason: 'end_turn' })
+    chat.agent.reply(mail3Prompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(earlyId)).toMatchObject([{ dispatchState: 'accepted' }])
+      expect(await chat.submissions(mail1Id)).toMatchObject([{ dispatchState: 'accepted' }])
+      expect(await chat.submissions(mail2Id)).toMatchObject([{ dispatchState: 'accepted' }])
+      expect(await chat.submissions(user2Id)).toMatchObject([{ dispatchState: 'accepted' }])
+      expect(await chat.submissions(user3Id)).toMatchObject([{ dispatchState: 'accepted' }])
+      expect(await chat.submissions(mail3Id)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+    expect(chat.methods()).toEqual([PROMPT, PROMPT, PROMPT, PROMPT, PROMPT, PROMPT, PROMPT])
+  })
+
+  it('keeps a queued follow-up waiting during pre-tool narration even while a background command is running', async () => {
+    const chat = await openAntigravityChat()
+    // Launch a background command so background work IS running during turn 1.
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: {
+        sessionUpdate: 'tool_call',
+        toolCallId: 'bg-server',
+        kind: 'execute',
+        title: 'npm run dev',
+        status: 'in_progress'
+      }
+    })
+    chat.say('Server started, now checking health.')
+    const queued = await chat.rig.send('Wait until health check finishes.', 'queue-if-active')
+      .result
+    if (!queued.ok || !('queued' in queued.value)) {
+      throw new Error(`Expected queued user message: ${JSON.stringify(queued)}`)
+    }
+    const queuedId = queued.value.queued.messageId
+
+    // Pre-tool narration ends on usage_update and immediately issues a foreground tool_call:
+    // the settle window cancels on tool_call, so the queued message does NOT interrupt pre-tool narration.
+    chat.endReply()
+    await chat.toolCall('fg-health')
+    // ast-grep-ignore: test-no-real-time-wait -- verifies the 150ms boundary settle timer stays cancelled past ACP_QUEUE_BOUNDARY_SETTLE_MS
+    await new Promise((resolve) => setTimeout(resolve, ACP_QUEUE_BOUNDARY_SETTLE_MS + 60))
+    await chat.rig.host.wakeQueuedMessages.andDeliver(HOST_TEST_SESSION)
+    expect(chat.methods()).toEqual([PROMPT])
+
+    // Tool finishes and model replies, then settles past usage_update while bg-server still runs:
+    // now the queued message drains cleanly.
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'tool_call_update', toolCallId: 'fg-health', status: 'completed' }
+    })
+    chat.say('Health check passed.')
+    chat.endReply()
+    const nextPrompt = await chat.request(PROMPT, 1)
+    expect(nextPrompt.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Wait until health check finishes.' }]
+    })
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    chat.say('Done.')
+    chat.endReply()
+    chat.agent.reply(nextPrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(queuedId)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+  })
+
+  it('keeps a queued follow-up waiting while an active model step, pre-tool narration, or foreground tool runs with no background work', async () => {
+    const chat = await openAntigravityChat()
+    // Queue BEFORE pre-tool narration: say -> usage_update -> tool_call with no background work
+    // must NOT drain at usage_update before the tool call arrives.
+    const queued = await chat.rig.send('Wait until the check finishes.', 'queue-if-active').result
+    if (!queued.ok || !('queued' in queued.value)) {
+      throw new Error(`Expected queued user message: ${JSON.stringify(queued)}`)
+    }
+    const queuedId = queued.value.queued.messageId
+
+    chat.say('Running a quick check.')
+    chat.endReply()
+    await chat.rig.host.wakeQueuedMessages.andDeliver(HOST_TEST_SESSION)
+    expect(chat.methods()).toEqual([PROMPT])
+
+    await chat.toolCall('fg-tool')
+    await chat.rig.host.wakeQueuedMessages.andDeliver(HOST_TEST_SESSION)
+    expect(chat.methods()).toEqual([PROMPT])
+
+    // Even a final text reply + usage_update with NO background work waits past the settle delay
+    // for the normal end_turn rather than racing end_turn with a concurrent prompt.
+    chat.agent.notify('session/update', {
+      sessionId: SESSION,
+      update: { sessionUpdate: 'tool_call_update', toolCallId: 'fg-tool', status: 'completed' }
+    })
+    chat.say('Check complete.')
+    chat.endReply()
+    // ast-grep-ignore: test-no-real-time-wait -- verifies the 150ms boundary settle timer stays cancelled past ACP_QUEUE_BOUNDARY_SETTLE_MS
+    await new Promise((resolve) => setTimeout(resolve, ACP_QUEUE_BOUNDARY_SETTLE_MS + 60))
+    await chat.rig.host.wakeQueuedMessages.andDeliver(HOST_TEST_SESSION)
+    expect(chat.methods()).toEqual([PROMPT])
+
+    // Normal end_turn ends turn 1 and drains the queued follow-up cleanly as a fresh turn.
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    const nextPrompt = await chat.request(PROMPT, 1)
+    expect(nextPrompt.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Wait until the check finishes.' }]
+    })
+    chat.say('Handled follow-up.')
+    chat.endReply()
+    chat.agent.reply(nextPrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(queuedId)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
+  })
+
+  it('keeps mail from overtaking a non-mail send while it is still preparing for dispatch', async () => {
+    const chat = await openAntigravityChat()
+    let releasePrep!: () => void
+    const prepHeld = new Promise<void>((resolve) => {
+      releasePrep = resolve
+    })
+    const dispatched = chat.adapter.dispatch({
+      sessionId: HOST_TEST_SESSION,
+      fence: 1,
+      clientMessageId: 'preparing-user',
+      body: {
+        kind: 'message',
+        role: 'user',
+        blocks: [{ type: 'text', text: 'Slow-preparing user message.' }]
+      },
+      beforeDispatch: () => prepHeld
+    })
+    await vi.waitFor(() => expect(chat.adapter.steeringMode?.(HOST_TEST_SESSION)).toBe('queue'))
+    const mailId = await chat.mail('Concurrent mail during prep.')
+    await chat.rig.host.wakeQueuedMessages.andDeliver(HOST_TEST_SESSION)
+    expect(chat.methods()).toEqual([PROMPT])
+
+    releasePrep()
+    await dispatched
+    const mailPrompt = await chat.request(PROMPT, 2)
+    const prompts = chat.agent.frames.filter(({ method }) => method === PROMPT)
+    expect(prompts[1]!.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Slow-preparing user message.' }]
+    })
+    expect(mailPrompt.params).toEqual({
+      sessionId: SESSION,
+      prompt: [{ type: 'text', text: 'Concurrent mail during prep.' }]
+    })
+    chat.agent.reply(chat.first, { stopReason: 'end_turn' })
+    chat.agent.reply(prompts[1]!, { stopReason: 'end_turn' })
+    chat.agent.reply(mailPrompt, { stopReason: 'end_turn' })
+    await eventually(async () => {
+      expect(await chat.submissions(mailId)).toMatchObject([{ dispatchState: 'accepted' }])
+    })
   })
 
   it('refuses to switch permissions while an Antigravity child still holds an in-flight concurrent steer', async () => {

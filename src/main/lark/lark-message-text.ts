@@ -1,4 +1,5 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
+import { createHash, randomUUID } from 'node:crypto'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
@@ -112,4 +113,20 @@ export function extractLarkMessageText(
   }
   const text = cleaned.trim()
   return !text && postRows?.some(postRowHasAttachment) ? null : text
+}
+
+const LARK_UUID_MAX_CHARS = 50
+
+/** Lark's im/v1 message APIs reject `uuid` longer than 50 chars (code 99992402). */
+export function larkIdempotencyUuid(uuid?: string): string {
+  if (!uuid) {
+    return randomUUID()
+  }
+  if (uuid.length <= LARK_UUID_MAX_CHARS) {
+    return uuid
+  }
+  return `h:${createHash('sha256')
+    .update(uuid)
+    .digest('hex')
+    .slice(0, LARK_UUID_MAX_CHARS - 2)}`
 }

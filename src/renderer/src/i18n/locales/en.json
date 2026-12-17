@@ -23360,7 +23360,7 @@
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopUnnamedServer": "the remote server",
-        "restartContinued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
+        "restartContinued": "Orca asked the agent to continue after the restart.",
         "restartContinueRefused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
         "restartNotConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
@@ -27891,6 +27891,7 @@
     "fileDrop": {
       "copyUploadedPaths": "Copy paths",
       "copyUploadedPathsFailed": "Could not copy uploaded paths.",
+      "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
       "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
     },
     "newerDaemonBanner": {
@@ -31172,7 +31173,8 @@
       "hostAccount": "{{host}}’s account",
       "caption": "Who can ask",
       "addPeople": "Add people",
-      "removeAllPrompt": "Remove all {{count}}?"
+      "removeAllPrompt": "Remove all {{count}}?",
+      "addSelected": "Add {{count}}"
     },
     "deepLink": {
       "missing": "That conversation isn't open on this computer.",
@@ -31598,6 +31600,9 @@
       "place": "{{connector}} ({{workspace}})",
       "titleOne": "Give {{person}} access to {{name}}?",
       "titleMany": "Give {{count}} people access to {{name}}?",
+      "titleManyGroups": "Give {{count}} groups access to {{name}}?",
+      "titleManyRoles": "Give {{count}} roles access to {{name}}?",
+      "titleMixed": "Give access to {{name}}?",
       "confirm": "Give access",
       "reject": "Reject",
       "confirmWarning": "They’ll act as you on {{computer}}.",
@@ -31606,10 +31611,15 @@
       "confirmMaySkipApprovals": "May act without asking first",
       "confirmApproveOne": "{{person}} can approve its prompts",
       "confirmApproveMany": "They can approve its prompts",
+      "confirmApproveOwnerOnly": "Only you can approve its prompts",
+      "confirmApproveOnlyOne": "Only you and {{person}} can approve its prompts",
+      "confirmApproveOnlyInvited": "Only you and invited people can approve its prompts",
       "confirmGoogle": "Use your Google account",
       "confirmGitHub": "Comment and push on GitHub as you",
       "confirmLinear": "Update Linear issues as you",
-      "confirmRoleWarning": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}} and use its tools. Approvals still require you.",
+      "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
+      "confirmGroupScopeOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group, not in DMs.",
+      "confirmGroupScopeMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups, not in DMs.",
       "whoCanAsk": "Who can ask {{name}}",
       "summaryOnlyYou": "Only you can ask {{name}}.",
       "summaryOne": "You and {{person}} can ask {{name}}.",
@@ -31633,6 +31643,8 @@
       "codexOwnSandbox": "Codex uses its configured sandbox.",
       "codexNoSandbox": "No Codex sandbox.",
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
+      "onlyYouApprove": "If it asks, only you can approve.",
+      "peopleOrOwnerApprove": "If it asks, only you and invited people can approve.",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
@@ -34598,13 +34610,21 @@
         "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app."
       },
       "whoCanAsk": {
-        "searchIn": "Search people in {{org}}",
         "peopleIn": "People in {{org}}",
-        "noMatch": "No person matching “{{query}}”",
-        "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
         "outsiders": "Everyone else in {{org}} is told that only the owner or invited people can ask.",
         "notYet": "Reconnect {{service}} to add people from {{org}}.",
-        "loadFailed": "Could not load people from {{service}}. Try again."
+        "groupTag": "Group",
+        "addOneGroup": "Add 1 group",
+        "addManyGroups": "Add {{count}} groups",
+        "loadFailedWithGroups": "Could not load people or groups from {{service}}. Try again.",
+        "searchInWithGroups": "Search groups or people in {{org}}",
+        "groupsHeading": "{{service}} groups",
+        "addPeopleOrGroups": "Add people or groups",
+        "noMatchWithGroups": "No group or person matching “{{query}}”",
+        "noMatchWithGroupsDetail": "Groups {{name}} is in and people it has seen in {{org}} appear here.",
+        "outsidersWithGroups": "Everyone else in {{org}} outside {{groups}} is told that only the owner or invited people can ask.",
+        "groupNoteOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group. They can’t message it directly or approve actions.",
+        "groupNoteMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups. They can’t message it directly or approve actions."
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copied to clipboard",
@@ -35132,6 +35152,7 @@
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
     "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
+    "unwritableInstall": "Orca can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
     "openInstructions": "Open update instructions",
     "open": "Open",
     "updateInstructions": "Update instructions:",

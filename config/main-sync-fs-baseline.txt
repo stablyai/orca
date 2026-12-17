@@ -376,7 +376,7 @@
 12 src/main/pty/scrollback/overlay-mirror.ts
 7 src/main/pty/scrollback/terminal-scrollback-snapshots.ts
 2 src/main/pty/shell-startup/codex-shell-launch-preflight.ts
-7 src/main/pty/shell-startup/git-bash.ts
+4 src/main/pty/shell-startup/git-bash.ts
 3 src/main/pty/shell-startup/legacy-terminal-posix-tombstone.ts
 9 src/main/pty/shell-startup/legacy-terminal-shim-dir.ts
 1 src/main/pty/shell-startup/managed-ssh-host-login-shell.ts
