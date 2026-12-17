@@ -1,4 +1,7 @@
-import { addWebSetupScriptPromptDismissals } from './web-setup-script-prompt-dismissals'
+import {
+  addWebSetupScriptPromptDismissals,
+  beginWebDismissalRead
+} from './web-setup-script-prompt-dismissals'
 import { subscribeWebWorkspaceSleep } from '../workspaces/web-workspace-sleep-notices'
 import { savePastedTextAsWebAgentSessionAttachment } from '../agents/web-pasted-text-upload'
 import { createWebExplorerRootSync } from '../workspaces/web-explorer-root-sync'
@@ -23,14 +26,7 @@ import {
   writeWebSecretClipboardText,
   writeWebClipboardText
 } from '../clipboard/web-clipboard-api'
-import {
-  mergeContextualTourSeenIds,
-  mergeFeatureInteractionState,
-  mergeHostWebUIState,
-  mergeOsc52ClipboardNoticePending,
-  mergeWebUIState,
-  readLocalWebUIState
-} from './web-ui-state'
+import { mergeHostWebUIState, mergeWebUIState, readLocalWebUIState } from './web-ui-state'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { UI_STORAGE_KEY, noopUnsubscribe, writeJson } from '../web-storage'
@@ -76,21 +72,16 @@ export function createWebUiApi(): WebUiApi {
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
   }
-  const persistHostState = (hostUI: PairedUiState) => {
-    const incoming = withClientReadMarkKeys(hostUI, requireActiveEnvironmentOrNull()?.id)
+  const persistHostState = (
+    hostUI: PairedUiState,
+    read: ReturnType<typeof beginWebDismissalRead>
+  ) => {
     const local = readLocalWebUIState()
-    const next = {
-      ...mergeHostWebUIState(local, incoming),
-      osc52ClipboardDefaultOnNoticePending: mergeOsc52ClipboardNoticePending(local, incoming),
-      featureInteractions: mergeFeatureInteractionState(
-        local.featureInteractions,
-        incoming.featureInteractions
-      ),
-      contextualToursSeenIds: mergeContextualTourSeenIds(
-        local.contextualToursSeenIds,
-        incoming.contextualToursSeenIds
-      )
+    if (!read.current()) {
+      return local
     }
+    const incoming = withClientReadMarkKeys(read.merge(hostUI), read.environmentId)
+    const next = mergeHostWebUIState(local, incoming)
     writeJson(UI_STORAGE_KEY, next)
     zoomLevel = next.uiZoomLevel
     return next
@@ -101,19 +92,18 @@ export function createWebUiApi(): WebUiApi {
       addWebSetupScriptPromptDismissals(keys, persistLocalUpdates),
     /** Hydrates from the active host after replaying pending roots, falling back to local state on failure or host changes. */
     get: async () => {
+      const read = beginWebDismissalRead()
       try {
-        const environmentId = requireActiveEnvironmentOrNull()?.id
         const result = await callRuntimeResult<{ ui: PairedUiState }>('ui.get', undefined, 15_000)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
+        if (!read.current()) {
           return readLocalWebUIState()
         }
-        await explorerRoots.read(environmentId, result.ui)
-        if (environmentId !== requireActiveEnvironmentOrNull()?.id) {
-          return readLocalWebUIState()
-        }
-        return persistHostState(result.ui)
+        await explorerRoots.read(read.environmentId, result.ui)
+        return persistHostState(result.ui, read)
       } catch {
         return readLocalWebUIState()
+      } finally {
+        read.close()
       }
     },
     /** Persists locally first and attempts the host write without propagating offline failures to fire-and-forget callers. */
@@ -161,15 +151,18 @@ export function createWebUiApi(): WebUiApi {
         }
       })
       writeJson(UI_STORAGE_KEY, optimistic)
+      const read = beginWebDismissalRead()
       try {
         const result = await callRuntimeResult<{ ui: PairedUiState }>(
           'ui.recordFeatureInteraction',
           id,
           15_000
         )
-        return persistHostState(result.ui)
+        return persistHostState(result.ui, read)
       } catch {
         return optimistic
+      } finally {
+        read.close()
       }
     },
     readClipboardText: readWebClipboardText,
