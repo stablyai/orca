@@ -6,7 +6,10 @@ import React, { useMemo } from 'react'
 import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge'
 import { GitHubPRStackMap } from '../../hosted-review/provider-actions/GitHubPRStackMap'
 import { SourceControlAgentActionDialog } from '../../source-control/ai/SourceControlAgentActionDialog'
-import { clearPendingPRCommentAiAck } from '../comments/pr-comments-ai-launch-ack'
+import {
+  checksPanelReviewStableKey,
+  clearPendingPRCommentAiAck
+} from '../comments/pr-comments-ai-launch-ack'
 import {
   getBrokenChecks,
   isBrokenCheck
@@ -23,6 +26,8 @@ import { openAnnotationLocation } from '@/components/editor/check-details/action
 import { useTranslate } from '@/i18n/use-translate'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
 import { PullRequestSidebarHeader } from './pull-request-sidebar-header'
+import { PullRequestDescriptionSection } from './pull-request-description-section'
+import { usePullRequestSidebarDetails } from '../review-data/use-pull-request-sidebar-details'
 import { selectPullRequestAiActions } from '../../hosted-review/provider-actions/HostedReviewStateActions'
 import {
   PullRequestPrimaryActionRow,
@@ -33,6 +38,8 @@ import {
 function PullRequestHeaderWithActions({
   model,
   titleInputRef,
+  author,
+  authorAvatarUrl,
   aiBlocker,
   hasPendingChecks,
   onBack,
@@ -41,6 +48,8 @@ function PullRequestHeaderWithActions({
 }: {
   model: Omit<ChecksPanelActiveContentModel, 'titleInputRef'>
   titleInputRef: React.RefObject<HTMLInputElement | null>
+  author?: string | null
+  authorAvatarUrl?: string | null
   aiBlocker: PullRequestPrimaryAiAction | null
   hasPendingChecks: boolean
   onBack?: () => void
@@ -58,7 +67,7 @@ function PullRequestHeaderWithActions({
   })
   return (
     <PullRequestSidebarHeader
-      {...{ review, model, titleInputRef, onBack, hideLinkActions }}
+      {...{ review, model, titleInputRef, author, authorAvatarUrl, onBack, hideLinkActions }}
       isClosingReview={actions.stateUpdating !== null || actions.merging || actions.readying}
       onCloseReview={() => void actions.handleCloseReview()}
     >
@@ -128,6 +137,7 @@ export function ChecksPanelActiveContent({
     handleResolveConflictsWithAI,
     handleSetReaction,
     isFixingChecksWithAI,
+    isPanelVisible,
     isRefreshing,
     isResolvingConflictsWithAI,
     manualRefreshError,
@@ -142,6 +152,13 @@ export function ChecksPanelActiveContent({
     stateRequestKey
   } = model
 
+  const githubPr = activeReview?.provider === 'github' ? pr : null
+  const {
+    details,
+    loading: detailsLoading,
+    setBody
+  } = usePullRequestSidebarDetails(repo, githubPr, isPanelVisible)
+  const stableReviewKey = checksPanelReviewStableKey(stateRequestKey)
   const unresolvedCommentGroups = useMemo(
     () => groupPRComments(comments).filter((group) => !isResolvedPRCommentGroup(group)),
     [comments]
@@ -203,12 +220,16 @@ export function ChecksPanelActiveContent({
         <PullRequestHeaderWithActions
           {...{ model, aiBlocker, hasPendingChecks, onBack, hideLinkActions, hideDeleteWorkspace }}
           titleInputRef={model.titleInputRef}
+          author={details?.item.author}
+          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       ) : (
         <PullRequestSidebarHeader
           {...{ model, onBack, hideLinkActions }}
           review={activeReview}
           titleInputRef={model.titleInputRef}
+          author={details?.item.author}
+          authorAvatarUrl={details?.item.authorAvatarUrl}
         />
       )}
       {(detachedHeadDisplay || (activeReview.provider === 'github' && pr?.stack)) && (
@@ -252,6 +273,15 @@ export function ChecksPanelActiveContent({
           getGitLabProjectRef={getGitLabProjectRef}
         />
       )}
+      <PullRequestDescriptionSection
+        key={`desc:${stableReviewKey}`}
+        repo={repo}
+        pr={githubPr}
+        body={details ? details.body : null}
+        bodyImageUrls={details?.bodyImageUrls}
+        loading={detailsLoading}
+        onBodySaved={setBody}
+      />
       <PRCommentsList
         imageUploadAddress={
           pr && model.repo
