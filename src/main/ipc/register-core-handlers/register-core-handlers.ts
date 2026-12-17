@@ -1,6 +1,7 @@
 import { registerDesktopReceipts } from '../settings/desktop-cli-receipts'
 import { registerAgentCliAutoUpdate } from '../settings/agent-cli-auto-update'
 import { app, ipcMain } from 'electron'
+import { flushStartedBrowserSessionCookiesBeforeExit } from '../../browser/loaded-browser-singletons'
 import { registerAppHandlers } from '../app'
 import { registerBunAotRuntimeHandlers } from '../bun-aot-runtime'
 import { registerWslDistroUnregisteredHandler } from '../wsl/wsl-distro-unregistered-handler'
@@ -29,7 +30,7 @@ import { folderWorkspacePathsFromList } from '../../ai-vault/discovery/ai-vault-
 import { registerLazyNativeChatHandlers } from '../lazy-native-chat-handlers'
 import { registerLazyNativeChatFrameCaptureHandler } from '../../window/capture/lazy-native-chat-frame-capture'
 import { registerNotificationHandlers } from '../notifications/notifications'
-import { setAgentBrowserBridgeRef, registerBrowserHandlers } from '../browser/browser'
+import { registerLazyBrowserHubHandlers } from '../browser/lazy-browser-hub-ipc'
 import { registerSessionHandlers } from '../session'
 import { registerSettingsHandlers } from '../settings/settings'
 import { installFloatingWorkspaceKeybindingSync } from '../../keybindings/floating-workspace-keybinding-sync'
@@ -81,7 +82,7 @@ export async function registerCoreHandlers(
   codexAccounts: CodexAccountService,
   claudeAccounts: ClaudeAccountService,
   rateLimits: RateLimitService,
-  automations?: AutomationService,
+  automations?: Pick<AutomationService, 'externalProbePriority'>,
   commitMessageAgentEnv?: CommitMessageAgentEnvironmentResolvers,
   agentAwakeService?: AgentAwakeService,
   crashReports?: CrashReportStore,
@@ -90,7 +91,6 @@ export async function registerCoreHandlers(
   pluginService?: PluginService,
   marketplaceServices?: PluginMarketplaceHandlerServicesSource
 ): Promise<void> {
-  setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
   const { rendererCheckpoint } = lifecycleOptions
   if (!rendererCheckpoint) {
     throw new Error('Renderer shutdown checkpoint must be composed before core handlers')
@@ -106,9 +106,7 @@ export async function registerCoreHandlers(
         // Settle both first: a failed dismissal close must not cut the cookie save short.
         const [dismissals] = await Promise.allSettled([
           closeNotificationDismissalsBeforeRelaunch(runtime),
-          import('../../browser/cookies/session-restore/browser-session-cookie-save-now').then(
-            ({ flushBrowserSessionCookiesBeforeExit }) => flushBrowserSessionCookiesBeforeExit()
-          )
+          flushStartedBrowserSessionCookiesBeforeExit()
         ])
         if (dismissals.status === 'rejected') {
           throw dismissals.reason
@@ -182,10 +180,16 @@ export async function registerCoreHandlers(
       onBeforeRelaunch: lifecycleOptions.onBeforeRelaunch,
       onRelaunchCommitted: lifecycleOptions.onRelaunchCommitted
     })
-    registerBrowserHandlers(store)
+    registerLazyBrowserHubHandlers((hub, registrar) => {
+      hub.setAgentBrowserBridgeRef(runtime.getAgentBrowserBridge())
+      hub.registerBrowserHandlers(store, registrar)
+    })
     registerSessionHandlers(store, runtime)
     registerUIHandlers(store)
-    registerLazyEmulatorHandlers((id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id))
+    registerLazyEmulatorHandlers(
+      (id) => runtime.getEmulatorBridge()?.getIosVideoStreamUrl(id),
+      () => store.getSettings().mobileEmulatorAndroidClipboardSync !== false
+    )
     registerLazyWorkspacePortHandlers(store)
     registerFilesystemHandlers(store, commitMessageAgentEnv, (path) =>
       runtime.beforeEditorSave(path)
@@ -199,12 +203,13 @@ export async function registerCoreHandlers(
       (environmentId) => Boolean(runtime.remoteServerLayouts?.isPureClientOrFrozen(environmentId))
     )
     if (process.platform === 'win32' || canCreateWslHostService()) {
-      const [{ registerWslMoveWiring }, { registerWslDriveProjectHandlers }] = await Promise.all([
-        import('../wsl/wsl-move-driver-wiring'),
-        import('../wsl/wsl-drive-project-handlers')
-      ])
+      const [{ registerWslMoveWiring }, { registerLazyWslDriveProjectHandlers }] =
+        await Promise.all([
+          import('../wsl/wsl-move-driver-wiring'),
+          import('../wsl/lazy-wsl-drive-project-handlers')
+        ])
       registerWslMoveWiring(store, runtime)
-      registerWslDriveProjectHandlers(store, runtime)
+      registerLazyWslDriveProjectHandlers(store, runtime)
     } else {
       registerNonWindowsWslIpcStubs()
     }
