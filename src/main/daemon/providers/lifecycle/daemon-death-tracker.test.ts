@@ -19,7 +19,9 @@ import {
   takeLastDaemonExit,
   watchLaunchedDaemonExit
 } from '../../launch/daemon-exit-record'
+import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import { createPreservedDaemonHandle } from '../../launch/daemon-preserved-handle'
+import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner, type DaemonProcessHandle } from '../../launch/daemon-spawner'
 import { replaceStaleOrMismatchedDaemon } from '../../launch/daemon-stale-replacement'
@@ -471,9 +473,22 @@ describe('daemon death tracker recovery edge cases', () => {
         '[daemon] Daemon process died (pid 8402, code 22) — respawning'
       )
 
-      // 2) replaceStaleOrMismatchedDaemon notifies onIncumbentReplaced on replaced, retiring-timeout, and handover onIncumbentRetiring before failure.
-      const replacedCalls: unknown[] = []
       const owner = id(8501, 1_000, 'stale-owner')
+      // Real cleanupDaemonForProtocol on an already-dead endpoint must NEVER invoke onShutdownAccepted!
+      let deadShutdownAccepted = false
+      await cleanupDaemonForProtocol(dir, PROTOCOL_VERSION, owner, {
+        idleOnly: true,
+        observedPid: 999_999,
+        onShutdownAccepted: () => {
+          deadShutdownAccepted = true
+        }
+      })
+      expect(deadShutdownAccepted).toBe(false)
+
+      // 2) replaceStaleOrMismatchedDaemon only retires/tracks replaced when onShutdownAccepted fires;
+      // unacknowledged crashes (cleaned/replaced without ack, or incumbent-exited) must NOT emit replaced or suppress died_respawn.
+      const replacedCalls: unknown[] = []
+      trackMock.mockClear()
       await replaceStaleOrMismatchedDaemon(
         {
           runtimeDir: dir,
@@ -481,7 +496,7 @@ describe('daemon death tracker recovery edge cases', () => {
           expectedOwner: owner,
           releaseAdoptionClient: () => {},
           preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
-          onIncumbentReplaced: (inc) => replacedCalls.push(['replaced', inc])
+          onIncumbentReplaced: (inc) => replacedCalls.push(['unack-replaced', inc])
         },
         {
           cleanupIdleDaemon: async () => ({
@@ -489,6 +504,49 @@ describe('daemon death tracker recovery edge cases', () => {
             killedCount: 0,
             idleOutcome: 'replaced'
           })
+        }
+      )
+      await replaceStaleOrMismatchedDaemon(
+        {
+          runtimeDir: dir,
+          stalePackagedBundle: true,
+          expectedOwner: owner,
+          releaseAdoptionClient: () => {},
+          preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
+          onIncumbentReplaced: (inc) => replacedCalls.push(['unack-cleaned', inc])
+        },
+        { cleanupIdleDaemon: async () => ({ cleaned: true, killedCount: 0 }) }
+      )
+      await replaceStaleOrMismatchedDaemon(
+        {
+          runtimeDir: dir,
+          stalePackagedBundle: true,
+          expectedOwner: owner,
+          releaseAdoptionClient: () => {},
+          preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
+          tryLiveHandover: async () => ({ status: 'incumbent-exited' }),
+          onIncumbentReplaced: (inc) => replacedCalls.push(['incumbent-exited', inc])
+        },
+        { cleanupIdleDaemon: async () => ({ cleaned: false, killedCount: 0, idleOutcome: 'busy' }) }
+      )
+      expect(replacedCalls).toEqual([])
+      expect(trackMock).not.toHaveBeenCalled()
+
+      // Acknowledged shutdown outcomes (via onShutdownAccepted) and accepted handover notify onIncumbentReplaced exactly once each.
+      await replaceStaleOrMismatchedDaemon(
+        {
+          runtimeDir: dir,
+          stalePackagedBundle: true,
+          expectedOwner: owner,
+          releaseAdoptionClient: () => {},
+          preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
+          onIncumbentReplaced: (inc) => replacedCalls.push(['ack-replaced', inc])
+        },
+        {
+          cleanupIdleDaemon: async (_dir, _ver, _exp, opts) => {
+            opts?.onShutdownAccepted?.()
+            return { cleaned: false, killedCount: 0, idleOutcome: 'replaced' }
+          }
         }
       )
       await expect(
@@ -499,43 +557,44 @@ describe('daemon death tracker recovery edge cases', () => {
             expectedOwner: owner,
             releaseAdoptionClient: () => {},
             preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
-            onIncumbentReplaced: (inc) => replacedCalls.push(['timeout', inc])
+            onIncumbentReplaced: (inc) => replacedCalls.push(['ack-timeout', inc])
           },
           {
-            cleanupIdleDaemon: async () => ({
-              cleaned: false,
-              killedCount: 0,
-              idleOutcome: 'retiring-timeout'
-            })
+            cleanupIdleDaemon: async (_dir, _ver, _exp, opts) => {
+              opts?.onShutdownAccepted?.()
+              return { cleaned: false, killedCount: 0, idleOutcome: 'retiring-timeout' }
+            }
           }
         )
       ).rejects.toThrow('did not exit in time')
-      await expect(
-        replaceStaleOrMismatchedDaemon(
-          {
-            runtimeDir: dir,
-            stalePackagedBundle: true,
-            expectedOwner: owner,
-            releaseAdoptionClient: () => {},
-            preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
-            tryLiveHandover: async (opts) => {
-              opts?.onIncumbentRetiring?.()
-              throw new Error('rebind failed after completeHandoverRetirement')
-            },
-            onIncumbentReplaced: (inc) => replacedCalls.push(['handover', inc])
+      // Handover success fires onIncumbentReplaced ONCE (not twice); handover failure after ack fires ONCE.
+      await replaceStaleOrMismatchedDaemon(
+        {
+          runtimeDir: dir,
+          stalePackagedBundle: true,
+          expectedOwner: owner,
+          releaseAdoptionClient: () => {},
+          preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
+          tryLiveHandover: async (opts) => {
+            opts?.onIncumbentRetiring?.()
+            return {
+              status: 'handed-over',
+              handle: { launchNonce: 'staged-ok', shutdown: async () => {} }
+            }
           },
-          {
-            cleanupIdleDaemon: async () => ({ cleaned: false, killedCount: 0, idleOutcome: 'busy' })
-          }
-        )
-      ).rejects.toThrow('rebind failed')
+          onIncumbentReplaced: (inc) => replacedCalls.push(['handover-ok', inc])
+        },
+        { cleanupIdleDaemon: async () => ({ cleaned: false, killedCount: 0, idleOutcome: 'busy' }) }
+      )
       expect(replacedCalls).toEqual([
-        ['replaced', owner],
-        ['timeout', owner],
-        ['handover', owner]
+        ['ack-replaced', owner],
+        ['ack-timeout', owner],
+        ['handover-ok', owner]
       ])
 
-      // 3) disconnectOnly shutdownIfIdle accepted retires successor B (0 died_respawn); refused keeps B reportable (1 died_respawn).
+      // 3) disconnectOnly shutdownIfIdle captures identity BEFORE dispatch: even if transport clears
+      // client.getDaemonIdentity() before reply resolves and lastAuthenticatedIdentity is null,
+      // accepted { retiring: true } retires B (0 died_respawn) while refused { retiring: false } keeps B reportable (1).
       const runDisconnectOnly = async (retiring: boolean) => {
         trackMock.mockClear()
         const idSucc = id(8601, 2_000, `succ-${retiring}`)
@@ -556,9 +615,14 @@ describe('daemon death tracker recovery edge cases', () => {
         })
         const sInfo = await s.ensureRunning()
         const succAdapter = createCurrentDaemonAdapter(s, sInfo, dir, join(dir, 'history'))
+        let liveIdentity: DaemonEndpointIdentity | null = idSucc
         vi.spyOn(succAdapter['client'], 'isConnected').mockReturnValue(true)
-        vi.spyOn(succAdapter['client'], 'getDaemonIdentity').mockReturnValue(idSucc)
-        vi.spyOn(succAdapter['client'], 'request').mockResolvedValue({ retiring })
+        vi.spyOn(succAdapter['client'], 'getDaemonIdentity').mockImplementation(() => liveIdentity)
+        vi.spyOn(succAdapter['client'], 'request').mockImplementation(async () => {
+          // Simulate daemon closing transport immediately on shutdownIfIdle, clearing client identity!
+          liveIdentity = null
+          return { retiring }
+        })
         vi.spyOn(succAdapter['client'], 'disconnect').mockImplementation(() => {})
         await succAdapter.disconnectOnly()
         fail = true

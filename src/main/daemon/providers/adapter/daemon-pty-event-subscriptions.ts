@@ -162,7 +162,8 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       this.reopenAfterRefusedIdleRetirement()
       return { state: 'unverifiable' }
     }
-    const instance = this.client.getDaemonIdentity()?.launchNonce
+    const targetIdentity = this.client.getDaemonIdentity() ?? this.lastAuthenticatedIdentity
+    const instance = targetIdentity?.launchNonce
     if (
       (expectedInstance !== undefined && instance !== expectedInstance) ||
       (canDispatch && !canDispatch())
@@ -172,7 +173,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     }
     const result = await requestClientIdleRetirement(this.client)
     if (result.state === 'retiring') {
-      this.notifyIdleRetirementAccepted()
+      if (targetIdentity) {
+        this.onIdleRetirementAccepted?.(targetIdentity)
+      }
       this.retiredInstance = instance
       if (instance) {
         settleRetiredProviderRelayStart(instance)
@@ -289,11 +292,15 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
         if (!this.client.isConnected()) {
           await this.client.ensureConnectedWithin(left())
         }
-        if (
-          (await this.client.request<{ retiring?: boolean }>('shutdownIfIdle', undefined, left()))
-            ?.retiring
-        ) {
-          this.notifyIdleRetirementAccepted()
+        // Capture identity BEFORE dispatching shutdownIfIdle: disconnect can clear client identity before reply resolves.
+        const targetIdentity = this.client.getDaemonIdentity() ?? this.lastAuthenticatedIdentity
+        const reply = await this.client.request<{ retiring?: boolean }>(
+          'shutdownIfIdle',
+          undefined,
+          left()
+        )
+        if (reply?.retiring === true && targetIdentity) {
+          this.onIdleRetirementAccepted?.(targetIdentity)
         }
       } catch {
         // Closing auth sockets still permits the daemon to retire itself once empty.
@@ -301,13 +308,6 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     }
     this.clientDisconnectedForTeardown = true
     this.client.disconnect()
-  }
-
-  private notifyIdleRetirementAccepted(): void {
-    const identity = this.client.getDaemonIdentity() ?? this.lastAuthenticatedIdentity
-    if (identity) {
-      this.onIdleRetirementAccepted?.(identity)
-    }
   }
 
   private clearSharedSessionCaches(): void {

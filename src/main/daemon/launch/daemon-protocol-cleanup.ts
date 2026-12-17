@@ -9,6 +9,8 @@ import {
   waitForDaemonEndpointAndProcessDeadStatus
 } from './daemon-endpoint-exit-wait'
 import { getDaemonPidPath, getDaemonSocketPath, getDaemonTokenPath } from './daemon-spawner'
+import type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult } from './daemon-spawner-types'
+export type { IdleDaemonCleanupOutcome, OrphanedDaemonCleanupResult }
 import { killStaleDaemon } from './daemon-stale-kill'
 import {
   endpointIsProvenDead,
@@ -32,19 +34,6 @@ const IDLE_RETIRE_LISTENER_DRAIN_MS = 1_500
 const IDLE_SHUTDOWN_RETRY_DELAY_MS = 50
 const IDLE_ERROR_EXIT_WAIT_MS = 2_500
 
-export type IdleDaemonCleanupOutcome = 'retired' | 'busy' | 'replaced' | 'retiring-timeout'
-
-export type OrphanedDaemonCleanupResult = {
-  /** Reports shutdown or confirmed stale-process termination. */
-  cleaned: boolean
-  /** Number of live PTY sessions killed during cleanup (surfaced to the user). */
-  killedCount: number
-  /** Live chat relays the stop ended (v63+ daemons); kept apart so PTY counts read as before. */
-  killedRelayCount?: number
-  /** Distinguishes acknowledged retirement timeouts from busy daemons during idle-only cleanup. */
-  idleOutcome?: IdleDaemonCleanupOutcome
-}
-
 export async function cleanupDaemonForProtocol(
   runtimeDir: string,
   protocolVersion: number,
@@ -61,6 +50,8 @@ export async function cleanupDaemonForProtocol(
     /** Leave a reused adoption client connected when shutdownIfIdle declines (busy) so handover/preservation has no zero-client gap. */ keepClientOnBusy?: boolean
     /** Known incumbent PID used to verify process exit before treating an unconfirmed dead socket as retired. */ observedPid?: number
     /** Override idle-retire process exit wait (testing). */ idleRetireWaitMs?: number
+    /** Invoked immediately when the daemon acknowledges shutdownIfIdle before exit waits begin. */
+    onShutdownAccepted?: () => void
   }
 ): Promise<OrphanedDaemonCleanupResult> {
   const expectedOwnerPid = typeof expectedOwner === 'number' ? expectedOwner : expectedOwner?.pid
@@ -173,6 +164,7 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0, idleOutcome: 'busy' }
       }
       didRequestShutdown = true
+      options?.onShutdownAccepted?.()
     } else {
       const sessions: ListSessionsResult = await client
         .request<ListSessionsResult>('listSessions', undefined)
@@ -288,14 +280,11 @@ export async function cleanupDaemonForProtocol(
           listenerDrainMs: IDLE_RETIRE_LISTENER_DRAIN_MS
         }
       )
-      if (waitStatus === 'exited') {
-        return { cleaned: true, killedCount, killedRelayCount, idleOutcome: 'retired' }
-      }
-      return {
-        cleaned: false,
-        killedCount: 0,
-        idleOutcome: waitStatus === 'replaced' ? 'replaced' : 'retiring-timeout'
-      }
+      const idleOutcome =
+        waitStatus === 'replaced' ? ('replaced' as const) : ('retiring-timeout' as const)
+      return waitStatus === 'exited'
+        ? { cleaned: true, killedCount, killedRelayCount, idleOutcome: 'retired' }
+        : { cleaned: false, killedCount: 0, idleOutcome }
     }
     const exited = options?.waitForProcessExit
       ? await waitForDaemonEndpointAndProcessDead(

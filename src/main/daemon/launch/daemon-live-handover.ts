@@ -1,5 +1,8 @@
 import { DaemonClient } from '../transport/client/daemon-client'
-import type { ExportHandoverStateResult } from '../protocol/daemon-handover-protocol'
+import type {
+  CompleteHandoverRetirementResult,
+  ExportHandoverStateResult
+} from '../protocol/daemon-handover-protocol'
 import {
   PROTOCOL_VERSION,
   RUST_PTY_HANDOVER_PROTOCOL_VERSION
@@ -243,8 +246,12 @@ export async function trySameProtocolDaemonHandover(params: {
     }
 
     incumbentRetired = true
-    params.onIncumbentRetiring?.()
-    await incumbent.request('completeHandoverRetirement', undefined, 5_000).catch(() => {})
+    const retireReply = await incumbent
+      .request<CompleteHandoverRetirementResult>('completeHandoverRetirement', undefined, 5_000)
+      .catch(() => null)
+    if (retireReply?.retiring === true) {
+      params.onIncumbentRetiring?.()
+    }
     incumbent.disconnect()
 
     stage = 'rebind'
@@ -270,6 +277,8 @@ export async function trySameProtocolDaemonHandover(params: {
         onIncumbentRetiring: () => {
           incumbentRetired = true
           exportedBundlePath = null
+        },
+        onIncumbentRetirementAccepted: () => {
           params.onIncumbentRetiring?.()
         }
       }))

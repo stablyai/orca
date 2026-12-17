@@ -23,7 +23,6 @@ import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { daemonMayStillRunFromPidRecord } from './daemon-legacy-process-liveness'
 import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
-import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import {
   readDaemonPidRecordAsync,
   sameEndpointIdentity,
@@ -31,44 +30,16 @@ import {
 } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
+import type { ReplacementPreflightOptions } from './daemon-spawner-types'
 export type { DaemonLaunchPolicy } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
 import { replaceStaleOrMismatchedDaemon } from './daemon-stale-replacement'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import type { DaemonClient } from '../transport/client/daemon-client'
-import type { SameProtocolHandoverAttemptFn } from './daemon-live-handover'
 
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
-
-type PreserveDaemon = (
-  mode?: 'degraded-new-pty-fallback',
-  connectedClient?: DaemonClient
-) => Promise<DaemonProcessHandle>
-
-type ReplacementPreflightOptions = {
-  runtimeDir: string
-  socketPath: string
-  tokenPath: string
-  entryPath: string
-  /** Absolute deadline for the whole adopt-or-replace decision; see DAEMON_RECOVERY_BUDGET_MS. */
-  recoveryDeadlineMs: number
-  attributedReason: DaemonReplaceReason | null
-  initialOwner: DaemonPidOwner | null
-  restartOwner?: DaemonEndpointIdentity | null
-  isRestartCanceled?: () => boolean
-  isRestartInFlight?: () => boolean
-  adoptionIdentity: DaemonEndpointIdentity | null
-  releaseAdoptionClient: () => void
-  takeAdoptionClient: () => DaemonClient | null
-  preserveDaemon: PreserveDaemon
-  tryLiveHandover?: SameProtocolHandoverAttemptFn
-  launchNonce: string
-  signal?: AbortSignal
-  onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
-}
 
 export async function reclaimPreviousBootDaemonPid(
   pidPath: string,
@@ -154,20 +125,25 @@ export async function prepareDaemonReplacement(
         { cleanupIdleDaemon: cleanupDaemonForProtocol }
       )
     }
-    const { cleaned, idleOutcome } = await cleanupDaemonForProtocol(
-      runtimeDir,
-      PROTOCOL_VERSION,
-      expected,
-      { idleOnly: true, isCanceled, existingClient: takeAdoptionClient() ?? undefined }
-    )
-    if (!cleaned) {
-      if (idleOutcome === 'replaced' || idleOutcome === 'retiring-timeout') {
+    let shutdownAccepted = false
+    const { cleaned } = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expected, {
+      idleOnly: true,
+      isCanceled,
+      existingClient: takeAdoptionClient() ?? undefined,
+      onShutdownAccepted: () => {
+        shutdownAccepted = true
         options.onIncumbentReplaced?.(expected)
       }
+    })
+    if (!cleaned) {
       return reprobeOwner()
     }
-    trackDaemonReplaced(reason === 'failed_health_check' ? (attributedReason ?? reason) : reason, 0)
-    options.onIncumbentReplaced?.(expected)
+    if (shutdownAccepted) {
+      trackDaemonReplaced(
+        reason === 'failed_health_check' ? (attributedReason ?? reason) : reason,
+        0
+      )
+    }
     return null
   }
   const pidRecord = await readDaemonPidRecordAsync(pidPath)

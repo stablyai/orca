@@ -1,7 +1,9 @@
 import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
+import type { DaemonClient } from '../transport/client/daemon-client'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import type { SameProtocolHandoverAttemptFn } from './daemon-live-handover'
 import type { DaemonRespawnThrottle } from './daemon-respawn-throttle'
 
 export type DaemonConnectionInfo = {
@@ -79,4 +81,42 @@ export type DaemonLaunchPolicy = {
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+}
+
+export type IdleDaemonCleanupOutcome = 'retired' | 'busy' | 'replaced' | 'retiring-timeout'
+
+export type OrphanedDaemonCleanupResult = {
+  /** Reports shutdown or confirmed stale-process termination. */
+  cleaned: boolean
+  /** Number of live PTY sessions killed during cleanup (surfaced to the user). */
+  killedCount: number
+  /** Live chat relays the stop ended (v63+ daemons); kept apart so PTY counts read as before. */
+  killedRelayCount?: number
+  /** Distinguishes acknowledged retirement timeouts from busy daemons during idle-only cleanup. */
+  idleOutcome?: IdleDaemonCleanupOutcome
+}
+
+export type ReplacementPreflightOptions = {
+  runtimeDir: string
+  socketPath: string
+  tokenPath: string
+  entryPath: string
+  /** Absolute deadline for the whole adopt-or-replace decision; see DAEMON_RECOVERY_BUDGET_MS. */
+  recoveryDeadlineMs: number
+  attributedReason: DaemonReplaceReason | null
+  initialOwner: DaemonPidOwner | null
+  restartOwner?: DaemonEndpointIdentity | null
+  isRestartCanceled?: () => boolean
+  isRestartInFlight?: () => boolean
+  adoptionIdentity: DaemonEndpointIdentity | null
+  releaseAdoptionClient: () => void
+  takeAdoptionClient: () => DaemonClient | null
+  preserveDaemon: (
+    mode?: 'degraded-new-pty-fallback',
+    connectedClient?: DaemonClient
+  ) => Promise<DaemonProcessHandle>
+  tryLiveHandover?: SameProtocolHandoverAttemptFn
+  launchNonce: string
+  signal?: AbortSignal
+  onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
 }

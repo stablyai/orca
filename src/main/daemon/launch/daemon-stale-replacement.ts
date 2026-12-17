@@ -49,6 +49,7 @@ export async function replaceStaleOrMismatchedDaemon(
   const replacementLabel = params.stalePackagedBundle
     ? 'launched before the current app bundle was installed'
     : 'launched from a different app path'
+  let shutdownAccepted = false
   try {
     const { cleaned, idleOutcome } = await cleanupIdle(
       params.runtimeDir,
@@ -59,14 +60,17 @@ export async function replaceStaleOrMismatchedDaemon(
         idleOnly: true,
         keepClientOnBusy: true,
         ...(adoptedForCleanup ? { existingClient: adoptedForCleanup } : {}),
-        ...(incumbentPid !== undefined ? { observedPid: incumbentPid } : {})
+        ...(incumbentPid !== undefined ? { observedPid: incumbentPid } : {}),
+        onShutdownAccepted: () => {
+          shutdownAccepted = true
+          if (params.expectedOwner) {
+            params.onIncumbentReplaced?.(params.expectedOwner)
+          }
+        }
       }
     )
     if (!cleaned) {
       if (idleOutcome === 'replaced') {
-        if (params.expectedOwner) {
-          params.onIncumbentReplaced?.(params.expectedOwner)
-        }
         // A concurrent fresh daemon already claimed the endpoint while the old one retired; adopt it normally.
         console.warn('[daemon] Adopting fresh replacement daemon that claimed the endpoint')
         adoptedForCleanup?.disconnect()
@@ -74,9 +78,6 @@ export async function replaceStaleOrMismatchedDaemon(
         return await params.preserveDaemon()
       }
       if (idleOutcome === 'retiring-timeout') {
-        if (params.expectedOwner) {
-          params.onIncumbentReplaced?.(params.expectedOwner)
-        }
         // Daemon already acknowledged shutdownIfIdle and closed its endpoint; never hand over or preserve it.
         throw new DaemonEndpointOwnershipError(
           'Daemon replacement aborted: the retiring idle daemon did not exit in time'
@@ -96,20 +97,21 @@ export async function replaceStaleOrMismatchedDaemon(
         }
       })
       if (handover?.status === 'handed-over') {
-        if (params.expectedOwner) {
-          params.onIncumbentReplaced?.(params.expectedOwner)
-        }
         return handover.handle
       }
-      // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
-      if (handover?.status !== 'incumbent-exited') {
-        console.warn(
-          `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
-        )
-        const preservedClient = adoptedForCleanup?.isConnected() ? adoptedForCleanup : undefined
-        adoptedForCleanup = undefined
-        return await params.preserveDaemon(undefined, preservedClient)
+      // Incumbent crashed before handover connected: proceed to launch without a competing replaced event.
+      if (handover?.status === 'incumbent-exited') {
+        return null
       }
+      console.warn(
+        `[daemon] Preserving daemon ${replacementLabel} because it is not idle or could not retire cleanly`
+      )
+      const preservedClient = adoptedForCleanup?.isConnected() ? adoptedForCleanup : undefined
+      adoptedForCleanup = undefined
+      return await params.preserveDaemon(undefined, preservedClient)
+    }
+    if (!shutdownAccepted) {
+      return null
     }
   } finally {
     adoptedForCleanup?.disconnect()
@@ -121,8 +123,5 @@ export async function replaceStaleOrMismatchedDaemon(
   )
   // Never run unfenced killStaleDaemon() after idle retirement: a concurrent fresh daemon must be adopted, not killed.
   trackDaemonReplaced(params.stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
-  if (params.expectedOwner) {
-    params.onIncumbentReplaced?.(params.expectedOwner)
-  }
   return null
 }
