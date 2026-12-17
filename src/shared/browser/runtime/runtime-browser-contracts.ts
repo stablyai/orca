@@ -164,6 +164,13 @@ export type BrowserScreencastResult =
 
 export type BrowserEvalResult = { result: string; origin: string }
 
+/** `forwardKeypress`: focus is in a frame the page script cannot reach, so nothing was read. */
+export type BrowserCopySelectionResult = {
+  text: string
+  tooLarge: boolean
+  forwardKeypress: boolean
+}
+
 export type BrowserTabInfo = {
   generation?: number
   browserPageId: string

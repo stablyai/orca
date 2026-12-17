@@ -19,7 +19,7 @@ import type { BrowserPageEditCommand } from '../assemble-chrome/context-menu/bro
 import type {
   RemoteBrowserClipboardChord,
   RemoteBrowserClipboardCommand
-} from './remote-browser-clipboard-command'
+} from '../../../../../shared/browser/runtime/remote-browser-clipboard-command'
 
 export type CopyWrite = { text: string }
 

@@ -18,6 +18,7 @@ const HUMAN_VIEWER_BROWSER_RPC_METHODS = new Set<string>([
   'browser.dialogDismiss',
   'browser.pagePromptAnswer',
   'browser.fileChooserAnswer',
+  'browser.copySelection',
   'browser.keyboardInsertText',
   'browser.keypress',
   'browser.type',
