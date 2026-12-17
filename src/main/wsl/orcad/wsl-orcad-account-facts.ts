@@ -6,12 +6,16 @@ import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
 import { orcadPublicKeyCommand } from '../host-lifecycle/wsl-host-ssh-orcad-conflict'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { ORCAD_BUN_RUNTIME_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 
 const USER_MARKER = '__ORCA_WSL_USER__ '
 const KEY_MARKER = '__ORCA_WSL_KEY__ '
 const PEER_MARKER = '__ORCA_WSL_PEER__ '
 // Every managed orcad's argv names its entry this way; the probe's own argv runs as this account.
 const ORCAD_ARGV = '/orcad.js --json --bind '
+// The runtimes the slot guard accepts as a server's argv0. A wrapper such as `su nobody -c "node …"`
+// carries the same entry in its argv under its own (often root) uid, so only the runtime names the owner.
+const ORCAD_RUNTIMES = `node | node[0-9.]* | nodejs | bun | bun[0-9.]* | ${ORCAD_BUN_RUNTIME_FILENAME} | electron`
 
 /** Test seams: where the probe reads the process list, and the /proc it falls back to. */
 type FactsSources = { processes: string; procRoot: string }
@@ -41,7 +45,8 @@ export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): str
     // Builtins only: minimal distros ship no awk (#65477).
     `_orca_peer=$(${sources.processes ?? PROCESSES} | while read -r _orca_uid _orca_args; do`,
     `[ "$_orca_uid" != "$_orca_me" ] || continue;`,
-    `case "$_orca_uid $_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) printf %s "$_orca_uid"; break;; esac; done);`,
+    `case "$_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) ;; (*) continue;; esac;`,
+    `_orca_argv0=\${_orca_args%% *}; case "\${_orca_argv0##*/}" in (${ORCAD_RUNTIMES}) printf %s "$_orca_uid"; break;; esac; done);`,
     `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
   ].join(' ')
 }

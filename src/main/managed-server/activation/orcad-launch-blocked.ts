@@ -10,6 +10,9 @@ export const ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE = 'orcad_recovery_launch_blocked
 
 /** The guard's reason code when a launch refused before spawning; null for any other failure. */
 export function orcadLaunchBlockedReason(error: unknown): string | null {
+  if (error instanceof OrcadLaunchBlockedError) {
+    return error.reason
+  }
   if (!isSshCommandExitError(error)) {
     return null
   }
@@ -62,13 +65,29 @@ function describeCheck(reason: string): string {
     : `Orca could not prove that no earlier server still owns the server data folder (${which}, probe ${probe[2]})`
 }
 
-/** Self-clearing refusals on one host, since its last settled recovery, before they are surfaced as lasting. */
+/** Self-clearing refusals on one host, since its last settled launch or recovery, before they are surfaced as lasting. */
 export const ORCAD_LAUNCH_BLOCK_RETRY_LIMIT = 3
 
 const RESTART_WSL =
   'for WSL, run wsl --shutdown, which also stops every other distro and Docker Desktop'
 
 const streaks = new Map<string, number>()
+
+/** One streak per host and activation root, shared by every launch and recovery there. */
+export function orcadLaunchBlockStreakKey(
+  conn: { getTarget?: () => { id: string } | { id: string; kind: string } },
+  activationRoot: string
+): string {
+  try {
+    const target = conn.getTarget?.()
+    if (target) {
+      return `${'kind' in target ? target.kind : 'ssh'}:${target.id}\0${activationRoot}`
+    }
+  } catch {
+    // A host that can't name itself still gets a bounded streak, keyed by its activation root.
+  }
+  return `unnamed\0${activationRoot}`
+}
 
 /**
  * Counts this refusal on `hostKey` and says whether it should still be retried silently: a
@@ -84,22 +103,83 @@ export function retryOrcadLaunchBlock(hostKey: string, reason: string): boolean 
   return count < ORCAD_LAUNCH_BLOCK_RETRY_LIMIT
 }
 
-/** Only a settled recovery (nothing to recover, or recovered) ends that host's streak. */
+/** Only a settled launch (ready) or recovery (nothing to recover, or recovered) ends that host's streak. */
 export function endOrcadLaunchBlockStreak(hostKey: string): void {
   streaks.delete(hostKey)
 }
 
-export function describeOrcadLaunchBlocked(reason: string, retried = true): string {
+/** Where the refused launch ran: inside an interrupted activation's recovery, or any other start. */
+export type OrcadLaunchBlockedContext = 'recovery' | 'launch'
+
+export function describeOrcadLaunchBlocked(
+  reason: string,
+  retried = true,
+  context: OrcadLaunchBlockedContext = 'recovery'
+): string {
   const transient = orcadLaunchBlockClearsItself(reason)
+  const since = context === 'recovery' ? 'a recovery' : 'a successful start'
+  const repeated = transient
+    ? `Launch checks that usually clear by themselves refused ${ORCAD_LAUNCH_BLOCK_RETRY_LIMIT} times without ${since} in between, so this is not clearing by itself. `
+    : ''
+  const then =
+    context === 'recovery'
+      ? 'then connect again; Orca then finishes the interrupted activation.'
+      : 'then connect again.'
   const advice =
     transient && retried
       ? `This usually clears by itself; connect again in a moment. If it keeps happening, restart the host (${RESTART_WSL}).`
       : // wsl --terminate keeps the WSL VM and its boot, so the same check refuses again; --shutdown restarts it.
-        `${transient ? `Launch checks that usually clear by themselves refused ${ORCAD_LAUNCH_BLOCK_RETRY_LIMIT} times without a recovery in between, so this is not clearing by itself. ` : ''}` +
-        `Stop any orcad process left running on the host, or restart the host (${RESTART_WSL}), ` +
-        'then connect again; Orca then finishes the interrupted activation.'
-  return (
-    `The interrupted activation could not be finished: the server did not start because ` +
-    `${describeCheck(reason)} (launch check ${reason}). Nothing was started or changed. ${advice}`
-  )
+        `${repeated}Stop any orcad process left running on the host, or restart the host (${RESTART_WSL}), ${then}`
+  const lead =
+    context === 'recovery'
+      ? 'The interrupted activation could not be finished: the server did not start because'
+      : 'Orca’s server did not start because'
+  return `${lead} ${describeCheck(reason)} (launch check ${reason}). Nothing was started or changed. ${advice}`
+}
+
+/**
+ * A launch the slot guard refused before spawning, with readable text in place of the command.
+ * `retry` is false for a lasting check, or a self-clearing one that has repeated past the limit:
+ * retry ladders stop on it and surface the message.
+ */
+export class OrcadLaunchBlockedError extends Error {
+  constructor(
+    readonly reason: string,
+    readonly retry: boolean,
+    options?: { cause?: unknown }
+  ) {
+    super(describeOrcadLaunchBlocked(reason, retry, 'launch'), options)
+    this.name = 'OrcadLaunchBlockedError'
+  }
+}
+
+/** One launch's view of its host's refusal streak: a refusal is typed and counted, a ready start ends the run. */
+export function orcadLaunchBlockTracker(
+  conn: Parameters<typeof orcadLaunchBlockStreakKey>[0],
+  activationRoot: string
+): { refusal: (error: unknown) => unknown; settle: (state: string) => void } {
+  const key = orcadLaunchBlockStreakKey(conn, activationRoot)
+  return {
+    // A guard refusal reads as its check, never as the command dump, on every launch path.
+    refusal: (error) => toOrcadLaunchBlockedError(error, key) ?? error,
+    settle: (state) => {
+      if (state === 'ready') {
+        endOrcadLaunchBlockStreak(key)
+      }
+    }
+  }
+}
+
+/** Counts a refused launch on its host's streak; null when `error` is no guard refusal. */
+export function toOrcadLaunchBlockedError(
+  error: unknown,
+  hostKey: string
+): OrcadLaunchBlockedError | null {
+  const reason = orcadLaunchBlockedReason(error)
+  if (reason === null) {
+    return null
+  }
+  return error instanceof OrcadLaunchBlockedError
+    ? error
+    : new OrcadLaunchBlockedError(reason, retryOrcadLaunchBlock(hostKey, reason), { cause: error })
 }

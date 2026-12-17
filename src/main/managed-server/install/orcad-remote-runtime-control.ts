@@ -1,14 +1,10 @@
 import { ORCAD_STARTUP_READINESS_TIMEOUT_MS } from '../../../shared/remote-runtime/orcad-distribution/orcad-profile-preflight'
 import { ORCAD_LAUNCH_REUSED_MARKER, ORCAD_LAUNCH_SPAWNED_MARKER } from './orcad-remote-pid-marker'
 import {
-  parseEndpointPort,
   parseLaunchMarkerPid,
-  parseOrcadRuntimeMetadataEndpoint,
   parseReusedIncumbentPid,
-  posixLiveSlotMetadataCommand,
   posixRepairVerifiedSlotPidCommand
 } from './orcad-runtime-metadata-parse'
-import type { ServeReadiness } from '../../server/serve-readiness'
 import {
   orcadLaunchCommand,
   parseOrcadReadinessOutput,
@@ -30,6 +26,8 @@ import {
   parseOrcadReadinessWaitOutput
 } from './orcad-remote-readiness-wait'
 import type { OrcadHostTransport } from './orcad-host-transport'
+import { orcadLaunchBlockTracker } from '../activation/orcad-launch-blocked'
+import { readinessMatchesReusedIncumbent } from './orcad-reused-incumbent-readiness'
 import { prepareOrcadLaunchSshAuth } from './orcad-ssh-auth-sock'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
@@ -119,39 +117,6 @@ export function withoutAbortSignal<T extends { signal?: AbortSignal }>(
   return rest
 }
 
-async function readinessMatchesReusedIncumbent(
-  target: OrcadRemoteExecTarget,
-  spec: Pick<OrcadLaunchSpec, 'userDataDir' | 'remoteInstallDir' | 'nodePath'>,
-  reusedPid: number,
-  readiness: ServeReadiness
-): Promise<boolean> {
-  if (isWindowsRemoteHost(target.host)) {
-    return true
-  }
-  if (!readiness.runtimeId) {
-    return false
-  }
-  if (readiness.health?.pid !== undefined && readiness.health.pid !== reusedPid) {
-    return false
-  }
-  const raw = await execOrcadRemote(
-    target,
-    posixLiveSlotMetadataCommand({
-      host: target.host,
-      userDataDir: spec.userDataDir,
-      remoteInstallDir: spec.remoteInstallDir,
-      pid: reusedPid,
-      legacyNodePath: spec.nodePath
-    })
-  )
-  const meta = parseOrcadRuntimeMetadataEndpoint(raw, readiness.runtimeId)
-  if (!meta || meta.pid !== reusedPid) {
-    return false
-  }
-  const readyPort = parseEndpointPort(readiness.boundEndpoint)
-  return readyPort === null || readyPort === meta.port
-}
-
 export type OrcadLaunchOwnership = 'launched' | 'reused' | 'blocked'
 export type OrcadLaunchReadinessResult = OrcadReadinessParse & { reusedIncumbent?: boolean }
 
@@ -165,6 +130,7 @@ export async function launchOrcadAndAwaitReadiness(
 ): Promise<OrcadLaunchReadinessResult> {
   let reusedIncumbent = false
   let reusedPid: number | null = null
+  const launchBlocks = orcadLaunchBlockTracker(target.conn, spec.activationRoot)
   if (isWindowsRemoteHost(target.host)) {
     const slotAnswer = await execOrcadRemote(
       target,
@@ -204,7 +170,7 @@ export async function launchOrcadAndAwaitReadiness(
       } else {
         await authSock.handleLaunchError(error, target)
       }
-      throw error
+      throw launchBlocks.refusal(error)
     }
     const outputLines = launchOutput.split(/\r?\n/u).map((line) => line.trim())
     if (outputLines.includes(ORCAD_LAUNCH_REUSED_MARKER)) {
@@ -256,7 +222,11 @@ export async function launchOrcadAndAwaitReadiness(
       let matched = false
       if (reusedPid !== null) {
         try {
-          matched = await readinessMatchesReusedIncumbent(target, spec, reusedPid, last.readiness)
+          matched = await readinessMatchesReusedIncumbent(
+            (command) => execOrcadRemote(target, command),
+            { host: target.host, spec, pid: reusedPid },
+            last.readiness
+          )
         } catch (error) {
           if (
             (error instanceof Error && error.name === 'AbortError') ||
@@ -293,6 +263,7 @@ export async function launchOrcadAndAwaitReadiness(
     // An exited launch answers as the deadline would, so callers attach the same log tail.
     const launchExited = !reusedIncumbent && orcadLaunchExitedDuringWait(target.host, output)
     if (last.state !== 'pending' || launchExited) {
+      launchBlocks.settle(last.state)
       return reusedIncumbent ? { ...last, reusedIncumbent: true } : last
     }
     await sleep(READINESS_RETRY_PAUSE_MS)

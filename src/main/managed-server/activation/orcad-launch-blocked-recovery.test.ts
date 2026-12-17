@@ -10,15 +10,18 @@ import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { posixSlotLaunchGuardCommands } from '../install/orcad-remote-pid-marker'
 import { FakeOrcadHost, NEW, OLD } from './orcad-activation-host-test-harness'
 import { recoverInterruptedOrcadActivation } from './orcad-activation-recovery'
-import { serializeOrcadActivationTransaction } from './orcad-activation-transaction'
+import {
+  orcadActivationTransactionRoot,
+  serializeOrcadActivationTransaction
+} from './orcad-activation-transaction'
 import {
   createOrcadActivationTransaction,
   withOrcadActivationIncumbentStopped
 } from './orcad-activation-transaction-transitions'
 import { emptyOrcadActivationRecord, withActivatedVersion } from './orcad-activation-record'
-import { orcadActivationHostKey } from './orcad-activation-failure-note'
 import {
   describeOrcadLaunchBlocked,
+  orcadLaunchBlockStreakKey,
   endOrcadLaunchBlockStreak,
   orcadLaunchBlockClearsItself,
   orcadLaunchBlockedReason
@@ -74,10 +77,10 @@ const slot = {
 afterEach(() => {
   transport.host = null
   transport.launchBlocked = null
-  // The streak is per process; `slot` names no target, so recovery keys it by its remote home.
-  endOrcadLaunchBlockStreak(`unnamed\0${slot.remoteHome}`)
-  for (const id of ['wsl:Ubuntu', 'wsl:Debian']) {
-    endOrcadLaunchBlockStreak(orcadActivationHostKey({ ...slot, conn: wslConn(id) }) ?? '')
+  // The streak is per process: clear every host these tests use.
+  const root = orcadActivationTransactionRoot(slot.host, slot.remoteHome)
+  for (const conn of [slot.conn, wslConn('wsl:Ubuntu'), wslConn('wsl:Debian')]) {
+    endOrcadLaunchBlockStreak(orcadLaunchBlockStreakKey(conn, root))
   }
 })
 

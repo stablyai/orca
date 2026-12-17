@@ -1,6 +1,7 @@
 // Reconcile interrupted transactions to the recorded slot and state; retain the fence whenever ownership remains unproven.
 import type { ServeReadiness } from '../../server/serve-readiness'
 import {
+  orcadActivationTransactionRoot,
   planOrcadTransactionRecovery,
   type OrcadActivationTransaction
 } from './orcad-activation-transaction'
@@ -32,13 +33,14 @@ import { errorMessage } from '../../../shared/errors/error-message'
 import { isOrcadLaunchFailure } from './orcad-launch-failure'
 import {
   clearOrcadActivationFailure,
-  lastOrcadActivationFailure,
-  orcadActivationHostKey
+  lastOrcadActivationFailure
 } from './orcad-activation-failure-note'
 import {
   describeOrcadLaunchBlocked,
   ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
   endOrcadLaunchBlockStreak,
+  OrcadLaunchBlockedError,
+  orcadLaunchBlockStreakKey,
   retryOrcadLaunchBlock,
   orcadLaunchBlockedReason
 } from './orcad-launch-blocked'
@@ -74,9 +76,12 @@ export async function recoverInterruptedOrcadActivation(
   return result
 }
 
-/** A host that can't name itself still gets a bounded streak, keyed by its remote home. */
+/** The same streak the relaunch's own refusals count on (launchOrcadAndAwaitReadiness). */
 function launchBlockStreakKey(options: OrcadActivationRecoveryOptions): string {
-  return orcadActivationHostKey(options) ?? `unnamed\0${options.remoteHome}`
+  return orcadLaunchBlockStreakKey(
+    options.conn,
+    orcadActivationTransactionRoot(options.host, options.remoteHome)
+  )
 }
 
 async function recoverOnce(
@@ -124,7 +129,11 @@ async function recoverOnce(
     if (blocked !== null) {
       // Retried unverifiable work would hit the same refusal on every connect; surface a lasting one,
       // and a self-clearing one once it repeats, so no caller retries it silently without end.
-      const retry = retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked)
+      // The relaunch already counted its refusal; a raw one (no such path today) counts here.
+      const retry =
+        error instanceof OrcadLaunchBlockedError
+          ? error.retry
+          : retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked)
       return {
         outcome: 'refused',
         verdict: 'unverifiable',

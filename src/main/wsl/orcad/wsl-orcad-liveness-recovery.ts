@@ -1,5 +1,6 @@
 /** C4 recovery uses bounded relaunch backoff, then census before publishing terminal verdicts. Recovery is never a user action, so it needs a confirmed-running distro and never boots one (E9). */
 import { OrcadHostUnsupportedError } from '../../orcad/diagnostics/orcad-host-unavailable'
+import { OrcadLaunchBlockedError } from '../../managed-server/activation/orcad-launch-blocked'
 import {
   OrcadManagedIdentityError,
   OrcadManagedPairingRejectedError
@@ -112,8 +113,10 @@ export async function recoverWslOrcad(
       if (!context.current()) {
         return null
       }
-      // Provably final (unsupported distro, changed account, sealed refusals); an unclassified `foreign` answer may be a restart, so it backs off.
+      // Provably final (unsupported distro, changed account, sealed refusals, a launch check that
+      // won't clear by itself); an unclassified `foreign` answer may be a restart, so it backs off.
       if (
+        (error instanceof OrcadLaunchBlockedError && !error.retry) ||
         error instanceof OrcadHostUnsupportedError ||
         error instanceof OrcadManagedPairingRejectedError ||
         (error instanceof OrcadManagedIdentityError &&

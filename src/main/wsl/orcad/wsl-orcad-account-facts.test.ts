@@ -53,6 +53,22 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
     expect(facts?.otherServerAccount?.uid).toBe('0')
   })
 
+  // A server started with `su nobody -c "node …"` sits under its root su parent, whose argv carries the
+  // same entry: the notice names the account the server runs as, not the parent's.
+  it("names the server's own account, not its su parent's", () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const orcad = '/srv/.orca-remote/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768'
+    const lines = [
+      `    0 su nobody -s /bin/sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `    0 sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `65534 /srv/.orca-remote/1.4.274/node --max-old-space-size=4096 ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe('65534')
+  })
+
   // #65477: stock Fedora WSL has no awk and no procps; the scan reads /proc there instead.
   it.each([
     ['with awk and ps', ''],

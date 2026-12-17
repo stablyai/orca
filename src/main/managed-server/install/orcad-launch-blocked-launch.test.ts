@@ -1,0 +1,99 @@
+// Any launch the slot guard refuses reads as its check, on every path, and counts toward the cap.
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as ExecModule from '../../ssh/remote-exec/remote-exec-command'
+import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
+import type { OrcadHostTransport } from './orcad-host-transport'
+import { launchOrcadAndAwaitReadiness } from './orcad-remote-runtime-control'
+import { readyLine } from '../activation/orcad-activation-host-test-harness'
+import {
+  endOrcadLaunchBlockStreak,
+  OrcadLaunchBlockedError,
+  orcadLaunchBlockStreakKey
+} from '../activation/orcad-launch-blocked'
+
+const host = vi.hoisted((): { blocked: string | null } => ({ blocked: null }))
+vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => {
+  const actual = await original<typeof ExecModule>()
+  return {
+    ...actual,
+    execCommand: async (_conn: unknown, command: string) => {
+      if (command.includes('ORCAD_LAUNCH_SPAWNED')) {
+        if (host.blocked !== null) {
+          throw actual.sshCommandExitError(
+            command,
+            1,
+            `ORCAD_LAUNCH_BLOCKED\nORCAD_LAUNCH_BLOCKED_REASON=${host.blocked}\n`
+          )
+        }
+        return 'ORCAD_LAUNCH_SPAWNED\n1\n'
+      }
+      // Readiness: the spawned orcad is ready.
+      return `${readyLine('0.1.0+aa01')}\n`
+    }
+  }
+})
+
+const ACTIVATION_ROOT = '/home/u/.orca-remote/.orcad-activation-transaction'
+const target = {
+  getTarget: () => ({ kind: 'wsl', id: 'wsl:Ubuntu', distro: 'Ubuntu', label: 'Ubuntu' })
+}
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the mocked execCommand answers every command.
+const conn = target as unknown as OrcadHostTransport
+
+afterEach(() => {
+  host.blocked = null
+  endOrcadLaunchBlockStreak(orcadLaunchBlockStreakKey(conn, ACTIVATION_ROOT))
+})
+
+function launch(blocked: string | null): ReturnType<typeof launchOrcadAndAwaitReadiness> {
+  host.blocked = blocked
+  return launchOrcadAndAwaitReadiness(
+    { conn, host: getRemoteHostPlatform('linux-x64'), sleep: async () => {} },
+    {
+      remoteInstallDir: '/home/u/.orca-remote/orcad-0.1.0+aa01',
+      nodePath: '/usr/bin/node',
+      fullVersion: '0.1.0+aa01',
+      userDataDir: '/home/u/.orca',
+      bindHost: '127.0.0.1',
+      port: 7777,
+      activationRoot: ACTIVATION_ROOT
+    }
+  )
+}
+
+async function refusal(blocked: string): Promise<OrcadLaunchBlockedError> {
+  const error = await launch(blocked).catch((caught: unknown) => caught)
+  if (!(error instanceof OrcadLaunchBlockedError)) {
+    throw new Error(`expected a launch refusal, got ${String(error)}`)
+  }
+  return error
+}
+
+describe('a launch the slot guard refuses, outside any activation recovery', () => {
+  it('reads as the refusing check with what to do, never as the launch command', async () => {
+    const error = await refusal('S2')
+    expect(error.reason).toBe('S2')
+    expect(error.retry).toBe(false)
+    expect(error.message).toContain('runs as another user')
+    expect(error.message).toContain('(launch check S2)')
+    expect(error.message).toContain('wsl --shutdown')
+    expect(error.message).not.toContain('interrupted activation')
+    expect(error.message).not.toMatch(/orcad_|ORCAD_LAUNCH_BLOCKED|Command "/u)
+  })
+
+  it('retries self-clearing checks until three refuse without a start in between', async () => {
+    expect((await refusal('M2')).retry).toBe(true)
+    expect((await refusal('M1')).retry).toBe(true)
+    const third = await refusal('S1')
+    expect(third.retry).toBe(false)
+    expect(third.message).toContain('refused 3 times without a successful start in between')
+  })
+
+  it('starts counting again after a launch that became ready', async () => {
+    expect((await refusal('M2')).retry).toBe(true)
+    expect((await refusal('M2')).retry).toBe(true)
+    await expect(launch(null)).resolves.toMatchObject({ state: 'ready' })
+    expect((await refusal('M2')).retry).toBe(true)
+    expect((await refusal('M2')).retry).toBe(true)
+  })
+})
