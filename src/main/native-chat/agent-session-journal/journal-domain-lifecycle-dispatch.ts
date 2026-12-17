@@ -10,6 +10,7 @@ import { insertJournalDomainQueueRow, journalDomainQueueRow } from './journal-do
 import { isQueuedAgentJournalSubmission } from '../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionSendBodyFingerprint } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
+import { unsentSendIsOwnersWork } from './queued-messages/journal-unsent-send-hold'
 
 /** A failed start returns the person's text and room posts; dispatch owns its rejection. */
 export function applyJournalDomainLifecycleDispatches(
@@ -55,16 +56,11 @@ export function applyJournalDomainLifecycleDispatches(
     if (input.keepFailedStart && dispatch.state === 'rejected') {
       const attempt = readJournalDomainSubmissionAttempt(db, target, dispatch.clientMessageId)
       const body = attempt && readJournalDomainSubmissionBody(db, target, dispatch.clientMessageId)
-      // A senderless room post (origin null) is kept as unattended work, like an automation run.
-      const kept =
-        attempt &&
-        (attempt.admission.sourceKind === 'user' ||
-          (attempt.admission.sourceKind === null && attempt.admission.origin !== 'host'))
       if (
         attempt &&
         attempt.admission.familyId === null &&
         body?.kind === 'message' &&
-        (kept || body.origin === 'automation-run') &&
+        unsentSendIsOwnersWork(attempt.admission.sourceKind, attempt.admission.origin, body) &&
         !body.command &&
         !journalDomainQueueRow(db, target, dispatch.clientMessageId)
       ) {

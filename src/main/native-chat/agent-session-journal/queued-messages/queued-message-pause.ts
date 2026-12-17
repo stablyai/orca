@@ -205,10 +205,12 @@ function heldSince(
     latestPersonAcceptedTurnSequence?: number
   }
 ): boolean {
-  const accepted =
-    card.unattended === false || card.body?.origin === 'automation-run'
-      ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
-      : input.latestAcceptedTurnSequence
+  // Only other agents' mail and legacy non-run cards are released by any later turn.
+  const run = card.body?.origin === 'automation-run'
+  const forPerson = card.unattended === undefined ? run : !card.unattended || !card.body?.from
+  const accepted = forPerson
+    ? (input.latestPersonAcceptedTurnSequence ?? input.latestAcceptedTurnSequence)
+    : input.latestAcceptedTurnSequence
   return sequence > Math.max(accepted, input.marks.resumedSequence)
 }
 
