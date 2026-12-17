@@ -377,6 +377,68 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
+  it('keeps the status card live when drain trims turn 1 before stateOnly turn-ended, and preserves turn 3 across late turn-ended', async () => {
+    const {
+      bridge,
+      routed,
+      owed,
+      deleted,
+      externalId,
+      cancelSpy,
+      startTurn,
+      endTurn,
+      emitActivity,
+      advanceNow,
+      store,
+      raw,
+      close
+    } = setup({ outcome: 'accepted' })
+
+    // L2: drain-first order — drain answers om_msg_0001 before stateOnly turn-ended(1001) arrives.
+    await bridge.dispatchInbound(routed('om_msg_0001'))
+    startTurn(1001, 'om_msg_0001')
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    owed.push(answeredRow(1, 'oc_dm'))
+    await bridge.drainReplies(APP)
+    endTurn({ turnId: 1001 })
+    await Promise.resolve()
+    expect(deleted).toEqual([])
+    expect(store.listPendingStatusCards(APP).map((c) => c.deliveryIds)).toEqual([['om_msg_0002']])
+
+    startTurn(2002, 'om_msg_0002')
+    await bridge.cancelConversation(APP, externalId, 'om_card_1', 1001)
+    expect(cancelSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { source: 'lark', externalId },
+      expect.any(String),
+      2002
+    )
+    owed.push(answeredRow(2, 'oc_dm'))
+    await bridge.drainReplies(APP)
+    endTurn({ turnId: 2002 })
+    await vi.waitFor(() => expect(store.listPendingStatusCards(APP)).toEqual([]))
+
+    // L3: steered turn drains both rows, message 3 opens om_card_3, then late turn-ended for the drained turn arrives.
+    await bridge.dispatchInbound(routed('om_msg_0003'))
+    startTurn(3003, 'om_msg_0003')
+    await bridge.dispatchInbound(routed('om_msg_0004'))
+    owed.push(answeredRow(3, 'oc_dm', 'ans-34'), answeredRow(4, 'oc_dm', 'ans-34'))
+    await bridge.drainReplies(APP)
+
+    await bridge.dispatchInbound(routed('om_msg_0005'))
+    const msg5CardId = store.listPendingStatusCards(APP)[0]!.messageId
+    endTurn({ turnId: 3003 })
+    await Promise.resolve()
+    expect(deleted).toEqual([])
+    expect(store.listPendingStatusCards(APP).map((c) => c.messageId)).toEqual([msg5CardId])
+    advanceNow(10_000)
+    const patchesBefore = raw.patchCardMessage.mock.calls.length
+    emitActivity('Working on 5…')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(patchesBefore + 1))
+    expect(raw.patchCardMessage).toHaveBeenLastCalledWith(msg5CardId, expect.anything())
+    close()
+  })
+
   it('keeps a card installed while an earlier card of the same turn is being deleted', async () => {
     const deleting = Promise.withResolvers<void>()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recallAnsweredTurnCards only calls deleteMessage

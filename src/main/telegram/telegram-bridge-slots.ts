@@ -279,18 +279,10 @@ export async function settleTelegramTurnEnd(params: {
         ? ackReactions.clear(botId, [deliveryId])
         : ackReactions.clearConversation(botId, extId, true)
   })
-  const head = ui.turns.get(externalId)?.[0]
-  const headIdsBefore = head ? [...head.deliveryIds] : []
   await params.drainReplies(telegramBotId)
-  // Same head means the drain answered nothing here; otherwise the head is the next queued message.
-  // While a retry waits, the reply may still be owed, and its retry closes this slot itself.
-  const drainTrimmed = Boolean(head && headIdsBefore.some((id) => !head.deliveryIds.includes(id)))
-  if (
-    head &&
-    ui.turns.get(externalId)?.[0] === head &&
-    !drainTrimmed &&
-    !retryTimers.has(telegramBotId)
-  ) {
+  const head = (ui.turns.get(externalId) ?? []).find((s) => ui.matchesEndedTurn(s, event.turnId))
+  // Close only if a slot still shows the ended turn; retries close their own slot.
+  if (head && !retryTimers.has(telegramBotId)) {
     const clearAck = !fallbackDelivered && !(event.stateOnly && params.hasJournal)
     const endedId =
       event.answerDeliveryId && head.deliveryIds.includes(event.answerDeliveryId)
@@ -302,7 +294,7 @@ export async function settleTelegramTurnEnd(params: {
         await ackReactions.clear(telegramBotId, [endedId])
       }
     } else {
-      await ui.finishSlot(externalId)
+      await ui.finishSlot(externalId, head)
       if (clearAck) {
         await ackReactions.clear(telegramBotId, head.deliveryIds)
       }

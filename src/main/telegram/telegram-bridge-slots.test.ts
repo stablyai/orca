@@ -498,4 +498,239 @@ describe('TelegramTurnSlots', () => {
     expect(deletes()).toHaveLength(deletesAfterSweep)
     restarted.stopWatching()
   })
+
+  it('keeps the shared status and rebinds Stop across both turn-ended-first and drain-first orders', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'tg-slots-order-'))
+    dirs.push(dir)
+    const fake = new FakeTelegramServer()
+    servers.push(fake)
+    const baseUrl = await fake.start()
+    fake.registerBot(FAKE_TOKEN, {
+      id: Number(BOT_ID),
+      is_bot: true,
+      first_name: 'Scout',
+      username: 'scout_bot'
+    })
+    const client = new TelegramBotApiClient({ token: FAKE_TOKEN, apiBaseUrl: baseUrl })
+    const stateStore = new TelegramStateStore(join(dir, 'state.json'))
+    const nowMs = 1_700_000_000_000
+    const bot: Bot = BotSchema.parse({
+      id: 'bot-scout',
+      name: 'Scout',
+      hostId: 'local',
+      folder: 'scout',
+      folderWorkspaceId: 'ws-scout',
+      agent: 'codex',
+      avatar: null,
+      paused: false,
+      notifications: { needsPermission: true, taskComplete: true, couldNotFinish: true },
+      members: [],
+      slack: null,
+      linear: null,
+      github: null,
+      createdAt: nowMs,
+      updatedAt: nowMs
+    })
+    const router = new TelegramRouter({
+      stateStore,
+      recentContext: new TelegramRecentContext(),
+      getBot: () => bot,
+      now: () => nowMs
+    })
+    const extId = `telegram:${BOT_ID}:500001:dm`
+    const cred: TelegramBotCredential = {
+      telegramBotId: BOT_ID,
+      botToken: FAKE_TOKEN,
+      botUsername: 'scout_bot',
+      botName: 'Scout',
+      botId: 'bot-scout',
+      ownerUserId: '500001',
+      ownerName: 'Maya',
+      ownerUsername: 'maya',
+      updatedAt: '2026-12-09T00:00:00.000Z'
+    }
+    let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
+    const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
+    const owedRows: JournalConnectorReplyRow[] = []
+    const journal: ConnectorReplyJournal = {
+      read: async () => [...owedRows],
+      readOwed: async () => [...owedRows],
+      fillOutcomes: async () => false,
+      sent: async (keys) => {
+        const done = new Set(keys.map((k) => k.deliveryId))
+        for (let i = owedRows.length - 1; i >= 0; i -= 1) {
+          if (done.has(owedRows[i]!.deliveryId)) {
+            owedRows.splice(i, 1)
+          }
+        }
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow seam mock for slot-order tests
+    const seam = {
+      receipts: { known: () => false },
+      watch: (_h: unknown, listener: (e: ConversationEvent | ConversationSnapshot) => void) => {
+        watchListener = listener
+        return () => {
+          watchListener = null
+        }
+      },
+      start: async () => ({ initial: { outcome: 'accepted' as const } }),
+      send: async () => ({ outcome: 'accepted' as const }),
+      cancel: cancelSpy
+    } as unknown as ExternalConversationSeam
+    const bridge = new TelegramBridge({
+      seam: () => seam,
+      host: () => ({}) as never,
+      stateStore,
+      getClient: () => client,
+      listConnectedBotIds: () => [BOT_ID],
+      getBotForTelegramId: () => bot,
+      replyJournal: () => journal,
+      now: () => nowMs
+    })
+    const sendDm = async (updateId: number, msgId: number) => {
+      const r = await router.routeUpdate(cred, {
+        update_id: updateId,
+        message: {
+          message_id: msgId,
+          chat: { id: 500001, type: 'private' },
+          from: { id: 500001, is_bot: false, first_name: 'Maya' },
+          date: 1_700_000_000,
+          text: `msg ${msgId}`
+        }
+      })
+      if (r.kind === 'message') {
+        await bridge.dispatchInbound(r)
+      }
+    }
+    const pushRow = (msgId: number) =>
+      owedRows.push({
+        account: telegramReplyAccount(BOT_ID),
+        deliveryId: `tg:${BOT_ID}:500001:${msgId}`,
+        conversation: { source: 'telegram', externalId: extId },
+        sessionId: 's-1',
+        epoch: 'e-1',
+        messageId: `m-${msgId}`,
+        queued: false,
+        fill: {
+          answerDeliveryId: `ans-${msgId}`,
+          outcome: 'answered',
+          prose: `Answer ${msgId}`,
+          filledAt: 1_700_000_000_000
+        }
+      })
+    const stopTokenOfLastStatus = () => {
+      const m = fake.recordedCalls.findLast(
+        (c) => c.method === 'sendMessage' && c.body.text === 'Working on it…'
+      )?.body.reply_markup
+      const kb =
+        typeof m === 'object' && m !== null && 'inline_keyboard' in m ? m.inline_keyboard : null
+      const btn: unknown = Array.isArray(kb) && Array.isArray(kb[0]) ? kb[0][0] : null
+      return typeof btn === 'object' && btn !== null && 'callback_data' in btn
+        ? String(btn.callback_data)
+        : ''
+    }
+    const tapStop = async (updateId: number, id: string, data: string) => {
+      const cb = await router.routeUpdate(cred, {
+        update_id: updateId,
+        callback_query: { id, from: { id: 500001, is_bot: false, first_name: 'Maya' }, data }
+      })
+      if (cb.kind === 'callback') {
+        await bridge.handleCallback(cb)
+      }
+    }
+    const deletes = () => fake.recordedCalls.filter((c) => c.method === 'deleteMessage')
+    const baseEv = {
+      conversation: { source: 'telegram' as const, externalId: extId },
+      worktreeId: 'ws-scout',
+      paneKey: 'pane-1'
+    }
+
+    // R1: turn-ended(stateOnly) first, draining msg 10 while msg 11 stays on the slot.
+    await sendDm(1, 10)
+    watchListener!({
+      ...baseEv,
+      kind: 'turn-started',
+      at: 1001,
+      deliveryId: `tg:${BOT_ID}:500001:10`
+    })
+    await sendDm(2, 11)
+    const token1 = stopTokenOfLastStatus()
+    pushRow(10)
+    watchListener!({
+      ...baseEv,
+      kind: 'turn-ended',
+      turnId: 1001,
+      stateOnly: true,
+      stopReason: 'success',
+      at: 1_700_000_000_000
+    })
+    await vi.waitFor(() => expect(owedRows).toHaveLength(0))
+    expect(deletes()).toHaveLength(0)
+    watchListener!({
+      ...baseEv,
+      kind: 'turn-started',
+      at: 2002,
+      deliveryId: `tg:${BOT_ID}:500001:11`
+    })
+    await tapStop(3, 'cb-r1', token1)
+    expect(cancelSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      baseEv.conversation,
+      'tg-stop:cb-r1',
+      2002
+    )
+    pushRow(11)
+    watchListener!({
+      ...baseEv,
+      kind: 'turn-ended',
+      turnId: 2002,
+      stateOnly: true,
+      stopReason: 'success',
+      at: 1_700_000_000_000
+    })
+    await vi.waitFor(() => expect(deletes()).toHaveLength(1))
+
+    // R2: drain first trims msg 20, THEN stateOnly turn-ended(3001) arrives before turn-started(4002).
+    await sendDm(4, 20)
+    watchListener!({
+      ...baseEv,
+      kind: 'turn-started',
+      at: 3001,
+      deliveryId: `tg:${BOT_ID}:500001:20`
+    })
+    await sendDm(5, 21)
+    const token2 = stopTokenOfLastStatus()
+    pushRow(20)
+    await bridge.drainReplies(BOT_ID)
+    expect(deletes()).toHaveLength(1)
+    watchListener!({
+      ...baseEv,
+      kind: 'turn-ended',
+      turnId: 3001,
+      stateOnly: true,
+      stopReason: 'success',
+      at: 1_700_000_000_000
+    })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    expect(deletes()).toHaveLength(1)
+
+    watchListener!({
+      ...baseEv,
+      kind: 'turn-started',
+      at: 4002,
+      deliveryId: `tg:${BOT_ID}:500001:21`
+    })
+    await tapStop(6, 'cb-r2', token2)
+    expect(cancelSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      baseEv.conversation,
+      'tg-stop:cb-r2',
+      4002
+    )
+    pushRow(21)
+    await bridge.drainReplies(BOT_ID)
+    expect(deletes()).toHaveLength(2)
+    bridge.stopWatching()
+  })
 })

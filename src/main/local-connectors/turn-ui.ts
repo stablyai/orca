@@ -13,7 +13,8 @@ export type ActiveTurnSlot<M, R = string> = {
   readonly deliveryIds: string[]
   readonly startedAt: number
   statusRef?: R
-  turnId?: number
+  turnId?: number | null
+  turnDeliveryId?: string
   lastUpdatedAt: number
   active: boolean
 }
@@ -34,6 +35,7 @@ export class LocalTurnUi<M, R = string> {
   readonly turns = new Map<string, ActiveTurnSlot<M, R>[]>()
   readonly stops = new Map<string, ActiveTurnSlot<M, R>>()
   private readonly retired = new Map<string, number | null>()
+  private readonly endedTurns = new Set<string>()
   private readonly opening = new Set<ActiveTurnSlot<M, R>>()
   private readonly now: () => number
   private readonly throttleMs: number
@@ -115,6 +117,18 @@ export class LocalTurnUi<M, R = string> {
     return true
   }
 
+  private markTurnEnded(extId: string, turnId: number | null | undefined): void {
+    if (turnId == null) {
+      return
+    }
+    const key = `${extId}\0${turnId}`
+    this.endedTurns.delete(key)
+    this.endedTurns.add(key)
+    if (this.endedTurns.size > MAX_RETIRED_STOPS) {
+      this.endedTurns.delete(this.endedTurns.values().next().value!)
+    }
+  }
+
   trimSlotDeliveries(slot: ActiveTurnSlot<M, R>, answered: ReadonlySet<string>): boolean {
     const remaining = slot.deliveryIds.filter((id) => !answered.has(id))
     if (remaining.length === 0) {
@@ -122,39 +136,55 @@ export class LocalTurnUi<M, R = string> {
     }
     if (remaining.length < slot.deliveryIds.length) {
       slot.deliveryIds.splice(0, slot.deliveryIds.length, ...remaining)
+      if (!slot.turnDeliveryId || !remaining.includes(slot.turnDeliveryId)) {
+        this.markTurnEnded(slot.externalId, slot.turnId)
+        slot.turnId = null
+        slot.turnDeliveryId = undefined
+      }
     }
     return true
+  }
+
+  matchesEndedTurn(slot: ActiveTurnSlot<M, R>, turnId: number | null | undefined): boolean {
+    if (slot.turnId === null) {
+      return false
+    }
+    return slot.turnId !== undefined
+      ? turnId == null || slot.turnId === turnId
+      : turnId == null || !this.endedTurns.has(`${slot.externalId}\0${turnId}`)
   }
 
   bindTurnId(extId: string, turnId: number, deliveryId?: string): void {
     const q = this.turns.get(extId)
     const s =
       (deliveryId ? q?.find((x) => x.deliveryIds.includes(deliveryId)) : undefined) ??
-      q?.find((x) => x.turnId === undefined) ??
+      q?.find((x) => x.turnId == null) ??
       q?.[0]
     if (s) {
       s.turnId = turnId
+      s.turnDeliveryId = deliveryId
     }
   }
 
   bindStatusStop = (s: ActiveTurnSlot<M, R>, ref: R): void =>
     void this.stops.set(`s:${this.keyOf(s.accountId, ref)}`, s)
 
-  detachStatusStop(acct: string, ref: R, turnId: number | undefined, recordRetired = true): void {
+  detachStatusStop(acct: string, ref: R, turnId: number | null | undefined, record = true): void {
     const key = `s:${this.keyOf(acct, ref)}`
     this.stops.delete(key)
-    if (recordRetired) {
-      this.retired.delete(key)
-      this.retired.set(key, turnId ?? null)
-      if (this.retired.size > MAX_RETIRED_STOPS) {
-        this.retired.delete(this.retired.keys().next().value!)
-      }
+    if (!record) {
+      return
+    }
+    this.retired.delete(key)
+    this.retired.set(key, turnId ?? null)
+    if (this.retired.size > MAX_RETIRED_STOPS) {
+      this.retired.delete(this.retired.keys().next().value!)
     }
   }
 
   resolveStopByToken(token: string): StopTarget | undefined {
     const s = this.stops.get(`t:${token}`)
-    return s ? { externalId: s.externalId, turnId: s.turnId } : undefined
+    return s ? { externalId: s.externalId, turnId: s.turnId ?? undefined } : undefined
   }
 
   resolveStopByStatus(acct: string, extId: string, ref?: R): StopTarget | null {
@@ -162,20 +192,20 @@ export class LocalTurnUi<M, R = string> {
       const key = `s:${this.keyOf(acct, ref)}`
       const live = this.stops.get(key)
       if (live) {
-        return { externalId: live.externalId, turnId: live.turnId }
+        return { externalId: live.externalId, turnId: live.turnId ?? undefined }
       }
       if (this.retired.has(key)) {
         const turnId = this.retired.get(key)
         return turnId != null ? { externalId: extId, turnId } : null
       }
     }
-    return { externalId: extId, turnId: this.turns.get(extId)?.[0]?.turnId }
+    return { externalId: extId, turnId: this.turns.get(extId)?.[0]?.turnId ?? undefined }
   }
 
   async handleActivity(extId: string, text: string, turnId?: number) {
     const slot = this.turns.get(extId)?.[0]
     const now = this.now()
-    if (!slot || slot.statusRef === undefined) {
+    if (!slot || slot.statusRef === undefined || this.endedTurns.has(`${extId}\0${turnId}`)) {
       return false
     }
     slot.turnId ??= turnId
@@ -223,6 +253,9 @@ export class LocalTurnUi<M, R = string> {
     s.active = false
     this.opts.onSlotStop?.(s)
     this.stops.delete(`t:${s.stopToken}`)
+    if (recordRetired) {
+      this.markTurnEnded(s.externalId, s.turnId)
+    }
     if (s.statusRef !== undefined) {
       this.detachStatusStop(s.accountId, s.statusRef, s.turnId, recordRetired)
     }
