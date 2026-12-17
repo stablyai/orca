@@ -7,6 +7,7 @@ import type { AgentActivityOrchestrationResult } from '../../../../shared/rpc-co
 import { createAgentOrchestrationChangeNotice } from './agent-orchestration-change-notice'
 import { AgentOrchestrationSnapshotRevision } from './agent-orchestration-snapshot-revision'
 import { retireStrandedWorkerMailMonitor } from '../../orchestration/workers/reports/unread-worker-mail-bounce'
+import { getRemoteDispatch } from '../../orchestration/db/remote-owned/remote-dispatch-records'
 
 // Keyed by runtime, not a field: the database can open while the runtime is still constructing.
 const runtimesWatchingAutoReleaseSetting = new WeakSet<object>()
@@ -71,7 +72,12 @@ export abstract class OrcaRuntimeWithOrchestrationDatabaseBinding extends OrcaRu
       this.botFederatedWorkersChanged(dispatchIds)
       this.agentProjections.orchestrationReply.invalidate()
       const sessions = new Set(
-        dispatchIds.flatMap((id) => db.getDispatchContextById(id)?.creator_orca_session_id ?? [])
+        dispatchIds.flatMap(
+          (id) =>
+            db.getDispatchContextById(id)?.creator_orca_session_id ??
+            getRemoteDispatch(db, id)?.creator_orca_session_id ??
+            []
+        )
       )
       for (const sessionId of sessions) {
         db.sessionWorkersListener?.(sessionId)

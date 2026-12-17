@@ -72,6 +72,10 @@ export class WorkerDockSourcePresence {
     }
   }
 
+  rememberDispatchSource(dispatchId: string, source: string): void {
+    this.dispatchSources.set(dispatchId, source)
+  }
+
   rememberRun(row: RunRow | undefined): void {
     if (!row) {
       return
