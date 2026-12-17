@@ -10096,5 +10096,27 @@
     "claudeUnrenderableContent": "Claude hat Inhalte gesendet, die Orca noch nicht anzeigen kann",
     "commandNotStarted": "Der Befehl wurde noch nicht gestartet.",
     "piDialogTooLarge": "Pi hat einen Dialog angefordert, der zu groß war oder das Limit für offene Dialoge überschritten hat, daher hat Orca ihn abgebrochen."
+  },
+  "workspaceRepos": {
+    "defaults": "Projektstandards",
+    "load": "Repos konnten nicht geladen werden. Beim Erstellen werden die Projektstandards verwendet.",
+    "retry": "Erneut versuchen",
+    "title": "Repos",
+    "baseLabel": "Basis",
+    "base": "Basis-Branch für {{repo}}",
+    "default": "Standard-Branch"
+  },
+  "taskReview": {
+    "repos": "Repos",
+    "conflict": "Konflikt",
+    "new": "Nicht versioniert",
+    "both": "Vorgemerkt + nicht vorgemerkt",
+    "staged": "Vorgemerkt",
+    "modified": "Nicht vorgemerkt",
+    "noDiff": "Keine Textvorschau verfügbar",
+    "retry": "Erneut versuchen",
+    "summary": "Repos {{repos}} · Änderungen {{files}}",
+    "unavailable": "Keine Checkouts verfügbar",
+    "clean": "Keine Änderungen"
   }
 }
