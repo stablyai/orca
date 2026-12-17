@@ -16,6 +16,8 @@ import {
   encodeMcpAppCall,
   readMcpAppSnapshot
 } from './mcp-app-snapshot'
+import { McpAppCaptureQueue } from './mcp-app-capture-queue'
+import { indexMcpAppHtml, readMcpAppHtmlRange } from './mcp-app-html-ranges'
 import { McpAppPreviews, resolveMcpAppCompletion } from './mcp-app-previews'
 
 it('never attaches a late preview after its row has completed', async () => {
@@ -310,6 +312,8 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     if (!saved) {
       throw new Error('Missing saved result')
     }
+    expect((await resolveMcpAppCompletion(fallback)).previewState).toBe('unavailable')
+    expect(await resolveMcpAppCompletion(saved)).toEqual(saved)
     expect(saved.viewId).toBe(fallback.viewId)
     expect(saved.revision).not.toBe(fallback.revision)
     expect(await readMcpAppSnapshot(saved, false)).toMatchObject({ input: {}, result, html: '' })
@@ -333,6 +337,66 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
     await writeFile(saved.snapshotPath, '{')
     expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    await rm(app.documentPath)
+    expect(await finishMcpAppSnapshot(app, result)).toBeNull()
+  } finally {
+    setAgentSessionAttachmentStore(previous, claimer)
+    await rm(dir, { recursive: true, force: true })
+  }
+})
+
+it('drains bounded completions while every preview slot is busy', async () => {
+  const queue = new McpAppCaptureQueue()
+  const pending = Promise.withResolvers<null>()
+  const previews = Array.from({ length: 4 }, () => queue.preview.schedule(() => pending.promise))
+  try {
+    const order: number[] = []
+    const requests = Array.from({ length: 5 }, (_, index) =>
+      queue.completion.schedule(async () => {
+        order.push(index)
+        return null
+      })
+    )
+    await Promise.all(requests)
+    expect(order).toEqual([0, 1, 2, 3])
+  } finally {
+    pending.resolve(null)
+    await Promise.all(previews)
+  }
+})
+
+it('reads UTF-16 continuations from UTF-8 byte ranges without tool metadata', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-app-range-'))
+  const previous = getAgentSessionAttachmentStore()
+  const claimer = getAgentSessionAttachmentClaimer()
+  try {
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(agentSessionAttachmentStoreRoot(dir), {
+        hasSession: () => true
+      })
+    )
+    const prefix = 'x'.repeat(131071)
+    const suffix = '\u{1f30d}\uFEFF\u6F22'
+    const html = prefix + suffix
+    const app = await captureMcpAppSnapshot(
+      { server: 's', tool: 't', resourceUri: 'ui://demo', input: {}, result: null },
+      async () => ({ contents: [{ mimeType: 'text/html;profile=mcp-app', text: html }] })
+    )
+    if (!app) {
+      throw new Error('Missing app')
+    }
+    await rm(app.snapshotPath)
+    indexMcpAppHtml(app.documentPath, html)
+    expect(await readMcpAppHtmlRange(app.documentPath, 'v1', 131071)).toEqual({
+      ok: true,
+      revision: 'v1',
+      htmlLength: 131075,
+      snapshot: { html: suffix, input: null, result: null }
+    })
+    expect(await readMcpAppHtmlRange(app.documentPath, 'v1', 131072)).toEqual({
+      ok: false,
+      reason: 'gone'
+    })
   } finally {
     setAgentSessionAttachmentStore(previous, claimer)
     await rm(dir, { recursive: true, force: true })

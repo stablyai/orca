@@ -21,6 +21,10 @@ import {
 import { mcpAppDocumentPage } from '../../../../../../shared/native-chat/mcp-apps/mcp-app-document-pages'
 import { guardMcpAppAction } from '../../../../../native-chat/mcp-apps/mcp-app-action-guard'
 import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp-app-previews'
+import {
+  indexMcpAppHtml,
+  readMcpAppHtmlRange
+} from '../../../../../native-chat/mcp-apps/mcp-app-html-ranges'
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import {
   acknowledgeMcpAppCall,
@@ -115,6 +119,9 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           ? JSON.stringify([...rowKey, resolved.documentPath])
           : undefined
       const html = pageKey && htmlOffset ? pagedHtml.get(pageKey) : undefined
+      if (pageKey && htmlOffset && app.revision && html === undefined) {
+        return readMcpAppHtmlRange(resolved.documentPath, app.revision, htmlOffset)
+      }
       const snapshot =
         html !== undefined
           ? { html, input: null, result: null }
@@ -135,6 +142,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         if (!page.ok || htmlOffset + page.snapshot.html.length === snapshot.html.length) {
           pagedHtml.delete(pageKey)
         } else if (html === undefined) {
+          indexMcpAppHtml(resolved.documentPath, snapshot.html)
           pagedHtml.set(pageKey, snapshot.html)
         }
         return page
@@ -249,13 +257,20 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           throw new Error('The context is too large for the agent.')
         }
         // Only agents that answer app requests carry the context into their turns.
-        const { app, legacyRow } = await actionableApp(ctx, sessionId, itemId, viewId, displayedRow)
+        const { app, legacyRow, capture } = await actionableApp(
+          ctx,
+          sessionId,
+          itemId,
+          viewId,
+          displayedRow
+        )
         action.check()
         requireStructuredSessionHost(ctx, sessionId)
         setMcpAppModelContext(sessionId, {
           itemId,
           viewId: app.viewId,
           legacyRow,
+          capture,
           server: app.server,
           tool: app.tool,
           text

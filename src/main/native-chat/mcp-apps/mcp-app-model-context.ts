@@ -1,7 +1,9 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { JournalEpochCommit } from '../agent-session-journal/context-epochs/journal-epoch-replacements'
 import {
+  type AgentJournalMcpApp,
   journalMcpApp,
   mcpAppLegacyRow
 } from '../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -22,6 +24,7 @@ export type McpAppModelContextUpdate = {
   itemId: string
   viewId?: string
   legacyRow?: string
+  capture?: AgentJournalMcpApp & { sequence: number }
   server: string
   tool: string
   text: string
@@ -78,6 +81,7 @@ class McpAppModelContext {
       itemId: string
       viewId?: string
       legacyRow?: string
+      capture?: McpAppModelContextUpdate['capture']
       raw: string
       quoted: string
       validating: number
@@ -104,7 +108,7 @@ class McpAppModelContext {
   }
 
   /** Replaces this app's context; empty text clears it. */
-  set({ itemId, viewId, legacyRow, server, tool, text }: McpAppModelContextUpdate): void {
+  set({ itemId, viewId, legacyRow, capture, server, tool, text }: McpAppModelContextUpdate): void {
     const key = itemId
     this.latest.delete(key)
     if (text.trim() === '') {
@@ -119,6 +123,7 @@ class McpAppModelContext {
       itemId,
       viewId,
       legacyRow,
+      capture,
       validating: 0,
       writers: 0,
       raw: text,
@@ -130,10 +135,32 @@ class McpAppModelContext {
     return this.latest.has(itemId)
   }
 
-  reconcile(itemId: string, app: { viewId?: string } | undefined): void {
-    if (!app || this.latest.get(itemId)?.viewId !== app.viewId) {
-      this.latest.delete(itemId)
+  reconcile(itemId: string, row: AgentJournalRenderItem | undefined): void {
+    const entry = this.latest.get(itemId)
+    const saved = entry?.capture
+    const app = row?.body.kind === 'tool-call' ? journalMcpApp(row.body) : undefined
+    if (app?.viewId && entry?.viewId === app.viewId && !app.cancelled) {
+      return
     }
+    if (
+      entry &&
+      saved &&
+      row &&
+      saved.sequence === row.sequence &&
+      app &&
+      !app.viewId &&
+      !app.cancelled &&
+      !app.previewState &&
+      saved.snapshotPath === app.snapshotPath &&
+      saved.documentPath === app.documentPath &&
+      saved.server === app.server &&
+      saved.tool === app.tool &&
+      saved.resourceUri === app.resourceUri
+    ) {
+      entry.legacyRow = mcpAppLegacyRow(row)
+      return
+    }
+    this.latest.delete(itemId)
   }
 
   evictable(): boolean {
@@ -151,7 +178,11 @@ class McpAppModelContext {
       [...read.values()].map(async (entry) => {
         entry.validating++
         try {
-          return await owns(sessionId, entry.itemId, entry.viewId, entry.legacyRow)
+          const generation = entry.legacyRow
+          const valid = await owns(sessionId, entry.itemId, entry.viewId, generation)
+          return generation === entry.legacyRow
+            ? valid
+            : await owns(sessionId, entry.itemId, entry.viewId, entry.legacyRow)
         } catch {
           return null
         }
@@ -256,10 +287,7 @@ export function inspectMcpAppModelContext(
 export function reconcileMcpAppContext(
   sessionId: string,
   changes: readonly { itemId: string; deleted: boolean }[],
-  rows: readonly {
-    itemId: string
-    body: { kind: string; mcpAppView?: { viewId?: string }; mcpApp?: { viewId?: string } }
-  }[] = []
+  rows: readonly AgentJournalRenderItem[] = []
 ): void {
   const context = contexts.get(sessionId)
   const active = hasMcpAppActions(sessionId)
@@ -270,12 +298,13 @@ export function reconcileMcpAppContext(
     if (!active && !context?.has(itemId)) {
       continue
     }
-    const body = deleted ? undefined : rows.findLast((row) => row.itemId === itemId)?.body
+    const row = deleted ? undefined : rows.findLast((item) => item.itemId === itemId)
+    const body = row?.body
     const app = body?.kind === 'tool-call' ? journalMcpApp(body) : undefined
     // A legacy write can reuse both the row key and the snapshot contents.
     const view = app?.viewId ? app : undefined
     invalidateMcpAppActions(sessionId, itemId, view)
-    context?.reconcile(itemId, view)
+    context?.reconcile(itemId, row)
   }
   if (context?.empty()) {
     contexts.delete(sessionId)

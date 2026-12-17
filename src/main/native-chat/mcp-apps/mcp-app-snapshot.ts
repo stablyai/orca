@@ -306,7 +306,7 @@ export async function finishMcpAppSnapshot(
   }
   const snapshotPath = store.storeContent(encoded.bytes, '.json', SNAPSHOT_FILE)
   await store.whenWritten(snapshotPath)
-  return (await exists(snapshotPath))
+  return (await exists(snapshotPath)) && (await exists(app.documentPath))
     ? {
         ...app,
         snapshotPath,

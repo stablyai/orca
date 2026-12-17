@@ -5,6 +5,7 @@ import {
   readMcpAppToolResult,
   type AgentJournalMcpApp
 } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
+import { McpAppCaptureQueue } from '../../../native-chat/mcp-apps/mcp-app-capture-queue'
 import { captureMcpAppSnapshot } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { StructuredAgentSessionMcpApps } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeMcpControls } from '../../sdk-transport/claude-agent-sdk-control-requests'
@@ -22,7 +23,6 @@ export type ClaudeMcpAppSource = { mcp: ClaudeMcpControls; capabilities: readonl
 
 // Captures already made or under way, by tool use: a kept agent replays results it sent before.
 const MAX_REMEMBERED_CAPTURES = 256
-const MAX_QUEUED_CAPTURES = 4
 const captures = new Map<string, Promise<AgentJournalMcpApp | null>>()
 
 function rememberCapture(key: string, capture: Promise<AgentJournalMcpApp | null>): void {
@@ -54,9 +54,7 @@ export function claudeSupportsMcpApps(
 
 /** Snapshots the app an MCP tool call rendered; any failure leaves the plain tool row. */
 export class ClaudeMcpAppCapture {
-  // One capture at a time, so a burst of results holds one document in memory, not one each.
-  private queue: Promise<unknown> = Promise.resolve()
-  private queued = 0
+  private readonly queue = new McpAppCaptureQueue()
 
   constructor(
     private readonly source: () => ClaudeMcpAppSource | null,
@@ -131,11 +129,8 @@ export class ClaudeMcpAppCapture {
     if (!entry || !app) {
       return null
     }
-    if (this.queued >= MAX_QUEUED_CAPTURES) {
-      return null
-    }
-    this.queued++
-    const run = this.queue.then(() =>
+    const lane = result || cancelled ? this.queue.completion : this.queue.preview
+    return lane.schedule(() =>
       captureMcpAppSnapshot(
         {
           server: entry.server,
@@ -149,8 +144,6 @@ export class ClaudeMcpAppCapture {
         (server, uri) => source.mcp.readResource(server, uri)
       )
     )
-    this.queue = run.catch(() => null).finally(() => this.queued--)
-    return run
   }
 }
 

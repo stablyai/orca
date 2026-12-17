@@ -31,7 +31,11 @@ export async function resolveMcpAppCompletion(
     return app
   }
   const result = await completions.get(app.revision)
-  return result && result.viewId === app.viewId && result.documentPath === app.documentPath
+  // A successful result authorizes actions only once the journal publishes its own revision.
+  // A refused rewrite leaves a readable, inert fallback even after alias eviction or restart.
+  return result?.cancelled &&
+    result.viewId === app.viewId &&
+    result.documentPath === app.documentPath
     ? result
     : { ...app, previewState: 'unavailable' }
 }

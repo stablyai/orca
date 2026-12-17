@@ -86,6 +86,13 @@ export function codexSharedLeaseRelayView(
     ...(lease.host.relay.relayId ? { relayId: lease.host.relay.relayId } : {}),
     reattached: false,
     rebuilt: lease.restored,
+    ...(lease.host.connection.relay?.missingMcpApps
+      ? {
+          missingMcpApps: true,
+          launchOutgrown: async (_outdated: boolean, owes: () => Promise<boolean>) =>
+            !(await owes())
+        }
+      : {}),
     ownServer: false,
     releaseOutput: () => {},
     endedWork: () => undefined,
