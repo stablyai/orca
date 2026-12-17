@@ -1,3 +1,4 @@
+import { previousSignInAgentName } from '../../../../../../shared/agent-session/failures/agent-session-availability-sentences'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
 import { NativeChatGoalCheckNotice } from './NativeChatGoalCheckNotice'
@@ -330,6 +331,12 @@ export function NativeChatNoticeRow({
   if (!named && failure?.kind === 'notSignedIn') {
     // The fact names the failure, so an older host's longer sentence still reads as the short one;
     // words beyond the standard sentence stay under Details.
+    const previous = previousSignInAgentName(
+      block.text,
+      failure,
+      hostAgentName ?? agentName,
+      messageId
+    )
     const hostWords = nativeChatSignInHostWords(block.text, failure, agentName)
     const rawDetail = detail?.trim()
     const signInDetail =
@@ -340,7 +347,8 @@ export function NativeChatNoticeRow({
         : (hostWords ?? shownDetail)
     return (
       <NativeChatTranscriptSignInNotice
-        agentName={agentName}
+        agentName={previous ?? agentName}
+        historical={previous !== undefined}
         account={failure.account}
         rowId={messageId}
         fallback={row}

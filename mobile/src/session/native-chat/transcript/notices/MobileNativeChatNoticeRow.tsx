@@ -1,3 +1,4 @@
+import { previousSignInAgentName } from '../../../../../../src/shared/agent-session/failures/agent-session-availability-sentences'
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
@@ -124,21 +125,21 @@ export function MobileNativeChatNoticeRow({
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const failureDetail = agentSessionFailureDetailText(failure)
-  // A setup failure a later successful turn resolved reads as history: muted, with no action.
-  const resolved =
-    isAgentSessionSetupFailureKind(failure?.kind) &&
-    cardId !== undefined &&
-    names.unresolvedFailureRows !== undefined &&
-    !names.unresolvedFailureRows.has(cardId)
+  const historical =
+    previousSignInAgentName(notice.text, failure, names.agentName, cardId) !== undefined ||
+    (isAgentSessionSetupFailureKind(failure?.kind) &&
+      cardId !== undefined &&
+      names.unresolvedFailureRows !== undefined &&
+      !names.unresolvedFailureRows.has(cardId))
   const { signIn, shownText, detail, signedIn } = nativeChatNoticeSignIn({
-    failure: failure?.kind === 'notSignedIn' && !resolved ? failure : null,
+    failure: failure?.kind === 'notSignedIn' && !historical ? failure : null,
     rowId: cardId,
     names,
     lineText,
     failureDetail,
     t
   })
-  const muted = resolved || signedIn
+  const muted = historical || signedIn
   const reviewed = look.kind === 'settled-permission' || look.kind === 'auto-review-denied'
   const diagnosticText = reviewed ? notice.text : detail && nativeChatHostDetailText(detail, t)
   const payload = notice.providerFrame?.payload

@@ -1,3 +1,4 @@
+import { recordedSignInAgentName } from './agent-session-availability-sentences'
 import {
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureFact
@@ -12,12 +13,24 @@ import {
 import { agentTurnVerdict } from '../../agent-status/lifecycle/agent-turn-outcome'
 import { isStructuredAgentSessionCommandEntry } from '../requests/structured-agent-session-command-entry'
 
+export type VisibleAgentSessionFailure = {
+  fact: AgentSessionFailureFact
+  signInAgentName?: string
+}
+
 /** Loaded startup causes and authentication explanations already visible in the transcript. */
 export function agentSessionVisibleFailureFacts(
   items: readonly AgentJournalRenderItem[],
   hiddenRowIds?: ReadonlySet<string>
 ): AgentSessionFailureFact[] {
-  const facts: AgentSessionFailureFact[] = []
+  return agentSessionVisibleFailureRows(items, hiddenRowIds).map((row) => row.fact)
+}
+
+export function agentSessionVisibleFailureRows(
+  items: readonly AgentJournalRenderItem[],
+  hiddenRowIds?: ReadonlySet<string>
+): VisibleAgentSessionFailure[] {
+  const rows: VisibleAgentSessionFailure[] = []
   for (const item of items) {
     if (hiddenRowIds?.has(item.itemId)) {
       continue
@@ -28,11 +41,14 @@ export function agentSessionVisibleFailureFacts(
         fact &&
         (isStructuredAgentSessionStartFailureRow(item.itemId) || fact.kind === 'notSignedIn')
       ) {
-        facts.push(fact)
+        rows.push({
+          fact,
+          signInAgentName: recordedSignInAgentName(item.body.text, fact, item.itemId)
+        })
       }
     }
   }
-  return facts
+  return rows
 }
 
 const SETUP_FAILURE_KINDS: ReadonlySet<string> = new Set([

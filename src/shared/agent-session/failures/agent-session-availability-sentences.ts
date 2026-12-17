@@ -1,6 +1,14 @@
 import { agentSessionSignInCopyId } from './agent-session-availability'
 import type { AgentSessionFailureFact } from './agent-session-failure'
-import type { AgentSessionFailureSay } from './agent-session-failure-copy'
+import { parseAgentJournalItemKey } from '../journal/agent-session-journal-item-key'
+import {
+  TUI_AGENT_DISPLAY_NAMES,
+  tuiAgentDisplayName
+} from '../../agent-launch/catalog/tui-agent-display-names'
+import {
+  sayAgentSessionFailureEnglish,
+  type AgentSessionFailureSay
+} from './agent-session-failure-copy'
 import type {
   AgentSessionFailureWordsContext,
   AgentSessionFailureSurface
@@ -45,6 +53,46 @@ export function notSignedInSentence(
   return joinSentences(
     [copy, detailSentence, next].filter((sentence): sentence is string => sentence !== undefined)
   )
+}
+
+// Provider rows name their agent in the journal key. Startup and rejected sends can have only host words.
+export function recordedSignInAgentName(
+  text: string | null,
+  fact: AgentSessionFailureFact | undefined,
+  itemId?: string
+): string | undefined {
+  if (fact?.kind !== 'notSignedIn') {
+    return undefined
+  }
+  const id = itemId ? parseAgentJournalItemKey(itemId) : null
+  if (id && id.provider !== 'orca') {
+    return tuiAgentDisplayName(id.provider === 'legacy' ? id.agent : id.provider) ?? undefined
+  }
+  if (!text) {
+    return undefined
+  }
+  return Object.values(TUI_AGENT_DISPLAY_NAMES).find((agentName) => {
+    if (!text.includes(agentName)) {
+      return false
+    }
+    const say = sayAgentSessionFailureEnglish
+    return (
+      text === notSignedInSentence({ agentName }, fact, say) ||
+      text === notSignedInSentence({ agentName }, fact, say, 'rejection') ||
+      text === notSignedInSentence({ agentName, command: 'compact' }, fact, say) ||
+      text === notSignedInSentence({ agentName, command: 'clear' }, fact, say)
+    )
+  })
+}
+
+export function previousSignInAgentName(
+  text: string | null,
+  fact: AgentSessionFailureFact | undefined,
+  currentName: string | undefined,
+  itemId?: string
+): string | undefined {
+  const recorded = recordedSignInAgentName(text, fact, itemId)
+  return recorded === currentName ? undefined : recorded
 }
 
 /** A command the start was for is still run again once the CLI is installed. */
