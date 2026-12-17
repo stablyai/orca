@@ -1,19 +1,18 @@
 ---
 name: orchestration
 description: >-
-  Run work in separate Orca worker agents and get their results back. Use when
+  Use Orca workers when delegating to a named agent, starting a subagent
+  or pairing with another agent to get a result back. Skip for explicit
+  built-in subagents, independent chats and pairing with the user. Use when
   the user invokes /orchestration, asks for Orca workers or supervision
   (monitor, task DAGs, ask/reply, decision gates), or asks to split,
   parallelize or fan out code changes across agents, worktrees or branches;
-  use Orca workers for those. Also use when the work needs a different agent
-  (such as Codex from Claude) or its own Orca workspace: "Have Codex (or
-  Claude) review this and report back" means an Orca worker of that agent.
+  use workers for those. Also use for a different agent or a separate Orca
+  workspace, including “Have Claude review this and report back”.
   Also use when you are a dispatched worker (a prompt with Task and Dispatch
-  IDs: ask, worker_done). Unless the user asks for Orca workers or a named
-  agent, searches, reads and research in your workspace stay with your own
-  subagents, even in parallel. Use `orca-cli` to hand work off
-  with nothing expected back ("hand off", "handover", "give this to another
-  agent", "another worktree"), and for terminal control, shell commands,
+  IDs: ask, worker_done). Ordinary workspace research without a request
+  for another agent stays local, even in parallel. Use `orca-cli` to hand work off
+  with nothing expected back ("hand off", "handover"), and for terminal control, shell commands,
   worktree management, and reading or waiting on terminals.
 ---
 
@@ -23,6 +22,14 @@ If your prompt has a preamble with Task and Dispatch IDs, you are a worker:
 follow the preamble. To ask your coordinator, run `ask`, then end your turn;
 Orca wakes you with the answer. To hand work off with nothing back, use `orca-cli`.
 If asked, quote the settings line or report unknown. Never infer effort from numeric `reasoning_effort`.
+
+“Send this to Neon for an audit” is a task with a result even when the
+user omits “report back”. A model name alone does not identify a recipient
+chat. For this, “pair with Gemini” or “start a second agent and report back”, keep
+ownership and use `worker-start` below. An explicit built-in subagent or
+independent chat takes precedence. Pairing with the user and ordinary
+research need no worker. If “work in pairs” leaves the partner unclear,
+ask who should join before launching anything.
 
 ## Recipe
 
@@ -37,12 +44,26 @@ If send, reply or worker-start fails, do only what the CLI prints and keep that 
 ORCA orchestration worker-start --environment local --spec "<task>" --worktree current --agent <agent>
 ```
 
-`--environment local` keeps a command on this machine's Orca whatever
-`ORCA_ENVIRONMENT` or a pairing code in your shell selects. Put it on every
-start you mean to run here, and on the commands that create or list that
-Run's Tasks and workers (`run-create`, `task-create`, `task-list`,
-`worker-list`) so they reach the same Orca; a start on a paired server takes
-`--on <server>` instead.
+Keep the Run, Task and Dispatch from the receipt. The coordinator owns
+follow-up. On completion, check the outcome, summarize the findings here
+and identify any unresolved work. If completion arrives without a report,
+inspect that Dispatch with `worker-show` and `worker-read` before declaring
+success. The worker sends `worker_done` using the preamble's Task and Dispatch
+IDs and its own handle, including the result and any blocker.
+Chat and terminal workers both report back. A separate setup terminal can prepare the workspace.
+For the local Run above, check the worker’s `terminal` handle when present
+(a chat worker can have one too):
+
+```text
+ORCA orchestration worker-show --environment local --dispatch <dispatch_id>
+```
+
+Target the Orca that owns the Run for all follow-ups, including `worker-show`,
+`worker-read`, `run-create`, `task-create`, `task-list` and `worker-list`.
+Use `--environment local` for a local Run even when the shell selects a server
+via `ORCA_ENVIRONMENT` or a pairing code. For a Run owned by a server, use
+that Run’s environment. Starting a worker with `--on <server>` changes where
+the worker runs, while the Run stays on the caller’s Orca.
 
 `<agent>` is an Orca agent id: one the user named, else the agent you are
 running as when the worker shares your execution host. Otherwise, such as a
