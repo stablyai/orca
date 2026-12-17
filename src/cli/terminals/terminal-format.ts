@@ -8,6 +8,7 @@ import {
   type WithAnnotatedHostScope
 } from '../hosts/omitted-host-scope-selectors'
 import type {
+  RuntimeTerminalAgentStatus,
   RuntimeTerminalClose,
   RuntimeTerminalFocus,
   RuntimeTerminalListResult,
@@ -129,6 +130,17 @@ function formatAgentWait(agentWait: RuntimeTerminalShow['agentWait']): string {
     return `interactive prompt (via ${agentWait.source})`
   }
   return `${describeTerminalWaitBlockedReason(agentWait.reason)} (via ${agentWait.source})`
+}
+
+export function formatTerminalAgentStatus(result: {
+  agentStatus: RuntimeTerminalAgentStatus
+}): string {
+  const agentStatus = result.agentStatus
+  return [
+    `handle: ${agentStatus.handle}`,
+    `isRunningAgent: ${agentStatus.isRunningAgent}`,
+    `status: ${agentStatus.status ?? 'null'}`
+  ].join('\n')
 }
 
 export function formatTerminalRead(result: { terminal: RuntimeTerminalRead }): string {
