@@ -3,7 +3,8 @@ import type { MarkdownFadeHold } from './comment-markdown-word-fade'
 import React from 'react'
 import {
   CommentMarkdownMermaidContext,
-  CommentMarkdownMermaidSourceContext
+  CommentMarkdownMermaidSourceContext,
+  type CommentMarkdownMermaidMode
 } from './comment-markdown-mermaid-policy'
 import type { Components, Options as MarkdownOptions } from 'react-markdown'
 import {
@@ -125,7 +126,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   fileLinkRootName?: string
   expandImages?: boolean
   renderCodeBlock?: DocumentCodeBlockRenderer
-  renderMermaid?: boolean
+  /** 'closed' requires an authored closing line and keeps pending source visible. */
+  renderMermaid?: CommentMarkdownMermaidMode
   keepMermaidSourceWhilePending?: boolean
   /** The content is still being appended to: render it block by block, so each
    *  append re-renders only the last block, and close markup its end leaves open.
@@ -207,7 +209,16 @@ const CommentMarkdown = React.memo(
         }
       }
     }, [components])
-    const trackCodeFences = renderCodeBlock !== undefined && variant === 'document'
+    // Keep the parser and diagrams mounted when the stream ends.
+    const [closedMermaidModeLatched, setClosedMermaidModeLatched] = React.useState(
+      renderMermaid === 'closed'
+    )
+    if (renderMermaid === 'closed' && !closedMermaidModeLatched) {
+      setClosedMermaidModeLatched(true)
+    }
+    const closedMermaidModeActive = closedMermaidModeLatched || renderMermaid === 'closed'
+    const trackCodeFences =
+      variant === 'document' && (renderCodeBlock !== undefined || closedMermaidModeActive)
     const activeRehypePlugins = React.useMemo<MarkdownPlugins>(
       () =>
         extension || trackCodeFences
@@ -271,7 +282,9 @@ const CommentMarkdown = React.memo(
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
         <CommentMarkdownMermaidContext.Provider value={renderMermaid}>
-          <CommentMarkdownMermaidSourceContext.Provider value={keepMermaidSourceWhilePending}>
+          <CommentMarkdownMermaidSourceContext.Provider
+            value={keepMermaidSourceWhilePending || closedMermaidModeActive}
+          >
             <div
               ref={ref}
               className={cn(
