@@ -19,5 +19,12 @@ export function readDesktopCoreOwner(
   return 'main'
 }
 
-export const TOPO_DESKTOP_CORE_OWNER: DesktopCoreOwner = readDesktopCoreOwner()
+export const BACKEND_OWNER_ARGUMENT = '--topo-desktop-core-owner=backend'
+
+export const TOPO_DESKTOP_CORE_OWNER: DesktopCoreOwner =
+  typeof process !== 'undefined' && process.type === 'renderer'
+    ? process.argv.includes(BACKEND_OWNER_ARGUMENT)
+      ? 'backend'
+      : 'main'
+    : readDesktopCoreOwner()
 export const TOPO_DESKTOP_CORE_OWNER_IS_BACKEND = TOPO_DESKTOP_CORE_OWNER === 'backend'

@@ -184,20 +184,18 @@ export default function EditorFileTab({
       ? { '--tab-status-mixed-ink': `var(--tab-decoration-${tabStatus}, ${tabStatusColor})` }
       : undefined
 
-  useEffect(() => {
-    const closeMenu = (): void => setMenuOpen(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [])
-
   // Webview clicks bypass renderer pointerdown, so window blur dismisses menus Radix cannot detect as outside clicks.
   useEffect(() => {
     if (!menuOpen) {
       return
     }
     const dismiss = (): void => setMenuOpen(false)
+    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
     window.addEventListener('blur', dismiss)
-    return () => window.removeEventListener('blur', dismiss)
+    return () => {
+      window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, dismiss)
+      window.removeEventListener('blur', dismiss)
+    }
   }, [menuOpen])
 
   const dragListeners = isRenaming ? undefined : listeners

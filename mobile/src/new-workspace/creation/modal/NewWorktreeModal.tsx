@@ -184,6 +184,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     retiredNamesRefreshKey
   )
   const selection = useWorkspaceRepos(
+    visible,
     client,
     hostId,
     visible && !group && !selectedRepoConnectionId ? selectedRepo : null,
@@ -278,7 +279,6 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     : null
   const needsSetupChoice = Boolean(setupScript.setupCommand) && setupScript.setupRunPolicy === 'ask'
   const canCreate =
-    !selection.pending &&
     selectedRepo != null &&
     !createSubmit.creating &&
     !executionTarget.sshGate.requiresConnection &&

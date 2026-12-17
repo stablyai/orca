@@ -9743,8 +9743,6 @@
               "cards": {
                 "c90f2ef419": "Verificar novamente",
                 "dd3529015d": "Desconectar {{value0}}",
-                "8b2408a8e5": "O Jira está conectado para este runtime. Verifique novamente se a lista de sites conectados parece desatualizada.",
-                "8c20e76308": "Cada site do Jira conectado tem um token armazenado pelo runtime ativo.",
                 "c24e56c532": "Testar",
                 "3e7c10d286": "Testando...",
                 "a2c0015fb8": "Verificado",
@@ -9752,16 +9750,11 @@
                 "60996beda6": "Adicionar site do Jira",
                 "7ca5ffffdb": "Navegue, crie e comece a trabalhar a partir de issues do Jira Cloud.",
                 "a1093a06c7": "Verificando o acesso ao Jira antes de mostrar as ações de configuração.",
-                "cef18762a2": "Adicione acesso com uma chave de API pessoal das suas configurações do Linear. Chaves com acesso total podem ver todas as equipes que o titular da chave pode acessar.",
-                "6224fe9d34": "Cada espaço de trabalho do Linear conectado tem uma chave armazenada pelo runtime ativo. Chaves com acesso total podem cobrir todas as equipes que o titular da chave pode acessar; chaves restritas podem ser substituídas a qualquer momento.",
                 "1a12e33fe5": "Adicionar acesso ao Linear",
                 "622c224082": "Adicionar acesso ao espaço de trabalho",
                 "eae4a9f16b": "Adicione acesso ao Linear para navegar e vincular issues.",
                 "fe9231215b": "Verificando o acesso ao Linear antes de mostrar as ações de configuração.",
                 "disconnect_all": "Desconectar",
-                "account_scope_prefix": "Escopo da conta",
-                "2d60ec7921": "Conecte um site do Jira Cloud com um token de API, ou um Jira auto-hospedado com um token de acesso pessoal ou nome de usuário e senha. As credenciais são enviadas ao runtime remoto selecionado e armazenadas ali com a criptografia suportada pelo runtime.",
-                "977e360b71": "Conecte um site do Jira Cloud com um token de API, ou um Jira auto-hospedado com um token de acesso pessoal ou nome de usuário e senha. As credenciais são armazenadas localmente e criptografadas quando o armazenamento do runtime local oferece suporte.",
                 "statusConnected": "Conectado",
                 "statusNotConnected": "Não conectado",
                 "linearTokenName": "Seu token de API do Linear",
@@ -10533,10 +10526,8 @@
                   "installed": "Instalado",
                   "notInstalled": "Não instalado",
                   "recheck": "Verificar novamente",
-                  "description": "Permita que agentes leiam e editem tarefas do Linear. A configuração guiada completa (conectar + skill + visibilidade) está em Configurações → Origens de Tarefas.",
                   "copyFailed": "Falha ao copiar o comando.",
                   "copyCommand": "Copiar comando",
-                  "installedDescription": "Skill de agente instalada. Para atualizá-la, execute:",
                   "copiedCommand": "Comando copiado."
                 }
               },
@@ -11458,12 +11449,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
-          "remoteServerRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste servidor remoto. Use Configurações > Servidores Topo Remotos > Avançado para ver outro orçamento de runtime padrão.",
-          "localRateLimit": "O orçamento de API do {{value0}} é obtido da CLI neste cliente de desktop. Use Configurações > Servidores Topo Remotos > Avançado para ver orçamentos pertencentes ao servidor.",
           "remoteServerCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este servidor remoto. Para usar outro host, altere o host padrão em Configurações > Servidores Topo Remotos.",
-          "localCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este cliente de desktop. Para usar um servidor, altere o host padrão em Configurações > Servidores Topo Remotos.",
-          "remoteServerIntegration": "Esta conta está salva neste servidor remoto, e as alterações feitas aqui acontecem lá. Escolha outro host no menu Host na parte superior de Configurações.",
-          "localIntegration": "Esta conta está salva neste cliente desktop. Escolha um servidor no menu Host na parte superior de Configurações para ver a conta dele."
+          "localCredentialsDefaultHost": "As credenciais e as verificações de conta deste provedor são gerenciadas por este cliente de desktop. Para usar um servidor, altere o host padrão em Configurações > Servidores Topo Remotos."
         },
         "PluginVmRecipeConsentPreview": {
           "create": "Criar",
@@ -19581,7 +19568,6 @@
                 "c377a4f06a": "Search",
                 "c392c749a6": "API REST",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "Escopo do orçamento",
                 "remainingOfLimitResetsIn": "Restante: {{remaining}} de {{limit}} · redefinição em {{reset}}"
               }
             }
@@ -23004,7 +22990,6 @@
                 "14e144f7a7": "Orçamento da API do GitLab",
                 "0a891e8935": "API REST",
                 "953f7c6062": "Este host do GitLab não retornou cabeçalhos de limite de taxa.",
-                "budget_scope_prefix": "Escopo do orçamento",
                 "resetUnknown": "desconhecido",
                 "remainingOfLimit": "{{remaining}} de {{limit}} restantes, redefine em {{reset}}"
               }
@@ -23071,13 +23056,7 @@
         "partialCoverageTitle": "Algumas equipes podem ser deixadas de fora deste filtro. Abra Filtros para detalhes."
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "Mostrar Pacote",
-        "55c86654b7": "Copiar Comando de Instalação",
-        "53e1559f99": "Instalação Manual Necessária",
-        "a7ac6ec78b": "O Topo baixou o pacote do sistema. Encerre o Topo antes de terminar a atualização a partir de um terminal.",
-        "82c6dbea00": "Copie o comando, encerre o Topo, e execute-o em um terminal do sistema no computador onde o Topo está instalado. Reabra o Topo depois que terminar.",
         "53c4b8e148": "Nenhum agente de autenticação usável respondeu à solicitação de instalação privilegiada.",
-        "c732bcbf8f": "Verificando pacote...",
         "aa57fa4f80": "Comando copiado. Encerre o Topo, execute-o em um terminal do sistema para instalar {{value0}}, e depois reabra o Topo.",
         "b7e7c5bc95": "O Topo verifica o arquivo baixado em relação aos metadados do release no momento em que constrói este comando. O pacote do sistema em si não tem a assinatura verificada, e o Topo não pode garantir o arquivo depois desse ponto."
       },
@@ -23807,7 +23786,6 @@
       "agentStep": {
         "worksInChat": "Funciona na interface de chat",
         "terminalAgents": "Disponíveis como agentes de terminal",
-        "chatAvailable": "Bate-papo disponível",
         "agentsOpenIn": "Agentes abrem em",
         "terminalUi": "Interface do terminal",
         "noAgentsForChat": "<em>Nenhum agente encontrado no PATH.</em> A interface de chat funciona com {{agents}}. Instale um agente ou continue e adicione um depois.",
@@ -26179,8 +26157,7 @@
         "notHeld": "Não foi possível enviar novamente"
       },
       "needsYou": {
-        "tag": "Precisa de você",
-        "open": "Abrir"
+        "tag": "Precisa de você"
       },
       "botFold": {
         "count": "{{count}} atualizações",
@@ -27651,7 +27628,6 @@
           "stopAgentInWorkspaceTitle": "Parar o agente em “{{name}}”?",
           "stopRunningCommandTitle": "Parar o comando em execução?",
           "agentWorkStops": "O trabalho atual para e não será retomado.",
-          "sleepWorkspaceInstead": "Suspender espaço de trabalho",
           "stopAgentSentence": "Parar agente",
           "stopAndClose": "Parar e fechar"
         }
@@ -27703,13 +27679,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "Não foi possível desconectar o Linear.",
-        "updateHostToChange": "Atualize o Topo em {{host}} para alterar o acesso ao Linear por aqui.",
-        "hostUnreachable": "Não foi possível ler o acesso ao Linear de {{host}}. Nada deste computador é exibido no lugar."
+        "updateHostToChange": "Atualize o Topo em {{host}} para alterar o acesso ao Linear por aqui."
       },
       "jira": {
         "disconnectFailed": "Não foi possível desconectar o Jira.",
-        "updateHostToChange": "Atualize o Topo em {{host}} para alterar o acesso ao Jira por aqui.",
-        "hostUnreachable": "Não foi possível ler o acesso ao Jira de {{host}}. Nada deste computador é exibido no lugar."
+        "updateHostToChange": "Atualize o Topo em {{host}} para alterar o acesso ao Jira por aqui."
       },
       "statusUnavailable": "Indisponível",
       "bitbucket": {
@@ -31990,9 +31964,7 @@
         "change": "Alterar",
         "answeredSkippedCount": "Respondidas: {{count}}, puladas: {{skipped}}",
         "skip": "Pular",
-        "skipQuestion": "Pular esta pergunta",
-        "gotIt": "Entendi",
-        "navigateTip": "Navegar"
+        "skipQuestion": "Pular esta pergunta"
       },
       "chat": {
         "moreItems": "+{{count}} a mais",
@@ -34576,7 +34548,10 @@
         "invalidCredentials": "Essas credenciais não foram aceitas pelo {{service}}. Verifique o App ID, o App Secret e a região.",
         "denied": "O login foi cancelado no {{service}}. Escaneie novamente ou configure manualmente.",
         "qrDenied": "O login foi cancelado no {{service}}.",
-        "qrGeneric": "Não foi possível conectar ao {{service}}."
+        "qrGeneric": "Não foi possível conectar ao {{service}}.",
+        "appAlreadyLinkedHost": "Este app do {{service}} já está conectado em {{host}}. Desconecte-o lá ou use outro app.",
+        "appAlreadyLinkedLocal": "Este app do {{service}} já está conectado neste computador. Desconecte-o primeiro ou use outro app.",
+        "appAlreadyLinked": "Este app do {{service}} já está conectado em outro computador. Desconecte-o lá ou use outro app."
       },
       "whoCanAsk": {
         "searchIn": "Buscar pessoas em {{org}}",
@@ -34726,23 +34701,17 @@
       "sameOwner": "Use um endereço diferente das contas neste Mac."
     },
     "homeAgentSwitch": {
-      "continuesOn": "Este Home Chat continua no {model}, usando a conta {{agent}} deste computador",
-      "changes": "Alterações",
-      "default": "Torna-se o padrão do bot para automações, novas threads do Slack, Dar uma olhada, Manutenção da memória e novos chats paralelos",
-      "staysSame": "Permanece igual",
-      "kept": "Esta conversa, memória, skills, ferramentas e itens",
-      "others": "Outros chats e threads do Slack mantêm seu agente",
-      "continuesOnRemote": "Este Home Chat continua no {model}, usando a conta {{agent}} do computador dele",
       "title": "Trocar {{name}} para {{agent}}?",
-      "action": "Trocar para {{agent}}"
+      "action": "Trocar para {{agent}}",
+      "body": "Este chat, os novos chats e as automações usarão {{agent}}. Os outros chats e threads do Slack não mudarão."
     },
     "chatAgentSwitch": {
       "thisChatOnly": "Somente este chat",
       "defaultStays": "O padrão de {{name}} continua sendo {{agent}}. Troque no Home Chat para alterá-lo."
     },
     "followUpsChangeNotice": {
-      "title": "Os bots agora processam mensagens de acompanhamento mais rápido",
-      "howItWorks": "Como funciona"
+      "title": "Novo: bots leem mais cedo",
+      "details": "Detalhes"
     },
     "followUpsChangeDialog": {
       "title": "Mensagens para um bot ocupado",

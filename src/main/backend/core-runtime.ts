@@ -1,3 +1,4 @@
+import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startTopodWithHost } from '../topod/host-lifecycle/topod-lifecycle'
 import type { TopodHandle, TopodOptions } from '../topod/serve-startup/topod-start-contract'
@@ -16,6 +17,7 @@ export type BackendExposedCoreServices = {
 }
 
 export type BackendCoreHost = {
+  desktopTerminal?: BackendTerminalIpcHost['desktopTerminal']
   userDataPath: string
   supervised: boolean
   options: TopodOptions

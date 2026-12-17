@@ -65,7 +65,7 @@ export function renderSetupGuideSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
-  const { navigation, view } = context
+  const { model, navigation, view } = context
   return (
     <SettingsSection
       id="setup-guide"
@@ -77,7 +77,9 @@ export function renderSetupGuideSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('setup-guide')}
       bodyClassName="overflow-hidden"
     >
-      {view.isSectionMounted('setup-guide') ? <SettingsSetupGuidePane /> : null}
+      {view.isSectionMounted('setup-guide') ? (
+        <SettingsSetupGuidePane hostScope={model.settingsHostScope} />
+      ) : null}
     </SettingsSection>
   )
 }

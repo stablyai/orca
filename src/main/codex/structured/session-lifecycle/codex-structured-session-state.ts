@@ -167,6 +167,7 @@ export type CodexSession = Pick<CodexBotLaunchOptions, 'readOnly' | 'ephemeral'>
   fence: number
   acquisitionGeneration: string
   threadId: string
+  rolloutPath?: string
   historyMode?: 'legacy' | 'paginated'
   /** Provider facts from this acquisition, not another copy of the chat's selected mode. */
   permissions?: {
@@ -266,10 +267,7 @@ export type CodexAcquisitionAttempt = {
 }
 
 export function createCodexAcquisitionAttempt(): CodexAcquisitionAttempt {
-  let finish = (): void => {}
-  const finished = new Promise<void>((resolve) => {
-    finish = resolve
-  })
+  const { promise: finished, resolve: finish } = Promise.withResolvers<void>()
   return {
     window: new CodexAcquisitionWindow(),
     freshness: snapshotCodexCliFreshness(),

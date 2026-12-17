@@ -9,10 +9,7 @@ import type {
 } from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { StructuredAgentSessionDeliveryLoop } from '../delivery/structured-agent-session-delivery-loop'
 import type { StructuredAgentSessionIdleSweepDeps } from '../termination/structured-agent-session-idle-sweep'
-import type {
-  OpenedStructuredAgentSessionConversation,
-  StructuredAgentSessionConversationOpenOptions
-} from './structured-agent-session-conversation-open'
+import type * as OpenTypes from './structured-agent-session-conversation-open'
 import type { createStructuredAgentSessionConversationLifetime } from '../termination/structured-agent-session-conversation-lifetime'
 import type { UnsentSendHold } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
@@ -31,7 +28,7 @@ import type {
 } from '../delivery/structured-agent-session-input-admission'
 import type { StructuredAgentSessionStatusObserverOptions } from '../observations/structured-agent-session-status-observation'
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import type { AgentSessionOwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import type { AgentSessionOwnerProbe as OwnerProbe } from '../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type {
@@ -59,10 +56,7 @@ import type {
   StructuredAgentSessionAdapter,
   StructuredAgentSessionProviderChildPhase
 } from '../providers/structured-agent-session-adapter'
-import type {
-  StructuredAgentSessionChildEndCause,
-  StructuredAgentSessionStopCause
-} from '../termination/structured-agent-session-stop-cause'
+import type * as StopCause from '../termination/structured-agent-session-stop-cause'
 import type { AgentSessionAttachParams } from '../acquisition/structured-agent-session-attach'
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
@@ -106,7 +100,7 @@ export type StructuredAgentSessionProviderChildIdentity = {
 /** Bound to the exact child: once closing, input stays stopped and later operations join. */
 export type StructuredAgentSessionChildClose = {
   /** Retain the first Stop cause through all joined requests. */
-  readonly cause: StructuredAgentSessionStopCause
+  readonly cause: StopCause.StructuredAgentSessionStopCause
   /** Quit leftovers recover as crash state on next open. */
   readonly quit?: true
   /** Caller confirmed the child was idle before stopping it (idle sweep/release or idle quit). */
@@ -152,7 +146,7 @@ export type StructuredAgentSessionStopVerdict = {
 export type StructuredAgentSessionEndedChild = StructuredAgentSessionProviderChildIdentity &
   StructuredAgentSessionStopVerdict & {
     /** host-stop fails pending startup; user-stop is intentional. */
-    cause: StructuredAgentSessionChildEndCause
+    cause: StopCause.StructuredAgentSessionChildEndCause
     /** Diagnostic only; never used for decisions. */
     reason: string | null
     /** Defaults to provider exit without details. */
@@ -179,6 +173,7 @@ export type StructuredAgentSessionHostSession = {
   /** Read-only conversations own no child and prove neither child exit nor lease release. */
   child: StructuredAgentSessionProviderChild | null
   lastEndedChild?: StructuredAgentSessionEndedChild
+  lastProviderTurnCommit?: OpenTypes.StructuredAgentSessionTurnCommit
   /** Invalidates cached current work when generation ends without a row or lease write. */
   operationalRevision?: number
   /** One live restart action owns progress. */
@@ -198,10 +193,8 @@ export type StructuredAgentSessionHostDeps = {
   recoveryCapsule?: AgentSessionRecoveryCapsule
   journalDatabase: JournalSqlDatabase
   claimKeyId: string
-  probeOwner?: (record: AgentSessionRecord) => Promise<AgentSessionOwnerProbe>
-  probeOwners?: (
-    records: readonly AgentSessionRecord[]
-  ) => Promise<Map<string, AgentSessionOwnerProbe>>
+  probeOwner?: (record: AgentSessionRecord) => Promise<OwnerProbe>
+  probeOwners?: (records: readonly AgentSessionRecord[]) => Promise<Map<string, OwnerProbe>>
   /** Request recovery exit only; lease release needs a later proven-absent probe. */
   stopOwnerProcess?: (pid: number, signal: 'SIGTERM' | 'SIGKILL') => void
   /** null means process enumeration is unsupported, never empty. */
@@ -219,6 +212,8 @@ export type StructuredAgentSessionHostDeps = {
   isProviderSwitchReleased?: () => boolean
   /** Execution-host path for a new floating session. */
   resolveWorkspacePath?: (workspaceId: string) => Promise<string>
+  /** Whether Topo no longer has the workspace a chat ran in; absent: never. */
+  isWorkspaceGone?: (workspaceId: string, hostId: ExecutionHostId) => boolean
   /** Whether picking another saved Antigravity account moves this usage-limited chat; absent: never. */
   canSwitchAntigravityAccount?: (record: AgentSessionRecord) => Promise<boolean>
   now?: () => number
@@ -406,14 +401,17 @@ export type StructuredAgentSessionConversationDelivery = {
   closed: (sessionId: string) => void
   open: (
     sessionId: string,
-    options?: StructuredAgentSessionConversationOpenOptions
+    options?: OpenTypes.StructuredAgentSessionConversationOpenOptions
   ) => Promise<StructuredAgentSessionHostSession | null>
   /** Queue commit wakes under serialization so they cannot race a loop’s stopping decision. */
   afterCommit: (sessionId: string, journal: AgentSessionJournal) => void
   /** Settle edges affect status/steer holds without rows or renewed idle activity. */
   afterSettleEdge: (sessionId: string, journal: AgentSessionJournal) => void
   dispose: () => void
-  adoptOpened: (id: string, opened: OpenedStructuredAgentSessionConversation) => Promise<void>
+  adoptOpened: (
+    id: string,
+    opened: OpenTypes.OpenedStructuredAgentSessionConversation
+  ) => Promise<void>
 }
 
 /** A message a session took, as its host admitted it. */

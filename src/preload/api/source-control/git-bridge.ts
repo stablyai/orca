@@ -121,6 +121,7 @@ export const gitApi = {
     worktreeId?: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    forSync?: boolean
   }): Promise<void> => ipcRenderer.invoke('git:fetch', args),
   syncFork: (args: {
     worktreePath: string
@@ -140,6 +141,7 @@ export const gitApi = {
     worktreeId?: string
     connectionId?: string
     pushTarget?: GitPushTarget
+    afterFetch?: boolean
   }): Promise<GitPullResult> => ipcRenderer.invoke('git:pull', args),
   fastForward: (args: {
     worktreePath: string

@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, realpath, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { BrowserWindow } from 'electron'
+import { BrowserWindow, ipcMain } from 'electron'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -76,11 +76,16 @@ function savedChatStore(workspaceId: string) {
 /** The desktop Add project and Set up existing folder handlers over one store. */
 function registerHandlers(store: Store): void {
   const window = new BrowserWindow()
-  registerRepoCreationHandlers(window, store, () => undefined)
-  registerProjectHostSetupHandlers(window, store, {
-    enqueueRepositoryMetadata: () => undefined,
-    resolveRepositoryMetadata: async () => false
-  })
+  registerRepoCreationHandlers(window, store, () => undefined, ipcMain)
+  registerProjectHostSetupHandlers(
+    window,
+    store,
+    {
+      enqueueRepositoryMetadata: () => undefined,
+      resolveRepositoryMetadata: async () => false
+    },
+    ipcMain
+  )
 }
 
 describe('desktop re-add of a removed project (#40409)', () => {

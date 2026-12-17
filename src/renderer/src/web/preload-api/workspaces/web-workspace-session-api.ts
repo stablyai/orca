@@ -79,6 +79,8 @@ export function createWebWorkspaceSessionApi(): Partial<PreloadApi> {
           })
         )
       },
+      // Explicit undefined prevents the web fallback proxy from standing in for desktop-only keyed patch IPC.
+      patchEntries: undefined,
       // Why a no-op: web closes reach the host through its session-tab and terminal close RPCs.
       closeTerminalSurface: async () => {},
       // localStorage writes synchronously, so there is no deferred web flush.

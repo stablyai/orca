@@ -295,3 +295,272 @@ it('never writes a placeholder enum or blank model into the cursor on a cold ope
     expect(AGY_CONVERSATION_BACKEND.withModel?.(saved, bad)).toBeUndefined()
   }
 })
+
+it('recognizes id-only model configOptions without category for record, movedAfterResume, and offeredResumeModel', () => {
+  const response = {
+    configOptions: [
+      {
+        id: 'model',
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon',
+        options: [
+          {
+            group: 'builtins',
+            name: 'Built-ins',
+            options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
+          }
+        ]
+      }
+    ]
+  }
+  const recorded = AGY_CONVERSATION_BACKEND.record({}, response)
+  expect(readAgyConversationBackend(recorded)?.model).toBe('gemini-4-neon')
+
+  const activeCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-neon","mcp":[]}'
+  const retiredCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-retired","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(retiredCursor, response)).toBe(true)
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(activeCursor, response)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(activeCursor, response)).toBe(
+    'gemini-4-neon'
+  )
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(retiredCursor, response)).toBeUndefined()
+})
+
+const makeDualCfg = (
+  modelCurrent: string,
+  modelOpts: [string, string][],
+  effortCurrent: string,
+  effortOpts: string[]
+) => [
+  {
+    id: 'model',
+    category: 'model' as const,
+    name: 'Model',
+    type: 'select' as const,
+    currentValue: modelCurrent,
+    options: modelOpts.map(([value, name]) => ({ value, name }))
+  },
+  {
+    id: 'thought_level',
+    category: 'thought_level' as const,
+    name: 'Thought Level',
+    type: 'select' as const,
+    currentValue: effortCurrent,
+    options: effortOpts.map((value) => ({ value, name: value }))
+  }
+]
+const makeDualModels = (currentModelId: string, rows: [string, string][]) => ({
+  currentModelId,
+  availableModels: rows.map(([modelId, name]) => ({ modelId, name }))
+})
+
+it('treats configOptions as authoritative over diverging legacy models while preserving anchored Antigravity variants', () => {
+  const addedInConfig = {
+    models: {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'magpie/copilot/claude-opus-4-6:high',
+        options: [
+          { value: 'gemini-4-neon', name: 'Gemini 4 Neon' },
+          { value: 'magpie/copilot/claude-opus-4-6:high', name: 'Opus High' }
+        ]
+      }
+    ]
+  }
+  const addedCursor =
+    '{"v":1,"auth":"agy-login","model":"magpie/copilot/claude-opus-4-6:high","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(addedCursor, addedInConfig)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(addedCursor, addedInConfig)).toBe(
+    'magpie/copilot/claude-opus-4-6:high'
+  )
+  expect(
+    readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, addedInConfig))?.model
+  ).toBe('magpie/copilot/claude-opus-4-6:high')
+
+  const removedFromConfig = {
+    models: {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [
+        { modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' },
+        { modelId: 'gemini-4-carbon-medium', name: 'Gemini 4 Carbon (Medium)' }
+      ]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'gemini-4-neon',
+        options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
+      }
+    ]
+  }
+  const staleCursor = '{"v":1,"auth":"agy-login","model":"gemini-4-carbon-medium","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(staleCursor, removedFromConfig)).toBe(true)
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(staleCursor, removedFromConfig)
+  ).toBeUndefined()
+
+  const hyphenatedDualField = {
+    models: makeDualModels('gemini-3-flash-low', [
+      ['gemini-3-flash-low', 'Gemini 3 Flash (Low)'],
+      ['gemini-3-flash-high', 'Gemini 3 Flash (High)']
+    ]),
+    configOptions: makeDualCfg(
+      'gemini-3-flash',
+      [
+        ['gemini-3.1-pro', 'Gemini 3.1 Pro'],
+        ['gemini-3-flash', 'Gemini 3 Flash']
+      ],
+      'low',
+      ['low', 'high']
+    )
+  }
+  const hyphenCursor = '{"v":1,"auth":"agy-login","model":"gemini-3-flash-low","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(hyphenCursor, hyphenatedDualField)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(hyphenCursor, hyphenatedDualField)).toBe(
+    'gemini-3-flash-low'
+  )
+  expect(
+    readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, hyphenatedDualField))?.model
+  ).toBe('gemini-3-flash-low')
+
+  const groupedDualField = {
+    models: makeDualModels('copilot/gemini-4-neon:low', [
+      ['copilot/gemini-4-neon:low', 'Gemini 4 Neon · Copilot (Low)'],
+      ['copilot/gemini-4-neon:high', 'Gemini 4 Neon · Copilot (High)']
+    ]),
+    configOptions: makeDualCfg(
+      'gemini-4-neon-·-copilot',
+      [['gemini-4-neon-·-copilot', 'Gemini 4 Neon · Copilot']],
+      'low',
+      ['low', 'high']
+    )
+  }
+  const groupedCursor = '{"v":1,"auth":"agy-login","model":"copilot/gemini-4-neon:low","mcp":[]}'
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(groupedCursor, groupedDualField)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(groupedCursor, groupedDualField)).toBe(
+    'copilot/gemini-4-neon:low'
+  )
+  expect(
+    readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, groupedDualField))?.model
+  ).toBe('copilot/gemini-4-neon:low')
+
+  const placeholderInConfig = {
+    models: {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: 'MODEL_PLACEHOLDER_M533',
+        options: [{ value: 'gemini-4-neon', name: 'Gemini 4 Neon' }]
+      }
+    ]
+  }
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(
+      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
+      placeholderInConfig
+    )
+  ).toBe(true)
+  expect(
+    readAgyConversationBackend(AGY_CONVERSATION_BACKEND.record({}, placeholderInConfig))?.model
+  ).toBeUndefined()
+
+  const emptyConfigSelect = {
+    models: {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    },
+    configOptions: [
+      {
+        id: 'model',
+        category: 'model' as const,
+        name: 'Model',
+        type: 'select' as const,
+        currentValue: '',
+        options: []
+      }
+    ]
+  }
+  expect(
+    AGY_CONVERSATION_BACKEND.movedAfterResume?.(
+      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
+      emptyConfigSelect
+    )
+  ).toBe(false)
+  expect(
+    AGY_CONVERSATION_BACKEND.offeredResumeModel?.(
+      '{"v":1,"auth":"agy-login","model":"gemini-4-neon-high","mcp":[]}',
+      emptyConfigSelect
+    )
+  ).toBeUndefined()
+})
+
+it('keeps a saved family level across effort changes only while the selector represents that level', () => {
+  const family = 'gemini-3-flash'
+  const high = 'gemini-3-flash-high'
+  const low = 'gemini-3-flash-low'
+  const response = {
+    configOptions: makeDualCfg(family, [[family, 'Gemini 3 Flash']], 'high', ['low', 'high']),
+    models: makeDualModels(high, [
+      [low, low],
+      [high, high]
+    ])
+  }
+  const cursor = AGY_CONVERSATION_BACKEND.record({}, response)
+  expect(readAgyConversationBackend(cursor)?.model).toBe(high)
+  for (const current of [high, family]) {
+    const resumed = {
+      ...response,
+      configOptions: makeDualCfg(
+        current,
+        [[family, 'Gemini 3 Flash']],
+        current === high ? 'high' : 'low',
+        ['low', 'high']
+      )
+    }
+    expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, resumed)).toBe(false)
+    expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, resumed)).toBe(high)
+  }
+  const direct = {
+    ...response,
+    models: makeDualModels(family, [
+      [family, 'Gemini 3 Flash'],
+      [high, 'Gemini 3 Flash (High)']
+    ])
+  }
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, direct)).toBe(true)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, direct)).toBeUndefined()
+})
+
+it('restores a saved colon level when the same family resumes on a hyphen level', () => {
+  const family = 'gemini-3-flash'
+  const low = 'gemini-3-flash:low'
+  const high = 'gemini-3-flash-high'
+  const session = (level: 'low' | 'high') => ({
+    configOptions: makeDualCfg(family, [[family, 'Gemini 3 Flash']], level, ['low', 'high']),
+    models: makeDualModels(level === 'low' ? low : high, [
+      [low, 'Gemini 3 Flash (Low)'],
+      [high, 'Gemini 3 Flash (High)']
+    ])
+  })
+  const cursor = AGY_CONVERSATION_BACKEND.record({}, session('low'))
+  const resumed = session('high')
+  expect(readAgyConversationBackend(cursor)?.model).toBe(low)
+  expect(AGY_CONVERSATION_BACKEND.movedAfterResume?.(cursor, resumed)).toBe(false)
+  expect(AGY_CONVERSATION_BACKEND.offeredResumeModel?.(cursor, resumed)).toBe(low)
+})

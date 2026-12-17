@@ -115,16 +115,18 @@ export function NativeChatTurnDiffRollup({
       className={`${NATIVE_CHAT_HIDEABLE_CARD_CLASS} rounded-lg border border-chat-code-border p-2 text-xs text-chat-foreground-faint`}
     >
       <div className="flex min-w-0 items-center gap-1.5 px-1 pb-1">
-        <span className="min-w-0 truncate">
-          {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
-            count: diff.files.length,
-            defaultValue_one: '{{count}} changed file'
-          })}
+        <span className="flex min-w-0 items-baseline gap-1.5 overflow-x-clip">
+          <span className="min-w-0 truncate">
+            {t('components.native-chat.turnDiff.changedFiles', '{{count}} changed files', {
+              count: diff.files.length,
+              defaultValue_one: '{{count}} changed file'
+            })}
+          </span>
+          <DiffLineCounts added={diff.added} removed={diff.removed} />
+          {diff.truncated ? (
+            <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
+          ) : null}
         </span>
-        <DiffLineCounts added={diff.added} removed={diff.removed} />
-        {diff.truncated ? (
-          <span>{t('components.native-chat.turnDiff.partial', 'Partial diff')}</span>
-        ) : null}
         <NativeChatCardHideButton
           updates={{ nativeChatTurnDiffSummary: false }}
           settingSectionId={NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID}

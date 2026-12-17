@@ -27,6 +27,7 @@ import {
   patchLiveStatusCard,
   releaseTurnSlot
 } from './lark-status-cards'
+import { rewatchLocal } from '../external-conversations/external-conversation-watch-audiences'
 
 export { larkReplyAccount } from './lark-reply-drainer'
 
@@ -73,16 +74,17 @@ export class LarkBridge {
     })
   }
 
-  startWatching(): void {
-    const seam = this.unwatch ? null : this.deps.seam()
-    if (!seam) {
-      return
+  /** `replay`: an app just connected, so watch afresh (before releasing the old watch): its new
+   *  snapshot replays prompts pending for that app, which had no client before. */
+  startWatching(replay = false): void {
+    const seam = this.unwatch && !replay ? null : this.deps.seam()
+    if (seam) {
+      this.unwatch = rewatchLocal(seam, this.deps.host(), this.unwatch, (event) => {
+        void this.handleSeamEvent(event).catch((err: unknown) =>
+          console.warn('[lark-bridge] seam event error', err)
+        )
+      })
     }
-    this.unwatch = seam.watch(this.deps.host(), (event) => {
-      void this.handleSeamEvent(event).catch((err: unknown) =>
-        console.warn('[lark-bridge] seam event error', err)
-      )
-    })
   }
 
   stopWatching(): void {

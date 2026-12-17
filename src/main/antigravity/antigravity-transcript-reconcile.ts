@@ -31,7 +31,7 @@ import { readAntigravityTranscriptTurns } from './antigravity-transcript-turns'
 // The host's at-rest scheduler holds the read permit and keeps one flight per chat.
 const TOTAL_DEADLINE_MS = 10_000
 
-async function isSourceStillCurrent(
+export async function isSourceStillCurrent(
   record: StructuredAgentSessionGoneRun['record'],
   providerSessionId: string,
   source: Awaited<ReturnType<typeof findAntigravityTranscriptSource>> & { kind: 'found' },

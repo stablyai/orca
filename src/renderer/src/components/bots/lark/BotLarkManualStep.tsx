@@ -1,5 +1,5 @@
 // @protected-copy: drawn inside the security-surface setup dialog
-import React, { useState } from 'react'
+import React, { useId, useState } from 'react'
 import { ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -16,6 +16,7 @@ import {
   type LarkStepCommon
 } from './BotLarkSetupSteps'
 import {
+  isLarkAppAlreadyLinkedError,
   larkAppSettingsUrl,
   larkDeveloperConsoleUrl,
   larkManualPermissionsJson,
@@ -29,13 +30,16 @@ export function LarkManualStep(
     replaceAppId?: string
     onPickRegion: (region: LarkRegion) => void
     onConnect: (appId: string, appSecret: string) => void
+    onClearError: () => void
     onUseQr: () => void
   }
 ): React.JSX.Element {
   const t = useTranslate()
+  const errorId = useId()
   const isUpdate = Boolean(p.replaceAppId)
   const [fields, setFields] = useState({ appId: p.replaceAppId ?? '', appSecret: '' })
   const effectiveAppId = p.replaceAppId ?? fields.appId.trim()
+  const appIdInvalid = isLarkAppAlreadyLinkedError(p.step.error)
   const credentialInputs = (
     <div className="grid grid-cols-2 gap-2.5 text-foreground">
       <div className="space-y-1">
@@ -45,9 +49,14 @@ export function LarkManualStep(
           value={p.replaceAppId ?? fields.appId}
           readOnly={isUpdate}
           disabled={isUpdate}
+          aria-invalid={appIdInvalid || undefined}
+          aria-describedby={appIdInvalid ? errorId : undefined}
           onChange={(e) => {
             if (!isUpdate) {
               setFields((f) => ({ ...f, appId: e.target.value }))
+              if (p.step.error) {
+                p.onClearError()
+              }
             }
           }}
           placeholder={t('bots.lark.manual.appIdPlaceholder', 'cli_…')}
@@ -158,7 +167,7 @@ export function LarkManualStep(
               { host: p.hostLabel }
             )}
       </p>
-      <LarkErrorAlert error={p.step.error} service={p.service} />
+      <LarkErrorAlert id={errorId} error={p.step.error} service={p.service} />
       <DialogFooter className="items-center">
         {!isUpdate && (
           <Button

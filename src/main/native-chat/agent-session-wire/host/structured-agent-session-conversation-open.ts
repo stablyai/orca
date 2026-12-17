@@ -56,6 +56,21 @@ export type StructuredAgentSessionGoneRun = {
   signal?: AbortSignal
 }
 
+/** Memory-only boundary of the latest terminal provider turn commit on an open handle. */
+export type StructuredAgentSessionTurnCommit = {
+  readonly physicalCursor: { readonly epoch: string; readonly sequence: number }
+  readonly committedAt: number
+  readonly fence: number
+  readonly generation: string | null
+}
+
+/** Read-only check for whether an idle child's external transcript provably advanced. */
+export type StructuredAgentSessionExternalHistoryAdvanceInput = StructuredAgentSessionGoneRun & {
+  /** Wall-clock commit timestamp of the idle child's latest terminal turn in Topo. */
+  committedAt: number
+  onRevalidate?: (verify: (signal: AbortSignal) => Promise<boolean>) => void
+}
+
 /** Acquisition retains prior death evidence because reservation clears it. */
 export type StructuredAgentSessionConversationOpenOptions = {
   acquisition?: boolean

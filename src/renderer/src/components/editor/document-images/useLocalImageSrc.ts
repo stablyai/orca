@@ -7,13 +7,13 @@ import {
   cacheLocalImageBlob,
   getLocalImageCacheGeneration,
   inFlightBlobUrlLoads,
-  isImmutableLocalImageCacheKey,
   isPendingLocalImageRevocation,
   touchLocalImageCache,
   unpinLocalImageCache,
   subscribeToLocalImageCacheInvalidation as onImageCacheInvalidated,
   subscribeToLocalImageCacheKey
 } from './local-image-src-cache'
+import { isImmutableLocalImageCacheKey } from './local-image-immutable-keys'
 import { pinLocalImageCacheKey as pinLocalImageCache } from './local-image-cache-pinning'
 import { decodeLocalImageForCache } from './local-image-blob-decode'
 import { enqueueLocalImageLoad } from './local-image-load-queue'

@@ -13,10 +13,11 @@ import type {
   RuntimeEnvironmentRemoval
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
-import {
-  BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL,
-  type BrowserClientHostViewerChangedEvent
-} from '../../../shared/browser/client-hosting/browser-client-host-placement'
+import type { BrowserClientHostViewerChangedEvent } from '../../../shared/browser/client-hosting/browser-client-host-placement'
+
+// Keep preload Zod-free; matches BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL in browser-client-host-placement.ts.
+const BROWSER_CLIENT_HOST_VIEWER_CHANGED_CHANNEL =
+  'runtimeEnvironments:browserClientHostViewerChanged'
 import { RUNTIME_ENVIRONMENT_DIAGNOSTICS_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-diagnostics'
 import { RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL } from '../../../shared/remote-runtime/host-catalog/runtime-environment-catalog-channel'
 import { RELAYED_WSL_HOST_LIST_STALE_CHANNEL } from '../../../shared/remote-runtime/relay/relayed-wsl-host-list-channel'

@@ -2,6 +2,7 @@ import React from 'react'
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import type { TopoProfileAuthStatus } from '../../../../shared/topo-profiles/topo-profiles'
 import { ManagedSignInGate } from './ManagedSignInGate'
+import { ManagedSignInGateStatusError } from './ManagedSignInGateStatusError'
 
 const BASE_MANAGED: TopoProfileAuthStatus = {
   activeProfileId: 'local-default',
@@ -19,10 +20,10 @@ const BASE_MANAGED: TopoProfileAuthStatus = {
   }
 }
 
-function GateFrame(): React.JSX.Element {
+function GateFrame({ children }: { children?: React.ReactNode }): React.JSX.Element {
   return (
     <div className="relative h-[460px] w-full bg-background">
-      <ManagedSignInGate contained />
+      {children ?? <ManagedSignInGate contained />}
     </div>
   )
 }
@@ -88,10 +89,29 @@ export const policyInvalid = defineFixture({
       managedGate: {
         ...BASE_MANAGED.managedGate!,
         reason: 'policy-invalid',
-        error: 'Invalid allowedOrgIds value in managed policy.'
+        source: 'dev-override',
+        error:
+          "Could not read TOPO_MANAGED_POLICY_FILE: ENOENT: no such file or directory, open 'C:\\ProgramData\\AcmeCorporation\\DeviceManagement\\Topo\\ManagedPolicy.json'"
       }
     },
     topoProfileSignInProgress: null
   },
   render: () => <GateFrame />
+})
+
+const statusErrorMessage =
+  "EPERM: operation not permitted, open '\\\\fileserver01\\RoamingProfiles\\alexandra.richardson\\AppData\\Roaming\\Topo\\topo-profile-index.json'"
+
+export const statusErrorLongError = defineFixture({
+  width: 720,
+  render: () => (
+    <GateFrame>
+      <ManagedSignInGateStatusError
+        contained
+        error={statusErrorMessage}
+        retrying={false}
+        onRetry={() => {}}
+      />
+    </GateFrame>
+  )
 })

@@ -6307,7 +6307,6 @@
                 "c377a4f06a": "搜尋",
                 "c392c749a6": "REST API",
                 "bb227706a6": "REST",
-                "budget_scope_prefix": "預算範圍",
                 "remainingOfLimitResetsIn": "剩餘 {{remaining}} / {{limit}} · {{reset}} 後重設"
               }
             }
@@ -14391,8 +14390,6 @@
               "cards": {
                 "c90f2ef419": "重新檢查",
                 "dd3529015d": "中斷與 {{value0}} 的連線",
-                "8b2408a8e5": "此執行環境已連線 Jira。如果已連線的網站清單看起來過期，請重新檢查。",
-                "8c20e76308": "每個已連線的 Jira 網站都由目前使用中的執行環境儲存一個權杖。",
                 "c24e56c532": "測試",
                 "3e7c10d286": "測試中...",
                 "a2c0015fb8": "已驗證",
@@ -14400,16 +14397,11 @@
                 "60996beda6": "新增 Jira 網站",
                 "7ca5ffffdb": "瀏覽及建立 Jira Cloud 議題，並從議題開始工作。",
                 "a1093a06c7": "在顯示設定操作前正在檢查 Jira 存取權限。",
-                "cef18762a2": "用 Linear 設定裡的個人 API 金鑰新增存取權限。具完整存取權限的金鑰可檢視金鑰擁有者能存取的所有團隊。",
-                "6224fe9d34": "每個已連線的 Linear 工作區都有一個由目前使用中的執行環境儲存的金鑰。具完整存取權限的金鑰可涵蓋金鑰擁有者可存取的所有團隊；受限金鑰可隨時更換。",
                 "1a12e33fe5": "新增 Linear 存取",
                 "622c224082": "新增工作區存取權限",
                 "eae4a9f16b": "新增 Linear 存取以瀏覽和連結議題。",
                 "fe9231215b": "在顯示設定操作前正在檢查 Linear 存取權限。",
                 "disconnect_all": "中斷連線",
-                "account_scope_prefix": "帳戶範圍",
-                "2d60ec7921": "使用 API 權杖連線 Jira Cloud 網站，或使用個人存取權杖或使用者名稱和密碼連線自行架設的 Jira。憑證會傳送到所選遠端執行環境，並以該執行環境支援的加密方式儲存在該處。",
-                "977e360b71": "使用 API 權杖連線 Jira Cloud 網站，或使用個人存取權杖或使用者名稱和密碼連線自行架設的 Jira。憑證儲存在本機，並會在本機執行環境的儲存機制支援時加密。",
                 "statusConnected": "已連線",
                 "statusNotConnected": "未連線",
                 "linearTokenName": "你的 Linear API 權杖",
@@ -14476,12 +14468,8 @@
         },
         "providerAccountScope": {
           "remoteServer": "遠端伺服器：{{value0}}",
-          "remoteServerRateLimit": "{{value0}} API 額度是從這臺遠端伺服器上的 CLI 取得。請在「設定」上方的「主機」選單中選擇其他主機，以檢視其額度。",
-          "localRateLimit": "{{value0}} API 額度是從這臺桌面用戶端上的 CLI 取得。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其額度。",
           "remoteServerCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此遠端伺服器管理。若要使用其他主機，請在「設定 > 遠端 Topo 伺服器」中變更預設主機。",
-          "localCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此桌面用戶端管理。若要使用伺服器，請在「設定 > 遠端 Topo 伺服器」中變更預設主機。",
-          "remoteServerIntegration": "此帳戶儲存在這台遠端伺服器上，在這裡所做的變更會套用到該伺服器。請在「設定」上方的「主機」選單中選擇其他主機。",
-          "localIntegration": "此帳戶儲存在這台桌面用戶端上。請在「設定」上方的「主機」選單中選擇伺服器，以檢視其帳戶。"
+          "localCredentialsDefaultHost": "此供應商的憑證與帳戶檢查由此桌面用戶端管理。若要使用伺服器，請在「設定 > 遠端 Topo 伺服器」中變更預設主機。"
         },
         "settingOwnership": {
           "clientDefault": "用戶端預設",
@@ -14758,10 +14746,8 @@
                   "installed": "已安裝",
                   "notInstalled": "未安裝",
                   "recheck": "重新檢查",
-                  "description": "讓代理程式讀取和編輯 Linear 任務。完整引導設定（連線 + 技能 + 可見性）位於設定 → 任務來源。",
                   "copyFailed": "複製命令失敗。",
                   "copyCommand": "複製命令",
-                  "installedDescription": "代理程式技能已安裝。要更新，請執行：",
                   "copiedCommand": "命令已複製。"
                 }
               },
@@ -18947,7 +18933,6 @@
                 "14e144f7a7": "GitLab API 預算",
                 "0a891e8935": "REST API",
                 "953f7c6062": "此 GitLab 主機未回傳速率限制標頭。",
-                "budget_scope_prefix": "預算範圍",
                 "resetUnknown": "未知",
                 "remainingOfLimit": "剩餘 {{remaining}}/{{limit}}，{{reset}} 後重設"
               }
@@ -22088,13 +22073,7 @@
         "dismiss": "知道了"
       },
       "LinuxPackageInstallRecoveryCard": {
-        "e3de29c86a": "顯示套件",
-        "55c86654b7": "複製安裝命令",
-        "53e1559f99": "需要手動安裝",
-        "a7ac6ec78b": "Topo 已下載系統套件。請先結束 Topo，再從終端機完成更新。",
-        "82c6dbea00": "複製命令並結束 Topo，然後在安裝 Topo 的電腦上使用系統終端機執行。完成後重新開啟 Topo。",
         "53c4b8e148": "沒有可用的身分驗證代理程式回應需要特殊權限的安裝要求。",
-        "c732bcbf8f": "正在檢查套件…",
         "aa57fa4f80": "命令已複製。請結束 Topo，在系統終端機執行命令以安裝 {{value0}}，然後重新開啟 Topo。",
         "b7e7c5bc95": "Topo 在建立此命令時，會依發布中繼資料檢查下載檔案。系統套件本身未經簽章驗證；此後 Topo 也無法保證檔案未變更。"
       },
@@ -22906,7 +22885,6 @@
       "agentStep": {
         "worksInChat": "可在聊天介面中使用",
         "terminalAgents": "可作為終端機代理程式使用",
-        "chatAvailable": "支援聊天",
         "agentsOpenIn": "代理程式的開啟方式",
         "terminalUi": "終端機介面",
         "noAgentsForChat": "<em>PATH 中找不到代理程式。</em>聊天介面支援 {{agents}}。請安裝其中一個，或先繼續，稍後再新增代理程式。",
@@ -25208,8 +25186,7 @@
         "notHeld": "無法再次傳送"
       },
       "needsYou": {
-        "tag": "需要你",
-        "open": "開啟"
+        "tag": "需要你"
       },
       "botFold": {
         "count": "{{count}} 則更新",
@@ -26653,7 +26630,6 @@
           "stopAgentInWorkspaceTitle": "要停止「{{name}}」中的代理程式嗎？",
           "stopRunningCommandTitle": "要停止執行中的指令嗎？",
           "agentWorkStops": "目前的工作會停止，且不會繼續。",
-          "sleepWorkspaceInstead": "讓工作區進入休眠",
           "stopAgentSentence": "停止代理程式",
           "stopAndClose": "停止並關閉"
         }
@@ -26692,13 +26668,11 @@
     "integrations": {
       "linear": {
         "disconnectFailed": "無法中斷與 Linear 的連線。",
-        "updateHostToChange": "請更新 {{host}} 上的 Topo，才能從這裡變更其 Linear 存取權限。",
-        "hostUnreachable": "無法從 {{host}} 讀取 Linear 存取權限。這裡不會改為顯示這台電腦的資料。"
+        "updateHostToChange": "請更新 {{host}} 上的 Topo，才能從這裡變更其 Linear 存取權限。"
       },
       "jira": {
         "disconnectFailed": "無法中斷與 Jira 的連線。",
-        "updateHostToChange": "請更新 {{host}} 上的 Topo，才能從這裡變更其 Jira 存取權限。",
-        "hostUnreachable": "無法從 {{host}} 讀取 Jira 存取權限。這裡不會改為顯示這台電腦的資料。"
+        "updateHostToChange": "請更新 {{host}} 上的 Topo，才能從這裡變更其 Jira 存取權限。"
       },
       "statusUnavailable": "無法使用",
       "bitbucket": {
@@ -32063,9 +32037,7 @@
         "change": "變更",
         "answeredSkippedCount": "已回答 {{count}} 題，已跳過 {{skipped}} 題",
         "skip": "跳過",
-        "skipQuestion": "跳過此問題",
-        "gotIt": "知道了",
-        "navigateTip": "導覽"
+        "skipQuestion": "跳過此問題"
       },
       "readMoreClosedFailed": "無法讀取更多已關閉的項目",
       "wait": {
@@ -34298,7 +34270,10 @@
         "invalidCredentials": "{{service}} 未接受這些憑證。請檢查 App ID、App Secret 與區域。",
         "denied": "已在 {{service}} 中取消登入。請重新掃描或改為手動設定。",
         "qrDenied": "已在 {{service}} 中取消登入。",
-        "qrGeneric": "無法連線至 {{service}}。"
+        "qrGeneric": "無法連線至 {{service}}。",
+        "appAlreadyLinkedHost": "此 {{service}} 應用程式已在 {{host}} 上連線。請先在該處中斷連線，或使用個別的應用程式。",
+        "appAlreadyLinkedLocal": "此 {{service}} 應用程式已在這台電腦上連線。請先中斷連線，或使用個別的應用程式。",
+        "appAlreadyLinked": "此 {{service}} 應用程式已在另一台電腦上連線。請先在該處中斷連線，或使用個別的應用程式。"
       },
       "whoCanAsk": {
         "searchIn": "搜尋 {{org}} 中的人員",
@@ -34448,23 +34423,17 @@
       "sameOwner": "請使用與這部 Mac 上帳號不同的地址。"
     },
     "homeAgentSwitch": {
-      "continuesOn": "此 Home Chat 將使用本機的 {{agent}} 帳戶，在 {model} 上繼續",
-      "changes": "變更項目",
-      "default": "成為機器人在自動化、新 Slack 討論串、四處檢視、記憶維護和新旁支聊天中的預設代理程式",
-      "staysSame": "保持不變",
-      "kept": "目前的對話、記憶、技能、工具和項目",
-      "others": "其他聊天和 Slack 討論串會保留原本的代理程式",
-      "continuesOnRemote": "此 Home Chat 將使用其電腦的 {{agent}} 帳戶，在 {model} 上繼續",
       "title": "要將 {{name}} 切換到 {{agent}} 嗎？",
-      "action": "切換到 {{agent}}"
+      "action": "切換到 {{agent}}",
+      "body": "此聊天、新聊天和自動化將使用 {{agent}}。其他聊天和 Slack 討論串不會變更。"
     },
     "chatAgentSwitch": {
       "thisChatOnly": "僅限此聊天",
       "defaultStays": "{{name}} 的預設代理程式仍為 {{agent}}。若要變更，請在 Home Chat 中切換。"
     },
     "followUpsChangeNotice": {
-      "title": "機器人現在能更快處理後續訊息",
-      "howItWorks": "運作方式"
+      "title": "新變化：機器人會更早讀取訊息",
+      "details": "詳情"
     },
     "followUpsChangeDialog": {
       "title": "傳訊息給忙碌中的機器人",

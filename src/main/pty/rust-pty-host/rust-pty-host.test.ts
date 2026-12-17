@@ -349,10 +349,12 @@ describe.skipIf(process.platform === 'win32')('RustPtyHostClient live bridge', (
       })
       await vi.waitFor(() => expect(outA).toContain('PRE_DROP_REPLAY_MARKER'), { timeout: 5_000 })
 
+      await ctrlA.prepareHandover('replay')
       ctrlB = await RustPtyHostClient.connectDetached({
         endpoint,
         binaryPath: bin,
         claimController: true,
+        handoverId: 'replay',
         startBuffered: true,
         onClosed: () => {}
       })

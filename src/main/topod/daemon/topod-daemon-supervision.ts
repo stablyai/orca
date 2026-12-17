@@ -5,14 +5,13 @@ import {
   readDaemonPidRecord
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { initDaemonPtyProvider } from '../../daemon/providers/lifecycle/daemon-provider-init'
+import { WINDOWS_DAEMON_STARTUP_TIMEOUT_MS } from '../../daemon/launch/daemon-launched-child-spawn'
 import { resolveTerminalSpawnAdmissionMode } from '../../daemon/admission/terminal-spawn-admission-mode'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   TopodTerminalsNotDurableError,
   takeTopodServeSupervision
 } from '../serve-startup/topod-serve-supervision'
-
-const WINDOWS_DAEMON_STARTUP_TIMEOUT_MS = 30_000
 
 type TopodDaemonStartup =
   | { state: 'live'; pid: number | null }

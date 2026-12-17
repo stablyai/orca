@@ -760,3 +760,71 @@ it("reports a switch as soon as agy's login is written, even when the check afte
   await expect(h.service.selectAccount(b, switched)).rejects.toThrow()
   expect(switched).toHaveBeenCalledTimes(1)
 })
+
+it('uses the Darwin async protection adapter without sync safeStorage calls and bounds stalled crypto', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  const syncSpy = vi.fn(() => {
+    throw new Error('sync safeStorage must not run on Darwin async path')
+  })
+  let asyncProtected = true
+  let stallSeal: Promise<Buffer> | null = null
+  let stallUnseal: Promise<string> | null = null
+  setSecretStore({
+    isEncryptionAvailable: syncSpy,
+    describeProtectionGap: () => null,
+    describeSealing: syncSpy,
+    encryptString: syncSpy,
+    decryptString: syncSpy,
+    asyncProtection: {
+      isProtectedAsync: async () => asyncProtected,
+      sealAsync: async (plainText) =>
+        stallSeal ?? Buffer.from(`async:${Buffer.from(plainText).toString('base64')}`),
+      unsealAsync: async (cipher) => {
+        if (stallUnseal) {
+          return stallUnseal
+        }
+        if (!cipher.toString().startsWith('async:')) {
+          throw new Error('bad cipher')
+        }
+        return Buffer.from(cipher.toString().slice(6), 'base64').toString()
+      }
+    }
+  })
+
+  const path = join(dir, 'darwin-async-vault')
+  const store = createEncryptedAntigravityAccountStore(path, undefined, 40)
+  const h = harness(credential('alpha', 1))
+  const service = new AntigravityAccountService(store, h.backend)
+  const added = await service.addCurrentAccount()
+  expect(added.accounts).toHaveLength(1)
+  expect((await store.read()).accounts[0]?.id).toBe(added.accounts[0]?.id)
+  expect(syncSpy).not.toHaveBeenCalled()
+
+  // Withheld/unavailable async protection fails closed without falling back to sync.
+  asyncProtected = false
+  await expect(store.read()).rejects.toThrow('Protected secret storage is unavailable')
+  expect(syncSpy).not.toHaveBeenCalled()
+  asyncProtected = true
+
+  // Stalled sealAsync rejects before write and preserves the existing vault even after late completion.
+  const beforeBytes = readFileSync(path)
+  const lateSeal = Promise.withResolvers<Buffer>()
+  stallSeal = lateSeal.promise
+  await expect(store.write({ accounts: [], selectedAccountId: null })).rejects.toThrow(
+    'could not be saved'
+  )
+  lateSeal.resolve(Buffer.from('async:e30='))
+  await lateSeal.promise
+  const afterBytes = readFileSync(path)
+  expect(afterBytes.length).toBe(beforeBytes.length)
+  expect(afterBytes.equals(beforeBytes)).toBe(true)
+  stallSeal = null
+
+  // Stalled unsealAsync rejects without publishing late plaintext.
+  const lateUnseal = Promise.withResolvers<string>()
+  stallUnseal = lateUnseal.promise
+  await expect(store.read()).rejects.toThrow('failed stage: decryption')
+  lateUnseal.resolve('{}')
+  stallUnseal = null
+  expect((await store.read()).accounts).toHaveLength(1)
+})

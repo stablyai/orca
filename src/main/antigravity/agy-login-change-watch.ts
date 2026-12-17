@@ -1,8 +1,10 @@
-import { watch, type FSWatcher } from 'node:fs'
 import { performance } from 'node:perf_hooks'
 import { stat } from 'node:fs/promises'
-import { basename, dirname, join, relative, resolve, sep } from 'node:path'
-import { watchedDirectoryDeletionCheck } from '../../shared/file-watch/windows-deleted-directory-watch'
+import { dirname, join, relative, resolve, sep } from 'node:path'
+import {
+  watchDirectoryEntries,
+  type DirectoryEntryWatch
+} from '../filesystem/directory-entry-watch'
 import {
   agyLoginHome,
   agyLoginStores,
@@ -17,12 +19,15 @@ import * as unifiedFlag from './agy-unified-flag-watch'
 
 const SETTLE_MS = 500
 const REWATCH_MS = 1000
+const MAX_REWATCH_MS = 60_000
 // Every app's passwords share the login keychain, so its writes are read at most this often.
 const KEYCHAIN_READ_MS = 3000
 
 let loginRevision = 0
 // By store folder. A folder agy hasn't created yet is waited for from its nearest existing parent.
-const watchers = new Map<string, FSWatcher>()
+const watchers = new Map<string, DirectoryEntryWatch>()
+// Failed watches in a row, by store folder: a host that can't watch it is retried less often.
+const failedWatches = new Map<string, number>()
 // The generation each folder's watch is being set up for.
 const attaching = new Map<string, number>()
 // What each store held when last read; a write that leaves agy's login as it was is ignored.
@@ -173,9 +178,6 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
   attaching.set(dir, at)
   try {
     let target = dir
-    // A folder that exists but can't be watched (its permissions, say) is watched from above, and
-    // not tried again until its parent reports a change in it.
-    let unwatchable = false
     // The home folder itself is never watched: every write in it would wake the watch. Until agy
     // makes its folder there, its first login shows on a sign-in's own re-read, Refresh or reopen.
     const homeDir = resolve(home)
@@ -186,20 +188,18 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
         return
       }
       if (folder) {
-        const watcher = watchFolder(store, home, target, folder.ino)
-        if (watcher && watcher !== 'gone') {
-          watchers.set(dir, watcher)
-          if (target !== dir && !unwatchable) {
-            // The next folder down may have appeared after the read above, before this watch.
-            const next = relative(target, dir).split(sep)[0]
-            void stat(join(target, next)).then(
-              () => rewatch(store, home, watcher),
-              () => {}
-            )
-          }
-          return
+        const watcher = watchFolder(store, home, target)
+        watchers.set(dir, watcher)
+        await watcher.ready
+        if (target !== dir) {
+          // The next folder down may have appeared after the read above, before this watch.
+          const next = relative(target, dir).split(sep)[0]
+          void stat(join(target, next)).then(
+            () => rewatch(store, home, watcher),
+            () => {}
+          )
         }
-        unwatchable ||= watcher === null
+        return
       }
       target = dirname(target)
     }
@@ -212,73 +212,52 @@ async function attach(store: AgyLoginStore, home: string): Promise<void> {
 
 /** Watches again from the nearest folder that exists, and reads once in case agy wrote its login
  *  meanwhile; nothing when `watcher` no longer watches the store. */
-function rewatch(store: AgyLoginStore, home: string, watcher: FSWatcher): void {
+function rewatch(store: AgyLoginStore, home: string, watcher: DirectoryEntryWatch): void {
   if (watchers.get(store.dir) !== watcher) {
     return
   }
   watcher.close()
   watchers.delete(store.dir)
-  void attach(store, home)
-  changed(store)
+  const at = generation
+  void attach(store, home).then(() => at === generation && changed(store))
 }
 
-function watchFolder(
-  store: AgyLoginStore,
-  home: string,
-  target: string,
-  folder: number
-): FSWatcher | 'gone' | null {
+function watchFolder(store: AgyLoginStore, home: string, target: string): DirectoryEntryWatch {
   const { dir, files } = store
   // The entries under `target` that lead to the store: its own files once `target` is `dir`.
   const next = target === dir ? files : [relative(target, dir).split(sep)[0]]
-  let watcher: FSWatcher
-  // A folder on the way to the store appeared, or the watched folder was removed or replaced: watch
-  // from the nearest folder that exists, and read once in case agy wrote its login meanwhile.
-  const moveOn = () => rewatch(store, home, watcher)
-  // Older Windows libuv reports the watched folder's removal by its full path, not its name.
-  const deleted = watchedDirectoryDeletionCheck(target)
-  try {
-    watcher = watch(target, { persistent: false }, (event, name) => {
-      if (deleted(event, name ? name.toString() : null)) {
-        moveOn()
+  const watcher = watchDirectoryEntries(
+    target,
+    next,
+    () => {
+      failedWatches.delete(dir)
+      if (target === dir) {
+        changed(store)
+      } else {
+        // A folder on the way to the store appeared: watch from it, and read once in case agy wrote
+        // its login meanwhile.
+        rewatch(store, home, watcher)
+      }
+    },
+    // The watched folder was removed or can't be watched: watch again shortly from what exists.
+    () => {
+      if (watchers.get(dir) !== watcher) {
         return
       }
-      const toStore = !name || next.includes(name.toString())
-      if (toStore) {
-        if (target === dir) {
-          changed(store)
-        } else {
-          moveOn()
-          return
-        }
-      }
-      // The watched folder itself removed or replaced; agy's own files coming and going say nothing.
-      if (event === 'rename' && (!name || name.toString() === basename(target))) {
-        void stat(target).then(
-          (now) => now.ino !== folder && moveOn(),
-          () => moveOn()
-        )
-      }
-    })
-  } catch (error) {
-    // Removed since it was read, rather than unwatchable.
-    return error instanceof Error && 'code' in error && error.code === 'ENOENT' ? 'gone' : null
-  }
-  // Windows reports a removed folder as a watch error: watch again shortly.
-  watcher.on('error', () => {
-    watcher.close()
-    if (watchers.get(dir) !== watcher) {
-      return
+      watchers.delete(dir)
+      const failures = (failedWatches.get(dir) ?? 0) + 1
+      failedWatches.set(dir, failures)
+      const at = generation
+      setTimeout(
+        () => {
+          if (at === generation && !watchers.has(dir) && attaching.get(dir) !== generation) {
+            void attach(store, home).then(() => at === generation && changed(store))
+          }
+        },
+        Math.min(REWATCH_MS * 2 ** (failures - 1), MAX_REWATCH_MS)
+      ).unref?.()
     }
-    watchers.delete(dir)
-    const at = generation
-    setTimeout(() => {
-      if (at === generation && !watchers.has(dir) && attaching.get(dir) !== generation) {
-        void attach(store, home)
-        changed(store)
-      }
-    }, REWATCH_MS).unref?.()
-  })
+  )
   return watcher
 }
 
@@ -299,21 +278,21 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
   const at = generation
   const watchSignal = generationAbort.signal
   activeStores = stores
-  const setups = [
-    watching,
-    unifiedFlag.attachAgyUnifiedFlagWatch(home, () => stores.forEach(changed))
-  ]
+  const flagWatch = unifiedFlag.attachAgyUnifiedFlagWatch(home, () => stores.forEach(changed))
+  const setups = [watching, flagWatch]
   const newlyAttached = new Set<string>()
   for (const store of stores) {
     if (!watchers.has(store.dir) && attaching.get(store.dir) !== generation) {
       newlyAttached.add(store.dir)
+      // Read once both watches are live, so a write or flag move in between is in the read or a watch.
       setups.push(
-        attach(store, home),
-        readAgyLoginStoreSnapshot(store, { signal: watchSignal }).then((contents) => {
-          if (at === generation && !seen.has(store.dir)) {
-            seen.set(store.dir, contents)
-          }
-        })
+        Promise.all([attach(store, home), flagWatch])
+          .then(() => readAgyLoginStoreSnapshot(store, { signal: watchSignal }))
+          .then((contents) => {
+            if (at === generation && !seen.has(store.dir)) {
+              seen.set(store.dir, contents)
+            }
+          })
       )
     }
   }
@@ -352,7 +331,7 @@ export function followAgyLoginChanges(follower: (loginRevision: number) => void)
       generationAbort = null
       watchers.forEach((watcher) => watcher.close())
       unifiedFlag.releaseAgyUnifiedFlagWatch()
-      ;[watchers, seen, pendingSwitchRetries, pending].forEach((map) => map.clear())
+      ;[watchers, failedWatches, seen, pendingSwitchRetries, pending].forEach((map) => map.clear())
       clearTimeout(settle ?? undefined)
       ;[activeStores, keychainReadAt, settle, watching] = [[], null, null, Promise.resolve()]
     }

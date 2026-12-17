@@ -48,6 +48,7 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
     exit: () => {},
     ...(inferred && { inferred })
   })
+  const ptysById = new Map([[pty.ptyId, pty]])
   const notes = new Map([[pty.ptyId, note('agy-a')]])
   const agyRow = (overrides: Partial<AgentStatusIpcPayload> = {}): AgentStatusIpcPayload => ({
     state: 'done',
@@ -69,7 +70,7 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
   })
   let currentRow = agyRow()
   const realAgy = createAntigravityAutomaticTerminalAdapter({
-    ptysById: new Map([[pty.ptyId, pty]]),
+    ptysById,
     ptyController: () => null,
     restartedClaudePanes: new Map(),
     getClaudeSelectionEpoch: () => 1,
@@ -130,14 +131,16 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
     restartAgentPaneInPlace: async (ptyId, s) => {
       restarted.push({ ptyId, followupPrompt: s.followupPrompt })
       currentPty = makePty(`${ptyId}-next`)
+      ptysById.set(currentPty.ptyId, currentPty)
       replacement.resolve()
       return { ok: true, ptyId: currentPty.ptyId, followupAccepted: followup.promise }
     }
   })
   const terminal = { ...realAgy, hostAccount: () => hostAccount, paneStillMoves: () => true }
   const switchSpy = vi.fn(async (req: { cuts: readonly AutomaticAccountSwitchCut[] }) => {
-    hostAccount = 'agy-b'
-    void paneMover.moveAfterSwitch('antigravity', terminal, 'agy-a')
+    const source = hostAccount
+    hostAccount = source === 'agy-a' ? 'agy-b' : 'agy-c'
+    void paneMover.moveAfterSwitch('antigravity', terminal, source)
     // Another switch moved the host while this pane's own attempt waited on a busy service.
     return accepted
       ? { ...req.cuts[0], movedTo: 'Agy B' }
@@ -153,6 +156,7 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
         idle: () => true,
         stateKey: () => 'k',
         terminal,
+        onwardAccount: (_cut, _record, account) => account,
         switch: switchSpy
       }
     ]
@@ -207,5 +211,44 @@ it.each([true, false])('Antigravity waits for follow-up (%s)', async (accepted) 
     },
     restarted: [{ ptyId: pty.ptyId, followupPrompt: NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE }]
   })
+  if (accepted) {
+    const at = NOW - 200
+    currentRow = agyRow({
+      stateStartedAt: at,
+      mainAgent: {
+        state: 'done',
+        outcome: 'failure',
+        stateStartedAt: at,
+        failure: {
+          error: 'error',
+          message:
+            "Error 403, Message: Permission 'aiplatform.endpoints.predict' denied, Status: PERMISSION_DENIED"
+        }
+      }
+    })
+    expect(lim({ ...currentRow, turnEndDisposition: 'ambiguous' })).toBeNull()
+    trigger.observe(turnEnded)
+    trigger.observe(turnEnded)
+    expect(await trigger.awaitLimitSwitch(PANE_KEY, at)).toEqual({
+      outcome: 'moved',
+      continued: true
+    })
+    expect(switchSpy.mock.calls[1][0].cuts[0]).toMatchObject({
+      cut: { turnItemId: String(NOW - 1000), resetsAt: exp },
+      onward: { accountId: 'agy-b', cause: 'prediction-denied', signedOutAt: at }
+    })
+    expect(restarted.map((r) => r.ptyId)).toEqual(['pty-agy-limit', 'pty-agy-limit-next'])
+    expect(notes.get(currentPty.ptyId)).toMatchObject({
+      account: 'agy-c',
+      conversationId: 'conv-agy-1'
+    })
+    currentPty = makePty('fresh-pty')
+    ptysById.set(currentPty.ptyId, currentPty)
+    notes.set(currentPty.ptyId, note('agy-c'))
+    currentRow = agyRow({ stateStartedAt: NOW - 50 })
+    trigger.observe(turnEnded)
+    await trigger.awaitLimitSwitch(PANE_KEY, NOW - 50)
+    expect(switchSpy.mock.calls[2][0].cuts[0].onward).toBeUndefined()
+  }
   notes.get(currentPty.ptyId)?.exit()
 })

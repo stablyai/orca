@@ -64,7 +64,8 @@ export function acpPromptRejection(
   refusal: string,
   signedOut: boolean,
   noModel: SubmissionRejectionFact | undefined,
-  account: AgentSessionAccountKind | undefined
+  account: AgentSessionAccountKind | undefined,
+  predictionPermissionDenied = false
 ): SubmissionRejectionFact {
   if (noModel) {
     return noModel
@@ -72,6 +73,9 @@ export function acpPromptRejection(
   const detail = providerDiagnostic(refusal, 'person')
   return agentSessionFailureFact(signedOut ? 'notSignedIn' : 'providerRejected', {
     ...(detail ? { detail } : {}),
-    ...(signedOut && account ? { account } : {})
+    ...(signedOut && account ? { account } : {}),
+    ...(!signedOut && predictionPermissionDenied
+      ? { predictionPermissionDenied: true as const }
+      : {})
   })
 }

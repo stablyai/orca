@@ -11,7 +11,7 @@ import { requestAskersOf } from '../../../../../bots/bot-request-askers-of'
 import { requireStructuredHost } from '../../../../../bots/bot-chat-session'
 import { chatPaneKey } from '../../../../../external-conversations/external-conversation-chat'
 import { botRequestActsFor } from './bot-request-record'
-import { workspaceOf } from '../../../../../bots/bot-stamped-askers'
+import { workspaceOfConversation } from '../../../../../bots/bot-stamped-askers'
 
 /** The thread, issue or pull request the running turn's work started in; null when none, or when
  *  only reading the whole chat could tell (thrown as `JournalWindowNotIndexed`). */
@@ -33,7 +33,7 @@ export async function readBotTurnStart(
   /** The chat's /clear root, whose record the turn reads by id. */
   chatId: string | null
 ): Promise<{ place: BotWakingPlace | null; actsFor: BotRequestAsker[] | null }> {
-  const key = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))?.key
+  const target = runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(sessionId))
   const recorded = chatId ? db.getBotConversationActsFor(chatId)?.actsFor : undefined
   const host = await requireStructuredHost(runtime)
   const turn = await readNewestBotActingTurn(
@@ -43,7 +43,12 @@ export async function readBotTurnStart(
       botRequestActsFor: (messageId) => botRequestActsFor(db, messageId),
       conversationActsFor: recorded ?? [],
       automationPlace: () => null,
-      conversationWorkspaceId: key ? workspaceOf(key.externalId) : null
+      conversationWorkspaceId: target
+        ? workspaceOfConversation({
+            ...target.key,
+            ...(target.slackPlace ? { slackPlace: target.slackPlace } : {})
+          })
+        : null
     },
     undefined,
     false

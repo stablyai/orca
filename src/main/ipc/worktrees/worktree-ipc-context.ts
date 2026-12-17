@@ -1,4 +1,4 @@
-import type { BrowserWindow } from 'electron'
+import type { BroadcastableWindow } from '../../host/full-window-broadcast-port'
 import type { Store } from '../../persistence/loading-store/store'
 import type { TopoRuntimeService } from '../../runtime/topo-runtime'
 import type { RuntimeWorktreeLifecycleEvent } from '../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
@@ -6,7 +6,7 @@ import type { SenderScopedRequestCancellations } from '../renderer-requests/send
 import type { WorktreeRemovalInFlight } from './removal/worktree-removal-coordinator'
 
 export type WorktreeIpcContext = {
-  mainWindow: BrowserWindow
+  mainWindow: BroadcastableWindow | null
   store: Store
   runtime: TopoRuntimeService
   options?: {

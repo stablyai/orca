@@ -1,41 +1,18 @@
-import type { ListItem, Nodes, Root } from 'mdast'
+import type { ListItem, Root } from 'mdast'
 import { ownRetainedString } from '../../../../shared/text/own-retained-string'
-import { shiftMarkdownPositions } from './markdown-block-tree'
+import { rereadMarkdownNode, shiftMarkdownPositions } from './markdown-block-tree'
 import type { MarkdownBlock, MarkdownBlockSplit } from './markdown-top-level-blocks'
 
-// Each saved string must point into this version. Otherwise every item can retain an older reply.
-function readItem<T extends Nodes>(node: T, text: string): T | undefined {
-  if (node.data && node.type !== 'listItem') {
-    return
-  }
-  if (node.type === 'text' || node.type === 'inlineCode') {
-    const from = node.position?.start.offset
-    const to = node.position?.end.offset
-    if (from === undefined || to === undefined) {
-      return
-    }
-    const pad = node.type === 'inlineCode' ? 1 : 0
-    const value = text.slice(from + pad, to - pad)
-    return value === node.value ? { ...node, value } : undefined
-  }
-  if (
-    node.type !== 'listItem' &&
-    node.type !== 'paragraph' &&
-    node.type !== 'strong' &&
-    node.type !== 'emphasis' &&
-    node.type !== 'delete'
-  ) {
-    return
-  }
-  const children: Nodes[] = []
-  for (const child of node.children) {
-    const updated = readItem(child, text)
-    if (!updated) {
-      return
-    }
-    children.push(updated)
-  }
-  return { ...node, children }
+function hasNestedBlockInOpenItem(item: ListItem | undefined): boolean {
+  // A bare list marker or unfinished fence opener can still become paragraph text.
+  return (
+    item?.children.some((node) => {
+      if (node.type === 'list') {
+        return node.children.length > 1 || node.children[0]?.children.length > 0
+      }
+      return node.type === 'code' && node.position?.start.line !== node.position?.end.line
+    }) ?? false
+  )
 }
 
 export function appendToTightList(
@@ -67,16 +44,23 @@ export function appendToTightList(
   if (!open?.offset || open.column !== 1 || open.line !== list.children.length - 1) {
     return
   }
+  // Avoid retrying a known unsupported tail on every reveal.
+  if (
+    previousItem?.children.some((node) => node.type !== 'paragraph') ||
+    hasNestedBlockInOpenItem(list.children.at(-1))
+  ) {
+    return
+  }
 
-  // Keep the completed one-line items. Definitions, HTML and math can affect other blocks.
+  // Definitions, HTML and math can affect other blocks. A spaced checkbox can't start a definition.
   const tail = source.slice(last.start + open.offset)
-  if (!/^(?:[-*+]|[0-9]{1,9}[.)]) /.test(tail) || /[\r\0<[$]|\n\n/.test(tail)) {
+  if (!/^(?:[-*+]|[0-9]{1,9}[.)]) /.test(tail) || /[\r\0<$]|\[(?![ xX]\] )|\n\n/.test(tail)) {
     return
   }
   const text = base > 0 ? ownRetainedString(source.slice(last.start)) : source.slice(last.start)
   const items: ListItem[] = []
   for (const item of list.children.slice(0, -2)) {
-    const saved = readItem(item, text)
+    const saved = rereadMarkdownNode(item, text)
     if (!saved) {
       return
     }

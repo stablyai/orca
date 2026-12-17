@@ -63,34 +63,56 @@ function shortcutOwnership(config: HooksConfig, next: HooksConfig): HooksConfig 
   }
 }
 
-export function withoutOwnedBinding(config: HooksConfig, marker: HooksConfig): HooksConfig {
+export type OwnedBindingRemoval = {
+  index: number
+  chord?: string
+}
+
+export function planOwnedBindingRemoval(
+  config: HooksConfig,
+  marker: HooksConfig
+): { config: HooksConfig; removals: OwnedBindingRemoval[] } {
   const binding = isPlainObject(marker.binding) ? marker.binding : undefined
-  if (marker.owner !== ownership.owner || !binding || !Array.isArray(config.bindings)) {
-    return config
+  const ownedChord = typeof binding?.chord === 'string' ? binding.chord : undefined
+  if (
+    marker.owner !== ownership.owner ||
+    !binding ||
+    ownedChord === undefined ||
+    !Array.isArray(config.bindings)
+  ) {
+    return { config, removals: [] }
   }
-  return {
-    ...config,
-    bindings: config.bindings.flatMap((block) => {
-      if (!isPlainObject(block) || !isPlainObject(block.bindings)) {
-        return [block]
-      }
-      const remaining = Object.fromEntries(
-        Object.entries(block.bindings).filter(
-          ([chord, action]) =>
-            block.context !== binding.context ||
-            chord !== binding.chord ||
-            action !== `command:${CLAUDE_AGENT_VIEW_COMMAND}`
-        )
+  const removals: OwnedBindingRemoval[] = []
+  const bindings = config.bindings.flatMap((block, index) => {
+    if (!isPlainObject(block) || !isPlainObject(block.bindings)) {
+      return [block]
+    }
+    const remaining = Object.fromEntries(
+      Object.entries(block.bindings).filter(
+        ([chord, action]) =>
+          block.context !== binding.context ||
+          chord !== ownedChord ||
+          action !== `command:${CLAUDE_AGENT_VIEW_COMMAND}`
       )
-      if (Object.keys(remaining).length === Object.keys(block.bindings).length) {
-        return [block]
-      }
-      return Object.keys(remaining).length === 0 &&
-        Object.keys(block).every((key) => key === 'context' || key === 'bindings')
-        ? []
-        : [{ ...block, bindings: remaining }]
-    })
-  }
+    )
+    if (Object.keys(remaining).length === Object.keys(block.bindings).length) {
+      return [block]
+    }
+    if (
+      Object.keys(remaining).length === 0 &&
+      Object.keys(block).every((key) => key === 'context' || key === 'bindings')
+    ) {
+      removals.push({ index })
+      return []
+    }
+    removals.push({ index, chord: ownedChord })
+    return [{ ...block, bindings: remaining }]
+  })
+  return { config: removals.length === 0 ? config : { ...config, bindings }, removals }
+}
+
+export function withoutOwnedBinding(config: HooksConfig, marker: HooksConfig): HooksConfig {
+  return planOwnedBindingRemoval(config, marker).config
 }
 
 export function planClaudeAgentViewInstall(
@@ -121,11 +143,12 @@ export function planClaudeAgentViewInstall(
 export function planClaudeAgentViewDisable(
   config: HooksConfig | null,
   marker: HooksConfig
-): { config: HooksConfig | null; marker: HooksConfig } {
-  const next = config && withoutOwnedBinding(config, marker)
-  const removed = config && JSON.stringify(config) !== JSON.stringify(next)
+): { config: HooksConfig | null; marker: HooksConfig; removals: OwnedBindingRemoval[] } {
+  const planned = config ? planOwnedBindingRemoval(config, marker) : null
+  const removed = (planned?.removals.length ?? 0) > 0
   return {
-    config: next,
-    marker: { ...marker, ...(removed ? { setup: 'pending' } : {}), cleanupPending: !config }
+    config: planned?.config ?? null,
+    marker: { ...marker, ...(removed ? { setup: 'pending' } : {}), cleanupPending: !config },
+    removals: planned?.removals ?? []
   }
 }

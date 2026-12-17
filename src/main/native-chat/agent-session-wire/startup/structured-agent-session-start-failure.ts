@@ -88,7 +88,10 @@ export function agentSessionStartFailure(
       ? withObservedProviderExit(new Error(error.message, { cause: error }))
       : error
   const retry = readings.every((reading) => reading.retry === 'safe') ? 'safe' : 'never'
-  return new AgentSessionStartFailure(error, retry, providerStartupFailureFact(worded))
+  const fact = providerStartupFailureFact(worded)
+  // The adapter's final answer outlives the exit wording, so mail stops resending into it.
+  const final = retry === 'never' && readings.some((reading) => reading.answers.has('final'))
+  return new AgentSessionStartFailure(error, retry, final ? { ...fact, startFinal: true } : fact)
 }
 
 /** Most specific first: what the user can act on, the request's deadline, the agent's answer,

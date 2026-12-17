@@ -10,6 +10,49 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { AntigravityUsageLoginToken } from '../../antigravity/native-account-usage-reading'
+import { withStrictMacOSProbeRunner } from '../../antigravity/native-macos-credentials'
+import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
+import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
+
+export type AntigravityUsageRefreshOrigin = 'default' | 'usage-menu'
+export type AntigravityQueuedFetch = AntigravityFetchOptions & { force: boolean }
+export type AntigravityFetchOptions = {
+  force?: boolean
+  allowDisabled?: boolean
+  origin?: AntigravityUsageRefreshOrigin
+}
+export type AntigravitySwitchOptions = {
+  outgoingAccountId?: string | null
+  awaitFetch?: boolean
+  skipFetch?: boolean
+  origin?: AntigravityUsageRefreshOrigin
+}
+
+export function mergeAntigravityQueuedFetch(
+  existing: AntigravityQueuedFetch | null,
+  incoming: AntigravityQueuedFetch
+): AntigravityQueuedFetch {
+  const next = incoming.origin ?? 'default'
+  const origin: AntigravityUsageRefreshOrigin =
+    !existing || ((existing.origin ?? 'default') === 'usage-menu' && next === 'usage-menu')
+      ? next
+      : 'default'
+  return {
+    force: incoming.force || Boolean(existing?.force),
+    ...(existing?.allowDisabled || incoming.allowDisabled ? { allowDisabled: true } : {}),
+    origin
+  }
+}
+
+export function runWithAntigravityOriginProbeMode<T>(
+  origin: AntigravityUsageRefreshOrigin | undefined,
+  target: RateLimitRuntimeTarget,
+  operation: () => Promise<T>
+): Promise<T> {
+  return origin === 'usage-menu' && process.platform === 'darwin' && target.runtime === 'host'
+    ? withStrictMacOSProbeRunner(operation)
+    : operation()
+}
 
 export type AntigravityAccountRead = {
   target: RateLimitRuntimeTarget
@@ -107,14 +150,25 @@ export function fetchAntigravityReadingForTarget(options: {
   targetKey: string
   networkProxySettings?: NetworkProxySettings
   isStillValid: () => boolean
+  origin?: AntigravityUsageRefreshOrigin
 }): Promise<ProviderRateLimits | null> {
+  const reducedDarwinHost =
+    options.origin === 'usage-menu' &&
+    options.target.runtime === 'host' &&
+    process.platform === 'darwin'
   return import('../providers/antigravity/antigravity-usage-fetcher')
     .then(({ fetchAntigravityRateLimits }) =>
       options.isStillValid()
         ? fetchAntigravityRateLimits({
             signal: options.signal,
             target: options.target,
-            networkProxySettings: options.networkProxySettings
+            networkProxySettings: options.networkProxySettings,
+            ...(reducedDarwinHost
+              ? {
+                  resolveEnvironment: () => hostShellEnvironment(true),
+                  runCommand: runProcessSpecOnPosixWorkerStrict
+                }
+              : {})
           })
         : null
     )

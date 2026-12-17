@@ -10,7 +10,7 @@ import {
   pruneLocalImageCacheEntries,
   releaseLocalImageCachePin
 } from './local-image-cache-pinning'
-import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
+import { isImmutableLocalImageCacheKey } from './local-image-immutable-keys'
 
 const BLOB_URL_CACHE_MAX_SIZE = 48
 // Reusable unpinned cache ceiling; active pinned views share a higher cap so visible images and 50 MiB attachments still display.
@@ -64,6 +64,11 @@ function pruneImageCache(): void {
   if (evictedKeys.length > 0) {
     notifyKeysListeners(evictedKeys)
   }
+}
+
+/** The bytes read for a cached image; undefined once it is no longer cached. */
+export function getCachedLocalImageBytes(key: string): number | undefined {
+  return blobUrlCacheBytes.get(key)
 }
 
 /** Whether `cacheLocalImageBlob` would admit this many bytes now, evicting every unpinned entry if it
@@ -256,11 +261,6 @@ function scheduleBlobUrlRevocation(entries: [string, string][]): void {
 /** True while an invalidated blob URL is still inside its revocation grace window and safe to display. */
 export function isPendingLocalImageRevocation(url: string): boolean {
   return pendingBlobUrlRevocations.has(url)
-}
-
-/** Committed chat attachments never change, so a re-read on focus would only download them again. */
-export function isImmutableLocalImageCacheKey(key: string): boolean {
-  return isCommittedAgentSessionAttachmentPath(key.slice(key.lastIndexOf('\0') + 1))
 }
 
 export function invalidateLocalImageCache(): void {

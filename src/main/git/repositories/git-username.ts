@@ -214,8 +214,17 @@ async function getConfiguredBranchRemote(
 /** Only the effective remote may authorize a GitHub prefix; a secondary GitHub mirror must not. */
 async function localRepoHasEffectiveGitHubRemote(runGit: GitUsernameRunner): Promise<boolean> {
   const remoteList = await runGit(['remote', '-v']).catch(() => null)
-  const remoteUrls = parseGitRemoteFetchUrls(remoteList?.stdout ?? '')
-  const remotes = [...remoteUrls.keys()]
+  const remoteStdout = remoteList?.stdout ?? ''
+  const remoteUrls = parseGitRemoteFetchUrls(remoteStdout)
+  const remoteNames = new Set(remoteUrls.keys())
+  for (const line of remoteStdout.split(/\r?\n/)) {
+    const tabIndex = line.indexOf('\t')
+    const name = (tabIndex === -1 ? line : line.slice(0, tabIndex)).trim()
+    if (name) {
+      remoteNames.add(name)
+    }
+  }
+  const remotes = [...remoteNames]
   // Only a successful empty list proves there is no hosted remote to inspect.
   if (remoteList && remotes.length === 0) {
     return false

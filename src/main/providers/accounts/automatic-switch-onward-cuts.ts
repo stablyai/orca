@@ -22,8 +22,10 @@ import type {
 } from './automatic-switch-adapter'
 import {
   countAutomaticSwitchOutMarkers,
+  formatHandledSwitchWalkEntry,
   isOnwardSwitchCutEligible,
-  onTimedOutSelect
+  onTimedOutSelect,
+  readHandledSwitchRoot
 } from './automatic-switch-onward'
 
 export function buildOnwardSwitchCut(
@@ -36,7 +38,11 @@ export function buildOnwardSwitchCut(
   if (!cut.signedOut) {
     return undefined
   }
+  const cause = cut.signedOut.cause ?? 'signed-out'
   const failedLaunch = usageLimitCutLaunch(record.launchedAccount, cut.signedOut.fence)
+  if (cause !== 'signed-out' && failedLaunch.accountId === undefined) {
+    return undefined
+  }
   const onwardAccountId = adapter?.onwardAccount?.(cutId, record, failedLaunch.accountId)
   const cutLaunch = usageLimitCutLaunch(record.launchedAccount, cut.fence)
   if (
@@ -51,7 +57,12 @@ export function buildOnwardSwitchCut(
     cut,
     home: failedLaunch.home ?? record.accountHome,
     launchedAccountId: onwardAccountId,
-    onward: { accountId: onwardAccountId, signedOutAt: cut.signedOut.at }
+    onward: {
+      accountId: onwardAccountId,
+      signedOutAt: cut.signedOut.at,
+      ...(cut.signedOut.cause ? { cause: cut.signedOut.cause } : {}),
+      ...(cut.signedOut.resetsAt !== undefined ? { resetsAt: cut.signedOut.resetsAt } : {})
+    }
   }
 }
 
@@ -118,7 +129,7 @@ export function filterManagedSwitchCuts(
           isOnwardSwitchCutEligible(handled, cutIdOf(c), id, accountCount)
       : cutResetAt(c.cut, now) > now &&
           (c.launchedAccountId === undefined || c.launchedAccountId === id) &&
-          !handled.has(cutIdOf(c))
+          !readHandledSwitchRoot(handled, cutIdOf(c)).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)
   return { onward, pending: eligible.filter((c) => Boolean(c.onward) === onward) }
@@ -189,43 +200,65 @@ export async function prepareAgyOnwardCut(
   if (!trigger.onward) {
     return {
       skip: false as const,
-      pushReason: async (reason: AutomaticAccountSwitchSkipReason) => {
-        reasons.push({ cut: trigger, reason })
-      }
+      cause: undefined,
+      exhausted: false as const,
+      pushReason: async (reason: AutomaticAccountSwitchSkipReason) =>
+        void reasons.push({ cut: trigger, reason })
     }
   }
-  const hop = countAutomaticSwitchOutMarkers(handled, cutId) + 1
+  const cause = trigger.onward.cause ?? 'signed-out'
+  const root = readHandledSwitchRoot(handled, cutId)
+  const hop = root.visited.size + 1
   if (
-    !isOnwardSwitchCutEligible(handled, cutId, source, snapshot.accountCount) ||
-    snapshot.selected.updatedAt > trigger.onward.signedOutAt ||
-    (await markAntigravityVaultAccountSignedOut(service, source, trigger.onward.signedOutAt)) !==
-      true ||
-    !stillValid()
+    !root.present ||
+    root.stopped ||
+    root.visited.has(source) ||
+    (cause === 'signed-out' &&
+      (snapshot.selected.updatedAt > trigger.onward.signedOutAt ||
+        (await markAntigravityVaultAccountSignedOut(
+          service,
+          source,
+          trigger.onward.signedOutAt
+        )) !== true ||
+        !stillValid()))
   ) {
     return { skip: true as const }
   }
-  const label = getOptionalEmailAccountInlineLabel(snapshot.selected, 'Google account')
-  return {
-    skip: false as const,
-    hop,
-    label,
-    pushReason: async (reason: AutomaticAccountSwitchSkipReason) => {
-      reasons.push(
-        ...stopOnwardSwitchCuts(
-          deps.settings(),
-          'antigravity',
-          [trigger],
-          () => cutId,
-          reason,
-          label,
-          hop,
-          deps.saveState
-        ).reasons
-      )
-      onSettingsUpdated()
-      await deps.flushState()
-    }
+  const label =
+    cause === 'signed-out'
+      ? getOptionalEmailAccountInlineLabel(snapshot.selected, 'Google account')
+      : undefined
+  const exhausted = !isOnwardSwitchCutEligible(handled, cutId, source, snapshot.accountCount, {
+    maxHops: Infinity
+  })
+  const pushReason = async (reason: AutomaticAccountSwitchSkipReason) => {
+    const stopResult = stopOnwardSwitchCuts(
+      deps.settings(),
+      'antigravity',
+      [trigger],
+      () => cutId,
+      reason,
+      label,
+      hop,
+      deps.saveState,
+      () => formatHandledSwitchWalkEntry(cutId, [source], true)
+    )
+    reasons.push(...stopResult.reasons.map((entry) => ({ ...entry, onwardCause: cause })))
+    onSettingsUpdated()
+    await deps.flushState()
   }
+  return { skip: false as const, cause, exhausted, hop, label, pushReason }
+}
+
+export type ManagedRollbackDeps = {
+  settings: () => AccountSwitchSettings
+  saveState: (
+    patch: Pick<
+      AutomaticAccountSwitchSettings,
+      'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
+    >
+  ) => void
+  now: () => number
 }
 
 export function createManagedRollbackRecorder(
@@ -234,27 +267,10 @@ export function createManagedRollbackRecorder(
   resetAt: number,
   handledIds: readonly string[],
   onward: boolean,
-  deps: {
-    settings: () => AccountSwitchSettings
-    saveState: (
-      patch: Pick<
-        AutomaticAccountSwitchSettings,
-        'accountCooldowns' | 'automaticAccountSwitchHandledCuts'
-      >
-    ) => void
-    now: () => number
-  },
+  deps: ManagedRollbackDeps,
   current: () => boolean,
   superseded: Error
-): {
-  beforeCommit: (stillIdle: () => boolean) => void
-  rollback: () => void
-  watchTimeout: (
-    selectP: Promise<{ activeAccountId: string | null } | undefined> | undefined,
-    expectedId: string,
-    sameHost: () => boolean
-  ) => void
-} {
+) {
   let undo: (() => void) | undefined
   return {
     beforeCommit: (stillIdle) => {

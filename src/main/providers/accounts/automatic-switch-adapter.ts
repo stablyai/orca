@@ -9,6 +9,8 @@ import type { AutomaticAccountSwitchSkipReason } from './automatic-switch-reason
 
 export type AutomaticSwitchProvider = AgentSessionRecord['provider']
 
+export type AutomaticSwitchOnwardCause = 'signed-out' | 'quota' | 'prediction-denied'
+
 export type AutomaticAccountSwitchTerminalSubject = {
   kind: 'terminal'
   paneKey: string
@@ -25,8 +27,13 @@ export type AutomaticAccountSwitchCut = {
   cut: HostUsageLimitCut & { turnEndedAt: number }
   home: AgentSessionAccountHome
   launchedAccountId?: string
-  /** Set when hopping onward from a switched-to account that failed sign-in on continue. */
-  onward?: { accountId: string; signedOutAt: number }
+  /** Set when hopping onward from a switched-to account that failed on continue. */
+  onward?: {
+    accountId: string
+    signedOutAt: number
+    cause?: AutomaticSwitchOnwardCause
+    resetsAt?: number
+  }
 }
 
 export type HostAutomaticAccountSwitchRequest = {
@@ -40,8 +47,9 @@ export type HostAutomaticAccountSwitchRequest = {
 export type AutomaticAccountSwitchSkip = {
   cut: AutomaticAccountSwitchCut
   reason: AutomaticAccountSwitchSkipReason
-  /** Present when an onward hop stopped on this signed-out account. */
+  /** Present when an onward hop stopped on a signed-out account. */
   onwardFrom?: string
+  onwardCause?: AutomaticSwitchOnwardCause
   hop?: number
   /** For `stays-on-profile`: the profile this chat keeps and the one new chats use. */
   profiles?: { from: string; to: string }
@@ -51,7 +59,9 @@ export type AutomaticAccountSwitchResult =
   | (AutomaticAccountSwitchCut & {
       movedFrom?: string
       movedTo?: string
+      onwardCause?: AutomaticSwitchOnwardCause
       hop?: number
+      handledHops?: ReadonlyMap<string, number | undefined>
       handled?: readonly AutomaticAccountSwitchCut[]
       skippedReasons?: readonly AutomaticAccountSwitchSkip[]
     })
@@ -73,6 +83,7 @@ export type AutomaticSwitchTerminalPane = {
 export type AutomaticSwitchTerminalLimit = {
   resetsAt?: number
   group?: string
+  cause?: 'quota' | 'prediction-denied'
 }
 
 export type AutomaticSwitchTerminalAdapter = {
@@ -112,18 +123,27 @@ export type AutomaticSwitchAdapter = {
   /** Display only: true when another saved account could take a limited chat over. */
   hasOtherAccount?: () => boolean
   holdsAcquire?: boolean
+  /** Join a concurrent host move without starting another selection. */
+  followHostMove?: (
+    cutId: string,
+    source: string,
+    at: number,
+    onward: boolean,
+    commit: boolean
+  ) => boolean
   /** Returns the currently selected host account id when `cutId` is eligible for an onward hop. */
   onwardAccount?: (
     cutId: string,
     record: AgentSessionRecord | undefined,
     failedAccountId: string | undefined
   ) => string | undefined
-  /** True while a signed-out continue's failing account is still selected and not re-authenticated. */
+  /** True while a failed continue's failing account is still selected and not recovered. */
   isSignedOutContinueBlocked?: (
     record: AgentSessionRecord,
     signedOutAt: number,
     failedAccountId: string | undefined,
-    cutId: string
+    cutId: string,
+    cause?: AutomaticSwitchOnwardCause
   ) => boolean
   terminal?: AutomaticSwitchTerminalAdapter
   /** Advances a blocked Codex host selection once for a real resume launch. */

@@ -1,3 +1,4 @@
+import { hash } from 'node:crypto'
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
@@ -87,6 +88,8 @@ const NO_OTHER_DAEMONS: OtherDaemonsShare = { terminals: 0, automatic: NO_OTHER_
 
 /** Publish reservations before reading other daemons; unreadable shares leave only the local cap enforced. */
 export class HostTerminalLedger {
+  private static readonly local = new Map<string, HostTerminalLedger>()
+  private frozen = false
   private readonly pid: number
   private readonly now: () => number
   private readonly isAlive: (pid: number) => boolean
@@ -100,6 +103,22 @@ export class HostTerminalLedger {
     this.pid = options.pid ?? process.pid
     this.now = options.now ?? Date.now
     this.isAlive = options.isProcessAlive ?? isProcessAlive
+  }
+
+  // A prepared source cannot spawn. Keep its last share visible until claim or rollback.
+  static setHandover(dir: string | undefined, id?: string): void {
+    const ledger = dir && this.local.get(dir)
+    if (ledger && ledger.published && (id || ledger.frozen)) {
+      ledger.frozen = false
+      ledger.write(ledger.published, false, id && hash('sha256', id))
+      ledger.frozen = !!id
+    }
+  }
+
+  static consume(dir: string | undefined, pid: unknown, id: string): void {
+    if (dir && typeof pid === 'number' && Number.isSafeInteger(pid) && id) {
+      this.local.get(dir)?.readOthers({ pid, key: hash('sha256', id) })
+    }
   }
 
   get maxTerminals(): number {
@@ -129,6 +148,9 @@ export class HostTerminalLedger {
     if (this.refreshTimer || this.options.dir === null) {
       return
     }
+    if (this.pid === process.pid) {
+      HostTerminalLedger.local.set(this.options.dir, this)
+    }
     this.refreshTimer = setInterval(() => {
       if (this.published !== null && (this.published.terminals > 0 || this.publishPending)) {
         this.write(this.published)
@@ -138,6 +160,9 @@ export class HostTerminalLedger {
   }
 
   close(): void {
+    if (this.options.dir && HostTerminalLedger.local.get(this.options.dir) === this) {
+      HostTerminalLedger.local.delete(this.options.dir)
+    }
     if (this.refreshTimer) {
       clearInterval(this.refreshTimer)
       this.refreshTimer = null
@@ -173,8 +198,11 @@ export class HostTerminalLedger {
     return dir
   }
 
-  private write(share: HostTerminalShare, retried = false): void {
+  private write(share: HostTerminalShare, retried = false, handoverId?: string): void {
     this.published = share
+    if (this.frozen) {
+      return
+    }
     const dir = this.usableDir()
     if (dir === null) {
       return
@@ -185,6 +213,7 @@ export class HostTerminalLedger {
       pid: this.pid,
       updatedAt: this.now(),
       ...share,
+      ...(handoverId ? { handoverId } : {}),
       automaticAdmits: recentAutomaticAdmits(share.automaticAdmits, this.now())
     }
     try {
@@ -196,20 +225,20 @@ export class HostTerminalLedger {
       // Temporary-directory cleaners can remove this path while the daemon runs.
       if (error instanceof Error && 'code' in error && error.code === 'ENOENT' && !retried) {
         this.dirReady = false
-        this.write(share, true)
+        this.write(share, true, handoverId)
       }
       // Otherwise others undercount this daemon; its own cap still holds.
     }
   }
 
-  readOthers(): OtherDaemonsShare {
+  readOthers(claim?: { pid: number; key: string }): OtherDaemonsShare {
     const dir = this.usableDir()
     if (dir === null) {
       return NO_OTHER_DAEMONS
     }
     let names: string[]
     try {
-      names = readdirSync(dir)
+      names = claim ? [`${claim.pid}.json`] : readdirSync(dir)
     } catch {
       return NO_OTHER_DAEMONS
     }
@@ -218,19 +247,27 @@ export class HostTerminalLedger {
     const total = { terminals: 0, automatic: { inFlight: 0, live: 0, admits } }
     for (const name of names) {
       const match = /^(\d+)\.json$/.exec(name)
-      if (!match || Number(match[1]) === this.pid) {
+      if (!match || (!claim && Number(match[1]) === this.pid)) {
         continue
       }
       let entry: HostTerminalLedgerEntry | null
       try {
-        entry = parseHostTerminalLedgerEntry(readFileSync(join(dir, name), 'utf8'))
+        const raw = readFileSync(join(dir, name), 'utf8')
+        if (claim) {
+          const row: unknown = JSON.parse(raw)
+          const key = row && typeof row === 'object' && 'handoverId' in row && row.handoverId
+          if (key !== claim.key) {
+            continue
+          }
+        }
+        entry = parseHostTerminalLedgerEntry(raw)
       } catch {
         continue
       }
       if (!entry || entry.pid !== Number(match[1])) {
         continue
       }
-      if (!this.isAlive(entry.pid)) {
+      if (claim || !this.isAlive(entry.pid)) {
         removeQuietly(join(dir, name))
         continue
       }

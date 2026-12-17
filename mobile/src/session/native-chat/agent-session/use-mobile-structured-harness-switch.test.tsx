@@ -1,3 +1,7 @@
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { preWorkAgent } from './mobile-structured-agent-session-working'
+import { translate } from '../../../i18n/mobile-i18n'
+import { mobileNativeChatEmptyState } from '../transcript/projection/mobile-native-chat-render-data'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -106,6 +110,39 @@ describe('useMobileStructuredHarnessSwitch', () => {
     act(() => renderer?.unmount())
     renderer = current = null
     closeMobileNativeChatTabDraft(DRAFT_SCOPE)
+  })
+
+  it('greets the picked harness through model changes and a switch back', async () => {
+    await mount({ stagedTargetSelection: null })
+    const state = { ...EMPTY_STRUCTURED_AGENT_SESSION, status: 'ready' as const }
+    const transcript = { messages: [], clearing: false }
+    const preview = (hasOlder = false, savedAt: number | null = null) =>
+      preWorkAgent(
+        { state: { ...state, hasOlder }, savedAt },
+        transcript,
+        false,
+        { cards: [] },
+        current!
+      )
+    const greeting = () =>
+      mobileNativeChatEmptyState(
+        'ready',
+        current?.pickedTargetSelection?.agent ?? 'claude',
+        translate
+      )
+    expect(greeting()?.agent).toBe('claude')
+    for (const [agent, model, label] of [
+      ['codex', 'first', 'Codex'],
+      ['codex', 'second', 'Codex'],
+      ['gemini', 'third', 'Gemini'],
+      ['claude', 'original', 'Claude']
+    ] as const) {
+      await rerender({ stagedTargetSelection: { agent, options: { model } } })
+      expect(preview()).toBe(agent === 'claude' ? null : agent)
+      expect(preview(true)).toBeNull()
+      expect(preview(false, 123)).toBeNull()
+      expect(greeting()).toMatchObject({ agent, title: `Start a chat with ${label}` })
+    }
   })
 
   it('syncs host-staged setTargetSelection, reconciles filtered replies, and cancels by switching back', async () => {

@@ -8,6 +8,7 @@ import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment
 import { installTopodRelayAndAccount } from '../topod-topo-account'
 import { installHostDaemonProviderRelayRoute } from '../../provider-relay/host-daemon-provider-relay-route'
 import { admitTopodProviderRelaySpawn } from '../host-lifecycle/managed-stop/topod-stop-terminal-admission'
+import { persistLocalQuitResumeRecords } from '../../runtime/terminal/stop/persist-local-quit-resume-records'
 
 /** Before the chat journal opens, so chats kept by the daemon across an topod restart reattach. */
 export function installTopodDaemonProviderRelayRoute(
@@ -27,10 +28,11 @@ export function installTopodDaemonProviderRelayRoute(
 export async function attachTopodRuntimeServices(args: {
   runtime: TopoRuntimeService
   store: Store
+  userDataPath: string
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   attachAccounts: () => void
 }): Promise<TopodRelay> {
-  const { runtime, store, registerCleanup } = args
+  const { runtime, store, userDataPath, registerCleanup } = args
   // Agent detection answers RPC before release reclaim, and must count Topo's copies then too.
   const { provideManagedAgentDetection } =
     await import('../../runtime/rpc/methods/host-management/managed-copy-detection')
@@ -76,6 +78,10 @@ export async function attachTopodRuntimeServices(args: {
   // Agents here set Google up through a paired desktop's browser; their key and secret stay here.
   const { installGoogleSetupHostWatch } = await import('../../google/google-setup-host-watch')
   registerCleanup(installGoogleSetupHostWatch(runtime))
+  // A headless host dials its own paired servers; one removed by `topo environment rm` must stop.
+  const { watchRemovedRuntimeEnvironmentTransports } =
+    await import('../../ipc/runtime-environments/catalog/runtime-environment-removed-transports')
+  registerCleanup(watchRemovedRuntimeEnvironmentTransports(userDataPath))
   return relay
 }
 
@@ -134,10 +140,21 @@ export async function startTopodManagedRuntimeReleases(runtime: TopoRuntimeServi
   startManagedRuntimeAutoUpdates()
 }
 
+export async function maintainTopodOrchestrationDbAtQuit(
+  runtime: TopoRuntimeService
+): Promise<void> {
+  const { maintainOrchestrationDbAtQuit } =
+    await import('../../runtime/orchestration/db/maintenance/orchestration-db-incremental-conversion')
+  await maintainOrchestrationDbAtQuit(runtime, { convert: false })
+}
+
 export function registerTopodRuntimeShutdownSteps(
   runtime: TopoRuntimeService,
+  store: Store,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): void {
+  // Run after RPC stops and before final profile flush; capture live agent resume records for restarts.
+  registerCleanup(() => persistLocalQuitResumeRecords(runtime, store))
   // Run after RPC stops; later dismissal records save synchronously until exit.
   registerCleanup(() => runtime.closeNotificationDismissals())
   // Stop recovery retries before final profile flush.

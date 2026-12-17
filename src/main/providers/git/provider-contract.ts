@@ -129,10 +129,14 @@ export type IGitProvider = {
     pushTarget?: GitPushTarget,
     options?: { forceWithLease?: boolean }
   ): Promise<void>
-  pullBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<GitPullResult>
+  pullBranch(
+    worktreePath: string,
+    pushTarget?: GitPushTarget,
+    afterFetch?: boolean
+  ): Promise<GitPullResult>
   fastForwardBranch(worktreePath: string, pushTarget?: GitPushTarget): Promise<GitPullResult>
   rebaseFromBase(worktreePath: string, baseRef: string): Promise<RebaseFromBaseResult>
-  fetchRemote(worktreePath: string, pushTarget?: GitPushTarget): Promise<void>
+  fetchRemote(worktreePath: string, pushTarget?: GitPushTarget, forSync?: boolean): Promise<void>
   syncForkDefaultBranch(
     worktreePath: string,
     expectedUpstream: GitForkSyncExpectedUpstream,

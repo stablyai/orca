@@ -65,6 +65,24 @@ const closedResult = {
   fileUnchanged: statSync(closed.path).mtimeMs === before.mtimeMs && statSync(closed.path).size === before.size
 }
 
+const foreignClosed = seed('foreign-closed.db')
+foreignClosed.writer.close()
+const foreignBefore = statSync(foreignClosed.path)
+const foreignShmBefore = existsSync(foreignClosed.path + '-shm') ? 'present' : 'absent'
+const foreignClosedResult = {
+  ...probe(
+    new SyncDatabase(foreignClosed.path, {
+      readonly: true,
+      fileMustExist: true,
+      foreignReadOnly: true
+    })
+  ),
+  shmBefore: foreignShmBefore,
+  fileUnchanged:
+    statSync(foreignClosed.path).mtimeMs === foreignBefore.mtimeMs &&
+    statSync(foreignClosed.path).size === foreignBefore.size
+}
+
 const busy = seed('busy.db', 'DELETE')
 busy.writer.exec('BEGIN EXCLUSIVE; INSERT INTO t VALUES(2)')
 const busyReader = new SyncDatabase(busy.path, { readonly: true })
@@ -72,7 +90,14 @@ busy.writer.exec('COMMIT')
 const busyResult = probe(busyReader)
 busy.writer.close()
 
-console.log(JSON.stringify({ live: liveResult, closed: closedResult, busy: busyResult }))
+console.log(
+  JSON.stringify({
+    live: liveResult,
+    closed: closedResult,
+    foreignClosed: foreignClosedResult,
+    busy: busyResult
+  })
+)
 `
 
 it.skipIf(!bun)('keeps Bun read-only connections truly read-only, TEMP tables included', () => {
@@ -89,6 +114,14 @@ it.skipIf(!bun)('keeps Bun read-only connections truly read-only, TEMP tables in
     live: { ...readOnly, read: 1 },
     // Bun cannot open a missing -shm read-only; the open bootstraps it and leaves the data alone.
     closed: { ...readOnly, read: 1, shmBefore: 'absent', fileUnchanged: true },
+    foreignClosed: {
+      queryOnly: 1,
+      temp: SQLITE_READONLY,
+      write: SQLITE_READONLY,
+      read: 1,
+      shmBefore: 'absent',
+      fileUnchanged: true
+    },
     // A locked probe is not a missing -shm: the reader keeps its handle and reads once unlocked.
     busy: { ...readOnly, read: 2 }
   })
