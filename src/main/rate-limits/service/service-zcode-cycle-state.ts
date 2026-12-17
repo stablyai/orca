@@ -1,5 +1,4 @@
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 
 /** The sibling batch's ZCode slot: a key replaced mid-refresh drops the reading, and a config
  *  change or another account's error replaces stale usage instead of keeping it. */
@@ -7,6 +6,8 @@ export function resolveZcodeCycleState(input: {
   shouldApply: boolean
   configChanged: boolean
   settled: ProviderRateLimits
+  /** Whether the settled reading still matches the saved plan key. */
+  isCredentialCurrent: (reading: ProviderRateLimits) => boolean
   previous: ProviderRateLimits | null
   current: ProviderRateLimits | null
   applyStalePolicy: (
@@ -18,7 +19,7 @@ export function resolveZcodeCycleState(input: {
   if (!input.shouldApply) {
     return input.current
   }
-  const zcode = isZcodeUsageCredentialCurrent(input.settled)
+  const zcode = input.isCredentialCurrent(input.settled)
     ? input.settled
     : {
         ...input.settled,

@@ -1,5 +1,6 @@
 import { RateLimitServiceFullCyclePreparation } from './service-full-cycle-preparation'
 import { resolveZcodeCycleState } from './service-zcode-cycle-state'
+import { isZcodeUsageCredentialCurrent } from '../providers/zcode/zcode-usage-credentials'
 import { resolveKimchiCycleState, settleKimchiCycleReading } from './service-kimchi-cycle-state'
 import { settleSiblingProviderResult } from './service-sibling-provider-result'
 import { hasKnownProvenanceChange } from './service-result-policy'
@@ -241,6 +242,7 @@ export abstract class RateLimitServiceFullCycleApplication extends RateLimitServ
       shouldApply: shouldApplyZcode,
       configChanged: prepared.zcodeConfigChanged,
       settled: settleSiblingProviderResult('zcode', zcodeSettled),
+      isCredentialCurrent: isZcodeUsageCredentialCurrent,
       previous: previousState.zcode,
       current: this.state.zcode,
       applyStalePolicy: (fresh, prev) => this.applyStalePolicy(fresh, prev),
