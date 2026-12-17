@@ -1,4 +1,4 @@
-import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
+import { withInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import type { CommandSpec } from './command-spec'
 import {
   findCommandSpec,
@@ -13,8 +13,6 @@ import { ROOT_HELP_TEXT_PRIMARY } from './root-help-text-primary'
 import { ROOT_HELP_TEXT_SECONDARY } from './root-help-text-secondary'
 
 const ROOT_HELP_TEXT = [ROOT_HELP_TEXT_PRIMARY, ROOT_HELP_TEXT_SECONDARY].join('\n')
-// Command lines only: leaves `name:orca`, paths, `orca://`, `orca-ide` and quoted `orca` names intact.
-const CLI_COMMAND_WORD = /(^|[\s`(])orca(?=\s|$)/gm
 
 export function printHelp(specs: CommandSpec[], commandPath: string[] = []): void {
   console.log(formatHelp(specs, commandPath))
@@ -32,18 +30,11 @@ function formatHelp(specs: CommandSpec[], commandPath: string[]): string {
 
   if (commandPath.length > 0) {
     const { nextSteps } = unknownCommandData(specs, commandPath)
-    const recovery = nextSteps.map((step) => `Next step: ${step}`).join('\n')
+    const recovery = nextSteps.map((step) => `Next step: ${withInvokedCliCommand(step)}`).join('\n')
     return `Unknown command: ${commandPath.join(' ')}${recovery ? `\n${recovery}` : ''}\n\n${withInvokedCliCommand(ROOT_HELP_TEXT)}`
   }
 
   return withInvokedCliCommand(ROOT_HELP_TEXT)
-}
-
-function withInvokedCliCommand(text: string): string {
-  const command = resolveInvokedCliCommand()
-  return command === 'orca'
-    ? text
-    : text.replace(CLI_COMMAND_WORD, (_match, prefix: string) => `${prefix}${command}`)
 }
 
 export function formatCommandHelp(spec: CommandSpec): string {
@@ -226,7 +217,7 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--agent <id>           Account provider: claude, codex, opencode, or devin (default claude)'
   }
   if (command === 'agent models' && flag === 'agent') {
-    return '--agent <id>           Agent ID from orca agent installed'
+    return '--agent <id>           Agent ID from orca agent installed (omit to list all installed agents)'
   }
   if (command.startsWith('account ') && flag === 'agent') {
     return '--agent <id>           Account provider: claude, codex, opencode, devin, or antigravity'
@@ -238,10 +229,10 @@ function formatCommandFlagHelp(flag: string, commandPath: string[]): string {
     return '--name <text>         New name for the chat'
   }
   if (flag === 'key' && command === 'computer hotkey') {
-    return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A'
+    return '--key <key-combo>      Modifier chord with one key, e.g. CmdOrCtrl+A; a punctuation key is its unshifted character (CmdOrCtrl+, or CmdOrCtrl+Shift+/)'
   }
   if (flag === 'key' && command === 'computer press-key') {
-    return '--key <key>            Single key, e.g. Return, Escape, Tab, Left, or PageUp'
+    return '--key <key>            Single key: Return, Escape, Tab, Space, Backspace, Delete, Insert, Home, End, PageUp, PageDown, Left, Right, Up, Down, or one letter, digit or unshifted punctuation character'
   }
   return formatFlagHelp(flag)
 }

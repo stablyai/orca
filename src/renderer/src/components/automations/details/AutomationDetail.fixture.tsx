@@ -43,6 +43,7 @@ function renderDetail(props: Partial<React.ComponentProps<typeof AutomationDetai
         runNowAvailability={{ canRunNow: true, reason: 'available', message: null }}
         now={NOW}
         onOpenRun={noop}
+        back={{ label: 'Back', onBack: () => {} }}
         onShowAllRuns={noop}
         {...props}
       />

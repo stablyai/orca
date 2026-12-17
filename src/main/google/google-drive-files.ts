@@ -100,26 +100,41 @@ export function allDrives(url: URL): URL {
   return url
 }
 
+async function findDriveFile(
+  api: GoogleApi,
+  id: string,
+  headers?: Record<string, string>
+): Promise<DriveFile | null> {
+  const url = allDrives(new URL(`${DRIVE}/files/${encodeURIComponent(id)}`))
+  url.searchParams.set('fields', FILE_FIELDS)
+  return api.find('drive', url.toString(), parseGoogleJson(DriveFileSchema), headers)
+}
+
 export async function getDriveFile(
   api: GoogleApi,
   id: string,
   headers?: Record<string, string>
 ): Promise<DriveFile> {
-  const url = allDrives(new URL(`${DRIVE}/files/${encodeURIComponent(id)}`))
-  url.searchParams.set('fields', FILE_FIELDS)
-  const file = await api.find('drive', url.toString(), parseGoogleJson(DriveFileSchema), headers)
+  const file = await findDriveFile(api, id, headers)
   if (!file) {
-    throw new GoogleToolError(
-      `No Drive file ${id} that ${api.email} can see. Check the id, or whether it was shared with this account.`
-    )
+    throw unseenDriveFile(api, id)
   }
   return file
 }
 
+const unseenDriveFile = (api: GoogleApi, id: string) =>
+  new GoogleToolError(
+    `No Drive file ${id} that ${api.email} can see. Check the id, or whether it was shared with this account.`
+  )
+
+const MAX_FOLDER_LIST_PAGES = 20
+const MAX_FOLDER_CANDIDATES = 5
+
 /** A folder by id, link, name, or "root" for My Drive; a name matching several is refused. */
 export async function resolveFolder(
   api: GoogleApi,
-  ref: string
+  ref: string,
+  purpose: 'destination' | 'search' = 'destination'
 ): Promise<{ id: string; name: string }> {
   const trimmed = ref.trim()
   if (/^(root|my drive)$/i.test(trimmed)) {
@@ -127,37 +142,75 @@ export async function resolveFolder(
   }
   const id = driveIdOf(trimmed)
   if (id) {
-    const file = await getDriveFile(api, id)
-    if (file.mimeType !== FOLDER_TYPE) {
-      throw new GoogleToolError(`${inlineName(file.name)} is a file, not a folder.`)
+    // A bare id-shaped ref may be a folder's name instead; a link only ever names an id.
+    const file = id === trimmed ? await findDriveFile(api, id) : await getDriveFile(api, id)
+    if (file) {
+      if (file.mimeType !== FOLDER_TYPE) {
+        throw new GoogleToolError(`${inlineName(file.name)} is a file, not a folder.`)
+      }
+      return { id: file.id, name: file.name }
     }
-    return { id: file.id, name: file.name }
   }
   const url = allDrives(new URL(`${DRIVE}/files`))
   url.searchParams.set(
     'q',
     `mimeType = '${FOLDER_TYPE}' and name = ${driveQuoted(trimmed)} and trashed = false`
   )
-  url.searchParams.set('fields', 'files(id,name)')
-  url.searchParams.set('pageSize', '5')
+  url.searchParams.set(
+    'fields',
+    purpose === 'search' ? 'files(id,name)' : 'nextPageToken,incompleteSearch,files(id,name)'
+  )
+  url.searchParams.set('pageSize', String(MAX_FOLDER_CANDIDATES))
   url.searchParams.set('includeItemsFromAllDrives', 'true')
   url.searchParams.set('corpora', 'allDrives')
-  const found = await api.get(
-    'drive',
-    url.toString(),
-    parseGoogleJson(
-      z.object({ files: z.array(z.object({ id: z.string(), name: z.string() })).default([]) })
-    )
+  const readPage = parseGoogleJson(
+    z.object({
+      files: z.array(z.object({ id: z.string(), name: z.string() })).default([]),
+      nextPageToken: z.string().optional(),
+      incompleteSearch: z.boolean().optional()
+    })
   )
-  const [only, ...others] = found.files
+  const matches = new Map<string, { id: string; name: string }>()
+  const tokens = new Set<string>()
+  for (;;) {
+    const page = await api.get('drive', url.toString(), readPage)
+    for (const folder of page.files) {
+      matches.set(folder.id, folder)
+      if (matches.size === MAX_FOLDER_CANDIDATES) {
+        break
+      }
+    }
+    if (matches.size > 1) {
+      throw new GoogleToolError(
+        `Several folders are named "${inlineName(trimmed)}". Pass one of their ids (${[...matches.keys()].join(', ')}).`
+      )
+    }
+    // A read-only search can show partial results. A write needs an unambiguous target.
+    if (purpose === 'search') {
+      break
+    }
+    const token = page.nextPageToken
+    if (
+      page.incompleteSearch ||
+      (token && (tokens.has(token) || tokens.size + 1 >= MAX_FOLDER_LIST_PAGES))
+    ) {
+      throw new GoogleToolError(
+        `Drive returned an incomplete folder search for "${inlineName(trimmed)}". Pass the folder id or link.`
+      )
+    }
+    if (!token) {
+      break
+    }
+    tokens.add(token)
+    url.searchParams.set('pageToken', token)
+  }
+  const [only] = matches.values()
   if (!only) {
+    if (id) {
+      throw unseenDriveFile(api, id)
+    }
     throw new GoogleToolError(
       `No folder named "${inlineName(trimmed)}" in ${api.email}'s Drive. \`orca drive search\` finds it; \`orca drive mkdir\` makes one.`
-    )
-  }
-  if (others.length > 0) {
-    throw new GoogleToolError(
-      `Several folders are named "${inlineName(trimmed)}": ${found.files.map((folder) => folder.id).join(', ')}. Pass the id.`
     )
   }
   return only

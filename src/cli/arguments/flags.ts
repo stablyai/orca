@@ -9,7 +9,8 @@ import {
 } from '../../shared/browser/browser-mouse-buttons'
 
 export function getOptionalRepoKind(flags: Map<string, string | boolean>): RepoKind | undefined {
-  const kind = getOptionalStringFlag(flags, 'kind')
+  // Why: callers default to git when kind is absent, so an empty --kind must fail instead of falling back.
+  const kind = getOptionalStringFlagAllowingEmpty(flags, 'kind')
   if (kind === undefined || kind === 'git' || kind === 'folder') {
     return kind
   }
@@ -86,6 +87,23 @@ export function getOptionalStringFlagAllowingEmpty(
   return typeof value === 'string' ? value : undefined
 }
 
+function requirePromptText(prompt: string): string {
+  if (!prompt.trim()) {
+    throw new RuntimeClientError('invalid_argument', '--prompt requires non-whitespace text')
+  }
+  return prompt
+}
+
+export function getPromptFlag(flags: Map<string, string | boolean>): string {
+  return requirePromptText(getRequiredStringFlag(flags, 'prompt'))
+}
+
+// An empty --prompt must fail like a blank one instead of being dropped as absent.
+export function getOptionalPromptFlag(flags: Map<string, string | boolean>): string | undefined {
+  const prompt = getOptionalStringFlagAllowingEmpty(flags, 'prompt')
+  return prompt === undefined ? undefined : requirePromptText(prompt)
+}
+
 export function getPresentStringFlag(
   flags: Map<string, string | boolean>,
   name: string
@@ -127,7 +145,7 @@ export function getOptionalJsonFlag(
   flags: Map<string, string | boolean>,
   name: string
 ): string | undefined {
-  const value = getOptionalStringFlag(flags, name)
+  const value = getPresentStringFlag(flags, name)
   if (value === undefined) {
     return undefined
   }
@@ -146,6 +164,22 @@ export function getRepeatedStringFlag(
   return value === undefined
     ? []
     : value.split(REPEATED_FLAG_SEPARATOR).filter((entry) => entry.length > 0)
+}
+
+// A blank repeatable flag (`--file "$REPORT"`, unset var) must fail, not silently drop the file.
+export function getPresentNonBlankRepeatedStringFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): string[] {
+  const raw = getOptionalStringFlagAllowingEmpty(flags, name)
+  if (raw === undefined) {
+    return []
+  }
+  const values = raw.split(REPEATED_FLAG_SEPARATOR)
+  if (values.some((value) => value.trim() === '')) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  return values
 }
 
 export function getOptionalNumberFlag(

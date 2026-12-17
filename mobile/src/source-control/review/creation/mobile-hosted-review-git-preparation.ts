@@ -1,5 +1,6 @@
 import { translate } from '../../../i18n/mobile-i18n'
-import { GIT_NETWORK_RPC_TIMEOUT_MS } from '../../../../../src/shared/git/remotes/git-remote-rpc-timeout'
+import { hostCopyCodedText } from '../../../session/native-chat/host-copy-text'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
 import type { RpcSendParams } from '../../../../../src/shared/rpc-contract/rpc-send-params'
 import {
   hostReplyErrorTextOrFallback,
@@ -77,7 +78,8 @@ export function pushMobileHostedReviewBranch(
   fallback: string
 ): Promise<MobileHostedReviewMutationResult> {
   return settleMobileHostedReviewMutation(
-    () => gitPushRun.request(client, params, { responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }),
+    () =>
+      gitPushRun.request(client, params, { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }),
     (reply) => gitPushRun.interpret(reply),
     fallback
   )
@@ -92,7 +94,7 @@ export function fastForwardMobileHostedReviewBranch(
       gitFastForwardRun.request(
         client,
         { worktree: `id:${worktreeId}` },
-        { responseTimeoutMs: GIT_NETWORK_RPC_TIMEOUT_MS }
+        { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
       ),
     (reply) => gitFastForwardRun.interpret(reply),
     translate(
@@ -121,7 +123,11 @@ export async function commitMobileHostedReviewStagedChanges(
 ): Promise<MobileHostedReviewMutationResult> {
   let reply: RpcResponse
   try {
-    reply = await gitCommitRun.request(client, { worktree: `id:${worktreeId}`, message })
+    reply = await gitCommitRun.request(
+      client,
+      { worktree: `id:${worktreeId}`, message },
+      { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
+    )
   } catch (error) {
     return {
       ok: false,
@@ -148,9 +154,12 @@ export async function commitMobileHostedReviewStagedChanges(
     ? { ok: true }
     : {
         ok: false,
-        error: hostReplyErrorTextOrFallback(
-          outcome.error,
-          translate('sourceControl.hostedReviewGitPreparation.commitFailed', 'Commit failed')
+        error: hostCopyCodedText(
+          outcome.errorCode,
+          hostReplyErrorTextOrFallback(
+            outcome.error,
+            translate('sourceControl.hostedReviewGitPreparation.commitFailed', 'Commit failed')
+          )
         )
       }
 }

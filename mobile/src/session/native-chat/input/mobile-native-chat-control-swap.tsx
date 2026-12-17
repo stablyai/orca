@@ -24,7 +24,7 @@ export function MobileNativeChatControlSwap({
   icon?: boolean
   children: ReactNode
 }): React.JSX.Element {
-  const reducedMotion = useReduceMotion() === true
+  const reducedMotion = useReduceMotion()
   const shown = useRef<SwapLayer>({ key: swapKey, node: children })
   const [leaving, setLeaving] = useState<SwapLayer | null>(null)
   const progress = useRef(new Animated.Value(1)).current

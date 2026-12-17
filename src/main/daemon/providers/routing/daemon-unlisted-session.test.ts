@@ -149,4 +149,29 @@ describe('daemons outside the inventory', () => {
     ).resolves.toBe(true)
     await expect(mayUnaskedDaemonRunSessions(null, new Set())).resolves.toBe(true)
   })
+
+  describe('for a pane miss', () => {
+    const missPolicy = { missingDirIsEmpty: true, everyProtocol: true } as const
+
+    it('counts a live record of any protocol no adapter asked, the current one included', async () => {
+      const dir = runtimeDir({ 'daemon-v9999.pid': process.pid })
+      await expect(mayUnaskedDaemonRunSessions(dir, new Set(), missPolicy)).resolves.toBe(true)
+      await expect(mayUnaskedDaemonRunSessions(dir, new Set([9999]), missPolicy)).resolves.toBe(
+        false
+      )
+    })
+
+    it('ignores records that are not a canonical daemon pid file', async () => {
+      const dir = runtimeDir({ 'pty-host-v1.pid': process.pid, 'daemon-v0.pid': process.pid })
+      await expect(mayUnaskedDaemonRunSessions(dir, new Set(), missPolicy)).resolves.toBe(false)
+    })
+
+    it('reads a missing runtime directory as no daemon, but not an unreadable one', async () => {
+      const missing = join(tmpdir(), 'orca-missing-runtime-dir')
+      await expect(mayUnaskedDaemonRunSessions(missing, new Set(), missPolicy)).resolves.toBe(false)
+      const notADir = join(runtimeDir({}), 'file')
+      writeFileSync(notADir, '')
+      await expect(mayUnaskedDaemonRunSessions(notADir, new Set(), missPolicy)).resolves.toBe(true)
+    })
+  })
 })

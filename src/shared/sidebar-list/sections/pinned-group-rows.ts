@@ -1,3 +1,4 @@
+import type { RenderableFolderWorkspace } from '../folders/folder-workspace-lanes'
 import type { WorktreeOccurrencePlan } from '../lineage/worktree-occurrence-plan'
 import type { Worktree } from '../../worktree/types'
 import { getWorktreeExecutionHostId } from '../../execution-host/execution-host'
@@ -13,6 +14,7 @@ export function emitPinnedGroup(
   collapsedGroups: Set<string>,
   result: Row[],
   occurrencePlan: WorktreeOccurrencePlan<Worktree>,
+  folderPairByIdentity: ReadonlyMap<string, RenderableFolderWorkspace>,
   hostContextLabelByWorktreeIdentity?: ReadonlyMap<string, string>
 ): void {
   if (pinnedSectionWorktrees.length === 0) {
@@ -45,6 +47,7 @@ export function emitPinnedGroup(
     collapsedGroups,
     groupDepth: 0,
     sectionKey: PINNED_GROUP_KEY,
+    folderPairByIdentity,
     hostContextLabelByWorktreeIdentity
   })
 }
