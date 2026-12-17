@@ -174,13 +174,9 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
     }
   }
 
-  /** Null while the bot list can't be read: a bot's chat is never settled as a plain one. */
+  /** Null without a store; nothing is read until a chat that holds a role reads as ended. */
   private endedChatSkips(): EndedChatSkips | null {
     const store = this.store
-    const bots = store?.getBots?.()
-    if (!store || !bots) {
-      return null
-    }
-    return endedChatSkips(store, bots)
+    return store ? endedChatSkips(store, () => store.getBots?.()) : null
   }
 }

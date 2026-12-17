@@ -356,7 +356,7 @@ it('leaves a chat on any earlier id of a live workspace, even one renamed during
       maxDepth: 5
     })
   )
-  const skip = endedChatSkips({ getAllWorktreeMeta: () => meta as never }, [])
+  const skip = endedChatSkips({ getAllWorktreeMeta: () => meta as never }, () => [])
   const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
   await settleEndedChats(
     db,

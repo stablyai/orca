@@ -1,7 +1,10 @@
 // A chat that ended (closed, its workspace removed, or deleted) holds no more work: its open Dispatches
 // end through its worker's exit and its Runs lose their coordinator. The end stays readable in the chat
 // store, so a pass over saved rows settles whatever a lost hint or crash left.
-import { parseOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  isOrcaSessionId,
+  parseOrcaSessionAddress
+} from '../../../../../shared/agent-session/identity/orca-session-address'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   readAgentSessionRecordStore,
@@ -45,13 +48,17 @@ export type EndedChatSkips = {
   renamed: (workspaceId: string) => boolean
 }
 
-/** Renames are read as each chat is judged: any earlier id of a workspace that still exists. */
+/** Read as each chat is judged: any earlier id of a workspace that still exists is a rename, and while
+ *  the bot list can't be read no chat counts as a plain one. */
 export function endedChatSkips(
   store: Pick<RuntimeStore, 'getAllWorktreeMeta'>,
-  bots: readonly Pick<Bot, 'folderWorkspaceId'>[]
+  bots: () => readonly Pick<Bot, 'folderWorkspaceId'>[] | undefined
 ): EndedChatSkips {
   return {
-    botHome: (workspaceId) => botOfHomeWorkspace(bots, workspaceId) !== null,
+    botHome: (workspaceId) => {
+      const list = bots()
+      return !list || botOfHomeWorkspace(list, workspaceId) !== null
+    },
     renamed: (workspaceId) =>
       Object.values(store.getAllWorktreeMeta()).some(
         (meta) => meta.priorWorktreeIds?.includes(workspaceId) === true
@@ -99,13 +106,11 @@ export function chatEnd(
   if (!record) {
     return chatDeletedHere(sessionId) ? 'deleted' : undefined
   }
-  const { workspaceId } = record.location
-  if (skip.botHome(workspaceId)) {
-    return undefined
-  }
   const reach = structuredSessionMailReach(store, record, db)
+  const { workspaceId } = record.location
   return reach.kind !== 'ended' ||
     reach.reason === 'worker-identity-lost' ||
+    skip.botHome(workspaceId) ||
     (reach.reason === 'workspace-gone' && skip.renamed(workspaceId))
     ? undefined
     : reach.reason
@@ -154,13 +159,23 @@ export function settleEndedChat(
 ): void {
   try {
     const store = writableChatStore()
-    const end = store && chatEnd(sessionId, db, store, skip)
+    const end = store && holdsRole(db, sessionId) && chatEnd(sessionId, db, store, skip)
     if (store && end) {
       vacateEndedChat(db, runtimeId, sessionId, end, deps, store)
     }
   } catch (error) {
     console.warn('[orchestration] an ended chat was not settled', sessionId, error)
   }
+}
+
+/** An open Dispatch it works, or a Run it coordinates. */
+function holdsRole(db: OrchestrationDb, sessionId: string): boolean {
+  return (
+    chatWorkerDispatches(sessionId, db).length > 0 ||
+    (isOrcaSessionId(sessionId) &&
+      db.runsBoundToCoordinator({ orcaSessionId: sessionId, paneKey: null, terminalHandle: null })
+        .length > 0)
+  )
 }
 
 function writableChatStore(): AgentSessionRecordReader | null {
