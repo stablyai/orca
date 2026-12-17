@@ -39,6 +39,8 @@ export function useComposerModelShortcut(surface?: ComposerModelSurface) {
     }
   }, [surface])
   const pending = useNativeChatViewRef<AbortController | null>('model-shortcut-pending', null)
+  const cancelLookup = useRef<(() => void) | null>(null)
+  useLayoutEffect(() => () => cancelLookup.current?.(), [pending])
 
   const owner = useRef<Element | null>(null)
   const effort = useCodexEffortShortcuts({
@@ -134,12 +136,21 @@ export function useComposerModelShortcut(surface?: ComposerModelSurface) {
       const identity = surface.sessionIdentity ?? surface.setSessionOption
       const choices = model.kind.choices
       const lookup = new AbortController()
+      const finishLookup = () => {
+        active.removeEventListener('blur', cancel)
+        if (cancelLookup.current === cancel) {
+          cancelLookup.current = null
+        }
+      }
       const cancel = () => {
+        finishLookup()
         if (pending.current === lookup) {
           pending.current = null
         }
         lookup.abort()
       }
+      // Catalog reads can be withdrawn. A write keeps the tab guarded until it settles.
+      cancelLookup.current = cancel
       active.addEventListener('blur', cancel, { once: true })
       runSessionOptionSurfaceCall(
         lookup,
@@ -155,7 +166,7 @@ export function useComposerModelShortcut(surface?: ComposerModelSurface) {
             step,
             surface.harness,
             lookup.signal
-          ).finally(() => active.removeEventListener('blur', cancel))
+          ).finally(finishLookup)
           const live = latest.current
           const current = live?.getSnapshot().find((row) => row.id === 'model')
           if (
