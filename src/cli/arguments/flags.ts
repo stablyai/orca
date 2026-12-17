@@ -245,6 +245,20 @@ export function getPresentNonNegativeIntegerFlag(
   return value
 }
 
+export function getPresentPositiveIntegerFlag(
+  flags: Map<string, string | boolean>,
+  name: string
+): number | undefined {
+  if (!flags.has(name)) {
+    return undefined
+  }
+  const value = getOptionalPositiveIntegerFlag(flags, name)
+  if (value === undefined) {
+    throw new RuntimeClientError('invalid_argument', `Missing value for --${name}`)
+  }
+  return value
+}
+
 export function getRequiredPositiveNumber(
   flags: Map<string, string | boolean>,
   name: string

@@ -5,7 +5,7 @@ import { TERMINAL_PROMPT_DELIVERY_RUNTIME_CAPABILITY } from '../../shared/termin
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatTerminalSend, terminalSendWarnings } from './terminal-format'
 import { printResult } from '../output/command-result-output'
-import { getOptionalPositiveIntegerFlag, getPresentStringFlag } from '../arguments/flags'
+import { getPresentPositiveIntegerFlag, getPresentStringFlag } from '../arguments/flags'
 import { readRetryRequestFlag } from '../orchestration/recovery/retry-request-flag'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { attachUnverifiedTerminalPromptRecovery } from '../runtime/connection/terminal-prompt-mutation-recovery'
@@ -20,7 +20,7 @@ export const terminalSendHandler: CommandHandler = async ({ flags, client, cwd, 
   const interrupt = flags.get('interrupt') === true
   const promptCandidate = !!text && enter && !interrupt
   const retryRequest = readRetryRequestFlag(flags)
-  const waitSubmitSeconds = getOptionalPositiveIntegerFlag(flags, 'wait-submit')
+  const waitSubmitSeconds = getPresentPositiveIntegerFlag(flags, 'wait-submit')
   if ((retryRequest || waitSubmitSeconds) && !promptCandidate) {
     throw new RuntimeClientError(
       'invalid_argument',
