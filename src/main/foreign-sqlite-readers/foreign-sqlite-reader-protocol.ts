@@ -139,6 +139,7 @@ type CodexThreadGoalStatusRequest = {
 type CodexStateThreadInfoRequest = {
   id: number
   kind: 'codexStateThreadInfo'
+  includeChildren?: boolean
   dbPath: string
   threadId: string
 }

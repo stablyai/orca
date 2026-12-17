@@ -9,6 +9,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionAttachParams, AttachedJournal } from './structured-agent-session-attach'
 import type { JournalReplacementItem } from '../../agent-session-journal/context-epochs/journal-epoch-replacement'
+import { indexedCodexAdoptionPath } from '../../conversation-adoption/codex-indexed-adoption'
 import { prepareLegacyTranscriptImport } from '../../agent-session-journal/history-import/journal-legacy-import'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import type { StructuredAgentSessionAttachContext } from './structured-agent-session-attach-context'
@@ -73,11 +74,31 @@ async function readAdoptedTranscript(
       reason: 'transcriptNotFound'
     })
   }
-  const prepared = await prepareLegacyTranscriptImport({
-    agent: params.agent,
-    sessionId: adopt.providerHandle.nativeId,
-    options: { filePath: adopt.transcriptPath, source: adopt.source, signal }
-  })
+  const sessionId = adopt.providerHandle.nativeId
+  const read = (filePath: string, source = adopt.source) =>
+    prepareLegacyTranscriptImport({
+      agent: params.agent,
+      sessionId,
+      options: { filePath, source, signal }
+    })
+  if (params.agent === 'codex' && adopt.source?.conversationStore) {
+    const head = await indexedCodexAdoptionPath(
+      adopt.source.conversationStore,
+      sessionId,
+      adopt.transcriptPath,
+      signal
+    ).catch(() => null)
+    throwIfSignalAborted(signal)
+    // The destination may have the continuation without its parents. Only a complete import can replace the original.
+    if (head) {
+      const indexed = await read(head, { ...adopt.source, indexedCodexContinuation: true })
+      throwIfSignalAborted(signal)
+      if (indexed.ok && indexed.items.length > 0) {
+        return indexed.items
+      }
+    }
+  }
+  const prepared = await read(adopt.transcriptPath)
   if (!prepared.ok) {
     throw isAgentSessionRefusalError(prepared.cause) ? prepared.cause : new Error(prepared.error)
   }
