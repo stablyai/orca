@@ -4,7 +4,7 @@ import { defineMethod, notShared } from '../../core'
 export const CLAUDE_SESSION_ACCOUNT_METHOD = defineMethod({
   name: 'accounts.claudeSessionAccount',
   ...notShared('accounts-admin'),
-  callers: { phone: 'refused', teammate: 'refused' },
+  callers: { phone: 'execution-host', teammate: 'refused' },
   params: ClaudeSessionAccountParams,
   handler: async (params, { runtime }) =>
     runtime.parts.usageLimits.claudeSessionMoves.describe(params.paneKey)
