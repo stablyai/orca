@@ -19,13 +19,14 @@ export function useVerifiedGithubConnection(verifyReview: boolean, verifyTasks: 
     if (!timedOut) {
       retriedTimeout.current = false
     }
-    if (!verifyGithub && !verifyGitlab && (!timedOut || retriedTimeout.current)) {
+    const retryTimeout = timedOut && !retriedTimeout.current
+    if (!verifyGithub && !verifyGitlab && !retryTimeout) {
       return
     }
     const controller = new AbortController()
     const verify = async (): Promise<void> => {
-      const waitMs =
-        retryAt && !verifyGitlab ? Math.max(0, retryAt - Date.now()) : timedOut ? 1000 : 0
+      const githubWait = retryAt && !verifyGitlab ? Math.max(0, retryAt - Date.now()) : 0
+      const waitMs = retryTimeout ? Math.min(1000, githubWait || 1000) : githubWait
       if (waitMs > 0) {
         await delayUnlessAborted(waitMs, controller.signal)
         if (
@@ -35,7 +36,7 @@ export function useVerifiedGithubConnection(verifyReview: boolean, verifyTasks: 
           return
         }
       }
-      if (timedOut) {
+      if (retryTimeout) {
         retriedTimeout.current = true
       }
       await appStoreActions.refreshPreflightStatus({ force: true })
