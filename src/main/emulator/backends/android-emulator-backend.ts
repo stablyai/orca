@@ -34,6 +34,7 @@ import {
   setAndroidPermission
 } from '../android/android-capability-operations'
 import type { AndroidPermissionOp } from '../android/android-permissions'
+import { androidShake } from '../android/android-shake'
 import { bootAndroidDevice } from '../android/android-avd-boot'
 import { ensureScrcpyServerJar } from '../android/scrcpy-server-download'
 import {
@@ -215,6 +216,12 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async button(deviceId: string, name: string): Promise<void> {
+    if (name === 'shake') {
+      await this.withSerial(deviceId, (sdk, serial) =>
+        androidShake(this.runner, sdk, serial, this.sleep)
+      )
+      return
+    }
     await this.input.button(deviceId, name)
   }
 

@@ -242,7 +242,7 @@ export const ROOT_HELP_TEXT_PRIMARY = [
   '  emulator tap <x> <y>      Tap at normalized 0..1 coords (preferred for single taps)',
   '  emulator type <text>      Type any text (Android without a stream: US ASCII)',
   '  emulator gesture <json>   Send begin/move/end touch points',
-  '  emulator button <name>    Hardware button (home, side_button, etc.)',
+  '  emulator button <name>    Hardware button (home, side_button, etc.) or shake',
   '  emulator rotate <o>       Rotate device (portrait|landscape_left|...)',
   '  emulator exec --command   Raw serve-sim subcommand passthrough (no "serve-sim" prefix)',
   '  emulator kill             Stop helper for device',

@@ -19560,6 +19560,8 @@
                 "06e10d7356": "Shut down emulator",
                 "e7a0d1897e": "Home",
                 "6bd8dff42a": "Rotate",
+                "shake": "Shake",
+                "moreActions": "More actions",
                 "81b3571a07": "Connect",
                 "868c0f2938": "Working…",
                 "statusConnected": "Connected",
@@ -30638,6 +30640,7 @@
       "listDevicesFailed": "Could not list emulator devices.",
       "noDevices": "No emulator devices found. Add an iOS Simulator in Xcode, or an Android Virtual Device in Android Studio.",
       "startFailed": "Could not start the emulator. Make sure Xcode (iOS) or Android Studio (Android) is set up, then try another device.",
+      "shakeFailed": "Could not shake the device.",
       "shutdownFailed": "Could not shut down the emulator. Try again, or stop it from your emulator manager."
     },
     "settings": {

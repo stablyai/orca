@@ -31,6 +31,9 @@ function toolbarFixture(width: number, isLive: boolean) {
           onShutdown={() => {}}
           onHome={() => {}}
           onRotate={() => {}}
+          canShake
+          shaking={false}
+          onShake={() => {}}
         />
       </div>
     )
@@ -38,6 +41,17 @@ function toolbarFixture(width: number, isLive: boolean) {
 }
 
 export const tinyDisconnected = toolbarFixture(300, false)
+export const tinyConnected = toolbarFixture(325, true)
 export const narrowDisconnected = toolbarFixture(420, false)
 export const narrowConnected = toolbarFixture(420, true)
+export const mediumConnected = toolbarFixture(560, true)
 export const wideConnected = toolbarFixture(720, true)
+export const menuOpen = defineFixture({
+  ...wideConnected,
+  interact: async (frame) => {
+    frame
+      .querySelector('[aria-label="More actions"]')
+      ?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }))
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
