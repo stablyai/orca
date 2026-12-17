@@ -2,7 +2,7 @@
 // instead of re-reading every host and relayed server on each page open.
 import { createElement } from 'react'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, create, type ReactTestRenderer } from 'react-test-renderer'
+import { act, create } from 'react-test-renderer'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   BOTS_CREATE_RUNTIME_CAPABILITY,
@@ -183,7 +183,7 @@ describe('open phone host page operation-count contract (#69639)', () => {
             return null
           }
 
-          let firstOpen!: ReactTestRenderer
+          let firstOpen!: { unmount: () => void }
           act(() => {
             firstOpen = create(
               createElement(QueryClientProvider, { client: queryClient }, createElement(HostPage))
@@ -197,19 +197,19 @@ describe('open phone host page operation-count contract (#69639)', () => {
           })
 
           io.spy('rpc', client, 'sendRequest')
-          let reopened: ReactTestRenderer | null = null
+          let reopened: { unmount: () => void } | null = null
           return {
             queryClient,
             HostPage,
             getLatest: () => latest,
-            setReopened: (next: ReactTestRenderer) => {
+            setReopened: (next: { unmount: () => void }) => {
               reopened = next
             },
             getReopened: () => reopened
           }
         },
         async ({ queryClient, HostPage, getLatest, setReopened }, size) => {
-          let view!: ReactTestRenderer
+          let view!: { unmount: () => void }
           act(() => {
             view = create(
               createElement(QueryClientProvider, { client: queryClient }, createElement(HostPage))
