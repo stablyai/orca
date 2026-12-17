@@ -1,5 +1,5 @@
 import type { Stats } from 'node:fs'
-import { readdir, stat } from 'node:fs/promises'
+import { lstat, readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { CursorDesktopProfileReadResult } from './cursor-profile-result'
 import type { BinderSessionRow, OpenCodeSessionCursor } from './opencode-binder-sessions-result'
@@ -41,14 +41,18 @@ async function codexDatabaseDirectory(home: string, sqliteHomeEnv: string | null
   if (isShare(home)) {
     return null
   }
-  let stamp = 'missing'
+  let stamp: string | null = 'missing'
   let configured: string | null = null
   try {
     // Leave large configs and uncertain reads to the worker.
+    const settledBefore = Date.now() - STAMP_SETTLE_MS
     const config = await readNodeFileWithinLimit(join(home, 'config.toml'), 64 * 1024, {
       regularFileOnly: true
     })
-    stamp = stampToken(config.stats)
+    stamp =
+      Math.max(config.stats.mtimeMs, config.stats.ctimeMs) < settledBefore
+        ? stampToken(config.stats)
+        : null
     configured = readCodexConfiguredSqliteHome(config.buffer.toString('utf8'))
   } catch (error) {
     if (!isMissingPath(error)) {
@@ -84,7 +88,10 @@ export async function codexStateAbsent({
     const stamp = await statStamp(join(codexHomePath, 'config.toml'))
     if (
       (stamp === 'missing' ? 'missing' : stamp?.token) === hint.config &&
-      !(await absent(hint.path))
+      (await lstat(hint.path).then(
+        () => true,
+        () => false
+      ))
     ) {
       return false
     }
@@ -101,7 +108,7 @@ export async function codexStateAbsent({
       /^state_\d+\.sqlite(?:-wal|-journal|-shm)?$/i.test(name)
     )
     if (candidate) {
-      if (directory === codexHomePath && !sqliteHomeEnv?.trim()) {
+      if (config !== null && directory === codexHomePath && !sqliteHomeEnv?.trim()) {
         if (lastLocalIndex.size >= 32) {
           lastLocalIndex.clear()
         }
