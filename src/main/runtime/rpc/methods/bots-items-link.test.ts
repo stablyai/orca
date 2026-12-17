@@ -19,11 +19,11 @@ vi.mock('../../../bots/bot-item-dispatch-facts', async (actual) => ({
 }))
 
 describe('bots.items.link from another agent', () => {
-  function setup() {
+  function setup(owner: string = OWNER.botId) {
     const store = BotItemsStore.open(':memory:')
     const { uid } = store.add(
       {
-        ownerBotId: OWNER.botId,
+        ownerBotId: owner,
         chatId: OWNER.chatId,
         source: { kind: 'home', title: null },
         title: 'Ship it',
@@ -90,7 +90,7 @@ describe('bots.items.link from another agent', () => {
     store.dispose()
   })
 
-  it('refuses terminal handles and agent session ids with the worker-start pointer and saves nothing', async () => {
+  it('refuses terminal handles and cross-bot session links atomically', async () => {
     const { store, uid, call } = setup()
     const sessionRef = 'orca_session_id:550e8400-e29b-41d4-a716-446655440000'
 
@@ -100,14 +100,29 @@ describe('bots.items.link from another agent', () => {
     await expect(call(['terminal:term_9f3c'])).rejects.toThrow(
       /orca orchestration worker-start --terminal term_9f3c --item 1 --spec/
     )
-    await expect(call([sessionRef])).rejects.toThrow(
-      new RegExp(`orca orchestration worker-start --terminal ${sessionRef} --item 1 --spec`)
-    )
+    await expect(call([sessionRef])).rejects.toThrow(/own private items/)
     await expect(call(['https://example.com/run', 'term_9f3c'])).rejects.toThrow(
       /orca orchestration worker-start --terminal term_9f3c --item 1 --spec/
     )
 
     expect(store.links(uid).map((entry) => entry.ref)).toEqual(['ctx_owner'])
+    store.dispose()
+  })
+
+  it('stores only the exact address, never interprets a malformed session as a path', async () => {
+    const { store, uid, call } = setup('helper')
+    const address = 'orca_session_id:550e8400-e29b-41d4-a716-446655440000'
+    for (const ref of [
+      'orca_session_id:',
+      'orca_session_id:term_123456',
+      `${address}/other`,
+      `${address}?host=another`
+    ]) {
+      await expect(call([address, ref])).rejects.toThrow(/Expected orca_session_id/)
+    }
+    expect(store.links(uid)).toHaveLength(1)
+    await call([address])
+    expect(store.links(uid)).toContainEqual(expect.objectContaining({ kind: 'url', ref: address }))
     store.dispose()
   })
 

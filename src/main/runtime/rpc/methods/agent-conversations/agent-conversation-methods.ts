@@ -15,6 +15,7 @@ import type {
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
 import {
   agentConversationPlaces,
+  openAgentPane,
   projectAgentConversationList
 } from '../../../agent-conversations/agent-conversation-list'
 import { resolveAgentConversation } from '../../../agent-conversations/agent-conversation-address'
@@ -48,6 +49,15 @@ export const AGENT_CONVERSATION_METHODS = [
     params: AgentShowParams,
     handler: async (params, { runtime }): Promise<AgentShowResult> => {
       const resolved = await resolveAgentConversation(runtime, params.id)
+      if (params.locateOnly) {
+        const pane = await openAgentPane(resolved)
+        return {
+          orcaSessionId: resolved.orcaSessionId,
+          kind: resolved.kind,
+          places: [],
+          openPane: pane && !runtime.isWorktreeTerminalSleepHeld(pane.worktreeId) ? pane : null
+        }
+      }
       return {
         orcaSessionId: resolved.orcaSessionId,
         kind: resolved.kind,

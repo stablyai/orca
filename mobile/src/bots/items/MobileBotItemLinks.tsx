@@ -25,6 +25,7 @@ import { MobileBotItemLinksPage } from './MobileBotItemLinksPage'
 
 type LinkTargets = {
   bot: { id: string; name: string }
+  onOpenSession?: (address: string) => void
   onOpenWorker: (worker: BotChatTreeWorker) => void
   /** Opens a file in the bot's folder; refuses one outside it. */
   onOpenFile: (path: string) => void

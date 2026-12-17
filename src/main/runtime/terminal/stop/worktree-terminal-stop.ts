@@ -262,7 +262,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
   }
 
   /** Whether the host itself has put (or is putting) this worktree's terminals to sleep. */
-  protected isWorktreeTerminalSleepHeld(worktreeId: string): boolean {
+  isWorktreeTerminalSleepHeld(worktreeId: string): boolean {
     return anySleepKeyNames(this.terminalSleepStateByHostWorktree.keys(), worktreeId)
   }
 

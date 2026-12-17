@@ -29,5 +29,5 @@ export function terminalWorkerStartCommand(handle: string, item: number | string
 }
 
 export function terminalItemLinkRefusal(handle: string, item: number | string = '<n>'): string {
-  return `Can't link a terminal or agent session to an item; hand the task to that running agent with \`${terminalWorkerStartCommand(handle, item)}\`.`
+  return `Can't link a terminal handle to an item; hand the task to that running agent with \`${terminalWorkerStartCommand(handle, item)}\`.`
 }

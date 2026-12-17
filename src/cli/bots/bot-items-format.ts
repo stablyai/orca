@@ -1,3 +1,4 @@
+import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 // `orca bot item`: one short line per write, one row per item, and an item with its activity.
 import { botItemReference } from '../../shared/bots/bot-item-references'
 import { automationWaitLabel } from '../../shared/automations/automation-wait-label'
@@ -166,6 +167,7 @@ function linkLine(link: BotItemLinkView): string {
     case 'pr':
       return link.pr?.shown ? `pr:${link.ref} · ${link.pr.url}` : `pr:${link.ref}`
     case 'url':
+      return link.ref.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ? link.ref : `url:${link.ref}`
     case 'file':
       return `${link.kind}:${link.ref}`
     case 'automation':

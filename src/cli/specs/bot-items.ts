@@ -34,7 +34,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       ...ITEM_NOTES,
       'Before adding an item about a PR, issue or thread, run `orca bot item list --link <it>`; if one already covers it, update that item.',
-      'For work already underway, --link its workers (dispatch:<ctx_id>) and its PR by full URL when known; workers started later with `worker-start --item <n>` link themselves.',
+      'For work already underway, --link an open agent (orca_session_id:<id>), its workers (dispatch:<ctx_id>) and its PR by full URL when known; workers started later with `worker-start --item <n>` link themselves.',
       '--for bot:<name> makes the item for another bot, in its Home Chat or --chat; --chat alone makes it in another of your own chats. Either is sent as a request, carrying whom your turn is for, and a refused request makes no item.'
     ]
   },
@@ -131,7 +131,7 @@ export const BOT_ITEM_COMMAND_SPECS: CommandSpec[] = [
     variadicPositional: true,
     notes: [
       ...ITEM_NOTES,
-      "<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a URL or a file path. Terminal handles (`term_…`, `terminal:…`) and agent session IDs (`orca_session_id:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec '...'`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.",
+      "<ref> is dispatch:<ctx_id>, automation:<id>, pr:<owner/repo#n> (or the PR URL), a URL or a file path. On your own private items, orca_session_id:<id> links to an open agent on this computer without starting a worker. Terminal handles (`term_…`, `terminal:…`) are refused: hand the task to an agent already running in a terminal with `orca orchestration worker-start --terminal <handle> --item <n> --spec '...'`, which creates and links a worker. Workers started with `worker-start --item` link themselves. Items of other bots take your own workers, PRs, URLs and files too; their status stays with their bot.",
       "Linked `.html` files in the bot's folder can be opened live in the browser: rewrite the file in place to update it and keep any assets self-contained or in a subfolder; use `item comment --file` for frozen snapshots."
     ]
   },

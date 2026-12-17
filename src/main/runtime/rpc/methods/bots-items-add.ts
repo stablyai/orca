@@ -38,7 +38,9 @@ export async function addItem(
   const { runtime } = context
   const writer = writerOf(params, context)
   const store = runtime.botItems.store()
-  const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
+  const typed = (params.links ?? []).map((ref) =>
+    parseWritableItemLink(ref, '<n>', !writer.actsForAccounts && !params.forBot && !params.chat)
+  )
   const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot

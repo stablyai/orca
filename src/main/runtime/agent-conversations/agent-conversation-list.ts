@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type {
   AgentConversationRow,
   AgentListResult
@@ -157,4 +158,33 @@ async function agentConversationStatuses(resolved: ResolvedAgentConversation) {
       return worktreeId && ours ? [{ ...status, worktreeId }] : []
     })
   )
+}
+
+/** Only a unique, open pane on the answering host. Never restore a closed tab or wake an agent. */
+export async function openAgentPane(resolved: ResolvedAgentConversation) {
+  if (resolved.kind === 'chat') {
+    const live = resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
+    if (
+      live.kind !== 'here' ||
+      live.record.location.executionHostId !== LOCAL_EXECUTION_HOST_ID ||
+      !resolved.store.listVisibleSessionIds?.().includes(live.sessionId)
+    ) {
+      return null
+    }
+    return { worktreeId: live.record.location.workspaceId, paneKey: chatPaneKey(live.sessionId) }
+  }
+  const places = await agentHookServer.terminalAgentPlaces(resolved.orcaSessionId)
+  const place = places?.length === 1 ? places[0] : undefined
+  if (!place?.worktreeId || !parsePaneKey(place.paneKey)) {
+    return null
+  }
+  const local = agentHookServer
+    .getPublicStatusSnapshotForPane(place.paneKey)
+    .some(
+      (row) =>
+        row.orcaSessionId === resolved.orcaSessionId &&
+        row.worktreeId === place.worktreeId &&
+        connectionEvidenceHostId(row.connectionId) === LOCAL_EXECUTION_HOST_ID
+    )
+  return local ? { worktreeId: place.worktreeId, paneKey: place.paneKey } : null
 }

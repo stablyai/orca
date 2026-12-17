@@ -3,6 +3,7 @@
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
 // card in the box's place. Back returns to the list; up and down under the box step through it, "4 of 6".
 import { useRef } from 'react'
+import { useItemSession } from './use-item-session'
 import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
@@ -174,7 +175,9 @@ export function MobileBotItemPage({
     hasDraft: !boxEmpty
   })
   const commentField = useRef<TextInputInstance>(null)
-  const links = useMobileBotItemLinks({ bot, links: view.item?.links, onOpenWorker, onOpenFile })
+  const session = useItemSession(client, itemKey, onOpenWorker, showToast, !!bot.shareViewer)
+  const actions = { onOpenWorker, onOpenFile, ...session }
+  const links = useMobileBotItemLinks({ bot, links: view.item?.links, ...actions })
   const item = view.item
   const titleScroll = useBotItemPageTitleScroll(jump)
   // The row under the box hides while the keyboard is up; the header then names the place itself.
