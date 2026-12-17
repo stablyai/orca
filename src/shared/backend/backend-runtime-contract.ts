@@ -130,6 +130,7 @@ export const BackendRuntimeCallParamsSchema = lazyZodSchema(() =>
       method: z.string().min(1).max(256),
       params: z.unknown().optional(),
       connectionId: z.string().min(1).max(256),
+      windowKey: z.string().min(1).optional(),
       orchestration: z
         .object({
           contractVersion: z.number().int().nonnegative(),

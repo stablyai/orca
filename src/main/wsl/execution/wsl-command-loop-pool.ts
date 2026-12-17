@@ -1,7 +1,12 @@
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import { createSshOperationAbortError } from '../../ssh/connection/ssh-exec-options'
-import { startWslCommandLoop, wslCommandLoopMarker, type WslCommandLoop } from './wsl-command-loop'
+import {
+  startWslCommandLoop,
+  WSL_COMMAND_LOOP_UNSUPPORTED_GUEST_EXITS,
+  wslCommandLoopMarker,
+  type WslCommandLoop
+} from './wsl-command-loop'
 
 export type WslCommandLoopPool = {
   /** A channel on an idle loop, or null when the caller should start its own wsl.exe. */
@@ -9,7 +14,7 @@ export type WslCommandLoopPool = {
   dispose(): void
 }
 
-type WslCommandLoopPoolOptions = {
+export type WslCommandLoopPoolOptions = {
   /** Starts `wsl.exe --exec sh -c <loop script> <argv0> <marker>`. */
   spawnLoop: (marker: string) => ChildProcessWithoutNullStreams
   /** Concurrent commands beyond this run on their own wsl.exe, as before. */
@@ -17,6 +22,33 @@ type WslCommandLoopPoolOptions = {
   idleMs?: number
   /** A guest that cannot answer the self-test in time falls back to one wsl.exe per command. */
   readyTimeoutMs?: number
+  /**
+   * Waits before each later self-test after one that timed out or whose wsl.exe ended (a cold boot
+   * can outlast the first). One entry per retry; once they run out the pool stays direct.
+   */
+  retryBackoffMs?: readonly number[]
+  now?: () => number
+  /**
+   * Whether a spawnLoop throw refuses every wsl.exe for now (a stop fence, a cancelled connect). The
+   * caller's own start meets the same refusal, so it neither counts as a failed self-test nor sticks.
+   */
+  spawnRefused?: (error: unknown) => boolean
+}
+
+/** A cold first boot can outlast the self-test; later uses retry it at most twice, spaced out. */
+export const WSL_COMMAND_LOOP_RETRY_BACKOFF_MS: readonly number[] = [30_000, 120_000]
+
+/** Whether a failed self-test could pass later: a timeout or an ended wsl.exe, not a guest without the tools. */
+function selfTestFailureIsTransient(error: unknown): boolean {
+  if (error instanceof Error && 'loopExitCode' in error) {
+    const code = error.loopExitCode
+    return !(typeof code === 'number' && WSL_COMMAND_LOOP_UNSUPPORTED_GUEST_EXITS.includes(code))
+  }
+  return true
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AbortError'
 }
 
 export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): WslCommandLoopPool {
@@ -26,9 +58,48 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
   const loops = new Set<WslCommandLoop>()
   const reserved = new Set<WslCommandLoop>()
   const idleTimers = new Map<WslCommandLoop, ReturnType<typeof setTimeout>>()
+  const retryBackoffMs = options.retryBackoffMs ?? WSL_COMMAND_LOOP_RETRY_BACKOFF_MS
+  const now = options.now ?? Date.now
+  const spawnRefused = options.spawnRefused ?? isAbortError
   // Sticky: a guest without mktemp/base64, or a wsl.exe that cannot keep a loop, stays direct.
   let unavailable = false
+  // After a transient self-test failure, commands run direct until this time. Why no timer: a retry
+  // only starts inside run(), for a command that is about to start a wsl.exe anyway (E9).
+  let retryAt = 0
+  let transientFailures = 0
+  // Until a new loop passes its self-test (first use, after a failure, or once no live loop is
+  // left, whether it idled out or died with its distro) one command probes the guest and the rest
+  // run direct, so a cold boot costs one loop wsl.exe and one timeout, not one per command. The
+  // cost: the first wave after each idle period has one prober while the others run direct.
+  let verified = false
+  let selfTestsInFlight = 0
+  // Counts new loops that passed their self-test; a failure from one started before the latest
+  // pass is stale. Reusing a ready loop proves nothing about a new one, so it does not count.
+  let passes = 0
   let disposed = false
+
+  const noteSelfTestFailure = (error: unknown, passesAtStart: number): void => {
+    if (!selfTestFailureIsTransient(error)) {
+      unavailable = true
+      return
+    }
+    // A loop proved working after this self-test began: the guest is up, so keep using loops.
+    if (passesAtStart !== passes) {
+      return
+    }
+    // Concurrent self-tests of one cold boot fail together; they count as one attempt.
+    if (now() < retryAt) {
+      return
+    }
+    verified = false
+    const wait = retryBackoffMs[transientFailures]
+    transientFailures += 1
+    if (wait === undefined) {
+      unavailable = true
+    } else {
+      retryAt = now() + wait
+    }
+  }
 
   const retire = (loop: WslCommandLoop): void => {
     clearTimeout(idleTimers.get(loop))
@@ -36,6 +107,11 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     loops.delete(loop)
     reserved.delete(loop)
     loop.end()
+    // No live loop left: nothing proves the guest any more, and it may stop (or restart) before the
+    // next command, so that one probes again. An idle retire ends a loop that is still alive.
+    if (![...loops].some((other) => other.alive)) {
+      verified = false
+    }
   }
 
   const create = (): WslCommandLoop => {
@@ -54,7 +130,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     return loop
   }
 
-  const reserve = (): WslCommandLoop | null => {
+  const reserve = (): { loop: WslCommandLoop; created: boolean } | null => {
     for (const loop of loops) {
       if (!loop.alive) {
         retire(loop)
@@ -62,7 +138,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
         clearTimeout(idleTimers.get(loop))
         idleTimers.delete(loop)
         reserved.add(loop)
-        return loop
+        return { loop, created: false }
       }
     }
     if (loops.size >= maxLoops) {
@@ -71,40 +147,55 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     let loop: WslCommandLoop
     try {
       loop = create()
-    } catch {
-      // The caller's own wsl.exe start reports the real failure.
-      unavailable = true
+    } catch (error) {
+      // The caller's own wsl.exe start reports the real failure; a refusal (stop fence, abort)
+      // passes with it, so later commands may use loops again.
+      if (!spawnRefused(error)) {
+        unavailable = true
+      }
       return null
     }
     reserved.add(loop)
-    return loop
+    return { loop, created: true }
   }
 
   return {
     async run(command, signal) {
-      if (unavailable || disposed) {
+      if (unavailable || disposed || now() < retryAt || (!verified && selfTestsInFlight > 0)) {
         return null
       }
       if (signal?.aborted) {
         throw createSshOperationAbortError()
       }
-      const loop = reserve()
-      if (!loop) {
+      const reservation = reserve()
+      if (!reservation) {
         return null
       }
+      const { loop, created } = reservation
+      const passesAtStart = passes
+      selfTestsInFlight += 1
       try {
         await waitReady(loop, readyTimeoutMs, signal)
-      } catch {
+      } catch (error) {
         retire(loop)
         loop.kill()
         if (signal?.aborted) {
           throw createSshOperationAbortError()
         }
-        unavailable = true
+        noteSelfTestFailure(error, passesAtStart)
         return null
+      } finally {
+        selfTestsInFlight -= 1
+      }
+      if (created) {
+        passes += 1
+        verified = true
+        transientFailures = 0
+        retryAt = 0
       }
       reserved.delete(loop)
-      if (!loop.alive || loop.busy) {
+      // Disposed during the self-test: the transport is gone, so write nothing to the loop.
+      if (disposed || !loop.alive || loop.busy) {
         retire(loop)
         return null
       }

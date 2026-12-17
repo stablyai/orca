@@ -7929,6 +7929,7 @@
               "statusEnabled": "Activé",
               "statusOff": "Désactivé",
               "recentCombinedActivity": "Activité récente combinée des tokens Claude, Codex, OpenCode et Muse.",
+              "usageUnavailableForDay": "Les données d’utilisation du {{day}} sont indisponibles.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "Tokens : {{tokens}}",
               "sessionCount_one": "{{formatted}} session",
@@ -30124,12 +30125,20 @@
     },
     "install": {
       "title": "Ajouter {{name}} ?",
-      "profileDescription": "Elle s'exécute dans les onglets qui utilisent le profil {{profile}}.",
-      "description": "Elle s'exécute dans les onglets du navigateur Orca.",
-      "noAccess": "Elle ne demande pas à lire ni à modifier des données sur les sites Web.",
-      "canHeading": "Elle peut :",
       "cancel": "Annuler",
-      "confirm": "Ajouter l'extension"
+      "noAccessSummary": "Aucun accès aux données des sites",
+      "allSitesSummary": "Accès complet à tous les sites",
+      "hideDetails": "Masquer",
+      "moreDetails": "{{count}} de plus",
+      "details": "Détails",
+      "batchTitle_one": "Ajouter {{count}} extension ?",
+      "batchTitle_many": "Ajouter {{count}} extensions ?",
+      "batchTitle_other": "Ajouter {{count}} extensions ?",
+      "accessLabel": "Accès",
+      "extensionsLabel": "Extensions",
+      "profileLabel": "Profil",
+      "unsupportedLabel": "Pas encore dans Orca",
+      "add": "Ajouter"
     },
     "uninstall": {
       "title": "Supprimer {{name}} ?",
