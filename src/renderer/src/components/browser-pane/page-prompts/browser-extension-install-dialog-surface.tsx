@@ -108,14 +108,15 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
   const moreCount = Math.max(access.length - 1, 0)
   const shownIcons =
     batch && batch.length > MAX_ICON_TILES ? batch.slice(0, MAX_ICON_TILES - 1) : batch
-  const hasDetails = moreCount > 0 || batch !== undefined || unsupported.length > 0
+  const hasDetails =
+    moreCount > 0 || batch !== undefined || profile !== null || unsupported.length > 0
 
   const accessLine = (
-    <span className="flex min-w-0 items-baseline">
-      <span className="truncate">{summary}</span>
+    <span className="wrap-anywhere">
+      {summary}
       {hasDetails ? (
-        <>
-          <span aria-hidden className="shrink-0 px-1">
+        <span className="whitespace-nowrap">
+          <span aria-hidden className="px-1">
             ·
           </span>
           <Button
@@ -123,7 +124,6 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
             variant="link-underlined"
             size="inlineInherit"
             aria-expanded={detailsOpen}
-            className="shrink-0"
             onClick={() => setDetailsOpen((open) => !open)}
           >
             {detailsOpen
@@ -134,7 +134,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
                   })
                 : t('browserExtensions.install.details', 'Details')}
           </Button>
-        </>
+        </span>
       ) : null}
     </span>
   )
@@ -217,7 +217,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
               {batch.map((extension) => (
                 <div key={extension.name} className="flex min-w-0 items-center gap-2 py-0.5">
                   <ExtensionIcon extension={extension} className="size-[18px] rounded-[5px]" />
-                  <span className="truncate">{extension.name}</span>
+                  <span className="min-w-0 wrap-anywhere">{extension.name}</span>
                 </div>
               ))}
             </DetailsSection>
