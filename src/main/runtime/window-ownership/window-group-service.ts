@@ -177,8 +177,7 @@ export class WindowGroupOwnership {
       workspaceKey: request.workspaceKey,
       tabIds: request.tabIds,
       target: request.target,
-      opts,
-      discardUnsavedBrowserPages: request.discardUnsavedBrowserPages
+      opts
     })
   }
 
@@ -191,14 +190,7 @@ export class WindowGroupOwnership {
     const group = this.ports()
       .layout.readWorkspace?.(ws)
       ?.groups.find((g) => g.id === item.groupId)
-    return executeTabsMove(this.ctx(), {
-      hostId: item.hostId,
-      workspaceKey: item.workspaceKey,
-      tabIds: group?.tabOrder ?? [],
-      target,
-      opts,
-      retryOverride: { kind: 'claim', items: [item], target }
-    })
+    return this.moveTabs({ ...item, tabIds: group?.tabOrder ?? [], target }, opts)
   }
 
   /** §6.2: release one group or every claim of a tab window; runs inside the service's mutation queue. */
@@ -207,8 +199,7 @@ export class WindowGroupOwnership {
     item: WindowClaim | undefined,
     reason: TransferReason,
     skipQuiesce: boolean,
-    beforeCommit?: () => boolean,
-    discardUnsavedBrowserPages?: boolean
+    beforeCommit?: () => boolean
   ): Promise<boolean> {
     if (item && item.kind !== 'group') {
       return false
@@ -218,7 +209,6 @@ export class WindowGroupOwnership {
       item,
       reason,
       skipQuiesce,
-      discardUnsavedBrowserPages,
       beforeCommit
     })
   }
