@@ -35,8 +35,8 @@ it('refreshes only host-managed profiles that exist on disk', async () => {
       profileDiscoveryGeneration: number
       refreshProfileSettings(accountIds?: Iterable<string>): Promise<void>
     }
-    const service = Object.create(ClaudeRuntimeAuthService.prototype) as RuntimeAuthServiceHarness
-    Object.assign(service, {
+    const prototype: ClaudeRuntimeAuthService = Object.create(ClaudeRuntimeAuthService.prototype)
+    const service: RuntimeAuthServiceHarness = Object.assign(prototype, {
       dataRoot,
       router: { systemDefaultHome: () => systemHome, prepareAccount },
       store: {

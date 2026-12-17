@@ -1,4 +1,7 @@
-import { watchFileAcrossReplacement } from '../../../ipc/filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
+import { watchFileAcrossReplacementAsync } from '../../../ipc/filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
+
+const INITIAL_RECOVERY_DELAY_MS = 30_000
+const MAX_RECOVERY_DELAY_MS = 5 * 60_000
 
 /** Keep every existing host profile's security settings current while Orca runs. */
 export function watchClaudeProfileSettings(args: {
@@ -15,47 +18,83 @@ export function watchClaudeProfileSettings(args: {
         return
       }
       const source = args.source()
-      let refreshing: Promise<void> | null = null
+      let refreshing: Promise<boolean> | null = null
       let refreshAgain = false
       let queuedFullRefresh = false
-      const requestRefresh = (retryOnly = false): void => {
+      let recoveryTimer: ReturnType<typeof setTimeout> | undefined
+      let recoveryDelay = INITIAL_RECOVERY_DELAY_MS
+      const requestRefresh = (retryOnly = false): Promise<boolean> => {
         if (closed) {
-          return
+          return Promise.resolve(true)
         }
         if (refreshing) {
           refreshAgain = true
           queuedFullRefresh ||= !retryOnly
-          return
+          return refreshing
         }
         refreshing = (async () => {
+          let succeeded = true
           let retryOnlyForRun = retryOnly
           do {
             refreshAgain = false
-            await (retryOnlyForRun ? args.retry() : args.refresh()).catch(() => undefined)
+            try {
+              await (retryOnlyForRun ? args.retry() : args.refresh())
+            } catch {
+              succeeded = false
+            }
             const fullQueued = queuedFullRefresh
             queuedFullRefresh = false
             retryOnlyForRun = !fullQueued
           } while (refreshAgain && !closed)
+          return succeeded
         })().finally(() => {
           refreshing = null
         })
+        return refreshing
       }
-      const watcher = watchFileAcrossReplacement(
+      const scheduleRecovery = (): void => {
+        if (closed || recoveryTimer) {
+          return
+        }
+        recoveryTimer = setTimeout(() => {
+          recoveryTimer = undefined
+          void recover()
+        }, recoveryDelay)
+        recoveryTimer.unref?.()
+        recoveryDelay = Math.min(recoveryDelay * 2, MAX_RECOVERY_DELAY_MS)
+      }
+      const watcher = watchFileAcrossReplacementAsync(
         source,
-        () => requestRefresh(),
-        (error) =>
-          console.warn('[claude-profile] System default Claude settings watch failed:', error),
-        { deferInitialBind: true }
+        () => void requestRefresh().then(settleRecovery),
+        (error) => {
+          console.warn('[claude-profile] System default Claude settings watch failed:', error)
+          scheduleRecovery()
+        }
       )
-      const sweep = setInterval(
-        () => void watcher.refresh().finally(() => requestRefresh(true)),
-        30_000
-      )
-      sweep.unref?.()
+      const settleRecovery = (succeeded: boolean): void => {
+        if (closed) {
+          return
+        }
+        if (!succeeded || !watcher.isBound()) {
+          scheduleRecovery()
+          return
+        }
+        clearTimeout(recoveryTimer)
+        recoveryTimer = undefined
+        recoveryDelay = INITIAL_RECOVERY_DELAY_MS
+      }
+      const recover = async (): Promise<void> => {
+        if (closed) {
+          return
+        }
+        await watcher.refresh()
+        settleRecovery(await requestRefresh(true))
+      }
       await watcher.refresh()
-      requestRefresh()
+      settleRecovery(await requestRefresh())
       const close = (): void => {
-        clearInterval(sweep)
+        clearTimeout(recoveryTimer)
+        recoveryTimer = undefined
         void watcher.close()
       }
       if (closed) {

@@ -51,16 +51,16 @@ function isMissingPathError(error: unknown): boolean {
 
 export type RebindingFileChangeType = 'create' | 'update' | 'delete'
 
-export function watchFileAcrossReplacement(
+function createRebindingFileWatch(
   path: string,
   onChange: (type: RebindingFileChangeType) => void,
   onError: (error: Error) => void,
-  options?: { deferInitialBind?: boolean }
+  initial: { deferred: boolean; snapshot: FileSnapshot | null }
 ): RebindingFileWatch {
   let watcher: FSWatcher | null = null
   let boundIdentity: string | null = null
-  let lastSeen: FileSnapshot | null = null
-  let seeded = !options?.deferInitialBind
+  let lastSeen = initial.snapshot
+  let seeded = !initial.deferred
   let closed = false
   let refreshing: Promise<void> | null = null
   let refreshAgain = false
@@ -179,13 +179,10 @@ export function watchFileAcrossReplacement(
     return refreshing
   }
 
-  if (options?.deferInitialBind) {
+  if (initial.deferred) {
     void refresh()
-  } else {
-    try {
-      lastSeen = fileSnapshot(statSync(path, { bigint: true }))
-      bind(lastSeen.identity)
-    } catch {}
+  } else if (initial.snapshot) {
+    bind(initial.snapshot.identity)
   }
 
   return {
@@ -199,4 +196,28 @@ export function watchFileAcrossReplacement(
       await Promise.all(closing)
     }
   }
+}
+
+export function watchFileAcrossReplacement(
+  path: string,
+  onChange: (type: RebindingFileChangeType) => void,
+  onError: (error: Error) => void,
+  options?: { deferInitialBind?: boolean }
+): RebindingFileWatch {
+  if (options?.deferInitialBind) {
+    return createRebindingFileWatch(path, onChange, onError, { deferred: true, snapshot: null })
+  }
+  let snapshot: FileSnapshot | null = null
+  try {
+    snapshot = fileSnapshot(statSync(path, { bigint: true }))
+  } catch {}
+  return createRebindingFileWatch(path, onChange, onError, { deferred: false, snapshot })
+}
+
+export function watchFileAcrossReplacementAsync(
+  path: string,
+  onChange: (type: RebindingFileChangeType) => void,
+  onError: (error: Error) => void
+): RebindingFileWatch {
+  return createRebindingFileWatch(path, onChange, onError, { deferred: true, snapshot: null })
 }
