@@ -53,7 +53,6 @@ function formatDroppedPathForShell(path: string, targetShell: TerminalTargetShel
 type TerminalDropPathWriteResult = {
   writtenIndices: number[]
   skippedControlPaths: boolean
-  remainingPaths: string[]
   targetCurrent: boolean
   failureReason?: TerminalDropWriteFailureReason
 }
@@ -85,7 +84,6 @@ export async function writeTerminalDropPathsToCapturedTarget({
     return {
       writtenIndices,
       skippedControlPaths: pending.length < paths.length,
-      remainingPaths: pending.slice(writtenIndices.length).map(({ path }) => path),
       targetCurrent,
       failureReason
     }
