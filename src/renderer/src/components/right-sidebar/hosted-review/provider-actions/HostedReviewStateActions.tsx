@@ -10,6 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import type { Worktree } from '../../../../../../shared/worktree/types'
 
 export type PullRequestPrimaryAiAction = {
   label: string
@@ -167,19 +168,26 @@ export function ClosedReviewActions({
   )
 }
 
+/** Git removes only linked worktrees; a main checkout (or folder) never offers deletion here. */
+export function canDeleteReviewWorkspace(
+  worktree: Pick<Worktree, 'isMainWorktree'>,
+  hideDeleteWorkspace?: boolean
+): boolean {
+  return !hideDeleteWorkspace && !worktree.isMainWorktree
+}
+
 export function MergedReviewActions({
-  isMainWorktree,
   isDeletingWorktree,
   onDeleteWorktree
 }: {
-  isMainWorktree: boolean
   isDeletingWorktree: boolean
   onDeleteWorktree: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const deleteLabel = isMainWorktree
-    ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
-    : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
+  const deleteLabel = t(
+    'auto.components.right.sidebar.HostedReviewActions.e4aca40024',
+    'Delete Workspace'
+  )
   return (
     <Button
       type="button"
