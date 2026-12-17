@@ -494,6 +494,9 @@
       "details": "Details",
       "noBrowserTitle": "Can’t open this tab here",
       "noBrowserBody": "This server has no browser.",
+      "unsavedInOtherWindowTitle": "Unsaved changes in another window",
+      "unsavedInOtherWindowBody": "Move this tab back to keep your edits, or reopen it here to start fresh.",
+      "reopenHere": "Reopen here",
       "download": {
         "started": "Downloading {{filename}}…",
         "completed": "Downloaded {{filename}}",
@@ -3338,6 +3341,17 @@
           "memory": "memory",
           "performance": "performance",
           "startup": "startup"
+        }
+      },
+      "slackQuestionCards": {
+        "title": "Slack question cards for Bots",
+        "description": "Bots ask in Slack with a card when an item needs your answer.",
+        "kw": {
+          "slack": "slack",
+          "question": "question",
+          "cards": "cards",
+          "bots": "bots",
+          "items": "items"
         }
       }
     },
@@ -8263,6 +8277,7 @@
               "statusEnabled": "Enabled",
               "statusOff": "Off",
               "recentCombinedActivity": "Recent combined Claude, Codex, OpenCode, and Muse token activity.",
+              "usageUnavailableForDay": "Usage data is unavailable for {{day}}.",
               "sessionCount_one": "{{formatted}} session",
               "sessionCount_other": "{{formatted}} sessions",
               "turnCount_one": "{{formatted}} turn",
@@ -8857,11 +8872,13 @@
           "0ae45b8238": "my-project",
           "a8149a3a5a": "Name",
           "11fd2a7db8": "Git repository",
+          "folder": "Folder",
+          "projectType": "Project type",
+          "gitRequiredForGitRepo": "Git is required for a Git repository. Choose Folder to create one without Git.",
           "c7b9f94456": "Create a new project",
           "b100311784": "Name it and Orca will create a real project with sensible defaults.",
           "685b5eefe1": "{{kind}} in {{parent}}",
           "2a762f3b19": "Checking Git on this host...",
-          "fe1e616c5b": "Git is required to create a project.",
           "c234df77f7": "Choose or enter a host parent folder before creating.",
           "3a13f6e88b": "location not selected",
           "6ed14c0281": "host folder not selected",
@@ -9230,7 +9247,6 @@
           "0eb643f07f": "Send Feedback",
           "60b721e857": "Failed to submit feedback. Please try again.",
           "7a46c228b8": "Thanks for the feedback.",
-          "a2fd890d9e": "Please enter feedback before submitting.",
           "f2e42e1307": "Send",
           "69969ba364": "Sending…",
           "imageReadFailed": "Could not read the attached images. Try attaching them again.",
@@ -9696,7 +9712,7 @@
                   "5f9ffac036": "Clone a remote Git repository",
                   "7edb8ebe24": "Clone from URL",
                   "serverSshTitle": "Project on this server's SSH host",
-                  "serverSshAddOnThisComputer": "Not available from a server. Add the SSH host on this computer to open its projects.",
+                  "serverSshManagedServerGuidance": "Not available through another server. Connect to that host's managed Orca server directly, or open a folder on this server.",
                   "fb4fc5380e": "Local project, Git repo, or folder with many repos",
                   "2281fdc8c7": "Browse folder",
                   "runtimeBrowseDescription": "Existing Git repository or folder on this host"
@@ -10011,7 +10027,6 @@
           "sshPortInvalid": "Port must be between 1 and 65535.",
           "sshSaved": "SSH host added.",
           "sshSaveFailed": "Failed to add SSH host.",
-          "serverFieldsRequired": "Server name and pairing code are required.",
           "serverSaved": "Remote server added.",
           "serverAlreadyPaired": "This server is already paired as {{value0}}; updated its connection.",
           "serverSaveFailed": "Failed to add remote server.",
@@ -10511,7 +10526,6 @@
           "e4a28e8894": "Sign in to Codex again on {{value0}} before starting new sessions.",
           "75ca9b718e": "Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.",
           "e05d0ff737": "Use the Claude login on {{value0}}.",
-          "2f24f244a4": "MiniMax cookie is required.",
           "8e6f0cb1d8": "MiniMax cookie was not saved.",
           "8d61637a77": "MiniMax cookie saved.",
           "b43e761fe5": "MiniMax cookie update failed.",
@@ -10561,7 +10575,6 @@
           "codexLoginLinkCopy": "Copy link",
           "codexLoginLinkOpen": "Open",
           "codexLoginLinkCopyFailed": "Could not copy the link.",
-          "d6f1b9b6a2": "MiniMax API key is required.",
           "7c5d8a4e1b": "MiniMax API key was not saved.",
           "4d2c7b9e83": "MiniMax API key saved.",
           "f8a4b9d210": "MiniMax endpoint",
@@ -21309,7 +21322,6 @@
           "moveOriginalUnverified": "Created on {host}, but the original deletion could not be verified. Check the old host before retrying.",
           "32534e7c9c": "Choose an available workspace before saving.",
           "2360ffc956": "Choose an enabled agent before saving.",
-          "6e91dab317": "Enter a valid advanced schedule before saving.",
           "64bdb2304f": "Pick a supported schedule before saving.",
           "2430fecf53": "Choose a run location and enter a prompt before saving.",
           "376631ef2b": "Resume",
@@ -23399,7 +23411,7 @@
         "orcaStopRemote": "Orca on {{machine}} stopped while this response was in progress.",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopUnnamedServer": "the remote server",
-        "restartContinued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
+        "restartContinued": "Orca asked the agent to continue after the restart.",
         "restartContinueRefused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
         "restartNotConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
@@ -24224,6 +24236,8 @@
         "paused": "Paused",
         "resume": "Resume",
         "fromSender": "From",
+        "automationSender": "Automation",
+        "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
         "pausedSendFailedWaiting": "Couldn't send — press Send to retry once the agent finishes.",
         "save": "Save",
         "editingMessage": "Editing message",
@@ -27930,6 +27944,7 @@
     "fileDrop": {
       "copyUploadedPaths": "Copy paths",
       "copyUploadedPathsFailed": "Could not copy uploaded paths.",
+      "skippedControlPaths": "This Windows terminal skipped paths containing control characters.",
       "uploadedWithoutPaste": "Upload finished, but the paths couldn't be pasted into the terminal."
     },
     "newerDaemonBanner": {
@@ -29046,7 +29061,8 @@
       "comment": "Comment",
       "back": "Back",
       "apply": "Change status",
-      "empty": "No status changes available."
+      "empty": "No status changes available.",
+      "leadingWhitespace": "Remove leading whitespace from the comment."
     },
     "board": {
       "currentSprint": "Current sprint",
@@ -29078,6 +29094,9 @@
       "truncated": "Some favourites could not be listed. Manage your favourites in Jira to narrow the list.",
       "clear": "Clear Jira favourite",
       "activeLabel": "Jira favourites: {{name}}"
+    },
+    "filters": {
+      "tooLong": "Shorten the JQL query."
     }
   },
   "workspaceSpace": {
@@ -29566,12 +29585,19 @@
     },
     "install": {
       "title": "Add {{name}}?",
-      "profileDescription": "It runs in tabs that use the {{profile}} profile.",
-      "description": "It runs in Orca browser tabs.",
-      "noAccess": "It does not ask to read or change data on websites.",
-      "canHeading": "It can:",
       "cancel": "Cancel",
-      "confirm": "Add extension"
+      "noAccessSummary": "No access to website data",
+      "allSitesSummary": "Full access to all websites",
+      "hideDetails": "Hide",
+      "moreDetails": "{{count}} more",
+      "details": "Details",
+      "batchTitle_one": "Add {{count}} extension?",
+      "batchTitle_other": "Add {{count}} extensions?",
+      "accessLabel": "Access",
+      "extensionsLabel": "Extensions",
+      "profileLabel": "Profile",
+      "unsupportedLabel": "Not in Orca yet",
+      "add": "Add"
     },
     "uninstall": {
       "title": "Remove {{name}}?",
@@ -31211,7 +31237,8 @@
       "hostAccount": "{{host}}’s account",
       "caption": "Who can ask",
       "addPeople": "Add people",
-      "removeAllPrompt": "Remove all {{count}}?"
+      "removeAllPrompt": "Remove all {{count}}?",
+      "addSelected": "Add {{count}}"
     },
     "deepLink": {
       "missing": "That conversation isn't open on this computer.",
@@ -31637,6 +31664,9 @@
       "place": "{{connector}} ({{workspace}})",
       "titleOne": "Give {{person}} access to {{name}}?",
       "titleMany": "Give {{count}} people access to {{name}}?",
+      "titleManyGroups": "Give {{count}} groups access to {{name}}?",
+      "titleManyRoles": "Give {{count}} roles access to {{name}}?",
+      "titleMixed": "Give access to {{name}}?",
       "confirm": "Give access",
       "reject": "Reject",
       "confirmWarning": "They’ll act as you on {{computer}}.",
@@ -31645,10 +31675,15 @@
       "confirmMaySkipApprovals": "May act without asking first",
       "confirmApproveOne": "{{person}} can approve its prompts",
       "confirmApproveMany": "They can approve its prompts",
+      "confirmApproveOwnerOnly": "Only you can approve its prompts",
+      "confirmApproveOnlyOne": "Only you and {{person}} can approve its prompts",
+      "confirmApproveOnlyInvited": "Only you and invited people can approve its prompts",
       "confirmGoogle": "Use your Google account",
       "confirmGitHub": "Comment and push on GitHub as you",
       "confirmLinear": "Update Linear issues as you",
-      "confirmRoleWarning": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}} and use its tools. Approvals still require you.",
+      "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
+      "confirmGroupScopeOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group, not in DMs.",
+      "confirmGroupScopeMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups, not in DMs.",
       "whoCanAsk": "Who can ask {{name}}",
       "summaryOnlyYou": "Only you can ask {{name}}.",
       "summaryOne": "You and {{person}} can ask {{name}}.",
@@ -31672,6 +31707,8 @@
       "codexOwnSandbox": "Codex uses its configured sandbox.",
       "codexNoSandbox": "No Codex sandbox.",
       "whoeverAskedApproves": "If it asks, whoever asked can approve.",
+      "onlyYouApprove": "If it asks, only you can approve.",
+      "peopleOrOwnerApprove": "If it asks, only you and invited people can approve.",
       "reachLinear": "Comment on, update and create Linear issues as you",
       "reachSlack": "Post in Slack as {{name}}",
       "reachDiscord": "Post in Discord as {{name}}",
@@ -32455,7 +32492,8 @@
       "import": "Import",
       "importing": "Importing…",
       "fromExport": "From export",
-      "back": "Back"
+      "back": "Back",
+      "chooseExport": "Choose a folder or drop the exported files here."
     },
     "composio": {
       "connectedAs": "Connected as {{label}}",
@@ -33648,7 +33686,8 @@
         "label": "Filter by person",
         "you": "You",
         "everyone": "Everyone"
-      }
+      },
+      "kindConnector": "{{source}} chat"
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",
@@ -34636,13 +34675,21 @@
         "appAlreadyLinked": "This {{service}} app is already connected on another computer. Disconnect it there, or use a separate app."
       },
       "whoCanAsk": {
-        "searchIn": "Search people in {{org}}",
         "peopleIn": "People in {{org}}",
-        "noMatch": "No person matching “{{query}}”",
-        "noMatchDetail": "People {{name}} has seen in {{org}} appear here.",
         "outsiders": "Everyone else in {{org}} is told that only the owner or invited people can ask.",
         "notYet": "Reconnect {{service}} to add people from {{org}}.",
-        "loadFailed": "Could not load people from {{service}}. Try again."
+        "groupTag": "Group",
+        "addOneGroup": "Add 1 group",
+        "addManyGroups": "Add {{count}} groups",
+        "loadFailedWithGroups": "Could not load people or groups from {{service}}. Try again.",
+        "searchInWithGroups": "Search groups or people in {{org}}",
+        "groupsHeading": "{{service}} groups",
+        "addPeopleOrGroups": "Add people or groups",
+        "noMatchWithGroups": "No group or person matching “{{query}}”",
+        "noMatchWithGroupsDetail": "Groups {{name}} is in and people it has seen in {{org}} appear here.",
+        "outsidersWithGroups": "Everyone else in {{org}} outside {{groups}} is told that only the owner or invited people can ask.",
+        "groupNoteOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group. They can’t message it directly or approve actions.",
+        "groupNoteMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups. They can’t message it directly or approve actions."
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copied to clipboard",
@@ -34670,7 +34717,10 @@
         "credentialsUnreadableDetail": "Couldn’t read the saved {{service}} credentials on {{host}}. They may have been saved by another copy of Orca. Setting it up again replaces saved {{service}} apps for all agents here.",
         "hostStartFailedDetail": "Couldn’t start {{service}} on {{host}}. Check file permissions or restart Orca.",
         "appNotEnabled": "App not enabled",
-        "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work."
+        "appNotEnabledDetail": "An org admin in {{org}} must enable {{name}} before direct messages or <code>@{{name}}</code> mentions work.",
+        "cantSendReplies": "Can’t send replies",
+        "cantSendRepliesDetail": "{{name}} can’t reply in {{service}} until “Send messages as an app” is turned on and published.",
+        "openPermissions": "Open {{service}} permissions"
       }
     },
     "toolOauth": {
@@ -35170,6 +35220,9 @@
     "unreadAfterUpdate": "Orca could not read the version of {{location}} after the update.",
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
     "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
+    "unwritableInstall": "Orca can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
+    "npmReleaseTooNew": "Your npm config sets {{settings}}, which keeps npm from installing releases that are too new, and the latest {{agent}} release is. To update now, change that setting.",
+    "npmDependencyTooNew": "Your npm config sets {{settings}}, which keeps npm from installing releases that are too new, and a package needed to update {{agent}} ({{package}}) is. To update now, change that setting.",
     "openInstructions": "Open update instructions",
     "open": "Open",
     "updateInstructions": "Update instructions:",
@@ -35504,7 +35557,10 @@
       "moveFailedTitle": "Could not move workspace to window",
       "reparentedTitle": "{{name}} moved to {{window}} with its parent",
       "moveFailedNoActiveWorkspace": "Select a workspace before moving it to a new window",
-      "moveFailedArchived": "Archived workspaces cannot be opened in a new window"
+      "moveFailedArchived": "Archived workspaces cannot be opened in a new window",
+      "moveFailedUnsavedBrowserPage": "This window has unsaved browser changes",
+      "moveFailedOtherWindowUnsavedBrowserPage": "Another window has unsaved browser changes",
+      "moveAnywayAction": "Move anyway"
     }
   },
   "ownership": {
@@ -35734,5 +35790,9 @@
     "destinationLinkUnconfirmed": "Could not confirm the folder link on the destination host.",
     "sourceLinkUnconfirmed": "The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.",
     "folderLinkUpdateRequired": "Update Orca on this host to link folder projects."
+  },
+  "forms": {
+    "required": "This field is required.",
+    "port": "Enter a port from 1 to 65535."
   }
 }

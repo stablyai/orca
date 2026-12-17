@@ -35,6 +35,7 @@ export async function prepareQuickAgentLaunch(
         ? 'terminal-tui'
         : resolveAgentSessionLaunchRoute(useAppStore.getState(), {
             ...request,
+            workspace: { ...request.workspace, repoId },
             agent,
             claudeAccountId: chosenAccountId,
             // Why: the menu's pick stands, except that a pinned Claude account still needs a terminal.
