@@ -27839,6 +27839,7 @@
     "fileDrop": {
       "copyUploadedPaths": "Yolları kopyala",
       "copyUploadedPathsFailed": "Yüklenen dosyaların yolları kopyalanamadı.",
+      "skippedControlPaths": "Bu Windows terminali denetim karakterleri içeren yolları atladı.",
       "uploadedWithoutPaste": "Yükleme tamamlandı ancak yollar terminale yapıştırılamadı."
     },
     "newerDaemonBanner": {

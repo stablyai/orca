@@ -28360,6 +28360,7 @@
     "fileDrop": {
       "copyUploadedPaths": "Copiar caminhos",
       "copyUploadedPathsFailed": "Não foi possível copiar os caminhos dos arquivos enviados.",
+      "skippedControlPaths": "Este terminal do Windows ignorou os caminhos que contêm caracteres de controle.",
       "uploadedWithoutPaste": "Envio concluído, mas não foi possível colar os caminhos no terminal."
     },
     "newerDaemonBanner": {
