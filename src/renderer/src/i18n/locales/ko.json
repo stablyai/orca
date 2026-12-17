@@ -2313,6 +2313,17 @@
           "performance": "성능",
           "startup": "시작"
         }
+      },
+      "slackQuestionCards": {
+        "title": "봇용 Slack 질문 카드",
+        "description": "항목에 답변이 필요할 때 봇이 Slack에서 카드로 질문합니다.",
+        "kw": {
+          "slack": "슬랙",
+          "question": "질문",
+          "cards": "카드",
+          "bots": "봇",
+          "items": "항목"
+        }
       }
     },
     "recoverServer": {
@@ -2894,6 +2905,7 @@
         "nonConnectableDestination": "이 액세스 링크에 연결할 수 없는 대상이 포함되어 있습니다.",
         "loopback": "루프백",
         "tailscale": "Tailscale 주소",
+        "vpn": "VPN 주소",
         "lan": "사설 LAN 주소",
         "public": "공용 주소",
         "custom": "사용자 지정 호스트 이름",
@@ -11479,7 +11491,8 @@
                 "dsh": "dsh",
                 "balance": "잔액"
               }
-            }
+            },
+            "claudePolling": "폴링"
           }
         },
         "advanced": {
@@ -15107,6 +15120,7 @@
           "sshDialogDescription": "서버에 직접 연결할 수 없으면 SSH 호스트를 통해 터널링합니다.",
           "thisComputer": "이 컴퓨터",
           "updateAll": "모두 업데이트",
+          "vpnTip": "Tailscale 같은 VPN 주소이므로 두 컴퓨터 모두 같은 VPN에 연결되어 있어야 합니다.",
           "manageShare": "관리",
           "share": "공유",
           "serversCaption": "서버",
@@ -23071,6 +23085,8 @@
         "paused": "일시 중지됨",
         "resume": "재개",
         "fromSender": "보낸 사람:",
+        "automationSender": "자동화",
+        "couldNotSendRetryAfterTurn": "보내지 못함 · 이 턴이 끝난 뒤 다시 시도",
         "pausedSendFailedWaiting": "보낼 수 없습니다. 에이전트가 끝나면 보내기를 눌러 다시 시도하세요.",
         "save": "저장",
         "editChanged": "편집하는 동안 이 메시지가 변경되었습니다. 편집한 내용은 채팅 입력란에 있습니다.",
@@ -24793,7 +24809,13 @@
         "claudeArtifactToolSearchTokens": "토큰",
         "claudeArtifactToolTitle": "Claude 아티팩트",
         "continueInTerminalButtonTitle": "‘터미널에서 계속’ 버튼 표시",
-        "continueInTerminalButtonSearchCli": "CLI"
+        "continueInTerminalButtonSearchCli": "CLI",
+        "backgroundCompactionToggleLabel": "백그라운드 압축 전환",
+        "backgroundCompactionTitle": "백그라운드 압축",
+        "backgroundCompactionCopy": "Codex, Claude, Pi 및 OpenCode 2.3.1+에서 에이전트가 작업하는 동안 컨텍스트 요약을 미리 준비합니다. 미리 계산된 요약은 압축 전에 채팅이 끝나더라도 사용량에 포함됩니다.",
+        "backgroundCompactionSearchCompact": "압축",
+        "backgroundCompactionSearchBackground": "백그라운드",
+        "backgroundCompactionSearchContext": "컨텍스트"
       },
       "voice": {
         "dictationLanguage": {
