@@ -151,18 +151,19 @@ export async function buildLaunchOptionsPatch(
   let pmc: AgentSessionPendingModelChange | null | undefined
   const toModel = options.model
   if (meta.by && r.options?.model !== toModel) {
+    const clamp = (s?: string) => (s ? s.slice(0, 512) : undefined)
     const lbl = async (id?: string) => {
       const k = `${r.provider}\0${r.launchDirectory ?? ''}\0${id ?? ''}`
       const v = meta.cache?.has(k)
         ? meta.cache.get(k)
-        : await meta.label(r.provider, id, r.sessionId, r.launchDirectory)
+        : clamp(await meta.label(r.provider, id, r.sessionId, r.launchDirectory))
       meta.cache?.set(k, v)
       return v
     }
     const prev = r.pendingModelChange
     const fromModel = prev ? prev.fromModel : r.options?.model
     const [fromModelLabel, toModelLabel] = await Promise.all([
-      prev ? prev.fromModelLabel : lbl(r.options?.model),
+      prev ? clamp(prev.fromModelLabel) : lbl(r.options?.model),
       lbl(toModel)
     ])
     const same = fromModel === toModel || (fromModelLabel && fromModelLabel === toModelLabel)

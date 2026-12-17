@@ -111,7 +111,7 @@ export const isCrossProviderHarnessSwitchStatus = (b: {
   (!b.harnessSwitch || b.harnessSwitch.fromAgent !== b.harnessSwitch.toAgent)
 
 export const isExternalStagedTarget = (s?: { changedBy?: AgentSessionChangeOrigin }): boolean =>
-  s?.changedBy !== undefined && s.changedBy.via !== 'composer'
+  s?.changedBy?.via === 'settings' || s?.changedBy?.via === 'cli'
 
 function isProviderSwitchObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null

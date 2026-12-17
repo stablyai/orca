@@ -6,12 +6,9 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../shared/a
 import { isAgentSessionProviderSwitchReleased } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import * as ps from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import {
-  modelSwitchStatusBody,
-  type LaunchOptionsStageTarget
-} from '../../../runtime/agent-session/records/agent-session-record-options'
+import * as recOpts from '../../../runtime/agent-session/records/agent-session-record-options'
 import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
-import { changeOriginOf } from '../../../runtime/rpc/callers/rpc-change-origin'
+import * as origin from '../../../runtime/rpc/callers/rpc-change-origin'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
@@ -41,23 +38,19 @@ type StageOpts = {
   clearOnlyIfNonComposer?: boolean
 }
 
-const stripMeta = (
-  t: StructuredAgentSessionTargetSelection
-): StructuredAgentSessionTargetSelection => ({
-  agent: t.agent,
-  ...(t.options && { options: t.options }),
-  ...(t.permissionMode && { permissionMode: t.permissionMode })
-})
-
 export function resolveAdmittedTargetSelection(
   params: {
+    envelope?: { clientOperationId?: string }
     targetSelection?: StructuredAgentSessionTargetSelection
     continuation?: true
     usageLimitContinuation?: unknown
     usageLimitContinuationOfTurnItemId?: string
     failedTurnContinuationOfTurnItemId?: string
   },
-  record: { stagedTargetSelection?: StructuredAgentSessionTargetSelection } | null | undefined
+  record:
+    | { sessionId?: string; stagedTargetSelection?: ps.StructuredAgentSessionStagedTargetSelection }
+    | null
+    | undefined
 ): {
   targetSelection: StructuredAgentSessionTargetSelection | undefined
   inheritedFromStaged: boolean
@@ -71,10 +64,9 @@ export function resolveAdmittedTargetSelection(
     record?.stagedTargetSelection !== undefined
   const picked =
     params.targetSelection ?? (inheritedFromStaged ? record.stagedTargetSelection : undefined)
-  return {
-    targetSelection: picked ? stripMeta(picked) : undefined,
-    inheritedFromStaged
-  }
+  const targetSelection = picked ? origin.stripTargetMeta(picked) : undefined
+  origin.recordAdmittedTargetOrigin(record, params.envelope?.clientOperationId, targetSelection)
+  return { targetSelection, inheritedFromStaged }
 }
 
 export function refuseUnsupportedTargetPick(
@@ -170,17 +162,25 @@ export async function stageTargetOnRecord(
     return ok(ts)
   }
   const ex = rec.stagedTargetSelection
+  const clearDim = opts?.botSync && rec.defaultSwitchDismissedAt !== undefined
   if (target === null || target.agent === rec.provider) {
-    if (opts?.clearOnlyIfNonComposer && !ps.isExternalStagedTarget(ex)) {
-      return ok(ex ?? null)
+    if (opts?.clearOnlyIfNonComposer && ex && !ps.isExternalStagedTarget(ex)) {
+      return clearDim ? commit(ex, null) : ok(ex)
     }
-    const dismissedAt = !opts?.botSync && ps.isExternalStagedTarget(ex) ? now : undefined
-    return !ex && dismissedAt === undefined ? ok(null) : commit(null, dismissedAt)
+    const dim = opts?.botSync
+      ? clearDim
+        ? null
+        : undefined
+      : ps.isExternalStagedTarget(ex)
+        ? now
+        : undefined
+    return !ex && dim === undefined ? ok(null) : commit(null, dim)
   }
   const refusal = refuseUnsupportedTargetPick(deps, rec, target.agent)
   if (refusal) {
-    if (opts?.botSync && ps.isExternalStagedTarget(ex)) {
-      await commit(null)
+    const clearEx = Boolean(opts?.botSync && ps.isExternalStagedTarget(ex))
+    if (clearEx || clearDim) {
+      await commit(clearEx ? null : (ex ?? null), null)
     }
     return fail(refusal)
   }
@@ -205,24 +205,19 @@ export async function stageTargetOnRecord(
     ps.structuredTargetSelectionsEqual(ex, staged) &&
     ex.modelLabel === staged.modelLabel &&
     ps.agentSessionChangeOriginsEqual(ex.changedBy, staged.changedBy, false)
-  return same && !(opts?.botSync && rec.defaultSwitchDismissedAt !== undefined)
-    ? ok(ex)
-    : commit(staged, opts?.botSync ? null : undefined)
+  return same && !clearDim ? ok(ex) : commit(staged, opts?.botSync ? null : undefined)
 }
 
 export async function stageBotLaunchTargets(
   ctx: StructuredAgentSessionMutationContext & { publishRecordNotes: (id: string) => void },
-  targets: readonly LaunchOptionsStageTarget[] | undefined,
+  targets: readonly recOpts.LaunchOptionsStageTarget[] | undefined,
   changedBy?: ps.AgentSessionChangeOrigin
 ): Promise<void> {
   const warn = (m: string, sessionId: string, error: unknown) =>
     ctx.deps.logger.warn(m, { scope: 'bot-launch-sync', sessionId, error })
   for (const e of targets ?? []) {
-    const o = {
-      publish: () => ctx.publishRecordNotes(e.sessionId),
-      botSync: true as const,
-      clearOnlyIfNonComposer: e.clearOnlyIfNonComposer
-    }
+    const publish = () => ctx.publishRecordNotes(e.sessionId)
+    const o = { publish, botSync: true as const, clearOnlyIfNonComposer: e.clearOnlyIfNonComposer }
     await ctx
       .serialize(e.sessionId, async () => {
         const res = await stageTargetOnRecord(ctx, e.sessionId, e.targetSelection, changedBy, o)
@@ -243,8 +238,10 @@ export async function flushPendingModelChange(
   host: FlushHost,
   sessionId: string,
   session: hostTypes.StructuredAgentSessionHostSession,
-  cur: AgentSessionRecord
+  cur: AgentSessionRecord,
+  sub?: { clientMessageId: string; queuedMessageId?: string }
 ): Promise<void> {
+  origin.takeAdmittedTargetOrigin(sessionId, sub)
   const p = cur.pendingModelChange
   const idle = cur.lease.claimStatus === 'released' && cur.lease.ownerProcess === null
   const work = { store: host.deps.store, sessions: host.sessions }
@@ -256,12 +253,14 @@ export async function flushPendingModelChange(
     return
   }
   const fence = cur.lease.runtimeFence
-  const clientMessageId = ps.modelSwitchDividerItemId(fence, p.changedBy.at)
-  const id = { provider: 'orca' as const, clientMessageId }
+  const id = {
+    provider: 'orca' as const,
+    clientMessageId: ps.modelSwitchDividerItemId(fence, p.changedBy.at)
+  }
   const has = await hasConversationHistorySinceClear(session.journal, fence)
   const wrote = has && !(await session.journal.reads.itemBody(agentJournalItemKey(id)))
   if (wrote) {
-    const body = modelSwitchStatusBody(cur.provider, p)
+    const body = recOpts.modelSwitchStatusBody(cur.provider, p)
     await session.journal.appendItem(id, body, { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
   }
   const now = host.deps.now?.() ?? Date.now()
@@ -292,14 +291,10 @@ export async function setStructuredAgentSessionTargetSelection(
       ...plan,
       run: async (ctx) => {
         const active = getActiveRpcCaller()
-        const by = active
-          ? changeOriginOf({ caller: active }, 'composer', { now: ctx.now() })
-          : { at: ctx.now(), via: 'composer' as const }
-        const clean = params.targetSelection ? stripMeta(params.targetSelection) : null
-        return stageTargetOnRecord(context, ctx.sessionId, clean, by, {
-          now: ctx.now,
-          publish: ctx.publish
-        })
+        const by = origin.changeOriginOf({ caller: active }, 'composer', { now: ctx.now() })
+        const clean = params.targetSelection ? origin.stripTargetMeta(params.targetSelection) : null
+        const o = { now: ctx.now, publish: ctx.publish }
+        return stageTargetOnRecord(context, ctx.sessionId, clean, by, o)
       }
     },
     openForWrite(context, params.envelope)

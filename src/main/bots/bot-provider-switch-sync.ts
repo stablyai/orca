@@ -98,8 +98,7 @@ export function createBotDefaultTargetResolver(
       bot.chatAgent === undefined ||
       bot.chatAgent !== record.provider ||
       bot.chatAgent === bot.agent ||
-      (record.defaultSwitchDismissedAt !== undefined &&
-        record.defaultSwitchDismissedAt >= bot.updatedAt)
+      record.defaultSwitchDismissedAt !== undefined
     ) {
       return undefined
     }

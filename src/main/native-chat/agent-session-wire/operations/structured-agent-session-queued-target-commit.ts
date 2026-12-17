@@ -21,6 +21,7 @@ import {
   queuedPickPermissionMode
 } from './structured-agent-session-provider-handoff'
 import { flushPendingModelChange } from './structured-agent-session-target-selection'
+import * as originStore from '../../../runtime/rpc/callers/rpc-change-origin'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import {
   failSwitch,
@@ -129,7 +130,7 @@ export function createHostSwitchHandoverHooks(
         explicitTarget ??
         (canFollowDefault(record) ? input.deps.resolveDefaultTargetSelection?.(record) : undefined)
       if (!candidate || candidate.agent === record.provider) {
-        await flushPendingModelChange(input, sessionId, session, record)
+        await flushPendingModelChange(input, sessionId, session, record, submission)
         return 'ready'
       }
       const derived = explicitTarget === undefined
@@ -168,7 +169,7 @@ export function createHostSwitchHandoverHooks(
             : undefined
         }
         if (!target || target.agent === record.provider) {
-          await flushPendingModelChange(input, sessionId, session, record)
+          await flushPendingModelChange(input, sessionId, session, record, submission)
           return 'ready'
         }
       }
@@ -180,6 +181,7 @@ export function createHostSwitchHandoverHooks(
         if (lookups.get(sessionId)?.clientMessageId === submission.clientMessageId) {
           lookups.delete(sessionId)
         }
+        originStore.takeAdmittedTargetOrigin(sessionId, submission)
         return failSwitch(ctx, sessionId, session, record, submission, target.agent, initialRefusal)
       }
       const mode = queuedPickPermissionMode(
@@ -201,6 +203,7 @@ export function createHostSwitchHandoverHooks(
       }
       if (existing.state === 'failed' || !existing.accountHome) {
         lookups.delete(sessionId)
+        originStore.takeAdmittedTargetOrigin(sessionId, submission)
         const cause = existing.state === 'failed' ? existing.cause : 'noAccount'
         return failSwitch(ctx, sessionId, session, record, submission, target.agent, cause)
       }
@@ -229,7 +232,7 @@ export function createHostSwitchHandoverHooks(
           : undefined
         if (!rechecked || rechecked.agent === latest.provider) {
           lookups.delete(sessionId)
-          await flushPendingModelChange(input, sessionId, session, latest)
+          await flushPendingModelChange(input, sessionId, session, latest, submission)
           return 'ready'
         }
         const recheckedMode = queuedPickPermissionMode(
@@ -245,12 +248,13 @@ export function createHostSwitchHandoverHooks(
       }
       if (target.agent === latest.provider) {
         lookups.delete(sessionId)
-        await flushPendingModelChange(input, sessionId, session, latest)
+        await flushPendingModelChange(input, sessionId, session, latest, submission)
         return 'ready'
       }
       const latestRefusal = refusalFor(ctx, latest, target.agent)
       if (latestRefusal) {
         lookups.delete(sessionId)
+        originStore.takeAdmittedTargetOrigin(sessionId, submission)
         return failSwitch(ctx, sessionId, session, latest, submission, target.agent, latestRefusal)
       }
       lookups.delete(sessionId)
@@ -259,12 +263,17 @@ export function createHostSwitchHandoverHooks(
         target.agent,
         target.options
       )
+      const admitted = originStore.takeAdmittedTargetOrigin(sessionId, submission)
       const st = latest.stagedTargetSelection
       const match =
         st !== undefined &&
         structuredTargetSelectionsEqual({ ...target, options: filteredOptions }, st)
-      const ext = match && isExternalStagedTarget(st)
-      const changedBy = match && (!derived || ext) ? st.changedBy : undefined
+      const ext = admitted ? admitted.defaultFollow : match && isExternalStagedTarget(st)
+      const changedBy = admitted
+        ? admitted.changedBy
+        : match && (!derived || ext)
+          ? st.changedBy
+          : undefined
       const source = derived || ext ? ('default-follow' as const) : undefined
       await commitProviderSwitchOnRecord(ctx, sessionId, session, latest, {
         provider: target.agent,
@@ -281,7 +290,10 @@ export function createHostSwitchHandoverHooks(
       })
       return 'ready'
     },
-    clearSession: (sessionId: string) => void lookups.delete(sessionId),
+    clearSession: (sessionId: string) => {
+      lookups.delete(sessionId)
+      originStore.clearAdmittedTargetOrigins(sessionId)
+    },
     dispose: () => {
       disposed = true
       lookups.clear()

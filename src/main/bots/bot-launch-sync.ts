@@ -102,7 +102,6 @@ export function syncBotLaunchOptions(
         }
       }
       const defaultTarget = botDefaultTarget(bot, settings)
-      const agentChanged = previousSetup !== undefined && previousSetup.agent !== bot.agent
       const stageTargets = [...ownerHomeIds].flatMap<LaunchOptionsStageTarget>((sessionId) => {
         const rec = skip(sessionId) ? null : store.getRecord(sessionId)
         if (!rec) {
@@ -111,9 +110,9 @@ export function syncBotLaunchOptions(
         if (rec.provider !== bot.agent) {
           return [{ sessionId, targetSelection: defaultTarget }]
         }
-        const st = rec.stagedTargetSelection
-        return st && (agentChanged || isExternalStagedTarget(st))
-          ? [{ sessionId, targetSelection: null, clearOnlyIfNonComposer: !agentChanged }]
+        return isExternalStagedTarget(rec.stagedTargetSelection) ||
+          rec.defaultSwitchDismissedAt !== undefined
+          ? [{ sessionId, targetSelection: null, clearOnlyIfNonComposer: true }]
           : []
       })
       const excluded =
