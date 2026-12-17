@@ -69,6 +69,15 @@ export function createNativeChatSteerChordPreviewHook({
     }))
     const held = chord === 'held'
     const steersHead = chordSteersHead && steerHead !== undefined
+    const enabled = alternateSend !== undefined || steersHead
+    const enabledRef = useRef(enabled)
+    useEffect(() => {
+      enabledRef.current = enabled
+      if (!enabled && phaseRef.current !== 'up') {
+        phaseRef.current = 'up'
+        setChord('up')
+      }
+    }, [enabled])
     useEffect(() => {
       const element = root.current
       if (!(element instanceof HTMLElement)) {
@@ -103,7 +112,7 @@ export function createNativeChatSteerChordPreviewHook({
           release()
         } else if (!event.repeat) {
           spentRef.current = false
-          if (phaseRef.current === 'up') {
+          if (enabledRef.current && phaseRef.current === 'up') {
             phaseRef.current = 'down'
             setChord('down')
           }

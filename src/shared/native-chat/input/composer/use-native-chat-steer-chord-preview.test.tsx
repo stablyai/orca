@@ -41,24 +41,72 @@ afterEach(() => {
 })
 
 describe('createNativeChatSteerChordPreviewHook', () => {
-  it('only previews when the chord modifier targets the prompt editor, never toolbar buttons', () => {
+  it('scopes preview to the prompt editor and avoids re-renders when idle while still clearing spent', () => {
     const { root, editor, toolbarButton } = createComposerDom()
     const rootRef = { current: root }
     const steerHead = vi.fn(() => true)
     const sendAlternate = vi.fn()
+    let renders = 0
 
-    const { result } = renderHook(() =>
-      useSteerChordPreview(
-        rootRef,
-        { alternateSend: 'queue', hasDraft: false, chordSteersHead: true },
-        steerHead,
-        sendAlternate,
-        false,
-        'Meta'
-      )
+    const initialProps: { enabled: boolean; chordKey: 'Meta' | 'Control' } = {
+      enabled: false,
+      chordKey: 'Meta'
+    }
+    const { result, rerender } = renderHook(
+      ({ enabled, chordKey }: { enabled: boolean; chordKey: 'Meta' | 'Control' }) => {
+        renders += 1
+        return useSteerChordPreview(
+          rootRef,
+          {
+            alternateSend: enabled ? 'queue' : undefined,
+            hasDraft: false,
+            chordSteersHead: enabled
+          },
+          enabled ? steerHead : undefined,
+          sendAlternate,
+          false,
+          chordKey
+        )
+      },
+      { initialProps }
     )
 
-    // Holding Cmd while a toolbar button has focus must never yield a preview.
+    // Idle composer: Meta/Control chords trigger 0 extra re-renders, while spent still clears unconditionally.
+    const idleRenders = renders
+    act(() => {
+      result.current.hold.spend()
+      editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
+    })
+    act(() => {
+      vi.advanceTimersByTime(NATIVE_CHAT_STEER_CHORD_HOLD_MS + 50)
+    })
+    act(() => {
+      editor.dispatchEvent(keyEvent('keydown', { key: 'c', metaKey: true }))
+    })
+    act(() => {
+      editor.dispatchEvent(keyEvent('keyup', { key: 'Meta' }))
+    })
+    expect(result.current.hold.spent()).toBe(false)
+    expect(result.current.preview).toBeNull()
+    expect(renders).toBe(idleRenders)
+
+    rerender({ enabled: false, chordKey: 'Control' })
+    const idleCtrlRenders = renders
+    act(() => {
+      result.current.hold.spend()
+      editor.dispatchEvent(keyEvent('keydown', { key: 'Control', ctrlKey: true }))
+    })
+    act(() => {
+      vi.advanceTimersByTime(NATIVE_CHAT_STEER_CHORD_HOLD_MS + 50)
+    })
+    act(() => {
+      editor.dispatchEvent(keyEvent('keyup', { key: 'Control' }))
+    })
+    expect(result.current.hold.spent()).toBe(false)
+    expect(renders).toBe(idleCtrlRenders)
+
+    // Enabled composer: toolbar never previews; prompt editor previews; non-editor keydown releases.
+    rerender({ enabled: true, chordKey: 'Meta' })
     act(() => {
       toolbarButton.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
     })
@@ -67,7 +115,6 @@ describe('createNativeChatSteerChordPreviewHook', () => {
     })
     expect(result.current.preview).toBeNull()
 
-    // Holding Cmd in the prompt editor previews after the hold delay.
     act(() => {
       editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
     })
@@ -76,34 +123,56 @@ describe('createNativeChatSteerChordPreviewHook', () => {
     })
     expect(result.current.preview).toBe('steer-queued')
 
-    // A keydown targeted at a non-field control releases the active preview.
     act(() => {
       toolbarButton.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
     })
     expect(result.current.preview).toBeNull()
+
+    // Disabling while held clears preview and returns to 0 extra re-renders on subsequent presses.
+    act(() => {
+      editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
+    })
+    act(() => {
+      vi.advanceTimersByTime(NATIVE_CHAT_STEER_CHORD_HOLD_MS)
+    })
+    expect(result.current.preview).toBe('steer-queued')
+    rerender({ enabled: false, chordKey: 'Meta' })
+    expect(result.current.preview).toBeNull()
+    const rendersAfterDisable = renders
+    act(() => {
+      editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
+    })
+    act(() => {
+      vi.advanceTimersByTime(NATIVE_CHAT_STEER_CHORD_HOLD_MS + 50)
+    })
+    act(() => {
+      editor.dispatchEvent(keyEvent('keyup', { key: 'Meta' }))
+    })
+    expect(renders).toBe(rendersAfterDisable)
   })
 
-  it('tracks spent across Enter and composition-reset blur, and clears on keyup, focusout, blur, hidden, and fresh press', () => {
+  it('preserves spent across Enter and composition-reset blur, and clears it on every hold-ending boundary', () => {
     const { root, editor, toolbarButton } = createComposerDom()
     const rootRef = { current: root }
-    const steerHead = vi.fn(() => true)
-    const sendAlternate = vi.fn()
 
     const { result, unmount } = renderHook(() =>
       useSteerChordPreview(
         rootRef,
         { alternateSend: 'queue', hasDraft: false, chordSteersHead: true },
-        steerHead,
-        sendAlternate,
+        () => true,
+        () => {},
         false,
         'Meta'
       )
     )
 
-    const hold = result.current.hold
-    expect(hold.spent()).toBe(false)
+    const { hold } = result.current
+    const spend = () =>
+      act(() => {
+        hold.spend()
+      })
 
-    // Spend survives Enter (which hides the preview), repeat modifier keydown, and a composition-reset blur.
+    // Survives Enter (which hides preview), repeat modifier, composition-reset blur, and toolbar keyup.
     act(() => {
       editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
     })
@@ -115,69 +184,38 @@ describe('createNativeChatSteerChordPreviewHook', () => {
     act(() => {
       hold.spend()
       editor.dispatchEvent(keyEvent('keydown', { key: 'Enter', metaKey: true }))
+      editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true, repeat: true }))
+      editor.setAttribute('data-native-chat-composition-reset', 'true')
+      editor.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+      editor.removeAttribute('data-native-chat-composition-reset')
+      toolbarButton.dispatchEvent(keyEvent('keyup', { key: 'Meta' }))
     })
     expect(result.current.preview).toBeNull()
     expect(hold.spent()).toBe(true)
 
-    act(() => {
-      editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true, repeat: true }))
-    })
-    expect(hold.spent()).toBe(true)
+    // Clears on field keyup, real field focusout, window blur, document hidden, fresh press, and unmount.
+    const boundaries: (() => void)[] = [
+      () => editor.dispatchEvent(keyEvent('keyup', { key: 'Meta' })),
+      () => editor.dispatchEvent(new FocusEvent('focusout', { bubbles: true })),
+      () => {
+        editor.dispatchEvent(keyEvent('keydown', { key: 'Enter', metaKey: true }))
+        window.dispatchEvent(new Event('blur'))
+      },
+      () => {
+        const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+        document.dispatchEvent(new Event('visibilitychange'))
+        hiddenSpy.mockRestore()
+      },
+      () => editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true, repeat: false }))
+    ]
+    for (const endHold of boundaries) {
+      spend()
+      expect(hold.spent()).toBe(true)
+      act(endHold)
+      expect(hold.spent()).toBe(false)
+    }
 
-    // Synthetic composition-reset blur must not end the hold.
-    act(() => {
-      editor.setAttribute('data-native-chat-composition-reset', 'true')
-      editor.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-      editor.removeAttribute('data-native-chat-composition-reset')
-    })
-    expect(hold.spent()).toBe(true)
-
-    // Toolbar keyup does not clear the field's spent state; field keyup does.
-    act(() => {
-      toolbarButton.dispatchEvent(keyEvent('keyup', { key: 'Meta' }))
-    })
-    expect(hold.spent()).toBe(true)
-
-    act(() => {
-      editor.dispatchEvent(keyEvent('keyup', { key: 'Meta' }))
-    })
-    expect(hold.spent()).toBe(false)
-
-    // Real field focusout clears spent.
-    act(() => {
-      hold.spend()
-      editor.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
-    })
-    expect(hold.spent()).toBe(false)
-
-    // Window blur clears spent even when preview was already hidden by Enter (Cmd+Tab case).
-    act(() => {
-      hold.spend()
-      editor.dispatchEvent(keyEvent('keydown', { key: 'Enter', metaKey: true }))
-      window.dispatchEvent(new Event('blur'))
-    })
-    expect(hold.spent()).toBe(false)
-
-    // Document hidden clears spent.
-    const hiddenSpy = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
-    act(() => {
-      hold.spend()
-      document.dispatchEvent(new Event('visibilitychange'))
-    })
-    hiddenSpy.mockRestore()
-    expect(hold.spent()).toBe(false)
-
-    // Fresh non-repeat chord modifier press in the field clears spent.
-    act(() => {
-      hold.spend()
-      editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true, repeat: false }))
-    })
-    expect(hold.spent()).toBe(false)
-
-    // Effect cleanup clears spent.
-    act(() => {
-      hold.spend()
-    })
+    spend()
     expect(hold.spent()).toBe(true)
     unmount()
     expect(hold.spent()).toBe(false)

@@ -223,16 +223,18 @@ describe('MobileNativeChatComposerField.web', () => {
     })
     const modKey = primaryModifierKey()
     const modFlag = modKey === 'Meta' ? { metaKey: true } : { ctrlKey: true }
-    const press = (init: KeyboardEventInit, type: 'keydown' | 'keyup' = 'keydown') =>
+    const press = (init: KeyboardEventInit) =>
       act(() => {
-        editor.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }))
+        editor.dispatchEvent(
+          new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+        )
       })
 
     editor.focus()
     startComp(editor, '한')
     editor.firstChild!.textContent = 'abc한'
 
-    // Mid-Hangul Mod+Enter queues the draft and runs endActiveComposition's synthetic blur/refocus.
+    // Mid-Hangul Mod+Enter queues and runs endActiveComposition's marked synthetic blur/refocus without ending the hold.
     press({ key: modKey, ...modFlag })
     press({ key: 'Enter', keyCode: 13, ...modFlag, isComposing: true })
     expect([
@@ -241,53 +243,14 @@ describe('MobileNativeChatComposerField.web', () => {
       editor.textContent
     ]).toEqual([true, 0, ''])
 
-    // Another Enter in the same hold (even after a repeat modifier keydown) must not steer.
-    press({ key: 'Enter', ...modFlag })
-    press({ key: modKey, ...modFlag, repeat: true })
     press({ key: 'Enter', ...modFlag })
     expect(actions).toEqual(['queue:abc한'])
 
-    // Window blur ends the hold so the next empty Mod+Enter steers once, ignoring repeats.
+    // Window blur ends the hold so the next empty Mod+Enter steers once.
     act(() => {
       window.dispatchEvent(new Event('blur'))
     })
     press({ key: 'Enter', ...modFlag })
-    press({ key: 'Enter', ...modFlag, repeat: true })
     expect(actions).toEqual(['queue:abc한', 'steer-head'])
-  })
-
-  it('keeps the chord hold spent for an attachment-only draft until keyup or a fresh press', () => {
-    let attachmentCount = 1
-    const actions: string[] = []
-    const { editor } = mount({
-      initialValue: '',
-      onKeyboardSubmit: (current, _clear, hold) => {
-        if (current.trim() !== '' || attachmentCount > 0) {
-          hold.spend()
-          actions.push('queue-attachment')
-          attachmentCount = 0
-          return
-        }
-        if (!hold.spent()) {
-          actions.push('steer-head')
-        }
-      }
-    })
-    const modKey = primaryModifierKey()
-    const modFlag = modKey === 'Meta' ? { metaKey: true } : { ctrlKey: true }
-    const press = (init: KeyboardEventInit, type: 'keydown' | 'keyup' = 'keydown') =>
-      act(() => {
-        editor.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }))
-      })
-
-    press({ key: modKey, ...modFlag })
-    press({ key: 'Enter', ...modFlag })
-    press({ key: 'Enter', ...modFlag })
-    press({ key: modKey, ...modFlag, repeat: true })
-    press({ key: 'Enter', ...modFlag })
-    press({ key: modKey }, 'keyup')
-    press({ key: 'Enter', ...modFlag })
-
-    expect(actions).toEqual(['queue-attachment', 'steer-head'])
   })
 })

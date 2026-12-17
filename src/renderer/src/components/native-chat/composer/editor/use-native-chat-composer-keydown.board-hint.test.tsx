@@ -136,25 +136,22 @@ it('blocks empty-composer steer after Mod+Enter queues a draft until the hold en
   const mac = isMacPlatform()
   const modKey = mac ? 'Meta' : 'Control'
   const modFlag = mac ? { metaKey: true } : { ctrlKey: true }
-  const press = (init: KeyboardEventInit, type: 'keydown' | 'keyup' = 'keydown') =>
+  const press = (init: KeyboardEventInit) =>
     act(() => {
-      composer.dispatchEvent(new KeyboardEvent(type, { bubbles: true, cancelable: true, ...init }))
+      composer.dispatchEvent(
+        new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init })
+      )
     })
 
-  // First Mod+Enter queues the draft.
+  // First Mod+Enter queues the draft and spends the hold; another Enter in the same hold does not steer.
   press({ key: modKey, ...modFlag })
+  press({ key: 'Enter', ...modFlag })
   press({ key: 'Enter', ...modFlag })
   expect(onSend).toHaveBeenCalledTimes(1)
   expect(onSend).toHaveBeenCalledWith({ alternate: true })
   expect(steerHead).not.toHaveBeenCalled()
 
-  // Same hold on the now-empty composer does not steer, even after a repeat modifier keydown.
-  press({ key: 'Enter', ...modFlag })
-  press({ key: modKey, ...modFlag, repeat: true })
-  press({ key: 'Enter', ...modFlag })
-  expect(steerHead).not.toHaveBeenCalled()
-
-  // Window blur (e.g. Cmd+Tab away and back) ends the hold so the next empty Mod+Enter steers.
+  // Window blur (e.g. Cmd+Tab away and back) ends the hold so the next empty Mod+Enter steers once.
   act(() => {
     window.dispatchEvent(new Event('blur'))
   })
