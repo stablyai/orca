@@ -18,6 +18,7 @@ export type HostSessionLookupOptions = {
   cwd?: string
   signal?: AbortSignal
   strictErrors?: boolean
+  onClaudeAccessDenied?: (error: unknown) => void
   assertCurrent?: () => void
   includeCompressed?: boolean
 }

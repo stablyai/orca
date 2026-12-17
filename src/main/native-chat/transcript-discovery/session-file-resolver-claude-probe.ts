@@ -2,7 +2,7 @@ import { lstat, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { encodeClaudeProjectPaths } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
 import {
-  isAbsentForUserError,
+  isTranscriptAccessDenied,
   isMissingTranscriptPathError
 } from '../../ai-vault/discovery/session-path-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
@@ -18,7 +18,12 @@ function isSafeClaudeSessionId(sessionId: string): boolean {
   )
 }
 
-type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
+type ProbeOptions = {
+  signal?: AbortSignal
+  strictErrors?: boolean
+  onClaudeAccessDenied?: (error: unknown) => void
+  assertCurrent?: () => void
+}
 
 // lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
 async function isEntry(
@@ -36,7 +41,9 @@ async function isEntry(
   } catch (error) {
     options.signal?.throwIfAborted()
     const longHint = options.hint && errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
-    if (options.strictErrors && !longHint && !isAbsentForUserError(error)) {
+    if (isTranscriptAccessDenied(error)) {
+      options.onClaudeAccessDenied?.(error)
+    } else if (options.strictErrors && !longHint && !isMissingTranscriptPathError(error)) {
       throw error
     }
     return false
@@ -76,7 +83,9 @@ export async function findClaudeSessionFile(
     buckets = await readdir(projectsDir, { withFileTypes: true })
   } catch (error) {
     options.signal?.throwIfAborted()
-    if (options.strictErrors && !isMissingTranscriptPathError(error)) {
+    if (options.onClaudeAccessDenied && isTranscriptAccessDenied(error)) {
+      options.onClaudeAccessDenied(error)
+    } else if (options.strictErrors && !isMissingTranscriptPathError(error)) {
       throw error
     }
     return null

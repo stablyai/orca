@@ -1,6 +1,6 @@
 import { SqlJournalAppends } from '../../native-chat/agent-session-journal/journal-sql-appends'
 import { EventEmitter } from 'node:events'
-import { lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
+import { chmod, lstat, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -108,7 +108,12 @@ afterEach(async () => {
 
 async function relaunchAfter(
   transcript: Record<string, unknown>[],
-  options: { leafUuid?: string | null; savePartialReply?: boolean; transcriptHome?: string } = {},
+  options: {
+    leafUuid?: string | null
+    savePartialReply?: boolean
+    transcriptHome?: string
+    retryAfterDenial?: boolean
+  } = {},
   background?: true | typeof catchUpClaudeGoneRun,
   newerHelper = false
 ) {
@@ -197,13 +202,31 @@ async function relaunchAfter(
           } as unknown as StructuredAgentRegistration)
         : null
   }
-  const journal = (
-    await openStructuredAgentSessionConversationJournal(
-      { journalDatabase, logger, agents, store },
-      view,
-      { skipStaleOnIncomplete: !!background }
-    )
-  ).session.journal
+  const open = async () =>
+    (
+      await openStructuredAgentSessionConversationJournal(
+        { journalDatabase, logger, agents, store },
+        view,
+        { skipStaleOnIncomplete: !!background }
+      )
+    ).session.journal
+  if (options.retryAfterDenial) {
+    const bucket = join(writeHome, 'projects', '-workspace')
+    await chmod(bucket, 0)
+    try {
+      const pending = await open()
+      try {
+        expect(readAgentJournalTurn((await pending.reads.item(turn.itemId))?.body)?.state).toBe(
+          'running'
+        )
+      } finally {
+        await pending.close()
+      }
+    } finally {
+      await chmod(bucket, 0o700)
+    }
+  }
+  const journal = await open()
   closers.push(() => journal.close())
   const settled = readAgentJournalTurn((await journal.reads.item(turn.itemId))?.body)
   const frame = await journal.history({ direction: 'tail' })
@@ -252,6 +275,19 @@ it('a turn Claude finished in its transcript after Orca quit settles as finished
   expect(relaunched.replies.filter((text) => text.includes('600'))).toHaveLength(1)
   expect(relaunched.replies.filter((text) => text.startsWith('1\n'))).toHaveLength(1)
 })
+
+it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+  'retries a denied Claude transcript after access returns and imports its reply once',
+  async () => {
+    const recovered = await relaunchAfter(
+      [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)],
+      { retryAfterDenial: true },
+      true
+    )
+    expect(recovered.state).toBe('completed')
+    expect(recovered.replies.filter((text) => text.includes('600'))).toHaveLength(1)
+  }
+)
 
 it('settles the root even when a newer helper is running', async () => {
   const transcript = [...before, asked, firstPart, lastPart, turnEnded('d1', 'a2', 7)]

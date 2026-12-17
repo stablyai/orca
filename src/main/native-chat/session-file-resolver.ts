@@ -64,6 +64,7 @@ export function hostCodexSessionsDirs(): string[] {
 
 export type ResolveSessionFileOptions = {
   strictErrors?: boolean
+  onClaudeAccessDenied?: (error: unknown) => void
   assertCurrent?: () => void
   claudeProjectsDir?: string
   /** Claude and Grok: probe this cwd's project bucket or session group first in each host root. */
@@ -175,6 +176,7 @@ async function resolveSessionFileById(
     const override = options.claudeProjectsDir
     return resolveTiered('claude', trimmedId, override ? [override] : claudeProjectsDirs(), {
       wslTier: wslTier && !override,
+      onClaudeAccessDenied: options.onClaudeAccessDenied,
       cwd: options.cwd,
       signal,
       assertCurrent: options.assertCurrent,
