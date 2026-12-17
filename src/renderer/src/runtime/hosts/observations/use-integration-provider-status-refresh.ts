@@ -71,7 +71,7 @@ export function useIntegrationProviderStatusRefresh(
         status.gh.authRetryAt !== undefined ||
         (status.glab?.installed && !status.glab.authenticated))
     ) {
-      void refreshPreflightStatus()
+      void refreshPreflightStatus({ force: status.gh.authUnconfirmed === true })
     }
   }, [expectedPreflightContextKey, refreshPreflightStatus, usesStorePreflight])
 

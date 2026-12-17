@@ -15,6 +15,13 @@ export function useVerifiedGithubConnection(verifyReview: boolean, verifyTasks: 
     ((verifyReview || verifyTasks) && gh?.authTimedOut === true) ||
     (verifyTasks && preflightStatus?.glab?.authTimedOut === true)
   const retriedTimeout = useRef(false)
+  // Retry on step activation, not on each new copy of the same provisional result.
+  useEffect(() => {
+    if (gh?.authUnconfirmed && (verifyReview || verifyTasks)) {
+      void appStoreActions.refreshPreflightStatus({ force: true })
+    }
+  }, [gh?.authUnconfirmed, verifyReview, verifyTasks])
+
   useEffect(() => {
     if (!timedOut) {
       retriedTimeout.current = false

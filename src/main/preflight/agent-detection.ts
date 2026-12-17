@@ -301,16 +301,16 @@ async function executePreflightCheck(
     _resetKnownHostsCache()
   }
 
-  const previousGhAuthenticated = wslTarget
-    ? cachedByWslDistro.get(preflightCacheKey(wslTarget))?.result.gh.authenticated
-    : cachedLocal?.result.gh.authenticated
+  const previousGh = wslTarget
+    ? cachedByWslDistro.get(preflightCacheKey(wslTarget))?.result.gh
+    : cachedLocal?.result.gh
 
   // Preserve unrelated integration results on an automatic retry.
   const [git, gh, glab, bitbucket, azureDevOps, gitea] = await Promise.all([
     previousLocalStatus?.git ?? detectCommandRuntime('git', context),
     readProviderCliStatus(
       'gh',
-      (probe) => probeGhAuthentication(probe, previousGhAuthenticated),
+      (probe) => probeGhAuthentication(probe, previousGh),
       context,
       previousLocalStatus?.gh
     ),

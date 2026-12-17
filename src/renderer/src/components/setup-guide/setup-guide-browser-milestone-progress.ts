@@ -9,7 +9,7 @@ import { appStoreActions } from '@/store/actions'
 
 export function useSetupGuideBrowserMilestoneProgress(
   rawProgress: FeatureWallSetupProgress,
-  preBrowserSetupComplete: boolean
+  preBrowserSetupComplete: boolean | undefined
 ): FeatureWallSetupProgress {
   const setupGuideSidebarDismissed = useAppStoreKey('setupGuideSidebarDismissed')
   const browserMilestoneMigrated = useAppStoreKey('setupGuideBrowserMilestoneMigrated')
@@ -22,10 +22,10 @@ export function useSetupGuideBrowserMilestoneProgress(
           setupGuideSidebarDismissed
         })
       : false
-  const effectiveLegacyComplete = browserMilestoneLegacyComplete || pendingLegacyComplete
+  const effectiveLegacyComplete = browserMilestoneLegacyComplete || pendingLegacyComplete === true
 
   useEffect(() => {
-    if (browserMilestoneMigrated || !rawProgress.ready) {
+    if (browserMilestoneMigrated || !rawProgress.ready || pendingLegacyComplete === undefined) {
       return
     }
     markBrowserMilestoneMigrated(pendingLegacyComplete)
@@ -43,9 +43,9 @@ export function useSetupGuideBrowserMilestoneProgress(
 }
 
 export function shouldMarkBrowserMilestoneLegacyComplete(input: {
-  preBrowserSetupComplete: boolean
+  preBrowserSetupComplete: boolean | undefined
   setupGuideSidebarDismissed: boolean
-}): boolean {
+}): boolean | undefined {
   return input.setupGuideSidebarDismissed || input.preBrowserSetupComplete
 }
 

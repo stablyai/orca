@@ -118,6 +118,8 @@ it.skipIf(process.platform === 'win32')(
     vi.stubEnv('GH_HOST', 'github.com')
     vi.stubEnv('GH_TOKEN', undefined)
     vi.stubEnv('GITHUB_TOKEN', undefined)
+    vi.stubEnv('GH_ENTERPRISE_TOKEN', undefined)
+    vi.stubEnv('GITHUB_ENTERPRISE_TOKEN', undefined)
     await useFixtureShell(binPath)
     await Promise.all(['git', 'gh', 'glab'].map((name) => writeCli(binPath, name, true)))
     vi.useFakeTimers({ toFake: ['Date'] })
@@ -139,6 +141,11 @@ it.skipIf(process.platform === 'win32')(
         gh: { authenticated: true, authUnconfirmed: true },
         glab: { authenticated: true }
       })
+      status.mockImplementation(exec)
+      // Reopening while locked must not run the signed-out status command again.
+      await expect(runPreflightCheck(true)).resolves.toMatchObject({
+        gh: { authenticated: true, authUnconfirmed: true }
+      })
     } finally {
       status.mockRestore()
       lock.mockRestore()
@@ -159,6 +166,49 @@ it.skipIf(process.platform === 'win32')(
       gh: { authenticated: false },
       glab: { authenticated: true }
     })
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  'allows a gh launcher to supply a token when the parent has none and Keychain is locked',
+  async () => {
+    const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-launcher-'))
+    onTestFinished(() => rm(binPath, { recursive: true, force: true }))
+    vi.stubEnv('PATH', binPath)
+    for (const name of [
+      'GH_TOKEN',
+      'GITHUB_TOKEN',
+      'GH_ENTERPRISE_TOKEN',
+      'GITHUB_ENTERPRISE_TOKEN'
+    ]) {
+      vi.stubEnv(name, undefined)
+    }
+    await useFixtureShell(binPath)
+    await writeFile(
+      join(binPath, 'gh'),
+      `#!/bin/sh
+if [ "$1" = "--version" ]; then exit 0; fi
+export GH_TOKEN=launcher-token
+if [ "$2" = "token" ]; then echo "$GH_TOKEN"; else exit 1; fi
+`,
+      { mode: 0o700 }
+    )
+    const exec = preflightCommands.execLocalPreflightCommandOrThrow
+    const status = vi.spyOn(preflightCommands, 'execLocalPreflightCommandOrThrow')
+    const lock = vi.spyOn(keychain, 'readMacOSKeychainLock').mockResolvedValue('locked')
+    try {
+      status.mockImplementation((binary, args, options) =>
+        binary === join(binPath, 'gh') && args[1] === 'status'
+          ? Promise.reject(Object.assign(new Error('timeout'), { timedOut: true }))
+          : exec(binary, args, options)
+      )
+      await expect(runPreflightCheck()).resolves.toMatchObject({
+        gh: { authenticated: true }
+      })
+    } finally {
+      status.mockRestore()
+      lock.mockRestore()
+    }
   }
 )
 

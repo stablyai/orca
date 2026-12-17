@@ -88,17 +88,17 @@ describe('isGhAuthenticated', () => {
         }
       )
       vi.stubEnv(other, 'other-host')
-      await expect(probeGhAuthentication({}, false)).resolves.toEqual({
+      await expect(probeGhAuthentication({}, { authenticated: false })).resolves.toEqual({
         authenticated: false,
         authUnconfirmed: true
       })
-      await expect(probeGhAuthentication({}, true)).resolves.toEqual({
+      await expect(probeGhAuthentication({}, { authenticated: true })).resolves.toEqual({
         authenticated: true,
         authUnconfirmed: true
       })
       vi.stubEnv(other, undefined)
       vi.stubEnv(alias, 'this-host')
-      await expect(probeGhAuthentication({}, false)).resolves.toBe(true)
+      await expect(probeGhAuthentication({}, { authenticated: false })).resolves.toBe(true)
     }
   )
 
