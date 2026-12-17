@@ -121,7 +121,7 @@ export function markBotGroupRoomUnread(runtime: OrcaRuntimeService, sessionId: s
  *  theirs; other sessions pass through. */
 export function botMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
   return {
-    mailHeld: (sessionId) => groupMailHeld(runtime, sessionId),
+    mailHeld: (id, mailbox) => groupMailHeld(runtime, id, mailbox),
     beforeSend: (input) =>
       isBotGroupMemberSession(input.sessionId) && runtimeBotGroups(runtime).reserveMailTurn(input),
     narrowBatch: (sessionId, messages) =>

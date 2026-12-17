@@ -1,4 +1,5 @@
-import { structuredSessionOwnedMailboxes } from './orchestration/mailbox/routing/structured-session-mail-target'
+import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
+import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatOrcaSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-orca-session-id'
@@ -28,18 +29,21 @@ import { OrcaRuntimeWithBots } from './orca-runtime-bots'
 export abstract class OrcaRuntimeWithBotSessionHost extends OrcaRuntimeWithBots {
   protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
 
-  /** Retry the held mail through the pointer directly so restored mail keeps its restart fence. */
-  redriveVerifiedGroupMail(sessionId: string): void {
-    const db = this._orchestrationDb
-    if (!db) {
-      return
+  protected abstract readonly restoredMailRedrive: RestoredMailRedrive
+
+  redriveVerifiedGroupMail(sessionId: string, handles: ReadonlySet<string>): void {
+    const restored: string[] = []
+    const delivery = this.orchestrationStructuredMailboxPointerDelivery
+    for (const handle of handles) {
+      // An active pass owns its admission slot until all its queued reruns settle.
+      if (restoredMailNeedsRunningAgent(handle) && !delivery.handingOver(handle)) {
+        restored.push(handle)
+      } else if (this.resolveStructuredMailboxTarget(handle)?.sessionId === sessionId) {
+        void delivery.deliverRestoredForHandle(handle)
+      }
     }
-    const mailboxes = new Set([
-      ...structuredSessionOwnedMailboxes(sessionId, db),
-      ...db.getStructuredMailSendMailboxesForSession(sessionId)
-    ])
-    for (const mailbox of mailboxes) {
-      void this.orchestrationStructuredMailboxPointerDelivery.deliverRestoredForHandle(mailbox)
+    if (restored.length) {
+      this.restoredMailRedrive.start(restored)
     }
   }
 

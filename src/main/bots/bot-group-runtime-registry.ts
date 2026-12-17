@@ -8,20 +8,29 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 
 export const botGroupRuntimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
 
-export const heldGroupMail = new WeakMap<OrchestrationDb, Set<string>>()
+export const heldGroupMail = new WeakMap<OrchestrationDb, Map<string, Set<string>>>()
 
-export function holdUnverifiedGroupMail(runtime: OrcaRuntimeService, sessionId: string): true {
+export function holdUnverifiedGroupMail(
+  runtime: OrcaRuntimeService,
+  sessionId: string,
+  mailbox?: string
+): OrchestrationDb | null {
   try {
     const db = runtime.getExistingOrchestrationDbForReceipts()
     if (db) {
-      const held = heldGroupMail.get(db) ?? new Set<string>()
-      held.add(sessionId)
+      const held = heldGroupMail.get(db) ?? new Map<string, Set<string>>()
+      const handles = held.get(sessionId) ?? new Set<string>()
+      if (mailbox) {
+        handles.add(mailbox)
+      }
+      held.set(sessionId, handles)
       heldGroupMail.set(db, held)
     }
+    return db
   } catch (error) {
     console.warn('[bot-groups] could not track held mail', error)
+    return null
   }
-  return true
 }
 
 /** A member session requires a readable record proving it still belongs to a room. */

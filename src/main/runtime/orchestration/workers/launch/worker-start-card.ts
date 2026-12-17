@@ -99,7 +99,8 @@ export async function prepareWorkerStartCard(
   if (member && !groups) {
     throw new OrchestrationError(
       'runtime_unavailable',
-      'Could not verify the group room. Retry the worker start when the room is available.'
+      'Could not verify the group room. Retry the worker start when the room is available.',
+      { effectsApplied: false, retryable: true }
     )
   }
   const publish = prepareAgentCreationCard(sessionId)

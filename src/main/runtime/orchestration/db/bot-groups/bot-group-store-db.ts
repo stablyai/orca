@@ -124,7 +124,7 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
   return indexRemoteAsks(this)
 }
 
-function parseSidebarLatest(record: unknown): unknown {
+function parseRecord(record: unknown): unknown {
   try {
     return JSON.parse(String(record))
   } catch {
@@ -132,38 +132,42 @@ function parseSidebarLatest(record: unknown): unknown {
   }
 }
 
-function readRecords(conn: OrchestrationDbConnection): (BotGroup | LegacyBotGroup)[] {
-  return conn.db
-    .prepare('SELECT record FROM bot_groups ORDER BY rowid')
-    .all()
-    .map((row) => {
-      const record: unknown = JSON.parse(String(row.record))
-      return BotGroupSchema.safeParse(record).data ?? LegacyBotGroupSchema.parse(record)
-    })
+function readRecords(
+  conn: OrchestrationDbConnection,
+  strict = false
+): (BotGroup | LegacyBotGroup)[] {
+  const groups: (BotGroup | LegacyBotGroup)[] = []
+  for (const row of conn.db.prepare('SELECT id, record FROM bot_groups ORDER BY rowid').all()) {
+    const record = parseRecord(row.record)
+    const group =
+      BotGroupSchema.safeParse(record).data ?? LegacyBotGroupSchema.safeParse(record).data
+    if (group && group.id === row.id) {
+      groups.push(group)
+    } else if (strict) {
+      throw new Error('Could not verify all group home folders.')
+    }
+  }
+  return groups
 }
 
-export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
-  return readRecords(this).flatMap((group) =>
+export function listBotGroups(this: OrchestrationDbConnection, strict = false): BotGroup[] {
+  return readRecords(this, strict).flatMap((group) =>
     'folderWorkspaceId' in group ? [withoutClearedRoster(group)] : []
   )
 }
 
 export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[] {
-  const rows = new Map<string, Record<string, unknown>>()
-  for (const row of this.db
+  const rows = this.db
     .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
-    .all()) {
-    rows.set(String(row.group_id), row)
-  }
+    .all()
+  const sidebar = new Map(rows.map((row) => [row.group_id, row]))
   return listBotGroups.call(this).map((group) => {
-    const row = rows.get(group.id)
-    const latest = row?.latest
-      ? BotGroupLatestSchema.safeParse(parseSidebarLatest(row.latest))
-      : null
+    const row = sidebar.get(group.id)
+    const latest = row?.latest ? BotGroupLatestSchema.safeParse(parseRecord(row.latest)).data : null
     return {
       ...group,
       ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
-      ...(latest?.success ? { latest: latest.data } : {})
+      ...(latest ? { latest } : {})
     }
   })
 }

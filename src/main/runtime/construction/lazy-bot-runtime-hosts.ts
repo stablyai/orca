@@ -58,9 +58,17 @@ export function lazyBotMailOwner(runtime: OrcaRuntimeService): StructuredMailOwn
     return (owner ??= loadedBotSubsystems()?.botMailOwner(runtime) ?? null)
   }
   return {
-    mailHeld: (sessionId) =>
-      current(sessionId)?.mailHeld(sessionId) ??
-      (isBotGroupMemberSession(sessionId) && holdUnverifiedGroupMail(runtime, sessionId)),
+    mailHeld: (sessionId, mailbox) => {
+      owner ??= loadedBotSubsystems()?.botMailOwner(runtime) ?? null
+      if (owner) {
+        return owner.mailHeld(sessionId, mailbox)
+      }
+      if (!isBotGroupMemberSession(sessionId)) {
+        return false
+      }
+      holdUnverifiedGroupMail(runtime, sessionId, mailbox)
+      return true
+    },
     beforeSend: (input) => {
       const active = current(input.sessionId)
       if (!active && isBotGroupMemberSession(input.sessionId)) {

@@ -32,13 +32,32 @@ export async function retryBotGroupWrite<T>(
   return undefined
 }
 
-export function reserveLiveReply(groups: BotGroupRuntime, original: BotGroupReplyIntent) {
-  return retryBotGroupWrite(groups, (retry) => {
-    if (retry) {
-      const member = groups.store.memberOf(original.sessionId)
-      if (member?.group.id !== original.groupId || member.threadId !== original.threadId) {
-        return undefined
-      }
+export function reserveLiveReply(groups: BotGroupRuntime, sessionId: string, turnId: string) {
+  const position = groups.store.captureReply()
+  let original: BotGroupReplyIntent | undefined
+  let owner: ReturnType<typeof groups.store.memberOf> = null
+  return retryBotGroupWrite(groups, () => {
+    const { endedAt, reply, before } = position()
+    const member = groups.store.memberOf(sessionId)
+    if (
+      !member ||
+      (owner && (member.group.id !== owner.group.id || member.threadId !== owner.threadId))
+    ) {
+      return
+    }
+    owner = member
+    const {
+      group: { id: groupId },
+      threadId
+    } = member
+    original ??= {
+      groupId,
+      threadId,
+      sessionId,
+      turnId,
+      reply,
+      endedAt,
+      after: groups.store.messages(groupId, 1, before)[0]?.sequence ?? 0
     }
     return groups.store.reserveReplyIntent(original)
   })

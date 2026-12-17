@@ -34,20 +34,11 @@ export async function noteBotGroupMemberReply(
   sessionId: string,
   turnId: string
 ): Promise<void> {
-  const groups = isBotGroupMemberSession(sessionId) ? runtimeBotGroups(runtime) : null
-  const owner = groups?.store.memberOf(sessionId)
-  if (!groups || !owner) {
+  if (!isBotGroupMemberSession(sessionId)) {
     return
   }
-  const intent = await reserveLiveReply(groups, {
-    sessionId,
-    turnId,
-    groupId: owner.group.id,
-    threadId: owner.threadId,
-    after: groups.store.messages(owner.group.id, 1)[0]?.sequence ?? 0,
-    reply: groups.store.reserveReplyOrder(),
-    endedAt: Date.now()
-  })
+  const groups = runtimeBotGroups(runtime)
+  const intent = await reserveLiveReply(groups, sessionId, turnId)
   if (!intent) {
     return
   }

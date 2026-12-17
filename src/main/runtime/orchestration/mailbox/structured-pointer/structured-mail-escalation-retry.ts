@@ -30,7 +30,7 @@ export function retryStructuredEscalation<TWaiter extends OrchestrationMessageWa
     const mailbox = message.to_handle
     if (
       admission.authority.ended(mailbox) ||
-      deps.host.mailHeld?.(target.sessionId) ||
+      deps.host.mailHeld?.(target.sessionId, mailbox) ||
       admission.startRetry?.held(mailbox, target.sessionId) ||
       deps.host.chatGone?.(target.sessionId)
     ) {

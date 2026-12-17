@@ -10,6 +10,9 @@ export type BotGroupReplyIntent = {
   endedAt: number
 }
 
+// Reply ties come from epoch milliseconds. Allow the entire JavaScript Date range.
+const MAX_DATE_MS = 8_640_000_000_000_000
+
 function hasReplyIntents({ db }: OrchestrationDbConnection): boolean {
   return (
     db
@@ -28,6 +31,19 @@ export function ensureBotGroupReplyIntents({ db }: OrchestrationDbConnection): v
     CREATE INDEX IF NOT EXISTS bot_group_reply_intents_group ON bot_group_reply_intents(group_id);
     CREATE TRIGGER IF NOT EXISTS bot_groups_drop_reply_intents AFTER DELETE ON bot_groups
       BEGIN DELETE FROM bot_group_reply_intents WHERE group_id = OLD.id; END;`)
+  // An older build could persist an unsafe rowid. Rebase in SQLite before the driver reads it.
+  if (
+    db
+      .prepare('SELECT 1 FROM bot_group_reply_intents WHERE reply_order > ? LIMIT 1')
+      .get(MAX_DATE_MS)
+  ) {
+    const base = Math.max(Date.now(), storedBotGroupReplyOrder.call({ db }, MAX_DATE_MS))
+    db.prepare(`WITH fixes AS MATERIALIZED (
+        SELECT reply_order, row_number() OVER (ORDER BY reply_order) AS offset
+        FROM bot_group_reply_intents WHERE reply_order > ?)
+      UPDATE bot_group_reply_intents AS i SET reply_order = ? + fixes.offset
+      FROM fixes WHERE i.reply_order = fixes.reply_order`).run(MAX_DATE_MS, base)
+  }
 }
 
 const INTENT_COLUMNS =
@@ -51,6 +67,9 @@ export function reserveBotGroupReplyIntent(
   nativeTurnId?: string
 ): BotGroupReplyIntent | undefined {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
+  if (!Number.isSafeInteger(reply) || reply <= 0) {
+    throw new RangeError('Invalid group reply order.')
+  }
   if (nativeTurnId !== undefined) {
     this.db
       .prepare(`UPDATE OR IGNORE bot_group_reply_intents SET turn_id = ?, after_sequence = ?, ended_at = ?
@@ -91,7 +110,7 @@ export function deleteBotGroupReplyIntent(this: OrchestrationDbConnection, order
 // SQLite sorts text after numbers, so even a numeric string can pin the sidebar indefinitely.
 function validOrderField(field: 'sequence' | 'tie' | 'replyTie', minimum = 0): string {
   return `(json_type(latest, '$.${field}') = 'integer'
-    AND json_extract(latest, '$.${field}') BETWEEN ${minimum} AND ${Number.MAX_SAFE_INTEGER - 1})`
+    AND json_extract(latest, '$.${field}') BETWEEN ${minimum} AND ${field === 'sequence' ? Number.MAX_SAFE_INTEGER - 1 : MAX_DATE_MS})`
 }
 
 export const validLatestOrder = `CASE WHEN json_valid(latest) THEN
@@ -99,7 +118,10 @@ export const validLatestOrder = `CASE WHEN json_valid(latest) THEN
   AND (json_type(latest, '$.replyTie') IS NULL OR ${validOrderField('replyTie')})
 END`
 
-export function storedBotGroupReplyOrder(this: OrchestrationDbConnection): number {
+export function storedBotGroupReplyOrder(
+  this: OrchestrationDbConnection,
+  maxIntentOrder = Number.MAX_SAFE_INTEGER
+): number {
   const sidebar = this.db
     .prepare(
       `SELECT max(max(json_extract(latest, '$.tie'), coalesce(json_extract(latest, '$.replyTie'), 0))) AS reply_order
@@ -107,7 +129,11 @@ export function storedBotGroupReplyOrder(this: OrchestrationDbConnection): numbe
     )
     .get()
   const intents = hasReplyIntents(this)
-    ? this.db.prepare('SELECT max(reply_order) AS reply_order FROM bot_group_reply_intents').get()
+    ? this.db
+        .prepare(
+          'SELECT max(reply_order) AS reply_order FROM bot_group_reply_intents WHERE reply_order <= ?'
+        )
+        .get(maxIntentOrder)
     : undefined
   return Math.max(Number(sidebar?.reply_order ?? 0), Number(intents?.reply_order ?? 0))
 }

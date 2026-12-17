@@ -42,10 +42,14 @@ export function botTurnEnded(
 
 /** A bot session's reply is final: raise its group room and note the reply there. */
 function botTurnReplied(runtime: OrcaRuntimeService, sessionId: string, turnId: string): void {
-  markBotGroupRoomUnread(runtime, sessionId)
   void noteBotGroupMemberReply(runtime, sessionId, turnId).catch((error: unknown) =>
     console.warn('[bot-groups] could not note a reply for the sidebar', error)
   )
+  try {
+    markBotGroupRoomUnread(runtime, sessionId)
+  } catch (error) {
+    console.warn('[bot-groups] could not mark a room unread', error)
+  }
 }
 
 /** Bot session work the runtime base needs but only the whole runtime can do. */

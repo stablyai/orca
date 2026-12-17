@@ -70,6 +70,8 @@ export class BotGroupStore {
   readonly remoteAsksIndexed: boolean
   private readonly backend: BotGroupStoreBackend
   private lastReplyOrder: number | undefined
+  private readonly waitingForOrder: { reply: number }[] = []
+  private nextPost = { sequence: Number.MAX_SAFE_INTEGER }
 
   constructor(source: OrchestrationDb | Database | BotGroupStoreBackend) {
     this.backend = isBotGroupStoreBackend(source)
@@ -79,8 +81,8 @@ export class BotGroupStore {
   }
 
   /** Groups saved with a home; one still to migrate is listed once it has one. */
-  list(): BotGroup[] {
-    return this.backend.listBotGroups()
+  list(options?: { strict: boolean }): BotGroup[] {
+    return this.backend.listBotGroups(options?.strict)
   }
 
   /** The groups as the sidebar lists them: each with its saved place and newest post. */
@@ -93,12 +95,31 @@ export class BotGroupStore {
     this.backend.setBotGroupSidebarOrder(groupId, sidebarOrder)
   }
 
-  /** A reply's place among replies, taken when its turn ends: strictly increasing, and at least
-   *  the clock, so it also stays ahead of places saved before a restart. */
+  // Capture both boundaries before a busy read can let another post or reply pass this one.
+  captureReply() {
+    const endedAt = Date.now()
+    const next = this.nextPost
+    const turn = { reply: endedAt }
+    this.waitingForOrder.push(turn)
+    return () => {
+      if (this.waitingForOrder.length) {
+        let previous = this.lastReplyOrder ?? this.backend.storedBotGroupReplyOrder()
+        for (const entry of this.waitingForOrder) {
+          const order = Math.max(entry.reply, previous + 1)
+          if (!Number.isSafeInteger(order)) {
+            throw new RangeError('Group reply order exhausted.')
+          }
+          previous = entry.reply = order
+        }
+        this.lastReplyOrder = previous
+        this.waitingForOrder.length = 0
+      }
+      return { endedAt, reply: turn.reply, before: next.sequence }
+    }
+  }
+
   reserveReplyOrder(): number {
-    const previous = this.lastReplyOrder ?? this.backend.storedBotGroupReplyOrder()
-    this.lastReplyOrder = Math.max(Date.now(), previous + 1)
-    return this.lastReplyOrder
+    return this.captureReply()().reply
   }
 
   pendingReplyIntents(...args: Parameters<BotGroupStoreBackend['listBotGroupReplyIntents']>) {
@@ -202,11 +223,14 @@ export class BotGroupStore {
     sidebarPreview?: (post: BotGroupMessage) => string
   ): BotGroupMessage {
     if (!sidebarPreview) {
-      return this.backend.appendBotGroupMessage(message, contexts)
+      const stored = this.backend.appendBotGroupMessage(message, contexts)
+      this.nextPost.sequence = stored.sequence
+      this.nextPost = { sequence: Number.MAX_SAFE_INTEGER }
+      return stored
     }
     let stored!: BotGroupMessage
     this.transaction(() => {
-      stored = this.backend.appendBotGroupMessage(message, contexts)
+      stored = this.append(message, contexts)
       this.setLatest(
         stored.groupId,
         { authorName: null, text: sidebarPreview(stored), at: stored.createdAt },

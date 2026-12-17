@@ -23,7 +23,7 @@ export function selectOwnedMail(
   },
   { sessionId, offerable, ...selection }: Selection
 ): MessageRow[] {
-  if (deps.host.mailHeld?.(sessionId)) {
+  if (deps.host.mailHeld?.(sessionId, selection.mailboxHandle)) {
     return []
   }
   const waiters = deps.getMessageWaiters(selection.mailboxHandle)
@@ -53,12 +53,13 @@ export function ownerAdjustedOwed(
   { narrowBatch: narrow, mailHeld }: Owner,
   sessionId: string,
   messageIds: readonly string[],
-  db: OrchestrationDb | null
+  db: OrchestrationDb | null,
+  mailboxHandle?: string
 ): QueuedMessageOwed {
   if (owed !== 'owed' || messageIds.length === 0) {
     return owed
   }
-  if (mailHeld?.(sessionId)) {
+  if (mailHeld?.(sessionId, mailboxHandle)) {
     return 'unavailable'
   }
   if (!narrow || !db) {

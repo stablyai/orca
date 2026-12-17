@@ -5,7 +5,6 @@ import {
   type BotGroup,
   type BotGroupMember
 } from '../../shared/bots/bot-group'
-import { retryBotGroupWrite } from './bot-group-write-retry'
 import { turnGroupOperation } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import { startsBotGroupRequest, type BotGroupPeerScope } from '../../shared/bots/bot-group-schema'
@@ -17,6 +16,7 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 import type { BotActingTurn } from './bot-request-asker'
 import { mailRoot, mailTurnRan, ownRequestMail, peerAskTurn, rootOf } from './bot-group-mail-root'
 
+export { recordGroupWorker } from './bot-group-worker-binding'
 export { wokenTurnOperation } from './bot-group-turn-operation'
 
 export type GroupPeerScope = NonNullable<Awaited<ReturnType<typeof groupPeerScope>>>
@@ -273,27 +273,4 @@ export async function liveGroupOperation(
     return null
   }
   return turnGroupOperation(groups, sessionId, await host.journalReads(sessionId), turnItemId)
-}
-
-export async function recordGroupWorker(
-  groups: BotGroupRuntime,
-  operationId: string | null,
-  dispatchId: string
-): Promise<void> {
-  if (!operationId) {
-    return
-  }
-  const sessionId = await retryBotGroupWrite(groups, () => {
-    const session = groups.store
-      .operationMessage(operationId)
-      ?.turns.find((turn) => turn.operationId === operationId)?.sessionId
-    if (session) {
-      groups.store.bindWorker(dispatchId, operationId)
-    }
-    return session
-  })
-  if (sessionId && groups.ownsDatabase()) {
-    groups.changed()
-    groups.runtime.notifyMessageArrived(`orca_session_id:${sessionId}`, 'message')
-  }
 }

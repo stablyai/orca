@@ -246,13 +246,18 @@ describe('a remote answer arriving', () => {
   })
 })
 
-it('blocks home deletion when the authoritative room record is unreadable', () => {
-  const { orchestration, group, db } = room()
-  db.prepare("INSERT OR REPLACE INTO bot_groups VALUES (?, '{')").run(group.id)
+it.each(['json', 'schema'])('isolates a broken %s row but blocks home deletion', (fault) => {
+  const { orchestration, group, groups, db } = room()
+  const sessionId = 'bot-group-member-lead'
+  groups.store.put({ ...group, members: [{ botId: 'lead', sessionId }] })
+  const invalid = JSON.stringify({ ...group, id: 'broken', revision: 0 })
+  db.prepare("INSERT INTO bot_groups VALUES ('broken', ?)").run(fault === 'json' ? '{' : invalid)
+  expect(groups.store.listing().map(({ id }) => id)).toEqual(['group-1'])
+  expect(groups.store.memberOf(sessionId)?.group.id).toBe('group-1')
   expect(() =>
     assertNotBotGroupHomeFolderWorkspace(
       { getExistingOrchestrationDb: () => orchestration },
-      group.folderWorkspaceId
+      'unverified-folder'
     )
   ).toThrow()
 })
@@ -261,10 +266,31 @@ it('discards malformed preview order without poisoning the next reply or pinning
   const { groups, group, db } = room()
   db.prepare('INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?)').run(
     group.id,
-    '{"sequence":"1","tie":"bad"}'
+    '{"sequence":1,"tie":9007199254740990}'
   )
-  expect(Number.isSafeInteger(groups.store.reserveReplyOrder())).toBe(true)
+  db.exec(`INSERT INTO bot_group_reply_intents VALUES
+    (9007199254740992, 'lead', 'early', 'group-1', NULL, 1, 1)`)
+  const reopened = new BotGroupStore(db)
+  for (const turnId of ['first', 'second', 'third']) {
+    reopened.reserveReplyIntent({
+      sessionId: 'lead',
+      turnId,
+      groupId: group.id,
+      threadId: undefined,
+      after: 1,
+      reply: reopened.reserveReplyOrder(),
+      endedAt: 1
+    })
+  }
+  expect(new BotGroupStore(db).pendingReplyIntents(0).map((row) => row.turnId)).toEqual([
+    'early',
+    'first',
+    'second',
+    'third'
+  ])
   const latest = { authorName: null, text: 'Newer post', at: 40 }
+  expect(groups.store.setLatest(group.id, latest, { after: 1, reply: 40 })).toBe(true)
+  db.prepare('UPDATE bot_group_sidebar SET latest = ?').run('{"sequence":"1","tie":"bad"}')
   expect(groups.store.setLatest(group.id, latest, { post: 2 })).toBe(true)
   expect(groups.store.setLatest(group.id, { ...latest, text: 'Late' }, { post: 1 })).toBe(false)
   expect(groups.store.listing()[0].latest).toEqual(latest)

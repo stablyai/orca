@@ -105,7 +105,7 @@ export function isBotGroupHomeFolderWorkspace(
   }
   const store = new BotGroupStore(orchestration)
   return (
-    store.list().some((group) => group.folderWorkspaceId === folderWorkspaceId) ||
+    store.list({ strict: true }).some((group) => group.folderWorkspaceId === folderWorkspaceId) ||
     store.legacy().some((group) => group.reservedHome?.folderWorkspaceId === folderWorkspaceId)
   )
 }
