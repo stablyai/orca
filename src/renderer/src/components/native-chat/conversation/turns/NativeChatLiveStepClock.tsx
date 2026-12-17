@@ -24,7 +24,9 @@ export function NativeChatLiveStepText({
   shimmer = true,
   detail,
   mark,
+  shownLabel,
   labelRef,
+  rowRef,
   className,
   id
 }: {
@@ -38,8 +40,12 @@ export function NativeChatLiveStepText({
   detail?: string
   /** Marks that belong to the label, e.g. its done check; they sit between it and the detail. */
   mark?: React.ReactNode
+  /** The label as drawn when cut to fit; the whole label still names the row. */
+  shownLabel?: string | null
   /** The label element, for measuring; unused while it shimmers. */
   labelRef?: React.Ref<HTMLSpanElement>
+  /** Given, the row fills its line, so its width is the label's room beside the trail. */
+  rowRef?: React.Ref<HTMLSpanElement>
   className?: string
   id?: string
 }): React.JSX.Element {
@@ -73,7 +79,10 @@ export function NativeChatLiveStepText({
     </span>
   ) : null
   return (
-    <span className={trails ? 'flex min-w-0 items-baseline' : 'contents'}>
+    <span
+      ref={rowRef}
+      className={trails ? cn('flex min-w-0 items-baseline', rowRef && 'flex-1') : 'contents'}
+    >
       {parts.durationFirst ? leaf : null}
       {/* Announce the step, never the ticking clock. */}
       <span
@@ -84,7 +93,14 @@ export function NativeChatLiveStepText({
         className={cn('min-w-0', shimmer && LIVE_SHIMMER, className)}
       >
         {parts.labelBefore}
-        {label}
+        {shownLabel ? (
+          <>
+            <span aria-hidden>{shownLabel}</span>
+            <span className="sr-only">{label}</span>
+          </>
+        ) : (
+          label
+        )}
         {parts.labelAfter}
       </span>
       {mark ? (

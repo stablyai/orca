@@ -52,6 +52,7 @@ for (const theme of ['dark', 'light'] as const) {
         window.__setRunThinking!(true)
         await frame()
         await frame()
+        await frame()
         const suffix = [...header().querySelectorAll('span')].find(
           (span) => span.textContent === 'Thinking'
         )
@@ -69,22 +70,48 @@ for (const theme of ['dark', 'light'] as const) {
           sentence !== null &&
           sentence.getBoundingClientRect().right <= check.getBoundingClientRect().left &&
           check.getBoundingClientRect().right <= suffix.getBoundingClientRect().left
+        // The ✓ keeps one gap from the drawn sentence, which a CSS ellipsis would leave short of its box.
+        const gap =
+          sentence && check
+            ? Math.round(
+                check.getBoundingClientRect().left - sentence.getBoundingClientRect().right
+              )
+            : null
+        const clipped = sentence !== null && sentence.scrollWidth > sentence.clientWidth
+        const cut = sentence?.querySelector('[aria-hidden]')?.textContent?.endsWith('…') ?? false
         const during = height()
         window.__setRunThinking!(false)
         await frame()
         await frame()
-        return { before, during, after: height(), shown, ordered }
+        return { before, during, after: height(), shown, ordered, gap, clipped, cut }
       }
-      return { oneLine, fitting: await toggle(fits), wrapped: await toggle(Math.floor(fits * 0.7)) }
+      return {
+        oneLine,
+        wide: await toggle(Math.max(720, fits + 200)),
+        between: await toggle(fits + 30),
+        fitting: await toggle(fits),
+        wrapped: await toggle(Math.floor(fits * 0.7))
+      }
     }, HEADER)
 
-    expect(heights.fitting).toEqual({
-      before: heights.oneLine,
-      during: heights.oneLine,
-      after: heights.oneLine,
-      shown: true,
-      ordered: true
-    })
+    // Whole at 720; cut once the suffix crowds it; the ✓ keeps the same gap at every width.
+    const gap = heights.wide.gap
+    for (const [width, cut] of [
+      [heights.wide, false],
+      [heights.between, true],
+      [heights.fitting, true]
+    ] as const) {
+      expect(width).toEqual({
+        before: heights.oneLine,
+        during: heights.oneLine,
+        after: heights.oneLine,
+        shown: true,
+        ordered: true,
+        gap,
+        clipped: false,
+        cut
+      })
+    }
     // A sentence already on two lines keeps them.
     expect(heights.wrapped.before).toBeGreaterThan(heights.oneLine)
     expect(heights.wrapped).toEqual({
@@ -92,7 +119,10 @@ for (const theme of ['dark', 'light'] as const) {
       during: heights.wrapped.before,
       after: heights.wrapped.before,
       shown: true,
-      ordered: true
+      ordered: true,
+      gap: heights.wrapped.gap,
+      clipped: heights.wrapped.clipped,
+      cut: false
     })
   })
 }

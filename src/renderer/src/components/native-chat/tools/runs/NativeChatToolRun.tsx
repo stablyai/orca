@@ -159,8 +159,6 @@ export function NativeChatToolRun({
   // Between calls the run reads settled; once the turn goes quiet its header says it is thinking.
   // Only a run between calls reads the context, so its edges re-render that header alone.
   const thinking = gap && use(NativeChatRunThinkingContext)
-  const thinkingFit = useNativeChatRunThinkingFit(thinking)
-  const thinkingShows = thinking && thinkingFit.oneLine !== null
   const pulses = live && !gap
   // A running member row carries the live signal, so the header above it stays still.
   const headerPulses = pulses && step === undefined
@@ -180,6 +178,9 @@ export function NativeChatToolRun({
           count: callCount,
           defaultValue_one: '{{count}} tool call'
         })
+  const headerLabel = stepLabel ?? runSentence ?? fallbackLabel
+  const thinkingFit = useNativeChatRunThinkingFit(thinking, headerLabel)
+  const thinkingShows = thinking && thinkingFit.oneLine !== null
 
   // The marks belong to the settled sentence, so " · Thinking" follows them.
   const settledMarks =
@@ -242,7 +243,7 @@ export function NativeChatToolRun({
             ) : null}
             {/* Keep the collapsed header bounded; the tool detail carries the full command. */}
             <NativeChatLiveStepText
-              label={stepLabel ?? runSentence ?? fallbackLabel}
+              label={headerLabel}
               startedAt={stepFacts?.startedAt ?? null}
               clock={stepFacts?.startedAt != null}
               shimmer={stepFacts !== null}
@@ -251,7 +252,9 @@ export function NativeChatToolRun({
                 thinkingShows ? t('components.native-chat.status.thinking', 'Thinking') : undefined
               }
               mark={thinkingShows ? settledMarks : null}
+              shownLabel={thinkingFit.shownLabel}
               labelRef={thinkingFit.labelRef}
+              rowRef={thinkingShows ? thinkingFit.rowRef : undefined}
               className={
                 stepFacts
                   ? 'truncate text-chat-foreground'
