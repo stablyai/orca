@@ -49,7 +49,19 @@ function listZedCliInstallPaths(command: string, platform: NodeJS.Platform): str
   )
 }
 
-/** An editor's bundled CLI, for GUI launches whose PATH lacks its optional shim (`code`, `zed`). */
+function listCursorCliInstallPaths(command: string, platform: NodeJS.Platform): string[] {
+  // Linux/Windows PATH already covers `cursor`; only macOS GUI installs leave the shim off PATH.
+  if (command !== 'cursor' || platform !== 'darwin') {
+    return []
+  }
+  // Cursor may live under Grok Build.app after the IDE rebrand; keep the `cursor` shim basename
+  // so Open-in / remote-SSH launcher detection still treats it as Cursor (#71868).
+  return ['Cursor.app', 'Grok Build.app'].flatMap((app) =>
+    listMacApplicationsPaths(posix.join(app, 'Contents/Resources/app/bin/cursor'))
+  )
+}
+
+/** An editor's bundled CLI, for GUI launches whose PATH lacks its optional shim (`code`, `zed`, `cursor`). */
 export function findBundledEditorCli(
   command: string,
   platform: NodeJS.Platform,
@@ -58,7 +70,8 @@ export function findBundledEditorCli(
   return (
     [
       ...listVsCodeCliInstallPaths(command, platform),
-      ...listZedCliInstallPaths(command, platform)
+      ...listZedCliInstallPaths(command, platform),
+      ...listCursorCliInstallPaths(command, platform)
     ].find((path) => fileExists(path)) ?? null
   )
 }
