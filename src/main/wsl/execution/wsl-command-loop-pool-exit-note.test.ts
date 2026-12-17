@@ -113,12 +113,14 @@ describeOnPosix('WSL command loop pool: loop exits nobody asked for', { timeout:
   })
 
   it('stays silent for a loop wsl.exe that fails to start', async () => {
-    const children: ChildProcessWithoutNullStreams[] = []
+    let closed: Promise<void> | undefined
     let notes = 0
     const pool = createWslCommandLoopPool({
       spawnLoop: () => {
         const child = spawn('/nonexistent/orca-wsl-loop-stand-in')
-        children.push(child)
+        // Listen from the start: under bun, 'close' follows the spawn error before run() returns.
+        // Not events.once: it rejects on the 'error' this child is meant to emit.
+        closed = new Promise((resolve) => child.once('close', () => resolve()))
         return child
       },
       onUnrequestedLoopExit: () => {
@@ -127,7 +129,7 @@ describeOnPosix('WSL command loop pool: loop exits nobody asked for', { timeout:
     })
     pools.push(pool)
     expect(await pool.run('true')).toBeNull()
-    await once(children[0], 'close')
+    await closed
     expect(notes).toBe(0)
   })
 
