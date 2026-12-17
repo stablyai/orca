@@ -44,30 +44,41 @@ const refused = (reason: ClaudeSessionMoveRefusal): ClaudeSessionMoveResult => (
   reason
 })
 
-/** A missing or expired System default login; one Orca cannot read, or an env login the
- *  terminal's recorded launch env carries (a System default pin keeps it), is not refused. */
+/** An env login in the terminal's recorded launch env, which a System default pin keeps. */
+function carriesClaudeEnvLogin(launchEnv: Record<string, string> | undefined): boolean {
+  const authNames = new Set<string>(CLAUDE_AUTH_ENV_VARS)
+  return Object.entries(launchEnv ?? {}).some(
+    ([key, value]) =>
+      authNames.has(process.platform === 'win32' ? key.toUpperCase() : key) && value.trim() !== ''
+  )
+}
+
+/** A missing or expired System default login; one Orca cannot read, or a recorded env login, is
+ *  not refused. */
 async function claudeSystemDefaultNeedsSignIn(
   home: string | undefined,
   email: string | undefined,
   launchEnv: Record<string, string> | undefined
 ): Promise<boolean> {
-  const authNames = new Set<string>(CLAUDE_AUTH_ENV_VARS)
-  const carriesLogin = Object.entries(launchEnv ?? {}).some(
-    ([key, value]) =>
-      authNames.has(process.platform === 'win32' ? key.toUpperCase() : key) && value.trim() !== ''
-  )
   return (
-    !carriesLogin &&
+    !carriesClaudeEnvLogin(launchEnv) &&
     !!home &&
     !!(await readClaudeSystemDefaultSignInIssue(home, email).catch(() => undefined))
   )
 }
 
-/** A folder pin whose account lost its own login meanwhile: it would launch signed out, and its
- *  organization would read as System default's. */
-function claudePinLostSignIn({ pin, accountId }: PinnedAccount, host: ClaudeHostFolders): boolean {
+/** A pin that lost its login meanwhile. A folder whose account signed out would launch signed out
+ *  and read as System default's organization; System default lost `checkedEmail`, the login its
+ *  last awaited read relied on. */
+function claudePinLostSignIn(
+  { pin, accountId }: PinnedAccount,
+  host: ClaudeHostFolders,
+  checkedEmail: string | undefined
+): boolean {
+  if (pin.kind === 'system-default') {
+    return checkedEmail !== undefined && host.systemDefaultEmail === undefined
+  }
   return (
-    pin.kind === 'config-dir' &&
     accountId !== null &&
     (claudeLaunchAccountId(host, accountId) !== accountId ||
       !getClaudeProfileRouter()?.accountLogin(accountId))
@@ -133,14 +144,17 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (!targetDir) {
       return refused('history_unreachable')
     }
-    // Read again last before the stop: a sign-out during the awaits refuses rather than stops.
-    const systemDefaultSignedOut = async (): Promise<boolean> =>
-      choice.pin.kind === 'system-default' &&
-      (await claudeSystemDefaultNeedsSignIn(
-        targetDir,
-        this.freshClaudeHostFolders().systemDefaultEmail,
-        pty.launchConfig?.agentEnv
-      ))
+    // Read again in the last check and at the stop: a sign-out during the awaits refuses rather
+    // than stops.
+    const envLogin = carriesClaudeEnvLogin(pty.launchConfig?.agentEnv)
+    let checkedEmail: string | undefined
+    const systemDefaultSignedOut = async (): Promise<boolean> => {
+      if (choice.pin.kind !== 'system-default' || envLogin) {
+        return false
+      }
+      checkedEmail = this.freshClaudeHostFolders().systemDefaultEmail
+      return claudeSystemDefaultNeedsSignIn(targetDir, checkedEmail, undefined)
+    }
     if (await systemDefaultSignedOut()) {
       return refused('needs_sign_in')
     }
@@ -175,8 +189,8 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         }
         return refusal === undefined
       },
-      // Last before the stop: the same conversation, outside Agent Teams, the pin's own folder still
-      // signed in and inside its organization after the awaits, and a new turn only with consent.
+      // Last before the stop: the same conversation, outside Agent Teams, the pin still signed in
+      // and inside its organization after the awaits, and a new turn only with consent.
       (current) => {
         const currentHandle = this.handleByPtyId.get(current.ptyId)
         if (
@@ -186,7 +200,7 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
           return false
         }
         const host = this.freshClaudeHostFolders()
-        if (claudePinLostSignIn(choice, host)) {
+        if (claudePinLostSignIn(choice, host, checkedEmail)) {
           refusal = 'needs_sign_in'
         } else if (claudeMoveCrossesOrganization(folder, choice.accountId, host)) {
           refusal = 'other_organization'

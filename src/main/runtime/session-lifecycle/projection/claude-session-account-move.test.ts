@@ -106,6 +106,16 @@ class TestRuntime extends OrcaRuntimeService {
       pty.launchConfig = { agentArgs: '', agentEnv }
     }
   }
+
+  /** Runs `onScan` at each check for the conversation live in another pane. */
+  onLiveElsewhereScan(onScan: (scan: number) => void): void {
+    let scans = 0
+    const scan = this.isProviderSessionLiveInAnotherPane.bind(this)
+    this.isProviderSessionLiveInAnotherPane = async (...args) => {
+      onScan(++scans)
+      return scan(...args)
+    }
+  }
 }
 
 const managedAccount = (id: string): ClaudeManagedAccount => ({
@@ -231,12 +241,13 @@ function mockRouter(overrides: {
   prepared: string
   onPrepare?: () => void
   accountLogin?: () => { email: string } | null
+  systemDefaultLogin?: () => { email: string } | null
 }): void {
   const router = {
     savedAccount: (id: string) => ({ id, managedAuthRuntime: 'host' }),
     coveredBySystemDefault: () => false,
     accountLogin: overrides.accountLogin ?? (() => ({ email: 'b@example.com' })),
-    systemDefaultLogin: () => null,
+    systemDefaultLogin: overrides.systemDefaultLogin ?? (() => null),
     prepareAccount: async () => {
       overrides.onPrepare?.()
       return overrides.prepared
@@ -454,6 +465,34 @@ describe('moveClaudeSessionToAccount', () => {
     })
     expect(
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'needs_sign_in' })
+    expect(stopped).toEqual([])
+  })
+
+  it('refuses a System default that signs out after its last awaited check, before the stop', async () => {
+    const a = managedAccount('account-a')
+    const { runtime, stopped } = setupRuntime({
+      accounts: [a],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
+        }
+      }
+    })
+    vi.mocked(readClaudeSystemDefaultSignInIssue).mockResolvedValue(undefined)
+    let signedIn = true
+    mockRouter({
+      prepared: systemDefaultHome,
+      systemDefaultLogin: () => (signedIn ? { email: 'me@example.com' } : null)
+    })
+    // The second scan follows the last awaited check, which found the login.
+    runtime.onLiveElsewhereScan((scan) => {
+      signedIn = scan < 2
+    })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
     ).toEqual({ ok: false, reason: 'needs_sign_in' })
     expect(stopped).toEqual([])
   })
