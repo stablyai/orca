@@ -33,12 +33,12 @@ async function snapshot(
     worktreeId,
     worktreePath
   }
-  const { entries } = await getRuntimeGitStatus(context, {
+  const { entries, readError } = await getRuntimeGitStatus(context, {
     includeLineStats: false,
     includeIgnored: false,
     admissionTier: 'background'
   })
-  if (entries.length > 2000) {
+  if (readError !== undefined || entries.length > 2000) {
     return null
   }
   const paths = new Set<string>()
@@ -76,6 +76,11 @@ async function snapshot(
 }
 
 type History = { scope: string; turns: Map<string, NativeChatArtifact[]> }
+type ActiveTurn = {
+  scope: string
+  turn: string | undefined
+  before: Promise<ArtifactSnapshot | null>
+}
 
 export function useNativeChatArtifacts(
   session: string,
@@ -92,7 +97,7 @@ export function useNativeChatArtifacts(
   )
   const hostId = useWorktreeGitCopyHostId(enabled && discover && worktreeId ? worktreeId : null)
   const scope = JSON.stringify([session, worktreeId, worktreePath, hostId])
-  const active = useRef<{ scope: string; before: Promise<ArtifactSnapshot | null> } | null>(null)
+  const active = useRef<ActiveTurn | null>(null)
   const [history, setHistory] = useState<History>()
   const generation = useRef(0)
   useEffect(() => {
@@ -104,19 +109,28 @@ export function useNativeChatArtifacts(
       return
     }
     const read = () => snapshot(worktreeId, worktreePath, hostId).catch(() => null)
-    if (working) {
-      if (active.current?.scope !== scope) {
-        active.current = { scope, before: read() }
-      }
-      return
-    }
     const prior = active.current
-    active.current = null
-    if (prior?.scope !== scope || !turn) {
+    if (prior?.scope !== scope) {
+      active.current = working ? { scope, turn, before: read() } : null
       return
     }
+    // The host may supply the first turn key after work starts.
+    if (prior.turn === undefined) {
+      prior.turn = turn
+    }
+    const owner = prior.turn
+    if (working && (!turn || turn === owner)) {
+      return
+    }
+    if (!owner) {
+      active.current = null
+      return
+    }
+    // Queued turns can share a boundary without an idle render between them.
+    const boundary = read()
+    active.current = working ? { scope, turn, before: boundary } : null
     const current = generation.current
-    void Promise.all([prior.before, read()]).then(([before, after]) => {
+    void Promise.all([prior.before, boundary]).then(([before, after]) => {
       if (current !== generation.current || !before || !after) {
         return
       }
@@ -126,7 +140,7 @@ export function useNativeChatArtifacts(
       }
       setHistory((previous) => {
         const turns = new Map(previous?.scope === scope ? previous.turns : undefined)
-        turns.set(turn, files)
+        turns.set(owner, files)
         if (turns.size > 50) {
           turns.delete(turns.keys().next().value!)
         }
