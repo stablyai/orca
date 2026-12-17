@@ -150,4 +150,10 @@ describe('getProjectRemoteDisplay', () => {
       )?.webUrl
     ).toBe('http://ghe.bücher.example/owner/repo')
   })
+
+  it('keeps an explicit HTTP port 443 when comparing the provider identity host', () => {
+    expect(webUrlFor('http://ghe.example:443/owner/repo.git')).toBe(
+      'http://ghe.example:443/owner/repo'
+    )
+  })
 })

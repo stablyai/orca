@@ -59,14 +59,47 @@ describe('git host web schemes field', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
   })
 
-  it('does not mark a save clean until the renderer store reflects it', async () => {
+  it('waits for the renderer store publication without showing a save error', async () => {
     seed({})
     render(<GitHostWebSchemesField />)
     const box = screen.getByRole('textbox')
     fireEvent.change(box, { target: { value: 'a.test=http' } })
     fireEvent.blur(box)
-    expect(await screen.findByRole('alert')).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(box).toHaveProperty('value', 'a.test=http')
+  })
+
+  it('clears a successful save error when a later publication reflects the saved value', async () => {
+    seed({})
+    let resolveSave!: () => void
+    save.mockImplementationOnce(() => new Promise<void>((resolve) => (resolveSave = resolve)))
+    render(<GitHostWebSchemesField />)
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'a.test=http' } })
+    fireEvent.blur(box)
+    await act(async () => resolveSave())
+    expect(screen.queryByRole('alert')).toBeNull()
+    externalSave({ 'a.test': 'http' })
+    await waitFor(() => expect(box).toHaveProperty('value', 'a.test=http'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.blur(box)
+    expect(save).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps newer edits when a delayed publication confirms an earlier save', async () => {
+    seed({})
+    let resolveSave!: () => void
+    save.mockImplementationOnce(() => new Promise<void>((resolve) => (resolveSave = resolve)))
+    render(<GitHostWebSchemesField />)
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'a.test=http' } })
+    fireEvent.blur(box)
+    await act(async () => resolveSave())
+    fireEvent.change(box, { target: { value: 'b.test=http' } })
+    externalSave({ 'a.test': 'http' })
+    expect(box).toHaveProperty('value', 'b.test=http')
+    fireEvent.blur(box)
+    expect(save).toHaveBeenLastCalledWith({ gitHostWebSchemes: { 'b.test': 'http' } })
   })
 
   it('retries an empty intended map even when the renderer still has the empty map', async () => {

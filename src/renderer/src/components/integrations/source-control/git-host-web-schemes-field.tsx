@@ -20,13 +20,22 @@ export function GitHostWebSchemesField(): React.JSX.Element {
   const draftRef = useRef(draft)
   const saveSeqRef = useRef(0)
   const pendingSavesRef = useRef(0)
+  const awaitingPublicationRef = useRef<{ seq: number; text: string } | null>(null)
 
   // A completed save returns a fresh object; never clobber text typed after that save started.
   useEffect(() => {
+    const awaiting = awaitingPublicationRef.current
+    const currentText = formatGitHostWebSchemesText(schemes)
+    if (awaiting && awaiting.seq === saveSeqRef.current && currentText === awaiting.text) {
+      awaitingPublicationRef.current = null
+      setSaveFailed(false)
+      if (draftRef.current === awaiting.text) {
+        dirtyRef.current = false
+      }
+    }
     if (!dirtyRef.current) {
-      const text = formatGitHostWebSchemesText(schemes)
-      draftRef.current = text
-      setDraft(text)
+      draftRef.current = currentText
+      setDraft(currentText)
     }
   }, [schemes])
 
@@ -38,6 +47,7 @@ export function GitHostWebSchemesField(): React.JSX.Element {
     }
     const next = parseGitHostWebSchemesText(submitted)
     const seq = ++saveSeqRef.current
+    awaitingPublicationRef.current = null
     // Focus and blur without edits must not write; a pending save means persistedText is stale.
     if (
       !force &&
@@ -64,7 +74,7 @@ export function GitHostWebSchemesField(): React.JSX.Element {
             useAppStore.getState().settings?.gitHostWebSchemes
           )
           if (currentText !== savedText) {
-            setSaveFailed(true)
+            awaitingPublicationRef.current = { seq, text: savedText }
             return
           }
           dirtyRef.current = false
