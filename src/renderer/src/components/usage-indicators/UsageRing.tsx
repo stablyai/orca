@@ -7,7 +7,7 @@ import {
   usageWindowPaceBand
 } from '../../../../shared/agent-usage/display/usage-pace'
 import { getProviderDisplayName } from '../../../../shared/agent-usage/display/usage-provider-windows'
-import { ProviderIcon } from '../status-bar/usage/provider-usage-panel'
+import { ProviderIcon } from '../status-bar/usage/provider-usage-labels'
 import {
   USAGE_PACE_BAND_TEXT_CLASS,
   usageResetLabel,
