@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import {
@@ -83,8 +83,9 @@ export function revalidatedPin(
 }
 
 // A file, not a folder, so account-home listings of this directory skip it.
+const ACCOUNT_POINTER_PREFIX = 'pinned-account-'
 const accountPointer = (profilesDir: string, accountId: string): string =>
-  join(profilesDir, `pinned-account-${accountId}`)
+  join(profilesDir, `${ACCOUNT_POINTER_PREFIX}${accountId}`)
 
 const RETIRED_POINTER = 'unavailable'
 
@@ -122,6 +123,27 @@ export function writeClaudeProjectPointer(
   return pointer
 }
 
+/** Open panes reread their account's pointer, so a System default login change must reach it
+ *  whenever the selection pointer is refreshed; retired pointers keep their refusal. */
+export function publishClaudePointers(router: ClaudeProjectPinRouter, selectionHome: string): void {
+  writeClaudePointerFile(router.pointerPath, selectionHome)
+  const profilesDir = dirname(router.pointerPath)
+  const names = existsSync(profilesDir) ? readdirSync(profilesDir) : []
+  for (const name of names) {
+    const accountId = name.slice(ACCOUNT_POINTER_PREFIX.length)
+    if (!name.startsWith(ACCOUNT_POINTER_PREFIX) || !router.savedAccount(accountId)) {
+      continue
+    }
+    try {
+      if (readFileSync(join(profilesDir, name), 'utf8') !== RETIRED_POINTER) {
+        writeClaudeProjectPointer(router, accountId)
+      }
+    } catch (error) {
+      console.warn('[claude-profile] Could not refresh a pinned account pointer:', error)
+    }
+  }
+}
+
 /** Open panes pinned to a removed account keep its pointer, so it must refuse rather than read as
  *  empty, which runs System default. */
 export function retireClaudeProjectPointer(dataRoot: string, accountId: string): void {
@@ -157,6 +179,13 @@ export function pinnedClaudePointer(
     console.warn('[claude-profile] Could not use the workspace account pin:', error)
     accountId = null
   }
-  const pointer = writeClaudeProjectPointer(router, accountId)
-  return accountId ? { accountId, pointer } : { accountId: null, pointer, unavailable: true }
+  if (accountId) {
+    try {
+      return { accountId, pointer: writeClaudeProjectPointer(router, accountId) }
+    } catch (error) {
+      // The shell still opens; its `claude` refuses rather than run another login.
+      console.warn('[claude-profile] Could not publish the pinned account pointer:', error)
+    }
+  }
+  return { accountId: null, pointer: writeClaudeProjectPointer(router, null), unavailable: true }
 }

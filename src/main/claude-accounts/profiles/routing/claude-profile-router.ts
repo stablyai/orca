@@ -179,7 +179,7 @@ export class ClaudeProfileRouter {
       rmSync(this.pointerPath, { force: true })
       return false
     }
-    claudePin.writeClaudePointerFile(this.pointerPath, this.routedProfile()?.home ?? '')
+    claudePin.publishClaudePointers(this, this.routedProfile()?.home ?? '')
     return true
   }
 
