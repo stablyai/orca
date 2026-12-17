@@ -1,0 +1,88 @@
+// Perf contract (#71058): syncSystemCodexResourcesIntoManagedHome runs on every launch and
+// read-only app-server prepare. The same-folder guard must resolve the source and managed homes
+// once per sync (2 realpathSync calls), not repeat 2 calls per resource entry.
+import * as fs from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import {
+  CODEX_BUNDLED_MARKETPLACES_ENTRY,
+  syncCodexGlobalInstructionsIntoManagedHome,
+  syncSystemCodexResourcesIntoManagedHome
+} from './codex-home-paths'
+
+vi.mock('node:fs', { spy: true })
+
+const roots: string[] = []
+
+function makeRoot(): string {
+  const root = fs.realpathSync(fs.mkdtempSync(join(tmpdir(), 'orca-codex-resource-perf-')))
+  roots.push(root)
+  return root
+}
+
+function seedFolder(root: string, name: string, entries: Record<string, string>): string {
+  const dir = join(root, name)
+  fs.mkdirSync(dir, { recursive: true })
+  for (const [rel, content] of Object.entries(entries)) {
+    const full = join(dir, rel)
+    fs.mkdirSync(join(full, '..'), { recursive: true })
+    fs.writeFileSync(full, content, 'utf-8')
+  }
+  return dir
+}
+
+afterEach(() => {
+  vi.clearAllMocks()
+  for (const root of roots.splice(0)) {
+    fs.rmSync(root, { recursive: true, force: true })
+  }
+})
+
+describe('syncSystemCodexResourcesIntoManagedHome realpathSync budget', () => {
+  it('calls realpathSync twice per sync regardless of how many resources exist', () => {
+    const root = makeRoot()
+    const sparseSource = seedFolder(root, 'source-1', {
+      'AGENTS.md': 'sparse instructions\n'
+    })
+    const fullSource = seedFolder(root, 'source-9', {
+      'skills/a/SKILL.md': 'skill\n',
+      'hooks/h.sh': 'echo hi\n',
+      'plugins/p/index.json': '{}\n',
+      'plugin-state/s.json': '{}\n',
+      'profile-v2/p.json': '{}\n',
+      'themes/t.json': '{}\n',
+      'prompts/p.md': 'prompt\n',
+      [`${CODEX_BUNDLED_MARKETPLACES_ENTRY}/openai-bundled/manifest.json`]: '{}\n',
+      'AGENTS.md': 'full instructions\n'
+    })
+    const sparseManaged = join(root, 'managed-1')
+    const fullManaged = join(root, 'managed-9')
+    const wslManaged = join(root, 'managed-wsl')
+    fs.mkdirSync(sparseManaged, { recursive: true })
+    fs.mkdirSync(fullManaged, { recursive: true })
+
+    vi.mocked(fs.realpathSync).mockClear()
+    syncSystemCodexResourcesIntoManagedHome(sparseManaged, sparseSource)
+    expect(fs.realpathSync).toHaveBeenCalledTimes(2)
+    expect(fs.readFileSync(join(sparseManaged, 'AGENTS.md'), 'utf-8')).toBe('sparse instructions\n')
+
+    vi.mocked(fs.realpathSync).mockClear()
+    syncSystemCodexResourcesIntoManagedHome(fullManaged, fullSource)
+    expect(fs.realpathSync).toHaveBeenCalledTimes(2)
+    expect(fs.lstatSync(join(fullManaged, 'skills')).isSymbolicLink()).toBe(true)
+    expect(fs.readFileSync(join(fullManaged, 'AGENTS.md'), 'utf-8')).toBe('full instructions\n')
+
+    vi.mocked(fs.realpathSync).mockClear()
+    syncSystemCodexResourcesIntoManagedHome(fullManaged, fullSource)
+    expect(fs.realpathSync).toHaveBeenCalledTimes(2)
+
+    vi.mocked(fs.realpathSync).mockClear()
+    syncCodexGlobalInstructionsIntoManagedHome({
+      systemHomePath: fullSource,
+      managedHomePath: wslManaged
+    })
+    expect(fs.realpathSync).toHaveBeenCalledTimes(2)
+    expect(fs.readFileSync(join(wslManaged, 'AGENTS.md'), 'utf-8')).toBe('full instructions\n')
+  })
+})

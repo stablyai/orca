@@ -13,10 +13,7 @@ import {
 } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
-import {
-  isSameOrIndeterminateDirectorySync,
-  linkTargetsMatch
-} from './codex-home-link-target-match'
+import * as homeMatch from './codex-home-link-target-match'
 import {
   clearCopiedResourceMarker,
   isOwnedFallbackCopyForSource,
@@ -104,11 +101,12 @@ export function syncSystemCodexResourcesIntoManagedHome(
   systemHomePath: string = getSystemCodexHomePath()
 ): void {
   const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
-  if (isSameOrIndeterminateDirectorySync(systemHomePath, targetHome)) {
+  const resolvedHomes = homeMatch.resolveDirectoryPairSync(systemHomePath, targetHome)
+  if (homeMatch.isSameOrIndeterminateDirectoryPair(resolvedHomes)) {
     return
   }
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
-    linkSystemCodexResource(systemHomePath, targetHome, entryName)
+    linkSystemCodexResource(systemHomePath, targetHome, entryName, { resolvedHomes })
   }
   syncSystemCodexRulesIntoManagedHome(systemHomePath, targetHome)
 }
@@ -120,23 +118,24 @@ export function syncCodexGlobalInstructionsIntoManagedHome({
   systemHomePath: string
   managedHomePath: string
 }): void {
-  if (isSameOrIndeterminateDirectorySync(systemHomePath, managedHomePath)) {
+  const resolvedHomes = homeMatch.resolveDirectoryPairSync(systemHomePath, managedHomePath)
+  if (homeMatch.isSameOrIndeterminateDirectoryPair(resolvedHomes)) {
     return
   }
   mkdirSync(managedHomePath, { recursive: true })
   // WSL cannot resolve host-side UNC symlink targets; copy instructions into its runtime home.
-  linkSystemCodexResource(systemHomePath, managedHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, {
-    preferCopy: true
-  })
+  const opts = { preferCopy: true, resolvedHomes }
+  linkSystemCodexResource(systemHomePath, managedHomePath, CODEX_GLOBAL_INSTRUCTIONS_ENTRY, opts)
 }
 
 export function linkSystemCodexResource(
   systemHomePath: string,
   managedHomePath: string,
   entryName: string,
-  { preferCopy = false }: { preferCopy?: boolean } = {}
+  options?: { preferCopy?: boolean; resolvedHomes?: homeMatch.ResolvedDirectoryPair }
 ): void {
-  if (isSameOrIndeterminateDirectorySync(systemHomePath, managedHomePath)) {
+  const { preferCopy = false, resolvedHomes: homes } = options ?? {}
+  if (homeMatch.isSameOrIndeterminateDirectorySync(systemHomePath, managedHomePath, homes)) {
     return
   }
   const sourcePath = join(systemHomePath, entryName)
@@ -165,7 +164,7 @@ export function linkSystemCodexResource(
     const currentTarget = observe(() => readlinkSync(targetPath))
     if (
       currentTarget.kind === 'present' &&
-      linkTargetsMatch(currentTarget.value, sourcePath, targetPath) &&
+      homeMatch.linkTargetsMatch(currentTarget.value, sourcePath, targetPath) &&
       !preferCopy
     ) {
       clearCopiedResourceMarker(managedHomePath, entryName)

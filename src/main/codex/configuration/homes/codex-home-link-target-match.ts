@@ -30,7 +30,14 @@ export function linkTargetsMatch(
   )
 }
 
-function canonicalDirectoryPath(dirPath: string): string | null | 'indeterminate' {
+type CanonicalDirectoryPath = string | null | 'indeterminate'
+
+export type ResolvedDirectoryPair = {
+  readonly left: CanonicalDirectoryPath
+  readonly right: CanonicalDirectoryPath
+}
+
+function canonicalDirectoryPath(dirPath: string): CanonicalDirectoryPath {
   const resolved = observe(() => realpathSync(dirPath))
   if (resolved.kind === 'present') {
     return normalizeLinkTarget(resolved.value, null, process.platform)
@@ -38,17 +45,30 @@ function canonicalDirectoryPath(dirPath: string): string | null | 'indeterminate
   return resolved.kind === 'absent' ? null : 'indeterminate'
 }
 
-export function isSameOrIndeterminateDirectorySync(left: string, right: string): boolean {
-  if (
-    normalizeLinkTarget(left, null, process.platform) ===
-    normalizeLinkTarget(right, null, process.platform)
-  ) {
-    return true
+export function resolveDirectoryPairSync(left: string, right: string): ResolvedDirectoryPair {
+  const normalizedLeft = normalizeLinkTarget(left, null, process.platform)
+  const normalizedRight = normalizeLinkTarget(right, null, process.platform)
+  if (normalizedLeft === normalizedRight) {
+    return { left: normalizedLeft, right: normalizedRight }
   }
   const leftReal = canonicalDirectoryPath(left)
-  const rightReal = canonicalDirectoryPath(right)
-  if (leftReal === 'indeterminate' || rightReal === 'indeterminate') {
+  if (leftReal === 'indeterminate') {
+    return { left: 'indeterminate', right: 'indeterminate' }
+  }
+  return { left: leftReal, right: canonicalDirectoryPath(right) }
+}
+
+export function isSameOrIndeterminateDirectoryPair(pair: ResolvedDirectoryPair): boolean {
+  if (pair.left === 'indeterminate' || pair.right === 'indeterminate') {
     return true
   }
-  return leftReal !== null && leftReal === rightReal
+  return pair.left !== null && pair.left === pair.right
+}
+
+export function isSameOrIndeterminateDirectorySync(
+  left: string,
+  right: string,
+  resolvedPair?: ResolvedDirectoryPair
+): boolean {
+  return isSameOrIndeterminateDirectoryPair(resolvedPair ?? resolveDirectoryPairSync(left, right))
 }
