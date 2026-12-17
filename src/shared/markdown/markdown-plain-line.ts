@@ -19,6 +19,10 @@ const SINGLE_UNDERSCORE_EMPHASIS =
 // `__` inside a word (APP__DATABASE__URL, main__init__) is not a mark; the body never spans another `__`.
 const DOUBLE_UNDERSCORE_EMPHASIS =
   /(?<![\p{L}\p{N}_])__(?=\S)((?:(?!__).)+?)(?<=\S)__(?!_*[\p{L}\p{N}])/gu
+// `**` in globs (`src/**/*.ts`), math (`2**10`, `x**2`) and kwargs (`**kwargs`) is not a mark;
+// the body never spans another `**`.
+const DOUBLE_STAR_EMPHASIS =
+  /(?<![\d/\\])(?<!\w(?=\*\*\d))\*\*(?=\S)((?:(?!\*\*).)+?)(?<=\S)\*\*(?!\w)/g
 
 const WHITESPACE = /\s/
 
@@ -142,7 +146,7 @@ function plainLinks(line: string): string {
 
 function plainInline(line: string): string {
   return plainLinks(line)
-    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(DOUBLE_STAR_EMPHASIS, '$1')
     .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_STAR_EMPHASIS, '$1$2')
