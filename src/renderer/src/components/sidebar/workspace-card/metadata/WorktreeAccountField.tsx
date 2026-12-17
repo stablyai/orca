@@ -31,25 +31,32 @@ export function WorktreeAccountField({
   const t = useTranslate()
   const claude = useHostAgentAccounts('claude', host)
   const codex = useHostAgentAccounts('codex', host)
-  if (!claude?.choices.length && !codex?.choices.length) {
+  // A pin to a removed account refuses launches, so its row stays to clear it.
+  const shows = (agent: AgentAccountPinAgent, accounts: HostAgentAccounts | null) =>
+    Boolean(accounts?.choices.length || (accounts && value[agentAccountPinField(agent)]))
+  if (!shows('claude', claude) && !shows('codex', codex)) {
     return null
   }
   const row = (agent: AgentAccountPinAgent, accounts: HostAgentAccounts | null) => {
-    if (!accounts?.choices.length) {
+    if (!accounts || !shows(agent, accounts)) {
       return null
     }
     const field = agentAccountPinField(agent)
     const choices = agentAccountPinChoices(accounts)
-    const projectAccount = choices.find((choice) => choice.id === projectPins?.[field])
+    const projectPin = projectPins?.[field]
+    const projectAccount = choices.find((choice) => choice.id === projectPin)
+    // Inheriting still launches on the project's pin, so an unavailable one must not read as active.
     const inheritLabel = projectAccount
       ? t('accounts.pin.followProject', 'Project account ({{account}})', {
           account: projectAccount.label
         })
-      : accounts.activeLabel
-        ? t('accounts.pin.followActive', 'Active account ({{account}})', {
-            account: accounts.activeLabel
-          })
-        : t('accounts.pin.followActiveDefault', 'Active account')
+      : projectPin
+        ? t('accounts.pin.followProjectRemoved', 'Project account (removed)')
+        : accounts.activeLabel
+          ? t('accounts.pin.followActive', 'Active account ({{account}})', {
+              account: accounts.activeLabel
+            })
+          : t('accounts.pin.followActiveDefault', 'Active account')
     return (
       <AgentAccountPinSelect
         label={AGENT_ACCOUNT_PIN_LABELS[agent]}

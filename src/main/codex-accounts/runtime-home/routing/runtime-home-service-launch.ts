@@ -203,7 +203,8 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     const pinned = this.getPinnedHostAccount(target)
     if (pinned) {
       await this.prepareAccountHistory(this.resolvePinnedManagedHome(pinned), { forLaunch: true })
-      return this.prepareForCodexLaunch(target, launchEnv, options)
+      // The home whose history just finished, even if the pin changed during that pass.
+      return this.preparePinnedManagedHomeForLaunch(pinned, options)
     }
     if (this.pinsHostSystemDefault(target)) {
       return this.prepareForCodexLaunch(target, launchEnv, options)

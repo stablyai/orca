@@ -191,7 +191,7 @@ export class ClaudeProfileRouter {
 
   /** Initial setup must succeed; later refreshes may time out without blocking launch. */
   async prepareLaunch(target?: claudePin.AccountPinTarget): Promise<ClaudeRuntimeAuthPreparation> {
-    const pinned = claudePin.claudePinnedAccountId(this, target)
+    const pinned = claudePin.claudeLaunchPinnedAccountId(this, target)
     const selected = this.launchProfile(pinned)
     // Only fallback routing needs the shell env; account setup waits for it separately.
     if (!selected || !this.accountLogin(selected.accountId)) {
@@ -313,7 +313,7 @@ export class ClaudeProfileRouter {
       ...(userConfigDir ? { [CLAUDE_USER_CONFIG_DIR_ENV]: userConfigDir } : {})
     }
     // Defer routing until the shell env resolves; the shell function will read the updated pointer.
-    if (!this.envResolved) {
+    if (!this.envResolved || pin.unavailable) {
       return base
     }
     try {

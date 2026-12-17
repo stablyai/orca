@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   pinnedAccountIdForLaunch,
+  workspaceRunsOwnAccount,
   workspaceSavedHostAccountId,
   type WorkspaceAccountPinStore
 } from './workspace-account-pin'
@@ -64,6 +65,18 @@ describe('workspaceSavedHostAccountId', () => {
     const folder = store({ folder: { codexAccountId: 'codex-ci-pool' } })
     expect(workspaceSavedHostAccountId('codex', 'notes', folder)).toBe('codex-ci-pool')
     expect(workspaceSavedHostAccountId('codex', 'folder:notes', folder)).toBe('codex-ci-pool')
+  })
+})
+
+describe('workspaceRunsOwnAccount', () => {
+  it('keeps panes pinned to a removed account out of automatic switching, but not WSL ones', () => {
+    const pane = { worktreeId: WORKTREE }
+    const removed = store({ meta: { claudeAccountId: 'claude-removed' } })
+    expect(workspaceRunsOwnAccount('claude', pane, removed)).toBe(true)
+    expect(workspaceRunsOwnAccount('claude', { ...pane, wslDistro: 'Ubuntu' }, removed)).toBe(false)
+    const wsl = store({ meta: { claudeAccountId: 'claude-wsl' } })
+    expect(workspaceRunsOwnAccount('claude', pane, wsl)).toBe(false)
+    expect(workspaceRunsOwnAccount('claude', pane, store({}))).toBe(false)
   })
 })
 

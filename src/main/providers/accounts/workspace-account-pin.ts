@@ -79,6 +79,37 @@ export function withLaunchAccountPin<T extends object>(
   return args.worktreeId ? { ...target, worktreeId: args.worktreeId } : target
 }
 
+type PinnedAccountRuntime = 'host' | 'wsl' | 'removed'
+
+/** Where a workspace's pin runs: a host account (or System default), a WSL one, or a removed one. */
+function workspacePinnedAccount(
+  agent: AgentAccountPinAgent,
+  worktreeId: string | undefined,
+  store: WorkspaceAccountPinStore | undefined
+): { accountId: string; runtime: PinnedAccountRuntime } | null {
+  const pin = workspaceAgentAccountPin(agent, worktreeId, store)
+  const settings = pin ? store?.getSettings?.() : undefined
+  if (!pin || !settings) {
+    return null
+  }
+  const { accountId } = pin
+  if (accountId === SYSTEM_DEFAULT_ACCOUNT_PIN) {
+    return { accountId, runtime: 'host' }
+  }
+  if (agent === 'claude') {
+    const saved = settings.claudeManagedAccounts.find((account) => account.id === accountId)
+    return {
+      accountId,
+      runtime: !saved ? 'removed' : saved.managedAuthRuntime === 'wsl' ? 'wsl' : 'host'
+    }
+  }
+  const saved = settings.codexManagedAccounts.find((account) => account.id === accountId)
+  const wsl =
+    saved?.managedHomeRuntime === 'wsl' ||
+    (saved !== undefined && parseWslUncPath(saved.managedHomePath) !== null)
+  return { accountId, runtime: !saved ? 'removed' : wsl ? 'wsl' : 'host' }
+}
+
 /** The saved host account (or System default) a workspace runs `agent` on, or null when it follows
  *  the selection: no pin, a removed account, or a WSL one (host launches never run those). */
 export function workspaceSavedHostAccountId(
@@ -86,35 +117,21 @@ export function workspaceSavedHostAccountId(
   worktreeId: string | undefined,
   store: WorkspaceAccountPinStore | undefined = installed
 ): string | null {
-  const pin = workspaceAgentAccountPin(agent, worktreeId, store)
-  const settings = pin ? store?.getSettings?.() : undefined
-  if (!pin || !settings) {
-    return null
-  }
-  if (pin.accountId === SYSTEM_DEFAULT_ACCOUNT_PIN) {
-    return SYSTEM_DEFAULT_ACCOUNT_PIN
-  }
-  if (agent === 'claude') {
-    const saved = settings.claudeManagedAccounts.find((account) => account.id === pin.accountId)
-    return saved && saved.managedAuthRuntime !== 'wsl' ? saved.id : null
-  }
-  const saved = settings.codexManagedAccounts.find((account) => account.id === pin.accountId)
-  const wsl =
-    saved?.managedHomeRuntime === 'wsl' ||
-    (saved !== undefined && parseWslUncPath(saved.managedHomePath) !== null)
-  return saved && !wsl ? saved.id : null
+  const pinned = workspacePinnedAccount(agent, worktreeId, store)
+  return pinned?.runtime === 'host' ? pinned.accountId : null
 }
 
-/** A pinned workspace's host sessions restart on its own account, so a switch cannot move them.
- *  WSL sessions follow their distro's selection, so they switch as usual. */
+/** A pinned workspace's host sessions restart on its own account, so a switch cannot move them; a
+ *  pin to a removed account refuses restarts, so a switch must not stop its panes either. WSL
+ *  sessions follow their distro's selection, so they switch as usual. */
 export function workspaceRunsOwnAccount(
   provider: string,
-  session: { worktreeId?: string; isWsl?: boolean | null; wslDistro?: string | null }
+  session: { worktreeId?: string; isWsl?: boolean | null; wslDistro?: string | null },
+  store: WorkspaceAccountPinStore | undefined = installed
 ): boolean {
-  return (
-    (provider === 'claude' || provider === 'codex') &&
-    !session.isWsl &&
-    !session.wslDistro &&
-    workspaceSavedHostAccountId(provider, session.worktreeId) !== null
-  )
+  if ((provider !== 'claude' && provider !== 'codex') || session.isWsl || session.wslDistro) {
+    return false
+  }
+  const runtime = workspacePinnedAccount(provider, session.worktreeId, store)?.runtime
+  return runtime === 'host' || runtime === 'removed'
 }

@@ -36,9 +36,11 @@ export const AGENT_LAUNCH_HANDLERS: Record<string, CommandHandler> = {
       ? await resolveCurrentWorktreeSelector(cwd, client, { agent: launch.agent })
       : await getRequiredWorktreeSelector(flags, 'worktree', cwd, client)
     const capabilities = await getAgentLaunchCapabilities(client)
-    const accountPin = capabilities
-      ? await readWorkspaceAccountPinFlag(ctx, launch.agent)
-      : undefined
+    // A replay neither saves nor sends the pin, so it must not need the account to still exist.
+    const accountPin =
+      capabilities && !launch.operationId
+        ? await readWorkspaceAccountPinFlag(ctx, launch.agent)
+        : undefined
     if (!capabilities) {
       if (launch.operationId) {
         throw new RuntimeClientError(

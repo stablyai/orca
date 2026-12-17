@@ -1,8 +1,12 @@
 import type { HandlerContext } from '../dispatch/dispatch'
-import type { AgentAccountPinUpdates } from '../../shared/agent-accounts/agent-account-pin'
+import {
+  AGENT_ACCOUNT_ID_PATTERN,
+  agentAccountPinField,
+  type AgentAccountPinUpdates
+} from '../../shared/agent-accounts/agent-account-pin'
 import { PROJECT_AGENT_ACCOUNT_PIN_RUNTIME_CAPABILITY } from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { getOptionalStringFlag } from '../arguments/flags'
+import { getPresentNonBlankStringFlag } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { resolveWorkspaceAccountPin } from './account-selection'
 import { folderIdOfSelector } from '../../shared/workspace/identity/workspace-scope'
@@ -15,7 +19,7 @@ export async function readWorkspaceAccountPinFlag(
   ctx: HandlerContext,
   agent: string | undefined
 ): Promise<AgentAccountPinUpdates | undefined> {
-  const query = getOptionalStringFlag(ctx.flags, 'account')
+  const query = getPresentNonBlankStringFlag(ctx.flags, 'account')
   if (query === undefined) {
     return undefined
   }
@@ -33,7 +37,20 @@ export async function readWorkspaceAccountPinFlag(
       'This Orca cannot pin a workspace to an account. Update Orca on the computer that runs the workspace. Nothing was changed.'
     )
   }
-  const { field, accountId } = await resolveWorkspaceAccountPin(ctx, agent, query)
+  const { field, accountId } = await resolveWorkspaceAccountPin(ctx, agent, query).catch(
+    (error: unknown) => {
+      // A replay must resend the accepted pin; an account removed since then no longer resolves.
+      const replay = ctx.flags.has('retry-request') || ctx.flags.has('retry-launch')
+      const gone = error instanceof RuntimeClientError && error.message.startsWith('No managed ')
+      if (!replay || !gone || (agent !== 'claude' && agent !== 'codex')) {
+        throw error
+      }
+      if (!AGENT_ACCOUNT_ID_PATTERN.test(query)) {
+        throw error
+      }
+      return { field: agentAccountPinField(agent), accountId: query }
+    }
+  )
   return { [field]: accountId }
 }
 

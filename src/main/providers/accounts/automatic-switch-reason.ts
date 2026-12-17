@@ -234,7 +234,7 @@ export function automaticAccountSwitchReasonText(
     case 'workspace-pinned':
       return translate(
         'accounts.automaticSwitchReason.workspacePinned',
-        "{{agent}} is out of usage on the account this workspace is set to use, so Orca didn't switch it. Choose another account for the workspace or its project to continue.",
+        "{{agent}} is out of usage on the account this workspace is set to use, so Orca didn't switch it. To continue, choose another account in the workspace's details, which wins over its project's, then start a new session.",
         { agent }
       )
   }

@@ -28,8 +28,13 @@ export async function saveWorkerWorkspaceAccountPin(
   }
   onStage('account_pin')
   const folderWorkspaceId = folderIdOfSelector(worktreeId)
-  await (folderWorkspaceId === undefined
-    ? runtime.updateManagedWorktreeMeta(`id:${worktreeId}`, pin, writer)
-    : runtime.updateFolderWorkspace(folderWorkspaceId, pin, { requireUniqueId: true }))
+  if (folderWorkspaceId === undefined) {
+    await runtime.updateManagedWorktreeMeta(`id:${worktreeId}`, pin, writer)
+  } else if (
+    !(await runtime.updateFolderWorkspace(folderWorkspaceId, pin, { requireUniqueId: true }))
+  ) {
+    // A folder removed meantime saves nothing; the worker must not start on another account.
+    throw new Error('selector_not_found')
+  }
   onStage('terminal_create')
 }

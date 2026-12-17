@@ -7,15 +7,24 @@ import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/cont
 import { workspaceRunsOwnAccount } from '../../../providers/accounts/workspace-account-pin'
 import { automaticAccountSwitchReasonText } from '../../../providers/accounts/automatic-switch-reason'
 import type { TerminalLimitSwitchOutcome } from './terminal-usage-limit-detect'
+import { cutCooldownResetAt } from '../../../../shared/settings/host-owned-settings'
+import { noteFreshOffHostLimit } from './terminal-usage-limit-cooldown'
 
 /** Panes that must stay on their account: a workspace pin, or an Antigravity pane whose chat changed. */
 export function terminalPaneStaysOutcome(
   adapter: AutomaticSwitchAdapter,
   row: AgentStatusIpcPayload,
   pane: AutomaticSwitchTerminalPane,
-  limit: AutomaticSwitchTerminalLimit | null
+  limit: AutomaticSwitchTerminalLimit | null,
+  spent?: { account: string | null; turnEndedAt: number; now: number }
 ): TerminalLimitSwitchOutcome | undefined {
   if (workspaceRunsOwnAccount(adapter.provider, pane.pty)) {
+    // The pinned account is still spent, so later launches and switches must see its limit.
+    if (limit && spent && adapter.terminal?.hostAccount() !== spent.account) {
+      const { account, turnEndedAt, now } = spent
+      const resetAt = cutCooldownResetAt({ resetsAt: limit.resetsAt, turnEndedAt }, now)
+      noteFreshOffHostLimit(adapter, account, limit, turnEndedAt, resetAt, now)
+    }
     const reasonText = automaticAccountSwitchReasonText('workspace-pinned', adapter.label)
     return limit ? { outcome: 'unmoved', reasonText } : { outcome: 'unmoved' }
   }

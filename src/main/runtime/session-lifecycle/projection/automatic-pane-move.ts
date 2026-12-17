@@ -107,10 +107,12 @@ export class AutomaticPaneMover {
       const revision = terminal.accountRevision?.()
       const sameAccount = () =>
         terminal.accountRevision?.() === revision && terminal.hostAccount() === target
+      // The workspace may be pinned while the move waits, so its stop rechecks the pin.
       const canMoveNow = () =>
         this.deps.isSwitchingEnabled() &&
         terminal.resumes &&
         sameAccount() &&
+        !workspaceRunsOwnAccount(provider, pane.pty) &&
         options?.isCurrent?.() !== false &&
         (deadline === undefined || now() < deadline) &&
         isAgentPaneIdlePhase(this.deps.phaseOf(pane.paneKey))

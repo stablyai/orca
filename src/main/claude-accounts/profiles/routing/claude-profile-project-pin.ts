@@ -45,39 +45,68 @@ export type ClaudeProjectPinRouter = {
   accountHome(accountId: string): string
   coveredBySystemDefault(accountId: string): boolean
   savedAccount(accountId: string): ClaudeManagedAccount | undefined
+  routedHome(availability: 'checked', pin: string): string | null
+}
+
+/** The launch's pin, refusing one whose folder is gone, since setup would quietly recreate it. A
+ *  pin System default covers runs without its folder. */
+export function claudeLaunchPinnedAccountId(
+  router: ClaudeProjectPinRouter,
+  target: AccountPinTarget | undefined
+): string | null {
+  const accountId = claudePinnedAccountId(router, target)
+  if (accountId) {
+    // Throws when the pinned account's folder is gone.
+    router.routedHome('checked', accountId)
+  }
+  return accountId
 }
 
 /** Each pinned account keeps its own pointer beside its folder, so its panes ignore the selection
- *  and the pointer goes away with the account. */
+ *  and the pointer goes away with the account. Null writes the pointer of a pin that cannot run. */
 export function writeClaudeProjectPointer(
   router: ClaudeProjectPinRouter,
-  accountId: string
+  accountId: string | null
 ): string {
   const system = accountId === SYSTEM_DEFAULT_ACCOUNT_PIN
-  const pointer = system
-    ? join(dirname(router.pointerPath), 'pinned-system-default')
-    : join(dirname(router.accountHome(accountId)), 'project-pointer')
-  // An empty pointer runs System default, which a covered account's login already is.
+  const pointer =
+    accountId === null || system
+      ? join(dirname(router.pointerPath), system ? 'pinned-system-default' : 'pinned-unavailable')
+      : join(dirname(router.accountHome(accountId)), 'project-pointer')
+  // Empty runs System default, which a covered account's login already is; a value that names no
+  // folder makes the shell's `claude` refuse rather than run another login.
   const home =
-    system || router.coveredBySystemDefault(accountId) ? '' : router.accountHome(accountId)
+    accountId === null
+      ? 'unavailable'
+      : system || router.coveredBySystemDefault(accountId)
+        ? ''
+        : router.accountHome(accountId)
   writeClaudePointerFile(pointer, home)
   return pointer
 }
 
-/** A pin that cannot be written falls back to the selection rather than block a terminal. */
+export type ClaudeTerminalPin =
+  | { accountId: string | null; pointer: string; unavailable?: false }
+  | { accountId: null; pointer: string; unavailable: true }
+
+/** A terminal still opens when its workspace's pin names a removed account or a missing folder,
+ *  but its `claude` refuses instead of following the selection; a pointer that cannot be written
+ *  throws for the same reason. Claude launches refuse earlier, when they prepare their account. */
 export function pinnedClaudePointer(
   router: ClaudeProjectPinRouter,
   target: AccountPinTarget | undefined,
   selectionPointer: string
-): { accountId: string | null; pointer: string } {
-  const accountId = claudePinnedAccountId(router, target)
-  if (!accountId) {
-    return { accountId: null, pointer: selectionPointer }
-  }
+): ClaudeTerminalPin {
+  let accountId: string | null
   try {
-    return { accountId, pointer: writeClaudeProjectPointer(router, accountId) }
+    accountId = claudeLaunchPinnedAccountId(router, target)
+    if (!accountId) {
+      return { accountId: null, pointer: selectionPointer }
+    }
   } catch (error) {
-    console.warn('[claude-profile] Could not pin the workspace account:', error)
-    return { accountId: null, pointer: selectionPointer }
+    console.warn('[claude-profile] Could not use the workspace account pin:', error)
+    accountId = null
   }
+  const pointer = writeClaudeProjectPointer(router, accountId)
+  return accountId ? { accountId, pointer } : { accountId: null, pointer, unavailable: true }
 }

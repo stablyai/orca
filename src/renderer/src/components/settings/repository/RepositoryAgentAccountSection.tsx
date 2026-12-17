@@ -51,10 +51,11 @@ function AgentRow({
   const t = useTranslate()
   const [saveFailed, setSaveFailed] = useState(false)
   const [saving, setSaving] = useState(false)
-  if (!accounts || accounts.choices.length === 0) {
+  const field = agentAccountPinField(agent)
+  // A pin to a removed account refuses launches, so its control stays to clear it.
+  if (!accounts || (accounts.choices.length === 0 && !repo[field])) {
     return null
   }
-  const field = agentAccountPinField(agent)
   return (
     <div className="space-y-1">
       <AgentAccountPinSelect
@@ -106,7 +107,11 @@ export function RepositoryAgentAccountSection({
   const host = { hostId: getRepoExecutionHostId(repo), path: repo.path }
   const claude = useHostAgentAccounts('claude', host)
   const codex = useHostAgentAccounts('codex', host)
-  const none = !claude?.choices.length && !codex?.choices.length
+  const none =
+    !claude?.choices.length &&
+    !codex?.choices.length &&
+    !repo.claudeAccountId &&
+    !repo.codexAccountId
   return (
     <SearchableSetting
       title={entry.title}

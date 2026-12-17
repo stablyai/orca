@@ -271,7 +271,8 @@ export class TerminalUsageLimit {
     if (onward && !onwardAccount) {
       return UNMOVED
     }
-    const stays = terminalPaneStaysOutcome(adapter, row, pane, limit)
+    const spent = { account, turnEndedAt: entry.turnEndedAt, now }
+    const stays = terminalPaneStaysOutcome(adapter, row, pane, limit, spent)
     if (stays) {
       return stays
     }

@@ -9,23 +9,32 @@ import { workspaceRunsOwnAccount } from './workspace-account-pin'
  * they say why instead of quietly continuing on the account that ran out. The rest switch as usual.
  */
 export async function switchAroundWorkspacePins<
-  R extends { provider: 'claude' | 'codex'; cuts: readonly AutomaticAccountSwitchCut[] }
+  R extends {
+    provider: 'claude' | 'codex'
+    cuts: readonly AutomaticAccountSwitchCut[]
+    isCurrent: (cut: AutomaticAccountSwitchCut) => boolean
+  }
 >(
   request: R,
   switchUnpinned: (request: R) => Promise<AutomaticAccountSwitchResult | undefined>
 ): Promise<AutomaticAccountSwitchResult | undefined> {
-  const pinned = request.cuts.filter((cut) =>
+  const runsOwn = (cut: AutomaticAccountSwitchCut): boolean =>
     workspaceRunsOwnAccount(request.provider, {
       worktreeId: cut.record?.location.workspaceId,
       wslDistro: cut.record?.location.wslDistro
     })
-  )
+  // A workspace pinned while the switch prepares supersedes it before it commits.
+  const isCurrent = (cut: AutomaticAccountSwitchCut): boolean =>
+    request.isCurrent(cut) && !runsOwn(cut)
+  const pinned = request.cuts.filter(runsOwn)
   if (pinned.length === 0) {
-    return switchUnpinned(request)
+    return switchUnpinned({ ...request, isCurrent })
   }
   const reasons = pinned.map((cut) => ({ cut, reason: 'workspace-pinned' as const }))
   const unpinned = request.cuts.filter((cut) => !pinned.includes(cut))
-  const result = unpinned.length ? await switchUnpinned({ ...request, cuts: unpinned }) : undefined
+  const result = unpinned.length
+    ? await switchUnpinned({ ...request, cuts: unpinned, isCurrent })
+    : undefined
   if (!result) {
     return { reasons }
   }
