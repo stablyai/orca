@@ -9,6 +9,7 @@ import type {
   HostedReviewProvider,
   HostedReviewState
 } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { Translate } from '@/i18n/use-translate'
 
 export const STATE_INFO = {
   merged: [GitMerge, 'text-purple-600 dark:text-purple-400'],
@@ -25,6 +26,16 @@ export function getPullRequestStateIcon(
   return [state === 'open' && provider === 'gitlab' ? GitMerge : BaseIcon, tone]
 }
 
+export function getPullRequestStateWord(state: HostedReviewState, t: Translate): string {
+  return state === 'draft'
+    ? t('pullRequestSidebar.statusDraft', 'Draft')
+    : state === 'open'
+      ? t('pullRequestSidebar.readyForReview', 'Ready for review')
+      : state === 'closed'
+        ? t('pullRequestSidebar.statusClosed', 'Closed')
+        : t('pullRequestSidebar.statusMerged', 'Merged')
+}
+
 export function resolvePullRequestTabIcon(
   review:
     | {
@@ -33,10 +44,10 @@ export function resolvePullRequestTabIcon(
       }
     | null
     | undefined
-): { icon: LucideIcon; iconClassName?: string } {
+): { icon: LucideIcon; iconClassName?: string; state?: HostedReviewState } {
   if (!review?.state) {
     return { icon: GitPullRequest }
   }
   const [icon, iconClassName] = getPullRequestStateIcon(review.state, review.provider)
-  return { icon, iconClassName }
+  return { icon, iconClassName, state: review.state }
 }

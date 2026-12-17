@@ -11,6 +11,17 @@ import { endSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 import { appStoreActions } from '@/store/actions'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 
+// Routing reads only the tabs and the workspace, so new activity-item fields never reach it.
+type RoutingItems = Pick<
+  RightSidebarActivityItems,
+  | 'visibleItems'
+  | 'activeFolderWorkspaceKey'
+  | 'pluginSystemEnabled'
+  | 'pluginFetchStatus'
+  | 'installedPluginTabKeys'
+  | 'isBotPage'
+>
+
 // The last route request the panel saw, kept across unmounts: Settings unmounts it, and a request
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
 let seenRouteRequestId = 0
@@ -29,7 +40,7 @@ export function useRightSidebarTabSelection(
     pluginFetchStatus,
     installedPluginTabKeys,
     isBotPage
-  }: RightSidebarActivityItems,
+  }: RoutingItems,
   lastRequestId = seenRouteRequestId,
   rememberedFolderTab?: ActiveRightSidebarTab
 ) {
@@ -55,9 +66,7 @@ export function useRightSidebarTabSelection(
   return { effectiveTab, normalizedActiveTab, rightSidebarTab, rightSidebarRouteRequestId }
 }
 
-export function useRightSidebarTabRouting(
-  items: RightSidebarActivityItems
-): RightSidebarTabRouting {
+export function useRightSidebarTabRouting(items: RoutingItems): RightSidebarTabRouting {
   const { visibleItems, activeFolderWorkspaceKey, pluginSystemEnabled, pluginFetchStatus } = items
   const rememberedFolderTabByWorkspaceKeyRef = useRef<Record<string, ActiveRightSidebarTab>>({})
   const lastRightSidebarRouteRequestIdRef = useRef(seenRouteRequestId)

@@ -31,6 +31,8 @@ export type ActivityBarItem = {
   iconClassName?: string
   title: string
   accessibleTitle?: string
+  /** Spoken after the name for state the icon shows only by its shape and color. */
+  stateLabel?: string
   shortcut: string
   /** When true, hidden for non-git (folder-mode) repos. */
   gitOnly?: boolean
