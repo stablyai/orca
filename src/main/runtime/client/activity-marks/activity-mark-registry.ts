@@ -1,6 +1,8 @@
 // This host's Activity marks (read / clear / manual unread) for every device: devices send per-key changes, the
 // host applies them in arrival order, numbers each change and tells subscribers; a device reads what changed
 // since the revision it holds. Storage stays the three persisted UI fields, so existing readers are unchanged.
+import { chatPaneKey } from '../../../../shared/agent-session/view/chat-pane-address'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { randomUUID } from 'node:crypto'
 import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
 import {
@@ -20,7 +22,7 @@ import {
   capPaneKeyTimestampRecord
 } from '../../../../shared/agent-session/view/pane-key-timestamp-record'
 
-export type MarkStore = {
+export type MarkStore = Pick<RuntimeStore, 'getWorkspaceSession' | 'getWorkspaceSessionHostIds'> & {
   getUI: () => PersistedUIState
   updateUI: (updates: Partial<PersistedUIState>) => void
   onUIChanged?: (listener: (ui: Readonly<PersistedUIState>) => void) => () => void
@@ -128,7 +130,7 @@ export class ActivityMarkRegistry {
           Object.keys(marks[field]).length > PANE_KEY_TIMESTAMP_MAX_ENTRIES
             ? capPaneKeyTimestampRecord(
                 marks[field],
-                this.evictionRetain(changes),
+                this.evictionRetain(field, changes),
                 undefined,
                 ACTIVITY_MARK_EVICT_TO
               )
@@ -186,13 +188,29 @@ export class ActivityMarkRegistry {
     return { ...base, reset: false, marks }
   }
 
-  private evictionRetain(changes: Readonly<Record<string, unknown>>): Record<string, number> {
+  private evictionRetain(
+    field: ActivityMarkField,
+    changes: Readonly<Record<string, unknown>>
+  ): Record<string, number> {
     const retain: Record<string, number> = {}
     for (const key of this.live) {
       retain[key] = 1
     }
     for (const key of Object.keys(changes)) {
       retain[key] = 1
+    }
+    // A restoring window may not have reported its open chats yet.
+    if (field === 'acknowledgedAgentsByPaneKey' && this.store.getWorkspaceSession) {
+      for (const host of this.store.getWorkspaceSessionHostIds?.() ?? [undefined]) {
+        const session = this.store.getWorkspaceSession(host)
+        for (const tabs of Object.values(session.unifiedTabs ?? {})) {
+          for (const tab of tabs) {
+            if (tab.contentType === 'agent-session') {
+              retain[chatPaneKey(tab.entityId)] = 1
+            }
+          }
+        }
+      }
     }
     return retain
   }

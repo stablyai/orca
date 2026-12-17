@@ -65,6 +65,10 @@ export function hydrateChatReadMarks(
   const liveRetain = livePaneKeysToRetain(state)
   baseline = { ...baseline }
   for (const field of CHAT_READ_MARK_FIELDS) {
+    // Startup can hydrate marks before the tabs that protect them from eviction.
+    if (field === 'acknowledgedAgentsByPaneKey' && !state.workspaceSessionReady) {
+      continue
+    }
     // Live panes keep every mark: an evicted read mark would turn a read row unread again.
     baseline[field] = web
       ? capWebChatReadMarkRecord(field, baseline[field], liveRetain)

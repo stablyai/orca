@@ -1,3 +1,5 @@
+import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import { type WorkerSettlement, withWorkerCompletionReads } from './worker-completion-read'
 import { createDraftOverlay } from '../../../status-transaction/draft-overlay'
 import {
   recordDraft,
@@ -29,21 +31,7 @@ export type AgentStatusStateUpdate =
   | Partial<AppState>
   | ((state: AppState, changedPaneKeys: Set<string>) => AppState | Partial<AppState>)
 
-export type AgentStatusRuntime = {
-  projectConversation: typeof projectAgentPaneConversation
-  storeOwner: { getState: () => AppState }
-  get: () => AppState
-  subscribeAgentStatusChanges: (listener: AgentStatusChangeListener) => () => void
-  set: (update: AgentStatusStateUpdate) => void
-  runAfterCommit: (effect: () => void) => void
-  applyGeneratedTabTitleUpdate: (update: GeneratedTabTitleUpdate) => void
-  requestFreshness: (acceptedInBatch: boolean) => void
-  freshness: ReturnType<typeof createFreshnessScheduler>
-  transactAgentStatuses: <Result>(
-    operation: (transaction: AgentStatusBatchTransaction) => Result
-  ) => Result
-  clearSleepingAgentSessionsByPaneKey: (paneKeys: readonly string[]) => void
-}
+export type AgentStatusRuntime = ReturnType<typeof createAgentStatusRuntime>
 
 export function createAgentStatusRuntime(
   storeSet: Parameters<StateCreator<AppState>>[0],
@@ -52,7 +40,7 @@ export function createAgentStatusRuntime(
     AgentStatusSlice,
     'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus'
   >
-): AgentStatusRuntime {
+) {
   const listeners = new Set<AgentStatusChangeListener>()
   const pendingChanges: AgentStatusChange[][] = []
   let committing = 0
@@ -92,7 +80,8 @@ export function createAgentStatusRuntime(
   const commit = (
     patch: AppState | Partial<AppState>,
     before: AppState,
-    paneKeys: ReadonlySet<string>
+    paneKeys: ReadonlySet<string>,
+    settled?: ReadonlyMap<string, WorkerSettlement>
   ): void => {
     const changes: AgentStatusChange[] = []
     const rows = patch.agentStatusByPaneKey ?? before.agentStatusByPaneKey
@@ -106,7 +95,7 @@ export function createAgentStatusRuntime(
     committing++
     pendingChanges.push(changes)
     try {
-      storeSet(patch, false)
+      storeSet(withWorkerCompletionReads(before, patch, changes, settled), false)
       if (storeGet() !== before) {
         freshness.noteChanges(changes)
       }
@@ -120,6 +109,8 @@ export function createAgentStatusRuntime(
     }
   }
   let batchedAgentStatusState: AppState | null = null
+  // A whole turn can begin and end between the two snapshots seen by commit.
+  let batchSettlements: Map<string, WorkerSettlement> | undefined
   let batchedAgentStatusTouchedKeys: Set<keyof AppState> | null = null
   // Staged in-place mutations cannot signal changes by identity; count every accepted write.
   let batchedAgentStatusRevision = 0
@@ -238,6 +229,7 @@ export function createAgentStatusRuntime(
     const clearBatchState = (): void => {
       conversationDraft = null
       conversationBuilt = null
+      batchSettlements = undefined
       batchedPaneKeys = null
       batchedAgentStatusState = null
       batchedAgentStatusTouchedKeys = null
@@ -247,6 +239,7 @@ export function createAgentStatusRuntime(
     }
     try {
       const result = operation(batchTransaction)
+      const settled = batchSettlements
       const nextState = batchedAgentStatusState
       const effects = batchedAgentStatusEffects
       const generatedTabTitleUpdates = batchedGeneratedTabTitleUpdates
@@ -258,7 +251,8 @@ export function createAgentStatusRuntime(
         commit(
           buildAgentStatusBatchPatch(initialState, nextState, touchedKeys),
           initialState,
-          paneKeys
+          paneKeys,
+          settled
         )
       }
       if (generatedTabTitleUpdates.length > 0) {
@@ -304,6 +298,12 @@ export function createAgentStatusRuntime(
 
   return {
     projectConversation,
+    noteWorkerSettlement(previous: AgentStatusEntry | undefined, current: AgentStatusEntry) {
+      if (batchedAgentStatusState && previous && previous.state !== 'done') {
+        batchSettlements ??= new Map()
+        batchSettlements.set(current.paneKey, { previous, stateStartedAt: current.stateStartedAt })
+      }
+    },
     subscribeAgentStatusChanges,
     storeOwner: { getState: storeGet },
     get,
