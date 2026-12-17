@@ -35,6 +35,7 @@ export type NativeChatGlobalSettings = {
   nativeChatScrollToLatestOnSend?: boolean
   /** The changed-files card under each turn that edited files. Absent means on. */
   nativeChatTurnDiffSummary?: boolean
+  nativeChatDiscoverArtifacts?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */
   nativeChatCiResultLines?: boolean
   /** A "New" line above what arrived while the reader was away. Absent follows the default below. */

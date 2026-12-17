@@ -50,6 +50,22 @@ export function ChatTurnActivitySetting({
         />
       </SearchableSetting>
       <SearchableSetting
+        {...entries.artifacts}
+        id={entries.artifacts.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.artifacts.title}
+          description={entries.artifacts.description}
+          checked={settings.nativeChatDiscoverArtifacts === true}
+          ariaLabel={entries.artifacts.title}
+          onChange={() =>
+            updateSettings({ nativeChatDiscoverArtifacts: !settings.nativeChatDiscoverArtifacts })
+          }
+        />
+      </SearchableSetting>
+      <SearchableSetting
         {...entries.openedPullRequests}
         id={entries.openedPullRequests.targetSectionId}
         forceVisible={forceVisible}

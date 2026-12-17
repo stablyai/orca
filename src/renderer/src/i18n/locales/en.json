@@ -25821,7 +25821,9 @@
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "rich text"
+        "composerMarkdownSearchRichText": "rich text",
+        "artifactsTitle": "Detect generated files",
+        "artifactsCopy": "Include images, documents and archives in File changes per turn. Detection uses Git status and file metadata during live turns and may include changes from other apps."
       },
       "voice": {
         "dictationLanguage": {

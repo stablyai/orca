@@ -28,6 +28,14 @@ export const getChatTurnActivityEntriesByKey = createLocalizedCatalog(
           ...translateSearchKeyword('components.settings.nativeChat.turnDiffsSearchEdits', 'edits')
         ]
       },
+      artifacts: {
+        targetSectionId: 'chat-turn-artifacts',
+        title: translate('components.settings.nativeChat.artifactsTitle', 'Detect generated files'),
+        description: translate(
+          'components.settings.nativeChat.artifactsCopy',
+          'Include images, documents and archives in File changes per turn. Detection uses Git status and file metadata during live turns and may include changes from other apps.'
+        )
+      },
       openedPullRequests: {
         targetSectionId: NATIVE_CHAT_OPENED_PULL_REQUESTS_SETTING_SECTION_ID,
         title: translate(

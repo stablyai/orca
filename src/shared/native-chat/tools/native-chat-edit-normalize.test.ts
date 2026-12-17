@@ -1,6 +1,6 @@
 import { structuredPatch } from 'diff'
 import { describe, expect, it } from 'vitest'
-import { editFilesFromToolPair } from './native-chat-edit-normalize'
+import { editFilesFromToolPair, isEditToolName } from './native-chat-edit-normalize'
 
 const ENVELOPE = '*** Begin Patch\n*** Update File: a.txt\n@@\n-old\n+new\n*** End Patch'
 const HEREDOC = `apply_patch <<'EOF'\n${ENVELOPE}\nEOF`
@@ -116,4 +116,30 @@ describe('editFilesFromToolPair', () => {
     const files = editFilesFromToolPair({ name, input, result: { output } })
     expect(files?.[0]?.path).toBe(path)
   })
+})
+
+it('normalizes Pi snippet arrays and whole writes through the card eligibility check', () => {
+  for (const name of ['edit', 'write', 'EdIt']) {
+    expect(isEditToolName(name)).toBe(true)
+  }
+  expect(
+    editFilesFromToolPair({
+      name: 'edit',
+      state: 'completed',
+      input: {
+        path: 'a',
+        edits: [
+          { oldText: 'before', newText: 'after' },
+          { oldText: 'x', newText: 'y' }
+        ]
+      }
+    })
+  ).toMatchObject([{ path: 'a', added: 2, removed: 2, lineNumbersKnown: false }])
+  expect(
+    editFilesFromToolPair({
+      name: 'write',
+      state: 'completed',
+      input: { path: 'b', content: 'hello' }
+    })
+  ).toMatchObject([{ path: 'b', added: 1, changeKind: 'edited' }])
 })
