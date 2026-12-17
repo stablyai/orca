@@ -37,6 +37,7 @@ export function setupGuestShortcutForwarding(args: {
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
   getSplitFocusEligibility?: (browserTabId: string) => BrowserSplitFocusEligibility | null
+  splitFocusSourcePageId?: () => string | null
   /** False for plugin frames (see GuestShortcutForwardContext). */
   browserPage?: boolean
   /** Resolves the zoom target id for a non-browser-page guest that still owns page zoom. */
@@ -54,6 +55,7 @@ export function setupGuestShortcutForwarding(args: {
     resolveWorktreeId,
     resolveWorkspaceId,
     getSplitFocusEligibility,
+    splitFocusSourcePageId,
     browserPage,
     pageZoomId
   } = args
@@ -74,6 +76,7 @@ export function setupGuestShortcutForwarding(args: {
     resolveWorktreeId,
     resolveWorkspaceId,
     getSplitFocusEligibility,
+    splitFocusSourcePageId,
     forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => {
       event.preventDefault()
       const targetPageId = pageZoomId ? pageZoomId() : browserTabId

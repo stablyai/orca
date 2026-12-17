@@ -1,4 +1,7 @@
-import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
+import {
+  cancelBrowserFocusRequest,
+  requestBrowserFocus
+} from '@/components/browser-pane/host-guest/input/browser-focus'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
 import { getTabGroupBodyElement } from '@/components/tab-group/drag/tab-group-panel-split-target'
 import { getEffectiveLayoutForWorktree } from '@/components/terminal/workspace-mounting/split-group-mount'
@@ -30,11 +33,34 @@ export {
 const EDITOR_INPUT_SELECTOR =
   '.monaco-editor textarea.inputarea, textarea.inputarea, .ProseMirror[contenteditable="true"], [contenteditable="true"]'
 let focusNavigationSeq = 0
+let splitFocusBrowserPageId: string | null = null
+
+/** Only the latest split navigation may hold a browser focus request; an earlier target stops retrying. */
+function claimSplitBrowserFocus(pageId: string | null): void {
+  if (splitFocusBrowserPageId !== null && splitFocusBrowserPageId !== pageId) {
+    cancelBrowserFocusRequest(splitFocusBrowserPageId)
+  }
+  splitFocusBrowserPageId = pageId
+}
+
+/** Main moves WebContents focus to the host before forwarding, so a chord that navigates nowhere hands it back. */
+function returnFocusToSourceBrowserPage(sourceBrowserPageId: string | undefined): boolean {
+  if (!sourceBrowserPageId) {
+    return false
+  }
+  claimSplitBrowserFocus(sourceBrowserPageId)
+  requestBrowserFocus({ pageId: sourceBrowserPageId, target: 'webview' })
+  return true
+}
 
 export function computeBrowserSplitFocusEligibilityByWorkspace(
   state: Pick<
     ReturnType<typeof useAppStore.getState>,
-    'layoutByWorktree' | 'groupsByWorktree' | 'activeGroupIdByWorktree' | 'unifiedTabsByWorktree'
+    | 'layoutByWorktree'
+    | 'groupsByWorktree'
+    | 'activeGroupIdByWorktree'
+    | 'unifiedTabsByWorktree'
+    | 'browserPagesByWorkspace'
   >
 ): Record<string, BrowserSplitFocusEligibility> {
   const result: Record<string, BrowserSplitFocusEligibility> = {}
@@ -51,11 +77,18 @@ export function computeBrowserSplitFocusEligibilityByWorkspace(
       state.activeGroupIdByWorktree
     )
     for (const tab of browserTabs) {
-      result[tab.entityId] = resolveHorizontalSplitFocusEligibility({
+      const eligibility = resolveHorizontalSplitFocusEligibility({
         layout,
         groups,
         activeGroupId: tab.groupId
       })
+      result[tab.entityId] = eligibility
+      // Main knows a document preview only by its page id, not its browser workspace.
+      for (const page of state.browserPagesByWorkspace[tab.entityId] ?? []) {
+        if (page.docLocation) {
+          result[page.id] = eligibility
+        }
+      }
     }
   }
   return result
@@ -68,6 +101,15 @@ function blurActiveElement(): void {
 }
 
 function focusTabGroupSurface(worktreeId: string, groupId: string, navigationSeq: number): void {
+  claimSplitBrowserFocus(focusTabGroupSurfaceOnce(worktreeId, groupId, navigationSeq))
+}
+
+/** Returns the browser page asked to take focus, if any. */
+function focusTabGroupSurfaceOnce(
+  worktreeId: string,
+  groupId: string,
+  navigationSeq: number
+): string | null {
   const state = useAppStore.getState()
   const group = (state.groupsByWorktree[worktreeId] ?? []).find(
     (candidate) => candidate.id === groupId
@@ -78,7 +120,7 @@ function focusTabGroupSurface(worktreeId: string, groupId: string, navigationSeq
 
   if (!activeTab) {
     blurActiveElement()
-    return
+    return null
   }
 
   if (activeTab.contentType === 'terminal') {
@@ -101,14 +143,14 @@ function focusTabGroupSurface(worktreeId: string, groupId: string, navigationSeq
         return latestGroup?.activeTabId === targetTabId
       }
     })
-    return
+    return null
   }
 
   if (activeTab.contentType === 'agent-session' || activeTab.contentType === 'room') {
     // Release an active editor/input so native chat composer reveal focus does not preserve the previous split's editor.
     blurActiveElement()
     requestNativeChatComposerFocus(activeTab.id)
-    return
+    return null
   }
 
   if (activeTab.contentType === 'browser') {
@@ -123,9 +165,9 @@ function focusTabGroupSurface(worktreeId: string, groupId: string, navigationSeq
       : undefined
     requestBrowserFocus({
       pageId,
-      target: page && isBlankBrowserUrl(page.url) ? 'address-bar' : 'webview'
+      target: page && !page.docLocation && isBlankBrowserUrl(page.url) ? 'address-bar' : 'webview'
     })
-    return
+    return pageId
   }
 
   if (toVisibleTabType(activeTab.contentType) === 'editor') {
@@ -134,11 +176,12 @@ function focusTabGroupSurface(worktreeId: string, groupId: string, navigationSeq
     const editorInput = body?.querySelector<HTMLElement>(EDITOR_INPUT_SELECTOR)
     if (editorInput) {
       editorInput.focus()
-      return
+      return null
     }
   }
 
   blurActiveElement()
+  return null
 }
 
 export function focusTabGroupInDirection(
@@ -166,13 +209,13 @@ export function focusTabGroupInDirection(
   }
 
   if (!resolvedWorktreeId) {
-    return false
+    return returnFocusToSourceBrowserPage(options.sourceBrowserPageId)
   }
 
   const groups = state.groupsByWorktree[resolvedWorktreeId] ?? []
   const liveGroupIds = new Set(groups.map((group) => group.id))
   if (liveGroupIds.size < 2) {
-    return false
+    return returnFocusToSourceBrowserPage(options.sourceBrowserPageId)
   }
 
   const layout = getEffectiveLayoutForWorktree(
@@ -183,7 +226,7 @@ export function focusTabGroupInDirection(
   )
   const pruned = pruneLiveLayout(layout, liveGroupIds)
   if (!hasHorizontalSplit(pruned)) {
-    return false
+    return returnFocusToSourceBrowserPage(options.sourceBrowserPageId)
   }
   if (options.claimOnly) {
     return true
@@ -197,9 +240,7 @@ export function focusTabGroupInDirection(
   })
   if (!targetGroupId) {
     // Still claim the chord at the outer horizontal edge so Terminal/Chat/Editor do not receive stray input.
-    if (options.sourceBrowserPageId) {
-      requestBrowserFocus({ pageId: options.sourceBrowserPageId, target: 'webview' })
-    }
+    returnFocusToSourceBrowserPage(options.sourceBrowserPageId)
     return true
   }
 

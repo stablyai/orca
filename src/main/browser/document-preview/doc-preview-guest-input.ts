@@ -1,4 +1,5 @@
 import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import type { BrowserSplitFocusEligibility } from '../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import { setupGuestEscapeForwarding } from '../guest-lifecycle/input/shortcuts/browser-guest-escape-forwarding'
 import { setupGrabShortcutForwarding } from '../guest-lifecycle/input/shortcuts/browser-guest-grab-shortcuts'
 import { setupGuestShortcutForwarding } from '../guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding'
@@ -15,13 +16,15 @@ export function attachWorkspaceDocGuestInput({
   host,
   hasActiveGrabOp,
   getKeybindings,
-  getFloatingWorkspaceShortcutsActive
+  getFloatingWorkspaceShortcutsActive,
+  getSplitFocusEligibility
 }: {
   guest: Electron.WebContents
   host: Electron.WebContents
   hasActiveGrabOp: (browserPageId: string) => boolean
   getKeybindings: () => KeybindingOverrides | undefined
   getFloatingWorkspaceShortcutsActive: () => boolean
+  getSplitFocusEligibility: (browserPageId: string) => BrowserSplitFocusEligibility | null
 }): () => void {
   const resolveHost = (): Electron.WebContents | null => (host.isDestroyed() ? null : host)
   const disposeEscapeForwarding = setupGuestEscapeForwarding({
@@ -45,12 +48,18 @@ export function attachWorkspaceDocGuestInput({
   })
   // Why: a focused preview swallows keys, so Orca's window shortcuts (Ctrl+Tab, close tab) are
   // forwarded to its own host as for plugin frames; browser-page chords except zoom stay with the document.
+  // Split focus moves from the bound page, which is unknown before the grant binds.
   const disposeShortcutForwarding = setupGuestShortcutForwarding({
     browserTabId: `workspace-doc:${guest.id}`,
     guest,
     resolveRenderer: resolveHost,
     getKeybindings,
     getFloatingWorkspaceShortcutsActive,
+    getSplitFocusEligibility: () => {
+      const browserPageId = readDocPreviewGuestBoundPageId(guest)
+      return browserPageId ? getSplitFocusEligibility(browserPageId) : null
+    },
+    splitFocusSourcePageId: () => readDocPreviewGuestBoundPageId(guest),
     browserPage: false,
     pageZoomId: () => readDocPreviewGuestBoundPageId(guest)
   })

@@ -5,6 +5,12 @@ import {
 } from '../../tab-bar/strip/tab-strip-pointer-gesture'
 import { useWebviewDragPassthroughActive } from '../host-guest/drag/use-webview-drag-passthrough-active'
 import { isWebviewDragPassthroughActive } from '../host-guest/drag/webview-drag-passthrough'
+import {
+  consumeBrowserFocusRequest,
+  ORCA_BROWSER_FOCUS_CANCEL_EVENT,
+  ORCA_BROWSER_FOCUS_REQUEST_EVENT,
+  readBrowserFocusEventPageId
+} from '../host-guest/input/browser-focus'
 
 const GUEST_FOCUS_FRAMES = 10
 
@@ -123,6 +129,23 @@ export function useDocPreviewGuestFocus({
         offerPending = false
       }
     }
+    // Split navigation names this page as a browser focus target; a preview has no address bar, so focus the document.
+    const onFocusRequest = (event: Event): void => {
+      if (
+        readBrowserFocusEventPageId(event) === previewId &&
+        consumeBrowserFocusRequest(previewId) !== null
+      ) {
+        offerFocus(false)
+      }
+    }
+    const onFocusCancel = (event: Event): void => {
+      if (readBrowserFocusEventPageId(event) === previewId && offerPending) {
+        window.cancelAnimationFrame(frameId)
+        offerPending = false
+      }
+    }
+    window.addEventListener(ORCA_BROWSER_FOCUS_REQUEST_EVENT, onFocusRequest)
+    window.addEventListener(ORCA_BROWSER_FOCUS_CANCEL_EVENT, onFocusCancel)
     window.addEventListener('focus', reofferFocus)
     window.addEventListener('blur', onWindowBlur)
     window.addEventListener('pointerdown', onPress, true)
@@ -130,6 +153,8 @@ export function useDocPreviewGuestFocus({
     window.addEventListener('pointercancel', onRelease, true)
     return () => {
       unsubscribeGestureRelease?.()
+      window.removeEventListener(ORCA_BROWSER_FOCUS_REQUEST_EVENT, onFocusRequest)
+      window.removeEventListener(ORCA_BROWSER_FOCUS_CANCEL_EVENT, onFocusCancel)
       window.removeEventListener('focus', reofferFocus)
       window.removeEventListener('blur', onWindowBlur)
       window.removeEventListener('pointerdown', onPress, true)

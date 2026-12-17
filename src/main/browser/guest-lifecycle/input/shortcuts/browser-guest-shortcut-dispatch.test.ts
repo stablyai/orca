@@ -208,6 +208,60 @@ describe('forwardGuestShortcutInput worktree navigation', () => {
     ])
   })
 
+  it('forwards split-group focus from a document preview as its bound page', () => {
+    const sent: unknown[] = []
+    let prevented = false
+    const renderer = {
+      focus: () => {},
+      send: (channel: string, payload?: unknown) => sent.push([channel, payload])
+    }
+    const handled = forwardGuestShortcutInput(
+      {
+        browserTabId: 'workspace-doc:17',
+        browserPage: false,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only focus() and send() are used on the resolved host WebContents.
+        resolveRenderer: () => renderer as unknown as Electron.WebContents,
+        getKeybindings: () => ({}),
+        getSplitFocusEligibility: () => ({
+          hasHorizontalSplit: true,
+          canFocusLeft: true,
+          canFocusRight: false
+        }),
+        splitFocusSourcePageId: () => 'doc-page-3',
+        forwardBrowserPageZoom: () => {}
+      },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only preventDefault() is invoked on the before-input-event object.
+      { preventDefault: () => (prevented = true) } as unknown as Electron.Event,
+      {
+        type: 'keyDown',
+        key: 'ArrowLeft',
+        code: 'ArrowLeft',
+        meta: false,
+        control: true,
+        alt: false,
+        shift: true
+      }
+    )
+
+    expect(handled).toBe(true)
+    expect(prevented).toBe(true)
+    expect(sent).toEqual([
+      [
+        'ui:browserPageTabShortcut',
+        {
+          key: 'ArrowLeft',
+          code: 'ArrowLeft',
+          alt: false,
+          meta: false,
+          control: true,
+          shift: true,
+          doubleTapModifier: undefined,
+          sourceBrowserPageId: 'doc-page-3'
+        }
+      ]
+    ])
+  })
+
   it('leaves split-group focus chords (and autorepeats) with the browser when there is no horizontal split', () => {
     const events: unknown[] = []
     let prevented = false

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { TabGroupLayoutNode } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 
 const {
+  mockCancelBrowserFocusRequest,
   mockRequestBrowserFocus,
   mockRequestNativeChatComposerFocus,
   mockFocusTerminalTabSurface,
@@ -10,6 +11,7 @@ const {
 } = vi.hoisted(() => {
   const mockStoreState: { current: Record<string, unknown> } = { current: {} }
   return {
+    mockCancelBrowserFocusRequest: vi.fn(),
     mockRequestBrowserFocus: vi.fn(),
     mockRequestNativeChatComposerFocus: vi.fn(),
     mockFocusTerminalTabSurface: vi.fn(),
@@ -19,6 +21,7 @@ const {
 })
 
 vi.mock('@/components/browser-pane/host-guest/input/browser-focus', () => ({
+  cancelBrowserFocusRequest: mockCancelBrowserFocusRequest,
   requestBrowserFocus: mockRequestBrowserFocus
 }))
 vi.mock('@/components/native-chat/composer/focus/native-chat-composer-focus-intent', () => ({
@@ -558,5 +561,75 @@ describe('focusTabGroupInDirection', () => {
       pageId: 'page-9',
       target: 'webview'
     })
+  })
+
+  it('hands focus back to the source browser page when its neighbor group closed before the chord arrived', () => {
+    const state = {
+      activeGroupIdByWorktree: activeGroupIds('g-right'),
+      groupsByWorktree: { wt1: [{ id: 'g-right', activeTabId: 'tab-browser' }] },
+      layoutByWorktree: { wt1: { type: 'leaf', groupId: 'g-right' } },
+      unifiedTabsByWorktree: {
+        wt1: [{ id: 'tab-browser', groupId: 'g-right', contentType: 'browser', entityId: 'bw-1' }]
+      },
+      browserTabsByWorktree: { wt1: [{ id: 'bw-1', activePageId: 'page-9' }] },
+      browserPagesByWorkspace: { 'bw-1': [{ id: 'page-9', url: 'https://example.com' }] },
+      terminalLayoutsByTabId: {},
+      focusGroup: vi.fn()
+    }
+    mockStoreState.current = state
+
+    expect(focusTabGroupInDirection('wt1', 'left', { sourceBrowserPageId: 'page-9' })).toBe(true)
+    expect(mockRequestBrowserFocus).toHaveBeenCalledWith({ pageId: 'page-9', target: 'webview' })
+  })
+
+  it('withdraws the previous browser focus request once split navigation moves past that page', () => {
+    const state = {
+      activeGroupIdByWorktree: activeGroupIds('g-a'),
+      groupsByWorktree: {
+        wt1: [
+          { id: 'g-a', activeTabId: 'tab-a' },
+          { id: 'g-b', activeTabId: 'tab-b' },
+          { id: 'g-c', activeTabId: 'tab-c' }
+        ]
+      },
+      layoutByWorktree: {
+        wt1: {
+          type: 'split',
+          direction: 'horizontal',
+          first: { type: 'leaf', groupId: 'g-a' },
+          second: {
+            type: 'split',
+            direction: 'horizontal',
+            first: { type: 'leaf', groupId: 'g-b' },
+            second: { type: 'leaf', groupId: 'g-c' }
+          }
+        }
+      },
+      unifiedTabsByWorktree: {
+        wt1: [
+          { id: 'tab-a', groupId: 'g-a', contentType: 'editor', entityId: 'file-a' },
+          { id: 'tab-b', groupId: 'g-b', contentType: 'browser', entityId: 'bw-b' },
+          { id: 'tab-c', groupId: 'g-c', contentType: 'editor', entityId: 'file-c' }
+        ]
+      },
+      browserTabsByWorktree: { wt1: [{ id: 'bw-b', activePageId: 'page-b' }] },
+      browserPagesByWorkspace: { 'bw-b': [{ id: 'page-b', url: 'about:blank' }] },
+      terminalLayoutsByTabId: {},
+      focusGroup: vi.fn((worktreeId: string, groupId: string) => {
+        state.activeGroupIdByWorktree = { [worktreeId]: groupId }
+      })
+    }
+    mockStoreState.current = state
+
+    expect(focusTabGroupInDirection('wt1', 'right')).toBe(true)
+    expect(mockRequestBrowserFocus).toHaveBeenCalledWith({
+      pageId: 'page-b',
+      target: 'address-bar'
+    })
+    expect(mockCancelBrowserFocusRequest).not.toHaveBeenCalledWith('page-b')
+
+    expect(focusTabGroupInDirection('wt1', 'right')).toBe(true)
+    expect(state.activeGroupIdByWorktree.wt1).toBe('g-c')
+    expect(mockCancelBrowserFocusRequest).toHaveBeenCalledWith('page-b')
   })
 })

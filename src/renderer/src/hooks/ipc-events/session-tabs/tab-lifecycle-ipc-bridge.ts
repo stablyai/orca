@@ -59,7 +59,13 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   publishSplitFocusEligibility(useAppStore.getState())
   unsubs.push(
     subscribeAppStoreKeys(
-      ['layoutByWorktree', 'groupsByWorktree', 'activeGroupIdByWorktree', 'unifiedTabsByWorktree'],
+      [
+        'layoutByWorktree',
+        'groupsByWorktree',
+        'activeGroupIdByWorktree',
+        'unifiedTabsByWorktree',
+        'browserPagesByWorkspace'
+      ],
       () => publishSplitFocusEligibility(useAppStore.getState())
     )
   )

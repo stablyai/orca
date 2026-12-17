@@ -6,6 +6,7 @@ export type BrowserFocusRequestDetail = {
 }
 
 export const ORCA_BROWSER_FOCUS_REQUEST_EVENT = 'orca:browser-focus-request'
+export const ORCA_BROWSER_FOCUS_CANCEL_EVENT = 'orca:browser-focus-cancel'
 
 const FOCUS_REQUEST_TTL_MS = 30_000
 
@@ -78,4 +79,21 @@ export function consumeBrowserFocusRequest(pageId: string): BrowserFocusTarget |
   pendingBrowserFocusByPageId.delete(pageId)
   clearExpiredRequestCleanupTimerIfIdle()
   return pending.target
+}
+
+/** Withdraw a page's queued request and stop retries a live pane started for it. */
+export function cancelBrowserFocusRequest(pageId: string): void {
+  if (pendingBrowserFocusByPageId.delete(pageId)) {
+    clearExpiredRequestCleanupTimerIfIdle()
+  }
+  window.dispatchEvent(new CustomEvent(ORCA_BROWSER_FOCUS_CANCEL_EVENT, { detail: { pageId } }))
+}
+
+/** Page id a focus request or cancel event names; null for foreign events. */
+export function readBrowserFocusEventPageId(event: Event): string | null {
+  if (!(event instanceof CustomEvent)) {
+    return null
+  }
+  const pageId: unknown = event.detail?.pageId
+  return typeof pageId === 'string' ? pageId : null
 }

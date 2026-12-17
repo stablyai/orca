@@ -10,7 +10,9 @@ import {
 import {
   consumeBrowserFocusRequest,
   queueBrowserFocusRequest,
+  ORCA_BROWSER_FOCUS_CANCEL_EVENT,
   ORCA_BROWSER_FOCUS_REQUEST_EVENT,
+  readBrowserFocusEventPageId,
   type BrowserFocusRequestDetail
 } from '../../host-guest/input/browser-focus'
 import type { BrowserChromeShortcutScope } from '../../describe-page/browser-page-types'
@@ -275,11 +277,22 @@ export function useBrowserPageChromeFocus({
       // Remote requests can arrive after mounting but before guest attachment; use the same wait path.
       cancelGuestFocus = startGuestFocusRetry({ firstAttempt: 'now' })
     }
+    // Split navigation that moves on withdraws its request; a bar grab or guest retry must not steal focus back.
+    const handleBrowserFocusCancel = (event: Event): void => {
+      if (readBrowserFocusEventPageId(event) !== browserTabId) {
+        return
+      }
+      cancelAddressBarFocusGrab()
+      cancelGuestFocus?.({ requeue: false })
+      cancelGuestFocus = null
+    }
     let cancelGuestFocus: ReturnType<typeof startGuestFocusRetry> | null = null
     // Why: an already-active page never remounts, so listen for the event to consume the durable focus request immediately.
     window.addEventListener(ORCA_BROWSER_FOCUS_REQUEST_EVENT, handleBrowserFocusRequest)
+    window.addEventListener(ORCA_BROWSER_FOCUS_CANCEL_EVENT, handleBrowserFocusCancel)
     return () => {
       window.removeEventListener(ORCA_BROWSER_FOCUS_REQUEST_EVENT, handleBrowserFocusRequest)
+      window.removeEventListener(ORCA_BROWSER_FOCUS_CANCEL_EVENT, handleBrowserFocusCancel)
       cancelAddressBarFocusGrab()
       cancelGuestFocus?.()
     }

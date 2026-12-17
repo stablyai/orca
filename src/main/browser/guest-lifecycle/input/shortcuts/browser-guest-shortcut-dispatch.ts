@@ -41,6 +41,8 @@ export type GuestShortcutForwardContext = {
   resolveWorkspaceId?: (browserTabId: string) => string | null
   /** Read per key; absent or false leaves split-focus chords with the page. */
   getSplitFocusEligibility?: (browserTabId: string) => BrowserSplitFocusEligibility | null
+  /** Page split focus moves from when the guest is not that page (document previews). */
+  splitFocusSourcePageId?: () => string | null
   forwardBrowserPageZoom: (event: Electron.Event, direction: BrowserPageZoomDirection) => void
   /** False for plugin frames: no address bar, history, find or page zoom, so zoom and the
    *  right sidebar chord go to Orca, and Close closes the active tab rather than a browser source. */
@@ -284,6 +286,7 @@ export function forwardGuestShortcutInput(
         renderer.focus()
       }
       const { key, code, alt, meta, control, shift, doubleTapModifier } = input
+      const sourceBrowserPageId = ctx.splitFocusSourcePageId?.() ?? (page ? browserTabId : null)
       const shortcut: BrowserPageTabShortcut = {
         key,
         code,
@@ -292,7 +295,7 @@ export function forwardGuestShortcutInput(
         control,
         shift,
         doubleTapModifier,
-        ...(page ? { sourceBrowserPageId: browserTabId } : {})
+        ...(sourceBrowserPageId ? { sourceBrowserPageId } : {})
       }
       renderer.send('ui:browserPageTabShortcut', shortcut)
     }
