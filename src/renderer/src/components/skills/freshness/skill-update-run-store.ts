@@ -13,7 +13,7 @@ import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { onRuntimeEnvironmentRevisionsPublished } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { executeBundledSkillsOnTarget } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
-import { reportPreservedEdits, reportUncertainOutcome } from './skill-update-backup-warnings'
+import { reportRetiredSkillResult, reportUncertainOutcome } from './skill-update-backup-warnings'
 import {
   getSkillFreshnessUpdateDialogRequest,
   subscribeSkillFreshnessUpdateDialog
@@ -106,7 +106,7 @@ function reportRetiredRun({ remoteBackup, run }: RunSlot): void {
     return
   }
   if (run.state === 'done') {
-    reportPreservedEdits(run.result, remoteBackup.host)
+    reportRetiredSkillResult(run.result, remoteBackup.host)
   } else if (run.state === 'error') {
     reportUncertainOutcome(remoteBackup.host, remoteBackup.homeDirectory)
   }
