@@ -65,12 +65,18 @@ export async function removeVerifiedLink(
       await fn(path)
       return true
     } catch (error) {
-      if (error && typeof error === 'object' && 'code' in error && error.code === 'ENOENT') {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ) {
         return true
       }
       throw error
     }
   }
+  // On Windows `rmdir` removes directory junctions and refuses regular files or non-empty dirs.
   if (platform === 'win32') {
     try {
       return await remove(rmdir)
@@ -83,7 +89,8 @@ export async function removeVerifiedLink(
   try {
     return await remove(unlink)
   } catch (error) {
-    const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
+    const code =
+      typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
     if (code === 'EPERM' || code === 'EISDIR') {
       return await remove(rmdir)
     }
@@ -124,23 +131,18 @@ type PruneCandidate = {
   backupName: string
 }
 
-async function sourceSkillAbsence(
-  realHome: string,
-  entry: string
-): Promise<'absent' | 'present' | 'unreadable'> {
+async function isSourceSkillConfirmedAbsent(realHome: string, entry: string): Promise<boolean> {
   const dirState = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry))
   if (dirState.state !== 'present') {
-    return dirState.state === 'missing' ? 'absent' : 'unreadable'
+    return dirState.state === 'missing'
   }
   if (!dirState.stat.isDirectory() || dirState.stat.isSymbolicLink()) {
-    return 'absent'
+    return true
   }
-  const file = await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry, 'SKILL.md'))
-  return file.state === 'missing'
-    ? 'absent'
-    : file.state === 'unreadable'
-      ? 'unreadable'
-      : 'present'
+  return (
+    (await inspectPathState(join(realHome, BOT_OWN_SKILLS_FOLDER, entry, 'SKILL.md'))).state ===
+    'missing'
+  )
 }
 
 /** Removes tracked managed copies whose source skill is confirmed absent from `skills/`. Retains
@@ -151,70 +153,61 @@ export async function pruneOrphanedSkillCopies(args: {
   agentSkillsDir: string
   recorded: ManagedSkillCopyMap
   activeKeys: ReadonlySet<string>
-  onlyKeys?: ReadonlySet<string>
   platform: NodeJS.Platform
-  onIncomplete?: () => void
 }): Promise<boolean> {
-  const { home, realHome, agentSkillsDir, recorded, activeKeys, onlyKeys, platform } = args
-  const { onIncomplete } = args
-  const isCandidate = (entry: string, record: ManagedSkillCopyEntry) => {
-    const key = normalizeSkillEntryKey(entry, platform)
-    return !record.pendingBackup && !activeKeys.has(key) && (!onlyKeys || onlyKeys.has(key))
+  const { home, realHome, agentSkillsDir, recorded, activeKeys, platform } = args
+  let hasOrphanCandidate = false
+  for (const [entry, record] of recorded.entries()) {
+    if (!record.pendingBackup && !activeKeys.has(normalizeSkillEntryKey(entry, platform))) {
+      hasOrphanCandidate = true
+      break
+    }
   }
-  if (![...recorded.entries()].some(([entry, record]) => isCandidate(entry, record))) {
+  if (!hasOrphanCandidate) {
     return false
   }
   let changed = false
   const parentState = await inspectPathState(join(home, '.agents', 'skills'))
   if (parentState.state === 'unreadable') {
-    onIncomplete?.()
     return false
   }
-  const agentsDirState =
-    parentState.state === 'present'
-      ? await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])
-      : 'missing'
-  const parentStat =
-    agentsDirState === 'real'
-      ? await lstat(agentSkillsDir, { bigint: true }).catch(() => null)
-      : null
+  const agentsDirReal =
+    parentState.state === 'present' &&
+    (await realFolderUnderRoot(home, realHome, ['.agents', 'skills'])) === 'real'
+  const parentStat = agentsDirReal
+    ? await lstat(agentSkillsDir, { bigint: true }).catch(() => null)
+    : null
   const parentIdentity: DirIdentity | null =
     parentStat?.isDirectory() && !parentStat.isSymbolicLink()
       ? { dev: parentStat.dev, ino: parentStat.ino }
       : null
   const candidates: PruneCandidate[] = []
   for (const [entry, record] of recorded.entries()) {
-    if (!isCandidate(entry, record)) {
+    if (record.pendingBackup || activeKeys.has(normalizeSkillEntryKey(entry, platform))) {
       continue
     }
-    const absence = await sourceSkillAbsence(realHome, entry)
-    if (absence !== 'absent') {
-      if (absence === 'unreadable') {
-        onIncomplete?.()
-      }
+    if (!(await isSourceSkillConfirmedAbsent(realHome, entry))) {
       continue
     }
     if (!parentIdentity) {
       if (parentState.state === 'missing') {
         recorded.delete(entry)
         changed = true
-      } else if (agentsDirState !== 'other') {
-        onIncomplete?.()
       }
       continue
     }
     if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
-      onIncomplete?.()
       break
     }
     const dest = join(agentSkillsDir, entry)
     const destState = await inspectPathState(dest)
     if (destState.state === 'unreadable') {
-      onIncomplete?.()
       continue
     }
     if (destState.state === 'missing') {
-      changed = dropManagedCopyTracking(recorded, entry, record) || changed
+      if (dropManagedCopyTracking(recorded, entry, record)) {
+        changed = true
+      }
       continue
     }
     if (await isRealContainedDir(dest, destState.stat, platform)) {
@@ -227,9 +220,6 @@ export async function pruneOrphanedSkillCopies(args: {
         platform
       })
       if (current.status === 'unreadable' || current.status === 'limit') {
-        if (current.status === 'unreadable') {
-          onIncomplete?.()
-        }
         continue
       }
       if (current.status === 'ok' && matchesManagedCopyDigest(record, current.digest)) {
@@ -237,26 +227,28 @@ export async function pruneOrphanedSkillCopies(args: {
         continue
       }
     }
-    changed = dropManagedCopyTracking(recorded, entry, record) || changed
+    if (dropManagedCopyTracking(recorded, entry, record)) {
+      changed = true
+    }
   }
-  if (!parentIdentity || candidates.length === 0) {
+  if (candidates.length === 0 || !parentIdentity) {
     return changed
   }
   const writeAhead = new Map(recorded)
-  for (const { entry, record, backupName } of candidates) {
-    writeAhead.set(entry, { ...record, pendingBackup: backupName })
+  for (const candidate of candidates) {
+    writeAhead.set(candidate.entry, { ...candidate.record, pendingBackup: candidate.backupName })
   }
   try {
     await writeManagedSkillCopies(home, realHome, writeAhead)
   } catch (error) {
     console.warn('[bots] skill copy manifest could not record prune backup', error)
-    onIncomplete?.()
     return changed
   }
-  candidates.forEach(({ entry }) => recorded.set(entry, writeAhead.get(entry)!))
+  for (const candidate of candidates) {
+    recorded.set(candidate.entry, writeAhead.get(candidate.entry)!)
+  }
   for (const { entry, record, dest, backupName } of candidates) {
     if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
-      onIncomplete?.()
       break
     }
     const trash = join(agentSkillsDir, backupName)
@@ -265,13 +257,11 @@ export async function pruneOrphanedSkillCopies(args: {
     } catch {
       recorded.set(entry, record)
       changed = true
-      onIncomplete?.()
       continue
     }
     const displaced = await verifyPristineSkillTree(trash, record)
     if (displaced === 'pristine') {
       if (!(await verifyRealAgentSkillsDir(home, realHome, agentSkillsDir, parentIdentity))) {
-        onIncomplete?.()
         break
       }
       try {
@@ -290,20 +280,17 @@ export async function pruneOrphanedSkillCopies(args: {
           })
         })
         changed = true
-        onIncomplete?.()
       }
     } else {
       const restored = await renameWithWindowsRetry(trash, dest)
         .then(() => true)
         .catch(() => false)
       if (!restored) {
-        onIncomplete?.()
         continue
       }
       invalidateVerifiedTreeCache(dest, platform)
       if (displaced === 'unreadable') {
         recorded.set(entry, record)
-        onIncomplete?.()
       } else {
         dropManagedCopyTracking(recorded, entry, record)
       }
