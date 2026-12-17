@@ -95,6 +95,19 @@ function executionHostOf(host: WorkspaceSleepHost): ExecutionHostId {
     : toRuntimeExecutionHostId(host.environmentId)
 }
 
+function transportLostContact(error: unknown): boolean {
+  if (!(error instanceof Error) || !('data' in error)) {
+    return false
+  }
+  const data = (error as Error & { data?: unknown }).data
+  return (
+    typeof data === 'object' &&
+    data !== null &&
+    'lostContact' in data &&
+    (data as { lostContact?: unknown }).lostContact === true
+  )
+}
+
 /** Only lost contact is unconfirmed; an answer, even a refusal, is a plain failure. */
 function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean {
   const message = messageOf(error)
@@ -103,6 +116,9 @@ function terminalLostContact(host: WorkspaceSleepHost, error: unknown): boolean 
   }
   if (host.kind === 'self') {
     return message === 'terminal_liveness_unavailable'
+  }
+  if (transportLostContact(error)) {
+    return true
   }
   const code = errorCode(error)
   if (code !== undefined && ENVIRONMENT_LOST_CONTACT_CODES.has(code)) {

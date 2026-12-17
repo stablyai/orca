@@ -72,8 +72,11 @@ function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId:
     if (response.ok) {
       return response.result
     }
-    // The code survives, so an older server's method_not_found takes the legacy sleep.
-    throw Object.assign(new Error(response.error.message), { code: response.error.code })
+    // Code (and lost-contact data) survive so hostGone can tell a dial failure from a refusal.
+    throw Object.assign(new Error(response.error.message), {
+      code: response.error.code,
+      ...(response.error.data !== undefined ? { data: response.error.data } : {})
+    })
   }
   return call
 }

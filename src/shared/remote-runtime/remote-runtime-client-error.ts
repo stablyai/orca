@@ -25,3 +25,14 @@ export class RemoteRuntimeClientError extends Error {
     this.closeCode = details?.closeCode
   }
 }
+
+/** Dial/close failed before any host RPC answer; Sleep may treat this as lost contact. */
+export function remoteRuntimeDialLostContact(
+  message: string,
+  details?: { pairingStage?: RemoteRuntimePairingStage; closeCode?: number }
+): RemoteRuntimeClientError {
+  return new RemoteRuntimeClientError('remote_runtime_unavailable', message, {
+    ...details,
+    data: { lostContact: true }
+  })
+}

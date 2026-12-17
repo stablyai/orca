@@ -180,6 +180,21 @@ function sameSleepHost(
   return left.environmentId === right.environmentId
 }
 
+function sleepHostKey(host: WorkspaceSleepTarget['terminalHost']): string {
+  return host.kind === 'self' ? 'self' : `environment:${host.environmentId}`
+}
+
+function sameChatHosts(
+  left: readonly WorkspaceSleepTarget['chatHosts'][number][],
+  right: readonly WorkspaceSleepTarget['chatHosts'][number][]
+): boolean {
+  if (left.length !== right.length) {
+    return false
+  }
+  const keys = new Set(left.map(sleepHostKey))
+  return right.every((host) => keys.has(sleepHostKey(host)))
+}
+
 export type WorktreeSleepOutcome = {
   /** Every workspace not verifiably slept, including one whose chat stop went unconfirmed. */
   failedWorktreeIds: string[]
@@ -227,8 +242,12 @@ export async function sleepWorktreesReportingFailures(
     const preserved = preservedById.get(worktreeId)
     if (preserved) {
       const current = workspaceSleepTarget(state, worktreeId)
-      // Owner changed or became ambiguous: require a fresh Sleep, not the prior consent.
-      if ('refused' in current || !sameSleepHost(current.terminalHost, preserved.terminalHost)) {
+      // Terminal/chat owners changed: require a fresh Sleep, not the prior consent.
+      if (
+        'refused' in current ||
+        !sameSleepHost(current.terminalHost, preserved.terminalHost) ||
+        !sameChatHosts(current.chatHosts, preserved.chatHosts)
+      ) {
         failedWorktreeIds.add(worktreeId)
         errors.push(
           describeSleepFailure('refused' in current ? current.refused : 'ambiguous_terminal_owner')

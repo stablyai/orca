@@ -16,7 +16,7 @@ import {
   WorkspaceLifecycleCreations,
   type WorkspaceCreationHandle
 } from './workspace-lifecycle-creations'
-import { cancelQueuedEntries } from './workspace-lifecycle-queue-cancel'
+import { blocksForcedHostGoneSleep, cancelQueuedEntries } from './workspace-lifecycle-queue-cancel'
 
 type Entry = {
   kind: WorkspaceLifecycleKind
@@ -177,12 +177,10 @@ export class WorkspaceLifecycleQueue {
         (e) => e.state === 'queued',
         WORKSPACE_DELETED_ERROR
       )
-    }
-    // Forced hostGone Sleep must not wait behind an earlier unforced Sleep.
-    if (command.kind === 'sleep' && command.force === true) {
+    } else if (command.kind === 'sleep' && command.force === true) {
       queue.entries = cancelQueuedEntries(
         queue.entries,
-        (e) => e.state === 'queued' && e.kind === 'sleep' && e.command?.force !== true,
+        blocksForcedHostGoneSleep,
         'superseded_by_host_gone_sleep'
       )
     }

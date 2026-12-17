@@ -11,7 +11,10 @@ import {
   withRemoteRuntimeFramingFallback,
   type RemoteRuntimeClientHandshake
 } from '../remote-runtime-client-framing'
-import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
+import {
+  RemoteRuntimeClientError,
+  remoteRuntimeDialLostContact
+} from '../remote-runtime-client-error'
 import {
   remoteRuntimeConnectFailureMessage,
   remoteRuntimeConnectOptions
@@ -272,8 +275,7 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
 
       function onError(error: Error): void {
         finishError(
-          new RemoteRuntimeClientError(
-            'remote_runtime_unavailable',
+          remoteRuntimeDialLostContact(
             remoteRuntimeConnectFailureMessage(error, connection.endpoint),
             { pairingStage: router.pairingStage }
           )
@@ -283,11 +285,10 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
       function onClose(code: number, reason: Buffer): void {
         if (!settled) {
           finishError(
-            new RemoteRuntimeClientError(
-              'remote_runtime_unavailable',
-              formatRemoteRuntimeCloseMessage(code, reason),
-              { pairingStage: router.pairingStage, closeCode: code }
-            )
+            remoteRuntimeDialLostContact(formatRemoteRuntimeCloseMessage(code, reason), {
+              pairingStage: router.pairingStage,
+              closeCode: code
+            })
           )
         }
       }
