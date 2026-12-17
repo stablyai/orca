@@ -26,9 +26,14 @@ import {
   registerBoundPty
 } from '../../terminal/layout/bind-first-pane.test-fixture'
 import * as installedRouter from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { readClaudeSystemDefaultSignInIssue } from '../../../claude-accounts/selection/claude-system-default-sign-in'
 
 vi.mock('../../../plugins/installation/plugin-atomic-file-write', () => ({
   writePluginFileAtomically: async () => {}
+}))
+
+vi.mock('../../../claude-accounts/selection/claude-system-default-sign-in', () => ({
+  readClaudeSystemDefaultSignInIssue: vi.fn(async () => undefined)
 }))
 
 const WORKSPACE = 'folder:ws'
@@ -88,6 +93,10 @@ class TestRuntime extends OrcaRuntimeService {
 
   restartNote(ptyId: string) {
     return this.restartedClaudePanes.get(ptyId)
+  }
+
+  recordedAgentEnv(ptyId: string) {
+    return this.ptysById.get(ptyId)?.launchConfig?.agentEnv
   }
 }
 
@@ -215,6 +224,7 @@ function mockRouter(overrides: { prepared: string; onPrepare?: () => void }): vo
     savedAccount: (id: string) => ({ id, managedAuthRuntime: 'host' }),
     coveredBySystemDefault: () => false,
     accountLogin: () => ({ email: 'b@example.com' }),
+    systemDefaultLogin: () => null,
     prepareAccount: async () => {
       overrides.onPrepare?.()
       return overrides.prepared
@@ -222,7 +232,7 @@ function mockRouter(overrides: { prepared: string; onPrepare?: () => void }): vo
     systemDefaultHome: () => '/profiles/default'
   }
   vi.spyOn(installedRouter, 'getClaudeProfileRouter').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a move reads only these five router methods.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a move reads only these six router methods.
     router as unknown as ReturnType<typeof installedRouter.getClaudeProfileRouter>
   )
 }
@@ -252,6 +262,8 @@ describe('moveClaudeSessionToAccount', () => {
     expect(spawned).toHaveLength(1)
     expect(spawned[0].command).toContain('s-a')
     expect(pinOf(spawned[0].env)).toEqual({ kind: 'config-dir', configDir: b.managedAuthPath })
+    // Kept in the recipe, so a later restart of the replacement launches pinned again.
+    expect(pinOf(runtime.recordedAgentEnv('pty-new-1'))).toEqual(pinOf(spawned[0].env))
     expect(runtime.restartNote('pty-new-1')?.accountId).toBe(b.id)
   })
 
@@ -271,15 +283,43 @@ describe('moveClaudeSessionToAccount', () => {
     expect(
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
     ).toEqual({ ok: false, reason: 'working' })
+    expect(
+      await runtime.moveClaudeSessionToAccount({
+        paneKey: PANE_KEY,
+        accountId: null,
+        stopWork: true,
+        sessionId: 's-other'
+      })
+    ).toEqual({ ok: false, reason: 'session_changed' })
     expect(stopped).toEqual([])
     expect(
       await runtime.moveClaudeSessionToAccount({
         paneKey: PANE_KEY,
         accountId: null,
-        stopWork: true
+        stopWork: true,
+        sessionId: 's-a'
       })
     ).toEqual({ ok: true })
     expect(stopped).toEqual(['pty-1'])
+  })
+
+  it('refuses a System default without a usable login, before the stop', async () => {
+    const a = managedAccount('account-a')
+    const { runtime, stopped } = setupRuntime({
+      accounts: [a],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, systemDefaultHome)
+        }
+      }
+    })
+    vi.mocked(readClaudeSystemDefaultSignInIssue).mockResolvedValueOnce('expired')
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: null })
+    ).toEqual({ ok: false, reason: 'needs_sign_in' })
+    expect(stopped).toEqual([])
   })
 
   it('asks to stop a turn that starts while the account is prepared', async () => {

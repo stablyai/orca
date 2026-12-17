@@ -8,6 +8,8 @@ export type ClaudeSessionMoveRefusal =
   | 'not_supported'
   /** The terminal names no Claude conversation to resume. */
   | 'no_session'
+  /** The terminal runs another conversation than the one the caller chose to move. */
+  | 'session_changed'
   /** Claude is mid-turn: a move stops that work, so the caller must ask with `stopWork`. */
   | 'working'
   /** The conversation already runs on that account. */
@@ -33,6 +35,10 @@ export type ClaudeSessionAccount = {
   /** Null when no live terminal of this host has that pane with a known conversation, or no
    *  hook has named its folder yet. */
   folder: ClaudePaneFolder | null
+  /** The conversation a move would act on; null when the terminal names none. */
+  sessionId: string | null
   /** Accounts (null: System default) in another organization than the conversation's. */
   otherOrganization: (string | null)[]
+  /** System default's login is missing or expired, so a move there is refused. */
+  systemDefaultNeedsSignIn: boolean
 }
