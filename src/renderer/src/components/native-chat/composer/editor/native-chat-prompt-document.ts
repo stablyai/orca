@@ -11,6 +11,7 @@ import { imageReferenceToken } from '../../../../../../shared/native-chat/attach
 import {
   FILE_REFERENCE_NODE,
   IMAGE_REFERENCE_NODE,
+  SKILL_NODE,
   promptLeafString,
   promptTextContent
 } from './native-chat-prompt-document-text'
@@ -25,7 +26,7 @@ import type { AgentJournalSkillRef } from '../../../../../../shared/agent-sessio
 import { parseAgentSessionInteractionCommand } from '../../../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 
 export const NativeChatSkill = Node.create({
-  name: 'nativeChatSkill',
+  name: SKILL_NODE,
   group: 'inline',
   inline: true,
   atom: true,
