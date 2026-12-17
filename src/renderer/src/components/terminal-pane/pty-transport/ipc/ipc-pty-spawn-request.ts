@@ -145,7 +145,7 @@ export async function spawnIpcPty(
     connectOptions.cols &&
     connectOptions.rows &&
     !(typeof navigator !== 'undefined' && navigator.userAgent.includes('Windows'))
-      ? transportOptions.getCellSize?.()
+      ? transportOptions.getCellSize?.('peek')
       : undefined
   return window.api.pty.spawn({
     ...(cell ? { cell } : {}),
