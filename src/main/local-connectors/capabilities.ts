@@ -38,7 +38,7 @@ export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapa
     buttons: true,
     edit: true,
     remove: true,
-    // Feishu IM v1 supports adding and deleting reactions; desktop only adds today (tracked as gap).
+    // Feishu IM v1 supports adding and deleting reactions.
     reactions: 'add-remove',
     // Feishu Open API has no typing indicator endpoint (not checked).
     typing: false,
@@ -49,7 +49,7 @@ export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapa
     // Feishu ephemeral cards exist in the API but are not checked or used today; rate-limited public notice instead.
     ephemeral: false,
     mentions: 'id',
-    // Feishu supports bot-to-bot with the group_at_msg / include_bot scope (tracked as gap until step 11).
+    // Feishu supports bot-to-bot messages with the group_at_msg / include_bot scope.
     hearsBots: true,
     postFirst: true,
     fileIn: { maxBytes: MAX_DESKTOP_FILE_BYTES },
@@ -65,7 +65,7 @@ export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapa
     buttons: true,
     edit: true,
     remove: true,
-    // Telegram setMessageReaction supports setting and clearing reactions; desktop only adds today (tracked as gap).
+    // Telegram setMessageReaction supports setting and clearing reactions.
     reactions: 'add-remove',
     typing: true,
     threads: 'reply-chain',
@@ -112,7 +112,7 @@ export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapa
     // Platform rule: no bot accounts participate in 1:1 iMessage self-chat.
     hearsBots: false,
     postFirst: true,
-    // Local chat.db stores attachments; skipped by our query in chat-db-reader.ts (tracked as gap).
+    // Local chat.db stores inbound attachments; chat-db-reader.ts skips them today.
     fileIn: { maxBytes: MAX_DESKTOP_FILE_BYTES },
     // Conservative cap under Apple's ~100 MB iMessage server ceiling; Messages sends all files via AppleScript `send`.
     fileOut: { maxBytes: IMESSAGE_MAX_FILE_OUT_BYTES, maxImageBytes: IMESSAGE_MAX_FILE_OUT_BYTES },
@@ -121,7 +121,7 @@ export const LOCAL_CONNECTOR_CAPABILITIES: Record<LocalConnectorSource, ChatCapa
     // Platform rule: Messages.app has no bot slash command menu.
     commandMenu: false,
     holdsOffline: 'platform',
-    // Platform boundary: reads local macOS chat.db on one machine; no second remote consumer can steal events (matrix row 33 n/a).
+    // Platform boundary: reads local macOS chat.db on one machine; no second remote consumer can steal events.
     remoteConsumer: false
   }
 }

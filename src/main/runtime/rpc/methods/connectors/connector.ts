@@ -69,6 +69,11 @@ export const CONNECTOR_METHODS = [
       if (!target) {
         throw new Error('not_a_cloud_conversation')
       }
+      const conversation = cloudConversation(target.key)
+      // Cloud file replies go straight to connector.act (even in a bot's Chat), matching prior CLI routing.
+      if (conversation && files?.length) {
+        throw new Error(CONNECTOR_REPLY_CLOUD_FILES)
+      }
       // A bot posts only into the conversation its chat is bound to, as that bot.
       const botRefusal = botReplyRefusal(
         target,
@@ -77,12 +82,8 @@ export const CONNECTOR_METHODS = [
       if (botRefusal) {
         throw new Error(botRefusal)
       }
-      const conversation = cloudConversation(target.key)
       if (!conversation && !localReplyAccount(target.key)) {
         throw new Error('not_a_cloud_conversation')
-      }
-      if (conversation && files?.length) {
-        throw new Error(CONNECTOR_REPLY_CLOUD_FILES)
       }
       if (target.turnId === null) {
         throw new Error('no_current_turn')
