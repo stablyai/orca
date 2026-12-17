@@ -1,10 +1,13 @@
 import { expect, it, vi } from 'vitest'
-import { fixture } from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
+import {
+  deferred,
+  fixture
+} from '../../persistence/loading-store/profile-writing/profile-state-delayed-authority-fixture'
 import { AgentAwakeService } from '../../power/agent-awake-service'
 import { registerSettingsHandlers } from './settings'
 
 const handlers = new Map<string, (...args: unknown[]) => Promise<unknown>>()
-let releaseProxy: (() => void) | null = null
+let proxyStarted = deferred<() => void>()
 vi.mock('electron', () => ({
   app: { isPackaged: false },
   BrowserWindow: { getAllWindows: () => [] },
@@ -19,7 +22,7 @@ vi.mock('../../claude/agent-view/agent-view-service', () => ({
   getClaudeAgentViewService: () => ({ reconcile: async () => {} })
 }))
 vi.mock('../../network/proxy-settings', () => ({
-  applyElectronProxySettings: () => new Promise<void>((r) => void (releaseProxy = r))
+  applyElectronProxySettings: () => new Promise<void>((release) => proxyStarted.resolve(release))
 }))
 it('keeps awake mode and screen hold synced across proxy waits and rolled-back durable saves', async () => {
   const { store, authority } = await fixture()
@@ -34,27 +37,37 @@ it('keeps awake mode and screen hold synced across proxy waits and rolled-back d
   const set = (p: object) => handlers.get('settings:set')!({ sender: { id: 1 } }, p)
   const failDurable = async (p: Record<string, unknown>, during: () => Promise<unknown>) => {
     await store.flushPendingOrThrowAsync()
-    const [g] = [authority.pause(), authority.failNextWrite()]
+    const gate = authority.pause()
+    authority.failNextWrite()
     const req = set({ alwaysForceDeleteWorktrees: true, ...p })
-    await g.started.promise
+    await gate.started.promise
     await during()
-    g.finish.resolve()
+    gate.finish.resolve()
     await expect(req).rejects.toThrow('profile_state_write_failed')
   }
-  const p1 = set({ httpProxyUrl: 'http://1.1.1.1:8', computerAwakeMode: 'on', keepScreenOn: true })
-  await vi.waitFor(() => expect(releaseProxy).not.toBeNull())
+  const enableAwake = set({
+    httpProxyUrl: 'http://1.1.1.1:8',
+    computerAwakeMode: 'on',
+    keepScreenOn: true
+  })
+  const releaseFirst = await proxyStarted.promise
   await set({ computerAwakeMode: 'off' })
-  releaseProxy!()
-  await p1
+  releaseFirst()
+  await enableAwake
   expect(service.getStatus()).toEqual({ mode: 'off', active: false })
-  releaseProxy = null
+
   await set({ computerAwakeMode: 'on', keepScreenOn: false })
   mac.start.mockClear()
-  const p2 = set({ httpProxyUrl: 'http://1.1.1.1:9', keepScreenOn: false })
-  await vi.waitFor(() => expect(releaseProxy).not.toBeNull())
-  await failDurable({ keepScreenOn: true }, () => (releaseProxy!(), p2))
+  proxyStarted = deferred<() => void>()
+  const changeProxy = set({ httpProxyUrl: 'http://1.1.1.1:9', keepScreenOn: false })
+  const releaseSecond = await proxyStarted.promise
+  await failDurable({ keepScreenOn: true }, () => {
+    releaseSecond()
+    return changeProxy
+  })
   expect(store.getSettings().keepScreenOn).toBe(false)
   expect(mac.start).not.toHaveBeenCalledWith(expect.any(String), true)
+
   await set({ computerAwakeMode: 'off', keepScreenOn: false })
   await failDurable({ computerAwakeMode: 'auto' }, () => set({ computerAwakeMode: 'on' }))
   const s = store.getSettings()
