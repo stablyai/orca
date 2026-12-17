@@ -147,8 +147,6 @@ export default function HostChatSettingsScreen({
         if (!cancelled && writesAtStart === writesStarted.current) {
           showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
           setUnverified(false)
-          // The reload succeeded, so only the unconfirmed write is still worth flagging.
-          setWriteNotice((notice) => (notice === 'unreadable' ? 'unconfirmed' : notice))
         }
       })
       .catch(() => {
@@ -172,6 +170,14 @@ export default function HostChatSettingsScreen({
     return writeQueue.current
   }
   const saving = pendingWrites > 0
+  // Either guess left on screen locks every control until the computer reports that value again.
+  const locked = saving || unverified || queueFollowUps.unverified
+  useEffect(() => {
+    // Once both values are reread, only the unconfirmed write is still worth flagging.
+    if (!unverified && !queueFollowUps.unverified) {
+      setWriteNotice((notice) => (notice === 'unreadable' ? 'unconfirmed' : notice))
+    }
+  }, [unverified, queueFollowUps.unverified])
 
   function write<K extends HostChatSettingKey>(key: K, value: HostChatSettings[K]): Promise<void> {
     if (!client || !settings) {
@@ -200,11 +206,12 @@ export default function HostChatSettingsScreen({
             (reply) => hostChatSettingsRead.interpret(reply),
             () => null
           )
-          if (reread) {
-            showSettings(reread.accepted ? (reread.value ?? {}) : {})
+          // A refused reread reports nothing, so the guess and its lock stay.
+          if (reread?.accepted) {
+            showSettings(reread.value ?? {})
             setUnverified(false)
           }
-          setWriteNotice(reread ? 'unconfirmed' : 'unreadable')
+          setWriteNotice(reread?.accepted ? 'unconfirmed' : 'unreadable')
           return
         }
         // Revert only this key; a read may have landed since the snapshot.
@@ -289,7 +296,7 @@ export default function HostChatSettingsScreen({
                     <MobileSwitch
                       accessibilityLabel={copy.title}
                       value={settings[key] === true}
-                      disabled={saving || unverified}
+                      disabled={locked}
                       onValueChange={(next) => void write(key, next)}
                       testID={`host-chat-${key}`}
                     />
@@ -312,7 +319,7 @@ export default function HostChatSettingsScreen({
                   <MobileSwitch
                     accessibilityLabel={queueTitle}
                     value={queueFollowUps.value}
-                    disabled={saving}
+                    disabled={locked}
                     onValueChange={(next) =>
                       void mutate(async () => {
                         const outcome = await queueFollowUps.write(next)
@@ -339,7 +346,7 @@ export default function HostChatSettingsScreen({
                 title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
                 value={idleStopLabel(idleStop, t)}
                 picker
-                disabled={saving || unverified}
+                disabled={locked}
                 onPress={() => setIdlePickerOpen(true)}
                 testID="host-chat-idle-stop"
               />
@@ -354,9 +361,9 @@ export default function HostChatSettingsScreen({
             </SettingsNote>
           ) : writeNotice === 'unconfirmed' ||
             writeNotice === 'unreadable' ||
-            (unverified && !saving) ? (
+            ((unverified || queueFollowUps.unverified) && !saving) ? (
             <SettingsNote error>
-              {readFailed || writeNotice === 'unreadable' || unverified
+              {readFailed || writeNotice === 'unreadable' || unverified || queueFollowUps.unverified
                 ? t(
                     'settings.hostChatSettings.writeUnconfirmedStale',
                     'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'

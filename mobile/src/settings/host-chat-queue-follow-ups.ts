@@ -28,6 +28,8 @@ export function useHostChatQueueFollowUps(
   hostCapabilities: readonly string[]
 ): {
   value: boolean | null
+  /** A write's reply and reread were both lost; true until the computer next reports the value. */
+  unverified: boolean
   write: (next: boolean) => Promise<HostChatQueueWriteOutcome>
 } {
   const accepts = hostCapabilities.includes(HOST_NOTIFICATION_SETTINGS_RUNTIME_CAPABILITY)
@@ -40,9 +42,17 @@ export function useHostChatQueueFollowUps(
   )
   // The latest pick shows until the host reports, even an unchanged value; a report always wins.
   const [pick, setPick] = useState<boolean | null>(null)
+  const [unverified, setUnverified] = useState(false)
   const latestWrite = useRef(0)
 
-  useEffect(() => preference?.onReport(() => setPick(null)), [preference])
+  useEffect(
+    () =>
+      preference?.onReport(() => {
+        setPick(null)
+        setUnverified(false)
+      }),
+    [preference]
+  )
 
   const write = useCallback(
     async (next: boolean): Promise<HostChatQueueWriteOutcome> => {
@@ -94,13 +104,16 @@ export function useHostChatQueueFollowUps(
         // Unreadable: the row falls back to the computer's last report below.
       }
       settle(writeAnswer, null)
+      if (id === latestWrite.current) {
+        setUnverified(true)
+      }
       return 'unreadable'
     },
     [client, preference]
   )
 
   if (reported === null) {
-    return { value: null, write }
+    return { value: null, unverified, write }
   }
-  return { value: pick ?? reported, write }
+  return { value: pick ?? reported, unverified, write }
 }
