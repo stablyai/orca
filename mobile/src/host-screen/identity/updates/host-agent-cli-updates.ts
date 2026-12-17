@@ -173,7 +173,7 @@ function checkEntry(
       entry.checkedAt = 0
       attempt.phase = 'failed'
       if (attempt.retryOnFailure) {
-        checkEntry(hostId, entry, entry.client ?? client, true)
+        attempt.retry = checkEntry(hostId, entry, entry.client ?? client, true).attempt
       }
     })
     .finally(() => {
@@ -189,16 +189,16 @@ function settleRun(
   agent: AgentCliUpdateAgent,
   result: AgentCliUpdateRunResult,
   target: string,
-  finishCheck: CheckAttempt | null
+  initial: CheckAttempt | null
 ): AgentCliUpdateRun | null {
   const failed = agentCliUpdateRunAfter(result, Date.now())
   if (failed) {
     writeRun(hostId, entry, agent, failed)
     return failed
   }
-  entry.revision += 1
+  const finishCheck = initial?.retry ?? initial
   entry.updatedAt.set(agent, {
-    revision: entry.revision,
+    revision: ++entry.revision,
     finishTarget: finishCheck?.phase === 'reading' ? target : undefined
   })
   write(hostId, entry, (host) =>

@@ -371,6 +371,8 @@ describe('host-agent-cli-updates state machine', () => {
       answer: () => Promise<void>
       hold: () => () => void
       reportCurrent: () => void
+      failNext: () => void
+      holdFailure: () => () => void
     }) => Promise<void>,
     offer = newer
   ) {
@@ -395,6 +397,8 @@ describe('host-agent-cli-updates state machine', () => {
             await run
             await flushMicrotasks()
           },
+          failNext: () => host.failNextCheck(),
+          holdFailure: () => host.holdNextCheck().fail,
           reportCurrent: () => host.setCheckReply({ updates: [], current: ['claude'] }),
           hold: () => host.holdNextCheck().release
         })
@@ -469,5 +473,28 @@ describe('host-agent-cli-updates state machine', () => {
       cliOffer('claude', '1.0.0', '3.0.0')
     )
     expect(state.updates).toEqual([])
+  })
+  it('keeps the newer offer recovered by a retry before a late answer', async () => {
+    const state = await checkOffer(async ({ finish, answer, failNext }) => {
+      await finish()
+      failNext()
+      await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
+      await answer()
+    })
+    expect(state.updates).toEqual([newer])
+  })
+
+  it('accepts the successful retry still in flight when a late answer lands', async () => {
+    const state = await checkOffer(async ({ finish, answer, holdFailure, hold }) => {
+      await finish()
+      const fail = holdFailure()
+      const release = hold()
+      await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
+      fail()
+      await flushMicrotasks()
+      await answer()
+      release()
+    })
+    expect(state.updates).toEqual([newer])
   })
 })

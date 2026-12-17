@@ -15,6 +15,7 @@ const OWN_RUN_FINISH_COALESCE_MS = 5_000
 export type CheckAttempt = {
   phase: 'queued' | 'reading' | 'succeeded' | 'failed'
   retryOnFailure?: boolean
+  retry?: CheckAttempt
 }
 
 // Only a second signal sharing an unfinished check earns a retry. The retry starts unpaired.

@@ -401,4 +401,27 @@ describe('host-agent-cli-updates RPC and subscription contracts', () => {
       forgetHostAgentCliUpdates(id)
     }
   })
+  it('does not issue a third check when a late answer follows a failed recovery retry', async () => {
+    const id = 'late-after-retry'
+    const host = createFakeAgentCliHost()
+    const stop = subscribeHostAgentCliUpdateEvents(id, host.client)
+    try {
+      const run = runHostAgentCliUpdate(id, host.client, 'claude')
+      await flushMicrotasks()
+      host.emit({ type: 'agentCliUpdateFinished', agent: 'claude' })
+      const first = host.holdNextCheck()
+      host.failNextCheck()
+      await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
+      await run
+      first.fail()
+      await flushMicrotasks()
+      expect(host.getCheckCount()).toBe(2)
+      host.resolveRun('claude', { ok: true })
+      await flushMicrotasks()
+      expect(host.getCheckCount()).toBe(2)
+    } finally {
+      stop()
+      forgetHostAgentCliUpdates(id)
+    }
+  })
 })
