@@ -126,6 +126,31 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
             }
           : null
 
+      // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
+      // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
+      const activeProjectId =
+        workspaceRunContext?.projectId ??
+        (selectedWorkspaceTarget.status === 'ready'
+          ? selectedWorkspaceTarget.target.projectId
+          : null) ??
+        useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
+          ?.projectId ??
+        null
+      const memberDraft = getComposerMemberDraft(activeProjectId)
+      if (memberDraft.selectedGitMemberIds?.length === 0) {
+        setCreateError({
+          title: translate(
+            'newWorkspace.memberBaseBranches.noneSelectedTitle',
+            'No repos selected'
+          ),
+          message: translate(
+            'newWorkspace.memberBaseBranches.noneSelected',
+            'Select at least one repo to create a workspace.'
+          )
+        })
+        return
+      }
+
       const liveStore = useAppStore.getState()
 
       const pendingCreationId = findPendingLinkedWorkItemCreationId(
@@ -154,31 +179,6 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
       }
 
       setCreateError(null)
-
-      // Snapshot per-member base-branch overrides synchronously before scheduling the 1.5s handoff,
-      // which can close & unmount the composer while resolvePendingSmartGitHubSubmit() is still in flight.
-      const activeProjectId =
-        workspaceRunContext?.projectId ??
-        (selectedWorkspaceTarget.status === 'ready'
-          ? selectedWorkspaceTarget.target.projectId
-          : null) ??
-        useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
-          ?.projectId ??
-        null
-      const memberDraft = getComposerMemberDraft(activeProjectId)
-      if (memberDraft.selectedGitMemberIds?.length === 0) {
-        setCreateError({
-          title: translate(
-            'newWorkspace.memberBaseBranches.noneSelectedTitle',
-            'No repos selected'
-          ),
-          message: translate(
-            'newWorkspace.memberBaseBranches.noneSelected',
-            'Select at least one repo to create a workspace.'
-          )
-        })
-        return
-      }
 
       setCreating(true)
       const handoff = scheduleComposerCreateHandoff({
