@@ -1,6 +1,6 @@
 // Routes one WeChat bot's inbound messages: owner first, members if the bot's record says so,
 // nobody else. No pairing flow exists on iLink, so the owner id comes from setup.
-import { localSenderRole } from '../external-conversations/local-connector-admission'
+import { localSenderRole } from '../local-connectors/admission'
 import type { Bot } from '../../shared/bot-types'
 import type { WechatBotCredential } from './wechat-credential-store'
 import type { WechatInboundMessage } from './wechat-poller'
