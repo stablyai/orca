@@ -2349,15 +2349,7 @@
         "failed": "失败",
         "unexpected": "意外停止",
         "stopping": "正在停止…",
-        "workerCount_one": "{{count}} 个工作者",
-        "workerCount_other": "{{count}} 个工作者",
-        "taskCount_one": "{{count}} 个任务",
-        "taskCount_other": "{{count}} 个任务",
-        "failedCount": "{{count}} 个失败",
-        "needsYouCount": "{{count}} 个需要你",
-        "runningCount": "{{count}} 个运行中",
-        "workersRegion": "工作者",
-        "stopOnComputer": "请在工作者运行的电脑上停止或清除它们"
+        "unavailable": "状态未知"
       },
       "steer": {
         "notAnswered": "未回复",
@@ -4664,7 +4656,6 @@
       "badge": "工作者",
       "badgeTooltip": "编排工作者",
       "keepOpen": "保持打开",
-      "running": "完成2分钟后关闭",
       "finished": "{{countdown}}后关闭"
     },
     "terminalLayoutSheet": {

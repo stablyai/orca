@@ -2353,15 +2353,7 @@
         "failed": "Fehlgeschlagen",
         "unexpected": "Unerwartet beendet",
         "stopping": "Wird gestoppt…",
-        "workerCount_one": "{{count}} Worker",
-        "workerCount_other": "{{count}} Worker",
-        "taskCount_one": "{{count}} Aufgabe",
-        "taskCount_other": "{{count}} Aufgaben",
-        "failedCount": "{{count}} fehlgeschlagen",
-        "needsYouCount": "{{count}} mit Handlungsbedarf",
-        "runningCount": "{{count}} laufend",
-        "workersRegion": "Worker",
-        "stopOnComputer": "Worker auf dem Computer stoppen oder entfernen, auf dem sie laufen"
+        "unavailable": "Status unbekannt"
       },
       "steer": {
         "notAnswered": "Nicht beantwortet",
@@ -4668,7 +4660,6 @@
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker",
       "keepOpen": "Offen halten",
-      "running": "Schließt 2 Min. nach Ende",
       "finished": "Schließt in {{countdown}}"
     },
     "terminalLayoutSheet": {

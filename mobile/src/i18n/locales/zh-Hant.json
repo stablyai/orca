@@ -2297,15 +2297,7 @@
         "failed": "失敗",
         "unexpected": "意外停止",
         "stopping": "正在停止…",
-        "workerCount_one": "{{count}} 個工作者",
-        "workerCount_other": "{{count}} 個工作者",
-        "taskCount_one": "{{count}} 個任務",
-        "taskCount_other": "{{count}} 個任務",
-        "failedCount": "{{count}} 個失敗",
-        "needsYouCount": "{{count}} 個需要你",
-        "runningCount": "{{count}} 個執行中",
-        "workersRegion": "工作者",
-        "stopOnComputer": "請在工作者執行所在的電腦上停止或清除工作者"
+        "unavailable": "狀態未知"
       },
       "slackMirror": {
         "retry": "重試",
@@ -4666,7 +4658,6 @@
       "badge": "工作者",
       "badgeTooltip": "編排工作者",
       "keepOpen": "保持開啟",
-      "running": "完成後 2 分鐘關閉",
       "finished": "{{countdown}} 後關閉"
     },
     "terminalLayoutSheet": {
