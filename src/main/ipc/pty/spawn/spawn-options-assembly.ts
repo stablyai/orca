@@ -30,6 +30,7 @@ export type PtySpawnLaunchOptionsInput = {
   args: {
     cols: number
     rows: number
+    automationStartDir?: string
     launchAgent?: unknown
     command?: string
     commandDelivery?: PtySpawnOptions['commandDelivery']
@@ -149,6 +150,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     cols: args.cols,
     rows: args.rows,
     cwd: input.cwd,
+    ...(args.automationStartDir ? { requireWslCwd: true } : {}),
     ...(input.prevalidatedCwd && !input.isDaemonHostSpawn
       ? { prevalidatedCwd: input.prevalidatedCwd }
       : {}),

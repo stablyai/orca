@@ -160,6 +160,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only optional unknown fields are projected after the object check; values are validated below.
   const identity = value as {
+    requireWslCwd?: unknown
     pid?: unknown
     startedAtMs?: unknown
     launchNonce?: unknown
@@ -210,6 +211,7 @@ function parseDaemonEndpointIdentity(value: unknown): DaemonEndpointIdentity | n
     pid: identity.pid as number,
     startedAtMs: identity.startedAtMs,
     launchNonce: identity.launchNonce,
+    ...(identity.requireWslCwd === true ? { requireWslCwd: true as const } : {}),
     ...(typeof identity.entryPath === 'string' && identity.entryPath.length > 0
       ? { entryPath: identity.entryPath }
       : {}),

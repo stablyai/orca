@@ -43,7 +43,10 @@ export function finalizeWindowsLocalPtySpawnEnvironment(args: {
             plan.defaultCwd,
             {
               distro: codexHomeWslInfo.distro
-            }
+            },
+            undefined,
+            undefined,
+            spawn.requireWslCwd
           )
           plan.shellArgs = resolved.shellArgs
           plan.effectiveCwd = resolved.effectiveCwd

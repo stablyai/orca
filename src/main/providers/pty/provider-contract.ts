@@ -65,6 +65,8 @@ export type PtySpawnOptions = {
   cwd?: string
   /** Exact per-spawn cwd already proven by main; providers validate any other resolved path. */
   prevalidatedCwd?: string
+  /** A configured automation folder may never fall back to a different WSL directory. */
+  requireWslCwd?: true
   env?: Record<string, string>
   envToDelete?: string[]
   /** Main-validated home provenance for an automatic Codex session resume. */

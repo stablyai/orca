@@ -50,6 +50,7 @@ export type AgentLaunchSurfaceFactory = {
     /** Replaces the settings default for this launch only; `null` means no arguments at all. */
     agentArgs?: string | null
     cwd?: string
+    automationStartDir?: string
     launchSource?: string
     /** Caller-minted pane; reject with AgentLaunchPaneAlreadyLiveError if live. */
     paneKey?: string

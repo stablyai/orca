@@ -56,7 +56,10 @@ function harness(
   start?: {
     workspace: string
     relative: string
-    onTerminalCwd: (cwd: string | undefined) => Promise<void>
+    onTerminalCwd: (
+      cwd: string | undefined,
+      automationStartDir: string | undefined
+    ) => Promise<void>
   }
 ) {
   const deliverStartupFollowup = vi.fn(async () => delivered)
@@ -90,7 +93,7 @@ function harness(
     },
     // The real host plan for a cmd terminal, then the host's own post-start delivery.
     async createTerminal(_selector: string, opts: TerminalCreateOptions) {
-      await start?.onTerminalCwd(opts.cwd)
+      await start?.onTerminalCwd(opts.cwd, opts.automationStartDir)
       const launch = await resolveAgentTerminalCreateOptions(
         { id: 'r1::wt1', path: repo.path, connectionId: null, repo, folderWorkspace: null },
         { ...opts, launchRuntime: CMD },
@@ -151,7 +154,8 @@ it('starts the agent process inside the selected existing workspace directory', 
     const { launch } = harness('existing', true, {
       workspace,
       relative: 'packages/app',
-      onTerminalCwd: async (terminalCwd) => {
+      onTerminalCwd: async (terminalCwd, automationStartDir) => {
+        expect(automationStartDir).toBe('packages/app')
         const result = await promisify(execFile)(process.execPath, ['-p', 'process.cwd()'], {
           cwd: terminalCwd,
           windowsHide: true

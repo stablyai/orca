@@ -149,8 +149,8 @@ export class DaemonClientConnections {
       socket.destroy()
       return
     }
-    const front = this.options.identity.toolRelayFront
-    const toolRelay = hello.role === 'tool-relay' && front !== undefined
+    const { identity } = this.options
+    const toolRelay = hello.role === 'tool-relay' && identity.toolRelayFront !== undefined
     if (hello.role !== 'control' && hello.role !== 'stream' && !toolRelay) {
       this.options.log.log('client-hello-rejected', {
         reason: 'invalid-role',
@@ -168,7 +168,7 @@ export class DaemonClientConnections {
   }
 
   private acceptHello(socket: Socket, hello: HelloMessage, toolRelay: boolean): void {
-    const front = this.options.identity.toolRelayFront
+    const { identity } = this.options
     const streamFraming: DaemonStreamFraming =
       hello.role === 'stream' && hello.streamFraming === BINARY_STREAM_FRAMING
         ? BINARY_STREAM_FRAMING
@@ -178,7 +178,6 @@ export class DaemonClientConnections {
       clientId: hello.clientId,
       ...(hello.role === 'stream' ? { streamFraming } : {})
     })
-    const identity = this.options.identity
     const windowsReleasableHostJob = canReleaseHostProcessKillOnCloseJob()
     socket.write(
       encodeNdjson({
@@ -191,6 +190,7 @@ export class DaemonClientConnections {
         ...(identity.launchNonce && identity.startedAtMs
           ? {
               daemonIdentity: {
+                ...(process.platform === 'win32' ? { requireWslCwd: true } : {}),
                 ...(identity.providerSpawn ? { providerSpawn: true } : {}),
                 ...(identity.providerRelay ? { providerRelay: true } : {}),
                 ...(identity.providerRelayKeep ? { providerRelayKeep: true } : {}),
@@ -216,13 +216,13 @@ export class DaemonClientConnections {
       this.installControlSocket(socket, hello.clientId)
       return
     }
-    if (toolRelay && front && hello.frontConnectionId !== undefined) {
+    if (toolRelay && identity.toolRelayFront && hello.frontConnectionId !== undefined) {
       // Its own connection, not a client's; nothing past its hello is read before the splice.
       // The front owns it from here, so its close (one per tool call) re-runs no idle check.
       this.transportSockets.delete(socket)
       socket.removeAllListeners('data')
       socket.pause()
-      front.splice(hello.frontConnectionId, socket, hello.clientId)
+      identity.toolRelayFront.splice(hello.frontConnectionId, socket, hello.clientId)
       return
     }
     if (hello.role === 'stream') {
