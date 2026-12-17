@@ -30,10 +30,6 @@ export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTar
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
 
-  ingestLiveClaudeRateLimits(event: ClaudeStatusLineRateLimits): void {
-    this.acceptLiveClaudeRateLimits(event)
-  }
-
   protected acceptLiveClaudeRateLimits(
     event: ClaudeStatusLineRateLimits,
     slot?: LiveUsageAccount

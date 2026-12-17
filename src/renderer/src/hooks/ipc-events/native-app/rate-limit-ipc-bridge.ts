@@ -1,8 +1,5 @@
-import {
-  applyAccountUsageUpdates,
-  setAccountUsageUpdate,
-  type AccountUsageUpdate
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+import { createInitialUsageSnapshot } from './initial-usage-snapshot'
+import { applyAccountUsageUpdates } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
 import { isStatusBarUsageProvider } from '../../../../../shared/status-bar/status-bar-usage-format'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
@@ -10,31 +7,18 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStore } from '../../../store/index'
 
 export function registerRateLimitIpcBridge(unsubs: (() => void)[]): void {
-  let initialSnapshotPending = true
-  let receivedPushBeforeInitialSnapshot = false
-  const startupUpdates = new Map<string, AccountUsageUpdate>()
-  unsubs.push(
-    window.api.rateLimits.onUpdate((state) => {
-      if (initialSnapshotPending) {
-        receivedPushBeforeInitialSnapshot = true
-        startupUpdates.clear()
-      }
-      appStoreActions.setRateLimitsFromPush(state)
-    })
+  const initial = createInitialUsageSnapshot(
+    () => window.api.rateLimits.get(),
+    (snapshot) => appStoreActions.setRateLimitsFromPush(snapshot),
+    () => stopWatching()
   )
   const unsubscribeUsage = window.api.rateLimits.onUsageUpdate?.((updates) => {
-    if (initialSnapshotPending && !receivedPushBeforeInitialSnapshot) {
-      for (const update of updates) {
-        setAccountUsageUpdate(startupUpdates, update)
-      }
-    }
+    initial.remember(updates)
     const store = useAppStore.getState()
     appStoreActions.setRateLimitsFromPush(applyAccountUsageUpdates(store.rateLimits, updates))
   })
-  let active = true
   unsubs.push(() => {
-    active = false
-    startupUpdates.clear()
+    initial.finish()
     unsubscribeUsage?.()
   })
   // Listen for pushes immediately. A hidden usage surface need not start the local poller.
@@ -59,23 +43,7 @@ export function registerRateLimitIpcBridge(unsubs: (() => void)[]): void {
     ) {
       return
     }
-    stopWatching()
-    // A full push owns the base; deltas can fill the startup read when it is the first base.
-    void window.api.rateLimits.get().then(
-      (state) => {
-        initialSnapshotPending = false
-        if (active && !receivedPushBeforeInitialSnapshot) {
-          appStoreActions.setRateLimitsFromPush(
-            applyAccountUsageUpdates(state, [...startupUpdates.values()])
-          )
-        }
-        startupUpdates.clear()
-      },
-      () => {
-        initialSnapshotPending = false
-        startupUpdates.clear()
-      }
-    )
+    void initial.read()
   }
   const stopWatching = subscribeAppStoreKeys(
     [
@@ -88,7 +56,7 @@ export function registerRateLimitIpcBridge(unsubs: (() => void)[]): void {
     ],
     readInitialUsage
   )
-  unsubs.push(stopWatching)
+  unsubs.push(window.api.rateLimits.onUpdate(initial.push))
   readInitialUsage()
 
   const unsubscribeWorkspaceSpaceProgress = window.api.workspaceSpace?.onProgress?.((progress) => {

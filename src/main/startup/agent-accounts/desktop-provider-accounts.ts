@@ -1,17 +1,20 @@
-import { access, readdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
 import { isStatusBarUsageProvider } from '../../../shared/status-bar/status-bar-usage-format'
+import { hasProviderState } from './provider-state-preflight'
+import { ClaudeProfileEnvironment } from '../../claude-accounts/profiles/routing/claude-profile-environment'
+import { ClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-observed-config-dirs'
+import {
+  installClaudeObservedConfigDirs,
+  installClaudeProfileEnvironment
+} from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import {
   affectsAccountCatalog,
   observeProviderAccountSettings
 } from '../../providers/accounts/provider-account-settings'
 import {
-  getCodexSessionBackfillStateDirPath,
-  getOrcaUserDataPath,
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath
 } from '../../codex/configuration/homes/codex-home-paths'
@@ -28,39 +31,6 @@ type Services = ReturnType<typeof createDesktopProviderAccountServices> & {
 }
 type Listener = (services: Services) => void
 export type DesktopProviderAccounts = ReturnType<typeof createDesktopProviderAccounts>
-
-async function hasProviderState(userData: string): Promise<boolean> {
-  // Include interrupted auth migrations, retired shared homes, and pending index heals.
-  const paths = [
-    join(userData, 'codex-accounts'),
-    join(userData, 'claude-profiles'),
-    join(userData, 'claude-observed-config-dirs.json'),
-    join(userData, 'antigravity-accounts'),
-    getCodexSessionBackfillStateDirPath(),
-    join(getOrcaUserDataPath(), 'codex-pane-accounts.json')
-  ]
-  const present = await Promise.all(
-    paths.map((path) =>
-      access(path).then(
-        () => true,
-        (error) => !isDefinitiveAbsence(error)
-      )
-    )
-  )
-  if (present.some(Boolean)) {
-    return true
-  }
-  // Recovery creates an empty mirror even on profiles that never used Codex.
-  try {
-    const metadata = await readdir(join(userData, 'codex-runtime-home'))
-    return (
-      metadata.some((entry) => entry !== 'home') ||
-      (await readdir(resolveOrcaManagedCodexHomePath())).length > 0
-    )
-  } catch (error) {
-    return !isDefinitiveAbsence(error)
-  }
-}
 
 function historySource(settings: GlobalSettings): string {
   return `${settings.codexSessionSourceHome?.host ?? ''}\0${settings.codexShareHistoryAcrossAccounts}`
@@ -133,11 +103,28 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       })
   }
 
-  setStatusLine((event) =>
-    onDemand(({ rateLimits }) => rateLimits.ingestLiveClaudeRateLimits(event))
-  )
+  let claudeSelectionRevision = 0
+  setStatusLine((event) => {
+    const revision = claudeSelectionRevision
+    onDemand(({ rateLimits }) => {
+      if (revision === claudeSelectionRevision) {
+        rateLimits.ingestLiveClaudeRateLimits(event)
+      }
+    })
+  })
   let source = historySource(store.getSettings())
   const stopSettings = observeProviderAccountSettings(store, (updates, settings) => {
+    const runtimeChanged =
+      'localAccountRuntime' in updates ||
+      'localAccountWslDistro' in updates ||
+      'localWindowsRuntimeDefault' in updates
+    if (
+      'activeClaudeManagedAccountId' in updates ||
+      'activeClaudeManagedAccountIdsByRuntime' in updates ||
+      runtimeChanged
+    ) {
+      claudeSelectionRevision++
+    }
     const next = historySource(settings)
     if (next !== source) {
       source = next
@@ -158,9 +145,7 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       'minimaxEndpoint' in updates ||
       'minimaxUsageModels' in updates ||
       'zcodePlanSite' in updates ||
-      'localAccountRuntime' in updates ||
-      'localAccountWslDistro' in updates ||
-      'localWindowsRuntimeDefault' in updates
+      runtimeChanged
     ) {
       onDemand((loaded) => loaded.applySettings(updates, settings))
     }
@@ -198,8 +183,14 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       )
     },
     onPtyExit(id: string, sequence: number) {
-      if (pending) {
-        onDemand((loaded) => loaded.migration.finishLaunch(id, sequence))
+      // A quit confirmation can be vetoed. Always release an existing migration lease.
+      if (services) {
+        services.migration.finishLaunch(id, sequence)
+      } else {
+        void pending?.then(
+          (loaded) => loaded.migration.finishLaunch(id, sequence),
+          () => {}
+        )
       }
     },
     whenLoaded,
@@ -207,6 +198,14 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       return services
     },
     async initialize(userData: string) {
+      installClaudeProfileEnvironment(
+        new ClaudeProfileEnvironment({ dataRoot: userData, env: process.env })
+      )
+      installClaudeObservedConfigDirs(
+        new ClaudeObservedConfigDirs(join(userData, 'claude-observed-config-dirs.json'), () =>
+          store.getSettings()
+        )
+      )
       const settings = store.getSettings()
       if (
         settings.claudeManagedAccounts.length ||
@@ -246,6 +245,8 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
     dispose() {
       disposed = true
       stopSettings()
+      installClaudeProfileEnvironment(undefined)
+      installClaudeObservedConfigDirs(undefined)
       services?.stopUsagePolicySync()
       stopUI()
       stopWindows()

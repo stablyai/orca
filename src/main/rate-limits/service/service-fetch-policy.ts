@@ -1,6 +1,6 @@
 import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { usageSignedOutAt } from '../../../shared/agent-usage/rate-limits/usage-sign-out'
-import { RateLimitServiceLiveUsage } from './service-live-usage'
+import { RateLimitServiceClaudeAuth } from './service-claude-auth'
 import {
   hasKnownProvenanceChange,
   hasUsageWindows,
@@ -8,21 +8,16 @@ import {
 } from './service-result-policy'
 import {
   MIN_REFETCH_MS,
-  normalizeClaudeConfigDir,
   type ActiveRateLimitProvider,
   type GatedUsageProvider,
   type ProviderUsagePolicy
 } from './service-types'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
-import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
-import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
   claudeOAuthUsageDisabledResult,
   isClaudeNonSubscriptionUsage
 } from '../providers/claude/claude-usage-result'
-import { readUserClaudeConfigDir } from '../../claude-accounts/profiles/claude-profile-paths'
-import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 
 import type {
   LiveUsageAccountResolver,
@@ -34,7 +29,7 @@ import { keepLiveClaudeOnMissingOAuthScope, mergeFetchAlongsideLive } from './se
 
 type LiveUsageAccount = NonNullable<ReturnType<LiveUsageAccountResolver>>
 
-export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUsage {
+export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaudeAuth {
   setLiveUsageAccountResolver(resolver: LiveUsageAccountResolver): void {
     this.resolveLiveUsageAccount = resolver
   }
@@ -264,37 +259,5 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceLiveUs
       now: Date.now(),
       applyStalePolicy: (next, prev) => this.applyStalePolicy(next, prev)
     })
-  }
-
-  protected rememberClaudeAuthSnapshot(
-    authPreparation: ClaudeRuntimeAuthPreparation | undefined,
-    claudeGeneration: number,
-    claudeTarget: NormalizedClaudeAccountSelectionTarget
-  ): void {
-    // A switch during resolver await invalidates attribution; never restore the outgoing configDir.
-    if (
-      claudeGeneration !== this.claudeFetchGeneration ||
-      !this.isSameClaudeTarget(claudeTarget, this.claudeFetchTarget)
-    ) {
-      return
-    }
-    const snapshot = {
-      // System Default uses the user config folder without injecting a managed one.
-      configDir: normalizeClaudeConfigDir(
-        authPreparation?.envPatch.CLAUDE_CONFIG_DIR ??
-          getClaudeProfileRouter()?.userConfigDir() ??
-          readUserClaudeConfigDir(process.env)
-      ),
-      home: authPreparation?.configDir,
-      provenance: authPreparation?.provenance ?? 'system',
-      readingAccount: authPreparation?.readingAccount
-    }
-    if (
-      this.liveClaudeUsage?.usageMetadata?.authProvenance !== snapshot.provenance ||
-      (this.lastClaudeAuthSnapshot && snapshot.configDir !== this.lastClaudeAuthSnapshot.configDir)
-    ) {
-      this.liveClaudeUsage = null
-    }
-    this.lastClaudeAuthSnapshot = snapshot
   }
 }

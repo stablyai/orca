@@ -1,12 +1,18 @@
 import { join } from 'node:path'
 import { isDirectory } from '../claude-profile-homes'
 // Keep the router setup graph out of scan workers.
+import type { ClaudeProfileEnvironment } from './claude-profile-environment'
 import type { ClaudeProfileRouter } from './claude-profile-router'
 import type { ClaudeWslProfileRouter } from '../wsl/claude-profile-wsl-router'
 import type { ClaudeAccountSelectionTarget } from '../../selection/runtime-selection'
 import type { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
 
 let installed: ClaudeProfileRouter | undefined
+let environment: ClaudeProfileEnvironment | undefined
+
+export function installClaudeProfileEnvironment(value: typeof environment): void {
+  environment = value
+}
 
 /** Installed only in the desktop process. */
 export function installClaudeProfileRouter(router: ClaudeProfileRouter | undefined): void {
@@ -41,14 +47,14 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string> 
   env: Env,
   target: ClaudeAccountSelectionTarget
 ): Env | Record<string, string> {
-  const profileEnv = installed?.terminalEnv(target)
+  const profileEnv = (installed ?? environment)?.terminalEnv(target)
   return profileEnv ? { ...env, ...profileEnv } : env
 }
 
 /** The user's CLAUDE_CONFIG_DIR from the login shell, folders Orca saw Claude use, and account homes. */
 export function claudeProfileHistoryDirs(surface: 'projects' | 'transcripts'): string[] {
   const homes = [
-    installed?.userConfigDir(),
+    (installed ?? environment)?.userConfigDir(),
     ...(installedObserved?.list() ?? []),
     ...(installed?.accountHomes() ?? [])
   ].filter((home): home is string => Boolean(home))
