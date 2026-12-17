@@ -1,5 +1,7 @@
 import {
   canDrainWslHistory,
+  createWslHistoryOwners,
+  refreshedFishHashes,
   resolveHistoryGcOwners,
   createHistoryGcScan,
   type LoadOwners,
@@ -175,7 +177,7 @@ async function executeHistoryGc(
     const main = await gcScanRoot(getHistoryRoot(), scan, signal)
 
     const wslTotals = { totalDirs: 0, orphaned: 0, pruned: 0 }
-    const liveFishHistoryDirs = new Set(main.fishHistoryDirs)
+    const fishDirs = main.fishHistoryDirs
     let liveHashes: Set<string> | undefined
     for (const distroRoot of await listWslHistoryRootsAsync()) {
       if (signal.aborted) {
@@ -183,14 +185,18 @@ async function executeHistoryGc(
       }
       if ((await canDrainWslHistory(scan, distroRoot)) && !signal.aborted) {
         liveHashes ??= new Set([...scan.liveWorktreeIds].map(hashWorktreeId))
-        await schedulePendingHistoryTreeRemovals(distroRoot, liveHashes)
+        const load = typeof sessionFolderOwners === 'function' ? sessionFolderOwners : undefined
+        await schedulePendingHistoryTreeRemovals(
+          distroRoot,
+          createWslHistoryOwners(liveHashes, load)
+        )
       }
       const r = await gcScanRoot(distroRoot, scan, signal)
       wslTotals.totalDirs += r.totalDirs
       wslTotals.orphaned += r.orphaned
       wslTotals.pruned += r.pruned
       for (const dir of r.fishHistoryDirs) {
-        liveFishHistoryDirs.add(dir)
+        fishDirs.add(dir)
       }
     }
 
@@ -209,20 +215,13 @@ async function executeHistoryGc(
     }
 
     // Fish files can outlive their metadata; include recorded dirs in case XDG_DATA_HOME changed.
-    const fishDirs = new Set([resolveFishHistoryDir()])
-    for (const dir of liveFishHistoryDirs) {
-      fishDirs.add(dir)
-    }
+    fishDirs.add(resolveFishHistoryDir())
     const fishOrphans = await sweepOrphanedFishHistoryFiles(
       liveHashes ?? new Set([...scan.liveWorktreeIds].map(hashWorktreeId)),
       fishDirs,
       GC_MIN_AGE_MS,
       Date.now(),
-      scan.refresh &&
-        (async () => {
-          await scan.refresh?.()
-          return new Set([...scan.liveWorktreeIds].map(hashWorktreeId))
-        })
+      scan.refresh && !liveHashes ? () => refreshedFishHashes(scan) : undefined
     )
     if (fishOrphans > 0) {
       console.log(`[pty:history:gc] Swept ${fishOrphans} orphaned fish history file(s)`)

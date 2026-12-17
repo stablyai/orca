@@ -136,10 +136,10 @@ export async function attachMainWindowServices(
   // Background git worktree list can trigger protected-folder prompts on macOS; use remembered IDs.
   void import('../pty/history/terminal-history-gc').then(({ scheduleHistoryGc }) => {
     scheduleHistoryGc(
-      async () => {
+      async (options) => {
         const [{ getKnownWorktreeIdsForHistoryGc }, ids] = await Promise.all([
           import('../pty/history/history-gc-worktree-ids'),
-          listLiveDaemonPtyIds().catch(() => null)
+          options?.catalogOnly ? null : listLiveDaemonPtyIds().catch(() => null)
         ])
         return { ...getKnownWorktreeIdsForHistoryGc(store), liveSessionIds: ids && new Set(ids) }
       },

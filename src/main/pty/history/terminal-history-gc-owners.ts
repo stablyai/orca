@@ -1,3 +1,4 @@
+import { hashWorktreeId } from './terminal-history-id'
 import { readTombstoneNames } from './terminal-history-paths'
 import type {
   SessionFolderGcOwners,
@@ -12,7 +13,7 @@ export type HistoryGcOwners = {
   liveSessionIds?: ReadonlySet<string> | null
 }
 
-export type LoadOwners = () => Promise<HistoryGcOwners>
+export type LoadOwners = (options?: { catalogOnly: boolean }) => Promise<HistoryGcOwners>
 export type GcScan = {
   liveWorktreeIds: Set<string>
   sessionFolders: SessionFolderGcScan | null
@@ -55,7 +56,7 @@ export function createHistoryGcScan(
 // WSL tombstones can delete guest fish files outside the renamed history tree.
 export async function canDrainWslHistory(scan: GcScan, root: string): Promise<boolean> {
   if (scan.refresh) {
-    if ((await readTombstoneNames(root)).length === 0) {
+    if (!(await readTombstoneNames(root))?.length) {
       return false
     }
     await scan.refresh()
@@ -72,4 +73,36 @@ export async function resolveHistoryGcOwners(
   }
   const { liveWorktreeIds, liveSessionIds, ...rest } = await getOwners()
   return { liveWorktreeIds, owners: liveSessionIds ? { ...rest, liveSessionIds } : null }
+}
+
+// A stopped distro can resume long after a different worktree has reclaimed its fish file.
+export function createWslHistoryOwners(hashes: ReadonlySet<string>, load?: LoadOwners) {
+  let live = hashes
+  let pending: Promise<void> | undefined
+  return {
+    protects: (name: string) => live.size === 0 || live.has(name.split('.')[0]),
+    async refresh() {
+      if (!load) {
+        return
+      }
+      pending ??= load({ catalogOnly: true })
+        .then(({ liveWorktreeIds }) => {
+          live = new Set([...liveWorktreeIds].map(hashWorktreeId))
+        })
+        .catch(() => {
+          live = new Set()
+        })
+        .finally(() => {
+          pending = undefined
+        })
+      await pending
+    }
+  }
+}
+
+export type WslHistoryOwners = ReturnType<typeof createWslHistoryOwners>
+
+export async function refreshedFishHashes(scan: GcScan): Promise<Set<string>> {
+  await scan.refresh?.()
+  return new Set([...scan.liveWorktreeIds].map(hashWorktreeId))
 }

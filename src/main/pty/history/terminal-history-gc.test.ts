@@ -222,7 +222,7 @@ describe('history GC live owners', () => {
 })
 
 describe('history GC daemon session folders', () => {
-  it('drains old WSL tombstones without deleting fish history reused by a live worktree', async () => {
+  it('retains a WSL tombstone and reused fish history until its owner is gone', async () => {
     const pending = join(userDataDir, 'terminal-history-wsl', 'fixture', PENDING_DELETE_DIR_NAME)
     const files = [LIVE_WORKTREE_ID, DEAD_WORKTREE_ID].map((id) => {
       const hash = hashWorktreeId(id)
@@ -237,8 +237,13 @@ describe('history GC daemon session folders', () => {
 
     await runHistoryGc(new Set(), async () => knownOwners([LIVE_WORKTREE_ID]))
     await flushPendingWorktreeHistoryDeletions()
-    expect(readdirSync(pending)).toEqual([])
+    expect(readdirSync(pending)).toEqual([`${hashWorktreeId(LIVE_WORKTREE_ID)}.1.2`])
     expect(files.map((file) => existsSync(file))).toEqual([true, false])
+
+    await runHistoryGc(new Set(), async () => knownOwners(['repo-1::/other']))
+    await flushPendingWorktreeHistoryDeletions()
+    expect(readdirSync(pending)).toEqual([])
+    expect(files.map((file) => existsSync(file))).toEqual([false, false])
   })
 
   it('leaves pending WSL history untouched when the full catalog is unreadable', async () => {
