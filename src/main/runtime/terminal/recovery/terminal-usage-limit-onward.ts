@@ -1,8 +1,5 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import {
-  withTimeout,
-  withTimeoutResult
-} from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import { runTrackedTerminalAccountSwitch } from '../../../telemetry/automatic-account-switch-telemetry'
@@ -200,65 +197,49 @@ export function resolveTerminalOnwardAccount(
   )
 }
 
-export async function moveTerminalPaneIfSpent(args: {
-  paneKey: string
+export async function moveLimitedTerminalPane(args: {
   adapter: AutomaticSwitchAdapter
   pane: AutomaticSwitchTerminalPane
   account: string | null
+  limit: AutomaticSwitchTerminalLimit
   mover: AutomaticPaneMover
   deps: Pick<TerminalUsageLimitDeps, 'readCooldowns' | 'now'>
-  limitMove: ReturnType<AutomaticPaneMover['noteLimitedPane']> | undefined
-  continueAfterLimit: boolean
-  acknowledgedSwitch?: boolean
-  canMove?: () => boolean
+  deadline: number
+  isCurrent?: () => boolean
+  canContinue?: () => boolean
 }): Promise<TerminalLimitSwitchOutcome> {
-  const { paneKey, adapter, pane, account, mover, deps, limitMove, continueAfterLimit } = args
+  const { adapter, pane, account, limit, mover, deps, deadline, isCurrent } = args
   const terminal = adapter.terminal!
-  if (
-    continueAfterLimit &&
-    !(await withTimeoutResult(mover.whenIdle(adapter.provider), FOLLOWUP_MS)).ok &&
-    !limitMove?.followupAccepted
-  ) {
-    return { outcome: 'unmoved' }
-  }
-  const current = terminal.paneForKey?.(paneKey)
-  const alreadyMoved = Boolean(
-    current &&
-    (current.pty.ptyId !== pane.pty.ptyId ||
-      current.pty.incarnationId !== pane.pty.incarnationId) &&
-    (adapter.provider !== 'antigravity' ||
-      (pane.session?.id && current.session?.id === pane.session.id)) &&
-    terminal.paneAccount(current) === terminal.hostAccount()
-  )
   const target = terminal.hostAccount()
   const cooldowns = deps.readCooldowns(adapter.provider)
   const now = deps.now()
-  const spent =
-    target !== account &&
-    (args.canMove?.() ?? true) &&
-    (args.acknowledgedSwitch || isTerminalAccountSpent(adapter, account, cooldowns, now)) &&
-    (adapter.provider !== 'claude' || !isTerminalAccountSpent(adapter, target, cooldowns, now))
-  let live = true
-  const currentMove = () => live && (args.canMove?.() ?? true)
-  const move = () =>
-    mover.movePane(adapter.provider, terminal, pane, { continueAfterLimit, current: currentMove })
-  const moved =
-    !!limitMove?.followupAccepted ||
-    alreadyMoved ||
-    (spent && (await withTimeout(move(), FOLLOWUP_MS, false)))
-  live = false
-  const sameSession = () =>
-    adapter.provider !== 'antigravity' ||
-    (pane.session?.id && terminal.paneForKey?.(paneKey)?.session?.id === pane.session.id)
-  if (!moved || !sameSession()) {
+  if (target === account || isTerminalAccountSpent(adapter, target, cooldowns, now, limit.group)) {
     return { outcome: 'unmoved' }
   }
-  const ptyId = continueAfterLimit ? terminal.paneForKey?.(paneKey)?.pty.ptyId : undefined
-  const followup = continueAfterLimit
-    ? (limitMove?.followupAccepted ?? (ptyId ? mover.followupAccepted(ptyId) : null))
+  const moveResult = await mover.movePane(adapter.provider, terminal, pane, {
+    target,
+    deadline,
+    now: deps.now,
+    canContinue: args.canContinue,
+    isCurrent: () =>
+      (isCurrent?.() ?? true) &&
+      terminal.paneAccount(pane) === account &&
+      adapter.targetHold?.(target, limit.group, deps.now()) === undefined
+  })
+  if (!moveResult.moved) {
+    return { outcome: 'unmoved' }
+  }
+  const remaining = Math.min(FOLLOWUP_MS, Math.max(1, deadline - deps.now()))
+  const accepted = moveResult.followupAccepted
+    ? await withTimeoutResult(moveResult.followupAccepted, remaining)
     : null
-  const accepted = followup ? await withTimeoutResult(followup, FOLLOWUP_MS) : null
-  return { outcome: 'moved', continued: accepted?.ok === true && accepted.value && !!sameSession() }
+  const sameSession =
+    adapter.provider !== 'antigravity' ||
+    !terminal.paneForKey ||
+    terminal.paneForKey(pane.paneKey)?.session?.id === pane.session?.id
+  return sameSession
+    ? { outcome: 'moved', continued: accepted?.ok === true && accepted.value }
+    : { outcome: 'unmoved' }
 }
 
 export async function runTerminalSwitch(args: {
@@ -274,8 +255,7 @@ export async function runTerminalSwitch(args: {
   hostLaunchHome: TerminalUsageLimitDeps['hostLaunchHome']
   isCurrent: () => boolean
 }): Promise<AutomaticAccountSwitchResult | undefined> {
-  const lookup = await withTimeoutResult(args.hostLaunchHome(args.adapter.provider), FOLLOWUP_MS)
-  const home = lookup.ok && lookup.value
+  const home = await args.hostLaunchHome(args.adapter.provider)
   if (!home || !args.isCurrent()) {
     return undefined
   }
@@ -286,21 +266,14 @@ export async function runTerminalSwitch(args: {
     args.onward,
     args.onwardAccount
   )
-  let live = true
-  const current = () => live && args.isCurrent()
-  const result = await withTimeoutResult(
-    runTrackedTerminalAccountSwitch(args.adapter.provider, () =>
-      args.adapter.switch({
-        provider: args.adapter.provider,
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        cuts: [cut],
-        isCurrent: current,
-        commitAtCut: async (_trigger, run) => (current() ? run() : undefined)
-      })
-    ),
-    FOLLOWUP_MS
+  const answer = await runTrackedTerminalAccountSwitch(args.adapter.provider, () =>
+    args.adapter.switch({
+      provider: args.adapter.provider,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      cuts: [cut],
+      isCurrent: args.isCurrent,
+      commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
+    })
   )
-  live = false
-  const answer = result.ok ? result.value : undefined
   return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
 }

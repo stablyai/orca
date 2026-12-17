@@ -1,3 +1,4 @@
+import { JournalTurnOverlapBatch } from './journal-turn-overlap-batch'
 import type { LegacyProofCursor } from './journal-legacy-source-proof'
 import type {
   JournalSqlForkReader,
@@ -40,6 +41,7 @@ import { JournalSqlReaderCoalescing } from './journal-sql-reader-coalescing'
 
 /** Four WAL readers isolate slow pages; each request executes entirely on its assigned connection. */
 export class JournalSqlReaderPool {
+  private readonly overlaps = new JournalTurnOverlapBatch(this)
   private readonly slots: ReaderSlot[] = []
   private readonly retiring = new Set<Promise<void>>()
   private readonly idleShrink = new JournalSqlReaderIdleShrink({
@@ -255,13 +257,18 @@ export class JournalSqlReaderPool {
   }
 
   point(request: JournalSqlPointRead, options?: { signal?: AbortSignal }) {
-    return requestJournalSqlPoint(
-      () => this.coalescing.requestOperation({ kind: 'point', request }, options?.signal),
-      request,
-      options?.signal,
-      this.cacheOutline,
-      this.backfillPromptEligibility
-    )
+    const single = () =>
+      requestJournalSqlPoint(
+        () => this.coalescing.requestOperation({ kind: 'point', request }, options?.signal),
+        request,
+        options?.signal,
+        this.cacheOutline,
+        this.backfillPromptEligibility
+      )
+    // A failed batch must not make healthy peers look unreadable.
+    return request.operation.kind === 'turn-ran-since' && !options?.signal
+      ? this.overlaps.read(request.sessionId, request.operation.openedAt).catch(single)
+      : single()
   }
 
   private assertPoolReadable(databaseRead?: JournalSqlDatabaseRead): void {

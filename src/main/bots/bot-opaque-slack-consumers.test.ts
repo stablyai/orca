@@ -262,6 +262,7 @@ describe('opaque Slack thread consumers', () => {
       enabled: true,
       linkOfChat: async () => fullLink,
       viewRows: async (uids) => store.viewRows(uids),
+      itemSlackOrigin: async (itemUid) => store.itemSlackOrigin(itemUid),
       ownerCommentByRequest: async (itemUid, requestId) =>
         store.ownerCommentByRequest(itemUid, requestId),
       ownerComment: async (...args) => store.ownerComment(...args),
@@ -271,6 +272,7 @@ describe('opaque Slack thread consumers', () => {
         shares: []
       }),
       hostAccountId: () => 'acct-owner',
+      hostId: () => 'host-1',
       markPressed: vi.fn(),
       changed: vi.fn(),
       sendOwedMail: vi.fn(),
@@ -299,7 +301,7 @@ describe('opaque Slack thread consumers', () => {
         choice,
         asker: memberAsker
       })
-    ).resolves.toBeNull()
+    ).resolves.toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
 
     const linkStore: ExternalConversationLinkStore = {
       getWorktreeMeta: () => undefined,
@@ -328,11 +330,11 @@ describe('opaque Slack thread consumers', () => {
       { kind: 'bot', botId: 'bot1' },
       { deliveryId: 'd-press', choice, asker: memberAsker }
     )
-    expect(outcome).toEqual({ outcome: 'accepted' })
+    expect(outcome).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
     expect(pressItemAsk).toHaveBeenCalledWith(
       expect.objectContaining({ link: expect.objectContaining({ slackPlace: PLACE }) })
     )
-    expect(store.get(uid)?.status).toBe('working')
+    expect(store.get(uid)?.status).toBe('needs_you')
   })
 
   it('derives workspaceId via workspaceOfConversation without leaking "trigger"', () => {
@@ -398,6 +400,7 @@ describe('opaque Slack thread consumers', () => {
     const runtime = {
       ensureStructuredAgentSessionHost: async () => {},
       getOrchestrationDb: () => currentDb,
+      getExistingOrchestrationDb: () => currentDb,
       getExternalConversationSeam: () => ({ replyTarget: () => currentTarget }),
       bots: { list: () => [] }
     } as unknown as OrcaRuntimeService

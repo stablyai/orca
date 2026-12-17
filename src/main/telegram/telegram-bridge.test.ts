@@ -13,7 +13,8 @@ import type { ExternalConversationHost } from '../external-conversations/externa
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
+import { TelegramBridge } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
@@ -50,7 +51,6 @@ function makeBot(): Bot {
     slack: null,
     linear: null,
     github: null,
-    telegramMirror: true,
     createdAt: 1_700_000_000_000,
     updatedAt: 1_700_000_000_000
   })
@@ -804,16 +804,6 @@ describe('TelegramBridge', () => {
         (c) =>
           c.method === 'editMessageText' &&
           String(c.body.text ?? '').includes('✓ Approve by Sam Rivera')
-      )
-    ).toBe(true)
-
-    expect(
-      await bridge.deliverScheduledReply('telegram:100001001:500001:dm', '**Daily summary**')
-    ).toBe(true)
-    expect(
-      fake.recordedCalls.some(
-        (c) =>
-          c.method === 'sendMessage' && String(c.body.text ?? '').includes('<b>Daily summary</b>')
       )
     ).toBe(true)
     bridge.stopWatching()

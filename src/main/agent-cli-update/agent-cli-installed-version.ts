@@ -5,6 +5,7 @@ import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import type { OwnAgentCli } from './agent-cli-own-install'
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'
 import { readAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
+import { fileIdentity } from '../native-chat/agent-model-catalog/agent-command-paths'
 import { agentModelCatalogInputStamp } from '../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 // An unread version (e.g. a slow first start) is asked again after this, not on every check.
 const UNREAD_RETRY_MS = 10 * 60_000
@@ -15,6 +16,8 @@ const versions = new Map<string, { stamp: string; version: string | null; at: nu
 export type CliVersionRead = {
   /** Absolute path of the executable. */
   program: string
+  /** Underlying binary when `program` is a shim (e.g. mise), so replacements invalidate the stamp. */
+  realPath?: string
   prefixArgs?: readonly string[]
   /** What --version runs with. */
   env: Record<string, string>
@@ -32,11 +35,15 @@ export async function cachedCliVersion(
   recheck: boolean | 'fresh' = false
 ): Promise<string | null> {
   const cwd = homedir()
-  const stamp = await agentModelCatalogInputStamp({
+  const programStamp = await agentModelCatalogInputStamp({
     command: read.program,
     cwd,
     env: read.stampEnv ?? read.env
   })
+  // A mise shim stays the same file when the CLI it runs moves or is replaced.
+  const stamp = read.realPath
+    ? JSON.stringify([(await fileIdentity(read.realPath))?.stamp ?? read.realPath, programStamp])
+    : programStamp
   const known = recheck === 'fresh' ? undefined : versions.get(read.program)
   const unchanged = known?.stamp === stamp
   if (unchanged && ((known.version && !recheck) || Date.now() - known.at < UNREAD_RETRY_MS)) {
@@ -66,6 +73,7 @@ export function installedVersion(
   return cachedCliVersion(
     {
       program: cli.program,
+      realPath: cli.realPath,
       prefixArgs: cli.version.prefixArgs,
       env: cli.version.env,
       stampEnv: cli.env,

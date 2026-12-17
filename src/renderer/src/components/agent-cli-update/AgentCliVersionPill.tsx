@@ -88,9 +88,11 @@ export function AgentCliVersionPill({
       >
         {'url' in manual
           ? t('settings.agents.versionManualUrl', 'Update from {{url}}', { url: manual.url })
-          : t('settings.agents.versionManualCommand', 'Update by running: {{command}}', {
-              command: manual.command
-            })}
+          : 'message' in manual
+            ? manual.message
+            : t('settings.agents.versionManualCommand', 'Update by running: {{command}}', {
+                command: manual.command
+              })}
       </TooltipContent>
     </Tooltip>
   )

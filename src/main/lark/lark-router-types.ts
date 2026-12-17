@@ -14,6 +14,7 @@ export type LarkRoutedMessage = {
   role: 'owner' | 'member'
   senderName?: string
   isGroup: boolean
+  mentionedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
@@ -46,6 +47,6 @@ export type LarkRouterDeps = {
     optionId: string,
     actorOpenId: string
   ) => Promise<boolean>
-  onStopRequested?: (appId: string, externalId: string) => Promise<boolean>
+  onStopRequested?: (appId: string, externalId: string, openMessageId?: string) => Promise<boolean>
   now?: () => number
 }

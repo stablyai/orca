@@ -10,7 +10,7 @@ import type { SlackMirror } from './slack-mirror'
 import type { ConversationBots } from './external-conversation-bots'
 import type { AskerImages } from './connector-asker-images'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
-import type { ConversationEventsDeps } from './external-conversation-events'
+import type { ConversationEvent, ConversationEventsDeps } from './external-conversation-events'
 import type { ConversationWorkersHost } from './external-conversation-workers'
 
 export type ExternalConversationHost = {
@@ -47,8 +47,8 @@ export type ExternalConversationSeamDeps = {
   onLinked?: () => void
   /** Reads the native-chat host so admitted connector switches sync durably across restarts. */
   chatHost?: () => ConversationChat | null
-  /** A Slack channel's name through Orca Cloud, for a bot conversation's place. */
-  nameChannel?: ConversationPlaceNamer
+  /** Resolves a conversation's place name asynchronously (Slack/Discord channels, Feishu/Lark groups & DMs). */
+  namePlace?: ConversationPlaceNamer
   /** The images a bot's request carries, fetched so its turn sees them; absent, the turn gets words. */
   askerImages?: AskerImages
   /** Whom a bot chat acts for, as its cloud thread keeps it; undefined while Orca hasn't recorded it. */
@@ -59,6 +59,13 @@ export type ExternalConversationSeamDeps = {
   promptsAudience?: () => boolean
   /** Fills the reply outbox rows an ended turn answered; null while no journal is open. */
   replyFill?: () => ConversationReplyFill | null
+  /** Persists a desktop owned turn-end reply into the shared outbox; true when the outbox owns it. */
+  enqueueLocalTurnReply?: (
+    event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+    mode?: 'watched' | 'unwatched'
+  ) => boolean | Promise<boolean>
+  /** Chat host followed for desktop turn ends even when no connector watcher is attached. */
+  unwatchedChatHost?: ConversationChatHost
   /** A delivery was admitted to this chat through the reply outbox. */
   replyAdmitted?: (sessionId: string) => void
   slackMirror?: () => SlackMirror | null

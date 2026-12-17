@@ -69,6 +69,7 @@ export function useAgentCliVersionScope(target: AgentDetectionTarget): AgentCliV
         ? encodeAgentCliVersionWsl(
             localAgentVersionWsl(
               getLocalAgentPreflightContext(
+                // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: useAppStoreFields passes live AppState and subscribes to every key getLocalAgentPreflightContext reads
                 state as AppState,
                 undefined,
                 undefined,
