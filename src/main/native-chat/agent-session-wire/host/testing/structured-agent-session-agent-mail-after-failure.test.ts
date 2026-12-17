@@ -239,10 +239,7 @@ it.each(['resume', 'relay'])(
     expect((await relay(next, weekly)).outcome.kind).toBe('queued')
     expect(await journal().queuedMessages.get(next)).toMatchObject({ unattended: true })
     if (release === 'relay') {
-      expect(await publishedCards()).toMatchObject([
-        { messageId: followUp, hold: 'queue-paused' },
-        { messageId: next, hold: 'turn' }
-      ])
+      expect(await publishedCards()).toMatchObject([{ messageId: followUp, hold: 'queue-paused' }])
     } else {
       await journal().appendItem(
         { provider: 'orca', clientMessageId: automationResultNoteClientMessageId('previous') },

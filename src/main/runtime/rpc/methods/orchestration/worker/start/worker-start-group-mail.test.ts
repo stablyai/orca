@@ -479,6 +479,9 @@ it('keeps each room wake on its own operation without making it a personal send'
     trigger: 'scheduled' as const,
     instructionsLength: 5
   }
+  vi.spyOn(groups.runtime, 'listAutomationRuns').mockReturnValue([
+    { id: 'daily', status: 'dispatched' } as never
+  ])
   for (const kind of ['owner', 'run', 'replay', 'mention'] as const) {
     const id = hostTestOperationId()
     const turn = leadTurn(id)
