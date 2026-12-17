@@ -9333,7 +9333,7 @@
           "noWsl2Title": "No se encontraron distribuciones de WSL 2",
           "noWsl2Install": "Instala una desde una terminal de Windows con {{command}} y luego elige Actualizar.",
           "descriptionMoveFromSidebar": "Git, los archivos y los terminales se ejecutan de forma nativa en Linux. Los proyectos de WSL existentes se quedan en Windows hasta que elijas Mover al host … en su menú de proyecto.",
-          "descriptionAutoMove": "Git, los archivos y los terminales se ejecutan de forma nativa en Linux. Tus proyectos de WSL se mueven aquí cuando sus terminales estén inactivos.",
+          "descriptionAutoMove": "Las operaciones con Git y archivos, así como los terminales, se ejecutan de forma nativa en Linux. Tus proyectos de WSL se mueven aquí cuando sus terminales estén inactivos.",
           "startingDistro": "Iniciando {{distro}}…"
         },
         "wslHostRowStatus": {
