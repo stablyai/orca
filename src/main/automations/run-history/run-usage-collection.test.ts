@@ -155,3 +155,62 @@ it("matches a folder chat run's Codex usage by its record's thread id", async ()
     totalTokens: 1250
   })
 })
+
+it('reads usage from the agent a chat run launched on after its automation switches agents', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
+  const record = agentSessionRecordFixture()
+  const view = agentSessionConversationView({
+    ...record,
+    provider: 'codex',
+    providerHandleChain: [
+      { ...record.providerHandleChain[0], handle: codexProviderHandle(BOT_CODEX_THREAD_ID) }
+    ]
+  })
+  vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
+    listRecords: () => [view]
+  })
+  const state = botRunCodexUsageState()
+
+  const usage = await collectAutomationRunUsage({
+    automation: AUTOMATION,
+    run: CHAT_RUN,
+    claudeUsage: null,
+    codexUsage: {
+      getAutomationRunUsage: (input) =>
+        resolveCodexAutomationRunUsage(input, codexUsageStateAccess(state))
+    }
+  })
+
+  expect(usage).toMatchObject({
+    status: 'known',
+    provider: 'codex',
+    providerSessionId: BOT_CODEX_THREAD_ID,
+    totalTokens: 1250
+  })
+})
+
+it('keeps a chat run launched on an agent without usage unsupported after a switch to Codex', async () => {
+  vi.useFakeTimers({ toFake: ['Date'], now: BOT_RUN_COMPLETED_AT })
+  const view = agentSessionConversationView({
+    ...agentSessionRecordFixture(),
+    provider: 'antigravity'
+  })
+  vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+    getRecord: (sessionId) => (sessionId === view.sessionId ? view : null),
+    listRecords: () => [view]
+  })
+  const state = botRunCodexUsageState()
+
+  const usage = await collectAutomationRunUsage({
+    automation: { ...AUTOMATION, agentId: 'codex' },
+    run: CHAT_RUN,
+    claudeUsage: null,
+    codexUsage: {
+      getAutomationRunUsage: (input) =>
+        resolveCodexAutomationRunUsage(input, codexUsageStateAccess(state))
+    }
+  })
+
+  expect(usage).toMatchObject({ provider: null, unavailableReason: 'provider_unsupported' })
+})
