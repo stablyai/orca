@@ -83,7 +83,6 @@ export function buildBotSettingsSections({
         ]
       }
     ],
-    group: 'bots',
-    bot
+    group: 'bots'
   }))
 }
