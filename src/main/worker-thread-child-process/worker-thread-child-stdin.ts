@@ -11,6 +11,19 @@ const SPAWN_FAILED_EXIT_CODE = -1
 /** False when the child is no longer reachable through a live worker. */
 export type SendWorkerChildRequest = (request: WorkerThreadChildRequest) => boolean
 
+/** Error code for a child whose worker died: its pipes closed with the worker, but no close event will arrive. */
+export const WORKER_CHILD_ABANDONED_CODE = 'ERR_ORCA_WORKER_CHILD_ABANDONED'
+
+export function isAbandonedWorkerChildError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? error.code === WORKER_CHILD_ABANDONED_CODE
+    : false
+}
+
+function stdinLostError(message: string): Error {
+  return Object.assign(new Error(message), { code: 'ERR_STREAM_DESTROYED' })
+}
+
 export function toWorkerChildError(payload: WorkerThreadChildErrorPayload): Error {
   const { message, ...fields } = payload
   return Object.assign(new Error(message), fields)
@@ -25,6 +38,10 @@ export function isWorkerChildStdinWriteError(error: unknown): boolean {
 
 /** Stdin pipe failures reach its 'error' listeners, as on a native pipe; without one they surface as child 'error' events. */
 export class WorkerThreadChildStdin extends EventEmitter {
+  private nextAck = 1
+  private readonly unwritten = new Map<number, (error?: Error) => void>()
+  private lost: Error | null = null
+
   constructor(
     private readonly id: number,
     private readonly send: SendWorkerChildRequest
@@ -32,9 +49,36 @@ export class WorkerThreadChildStdin extends EventEmitter {
     super()
   }
 
-  write(data: string | Uint8Array): boolean {
-    this.send({ type: 'stdin-write', id: this.id, data })
+  /** `onWritten` runs with the native write's result, or with an error once the write never can complete. */
+  write(data: string | Uint8Array, onWritten?: (error?: Error) => void): boolean {
+    if (onWritten && this.lost) {
+      onWritten(this.lost)
+      return true
+    }
+    const ack = onWritten ? this.nextAck++ : undefined
+    if (ack !== undefined && onWritten) {
+      this.unwritten.set(ack, onWritten)
+    }
+    if (!this.send({ type: 'stdin-write', id: this.id, data, ...(ack ? { ack } : {}) })) {
+      this.failWrites(stdinLostError('The process worker is gone'))
+    }
     return true
+  }
+
+  written(ack: number, error?: WorkerThreadChildErrorPayload): void {
+    const onWritten = this.unwritten.get(ack)
+    this.unwritten.delete(ack)
+    onWritten?.(error ? toWorkerChildError(error) : undefined)
+  }
+
+  /** The child or its worker is gone: no pending write can complete, and later ones fail at once. */
+  failWrites(error: Error): void {
+    this.lost ??= error
+    const pending = [...this.unwritten.values()]
+    this.unwritten.clear()
+    for (const onWritten of pending) {
+      onWritten(this.lost)
+    }
   }
 
   end(data?: string | Uint8Array): void {
@@ -50,6 +94,8 @@ export class WorkerThreadChildProcess extends EventEmitter {
   ownedGroupStopping = false
   ownedGroupTerminated = false
   ownedGroupStopUnverified = false
+  /** Set by a consumer that returns output credit through creditOutput once its own reader has room. */
+  manualOutputCredit = false
   closed = false
   pid: number | undefined = undefined
   /** Windows creation time captured on the worker thread immediately after spawn while the child handle is open; null means capture failed despite native support. */
@@ -91,6 +137,13 @@ export class WorkerThreadChildProcess extends EventEmitter {
     }
   }
 
+  /** Lets the worker read this many more output bytes from the child. */
+  creditOutput(stream: 'stdout' | 'stderr', bytes: number): void {
+    if (bytes > 0) {
+      this.send({ type: 'output-consumed', id: this.id, stream, bytes })
+    }
+  }
+
   stopOwnedGroup(): boolean {
     this.ownedGroupStopping = true
     return this.send({ type: 'stop-owned-group', id: this.id })
@@ -124,10 +177,21 @@ export class WorkerThreadChildProcess extends EventEmitter {
             Buffer.from(event.chunk.buffer, event.chunk.byteOffset, event.chunk.byteLength)
           )
         } finally {
-          this.send({ type: 'output-consumed', id: this.id, bytes: event.chunk.byteLength })
+          if (!this.manualOutputCredit) {
+            this.creditOutput(event.type, event.chunk.byteLength)
+          }
         }
         return
+      case 'output-end':
+        this[event.stream].emit('end')
+        return
+      case 'stdin-written':
+        this.stdin.written(event.ack, event.error)
+        return
       case 'error':
+        if (isAbandonedWorkerChildError(event.error)) {
+          this.stdin.failWrites(toWorkerChildError(event.error))
+        }
         if (isWorkerChildStdinWriteError(event.error) && this.stdin.listenerCount('error') > 0) {
           this.stdin.emit('error', toWorkerChildError(event.error))
           return
@@ -147,6 +211,7 @@ export class WorkerThreadChildProcess extends EventEmitter {
         return
       case 'close':
         this.closed = true
+        this.stdin.failWrites(stdinLostError('The process closed before taking this write'))
         this.emit('close', event.code, event.signal)
     }
   }
