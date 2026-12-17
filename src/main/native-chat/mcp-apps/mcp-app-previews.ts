@@ -60,13 +60,14 @@ export class McpAppPreviews {
 
   start(
     key: string,
-    run: () => Capture,
+    run: (current: () => boolean) => Capture,
     attach: (app: AgentJournalMcpApp, previous?: string) => void,
     child = false
   ): void {
     let entry = this.entries.get(key)
     if (!entry) {
-      entry = { child, capture: run().catch(() => null), attach }
+      const capture = run(() => this.entries.get(key) === entry).catch(() => null)
+      entry = { child, capture, attach }
       this.entries.set(key, entry)
       for (const oldest of this.entries.keys()) {
         if (this.entries.size <= 256) {
@@ -124,7 +125,7 @@ export class McpAppPreviews {
   ): Capture {
     const preview = this.entries.get(key)
     this.forget(key)
-    if (!preview) {
+    if (!preview?.app) {
       return fallback()
     }
     const revision = preview.terminal?.revision
