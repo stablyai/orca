@@ -68,8 +68,15 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
     }
     session.initialized = false
     session.hasDeltaBaseline = false
-    if (session.activeInterceptPatterns.length > 0) {
-      this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
+    this.queueInterceptRestore(sessionName, session)
+  }
+
+  /** Hands live and not-yet-restored routes to whichever session next connects to this page. */
+  protected queueInterceptRestore(sessionName: string, session: SessionState): void {
+    const pending = this.pendingInterceptRestore.get(sessionName) ?? []
+    const patterns = [...new Set([...session.activeInterceptPatterns, ...pending])]
+    if (patterns.length > 0) {
+      this.pendingInterceptRestore.set(sessionName, patterns)
     }
   }
 
@@ -144,25 +151,28 @@ export abstract class AgentBrowserBridgeExecution extends AgentBrowserBridgeTabs
 
       // Restore routes lost on process swap unless this command reconfigures them.
       const pendingPatterns = managesInterceptRoutes
-        ? undefined
-        : this.pendingInterceptRestore.get(sessionName)
-      if (pendingPatterns && pendingPatterns.length > 0) {
-        this.pendingInterceptRestore.delete(sessionName)
-        const restored: string[] = []
+        ? []
+        : (this.pendingInterceptRestore.get(sessionName) ?? [])
+      for (const [index, urlPattern] of pendingPatterns.entries()) {
         try {
-          for (const urlPattern of pendingPatterns) {
-            await this.runAgentBrowserCommand(sessionName, session, [
-              'network',
-              'route',
-              urlPattern
-            ])
-            restored.push(urlPattern)
-          }
+          await this.runAgentBrowserCommand(sessionName, session, ['network', 'route', urlPattern])
         } catch {
-          // Route restoration must not fail an otherwise successful command.
-          this.pendingInterceptRestore.set(sessionName, pendingPatterns.slice(restored.length))
+          // Route restoration must not fail an otherwise successful command; the rest stays pending.
+          break
         }
-        session.activeInterceptPatterns = restored
+        // Why: a swap mid-restore already handed active plus pending routes to the successor.
+        if (this.sessions.get(sessionName) !== session) {
+          break
+        }
+        session.activeInterceptPatterns = [
+          ...new Set([...session.activeInterceptPatterns, urlPattern])
+        ]
+        const remaining = pendingPatterns.slice(index + 1)
+        if (remaining.length > 0) {
+          this.pendingInterceptRestore.set(sessionName, remaining)
+        } else {
+          this.pendingInterceptRestore.delete(sessionName)
+        }
       }
     }
 

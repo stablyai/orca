@@ -55,8 +55,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     const sessionName = `${ORCA_TAB_SESSION_PREFIX}${browserPageId}`
     const session = this.sessions.get(sessionName)
     const owningWorktreeId = this.browserManager.getWorktreeIdForTab(browserPageId)
-    if (session && session.activeInterceptPatterns.length > 0) {
-      this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
+    if (session) {
+      this.queueInterceptRestore(sessionName, session)
     }
     await this.destroySession(sessionName)
     this.options.onTabsChanged?.(owningWorktreeId ?? undefined)
@@ -202,8 +202,8 @@ export abstract class AgentBrowserBridgeLifecycle extends AgentBrowserBridgeRawP
     session.clearChildFrameNavListener?.()
     this.pendingSessionCreation.delete(sessionName)
     // Retirement preserves the live page's routes for its replacement session.
-    if (options.keepQueuedCommands && session.activeInterceptPatterns.length > 0) {
-      this.pendingInterceptRestore.set(sessionName, [...session.activeInterceptPatterns])
+    if (options.keepQueuedCommands) {
+      this.queueInterceptRestore(sessionName, session)
     }
 
     if (!options.keepQueuedCommands) {

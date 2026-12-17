@@ -158,6 +158,48 @@ describe('AgentBrowserBridge request interception', () => {
     expect(bridge.interceptState('tab-1')).toEqual({ active: ['**/a/*'], pending: ['**/b/*'] })
   })
 
+  it('adds a partial enable to the routes already active', async () => {
+    await bridge.interceptEnable(['**/a/*'], undefined, 'tab-1')
+    failingRoute = '**/c/*'
+    await expect(bridge.interceptEnable(['**/b/*', '**/c/*'], undefined, 'tab-1')).rejects.toThrow(
+      'Invalid route **/c/*'
+    )
+    expect(bridge.interceptState('tab-1').active).toEqual(['**/a/*', '**/b/*'])
+    await bridge.onProcessSwap('tab-1', 100)
+    expect(bridge.interceptState('tab-1').pending).toEqual(['**/a/*', '**/b/*'])
+  })
+
+  it('hands restored and still-pending routes to the next swap after a partial restore', async () => {
+    await bridge.interceptEnable(['**/a/*', '**/b/*', '**/c/*'], undefined, 'tab-1')
+    await bridge.onProcessSwap('tab-1', 100)
+    failingRoute = '**/b/*'
+    await bridge.interceptList(undefined, 'tab-1')
+    expect(bridge.interceptState('tab-1')).toEqual({
+      active: ['**/a/*'],
+      pending: ['**/b/*', '**/c/*']
+    })
+    await bridge.onProcessSwap('tab-1', 100)
+    expect(bridge.interceptState('tab-1').pending).toEqual(['**/a/*', '**/b/*', '**/c/*'])
+  })
+
+  it('hands every route to the successor when a swap lands mid-restore', async () => {
+    await bridge.interceptEnable(['**/a/*', '**/b/*'], undefined, 'tab-1')
+    await bridge.onProcessSwap('tab-1', 100)
+    let swapped: Promise<void> | undefined
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (command, reply) => {
+      const answer = (): void =>
+        reply(null, JSON.stringify([{ success: true, result: replyFor(command) }]))
+      if (command[1] === 'route' && command[2] === '**/b/*' && !swapped) {
+        swapped = bridge.onProcessSwap('tab-1', 100).then(answer)
+        return
+      }
+      answer()
+    })
+    await bridge.interceptList(undefined, 'tab-1')
+    await swapped
+    expect(bridge.interceptState('tab-1').pending).toEqual(['**/a/*', '**/b/*'])
+  })
+
   it('clears every route on disable', async () => {
     await bridge.interceptEnable(['**/a/*', '**/b/*'], undefined, 'tab-1')
     await expect(bridge.interceptDisable(undefined, 'tab-1')).resolves.toEqual({ disabled: true })
