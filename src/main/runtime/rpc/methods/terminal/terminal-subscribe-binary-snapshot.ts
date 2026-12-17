@@ -1,3 +1,4 @@
+import { loadHeadlessEmulator } from '../../../../daemon/emulation/headless-emulator-loader'
 import {
   mobileSnapshotByteBudget,
   sendSnapshotFrames,
@@ -68,6 +69,13 @@ async function publishSnapshot(
   // After an exit only the held model is read: renderer seeding would build a model for a dead PTY.
   const seedsFromRenderer = (): boolean =>
     missingHeadlessStateBeforeMobileFit && !registration.ptyExited
+  if (seedsFromRenderer()) {
+    // Paired panes can reach hydration or remount recovery without a local PTY spawn.
+    await loadHeadlessEmulator()
+    if (state.closed) {
+      return
+    }
+  }
   // Fit first so the seed uses the phone-owned grid.
   const hydratedFromRenderer =
     seedsFromRenderer() && (await runtime.maybeHydrateHeadlessFromRenderer?.(ptyId)) === true
