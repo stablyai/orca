@@ -13,7 +13,13 @@ import { RuntimeStructuredAgentHost } from '../../../agent-session/installation/
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
-import { settleEndedChat, settleEndedChats, type EndedChatSkips } from '../lifecycle/ended-chat'
+import {
+  holdsOnlyRepairMail,
+  settleEndedChat,
+  settleEndedChats,
+  type EndedChatSkips
+} from '../lifecycle/ended-chat'
+import { readRepairMailWith } from '../../mailbox/structured-pointer/restored-mail-admission'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { collectMigratedFolderWorktreePairs } from '../../../session-tabs/chat/migrated-folder-workspace-rekey'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
@@ -118,6 +124,10 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
    *  then restored mail may be offered. */
   async settleEndedChatsAtStart(): Promise<void> {
     this.endedChatsReadable = true
+    readRepairMailWith((mailbox) => {
+      const db = this._orchestrationDb
+      return db !== null && !db.isClosed && holdsOnlyRepairMail(db, mailbox)
+    })
     try {
       // One not open yet settles as it opens; one opened only for receipts starts its services first.
       if (this._orchestrationDb) {

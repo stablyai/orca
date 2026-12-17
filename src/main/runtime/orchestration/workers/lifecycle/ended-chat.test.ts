@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest'
+import { afterAll, afterEach, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -11,7 +11,13 @@ import '../../db/messages/mailbox-routing-page'
 import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { readWorkerPresence } from '../../db/worker-presence/worker-presence-store'
-import { settleEndedChats } from './ended-chat'
+import { holdsOnlyRepairMail, settleEndedChats } from './ended-chat'
+import {
+  canResumeEvictedIdleChat,
+  readRepairMailWith
+} from '../../mailbox/structured-pointer/restored-mail-admission'
+import { QuestionReconciler } from '../../mailbox/questions/question-reconciler'
+import { workerAskNotices } from '../../../rpc/methods/orchestration/messaging/worker-ask-notices'
 
 const closed = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a21')
 const removed = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a22')
@@ -40,10 +46,8 @@ const records = new Map(
 const tabless = new Set<string>([closed, botChat])
 
 const dir = mkdtempSync(join(tmpdir(), 'ended-chat-'))
-afterEach(() => {
-  setStructuredAgentSessionHost(null)
-  rmSync(dir, { recursive: true, force: true })
-})
+afterEach(() => setStructuredAgentSessionHost(null))
+afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
 function installHost() {
   const get = (id: string) => records.get(id) ?? null
@@ -155,5 +159,149 @@ it('settles each ended chat once from saved rows and leaves every other holder a
   await settle()
   expect(snapshot(db)).toEqual(before)
   expect(delivered).toEqual([])
+  db.close()
+})
+
+const idleCoordinator = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b01')
+const closedWorker = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b02')
+const closedCoordinator = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b03')
+const idleWorker = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b04')
+
+it('settling ended chats starts no agent and wakes no chat at this start or any later one', async () => {
+  const evicted = (sessionId: string) => ({
+    ...record(sessionId, 'repo::/a'),
+    lease: { claimStatus: 'released', deathEvidence: { evictedIdle: true } }
+  })
+  const chats = new Map<string, ReturnType<typeof evicted>>(
+    [idleCoordinator, closedWorker, closedCoordinator, idleWorker].map((id) => [id, evicted(id)])
+  )
+  const ended = new Set<string>([closedWorker, closedCoordinator])
+  const get = (id: string) => chats.get(id) ?? null
+  const host = {
+    deps: {
+      store: {
+        readOnly: false,
+        getConversation: get,
+        getRecord: get,
+        listConversations: () => [...chats.values()],
+        getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] }),
+        isSessionTabRetired: (id: string) => ended.has(id),
+        isSessionExplicitlyClosed: (id: string) => ended.has(id),
+        isSessionInBackground: () => false,
+        isSessionUnreadable: () => false,
+        latestClearedFrom: () => null,
+        deletedChats: { hasSession: () => false }
+      },
+      isWorkspaceGone: () => false
+    },
+    reads: { agentStarting: () => false },
+    hasSession: () => false,
+    agentRunning: () => false
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reads a chat's end and a launch resume are derived from.
+  setStructuredAgentSessionHost(host as never)
+
+  const file = join(dir, 'restarts.db')
+  let db = new OrchestrationDb(file)
+  readRepairMailWith((mailbox) => holdsOnlyRepairMail(db, mailbox))
+  const run = (session: OrcaSessionId) =>
+    db.createRun({
+      objective: 'test',
+      coordinatorHandle: null,
+      coordinatorPaneKey: null,
+      coordinatorOrcaSessionId: session
+    })
+  const assign = (runId: string, session: string) =>
+    db.createDispatchContext({
+      taskId: db.createTask({ runId, spec: 'work' }).id,
+      assigneeHandle: `orca_session_id:${session}`,
+      creator: { kind: 'system' },
+      maxDepth: 5
+    })
+  // An idle-evicted coordinator whose worker's chat was closed, and an idle-evicted worker that asked
+  // a coordinator whose chat was closed.
+  const reported = run(idleCoordinator)
+  assign(reported.id, closedWorker)
+  const asked = run(closedCoordinator)
+  const worker = assign(asked.id, idleWorker)
+  db.createQuestion({
+    runId: asked.id,
+    dispatchId: worker.id,
+    askerHandle: `orca_session_id:${idleWorker}`,
+    question: 'Red or blue?'
+  })
+  const owners = new Map([
+    [`run:${reported.id}`, idleCoordinator],
+    [`dispatch:${worker.id}`, idleWorker]
+  ])
+
+  const woken: string[] = []
+  const deps = {
+    getDb: () => db,
+    isWaitingForMail: () => false,
+    notify: (m: string) => woken.push(m)
+  }
+  const skip = { botHome: () => false, renamed: () => false }
+  const start = async () => {
+    const reconciler = new QuestionReconciler(db, {
+      reads: {
+        liveSession: (root) => root,
+        chatRunning: async () => false,
+        chatReceiving: () => null,
+        chatHandingOver: () => false,
+        terminal: () => null,
+        terminalHandingOver: () => false
+      },
+      notices: async (taker) =>
+        workerAskNotices(
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime calls a notice makes.
+          {
+            getOrchestrationDb: () => db,
+            notifyMessageArrived: (mailbox: string) => woken.push(mailbox),
+            notifyMessageWaiters: () => false,
+            ensureOrchestrationFederationRelay: () => {}
+          } as never,
+          taker
+        ),
+      sessionParty: (sessionId) => `session:${sessionId}`,
+      terminalParty: () => null
+    })
+    const stop = reconciler.start()
+    await settleEndedChats(
+      db,
+      'epoch',
+      deps,
+      skip,
+      () => true,
+      () => {}
+    )
+    await reconciler.settled()
+    stop()
+    // The restored-mail redrive resumes an idle-evicted chat only where admission allows it.
+    return db
+      .getUndeliveredUnreadMailboxHandles()
+      .filter((mailbox) =>
+        canResumeEvictedIdleChat(host as never, owners.get(mailbox) ?? '', mailbox)
+      )
+  }
+
+  for (let restart = 0; restart < 3; restart++) {
+    expect(await start()).toEqual([])
+    expect(woken).toEqual([])
+    db.close()
+    db = new OrchestrationDb(file)
+  }
+  // The repair wrote one lost report and one notice, and both are still unread.
+  const unread = (mailbox: string) =>
+    db.db
+      .prepare('SELECT COUNT(*) AS n FROM messages WHERE to_handle = ? AND read = 0')
+      .get(mailbox)?.n
+  expect([...owners.keys()].map(unread)).toEqual([1, 1])
+
+  // Any other unread mail in those mailboxes resumes its chat at launch, as before.
+  for (const [mailbox] of owners) {
+    db.insertMessage({ from: 'orca', to: mailbox, subject: 'Still there?', body: '' })
+  }
+  expect((await start()).sort()).toEqual([...owners.keys()].sort())
   db.close()
 })

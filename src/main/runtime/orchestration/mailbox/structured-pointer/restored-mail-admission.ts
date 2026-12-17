@@ -7,19 +7,13 @@ import { holdsOnlyAgentMail } from '../../../../native-chat/agent-session-wire/h
 import type { AgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-store'
 
 const restoredMailboxes = new Set<string>()
-/** Holding only what a repair at this start wrote: no idle-evicted chat resumes for it. */
-const repairedMailboxes = new Set<string>()
 
-export function offerRestoredMailOnlyToRunningAgent(mailboxHandle: string, repaired = false): void {
+export function offerRestoredMailOnlyToRunningAgent(mailboxHandle: string): void {
   restoredMailboxes.add(mailboxHandle)
-  if (repaired) {
-    repairedMailboxes.add(mailboxHandle)
-  }
 }
 
 export function offerMailToAnyAgent(mailboxHandle: string): void {
   restoredMailboxes.delete(mailboxHandle)
-  repairedMailboxes.delete(mailboxHandle)
 }
 
 export function restoredMailNeedsRunningAgent(mailboxHandle: string): boolean {
@@ -32,6 +26,13 @@ let botChatOutsideLastRunCut: ((sessionId: string) => boolean) | null = null
 
 export function allowBotChatRestartWake(outsideCut: ((sessionId: string) => boolean) | null): void {
   botChatOutsideLastRunCut = outsideCut
+}
+
+/** Whether a mailbox's unread mail is only what settling ended chats wrote, read from saved rows. */
+let holdsOnlyRepairMail: (mailboxHandle: string) => boolean = () => false
+
+export function readRepairMailWith(read: (mailboxHandle: string) => boolean): void {
+  holdsOnlyRepairMail = read
 }
 
 /** The record of a chat no agent holds, that its owner has not closed, in a workspace that is awake
@@ -52,19 +53,20 @@ function releasedOpenAwakeRecord(
     : null
 }
 
-/** Only an open, awake, cleanly idle-evicted worker (`dispatch:`) or coordinator (`run:`) chat may resume at launch. */
+/** Only an open, awake, cleanly idle-evicted worker (`dispatch:`) or coordinator (`run:`) chat may
+ *  resume at launch, and not for mail that only reports chats that ended. */
 export function canResumeEvictedIdleChat(
   host: Pick<StructuredAgentSessionHost, 'deps'>,
   sessionId: string,
   mailboxHandle: string | undefined
 ): boolean {
-  if (
-    (!mailboxHandle?.startsWith('dispatch:') && !mailboxHandle?.startsWith('run:')) ||
-    repairedMailboxes.has(mailboxHandle)
-  ) {
+  if (!mailboxHandle?.startsWith('dispatch:') && !mailboxHandle?.startsWith('run:')) {
     return false
   }
-  return releasedOpenAwakeRecord(host, sessionId)?.lease.deathEvidence?.evictedIdle === true
+  return (
+    releasedOpenAwakeRecord(host, sessionId)?.lease.deathEvidence?.evictedIdle === true &&
+    !holdsOnlyRepairMail(mailboxHandle)
+  )
 }
 
 /** A removed workspace blocks any cold start. Restored mail can wake an idle-evicted chat. */

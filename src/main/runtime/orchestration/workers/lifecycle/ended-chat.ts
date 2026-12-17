@@ -11,9 +11,8 @@ import {
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { retireCoordinatorChatRuns } from '../../db/runs/retired-coordinator-runs'
 import { mailTakerKey } from '../../db/messages/mail-taker'
-import { quietlyDroppedAsks } from '../../db/questions/readerless-run-questions'
+import { settlingAtStart } from '../../db/questions/readerless-run-questions'
 import { structuredSessionMailReach } from '../../mailbox/routing/structured-session-mail-address'
-import { offerRestoredMailOnlyToRunningAgent } from '../../mailbox/structured-pointer/restored-mail-admission'
 import {
   observeStructuredWorker,
   resolveStructuredWorkerIdentity
@@ -24,6 +23,8 @@ import { chatDeletedHere } from './chat-assignee'
 import { observeWorkerEnd, type WorkerEnd } from './worker-exit-observation'
 
 export type ChatEnd = 'closed' | 'workspace-gone' | 'deleted'
+
+const ENDED_FENCE = 'ended:'
 
 const ENDED: Record<ChatEnd, { error: string; cause: string }> = {
   closed: { error: "The worker's chat was closed in Orca", cause: 'it was closed in Orca' },
@@ -94,7 +95,7 @@ export function chatEnd(
 }
 
 /** Ends the chat's open Dispatches through its worker's exit, then unbinds its local Runs; each write
- *  stands alone and a later pass finds what a crash between them left. The Runs' mailboxes. */
+ *  stands alone and a later pass finds what a crash between them left. */
 export function vacateEndedChat(
   db: OrchestrationDb,
   runtimeId: string,
@@ -102,7 +103,7 @@ export function vacateEndedChat(
   end: ChatEnd,
   deps: WorkerTurnStopReportDeps,
   store: AgentSessionRecordReader
-): string[] {
+): void {
   for (const { dispatch, from } of chatWorkerDispatches(sessionId, db)) {
     const state = db.getWorkerDispatch(dispatch.id)?.state
     if (
@@ -119,28 +120,29 @@ export function vacateEndedChat(
     ) {
       continue
     }
-    const fence = `ended:${sessionId}`
+    const fence = `${ENDED_FENCE}${sessionId}`
     const ended = endedChatWorkerEnd(db, runtimeId, dispatch.id, end, fence, from)
     observeWorkerEnd(db, runtimeId, dispatch, ended, deps)
   }
-  return retireCoordinatorChatRuns(db, sessionId, (run) => !db.getPeerRun(run.id))
+  retireCoordinatorChatRuns(db, sessionId, (run) => !db.getPeerRun(run.id))
 }
 
-/** One chat a hint names, or the pass reaches; never throws. The Runs' mailboxes it retired. */
+/** One chat a hint names, or the pass reaches; never throws. */
 export function settleEndedChat(
   db: OrchestrationDb,
   runtimeId: string,
   sessionId: string,
   deps: WorkerTurnStopReportDeps,
   skip: EndedChatSkips
-): string[] {
+): void {
   try {
     const store = writableChatStore()
     const end = store && chatEnd(sessionId, db, store, skip)
-    return store && end ? vacateEndedChat(db, runtimeId, sessionId, end, deps, store) : []
+    if (store && end) {
+      vacateEndedChat(db, runtimeId, sessionId, end, deps, store)
+    }
   } catch (error) {
     console.warn('[orchestration] an ended chat was not settled', sessionId, error)
-    return []
   }
 }
 
@@ -189,6 +191,20 @@ function* roleHolders(db: OrchestrationDb): Generator<string> {
 
 const NO_READER = mailTakerKey({ kind: 'dropped', why: 'no-reader' })
 
+/** All of a mailbox's unread mail was written by settling ended chats: the lost report of a Dispatch
+ *  it ended, or the notice of an ask a Run's unbind dropped. It resumes no idle-evicted chat. */
+const ONLY_REPAIR_MAIL = `SELECT MIN(COALESCE(
+    (json_valid(m.payload) AND json_extract(m.payload, '$.stopReason') = 'lost' AND EXISTS (
+      SELECT 1 FROM worker_presence p WHERE p.dispatch_id = json_extract(m.payload, '$.dispatchId')
+        AND p.presence = 'gone' AND p.fence LIKE '${ENDED_FENCE}%'))
+    OR EXISTS (SELECT 1 FROM question_threads q WHERE q.message_id = m.reply_to
+      AND q.taken_by = '${NO_READER}' AND q.told = 'dropped'), 0)) AS only
+  FROM messages m WHERE m.to_handle = ? AND m.read = 0`
+
+export function holdsOnlyRepairMail(db: OrchestrationDb, mailbox: string): boolean {
+  return db.db.prepare(ONLY_REPAIR_MAIL).get(mailbox)?.only === 1
+}
+
 /** Settles every ended chat that still holds a role, one chat per macrotask, while `current` holds.
  *  Quiet: what it writes is offered as restored mail and wakes no chat, so it starts no agent. */
 export async function settleEndedChats(
@@ -199,22 +215,7 @@ export async function settleEndedChats(
   current: () => boolean,
   deliverRestored: (mailbox: string) => void
 ): Promise<void> {
-  const before = db.db.prepare('SELECT MAX(sequence) AS last FROM messages').get()?.last ?? 0
-  const olderMail = db.db.prepare(
-    `SELECT 1 FROM messages WHERE to_handle = ? AND read = 0 AND delivered_at IS NULL
-      AND sequence <= ? LIMIT 1`
-  )
-  const quiet: WorkerTurnStopReportDeps = {
-    ...deps,
-    notify: (mailbox) => {
-      // Mail restored from before this start keeps its own rules.
-      offerRestoredMailOnlyToRunningAgent(mailbox, !olderMail.get(mailbox, before))
-      deliverRestored(mailbox)
-    }
-  }
-  const asks = db.db.prepare(
-    'SELECT message_id FROM question_threads WHERE run_id = ? AND taken_by = ? AND told IS NULL'
-  )
+  const quiet: WorkerTurnStopReportDeps = { ...deps, notify: (mailbox) => deliverRestored(mailbox) }
   const seen = new Set<string>()
   for (const sessionId of roleHolders(db)) {
     if (seen.has(sessionId)) {
@@ -225,12 +226,6 @@ export async function settleEndedChats(
     if (!current()) {
       return
     }
-    for (const mailbox of settleEndedChat(db, runtimeId, sessionId, quiet, skip)) {
-      if (mailbox.startsWith('run:')) {
-        for (const { message_id } of asks.all(mailbox.slice('run:'.length), NO_READER)) {
-          quietlyDroppedAsks.add(String(message_id))
-        }
-      }
-    }
+    settlingAtStart.run(true, () => settleEndedChat(db, runtimeId, sessionId, quiet, skip))
   }
 }

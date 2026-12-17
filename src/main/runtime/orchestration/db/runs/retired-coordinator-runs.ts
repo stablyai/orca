@@ -9,12 +9,11 @@ import type { RunRow } from '../orchestration-records'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 
-/** The mailboxes whose mail moved or whose Run lost its coordinator. */
 function retireCoordinatorRuns(
   db: OrchestrationDb,
   coordinator: OrchestrationCoordinatorKey,
   eligible?: (run: RunRow) => boolean
-): string[] {
+): void {
   const changed = runLifecycleWriteTransaction(db.db, 'retire_coordinator_runs', () =>
     db.unbindOtherRunsForCoordinator(coordinator, '', eligible)
   )
@@ -23,21 +22,17 @@ function retireCoordinatorRuns(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: new Set(changed) })
     )
   }
-  return changed
 }
 
 export function retireCoordinatorChatRuns(
   db: OrchestrationDb,
   sessionId: string,
   eligible?: (run: RunRow) => boolean
-): string[] {
-  return isOrcaSessionId(sessionId)
-    ? retireCoordinatorRuns(
-        db,
-        { orcaSessionId: sessionId, paneKey: null, terminalHandle: null },
-        eligible
-      )
-    : []
+): void {
+  if (isOrcaSessionId(sessionId)) {
+    const coordinator = { orcaSessionId: sessionId, paneKey: null, terminalHandle: null }
+    retireCoordinatorRuns(db, coordinator, eligible)
+  }
 }
 
 /** The Runs coordinated from a pane whose terminal ended with no successor in that pane. */
