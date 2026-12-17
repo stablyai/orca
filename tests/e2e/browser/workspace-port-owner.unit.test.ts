@@ -17,6 +17,7 @@ import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-own
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { drawTabsFromMain } from '@/store/slices/tabs/tabs-drawn-from-main.test-fixture'
+import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (original) =>
   (
@@ -110,4 +111,8 @@ it('opens the resolved loopback address only in the owning folder without seedin
   const tabId = state.activeBrowserTabIdByWorktree[worktreeId]
   assert(tabId)
   expect(state.browserPagesByWorkspace[tabId]).toMatchObject([{ url }])
+
+  layoutApplyTestTransport.answerWith({ refuse: 'window_not_owned' })
+  expect(await openRoutedWorkspacePort(deliveries[0])).toBe(false)
+  expect(useAppStore.getState().browserTabsByWorktree[worktreeId]).toHaveLength(1)
 })

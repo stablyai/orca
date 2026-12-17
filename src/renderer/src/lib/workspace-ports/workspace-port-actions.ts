@@ -8,6 +8,7 @@ import {
 } from '@/runtime/rpc/targets/runtime-client-target'
 import type { UiActivateWorktreePayload } from '../../../../preload/api/window-ui/ui-activate-worktree-payload'
 import { appStoreActions } from '@/store/actions'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import {
   isCurrentTabWindowWorkspace,
@@ -52,10 +53,8 @@ export function canStopWorkspacePort(
   return port.kind === 'workspace' && Boolean(port.pid) && port.processName !== 'Electron'
 }
 
-type BrowserTabCreator = ReturnType<typeof useAppStore.getState>['createBrowserTab']
-type RemoteBrowserPageHandleSetter = ReturnType<
-  typeof useAppStore.getState
->['setRemoteBrowserPageHandle']
+type BrowserTabCreator = typeof appStoreActions.createBrowserTab
+type RemoteBrowserPageHandleSetter = typeof appStoreActions.setRemoteBrowserPageHandle
 type WorkspacePortScanRefreshingSetter = ReturnType<
   typeof useAppStore.getState
 >['setWorkspacePortScanRefreshing']
@@ -225,7 +224,13 @@ async function openResolvedPort(
     }
   }
   try {
-    args.createBrowserTab(worktreeId, url, { activate: true, executionHostId })
+    const tab = args.createBrowserTab(worktreeId, url, { activate: true, executionHostId })
+    if (fromOwnerRouting) {
+      await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, tab.id, resolve))
+      if (!useAppStore.getState().browserPagesByWorkspace[tab.id]?.length) {
+        return { ok: false, reason: workspacePortTargetUnavailableReason() }
+      }
+    }
     return { ok: true }
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
