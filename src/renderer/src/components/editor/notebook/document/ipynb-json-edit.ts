@@ -1,5 +1,5 @@
 import { hasByteOrderMark } from '../../../../../../shared/text/byte-order-mark'
-import type { ParsedIpynb } from './ipynb-parse'
+import { isTextCellAttachmentJson, type ParsedIpynb } from './ipynb-parse'
 
 // Only walk text already validated by JSON.parse. Re-encoding an untouched number can round it.
 const PRIMITIVE = /[^,\s}\]]+/y
@@ -115,6 +115,28 @@ export function editIpynbJson(
     return text[next] === ',' ? skipSpace(text, next + 1) : next
   }
 
+  function member(pos: number) {
+    const keyEnd = afterString(text, pos)
+    const rawKey = text.slice(pos + 1, keyEnd - 1)
+    const key: string = rawKey.includes('\\') ? JSON.parse(text.slice(pos, keyEnd)) : rawKey
+    const valueStart = skipSpace(text, skipSpace(text, keyEnd) + 1)
+    return { key, valueStart }
+  }
+
+  function attachmentJson(start: number) {
+    let raw
+    let pos = skipSpace(text, start + 1)
+    while (text[pos] !== '}') {
+      const { key, valueStart } = member(pos)
+      const end = afterValue(text, valueStart)
+      if (key === 'attachments') {
+        raw = text.slice(valueStart, end)
+      }
+      pos = nextMember(end)
+    }
+    return raw
+  }
+
   function object(start: number, patch: Members, depth: number): EncodedObject {
     const keys = Object.keys(patch)
     const lastEdit: number[] = []
@@ -122,10 +144,7 @@ export function editIpynbJson(
     let end = start + 1
     let pos = skipSpace(text, end)
     while (text[pos] !== '}') {
-      const keyEnd = afterString(text, pos)
-      const rawKey = text.slice(pos + 1, keyEnd - 1)
-      const key: string = rawKey.includes('\\') ? JSON.parse(text.slice(pos, keyEnd)) : rawKey
-      const valueStart = skipSpace(text, skipSpace(text, keyEnd) + 1)
+      const { key, valueStart } = member(pos)
       const index = keys.indexOf(key)
       if (index !== -1) {
         const change = patch[keys[index]]
@@ -186,13 +205,14 @@ export function editIpynbJson(
     }
   }
 
-  function clearLanguage(start: number, depth: number): Value {
+  function codeMetadata(start: number, depth: number, stored: Members): Value {
     if (text[start] !== '{') {
       return { end: start < 0 ? 0 : afterValue(text, start), text: '{}' }
     }
     return object(
       start,
       {
+        ...stored,
         vscode: (pos, d) => {
           if (pos < 0) {
             return { end: 0, text: null }
@@ -210,7 +230,7 @@ export function editIpynbJson(
   }
 
   const clearOutputs = { outputs: '[]', execution_count: 'null' }
-  function cell(start: number, patch: CellEdit, depth: number): EncodedObject {
+  function cell(start: number, patch: CellEdit, depth: number, index: number): EncodedObject {
     if (patch === 'clear') {
       return object(start, clearOutputs, depth)
     }
@@ -219,10 +239,28 @@ export function editIpynbJson(
       const value = patch[key]
       changes[key] = value === undefined ? null : format(value, depth + 1)
     }
+    const storage = patch.cell_type
+      ? notebook.cells[notebook.visibleIndices.indexOf(index)]?.textAttachmentStorage
+      : undefined
     if (patch.cell_type === 'code') {
-      changes.metadata = clearLanguage
+      const stored: Members = {}
+      if (storage && storage.json === undefined) {
+        const json = attachmentJson(start)
+        if (json !== undefined) {
+          // Text protects large numbers in JSON MIME bundles even when other editors save the notebook.
+          stored[storage.key] = JSON.stringify({ version: 1, json })
+          changes.attachments = null
+        }
+      }
+      changes.metadata = (pos, d) => codeMetadata(pos, d, stored)
       changes.outputs = keepOrDefault((token) => token === '[', '[]')
       changes.execution_count = keepOrDefault((token) => /[-0-9]/.test(token), 'null')
+    } else if (storage?.json !== undefined && isTextCellAttachmentJson(storage.json)) {
+      changes.attachments = storage.json
+      changes.metadata = (pos, d) =>
+        text[pos] === '{'
+          ? object(pos, { [storage.key]: null }, d)
+          : { end: afterValue(text, pos), text: null }
     }
     return object(start, changes, depth)
   }
@@ -237,8 +275,9 @@ export function editIpynbJson(
     let index = 0
     while (text[pos] !== ']') {
       const before = pos
-      const patch = edits[index++]
-      const item = patch && text[pos] === '{' ? cell(pos, patch, depth + 1) : null
+      const patch = edits[index]
+      const item = patch && text[pos] === '{' ? cell(pos, patch, depth + 1, index) : null
+      index++
       pos = item?.end ?? afterValue(text, pos)
       if (reorder) {
         cells.push(item?.text ?? text.slice(before, pos))
