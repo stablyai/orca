@@ -1,5 +1,6 @@
-import { useCallback, useSyncExternalStore } from 'react'
-import { useAppStore } from '@/store'
+import { useCallback } from 'react'
+import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -11,7 +12,7 @@ import {
 } from '../attachments/chips/native-chat-pending-attachment-cache'
 
 /** Map an agent row pane key to its composer draft scope, or null when drafts do not apply or cannot be safely attributed. */
-export function nativeChatSessionDraftScopeKey(
+function nativeChatSessionDraftScopeKey(
   paneKey: string,
   enabled = true,
   isTitleDerived = false,
@@ -43,16 +44,9 @@ export function useNativeChatSessionHasDraft(
   enabled = true,
   isTitleDerived = false
 ): boolean {
-  const parsed = enabled ? parsePaneKey(paneKey) : null
-  const titleTabId = parsed && isTitleDerived ? parsed.tabId : null
-  const scopeKey = useAppStore((s) =>
-    nativeChatSessionDraftScopeKey(
-      paneKey,
-      enabled,
-      isTitleDerived,
-      titleTabId ? s.terminalLayoutsByTabId[titleTabId] : undefined
-    )
-  )
+  const titleTabId = enabled && isTitleDerived ? (parsePaneKey(paneKey)?.tabId ?? null) : null
+  const terminalLayout = useAppStoreEntry('terminalLayoutsByTabId', titleTabId)
+  const scopeKey = nativeChatSessionDraftScopeKey(paneKey, enabled, isTitleDerived, terminalLayout)
   const subscribe = useCallback(
     (listener: () => void) => {
       if (!scopeKey) {
@@ -71,5 +65,5 @@ export function useNativeChatSessionHasDraft(
     () => (scopeKey ? nativeChatComposerHasUserContent(scopeKey) : false),
     [scopeKey]
   )
-  return useSyncExternalStore(subscribe, getSnapshot, getSnapshot)
+  return useAppViewExternalStore(subscribe, getSnapshot)
 }

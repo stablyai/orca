@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { nativeChatMarksNewMessages } from '../../shared/native-chat/settings/native-chat-appearance-settings'
+import { nativeChatQueueFollowUps } from '../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import { isOrcaChatHistoryNoticeEligible } from '../../shared/perf-notices/perf-notice-settings'
 import { installFakeAppEnvironment } from '../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import {
@@ -51,6 +52,14 @@ describe('existing-profile default cohorts', () => {
     ui: {},
     githubCache: { pr: {}, issue: {} },
     workspaceSession: {}
+  })
+
+  it('keeps a status bar selection saved on a fresh profile when the profile is reopened', async () => {
+    const store = createStore()
+    store.updateUI({ statusBarItems: ['claude', 'ssh'] })
+    await store.flushAsync()
+    await closeTestStores()
+    expect(createStore().getUI().statusBarItems).toEqual(['claude', 'ssh'])
   })
 
   it('starts App rail and Activity Center on and the sidebar Mobile item off for a new profile, and keeps turning them off across restart', async () => {
@@ -684,6 +693,51 @@ describe('existing-profile default cohorts', () => {
 
     writeDataFile(legacyProfile({ nativeChatMarkNewMessages: false }))
     expect(nativeChatMarksNewMessages(createStore().getSettings())).toBe(false)
+  })
+
+  it('queues chat follow-ups only for existing profiles without a choice', async () => {
+    const fresh = createStore()
+    expect(nativeChatQueueFollowUps(fresh.getSettings())).toBe(false)
+    await fresh.flushAsync()
+    await closeTestStores()
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(false)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    const existing = createStore()
+    expect(nativeChatQueueFollowUps(existing.getSettings())).toBe(true)
+    await existing.flushAsync()
+    await closeTestStores()
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatQueueFollowUps: true }))
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatQueueFollowUps: false }))
+    expect(nativeChatQueueFollowUps(createStore().getSettings())).toBe(false)
+  })
+
+  it('shows the chat Continue in terminal button only for existing profiles without a choice', async () => {
+    const shown = () => createStore().getSettings().nativeChatContinueInTerminalButton
+    const fresh = createStore()
+    expect(fresh.getSettings().nativeChatContinueInTerminalButton).toBe(false)
+    await fresh.flushAsync()
+    await closeTestStores()
+    expect(shown()).toBe(false)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ theme: 'dark' }))
+    const existing = createStore()
+    expect(existing.getSettings().nativeChatContinueInTerminalButton).toBe(true)
+    await existing.flushAsync()
+    await closeTestStores()
+    expect(shown()).toBe(true)
+    await closeTestStores()
+
+    writeDataFile(legacyProfile({ nativeChatContinueInTerminalButton: false }))
+    expect(shown()).toBe(false)
   })
 
   it('keeps New messages on for an existing profile after an offline write that spreads defaults', async () => {

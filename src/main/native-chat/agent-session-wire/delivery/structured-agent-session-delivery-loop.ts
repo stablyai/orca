@@ -4,6 +4,7 @@ import type { StructuredAgentSessionDeliveryLoopDeps } from './structured-agent-
 // Recover earlier-process queued sends before any handover; running commands block input.
 
 import { beginStructuredAgentSessionInputHandover } from './structured-agent-session-input-handover'
+import { withLiveBatchTurn } from '../providers/structured-agent-session-dispatch-input'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionProviderChildIdentity } from '../host/structured-agent-session-host-types'
@@ -184,6 +185,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (!oldest || (session.child && work && structuredAgentSessionCommandRunning(work))) {
       return this.stop(sessionId)
     }
+    // Automatic queue delivery assigns the card a fresh submission ID.
+    const selection = session.restartSelection
+    if (
+      selection &&
+      oldest.origin === 'host' &&
+      oldest.queuedMessageId === (selection.cardId ?? selection.messageId)
+    ) {
+      selection.cardId = oldest.queuedMessageId
+      selection.messageId = oldest.clientMessageId
+    }
     if (this.deps.startFlights?.get(sessionId)) {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }
@@ -252,7 +263,8 @@ export class StructuredAgentSessionDeliveryLoop {
       session,
       awaitedChild.fence,
       this.deps.readWork(sessionId),
-      work
+      work,
+      this.deps.adapter.takesSendNow?.(sessionId)
     )
     if (!next) {
       return this.stop(sessionId)
@@ -277,16 +289,16 @@ export class StructuredAgentSessionDeliveryLoop {
     if (session.child !== awaitedChild || awaitedChild.close) {
       return 'continue'
     }
-    return (
-      (await beginStructuredAgentSessionInputHandover(
+    const handOver = (bound: typeof next) =>
+      beginStructuredAgentSessionInputHandover(
         this.deps,
         sessionId,
         session,
         awaitedChild,
-        next,
+        bound,
         () => this.disposed
-      )) ?? 'continue'
-    )
+      )
+    return (await withLiveBatchTurn(session.journal, next, handOver)) ?? 'continue'
   }
 
   private async fail(

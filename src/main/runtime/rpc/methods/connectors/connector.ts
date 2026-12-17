@@ -19,6 +19,10 @@ import { botTurnFor } from '../../../../bots/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { CONNECTOR_ACT_METHOD } from '../connector-act'
 import { connectorPostAttempts } from '../../../../external-conversations/connector-post-attempts'
+import {
+  connectorAcknowledgement,
+  observeSlackAction
+} from '../../../../external-conversations/connector-acknowledgement'
 import { CONNECTOR_REACT_METHOD } from '../connector-react'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import { CONNECTOR_LEAVE_THREAD_METHOD } from '../connector-leave-thread'
@@ -29,6 +33,12 @@ import { botSessionAgent } from '../../../../bots/bot-preamble'
 import { botBackgroundCompletionStartsTurn } from '../../../../bots/bot-background-completion-wakeup'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { requireStructuredHost } from '../../../../bots/bot-chat-session'
+import {
+  localReplyAccount,
+  queueLocalReply
+} from '../../../../external-conversations/local-connector-replies'
+import { wakeReplyDrainers } from '../../../../external-conversations/connector-replies-filled'
+import { localTextOnlyRefusal } from '../connector-act-error'
 
 export function requireSeam(
   runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam'>
@@ -63,12 +73,34 @@ export const CONNECTOR_METHODS = [
         throw new Error(botRefusal)
       }
       const conversation = cloudConversation(target.key)
-      if (!conversation) {
+      if (!conversation && !localReplyAccount(target.key)) {
         throw new Error('not_a_cloud_conversation')
       }
       if (target.turnId === null) {
         throw new Error('no_current_turn')
       }
+      if (!conversation) {
+        // Line notes need a pull request. The connector's own drainer posts the words, in order
+        // with the turn's final message.
+        if (review) {
+          throw localTextOnlyRefusal(target.key.source)
+        }
+        const journal = getStructuredAgentSessionHost()?.deps.store.connectorReplies()
+        await queueLocalReply(journal, {
+          paneKey,
+          replyId,
+          key: target.key,
+          text,
+          turnId: target.turnId
+        })
+        wakeReplyDrainers(context.runtime)
+        return { status: 'queued' as const, place: target.place, local: true as const }
+      }
+      const cloud = context.runtime.getConnectorCloud()
+      const acknowledge =
+        cloud && 'sessionId' in params
+          ? connectorAcknowledgement(params.sessionId, target)
+          : undefined
       const turnFor =
         'sessionId' in params
           ? await botTurnFor(context.runtime, params.sessionId, {
@@ -76,7 +108,6 @@ export const CONNECTOR_METHODS = [
             })
           : // A terminal pane's reply names no chat whose turn Orca can read.
             'someone_else'
-      const cloud = context.runtime.getConnectorCloud()
       // Slack shows a whole page as an .html file; a caller that asked resends it with the page attached.
       const features = cloud?.cloudFeatures()
       if (
@@ -99,21 +130,33 @@ export const CONNECTOR_METHODS = [
           ? { answerDeliveryId: target.answerDeliveryId }
           : {}
       const refused = connectorPostAttempts.attempted(paneKey, replyId, target.key.externalId)
-      const sent = await cloud?.reply({
-        replyId,
-        conversation,
-        turnId: target.turnId,
-        text,
-        turnFor,
-        ...(review ? { review } : {}),
-        ...keyed
-      })
+      const refusedAcknowledgement = await acknowledge?.()
+      let observed: ReturnType<typeof observeSlackAction> | undefined
+      const sent = await cloud?.reply(
+        {
+          replyId,
+          conversation,
+          turnId: target.turnId,
+          text,
+          turnFor,
+          ...(review ? { review } : {}),
+          ...keyed
+        },
+        undefined,
+        refusedAcknowledgement
+          ? (transport) => (observed = observeSlackAction(transport)).transport
+          : undefined
+      )
       // Never sent, or refused outright: nothing reached the thread. A lost answer may have posted.
-      if (
+      const certain =
         !sent ||
         (!sent.ok && sent.status !== null && sent.status < 500 && sent.error !== 'post_uncertain')
-      ) {
+      if (certain) {
         refused()
+      }
+      // A stopped client's reply never left; only a request that may have reached Slack keeps it.
+      if (!observed?.uncertain() && (certain || (observed && !observed.delivered()))) {
+        await refusedAcknowledgement?.()
       }
       if (!sent) {
         throw new Error('connector_not_connected')

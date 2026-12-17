@@ -92,7 +92,6 @@ export abstract class DaemonPtyRuntimeState {
   protected readonly trackAuditEligibility = createDaemonAuditEligibilityTracker()
   protected auditObservationListeners: ((observation: DaemonAuditObservation) => void)[] = []
   protected identityChangeListeners: ((event: DaemonIdentityChangeEvent) => void)[] = []
-  protected readonly historyPath: string | undefined
   protected historyManager: HistoryManager | null
   protected historyReader: HistoryReader | null
   protected respawnFn: DaemonPtyAdapterOptions['respawn'] | null
@@ -162,6 +161,7 @@ export abstract class DaemonPtyRuntimeState {
   protected pausedProducerSessionIds = new Set<string>()
   protected backgroundedSessionIds = new Set<string>()
   protected producerResumesOwedOnReconnect = new Set<string>()
+  protected readonly removeRuntimeDisconnectListener: () => void
   protected static CHECKPOINT_INTERVAL_MS = 5_000
   protected static PERIODIC_CHECKPOINT_DEADLINE_MS = 15_000
   protected static MAX_CONCURRENT_CHECKPOINTS = 4
@@ -237,7 +237,6 @@ export abstract class DaemonPtyRuntimeState {
       protocolVersion: opts.protocolVersion
     })
     const client = this.client
-    this.historyPath = opts.historyPath
     this.historyManager = opts.historyPath
       ? new HistoryManager(opts.historyPath, { resizeModel: () => client.getDaemonResizeModel() })
       : null
@@ -254,7 +253,7 @@ export abstract class DaemonPtyRuntimeState {
       this.protocolVersion >= SNAPSHOT_SERIALIZER_FIDELITY_DAEMON_PROTOCOL_VERSION
     this.supportsStartupIngress = supportsPtyStartupIngress(this.protocolVersion)
     trackDaemonConnectionOrdinal(this.client)
-    this.client.onDisconnected(() => {
+    this.removeRuntimeDisconnectListener = this.client.onDisconnected(() => {
       this.ptyInventory.reset()
       if (!this.respawnAdoptionClosed) {
         this.writeRecoveryAttempted = false

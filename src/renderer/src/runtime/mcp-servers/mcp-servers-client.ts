@@ -179,27 +179,32 @@ export async function allowMcpAgentFile(
   ).agentFiles
 }
 
+const MCP_PROBLEMS_REPLY_DEADLINE_MS = 15_000
+
 /** What each server's check found, by server id; starts the servers, so once per page. */
 /**
  * `agent`: whose CLI runs the check (Claude Code or Codex; the host picks Claude Code otherwise).
- * `ids`: check only these servers. `requestId`: lets `cancelMcpServerProblems` end only this check.
+ * `ids`: check only these servers. `signal`: lets go of the check; so does the window or connection
+ * closing, since the request rides its own subscription.
  */
 export async function readMcpServerProblems(
   target: RuntimeClientTarget,
-  scope: { agent?: string; ids?: readonly string[]; requestId?: string } = {}
+  scope: { agent?: string; ids?: readonly string[]; signal: AbortSignal }
 ): Promise<Record<string, BotToolProblem>> {
-  const { agent, ids, requestId } = scope
+  const { agent, ids, signal } = scope
   const params = {
     ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
-    ...(ids ? { ids } : {}),
-    ...(requestId ? { requestId } : {})
+    ...(ids ? { ids } : {})
   }
-  return (await call<{ problems: Record<string, BotToolProblem> }>(target, 'problems', params))
-    .problems
-}
-
-export function cancelMcpServerProblems(target: RuntimeClientTarget, requestId?: string): void {
-  void call(target, 'cancelProblems', requestId ? { requestId } : {}).catch(() => {})
+  return (
+    await callRuntimeRpc<{ problems: Record<string, BotToolProblem> }>(
+      target,
+      'mcpServers.problems',
+      params,
+      // A paired host's subscription has no reply deadline of its own: keep the one-shot call's 15s.
+      { signal, abortableLocal: true, responseTimeoutMs: MCP_PROBLEMS_REPLY_DEADLINE_MS }
+    )
+  ).problems
 }
 
 export type McpStaleSessions = { count: number; restartable: number; busy?: number }

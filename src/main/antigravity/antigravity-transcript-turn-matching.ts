@@ -22,8 +22,14 @@ export type DecodedAntigravityStep = {
   bodyDigest: string
   fullText: string
   boundedText: string
+  /** Bounded unstripped raw text when stripping shrunk a >16 KiB user prompt, preserving pre-fix imported rows. */
+  rawBoundedText?: string
+  /** True when leading Orca context blocks were stripped from this user step. */
+  contextStripped?: true
   altFullText?: string
   observedAt?: number
+  /** True when this assistant step followed a SYSTEM_MESSAGE wakeup and must not join the user's owner turn. */
+  afterSystemMessage?: true
 }
 
 export type AntigravityTranscriptTurn = {
@@ -58,6 +64,8 @@ export type AntigravityJournalTurn = {
   userItemId: string | null
   userTextDigest: string | null
   userTextLength: number
+  /** The prompt as agy records its leading slash commands, when that differs from what Orca sent. */
+  agyRecordedPrompt: { digest: string; length: number } | null
   userTextEmpty: boolean
   hasNonText: boolean
   importedOnly: boolean
@@ -87,25 +95,26 @@ function antigravityUserPromptsMatch(
   if (journalTurn.userTextDigest === null) {
     return false
   }
-  const { userTextDigest: digest, userTextLength: length } = journalTurn
+  const prompts = [
+    { digest: journalTurn.userTextDigest, length: journalTurn.userTextLength },
+    ...(journalTurn.agyRecordedPrompt ? [journalTurn.agyRecordedPrompt] : [])
+  ]
   const candidates = [
     transcriptTurn.user.fullText,
     transcriptTurn.user.boundedText,
+    ...(transcriptTurn.user.rawBoundedText !== undefined
+      ? [transcriptTurn.user.rawBoundedText]
+      : []),
     ...(transcriptTurn.user.altFullText !== undefined ? [transcriptTurn.user.altFullText] : [])
   ]
-  for (const candidate of candidates) {
-    if (matchesAntigravityPromptText(candidate, digest, length)) {
-      return true
-    }
-  }
-  if (journalTurn.hasNonText) {
-    for (const candidate of candidates) {
-      if (matchesAntigravityAttachmentPromptText(candidate, digest, length)) {
-        return true
-      }
-    }
-  }
-  return false
+  return prompts.some(({ digest, length }) =>
+    candidates.some(
+      (candidate) =>
+        matchesAntigravityPromptText(candidate, digest, length) ||
+        (journalTurn.hasNonText &&
+          matchesAntigravityAttachmentPromptText(candidate, digest, length))
+    )
+  )
 }
 
 function antigravityAssistantsMatch(
@@ -128,14 +137,15 @@ function antigravityAssistantsMatch(
 /**
  * Computes the kept turn prefix. Rewinds start at the first prompt mismatch or transcript
  * shortfall; assistant-text drift alone only backs up across a trailing imported-only
- * suffix and never sacrifices any native turn (settled or unsettled).
+ * suffix and never sacrifices any native turn (settled or unsettled). Always check that suffix,
+ * even when some leading prompts are already known to match.
  */
 export function findAntigravityReconcileMatchedPrefix(
   journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  matchedPrefix = 0
 ): number {
   const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
-  let matchedPrefix = 0
   while (
     matchedPrefix < commonLength &&
     antigravityUserPromptsMatch(journalTurns[matchedPrefix]!, transcriptTurns[matchedPrefix]!)
@@ -157,28 +167,41 @@ export function findAntigravityReconcileMatchedPrefix(
   return rewindTo
 }
 
-/** Leaves out steers agy has not recorded, since their absence from the transcript is not a rewind. */
-export function withoutUnrecordedAntigravitySteers(
+/**
+ * Confirms an at-rest rewind before tombstoning native turns: a real rewind diverges and stays
+ * diverged, whereas a single-turn matcher miss lines up again on later turns at the same index.
+ */
+export function antigravityRewindIsConfirmed(
   journalTurns: readonly AntigravityJournalTurn[],
-  transcriptTurns: readonly AntigravityTranscriptTurn[]
-): readonly AntigravityJournalTurn[] {
-  const rewound = (turns: readonly AntigravityJournalTurn[]): number =>
-    turns.length - findAntigravityReconcileMatchedPrefix(turns, transcriptTurns)
-  const steers = journalTurns.filter((turn) => turn.unansweredSteer)
-  let kept = journalTurns
-  let keptRewound = steers.length > 0 ? rewound(kept) : 0
-  for (const steer of steers) {
-    if (keptRewound === 0) {
-      return kept
-    }
-    const without = kept.filter((turn) => turn !== steer)
-    const withoutRewound = rewound(without)
-    if (withoutRewound < keptRewound) {
-      kept = without
-      keptRewound = withoutRewound
+  transcriptTurns: readonly AntigravityTranscriptTurn[],
+  matchedPrefix: number
+): boolean {
+  let hasNativeTail = false
+  for (let index = matchedPrefix; index < journalTurns.length; index++) {
+    if (!journalTurns[index]!.importedOnly) {
+      hasNativeTail = true
+      break
     }
   }
-  return kept
+  if (!hasNativeTail) {
+    return true
+  }
+  const commonLength = Math.min(journalTurns.length, transcriptTurns.length)
+  for (let index = matchedPrefix + 1; index < commonLength; index++) {
+    const journalTurn = journalTurns[index]!
+    const transcriptTurn = transcriptTurns[index]!
+    if (
+      journalTurn.userItemId !== null &&
+      (journalTurn.hasNonText && journalTurn.userTextEmpty
+        ? transcriptTurn.user !== null &&
+          journalTurn.hasAssistText &&
+          antigravityAssistantsMatch(journalTurn, transcriptTurn)
+        : antigravityUserPromptsMatch(journalTurn, transcriptTurn))
+    ) {
+      return false
+    }
+  }
+  return true
 }
 
 export function isContinuedOutsideDivider(body: AgentJournalItemBody): boolean {

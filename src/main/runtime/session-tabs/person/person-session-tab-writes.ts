@@ -182,6 +182,11 @@ export abstract class OrcaRuntimeWithPersonSessionTabWrites extends OrcaRuntimeW
     return this.personChatTabs.people(sessionId)
   }
 
+  /** Snapshot of all chat sessions currently held in any teammate's tab list. */
+  teammateChatTabSessionIds(): ReadonlySet<string> {
+    return this.personChatTabs.teammateHeldSessionIds()
+  }
+
   /** Closes a chat's tab for each person, once per list: a teammate's in their own Home closes their
    *  own tab only. `hostList` says whether one of them is the host's list, which the caller closes. */
   closeChatTabs(input: {

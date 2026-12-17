@@ -1,8 +1,13 @@
 // @vitest-environment happy-dom
 
 import { act, cleanup, renderHook } from '@testing-library/react'
+import { createElement } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import { useAppStore } from '@/store'
+import {
+  AppStateViewContext,
+  createPausedAppStateView
+} from '@/store/retained-views/app-state-view'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
 import {
@@ -20,10 +25,7 @@ import {
   updateNativeChatComposerDraft
 } from './native-chat-composer-draft-store'
 import { clearNativeChatComposerDraftsForTests } from './native-chat-draft-reset'
-import {
-  nativeChatSessionDraftScopeKey,
-  useNativeChatSessionHasDraft
-} from './use-native-chat-session-has-draft'
+import { useNativeChatSessionHasDraft } from './use-native-chat-session-has-draft'
 
 const SESSION_A = '11111111-1111-4111-8111-111111111111'
 const SESSION_B = '22222222-2222-4222-8222-222222222222'
@@ -42,7 +44,6 @@ afterEach(() => {
 it('reactively attributes restored and live drafts only to their structured session', async () => {
   const paneA = chatPaneKey(SESSION_A)
   const paneB = chatPaneKey(SESSION_B)
-  expect(nativeChatSessionDraftScopeKey(paneA)).toBe(SCOPE_A)
 
   const storage = createMemoryNativeChatComposerDraftStorage()
   await storage.write(SCOPE_A, { text: 'Restored draft', images: [], savedAt: 50 })
@@ -92,20 +93,39 @@ it('reactively attributes restored and live drafts only to their structured sess
   expect(result.current).toEqual([false, false])
 })
 
-it('excludes disabled and legacy numeric panes while accepting durable PTY UUIDs', () => {
+it('resumes current drafts after disabling or pausing and excludes legacy numeric panes', () => {
   const paneA = chatPaneKey(SESSION_A)
   const legacyPane = 'pty-tab-legacy:1'
-  for (const scope of [SCOPE_A, legacyPane, PTY_PANE]) {
+  for (const scope of [legacyPane, PTY_PANE]) {
     updateNativeChatComposerDraft(scope, { text: 'Unsent draft' }, 'immediate')
   }
 
-  expect(nativeChatSessionDraftScopeKey(paneA, false)).toBeNull()
-  expect(nativeChatSessionDraftScopeKey(legacyPane)).toBeNull()
-  const { result } = renderHook(() => [
-    useNativeChatSessionHasDraft(paneA, false),
-    useNativeChatSessionHasDraft(legacyPane),
-    useNativeChatSessionHasDraft(PTY_PANE)
-  ])
+  const pausedView = createPausedAppStateView()
+  let paused = false
+  const { result, rerender } = renderHook(
+    (enabled: boolean) => [
+      useNativeChatSessionHasDraft(paneA, enabled),
+      useNativeChatSessionHasDraft(legacyPane),
+      useNativeChatSessionHasDraft(PTY_PANE)
+    ],
+    {
+      initialProps: false,
+      wrapper: ({ children }) =>
+        createElement(AppStateViewContext.Provider, { value: paused ? pausedView : null }, children)
+    }
+  )
+  act(() => updateNativeChatComposerDraft(SCOPE_A, { text: 'While collapsed' }, 'immediate'))
+  expect(result.current).toEqual([false, false, true])
+  rerender(true)
+  expect(result.current).toEqual([true, false, true])
+
+  paused = true
+  rerender(true)
+  act(() => updateNativeChatComposerDraft(SCOPE_A, { text: '' }, 'immediate'))
+  rerender(true)
+  expect(result.current).toEqual([true, false, true])
+  paused = false
+  rerender(true)
   expect(result.current).toEqual([false, false, true])
 })
 

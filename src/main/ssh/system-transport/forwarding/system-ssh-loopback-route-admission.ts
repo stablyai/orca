@@ -2,7 +2,7 @@
 import { dirname, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { SshTarget } from '../../../../shared/remote-runtime/ssh/ssh-types'
-import { parseSshGOutput } from '../../config/ssh-g-config-resolution'
+import { parseSshGOutput, SSH_G_STDIO } from '../../config/ssh-g-config-resolution'
 import { requiresSystemSshForSecurityKey } from '../ssh-transport-selection'
 import { buildSshArgs, type SystemSshBuildArgsOptions } from '../system-ssh-args'
 import { findSystemSsh } from '../system-ssh-binary'
@@ -30,7 +30,7 @@ export async function admitSystemSshLoopbackRoute(
   target: SshTarget,
   options: SystemSshBuildArgsOptions
 ): Promise<LoopbackRouteAdmission> {
-  const sshPath = findSystemSsh()
+  const sshPath = options.sshPath ?? findSystemSsh()
   if (!sshPath) {
     return refuse('no system ssh binary')
   }
@@ -271,6 +271,7 @@ async function readEffectiveSshConfig(
     const result = await runProcess({
       program: sshPath,
       args: ['-G', ...args],
+      stdio: SSH_G_STDIO,
       timeoutMs: LOOPBACK_ROUTE_ADMISSION_TIMEOUT_MS
     })
     return result.code === 0 && !result.timedOut ? parseSshGLines(result.stdout) : null

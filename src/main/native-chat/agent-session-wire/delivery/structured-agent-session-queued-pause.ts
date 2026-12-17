@@ -9,6 +9,7 @@ import type {
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
 import type { DerivedQueuePause } from '../../agent-session-journal/queued-messages/queued-message-pause'
+import type { JournalQueueReopenCause } from '../../agent-session-journal/queued-messages/queued-message-pause-marks'
 import type { JournalOperationReceipt } from '../../agent-session-journal/writing/journal-row-writer'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 
@@ -25,10 +26,11 @@ export async function markStructuredQueueReopen(
   journal: Pick<AgentSessionJournal, 'markQueueReopen'>,
   fence: number,
   logger: StructuredAgentSessionLogger,
+  cause: JournalQueueReopenCause,
   since?: number
 ): Promise<void> {
   try {
-    await journal.markQueueReopen(fence, since)
+    await journal.markQueueReopen(fence, cause, since)
   } catch (error) {
     logger.warn('marking a reopened queue failed', {
       scope: 'queue-reopen-mark',
@@ -68,6 +70,8 @@ export async function holdClosedStructuredAgentSessionSends(
   cause: UnsentSendHold['cause'] = 'chatClosed'
 ): Promise<boolean> {
   const fence = structuredAgentSessionConversationFence(deps.store, sessionId)
+  // Only a restart's hold may later be released for the person; a close waits for them.
+  const reopenCause = cause === 'hostRestarted' ? 'restart' : 'close'
   const settled = await journal
     .write({
       kind: 'hold-unsent',
@@ -95,10 +99,17 @@ export async function holdClosedStructuredAgentSessionSends(
       }
     )
   if (close.mark === 'always') {
-    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger)
+    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger, reopenCause)
   } else if (settled.newest !== null) {
     // Start the mark at settled sends so a later wake-up send is not held.
-    await markStructuredQueueReopen(sessionId, journal, fence, deps.logger, settled.newest + 1)
+    await markStructuredQueueReopen(
+      sessionId,
+      journal,
+      fence,
+      deps.logger,
+      reopenCause,
+      settled.newest + 1
+    )
   }
   return settled.ok
 }
@@ -119,7 +130,7 @@ export async function holdRestartedStructuredAgentSessionSends(
   }
   const settled = result.value
   if (settled !== null) {
-    await markStructuredQueueReopen(sessionId, journal, fence, logger, settled + 1)
+    await markStructuredQueueReopen(sessionId, journal, fence, logger, 'restart', settled + 1)
   }
 }
 

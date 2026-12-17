@@ -58,9 +58,9 @@ export function MobileSessionSidebarPlaces({
     [worktrees, worktreeId]
   )
   const prState = pr && pr.state !== UNCACHED_LINKED_PR_STATE ? pr.state : null
-  // An overlay sidebar closes before opening the place; a docked column stays open.
+  // An overlay sidebar closes for a place that docks beside the session; a pushed page slides over it.
   const go = (open: () => void) => () => {
-    if (!sidebar.docked) {
+    if (!sidebar.docked && canDockPanel) {
       sidebar.close()
     }
     open()
@@ -150,7 +150,7 @@ export function MobileSessionSidebarPlaces({
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  places: { paddingTop: spacing.md },
+  places: { paddingTop: spacing.xs },
   icon: { width: SIDEBAR_MARK_SIZE, alignItems: 'center' },
   // The tab rows' size at the settings weight: a place to go, not a thing in the list.
   label: { ...type.rowTitle, fontWeight: '400', flex: 1, color: colors.textPrimary },

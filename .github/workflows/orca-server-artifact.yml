@@ -87,6 +87,15 @@ jobs:
         if: steps.supported.outputs.supported == 'true'
         with:
           cache-pnpm-store: ${{ !inputs.ref }}
+      - name: Pre-pull smoke container images
+        id: pull-smoke-images
+        if: steps.supported.outputs.supported == 'true'
+        background: true
+        run: |
+          for image in ubuntu:24.04 debian:12-slim almalinux:8; do
+            docker pull -q "$image" &
+          done
+          wait
       - name: Use the qualified release template
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact != ''
         uses: actions/download-artifact@v8
@@ -96,6 +105,16 @@ jobs:
       # Without a release template, build this runner's slot the way the desktop template does.
       - uses: ./.github/actions/build-mobile-web-bundle
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
+      - name: Ensure Rust toolchain for host-slot build
+        if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == ''
+        run: |
+          set -euo pipefail
+          if ! command -v cargo >/dev/null 2>&1; then
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain stable
+            echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+            export PATH="$HOME/.cargo/bin:$PATH"
+          fi
+          rustup target add "$(uname -m)-unknown-linux-musl" || true
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         if: steps.supported.outputs.supported == 'true' && inputs.template_artifact == '' && inputs.standalone_bun
         with:
@@ -116,7 +135,6 @@ jobs:
       - name: Pack the tarball
         if: steps.supported.outputs.supported == 'true'
         run: |
-          pnpm build:packages
           EXPECTED_RUNTIME="${{ inputs.standalone_bun && 'standalone-bun' || 'node' }}"
           SOURCE_DATE_EPOCH="$(git log -1 --format=%ct)" node config/scripts/orcad-distribution/server-artifact/pack-orcad-server-artifact.mjs --template out/orcad-template --target "$TARGET" --expected-runtime "$EXPECTED_RUNTIME" --out-dir out/orca-server
           {
@@ -129,6 +147,7 @@ jobs:
       - name: Start and pair on the runner
         if: steps.supported.outputs.supported == 'true'
         run: node config/scripts/orcad-distribution/server-artifact/smoke-orcad-server-artifact.mjs --archive "out/orca-server/orca-server-linux-${{ matrix.arch }}.tar.gz"
+      - wait: pull-smoke-images
       # Bare images with no Node, display, GTK or X11: the tarball's own runtime runs the smoke.
       - name: Start and pair on minimal images
         id: smoke

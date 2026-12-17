@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { translate } from '../../i18n/i18n'
 import { useTranslate, type Translate } from '../../i18n/use-translate'
+import { hostCopyCodeText } from '@/lib/host-copy/host-copy-text'
 import { useClipboardTextCopyFeedback } from '../../hooks/clipboard/use-clipboard-text-copy-feedback'
 import {
   antigravityChatSignInRunning as running,
@@ -154,7 +155,9 @@ export function useAntigravityChatSignInControls(props: {
     alert:
       error ??
       (status === 'readFailed' ? readFailed : null) ??
-      (flow?.phase === 'failed' ? (flow.error ?? failed) : null) ??
+      (flow?.phase === 'failed'
+        ? (hostCopyCodeText(flow.errorCode, t) ?? flow.error ?? failed)
+        : null) ??
       (copy.status === 'failed' ? copyFailed : null),
     action,
     pending,
