@@ -25893,7 +25893,10 @@
         "pageDescription": "Her bölmede yazmak yerine konuşun.",
         "dictation": {
           "nativeAudioLabel": "Yerel ses desteğini tercih et",
-          "nativeAudioDescription": "Bu özelliği destekleyen Codex sohbetlerinde dikte durduğunda Orca uzun sessizlikleri kısaltır ve kaydı doğrudan Codex’e gönderir. Diğer durumlarda konuşmayı metne dönüştürür.",
+          "nativeAudioDescription": "Bu özelliği destekleyen Codex sohbetlerinde dikte durduğunda Orca kaydı doğrudan Codex’e gönderir. Ses hızını ayarlayabilir ve uzun sessizlikleri kısaltabilirsiniz. Diğer durumlarda Orca konuşmayı metne dönüştürür.",
+          "nativeAudioSpeed": "Ses hızı",
+          "nativeAudioSpeedDescription": "2× hız önerilir.",
+          "trimNativeAudioSilence": "Uzun sessizlikleri kısalt",
           "label": "Dikte",
           "ready": "Herhangi bir bölmede {{shortcut}} tuşuna basın.",
           "off": "Her bölmede {{shortcut}} ile dikte etmek için açın.",

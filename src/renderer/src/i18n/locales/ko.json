@@ -24872,7 +24872,10 @@
         "pageDescription": "어느 창에서든 입력 대신 말하세요.",
         "dictation": {
           "nativeAudioLabel": "네이티브 오디오 우선 사용",
-          "nativeAudioDescription": "이 기능을 지원하는 Codex 채팅에서는 받아쓰기를 중지하면 긴 무음 구간을 줄인 후 녹음을 Codex로 바로 보냅니다. 그 외에는 음성을 텍스트로 변환합니다.",
+          "nativeAudioDescription": "이 기능을 지원하는 Codex 채팅에서는 받아쓰기를 중지하면 녹음을 Codex로 바로 보냅니다. 오디오 속도를 조절하고 긴 무음 구간을 줄일 수 있습니다. 그 외에는 음성을 텍스트로 변환합니다.",
+          "nativeAudioSpeed": "오디오 속도",
+          "nativeAudioSpeedDescription": "2배속을 권장합니다.",
+          "trimNativeAudioSilence": "긴 무음 구간 줄이기",
           "label": "받아쓰기",
           "ready": "어느 창에서든 {{shortcut}}을 누르세요.",
           "off": "켜면 어느 창에서든 {{shortcut}}으로 받아쓸 수 있습니다.",

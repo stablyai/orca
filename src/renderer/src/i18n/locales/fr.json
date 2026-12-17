@@ -25908,7 +25908,10 @@
         "pageDescription": "Parlez au lieu de taper, dans n’importe quel volet.",
         "dictation": {
           "nativeAudioLabel": "Privilégier l’audio natif",
-          "nativeAudioDescription": "Dans les chats Codex compatibles, Orca raccourcit les longues pauses et envoie l’enregistrement directement à Codex dès que la dictée s’arrête. Ailleurs, Orca transcrit la dictée.",
+          "nativeAudioDescription": "Dans les chats Codex compatibles, Orca envoie l’enregistrement directement à Codex dès que la dictée s’arrête. Vous pouvez régler la vitesse de l’audio et raccourcir les longues pauses. Ailleurs, Orca transcrit la dictée.",
+          "nativeAudioSpeed": "Vitesse de l’audio",
+          "nativeAudioSpeedDescription": "Vitesse recommandée : 2×.",
+          "trimNativeAudioSilence": "Raccourcir les longues pauses",
           "label": "Dictée",
           "ready": "Appuyez sur {{shortcut}} dans n’importe quel volet.",
           "off": "Activez-la pour dicter avec {{shortcut}} dans n’importe quel volet.",

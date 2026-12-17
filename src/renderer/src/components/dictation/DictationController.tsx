@@ -257,7 +257,7 @@ export function DictationController() {
       return
     }
     const isCurrent = (): boolean => sessionRef.current.run === run
-    const recording = target ? createNativeAudioRecording(() => void stopDictation()) : null
+    const recording = target ? createNativeAudioRecording(() => void stopDictation(), voice) : null
     let kept: ReturnType<typeof createDictationKeptRecording> | null = null
     if (target && recording) {
       nativeRef.current = bindNativeAudio(target, recording, cancelDictation)

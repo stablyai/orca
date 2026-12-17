@@ -103,7 +103,7 @@ export const getVoicePaneSearchEntries = createLocalizedCatalog(() => [
     title: translate('components.settings.voice.dictation.nativeAudioLabel', 'Prefer native audio'),
     description: translate(
       'components.settings.voice.dictation.nativeAudioDescription',
-      'In supported Codex chats, stopping dictation shortens long pauses and sends the recording directly to Codex. Elsewhere, dictation produces text.'
+      'In supported Codex chats, stopping dictation sends the recording directly to Codex. You can adjust the audio speed and shorten long pauses. Elsewhere, dictation produces text.'
     ),
     keywords: [
       ...translateSearchKeyword('auto.components.settings.voice.pane.search.7640ed9848', 'voice'),

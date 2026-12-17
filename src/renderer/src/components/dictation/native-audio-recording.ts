@@ -1,9 +1,12 @@
+import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { MAX_AUDIO_DATA_URL_BYTES } from '../../../../shared/native-chat/media/native-chat-audio'
 import {
   DICTATION_SAMPLE_RATE,
   PCM_BYTES_PER_SAMPLE
 } from '../../../../shared/rpc-contract/speech/speech-params'
 import { measureDictationAudioChunk } from '../../../../shared/speech/dictation/dictation-audio-meter'
+import type { VoiceSettings } from '../../../../shared/speech/speech-types'
+import { changeNativeAudioTempo } from './native-audio-tempo'
 import { encodeMonoWav } from '../settings/voice/voice-microphone-test-wav'
 import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
 
@@ -17,16 +20,24 @@ const MAX_SAMPLES = Math.floor((MAX_WAV_BYTES - 44) / PCM_BYTES_PER_SAMPLE)
 // Leave room for the stop tail and one partially filled worklet frame.
 const STOP_AT_SAMPLES = MAX_SAMPLES - DICTATION_SAMPLE_RATE * 0.4
 
-export function createNativeAudioRecording(onLimit?: () => void) {
+export function createNativeAudioRecording(
+  onLimit?: () => void,
+  {
+    nativeAudioSpeed = 2,
+    trimNativeAudioSilence = true
+  }: Pick<VoiceSettings, 'nativeAudioSpeed' | 'trimNativeAudioSilence'> = {}
+) {
   const frames: Float32Array[] = []
   const quiet: Float32Array[] = []
   let longPause = false
   let committedSamples = 0
   let stopping = false
+  let hasSound = false
 
   function keep(frame: Float32Array): void {
     const { rms, peak } = measureDictationAudioChunk(frame)
-    if (rms < 0.004 && peak < 0.02) {
+    const silent = rms < 0.004 && peak < 0.02
+    if (trimNativeAudioSilence && silent) {
       quiet.push(frame)
       if (quiet.length > PAUSE_FRAMES) {
         longPause = true
@@ -45,6 +56,7 @@ export function createNativeAudioRecording(onLimit?: () => void) {
       committedSamples += chunk.length
     }
     if (committedSamples + frame.length <= MAX_SAMPLES) {
+      hasSound ||= !silent
       frames.push(frame)
       committedSamples += frame.length
     }
@@ -57,7 +69,7 @@ export function createNativeAudioRecording(onLimit?: () => void) {
   }
 
   function samples(): Float32Array {
-    if (!frames.length) {
+    if (!hasSound) {
       return new Float32Array()
     }
     const tail = longPause ? quiet.slice(0, EDGE_FRAMES) : quiet
@@ -80,11 +92,14 @@ export function createNativeAudioRecording(onLimit?: () => void) {
   }
 
   async function dataUrl(signal: AbortSignal): Promise<string | null> {
+    throwIfSignalAborted(signal)
     const audio = samples()
     if (!audio.length) {
       return null
     }
-    const wav = encodeMonoWav(audio, DICTATION_SAMPLE_RATE)
+    const processed = await changeNativeAudioTempo(audio, nativeAudioSpeed, signal)
+    throwIfSignalAborted(signal)
+    const wav = encodeMonoWav(processed, DICTATION_SAMPLE_RATE)
     return `${WAV_PREFIX}${await blobToBase64(wav, signal)}`
   }
 

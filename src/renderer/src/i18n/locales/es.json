@@ -25128,7 +25128,10 @@
         "pageDescription": "Habla en lugar de escribir en cualquier panel.",
         "dictation": {
           "nativeAudioLabel": "Preferir audio nativo",
-          "nativeAudioDescription": "En los chats de Codex compatibles, al detener el dictado, Orca acorta las pausas largas y envía la grabación directamente a Codex. En los demás casos, transcribe el dictado.",
+          "nativeAudioDescription": "En los chats de Codex compatibles, al detener el dictado, Orca envía la grabación directamente a Codex. Puedes ajustar la velocidad del audio y acortar las pausas largas. En los demás casos, Orca transcribe el dictado.",
+          "nativeAudioSpeed": "Velocidad del audio",
+          "nativeAudioSpeedDescription": "Se recomienda 2×.",
+          "trimNativeAudioSilence": "Acortar las pausas largas",
           "label": "Dictado",
           "ready": "Pulsa {{shortcut}} en cualquier panel.",
           "off": "Actívalo para dictar con {{shortcut}} en cualquier panel.",

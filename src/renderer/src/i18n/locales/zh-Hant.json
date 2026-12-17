@@ -25928,7 +25928,10 @@
         "pageDescription": "在任何窗格中用說話取代打字。",
         "dictation": {
           "nativeAudioLabel": "優先使用原生音訊",
-          "nativeAudioDescription": "在支援原生音訊的 Codex 聊天中，停止聽寫後會縮短較長的靜音片段，並將錄音直接傳送給 Codex。其他情況下仍會將語音轉為文字。",
+          "nativeAudioDescription": "在支援原生音訊的 Codex 聊天中，停止聽寫後會將錄音直接傳送給 Codex。你可以調整音訊速度，也可以縮短較長的靜音片段。其他情況下仍會將語音轉為文字。",
+          "nativeAudioSpeed": "音訊速度",
+          "nativeAudioSpeedDescription": "建議使用 2 倍速。",
+          "trimNativeAudioSilence": "縮短較長的靜音片段",
           "label": "聽寫",
           "ready": "在任何窗格中按 {{shortcut}}。",
           "off": "開啟後，可在任何窗格中按 {{shortcut}} 聽寫。",

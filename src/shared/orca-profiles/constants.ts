@@ -77,6 +77,8 @@ export function getDefaultVoiceSettings(): VoiceSettings {
     dictationMode: 'toggle' as const,
     dictationHoldToRecord: true,
     preferNativeAudio: false,
+    nativeAudioSpeed: 2 as const,
+    trimNativeAudioSilence: true,
     removeFillerWords: true,
     terminalConfirmBeforeInsert: false,
     openAiApiKeyConfigured: false,

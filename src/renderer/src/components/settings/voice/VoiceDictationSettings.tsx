@@ -11,13 +11,13 @@ import {
 } from '../../../../../shared/speech/dictation/dictation-shortcut-mode'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useShortcutKeyDetails, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { localizeUnassignedDisplay } from '@/i18n/unassigned-label'
 import { Button } from '../../ui/button'
 import { Checkbox } from '../../ui/checkbox'
 import { Switch } from '../../ui/switch'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
-import { SettingsGroup } from '../section-layout/SettingsGroup'
+import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { speechModelLabel } from './speech-model-label'
 import { VOICE_SETTING_ANCHORS } from './voice-pane-search'
@@ -85,6 +85,10 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
   const mode = dictationShortcutMode(voiceSettings)
   const nativeAudioId = useId()
   const nativeAudioDescriptionId = `${nativeAudioId}-description`
+  const speedLabelId = useId()
+  const speedDescriptionId = useId()
+  const trimSilenceId = useId()
+  const locale = useIntlLocale()
   const dictationLabel = t('components.settings.voice.dictation.label', 'Dictation')
   const modeLabel = t('components.settings.voice.mode.label', 'Mode')
   const modeDescription = {
@@ -165,7 +169,7 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
         descriptionId={nativeAudioDescriptionId}
         description={t(
           'components.settings.voice.dictation.nativeAudioDescription',
-          'In supported Codex chats, stopping dictation shortens long pauses and sends the recording directly to Codex. Elsewhere, dictation produces text.'
+          'In supported Codex chats, stopping dictation sends the recording directly to Codex. You can adjust the audio speed and shorten long pauses. Elsewhere, dictation produces text.'
         )}
         control={
           <Checkbox
@@ -178,6 +182,48 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
           />
         }
       />
+      {voiceSettings.preferNativeAudio && (
+        <SettingsGroupNestedRows>
+          <SettingsRow
+            labelId={speedLabelId}
+            label={t('components.settings.voice.dictation.nativeAudioSpeed', 'Audio speed')}
+            descriptionId={speedDescriptionId}
+            description={t(
+              'components.settings.voice.dictation.nativeAudioSpeedDescription',
+              '2× is recommended.'
+            )}
+            control={
+              <SettingsSegmentedControl<NonNullable<VoiceSettings['nativeAudioSpeed']>>
+                size="sm"
+                ariaLabelledBy={speedLabelId}
+                ariaDescribedBy={speedDescriptionId}
+                value={voiceSettings.nativeAudioSpeed ?? 2}
+                onChange={(nativeAudioSpeed) => onUpdateVoiceSettings({ nativeAudioSpeed })}
+                options={([1, 1.5, 2, 2.5] as const).map((value) => ({
+                  value,
+                  label: `${value.toLocaleString(locale)}×`
+                }))}
+              />
+            }
+          />
+          <SettingsRow
+            htmlFor={trimSilenceId}
+            label={t(
+              'components.settings.voice.dictation.trimNativeAudioSilence',
+              'Shorten long pauses'
+            )}
+            control={
+              <Checkbox
+                id={trimSilenceId}
+                checked={voiceSettings.trimNativeAudioSilence ?? true}
+                onCheckedChange={(checked) =>
+                  onUpdateVoiceSettings({ trimNativeAudioSilence: checked === true })
+                }
+              />
+            }
+          />
+        </SettingsGroupNestedRows>
+      )}
     </SettingsGroup>
   )
 }
