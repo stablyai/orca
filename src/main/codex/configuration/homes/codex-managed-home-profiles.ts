@@ -36,30 +36,39 @@ function absent(error: unknown): null {
 
 const retirementPrefix = 'profile-retired-'
 
+function sameEntry(a: BigIntStats, b: BigIntStats): boolean {
+  return a.ino !== 0n && a.dev === b.dev && a.ino === b.ino && a.birthtimeNs === b.birthtimeNs
+}
+
 async function restoreRetiredProfile(retired: string, file: string, entry: BigIntStats) {
-  // Exclude the entry from future recovery before attempting a restore that might conflict.
-  const preserved = `${retired}.preserved`
-  try {
-    await rename(retired, preserved)
-  } catch (error) {
-    throw new Error(`Could not quarantine profile replacement at ${retired}`, { cause: error })
-  }
   try {
     // Windows hard links on a symlink can resolve to its target.
     if (!entry.isFile() && !(entry.isSymbolicLink() && process.platform !== 'win32')) {
       throw new Error('Cannot safely restore the profile entry')
     }
-    await link(preserved, file)
+    await link(retired, file)
   } catch (error) {
-    throw new Error(`Profile replacement preserved at ${preserved}`, { cause: error })
+    if (Object(error).code !== 'EEXIST') {
+      throw new Error(`Could not restore ${file}. The profile remains at ${retired}`, {
+        cause: error
+      })
+    }
+    // The destination may be our own hard link from an interrupted restore.
+    const active = await lstat(file, { bigint: true }).catch(absent)
+    if (!active || !sameEntry(entry, active)) {
+      const preserved = `${retired}.preserved`
+      await rename(retired, preserved)
+      throw new Error(`Profile replacement preserved at ${preserved}`, { cause: error })
+    }
   }
-  await unlink(preserved)
+  await unlink(retired)
 }
 
-async function recoverRetiredProfiles(home: string): Promise<void> {
+async function recoverRetiredProfiles(home: string): Promise<Set<string>> {
+  const blocked = new Set<string>()
   const parent = resourceCopyDirectory(home)
   if (!(await lstat(parent).catch(absent))?.isDirectory()) {
-    return
+    return blocked
   }
   const directories = await readdir(parent, { withFileTypes: true })
   for (const entry of directories) {
@@ -67,9 +76,12 @@ async function recoverRetiredProfiles(home: string): Promise<void> {
       continue
     }
     const directory = join(parent, entry.name)
+    const names = await readdir(directory).catch(absent)
+    if (!names) {
+      continue
+    }
+    const [name] = names
     try {
-      const names = await readdir(directory)
-      const [name] = names
       if (!name) {
         await rmdir(directory)
       } else if (names.length === 1 && codexProfileNameFromFileName(name)) {
@@ -82,9 +94,13 @@ async function recoverRetiredProfiles(home: string): Promise<void> {
         await rmdir(directory)
       }
     } catch (error) {
+      if (name) {
+        blocked.add(name)
+      }
       console.warn('[codex-home] Profile recovery failed:', directory, error)
     }
   }
+  return blocked
 }
 
 async function retireProfileLink(
@@ -107,11 +123,7 @@ async function retireProfileLink(
     await rename(file, retired)
     const entry = await lstat(retired, { bigint: true })
     const owned =
-      entry.dev === target.dev &&
-      entry.ino === target.ino &&
-      entry.birthtimeNs === target.birthtimeNs &&
-      entry.isSymbolicLink() &&
-      (await readlink(retired)) === linkSource
+      sameEntry(entry, target) && entry.isSymbolicLink() && (await readlink(retired)) === linkSource
     if (!owned) {
       await restoreRetiredProfile(retired, file, entry)
       return
@@ -167,12 +179,16 @@ async function syncProfiles(home: string): Promise<void> {
   if (system === home) {
     return
   }
-  await recoverRetiredProfiles(home).catch((error) =>
+  const blocked = await recoverRetiredProfiles(home).catch((error) => {
     console.warn('[codex-home] Profile recovery failed:', home, error)
-  )
+    return null
+  })
+  if (!blocked) {
+    return
+  }
   const names = await profileCandidates(home, system)
   for (const name of names) {
-    if (codexProfileNameFromFileName(name)) {
+    if (codexProfileNameFromFileName(name) && !blocked.has(name)) {
       // Only a launch selecting this profile should fail at preflight.
       await mirrorProfile(join(system, name), join(home, name)).catch((error) =>
         console.warn('[codex-home] Profile mirror failed:', name, error)
@@ -204,9 +220,10 @@ export async function listCodexProfileNames(home: string): Promise<string[]> {
       const file = join(home, fileName)
       try {
         const target = await lstat(file).catch(absent)
-        if (home !== system && (!target || (target.isFile() && (await isMirroredProfile(file))))) {
+        if (home !== system && !target) {
           return (await stat(join(system, fileName))).isFile() ? name : null
         }
+        await copiedCodexProfileSource(file)
         // A dangling account link still blocks inheritance.
         return (target?.isSymbolicLink() ? await stat(file) : target)?.isFile() ? name : null
       } catch {
@@ -217,18 +234,9 @@ export async function listCodexProfileNames(home: string): Promise<string[]> {
   return names.filter((name): name is string => name !== null).sort()
 }
 
-/** Refuses a profile path that is not a regular file. It checks with stat, so a FIFO is never opened
- *  and a read cannot wait for a writer. stat follows links, so a linked profile needs its source. */
 export async function assertCodexProfileFile(profile: string, file: string): Promise<void> {
-  const entry = await stat(file).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === 'ENOENT' || error.code === 'ENOTDIR') {
-      return null
-    }
-    throw new Error(codexProfileUnreadableMessage(profile, file, error))
-  })
-  if (!entry?.isFile()) {
-    throw new Error(codexProfileMissingMessage(profile, file))
-  }
+  const handle = await openCodexProfileFile(profile, file)
+  await handle.close()
 }
 
 export function codexProfileUnreadableMessage(
@@ -239,11 +247,8 @@ export function codexProfileUnreadableMessage(
   return `Codex profile "${profile}" could not be read: ${file} (${error.code ?? error.message}). Orca did not start Codex.`
 }
 
-/** Opens the profile once and reads the object it checked, so a file swapped for a FIFO after the
- *  check is never read. O_NONBLOCK keeps the open of a FIFO from waiting for a writer. The open
- *  follows links, as a profile that Orca linked into a managed home needs. */
-export async function readCodexProfileFile(profile: string, file: string): Promise<string> {
-  // Windows has no O_NONBLOCK, and no FIFO at a file path.
+async function openCodexProfileFile(profile: string, file: string) {
+  // Open before checking the descriptor. O_NONBLOCK keeps a FIFO from waiting for a writer.
   const handle = await open(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0)).catch(
     (error: NodeJS.ErrnoException) => {
       // Windows refuses to open a folder; elsewhere the descriptor check below refuses it.
@@ -257,6 +262,16 @@ export async function readCodexProfileFile(profile: string, file: string): Promi
     if (!(await handle.stat()).isFile()) {
       throw new Error(codexProfileMissingMessage(profile, file))
     }
+    return handle
+  } catch (error) {
+    await handle.close()
+    throw error
+  }
+}
+
+export async function readCodexProfileFile(profile: string, file: string): Promise<string> {
+  const handle = await openCodexProfileFile(profile, file)
+  try {
     return await handle.readFile('utf8').catch((error: NodeJS.ErrnoException) => {
       throw new Error(codexProfileUnreadableMessage(profile, file, error))
     })

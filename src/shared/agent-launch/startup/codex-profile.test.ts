@@ -105,6 +105,28 @@ it('keeps a profile name that a command separator is joined to', () => {
   expect(profiles('codex --profile work ; echo done')).toEqual([['--profile', 'work']])
 })
 
+it('preserves quoted and escaped separators within command words', () => {
+  expect(codexCommandArgs("export CODEX_HOME='/tmp/a;b'; codex --profile work", 'posix')).toEqual([
+    { args: ['--profile', 'work'], codexHome: '/tmp/a;b', home: undefined, cwdChanged: false }
+  ])
+  expect(codexArgs('codex a\\&b; echo done', 'posix')).toEqual([['a&b']])
+  expect(codexArgs("codex 'a;b'; echo done", 'powershell')).toEqual([['a;b']])
+  expect(codexArgs('codex "a&b"& echo done', 'cmd')).toEqual([['a&b']])
+})
+
+it('checks an env-wrapped Codex invocation against its child environment', () => {
+  const command = "env -u HOME -- CODEX_HOME='/tmp/a;b' codex --profile work; codex -p original"
+  expect(codexCommandArgs(command, 'posix', '/inherited')).toEqual([
+    { args: ['--profile', 'work'], codexHome: '/tmp/a;b', home: null, cwdChanged: false },
+    { args: ['-p', 'original'], codexHome: '/inherited', home: undefined, cwdChanged: false }
+  ])
+  expect(
+    codexCommandArgs('/usr/bin/env --unset=CODEX_HOME codex -p work', 'posix', '/inherited')[0]
+      .codexHome
+  ).toBe('')
+  expect(codexCommandArgs('nix-shell -p codex', 'posix')).toEqual([])
+})
+
 // The shell drops a comment, so its words name no profile and its separators start no command.
 it('ends the Codex arguments at an unquoted shell comment', () => {
   expect(codexArgs('codex # --profile missing', 'posix')).toEqual([[]])
@@ -177,6 +199,9 @@ it('tracks only effective parent shell changes to the exported Codex home', () =
     codexCommandArgs('$env:CODEX_HOME = "C:/other"; codex --profile work', 'powershell')[0]
       .codexHome
   ).toBeNull()
+  expect(
+    codexCommandArgs("$env:HOME = 'C:/other'; codex --profile work", 'powershell', 'C:/codex')[0]
+  ).toMatchObject({ codexHome: 'C:/codex', home: null })
   const line = 'CODEX_HOME=/b; codex --profile work'
   expect(codexCommandArgs(line, 'posix', '/a')[0].codexHome).toBe('/b')
   expect(codexCommandArgs(line, 'posix')[0].codexHome).toBe('')
@@ -184,4 +209,18 @@ it('tracks only effective parent shell changes to the exported Codex home', () =
   expect(home('false && export CODEX_HOME=/b')).toBeNull()
   expect(home('export CODEX_HOME=/b | cat')).toBe('/a')
   expect(home('export CODEX_HOME=/b & wait')).toBe('/a')
+})
+
+it('keeps AND-list and OR-list changes inside the background job', () => {
+  for (const operator of ['&&', '||']) {
+    const change = `export CODEX_HOME=/b ${operator} true`
+    const line = `export CODEX_HOME=/a; ${change}`
+    expect(codexCommandArgs(`${line} & codex -p work`, 'posix')[0].codexHome).toBe('/a')
+    expect(codexCommandArgs(`${line}; codex -p work`, 'posix')[0].codexHome).toBe('/b')
+  }
+  const withCodex = 'export CODEX_HOME=/b && codex -p background & codex -p foreground'
+  expect(codexCommandArgs(withCodex, 'posix', '/a').map(({ codexHome }) => codexHome)).toEqual([
+    '/b',
+    '/a'
+  ])
 })

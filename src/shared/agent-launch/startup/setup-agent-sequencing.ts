@@ -1,4 +1,3 @@
-import { buildPosixStartupSuccessCommand } from './posix-startup-success-command'
 import { quotePosixShellUnlessPlainNoAt } from '../../shell/launch/shell-argument-quoting'
 import { encodePowerShellCommand } from '../../shell/launch/powershell-command-encoding'
 import { getPosixCodexShellLaunchPreflight } from '../../shell/launch/agents/codex-shell-function'
@@ -36,7 +35,8 @@ const POWERSHELL_CODEX_PROFILE_RECHECK = `for ($i = 0; ; $i++) {
   $file = [Environment]::GetEnvironmentVariable("${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_$i")
   if (!$file) { break }; $original = [Environment]::GetEnvironmentVariable("${SETUP_AGENT_SEQUENCE_CODEX_PROFILE_FILE_ENV}_SOURCE_$i")
   try { if (Test-Path -LiteralPath $file -PathType Leaf -ErrorAction Stop) {
-      if (!$original -or ((Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash -eq (Get-FileHash -LiteralPath $original -ErrorAction Stop).Hash)) { continue }
+      $actual = (Get-FileHash -LiteralPath $file -ErrorAction Stop).Hash
+      if (!$original -or ($actual -eq (Get-FileHash -LiteralPath $original -ErrorAction Stop).Hash)) { continue }
     }
   } catch { [Console]::Error.WriteLine($_.Exception.Message) }
   [Console]::Error.WriteLine('${changedProfile} ' + $file); exit 1
@@ -45,11 +45,15 @@ const POWERSHELL_CODEX_PROFILE_RECHECK = `for ($i = 0; ; $i++) {
 
 const posixStartupCommand = `bash -c 'eval "$${SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV}"'`
 const sequenceGate = 'ORCA_SEQUENCED_GATE'
+const missingStartup = 'Missing sequenced startup command.'
+
+export function isPosixSetupAgentSequenceLaunchCommand(command: string | undefined): boolean {
+  return command === posixStartupCommand
+}
 
 export function matchesSetupAgentGate(
   env: Record<string, string>,
-  command: string | undefined,
-  windows: boolean
+  command: string | undefined
 ): boolean {
   try {
     const gate: unknown = JSON.parse(env[sequenceGate])
@@ -61,17 +65,10 @@ export function matchesSetupAgentGate(
       return false
     }
     const script = env[SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]
-    return windows
-      ? command === buildWindowsStartupCommand(marker, nonce, timeout) &&
+    return isPosixSetupAgentSequenceLaunchCommand(command)
+      ? script === buildPosixStartupScript(marker, nonce, timeout)
+      : command === buildWindowsStartupCommand(marker, nonce, timeout) &&
           script === POWERSHELL_CODEX_PROFILE_RECHECK + getPowerShellAgentWrappers()
-      : command === posixStartupCommand &&
-          script ===
-            buildPosixStartupScript(
-              env[SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV],
-              marker,
-              nonce,
-              timeout
-            )
   } catch {
     return false
   }
@@ -137,12 +134,6 @@ export function createSequencedSetupAgentCommands(args: {
     }
   }
 
-  const startupScript = buildPosixStartupScript(
-    args.startupCommand,
-    markerPath,
-    nonce,
-    waitTimeoutSeconds
-  )
   return {
     // Why: long worktree paths can push typed wrappers past a PTY's canonical input cap and drop their submit byte.
     // Not -l: /etc/profile reorders PATH, and the agent must see what setup installed.
@@ -159,7 +150,11 @@ export function createSequencedSetupAgentCommands(args: {
     startupEnv: {
       [sequenceGate]: JSON.stringify([markerPath, nonce, waitTimeoutSeconds]),
       [SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV]: args.startupCommand,
-      [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: startupScript
+      [SETUP_AGENT_SEQUENCE_STARTUP_SCRIPT_ENV]: buildPosixStartupScript(
+        markerPath,
+        nonce,
+        waitTimeoutSeconds
+      )
     }
   }
 }
@@ -190,7 +185,6 @@ function buildPosixSetupScript(
 }
 
 function buildPosixStartupScript(
-  startupCommand: string,
   markerPath: string,
   nonce: string,
   waitTimeoutSeconds: number
@@ -199,7 +193,6 @@ function buildPosixStartupScript(
   const tmp = quotePosixShellUnlessPlainNoAt(`${markerPath}.tmp`)
   const nonceValue = quotePosixShellUnlessPlainNoAt(nonce)
   const timeout = Math.max(1, Math.floor(waitTimeoutSeconds))
-  const startupSuccessCommand = buildPosixStartupSuccessCommand(startupCommand)
   // Keep the interactive wrapper one line to avoid visible quote-continuation prompts.
   return [
     `deadline=$((SECONDS + ${timeout}));`,
@@ -211,7 +204,11 @@ function buildPosixStartupScript(
     `rm -f ${marker} ${tmp} 2>/dev/null;`,
     // Announce success so “Waiting for setup...” does not linger. Install launch functions only after setup
     // may have supplied codex; a fresh bash does not read Orca’s wrapper.
-    `if [ "$status" = "0" ]; then ${posixProfileRecheck} echo ${quotePosixShellUnlessPlainNoAt(SETUP_COMPLETE_MESSAGE)} >&2;\n${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}if [ -n "\${${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}:-}" ]; then eval "\$${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}"; exit "$?"; else ${startupSuccessCommand}; fi; fi;`,
+    `if [ "$status" = "0" ]; then`,
+    `startup="\${${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}:-}";`,
+    `if [ -z "$startup" ]; then echo '${missingStartup}' >&2; exit 1; fi;`,
+    posixProfileRecheck,
+    `echo ${quotePosixShellUnlessPlainNoAt(SETUP_COMPLETE_MESSAGE)} >&2;\n${getPosixCodexShellLaunchPreflight() + getPosixClaudeShellFunction()}eval "$startup"; exit "$?"; fi;`,
     `echo "${SETUP_FAILED_MESSAGE_PREFIX}\${status:-1}); skipping agent startup. See the Setup terminal for details." >&2;`,
     'exit "${status:-1}";',
     'fi;',
@@ -299,7 +296,7 @@ function buildWindowsStartupCommand(
     '      }',
     `      $startup = $env:${SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV}`,
     '      if ([string]::IsNullOrWhiteSpace($startup)) {',
-    '        [Console]::Error.WriteLine("Missing sequenced startup command.")',
+    `        [Console]::Error.WriteLine('${missingStartup}')`,
     '        exit 1',
     '      }',
     // This powershell.exe lacks the pane bootstrap's agent wrappers, so 5.1 would split prompts at embedded quotes.

@@ -1,4 +1,5 @@
 import {
+  appendCommandSeparator,
   tokenizeCustomCommandTemplate,
   type CommandTokenSpan
 } from '../../source-control/ai/generation/commit-message-prompt'
@@ -17,10 +18,6 @@ export function isPosixStartupShell(shell: AgentStartupShell): boolean {
   return shell === 'posix'
 }
 
-function isWindowsStartupShell(shell: AgentStartupShell): shell is WindowsStartupShell {
-  return shell === 'powershell' || shell === 'cmd'
-}
-
 export type StartupCommandTokens =
   | { ok: true; tokens: string[]; spans: CommandTokenSpan[] }
   | { ok: false; error: string }
@@ -37,7 +34,7 @@ function countPrecedingBackslashes(value: string, quoteIndex: number): number {
 function tokenizeWindowsStartupCommand(
   value: string,
   shell: WindowsStartupShell,
-  skipShellComments: boolean
+  shellCommandLine: boolean
 ): StartupCommandTokens {
   const tokens: string[] = []
   const spans: CommandTokenSpan[] = []
@@ -47,9 +44,20 @@ function tokenizeWindowsStartupCommand(
   let shellExpands = false
   let quote: "'" | '"' | null = null
   let tokenStarted = false
+  const flush = (end: number): void => {
+    if (!tokenStarted) {
+      return
+    }
+    tokens.push(token)
+    spans.push({ start: tokenStart, end, divergesFromShell, shellExpands })
+    token = ''
+    tokenStarted = false
+    divergesFromShell = false
+    shellExpands = false
+  }
   for (let index = 0; index < value.length; index += 1) {
     const char = value[index]
-    if (skipShellComments && shell === 'powershell' && !tokenStarted && char === '#') {
+    if (shellCommandLine && shell === 'powershell' && !tokenStarted && char === '#') {
       const newline = value.indexOf('\n', index)
       index = newline === -1 ? value.length : newline
       continue
@@ -146,15 +154,11 @@ function tokenizeWindowsStartupCommand(
       // cmd treats single quotes literally; grouped tokens cannot be trusted as argv.
       divergesFromShell ||= shell === 'cmd' && char === "'"
       tokenStarted = true
+    } else if (shellCommandLine && ';&|'.includes(char)) {
+      flush(index)
+      index = appendCommandSeparator(value, index, tokens, spans) - 1
     } else if (/\s/.test(char)) {
-      if (tokenStarted) {
-        tokens.push(token)
-        spans.push({ start: tokenStart, end: index, divergesFromShell, shellExpands })
-        token = ''
-        tokenStarted = false
-        divergesFromShell = false
-        shellExpands = false
-      }
+      flush(index)
     } else {
       // A trailing escape would swallow a separator appended after this command.
       divergesFromShell ||= char === escape && index + 1 >= value.length
@@ -174,22 +178,19 @@ function tokenizeWindowsStartupCommand(
   if (quote) {
     return { ok: false, error: 'Unclosed quote in command template.' }
   }
-  if (tokenStarted) {
-    tokens.push(token)
-    spans.push({ start: tokenStart, end: value.length, divergesFromShell, shellExpands })
-  }
+  flush(value.length)
   return { ok: true, tokens, spans }
 }
 
 export function tokenizeStartupCommand(
   value: string,
   shell: AgentStartupShell,
-  skipShellComments = false
+  shellCommandLine = false
 ): StartupCommandTokens {
   // Unix settings text is tokenized once then re-quoted, so workspace shells must not change its meaning. Windows shells reparse the built line separately.
-  return isWindowsStartupShell(shell)
-    ? tokenizeWindowsStartupCommand(value, shell, skipShellComments)
-    : tokenizeCustomCommandTemplate(value, 'escape', skipShellComments)
+  return shell === 'posix'
+    ? tokenizeCustomCommandTemplate(value, 'escape', shellCommandLine)
+    : tokenizeWindowsStartupCommand(value, shell, shellCommandLine)
 }
 
 export function resolveStartupShell(
@@ -307,7 +308,7 @@ export function withoutEnvCommand(
   if (names.length === 0) {
     return command
   }
-  if (isWindowsStartupShell(shell)) {
+  if (shell !== 'posix') {
     // Windows has no env -u; clear in place without a nounset mode that could abort the line.
     return `${clearEnvCommand(names, shell)}${commandSeparator(shell)}${command}`
   }
