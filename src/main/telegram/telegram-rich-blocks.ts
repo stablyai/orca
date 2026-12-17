@@ -31,13 +31,21 @@ const DIVIDER_RE = /^\s*(?:(?:-\s*){3,}|(?:\*\s*){3,}|(?:_\s*){3,})$/
 const HEADING_RE = /^(#{1,6})\s+(.+)$/
 const HEADING_SIZES: readonly (1 | 2 | 3 | 4 | 5 | 6)[] = [1, 2, 3, 4, 5, 6]
 const QUOTE_RE = /^\s*>\s?/
-const UNORDERED_ITEM_RE = /^(\s*)[-*+]\s+(.+)$/
-const ORDERED_ITEM_RE = /^(\s*)(\d+)\.\s+(.+)$/
+const UNORDERED_ITEM_RE = /^([ \t]*)[-*+]\s+(.+)$/
+const ORDERED_ITEM_RE = /^([ \t]*)(\d+)\.\s+(.+)$/
 const TASK_ITEM_RE = /^\[([ xX])\]\s+(.+)$/
 
+/** Expands leading spaces and TABs using 4-column tab stops. */
 function leadingIndent(line: string): number {
-  const idx = line.search(/\S/)
-  return idx === -1 ? line.length : idx
+  let col = 0
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]
+    if (ch !== ' ' && ch !== '\t') {
+      break
+    }
+    col += ch === ' ' ? 1 : 4 - (col % 4)
+  }
+  return col
 }
 
 function matchListLine(line: string) {
@@ -258,9 +266,7 @@ function parseLines(
         const collapsible =
           nonEmpty.length >= TELEGRAM_RICH_COLLAPSIBLE_QUOTE_MIN_LINES ||
           nonEmpty.join('\n').length >= TELEGRAM_RICH_COLLAPSIBLE_QUOTE_MIN_CHARS
-        if (collapsible) {
-          features.hasCollapsibleBlock = true
-        }
+        features.hasCollapsibleBlock ||= collapsible
         blocks.push({ type: collapsible ? 'expandable_blockquote' : 'blockquote', blocks: inner })
       }
       continue

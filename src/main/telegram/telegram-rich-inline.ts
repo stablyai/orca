@@ -1,9 +1,10 @@
 // Inline Markdown -> Telegram RichText parser (code spans, safe links, emphasis) and metrics.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
-import { replaceInlineLinks } from './telegram-markdown-links'
+import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 import type { TelegramRichText } from './telegram-rich-types'
 
-const SAFE_LINK_PROTOCOL = /^(?:https?:|tg:)/i
+const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
+const MAILTO_PREFIX = /^mailto:/i
 const MAX_INLINE_PARSE_DEPTH = 12
 
 // Global patterns scanned with cached next-match positions so unmatched tokens stay O(n).
@@ -45,28 +46,39 @@ type Placeholders = {
   links: (TelegramRichText | undefined)[]
 }
 
-export type RichTextMeasureBudget = {
-  textChars: number
-  nodeCount: number
-  maxDepth: number
-  maxChars: number
-  maxNodes: number
-  maxDepthLimit: number
-  exceeded: 'exceeds_char_limit' | 'exceeds_depth_limit' | null
-}
-
-/** Picks a sentinel starting with \uE000 (so link destinations stop at code spans) absent from raw. */
+/** Picks a short sentinel starting with \uE000 absent from raw in a single O(n) pass. */
 function makeUnusedSentinel(raw: string): string {
-  if (!raw.includes('\uE000')) {
+  let idx = raw.indexOf('\uE000')
+  if (idx === -1) {
     return '\uE000'
   }
-  let nonce = 1
-  let candidate = `\uE000${nonce}:`
-  while (raw.includes(candidate)) {
-    nonce += 1
-    candidate = `\uE000${nonce}:`
+  const seen = new Set<number>()
+  const cap = raw.length + 1
+  while (idx !== -1) {
+    let j = idx + 1
+    let tag = 0
+    let digits = 0
+    while (j < raw.length) {
+      const code = raw.charCodeAt(j)
+      if (code < 48 || code > 57) {
+        break
+      }
+      digits += 1
+      if (tag <= cap) {
+        tag = tag * 10 + (code - 48)
+      }
+      j += 1
+    }
+    if (digits > 0 && raw[j] === ':' && tag >= 1 && tag <= cap) {
+      seen.add(tag)
+    }
+    idx = raw.indexOf('\uE000', j)
   }
-  return candidate
+  let candidate = 1
+  while (seen.has(candidate)) {
+    candidate += 1
+  }
+  return `\uE000${candidate}:`
 }
 
 function nextEmphasisMatch(
@@ -152,12 +164,19 @@ function normalizeParts(parts: TelegramRichText[]): TelegramRichText {
   return merged.length === 1 ? merged[0]! : merged
 }
 
-function expandPlaceholders(text: string, placeholders: Placeholders): TelegramRichText[] {
+/** Appends placeholder-expanded segments directly to `out` without spreading large arrays. */
+function appendExpandedPlaceholders(
+  out: TelegramRichText[],
+  text: string,
+  placeholders: Placeholders
+): void {
   const { sentinel } = placeholders
   if (!text.includes(sentinel)) {
-    return text ? [text] : []
+    if (text) {
+      out.push(text)
+    }
+    return
   }
-  const out: TelegramRichText[] = []
   let pos = 0
   while (pos < text.length) {
     const start = text.indexOf(sentinel, pos)
@@ -186,28 +205,28 @@ function expandPlaceholders(text: string, placeholders: Placeholders): TelegramR
     }
     pos = end + 1
   }
-  return out
 }
 
 function parseEmphasis(text: string, placeholders: Placeholders, depth: number): TelegramRichText {
   if (!text) {
     return ''
   }
-  if (depth >= MAX_INLINE_PARSE_DEPTH) {
-    return normalizeParts(expandPlaceholders(text, placeholders))
-  }
   const parts: TelegramRichText[] = []
+  if (depth >= MAX_INLINE_PARSE_DEPTH) {
+    appendExpandedPlaceholders(parts, text, placeholders)
+    return normalizeParts(parts)
+  }
   const cache: (EmphasisMatch | null | undefined)[] = Array(EMPHASIS_PATTERNS.length)
   let cursor = 0
   while (cursor < text.length) {
     const match = nextEmphasisMatch(text, cursor, cache)
     if (!match) {
-      parts.push(...expandPlaceholders(text.slice(cursor), placeholders))
+      appendExpandedPlaceholders(parts, text.slice(cursor), placeholders)
       break
     }
     const tokenStart = match.start + match.prefixLen
     if (tokenStart > cursor) {
-      parts.push(...expandPlaceholders(text.slice(cursor, tokenStart), placeholders))
+      appendExpandedPlaceholders(parts, text.slice(cursor, tokenStart), placeholders)
     }
     const child = parseEmphasis(match.inner, placeholders, depth + 1)
     if (match.kind === 'bold_italic') {
@@ -237,9 +256,22 @@ export function parseInlineRichText(raw: string): TelegramRichText {
     placeholders.codes.push({ type: 'code', text: code })
     return `${sentinel}C${idx}\uE001`
   })
-  text = replaceInlineLinks(text, (label, url, rawUrl) => {
+  text = replaceInlineLinks(text, (label, url) => {
     if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return `${label} (${rawUrl})`
+      return label
+    }
+    if (MAILTO_PREFIX.test(url)) {
+      const address = url.slice('mailto:'.length).trim()
+      if (!address) {
+        return label
+      }
+      const idx = placeholders.links.length
+      placeholders.links.push({
+        type: 'email_address',
+        text: parseEmphasis(label, codeOnlyPlaceholders, 1),
+        email_address: address
+      })
+      return `${sentinel}L${idx}\uE001`
     }
     const idx = placeholders.links.length
     // Link labels expand only code spans, never earlier link slots.
@@ -251,45 +283,4 @@ export function parseInlineRichText(raw: string): TelegramRichText {
     return `${sentinel}L${idx}\uE001`
   })
   return parseEmphasis(text, placeholders, 0)
-}
-
-/** Walks RichText and aborts immediately once character, node, or depth budgets are exceeded. */
-export function accumulateRichTextMetrics(
-  node: TelegramRichText,
-  budget: RichTextMeasureBudget,
-  baseDepth: number
-): void {
-  if (budget.exceeded) {
-    return
-  }
-  budget.nodeCount += 1
-  if (budget.nodeCount > budget.maxNodes) {
-    budget.exceeded = 'exceeds_char_limit'
-    return
-  }
-  if (typeof node === 'string') {
-    budget.textChars += node.length
-    if (budget.textChars > budget.maxChars) {
-      budget.exceeded = 'exceeds_char_limit'
-    }
-    return
-  }
-  if (Array.isArray(node)) {
-    for (const child of node) {
-      accumulateRichTextMetrics(child, budget, baseDepth)
-      if (budget.exceeded) {
-        return
-      }
-    }
-    return
-  }
-  const nextDepth = baseDepth + 1
-  if (nextDepth > budget.maxDepth) {
-    budget.maxDepth = nextDepth
-  }
-  if (nextDepth > budget.maxDepthLimit) {
-    budget.exceeded = 'exceeds_depth_limit'
-    return
-  }
-  accumulateRichTextMetrics(node.text, budget, nextDepth)
 }
