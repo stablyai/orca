@@ -64,7 +64,7 @@ export async function openPluginEditor(
         scratchRepoId: workspace.addedRepoId,
         previousWorktreeId: null
       })
-      runEditorShotCleanup(capture.captureId)
+      await runEditorShotCleanup(capture.captureId)
     }
     return superseded()
   }
@@ -102,7 +102,7 @@ export async function openPluginEditor(
       previousWorktreeId: isCurrent() ? previousWorktreeId : null
     })
     if (!isCurrent()) {
-      runEditorShotCleanup(capture.captureId)
+      await runEditorShotCleanup(capture.captureId)
       return superseded()
     }
   }

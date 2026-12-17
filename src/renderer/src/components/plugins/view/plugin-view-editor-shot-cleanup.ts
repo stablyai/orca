@@ -24,7 +24,7 @@ export function planEditorShotCleanup(captureId: string, cleanup: EditorShotClea
 
 /** Closes the tab the shot opened and removes a copy's workspace; the author's file is never
  *  written, since only a copy ever takes `--act` input unless the caller asked for in-place. */
-export function runEditorShotCleanup(captureId: string | undefined): void {
+export async function runEditorShotCleanup(captureId: string | undefined): Promise<void> {
   const cleanup = captureId === undefined ? undefined : pending.get(captureId)
   if (captureId !== undefined) {
     pending.delete(captureId)
@@ -49,7 +49,7 @@ export function runEditorShotCleanup(captureId: string | undefined): void {
     activateAndRevealWorktree(previousWorktreeId, { providesInitialSurface: true })
   }
   if (cleanup.scratchRepoId) {
-    void appStoreActions
+    await appStoreActions
       .removeProject(cleanup.scratchRepoId, {
         hostId: LOCAL_EXECUTION_HOST_ID,
         errorFeedback: 'silent',

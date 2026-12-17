@@ -129,7 +129,7 @@ export async function shootPluginEditor(
     const shotPath = scratchDir ? join(scratchDir, basename(filePath)) : filePath
     let wokeGuest: WebContents | undefined
     let shot: PluginEditorShotResult
-    let ended: PluginViewReply | null = null
+    let verdict: PluginViewReply | null = null
     let acted = 0
     try {
       if (scratchDir) {
@@ -207,6 +207,14 @@ export async function shootPluginEditor(
       const image = guest
         ? await captureEditorGuestPng(guest, drawn.rect, contents.getZoomFactor())
         : await capturePluginPanelPng(contents, drawn.rect)
+      // A slow scratch removal can time out independently of the surface verdict.
+      if (scratchDir) {
+        verdict = await requestPluginViewFromRenderer(
+          contents,
+          { kind: 'verify-editor-copy', captureId },
+          OPEN_TIMEOUT_MS
+        ).catch(() => null)
+      }
       const logged = deps
         .logsSince(pluginKey, cursor)
         .lines.filter((line) => line.level === 'error')
@@ -238,16 +246,18 @@ export async function shootPluginEditor(
         wokeGuest.setBackgroundThrottling(true)
       }
       // Puts back the theme and the editor's size, and closes what the shot opened.
-      ended = await requestPluginViewFromRenderer(
+      const ended = await requestPluginViewFromRenderer(
         contents,
         { kind: 'end-capture', captureId },
         OPEN_TIMEOUT_MS
       ).catch(() => null)
       if (scratchDir) {
         await rm(scratchDir, { recursive: true, force: true })
+      } else {
+        verdict = ended
       }
     }
-    requireVerifiedCapture(ended, 'editor', { inPlaceActions: params.inPlace ? acted : 0 })
+    requireVerifiedCapture(verdict, 'editor', { inPlaceActions: params.inPlace ? acted : 0 })
     return shot
   })
 }

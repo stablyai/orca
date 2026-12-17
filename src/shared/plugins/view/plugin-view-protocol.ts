@@ -78,6 +78,7 @@ export type PluginViewRequestBody =
       colorScheme?: PluginViewColorScheme
       captureId?: string
     }
+  | { kind: 'verify-editor-copy'; captureId: string }
   /** Puts back the width and theme a capture changed, and undoes editor capture `captureId`. */
   | { kind: 'end-capture'; captureId?: string }
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */
@@ -127,7 +128,7 @@ export type PluginViewReply =
       ok: true
       panel?: PluginViewDrawnPanel
       restored?: boolean
-      /** Only set at teardown when the measured panel or editor stayed in place through the pixel read. */
+      /** Only set when the measured panel or editor stayed in place through the pixel read. */
       surfaceVerified?: boolean
     }
   | { requestId: string; ok: false; code: string; message: string }

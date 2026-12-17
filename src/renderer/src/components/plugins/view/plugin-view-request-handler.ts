@@ -202,12 +202,20 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'verify-editor-copy':
+        return {
+          requestId: request.requestId,
+          ok: true,
+          surfaceVerified: finishPluginSurface(request.captureId)
+        }
       case 'end-capture': {
         const surfaceVerified = finishPluginSurface(request.captureId)
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
-        runEditorShotCleanup(request.captureId)
-        const restored = await restoreActedPanel(request.captureId)
+        const [, restored] = await Promise.all([
+          runEditorShotCleanup(request.captureId),
+          restoreActedPanel(request.captureId)
+        ])
         return {
           requestId: request.requestId,
           ok: true,
