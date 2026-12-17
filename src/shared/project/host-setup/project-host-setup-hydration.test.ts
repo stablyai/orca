@@ -55,6 +55,51 @@ describe('GHES legacy project setup hydration', () => {
     ).toEqual([avatarProjectId, 'github:ghe.example/owner/repo'])
     expect(isProjectIdentityEndpointAlias(avatarProjectId, remoteRepo)).toBe(true)
     expect(isProjectIdentityEndpointAlias(avatarProjectId, otherEndpoint)).toBe(false)
+    const savedAvatarProject: Project = {
+      id: avatarProjectId,
+      displayName: 'repo',
+      badgeColor: '#111',
+      sourceRepoIds: [avatarRepo.id],
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const savedAvatarSetup: ProjectHostSetup = {
+      id: 'avatar-setup',
+      projectId: avatarProjectId,
+      hostId: 'local',
+      repoId: avatarRepo.id,
+      path: avatarRepo.path,
+      displayName: 'repo',
+      setupState: 'ready',
+      setupMethod: 'legacy-repo',
+      createdAt: 1,
+      updatedAt: 1
+    }
+    const unique = resolveProjectHostSetupProjection(
+      [avatarRepo, remoteRepo],
+      [savedAvatarProject],
+      [savedAvatarSetup]
+    )
+    expect(unique.setups.map((setup) => setup.projectId)).toEqual([
+      avatarProjectId,
+      avatarProjectId
+    ])
+
+    const otherPortSaved: ProjectHostSetup = {
+      ...savedAvatarSetup,
+      id: 'other-port',
+      projectId: 'github:ghe.example:8443/owner/repo',
+      repoId: remoteRepo.id
+    }
+    const ambiguous = resolveProjectHostSetupProjection(
+      [avatarRepo, otherEndpoint],
+      [savedAvatarProject],
+      [savedAvatarSetup, otherPortSaved]
+    )
+    expect(ambiguous.setups.map((setup) => setup.projectId)).toEqual([
+      avatarProjectId,
+      'github:ghe.example:8443/owner/repo'
+    ])
   })
 
   it('preserves a saved port-bearing project and setup ID across repeated reload projection', () => {
