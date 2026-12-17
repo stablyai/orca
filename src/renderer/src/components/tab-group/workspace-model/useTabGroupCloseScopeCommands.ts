@@ -41,16 +41,9 @@ export function useTabGroupCloseScopeCommands({
       if (itemId === undefined || !tabs.some((tab) => tab.id === itemId)) {
         return []
       }
-      if (scope === 'others') {
-        return tabs.filter((tab) => tab.id !== itemId && !tab.isPinned).map((tab) => tab.id)
-      }
-      // Left and right of a tab as the bar draws them, with a bot's pinned Home first wherever it is stored.
-      return directionalCloseIds(
-        displayedTabOrder(group.tabOrder, tabs, worktreeId),
-        tabs,
-        itemId,
-        scope
-      )
+      const order = displayedTabOrder(group.tabOrder, tabs, worktreeId)
+      // Reopen pops the last tab closed, so close right to left to restore each saved index in order.
+      return directionalCloseIds(order, tabs, itemId, scope).toReversed()
     },
     [groupId, worktreeId]
   )

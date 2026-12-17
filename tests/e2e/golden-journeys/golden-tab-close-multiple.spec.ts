@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import path from 'node:path'
 import { expect, type Locator, type Page } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
@@ -242,4 +243,38 @@ test('Close Other Tabs protects pins, other groups and unsaved edits @golden', a
   await page.getByRole('button', { name: "Don't Save" }).click()
   await expectTabs(tabs, [pinned, chat])
   await expectTabs(otherPane, [untouched])
+})
+
+test('Reopening tabs closed to the right restores their strip order @golden', async ({
+  orcaPage: page,
+  seededRepoPath
+}) => {
+  const { worktreeId, groupId, tabs } = await openWorkspace(page)
+  const files = ['a.ts', 'b.ts', 'c.ts', 'd.ts']
+  for (const [index, relativePath] of files.entries()) {
+    const filePath = path.join(seededRepoPath, relativePath)
+    writeFileSync(filePath, 'export {}\n')
+    await page.evaluate(
+      async ({ worktreeId, groupId, filePath, relativePath }) => {
+        await window
+          .__store!.getState()
+          .openFile(
+            { worktreeId, filePath, relativePath, language: 'typescript', mode: 'edit' },
+            { targetGroupId: groupId }
+          )
+      },
+      { worktreeId, groupId, filePath, relativePath }
+    )
+    await expect(tabs).toHaveCount(index + 2)
+  }
+  await expect(tabs).toContainText(files)
+  const right = await hoverMenu(tabs.nth(1), [true, true, true], 'right')
+  await right.click()
+  await confirm(page, 'Close tabs to the right?')
+  await expect(tabs).toHaveCount(2)
+  for (const count of [3, 4, 5]) {
+    await page.keyboard.press('ControlOrMeta+Shift+t')
+    await expect(tabs).toHaveCount(count)
+  }
+  await expect(tabs).toContainText(files)
 })
