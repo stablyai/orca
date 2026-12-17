@@ -27589,8 +27589,6 @@
       "recover": "切換到 {{branch}}",
       "copy": "複製分支名稱",
       "create": "從 {{branch}} 建立分支 {{name}}",
-      "open": "開啟工作區",
-      "occupied": "已在 {{path}} 中檢出",
       "remote": "遠端",
       "statusFailed": "Orca 無法讀取目前工作目錄的變更。請先重新整理原始碼管理再切換。",
       "statusUnknown": "切換前請先讀取目前工作目錄的變更。",

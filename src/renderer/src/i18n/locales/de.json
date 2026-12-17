@@ -27565,8 +27565,6 @@
       "recover": "Zu {{branch}} wechseln",
       "copy": "Branch-Namen kopieren",
       "create": "Branch {{name}} aus {{branch}} erstellen",
-      "open": "Arbeitsbereich öffnen",
-      "occupied": "Ausgecheckt in {{path}}",
       "remote": "remote",
       "statusFailed": "Orca konnte die Änderungen in diesem Checkout nicht lesen. Aktualisiere die Quellcodeverwaltung, bevor du wechselst.",
       "statusUnknown": "Lies die Änderungen in diesem Checkout, bevor du wechselst.",

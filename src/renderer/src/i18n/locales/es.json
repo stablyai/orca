@@ -28816,8 +28816,6 @@
       "recover": "Cambiar a {{branch}}",
       "copy": "Copiar nombre de la rama",
       "create": "Crear la rama {{name}} desde {{branch}}",
-      "open": "Abrir espacio de trabajo",
-      "occupied": "Activa en {{path}}",
       "remote": "remota",
       "statusFailed": "Orca no pudo leer los cambios de esta copia de trabajo. Actualiza Control de código fuente antes de cambiar.",
       "statusUnknown": "Lee los cambios de esta copia de trabajo antes de cambiar.",

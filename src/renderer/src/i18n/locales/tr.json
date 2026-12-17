@@ -27551,8 +27551,6 @@
       "recover": "{{branch}} dalına geç",
       "copy": "Dal adını kopyala",
       "create": "{{branch}} dalından {{name}} dalını oluştur",
-      "open": "Çalışma alanını aç",
-      "occupied": "{{path}} konumunda kullanımda",
       "remote": "uzak",
       "statusFailed": "Orca bu çalışma kopyasındaki değişiklikleri okuyamadı. Değiştirmeden önce Kaynak Denetimi'ni yenileyin.",
       "statusUnknown": "Değiştirmeden önce bu çalışma kopyasındaki değişiklikleri okuyun.",

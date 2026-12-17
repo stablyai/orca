@@ -28023,8 +28023,6 @@
       "recover": "Passer à {{branch}}",
       "copy": "Copier le nom de la branche",
       "create": "Créer la branche {{name}} à partir de {{branch}}",
-      "open": "Ouvrir l’espace de travail",
-      "occupied": "Extraite dans {{path}}",
       "remote": "distante",
       "statusFailed": "Orca n’a pas pu lire les modifications de cette copie de travail. Actualisez le contrôle de code source avant de changer.",
       "statusUnknown": "Lisez les modifications de cette copie de travail avant de changer.",
