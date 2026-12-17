@@ -3,6 +3,7 @@ import {
   collectPreservedTurnItemIds,
   isOptionalAntigravityTurn
 } from './antigravity-transcript-optional-alignment'
+import { consumesRepliedTurnWithFailure } from './antigravity-transcript-optional-alignment-guards'
 import {
   findAntigravityReconcileMatchedPrefix,
   type AntigravityJournalTurn,
@@ -75,7 +76,7 @@ function alignSuffixPastRawPrefix(
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): AntigravityTranscriptMatch | null {
   const rawPrefix = findAntigravityReconcileMatchedPrefix(journalTurns, transcriptTurns)
-  if (rawPrefix === 0) {
+  if (rawPrefix === 0 || consumesRepliedTurnWithFailure(journalTurns, transcriptTurns, rawPrefix)) {
     return null
   }
   const tail = alignPreservingRequiredTurns(
@@ -87,6 +88,7 @@ function alignSuffixPastRawPrefix(
   }
   const kept = [...journalTurns.slice(0, rawPrefix), ...tail.journalTurns]
   return kept.length === transcriptTurns.length &&
+    !consumesRepliedTurnWithFailure(kept, transcriptTurns, kept.length) &&
     findAntigravityReconcileMatchedPrefix(kept, transcriptTurns, kept.length) === kept.length
     ? { journalTurns: kept, matchedPrefix: kept.length }
     : null
@@ -96,7 +98,10 @@ function trimTrailingUnrecordedFailures(
   base: { journalTurns: readonly AntigravityJournalTurn[]; matchedPrefix: number },
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): AntigravityTranscriptMatch | null {
-  if (base.matchedPrefix !== transcriptTurns.length) {
+  if (
+    base.matchedPrefix !== transcriptTurns.length ||
+    consumesRepliedTurnWithFailure(base.journalTurns, transcriptTurns, base.matchedPrefix)
+  ) {
     return null
   }
   if (
@@ -156,12 +161,7 @@ export function matchAntigravityTranscript(
   const hasUnrecordedFailure = journalTurns.some((turn) => turn.unrecordedFailure === true)
   const consumesRepliedFailure =
     hasUnrecordedFailure &&
-    base.journalTurns
-      .slice(0, base.matchedPrefix)
-      .some(
-        (turn, index) =>
-          turn.unrecordedFailure === true && transcriptTurns[index]?.hasAssistText === true
-      )
+    consumesRepliedTurnWithFailure(base.journalTurns, transcriptTurns, base.matchedPrefix)
   if (
     !hasUnrecordedFailure ||
     (base.matchedPrefix === base.journalTurns.length && !consumesRepliedFailure)

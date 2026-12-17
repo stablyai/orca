@@ -346,3 +346,25 @@ it('prefers shorter partial failure skips when disambiguated and preserves inter
     'turn-fx2'
   ])
 })
+
+it('keeps budget cooldown when budget fallbacks would pair an output-less failure with a replied turn', () => {
+  const failures = Array.from({ length: 256 }, (_, i) =>
+    mkSyntheticJournalTurn(i, 'X', { unrecordedFailure: true, turnItemIds: [`f-${i}`] })
+  )
+
+  const singleReplied = matchAntigravityTranscript(failures, [
+    mkSyntheticTranscriptTurn(0, 'X', 'CLI reply.')
+  ])
+  expect(singleReplied.alignmentBudgetExceeded).toBe(true)
+
+  const allReplied = matchAntigravityTranscript(
+    failures,
+    Array.from({ length: 256 }, (_, i) => mkSyntheticTranscriptTurn(i, 'X', `CLI reply ${i}.`))
+  )
+  expect(allReplied.alignmentBudgetExceeded).toBe(true)
+
+  const promptOnly = matchAntigravityTranscript(failures, [mkSyntheticTranscriptTurn(0, 'X')])
+  expect(promptOnly.alignmentBudgetExceeded).toBeUndefined()
+  expect(promptOnly.matchedPrefix).toBe(1)
+  expect(promptOnly.journalTurns.map((turn) => turn.userItemId)).toEqual(['orca:0'])
+})
