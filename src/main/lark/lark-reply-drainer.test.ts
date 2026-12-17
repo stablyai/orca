@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { FakeLarkServer } from './__tests__/fake-lark-server'
 import { larkReplyAccount, LarkReplyDrainer, type LarkReplyDrainerDeps } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
@@ -284,5 +285,96 @@ describe('LarkReplyDrainer', () => {
     expect(sent.has(sentKey('d_empty_tools'))).toBe(true)
     drainer.stop()
     store.close()
+  })
+
+  it('marks permanent Feishu refusals done without retrying, while retrying transient errors', async () => {
+    const server = new FakeLarkServer()
+    await server.start()
+    const sendErrors: { httpStatus: number; code: number; msg: string }[] = [
+      {
+        httpStatus: 400,
+        code: 99991672,
+        msg: 'Access denied. One of the following scopes is required: [im:message:send_as_bot].'
+      },
+      { httpStatus: 400, code: 230002, msg: 'The bot can not be outside the group' },
+      { httpStatus: 400, code: 230001, msg: 'Your request contains an invalid request parameter' },
+      { httpStatus: 500, code: 99991401, msg: 'internal server error' }
+    ]
+    server.registerApp({
+      appId: APP,
+      appSecret: 'sec_test_1',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      sendErrors
+    })
+    const answerRow = (id: string, chat: string): JournalConnectorReplyRow => ({
+      account: larkReplyAccount(APP),
+      deliveryId: id,
+      conversation: { source: 'lark', externalId: `${APP}:${chat}` },
+      sessionId: 's1',
+      epoch: 'e1',
+      messageId: id,
+      queued: false,
+      fill: { outcome: 'answered', prose: `Reply ${id}`, answerDeliveryId: id, filledAt: 1 }
+    })
+    const owed = [
+      answerRow('d_perm', 'oc_perm'),
+      answerRow('d_not_in_chat', 'oc_kicked'),
+      answerRow('d_bad_chat', 'oc_invalid'),
+      answerRow('d_transient', 'oc_ok')
+    ]
+    const sent = new Set<string>()
+    const journal: ConnectorReplyJournal = {
+      read: async () => [],
+      readOwed: async (account, after, limit) =>
+        owed
+          .filter((row) => row.account === account && !sent.has(`${account}:${row.deliveryId}`))
+          .filter((row) => after === null || row.deliveryId > after)
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        keys.forEach((key) => sent.add(`${key.account}:${key.deliveryId}`))
+      }
+    }
+    const outcomes: string[] = []
+    const store = new LarkStateStore(':memory:')
+    const client = new LarkRestClient({
+      appId: APP,
+      appSecret: 'sec_test_1',
+      region: 'feishu',
+      baseUrl: server.baseUrl
+    })
+    const drainer = new LarkReplyDrainer({
+      stateStore: store,
+      getClient: () => client,
+      listConnectedAppIds: () => [APP],
+      getBotNameForApp: () => 'Scout',
+      replyJournal: () => journal,
+      replyInThreadDisabled: new Set(),
+      recallStatusCard: async () => {},
+      onSendOutcome: (_appId, outcome) => outcomes.push(outcome),
+      retryBaseMs: 25
+    })
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      await drainer.drain(APP)
+      // All three permanent refusals were marked done on first pass; only the 500 stays owed.
+      expect(sent.has(sentKey('d_perm'))).toBe(true)
+      expect(sent.has(sentKey('d_not_in_chat'))).toBe(true)
+      expect(sent.has(sentKey('d_bad_chat'))).toBe(true)
+      expect(sent.has(sentKey('d_transient'))).toBe(false)
+      expect(outcomes).toEqual(['missing_permission'])
+
+      // Scheduled retry delivers the transient 500 row and reports 'sent'.
+      await vi.waitFor(() => expect(sent.has(sentKey('d_transient'))).toBe(true))
+      expect(outcomes).toEqual(['missing_permission', 'sent'])
+      expect(server.ops).toHaveLength(1)
+      expect(server.ops[0]?.targetId).toBe('oc_ok')
+    } finally {
+      warnSpy.mockRestore()
+      drainer.stop()
+      store.close()
+      await server.close()
+    }
   })
 })

@@ -168,6 +168,44 @@ describe('larkCardFace', () => {
     expect(notEnabledFace.status?.listOnly).toBeUndefined()
     expect(entriesFor(false).find((entry) => entry.kind === 'lark')?.needsOwner).toBe(true)
 
+    const missingSendFace = larkCardFace(APP, {
+      status: 'ready',
+      lark: {
+        apps: [
+          {
+            ...APP,
+            botId: 'bot-scout',
+            wsState: 'connected',
+            groupMsgStatus: 'active',
+            appEnabled: true,
+            canSendReplies: false
+          }
+        ]
+      }
+    })
+    expect(missingSendFace).toMatchObject({
+      kind: 'missing-send-permission',
+      status: { label: 'Can’t send replies', tone: 'attention' }
+    })
+
+    expect(
+      larkCardFace(APP, {
+        status: 'ready',
+        lark: {
+          apps: [
+            {
+              ...APP,
+              botId: 'bot-scout',
+              wsState: 'connected',
+              groupMsgStatus: 'active',
+              appEnabled: true,
+              canSendReplies: true
+            }
+          ]
+        }
+      })
+    ).toMatchObject({ kind: 'connected', status: null })
+
     expect(
       larkCardFace(APP, {
         status: 'ready',

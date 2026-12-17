@@ -106,11 +106,28 @@ export function handleFakeChatMembers(params: {
   })
 }
 
+export function rejectMissingSendScope(
+  app: { sendAsBotMissing?: boolean },
+  res: ServerResponse,
+  sendJson: (res: ServerResponse, status: number, payload: unknown) => void
+): boolean {
+  if (!app.sendAsBotMissing) {
+    return false
+  }
+  sendJson(res, 400, {
+    code: 99991672,
+    msg: 'Access denied. One of the following scopes is required: [im:message:send_as_bot, im:message].'
+  })
+  return true
+}
+
 export function handleFakeHistoryHttp(params: {
   app: {
     appId: string
     groupMsgMissing?: boolean
-    chats?: { chatId: string; members: { openId: string; name: string }[] }[]
+    sendAsBotMissing?: boolean
+    scopesError?: { httpStatus: number; code: number; msg: string }
+    chats?: { chatId: string; name?: string; members: { openId: string; name: string }[] }[]
     chatMembersPageSize?: number
     chatMembersError?: { httpStatus: number; code: number; msg: string }
     threadMessages?: Record<string, Record<string, unknown>[]>
@@ -125,6 +142,35 @@ export function handleFakeHistoryHttp(params: {
   res: ServerResponse
   sendJson: (res: ServerResponse, status: number, payload: unknown) => void
 }): boolean {
+  if (params.path === '/open-apis/im/v1/chats' && params.method === 'GET') {
+    const items = (params.app.chats ?? []).map((c) => ({
+      chat_id: c.chatId,
+      name: c.name ?? c.chatId
+    }))
+    params.sendJson(params.res, 200, { code: 0, data: { items, has_more: false } })
+    return true
+  }
+  if (params.path === '/open-apis/application/v6/scopes' && params.method === 'GET') {
+    if (params.app.scopesError) {
+      const { httpStatus, code, msg } = params.app.scopesError
+      params.sendJson(params.res, httpStatus, { code, msg })
+      return true
+    }
+    params.sendJson(params.res, 200, {
+      code: 0,
+      msg: 'success',
+      data: {
+        scopes: [
+          {
+            scope_name: 'im:message:send_as_bot',
+            grant_status: params.app.sendAsBotMissing ? 2 : 1
+          },
+          { scope_name: 'im:message.group_msg', grant_status: params.app.groupMsgMissing ? 2 : 1 }
+        ]
+      }
+    })
+    return true
+  }
   const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(params.path)
   if (membersMatch && params.method === 'GET') {
     handleFakeChatMembers({
