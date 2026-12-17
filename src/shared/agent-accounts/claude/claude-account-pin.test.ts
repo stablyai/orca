@@ -60,17 +60,17 @@ describe('applyClaudeAccountPinEnv', () => {
 
   it('runs a folder pin as the terminal’s own folder and drops an inherited login token', () => {
     const pin = encodeClaudeAccountPin({ kind: 'config-dir', configDir: '/data/claude-profiles/a' })
-    expect(applyClaudeAccountPinEnv({ ...selection, [CLAUDE_ACCOUNT_PIN_ENV]: pin }, true)).toEqual(
-      {
-        env: {
-          ORCA_CLAUDE_PROFILE_POINTER: '/data/claude-profiles/selected-host',
-          CLAUDE_CONFIG_DIR: '/data/claude-profiles/a',
-          ORCA_CLAUDE_PINNED_CONFIG_DIR: '/data/claude-profiles/a',
-          TERM: 'xterm-256color'
-        },
-        envToDelete: ['ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN']
-      }
-    )
+    // Windows reads env names in any case, so a recorded lowercase token must go as well.
+    const env = { ...selection, claude_code_oauth_token: 'recorded-token' }
+    expect(applyClaudeAccountPinEnv({ ...env, [CLAUDE_ACCOUNT_PIN_ENV]: pin }, true)).toEqual({
+      env: {
+        ORCA_CLAUDE_PROFILE_POINTER: '/data/claude-profiles/selected-host',
+        CLAUDE_CONFIG_DIR: '/data/claude-profiles/a',
+        ORCA_CLAUDE_PINNED_CONFIG_DIR: '/data/claude-profiles/a',
+        TERM: 'xterm-256color'
+      },
+      envToDelete: ['ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_OAUTH_TOKEN']
+    })
   })
 
   it('runs System default in the user’s own folder, or Claude’s default one', () => {

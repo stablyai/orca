@@ -292,7 +292,7 @@ export class ClaudeRunningPaneMoves {
       let heldForUnsentText = false
       const result = await this.restarts.restart(
         restarting,
-        { agent: 'claude', providerSession: session },
+        { agent: 'claude', providerSession: session, useSelectedAccount: true },
         async () => {
           const moves = await this.stillMoves(restarting, session, attempt > 0)
           // The switch already said this restarts, so only text surely typed since holds it.

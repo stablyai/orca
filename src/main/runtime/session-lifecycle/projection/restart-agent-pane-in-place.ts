@@ -17,13 +17,15 @@ import type {
   AgentPaneRestartRefusal,
   AgentPaneRestartResult
 } from './restart-agent-pane-types'
+import { withAgentPaneRestartEnv } from './restart-agent-pane-launch-env'
 
 export type { AgentPaneRestartRefusal, AgentPaneRestartResult }
 
 export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntimeWithPaneRestartPreflight {
   abstract capturePaneRestartWorker(pane: AutomaticSwitchTerminalPane): PaneRestartWorker
   /** Restarts a pane's agent conversation in a new terminal in the same tab and leaf; the spawn
-   *  applies whatever account is selected now, and `claudeResumeFolder` moves only the Claude
+   *  applies whatever account is selected now unless the terminal's recorded Claude account pin
+   *  keeps its own (`useSelectedAccount` drops it), and `claudeResumeFolder` moves only the Claude
    *  resume itself elsewhere. The replacement must prove the requested conversation for a manual move.
    *  `stillCurrent` confirms, last before the stop, that the pane still runs `session` and should
    *  move. A null `providerSession` starts the agent afresh. */
@@ -70,7 +72,8 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
         : manual
           ? session.worker
           : undefined
-      const resume = await this.resolvePaneRestart(pty, session)
+      const resolved = await this.resolvePaneRestart(pty, session)
+      const resume = resolved && withAgentPaneRestartEnv(resolved, session)
       if (!resume) {
         return { ok: false, reason: 'no_resume_command' }
       }
@@ -224,7 +227,7 @@ export abstract class OrcaRuntimeWithRestartAgentPaneInPlace extends OrcaRuntime
               }
             },
             command: resume.command,
-            env: session.extraLaunchEnv ? { ...resume.env, ...session.extraLaunchEnv } : resume.env,
+            env: resume.env,
             startupCommandDelivery: resume.startupCommandDelivery,
             ...(prompt &&
               followup && {
