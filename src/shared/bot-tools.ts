@@ -235,6 +235,26 @@ const meaningful = (words: readonly string[]): string =>
     .join('-')
     .slice(0, 64)
 
+// A script's extension, and the file and folder names nearly every project has.
+const SCRIPT_EXTENSION = /\.(?:[cm]?[jt]s|py|rb|php|sh|jar|exe|cmd|bat)$/i
+const PATH_NOISE = new Set(['index', 'main', 'dist', 'build', 'out', 'src', 'bin', 'lib'])
+
+// Why: a local script path (`node /Users/me/weather/build/index.js`) would otherwise squash every
+// folder into one name; take the script's own name, else the nearest folder that says more.
+function nameFromPath(path: string): string {
+  const segments = path.split(/[\\/]/).filter(Boolean).toReversed()
+  for (const [index, segment] of segments.entries()) {
+    const words = (index === 0 ? segment.replace(SCRIPT_EXTENSION, '') : segment)
+      .split(/[-_.]/)
+      .filter((word) => segments.length === 1 || !PATH_NOISE.has(word.toLowerCase()))
+    const name = meaningful(words)
+    if (name) {
+      return name
+    }
+  }
+  return ''
+}
+
 /** A short name from a URL's host or a command's package: mcp.notion.com → notion. */
 export function botToolNameFrom(detail: string): string {
   let name: string
@@ -245,8 +265,11 @@ export function botToolNameFrom(detail: string): string {
     const pkg = parts.find((part, index) => index > 0 && !part.startsWith('-')) ?? parts[0] ?? ''
     // The package's own name, else its scope (@sentry/mcp-server → sentry); never its version.
     const [scope, base] = pkg.startsWith('@') ? pkg.slice(1).split('/') : [undefined, pkg]
-    const words = (base ?? '').replace(/@[^@]*$/, '').split(/[-_.]/)
-    name = meaningful(words) || meaningful([scope ?? ''])
+    const unversioned = (base ?? '').replace(/@[^@]*$/, '')
+    name =
+      nameFromPath(unversioned) ||
+      meaningful(unversioned.split(/[-_.]/)) ||
+      meaningful([scope ?? ''])
   }
   return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
 }

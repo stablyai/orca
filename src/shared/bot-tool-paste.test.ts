@@ -238,6 +238,15 @@ describe('parseBotToolPaste', () => {
     })
   })
 
+  it('names a local script after the script or its folder, not the whole path', () => {
+    const name = (line: string, platform: NodeJS.Platform = 'darwin') =>
+      parseBotToolPaste(line, platform).name
+    expect(name('node /Users/alice/code/weather/build/index.js')).toBe('weather')
+    expect(name('uv --directory /Users/alice/code/weather run weather.py')).toBe('weather')
+    expect(name('python3 /home/alice/notes/server.py')).toBe('notes')
+    expect(name('node C:\\Users\\alice\\weather\\build\\index.js', 'win32')).toBe('weather')
+  })
+
   it('joins backslash-continued start commands while still rejecting multi-line pastes', () => {
     expect(parseBotToolPaste('FOO=1 npx -y \\\n  @scope/server-postgres', 'darwin')).toEqual({
       name: 'postgres',
