@@ -1,5 +1,6 @@
 import { defineMethod } from '../../core'
 import {
+  AgentIdentityParams,
   AgentListParams,
   AgentReadParams,
   AgentSendParams,
@@ -21,6 +22,8 @@ import { resolveAgentConversation } from '../../../agent-conversations/agent-con
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
+
+import { readAgentIdentity } from '../../../agent-conversations/agent-conversation-identity'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
 const AGENT_LIST_WORKTREE_LIMIT = 10_000
@@ -54,6 +57,13 @@ export const AGENT_CONVERSATION_METHODS = [
         places: await agentConversationPlaces(runtime, resolved)
       }
     }
+  }),
+  defineMethod({
+    name: 'agent.identity',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: AgentIdentityParams,
+    handler: (params, ctx) => readAgentIdentity(ctx, params.id)
   }),
   defineMethod({
     name: 'agent.read',
