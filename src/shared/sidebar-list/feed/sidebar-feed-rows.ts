@@ -1,5 +1,5 @@
 import { parseExecutionHostId } from '../../execution-host/execution-host'
-import { mayDrawHostSections } from '../hosts/host-filtering'
+import { getVisibleSidebarHostIds, mayDrawHostSections } from '../hosts/host-filtering'
 import { deferHostSectionCollapse, scopeHostSectionCollapse } from '../hosts/host-section-collapse'
 import { addHostSectionRows } from '../hosts/host-section-rows'
 import {
@@ -88,7 +88,10 @@ export function sectionSidebarFeedRows(
         plannedRows: rows,
         collapsedGroups: collapsed,
         scopeLaneKeys:
-          !view.groupProjectsByHost || sectioned.some((row) => row.type === 'host-header')
+          !view.groupProjectsByHost ||
+          getVisibleSidebarHostIds(view.visibleWorkspaceHostIds, view.workspaceHostScope) !==
+            null ||
+          sectioned.some((row) => row.type === 'host-header')
       })
     : sectioned
 }

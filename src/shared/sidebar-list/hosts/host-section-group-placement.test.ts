@@ -163,6 +163,26 @@ describe('project groups without rows in host sections', () => {
     expect(mixedHosts.some((row) => row.type === 'item' && row.worktree.id === 'b1')).toBe(true)
   })
 
+  it('keeps an explicitly selected SSH host’s pinned lane collapsed across grouping toggles', () => {
+    const worktrees = [worktree('b1', 'b', true), worktree('b2', 'b')]
+    const collapsed = new Set(['pinned:host:ssh:box'])
+    for (const groupProjectsByHost of [false, true]) {
+      const rows = hostSectionRows(
+        ungrouped,
+        worktrees,
+        [],
+        { visibleWorkspaceHostIds: ['ssh:box'], groupProjectsByHost },
+        collapsed
+      )
+      expect(rows.map((row) => (row.type === 'item' ? row.worktree.id : row.key))).toEqual([
+        'pinned',
+        'repo:b',
+        'b2'
+      ])
+      expect(rows[0]).toMatchObject({ collapseKey: 'pinned:host:ssh:box' })
+    }
+  })
+
   it('draws the group where its projects are, not above every section', () => {
     expect(
       groupPlacement(

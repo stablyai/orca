@@ -27,7 +27,11 @@ export function isProjectSectionGroupKey(key: string): boolean {
 }
 
 export function isProjectOrPinnedSectionGroupKey(key: string): boolean {
-  return key === PINNED_GROUP_KEY || isProjectSectionGroupKey(key)
+  return (
+    key === PINNED_GROUP_KEY ||
+    key.startsWith(`${PINNED_GROUP_KEY}:host:`) ||
+    isProjectSectionGroupKey(key)
+  )
 }
 
 export const ALL_GROUP_KEY = 'all'
