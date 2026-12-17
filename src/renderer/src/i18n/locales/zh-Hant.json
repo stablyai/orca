@@ -9203,7 +9203,6 @@
           "0eb643f07f": "傳送回饋",
           "60b721e857": "送出回饋失敗，請再試一次。",
           "7a46c228b8": "感謝你的回饋。",
-          "a2fd890d9e": "請先輸入回饋再送出。",
           "f2e42e1307": "傳送",
           "69969ba364": "正在傳送…",
           "imageReadFailed": "無法讀取附加的圖片。請重新附加。",
@@ -9984,7 +9983,6 @@
           "sshPortInvalid": "連接埠必須介於 1 到 65535 之間。",
           "sshSaved": "已新增 SSH 主機。",
           "sshSaveFailed": "新增 SSH 主機失敗。",
-          "serverFieldsRequired": "必須填寫伺服器名稱和配對碼。",
           "serverSaved": "已新增遠端伺服器。",
           "serverAlreadyPaired": "此伺服器已配對為 {{value0}}；已更新其連線。",
           "serverSaveFailed": "新增遠端伺服器失敗。",
@@ -10484,7 +10482,6 @@
           "e4a28e8894": "開始新工作階段前，請先在 {{value0}} 上重新登入 Codex。",
           "75ca9b718e": "Codex 報告目前使用的帳戶需要重新登入。請先重新進行身分驗證，再啟動新的 Codex 工作階段。",
           "e05d0ff737": "使用 {{value0}} 上的 Claude 登入資訊。",
-          "2f24f244a4": "需要 MiniMax Cookie。",
           "8e6f0cb1d8": "MiniMax Cookie 未儲存。",
           "8d61637a77": "MiniMax Cookie 已儲存。",
           "b43e761fe5": "MiniMax Cookie 更新失敗。",
@@ -10532,7 +10529,6 @@
           "codexLoginLinkCopy": "複製連結",
           "codexLoginLinkOpen": "開啟",
           "codexLoginLinkCopyFailed": "無法複製連結。",
-          "d6f1b9b6a2": "需要 MiniMax API 金鑰。",
           "7c5d8a4e1b": "MiniMax API 金鑰未儲存。",
           "4d2c7b9e83": "MiniMax API 金鑰已儲存。",
           "f8a4b9d210": "MiniMax 端點",
@@ -21257,7 +21253,6 @@
           "moveOriginalUnverified": "已在 {host} 上建立，但無法確認是否刪除了原有自動化。重試前請檢查原主機。",
           "32534e7c9c": "儲存前選擇一個可用的工作區。",
           "2360ffc956": "儲存前選擇已啟用的代理程式。",
-          "6e91dab317": "儲存前輸入有效的進階排程。",
           "64bdb2304f": "儲存前選擇支援的排程。",
           "2430fecf53": "選擇執行位置並在儲存前輸入提示詞。",
           "376631ef2b": "恢復",
@@ -28982,7 +28977,8 @@
       "comment": "留言",
       "back": "返回",
       "apply": "更改狀態",
-      "empty": "沒有可用的狀態更改。"
+      "empty": "沒有可用的狀態更改。",
+      "leadingWhitespace": "請移除留言開頭的空白。"
     },
     "board": {
       "currentSprint": "目前衝刺",
@@ -29014,6 +29010,9 @@
       "truncated": "部分最愛項目無法列出。請在 Jira 中管理最愛項目以縮小清單。",
       "clear": "清除 Jira 最愛項目",
       "activeLabel": "Jira 我的最愛：{{name}}"
+    },
+    "filters": {
+      "tooLong": "請縮短 JQL 查詢。"
     }
   },
   "workspaceSpace": {
@@ -33309,7 +33308,8 @@
       "import": "匯入",
       "importing": "匯入中…",
       "fromExport": "使用匯出資料",
-      "back": "返回"
+      "back": "返回",
+      "chooseExport": "選取資料夾，或將匯出的檔案拖放到這裡。"
     },
     "composio": {
       "connectedAs": "已以 {{label}} 身分連線",
@@ -35702,5 +35702,9 @@
     "destinationLinkUnconfirmed": "無法確認目標主機上的資料夾連結。",
     "sourceLinkUnconfirmed": "已新增目標資料夾，但無法確認來源資料夾的連結。請重新連線至來源主機，再試一次這項設定。",
     "folderLinkUpdateRequired": "請先更新這台主機上的 Orca，才能連結資料夾專案。"
+  },
+  "forms": {
+    "required": "此欄位為必填。",
+    "port": "請輸入 1 到 65535 之間的連接埠號碼。"
   }
 }

@@ -11,13 +11,16 @@ export function useSubmitAttempt(
   return [attempted, setAttempted]
 }
 
-export function useFieldError(error: boolean | string | null) {
+export function useFieldError(
+  error: boolean | string | null,
+  className = 'text-xs text-destructive'
+) {
   const id = useId()
   const t = useTranslate()
   return {
     props: error ? ({ 'aria-invalid': true, 'aria-describedby': id } as const) : {},
     hint: error ? (
-      <p id={id} role="alert" className="text-xs text-destructive">
+      <p id={id} role="alert" className={className}>
         {error === true ? t('forms.required', 'This field is required.') : error}
       </p>
     ) : null

@@ -9217,7 +9217,6 @@
           "0eb643f07f": "Send Feedback",
           "60b721e857": "Failed to submit feedback. Please try again.",
           "7a46c228b8": "Thanks for the feedback.",
-          "a2fd890d9e": "Please enter feedback before submitting.",
           "f2e42e1307": "Send",
           "69969ba364": "Sending…",
           "imageReadFailed": "Could not read the attached images. Try attaching them again.",
@@ -9998,7 +9997,6 @@
           "sshPortInvalid": "Port must be between 1 and 65535.",
           "sshSaved": "SSH host added.",
           "sshSaveFailed": "Failed to add SSH host.",
-          "serverFieldsRequired": "Server name and pairing code are required.",
           "serverSaved": "Remote server added.",
           "serverAlreadyPaired": "This server is already paired as {{value0}}; updated its connection.",
           "serverSaveFailed": "Failed to add remote server.",
@@ -10498,7 +10496,6 @@
           "e4a28e8894": "Sign in to Codex again on {{value0}} before starting new sessions.",
           "75ca9b718e": "Codex reported that the active account needs a fresh sign-in. Re-authenticate it before starting new Codex sessions.",
           "e05d0ff737": "Use the Claude login on {{value0}}.",
-          "2f24f244a4": "MiniMax cookie is required.",
           "8e6f0cb1d8": "MiniMax cookie was not saved.",
           "8d61637a77": "MiniMax cookie saved.",
           "b43e761fe5": "MiniMax cookie update failed.",
@@ -10546,7 +10543,6 @@
           "codexLoginLinkCopy": "Copy link",
           "codexLoginLinkOpen": "Open",
           "codexLoginLinkCopyFailed": "Could not copy the link.",
-          "d6f1b9b6a2": "MiniMax API key is required.",
           "7c5d8a4e1b": "MiniMax API key was not saved.",
           "4d2c7b9e83": "MiniMax API key saved.",
           "f8a4b9d210": "MiniMax endpoint",
@@ -21271,7 +21267,6 @@
           "moveOriginalUnverified": "Created on {host}, but the original deletion could not be verified. Check the old host before retrying.",
           "32534e7c9c": "Choose an available workspace before saving.",
           "2360ffc956": "Choose an enabled agent before saving.",
-          "6e91dab317": "Enter a valid advanced schedule before saving.",
           "64bdb2304f": "Pick a supported schedule before saving.",
           "2430fecf53": "Choose a run location and enter a prompt before saving.",
           "376631ef2b": "Resume",
@@ -29011,7 +29006,8 @@
       "comment": "Comment",
       "back": "Back",
       "apply": "Change status",
-      "empty": "No status changes available."
+      "empty": "No status changes available.",
+      "leadingWhitespace": "Remove leading whitespace from the comment."
     },
     "board": {
       "currentSprint": "Current sprint",
@@ -29043,6 +29039,9 @@
       "truncated": "Some favourites could not be listed. Manage your favourites in Jira to narrow the list.",
       "clear": "Clear Jira favourite",
       "activeLabel": "Jira favourites: {{name}}"
+    },
+    "filters": {
+      "tooLong": "Shorten the JQL query."
     }
   },
   "workspaceSpace": {
@@ -32438,7 +32437,8 @@
       "import": "Import",
       "importing": "Importing…",
       "fromExport": "From export",
-      "back": "Back"
+      "back": "Back",
+      "chooseExport": "Choose a folder or drop the exported files here."
     },
     "composio": {
       "connectedAs": "Connected as {{label}}",
@@ -35731,5 +35731,9 @@
     "destinationLinkUnconfirmed": "Could not confirm the folder link on the destination host.",
     "sourceLinkUnconfirmed": "The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.",
     "folderLinkUpdateRequired": "Update Orca on this host to link folder projects."
+  },
+  "forms": {
+    "required": "This field is required.",
+    "port": "Enter a port from 1 to 65535."
   }
 }
