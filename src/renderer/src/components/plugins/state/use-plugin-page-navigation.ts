@@ -20,6 +20,20 @@ function belongsToFieldOrDialog(target: EventTarget | null): boolean {
   )
 }
 
+function rowNames(): HTMLButtonElement[] {
+  return Array.from(document.querySelectorAll<HTMLButtonElement>('[data-plugin-row-name]'))
+}
+
+function isVisible(element: HTMLElement): boolean {
+  return element.getClientRects().length > 0
+}
+
+/** The first visible row at or after a position, else the last one before it. */
+function visibleRowNear(index: number): HTMLButtonElement | undefined {
+  const rows = rowNames()
+  return rows.slice(index).find(isVisible) ?? rows.slice(0, index).findLast(isVisible)
+}
+
 export type PluginPageNavigation = {
   openKey: string | null
   previousKey: string | null
@@ -32,7 +46,8 @@ export type PluginPageNavigation = {
 
 /**
  * Which plugin's page is open, and the way back: the back link, Alt+← or ⌘[ on Mac. Going back
- * traverses detail pages, then returns focus to the first plugin's name in the list.
+ * traverses detail pages, then returns focus to the first plugin's name in the list, or to the row
+ * now in its place when it has none.
  */
 export function usePluginPageNavigation(
   onNavigate?: (pluginKey: string | null) => void
@@ -41,6 +56,7 @@ export function usePluginPageNavigation(
   const historyRef = useRef(history)
   const openKey = history.at(-1) ?? null
   const originGroup = useRef<string | undefined>(undefined)
+  const originIndex = useRef(0)
   const [returnKey, setReturnKey] = useState<string | null>(null)
 
   useEffect(() => {
@@ -51,13 +67,14 @@ export function usePluginPageNavigation(
     const names = document.querySelectorAll<HTMLButtonElement>(
       `[data-plugin-key="${CSS.escape(returnKey)}"] [data-plugin-row-name]`
     )
-    const visible = Array.from(names).filter((name) => name.getClientRects().length > 0)
+    const visible = Array.from(names).filter(isVisible)
     const original = visible.find(
       (name) =>
         name.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup ===
         originGroup.current
     )
-    const target = original ?? visible[0]
+    // Why a neighbor: an install can drop a highlight whose own row is past what the list has loaded.
+    const target = original ?? visible.at(0) ?? visibleRowNear(originIndex.current)
     target?.focus()
     setReturnKey(null)
   }, [openKey, returnKey])
@@ -70,6 +87,11 @@ export function usePluginPageNavigation(
       if (historyRef.current.length === 0) {
         originGroup.current =
           document.activeElement?.closest<HTMLElement>('[data-plugin-group]')?.dataset.pluginGroup
+        const row = document.activeElement?.closest('[data-plugin-key]')
+        originIndex.current = Math.max(
+          0,
+          rowNames().findIndex((name) => row?.contains(name))
+        )
       }
       onNavigate?.(pluginKey)
       historyRef.current = [

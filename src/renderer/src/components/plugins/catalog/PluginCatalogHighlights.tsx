@@ -12,7 +12,7 @@ import {
   pickNewlyAddedPlugins,
   pickPopularPlugins,
   pickTopThemes,
-  type PluginCatalogSort
+  type PluginHighlightView
 } from './plugin-catalog-highlights'
 
 function SeeAll({ label, onClick }: { label: string; onClick: () => void }): React.JSX.Element {
@@ -34,16 +34,14 @@ export function PluginCatalogHighlights({
   orcaVersion,
   cardHandlers,
   onSeeAll,
-  onSeeThemes,
-  onSeeNew
+  onSeeThemes
 }: {
   /** Installed and listed plugins; the rows offer only ones that can be installed now. */
   entries: readonly PluginListEntry[]
   orcaVersion: string | null
   cardHandlers: CatalogCardHandlers
-  onSeeAll: (sort: PluginCatalogSort) => void
+  onSeeAll: (highlight: PluginHighlightView) => void
   onSeeThemes: () => void
-  onSeeNew: () => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -124,7 +122,7 @@ export function PluginCatalogHighlights({
           compactMobileCap={3}
           group="newest"
           title={newTitle}
-          aside={<SeeAll label={seeAllLabel(newTitle)} onClick={onSeeNew} />}
+          aside={<SeeAll label={seeAllLabel(newTitle)} onClick={() => onSeeAll('new')} />}
         >
           {newlyAdded.map((entry) => (
             <CatalogCard

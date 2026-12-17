@@ -6,7 +6,11 @@ import { Button } from '../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
 import { PluginListGroup } from '../list/PluginListGroup'
 import type { usePluginCatalog } from '../state/use-plugin-catalog'
-import { scrollingAncestor, type usePluginBrowseList } from './use-plugin-browse-list'
+import {
+  scrollingAncestor,
+  usePluginBrowsePaging,
+  type usePluginBrowseList
+} from './use-plugin-browse-list'
 import {
   CatalogCard,
   CatalogNotice,
@@ -58,7 +62,8 @@ export function PluginBrowseAll({
   cardHandlers: CatalogCardHandlers
   openSources: () => void
 }): React.JSX.Element {
-  const { title, rows, shown, more, sort, setSort, ref } = browse
+  const { title, rows, sort, setSort, ref } = browse
+  const { shown, more } = usePluginBrowsePaging(browse)
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   const failed = catalog.error && catalog.sources.length === 0
@@ -99,7 +104,7 @@ export function PluginBrowseAll({
         layout="compact"
         title={title}
         leading={
-          browse.onlyNew ? (
+          browse.highlight ? (
             <Button
               variant="outline"
               size="xs"

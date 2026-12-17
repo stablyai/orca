@@ -21,6 +21,9 @@ export const THEME_KINDS: ReadonlySet<string> = new Set(['themes', 'icons'])
 
 export type PluginCatalogSort = 'popular' | 'newest' | 'name'
 
+/** A storefront row whose See all narrows All plugins to what the row draws from. */
+export type PluginHighlightView = 'popular' | 'new'
+
 /** A plugin someone could install from a highlight row right now. */
 function isOfferable(entry: PluginListEntry, orcaVersion: string | null): boolean {
   const listing = entry.listing
@@ -62,14 +65,25 @@ function mostInstalled(
     .map(({ entry }) => entry)
 }
 
-/** The most installed tools: everything but themes, icons and language packs, which rank apart. */
+/** Installable tools with installs (looks rank apart), the rule both Popular and its See all use. */
+export function isPopularTool(
+  entry: PluginListEntry,
+  installCounts: Readonly<Record<string, number>>,
+  orcaVersion: string | null
+): boolean {
+  return (
+    isOfferable(entry, orcaVersion) && installCountOf(entry, installCounts) > 0 && !isLook(entry)
+  )
+}
+
+/** The most installed tools. */
 export function pickPopularPlugins(
   entries: readonly PluginListEntry[],
   installCounts: Readonly<Record<string, number>>,
   orcaVersion: string | null
 ): PluginListEntry[] {
   return mostInstalled(
-    entries.filter((entry) => isOfferable(entry, orcaVersion) && !isLook(entry)),
+    entries.filter((entry) => isPopularTool(entry, installCounts, orcaVersion)),
     installCounts,
     PLUGIN_POPULAR_LIMIT
   )
