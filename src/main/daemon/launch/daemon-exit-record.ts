@@ -266,26 +266,34 @@ function classifyExitRecord(record: DaemonExitRecord | undefined): DaemonExitCla
   return record.code === 0 ? 'clean' : 'unknown'
 }
 
+/** Non-consuming exit lookup: TTL-bound newest for PID-only queries, LRU per incarnation otherwise. */
+export function peekDaemonExitRecord(
+  expected?: number | DaemonExitMatch | null,
+  nowMs = Date.now()
+): DaemonExitRecord | null {
+  if (expected === null || expected === undefined) {
+    return null
+  }
+  const match: DaemonExitMatch = typeof expected === 'number' ? { pid: expected } : expected
+  if (isPidOnlyMatch(match)) {
+    if (match.pid === null) {
+      return null
+    }
+    pruneExpiredDaemonExits(nowMs)
+    return recentDaemonExits.get(match.pid) ?? null
+  }
+  if (match.pid === null && !match.launchNonce) {
+    return null
+  }
+  return findIncarnationExit(match, { touch: true })?.record ?? null
+}
+
 /** Non-consuming exit classification: TTL-bound newest for PID-only queries, LRU per incarnation otherwise. */
 export function getDaemonExitClassification(
   expected?: number | DaemonExitMatch | null,
   nowMs = Date.now()
 ): DaemonExitClassification {
-  if (expected === null || expected === undefined) {
-    return 'unknown'
-  }
-  const match: DaemonExitMatch = typeof expected === 'number' ? { pid: expected } : expected
-  if (isPidOnlyMatch(match)) {
-    if (match.pid === null) {
-      return 'unknown'
-    }
-    pruneExpiredDaemonExits(nowMs)
-    return classifyExitRecord(recentDaemonExits.get(match.pid))
-  }
-  if (match.pid === null && !match.launchNonce) {
-    return 'unknown'
-  }
-  return classifyExitRecord(findIncarnationExit(match, { touch: true })?.record)
+  return classifyExitRecord(peekDaemonExitRecord(expected, nowMs) ?? undefined)
 }
 
 export function describeDaemonExit(exit: Pick<DaemonExitRecord, 'code' | 'signal'>): string {

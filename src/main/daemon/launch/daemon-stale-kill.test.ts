@@ -1,3 +1,4 @@
+import { EventEmitter } from 'node:events'
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -6,6 +7,11 @@ import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import type { SocketProbeOutcome } from '../endpoint/publication/daemon-endpoint-probe'
+import {
+  clearDaemonExitRecords,
+  takeLastDaemonExit,
+  watchLaunchedDaemonExit
+} from './daemon-exit-record'
 import {
   getDaemonPidPath,
   getDaemonSocketPath,
@@ -82,6 +88,7 @@ describe('killStaleDaemon signal errors', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'Date'] })
   })
   afterEach(() => {
+    clearDaemonExitRecords()
     vi.useRealTimers()
     vi.restoreAllMocks()
     rmSync(dir, { recursive: true, force: true })
@@ -190,6 +197,31 @@ describe('killStaleDaemon signal errors', () => {
     )
     expect(outcome).toEqual({ killed: false, liveOwnerSurvived: false })
     expect(existsSync(getDaemonPidPath(dir))).toBe(false)
+  })
+
+  it('does not claim a kill when SIGTERM succeeds on a zombie child that already exited with code 139', async () => {
+    vi.mocked(inspectDaemonProcessIdentity).mockResolvedValue('match')
+    const zombie = new EventEmitter()
+    watchLaunchedDaemonExit(zombie, { pid: daemonPid, launchNonce: '', startedAtMs: 1 })
+    vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
+      expect(pid).toBe(daemonPid)
+      if (signal === 'SIGTERM') {
+        // POSIX zombie: SIGTERM succeeds without ESRCH, then libuv reaps exit [139, null].
+        queueMicrotask(() => zombie.emit('exit', 139, null))
+        return true
+      }
+      throw errno('ESRCH')
+    })
+    const outcome = await killStaleDaemon(
+      dir,
+      getDaemonSocketPath(dir),
+      getDaemonTokenPath(dir),
+      undefined,
+      { probeEndpoint: async () => 'unknown' }
+    )
+    expect(outcome).toEqual({ killed: false, liveOwnerSurvived: false })
+    expect(existsSync(getDaemonPidPath(dir))).toBe(false)
+    expect(takeLastDaemonExit(undefined, { pid: daemonPid, startedAtMs: 1 })?.code).toBe(139)
   })
 
   it.each(['SIGTERM-wait', 'SIGKILL', 'SIGKILL-wait'] as const)(

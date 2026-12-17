@@ -4,7 +4,7 @@ import { childProcessHasExited } from '@orca/process-host/process-tree-terminati
 const DAEMON_CHILD_TERMINATION_GRACE_MS = 5_000
 const DAEMON_CHILD_FORCE_EXIT_WAIT_MS = 1_000
 
-function exitCausedByDeliveredSignal(
+export function exitCausedByDeliveredSignal(
   code: number | null,
   signal: NodeJS.Signals | null,
   sentSignals: ReadonlySet<NodeJS.Signals>

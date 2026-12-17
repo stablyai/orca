@@ -11,6 +11,7 @@ vi.mock('../../../telemetry/client', () => ({
 }))
 
 import {
+  acquireHostUninstallValidationFence,
   clearHostQuitPending,
   markHostQuitPending
 } from '../../../startup/quit/host-shutdown-state'
@@ -250,7 +251,8 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
     watchLaunchedDaemonExit(zombieChild, idZombie)
     const killSpy = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
       if (pid === zombieChild.pid && signal === 'SIGTERM') {
-        zombieChild.emit('exit', 139, null)
+        // Deliver asynchronously AFTER process.kill returns so sentSignals already contains SIGTERM.
+        queueMicrotask(() => zombieChild.emit('exit', 139, null))
         return true
       }
       return true
@@ -519,5 +521,108 @@ describe('daemon recovery reconciliation for late exits, superseded keys, and fa
     expect(warnSpy).toHaveBeenCalledWith(
       '[daemon] Daemon process died (pid 9142, code 139) — respawning'
     )
+
+    // 6) Final authenticated B of a failed lease when C authenticates just AFTER rejection (overwriting
+    // lastObservedLive with C): B's late code 139 MUST still flush on quit veto on BOTH stale_bundle & daemon_died!
+    for (const trigger of ['stale_bundle', 'daemon_died'] as const) {
+      trackMock.mockClear()
+      const idPostA = id(9151, 1_000, `post-auth-A-${trigger}`)
+      const idPostB = id(9152, 2_000, `post-auth-B-${trigger}`)
+      const idPostC = id(9153, 3_000, `post-auth-C-${trigger}`)
+      const childPostB = new EventEmitter()
+      let pStep = 0
+      let sPost!: DaemonSpawner
+      sPost = new DaemonSpawner({
+        runtimeDir: dir,
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          pStep++
+          if (pStep === 1) {
+            return {
+              launchNonce: idPostA.launchNonce,
+              observedIdentity: idPostA,
+              shutdown: async () => {}
+            }
+          }
+          if (trigger === 'stale_bundle') {
+            onIncumbentReplaced?.(idPostA)
+          }
+          watchLaunchedDaemonExit(childPostB, idPostB)
+          noteDaemonIncarnationObservedLive(sPost, idPostB)
+          throw new Error('lease B failed before C connected')
+        }
+      })
+      await sPost.ensureRunning()
+      const rPost = createCurrentDaemonRespawnHandler(sPost, () => idPostA)
+      markHostQuitPending()
+      await expect(rPost(trigger)).rejects.toThrow('lease B failed before C connected')
+      // C authenticates AFTER rejection (overwriting lastObservedLive with C), then B exits 139!
+      noteDaemonIncarnationObservedLive(sPost, idPostC)
+      childPostB.emit('exit', 139, null)
+      warnSpy.mockClear()
+      clearHostQuitPending()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(trackMock.mock.calls).toEqual(
+        trigger === 'stale_bundle' ? [DIED_EVENT] : [DIED_EVENT, DIED_EVENT]
+      )
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 9152, code 139) — respawning'
+      )
+      expect(takeLastDaemonExit(undefined, idPostB)).toBeNull()
+    }
+
+    // 7) Uncertain A from an uninstall-canceled inferred replacement upgrades to eligibleForFlush: true
+    // once validation releases and a successful retry installs B during pending quit -> A's late 139 flushes on veto!
+    trackMock.mockClear()
+    const idUpA = id(9161, 1_000, 'upgrade-unc-A')
+    const idUpB = id(9162, 2_000, 'upgrade-unc-B')
+    const childUpA = new EventEmitter()
+    let upStep = 0
+    let releaseUpFence!: () => void
+    const sUp = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+        upStep++
+        if (upStep === 1) {
+          watchLaunchedDaemonExit(childUpA, idUpA)
+          return {
+            launchNonce: idUpA.launchNonce,
+            observedIdentity: idUpA,
+            shutdown: async () => {}
+          }
+        }
+        if (upStep === 2) {
+          onIncumbentReplaced?.(null)
+          releaseUpFence = acquireHostUninstallValidationFence()
+          throw new Error('Daemon startup canceled during uninstall')
+        }
+        return {
+          launchNonce: idUpB.launchNonce,
+          observedIdentity: idUpB,
+          shutdown: async () => {}
+        }
+      }
+    })
+    await sUp.ensureRunning()
+    const rUp = createCurrentDaemonRespawnHandler(sUp, () => idUpA)
+    await expect(rUp('stale_bundle')).rejects.toThrow('canceled during uninstall')
+    releaseUpFence()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(trackMock).not.toHaveBeenCalled()
+    // Successful retry during pending quit upgrades uncertain A -> eligibleForFlush: true!
+    markHostQuitPending()
+    await rUp('daemon_died')
+    expect(trackMock).not.toHaveBeenCalled()
+    childUpA.emit('exit', 139, null)
+    warnSpy.mockClear()
+    clearHostQuitPending()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(trackMock.mock.calls).toEqual([DIED_EVENT])
+    expect(warnSpy).toHaveBeenCalledWith(
+      '[daemon] Daemon process died (pid 9161, code 139) — respawning'
+    )
+    expect(takeLastDaemonExit(undefined, idUpA)).toBeNull()
   })
 })

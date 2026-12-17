@@ -270,12 +270,6 @@ export function recordPendingDeath(
   }
 }
 
-export function markPendingEligibleForFlush(tracker: DaemonDeathTracker): void {
-  for (const item of tracker.pending) {
-    item.eligibleForFlush = true
-  }
-}
-
 export function dropReadoptedSurvivor(
   tracker: DaemonDeathTracker,
   nextHandle: DaemonProcessHandle | null,

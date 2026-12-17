@@ -1,4 +1,6 @@
 import { readFile } from 'node:fs/promises'
+import { exitCausedByDeliveredSignal } from './daemon-child-termination'
+import { peekDaemonExitRecord, takeLastDaemonExit } from './daemon-exit-record'
 import { getDaemonPidPath } from './daemon-spawner'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import {
@@ -134,18 +136,18 @@ export async function killStaleDaemon(
       if (!(await stillOwned()) || isCanceled?.() || options?.maySignal?.() === false) {
         return { killed: false, liveOwnerSurvived: true }
       }
-      let signalDelivered = false
+      const sentSignals = new Set<NodeJS.Signals>()
       try {
         process.kill(pid, 'SIGTERM')
-        signalDelivered = true
+        sentSignals.add('SIGTERM')
       } catch (error) {
         // Only ESRCH proves absence; other errors must not authorize a competing daemon.
         if (!isNoSuchProcessError(error)) {
           return { killed: false, liveOwnerSurvived: true }
         }
       }
-      let exited = !signalDelivered
-      if (signalDelivered) {
+      let exited = sentSignals.size === 0
+      if (sentSignals.size > 0) {
         exited = await waitForProcessExit(pid, KILL_WAIT_MS)
         if (!exited) {
           // Recheck identity after waiting so PID reuse cannot direct SIGKILL at an unrelated process.
@@ -173,6 +175,7 @@ export async function killStaleDaemon(
             }
             try {
               process.kill(pid, 'SIGKILL')
+              sentSignals.add('SIGKILL')
             } catch (error) {
               exited = isNoSuchProcessError(error)
             }
@@ -185,7 +188,28 @@ export async function killStaleDaemon(
         }
       }
       confirmedAbsent = exited
-      killedDaemon = signalDelivered && exited
+      let causedBySignal = sentSignals.size > 0 && exited
+      if (causedBySignal) {
+        // Let any already-reaped local child 'exit' callback run so zombie crashes aren't mistaken for kills.
+        await new Promise<void>((resolve) => setImmediate(resolve))
+        const exitMatch = {
+          pid,
+          launchNonce: parsedPid.launchNonce ?? null,
+          startedAtMs
+        }
+        const watchedExit = peekDaemonExitRecord(exitMatch)
+        if (watchedExit) {
+          causedBySignal = exitCausedByDeliveredSignal(
+            watchedExit.code,
+            watchedExit.signal,
+            sentSignals
+          )
+          if (causedBySignal) {
+            takeLastDaemonExit(undefined, exitMatch)
+          }
+        }
+      }
+      killedDaemon = causedBySignal
       // Unconfirmed exit preserves ownership to prevent a competing replacement.
       liveOwnerSurvived = liveOwnerSurvived || !exited
     }

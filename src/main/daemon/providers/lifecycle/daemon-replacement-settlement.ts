@@ -12,7 +12,6 @@ import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protoco
 import {
   dropReadoptedSurvivor,
   markKeyRetired,
-  markPendingEligibleForFlush,
   recordPendingDeath,
   retireAttributedIncumbents,
   retireProvenIncarnation,
@@ -32,6 +31,7 @@ import {
   type ObservedIncarnation
 } from './daemon-incarnation-match'
 import {
+  markPendingEligibleForFlush,
   promoteConfirmedUncertainPredecessors,
   recheckAbnormalIncarnations,
   recordPendingReplacement

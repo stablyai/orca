@@ -18,7 +18,6 @@ import {
   dropReadoptedSurvivor,
   emitPendingDeaths,
   getDeathTracker,
-  markPendingEligibleForFlush,
   observeDirectAuthenticatedLive,
   recordPendingDeath,
   retireProvenIncarnation,
@@ -37,6 +36,7 @@ import {
 } from './daemon-incarnation-match'
 import {
   emitPendingReplacements,
+  markPendingEligibleForFlush,
   promoteConfirmedUncertainPredecessors,
   recheckAbnormalIncarnations
 } from './daemon-recovery-reconciliation'

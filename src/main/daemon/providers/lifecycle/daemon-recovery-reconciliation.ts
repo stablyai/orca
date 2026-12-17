@@ -12,6 +12,15 @@ import {
 
 const MAX_PENDING_REPLACEMENTS = 16
 
+export function markPendingEligibleForFlush(tracker: DaemonDeathTracker): void {
+  for (const item of tracker.pending) {
+    item.eligibleForFlush = true
+  }
+  for (const item of tracker.uncertainPredecessors) {
+    item.eligibleForFlush = true
+  }
+}
+
 /** Queue one deferred inferred replacement and drop any uncertain entry for the same incarnation. */
 export function recordPendingReplacement(
   tracker: DaemonDeathTracker,
@@ -99,18 +108,11 @@ export function recheckAbnormalIncarnations(
     const kind = getDaemonExitClassification(exitMatchForIncarnation(candidate))
     if (kind === 'abnormal') {
       recordPendingDeath(tracker, candidate)
-    } else if (kind === 'unknown') {
-      // Retain any intermediate superseded by a survivor OR overwritten in lastObservedLive during a failed call.
-      const superseded =
-        survivor !== null ||
-        (options?.retainSuperseded === true &&
-          tracker.lastObservedLive !== null &&
-          !sameObservedIncarnation(candidate, tracker.lastObservedLive))
-      if (superseded) {
-        recordUncertainPredecessor(tracker, candidate, {
-          eligibleForFlush: options?.eligibleForFlush === true
-        })
-      }
+    } else if (kind === 'unknown' && (survivor !== null || options?.retainSuperseded === true)) {
+      // Retain any unconfirmed candidate superseded by a survivor or from a failed lease for late exit evidence.
+      recordUncertainPredecessor(tracker, candidate, {
+        eligibleForFlush: options?.eligibleForFlush === true
+      })
     }
   }
 }
