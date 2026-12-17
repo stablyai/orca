@@ -75,8 +75,8 @@ function darkVisualTokens(tokens: VisualTokens): VisualTokens {
 const DIAGRAM_LINES = `
 :where(
   svg :is(.lifeline, .actor-line, .connector, [marker-start], [marker-end]),
-  svg:has(marker, [stroke-dasharray][stroke*="--chart-1"], [stroke-dasharray][stroke*="--muted-foreground"]) *
-):where(line, path, polyline) { --border: var(--diagram-line) }`
+  svg:has(marker, [stroke-dasharray][stroke*="--chart-1"], [stroke-dasharray][stroke*="--muted-foreground"]) :is(line, path, polyline)
+):where([stroke*="--border"]) { stroke: var(--diagram-line) }`
 
 const TOKEN_NAME_PATTERN = /^--[a-z0-9-]+$/
 /** Token values land inside a <style> block, so structural characters are stripped. */
