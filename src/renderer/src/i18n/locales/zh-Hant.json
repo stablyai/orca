@@ -480,9 +480,6 @@
       "details": "詳細資料",
       "noBrowserTitle": "無法在此開啟此分頁",
       "noBrowserBody": "此伺服器沒有瀏覽器。",
-      "unsavedInOtherWindowTitle": "另一個視窗中有未儲存的變更",
-      "unsavedInOtherWindowBody": "將此分頁移回即可保留你的編輯內容；在此重新開啟則不會保留。",
-      "reopenHere": "在此重新開啟",
       "download": {
         "started": "正在下載 {{filename}}…",
         "completed": "已下載 {{filename}}",
@@ -2537,6 +2534,15 @@
     },
     "keepAwake": {
       "teamDisabled": "你的團隊已關閉「保持電腦處於喚醒狀態」。"
+    },
+    "keepScreenOn": {
+      "title": "保持螢幕開啟",
+      "description": "Orca 讓此電腦保持喚醒時，螢幕會保持開啟。關閉此設定後，螢幕可以關閉並鎖定。",
+      "descriptionRequired": "此電腦在螢幕關閉後可能會進入睡眠，因此 Orca 讓電腦保持喚醒時也會保持螢幕開啟。",
+      "menuDescription": "不讓螢幕關閉",
+      "menuRequired": "此電腦需要螢幕開啟才能保持喚醒",
+      "keywordScreen": "螢幕",
+      "keywordLock": "鎖定"
     },
     "artifacts": {
       "teamDisabled": "你的團隊已關閉成品分享。",
@@ -16298,7 +16304,7 @@
           "uncompared": "Orca 無法將此版本與你核准的版本比較。更新前請檢查它可以存取的內容。",
           "newInVersion": "此版本新增：",
           "titleMany": "審查 {{value0}} 個更新",
-          "history": "在 GitHub 上查看變更"
+          "history": "在 {{value0}} 上查看變更"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "其發布者",
@@ -24197,7 +24203,6 @@
         "fromSender": "來自",
         "pausedSendFailedWaiting": "無法傳送。代理程式完成後，點按傳送以重試。",
         "save": "儲存",
-        "editingMessage": "正在編輯訊息",
         "editChanged": "你編輯時此訊息已更改。你編輯的內容已放入聊天輸入框。",
         "editChangedPrompt": "你編輯時此訊息已更改。回答代理程式後，你編輯的內容會出現在聊天輸入框中。",
         "editChangedNotSaved": "編輯期間，這則訊息已變更。編輯內容未儲存。",
@@ -27593,8 +27598,6 @@
       "recover": "切換到 {{branch}}",
       "copy": "複製分支名稱",
       "create": "從 {{branch}} 建立分支 {{name}}",
-      "open": "開啟工作區",
-      "occupied": "已在 {{path}} 中檢出",
       "remote": "遠端",
       "statusFailed": "Orca 無法讀取目前工作目錄的變更。請先重新整理原始碼管理再切換。",
       "statusUnknown": "切換前請先讀取目前工作目錄的變更。",
@@ -35498,10 +35501,7 @@
       "moveFailedTitle": "無法將工作區移至視窗",
       "reparentedTitle": "{{name}} 已隨其父項移至 {{window}}",
       "moveFailedNoActiveWorkspace": "請先選取工作區，再移至新視窗",
-      "moveFailedArchived": "已封存的工作區無法在新視窗中開啟",
-      "moveFailedUnsavedBrowserPage": "此視窗的瀏覽器分頁有未儲存的變更",
-      "moveFailedOtherWindowUnsavedBrowserPage": "另一個視窗的瀏覽器分頁有未儲存的變更",
-      "moveAnywayAction": "仍要移動"
+      "moveFailedArchived": "已封存的工作區無法在新視窗中開啟"
     }
   },
   "ownership": {
