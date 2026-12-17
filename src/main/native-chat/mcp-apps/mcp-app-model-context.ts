@@ -1,5 +1,6 @@
 // What a chat's MCP Apps told its agent since the last turn: the next turn carries it once, after which it is in the agent's history.
 
+import type { JournalEpochCommit } from '../agent-session-journal/context-epochs/journal-epoch-replacements'
 import {
   hasMcpAppActions,
   invalidateMcpAppActions,
@@ -172,10 +173,13 @@ export function reconcileMcpAppContext(
   }
 }
 
-export function replaceMcpAppEpoch(sessionId: string, replaced: Promise<unknown>): void {
+export function replaceMcpAppEpoch(sessionId: string, replaced: Promise<JournalEpochCommit>): void {
   const resume = pauseMcpAppActions(sessionId)
-  void replaced.then(() => {
-    dropMcpAppModelContext(sessionId)
+  void replaced.then((commit) => {
+    // A stale rewind can write its receipt without changing the conversation.
+    if (commit.inputChanged || commit.forkInstalled) {
+      dropMcpAppModelContext(sessionId)
+    }
     resume()
   }, resume)
 }
