@@ -246,7 +246,7 @@ export class ForeignSqliteReaderClient {
     return lane
       .readWithStatus(
         JSON.stringify([request, generation]),
-        (id) => ({ id, kind: 'codexStateDbBackfill', ...request, ...probe.result }),
+        (id, busy) => ({ id, kind: 'codexStateDbBackfill', ...probe.request(busy) }),
         whenAbsent(probe.absent, {
           status: { kind: 'missing' },
           pending: request.countSessions ? 'not-pending' : null
@@ -269,7 +269,7 @@ export class ForeignSqliteReaderClient {
     return lane
       .readWithStatus(
         `${request.codexHomePath}\0${++this.indexedThreadsSeq}`,
-        (id) => ({ id, kind: 'codexStateDbIndexedThreads', ...request, ...probe.result }),
+        (id, busy) => ({ id, kind: 'codexStateDbIndexedThreads', ...probe.request(busy) }),
         whenAbsent(probe.absent, { kind: 'missing' })
       )
       .then((result) => (result.ok ? result.value : null))

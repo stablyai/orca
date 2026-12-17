@@ -130,7 +130,7 @@ export class ForeignSqliteReaderLane<T> {
 
   readWithStatus(
     key: string,
-    buildRequest: (id: number) => ForeignSqliteReaderRequest,
+    buildRequest: (id: number, concurrent: boolean) => ForeignSqliteReaderRequest,
     presence?: PresenceCheck<T>
   ): Promise<{ ok: boolean; value: T }> {
     const pending = this.inFlight.get(key)
@@ -150,7 +150,7 @@ export class ForeignSqliteReaderLane<T> {
   }
 
   private async dispatch(
-    buildRequest: (id: number) => ForeignSqliteReaderRequest,
+    buildRequest: (id: number, concurrent: boolean) => ForeignSqliteReaderRequest,
     presence?: PresenceCheck<T>
   ): Promise<{ ok: boolean; value: T }> {
     const { kind, settings } = this
@@ -171,7 +171,11 @@ export class ForeignSqliteReaderLane<T> {
         }
         cache = probe?.cache
       }
-      const response = await this.queue.dispatch(buildRequest, settings.timeoutMs, deadline?.signal)
+      const response = await this.queue.dispatch(
+        (id) => buildRequest(id, this.inFlight.size > 1),
+        settings.timeoutMs,
+        deadline?.signal
+      )
       if (!response.ok) {
         settings.log(`Foreign SQLite reader ${kind} failed: ${response.error}`)
         return { ok: false, value: this.failure() }

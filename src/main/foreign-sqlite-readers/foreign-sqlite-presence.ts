@@ -208,10 +208,11 @@ export async function probeOpenCodeBinderSessions(dbPath: string, cursor: OpenCo
   return undefined
 }
 
-export function codexStateProbe(request: Parameters<typeof codexStateAbsent>[0]) {
+export function codexStateProbe<T extends Parameters<typeof codexStateAbsent>[0]>(request: T) {
   const result: { stateDbPaths?: ReturnType<typeof codexStatePaths> } = {}
   return {
-    result,
+    // A queued read must discover upgrades after the preceding worker request finishes.
+    request: (busy: boolean) => (busy ? request : { ...request, ...result }),
     absent: () =>
       codexStateAbsent(request, (paths) => {
         result.stateDbPaths = paths
