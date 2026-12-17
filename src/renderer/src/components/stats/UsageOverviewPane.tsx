@@ -16,7 +16,6 @@ import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-
 function formatUpdatedAt(
   timestamp: number | null,
   t: Translate = translate,
