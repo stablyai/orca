@@ -36,7 +36,6 @@ import {
   lastOrcadActivationFailure
 } from './orcad-activation-failure-note'
 import {
-  describeOrcadLaunchBlocked,
   ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
   endOrcadLaunchBlockStreak,
   OrcadLaunchBlockedError,
@@ -55,7 +54,11 @@ export type OrcadActivationRecoveryResult =
       readiness: ServeReadiness | null
     }
   /** A launch failure behind an unverifiable refusal still ended a run. */
-  | (OrcadManagedRefusal & { launchFailure?: Error })
+  | (OrcadManagedRefusal & {
+      launchFailure?: Error
+      /** The slot guard's refusal, so callers' retry ladders read its verdict instead of retrying it. */
+      launchBlocked?: OrcadLaunchBlockedError
+    })
 
 type OrcadActivationRecoveryOptions = OrcadIncumbentRecoveryOptions
 
@@ -69,8 +72,10 @@ export async function recoverInterruptedOrcadActivation(
   preRead?: OrcadActivationIdlePreRead
 ): Promise<OrcadActivationRecoveryResult> {
   const result = await recoverOnce(options, preRead)
-  // Pending and other unverifiable answers leave the host as fenced as before, so they keep the count.
-  if (result.outcome === 'none' || result.outcome === 'recovered') {
+  // Only a finished recovery is a settled start. 'none' precedes every launch, so ending the streak
+  // there would keep a refusal that never clears looking self-clearing forever; pending and other
+  // unverifiable answers leave the host as fenced as before. A ready launch ends it on its own.
+  if (result.outcome === 'recovered') {
     endOrcadLaunchBlockStreak(launchBlockStreakKey(options))
   }
   return result
@@ -134,11 +139,16 @@ async function recoverOnce(
         error instanceof OrcadLaunchBlockedError
           ? error.retry
           : retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked)
+      const launchBlocked = new OrcadLaunchBlockedError(blocked, retry, {
+        cause: error,
+        context: 'recovery'
+      })
       return {
         outcome: 'refused',
         verdict: 'unverifiable',
         code: retry ? ORCAD_RECOVERY_UNVERIFIABLE_CODE : ORCAD_RECOVERY_LAUNCH_BLOCKED_CODE,
-        reason: describeOrcadLaunchBlocked(blocked, retry)
+        reason: launchBlocked.message,
+        launchBlocked
       }
     }
     return {

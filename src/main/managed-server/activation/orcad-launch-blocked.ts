@@ -54,7 +54,8 @@ export function orcadLaunchBlockClearsItself(reason: string): boolean {
   )
 }
 
-function describeCheck(reason: string): string {
+/** The refusing check in a few words, for messages that frame the refusal themselves. */
+export function describeOrcadLaunchCheck(reason: string): string {
   const probe = /^([FU]):([A-Z_]*)/u.exec(reason)
   if (!probe) {
     return CHECKS[reason] ?? 'a launch check failed'
@@ -103,7 +104,7 @@ export function retryOrcadLaunchBlock(hostKey: string, reason: string): boolean 
   return count < ORCAD_LAUNCH_BLOCK_RETRY_LIMIT
 }
 
-/** Only a settled launch (ready) or recovery (nothing to recover, or recovered) ends that host's streak. */
+/** Only a settled start ends that host's streak: a ready launch, or a recovery that relaunched and finished. */
 export function endOrcadLaunchBlockStreak(hostKey: string): void {
   streaks.delete(hostKey)
 }
@@ -134,7 +135,7 @@ export function describeOrcadLaunchBlocked(
     context === 'recovery'
       ? 'The interrupted activation could not be finished: the server did not start because'
       : 'Orca’s server did not start because'
-  return `${lead} ${describeCheck(reason)} (launch check ${reason}). Nothing was started or changed. ${advice}`
+  return `${lead} ${describeOrcadLaunchCheck(reason)} (launch check ${reason}). Nothing was started or changed. ${advice}`
 }
 
 /**
@@ -146,9 +147,9 @@ export class OrcadLaunchBlockedError extends Error {
   constructor(
     readonly reason: string,
     readonly retry: boolean,
-    options?: { cause?: unknown }
+    options?: { cause?: unknown; context?: OrcadLaunchBlockedContext }
   ) {
-    super(describeOrcadLaunchBlocked(reason, retry, 'launch'), options)
+    super(describeOrcadLaunchBlocked(reason, retry, options?.context ?? 'launch'), options)
     this.name = 'OrcadLaunchBlockedError'
   }
 }

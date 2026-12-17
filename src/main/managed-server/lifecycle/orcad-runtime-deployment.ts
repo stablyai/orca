@@ -102,7 +102,10 @@ export async function createManagedOrcadEnvironment(
       const slot = managedOrcadSlot(context, ORCAD_MANAGED_REMOTE_PORT, args.signal)
       const recovery = await recoverInterruptedOrcadActivation(slot)
       if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
-        throw new Error(recovery.reason)
+        // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
+        throw (
+          (recovery.outcome === 'refused' && recovery.launchBlocked) || new Error(recovery.reason)
+        )
       }
       if (recovery.outcome === 'recovered') {
         context = { ...context, activationRecord: await readOrcadActivationRecord(slot) }

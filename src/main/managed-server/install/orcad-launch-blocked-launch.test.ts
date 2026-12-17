@@ -5,6 +5,8 @@ import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { launchOrcadAndAwaitReadiness } from './orcad-remote-runtime-control'
 import { readyLine } from '../activation/orcad-activation-host-test-harness'
+import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
+import { orcadActivationTransactionRoot } from '../activation/orcad-activation-transaction'
 import {
   endOrcadLaunchBlockStreak,
   OrcadLaunchBlockedError,
@@ -33,7 +35,10 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => {
   }
 })
 
-const ACTIVATION_ROOT = '/home/u/.orca-remote/.orcad-activation-transaction'
+const ACTIVATION_ROOT = orcadActivationTransactionRoot(
+  getRemoteHostPlatform('linux-x64'),
+  '/home/u'
+)
 const target = {
   getTarget: () => ({ kind: 'wsl', id: 'wsl:Ubuntu', distro: 'Ubuntu', label: 'Ubuntu' })
 }
@@ -87,6 +92,27 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
     const third = await refusal('S1')
     expect(third.retry).toBe(false)
     expect(third.message).toContain('refused 3 times without a successful start in between')
+  })
+
+  // Every WSL and SSH connect runs recovery right before it launches; with nothing to recover
+  // that must not reset the count, or a refusal that never clears would retry forever.
+  it('keeps counting across recoveries that found nothing to recover', async () => {
+    const nothingToRecover = async (): Promise<void> => {
+      const recovery = await recoverInterruptedOrcadActivation(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the idle pre-read answers before any host step.
+        { conn, host: getRemoteHostPlatform('linux-x64'), remoteHome: '/home/u' } as Parameters<
+          typeof recoverInterruptedOrcadActivation
+        >[0],
+        { transactionAbsent: true, fenceOpen: true }
+      )
+      expect(recovery.outcome).toBe('none')
+    }
+    const retries: boolean[] = []
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      await nothingToRecover()
+      retries.push((await refusal('M1')).retry)
+    }
+    expect(retries).toEqual([true, true, false, false])
   })
 
   it('starts counting again after a launch that became ready', async () => {

@@ -46,7 +46,11 @@ export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): str
     `_orca_peer=$(${sources.processes ?? PROCESSES} | while read -r _orca_uid _orca_args; do`,
     `[ "$_orca_uid" != "$_orca_me" ] || continue;`,
     `case "$_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) ;; (*) continue;; esac;`,
-    `_orca_argv0=\${_orca_args%% *}; case "\${_orca_argv0##*/}" in (${ORCAD_RUNTIMES}) printf %s "$_orca_uid"; break;; esac; done);`,
+    // argv0 runs up to the next flag or absolute path, so a runtime under a home with spaces keeps its name.
+    `_orca_a0=\${_orca_args%% *}; _orca_rest=\${_orca_args#"$_orca_a0"};`,
+    `while :; do case "$_orca_rest" in (" "[!/-]*) _orca_w=\${_orca_rest# }; _orca_w=\${_orca_w%% *};`,
+    `_orca_a0="$_orca_a0 $_orca_w"; _orca_rest=\${_orca_rest#" $_orca_w"};; (*) break;; esac; done;`,
+    `case "\${_orca_a0##*/}" in (${ORCAD_RUNTIMES}) printf %s "$_orca_uid"; break;; esac; done);`,
     `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
   ].join(' ')
 }

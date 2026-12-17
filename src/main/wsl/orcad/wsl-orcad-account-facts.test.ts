@@ -69,6 +69,27 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
     expect(facts?.otherServerAccount?.uid).toBe('65534')
   })
 
+  // A runtime under a home whose path has a space still names its owner; the wrapper still doesn't.
+  it.each([
+    ['sh', 'sh'],
+    ['dash', process.platform === 'darwin' ? '/bin/dash' : 'dash']
+  ])('names a server whose runtime path has a space (%s)', (_label, shell) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const home = '/home/dev box/.orca-remote'
+    const orcad = `${home}/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768`
+    const lines = [
+      `    0 su nobody -s /bin/sh -c ${home}/bun-runtime ${orcad}`,
+      `65534 ${home}/bun-runtime ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const command = wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` })
+    const [userLine = '', keyLine = '', peerLine = ''] = execFileSync(shell, ['-c', command], {
+      encoding: 'utf8'
+    }).split('\n')
+    expect(readWslAccountFacts(userLine, keyLine, peerLine)?.otherServerAccount?.uid).toBe('65534')
+  })
+
   // #65477: stock Fedora WSL has no awk and no procps; the scan reads /proc there instead.
   it.each([
     ['with awk and ps', ''],

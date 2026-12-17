@@ -24,7 +24,8 @@ import {
   orcadLaunchBlockStreakKey,
   endOrcadLaunchBlockStreak,
   orcadLaunchBlockClearsItself,
-  orcadLaunchBlockedReason
+  orcadLaunchBlockedReason,
+  OrcadLaunchBlockedError
 } from './orcad-launch-blocked'
 import { orcadLaunchCommand } from '../install/orcad-remote-launch'
 
@@ -200,6 +201,10 @@ describe('recovery whose relaunch the slot guard refuses', () => {
       // Terminate keeps the WSL VM's boot, so the same check would refuse again.
       expect(reason).toContain('wsl --shutdown')
       expect(reason).not.toContain('wsl --terminate')
+      // Callers rethrow the typed refusal, so their retry ladders stop on it instead of retrying.
+      const launchBlocked = refused.outcome === 'refused' ? refused.launchBlocked : undefined
+      expect(launchBlocked).toBeInstanceOf(OrcadLaunchBlockedError)
+      expect(launchBlocked).toMatchObject({ reason: code, retry: false, message: reason })
     }
   )
 })
