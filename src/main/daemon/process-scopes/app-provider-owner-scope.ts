@@ -313,9 +313,7 @@ async function populateAppProviderOwnerScope(pidPath: string | null): Promise<vo
   if (cachedAppProviderScope) {
     return
   }
-  standaloneScopeProbeInFlight ??= resolveStandaloneAppProviderOwnerScope({
-    allowPrivateSocket: daemonSlicePresent
-  }).finally(() => {
+  standaloneScopeProbeInFlight ??= resolveStandaloneAppProviderOwnerScope().finally(() => {
     standaloneScopeProbeInFlight = null
   })
   const standalone = await standaloneScopeProbeInFlight

@@ -53,12 +53,7 @@ function prepareDesktopOwnerScope(
 ): Promise<ProviderOwnerScope | undefined> | null {
   const pending = prepareAppProviderOwnerScope()
   const dir = env.XDG_RUNTIME_DIR
-  if (
-    !dir ||
-    !isAbsolute(dir) ||
-    dir === process.env.XDG_RUNTIME_DIR ||
-    (!pending && !canProbeProviderRuntimeDir())
-  ) {
+  if (!dir || !isAbsolute(dir) || (!pending && !canProbeProviderRuntimeDir())) {
     return pending?.then(() => undefined) ?? null
   }
   // A launch-specific runtime must never select the manager for another provider.

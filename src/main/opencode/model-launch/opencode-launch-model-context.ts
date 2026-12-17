@@ -181,6 +181,13 @@ async function stopSupervisedPreflight(
   child: ProviderChild,
   closed: Promise<boolean>
 ): Promise<boolean> {
+  // A canceled deferred owner closes without emitting a process exit.
+  if (child.ownerScopeReady && !child.pid) {
+    child.kill()
+    if (await withTimeout(closed, SUPERVISOR_PIPE_CLOSE_MS, false)) {
+      return child.groupVerdict === 'exited'
+    }
+  }
   if (!child.pid && !child.ready) {
     return true
   }

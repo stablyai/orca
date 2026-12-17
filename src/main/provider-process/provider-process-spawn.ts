@@ -96,8 +96,14 @@ export function spawnProviderProcess(
       const ready = prepared.then(() => undefined)
       const owner = new DeferredProviderOwner(ready)
       const child = new DirectProviderChild(owner, spec, bootId)
+      const stopWatching = owner.onCanceled(() => owner.fail(new Error('Provider launch canceled')))
       void prepared
         .then((wrap) => {
+          stopWatching()
+          if (owner.canceled) {
+            owner.fail(new Error('Provider launch canceled'))
+            return
+          }
           assertProviderSpawnAllowed()
           const scoped = scopedOwnerSpec(spec, wrap)
           return launchProviderOwnerOnWorker(
