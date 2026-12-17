@@ -4,7 +4,10 @@
 
 import { assertBotGroupSessionAccess } from '../../../../../bots/bot-group-session-access'
 import { agentSessionRefusalError } from '../../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import {
+  AGENT_SESSION_CLOSE_ONLY_CLIENT_CAPABILITY,
+  AGENT_SESSION_RENAME_ONLY_CLIENT_CAPABILITY
+} from '../../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionCaller } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
@@ -154,6 +157,22 @@ export async function requireRenameStructuredHost(
     return requireInstalledStructuredHost(ctx, sessionId)
   }
   assertBotGroupSessionAccess(ctx.runtime, sessionId)
+  if (!getStructuredAgentSessionHost()) {
+    await ctx.runtime.ensureStructuredAgentSessionHost()
+  }
+  return requireHostOrRefusal()
+}
+
+/** Closing reads no journal, so a paired runtime client that asked only to close chats (the CLI) may.
+ *  Builds the host first when this process has none, as a close of a chat at rest needs it. */
+export async function requireCloseChatHost(ctx: RpcContext): Promise<StructuredAgentSessionHost> {
+  if (
+    !supportsStructuredSessions(ctx) &&
+    (ctx.clientKind !== 'runtime' ||
+      !ctx.clientCapabilities?.includes(AGENT_SESSION_CLOSE_ONLY_CLIENT_CAPABILITY))
+  ) {
+    requireStructuredCapability(ctx)
+  }
   if (!getStructuredAgentSessionHost()) {
     await ctx.runtime.ensureStructuredAgentSessionHost()
   }

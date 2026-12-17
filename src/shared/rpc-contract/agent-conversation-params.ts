@@ -1,6 +1,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { AGENT_STATUS_STATES } from '../agent-status/contracts/agent-status-types'
+import { AGENT_CHAT_CLOSE_MAX_IDS } from '../agent-conversations/agent-chat-close-contracts'
 import {
   AGENT_READ_MAX_LIMIT,
   AGENT_WAIT_MAX_MS
@@ -48,4 +49,14 @@ export const AgentWaitParams = lazyZodSchema(() =>
       ),
     timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional()
   })
+)
+
+export const AgentCloseChatParams = lazyZodSchema(() =>
+  z
+    .object({
+      ids: z.array(requiredString('Missing chat session ID')).min(1).max(AGENT_CHAT_CLOSE_MAX_IDS),
+      force: z.boolean().optional(),
+      dryRun: z.boolean().optional()
+    })
+    .strict()
 )
