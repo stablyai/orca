@@ -221,7 +221,8 @@ export abstract class RateLimitServiceState {
 
   protected abstract getState(): Promise<RateLimitState>
   setUsageHistoryRecorder(recorder: UsageHistoryRecorder): void {
-    void ((this.usageHistory = recorder), recorder.record(this.state))
+    this.usageHistory = recorder
+    recorder.record(this.state)
     // A client that read state before the saved history loaded gets it without waiting for a poll.
     void recorder.loaded.then(() => this.usageHistory === recorder && this.pushToRenderer())
   }

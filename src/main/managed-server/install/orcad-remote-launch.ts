@@ -184,7 +184,7 @@ function setsidLaunchTail(
       `${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS && exec "$@"' orcad-launch "$orcad_spid"`,
     '"$orcad_login_umask" "$orcad_ticket" "$orcad_lboot" "$orcad_lmid" "$orcad_flk" "$orcad_pid-boot" "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',
     `--json --bind ${quotePosixShell(spec.bindHost)} --port ${String(spec.port)} > ${readiness} 2>> ${log} < /dev/null && { printf "%s\\n" ${ORCAD_LAUNCH_SPAWNED_MARKER};`,
-    'orcad_send=$(($(date +%s) + 5)); while [ ! -s "$orcad_spid" ] && [ "$(date +%s)" -lt "$orcad_send" ]; do sleep "${orcad_wstep:-0.05}"; done; ' +
+    'orcad_send=$(($(date +%s) + 5)); while [ ! -s "$orcad_spid" ] && [ "$(date +%s)" -lt "$orcad_send" ]; do orcad_wstep; done; ' +
       'if [ ! -s "$orcad_spid" ]; then rm -f "$orcad_ticket" 2>/dev/null; sleep 0.05 2>/dev/null || :; ' +
       'orcad_bg=$(cat "$orcad_spid" 2>/dev/null); rm -f "$orcad_spid" 2>/dev/null; ' +
       `case "$orcad_bg" in "" | *[!0-9]* ) ;; * ) printf "%s\\n%s\\n" ${ORCAD_LAUNCH_SPAWNED_MARKER} "$orcad_bg"; orcad_wait_exec "$orcad_bg" ;; esac; false; ` +
