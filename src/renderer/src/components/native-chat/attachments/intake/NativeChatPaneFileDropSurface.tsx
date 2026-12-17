@@ -97,7 +97,12 @@ export function NativeChatPaneFileDropSurface({
       const claim = claimForTarget(event.target)
       return Boolean(claim && !claim.disabled)
     },
-    captureDestination: (event) => claimForTarget(event.target)?.captureExternalDrop(),
+    captureDestination: (event) => {
+      const destination = claimForTarget(event.target)?.captureExternalDrop()
+      // A drop from another app leaves that app active, so typing would still go there.
+      window.api.ui.activateWindow()
+      return destination
+    },
     // An accepted drop belongs to the composer captured at drop time, which settles or reports it even if this pane is gone.
     isDestinationLive: ({ destination }) => destination !== undefined,
     onDrop: async (prepared, { destination }) => {

@@ -84,6 +84,8 @@ export type UiWindowApi = {
   onFullscreenChanged: (callback: (isFullScreen: boolean) => void) => () => void
   /** Fires when the user starts dragging the window (macOS/Windows). */
   onWindowWillMove?: (callback: () => void) => () => void
+  /** Brings the calling window and the app to the foreground. Only for a user gesture on that window. */
+  activateWindow: () => void
   minimize: () => void
   maximize: () => void
   isMaximized: () => Promise<boolean>

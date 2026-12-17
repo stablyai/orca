@@ -234,7 +234,8 @@ describe('PendingNativeChatCreation file drops', () => {
       failures: []
     }))
     vi.stubGlobal('api', {
-      fs: { getPathForFile: () => '/Users/me/Desktop/shot.png', prepareDroppedPaths }
+      fs: { getPathForFile: () => '/Users/me/Desktop/shot.png', prepareDroppedPaths },
+      ui: { activateWindow: () => {} }
     })
     setEntry({ status: 'creating', phase: 'creating' })
     render(<PendingNativeChatCreation creationId={CREATION_ID} />)
@@ -268,7 +269,8 @@ describe('PendingNativeChatCreation file drops', () => {
       fs: {
         getPathForFile: () => '/Users/me/Desktop/shot.png',
         prepareDroppedPaths: () => preparation.promise
-      }
+      },
+      ui: { activateWindow: () => {} }
     })
     setEntry({ status: 'creating', phase: 'creating' })
     const { unmount } = render(<PendingNativeChatCreation creationId={CREATION_ID} />)
