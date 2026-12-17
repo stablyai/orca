@@ -170,7 +170,7 @@ index e2f9bc9131077b53ebc32d207207ad82804ff185..6c63bfaaf75128d88f9a2efece134763
      Terminal.prototype._parseEnv = function (env) {
          var keys = Object.keys(env || {});
 diff --git a/lib/unixTerminal.js b/lib/unixTerminal.js
-index 1ec12f796a822c78fba9ad7f6448c3987e325c23..900090305ed03e7334caed0cb3f91dc1352507f7 100644
+index 1ec12f796a822c78fba9ad7f6448c3987e325c23..77713d732acace52f73e043efd5c4a1d05b608b0 100644
 --- a/lib/unixTerminal.js
 +++ b/lib/unixTerminal.js
 @@ -28,8 +28,12 @@ var native = utils_1.loadNativeModule('pty');
@@ -237,7 +237,7 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..900090305ed03e7334caed0cb3f91dc1
          this._cols = cols;
          this._rows = rows;
      };
-@@ -273,24 +291,41 @@ var UnixTerminal = /** @class */ (function (_super) {
+@@ -273,24 +291,42 @@ var UnixTerminal = /** @class */ (function (_super) {
      return UnixTerminal;
  }(terminal_1.Terminal));
  exports.UnixTerminal = UnixTerminal;
@@ -248,6 +248,7 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..900090305ed03e7334caed0cb3f91dc1
 + * agent). Re-measure both before changing.
 + */
 +var EAGAIN_RETRY_DELAY_MS = 1;
++var IMMEDIATE_RETRIES = 3;
 +var MAX_WRITE_BYTES = 1024;
  /**
   * A custom write stream that writes directly to a file descriptor with proper
@@ -284,7 +285,7 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..900090305ed03e7334caed0cb3f91dc1
          var buffer = typeof data === 'string'
              ? Buffer.from(data, this._encoding)
              : Buffer.from(data);
-@@ -301,45 +336,41 @@ var CustomWriteStream = /** @class */ (function () {
+@@ -301,45 +337,43 @@ var CustomWriteStream = /** @class */ (function () {
              }
          }
      };
@@ -345,8 +346,10 @@ index 1ec12f796a822c78fba9ad7f6448c3987e325c23..900090305ed03e7334caed0cb3f91dc1
 +            written = 0;
 +        }
 +        // Give an active reader three event-loop turns before pacing a stalled one.
-+        if (!written && misses >= 3) {
-+            this._writeRetry = setTimeout(function () { return _this._processWriteQueue(misses); }, EAGAIN_RETRY_DELAY_MS);
++        if (!written && misses >= IMMEDIATE_RETRIES) {
++            // Only slow down for a blocked reader. Any partial write resets the delay.
++            var delay = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
++            this._writeRetry = setTimeout(function () { return _this._processWriteQueue(misses + 1); }, delay);
 +            return;
 +        }
 +        task.offset += written;
@@ -1710,7 +1713,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..4b0c4d6fbd7e437d08e50661777885c7
  }
  
 diff --git a/src/unixTerminal.ts b/src/unixTerminal.ts
-index 98733dc0cd752b554bd94e45904ca341ad141bba..dc02fb89f1e73ec7c19b68ecd829a8b42b46e72c 100644
+index 98733dc0cd752b554bd94e45904ca341ad141bba..f962b291f9a61c652e0012eb4e3ada5c41d7b25f 100644
 --- a/src/unixTerminal.ts
 +++ b/src/unixTerminal.ts
 @@ -109,8 +109,7 @@ export class UnixTerminal extends Terminal {
@@ -1753,7 +1756,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..dc02fb89f1e73ec7c19b68ecd829a8b4
      this._cols = cols;
      this._rows = rows;
    }
-@@ -306,6 +314,15 @@ interface IWriteTask {
+@@ -306,6 +314,16 @@ interface IWriteTask {
    offset: number;
  }
  
@@ -1764,12 +1767,13 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..dc02fb89f1e73ec7c19b68ecd829a8b4
 + * agent). Re-measure both before changing.
 + */
 +const EAGAIN_RETRY_DELAY_MS = 1;
++const IMMEDIATE_RETRIES = 3;
 +const MAX_WRITE_BYTES = 1024;
 +
  /**
   * A custom write stream that writes directly to a file descriptor with proper
   * handling of backpressure and errors. This avoids some event loop exhaustion
-@@ -314,22 +331,33 @@ interface IWriteTask {
+@@ -314,22 +332,33 @@ interface IWriteTask {
  class CustomWriteStream implements IDisposable {
  
    private readonly _writeQueue: IWriteTask[] = [];
@@ -1810,7 +1814,7 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..dc02fb89f1e73ec7c19b68ecd829a8b4
      const buffer = typeof data === 'string'
        ? Buffer.from(data, this._encoding)
        : Buffer.from(data);
-@@ -342,47 +370,39 @@ class CustomWriteStream implements IDisposable {
+@@ -342,47 +371,41 @@ class CustomWriteStream implements IDisposable {
      }
    }
  
@@ -1873,8 +1877,10 @@ index 98733dc0cd752b554bd94e45904ca341ad141bba..dc02fb89f1e73ec7c19b68ecd829a8b4
 +      written = 0;
 +    }
 +    // Give an active reader three event-loop turns before pacing a stalled one.
-+    if (!written && misses >= 3) {
-+      this._writeRetry = setTimeout(() => this._processWriteQueue(misses), EAGAIN_RETRY_DELAY_MS);
++    if (!written && misses >= IMMEDIATE_RETRIES) {
++      // Only slow down for a blocked reader. Any partial write resets the delay.
++      const delay = misses >= IMMEDIATE_RETRIES + 32 ? 2 : EAGAIN_RETRY_DELAY_MS;
++      this._writeRetry = setTimeout(() => this._processWriteQueue(misses + 1), delay);
 +      return;
 +    }
 +    task.offset += written;

@@ -265,5 +265,98 @@ describe('BotController', () => {
       )
       expect((await bots.setAvatarImage(bot.id, squarePng(512, 1), 1)).avatarRevision).toBe(2)
     })
+
+    it('reads uploaded and non-SHA256 migrated avatars with their stored label, and nulls mascots', async () => {
+      const bot = await bots.create({ name: 'Reviewer', avatar: mascotAvatar('A1') })
+      expect(await bots.readAvatarUpload(bot.id)).toEqual({ png: null, avatar: null })
+
+      const firstPng = squarePng(512, 1)
+      const uploaded = await bots.setAvatarImage(bot.id, firstPng)
+      expect(await bots.readAvatarUpload(bot.id)).toEqual({
+        png: Buffer.from(firstPng),
+        avatar: uploaded.avatar
+      })
+
+      store.saveBot({ ...uploaded, avatar: 'upload:migrated-1700000000' })
+      expect(await bots.readAvatarUpload(bot.id)).toEqual({
+        png: Buffer.from(firstPng),
+        avatar: 'upload:migrated-1700000000'
+      })
+    })
+
+    it('serializes readAvatarUpload against concurrent setAvatarImage so bytes and label never tear', async () => {
+      const bot = await bots.create({ name: 'Reviewer' })
+      await bots.setAvatarImage(bot.id, squarePng(512, 1))
+      const secondPng = squarePng(512, 2)
+      const originalWriteBytes = localBotHomeFilesystem.writeBytes.bind(localBotHomeFilesystem)
+      let concurrentRead: Promise<{ png: Buffer | null; avatar: string | null }> | null = null
+      let releaseWrite: (() => void) | null = null
+      const writeGate = new Promise<void>((resolve) => {
+        releaseWrite = resolve
+      })
+
+      vi.spyOn(localBotHomeFilesystem, 'writeBytes').mockImplementationOnce(async (path, bytes) => {
+        await originalWriteBytes(path, bytes)
+        // avatar.png now holds secondPng while the store still holds the first avatar label.
+        concurrentRead = bots.readAvatarUpload(bot.id)
+        await writeGate
+      })
+
+      try {
+        const writePromise = bots.setAvatarImage(bot.id, secondPng)
+        while (!concurrentRead) {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        }
+        releaseWrite!()
+        const [saved, observed] = await Promise.all([writePromise, concurrentRead])
+        expect(observed).toEqual({
+          png: Buffer.from(secondPng),
+          avatar: saved.avatar
+        })
+      } finally {
+        vi.restoreAllMocks()
+      }
+    })
+
+    it('runs readAvatarUpload outside the controller queue and retries if setAvatarImage lands mid-read', async () => {
+      const bot = await bots.create({ name: 'Reviewer' })
+      await bots.setAvatarImage(bot.id, squarePng(512, 1))
+      const secondPng = squarePng(512, 2)
+      const originalReadBytes = localBotHomeFilesystem.readBytes.bind(localBotHomeFilesystem)
+      let enteredRead!: () => void
+      const readStarted = new Promise<void>((resolve) => {
+        enteredRead = resolve
+      })
+      let releaseRead!: () => void
+      const readGate = new Promise<void>((resolve) => {
+        releaseRead = resolve
+      })
+      const order: string[] = []
+
+      vi.spyOn(localBotHomeFilesystem, 'readBytes').mockImplementationOnce(async (path) => {
+        enteredRead()
+        await readGate
+        order.push('first-read')
+        return originalReadBytes(path)
+      })
+
+      try {
+        const readPromise = bots.readAvatarUpload(bot.id)
+        await readStarted
+        await bots.update(bot.id, { name: 'Fast' })
+        order.push('update')
+        const saved = await bots.setAvatarImage(bot.id, secondPng)
+        order.push('set-avatar')
+        releaseRead()
+        const observed = await readPromise
+        expect(order).toEqual(['update', 'set-avatar', 'first-read'])
+        expect(observed).toEqual({
+          png: Buffer.from(secondPng),
+          avatar: saved.avatar
+        })
+      } finally {
+        vi.restoreAllMocks()
+      }
+    })
   })
 })

@@ -34,6 +34,7 @@ import {
   usePrDetailsUpdatedAtSync,
   usePrSidebarDemand
 } from './use-gitlab-mr-sidebar-read'
+import { useMobilePrMergeabilityRecheck } from './use-mobile-pr-mergeability-recheck'
 
 export type PrSidebarControllerInput = {
   hostId: string
@@ -91,12 +92,15 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
   const reviewQuery = useHostQuery(prBranchReviewQuery, host, target, branchInput ?? NO_BRANCH, {
     enabled: demanded && isSupportedRepo && branchInput !== null
   })
-  const review = useLastShownData(reviewQuery.data, reviewScope)
-  const pr = review?.kind === 'found' ? review.pr : null
+  const shownReview = useLastShownData(reviewQuery.data, reviewScope)
   const reviewProvider: PrSidebarProvider =
-    review?.kind === 'found'
-      ? (review.provider ?? supportedProvider ?? 'github')
+    shownReview?.kind === 'found'
+      ? (shownReview.provider ?? supportedProvider ?? 'github')
       : (supportedProvider ?? 'github')
+  const shown = demanded && isSupportedRepo && branch !== null
+  // GitHub's settled mergeability reaches the merge control and the next step through the same PR.
+  const review = useMobilePrMergeabilityRecheck(input, target, shownReview, reviewProvider, shown)
+  const pr = review?.kind === 'found' ? review.pr : null
   const isGitLabReview = reviewProvider === 'gitlab'
   const gitlabProject = review?.kind === 'found' ? (review.gitlabProject ?? null) : null
   const resource = pr ? prSidebarResourceKey(pr, reviewProvider, gitlabProject) : null
@@ -174,7 +178,6 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
   const detailsFailed = isGitLabReview
     ? isSidebarQueryReadFailed(gitlabDetailsQuery)
     : isSidebarQueryReadFailed(detailsQuery)
-  const shown = demanded && isSupportedRepo && branch !== null
   const state = useMemo(
     () =>
       assemblePrSidebarState({

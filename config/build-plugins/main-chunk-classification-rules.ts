@@ -16,6 +16,13 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/updater/lifecycle/serve-supervisor-install-park.ts'
 ] as const
 
+// The renderer's first agentSession RPCs; packed-backend-lazy-misc would also load every lazy domain.
+export const PACKED_BACKEND_AGENT_SESSION_CHUNK = 'packed-backend-lazy-agent-session'
+export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
+  '/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts',
+  '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts'
+] as const
+
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
   '/src/main/startup/main-process-ready-runtime.ts',
@@ -105,11 +112,19 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/worktrees/listing/folder-repo-git-upgrade.ts',
   '/src/main/runtime/rpc/methods/session-tabs/session-tabs.ts',
   '/src/main/runtime/rpc/methods/session-tabs/session-tab-open-file-method.ts',
+  // A populated profile checks repo hooks, git status/ignores, and PR status on boot.
+  '/src/main/ipc/hooks/register-worktree-hook-check-handler.ts',
+  '/src/main/ipc/filesystem/source-control/filesystem-git-status-handlers.ts',
+  '/src/main/ipc/source-control/hosted-review-for-branch.ts',
+  '/src/main/gitlab/projects/gitlab-project-slug.ts',
   // Updater setup runs after first paint, even when no check is due.
   '/src/main/updater/updater-service.ts',
   '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
   '/src/main/updater/releases/updater-emergency-policy.ts',
-  '/src/main/updater/releases/updater-release-policy.ts'
+  '/src/main/updater/releases/updater-release-policy.ts',
+  // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
+  '/src/shared/concurrency/coalescing-keyed-runner.ts',
+  '/src/main/archive/ustar-entry-header.ts'
 ] as const
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.
