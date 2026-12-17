@@ -5,21 +5,32 @@ import {
   gatherBotMemorySources
 } from '../../../shared/bots/bot-memory-source'
 import { readJournalDomainBotMemorySources } from './journal-domain-bot-memory-sources'
+import { readJournalDomainTurnRanSince } from './journal-domain-send-and-prompt-reads'
 import type {
   JournalSqlDatabaseRead,
   JournalSqlDatabaseReadResult
 } from './journal-sql-database-read-types'
+import { journalChatEpoch } from './journal-sql-read-transaction'
 import { JournalSqlScope } from './journal-sql-scope'
 
 export type JournalSqlBotPeerRead = Extract<
   JournalSqlDatabaseRead,
-  { kind: 'turns-ran-since' | 'bot-memory-sources-batch' }
+  { kind: 'turn-overlaps' | 'turns-ran-since' | 'bot-memory-sources-batch' }
 >
 
 export function readJournalSqlBotPeer(
   db: Database.Database,
   operation: JournalSqlBotPeerRead
 ): Extract<JournalSqlDatabaseReadResult, { kind: JournalSqlBotPeerRead['kind'] }> {
+  if (operation.kind === 'turn-overlaps') {
+    const ran = operation.chats.map(({ sessionId, openedAt }) => {
+      const epoch = journalChatEpoch(db, sessionId)
+      return epoch === null
+        ? null
+        : readJournalDomainTurnRanSince(new JournalSqlScope(db, sessionId, epoch), openedAt)
+    })
+    return { kind: operation.kind, ran }
+  }
   return operation.kind === 'turns-ran-since'
     ? {
         kind: 'turns-ran-since',

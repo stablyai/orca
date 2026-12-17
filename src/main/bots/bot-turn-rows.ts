@@ -193,6 +193,38 @@ export function peerTurnRows(
 /** One of the bot's conversations at a turn end, and where its last end read through. */
 export type BotTurnBeside = { sessionId: string; scannedThrough: number | null; epoch?: number }
 
+/** Same-bot peers that may have overlapped a turn opened at `opened` (settled-before peers excluded). */
+export function eligibleTurnPeers(
+  given: ReadonlyMap<
+    string,
+    {
+      botId: string
+      scannedThrough: number | null
+      turnActive: boolean
+      lastTurnCompletedAt: number | null
+      turnEpoch: number
+    }
+  >,
+  sessionId: string,
+  botId: string,
+  opened: number | null
+): BotTurnBeside[] {
+  const peers: BotTurnBeside[] = []
+  for (const [id, other] of given) {
+    if (
+      id !== sessionId &&
+      other.botId === botId &&
+      (opened === null ||
+        other.turnActive ||
+        other.lastTurnCompletedAt === null ||
+        other.lastTurnCompletedAt >= opened)
+    ) {
+      peers.push({ sessionId: id, scannedThrough: other.scannedThrough, epoch: other.turnEpoch })
+    }
+  }
+  return peers
+}
+
 /** The bot's other conversations at a turn end, each read once and only when asked: where the facts
  *  the turn's window wrote came from, and whether no other turn ran beside it since `opened`. The
  *  ended chat's first end since start reads its whole history's sources, as its window opens there;

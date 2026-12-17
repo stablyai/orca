@@ -25,6 +25,7 @@ import {
   besideTurn,
   type BotChatJournal,
   type BotTurnBeside,
+  eligibleTurnPeers,
   peerTurnRows,
   turnOpenedAt,
   turnRows,
@@ -160,17 +161,7 @@ export function endBotTurnMemory(
           own,
           opened,
           chats,
-          () =>
-            [...given].flatMap(([id, other]) =>
-              id !== sessionId &&
-              other.botId === entry.botId &&
-              (opened === null ||
-                other.turnActive ||
-                other.lastTurnCompletedAt === null ||
-                other.lastTurnCompletedAt >= opened)
-                ? [{ sessionId: id, scannedThrough: other.scannedThrough, epoch: other.turnEpoch }]
-                : []
-            ),
+          () => eligibleTurnPeers(given, sessionId, entry.botId, opened),
           MAX_CONCURRENT_WRITER_PEERS
         )
         const ended = turnRows(journal, turnId, turn)
