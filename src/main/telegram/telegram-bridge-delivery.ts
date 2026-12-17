@@ -2,6 +2,7 @@
 import { randomBytes } from 'node:crypto'
 import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
 import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { Delivery } from '../external-conversations/external-conversation-types'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type {
@@ -129,10 +130,11 @@ export async function resolveTelegramCallback(params: {
   seam: ExternalConversationSeam | null
   host: () => ExternalConversationHost
   resolveStop: (token: string) => StopTarget | undefined
+  onStopResult?: (externalId: string, token: string, res: Delivery) => Promise<void> | void
   prompts: ConnectorPromptCards<PendingTelegramPrompt>
   answering: Set<string>
 }): Promise<void> {
-  const { cb, client, seam, host, resolveStop, prompts, answering } = params
+  const { cb, client, seam, host, resolveStop, onStopResult, prompts, answering } = params
   const answer = (text?: string, showAlert?: boolean) =>
     client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
   const allowed = canActOnLocalConversation(
@@ -142,11 +144,12 @@ export async function resolveTelegramCallback(params: {
     cb.botRef.ownerUserId,
     cb.senderId
   )
+  if (!allowed) {
+    const verb = cb.action === 'stop' ? 'stop' : 'answer'
+    await answer(`Only the owner or invited people can ${verb} this.`, true)
+    return
+  }
   if (cb.action === 'stop') {
-    if (!allowed) {
-      await answer('Only the owner or invited people can stop this.', true)
-      return
-    }
     const target = resolveStop(cb.token)
     if (!target || !seam) {
       await answer('No active turn to stop.')
@@ -154,11 +157,8 @@ export async function resolveTelegramCallback(params: {
     }
     await answer('Stopping…')
     const key = { source: 'telegram' as const, externalId: target.externalId }
-    await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
-    return
-  }
-  if (!allowed) {
-    await answer('Only the owner or invited people can answer this.', true)
+    const res = await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
+    await onStopResult?.(target.externalId, cb.token, res)
     return
   }
   const pending = prompts.find(cb.token)

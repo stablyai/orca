@@ -270,8 +270,7 @@ export class StructuredAgentSessionClientDelivery {
 
   readStatusSummary = (id: string) => this.statusFeed.readPublished(id)
   readPublishedWork = (id: string) => this.statusFeed.readPublishedWork(id)
-  subscribeTurnCompletions = (sub: TurnCompletionSubscriber) =>
-    this.turnCompletionFeed.subscribe(sub)
+  subscribeTurnCompletions = (s: TurnCompletionSubscriber) => this.turnCompletionFeed.subscribe(s)
 
   /** Closing handles retains session-list rows; agent-status retains them only while tabs need them. */
   closeSession(sessionId: string, options: { listed: boolean }): void {
@@ -297,6 +296,7 @@ export class StructuredAgentSessionClientDelivery {
     await Promise.all([this.drainChildWork(), this.drainStatusWrites()])
     this.stopAtRestCommandUpdates()
     this.sendSettlement.closeAll()
+    this.subscribers.liveTextObservers.clear()
     for (const c of [this.requestFailures, this.turnCompletionFeed, this.journalObservers]) {
       c.clear()
     }

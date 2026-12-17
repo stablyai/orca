@@ -25,22 +25,29 @@ export async function cancelConversation(
   key: ConversationKey,
   signal: AbortSignal,
   /** A Stop bound to a turn: false once that turn is no longer current. */
-  turnIsCurrent: () => boolean = () => true
+  turnIsCurrent: () => boolean = () => true,
+  /** When bound to a specific turn, avoid aborting unrelated queued follow-ups and pass hostTurnId. */
+  target?: { bound?: boolean; hostTurnId?: string }
 ): Promise<Delivery> {
   if (signal.aborted) {
     return refused('connectors_disabled')
   }
-  const id = conversationId(key)
-  const settling = seam.chain.cancel(id, 'conversation_cancelled')
-  // A queued start links its chat before settling; wait before looking up the chat.
-  const headRefused = settling
-    ? await withTimeout<boolean | null>(settling, CANCEL_SETTLE_TIMEOUT_MS, null)
-    : false
-  if (signal.aborted) {
-    return refused('connectors_disabled')
-  }
-  if (headRefused === null) {
-    return refused('agent_not_reachable')
+  let headRefused = false
+  let settling: Promise<boolean> | null = null
+  if (!target?.hostTurnId) {
+    const id = conversationId(key)
+    settling = seam.chain.cancel(id, 'conversation_cancelled')
+    // A queued start links its chat before settling; wait before looking up the chat.
+    const settled = settling
+      ? await withTimeout<boolean | null>(settling, CANCEL_SETTLE_TIMEOUT_MS, null)
+      : false
+    if (signal.aborted) {
+      return refused('connectors_disabled')
+    }
+    if (settled === null) {
+      return refused('agent_not_reachable')
+    }
+    headRefused = settled
   }
   // Settling can outlast the bound turn; a later one is not this Stop's.
   if (!turnIsCurrent()) {
@@ -57,5 +64,12 @@ export async function cancelConversation(
     }
     throw new Error('external_conversation_not_found')
   }
-  return stopChat(currentChat(host.chat), linked.link, signal)
+  return stopChat(
+    currentChat(host.chat),
+    linked.link,
+    signal,
+    target?.bound || target?.hostTurnId !== undefined
+      ? { isCurrent: turnIsCurrent, hostTurnId: target.hostTurnId }
+      : undefined
+  )
 }

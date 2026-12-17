@@ -13,15 +13,16 @@ import { ConnectorPromptCards } from '../external-conversations/connector-prompt
 import {
   parseTelegramConversationExternalId,
   type TelegramRoutedCallback,
+  type TelegramRoutedDraftStop,
   type TelegramRoutedMessage
 } from './telegram-addressing'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import {
   postTelegramPrompt,
-  resolveTelegramCallback,
   retireTelegramPrompts,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
+import { TelegramBridgeDraftController } from './telegram-bridge-draft'
 import {
   createTelegramTurnUi,
   finishAdmittedTelegramTurns,
@@ -48,10 +49,12 @@ export type TelegramBridgeDeps = {
   replyJournal?: () => ConnectorReplyJournal | null
   now?: () => number
   statusThrottleMs?: number
+  draftThrottleMs?: number
 }
 
 export class TelegramBridge {
   private readonly turnUi: TelegramTurnUi
+  private readonly drafts: TelegramBridgeDraftController
   private readonly ackReactions: ConnectorAckReactions<{ chatId: number; messageId: number }>
   private readonly prompts = new ConnectorPromptCards<PendingTelegramPrompt>((p) => p.token)
   private readonly answering = new Set<string>()
@@ -70,10 +73,12 @@ export class TelegramBridge {
     }, '[telegram-bridge]')
     this.turnUi = createTelegramTurnUi({
       ...deps,
-      now: () => this.now(),
+      now: this.now,
       liveness: deps,
+      slotHooks: () => this.drafts,
       onGone: (slot) => this.ackReactions.clear(slot.accountId, slot.deliveryIds)
     })
+    this.drafts = new TelegramBridgeDraftController({ ...deps, turnUi: this.turnUi, now: this.now })
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
@@ -94,6 +99,7 @@ export class TelegramBridge {
   }
 
   clearBot(id?: string): void {
+    this.drafts.clearBot(id)
     this.turnUi.clearAccount(id)
     this.ackReactions.forget(id)
     void (id ? this.sweeping.delete(id) : this.sweeping.clear())
@@ -185,20 +191,13 @@ export class TelegramBridge {
     }
   }
 
-  handleCallback = (cb: TelegramRoutedCallback): Promise<void> => {
-    const client = this.deps.getClient(cb.botRef.telegramBotId)
-    return client
-      ? resolveTelegramCallback({
-          cb,
-          client,
-          seam: this.deps.seam(),
-          host: this.deps.host,
-          resolveStop: (token) => this.turnUi.resolveStopByToken(token),
-          prompts: this.prompts,
-          answering: this.answering
-        })
-      : Promise.resolve()
-  }
+  handleInteraction = (d: TelegramRoutedCallback | TelegramRoutedDraftStop): Promise<void> =>
+    d.kind === 'callback' ? this.handleCallback(d) : this.handleDraftStop(d)
+
+  handleDraftStop = (stop: TelegramRoutedDraftStop): Promise<void> => this.drafts.handleStop(stop)
+
+  handleCallback = (cb: TelegramRoutedCallback): Promise<void> =>
+    this.drafts.handleCallback(cb, this.prompts, this.answering)
 
   drainReplies = (onlyBotId?: string): Promise<void> =>
     Promise.all(
@@ -283,6 +282,7 @@ export class TelegramBridge {
     if (!target || (!client && event.kind !== 'turn-ended' && event.kind !== 'unlinked')) {
       return
     }
+    const stopDraft = this.drafts.prepareSeamEvent(externalId, event)
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
     }
@@ -300,8 +300,9 @@ export class TelegramBridge {
       return finishAdmittedTelegramTurns({ ...shared, botId: target.telegramBotId })
     }
     if (event.kind === 'activity' && client) {
-      await this.turnUi.handleActivity(externalId, event.text || 'Working on it…', event.turnId)
+      await this.drafts.handleActivity(externalId, event)
     } else if (event.kind === 'turn-ended') {
+      await stopDraft
       await settleTelegramTurnEnd({
         ...shared,
         retryTimers: this.retryTimers,
@@ -310,7 +311,7 @@ export class TelegramBridge {
         bot: this.deps.getBotForTelegramId(target.telegramBotId),
         event,
         hasJournal: Boolean(this.deps.replyJournal?.()),
-        drainReplies: (botId) => this.drainReplies(botId)
+        drainReplies: this.drainReplies
       })
     }
   }

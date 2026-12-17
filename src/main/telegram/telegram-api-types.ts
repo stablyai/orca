@@ -88,12 +88,93 @@ export type TelegramCallbackQuery = {
   data?: string
 }
 
+export type TelegramMessageGenerationStopped = {
+  chat: TelegramChat
+  message_thread_id?: number
+  draft_id: number
+}
+
 export type TelegramUpdate = {
   update_id: number
   message?: TelegramMessage
   edited_message?: TelegramMessage
   channel_post?: TelegramMessage
   callback_query?: TelegramCallbackQuery
+  stopped_message_generation?: TelegramMessageGenerationStopped
+}
+
+export const TELEGRAM_POLL_ALLOWED_UPDATES = [
+  'message',
+  'callback_query',
+  'stopped_message_generation'
+] as const
+
+export type TelegramSetMySettingsParams = {
+  canReadAllGroupMessages?: boolean
+  hasTopicsEnabled?: boolean
+  allowsUsersToCreateTopics?: boolean
+  hasTopicSidebar?: boolean
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+export type TelegramGetUpdatesParams = {
+  offset?: number
+  limit?: number
+  timeout?: number
+  allowedUpdates?: readonly string[]
+  signal?: AbortSignal
+  timeoutMs?: number
+}
+
+export type TelegramSendMessageParams = {
+  chatId: number | string
+  chatType?: TelegramChatType
+  text: string
+  parseMode?: 'HTML'
+  messageThreadId?: number
+  replyToMessageId?: number
+  replyMarkup?: TelegramInlineKeyboardMarkup
+  disableWebPagePreview?: boolean
+  signal?: AbortSignal
+}
+
+export type TelegramSendMessageHtmlParams = Omit<
+  TelegramSendMessageParams,
+  'parseMode' | 'text'
+> & {
+  html: string
+  plainFallback: string
+}
+
+export type TelegramEditMessageTextParams = {
+  chatId: number | string
+  messageId: number
+  text: string
+  parseMode?: 'HTML'
+  replyMarkup?: TelegramInlineKeyboardMarkup
+  disableWebPagePreview?: boolean
+  signal?: AbortSignal
+}
+
+export type TelegramSendMessageDraftParams = {
+  chatId: number
+  draftId: number
+  text?: string
+  parseMode?: 'HTML'
+  entities?: readonly TelegramMessageEntity[]
+  messageThreadId?: number
+  canStop?: boolean
+  keepOnStop?: boolean
+  signal?: AbortSignal
+}
+
+export type TelegramSendMessageDraftHtmlParams = Omit<
+  TelegramSendMessageDraftParams,
+  'parseMode' | 'text' | 'entities'
+> & {
+  html: string
+  plainFallback: string
 }
 
 export type TelegramWebhookInfo = {

@@ -49,7 +49,8 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'currentWork'
     | 'publishedWork'
     | 'conversation'
-  > & {
+  > &
+  Partial<Pick<StructuredAgentSessionHost, 'observeLiveText'>> & {
     deps: {
       store: {
         getConversation(sessionId: string): { currentFence: number; provider?: string } | null
@@ -254,13 +255,23 @@ export function chatIsIdle(chat: ConversationChat | null, sessionId: string): bo
 export async function stopChat(
   chat: ConversationChat | null,
   link: Pick<ExternalConversationLink, 'sessionId'>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  turn?: { isCurrent: () => boolean; hostTurnId?: string }
 ): Promise<Delivery> {
   const work = await chat?.currentWork(link.sessionId)
-  if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
-    return { outcome: 'accepted' }
+  if (turn && !turn.isCurrent()) {
+    return refused('turn_not_running')
   }
-  const mutation = envelope(chat, link, 'agentSession.cancel', {})
+  if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
+    return turn?.hostTurnId !== undefined ? refused('turn_not_running') : { outcome: 'accepted' }
+  }
+  const liveTurnId = work.activeTurnId?.() ?? null
+  if (turn?.hostTurnId !== undefined && liveTurnId !== null && liveTurnId !== turn.hostTurnId) {
+    return refused('turn_not_running')
+  }
+  const targetTurnId = turn ? (turn.hostTurnId ?? liveTurnId ?? undefined) : undefined
+  const fields = targetTurnId !== undefined ? { turnId: targetTurnId } : {}
+  const mutation = envelope(chat, link, 'agentSession.cancel', fields)
   if (!mutation) {
     return refused('agent_not_reachable')
   }
@@ -268,8 +279,17 @@ export async function stopChat(
     return refused(refusalOf(signal))
   }
   try {
-    const result = await chat.cancel(callerFor(link), { envelope: mutation })
-    return result.ok ? { outcome: 'accepted' } : refused('agent_not_reachable')
+    const result = await chat.cancel(callerFor(link), { envelope: mutation, ...fields })
+    if (!result.ok) {
+      return refused('agent_not_reachable')
+    }
+    if (targetTurnId !== undefined && result.value?.cancelled === false) {
+      const after = await chat.currentWork(link.sessionId).catch(() => null)
+      return after?.activeTurnId?.() === targetTurnId
+        ? refused('agent_not_reachable')
+        : refused('turn_not_running')
+    }
+    return { outcome: 'accepted' }
   } catch {
     return { outcome: 'unknown', reason: 'writer_failed' }
   }

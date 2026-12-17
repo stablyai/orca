@@ -9,6 +9,7 @@ import type {
 } from './agent-session-subscribe-input'
 
 import type { AgentSessionTurnActivity } from '../../../../../shared/agent-session/agent-session-wire'
+import { AgentSessionLiveTextObservers } from './agent-session-live-text-observers'
 import {
   publishSubscriberSnapshot,
   type SubscriberDeliveryPort
@@ -27,6 +28,7 @@ import { emptyAgentSessionBatch } from './agent-session-empty-batch'
 // Advance subscriber cursors independently, sending resets or reducer-projected batches as needed.
 
 export type { AgentSessionSubscribersHooks } from './agent-session-subscribe-input'
+export type { LiveTextObserver } from './agent-session-live-text-observers'
 
 export class AgentSessionSubscribers {
   private readonly lanes = new SubscriberLanes({
@@ -49,6 +51,7 @@ export class AgentSessionSubscribers {
     fail: (subscriber, error) => this.fail(subscriber, error)
   })
   private readonly bySession = new Map<string, Map<string, Subscriber>>()
+  readonly liveTextObservers = new AgentSessionLiveTextObservers()
   private readonly forkMarkers = new ForkMarkerSubscriptions(
     () => this.deliveryPort(),
     (id) => this.subscribers(id),
@@ -197,7 +200,10 @@ export class AgentSessionSubscribers {
       const recipients = [...liveText.liveTextRecipients(group, items.length > 0)]
       recipients.forEach((t) => this.isActive(t) && this.lanes.of(t).liveText(live))
     }
+    this.liveTextObservers.publish(sessionId, read)
   }
+
+  observeLiveText = this.liveTextObservers.observe
 
   /** What a request's frame captures with, outside any subscriber. */
   frameHooks = (sessionId: string, journal: AgentSessionJournal) =>
@@ -239,7 +245,10 @@ export class AgentSessionSubscribers {
   }
 
   liveTextReaders = (sessionId: string) =>
-    liveText.sessionLiveTextReaders(this.bySession.get(sessionId))
+    this.liveTextObservers.mergeReaders(
+      sessionId,
+      liveText.sessionLiveTextReaders(this.bySession.get(sessionId))
+    )
   /** A subscriber's newest live text as it opens, takes a snapshot, or says it is shown, counted
    *  against its cap. One behind a save gets none, leaving it for after its catch-up. */
   private sendLiveTail(subscriber: Subscriber, journal: AgentSessionJournal, fence: number) {

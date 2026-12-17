@@ -3,7 +3,13 @@ import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '../../shared/text/regex-escaping'
 import type { OwnerPlaceTarget } from '../local-connectors/admission'
-import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
+import type {
+  TelegramCallbackQuery,
+  TelegramChatType,
+  TelegramMessage,
+  TelegramMessageGenerationStopped,
+  TelegramUpdate
+} from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
 export const telegramReplyAccount = (id: string): string => `telegram:${id}`
@@ -57,10 +63,22 @@ export type TelegramRoutedCallback = {
   role: 'owner' | 'member' | 'unauthorized'
 }
 
+export type TelegramRoutedDraftStop = {
+  kind: 'draft-stop'
+  botRef: TelegramBotRef
+  bot: Bot
+  chatId: number
+  messageThreadId?: number
+  draftId: number
+  senderId: string
+  role: 'owner' | 'member'
+}
+
 export type TelegramRouteDecision =
   | { kind: 'ignore' }
   | TelegramRoutedMessage
   | TelegramRoutedCallback
+  | TelegramRoutedDraftStop
   | {
       kind: 'notice'
       botRef: TelegramBotRef
@@ -230,6 +248,46 @@ export function parseTelegramCallbackDecision(
   return prefix === 'p' && token && Number.isInteger(optionIndex) && optionIndex >= 0
     ? { ...base, action: 'prompt', token, optionIndex }
     : { kind: 'ignore' }
+}
+
+export function parseTelegramDraftStopDecision(
+  botRef: TelegramBotRef,
+  bot: Bot,
+  stopped: TelegramMessageGenerationStopped,
+  role: 'owner' | 'member' | null
+): TelegramRouteDecision {
+  if (stopped.chat.type !== 'private' || !role) {
+    return { kind: 'ignore' }
+  }
+  return {
+    kind: 'draft-stop',
+    botRef,
+    bot,
+    chatId: stopped.chat.id,
+    ...(stopped.message_thread_id !== undefined
+      ? { messageThreadId: stopped.message_thread_id }
+      : {}),
+    draftId: stopped.draft_id,
+    senderId: String(stopped.chat.id),
+    role
+  }
+}
+
+export function routeTelegramInteraction(
+  botRef: TelegramBotRef,
+  bot: Bot,
+  update: Pick<TelegramUpdate, 'callback_query' | 'stopped_message_generation'>,
+  roleOf: (senderId: string) => 'owner' | 'member' | null
+): TelegramRouteDecision | null {
+  if (update.callback_query) {
+    const role = roleOf(String(update.callback_query.from.id)) ?? 'unauthorized'
+    return parseTelegramCallbackDecision(botRef, bot, update.callback_query, role)
+  }
+  if (update.stopped_message_generation) {
+    const stopped = update.stopped_message_generation
+    return parseTelegramDraftStopDecision(botRef, bot, stopped, roleOf(String(stopped.chat.id)))
+  }
+  return null
 }
 
 export const telegramGreetingNotice = (

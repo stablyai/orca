@@ -1,6 +1,7 @@
 // Long-polling getUpdates and multipart response helpers for FakeTelegramServer.
 import type { ServerResponse } from 'node:http'
 import type { TelegramBotFullInfo, TelegramMessage, TelegramUpdate } from '../telegram-api-types'
+import { stripTelegramHtml, TELEGRAM_MAX_MESSAGE_CHARS } from '../telegram-format'
 import { sendJsonResponse } from './fake-telegram-pairing'
 
 export function parseMultipartFields(
@@ -81,6 +82,40 @@ export type FakeGetUpdatesBot = {
   webhookUrl: string
   queue: TelegramUpdate[]
   waiters: (() => void)[]
+}
+
+export function handleFakeSendMessageDraft(
+  body: Record<string, unknown>,
+  res: ServerResponse
+): void {
+  const chatId = Number(body.chat_id ?? 0)
+  if (!Number.isSafeInteger(chatId) || chatId <= 0) {
+    return sendJsonResponse(res, 400, {
+      ok: false,
+      error_code: 400,
+      description: 'Bad Request: sendMessageDraft is only supported in private chats'
+    })
+  }
+  const draftId = body.draft_id
+  if (typeof draftId !== 'number' || !Number.isSafeInteger(draftId) || draftId === 0) {
+    return sendJsonResponse(res, 400, {
+      ok: false,
+      error_code: 400,
+      description: 'Bad Request: draft_id must be a non-zero integer'
+    })
+  }
+  if (typeof body.text === 'string') {
+    const parsedLen =
+      body.parse_mode === 'HTML' ? stripTelegramHtml(body.text).length : body.text.length
+    if (parsedLen > TELEGRAM_MAX_MESSAGE_CHARS) {
+      return sendJsonResponse(res, 400, {
+        ok: false,
+        error_code: 400,
+        description: 'Bad Request: message is too long'
+      })
+    }
+  }
+  return sendJsonResponse(res, 200, { ok: true, result: true })
 }
 
 export async function handleFakeGetUpdates(

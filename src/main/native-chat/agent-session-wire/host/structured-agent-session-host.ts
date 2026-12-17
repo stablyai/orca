@@ -19,8 +19,8 @@ import { StructuredAgentSessionEventRecovery as EventRecovery } from '../termina
 import { StructuredAgentSessionBackgroundTaskChannel as Background } from '../publication/subscribers/structured-agent-session-background-task-channel'
 import { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
 import { createStructuredAgentSessionPublicationWiring } from './structured-agent-session-publication-wiring'
-import * as resume from '../recovery/structured-agent-session-restart-resume-host'
-import { structuredAgentSessionHostRestartResumeSurfaces } from '../recovery/structured-agent-session-restart-resume-wiring'
+import { createStructuredAgentSessionRestartResume as createRestartResume } from '../recovery/structured-agent-session-restart-resume-host'
+import { structuredAgentSessionHostRestartResumeSurfaces as restartSurfaces } from '../recovery/structured-agent-session-restart-resume-wiring'
 import * as conversation from '../delivery/structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
@@ -71,7 +71,7 @@ export class StructuredAgentSessionHost {
   readonly eventRecovery: EventRecovery
   private readonly background: Background
   private readonly rewindCheckpoints = createCheckpoints(() => this.collaborators())
-  readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
+  readonly restartResume: ReturnType<typeof createRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
 
@@ -127,11 +127,8 @@ export class StructuredAgentSessionHost {
       failStartingChild: (...args) => this.lifetime.failStartingChild(...args),
       trackOpen: (open) => this.tasks.trackAttach(open)
     })
-    this.restartResume = resume.createStructuredAgentSessionRestartResume(
-      deps,
-      this.sessions,
-      structuredAgentSessionHostRestartResumeSurfaces(this, this.clientDelivery, this.now)
-    )
+    const surfaces = restartSurfaces(this, this.clientDelivery, this.now)
+    this.restartResume = createRestartResume(deps, this.sessions, surfaces)
     this.lifetime = lifetime.createStructuredAgentSessionConversationLifetime({
       context: () => this.lifetimeContext(),
       sessions: this.sessions,
@@ -319,6 +316,7 @@ export class StructuredAgentSessionHost {
   readCurrentRequests: Background['currentRequests'] = (req) => this.background.currentRequests(req)
 
   observeJournalPublications = this.clientDelivery.observeJournalPublications
+  observeLiveText = this.clientDelivery.subscribers.observeLiveText
 
   subscribe: Background['subscribe'] = (i) => this.reads.subscribe(i, this.background)
 
