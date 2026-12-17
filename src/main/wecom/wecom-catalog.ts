@@ -1,4 +1,4 @@
-import { removalStaged, finishUnreadableRemoval } from './wecom-deletion-marker'
+import { removalStaged, finishWeComRemoval } from './wecom-deletion-marker'
 import { changeConnection } from '../bots/bot-connector-mutations'
 import type { WeComBotCredential, WeComCredentialStore } from './wecom-credential-store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
@@ -113,7 +113,7 @@ export async function recoverWeComBindings(
           if (staged || entry.pendingRemoval) {
             await store.deleteBotsForBot(botId)
             if (staged) {
-              await finishUnreadableRemoval(store.path, botId)
+              await finishWeComRemoval(store.path, botId)
             }
           }
         } catch {

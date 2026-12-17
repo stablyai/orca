@@ -1,4 +1,5 @@
-import { stageUnreadableRemoval } from '../wecom/wecom-deletion-marker'
+import { stat } from 'node:fs/promises'
+import { finishWeComRemoval, stageWeComRemoval } from '../wecom/wecom-deletion-marker'
 import type { Bot } from '../../shared/bot-types'
 // A deleted bot takes every local connector's connection, credentials and dedupe state with it.
 import type { LarkHostService } from '../lark/lark-host-install'
@@ -40,18 +41,24 @@ export async function prepareWeComRemoval(
     }
     return undefined
   }
-  try {
-    await store.stageRemoval(bot.id)
-  } catch {
-    if (bot.wecomBots?.length) {
-      await stageUnreadableRemoval(store.path, bot.id)
+  // Leave profiles that never configured WeCom untouched. Only ENOENT proves absence.
+  if (!bot.wecomBots?.length && !hosts.wecomHost && !lifecycle?.currentService?.()) {
+    try {
+      await stat(store.path)
+    } catch (error) {
+      if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+        return undefined
+      }
     }
-    console.warn('[wecom] credential file unavailable; deferring cleanup of deleted bot')
   }
+  // A downgrade can drop the catalog card while the encrypted registration survives.
+  // Record intent without opening the credential file or waiting for its mutation queue.
+  await stageWeComRemoval(store.path, bot.id)
   return async () => {
     try {
       const active = hosts.wecomHost ?? lifecycle?.currentService?.()
       await (active ? active.forgetBot(bot.id) : store.deleteBotsForBot(bot.id))
+      await finishWeComRemoval(store.path, bot.id)
     } catch {
       console.warn('[wecom] retrying pending credential removal at next startup')
     }

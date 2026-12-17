@@ -1,3 +1,6 @@
+import { prepareWeComRemoval } from '../connector-cloud/local-connector-bot-forget'
+import { removalStaged, stageWeComRemoval } from './wecom-deletion-marker'
+import { readFile, writeFile } from 'node:fs/promises'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -288,6 +291,34 @@ describe('WeComHostService', () => {
     expect(service.getClient('late')).toBeNull()
   })
 
+  it('recovers a cardless deletion after an unreadable credential file is restored', async () => {
+    const { service, credentialStore } = await setup()
+    const file = credentialStore.path
+    await credentialStore.saveBot({ botId: 'gone', wecomBotId: 'demo', secret: 'test-only' })
+    await credentialStore.saveBot({ botId: 'other', wecomBotId: 'keep', secret: 'test-other' })
+    const original = await readFile(file)
+    await writeFile(file, 'unreadable')
+    const finish = await prepareWeComRemoval(
+      {
+        wecomHost: service,
+        wecomHostLifecycle: null,
+        telegramHost: null,
+        telegramHostLifecycle: null,
+        larkHost: null
+      },
+      { id: 'gone' }
+    )
+    await finish?.()
+    expect(await readFile(file, 'utf8')).toBe('unreadable')
+    expect(await removalStaged(file, 'gone')).toBe(true)
+    await writeFile(file, original)
+    await service.syncSavedBots()
+    expect(await credentialStore.getBot('demo')).toBeNull()
+    expect((await credentialStore.getBot('keep'))?.botId).toBe('other')
+    expect(await removalStaged(file, 'gone')).toBe(false)
+    await credentialStore.saveBot({ botId: 'bot-a', wecomBotId: 'demo', secret: 'test-new' })
+  })
+
   it('recovers interrupted deletes only for bots gone from the catalog', async () => {
     const { service, credentialStore } = await setup()
     const jobs = [
@@ -303,7 +334,7 @@ describe('WeComHostService', () => {
     for (const id of ['bot-a', 'gone', 'unmarked']) {
       await credentialStore.saveBot({ botId: id, wecomBotId: id, secret: 'test-only', jobs })
       if (id !== 'unmarked') {
-        await credentialStore.stageRemoval(id)
+        await stageWeComRemoval(credentialStore.path, id)
       }
     }
     await service.syncSavedBots()

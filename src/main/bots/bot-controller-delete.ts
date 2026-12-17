@@ -13,7 +13,8 @@ import { assertBotOwnsHome, botHomeFolder } from './bot-home'
 export async function deleteStoredBot(
   deps: BotControllerDependencies,
   params: BotDeleteParams,
-  includePending: boolean
+  includePending: boolean,
+  finishRemoval?: () => Promise<void>
 ): Promise<{ deleted: boolean }> {
   const { botId, deleteFolder } = params
 
@@ -23,7 +24,6 @@ export async function deleteStoredBot(
   if (deleteFolder) {
     await assertBotOwnsHome(deps.filesystem, folderPath, botId)
   }
-  const finishRemoval = await deps.prepareConnectorRemoval?.(bot)
   // First, so none starts a run in a workspace being torn down; a failure leaves the bot to retry.
   await deps.deleteBotAutomations(botId)
   // Before its workspace goes, so its group turns freeze and a room it anchored moves.

@@ -7,7 +7,7 @@ function marker(file: string, botId: string): string {
   const hash = createHash('sha256').update(botId).digest('hex')
   return `${file}.remove-${hash}`
 }
-export async function stageUnreadableRemoval(file: string, botId: string): Promise<void> {
+export async function stageWeComRemoval(file: string, botId: string): Promise<void> {
   await mkdir(marker(file, botId), { recursive: true, mode: 0o700 })
 }
 export async function removalStaged(file: string, botId: string): Promise<boolean> {
@@ -20,6 +20,6 @@ export async function removalStaged(file: string, botId: string): Promise<boolea
     throw error
   }
 }
-export async function finishUnreadableRemoval(file: string, botId: string): Promise<void> {
+export async function finishWeComRemoval(file: string, botId: string): Promise<void> {
   await rmdir(marker(file, botId))
 }

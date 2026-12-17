@@ -341,13 +341,13 @@ export class BotController {
   ): Promise<{ deleted: boolean }> {
     return changeConnection(params.botId, null, async () => {
       // Check the latest binding under the same reservation as Connect, before any teardown.
-      if (beforeDelete) {
-        await beforeDelete(
-          requireStoredBot(requireBotStore(this.deps.getStore()), params.botId, includePending)
-        )
-      }
+      const store = requireBotStore(this.deps.getStore())
+      const bot = requireStoredBot(store, params.botId, includePending)
+      await beforeDelete?.(bot)
+      // Connector storage must not hold the catalog write queue for other bots.
+      const finishRemoval = await this.deps.prepareConnectorRemoval?.(bot)
       return this.serialize(async () => {
-        const result = await deleteStoredBot(this.deps, params, includePending)
+        const result = await deleteStoredBot(this.deps, params, includePending, finishRemoval)
         this.avatarUploads.forget(params.botId)
         return result
       }, params.botId)

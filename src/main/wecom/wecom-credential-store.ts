@@ -235,21 +235,6 @@ export class WeComCredentialStore {
     })
   }
 
-  stageRemoval(botId: string): Promise<void> {
-    return this.serialized(async () => {
-      const state = await readRegistrations(this.filePath)
-      const map = state.bots
-      const owned = Object.values(map).filter((entry) => entry.botId === botId)
-      if (!owned.length) {
-        return
-      }
-      for (const entry of owned) {
-        entry.pendingRemoval = true
-      }
-      await writeRegistrations(this.filePath, state)
-    })
-  }
-
   deleteBotsForBot(botId: string): Promise<string[]> {
     return this.serialized(async () => {
       const state = await readRegistrations(this.filePath)

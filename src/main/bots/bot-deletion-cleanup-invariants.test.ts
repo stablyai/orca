@@ -83,6 +83,39 @@ describe('bot deletion & group cleanup invariants', () => {
     expect(bots.list()[0]?.wecomBots).toEqual([{ wecomBotId: 'demo' }])
   })
 
+  it('allows another bot to be deleted while connector staging is blocked', async () => {
+    const records = ['first', 'second'].map((id) =>
+      stub<Bot>({ id, folder: id, folderWorkspaceId: `fw-${id}` })
+    )
+    const store = deletionStore(records)
+    const entered = Promise.withResolvers<void>()
+    const resume = Promise.withResolvers<void>()
+    const root = mkTemp('bot-staging-')
+    const bots = new BotController(
+      stub({
+        getStore: () => store,
+        botsRoot: () => root,
+        deleteBotAutomations: async () => {},
+        prepareConnectorRemoval: async (bot: Bot) => {
+          if (bot.id === 'first') {
+            entered.resolve()
+            await resume.promise
+          }
+        },
+        notifyBotsWritten: () => {}
+      })
+    )
+    const first = bots.delete({ botId: 'first', deleteFolder: false })
+    try {
+      await entered.promise
+      await bots.delete({ botId: 'second', deleteFolder: false })
+      expect(bots.list().map((bot) => bot.id)).toEqual(['first'])
+    } finally {
+      resume.resolve()
+      await first
+    }
+  })
+
   it('returns after catalog commit even while connector cleanup is blocked', async () => {
     const bot = stub<Bot>({ id: 'demo', folder: 'demo', folderWorkspaceId: 'fw-demo' })
     const records = [bot]
