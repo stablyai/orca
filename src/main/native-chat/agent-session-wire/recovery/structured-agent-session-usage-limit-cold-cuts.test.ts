@@ -6,6 +6,8 @@ import { readJournalSqlDatabase } from '../../agent-session-journal/journal-sql-
 import { JournalSqlScope } from '../../agent-session-journal/journal-sql-scope'
 import { JournalSqlStatusContext } from '../../agent-session-journal/journal-sql-status-context'
 import { readJournalSqlUsageLimitCut } from '../../agent-session-journal/journal-sql-status-cuts'
+import * as journalOpen from '../../agent-session-journal/replay/journal-open-failure'
+import { JournalOutcomeDecodeError } from '../../agent-session-journal/writing/journal-write-guards'
 import { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
 import type { UsageLimitSweepDeps } from './structured-agent-session-host-background'
@@ -206,7 +208,7 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
     readSavedCut: async (id) => {
       pointReads.push(id)
       if (failColdRead) {
-        throw new Error('corrupt journal')
+        throw new journalOpen.JournalDamageError('corrupt journal')
       }
       return null
     },
@@ -297,6 +299,93 @@ it('does not retry failed cold reads until hidden/shown or opened, falls back on
   resolveDirect()
   expect(await directPending).toBeNull()
   expect(coldDirect.has('chat-direct')).toBe(false)
+})
+
+it('retries cold cuts fairly, promotes once on reader success, and retains typed damage', async () => {
+  let now = 0
+  const damage = new Map<string, Error>([
+    ['sqlite', Object.assign(new Error('storage'), { code: 'ERR_SQLITE_ERROR', errcode: 11 })],
+    ['schema', new journalOpen.JournalUnreleasedSchemaError('schema')],
+    ['decode', new JournalOutcomeDecodeError('decode')]
+  ])
+  const botCut = { turnItemId: 'turn', resetsAt: RESET_AT, chain: 0 }
+  const cutRead = vi.fn(async (id: string) => {
+    if (damage.has(id)) {
+      throw damage.get(id)
+    }
+    if (/^\d+$/.test(id) || (id === 'bot' && now < 610_000)) {
+      throw new Error('reader unavailable')
+    }
+    return id === 'bot' ? botCut : null
+  })
+  const cold = new UsageLimitColdCuts({
+    now: () => now,
+    sessions: new Map([['loaded', {}]]),
+    readSavedCut: cutRead,
+    readLoadedCut: async () => null,
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+  const attempts = () => cutRead.mock.calls.flat()
+  await cold.readUnread(['bot'])
+  now = 1_000
+  await cold.readUnread(['healthy'])
+  expect(attempts()).toEqual(['bot', 'healthy'])
+  const cohort = ['bot', ...damage.keys()]
+  await cold.readUnread(cohort)
+  expect(attempts()).toEqual(['bot', 'healthy', 'bot', 'sqlite', 'schema'])
+  await cold.readUnread(cohort)
+  for (const due of [21_000, 61_000, 141_000, 301_000, 601_000, 901_000]) {
+    const before = cutRead.mock.calls.length
+    for (now of [due - 1, due]) {
+      await cold.readUnread([...cohort, 'healthy'])
+      expect(cutRead).toHaveBeenCalledTimes(before + Number(now === due))
+    }
+  }
+  expect(await cold.read('bot')).toEqual(botCut)
+  expect(attempts().filter((id) => id !== 'bot')).toEqual(['healthy', ...damage.keys()])
+  for (let id = 0; id < 100; id++) {
+    await cold.readForSweep(String(id), true)
+  }
+  await expect(cold.read('0', true)).rejects.toThrow('reader unavailable')
+  expect(attempts().at(-1)).toBe('0')
+  using iterated = vi.spyOn(cold['delayed'], Symbol.iterator)
+  using read = vi.spyOn(cold['delayed'], 'get')
+  for (let count = 0; count < 100; count++) {
+    await cold.readForSweep('loaded')
+  }
+  expect(iterated).not.toHaveBeenCalled()
+  expect(read).toHaveBeenCalledTimes(100)
+})
+
+it('backs off a failed indexed filter and retries the remaining cohort without promoting it', async () => {
+  let now = 0
+  const ids = Array.from({ length: 1_000 }, (_, index) => `chat-${index}`)
+  const classify = vi.fn<(batch: readonly string[]) => Promise<string[]>>()
+  classify.mockRejectedValueOnce(new Error('reader unavailable')).mockResolvedValue(ids.slice(6, 7))
+  const read = vi.fn(async (_id: string) => null)
+  const cold = new UsageLimitColdCuts({
+    now: () => now,
+    sessions: new Map(),
+    readSavedCut: read,
+    readUsageLimitCandidates: classify,
+    readLoadedCut: async () => null,
+    logger: noopLogger,
+    switchReset: (_id, cut) => cut
+  })
+  for (const at of [0, 9_999, 10_000]) {
+    const points = at === 10_000 ? 7 : at ? 6 : 3
+    now = at
+    await cold.readUnread(ids)
+    expect(read.mock.calls.flat()).toEqual(ids.slice(0, points))
+    expect(classify.mock.calls).toEqual(at < 10_000 ? [[ids]] : [[ids], [ids.slice(6)]])
+  }
+  for (let tick = 0; tick < 360; tick++) {
+    now += 10_000
+    await cold.readUnread(ids)
+  }
+  expect(classify).toHaveBeenCalledTimes(2)
+  expect(read).toHaveBeenCalledTimes(7)
 })
 
 it('classifies positive candidates once across multi-pass draining instead of re-querying every pass', async () => {

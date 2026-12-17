@@ -38,6 +38,13 @@ export type AgentJournalStatusItemFields = {
   compaction?: AgentSessionCompactionTokens
   /** Set on a root `providerRetrying` row when the host also published live retry activity; clients hide it. */
   liveRetryShown?: true
+  /** The recorded resend that follows this Antigravity executor refusal in the local journal. */
+  antigravityRetry?: {
+    userItemId: string
+    stepDigest: string
+    /** Present once a later transcript contains both attempts. */
+    replayedReplyDigest?: string | null
+  }
   /** On a CI result line: when Orca recorded the result, earlier than the row when the line waited for a turn to end. */
   ciResultAt?: number
 }

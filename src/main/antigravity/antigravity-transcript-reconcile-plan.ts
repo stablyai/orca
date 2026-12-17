@@ -258,7 +258,7 @@ export async function planAntigravityReconcileBatches(input: {
           baseline.hasRows &&
           (matchedPrefix > 0 || baseline.hasPriorConversation || baseline.contextFloorSequence > 0)
         const alreadyInExternalHistory =
-          (!needsDeletion || importFrom < matchedPrefix) &&
+          !needsDeletion &&
           matchedPrefix > 0 &&
           journalTurns[matchedPrefix - 1]?.importedOnly === true
         const legacyId = (sessionId: string, recordId: string) =>

@@ -14,13 +14,13 @@ import {
 } from './antigravity-transcript-reconcile.test-fixture'
 
 const at = (seconds: number) => new Date(NOW + seconds * 1000).toISOString()
-const agyUserLine = (stepIndex: number, text: string, seconds?: number) =>
+const agyUserLine = (stepIndex: number, text: string, seconds: number) =>
   JSON.stringify({
     step_index: stepIndex,
     source: 'USER_EXPLICIT',
     type: 'USER_INPUT',
     status: 'DONE',
-    created_at: seconds === undefined ? undefined : at(seconds),
+    created_at: at(seconds),
     content: `<USER_REQUEST>${text}</USER_REQUEST>`
   })
 const agyReplyLine = (stepIndex: number, text: string, seconds: number) =>
@@ -273,15 +273,14 @@ it('preserves a stopped final native turn with tool, diff, approval, and folded 
 
 async function seedFailedMigration(
   live: Parameters<typeof seedCompletedNativeTurn>[0],
-  sessionId: string,
-  clientMessageId = 'msg-failed'
+  sessionId: string
 ) {
   const failedUser = await live.appendItem(
-    { provider: 'orca', clientMessageId },
+    { provider: 'orca', clientMessageId: 'msg-failed' },
     { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'Apply migration' }] },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-  const failedTurnKey = `p:${PROVIDER_SESSION_ID}:prompt:${clientMessageId}`
+  const failedTurnKey = `p:${PROVIDER_SESSION_ID}:prompt:msg-failed`
   return live.appendItem(
     {
       provider: 'legacy',
@@ -302,93 +301,56 @@ async function seedFailedMigration(
   )
 }
 
-it('retains repeated identical replies and native tools when agy omitted the failed attempts', async () => {
-  const sessionId = 'session-failed-first-attempt'
-  const harness = await setupHarness(sessionId)
-  const live = await harness.openForWrite()
-  await seedFailedMigration(live, sessionId)
-  await seedFailedMigration(live, sessionId, 'msg-failed-again')
+it('keeps both native tool records when a refused send was absent and the next transcript has no dates', async () => {
+  const sessionId = 'native-retry-across-reopens'
+  const h = await setupHarness(sessionId)
+  const live = await h.openForWrite()
+  const failed = await seedFailedMigration(live, sessionId)
+  await live.appendItem(
+    {
+      provider: 'legacy',
+      agent: 'antigravity',
+      sessionId,
+      recordId: `item:p:${PROVIDER_SESSION_ID}:${PROVIDER_SESSION_ID}/turn-failure%3Aprompt%3Amsg-failed`
+    },
+    {
+      kind: 'status',
+      tone: 'error',
+      text: 'failed to construct executor: plan model not specified'
+    },
+    { fence: 1, turnScope: { kind: 'turn', turnItemId: failed.itemId } }
+  )
   await seedCompletedNativeTurn(live, {
     sessionId,
     clientMessageId: 'retry',
     prompt: 'Apply migration',
     reply: 'Migration complete.',
-    toolCall: { id: 'native-migration', name: 'run_command' },
+    toolCall: { id: 'migration', name: 'run_command' },
     turnIndex: 3
   })
-  await seedCompletedNativeTurn(live, {
-    sessionId,
-    clientMessageId: 'again',
-    prompt: 'Apply migration',
-    reply: 'Migration complete.',
-    toolCall: { id: 'native-verify', name: 'verify' },
-    turnIndex: 6
-  })
   await live.close()
-  const recorded = [
-    agyUserLine(0, 'Apply migration', 3),
-    agyReplyLine(1, 'Migration complete.', 3.4),
-    agyUserLine(2, 'Apply migration'),
-    agyReplyLine(3, 'Migration complete.', 6.4)
-  ]
-  await harness.writeTranscript(recorded, 10)
-  const reopened = await harness.openAtRest()
-  const retained = [
-    'user:Apply migration',
-    'turn:failure',
-    'user:Apply migration',
-    'turn:failure',
-    'user:Apply migration',
-    'turn:success',
-    'tool:run_command',
-    'assistant:Migration complete.',
-    'user:Apply migration',
-    'turn:success',
-    'tool:verify',
-    'assistant:Migration complete.'
-  ]
-  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual(retained)
-  const withExternalRepeat = (reply: string) => [
-    ...recorded,
-    agyUserLine(4, 'Apply migration', 12),
-    agyReplyLine(5, reply, 13),
-    agyUserLine(6, 'Check database', 14),
-    agyReplyLine(7, 'Verified.', 15)
-  ]
-  await harness.writeTranscript(withExternalRepeat('External reply.'), 20)
-  await harness.refreshAtRest(reopened)
-  const imported = await harness.readItems(reopened.journal)
-  expect(summarizeConversation(imported)).toEqual([
-    ...retained,
-    'status:continued-outside',
-    'user:Apply migration',
-    'turn:',
-    'assistant:External reply.',
-    'user:Check database',
-    'turn:',
-    'assistant:Verified.'
-  ])
+  const prefix = [agyUserLine(0, 'Apply migration', 3), agyReplyLine(1, 'Migration complete.', 3.4)]
+  await h.writeTranscript(prefix, 10)
+  const reopened = await h.openAtRest()
   await seedCompletedNativeTurn(reopened.journal, {
     sessionId,
-    clientMessageId: 'latest',
-    prompt: 'Check schema',
-    reply: 'Schema verified.',
-    toolCall: { id: 'native-schema', name: 'schema' },
-    turnIndex: 16
+    clientMessageId: 'later',
+    prompt: 'Verify',
+    reply: 'Verified.',
+    toolCall: { id: 'later', name: 'verify' },
+    turnIndex: 6
   })
-  const beforeEdit = await harness.readItems(reopened.journal)
-  await harness.writeTranscript(
-    [
-      ...withExternalRepeat('Edited reply.'),
-      agyUserLine(8, 'Check schema'),
-      agyReplyLine(9, 'Schema verified.', 16.4)
-    ],
-    30
+  const before = await h.readItems(reopened.journal)
+  expect(
+    before.flatMap((item) => (item.body.kind === 'tool-call' ? [item.body.callId] : []))
+  ).toEqual(['migration', 'later'])
+  const steps = [...prefix, agyUserLine(2, 'Verify', 6), agyReplyLine(3, 'Verified.', 6.4)]
+  await h.writeTranscript(
+    steps.map((line) => JSON.stringify({ ...JSON.parse(line), created_at: undefined })),
+    20
   )
-  await harness.refreshAtRest(reopened)
-  const refreshed = await harness.readItems(reopened.journal)
-  expect(summarizeConversation(refreshed).at(-8)).toBe('assistant:Edited reply.')
-  expect(refreshed.slice(-7)).toEqual(beforeEdit.slice(-7))
+  await h.refreshAtRest(reopened)
+  expect(await h.readItems(reopened.journal)).toEqual(before)
 })
 
 it('preserves a failed final native turn with empty assistant text on assistant drift and still supports pure rewind', async () => {

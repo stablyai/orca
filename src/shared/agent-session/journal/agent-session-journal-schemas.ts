@@ -254,6 +254,7 @@ const KnownItemBody = z.discriminatedUnion('kind', [
     harnessSwitch: StatusRowSchemas.AgentJournalHarnessSwitchSchema.optional(),
     compaction: StatusRowSchemas.AgentJournalCompactionTokensSchema.optional(),
     liveRetryShown: z.literal(true).optional(),
+    antigravityRetry: StatusRowSchemas.AntigravityRetrySchema.optional(),
     ciResultAt: z.number().int().nonnegative().optional()
   }),
   z.object({

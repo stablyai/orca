@@ -205,12 +205,11 @@ async function runReconcile(
         if (read.turns.length === 0) {
           return null
         }
-        const {
-          journalTurns,
-          matchedPrefix,
-          importFrom = matchedPrefix,
-          revisedImports
-        } = matchAntigravityTranscript(baseline.journalTurns, read.turns, source.isFullTranscript)
+        const { journalTurns, matchedPrefix, importFrom } = matchAntigravityTranscript(
+          baseline.journalTurns,
+          read.turns,
+          source.isFullTranscript
+        )
         let revisionPlans: Awaited<ReturnType<typeof planAntigravityStepRevisions>>
         try {
           revisionPlans = await planAntigravityStepRevisions({
@@ -219,8 +218,7 @@ async function runReconcile(
             sequence: baseline.physicalCursor.sequence,
             journalTurns,
             transcriptTurns: read.turns,
-            matchedPrefix: importFrom,
-            revisedImports,
+            matchedPrefix,
             keptStepRevisions: baseline.keptStepRevisions,
             check
           })
@@ -234,7 +232,7 @@ async function runReconcile(
         }
         if (
           matchedPrefix === journalTurns.length &&
-          importFrom === read.turns.length &&
+          matchedPrefix === read.turns.length &&
           revisionPlans.length === 0
         ) {
           cacheOutcome = 'ok'

@@ -1,6 +1,5 @@
 // Turn matching, ownership classification, and journal-position ordering for Antigravity reconciliation.
 
-import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import { isAgentSessionContextClear } from '../../shared/agent-session/conversation-context/agent-session-context-clear'
 import type { AgentJournalCursor } from '../../shared/agent-session/journal/agent-session-journal-identity'
 import type { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
@@ -11,6 +10,8 @@ import type {
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
+import type { AntigravityCompletion } from './antigravity-transcript-execution'
+import type { ModelRefusal, RetryRevision } from './antigravity-transcript-retry'
 import {
   matchesAntigravityAttachmentPromptText,
   matchesAntigravityPromptText
@@ -61,8 +62,6 @@ export function maxJournalPosition(
   return compareAgentJournalItems(a, b) >= 0 ? positionOfJournalItem(a) : positionOfJournalItem(b)
 }
 
-export type AntigravityWakeupWindow = { sentAt: number; completedAt: number; hasReply: boolean }
-
 export type AntigravityJournalTurn = {
   userItemId: string | null
   userTextDigest: string | null
@@ -72,13 +71,10 @@ export type AntigravityJournalTurn = {
   userTextEmpty: boolean
   hasNonText: boolean
   importedOnly: boolean
-  importedAssistantIds?: readonly string[]
-  nativeCompletion?: {
-    outcome: AgentJournalTurnOutcome | null
-    sentAt?: number
-    completedAt?: number
-    wakeups?: readonly AntigravityWakeupWindow[]
-  }
+  refusal?: ModelRefusal
+  retryRevision?: RetryRevision
+  replayedRetry?: boolean
+  nativeCompletion?: AntigravityCompletion
   hasAssistText: boolean
   assistTextDigest: string | null
   startPosition: PositionedJournalItem
@@ -144,26 +140,10 @@ function antigravityAssistantsMatch(
   return true
 }
 
-export function antigravityTurnContentMatches(
-  journal: AntigravityJournalTurn,
-  transcript: AntigravityTranscriptTurn,
-  promptMatched: boolean
-): boolean {
-  return (
-    (promptMatched || antigravityUserPromptsMatch(journal, transcript)) &&
-    (antigravityAssistantsMatch(journal, transcript) ||
-      // As in ordinary prefix matching, answer edits within a verified native execution keep its tools.
-      (!journal.importedOnly &&
-        journal.hasAssistText &&
-        transcript.hasAssistText &&
-        !journal.nativeCompletion?.wakeups?.length))
-  )
-}
-
 /**
  * Computes the kept turn prefix. Rewinds start at the first prompt mismatch or transcript
- * shortfall; assistant-text drift alone only backs up across a trailing imported-only
- * suffix and never sacrifices any native turn (settled or unsettled). Always check that suffix,
+ * shortfall. Reply drift only backs up across a trailing replayed suffix. A verified native
+ * retry at the same step is preserved by matchOpeningRetry. Always check that suffix,
  * even when some leading prompts are already known to match.
  */
 export function findAntigravityReconcileMatchedPrefix(
@@ -182,7 +162,7 @@ export function findAntigravityReconcileMatchedPrefix(
   let rewindTo = matchedPrefix
   while (candidate > 0) {
     const turn = journalTurns[candidate - 1]!
-    if (!turn.importedOnly) {
+    if (!turn.importedOnly && !turn.replayedRetry) {
       break
     }
     if (!antigravityAssistantsMatch(turn, transcriptTurns[candidate - 1]!)) {
@@ -204,7 +184,8 @@ export function antigravityRewindIsConfirmed(
 ): boolean {
   let hasNativeTail = false
   for (let index = matchedPrefix; index < journalTurns.length; index++) {
-    if (!journalTurns[index]!.importedOnly) {
+    const turn = journalTurns[index]!
+    if (!turn.importedOnly && !turn.replayedRetry) {
       hasNativeTail = true
       break
     }

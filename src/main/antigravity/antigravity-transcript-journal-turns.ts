@@ -57,7 +57,6 @@ type JournalTurnBuilder = {
   ignoredCompact: boolean
   assistantTexts: string[]
   repliedWakeups?: Set<string>
-  importedAssistantIds?: string[]
   startPosition: PositionedJournalItem
   endPosition: PositionedJournalItem
   turnItemIds: Set<string>
@@ -263,9 +262,6 @@ export async function buildAntigravityJournalTurns(input: {
         attachTurnToBuilder(target, item.scopedTurnId, scopedTurn, turnForTurnItemId)
       }
       target.importedOnly &&= item.ownLegacyStep
-      if (target.importedOnly) {
-        ;(target.importedAssistantIds ??= []).push(item.itemId)
-      }
       if (item.text.length > 0) {
         target.assistantTexts.push(item.text)
         if (
@@ -298,7 +294,6 @@ export async function buildAntigravityJournalTurns(input: {
           ...antigravityJournalPrompt(entry.userItemId, entry.userText),
           hasNonText: entry.hasNonText,
           importedOnly: entry.importedOnly,
-          importedAssistantIds: entry.importedAssistantIds,
           nativeCompletion: completionWithWakeups(entry, input.turnById),
           hasAssistText,
           assistTextDigest: hasAssistText ? digestAntigravityText(joinedAssist) : null,

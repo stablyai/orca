@@ -13,6 +13,7 @@ import { isQueuedAgentJournalSubmission } from '../../shared/agent-session/reque
 import { providerTimelineKeyPart } from '../native-chat/agent-session-timeline/provider-timeline-identity'
 import type { StructuredAgentSessionHistoryJournal } from '../native-chat/agent-session-wire/journal-ingress/structured-agent-session-journal-views'
 import { isStructuredAgentSessionCommandTurnId } from '../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { AntigravityModelFailures } from './antigravity-transcript-retry'
 import { readAntigravityCompletion } from './antigravity-transcript-execution'
 import { antigravityLegacyRecordKind } from './antigravity-imported-turn-record'
 import {
@@ -28,7 +29,6 @@ import {
   classifyAntigravityTurnOwnership,
   isForeignAntigravityMessage,
   maxJournalPosition,
-  positionOfJournalItem,
   type AntigravityJournalTurn,
   type PositionedJournalItem
 } from './antigravity-transcript-turn-matching'
@@ -105,13 +105,12 @@ export async function readAntigravityJournalView(input: {
       }
 
       const namespacePrefix = `p:${providerTimelineKeyPart(input.providerSessionId)}:`
+      const failures = new AntigravityModelFailures(input.providerSessionId)
       const rootItems: CompactRootJournalItem[] = []
       const keptStepRevisions = new Map<string, { revision: number; bodyDigest: string }>()
       let priorBoundaryPosition: PositionedJournalItem | null = null
       const advanceBoundary = (item: PositionedJournalItem) => {
-        priorBoundaryPosition = priorBoundaryPosition
-          ? maxJournalPosition(priorBoundaryPosition, item)
-          : positionOfJournalItem(item)
+        priorBoundaryPosition = maxJournalPosition(priorBoundaryPosition ?? item, item)
       }
       let visitedRows = 0
       let retainedTextBytes = 0
@@ -143,6 +142,7 @@ export async function readAntigravityJournalView(input: {
               return
             }
             const parsedId = parseAgentJournalItemKey(item.itemId)
+            failures.record(item, parsedId)
             const legacyKind = antigravityLegacyRecordKind(parsedId, input.providerSessionId)
             const ownLegacyStep = legacyKind === 'step'
             const ownLegacyTurn = legacyKind === 'turn'
@@ -296,6 +296,7 @@ export async function readAntigravityJournalView(input: {
         signal: input.signal
       })
 
+      failures.attach(journalTurns, turnByUserItemId)
       return {
         hasActiveWork: false,
         tooLarge: false,

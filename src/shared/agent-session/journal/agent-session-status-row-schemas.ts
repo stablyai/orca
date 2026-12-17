@@ -17,3 +17,11 @@ export const AgentJournalCompactionTokensSchema = lazyZodSchema(() =>
     idle: z.literal(true).optional()
   })
 )
+
+export const AntigravityRetrySchema = lazyZodSchema(() =>
+  z.object({
+    userItemId: z.string().min(1),
+    stepDigest: z.string().length(64),
+    replayedReplyDigest: z.string().length(64).nullable().optional()
+  })
+)

@@ -6,6 +6,7 @@ import { usageSignedOutAt } from '../../../../shared/agent-usage/rate-limits/usa
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import { cooldownHolds } from '../../../../shared/settings/account-fallback-cooldowns'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
   getSystemCodexHomePath,
@@ -29,6 +30,7 @@ type CodexResumeEligibilitySettings = Partial<
   Pick<
     GlobalSettings,
     | 'accountCooldowns'
+    | 'accountFallbackCooldowns'
     | 'activeCodexManagedAccountId'
     | 'activeCodexManagedAccountIdsByRuntime'
     | 'codexManagedAccounts'
@@ -46,10 +48,6 @@ export function isCodexHostAccountBlocked(args: {
   if (accountId === undefined) {
     return true
   }
-  const until = settings.accountCooldowns?.codex?.[hostCooldownAccountKey('codex', accountId)]
-  if (typeof until === 'number' && Number.isFinite(until) && until > now) {
-    return true
-  }
   const account =
     accountId === null ? undefined : settings.codexManagedAccounts?.find((a) => a.id === accountId)
   if (
@@ -64,11 +62,12 @@ export function isCodexHostAccountBlocked(args: {
     ? getObservedAccountUsage(observations, { accountId, runtime: 'host', wslDistro: null })
     : null
   const reading = latest && now - latest.updatedAt <= STALE_THRESHOLD_MS ? latest : null
-  if (subscriptionSpentUntil(reading, undefined, now) !== undefined) {
-    return true
-  }
   const signedOutAt = account && latest ? usageSignedOutAt(latest) : undefined
-  return Boolean(account && signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt)
+  return (
+    cooldownHolds(settings, 'codex', hostCooldownAccountKey('codex', accountId), latest, now) ||
+    subscriptionSpentUntil(reading, undefined, now) !== undefined ||
+    Boolean(account && signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt)
+  )
 }
 
 export function resolveCodexHostHomeOwner(

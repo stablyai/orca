@@ -1,15 +1,23 @@
-import { parseAgentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalTurnLifecycle } from '../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurnOutcome } from '../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
 import type {
   AntigravityJournalTurn,
-  AntigravityTranscriptTurn,
-  AntigravityWakeupWindow
+  AntigravityTranscriptTurn
 } from './antigravity-transcript-turn-matching'
+
+type AntigravityWakeupWindow = { sentAt: number; completedAt: number; hasReply: boolean }
+
+export type AntigravityCompletion = {
+  outcome: AgentJournalTurnOutcome | null
+  sentAt?: number
+  completedAt?: number
+  wakeups?: readonly AntigravityWakeupWindow[]
+}
 
 export function readAntigravityCompletion(
   turn: AgentJournalTurnLifecycle
-): AntigravityJournalTurn['nativeCompletion'] {
+): AntigravityCompletion | undefined {
   if (turn.state !== 'completed') {
     return undefined
   }
@@ -24,11 +32,8 @@ export function completionWithWakeups(
   entry: Pick<AntigravityJournalTurn, 'nativeCompletion' | 'turnItemIds' | 'userItemId'> & {
     repliedWakeups?: ReadonlySet<string>
   },
-  turns: ReadonlyMap<
-    string,
-    { userItemId?: string; completion?: AntigravityJournalTurn['nativeCompletion'] }
-  >
-): AntigravityJournalTurn['nativeCompletion'] {
+  turns: ReadonlyMap<string, { userItemId?: string; completion?: AntigravityCompletion }>
+): AntigravityCompletion | undefined {
   const primary = entry.nativeCompletion
   if (!primary || entry.turnItemIds.size === 1) {
     return primary
@@ -61,48 +66,31 @@ export function completionWithWakeups(
   return { ...primary, wakeups }
 }
 
-function sameImportedStep(itemId: string | null, recordId: string | undefined): boolean {
-  const key = itemId ? parseAgentJournalItemKey(itemId) : null
-  return key?.provider === 'legacy' && key.recordId === recordId
-}
-
 // A later external run can repeat the same prompt and reply with different tools.
-export function antigravityExecutionEvidence(
+export function matchesAntigravityExecution(
   journal: AntigravityJournalTurn,
   transcript: AntigravityTranscriptTurn
-): 'confirmed' | 'partial' | 'undated' | undefined {
-  if (journal.importedOnly) {
-    const replies = journal.importedAssistantIds ?? []
-    return sameImportedStep(journal.userItemId, transcript.user?.recordId) &&
-      replies.length === transcript.assistants.length &&
-      replies.every((id, index) => sameImportedStep(id, transcript.assistants[index]?.recordId))
-      ? 'confirmed'
-      : undefined
-  }
+): boolean {
   const sentAt = journal.nativeCompletion?.sentAt
   const completedAt = journal.nativeCompletion?.completedAt
   const request = transcript.user?.observedAt
   if (
     sentAt === undefined ||
     completedAt === undefined ||
-    (request !== undefined && (request < sentAt || request > completedAt))
+    request === undefined ||
+    request < sentAt ||
+    request > completedAt
   ) {
-    return undefined
+    return false
   }
   // A tool-only wakeup contributes no assistant step to the transcript.
   const wakeups = journal.nativeCompletion?.wakeups?.filter((wakeup) => wakeup.hasReply)
-  let previous = request ?? sentAt
+  let previous = request
   let end = completedAt
   let next = 0
-  let missingTime = request === undefined
-  let hasDirectTime = request !== undefined
   for (const { observedAt, afterSystemMessage } of transcript.assistants) {
-    if (observedAt === undefined && !afterSystemMessage) {
-      missingTime = true
-      continue
-    }
     if (observedAt === undefined || observedAt < previous) {
-      return undefined
+      return false
     }
     const wakeup = wakeups?.[next]
     if (observedAt > end || (afterSystemMessage && observedAt === wakeup?.sentAt)) {
@@ -112,28 +100,12 @@ export function antigravityExecutionEvidence(
         observedAt < wakeup.sentAt ||
         observedAt > wakeup.completedAt
       ) {
-        return undefined
+        return false
       }
       next++
       end = wakeup.completedAt
     }
-    if (!afterSystemMessage) {
-      hasDirectTime = true
-    }
     previous = observedAt
   }
-  if (next !== (wakeups?.length ?? 0)) {
-    return undefined
-  }
-  if (!missingTime) {
-    return 'confirmed'
-  }
-  if (
-    journal.userTextEmpty ||
-    !journal.assistTextDigest ||
-    journal.assistTextDigest !== transcript.fullAssistDigest
-  ) {
-    return undefined
-  }
-  return hasDirectTime ? 'partial' : 'undated'
+  return next === (wakeups?.length ?? 0)
 }
