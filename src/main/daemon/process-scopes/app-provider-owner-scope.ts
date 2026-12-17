@@ -25,9 +25,9 @@ export type ProviderOwnerScopeRuntime = Pick<
   sliceCgroupPath?: string
 }
 
-async function hasReachableBusAsync(runtimeDir: string): Promise<boolean> {
+async function isSocket(path: string): Promise<boolean> {
   try {
-    return (await stat(join(runtimeDir, 'bus'))).isSocket()
+    return (await stat(path)).isSocket()
   } catch {
     return false
   }
@@ -35,13 +35,22 @@ async function hasReachableBusAsync(runtimeDir: string): Promise<boolean> {
 
 async function resolveManagerRuntimeDirAsync(
   env: NodeJS.ProcessEnv,
-  canonicalDir: string | null
+  canonicalDir: string | null,
+  allowBusOnly = false
 ): Promise<string | null> {
-  if (canonicalDir && (await hasReachableBusAsync(canonicalDir))) {
-    return canonicalDir
+  const dirs = [canonicalDir, env.XDG_RUNTIME_DIR]
+  for (const dir of dirs) {
+    if (dir && (await isSocket(join(dir, 'systemd', 'private')))) {
+      return dir
+    }
   }
-  if (env.XDG_RUNTIME_DIR && (await hasReachableBusAsync(env.XDG_RUNTIME_DIR))) {
-    return env.XDG_RUNTIME_DIR
+  // A session bus alone may not support systemd-run. Only the standalone probe verifies it.
+  if (allowBusOnly) {
+    for (const dir of dirs) {
+      if (dir && (await isSocket(join(dir, 'bus')))) {
+        return dir
+      }
+    }
   }
   return null
 }
@@ -172,12 +181,13 @@ export async function resolveStandaloneAppProviderOwnerScope(
     deps.findExecutable ?? ((name: string) => findSystemFirstExecutableAsync(name, env.PATH))
   const canonicalDir =
     deps.canonicalRuntimeDir !== undefined ? deps.canonicalRuntimeDir : `/run/user/${uid}`
-  const resolveRuntimeDir = deps.resolveManagerRuntimeDir ?? resolveManagerRuntimeDirAsync
   const [systemdRun, envBinary, trueBinary, managerRuntimeDir] = await Promise.all([
     find('systemd-run'),
     find('env'),
     find('true'),
-    resolveRuntimeDir(env, canonicalDir)
+    deps.resolveManagerRuntimeDir
+      ? deps.resolveManagerRuntimeDir(env, canonicalDir)
+      : resolveManagerRuntimeDirAsync(env, canonicalDir, true)
   ])
   if (!systemdRun || !envBinary || !trueBinary || !managerRuntimeDir) {
     return null
