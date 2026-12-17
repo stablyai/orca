@@ -63,6 +63,8 @@ type HostMutationContext = StructuredAgentSessionMutationContext &
 export function createStructuredAgentSessionHostMutationContext(
   input: Inputs
 ): HostMutationContext {
+  const { signal } = input.lifetime
+  const beganBeforeShutdown = !signal.aborted
   return {
     deps: input.deps,
     sessions: input.sessions,
@@ -93,7 +95,16 @@ export function createStructuredAgentSessionHostMutationContext(
     childWorkOpen: input.clientDelivery.childWorkOpen,
     childWorkIncomplete: input.clientDelivery.childWorkIncomplete,
     serialize: input.serialize,
-    openConversation: input.conversationDelivery.open,
+    openConversation: (sessionId) => {
+      // A send queued ahead of child eviction still owns the serialized journal.
+      if (beganBeforeShutdown && signal.aborted) {
+        const open = input.sessions.get(sessionId)
+        if (open?.child && !open.child.close) {
+          return Promise.resolve(open)
+        }
+      }
+      return input.conversationDelivery.open(sessionId, { signal })
+    },
     claimAgent: (sessionId, callerKey) =>
       agentStart.claimOperationStart(input.attachContext(), sessionId, callerKey),
     startFlights: input.runtimeState.startFlights,

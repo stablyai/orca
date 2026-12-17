@@ -153,7 +153,7 @@ export function BunAotRuntimeExperimentalSetting({
             <p className="text-xs text-muted-foreground">
               {t(
                 'settings.experimental.bunAotRuntime.copy',
-                'Run background helpers on the native Bun AOT runtime for faster startup and lower memory use. Turn off to switch back to Electron; this experimental switch will be hidden after restart.'
+                'Download Bun AOT (~88 MB) to start background helpers faster and use less memory. Restart to apply. Turn off to switch back to Electron.'
               )}
             </p>
             {activeInSession ? (
@@ -176,15 +176,10 @@ export function BunAotRuntimeExperimentalSetting({
         {restartPending && !dialogOpen ? (
           <div className="flex items-center justify-between gap-3 rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2">
             <p className="text-xs text-status-warning-text">
-              {!enabled && activeInSession
-                ? t(
-                    'settings.experimental.bunAotRuntime.restartDisableBanner',
-                    'Restart Orca to switch back to Electron. This experimental switch will be hidden after restart.'
-                  )
-                : t(
-                    'settings.experimental.bunAotRuntime.restartBanner',
-                    'Restart Orca to apply the runtime change.'
-                  )}
+              {t(
+                'settings.experimental.bunAotRuntime.restartBanner',
+                'Restart Orca to apply the runtime change.'
+              )}
             </p>
             <Button
               size="sm"
@@ -198,15 +193,6 @@ export function BunAotRuntimeExperimentalSetting({
                 ? t('settings.experimental.bunAotRuntime.restarting', 'Restarting…')
                 : t('settings.experimental.bunAotRuntime.restartNow', 'Restart now')}
             </Button>
-          </div>
-        ) : !enabled && !activeInSession && !isBusy && !dialogOpen ? (
-          <div className="rounded-md border border-status-warning-border bg-status-warning-background px-3 py-2">
-            <p className="text-xs text-status-warning-text">
-              {t(
-                'settings.experimental.bunAotRuntime.hiddenOnCloseBanner',
-                'This experimental switch is paused for new opt-ins and will be hidden after you close Settings.'
-              )}
-            </p>
           </div>
         ) : null}
       </SearchableSetting>
@@ -252,7 +238,7 @@ export function BunAotRuntimeExperimentalSetting({
               {dialogMode === 'disable'
                 ? t(
                     'settings.experimental.bunAotRuntime.dialog.disableDesc',
-                    'Orca will switch back to the standard Electron helper runtime on restart. This experimental switch is paused for new opt-ins and will be hidden after restart.'
+                    'Orca will switch back to the standard Electron helper runtime on restart.'
                   )
                 : status?.state === 'ready'
                   ? t(

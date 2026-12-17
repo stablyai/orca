@@ -22,7 +22,10 @@ import {
 } from '../execution/wsl-command-loop-pool'
 import { uploadDirectoryIntoWsl, wslGuestSourcePath } from '../filesystem/wsl-directory-upload'
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
-import { noteWslDistroLaunched } from '../discovery/wsl-background-distro-gate'
+import {
+  noteWslDistroLaunched,
+  noteWslDistroMayHaveStopped
+} from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import { ORCAD_WSL_DISTRO_GUID_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
@@ -44,13 +47,16 @@ export type WslOrcadHostTransport = OrcadHostTransport & {
   gateSpawns(check: () => void): () => void
 }
 
-type WslOrcadHostTransportOptions = {
+export type WslOrcadHostTransportOptions = {
   target: WslOrcadHostTarget
   /** Test seam; production spawns through process-host. */
   spawn?: PipedProcessSpawner
   /** Default tar beat /mnt copy on win-lowspec (0.97s vs 1.6s/20MB); guest-mount opts into direct reads when visible. */
   uploadSource?: 'tar' | 'guest-mount'
-  /** Test seam: false runs every command on its own wsl.exe. */
+  /**
+   * false runs every command on its own wsl.exe: for one-shot transports (liveness reads, account
+   * facts, the uninstall stop) that would never reuse a loop, and for tests.
+   */
   commandLoops?: boolean
   /** Test seam for the loop pool's self-test timing. */
   commandLoopTiming?: Pick<WslCommandLoopPoolOptions, 'readyTimeoutMs' | 'retryBackoffMs' | 'now'>
@@ -124,6 +130,18 @@ export function createWslOrcadHostTransport(
           ...options.commandLoopTiming,
           spawnLoop: (marker) =>
             spawnWsl(['sh', '-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker]),
+          // A gated (no-boot) transport's loop ending unasked, before its self-test answered or
+          // while idle or busy after it, may be a terminate. Why note here: the stop's own note
+          // (holder exit, bridge) can land after the fallback or replacement spawn, or never. An
+          // ungated (user) transport notes nothing: its next wsl.exe may boot the distro anyway.
+          // At most one note per loop: the fence then fails the command, and no-boot reconnects
+          // follow the supervisor's backoff. A guest whose loop always ends before answering
+          // (other than 97/98) has a wsl.exe that cannot start it, so a direct one fails too.
+          onUnrequestedLoopExit: () => {
+            if (spawnGates.size > 0) {
+              noteWslDistroMayHaveStopped(target.distro)
+            }
+          },
           spawnRefused: (error) =>
             error instanceof WslDistroNotRunningError ||
             (error instanceof Error && error.name === 'AbortError')
