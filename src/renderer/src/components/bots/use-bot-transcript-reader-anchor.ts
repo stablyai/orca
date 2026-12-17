@@ -1,9 +1,17 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
 import { BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE } from './items/use-bot-item-activity-window'
 
-type Anchor = { node: Element; offset: number }
+type AnchorPoint = { node: Element; offset: number }
+type Anchor = AnchorPoint & { fallback?: AnchorPoint }
+type TopRowPick = { node: Element; top: number; fallback?: { node: Element; top: number } }
 
 const BINARY_SEARCH_THRESHOLD = 16
+
+/** Visual-to-layout Y scale when an ancestor transforms the scroller (e.g. popover zoom-in). */
+function scrollerScale(scroller: HTMLElement, scrollerRect: DOMRect): number {
+  const scale = scroller.offsetHeight > 0 ? scrollerRect.height / scroller.offsetHeight : 1
+  return scale > 0 ? scale : 1
+}
 
 /** Finds the first child whose bottom extends past `edge`, using binary search on large vertical lists. */
 function firstBelowEdge(
@@ -53,16 +61,18 @@ function firstBelowEdge(
 function topRow(
   scroller: HTMLElement,
   content: HTMLElement,
-  scrollerRect: DOMRect
-): { node: Element; top: number } {
+  scrollerRect: DOMRect,
+  scale: number
+): TopRowPick {
   const paddingTop = Math.max(0, Number.parseFloat(scroller.style.scrollPaddingTop) || 0)
-  const edge = scrollerRect.top + paddingTop
+  const edge = scrollerRect.top + paddingTop * scale
   let node: Element = content
   let nodeTop: number | null = null
+  let fallback: { node: Element; top: number } | undefined
   for (;;) {
     const found = firstBelowEdge(node.children, edge)
     if (!found) {
-      return { node, top: nodeTop ?? node.getBoundingClientRect().top }
+      return { node, top: nodeTop ?? node.getBoundingClientRect().top, fallback }
     }
     const next = node.children[found.index]!
     if (next.hasAttribute(BOT_ITEM_ACTIVITY_SLOT_ATTRIBUTE)) {
@@ -77,19 +87,52 @@ function topRow(
           return { node: after, top: afterRect.top }
         }
       }
-      return { node: next, top: found.rect.top }
+      if (next.children.length === 0) {
+        return { node: next, top: found.rect.top }
+      }
+      // Card spans the viewport (or is last): descend for inner growth, keeping the slot as fallback.
+      fallback = { node: next, top: found.rect.top }
+      node = next
+      nodeTop = found.rect.top
+      continue
     }
     if (found.rect.top >= edge || next.children.length === 0) {
-      return { node: next, top: found.rect.top }
+      return { node: next, top: found.rect.top, fallback }
     }
     node = next
     nodeTop = found.rect.top
   }
 }
 
+/** Converts a viewport Y coordinate to scroller content coordinates in layout px. */
+function offsetFromTop(
+  top: number,
+  scrollerRect: DOMRect,
+  scrollTop: number,
+  scale: number
+): number {
+  return (top - scrollerRect.top) / scale + scrollTop
+}
+
+/** Returns the held anchor if still connected, otherwise its enclosing slot fallback. */
+function liveAnchor(held: Anchor | null): AnchorPoint | null {
+  if (!held) {
+    return null
+  }
+  if (held.node.isConnected) {
+    return held
+  }
+  return held.fallback?.node.isConnected ? held.fallback : null
+}
+
 /** Where a node sits in the scroller's content: a scroll leaves it, a layout change above moves it. */
-function contentOffset(scroller: HTMLElement, node: Element, scrollerTop: number): number {
-  return node.getBoundingClientRect().top - scrollerTop + scroller.scrollTop
+function contentOffset(
+  scroller: HTMLElement,
+  node: Element,
+  scrollerRect: DOMRect,
+  scale: number
+): number {
+  return offsetFromTop(node.getBoundingClientRect().top, scrollerRect, scroller.scrollTop, scale)
 }
 
 /** Keeps a reader who left the end on the row they were reading while content above it changes
@@ -118,17 +161,25 @@ export function useBotTranscriptReaderAnchor({
       return
     }
     const scrollerRect = scroller.getBoundingClientRect()
-    const held = anchor.current
-    if (held && held.node.isConnected && !followingEnd()) {
-      const moved = contentOffset(scroller, held.node, scrollerRect.top) - held.offset
+    const scale = scrollerScale(scroller, scrollerRect)
+    const target = liveAnchor(anchor.current)
+    if (target && !followingEnd()) {
+      const moved = contentOffset(scroller, target.node, scrollerRect, scale) - target.offset
       if (Math.abs(moved) > 0.5) {
         scrollTo(scroller.scrollTop + moved)
       }
     }
-    const picked = topRow(scroller, content, scrollerRect)
+    const picked = topRow(scroller, content, scrollerRect, scale)
     anchor.current = {
       node: picked.node,
-      offset: picked.top - scrollerRect.top + scroller.scrollTop
+      offset: offsetFromTop(picked.top, scrollerRect, scroller.scrollTop, scale),
+      fallback:
+        picked.fallback && picked.fallback.node !== picked.node
+          ? {
+              node: picked.fallback.node,
+              offset: offsetFromTop(picked.fallback.top, scrollerRect, scroller.scrollTop, scale)
+            }
+          : undefined
     }
   }, [contentRef, enabled, followingEnd, scrollRef, scrollTo])
   useEffect(() => {
