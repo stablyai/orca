@@ -661,6 +661,12 @@
       "checks_one": "{{count}} check",
       "checks_other": "{{count}} checks"
     },
+    "liveLine": {
+      "waitingOnCommands_one": "Waiting on {{count}} command",
+      "waitingOnCommands_other": "Waiting on {{count}} commands",
+      "waitingOnTasks_one": "Waiting on {{count}} background task",
+      "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+    },
     "liveRail": {
       "commandCount_one": "{{count}} command",
       "commandCount_other": "{{count}} commands",
