@@ -14,6 +14,7 @@ import { MENU_SURFACE_CLASS } from './menu-surface'
 import { SECURITY_SURFACE_CLASS } from './security-surface'
 import {
   MENU_ITEM_INDICATOR_CLASS,
+  MENU_TRAILING_INDICATOR_CLASS,
   MENU_LABEL_CLASS,
   MENU_SHORTCUT_CLASS,
   MENU_SUB_TRIGGER_CHEVRON_CLASS,
@@ -217,21 +218,24 @@ function DropdownMenuRadioItem({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.RadioItem> & {
   density?: MenuDensity
-  indicator?: 'dot' | 'check'
+  /** `trailing-check`: no leading inset; a muted check in a column reserved at the row's end. */
+  indicator?: 'dot' | 'check' | 'trailing-check'
 }) {
   const rowDensity = useMenuDensity(density)
+  const trailing = indicator === 'trailing-check'
+  const rowClass = menuIndicatorItemVariants({ density: rowDensity })
   return (
     <DropdownMenuPrimitive.RadioItem
       data-slot="dropdown-menu-radio-item"
-      className={cn(menuIndicatorItemVariants({ density: rowDensity }), className)}
+      className={cn(rowClass, trailing && 'pl-2.5', className)}
       {...props}
     >
-      <span className={MENU_ITEM_INDICATOR_CLASS}>
+      <span className={trailing ? MENU_TRAILING_INDICATOR_CLASS : MENU_ITEM_INDICATOR_CLASS}>
         <DropdownMenuPrimitive.ItemIndicator>
-          {indicator === 'check' ? (
-            <CheckIcon className="size-3.5" />
-          ) : (
+          {indicator === 'dot' ? (
             <CircleIcon className="size-2 fill-current" />
+          ) : (
+            <CheckIcon className="size-3.5" />
           )}
         </DropdownMenuPrimitive.ItemIndicator>
       </span>
