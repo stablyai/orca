@@ -142,11 +142,10 @@ function RightSidebarInner(): React.JSX.Element {
   )
   const sensors = useSensors(useSensor(PointerSensor, RIGHT_SIDEBAR_POINTER_SENSOR_OPTIONS))
   useEffect(() => cancelActivityBarFocusHandoff, [])
+  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
   useEffect(() => {
-    if (!creatingWorktree) {
-      setRightSidebarSecondaryEffectiveTab(secondaryEffectiveTab)
-    }
-  }, [creatingWorktree, secondaryEffectiveTab, setRightSidebarSecondaryEffectiveTab])
+    setRightSidebarSecondaryEffectiveTab(showsPanels ? secondaryEffectiveTab : null)
+  }, [showsPanels, secondaryEffectiveTab, setRightSidebarSecondaryEffectiveTab])
   useEffect(
     () => () => setRightSidebarSecondaryEffectiveTab(null),
     [setRightSidebarSecondaryEffectiveTab]
@@ -200,7 +199,6 @@ function RightSidebarInner(): React.JSX.Element {
   // A shown plugin panel takes the panel space from RetainedPluginPanels, which sits outside the
   // open/closed switch so a kept panel survives closing the sidebar. A pending shared-agent open
   // takes the panel space instead, so the plugin panel is hidden (and kept if it opted in).
-  const showsPanels = rightSidebarOpen && !creatingWorktree && !pendingBot
   const isSplit = showsPanels && secondaryEffectiveTab !== null
   const shownPluginPanel = shownPluginPanelTab(showsPanels, effectiveTab)
   const shownSecondaryPluginPanel = secondaryEffectiveTab
@@ -216,6 +214,7 @@ function RightSidebarInner(): React.JSX.Element {
       secondaryEffectiveTab={secondaryEffectiveTab}
       visibleItems={visibleItems}
       setRightSidebarSecondaryTab={setRightSidebarSecondaryTab}
+      setRightSidebarSplitTabs={setRightSidebarSplitTabs}
     />
   )
 

@@ -107,8 +107,7 @@ function persistedFieldValue(
     return source.rightSidebarTabBeforeBots ?? source.rightSidebarTab
   }
   if (field === 'rightSidebarSecondaryTab') {
-    return source.rightSidebarSecondaryTabBeforeBots !== undefined &&
-      source.rightSidebarOpenBeforeBots !== null
+    return source.rightSidebarSecondaryTabBeforeBots !== undefined
       ? source.rightSidebarSecondaryTabBeforeBots
       : source.rightSidebarSecondaryTab
   }

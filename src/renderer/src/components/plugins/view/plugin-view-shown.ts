@@ -3,7 +3,11 @@ import type { AppState } from '@/store/types'
 
 /** Why the panel is not on screen now, or null when it is the open right-sidebar tab. */
 export function pluginPanelNotShownReason(
-  state: Pick<AppState, 'activeView' | 'activeWorktreeId' | 'rightSidebarOpen' | 'rightSidebarTab'>,
+  state: Pick<
+    AppState,
+    'activeView' | 'activeWorktreeId' | 'rightSidebarOpen' | 'rightSidebarTab'
+  > &
+    Partial<Pick<AppState, 'rightSidebarEffectiveTab' | 'rightSidebarSecondaryEffectiveTab'>>,
   tabKey: string
 ): string | null {
   if (!canShowRightSidebarForView(state.activeView) || !state.activeWorktreeId) {
@@ -12,5 +16,8 @@ export function pluginPanelNotShownReason(
   if (!state.rightSidebarOpen) {
     return 'the right sidebar is closed'
   }
-  return state.rightSidebarTab === tabKey ? null : 'the right sidebar shows another tab'
+  const primaryShown = state.rightSidebarEffectiveTab ?? state.rightSidebarTab
+  return primaryShown === tabKey || state.rightSidebarSecondaryEffectiveTab === tabKey
+    ? null
+    : 'the right sidebar shows another tab'
 }

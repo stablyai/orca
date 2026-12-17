@@ -87,10 +87,13 @@ function PluginPanelSlot({ tabKey, visible, onEvict }: PluginPanelSlotProps): Re
  */
 export function RetainedPluginPanels({
   shownTabKey,
+  excludeTabKey = null,
   now = monotonicNow
 }: {
   /** The plugin panel tab to show, or null while none is shown. */
   shownTabKey: string | null
+  /** Plugin tab actively owned by the sibling split slot, evicted here so one binding never runs twice in a window. */
+  excludeTabKey?: string | null
   /** Monotonic milliseconds; injectable for tests. */
   now?: () => number
 }): React.JSX.Element | null {
@@ -101,8 +104,8 @@ export function RetainedPluginPanels({
         ? panels.filter((panel) => panel.retainWhenHidden === true).map((panel) => panel.tabKey)
         : []
     )
-    return (tabKey: string): boolean => keys.has(tabKey)
-  }, [panels])
+    return (tabKey: string): boolean => tabKey !== excludeTabKey && keys.has(tabKey)
+  }, [excludeTabKey, panels])
   const [retention, setRetention] = useState<PluginPanelRetention>(NO_RETAINED_PLUGIN_PANELS)
   // Bumped each time the expiry timer fires, so the timer always rearms for whatever is left.
   const [expiryChecks, setExpiryChecks] = useState(0)

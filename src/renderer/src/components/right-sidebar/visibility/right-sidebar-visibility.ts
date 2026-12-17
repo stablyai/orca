@@ -76,13 +76,13 @@ export function rightSidebarShowsPullRequestData(
     | 'rightSidebarTab'
     | 'worktreesByRepo'
   > &
-    Partial<Pick<AppState, 'rightSidebarSecondaryTab'>>
+    Partial<Pick<AppState, 'rightSidebarSecondaryEffectiveTab'>>
 ): boolean {
   const showsPrTab =
     state.rightSidebarTab === 'checks' ||
     state.rightSidebarTab === 'source-control' ||
-    state.rightSidebarSecondaryTab === 'checks' ||
-    state.rightSidebarSecondaryTab === 'source-control'
+    state.rightSidebarSecondaryEffectiveTab === 'checks' ||
+    state.rightSidebarSecondaryEffectiveTab === 'source-control'
   if (!canShowRightSidebarForView(state.activeView) || !state.rightSidebarOpen || !showsPrTab) {
     return false
   }

@@ -129,9 +129,15 @@ export function useBotPanelMemory(): void {
     } = useAppStore.getState()
     const step = botPanelStep(last.current, current, beforeBots, readClosed())
     const tabStep = botTabStep(last.current, current, tabBeforeBots)
-    const nextSecondaryBeforeBots = current.botId ? (secondaryTabBeforeBots ?? secondaryTab) : null
+    const nextSecondaryBeforeBots = current.botId
+      ? secondaryTabBeforeBots !== undefined
+        ? secondaryTabBeforeBots
+        : secondaryTab
+      : undefined
     const restoredSecondaryTab =
-      !current.botId && secondaryTabBeforeBots !== null && secondaryTabBeforeBots !== secondaryTab
+      !current.botId &&
+      secondaryTabBeforeBots !== undefined &&
+      secondaryTabBeforeBots !== secondaryTab
         ? secondaryTabBeforeBots
         : undefined
     last.current = current

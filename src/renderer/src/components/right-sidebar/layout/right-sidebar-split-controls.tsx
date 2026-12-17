@@ -212,7 +212,8 @@ export function RightSidebarSplitToggleButton({
   effectiveTab,
   secondaryEffectiveTab,
   visibleItems,
-  setRightSidebarSecondaryTab
+  setRightSidebarSecondaryTab,
+  setRightSidebarSplitTabs
 }: {
   canSplit: boolean
   isSplit: boolean
@@ -220,6 +221,10 @@ export function RightSidebarSplitToggleButton({
   secondaryEffectiveTab: ActiveRightSidebarTab | null
   visibleItems: ActivityBarItem[]
   setRightSidebarSecondaryTab: (tab: ActiveRightSidebarTab | null) => void
+  setRightSidebarSplitTabs: (
+    primaryTab: ActiveRightSidebarTab,
+    secondaryTab: ActiveRightSidebarTab | null
+  ) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (!canSplit) {
@@ -244,7 +249,7 @@ export function RightSidebarSplitToggleButton({
             }
             const nextSecondary = pickDefaultSecondaryTab(effectiveTab, visibleItems)
             if (nextSecondary) {
-              setRightSidebarSecondaryTab(nextSecondary)
+              setRightSidebarSplitTabs(effectiveTab, nextSecondary)
             }
           }}
           {...keepPaneFocusPressProps}

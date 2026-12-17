@@ -128,6 +128,11 @@ export function RightSidebarSplitResizeHandle({
         onRatioChange(clampRatioForContainer(target, height))
       }}
     >
+      {/* Invisible 10px grab zone over the 1px seam so dragging and double-click reset do not need pixel precision. */}
+      <span
+        aria-hidden="true"
+        className="absolute inset-x-0 -top-[5px] -bottom-[5px] cursor-row-resize"
+      />
       <PanelDragHandleBand />
     </div>
   )

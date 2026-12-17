@@ -158,8 +158,7 @@ export function selectEditorExternalWatchTargets(
   const activeWorkspaceExecutionHostId = state.activeWorkspaceExecutionHostId ?? null
   // Creation publishes no tab of its own: only one published before it still consumes a watch, never the stored fallback.
   const creationShown = selectWorktreeCreationSurfaceShown(state)
-  const shownSecondarySidebarTab =
-    state.rightSidebarSecondaryEffectiveTab ?? state.rightSidebarSecondaryTab ?? null
+  const shownSecondarySidebarTab = state.rightSidebarSecondaryEffectiveTab ?? null
   const rightSidebarTabsKey = `${state.rightSidebarTab}|${state.rightSidebarEffectiveTab ?? ''}|${shownSecondarySidebarTab ?? ''}`
   if (
     cachedSectionTargets === sectionTargets &&

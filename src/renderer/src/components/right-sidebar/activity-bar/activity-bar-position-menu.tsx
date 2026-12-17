@@ -75,6 +75,7 @@ export function ActivityBarPositionMenu({
   const secondaryTab = useAppStoreKey('rightSidebarSecondaryEffectiveTab')
   const selectTab = appStoreActions.setRightSidebarTab
   const setSecondaryTab = appStoreActions.setRightSidebarSecondaryTab
+  const setSplitTabs = appStoreActions.setRightSidebarSplitTabs
   const move = (offset: number): void => {
     const neighbour = strip[index + offset]
     if (!itemId || index === -1 || !neighbour) {
@@ -107,7 +108,11 @@ export function ActivityBarPositionMenu({
       {selected && (showMoves || canHide || canOpenInLowerSplit || canCloseLowerSplit) && (
         <>
           {canOpenInLowerSplit && (
-            <ContextMenuItem onSelect={() => setSecondaryTab(selected.id)}>
+            <ContextMenuItem
+              onSelect={() =>
+                activeTab ? setSplitTabs(activeTab, selected.id) : setSecondaryTab(selected.id)
+              }
+            >
               <SplitSquareVertical className="size-4" />
               {t('auto.components.right.sidebar.split.openInLowerSplit', 'Open in lower split')}
             </ContextMenuItem>

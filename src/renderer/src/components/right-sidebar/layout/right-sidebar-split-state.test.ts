@@ -4,6 +4,7 @@ import {
   parseRightSidebarSecondaryTab
 } from '../../../../../shared/ui-chrome/right-sidebar-split'
 import { parseWindowChromeUIState } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
+import { pluginPanelNotShownReason } from '../../plugins/view/plugin-view-shown'
 import {
   pickDefaultSecondaryTab,
   resolveCloseRightSidebarSplit,
@@ -129,5 +130,35 @@ describe('right-sidebar split invariants', () => {
       rightSidebarSecondaryTab: 'explorer',
       rightSidebarSplitRatio: 0.42
     })
+  })
+
+  it('recognizes plugin panels displayed in the lower split slot', () => {
+    expect(
+      pluginPanelNotShownReason(
+        {
+          activeView: 'terminal',
+          activeWorktreeId: 'wt-1',
+          rightSidebarOpen: true,
+          rightSidebarTab: 'explorer',
+          rightSidebarEffectiveTab: 'explorer',
+          rightSidebarSecondaryEffectiveTab: 'plugin:acme.monitor/panel'
+        },
+        'plugin:acme.monitor/panel'
+      )
+    ).toBeNull()
+
+    expect(
+      pluginPanelNotShownReason(
+        {
+          activeView: 'terminal',
+          activeWorktreeId: 'wt-1',
+          rightSidebarOpen: true,
+          rightSidebarTab: 'explorer',
+          rightSidebarEffectiveTab: 'explorer',
+          rightSidebarSecondaryEffectiveTab: null
+        },
+        'plugin:acme.monitor/panel'
+      )
+    ).toBe('the right sidebar shows another tab')
   })
 })

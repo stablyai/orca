@@ -119,12 +119,8 @@ export function useGitStatusFileWatchRefresh({
       ? null
       : (state.rightSidebarEffectiveTab ?? state.rightSidebarTab)
   )
-  const shownSecondaryTab = useAppStoreFields(
-    ['rightSidebarSecondaryEffectiveTab', 'rightSidebarSecondaryTab'],
-    (state) =>
-      interactiveConsumerVisible !== undefined
-        ? null
-        : (state.rightSidebarSecondaryEffectiveTab ?? state.rightSidebarSecondaryTab)
+  const shownSecondaryTab = useAppStoreFields(['rightSidebarSecondaryEffectiveTab'], (state) =>
+    interactiveConsumerVisible !== undefined ? null : state.rightSidebarSecondaryEffectiveTab
   )
   const activeRuntimeEnvironmentId = useAppStore((state) =>
     runtimeEnvironmentId !== undefined

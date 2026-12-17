@@ -117,34 +117,46 @@ export function RightSidebarSplitBody({
         style={isSplit ? { flex: `${splitRatio} 1 0%` } : { flex: '1 1 0%' }}
       >
         {shownPluginPanel ? null : primaryContent}
-        <RetainedPluginPanels shownTabKey={shownPluginPanel} />
+        <RetainedPluginPanels
+          shownTabKey={shownPluginPanel}
+          excludeTabKey={shownSecondaryPluginPanel}
+        />
       </div>
 
       {isSplit && secondaryEffectiveTab !== null ? (
-        <>
-          <RightSidebarSplitResizeHandle
-            containerRef={splitContainerRef}
-            ratio={splitRatio}
-            onRatioChange={onSplitRatioChange}
+        <RightSidebarSplitResizeHandle
+          containerRef={splitContainerRef}
+          ratio={splitRatio}
+          onRatioChange={onSplitRatioChange}
+        />
+      ) : null}
+
+      {secondaryEffectiveTab !== null ? (
+        // Keep the lower slot mounted while the sidebar is closed so `whenHidden: "keep"` plugin webviews survive closing.
+        <div
+          data-right-sidebar-slot="secondary"
+          className={isSplit ? 'flex min-h-0 flex-col overflow-hidden' : 'hidden'}
+          style={isSplit ? { flex: `${1 - splitRatio} 1 0%` } : undefined}
+        >
+          {isSplit ? (
+            <>
+              <RightSidebarSecondaryHeader
+                items={visibleItems}
+                primaryTab={effectiveTab}
+                secondaryTab={secondaryEffectiveTab}
+                checksStatus={checksStatus}
+                onSelectSecondaryTab={onSelectSecondaryTab}
+                onSwap={onSwap}
+                onClose={onCloseSplit}
+              />
+              {secondaryPanelContent}
+            </>
+          ) : null}
+          <RetainedPluginPanels
+            shownTabKey={shownSecondaryPluginPanel}
+            excludeTabKey={shownPluginPanel}
           />
-          <div
-            data-right-sidebar-slot="secondary"
-            className="flex min-h-0 flex-col overflow-hidden"
-            style={{ flex: `${1 - splitRatio} 1 0%` }}
-          >
-            <RightSidebarSecondaryHeader
-              items={visibleItems}
-              primaryTab={effectiveTab}
-              secondaryTab={secondaryEffectiveTab}
-              checksStatus={checksStatus}
-              onSelectSecondaryTab={onSelectSecondaryTab}
-              onSwap={onSwap}
-              onClose={onCloseSplit}
-            />
-            {secondaryPanelContent}
-            <RetainedPluginPanels shownTabKey={shownSecondaryPluginPanel} />
-          </div>
-        </>
+        </div>
       ) : null}
 
       <RightSidebarSplitDropZones

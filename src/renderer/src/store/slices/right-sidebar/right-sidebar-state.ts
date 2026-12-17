@@ -23,8 +23,8 @@ export type RightSidebarState = {
   /** In memory, set only on a bot page: the workspace tab its panel stands in for, which is what persists. */
   rightSidebarTabBeforeBots: ActiveRightSidebarTab | null
   rightSidebarSecondaryTab: ActiveRightSidebarTab | null
-  /** In memory, set only on a bot page: the workspace secondary split tab preserved until bots are left. */
-  rightSidebarSecondaryTabBeforeBots: ActiveRightSidebarTab | null
+  /** In memory, set only on a bot page: undefined when uncaptured, null when the workspace was unsplit. */
+  rightSidebarSecondaryTabBeforeBots: ActiveRightSidebarTab | null | undefined
   rightSidebarSplitRatio: number
   rightSidebarExplorerView: RightSidebarExplorerView
   rightSidebarRouteRequestId: number
@@ -77,7 +77,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
     rightSidebarTab: 'explorer',
     rightSidebarTabBeforeBots: null,
     rightSidebarSecondaryTab: null,
-    rightSidebarSecondaryTabBeforeBots: null,
+    rightSidebarSecondaryTabBeforeBots: undefined,
     rightSidebarSplitRatio: DEFAULT_RIGHT_SIDEBAR_SPLIT_RATIO,
     rightSidebarExplorerView: 'files',
     rightSidebarRouteRequestId: 0,
@@ -119,7 +119,9 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           return s.rightSidebarSecondaryTab !== null
             ? {
                 rightSidebarTab: s.rightSidebarSecondaryTab,
-                rightSidebarSecondaryTab: tab
+                rightSidebarSecondaryTab: tab,
+                rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+                rightSidebarRouteFocusesVaultSearch: false
               }
             : {}
         }
@@ -135,7 +137,8 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         rightSidebarOpen: true,
         rightSidebarTab: primaryTab,
         rightSidebarSecondaryTab: secondaryTab === primaryTab ? null : secondaryTab,
-        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1
+        rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+        rightSidebarRouteFocusesVaultSearch: false
       })),
     setRightSidebarSplitRatio: (ratio) =>
       set((s) => {
@@ -150,7 +153,9 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           ? {}
           : {
               rightSidebarTab: s.rightSidebarSecondaryTab,
-              rightSidebarSecondaryTab: s.rightSidebarTab
+              rightSidebarSecondaryTab: s.rightSidebarTab,
+              rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+              rightSidebarRouteFocusesVaultSearch: false
             }
       ),
     showRightSidebarFiles: () =>
@@ -164,6 +169,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           ...(explorerInSecondary ? {} : { rightSidebarTab: 'explorer' as const }),
           rightSidebarExplorerView: 'files',
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          rightSidebarRouteFocusesVaultSearch: false,
           ...(id && {
             rightSidebarExplorerViewByWorktree: {
               ...s.rightSidebarExplorerViewByWorktree,
@@ -201,6 +207,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
           ...(explorerInSecondary ? {} : { rightSidebarTab: 'explorer' as const }),
           rightSidebarExplorerView: 'files' as const,
           rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+          rightSidebarRouteFocusesVaultSearch: false,
           ...(s.activeWorktreeId
             ? {
                 rightSidebarExplorerViewByWorktree: {
@@ -260,6 +267,7 @@ export function createRightSidebarState(set: EditorSet, _get: EditorGet): RightS
         rightSidebarOpen: true,
         ...(s.rightSidebarSecondaryTab === 'vault' ? {} : { rightSidebarTab: 'vault' as const }),
         rightSidebarRouteRequestId: s.rightSidebarRouteRequestId + 1,
+        rightSidebarRouteFocusesVaultSearch: false,
         aiVaultSearchFocusRequested: true
       })),
     clearAiVaultSearchFocusRequest: () => set({ aiVaultSearchFocusRequested: false }),
