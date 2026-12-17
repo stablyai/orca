@@ -5,7 +5,7 @@ import type { EvalAgent } from '../bot-automation-eval/bot-automation-eval-host'
 /** The agent CLI's own version line, so two reports are compared only on the same build. */
 export async function agentVersion(agent: EvalAgent): Promise<string> {
   const result = await runProcess({
-    program: agent,
+    program: agent === 'antigravity' ? 'agy' : agent,
     args: ['--version'],
     stdio: ['ignore', 'pipe', 'pipe'],
     timeoutMs: 30_000

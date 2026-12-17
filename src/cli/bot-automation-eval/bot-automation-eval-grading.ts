@@ -29,6 +29,7 @@ export type EvalCategory =
   | 'no-automation'
   | 'edit'
   | 'tools'
+  | 'trim'
 
 export type EvalScenario = {
   id: string

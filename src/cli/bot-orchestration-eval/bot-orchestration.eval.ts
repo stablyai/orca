@@ -3,7 +3,11 @@
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { prepareStandIn, type EvalAgent } from '../bot-automation-eval/bot-automation-eval-host'
+import {
+  parseEvalAgent,
+  prepareStandIn,
+  type EvalAgent
+} from '../bot-automation-eval/bot-automation-eval-host'
 import { installGitPushGuard } from './bot-orchestration-eval-checkout'
 import { runBotThread, type EvalThreadOutcome } from './bot-orchestration-eval-conversation'
 import {
@@ -18,7 +22,7 @@ import {
 } from './bot-orchestration-eval-scenarios'
 import { agentVersion, wilson } from './bot-orchestration-eval-report'
 
-const agent: EvalAgent = process.env.ORCA_BOT_EVAL_AGENT === 'codex' ? 'codex' : 'claude'
+const agent: EvalAgent = parseEvalAgent(process.env.ORCA_BOT_EVAL_AGENT)
 const runs = Number(process.env.ORCA_BOT_EVAL_RUNS ?? 2)
 const concurrency = Number(process.env.ORCA_BOT_EVAL_CONCURRENCY ?? 6)
 const only = process.env.ORCA_BOT_EVAL_ONLY?.split(',').filter(Boolean)
@@ -134,6 +138,7 @@ it('hands code work to workers and reports back', { timeout: 4 * 60 * 60 * 1000 
           memory: scenario.memory,
           firstRun: scenario.firstRun,
           botName: scenario.botName,
+          localFiles: scenario.localFiles,
           timeoutMs: 6 * 60 * 1000
         })
         return {

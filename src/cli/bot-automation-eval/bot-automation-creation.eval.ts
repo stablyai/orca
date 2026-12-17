@@ -3,6 +3,7 @@
 import { writeFile } from 'node:fs/promises'
 import { expect, it } from 'vitest'
 import {
+  parseEvalAgent,
   prepareStandIn,
   runBotTurn,
   type EvalAgent,
@@ -13,7 +14,7 @@ import { EVAL_SCENARIOS } from './bot-automation-eval-scenarios'
 import { runBotThread } from '../bot-orchestration-eval/bot-orchestration-eval-conversation'
 import { agentVersion } from '../bot-orchestration-eval/bot-orchestration-eval-report'
 
-const agent: EvalAgent = process.env.ORCA_BOT_EVAL_AGENT === 'codex' ? 'codex' : 'claude'
+const agent: EvalAgent = parseEvalAgent(process.env.ORCA_BOT_EVAL_AGENT)
 const runs = Number(process.env.ORCA_BOT_EVAL_RUNS ?? 3)
 const concurrency = Number(process.env.ORCA_BOT_EVAL_CONCURRENCY ?? 6)
 const only = process.env.ORCA_BOT_EVAL_ONLY?.split(',').filter(Boolean)

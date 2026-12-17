@@ -2,7 +2,7 @@
 // Chat continues; a turn can first queue mail, so it plays the turn a worker's report wakes, or change
 // the host, as one that updates between turns.
 import { readFileSync } from 'node:fs'
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { runProcess } from '@orca/process-host'
@@ -10,6 +10,10 @@ import { BOT_FIRST_RUN_RULES, buildBotPreamble } from '../../main/bots/bot-pream
 import { parseClaude, parseCodex } from './bot-orchestration-eval-agent-stream'
 import { isBotCreatedKickoff } from '../../shared/bot-created-kickoff'
 import type { ConnectorVerdict } from '../bot-automation-eval/bot-automation-eval-connector'
+import {
+  openAntigravityEvalSession,
+  type AntigravityEvalSession
+} from '../bot-automation-eval/bot-automation-eval-antigravity'
 import {
   agentArgs,
   agentSessionFolder,
@@ -61,6 +65,8 @@ export type EvalTurnOutcome = {
   tools: string[]
   /** The owner's own CLIs (gh, linear, ...) the bot reached for, by name. */
   ownerTools: string[]
+  /** Sorted filenames in the scenario's seeded local folder after this turn, when `localFiles` was set. */
+  localDirFiles?: string[]
   error?: string
   /** The turn ran out of time and was killed. */
   timedOut?: true
@@ -123,13 +129,22 @@ export async function runBotThread(input: {
   firstRun?: true
   /** The bot's name, when the scenario turns on it (a bot created as "Automations"). */
   botName?: string
+  /** Real files seeded under a temp folder (`<dir>` in turn messages is replaced with its path). */
+  localFiles?: Record<string, string>
   timeoutMs: number
 }): Promise<EvalThreadOutcome> {
   const botName = input.botName ?? EVAL_BOT.name
   // The automation benchmark's home prefix, so agentSessionFolder accepts it.
   const home = await realpath(await mkdtemp(join(tmpdir(), 'orca-bot-eval-home-')))
+  const localDir = input.localFiles ? join(home, 'client-pack', 'output') : null
   try {
     await mkdir(evalFolder(home))
+    if (localDir && input.localFiles) {
+      await mkdir(localDir, { recursive: true })
+      for (const [name, content] of Object.entries(input.localFiles)) {
+        await writeFile(join(localDir, name), content)
+      }
+    }
     await writeFile(join(home, 'SOUL.md'), input.soul ?? '')
     await writeFile(join(home, 'MEMORY.md'), input.memory ?? '')
     const repos = (input.state.repos ?? []).map((repo) =>
@@ -173,69 +188,103 @@ export async function runBotThread(input: {
     const turns: EvalTurnOutcome[] = []
     const transcript: string[] = []
     let sessionId: string | undefined
-    for (const turn of input.turns) {
-      const current: EvalHostState = {
-        ...JSON.parse(await readFile(statePath, 'utf8')),
-        ...turn.state,
-        woken: turn.mail ? true : undefined
-      }
-      // As the runtime keys them by the message a turn answers: a wake keeps the last turn's.
-      if (!current.woken) {
-        current.botRequests = []
-      }
-      if (turn.later) {
-        closeFinishedWorkers(current)
-      }
-      queueMail(current, turn.mail ?? [])
-      await writeFile(statePath, JSON.stringify(current))
-      await writeFile(join(evalFolder(home), 'log.jsonl'), '')
-      const words = await evalTurnMessage(record, readState(), turn.message).catch(
-        (error: unknown) => (error instanceof Error ? error : new Error(String(error)))
-      )
-      const message =
-        inFirstRun && typeof words === 'string' ? `${BOT_FIRST_RUN_RULES}\n\n${words}` : words
-      inFirstRun &&= isBotCreatedKickoff(turn.message)
-      // A turn the harness couldn't build ends the thread as an infrastructure failure.
-      if (message instanceof Error) {
-        turns.push({ ...NOT_RUN, error: `harness: ${message.message}` })
-        break
-      }
-      const result = await runProcess({
-        program: input.agent,
-        args: turnArgs(input.agent, preamble, message, home, sessionId),
-        cwd: home,
-        env: childEnv(input.standIn, home),
-        stdio: ['ignore', 'pipe', 'pipe'],
-        timeoutMs: input.timeoutMs
-      })
-      const parsed =
-        input.agent === 'claude' ? parseClaude(result.stdout) : parseCodex(result.stdout)
-      sessionId = parsed.sessionId ?? sessionId
-      const log = (await readFile(join(evalFolder(home), 'log.jsonl'), 'utf8'))
-        .split('\n')
-        .filter(Boolean)
-        .map(
-          (line): { kind: string; argv?: string[]; tool?: string } & Partial<EvalRecordedWrite> =>
-            JSON.parse(line)
+    let agySession: AntigravityEvalSession | null = null
+    try {
+      for (const turn of input.turns) {
+        const current: EvalHostState = {
+          ...JSON.parse(await readFile(statePath, 'utf8')),
+          ...turn.state,
+          woken: turn.mail ? true : undefined
+        }
+        // As the runtime keys them by the message a turn answers: a wake keeps the last turn's.
+        if (!current.woken) {
+          current.botRequests = []
+        }
+        if (turn.later) {
+          closeFinishedWorkers(current)
+        }
+        queueMail(current, turn.mail ?? [])
+        await writeFile(statePath, JSON.stringify(current))
+        await writeFile(join(evalFolder(home), 'log.jsonl'), '')
+        const turnText = localDir ? turn.message.replaceAll('<dir>', localDir) : turn.message
+        const words = await evalTurnMessage(record, readState(), turnText).catch((error: unknown) =>
+          error instanceof Error ? error : new Error(String(error))
         )
-      turns.push({
-        reply: parsed.reply,
-        commands: log.flatMap((entry) => (entry.argv ? [entry.argv] : [])),
-        writes: log.flatMap((entry) =>
-          entry.kind === 'write' && entry.method && entry.params
-            ? [{ method: entry.method, params: entry.params, result: entry.result }]
-            : []
-        ),
-        shell: parsed.shell,
-        tools: parsed.tools,
-        ownerTools: log.flatMap((entry) => (entry.tool ? [entry.tool] : [])),
-        ...(result.code === 0
-          ? {}
-          : { error: `exit ${result.code}: ${result.stderr.slice(-300)}` }),
-        ...(result.timedOut ? { timedOut: true as const } : {}),
-        ...(parsed.costUsd === undefined ? {} : { costUsd: parsed.costUsd })
-      })
-      transcript.push(`>>> ${message}`, ...parsed.steps, `<<< ${parsed.reply}`, '')
+        const message =
+          inFirstRun && typeof words === 'string' ? `${BOT_FIRST_RUN_RULES}\n\n${words}` : words
+        inFirstRun &&= isBotCreatedKickoff(turn.message)
+        // A turn the harness couldn't build ends the thread as an infrastructure failure.
+        if (message instanceof Error) {
+          turns.push({ ...NOT_RUN, error: `harness: ${message.message}` })
+          break
+        }
+        let parsed: {
+          reply: string
+          shell: string[]
+          tools: string[]
+          steps: string[]
+          sessionId?: string
+          costUsd?: number
+        }
+        let error: string | undefined
+        let timedOut = false
+        if (input.agent === 'antigravity') {
+          if (!agySession) {
+            agySession = await openAntigravityEvalSession({
+              cwd: home,
+              env: childEnv(input.standIn, home),
+              preamble,
+              model: process.env.ORCA_BOT_EVAL_MODEL,
+              timeoutMs: input.timeoutMs
+            })
+          }
+          const agyTurn = await agySession.prompt(message, input.timeoutMs)
+          parsed = agyTurn
+          error = agyTurn.error
+          timedOut = agyTurn.timedOut === true
+        } else {
+          const result = await runProcess({
+            program: input.agent,
+            args: turnArgs(input.agent, preamble, message, home, sessionId),
+            cwd: home,
+            env: childEnv(input.standIn, home),
+            stdio: ['ignore', 'pipe', 'pipe'],
+            timeoutMs: input.timeoutMs
+          })
+          parsed = input.agent === 'claude' ? parseClaude(result.stdout) : parseCodex(result.stdout)
+          sessionId = parsed.sessionId ?? sessionId
+          if (result.code !== 0) {
+            error = `exit ${result.code}: ${result.stderr.slice(-300)}`
+          }
+          timedOut = result.timedOut === true
+        }
+        const log = (await readFile(join(evalFolder(home), 'log.jsonl'), 'utf8'))
+          .split('\n')
+          .filter(Boolean)
+          .map(
+            (line): { kind: string; argv?: string[]; tool?: string } & Partial<EvalRecordedWrite> =>
+              JSON.parse(line)
+          )
+        turns.push({
+          reply: parsed.reply,
+          commands: log.flatMap((entry) => (entry.argv ? [entry.argv] : [])),
+          writes: log.flatMap((entry) =>
+            entry.kind === 'write' && entry.method && entry.params
+              ? [{ method: entry.method, params: entry.params, result: entry.result }]
+              : []
+          ),
+          shell: parsed.shell,
+          tools: parsed.tools,
+          ownerTools: log.flatMap((entry) => (entry.tool ? [entry.tool] : [])),
+          ...(localDir ? { localDirFiles: (await readdir(localDir).catch(() => [])).sort() } : {}),
+          ...(error ? { error } : {}),
+          ...(timedOut ? { timedOut: true as const } : {}),
+          ...(parsed.costUsd === undefined ? {} : { costUsd: parsed.costUsd })
+        })
+        transcript.push(`>>> ${message}`, ...parsed.steps, `<<< ${parsed.reply}`, '')
+      }
+    } finally {
+      agySession?.close()
     }
     record.dispose()
     const changed = await Promise.all(

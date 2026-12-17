@@ -40,7 +40,7 @@ export function evalAskers(state: EvalHostState): BotRequestAsker[] {
     return state.actingOnRequest.askers
   }
   const { conversation } = state
-  if (!conversation) {
+  if (!conversation || conversation.source === 'chat') {
     return [{ kind: 'owner' }]
   }
   const asker = conversation.asker ?? OWNER_SLACK_ID

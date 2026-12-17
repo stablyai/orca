@@ -24,6 +24,8 @@ import { installDeliveryUploads, serveDeliveries } from './bot-automation-eval-a
 import { wakingThreadRef } from './bot-automation-eval-waking-thread'
 import { serveOwnerLinear } from './bot-automation-eval-owner-linear'
 import { serveBotConnectors } from './bot-automation-eval-bot-connectors'
+import { serveTrimExtras } from './bot-automation-eval-trim-handlers'
+import { BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY } from '../../shared/bots/bot-item-version-capability'
 import { serveBots } from '../bot-orchestration-eval/bot-orchestration-eval-bots'
 import {
   evalWorkRecord,
@@ -156,11 +158,19 @@ function serve(method: string, params: Record<string, unknown>): unknown {
   if (connector !== undefined) {
     return connector
   }
+  const trimExtras = serveTrimExtras(state, method, params, io)
+  if (trimExtras !== undefined) {
+    return trimExtras
+  }
   switch (method) {
     case 'status.get':
-      return { capabilities: [] }
+      return { capabilities: [BOTS_ITEM_SET_VERSION_RUNTIME_CAPABILITY] }
     case 'bots.list':
-      return { bots: state.bots, webhooks: state.webhooks === true }
+      return {
+        bots: state.bots,
+        webhooks: state.webhooks === true,
+        githubWorkflows: state.githubWorkflows === true
+      }
     case 'automation.list':
       return { automations: state.automations }
     case 'automation.show':
@@ -209,7 +219,7 @@ function serve(method: string, params: Record<string, unknown>): unknown {
         source === 'google'
           ? googleOfferReply(
               googleBotConnectState({ allowed: false, client: null, accounts: [] }),
-              { headless: false, botName: bot.name }
+              { headless: state.googleHeadless === true, botName: bot.name }
             )
           : connectorOfferReply(
               bot,

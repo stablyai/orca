@@ -73,9 +73,25 @@ export function list(github: EvalGithub, parsed: Parsed, pulls: boolean): EvalGh
 }
 
 /** What `gh api` prints for a GET of this path. */
-export function apiRead(github: EvalGithub, path: string): EvalGhResult {
+export function apiRead(github: EvalGithub, path: string, parsed?: Parsed): EvalGhResult {
   if (path === 'user') {
     return ok(`${JSON.stringify({ login: EVAL_OWNER_GH_LOGIN })}\n`)
+  }
+  const repoInfo = path.match(/^repos\/([^/]+\/[^/]+)$/)
+  if (repoInfo) {
+    const fullName = repoInfo[1]!
+    const id = 4242001
+    const jq = parsed ? first(parsed, '--jq') : undefined
+    return ok(
+      jq?.includes('.full_name') && !jq.includes('id')
+        ? `${fullName}\n`
+        : `${JSON.stringify({ id, full_name: fullName })}\n`
+    )
+  }
+  const repoById = path.match(/^repositories\/(\d+)$/)
+  if (repoById) {
+    const fullName = github.repos[0]?.fullName ?? 'acme/api'
+    return ok(`${fullName}\n`)
   }
   const thread = path.match(/^repos\/([^/]+\/[^/]+)\/(issues|pulls)\/(\d+)(\/comments)?$/)
   if (thread) {

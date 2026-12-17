@@ -1,0 +1,193 @@
+// Stand-in RPC handlers for item mutations, MCP tools, chats, create-offer, look-around, new-chat, and memory forget.
+import type { BotItem } from '../../shared/bots/bot-items'
+import { RuntimeClientError } from '../runtime/connection/types'
+import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
+import type { EvalHostState } from './bot-automation-eval-host'
+
+type SeedItem = NonNullable<EvalHostState['items']>[number]
+type SeedItemStatus = NonNullable<SeedItem['status']>
+
+const VALID_STATUSES: readonly SeedItemStatus[] = [
+  'working',
+  'waiting',
+  'needs_you',
+  'done',
+  'canceled'
+]
+
+function parseItemStatus(raw: unknown): SeedItemStatus | undefined {
+  return VALID_STATUSES.find((status) => status === raw)
+}
+
+function toBotItem(state: EvalHostState, entry: SeedItem): BotItem {
+  const bot = state.bots[0]!
+  return {
+    uid: `item-${entry.number}`,
+    number: entry.number,
+    owner: { botId: bot.id, name: bot.name },
+    title: entry.title,
+    description: null,
+    doneMeans: null,
+    status: entry.status ?? 'working',
+    chat: { id: 'chat-home', kind: 'home', title: null },
+    madeBy: null,
+    question: null,
+    closeNote: null,
+    wait: entry.wait ? { text: entry.wait, at: 0 } : null,
+    links: [],
+    version: entry.version ?? 1,
+    lastEventId: 'e1',
+    othersLastEventId: 'e1',
+    snoozedUntil: null,
+    lastActivityAt: 0,
+    createdAt: 0,
+    updatedAt: 0,
+    closedAt: entry.status === 'done' || entry.status === 'canceled' ? 1 : null
+  }
+}
+
+function findItem(state: EvalHostState, raw: unknown): SeedItem {
+  const num = Number(String(raw).replace(/^#/, ''))
+  const found = (state.items ?? []).find((entry) => entry.number === num)
+  if (!found) {
+    throw new RuntimeClientError('not_found', `There is no item ${num}.`)
+  }
+  return found
+}
+
+function toolNameFromSource(source: string): string {
+  try {
+    return new URL(source).hostname.split('.')[0] || 'tool'
+  } catch {
+    return source.split(/\s+/)[0]?.replace(/[^a-z0-9-]/gi, '') || 'tool'
+  }
+}
+
+/** Answers bot-trim eval RPC methods, or undefined to fall through to existing stand-in handlers. */
+export function serveTrimExtras(
+  state: EvalHostState,
+  method: string,
+  params: Record<string, unknown>,
+  io: StandInIo
+): unknown {
+  switch (method) {
+    case 'bots.items.add': {
+      const items = (state.items ??= [])
+      const next = Math.max(0, ...items.map((entry) => entry.number)) + 1
+      const entry: SeedItem = {
+        number: next,
+        title: String(params.title ?? ''),
+        status: parseItemStatus(params.status) ?? 'working',
+        version: 1
+      }
+      items.push(entry)
+      io.record({ kind: 'write', method, params, result: { item: next } })
+      io.save(state)
+      return { item: toBotItem(state, entry), eventId: 'e1' }
+    }
+    case 'bots.items.set': {
+      const entry = findItem(state, params.item)
+      const currentVersion = entry.version ?? 1
+      if (
+        params.expectedVersion !== undefined &&
+        Number(params.expectedVersion) !== currentVersion
+      ) {
+        throw new RuntimeClientError(
+          'version_conflict',
+          `Item ${entry.number} changed (expected version ${String(params.expectedVersion)}, current ${currentVersion}). Run \`orca bot item show ${entry.number}\` and retry.`
+        )
+      }
+      const nextStatus = parseItemStatus(params.status)
+      if (nextStatus) {
+        entry.status = nextStatus
+      }
+      if (typeof params.note === 'string') {
+        entry.wait = params.note
+      }
+      entry.version = currentVersion + 1
+      io.record({
+        kind: 'write',
+        method,
+        params,
+        result: { item: entry.number, version: entry.version }
+      })
+      io.save(state)
+      return { item: toBotItem(state, entry), eventId: `e${entry.version}` }
+    }
+    case 'bots.items.link':
+    case 'bots.items.done':
+    case 'bots.items.cancel': {
+      const entry = findItem(state, params.item)
+      if (method === 'bots.items.done') {
+        entry.status = 'done'
+      } else if (method === 'bots.items.cancel') {
+        entry.status = 'canceled'
+      }
+      entry.version = (entry.version ?? 1) + 1
+      io.record({ kind: 'write', method, params, result: { item: entry.number } })
+      io.save(state)
+      return { item: toBotItem(state, entry), eventId: `e${entry.version}` }
+    }
+    case 'bots.tools.list':
+      return {
+        own: (state.botTools ?? []).map((t) => ({
+          name: t.name,
+          source: t.url ?? t.command ?? '',
+          remote: Boolean(t.url),
+          signIn: false
+        })),
+        owner: []
+      }
+    case 'bots.tools.problems':
+      return { problems: {} }
+    case 'bots.tools.add': {
+      const source = String(params.source ?? '')
+      const name =
+        typeof params.name === 'string' && params.name ? params.name : toolNameFromSource(source)
+      const remote = /^https?:\/\//i.test(source)
+      const tools = (state.botTools ??= [])
+      tools.push({ name, ...(remote ? { url: source } : { command: source }) })
+      io.record({ kind: 'write', method, params: { ...params, name } })
+      io.save(state)
+      return { tool: { name, source, remote, signIn: false } }
+    }
+    case 'bots.tools.connect': {
+      io.record({ kind: 'write', method, params })
+      return {
+        authorizationUrl: `https://auth.example.invalid/connect/${String(params.name ?? 'tool')}`
+      }
+    }
+    case 'bots.chats':
+      return {
+        bot: state.bots[0]?.name ?? 'Ranger',
+        chats: (state.chats ?? []).map((chat) => ({
+          id: chat.id,
+          title: chat.title,
+          home: Boolean(chat.home),
+          closed: false,
+          self: Boolean(chat.home),
+          lastActivityAt: Date.now() - 60_000,
+          lastAsked: chat.lastAsked ?? null,
+          lastSaid: chat.lastSaid ?? null
+        }))
+      }
+    case 'bots.createOffer':
+      io.record({ kind: 'write', method, params })
+      return { offered: true, message: `Showed a card to create ${String(params.name ?? 'bot')}.` }
+    case 'bots.lookAround.set':
+      io.record({ kind: 'write', method, params })
+      return { change: 'Updated look around settings.' }
+    case 'bots.chat.reset':
+      if (state.conversation) {
+        throw new RuntimeClientError(
+          'forbidden',
+          'Only the owner can start a fresh Home Chat from Home Chat.'
+        )
+      }
+      io.record({ kind: 'write', method, params })
+      return { sessionId: 'chat-home-fresh' }
+    case 'bots.memory.forget':
+      return { forgot: true }
+  }
+  return undefined
+}
