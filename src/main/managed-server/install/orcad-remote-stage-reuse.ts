@@ -13,10 +13,7 @@ import {
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { cachedOrcadSlotInstalled } from './orcad-remote-install-cached-probe'
 import { sweepReusedLocalInstall, type OrcadLocalInstallOptions } from './orcad-install-artifacts'
-import {
-  hasOrphanRemotePosixStagesCommand,
-  sweepLockedRemotePosixStagesCommand
-} from './orcad-remote-stage-commands'
+import { sweepLockedRemotePosixStagesCommand } from './orcad-remote-stage-commands'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
 import { acquireInstallLock, type InstallLockWait } from './remote-install-lock'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
@@ -45,27 +42,6 @@ export type InstallOrcadBundleOptions = {
   signal?: AbortSignal
 } & OrcadLocalInstallOptions
 
-/** Check whether a completed remote POSIX slot still holds orphaned `.stage-*` directories that need locked cleanup. */
-export async function hasOrphanRemotePosixStages(
-  conn: OrcadHostTransport,
-  host: RemoteHostPlatform,
-  remoteDir: string,
-  signal?: AbortSignal
-): Promise<boolean> {
-  if (host.os === 'win32') {
-    return false
-  }
-  try {
-    const out = await execCommand(conn, hasOrphanRemotePosixStagesCommand(remoteDir), { signal })
-    return out.trim().split(/\r?\n/u).at(-1)?.trim() === 'FOUND'
-  } catch (error) {
-    if (signal?.aborted || isUnconfirmedSshCommandTermination(error)) {
-      throw error
-    }
-    return false
-  }
-}
-
 /** Check the cached-slot fast path and whether orphaned stages require an opportunistic sweep. */
 export async function checkCachedSlotReuseBeforeLock(
   options: InstallOrcadBundleOptions,
@@ -73,18 +49,19 @@ export async function checkCachedSlotReuseBeforeLock(
   isStandaloneSlot: boolean,
   signal?: AbortSignal
 ): Promise<'reused' | 'sweep-only' | 'continue'> {
+  let stages = false
   if (
     options.conn.cleanupTransport ||
     isStandaloneSlot ||
     !options.recordedNodeRuntimeProbe ||
     options.requiredArtifacts ||
-    !(await cachedOrcadSlotInstalled(options, remoteDir))
+    !(await cachedOrcadSlotInstalled({ ...options, signal }, remoteDir, () => {
+      stages = true
+    }))
   ) {
     return 'continue'
   }
-  return (await hasOrphanRemotePosixStages(options.conn, options.host, remoteDir, signal))
-    ? 'sweep-only'
-    : 'reused'
+  return stages ? 'sweep-only' : 'reused'
 }
 
 /** Decide whether a pre-lock completed remote slot can be reused immediately or needs an opportunistic orphan-stage sweep. */
@@ -96,13 +73,22 @@ export async function checkCompleteSlotReuseBeforeLock(options: {
   isLocalSlot: boolean
   signal?: AbortSignal
 }): Promise<'reused' | 'sweep-only' | 'install'> {
+  let stages = false
   if (
     !(await isRemoteInstallComplete(
       options.conn,
       options.installModel,
       options.remoteDir,
       options.host,
-      { signal: options.signal }
+      {
+        signal: options.signal,
+        onStages:
+          options.isLocalSlot || options.host.os === 'win32'
+            ? undefined
+            : () => {
+                stages = true
+              }
+      }
     ))
   ) {
     return 'install'
@@ -111,14 +97,7 @@ export async function checkCompleteSlotReuseBeforeLock(options: {
     await sweepReusedLocalInstall(options.conn, options.host, options.remoteDir, options.signal)
     return 'reused'
   }
-  return (await hasOrphanRemotePosixStages(
-    options.conn,
-    options.host,
-    options.remoteDir,
-    options.signal
-  ))
-    ? 'sweep-only'
-    : 'reused'
+  return stages ? 'sweep-only' : 'reused'
 }
 
 /** Sweep orphaned install stages when reusing a completed slot while the caller already holds `.install-lock`. */

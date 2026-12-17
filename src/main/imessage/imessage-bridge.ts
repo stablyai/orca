@@ -5,21 +5,15 @@ import type { ConnectorPrompt } from '../../shared/connector-prompt-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type {
-  ConversationEvent,
-  ConversationWatchListener
-} from '../external-conversations/external-conversation-events'
-import {
-  deliverLocalMessage,
-  localTurnAwayNotice,
-  localSenderRole,
-  takeLocalNotice
-} from '../external-conversations/local-connector-admission'
+import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
+import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
+import { LocalConnectorAdmission } from '../local-connectors/admission'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
+import { sendIMessageFiles } from './imessage-bridge-files'
 import {
   drainLocalReplies,
-  enqueueLocalTurnReply,
-  LOCAL_REPORT_DELIVERY_PREFIX,
-  localOwnedTurnReplyProse,
+  isLocalDirectDeliveryId,
+  LOCAL_POST_DELIVERY_PREFIX,
   localReplyText
 } from '../external-conversations/local-connector-replies'
 import type { Binding, Transport } from './imessage-transport'
@@ -79,8 +73,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let after: string | null = null
   let active = true
   let pending: ReturnType<typeof choice> = null
-  const pendingReports: Extract<ConversationEvent, { kind: 'turn-ended' }>[] = []
-  const pausedNoticeAt = new Map<string, number>()
+  const admission = new LocalConnectorAdmission('imessage', { ownerOnly: true, now })
   const bound = () => {
     const bot = deps.bot()
     return active && !seam.signal.aborted && bot?.id === botId ? bot : undefined
@@ -103,10 +96,9 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     }
     if ('kind' in item && (item.kind === 'unlinked' || item.kind === 'turn-ended')) {
       pending = null
-    }
-    if ('kind' in item && item.kind === 'turn-ended' && localOwnedTurnReplyProse(item)) {
-      pendingReports.push(item)
-      void drain().catch(() => undefined)
+      if (item.kind === 'turn-ended') {
+        void drain().catch(() => undefined)
+      }
     }
     if (!('prompt' in item)) {
       return
@@ -136,11 +128,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       return
     }
     const sender = canonicalPeer(row.sender)
-    if (
-      !sender ||
-      localSenderRole(bot, 'imessage', generation, owner, sender) !== 'owner' ||
-      (dedicated && row.fromMe)
-    ) {
+    if (!sender || (dedicated && row.fromMe)) {
+      return
+    }
+    const decision = admission.evaluate(bot, owner, {
+      accountId: generation,
+      place: { kind: 'dm', chatId: account },
+      author: { id: sender },
+      text: row.text
+    })
+    if (decision.kind === 'ignore' && decision.noticeKind !== 'bot_paused') {
       return
     }
     const host = deps.host()
@@ -150,18 +147,16 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       pending && pending.expires > now() && row.created >= pending.expires - 300_000
         ? pending
         : null
-    if (bot.paused) {
-      // Dropped, as Slack drops a paused bot's messages, even when the notice fails; a notice the
-      // send limit held back goes with the next message instead.
-      if (takeLocalNotice(pausedNoticeAt, 'paused', now())) {
-        const notice = localTurnAwayNotice(bot, 'owner')!
-        const sent = await reply(row.key, `paused:${row.key}`, notice).catch((error: unknown) => {
-          console.warn('[imessage] paused notice failed', error)
-        })
-        if (sent === 'deferred') {
-          pausedNoticeAt.delete('paused')
-        }
+    if (decision.kind === 'notice') {
+      // Dropped even when the notice fails; a notice held back by the send limit retries next message.
+      const sent = await reply(row.key, `paused:${row.key}`, decision.text).catch((e: unknown) =>
+        console.warn('[imessage] paused notice failed', e)
+      )
+      if (sent === 'deferred') {
+        decision.releaseNotice()
       }
+    } else if (decision.kind !== 'admit') {
+      // Rate-limited paused message: still acknowledged below so resume never replays it.
     } else if (control) {
       if (open && open.code === control[2].toUpperCase()) {
         const result = await seam.answer(
@@ -229,22 +224,12 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   }
   async function drainOnce() {
     const journal = deps.journal()
-    if (journal) {
-      while (pendingReports.length > 0) {
-        if (
-          !(await enqueueLocalTurnReply(journal, account, pendingReports[0]!).catch(() => false))
-        ) {
-          break
-        }
-        pendingReports.shift()
-      }
-    }
-    const chat = seam.linkedChat(key, botId)
-    if (!current() || !journal || !chat) {
+    if (!current() || !journal) {
       return
     }
+    const chat = seam.linkedChat(key, botId)
     const p = pending
-    if (p && !p.expires) {
+    if (p && !p.expires && chat) {
       const owed = (await journal.read(chat.sessionId)).find(
         (row) => row.account === account && same(row.conversation) && !row.fill
       )
@@ -269,19 +254,29 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         return true
       }
       const id = row.fill.answerDeliveryId
-      const request = id.startsWith(LOCAL_REPORT_DELIVERY_PREFIX) ? undefined : id
-      const result = await post(request, `answer:${id}`, text)
-      return result === 'submitted' || result === 'already-attempted'
+      const isPost = id.startsWith(LOCAL_POST_DELIVERY_PREFIX)
+      const request = isLocalDirectDeliveryId(id) ? undefined : id
+      const result = isPost
+        ? await reply(undefined, `answer:${id}`, text)
+        : await post(request, `answer:${id}`, text)
+      // 'unknown-request' is permanent (pruned request); 'not-ready' is transient (Messages signed out / -600).
+      return (
+        result === 'submitted' || result === 'already-attempted' || result === 'unknown-request'
+      )
     })
   }
   function stop() {
     active = false
     pending = null
-    pendingReports.length = 0
     release()
   }
+  const canSend = (id: string) =>
+    Boolean(current() && id === account && seam.linkedChat(key, botId))
   return {
     stop,
+    drain,
+    sendFiles: (id: string, replyId: string, files: readonly OutboundFileItem[]) =>
+      sendIMessageFiles({ generation, canSend: () => canSend(id), drain, call }, replyId, files),
     async disconnect() {
       stop()
       await call({ kind: 'disconnect', generation })

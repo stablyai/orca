@@ -61,7 +61,7 @@ export class AcpTimelineTranslator {
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
-  private readonly context = new AcpContextTimeline()
+  readonly context = new AcpContextTimeline()
   protected activeTurn?: string
   /** Sees each live update of the session's own before it joins a turn. */
   beforeUpdate?: (update: SessionUpdate | undefined) => void

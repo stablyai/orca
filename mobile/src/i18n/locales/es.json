@@ -1499,7 +1499,7 @@
       }
     },
     "restartNote": {
-      "continued": "Orca pidió a este agente que continuara tras un reinicio. Tu propio mensaje no se volvió a enviar.",
+      "continued": "Orca pidió al agente que continuara tras el reinicio.",
       "refused": "Orca no pudo continuar este chat después del reinicio. Envía un mensaje para continuarlo.",
       "unconfirmed": "Orca pidió a este agente que continuara tras el reinicio, pero no pudo confirmar que lo hiciera. Revisa su última respuesta antes de enviar otro mensaje.",
       "notConnected": "Orca no pudo volver a conectar este chat tras el reinicio, así que no pidió al agente que continuara."
@@ -1588,7 +1588,8 @@
       "openOnComputer": "Este tipo de archivo no se puede previsualizar en el teléfono. Abre {{name}} en tu equipo.",
       "hostUpdateFeature": "Las vistas previas de adjuntos requieren una versión más reciente.",
       "loading": "Cargando archivo adjunto…",
-      "markdownTruncated": "Mostrando los primeros {{loaded}} de {{total}}. Toca Código fuente para ver el resto."
+      "markdownTruncated": "Mostrando los primeros {{loaded}} de {{total}}. Toca Código fuente para ver el resto.",
+      "changed": "El adjunto cambió mientras se cargaba."
     },
     "agentSession": {
       "launchFailed": "No se pudo abrir el chat de {{agent}}.",
@@ -2272,7 +2273,7 @@
         "antigravityCompact": "Compactar la conversación ahora (resumir el historial para liberar la ventana de contexto)",
         "antigravityGoal": "Ejecutar hasta completar totalmente el objetivo indicado",
         "antigravityGrillMe": "Entrevistarme para acordar un plan",
-        "antigravityLearn": "Analizar aciertos o correcciones recientes para guardar skills o reglas reutilizables",
+        "antigravityLearn": "Analizar aciertos o correcciones recientes para guardar habilidades o reglas reutilizables",
         "antigravityPlan": "Planificar con cuidado antes de ejecutar una tarea",
         "antigravitySchedule": "Ejecutar una instrucción según una programación periódica o un temporizador único",
         "antigravityTeamwork": "Invocar a un equipo de agentes para abordar proyectos grandes de forma autónoma",
@@ -2913,7 +2914,8 @@
       "loading": "Cargando contenido multimedia…",
       "needsNewerOrca": "La vista previa de multimedia requiere una versión más reciente.",
       "updateRequired": "Actualiza Orca Mobile para reproducir archivos multimedia en este espacio de trabajo",
-      "unsupportedCodec": "No se puede reproducir este archivo multimedia. Es posible que su códec no sea compatible con este dispositivo."
+      "unsupportedCodec": "No se puede reproducir este archivo multimedia. Es posible que su códec no sea compatible con este dispositivo.",
+      "changed": "El archivo cambió durante la descarga. Vuelve a intentar la vista previa"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "No se pudo verificar la conexión SSH. Vuelve a conectar el host e inténtalo de nuevo."
@@ -3091,6 +3093,7 @@
     },
     "activeAgents": {
       "heading": "Activos",
+      "nothingRunning": "Nada en ejecución",
       "seeAll": "Ver todos los agentes"
     },
     "bots": {
@@ -5046,6 +5049,11 @@
         "heading": "PORCENTAJES DE USO",
         "description": "Las barras de uso de Inicio y Cuentas muestran cuánto se ha usado o queda de cada límite. Se guarda en este teléfono."
       },
+      "files": {
+        "compactFolders": "Carpetas compactas",
+        "heading": "Archivos",
+        "compactFoldersDescription": "Muestra las carpetas anidadas en una sola fila, como src/main/kotlin."
+      },
       "theme": {
         "dark": "Oscuro",
         "description": "La opción Sistema usa el modo claro u oscuro de este dispositivo.",
@@ -6659,6 +6667,10 @@
       "update": "Orca necesita iOS {{version}} o posterior. Actualízalo en Ajustes > General > Actualización de software.",
       "cannotUpdate": "Orca necesita iOS {{version}} o posterior, que este dispositivo no puede instalar.",
       "noUpdateOffered": "Si no se ofrece ninguna actualización, Orca no puede ejecutarse en este dispositivo."
+    },
+    "shellTooOld": {
+      "title": "Actualiza Orca para abrir este espacio de trabajo",
+      "body": "Esta versión de la aplicación no puede abrir el espacio de trabajo que descargó."
     }
   },
   "workspace": {
@@ -9022,7 +9034,8 @@
       "needsYouCount": "Esperando tu respuesta: {{count}}",
       "open": "Abrir",
       "delete": "Eliminar chat",
-      "noMessages": "Aún no hay mensajes"
+      "noMessages": "Aún no hay mensajes",
+      "kindConnector": "Chat de {{source}}"
     },
     "panel": {
       "needYou_many": "{{count}} te necesitan",
@@ -9962,10 +9975,16 @@
     "list": {
       "updateOrcaOn": "Actualiza Orca en {{host}}",
       "cantReach": "No se puede conectar con {{host}}. Sus bots aparecerán cuando vuelva.",
+      "waitingFor": "Esperando a {{host}}…",
+      "notConnected": "{{host}} no está conectado. Revísalo en tu equipo.",
+      "checkOnComputer": "Revisa {{host}} en tu equipo.",
+      "wslStopped": "{{host}} está detenido. Inícialo en tu equipo.",
+      "wslUnavailable": "{{host}} no está conectado. Ábrelo en tu equipo.",
+      "discoveryFailed": "No se pudieron comprobar los servidores. Desliza hacia abajo para reintentar.",
       "noBotsYet": "Aún no hay bots.",
       "offline": "Sin conexión",
       "offEnd": "Los bots están desactivados en {{host}}.",
-      "readFailed": "No se pudieron cargar los bots de {{host}}.",
+      "readFailed": "No se pudieron cargar los bots de {{host}}. Desliza hacia abajo para reintentar.",
       "updateToSee": "Actualiza Orca en {{host}} para ver sus bots.",
       "showMore": "Mostrar {{count}} más",
       "showMoreBots_one": "Mostrar {{count}} bot más",
@@ -9983,6 +10002,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, total de bots: {{total}}, requieren tu atención: {{attention}}, sin leer: {{unread}}, en actividad: {{working}}",
+      "loadingStatus": "Cargando bots…",
+      "loadingShort": "Cargando…",
       "newBot": "Nuevo bot",
       "reorderTitle": "Reordenar bots",
       "reorder": "Reordenar…"

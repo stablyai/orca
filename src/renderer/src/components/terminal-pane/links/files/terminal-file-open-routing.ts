@@ -22,13 +22,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getConnectionExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
-import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import {
-  CLIENT_LOCAL_FILE_TARGET,
-  hostGrantedEditorFields,
-  resolveHostWorkspaceFile,
-  type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
+import type { HostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { captureEditorOpenLinkIntent } from '@/store/slices/editor/tabs/editor-open-target-group'
 import { beginLinkOpenRequest as reserveDetectedFilePathOpenTurn } from '@/lib/links/link-open-request'
 import { openTerminalHtmlFileInBrowser } from './terminal-file-link-browser-open'
@@ -42,8 +36,10 @@ import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl
 import {
   refuseUnresolvedTerminalHost,
   reportTerminalFileOpenError,
+  resolveOrStatTerminalFile,
   routeFileOpenToOwnerWindow,
   statConfinedFile,
+  type ResolvedTerminalOpenState,
   type TerminalFileOpenDeps
 } from './terminal-file-open-deps'
 
@@ -94,7 +90,7 @@ export function openDetectedFilePath(
       getConnectionExecutionHostId(fileContext.connectionId)
     const sourceRuntimeOwnerId = runtimeTargetEnvironmentId(fileContext.target)
     let hostWorkspaceFile: HostWorkspaceFile | null = null
-    let hostGrant: ReturnType<typeof hostGrantedEditorFields> | null = null
+    let hostGrant: ResolvedTerminalOpenState['hostGrant'] = null
     let clientLocal = false
     if (refuseUnresolvedTerminalHost(fileContext, deps, refuseExplicitNonEditorRoute)) {
       return
@@ -133,31 +129,28 @@ export function openDetectedFilePath(
       }
     } else {
       try {
-        const linkOwner = await resolveHostWorkspaceFile(fileContext, mappedFilePath, {
-          ...deps,
-          openWithSystemDefault
-        })
-        if (linkOwner?.kind === 'grant') {
-          hostGrant = hostGrantedEditorFields(linkOwner)
-          mappedFilePath = linkOwner.absolutePath
-          statResult = { isDirectory: false, escapesWorktree: true }
-        } else if (linkOwner?.kind === 'client') {
-          clientLocal = true
-          fileContext = {
-            ...fileContext,
-            target: CLIENT_LOCAL_FILE_TARGET,
-            connectionId: undefined
-          }
-          statResult = { isDirectory: linkOwner.isDirectory, escapesWorktree: false }
-        } else if (linkOwner?.kind === 'host') {
-          hostWorkspaceFile = linkOwner
-          // Why: the host already stat'ed the path inside the workspace that holds it; open it there.
-          ;({ worktreeId, worktreePath, absolutePath: mappedFilePath } = hostWorkspaceFile)
-          fileContext = { ...fileContext, worktreeId, worktreePath }
-          statResult = { isDirectory: hostWorkspaceFile.isDirectory, escapesWorktree: false }
-        } else {
-          statResult = await statUserOpenedPath(fileContext, mappedFilePath)
+        const resolved = await resolveOrStatTerminalFile(
+          fileContext,
+          worktreeId,
+          worktreePath,
+          mappedFilePath,
+          deps,
+          openWithSystemDefault,
+          isCurrentRequest
+        )
+        if (!resolved) {
+          return
         }
+        ;({
+          worktreeId,
+          worktreePath,
+          mappedFilePath,
+          fileContext,
+          hostWorkspaceFile,
+          hostGrant,
+          clientLocal,
+          statResult
+        } = resolved)
       } catch (error) {
         reportTerminalFileOpenError(error, isCurrentRequest, deps, fileContext, mappedFilePath)
         return

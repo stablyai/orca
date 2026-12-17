@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import type { DaemonLaunchNote } from '../../daemon/protocol/daemon-launch-note-protocol'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
@@ -21,6 +22,7 @@ export type PtyProviderAttachSequence = {
 }
 
 export type PtySpawnResult = TerminalLaunchResult & {
+  appliedCell?: PtyCellSize
   /** Execution-host probe; absent on older hosts and reattachments. */
   openCodeCapabilities?: OpenCodeCliCapabilities
   agentSessionEnsure?: AgentSessionClaimedSpawnResult

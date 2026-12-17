@@ -25,6 +25,7 @@ import { releaseDeferredCwdFence } from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
+import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
 
 export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
   const startFreshSpawn = (
@@ -104,12 +105,7 @@ export function bindStartFreshSpawn(session: ConnectPanePtySession): void {
       }
     }
     const restoreKept = (id: string) =>
-      codexRestart.settleKeptWindowsCodexRestartPty(
-        id,
-        session,
-        outputCallbacks.generation,
-        cleanupUnbound
-      )
+      settleKeptCodexRestartPty(session, id, outputCallbacks.generation, cleanupUnbound)
     const { cols, rows } = session.pane.terminal
     const spawnedRaw = session.transport.connect({
       url: '',
