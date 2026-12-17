@@ -2893,8 +2893,8 @@
       "move": {
         "title": "{{name}} zu Orca verschieben?",
         "allTitle": "{{count}} Server zu Orca verschieben?",
-        "line": "Den Servereintrag dieses Hosts hinzufügen oder wiederverwenden. Orca sichert die Einstellungen für {{agents}}, bevor es versucht, infrage kommende Kopien zu entfernen.",
-        "allLine": "Server einzeln verschieben und bei einem Fehler stoppen. Orca fügt jeden Host-Eintrag hinzu oder verwendet ihn wieder und sichert die Einstellungen für {{agents}}, bevor es versucht, infrage kommende Kopien zu entfernen.",
+        "line": "Den Servereintrag dieses Hosts hinzufügen oder wiederverwenden. Orca versucht, infrage kommende Kopien aus den Einstellungen für {{agents}} zu entfernen. Orca sichert jede Datei, bevor es sie ändert.",
+        "allLine": "Server einzeln verschieben und bei einem Fehler stoppen. Orca fügt jeden Host-Eintrag hinzu oder verwendet ihn wieder und versucht, infrage kommende Kopien aus den Einstellungen für {{agents}} zu entfernen. Orca sichert jede Datei, bevor es sie ändert.",
         "confirm": "Verschieben",
         "allTitle_one": "{{count}} Server zu Orca verschieben?",
         "allTitle_other": "{{count}} Server zu Orca verschieben?"
