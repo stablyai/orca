@@ -1,3 +1,4 @@
+import type { Nodes, Paragraph } from 'mdast'
 import { createContext } from 'react'
 import {
   BOT_CHAT_MENTION_PREFIX,
@@ -8,6 +9,7 @@ import {
   SLACK_MENTION_HREF,
   type SlackPeople
 } from '../../../../../src/shared/connectors/slack-message-markup'
+import { showSlackMentionTokens } from '../../../../../src/shared/connectors/slack-mention-tokens'
 
 /** The Slack people the chat knows; with them, Slack's `<@U…>` tokens in its text draw as names. */
 export const MobileMarkdownSlackPeopleContext = createContext<SlackPeople | null>(null)
@@ -53,4 +55,38 @@ export function drawMobileMarkdownBotMentions(node: MarkdownNode): void {
     drawMobileMarkdownBotMentions(child)
     return child
   })
+}
+
+const SECTION_PARENTS = new Set([
+  'root',
+  'blockquote',
+  'list',
+  'listItem',
+  'footnoteDefinition',
+  'details'
+])
+
+function mentionNode(value: string): { type: string; value: string } {
+  return { type: 'mention', value }
+}
+
+/** Slack's mention tokens drawn as names, `<details>` summaries included at any depth. */
+export function showMobileMarkdownSlackMentionTokens(node: Nodes, people: SlackPeople): void {
+  showSlackMentionTokens(node, people, mentionNode)
+  showSummarySlackMentionTokens(node, people)
+}
+
+// A summary sits outside `children`, where the token walk never looks.
+function showSummarySlackMentionTokens(node: Nodes, people: SlackPeople): void {
+  if (!SECTION_PARENTS.has(node.type) || !('children' in node)) {
+    return
+  }
+  if (node.type === 'details') {
+    const summary: Paragraph = { type: 'paragraph', children: node.summary }
+    showSlackMentionTokens(summary, people, mentionNode)
+    node.summary = summary.children
+  }
+  for (const child of node.children) {
+    showSummarySlackMentionTokens(child, people)
+  }
 }
