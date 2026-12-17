@@ -7,7 +7,10 @@ import {
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import { useHeldWorkspaceRevealRequest } from '../navigation/use-workspace-reveal-body-redirect'
+import {
+  isProjectsListRevealRequest,
+  useHeldWorkspaceRevealRequest
+} from '../navigation/use-workspace-reveal-body-redirect'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
 import { useSidebarWorktreeFilters } from './use-filters'
 import { setVisibleWorktreeShortcutTargets } from './visible-worktrees'
@@ -72,6 +75,17 @@ function PendingListBody({ onShown }: { onShown: (shown: boolean) => void }): Re
   )
 }
 
+function GateEmptyState({
+  onUnmountFocus,
+  ...props
+}: React.ComponentProps<typeof SidebarWorktreeListEmptyState> & {
+  onUnmountFocus: (index: number | null) => void
+}): React.JSX.Element {
+  // Layout cleanup runs before React detaches the node, while its button still holds focus.
+  useLayoutEffect(() => () => onUnmountFocus(getFocusedEmptyStateButtonIndex()), [onUnmountFocus])
+  return <SidebarWorktreeListEmptyState {...props} />
+}
+
 /**
  * The Projects list. With no project, project group or folder workspace it renders the empty
  * state only; the full list (rows, drag, reveal, selection) loads once one exists.
@@ -102,7 +116,6 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       return
     }
     if (Full.isLoaded()) {
-      restoreFocusIndexRef.current = getFocusedEmptyStateButtonIndex()
       setFull(true)
       return
     }
@@ -111,7 +124,6 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     void Full.load(() => !cancelled && visibleRef.current).then(
       () => {
         if (!cancelled) {
-          restoreFocusIndexRef.current = getFocusedEmptyStateButtonIndex()
           setFull(true)
         }
       },
@@ -132,13 +144,17 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       return
     }
     restoreFocusIndexRef.current = null
+    // Focus moved on while rows loaded: leave it where the user put it.
+    if (document.activeElement && document.activeElement !== document.body) {
+      return
+    }
     const container = document.querySelector(LIST_CONTAINER_SELECTOR)
     // Only the same empty state keeps button order; rows would put an unrelated button at that index.
     if (!container || container.querySelector('[data-worktree-sidebar]')) {
       return
     }
     const next = container.querySelectorAll('button')[index]
-    if (next && document.activeElement !== next) {
+    if (next) {
       next.focus({ preventScroll: true })
     }
   }, [full])
@@ -153,8 +169,9 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     return () => setVisibleWorktreeShortcutTargets(null)
   }, [full, listed])
 
-  // The full list owns reveal/rename; hold requests that arrive while its chunk loads.
-  useHeldWorkspaceRevealRequest(listed && !full)
+  // The full list owns Projects reveal/rename; hold those while its chunk loads. Bots stays
+  // mounted and has already handled its own.
+  useHeldWorkspaceRevealRequest(listed && !full, undefined, isProjectsListRevealRequest)
 
   useEffect(() => {
     if (listed || startupCompleted) {
@@ -163,6 +180,9 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   }, [listed, startupCompleted])
 
   const showAwaitingChunk = useCallback((shown: boolean) => setAwaitingChunk(shown), [])
+  const captureEmptyStateFocus = useCallback((index: number | null) => {
+    restoreFocusIndexRef.current = index
+  }, [])
   const pending =
     (!startupCompleted && !isSecondaryAppWindow()) ||
     viewportPending ||
@@ -189,7 +209,8 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     body = <PendingListBody onShown={showAwaitingChunk} />
   } else {
     body = (
-      <SidebarWorktreeListEmptyState
+      <GateEmptyState
+        onUnmountFocus={captureEmptyStateFocus}
         hasFilters={hasFilters}
         onClearFilters={clearFilters}
         projectWindowScope={projectWindowScope}

@@ -51,6 +51,7 @@ export function renderSmartWorkspaceNameField(
     handleEmojiSelect,
     setEmojiCursor
   } = controller
+  const sourcesOpen = !disabled && open && mode !== 'text' && selectedSource === null
 
   return (
     <div className="min-w-0 space-y-1.5">
@@ -62,10 +63,7 @@ export function renderSmartWorkspaceNameField(
           tabsListRef={controller.tabsListRef}
         />
       )}
-      <Popover
-        open={!disabled && open && mode !== 'text' && selectedSource === null}
-        onOpenChange={handleSourcePopoverOpenChange}
-      >
+      <Popover open={sourcesOpen} onOpenChange={handleSourcePopoverOpenChange}>
         <Command
           value={resolvedCommandValue}
           onValueChange={(next) => {
@@ -88,7 +86,13 @@ export function renderSmartWorkspaceNameField(
             resetKey={open}
             fallback={renderNoResults}
           >
-            <SourceResults.WithFallback fallback={null} controller={controller} t={t} />
+            {/* Closed: a failed load waits for the reopen retry instead of reloading the window. */}
+            <SourceResults.WithFallback
+              fallback={null}
+              recoveryEnabled={sourcesOpen}
+              controller={controller}
+              t={t}
+            />
           </RecoverableRenderErrorBoundary>
         </Command>
       </Popover>
