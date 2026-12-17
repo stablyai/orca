@@ -4,6 +4,7 @@ import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launc
 import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
+import { deliverAppendSystemPromptFileInstructions } from '../acp/launch/acp-instructions'
 import type { AcpLaunchSpec } from '../acp/launch/acp-launch-contract'
 import {
   resumeInvocationFromOptions,
@@ -87,6 +88,7 @@ export const LUMO_LAUNCH_SPEC: AcpLaunchSpec = {
     parse: parseLumoModelListing,
     listingNamesConfiguredModel: false
   },
+  instructions: deliverAppendSystemPromptFileInstructions,
   transcriptImport: null,
   sessionHistory: LUMO_SESSION_HISTORY,
   keepsEverySession: true

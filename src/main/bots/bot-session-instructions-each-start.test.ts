@@ -45,7 +45,7 @@ describe('standing instructions on every start', () => {
       codebuddy: true,
       dsh: true,
       'qoder-cn': true,
-      lumo: false
+      lumo: true
     })
   })
 
