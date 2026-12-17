@@ -1,4 +1,5 @@
-import { homedir } from 'node:os'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { CLAUDE_PROFILE_POINTER_ENV } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
@@ -9,6 +10,40 @@ import {
   withClaudeLaunchAccountPin
 } from './claude-launch-account'
 import { claudeLaunchResumesTranscript } from './claude-structured-launch-home'
+
+it('only permits external recovery when the saved transcript is absent from both accounts', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-claude-transcript-account-'))
+  try {
+    const providerSessionId = 'abababab-abab-4bab-8bab-abababababab'
+    const selectedHome = join(root, 'selected')
+    const savedHome = join(root, 'previous')
+    const bucket = join(savedHome, 'projects', 'fixture')
+    await mkdir(bucket, { recursive: true })
+    const transcript = join(bucket, `${providerSessionId}.jsonl`)
+    await writeFile(transcript, '{}\n')
+    const input = {
+      router: undefined,
+      leafUuid: 'kept-leaf',
+      providerSessionId,
+      claudeConfigDir: selectedHome,
+      recordHome: selectedHome,
+      launchedHome: savedHome,
+      requireTranscript: true
+    }
+    await expect(claudeLaunchResumesTranscript(input)).rejects.toMatchObject({
+      reason: 'historyInOtherAccount'
+    })
+    await expect(
+      claudeLaunchResumesTranscript({ ...input, claudeConfigDir: savedHome })
+    ).resolves.toBe(true)
+    await rm(transcript)
+    await expect(claudeLaunchResumesTranscript(input)).rejects.toMatchObject({
+      reason: 'savedConversationMissing'
+    })
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
 
 describe('Claude chat resume on a desktop-managed WSL host', () => {
   const savedHome = '/home/wsl/.local/share/orca/claude-profiles/previous/home'

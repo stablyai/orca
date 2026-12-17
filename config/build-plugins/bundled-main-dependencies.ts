@@ -1,5 +1,6 @@
 // Main-process dependencies compiled into the bundle instead of loaded from node_modules.
 export const BUNDLED_MAIN_DEPENDENCIES = new Set([
+  '@a2a-js/sdk',
   'stream-json',
   'stream-chain',
   '@xterm/headless',

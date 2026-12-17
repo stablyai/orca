@@ -28,6 +28,9 @@ export function botItemsOfPeople(accounts: readonly string[] | null): BotItemAcc
 
 /** Whom a turn's items act for: a teammates' chat, them; any other chat, the owner (null). */
 export function botItemPeopleOfAudience(audience: BotTurnAudience): readonly string[] | null {
+  if (audience.kind === 'external') {
+    return []
+  }
   return audience.kind === 'teammates' ? audience.people.map((person) => person.accountId) : null
 }
 

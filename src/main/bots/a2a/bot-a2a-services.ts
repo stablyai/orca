@@ -1,0 +1,66 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { BotA2aHandler } from './bot-a2a-handler'
+
+type Registration = {
+  directory: string
+  accepting: () => boolean
+  service?: Promise<BotA2aHandler>
+  unsubscribe?: () => void
+}
+const registrations = new WeakMap<OrcaRuntimeService, Registration>()
+
+export function registerBotA2a(
+  runtime: OrcaRuntimeService,
+  directory: string,
+  accepting: () => boolean
+): void {
+  registrations.set(runtime, { directory, accepting })
+}
+
+export async function botA2aService(runtime: OrcaRuntimeService): Promise<BotA2aHandler> {
+  const registration = registrations.get(runtime)
+  if (!registration) {
+    throw new Error('This host has no A2A listener')
+  }
+  registration.service ??= Promise.all([
+    import('./bot-a2a-store'),
+    import('./bot-a2a-handler'),
+    import('./bot-a2a-runtime')
+  ])
+    .then(async ([{ BotA2aStore }, { BotA2aHandler }, { botA2aExecution }]) => {
+      const service = new BotA2aHandler(
+        await BotA2aStore.open(registration.directory),
+        (botId) =>
+          registration.accepting() &&
+          runtime.bots.enabled() &&
+          runtime.bots.list().some((bot) => bot.id === botId && !bot.paused),
+        botA2aExecution(runtime),
+        (botId) => runtime.bots.list().find((bot) => bot.id === botId)?.agent ?? ''
+      )
+      const changed = () => {
+        service.refreshAuthorization()
+        void service.store
+          .pruneBots(new Set(runtime.bots.list().map((bot) => bot.id)))
+          .catch(() => {
+            service.stop()
+          })
+      }
+      registration.unsubscribe = runtime.onBotsWritten(changed)
+      changed()
+      return service
+    })
+    .catch((error) => {
+      registration.service = undefined
+      throw error
+    })
+  return registration.service
+}
+
+export async function stopBotA2a(runtime: OrcaRuntimeService): Promise<void> {
+  const registration = registrations.get(runtime)
+  registrations.delete(runtime)
+  if (registration?.service) {
+    ;(await registration.service.catch(() => null))?.stop()
+  }
+  registration?.unsubscribe?.()
+}

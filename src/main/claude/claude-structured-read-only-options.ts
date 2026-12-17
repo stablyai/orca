@@ -41,11 +41,20 @@ export const claudeReadOnlyPreToolUse: HookCallback = preToolUse('look-around')
 
 export type ClaudeReadOnlyOptions = Pick<
   ClaudeAgentSdkOptions,
-  'hooks' | 'disallowedTools' | 'tools' | 'strictMcpConfig' | 'settings' | 'persistSession'
+  | 'hooks'
+  | 'disallowedTools'
+  | 'tools'
+  | 'strictMcpConfig'
+  | 'settings'
+  | 'persistSession'
+  | 'settingSources'
+  | 'verbatimPrompts'
+  | 'skills'
+  | 'plugins'
+  | 'additionalDirectories'
 >
 
-/** Read-only runs never save a transcript on disk; a reply-only run also gets no built-in tools,
- *  no MCP servers from any config, and none of the hooks the user's settings or plugins configure. */
+/** Reply-only runs get no built-in tools, MCP servers or configured hooks. Only A2A persists a transcript. */
 export function claudeReadOnlyOptions(
   mode: ReadOnlySessionMode = 'look-around'
 ): ClaudeReadOnlyOptions {
@@ -60,6 +69,21 @@ export function claudeReadOnlyOptions(
         ...guarded,
         tools: [],
         strictMcpConfig: true,
-        settings: { disableAllHooks: true }
+        settings: {
+          disableAllHooks: true,
+          ...(mode === 'external-a2a'
+            ? { autoMemoryEnabled: false, disableClaudeAiConnectors: true }
+            : {})
+        },
+        persistSession: mode === 'external-a2a',
+        ...(mode === 'external-a2a'
+          ? {
+              settingSources: [],
+              verbatimPrompts: true,
+              skills: [],
+              plugins: [],
+              additionalDirectories: []
+            }
+          : {})
       }
 }

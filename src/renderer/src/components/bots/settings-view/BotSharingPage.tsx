@@ -43,6 +43,7 @@ import type { BotSettingsPage } from './bot-settings-place'
 import { botSharingState, botSharingValue } from './bot-sharing-state'
 import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { BotCopyLinkOnlySharingView } from './BotCopyLinkOnlySharingView'
+import { BotA2aGroup } from './BotA2aGroup'
 import { appStoreActions } from '@/store/actions'
 import { copyLinkText } from '@/lib/clipboard/copy-link-text'
 
@@ -132,6 +133,7 @@ export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
           onShare={() => setOpen('dialog')}
         />
       )}
+      <BotA2aGroup bot={bot} />
       {open === 'dialog' ? (
         <BotSharePreview
           bot={bot}

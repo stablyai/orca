@@ -3,7 +3,7 @@ import { createServer as createHttpServer, type Server as HttpServer } from 'nod
 import type { Socket } from 'node:net'
 import { WebSocketServer, type WebSocket } from 'ws'
 import type { RpcTransport } from '../../transport'
-import { answerWithoutWebClient, createStaticWebClientHandler } from './static-web-client-handler'
+import { createStaticWebClientHandler, type HttpInterceptor } from './static-web-client-handler'
 import {
   attachNodeWebSocketLifecycle,
   clearNodeWebSocketPreAuthTimer,
@@ -42,6 +42,7 @@ const PRE_AUTH_TIMEOUT_MS = 10_000
 const HEARTBEAT_INTERVAL_MS = 15_000
 
 export type WebSocketTransportOptions = {
+  handleHttp?: HttpInterceptor
   host: string
   port: number
   // Why: test-only override. Production uses HEARTBEAT_INTERVAL_MS.
@@ -69,7 +70,7 @@ export class WebSocketTransport implements RpcTransport {
   private readonly port: number
   private readonly heartbeat: RemoteRuntimeServerHeartbeat
   private readonly preAuthTimeoutMs: number
-  private readonly staticRoot: string | undefined
+  private readonly httpHandler: ReturnType<typeof createStaticWebClientHandler>
   private readonly sourceGuard: WebSocketSourceGuard | undefined
   private readonly fallbackPort: number | undefined
   private readonly preferPinnedPort: boolean
@@ -90,6 +91,7 @@ export class WebSocketTransport implements RpcTransport {
   private readonly peers = new WeakMap<WebSocket, { socket: Socket; source: DirectSocketSource }>()
 
   constructor({
+    handleHttp,
     host,
     port,
     heartbeatIntervalMs,
@@ -110,7 +112,7 @@ export class WebSocketTransport implements RpcTransport {
       WEBSOCKET_TRANSPORT_MAX_CONNECTIONS
     )
     this.preAuthTimeoutMs = preAuthTimeoutMs ?? PRE_AUTH_TIMEOUT_MS
-    this.staticRoot = staticRoot
+    this.httpHandler = createStaticWebClientHandler(staticRoot, handleHttp)
     this.sourceGuard = sourceGuard
     this.fallbackPort = fallbackPort
     this.preferPinnedPort = preferPinnedPort === true
@@ -226,9 +228,7 @@ export class WebSocketTransport implements RpcTransport {
   private async tryListen(port: number): Promise<void> {
     await assertPortNotShadowingListener(this.host, port)
     // Without an HTTP request listener, plain HTTP hangs instead of receiving 404 (#30100).
-    const httpServer = createHttpServer(
-      this.staticRoot ? createStaticWebClientHandler(this.staticRoot) : answerWithoutWebClient
-    )
+    const httpServer = createHttpServer(this.httpHandler)
 
     await new Promise<void>((resolve, reject) => {
       httpServer.once('error', reject)
