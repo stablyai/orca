@@ -51,11 +51,11 @@ export function playableMobileFileMedia(
   return relativePath && mimeType ? { worktreeId, relativePath, mimeType } : null
 }
 
-/** Terminal artifacts stream audio/video in-page; PDFs and Office docs still use worktree/attachment native viewers. */
+/** Terminal artifacts stream audio/video in-page; the shell downloads PDFs and Office docs for the phone's viewer. */
 export function mobileTerminalArtifactMedia(
   artifact: MobileTerminalArtifactPreviewSource
 ): MobileTerminalArtifactFileMedia | null {
-  const mimeType = playableMobileFileMediaMime(artifact.absolutePath)
+  const mimeType = mobileFileMediaMime(artifact.absolutePath)
   return mimeType ? { source: 'terminalArtifact', artifact, mimeType } : null
 }
 

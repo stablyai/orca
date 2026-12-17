@@ -7,6 +7,8 @@ import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { isMarkdownPath } from '../explorer/file-tree'
 import { isTerminalArtifactGrantError } from '../terminal-artifacts/terminal-artifact-grant-error'
 
+export type MobileFileUnpreviewableReason = 'binary' | 'too_large'
+
 export type MobileFilePreviewTextKind = 'html' | 'markdown' | 'svg' | 'text'
 
 export type MobileFilePreviewResult =
@@ -42,6 +44,8 @@ export type MobileFilePreviewResult =
       status: 'error'
       message: string
       reconnect: boolean
+      /** Set when the file is fine but the preview can't show it; the screen offers a file card instead. */
+      reason?: MobileFileUnpreviewableReason
     }
 
 export function normalizeMobileFilePreviewResult(
@@ -59,8 +63,17 @@ export function previewErrorFromRefusal(error: RpcFailure['error']): MobileFileP
   return previewError(error.message || error.code)
 }
 
+// The host refuses with the bare token (maybe behind an "Error:" prefix); a file path that contains it is not a refusal.
+function hasRefusalToken(text: string, token: string): boolean {
+  const normalized = text.trim().toLowerCase()
+  return normalized === token || normalized.endsWith(`: ${token}`)
+}
+
 export function isFileTooLargePreviewRefusal(error: RpcFailure['error']): boolean {
-  return `${error.code} ${error.message}`.toLowerCase().includes('file_too_large')
+  return (
+    hasRefusalToken(error.code, 'file_too_large') ||
+    hasRefusalToken(error.message, 'file_too_large')
+  )
 }
 
 export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
@@ -76,24 +89,26 @@ export function terminalArtifactPreviewChangedError(): MobileFilePreviewResult {
 
 export function previewError(message: string): MobileFilePreviewResult {
   const normalized = message.toLowerCase()
-  if (normalized === 'binary_file' || normalized.includes('binary_file')) {
+  if (hasRefusalToken(normalized, 'binary_file')) {
     return {
       status: 'error',
       message: translate(
         'files.filePreviewResponse.binaryUnavailable',
         'Binary preview unavailable'
       ),
-      reconnect: false
+      reconnect: false,
+      reason: 'binary'
     }
   }
-  if (normalized === 'file_too_large' || normalized.includes('file_too_large')) {
+  if (hasRefusalToken(normalized, 'file_too_large')) {
     return {
       status: 'error',
       message: translate(
         'files.filePreviewResponse.fileTooLarge',
         'File too large for mobile preview'
       ),
-      reconnect: false
+      reconnect: false,
+      reason: 'too_large'
     }
   }
   if (isTerminalArtifactGrantError(normalized)) {

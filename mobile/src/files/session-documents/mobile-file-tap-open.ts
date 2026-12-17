@@ -1,9 +1,9 @@
 import type { ParsedFileLinkLocation } from '../../../../src/shared/file-links/file-link-location'
 import type { RuntimeNativeChatFileContext } from '../../../../src/shared/native-chat/file-access/native-chat-file-context'
 import type { RuntimeTerminalPathResolution } from '../../../../src/shared/terminal/runtime-terminal-file-path'
-import { translate as t } from '../../i18n/mobile-i18n'
 import { createMobileFilePreviewHref } from '../preview/mobile-file-preview-route'
 import { fileTapOpenRun } from './mobile-file-tap-operations'
+import { fileTapTransportErrorMessage } from './mobile-file-tap-error-message'
 import { terminalArtifactPathResolve as fileTapPathResolve } from '../preview/mobile-file-preview-operations'
 import { mapWithConcurrency } from '../../../../src/shared/concurrency/map-with-concurrency'
 import {
@@ -15,6 +15,7 @@ import {
   type FileTapSessionTab
 } from './mobile-file-tap-tab-activation'
 import { isRendererUnavailableReply } from '../../transport/rpc/renderer-unavailable-reply'
+import { terminalPathRefusalCopy } from '../terminal-artifacts/terminal-path-refusal-copy'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 
@@ -22,9 +23,6 @@ export type { FileTapSessionTab }
 
 // Hard-wrap guesses can number in the hundreds; stay far below the page bridge's 64 pending requests.
 const FILE_TAP_RESOLVE_CONCURRENCY = 8
-const FILE_TAP_TIMEOUT_PATTERN = /timed?\s*out|\bETIMEDOUT\b/i
-const RAW_TRANSPORT_DETAIL_PATTERN =
-  /\n|\bat \S+ \(|\(node:|\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+\b/
 
 export type MobileFileTapFailure = {
   kind: 'unresolved' | 'failed'
@@ -104,18 +102,6 @@ function resolvedWorkspaceRootId<T extends FileTapSessionTab>(
     : null
 }
 
-function fileTapTransportErrorMessage(error: unknown, pathText: string): string | undefined {
-  const raw = (
-    error instanceof Error ? error.message : typeof error === 'string' ? error : ''
-  ).trim()
-  if (FILE_TAP_TIMEOUT_PATTERN.test(raw)) {
-    return pathText
-      ? t('files.markdownFileLink.timedOut', 'Timed out opening {{path}}', { path: pathText })
-      : t('files.markdownFileLink.timedOutHost', 'Timed out waiting for the host')
-  }
-  return !raw || RAW_TRANSPORT_DETAIL_PATTERN.test(raw) || raw.length > 160 ? undefined : raw
-}
-
 function existingFileTapResolution<T extends FileTapSessionTab>(
   options: OpenMobileFileTapOptions<T>,
   response: RpcResponse | null
@@ -191,7 +177,7 @@ async function openMobileFileTapAsync<T extends FileTapSessionTab>(
       pathText,
       message:
         refused?.response?.ok === false
-          ? refused.response.error.message
+          ? terminalPathRefusalCopy(refused.response.error.message)
           : rejected
             ? fileTapTransportErrorMessage(rejected.error, pathText)
             : undefined

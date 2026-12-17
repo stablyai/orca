@@ -9,6 +9,13 @@ import type { RpcFailure } from '../../transport/rpc/rpc-wire-types'
 import { isMobileMethodUnavailableError } from '../../transport/rpc/mobile-method-unavailable'
 import { decodeCanonicalBase64Bytes } from '../../transport/encryption/base64-byte-codec'
 import { pairedE2EENativeCodec } from '../../transport/encryption/paired-e2ee-native-codec'
+import {
+  MobileMediaChangedError,
+  MobileMediaEmptyError,
+  MobileMediaHostOutdatedError,
+  MobileMediaTooLargeError,
+  throwOnTerminalArtifactGrantRefusal
+} from './mobile-file-media-download-errors'
 
 export const MOBILE_MEDIA_CHUNK_BYTES = 384 * 1024
 export const MOBILE_MEDIA_MAX_BYTES = 256 * 1024 * 1024
@@ -73,26 +80,8 @@ export type MobileMediaSink = {
   dispose(): void
 }
 
-// Typed so the shell can tell the page an update is needed; retrying cannot help.
-export class MobileMediaHostOutdatedError extends Error {
-  constructor() {
-    super('Update Orca on your desktop to preview media files on mobile')
-    this.name = 'MobileMediaHostOutdatedError'
-  }
-}
-
-// Typed so the shell can name the limit to the page; retrying cannot help.
-export class MobileMediaTooLargeError extends Error {
-  constructor(
-    message = translate(
-      'files.mediaPreview.tooLarge',
-      'Files larger than {{max}} MB cannot be previewed on mobile',
-      { max: Math.round(MOBILE_MEDIA_MAX_BYTES / (1024 * 1024)) }
-    )
-  ) {
-    super(message)
-    this.name = 'MobileMediaTooLargeError'
-  }
+function noPlayableMedia(): string {
+  return translate('files.mediaPreview.noPlayableMedia', 'This file has no playable media')
 }
 
 export type MobileMediaStat = {
@@ -173,6 +162,7 @@ export async function downloadMobileFileMedia(
   try {
     checkDownloadActive(signal)
     let statReply = await requestStat()
+    let renewed = false
     if (!statReply.ok && activeArtifact && download.refreshTerminalArtifactSource) {
       const refreshed = await download.refreshTerminalArtifactSource(
         activeArtifact,
@@ -181,6 +171,7 @@ export async function downloadMobileFileMedia(
       )
       if (refreshed && !signal.aborted) {
         activeArtifact = refreshed
+        renewed = true
         statReply = await requestStat()
       }
     }
@@ -190,13 +181,16 @@ export async function downloadMobileFileMedia(
     ) {
       throw new MobileMediaHostOutdatedError()
     }
+    checkDownloadActive(signal)
+    // Before any byte is read, a grant that could not be renewed is dead even when it was only stale.
+    throwOnTerminalArtifactGrantRefusal(activeArtifact !== null, statReply, renewed)
     const stat = interpretStat(statReply)
     checkDownloadActive(signal)
-    if (stat.isDirectory || (stat.size === 0 && !download.allowEmpty)) {
-      throw new Error(
-        download.emptyMessage ??
-          translate('files.mediaPreview.noPlayableMedia', 'This file has no playable media')
-      )
+    if (stat.isDirectory) {
+      throw new Error(download.emptyMessage ?? noPlayableMedia())
+    }
+    if (stat.size === 0 && !download.allowEmpty) {
+      throw new MobileMediaEmptyError(download.emptyMessage ?? noPlayableMedia())
     }
     const maxBytes = download.maxBytes ?? MOBILE_MEDIA_MAX_BYTES
     if (stat.size > maxBytes) {
@@ -238,6 +232,7 @@ export async function downloadMobileFileMedia(
       ) {
         throw new MobileMediaHostOutdatedError()
       }
+      throwOnTerminalArtifactGrantRefusal(activeArtifact !== null, chunkReply, true)
       const chunk = interpretChunk(chunkReply)
       checkDownloadActive(signal)
       const bytes = decodeChunkBase64(chunk.contentBase64)
@@ -247,14 +242,16 @@ export async function downloadMobileFileMedia(
         chunk.bytesRead > length ||
         (chunk.eof && offset + chunk.bytesRead !== stat.size)
       ) {
-        throw new Error('File changed during download. Retry the preview')
+        throw new MobileMediaChangedError()
       }
       download.onChunk?.(bytes)
       await activeSink.append(bytes)
       offset += chunk.bytesRead
       onProgress(offset, stat.size)
     }
-    const latest = interpretStat(await requestStat())
+    const latestReply = await requestStat()
+    throwOnTerminalArtifactGrantRefusal(activeArtifact !== null, latestReply, true)
+    const latest = interpretStat(latestReply)
     checkDownloadActive(signal)
     if (
       latest.isDirectory ||
@@ -262,7 +259,7 @@ export async function downloadMobileFileMedia(
       latest.mtime !== stat.mtime ||
       (stat.ctime !== undefined && latest.ctime !== stat.ctime)
     ) {
-      throw new Error('File changed during download. Retry the preview')
+      throw new MobileMediaChangedError()
     }
     download.beforeFinish?.()
     download.onCompletedStat?.({ size: latest.size, mtime: latest.mtime, ctime: latest.ctime })

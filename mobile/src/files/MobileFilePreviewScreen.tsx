@@ -363,6 +363,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       <MobileFilePreviewBody
         preview={preview}
         client={client}
+        source={previewSource}
         connected={connState === 'connected'}
         worktreeId={previewSource?.source === 'worktree' ? previewSource.worktreeId : undefined}
         relativePath={displayPath}

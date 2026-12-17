@@ -42,6 +42,14 @@ export function useFileSharer(): FileSharer | null {
               )
             )
           }
+          if (error instanceof NativeVerbError && error.reason === 'native_file_changed') {
+            throw new FileShareRefusedError(
+              translate(
+                'files.fileExplorerRowActions.shareFileChanged',
+                'File changed while sharing. Try sharing it again'
+              )
+            )
+          }
           throw error
         }
       },

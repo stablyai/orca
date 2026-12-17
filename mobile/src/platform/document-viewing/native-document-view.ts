@@ -6,7 +6,7 @@ import {
 import {
   documentViewParamsSchema,
   pdfViewParamsSchema
-} from '../../mobile-web-shell/bridge/native-capabilities/bridge-native-verbs'
+} from '../../mobile-web-shell/bridge/native-capabilities/bridge-host-file-verbs'
 import { BridgeNativeVerbRefusedError } from '../../mobile-web-shell/host-bridge/bridge-host-errors'
 import { mobileFileMediaMime, PDF_MIME_TYPE } from '../../files/media/mobile-file-media'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'

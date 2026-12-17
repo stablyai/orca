@@ -22,6 +22,8 @@ import { useThemedStyles } from '../../theme/themed-styles'
 import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-handoff'
 import { useMobileMarkdownFileLinkOpener } from '../markdown/use-mobile-markdown-file-link-opener'
 import type { MobileFilePreviewRouteParams } from './mobile-file-preview-route'
+import type { MobileFilePreviewSource } from './mobile-file-preview-request'
+import { MobileUnpreviewableFileCard } from './MobileUnpreviewableFileCard'
 import {
   refreshTerminalArtifactSourceAfterGrantFailure,
   type MobileTerminalArtifactPreviewSource
@@ -30,6 +32,8 @@ import {
 type Props = {
   preview: MobileFilePreviewResult
   client?: MobileFilePreviewRpcSender | null
+  /** The file on screen, for the card offered when it can't be previewed. */
+  source?: MobileFilePreviewSource | null
   connected: boolean
   worktreeId?: string
   relativePath: string
@@ -72,6 +76,16 @@ export function MobileFilePreviewBody({
   if (preview.status === 'waiting') {
     return <MobileOfflineState onReconnect={options.onRetry} />
   }
+  if (preview.status === 'error' && preview.reason && options.source) {
+    return (
+      <MobileUnpreviewableFileCard
+        file={options.source}
+        reason={preview.reason}
+        client={options.client ?? null}
+        title={options.title}
+      />
+    )
+  }
   if (preview.status === 'error') {
     return <MobileLoadErrorState error={preview.message} onRetry={options.onRetry} />
   }
@@ -97,7 +111,8 @@ export function MobileFilePreviewBody({
                   activeClient,
                   source,
                   refusal,
-                  { refreshGrant: true, signal }
+                  // A down runtime must stay retryable, not read as an expired link.
+                  { refreshGrant: true, signal, throwWhenHostUnavailable: true }
                 )
                 if (refreshed && !signal?.aborted) {
                   options.onTerminalArtifactSourceRefreshed?.(refreshed)

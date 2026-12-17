@@ -7,12 +7,14 @@ import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { MobileTerminalArtifactPreviewSource } from '../terminal-artifacts/mobile-terminal-artifact-grant-refresh'
 import {
+  MobileMediaHostOutdatedError,
+  MobileMediaTooLargeError
+} from './mobile-file-media-download-errors'
+import {
   chunkRead,
   decodeChunkBase64,
   MOBILE_MEDIA_CHUNK_BYTES,
   MOBILE_MEDIA_MAX_BYTES,
-  MobileMediaHostOutdatedError,
-  MobileMediaTooLargeError,
   statRead,
   terminalArtifactChunkRead,
   terminalArtifactStatRead,

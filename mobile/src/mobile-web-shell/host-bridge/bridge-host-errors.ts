@@ -61,7 +61,13 @@ export const BRIDGE_NATIVE_REFUSAL_CODES = [
   // As native_pdf_host_outdated, for a file being shared.
   'native_file_host_outdated',
   // The user refused Orca adding to their photo library; only Settings can undo that.
-  'native_image_permission_denied'
+  'native_image_permission_denied',
+  // The file changed while the shell downloaded it; a retry reads it as it is now.
+  'native_file_changed',
+  // A file outside the workspace whose grant the host dropped and could not renew; only a new tap on its link helps.
+  'native_file_link_expired',
+  // Nothing to hand a viewer; retrying cannot help.
+  'native_file_empty'
 ] as const
 
 export type BridgeNativeRefusalCode = (typeof BRIDGE_NATIVE_REFUSAL_CODES)[number]

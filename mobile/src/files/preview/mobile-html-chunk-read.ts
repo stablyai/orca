@@ -1,9 +1,11 @@
 import {
   downloadMobileFileMedia,
-  MobileMediaHostOutdatedError,
-  MobileMediaTooLargeError,
   type MobileMediaDownloadTarget
 } from '../media/mobile-file-media-download'
+import {
+  MobileMediaHostOutdatedError,
+  MobileMediaTooLargeError
+} from '../media/mobile-file-media-download-errors'
 import type { MobileFilePreviewRpcSender } from './mobile-file-preview-operations'
 import {
   isFileTooLargePreviewRefusal,

@@ -3,6 +3,7 @@ import {
   isWindowsAbsolutePathLike
 } from '../../../../src/shared/file-access/cross-platform-path'
 import { translate } from '../../i18n/mobile-i18n'
+import { terminalPathRefusalCopy } from '../terminal-artifacts/terminal-path-refusal-copy'
 import { splitFilePathLineSuffix } from '../../components/markdown/links/markdown-file-path-detection'
 import {
   terminalArtifactPathResolve,
@@ -196,7 +197,7 @@ export async function resolveMobileMarkdownHostFileLink(
   }
 
   if (!response.ok) {
-    const message = response.error.message.trim()
+    const message = terminalPathRefusalCopy(response.error.message).trim()
     return message ? { ok: false, kind: 'error', message } : openFailed(request.requestPath)
   }
 
