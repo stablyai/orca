@@ -81,11 +81,18 @@ export function createBotMemoryRecord(
   const bots = new Map<string, Recorded>()
 
   /** Runs `step` after the bot's earlier steps; what it returns is recorded, undefined keeps the
-   *  record, as written by chat `by` (absent: anyone else). Rejects with the step's error,
+   *  record, as written by the returned writer or chat `by` (absent: anyone else). Rejects with the step's error,
    *  recording nothing. */
   const after = async (
     botId: string,
-    step: (text: string | null) => Promise<string | null | undefined>,
+    step: (
+      text: string | null
+    ) => Promise<
+      | string
+      | null
+      | undefined
+      | { text: string; writer: string; onCommitted?: (version: number) => void }
+    >,
     by?: string
   ): Promise<void> => {
     let entry = bots.get(botId)
@@ -95,9 +102,14 @@ export function createBotMemoryRecord(
     }
     const recorded = entry
     const run = recorded.settled.then(async () => {
-      const text = await step(recorded.text)
+      const result = await step(recorded.text)
+      const { text, writer, onCommitted } =
+        result && typeof result === 'object'
+          ? result
+          : { text: result, writer: by ?? '', onCommitted: undefined }
       if (text !== undefined && text !== recorded.text) {
-        commit(recorded, text, by ?? '')
+        commit(recorded, text, writer)
+        onCommitted?.(recorded.version)
       }
     })
     recorded.settled = run.catch(() => {})

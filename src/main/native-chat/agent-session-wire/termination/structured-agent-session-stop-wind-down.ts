@@ -1,6 +1,9 @@
 import type { AgentSessionStopOutcome } from '../providers/structured-agent-session-adapter-stop'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentSessionFailureWords,
+  type AgentSessionFailureWordsContext
+} from '../../../../shared/agent-session/failures/agent-session-failure-words'
 import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -99,19 +102,36 @@ export async function endStoppedStructuredAgentSession(
             tone: 'warning',
             ...agentSessionFailureWords(agentSessionFailureFact('cancelUnconfirmed'), {
               surface: 'row',
-              stopNotice:
-                outcome.pause === 'unconfirmed' &&
-                outcome.interrupt !== 'unconfirmed' &&
-                writerStopped &&
-                outcome.workload === 'exited'
-                  ? 'pauseUnconfirmed'
-                  : 'stopUnconfirmed'
+              stopNotice: stopNotice(outcome, writerStopped)
             })
           }
         }
       ]
     })
   }
+}
+
+function stopNotice(
+  outcome: AgentSessionStopOutcome,
+  writerStopped: boolean
+): AgentSessionFailureWordsContext['stopNotice'] {
+  if (
+    outcome.pause === 'unconfirmed' &&
+    outcome.interrupt !== 'unconfirmed' &&
+    writerStopped &&
+    outcome.workload === 'exited'
+  ) {
+    return 'pauseUnconfirmed'
+  }
+  if (
+    outcome.interrupt === 'accepted' &&
+    outcome.pause !== 'unconfirmed' &&
+    outcome.root === 'exited' &&
+    outcome.workload === 'unproven'
+  ) {
+    return 'workloadUnconfirmed'
+  }
+  return 'stopUnconfirmed'
 }
 
 /** Revise only while work runs; ended work took the Stop regardless of child exit. */

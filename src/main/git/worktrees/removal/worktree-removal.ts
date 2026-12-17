@@ -135,7 +135,7 @@ async function performRemoveWorktree(
   if (force) {
     args.push('--force')
   }
-  args.push(worktreePath)
+  args.push('--', worktreePath)
   const listedPath =
     removedWorktree && 'path' in removedWorktree && typeof removedWorktree.path === 'string'
       ? removedWorktree.path
@@ -201,7 +201,7 @@ async function performRemoveWorktree(
         }
         await options.beforeCheckoutDelete?.()
         await assertVerifiedMergedCheckoutHead(targetPath, cleanupOptions)
-        await gitExecFileAsync(['worktree', 'remove', '--force', worktreePath], execOptions)
+        await gitExecFileAsync(['worktree', 'remove', '--force', '--', worktreePath], execOptions)
       }
       await removeCheckoutLeftByGit(worktreePath, options, expectedRoot)
     }

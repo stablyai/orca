@@ -26,6 +26,8 @@ import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
 import { DetailMetric } from './usage-roster-metrics'
+import { formatBlockedUsageReason } from './usage-blocked-reason'
+import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { PrepaidBalanceRosterSummary } from './PrepaidBalanceDetails'
 import { UsageRosterRowSummary } from './UsageRosterRowSummary'
 import { UsageNoteInfo } from './UsageNoteInfo'
@@ -64,7 +66,8 @@ export function UsageRow({
   const isCompact = mode === 'compact'
   // Why: Detailed lists every window below, so a top-right summary would repeat one of them.
   const showDetails = hasUsage && !isCompact
-  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t) : null
+  const blocked = showDetails ? getBlockedUsageWindows(p) : null
+  const soonestReset = showDetails ? soonestResetLabel(sections, now, intlLocale, t, blocked) : null
   const poolContext = showDetails
     ? {
         poolLabels: createPoolGroupLabelIndex(p.buckets ?? []),
@@ -183,13 +186,17 @@ export function UsageRow({
         <div className={cn('flex flex-wrap items-center gap-x-2.5 gap-y-1 pl-[30px]', pulseClass)}>
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
+            const blocker = blocked?.get(section.window)
+            const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
+            const reason = formatBlockedUsageReason(p, blocker, now, t)
             return (
               <DetailMetric
                 key={section.label}
                 section={section}
                 label={label}
                 display={display}
-                title={formatScopedUsageTitle(p, { ...section, label }, display, t)}
+                title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
+                blocked={blocker !== undefined}
               />
             )
           })}

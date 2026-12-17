@@ -3,6 +3,8 @@ import { editLinesFromUnifiedPatch, editLinesFromWholeFile } from './native-chat
 
 const BEGIN = '*** Begin Patch'
 const END = '*** End Patch'
+// Only a marker at column zero ends the envelope. Diff rows can quote it after their prefix.
+const END_LINE = `\n${END}`
 const FILE_HEADER = /^\*\*\* (Add|Update|Delete) File: (.+)$/
 const FIRST_FILE_HEADER = new RegExp(FILE_HEADER.source, 'm')
 const MOVE_HEADER = /^\*\*\* Move to: (.+)$/
@@ -43,12 +45,12 @@ function appliedEnvelope(words: readonly string[], requireApplyCommand: boolean)
     if (start === -1) {
       continue
     }
-    const end = word.indexOf(END, start)
+    const end = word.indexOf(END_LINE, start)
     if (end === -1) {
       // Require the end marker so trailing shell syntax cannot become fictitious file content.
       return null
     }
-    const after = end + END.length
+    const after = end + END_LINE.length
     const applies =
       !requireApplyCommand ||
       APPLY_COMMAND.test(word.slice(0, start)) ||
@@ -101,7 +103,7 @@ export function beginPatchFirstPath(input: string): string | null {
   if (!envelope.startsWith(BEGIN)) {
     return null
   }
-  const end = envelope.indexOf(END)
+  const end = envelope.indexOf(END_LINE)
   return end === -1 ? null : FIRST_FILE_HEADER.exec(envelope.slice(0, end))?.[2]?.trim() || null
 }
 

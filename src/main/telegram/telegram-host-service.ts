@@ -7,7 +7,6 @@ import {
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import { getAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
 import { displayNameOf } from './telegram-addressing'
@@ -19,7 +18,7 @@ import {
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
-import { disableTelegramGroupPrivacy } from './telegram-group-privacy'
+import { applyTelegramDefaultSettings } from './telegram-group-privacy'
 import { TelegramPollerManager, type TelegramPollerDiagnosticsSnapshot } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -77,13 +76,6 @@ export class TelegramHostService {
         const cred = this.botsCache.get(id)
         return cred ? findBot(cred.botId) : null
       },
-      saveFile: async (name, bytes) => {
-        const attachments = getAgentSessionAttachmentStore()
-        if (!attachments) {
-          throw new Error('no attachment store')
-        }
-        return await attachments.storeFile(name, bytes)
-      },
       replyJournal:
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
@@ -113,10 +105,16 @@ export class TelegramHostService {
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
-            await this.clients
+            const sent = await this.clients
               .get(cred.telegramBotId)
               ?.sendMessage(d)
-              .catch(() => undefined)
+              .then(
+                () => true,
+                () => false
+              )
+            if (!sent) {
+              d.unsent?.()
+            }
           }
         } catch (error) {
           const msg = redactTelegramTokenFromText(
@@ -150,7 +148,7 @@ export class TelegramHostService {
       if (known.has(cred.botId)) {
         this.activateCredential(cred)
         if (cred.canReadAllGroupMessages !== true) {
-          this.disableGroupPrivacy(cred.telegramBotId)
+          this.applyDefaultSettings(cred.telegramBotId, false)
         }
       }
     }
@@ -169,19 +167,23 @@ export class TelegramHostService {
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
     }
+    void this.stateStore.flush().catch(() => undefined)
   }
 
-  disableGroupPrivacy(telegramBotId: string): void {
+  applyDefaultSettings(telegramBotId: string, includePrivateTopics = false): void {
     const client = this.clients.get(telegramBotId)
     if (!client || !this.started) {
       return
     }
-    disableTelegramGroupPrivacy({
+    applyTelegramDefaultSettings({
       client,
-      isActive: () => this.started && this.botsCache.has(telegramBotId),
-      needsMetadataUpdate: () =>
-        this.botsCache.get(telegramBotId)?.canReadAllGroupMessages !== true,
-      markDisabled: () => this.updateBotMetadata(telegramBotId, { canReadAllGroupMessages: true }),
+      includePrivateTopics,
+      isActive: () =>
+        this.started &&
+        this.clients.get(telegramBotId) === client &&
+        this.botsCache.has(telegramBotId),
+      getCurrent: () => this.botsCache.get(telegramBotId),
+      updateMetadata: (patch) => this.updateBotMetadata(telegramBotId, patch),
       recordError: (err) => this.poller.recordApiError(telegramBotId, err)
     })
   }

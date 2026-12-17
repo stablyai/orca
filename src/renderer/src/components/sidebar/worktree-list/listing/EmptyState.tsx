@@ -6,7 +6,7 @@ import {
   findProjectWindowRepo,
   openProjectWindowCreateComposer
 } from '@/lib/workspace/creation/project-window-create-target'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { everyUserProjectHidden } from '../../../../../../shared/project/catalog/hidden-projects'
 import type { ProjectWindowScope } from '../../../../../../shared/sidebar-list/project-window-scope'
 import { WorktreeListShortcutKeyboard } from '../navigation/WorktreeListShortcutKeyboard'
@@ -21,8 +21,8 @@ export function SidebarWorktreeListEmptyState({
   projectWindowScope?: ProjectWindowScope
 }): React.JSX.Element {
   const t = useTranslate()
-  const discoveryCompleted = useAppStore((s) => s.startupWorktreeRefreshCompleted)
-  const repos = useAppStore((s) => s.repos)
+  const discoveryCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
+  const repos = useAppStoreKey('repos')
   const projectScope = projectWindowScope?.kind === 'project' ? projectWindowScope : null
   const scopedRepo = useMemo(
     () => (projectScope ? findProjectWindowRepo(repos, projectScope) : undefined),

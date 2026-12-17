@@ -39,6 +39,8 @@ export type PtyListedSession = {
   agentOwnership: AgentOwnershipEvidence
   /** Still live, but its host is terminating it after an accepted kill: never adopt or restore it. */
   exiting?: true
+  /** Another live window (or main, by default fallback) delivers this PTY, so the listing window's kill is refused. */
+  heldByOtherWindow?: true
 }
 
 /** Only proven absence authorizes destroying a session without asking. */

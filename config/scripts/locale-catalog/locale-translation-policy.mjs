@@ -345,10 +345,12 @@ function applyBrandMistranslationFixes(enValue, localeValue, locale, key = '') {
 
 function applyCjkLatinTermSpacing(localeValue, locale) {
   // Why: CJK UI copy should keep protected Latin workflow terms readable when MT glues them to native text.
+  // Keep attached Korean verb endings on fast-forward without changing existing word breaks.
+  const verbGuard = locale === 'ko' ? '(?!fast-forward(?:할|하기|하려면|합니다)(?![가-힣]))' : ''
   let result = localeValue
     .replace(
       new RegExp(
-        `(${CJK_LATIN_SPACED_TERM_PATTERN})([\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af])`,
+        `${verbGuard}(${CJK_LATIN_SPACED_TERM_PATTERN})([\\u3040-\\u30ff\\u3400-\\u9fff\\uac00-\\ud7af])`,
         'g'
       ),
       '$1 $2'

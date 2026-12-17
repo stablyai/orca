@@ -9,6 +9,7 @@ import type {
   GitLabIssueInfo,
   GitLabIssueUpdate,
   GitLabJobTraceResult,
+  GitLabMergeMRResult,
   GitLabMRInlineCommentInput,
   GitLabMRReviewersUpdateResult,
   GitLabMRUpdate,
@@ -127,7 +128,7 @@ export type GitLabApi = {
       projectRef?: GitLabProjectRef | null
       method?: 'merge' | 'squash' | 'rebase'
     }
-  ) => Promise<{ ok: true } | { ok: false; error: string }>
+  ) => Promise<GitLabMergeMRResult>
   updateMR: (
     args: GitLabRepoSelectorArgs & {
       iid: number
