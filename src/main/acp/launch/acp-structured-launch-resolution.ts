@@ -282,6 +282,9 @@ export function acpStructuredLaunchPart(
           ? { intendedOptions: { model: record.options.model, effort: record.options.effort } }
           : {}),
         ...(launchedVersion ? { version: launchedVersion } : {}),
+        ...(launched.backgroundCompactionApplied !== undefined
+          ? { backgroundCompactionApplied: launched.backgroundCompactionApplied }
+          : {}),
         accountHome,
         ...(movedHome ? { launchedAccountHome: movedHome } : {}),
         ...(kept ? { kept } : {}),
