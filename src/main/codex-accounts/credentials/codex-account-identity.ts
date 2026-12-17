@@ -7,7 +7,8 @@ import {
   readCodexAuthIdentity,
   type CodexAuthIdentity as ResolvedCodexIdentity
 } from './codex-auth-identity'
-import { ManagedCodexHomeTemporarilyUnavailableError } from '../managed-homes/host-codex-managed-home-ownership'
+import { readCodexHomeAuth, unavailable } from './codex-home-auth'
+import { hasStoredCodexSubscription } from './managed-codex-auth-readiness'
 
 const API_KEY_AUTH_MODES = new Set(['apikey', 'bedrockApiKey', 'bedrockAccessKeys'])
 
@@ -55,25 +56,25 @@ export class CodexAccountIdentity {
     expectedAccountId: string
   ): Promise<ResolvedCodexIdentity> {
     return this.readFromTrustedHome(
-      await this.assertManagedHomePath(managedHomePath, expectedAccountId)
+      await this.assertManagedHomePath(managedHomePath, expectedAccountId),
+      process.platform === 'linux' ? hasStoredCodexSubscription : undefined
     )
   }
 
   /** `trustedHomePath` has already passed the managed-home ownership check. */
-  readFromTrustedHome(
+  async readFromTrustedHome(
     trustedHomePath: string,
     validate?: (auth: string) => boolean
-  ): ResolvedCodexIdentity {
-    const authFilePath = join(trustedHomePath, 'auth.json')
+  ): Promise<ResolvedCodexIdentity> {
     let contents: string
     try {
-      contents = readFileSync(authFilePath, 'utf-8')
+      contents = (await readCodexHomeAuth(trustedHomePath)).contents
     } catch (error) {
       // Preserve authenticated homes during rollback when credential reads fail transiently.
       if (isDefinitiveAbsence(error)) {
         throw error
       }
-      throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
+      throw unavailable(error)
     }
     if (validate && !validate(contents)) {
       throw new Error('The selected Codex account no longer has a subscription sign-in.')

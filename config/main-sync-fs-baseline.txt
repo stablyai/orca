@@ -90,13 +90,12 @@
 2 src/main/cli/launchers/linux-bare-orca-dispatcher.ts
 6 src/main/cli/launchers/linux-terminal-orca-cli-shim.ts
 2 src/main/cli/wsl/wsl-managed-cli.ts
-3 src/main/codex-accounts/account-management/codex-account-registration.ts
-2 src/main/codex-accounts/credentials/codex-account-identity.ts
+1 src/main/codex-accounts/credentials/codex-account-identity.ts
 1 src/main/codex-accounts/credentials/codex-credential-absence-grace.ts
 1 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
 1 src/main/codex-accounts/login/codex-login-auth-snapshot.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
-5 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
+4 src/main/codex-accounts/managed-homes/codex-managed-home-lifecycle.ts
 6 src/main/codex-accounts/managed-homes/codex-managed-home-path.ts
 1 src/main/codex-accounts/managed-homes/guest-codex-account-homes.ts
 3 src/main/codex-accounts/managed-homes/host-codex-managed-home-ownership.ts

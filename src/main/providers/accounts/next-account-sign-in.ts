@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { readCodexHomeAuth } from '../../codex-accounts/credentials/codex-home-auth'
 import { join } from 'node:path'
 import type {
   ClaudeManagedAccount,
@@ -44,7 +44,7 @@ const codexHomes = new CodexManagedHomePath()
 export async function hasCodexSubscription(account: CodexManagedAccount): Promise<boolean> {
   try {
     const home = await codexHomes.readHostOwnership(account.managedHomePath, account.id)
-    const auth = home && (await readFile(join(home, 'auth.json'), 'utf8'))
+    const auth = home && (await readCodexHomeAuth(home)).contents
     return Boolean(
       auth &&
       hasStoredCodexSubscription(auth) &&

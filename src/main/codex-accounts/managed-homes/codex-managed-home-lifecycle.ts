@@ -1,5 +1,5 @@
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
-import { readdir, rm } from 'node:fs/promises'
+import { mkdirSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { readdir, realpath, rm, unlink } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -23,6 +23,8 @@ import {
 } from '../../codex/history/shared-store/codex-account-history-cleanup-manifest'
 import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
+import { codexKeyringEntry } from '../credentials/codex-linux-keyring'
+import * as login from '../credentials/codex-home-auth'
 
 const WSL_MANAGED_HOME_TIMEOUT_MS = 5_000
 
@@ -132,27 +134,44 @@ export class CodexManagedHomeLifecycle {
   async importAuthFromHome(
     sourceHome: string,
     managedHomePath: string,
-    accountId: string
+    accountId: string,
+    store?: login.LoginStore,
+    staged = false
   ): Promise<void> {
     const trimmed = sourceHome.trim()
     if (!trimmed) {
       throw new Error('A Codex home directory path is required.')
     }
     const resolvedSourceHome = resolve(trimmed)
-    let sourceAuthContents: string
+    let auth: Awaited<ReturnType<typeof login.readCodexHomeAuth>>
     try {
-      sourceAuthContents = readFileSync(join(resolvedSourceHome, 'auth.json'), 'utf-8')
+      const from = store ? await realpath(resolvedSourceHome) : resolvedSourceHome
+      if (staged && from !== resolvedSourceHome) {
+        throw new Error('Staging home changed.')
+      }
+      auth = await login.readCodexHomeAuth(from)
     } catch (error) {
       // An unreadable source cannot justify telling an authenticated user to log in again.
       if (!isDefinitiveAbsence(error)) {
-        throw new ManagedCodexHomeTemporarilyUnavailableError(undefined, { cause: error })
+        throw login.unavailable(error)
       }
       throw new Error(
         `No Codex credentials found in ${resolvedSourceHome}. Run \`codex login\` into this directory first.`
       )
     }
+    if (store) {
+      await login.prepareAuthImport(auth, managedHomePath, store, staged)
+    }
     const trustedHome = await this.paths.assert(managedHomePath, accountId)
-    writeFileAtomically(join(trustedHome, 'auth.json'), sourceAuthContents, { mode: 0o600 })
+    if (store === 'keyring') {
+      await codexKeyringEntry(trustedHome, { write: auth.contents })
+      if ((await login.codexStoreSetting(trustedHome)) !== 'keyring') {
+        throw new ManagedCodexHomeTemporarilyUnavailableError('Codex store changed. Retry sign-in.')
+      }
+      await unlink(join(trustedHome, 'auth.json')).catch(() => {})
+    } else {
+      writeFileAtomically(join(trustedHome, 'auth.json'), auth.contents, { mode: 0o600 })
+    }
   }
 
   /** Preserve an unreadable home: rollback could destroy a successful login. */
@@ -197,6 +216,9 @@ export class CodexManagedHomeLifecycle {
       return
     }
 
+    if (process.platform === 'linux') {
+      await login.keyringSlots(managedHomePath, 'delete')
+    }
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
         return

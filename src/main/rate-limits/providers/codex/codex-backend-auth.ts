@@ -1,3 +1,4 @@
+import { readCodexHomeAuth } from '../../../codex-accounts/credentials/codex-home-auth'
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
@@ -7,7 +8,10 @@ import {
   createAuthFilesystemOperation,
   type SharedAuthFilesystemOperation
 } from '../auth-filesystem-operation'
-import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import {
+  managedLinuxAccountId,
+  type CodexRateLimitFetchOptions
+} from './codex-rate-limit-fetch-options'
 
 export const CODEX_BACKEND_TIMEOUT_MS = 10_000
 
@@ -81,13 +85,24 @@ export function getCodexHomePath(codexHomePath?: string | null): string {
 
 export type CodexBackendTokens = { accessToken: string; accountId: string | null }
 
-/** The ChatGPT tokens in a home's auth.json; null for an API-key or other login without an access token. */
+async function readStoredAuth(
+  options: CodexRateLimitFetchOptions | undefined,
+  signal: AbortSignal
+): Promise<CodexAuthFile> {
+  const id = managedLinuxAccountId(options)
+  const home = getCodexHomePath(options?.codexHomePath)
+  const raw = id
+    ? (await createAuthFilesystemOperation(home, () => readCodexHomeAuth(home, id)).wait(signal))
+        .contents
+    : await readCodexBackendFile(join(home, 'auth.json'), signal)
+  return JSON.parse(raw)
+}
+
 export async function readCodexBackendTokens(
-  options: CodexRateLimitFetchOptions | { codexHomePath?: string | null } | undefined,
+  options: CodexRateLimitFetchOptions | undefined,
   signal: AbortSignal
 ): Promise<CodexBackendTokens | null> {
-  const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-  const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
+  const auth = await readStoredAuth(options, signal)
   if (!isCodexSubscriptionAuth(auth)) {
     return null
   }
@@ -119,7 +134,7 @@ function parseLastRefreshMs(value: string | number | null | undefined): number |
   return Number.isFinite(parsed) ? parsed : null
 }
 
-/** True when auth.json has a fresh ChatGPT token that app-server can read without proactively refreshing. */
+/** True when the home has a fresh ChatGPT token that app-server can read without proactively refreshing. */
 export async function isCodexAuthFreshForAppServer(
   options: CodexRateLimitFetchOptions | undefined,
   outerSignal?: AbortSignal
@@ -130,8 +145,7 @@ export async function isCodexAuthFreshForAppServer(
   const timeout = AbortSignal.timeout(5_000)
   const signal = outerSignal ? AbortSignal.any([outerSignal, timeout]) : timeout
   try {
-    const authPath = join(getCodexHomePath(options?.codexHomePath), 'auth.json')
-    const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
+    const auth = await readStoredAuth(options, signal)
     const accessToken = auth.tokens?.access_token
     if (typeof accessToken !== 'string' || !accessToken) {
       return false
@@ -151,16 +165,15 @@ export async function isCodexAuthFreshForAppServer(
   }
 }
 
-/** The login stored in a home's auth.json, ignoring rewrites of other fields; null for a keyring or unreadable login. */
+/** A login fingerprint must ignore rewrites of unrelated fields. */
 export async function readCodexStoredLogin(
-  codexHomePath: string | null | undefined,
+  options: CodexRateLimitFetchOptions | undefined,
   outerSignal?: AbortSignal
 ): Promise<string | null> {
   const timeout = AbortSignal.timeout(5_000)
   const signal = outerSignal ? AbortSignal.any([outerSignal, timeout]) : timeout
   try {
-    const authPath = join(getCodexHomePath(codexHomePath), 'auth.json')
-    const auth: CodexAuthFile = JSON.parse(await readCodexBackendFile(authPath, signal))
+    const auth = await readStoredAuth(options, signal)
     const login = [
       auth.tokens?.access_token,
       auth.tokens?.refresh_token,
@@ -174,7 +187,7 @@ export async function readCodexStoredLogin(
 }
 
 export async function getCodexBackendAuthHeaders(
-  options: CodexRateLimitFetchOptions | { codexHomePath?: string | null } | undefined,
+  options: CodexRateLimitFetchOptions | undefined,
   signal: AbortSignal
 ): Promise<Record<string, string> | null> {
   if (signal.aborted) {

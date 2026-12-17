@@ -4,11 +4,16 @@ import {
   isTomlStructuralLine,
   parseTomlSingleLineStringValue,
   parseTomlStringValue,
+  type ParsedTomlString,
   updateTomlLineScanState
 } from './config-toml-line-scan'
 
 /** Root keys precede the first table header, so the scan stops there without parsing the rest. */
 export function readCodexTopLevelString(config: string, key: string): string | null {
+  return findCodexTopLevelString(config, key)?.value ?? null
+}
+
+export function findCodexTopLevelString(config: string, key: string): ParsedTomlString | null {
   let state = createTomlLineScanState()
   let lineOffset = 0
   while (lineOffset <= config.length) {
@@ -20,7 +25,7 @@ export function readCodexTopLevelString(config: string, key: string): string | n
       }
       const valueOffset = getTopLevelValueOffset(line, key)
       if (valueOffset !== null) {
-        return parseTomlStringValue(config, lineOffset + valueOffset)?.value ?? null
+        return parseTomlStringValue(config, lineOffset + valueOffset)
       }
     }
     state = updateTomlLineScanState(state, line)

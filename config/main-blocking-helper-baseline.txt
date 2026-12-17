@@ -220,9 +220,8 @@
 1 src/main/cli/wsl/wsl-cli-registration-reconciliation.ts
 6 src/main/cli/wsl/wsl-cli-registration-registry.ts
 1 src/main/cli/wsl/wsl-managed-cli.ts
-2 src/main/codex-accounts/account-management/codex-account-registration.ts
 1 src/main/codex-accounts/credentials/codex-credential-absence-grace.ts
-5 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
+4 src/main/codex-accounts/credentials/managed-codex-auth-readiness.ts
 4 src/main/codex-accounts/legacy-wsl-auth-drain/legacy-wsl-runtime-auth-drain.ts
 9 src/main/codex-accounts/login/codex-login-session.ts
 2 src/main/codex-accounts/managed-homes/codex-config-mirror.ts
@@ -582,7 +581,7 @@
 2 src/main/ipc/pty/delivery/producer-sync.ts
 2 src/main/ipc/pty/delivery/wire-session.ts
 8 src/main/ipc/pty/host-env/assembly.ts
-6 src/main/ipc/pty/host-env/codex-home.ts
+4 src/main/ipc/pty/host-env/codex-home.ts
 2 src/main/ipc/pty/host-env/opencode-config.ts
 3 src/main/ipc/pty/host-env/pi-agent.ts
 2 src/main/ipc/pty/host-env/spawn-host-env.ts

@@ -1,7 +1,6 @@
 import { createHmac, randomBytes } from 'node:crypto'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { resolveCodexHomeProcessLockKey } from '../../../codex-cli/codex-home-process-lock'
-import { refreshRetryFor, type RefreshRetry } from './codex-usage-refresh-retry'
+import { codexUsageHomeKey, refreshRetryFor, type RefreshRetry } from './codex-usage-refresh-retry'
 import { readCodexStoredLogin } from './codex-backend-auth'
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 import type { CodexProbeContact } from './codex-rpc-failure-kind'
@@ -109,13 +108,12 @@ export async function sendGuardedCodexGet(
   }
 }
 
-/** Keys a home's probe count by its stored login, so a replaced login starts fresh; keyring logins share one. */
+/** A replaced login starts with a fresh probe budget. */
 export async function codexProbeKey(
   options: CodexRateLimitFetchOptions | undefined
 ): Promise<string> {
-  const login = await readCodexStoredLogin(options?.codexHomePath, options?.signal)
-  const home = resolveCodexHomeProcessLockKey(options?.codexHomePath)
-  return `${home}\n${login === null ? 'keyring' : fingerprint(login)}`
+  const login = await readCodexStoredLogin(options, options?.signal)
+  return `${codexUsageHomeKey(options)}\n${login === null ? 'keyring' : fingerprint(login)}`
 }
 
 /** The result a held probe replays (null when none was saved), or undefined when the probe may run. */

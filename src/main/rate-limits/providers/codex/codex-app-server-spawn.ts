@@ -1,3 +1,4 @@
+import { resolveCodexLogin } from '../../../codex-accounts/credentials/codex-home-auth'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { quotePosixShell } from '../../../../shared/shell/launch/shell-argument-quoting'
@@ -121,6 +122,7 @@ const WSL_RPC_INIT_TIMEOUT_MS = 40_000
 export async function runCodexAppServerProbe<T>(
   options: {
     codexHomePath?: string | null
+    managedAccountId?: string
     networkProxySettings?: NetworkProxySettings
     envOverride?: NodeJS.ProcessEnv
     signal?: AbortSignal
@@ -136,10 +138,15 @@ export async function runCodexAppServerProbe<T>(
   }) => Promise<T>
 ): Promise<T> {
   const codexHomePath = options.codexHomePath
-  // Managed/mirror homes own auth.json; force file store so macOS system Keychain never shadows them (#59150).
-  const codexArgs = isManagedHostCodexHome(codexHomePath)
-    ? ['-c', 'cli_auth_credentials_store=file', ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
-    : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+  // Keep the file override for mirrors and macOS managed accounts (#59150).
+  const store =
+    options.managedAccountId && codexHomePath
+      ? (await resolveCodexLogin(codexHomePath, options.managedAccountId, 'launch')).store
+      : 'file'
+  const codexArgs =
+    options.managedAccountId || isManagedHostCodexHome(codexHomePath)
+      ? ['-c', `cli_auth_credentials_store=${store}`, ...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
+      : [...CODEX_SHORT_LIVED_PROBE_APP_SERVER_ARGS]
   const wslCodex = codexHomePath ? buildWslCodexCommand(codexHomePath, codexArgs) : null
   const codexCommand = wslCodex ? 'codex' : await resolveCodexCommandAsync()
   const env = withCliRuntimeOnPath(

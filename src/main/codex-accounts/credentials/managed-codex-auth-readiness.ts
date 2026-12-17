@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { resolveCodexLogin } from './codex-home-auth'
 import { isCodexSubscriptionAuth } from './codex-account-identity'
 
 const AUTH_READY_TIMEOUT_MS = 1_500
@@ -37,23 +38,25 @@ export function waitForManagedCodexAuthReady(args: {
   codexHomePath: string | null
   settings: GlobalSettings | undefined
   target: CodexAccountSelectionTarget
+  finalCheck?: boolean
 }): Promise<boolean> | undefined {
-  if (isCodexHomeAuthReadyForLaunch(args)) {
+  const home = args.codexHomePath
+  const account = home && managedHostCodexAccount(home, args.settings)
+  if (args.target.runtime !== 'host' || !home || !account) {
     return
   }
-  return waitForStoredCodexCredential(join(args.codexHomePath!, 'auth.json'))
-}
-
-export function isCodexHomeAuthReadyForLaunch(args: {
-  codexHomePath: string | null
-  settings: GlobalSettings | undefined
-  target: CodexAccountSelectionTarget
-}): boolean {
-  return (
-    args.target.runtime !== 'host' ||
-    !args.codexHomePath ||
-    !isManagedHostCodexHome(args.codexHomePath, args.settings) ||
-    hasStoredCodexCredential(join(args.codexHomePath, 'auth.json'))
+  const authPath = join(home, 'auth.json')
+  const waitForFile = () =>
+    hasStoredCodexCredential(authPath)
+      ? undefined
+      : args.finalCheck
+        ? Promise.resolve(false)
+        : waitForStoredCodexCredential(authPath)
+  if (process.platform !== 'linux') {
+    return waitForFile()
+  }
+  return resolveCodexLogin(home, account.id, 'launch').then(
+    ({ store }) => store === 'keyring' || (waitForFile() ?? true)
   )
 }
 
@@ -72,17 +75,12 @@ async function waitForStoredCodexCredential(authPath: string): Promise<boolean> 
   return false
 }
 
-function isManagedHostCodexHome(
-  codexHomePath: string,
-  settings: GlobalSettings | undefined
-): boolean {
+function managedHostCodexAccount(codexHomePath: string, settings: GlobalSettings | undefined) {
   const expected = normalizeRuntimePathForComparison(codexHomePath)
-  return (
-    settings?.codexManagedAccounts?.some(
-      (account) =>
-        account.managedHomeRuntime !== 'wsl' &&
-        normalizeRuntimePathForComparison(account.managedHomePath) === expected
-    ) === true
+  return settings?.codexManagedAccounts?.find(
+    (account) =>
+      account.managedHomeRuntime !== 'wsl' &&
+      normalizeRuntimePathForComparison(account.managedHomePath) === expected
   )
 }
 

@@ -1,3 +1,4 @@
+import { resolveCodexLogin } from '../../credentials/codex-home-auth'
 import { resolveHostCodexSessionSourceHome } from '../../../codex/history/rollouts/codex-session-source-home'
 import { startSystemCodexSessionBridgeInBackground } from '../../../codex/history/bridges/codex-session-bridge'
 import { isCodexHistorySharedAcrossAccounts } from './codex-history-sharing'
@@ -136,7 +137,12 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
       }
       this.prepareAllAccountHistoryInBackground()
       this.importCodexHistoryInBackground()
-      return this.prepareForCodexLaunch(target, launchEnv, options)
+      const home = this.prepareForCodexLaunch(target, launchEnv, options)
+      const account = this.getSelfContainedManagedHostAccount()
+      if (process.platform === 'linux' && home && account) {
+        await resolveCodexLogin(home, account.id, 'launch')
+      }
+      return home
     }
     const wslTarget = this.resolveWslDefaultTarget(target)
     // A passive restore reaches this before its hold (#35813); the probe, drain, sync and bridge

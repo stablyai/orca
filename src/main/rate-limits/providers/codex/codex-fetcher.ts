@@ -23,7 +23,10 @@ import {
   runGuardedCodexProbe
 } from './codex-usage-retry-guard'
 import { classifyCodexApiKeyUsageRejection } from './codex-api-key-usage-rejection'
-import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
+import {
+  managedLinuxAccountId,
+  type CodexRateLimitFetchOptions
+} from './codex-rate-limit-fetch-options'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 import { consumeCodexRateLimitResetCreditFromBackend } from './codex-reset-credit-client'
 import {
@@ -88,6 +91,7 @@ async function fetchViaRpc(
           runCodexAppServerProbe(
             {
               codexHomePath,
+              managedAccountId: managedLinuxAccountId(options),
               networkProxySettings: options?.networkProxySettings,
               envOverride: attemptEnv,
               signal: options?.signal,
@@ -103,12 +107,15 @@ async function fetchViaRpc(
 export async function consumeCodexRateLimitResetCredit(options: {
   codexHomePath?: string | null
   idempotencyKey: string
+  readingAccount?: CodexRateLimitFetchOptions['readingAccount']
   networkProxySettings?: NetworkProxySettings
 }): Promise<CodexRateLimitResetOutcome> {
   if (!options.idempotencyKey.trim()) {
     throw new Error('Codex reset idempotency key is required')
   }
-  const authPresence = await probeCodexAuthPresence(options.codexHomePath)
+  const authPresence = await probeCodexAuthPresence(options.codexHomePath, {
+    managedAccountId: managedLinuxAccountId(options)
+  })
   if (authPresence !== 'present') {
     throw new Error(codexAuthPresenceFailureMessage(authPresence))
   }
@@ -126,6 +133,7 @@ export async function consumeCodexRateLimitResetCredit(options: {
         return runCodexAppServerProbe(
           {
             codexHomePath,
+            managedAccountId: managedLinuxAccountId(options),
             networkProxySettings: options.networkProxySettings,
             rpcTimeoutMs: REDEEM_RPC_TIMEOUT_MS
           },
@@ -155,6 +163,7 @@ async function readCodexRateLimits(
     return abortedCodexRateLimitResult()
   }
   const authPresence = await probeCodexAuthPresence(options?.codexHomePath, {
+    managedAccountId: managedLinuxAccountId(options),
     signal: options?.signal
   })
   if (options?.signal?.aborted) {

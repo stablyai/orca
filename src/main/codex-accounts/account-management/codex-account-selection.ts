@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import type {
   CodexManagedAccount,
   CodexRateLimitAccountsState,
@@ -12,6 +13,7 @@ import type { CodexRuntimeHomeService } from '../runtime-home-service'
 import type { CodexConfigMirror } from '../managed-homes/codex-config-mirror'
 import type { CodexAuthIdentity as ResolvedCodexIdentity } from '../credentials/codex-auth-identity'
 import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-identity'
+import { checkKeyringRemoval, resolveCodexLogin } from '../credentials/codex-home-auth'
 import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
@@ -40,12 +42,11 @@ type CodexAccountSelectionDependencies = {
   configMirror: CodexConfigMirror
   lifecycle: CodexAccountServiceLifecycle
   resolveSystemDefault: () => Promise<CodexSystemDefaultIdentity>
-  /** Host homes only: `list` reads them synchronously, and never a WSL home. */
   readIdentityFromHostHome: (
     managedHomePath: string,
     expectedAccountId: string,
     validate?: (auth: string) => boolean
-  ) => ResolvedCodexIdentity
+  ) => Promise<ResolvedCodexIdentity>
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<void>
   discardResetAttempts: (accountId: string) => Promise<void>
 }
@@ -55,7 +56,7 @@ export class CodexAccountSelection {
 
   async list(): Promise<CodexRateLimitAccountsState> {
     this.normalizeActiveSelection()
-    this.adoptManagedHomeIdentities()
+    await this.adoptManagedHomeIdentities()
     return this.snapshot()
   }
 
@@ -85,6 +86,7 @@ export class CodexAccountSelection {
 
   async remove(accountId: string): Promise<CodexRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
+    await checkKeyringRemoval(account)
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const previousSelection = normalizeCodexRuntimeSelection(settings)
@@ -173,7 +175,7 @@ export class CodexAccountSelection {
         throw new Error('That Codex account belongs to a different runtime.')
       }
       if (beforeCommit) {
-        const identity = this.dependencies.readIdentityFromHostHome(
+        const identity = await this.dependencies.readIdentityFromHostHome(
           account.managedHomePath,
           account.id,
           hasStoredCodexSubscription
@@ -184,6 +186,12 @@ export class CodexAccountSelection {
         if (!matches) {
           throw new Error('The selected Codex account no longer has a subscription sign-in.')
         }
+      } else if (process.platform === 'linux' && accountTarget.runtime === 'host') {
+        await resolveCodexLogin(account.managedHomePath, account.id).catch((error) => {
+          if (!isDefinitiveAbsence(error)) {
+            throw error
+          }
+        })
       }
       effectiveTarget = accountTarget
     }
@@ -229,17 +237,20 @@ export class CodexAccountSelection {
   }
 
   // A `codex login` run inside a managed home swaps its account; label the row with what actually runs (#22284).
-  private adoptManagedHomeIdentities(): void {
-    const settings = this.dependencies.store.getSettings()
+  private async adoptManagedHomeIdentities(): Promise<void> {
+    const { codexManagedAccounts } = this.dependencies.store.getSettings()
     let changed = false
-    const accounts = settings.codexManagedAccounts.map((account) => {
+    const adopt = async (account: CodexManagedAccount) => {
       // WSL homes are read over UNC, which can block when the distro is stopped.
       if (account.managedHomeRuntime === 'wsl' || parseWslUncPath(account.managedHomePath)) {
         return account
       }
       let identity: ResolvedCodexIdentity
       try {
-        identity = this.dependencies.readIdentityFromHostHome(account.managedHomePath, account.id)
+        identity = await this.dependencies.readIdentityFromHostHome(
+          account.managedHomePath,
+          account.id
+        )
       } catch {
         return account
       }
@@ -258,8 +269,10 @@ export class CodexAccountSelection {
         workspaceAccountId: identity.workspaceAccountId,
         updatedAt: Date.now()
       }
-    })
-    if (changed) {
+    }
+    const accounts = await Promise.all(codexManagedAccounts.map(adopt))
+    const current = this.dependencies.store.getSettings()
+    if (changed && isDeepStrictEqual(codexManagedAccounts, current.codexManagedAccounts)) {
       this.saveSettings({ codexManagedAccounts: accounts })
     }
   }
