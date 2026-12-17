@@ -97,6 +97,12 @@ function readSettings(
   if (!hasCustomOptions && entry[slot]?.version === version) {
     return entry[slot].promise
   }
+  // A queued reader takes a fail-fast read's answer; only that read failing sends its own, which may wait out a drop.
+  const failFast = entry.pendingFailFast
+  if (!hasCustomOptions && slot === 'pendingQueued' && failFast?.version === version) {
+    const own = () => readSettings(client, reuseLanded, options)
+    return failFast.promise.then((reply) => (reply.ok ? reply : own()), own)
+  }
   const promise = sendRaw(client, options).then((reply) => {
     const currentEpoch = connectedEpoch(conn)
     if (

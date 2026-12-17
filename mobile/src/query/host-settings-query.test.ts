@@ -34,17 +34,17 @@ function makeClient(respond: (n: number) => Promise<RpcResponse>) {
 it('coalesces settings.get per delivery contract, invalidates cleanly, and never caches failures', async () => {
   const resolvers: ((reply: RpcResponse) => void)[] = []
   const { client, calls, reconnect } = makeClient((n) =>
-    n <= 2
+    n === 1
       ? new Promise((r) => resolvers.push(r))
-      : n === 5
+      : n === 4
         ? Promise.reject(new Error('down'))
         : Promise.resolve(
-            n === 6
-              ? { id: '6', ok: false, error: { code: 'refused', message: 'no' } }
+            n === 5
+              ? { id: '5', ok: false, error: { code: 'refused', message: 'no' } }
               : {
                   id: `${n}`,
                   ok: true,
-                  result: { settings: { nativeChatQueueFollowUps: n === 3 } }
+                  result: { settings: { nativeChatQueueFollowUps: n === 2 } }
                 }
           )
   )
@@ -56,29 +56,63 @@ it('coalesces settings.get per delivery contract, invalidates cleanly, and never
     readHostSettingsReply(readView)
   ])
   expect(calls()).toBe(1)
-  // Queueing base-client caller must not join the fail-fast flight.
+  // A queueing base-client caller takes the fail-fast flight's answer.
   const queued = settingsRead.request(client)
-  expect(calls()).toBe(2)
-  resolvers[0]!({ id: '1', ok: true, result: { settings: { nativeChatQueueFollowUps: true } } })
-  resolvers[1]!({ id: '2', ok: true, result: { settings: { nativeChatQueueFollowUps: true } } })
+  expect(calls()).toBe(1)
+  const first: RpcResponse = {
+    id: '1',
+    ok: true,
+    result: { settings: { nativeChatQueueFollowUps: true } }
+  }
+  resolvers[0]!(first)
   expect(nativeChatQueueFollowUpsRead.interpret((await failFastBurst)[0])).toEqual({
     accepted: true,
     value: true
   })
-  await queued
+  await expect(queued).resolves.toBe(first)
   await readHostSettingsReply(readView)
-  expect(calls()).toBe(2)
+  expect(calls()).toBe(1)
   invalidateHostSettingsCache(client)
   await nativeChatQueueFollowUpsRead.request(readView)
-  expect(calls()).toBe(3)
+  expect(calls()).toBe(2)
   reconnect()
   await readHostSettingsReply(readView)
-  expect(calls()).toBe(4)
+  expect(calls()).toBe(3)
   invalidateHostSettingsCache(client)
   await expect(readHostSettingsReply(readView)).rejects.toThrow('down')
+  expect(calls()).toBe(4)
+  await readHostSettingsReply(readView)
   expect(calls()).toBe(5)
   await readHostSettingsReply(readView)
   expect(calls()).toBe(6)
-  await readHostSettingsReply(readView)
-  expect(calls()).toBe(7)
+})
+
+it('sends a queued reader its own settings.get when the fail-fast read it joined fails', async () => {
+  const settled: ((reply: RpcResponse) => void)[] = []
+  const rejected: ((error: Error) => void)[] = []
+  const own: RpcResponse = { id: 'own', ok: true, result: { settings: {} } }
+  const { client, calls } = makeClient((n) =>
+    n === 2 || n === 4
+      ? Promise.resolve(own)
+      : new Promise((resolve, reject) => {
+          settled.push(resolve)
+          rejected.push(reject)
+        })
+  )
+  const readView = hostReadClient(client)
+  const refused = settingsRead.request(readView)
+  const afterRefusal = settingsRead.request(client)
+  expect(calls()).toBe(1)
+  settled[0]!({ id: '1', ok: false, error: { code: 'refused', message: 'no' } })
+  await expect(refused).resolves.toMatchObject({ ok: false })
+  await expect(afterRefusal).resolves.toBe(own)
+  expect(calls()).toBe(2)
+
+  const dropped = settingsRead.request(readView)
+  const afterDrop = settingsRead.request(client)
+  expect(calls()).toBe(3)
+  rejected[1]!(new Error('Connection interrupted'))
+  await expect(dropped).rejects.toThrow('Connection interrupted')
+  await expect(afterDrop).resolves.toBe(own)
+  expect(calls()).toBe(4)
 })

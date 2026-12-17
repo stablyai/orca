@@ -15,8 +15,12 @@ import { readViewBase } from './host-read-client'
 export type HostStatusClient = UnvalidatedRpcRequestPort &
   Partial<Pick<RpcClient, 'getState' | 'getGeneration' | 'getLastConnectedAt' | 'requestRoute'>>
 
-type LandedStatus = { reply: RpcResponse; status: HostStatusReply }
+// `at` is absent on a status the shell seeded: only a read this world sent counts as just landed.
+type LandedStatus = { reply: RpcResponse; status: HostStatusReply; at?: number }
 type ConnectionStatus = { epoch: string; landed?: LandedStatus; pending?: Promise<RpcResponse> }
+
+// A reconnect's readers (descriptor, gates, the page) each ask a beat after the last answer landed; a joined read is as old.
+const JUST_LANDED_MS = 1_000
 
 // Keyed by client, so each JS world (native heap, each page document) holds its own.
 const statuses = new WeakMap<object, ConnectionStatus>()
@@ -102,7 +106,7 @@ export function seedConnectionHostStatus(client: HostStatusClient, status: HostS
   entry.landed = { reply, status }
 }
 
-/** Sends status.get, joining one already out on this connection; a readable answer becomes the connection's status. */
+/** Sends status.get, joining one already out on this connection or just landed on it; a readable answer becomes the connection's status. */
 export function sendHostStatusRead(
   client: HostStatusClient,
   options?: SendRequestOptions
@@ -120,6 +124,12 @@ export function sendHostStatusRead(
   if (entry.pending) {
     return entry.pending
   }
+  const { landed } = entry
+  const age = landed?.at === undefined ? -1 : Date.now() - landed.at
+  // A clock stepped back reads as negative age, which must not hold the answer.
+  if (landed && age >= 0 && age < JUST_LANDED_MS) {
+    return Promise.resolve(landed.reply)
+  }
   const owner = entry
   // Other readers join this send, so one reader's abort or fence must not fail theirs; it is a read, so sending is safe.
   const { signal: _signal, beforeSend: _beforeSend, ...shared } = options ?? {}
@@ -127,7 +137,7 @@ export function sendHostStatusRead(
     const status = decodeHostStatusReply(reply)?.status
     const now = statusConnection(client)
     if (status && now?.connection === connection && now.epoch === epoch) {
-      owner.landed = { reply, status }
+      owner.landed = { reply, status, at: Date.now() }
     }
     return reply
   })
@@ -156,7 +166,7 @@ export function readHostStatusReply(
 
 /**
  * A status.get operation whose requests take the connection's status instead of sending their own.
- * `live` readers need a field the desktop can change while connected, so they only join a read already out.
+ * `live` readers need a field the desktop can change while connected, so they only join a read already out or just landed.
  */
 export function connectionHostStatusRead<Verdict>(
   read: { operation: { method: 'status.get' }; interpret: (reply: RpcResponse) => Verdict },
