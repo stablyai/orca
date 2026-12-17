@@ -245,12 +245,12 @@ export const CARD_IDENTITY_PARTS = {
     <>
       {props.projectPrefix === true && card.repo && !card.titleRenaming && (
         <>
-          <span
-            dir="auto"
-            className="min-w-[3ch] shrink-[999] truncate text-[13px] leading-5 text-muted-foreground"
-          >
-            {card.repo.displayName}
-          </span>
+          <WorktreeCardProjectNameBadge
+            repo={card.repo}
+            card={card}
+            hasHoverDetails={props.tooltip === false}
+            className="h-5 min-w-[3ch] shrink-[999] bg-transparent px-0 text-[13px] leading-5 font-normal text-muted-foreground"
+          />
           <span aria-hidden className="shrink-0 text-[13px] leading-5 text-muted-foreground/50">
             /
           </span>
