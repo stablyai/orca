@@ -10,8 +10,8 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('reuses a status only just after it landed on the same connection', async () => {
-  vi.useFakeTimers({ now: 50_000 })
+it('reuses a status only while the connection it was read on is opening', async () => {
+  vi.useFakeTimers({ now: 1_000 })
   let connectedAt = 1_000
   let calls = 0
   const client: HostStatusClient = {
@@ -30,22 +30,23 @@ it('reuses a status only just after it landed on the same connection', async () 
   const first = await sendHostStatusRead(client)
   expect(calls).toBe(1)
 
-  vi.setSystemTime(50_050)
+  vi.setSystemTime(1_200)
   await expect(sendHostStatusRead(client)).resolves.toBe(first)
   expect(calls).toBe(1)
 
-  vi.setSystemTime(110_000)
-  const second = await sendHostStatusRead(client)
-  expect(second).not.toBe(first)
+  // A later mount or tap asks for what the desktop says now.
+  vi.setSystemTime(60_000)
+  await sendHostStatusRead(client)
   expect(calls).toBe(2)
 
   // A new connection may be a restarted desktop: nothing read before it stands.
-  connectedAt = 2_000
+  connectedAt = 70_000
+  vi.setSystemTime(70_050)
   await sendHostStatusRead(client)
   expect(calls).toBe(3)
 
-  // A phone clock stepped back must not make an old answer look new.
-  vi.setSystemTime(40_000)
+  // A phone clock stepped back must not make the connection look new for longer.
+  vi.setSystemTime(65_000)
   await sendHostStatusRead(client)
   expect(calls).toBe(4)
 })
