@@ -43,6 +43,7 @@ import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMe
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
 import { CliChatResumeMenuItem } from '../../tab-bar/session-actions/CliChatResumeMenuItem'
+import { ClaudeAccountMoveSubmenu } from '../../agent-session-account-move/ClaudeAccountMoveSubmenu'
 
 type TerminalContextMenuProps = {
   open: boolean
@@ -92,6 +93,8 @@ type TerminalContextMenuProps = {
   onCopyAgentSessionId: () => void
   /** Copies `orca_session_id:<id>` from the pane's host; absent where the menu has no agent. */
   agentIdCopy?: TerminalPaneAgentIdCopy
+  /** The menu's pane, for the Claude account a Claude terminal runs on. */
+  claudeAccountPane?: { tabId: string; leafId: string } | null
   onRestoreTerminalFocus: () => void
 }
 
@@ -192,7 +195,8 @@ function TerminalContextMenuItems({
   onCopyPaneId,
   canCopyAgentSessionId,
   onCopyAgentSessionId,
-  agentIdCopy
+  agentIdCopy,
+  claudeAccountPane
 }: TerminalContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   // Why: one primary binding prevents Windows/Linux shortcut labels from forcing row wraps.
@@ -256,6 +260,14 @@ function TerminalContextMenuItems({
       </DropdownMenuItem>
       <AgentSessionContextCopyMenuItem onSelect={onCopyAgentSessionContext} />
       {draftPaneKey && <RestorePaneDraftMenuItem paneKey={draftPaneKey} />}
+      {claudeAccountPane ? (
+        <ClaudeAccountMoveSubmenu
+          key={`${claudeAccountPane.tabId}:${claudeAccountPane.leafId}`}
+          menuKind="dropdown"
+          tabId={claudeAccountPane.tabId}
+          leafId={claudeAccountPane.leafId}
+        />
+      ) : null}
       {canToggleNativeChat ? (
         <DropdownMenuItem onSelect={onToggleNativeChat}>
           {isNativeChatView ? <SquareTerminal /> : <MessageSquare />}

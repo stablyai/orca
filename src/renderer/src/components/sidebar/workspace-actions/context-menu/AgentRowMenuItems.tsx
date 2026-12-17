@@ -14,6 +14,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
 import { NativeChatCliForkMenuItems } from '@/components/tab-bar/session-actions/NativeChatCliForkMenuItems'
+import { ClaudeAccountMoveSubmenu } from '@/components/agent-session-account-move/ClaudeAccountMoveSubmenu'
+import { agentRowTerminalPaneKey } from '@/components/dashboard/rows/agent-row-pane-key'
+import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
 import { resolveAgentRowMenuTab, type AgentRowMenuTarget } from './agent-row-menu-target'
 
 export function AgentRowAwareMenuContent({
@@ -102,6 +105,8 @@ function AgentRowMenuItems({
   )
   // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
   const markable = isAgentRowUnvisited(agent, 0)
+  const paneKey = agentRowTerminalPaneKey(agent)
+  const pane = paneKey ? parsePaneKey(paneKey) : null
   return (
     <>
       <DropdownMenuItem onSelect={() => target.open()}>
@@ -147,6 +152,14 @@ function AgentRowMenuItems({
           <X className="size-3.5" />
           {t('auto.components.dashboard.DashboardAgentRow.b06e13fcf7', 'Dismiss agent')}
         </DropdownMenuItem>
+      ) : null}
+      {pane ? (
+        <ClaudeAccountMoveSubmenu
+          menuKind="dropdown"
+          tabId={pane.tabId}
+          leafId={pane.leafId}
+          separator="before"
+        />
       ) : null}
     </>
   )
