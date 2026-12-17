@@ -2775,6 +2775,7 @@
         "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
         "compaction": "Context compacted",
         "contextCleared": "Context cleared",
+        "continuedInNewHome": "Continued in a new Home Chat.",
         "continuedOutside": "Continued outside this chat.",
         "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
         "forkedFrom": "Forked from",
