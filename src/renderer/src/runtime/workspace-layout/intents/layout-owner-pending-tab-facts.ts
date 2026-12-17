@@ -64,6 +64,23 @@ export function withPendingTabFacts(
   return { ...facts, tabLabels, browserTabs, browserPagesByWorkspace }
 }
 
+const NO_BROWSER_TAB_IDS: readonly string[] = []
+
+/** Browser tab ids in `worktreeId` currently waiting on their first published frame. */
+export function pendingBrowserTabIds(worktreeId: string): readonly string[] {
+  if (pending.size === 0) {
+    return NO_BROWSER_TAB_IDS
+  }
+  let ids: string[] | undefined
+  for (const entry of pending.values()) {
+    if (entry.worktreeId === worktreeId && entry.browser) {
+      ids ??= []
+      ids.push(entry.browser.record.id)
+    }
+  }
+  return ids ?? NO_BROWSER_TAB_IDS
+}
+
 export function _resetPendingTabFactsForTests(): void {
   pending.clear()
 }
