@@ -1,35 +1,21 @@
-import type {
-  BundledSkillObserved,
-  BundledSkillPlan
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
+import type { BundledSkillPlan } from '../../../../../shared/skills/bundled/bundled-skill-plan'
 import type {
   DiscoveredSkill,
   SkillDiscoverySource
 } from '../../../../../shared/skills/discovery/skills'
 
-import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useDetectedAgents } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import {
-  type OrchestrationSkillAgentStatus,
+  type OrchestrationSkillPlanAgentStatus,
   getOrchestrationSkillAgentStatuses,
-  sortOrchestrationAgents
+  getOrchestrationSkillPlanAgentStatuses
 } from '@/lib/skills/orchestration-skill-coverage'
-import { ORCHESTRATION_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 
-type AgentCoverageStatus = OrchestrationSkillAgentStatus & { needsAttention?: boolean }
-
-function skillReadFailed(observed: BundledSkillObserved | undefined): boolean {
-  return (
-    observed?.kind === 'unreadable' ||
-    (observed?.kind === 'folder' &&
-      observed.entries.includes('SKILL.md:file') &&
-      observed.skillDigest === null)
-  )
-}
+type AgentCoverageStatus = OrchestrationSkillPlanAgentStatus
 
 function getAgentCoverageSummary(
   props: {
@@ -122,34 +108,8 @@ export function OrchestrationSkillAgentCoverage(props: {
     props.plan ? undefined : { kind: 'local' }
   )
   const loading = !props.plan && (skillsLoading || agentsLoading || detectedIds === null)
-  const ops = props.plan?.skills.find((skill) => skill.name === ORCHESTRATION_SKILL_NAME)?.ops ?? []
-  const plannedAgents = sortOrchestrationAgents([...new Set(ops.flatMap((op) => op.agents))])
-  const shared = ops.find((op) => op.role === 'shared')?.observed
-  const readableShared = shared?.kind === 'folder' && shared.skillDigest !== null
   const agentStatuses: AgentCoverageStatus[] = props.plan
-    ? plannedAgents.map((agent) => {
-        const agentOps = ops.filter((op) => op.agents.some((provider) => provider === agent))
-        const installed = agentOps.some(
-          (op) =>
-            op.kind === 'keep' ||
-            (op.observed.kind === 'folder' && op.observed.skillDigest !== null) ||
-            (op.observed.kind === 'link' && op.reason === 'shared-not-current' && readableShared)
-        )
-        return {
-          agent,
-          label: getAgentLabel(agent),
-          installed,
-          needsAttention:
-            !installed &&
-            agentOps.some(
-              (op) =>
-                skillReadFailed(op.observed) ||
-                (op.observed.kind === 'link' &&
-                  op.reason === 'shared-not-current' &&
-                  skillReadFailed(shared))
-            )
-        }
-      })
+    ? getOrchestrationSkillPlanAgentStatuses(props.plan, skills, sources)
     : getOrchestrationSkillAgentStatuses(skills, detectedIds ?? [], sources)
   const installedCount = agentStatuses.filter((status) => status.installed).length
   const totalCount = agentStatuses.length
