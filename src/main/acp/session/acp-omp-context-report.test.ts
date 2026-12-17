@@ -34,9 +34,13 @@ async function openOmpRun(commands: string[]) {
     prompts: () => agent.frames.filter(({ method }) => method === 'session/prompt'),
     say: (text: string, messageId: string) =>
       update({ sessionUpdate: 'agent_message_chunk', messageId, content: { type: 'text', text } }),
-    answer: async (index: number) => {
+    sent: () =>
+      agent.frames
+        .filter(({ method }) => method === 'session/prompt' || method === 'session/cancel')
+        .map(({ params }) => (params as { prompt?: { text: string }[] }).prompt?.[0]?.text),
+    answer: async (index: number, stopReason = 'end_turn') => {
       const prompts = agent.frames.filter(({ method }) => method === 'session/prompt')
-      agent.reply(prompts[index]!, { stopReason: 'end_turn' })
+      agent.reply(prompts[index]!, { stopReason })
       await tick()
     },
     send: async (id: string) => {
@@ -111,6 +115,24 @@ it('shows a reply whole when the command is never answered', async () => {
   await chat.answer(2)
 
   expect(JSON.stringify(chat.steps)).toContain('"two"')
+})
+
+it('cancels an unanswered command once, before the next message, and hides its late reply', async () => {
+  const chat = await openOmpRun(['context'])
+  await chat.send('first')
+  await chat.answer(0)
+  await chat.send('second')
+  expect(chat.sent()).toEqual(['first', '/context', undefined, 'second'])
+
+  chat.say(REPORT, 'm1')
+  await chat.answer(1, 'cancelled')
+  chat.say('two', 'm2')
+  await chat.answer(2)
+
+  expect(chat.sent()).toEqual(['first', '/context', undefined, 'second', '/context'])
+  const written = JSON.stringify(chat.steps)
+  expect(written).toContain('"two"')
+  expect(written).not.toContain('Context window:')
 })
 
 it('shows the reply when the person types the command', async () => {

@@ -48,7 +48,7 @@ function ask(child: AcpStructuredChild, lane: AcpStructuredLane, now: () => numb
     })
     return
   }
-  hidden.begin()
+  hidden.begin(() => void connection.cancel().catch(() => undefined))
   let answered = false
   // Settled in wire order: the next prompt's output may already be behind the answer.
   const settled = (outcome: unknown): void => {
@@ -58,14 +58,13 @@ function ask(child: AcpStructuredChild, lane: AcpStructuredLane, now: () => numb
       outcome !== null &&
       'stopReason' in outcome &&
       outcome.stopReason === 'end_turn'
-    // A failed or stopped command replied nothing, so held text is other output.
-    if (!ended) {
-      hidden.abandon()
-      return
-    }
-    const reply = hidden.finish()
-    const report = reply === null ? null : command.read(reply)
+    const held = hidden.finish()
+    const report = held && command.read(held.text)
     if (!report) {
+      if (!ended) {
+        // A failed or stopped command replied nothing, so held text is other output.
+        held?.deliver()
+      }
       return
     }
     const capturedAt = now()

@@ -78,6 +78,9 @@ export function sendAcpTurnPrompt(
     }
   const onResult = once(handlers.onResult)
   const onError = once(handlers.onError)
+  if (!earlier) {
+    deps.lane.translator.context.hidden.makeWay()
+  }
   // Overlapping prompts settle and promote in wire frame order; single-prompt dialects keep async settlement.
   const answered = earlier
     ? deps.dialect?.promptSteers

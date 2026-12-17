@@ -11,31 +11,43 @@ const OUTPUT_UPDATES = new Set<SessionUpdate['sessionUpdate'] | undefined>([
   'plan'
 ])
 
+type HeldText = { text: string; deliver: () => void }
+
 /** The reply is the text right before the command's answer. Text is held until the next output
  *  or an answer tells which it was, so other output is never lost and no wording leaks. */
 export class AcpHiddenContextReport {
   private asking = false
-  private held: { text: string; deliver: () => void } | null = null
+  private held: HeldText | null = null
+  private cancel: (() => void) | null = null
 
   get pending(): boolean {
     return this.asking
   }
 
-  begin(): void {
+  begin(cancel: () => void): void {
     this.asking = true
+    this.cancel = cancel
   }
 
-  /** The reply, once the command is answered. */
-  finish(): string | null {
-    const text = this.held?.text ?? null
+  /** Call before sending a prompt: the agent runs prompts in order, so an unanswered command would
+   *  hold it up. Cancels once, since a second cancel would stop that prompt instead. */
+  makeWay(): void {
+    const { cancel } = this
+    this.cancel = null
+    cancel?.()
+  }
+
+  /** The text held when the command was answered. */
+  finish(): HeldText | null {
+    const { held } = this
     this.held = null
     this.asking = false
-    return text
+    this.cancel = null
+    return held
   }
 
   abandon(): void {
-    this.asking = false
-    this.release()
+    this.finish()?.deliver()
   }
 
   /** True when the chat must not show the update now. `replayed` is the command unless the person
