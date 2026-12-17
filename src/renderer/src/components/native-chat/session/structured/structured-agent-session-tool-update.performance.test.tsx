@@ -10,16 +10,38 @@ import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE
 } from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { RESTART_CONTINUATION_ROW_PREFIX } from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-stop-row-identity'
-import {
-  noteRevisedInPlace,
-  positionsRevisedFrom
-} from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+import type * as RevisedInPlaceLists from '../../../../../../shared/agent-session/view/revised-in-place-lists'
+import { noteRevisedInPlace } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
 import {
   countIo,
   expectIoAtScale
 } from '../../../../../../shared/testing/operation-count.test-support'
 import * as desktopProjection from '../../conversation/projection/structured-agent-session-message-projection'
 import { useStructuredAgentSessionTranscript } from './use-structured-agent-session-transcript'
+
+const scanProbe = vi.hoisted(() => ({
+  calls: 0,
+  visited: 0
+}))
+
+vi.mock(
+  '../../../../../../shared/agent-session/view/revised-in-place-lists',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof RevisedInPlaceLists>()
+    return {
+      ...actual,
+      positionsRevisedFrom: (
+        items: readonly object[],
+        previous: readonly object[]
+      ): readonly number[] | undefined => {
+        const positions = actual.positionsRevisedFrom(items, previous)
+        scanProbe.calls += 1
+        scanProbe.visited += positions ? positions.length : previous.length
+        return positions
+      }
+    }
+  }
+)
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async () => {
   const { wrapIo } = await import('../../../../../../shared/testing/operation-count.test-support')
@@ -129,6 +151,8 @@ describe('tool update transcript scan contract (#69447)', () => {
           )
           const beforeTranscript = hook.result.current.transcriptItems
           projectedItems = 0
+          scanProbe.calls = 0
+          scanProbe.visited = 0
           return { hook, initialItems, beforeTranscript }
         },
         ({ hook, initialItems, beforeTranscript }) => {
@@ -150,10 +174,9 @@ describe('tool update transcript scan contract (#69447)', () => {
             hook.rerender({ journalItems: nextItems })
           })
 
-          const afterTranscript = hook.result.current.transcriptItems
-          const scannedPositions =
-            positionsRevisedFrom(afterTranscript, beforeTranscript)?.length ??
-            beforeTranscript.length
+          // If message projection bypassed positionsRevisedFrom to walk previous.items.keys(), count a full scan.
+          const scannedPositions = scanProbe.calls > 0 ? scanProbe.visited : beforeTranscript.length
+          expect(scanProbe.calls).toBe(1)
           expect(scannedPositions).toBe(1)
           expect(projectedItems).toBe(2)
         },

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Guards #69471: opening the status-bar account submenu performs no settings RPCs per open.
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, it, vi } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
@@ -92,10 +92,12 @@ function makeOwnerUsage(accountCount: number): OwnerUsageRateLimits {
 describe('open status-bar submenu operation-count contract (#69471)', () => {
   afterEach(() => {
     cleanup()
+    vi.useRealTimers()
     vi.restoreAllMocks()
   })
 
   it('issues zero settings RPCs when opening the Codex submenu at N and 10N accounts', async () => {
+    vi.useFakeTimers()
     const io = countIo()
     try {
       await expectIoAtScale(
@@ -116,7 +118,7 @@ describe('open status-bar submenu operation-count contract (#69471)', () => {
             </TooltipProvider>
           )
           await act(async () => {
-            await Promise.resolve()
+            await vi.advanceTimersByTimeAsync(0)
           })
           return view
         },
@@ -125,10 +127,10 @@ describe('open status-bar submenu operation-count contract (#69471)', () => {
             button: 0,
             ctrlKey: false
           })
-          await screen.findByRole('menuitem', { name: /Manage Accounts/ })
           await act(async () => {
-            await Promise.resolve()
+            await vi.advanceTimersByTimeAsync(0)
           })
+          expect(screen.getByRole('menuitem', { name: /Manage Accounts/ })).toBeDefined()
         },
         {
           n: 2,
