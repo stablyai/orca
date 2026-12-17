@@ -16,6 +16,9 @@ import { type CurrentView, currentView, reconcileContextView } from './mcp-app-c
 import { randomUUID } from 'node:crypto'
 import type { McpAppContextInspection } from '../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
 
+import { reserveContextEntries, type McpAppModelContextSend } from './mcp-app-context-dispatch'
+export type { McpAppModelContextSend } from './mcp-app-context-dispatch'
+
 const MAX_APPS = 8
 export const MCP_APP_MODEL_CONTEXT_MAX_BYTES = 16 * 1024
 
@@ -55,6 +58,9 @@ class McpAppModelContext {
     string,
     {
       id: string
+      owner: symbol
+      server: string
+      tool: string
       itemId: string
       viewId?: string
       legacyRow?: string
@@ -87,6 +93,7 @@ class McpAppModelContext {
   /** Replaces this app's context; empty text clears it. */
   set({ itemId, viewId, legacyRow, capture, server, tool, text }: McpAppModelContextUpdate): void {
     const key = itemId
+    const previous = this.latest.get(key)
     this.latest.delete(key)
     if (text.trim() === '') {
       return
@@ -97,6 +104,16 @@ class McpAppModelContext {
     const body = text.replaceAll('</mcp-app-context', '<\\/mcp-app-context')
     this.latest.set(key, {
       id: randomUUID(),
+      server,
+      tool,
+      owner:
+        previous &&
+        previous.viewId === viewId &&
+        previous.legacyRow === legacyRow &&
+        previous.server === server &&
+        previous.tool === tool
+          ? previous.owner
+          : Symbol(),
       itemId,
       viewId,
       legacyRow,
@@ -155,52 +172,33 @@ class McpAppModelContext {
     let index = 0
     for (const [key, entry] of read) {
       const checked = current[index++]
-      if (this.latest.get(key) !== entry || !checked || checked.generation !== entry.legacyRow) {
+      const live = this.latest.get(key)
+      if (
+        !live ||
+        live.owner !== entry.owner ||
+        !checked ||
+        checked.generation !== live.legacyRow
+      ) {
         read.delete(key)
       } else if (!checked.valid) {
         read.delete(key)
-        this.latest.delete(key)
+        if (live === entry) {
+          this.latest.delete(key)
+        }
+      } else {
+        read.set(key, live)
       }
     }
     if (read.size === 0) {
       return null
     }
-    for (const entry of read.values()) {
-      entry.writers++
-    }
-    const ownsEntry = (key: string) => contexts.get(sessionId) === this && this.latest.get(key)
-    let withheld = false
-    return {
-      get text() {
-        withheld = replacingMcpAppEpoch(sessionId)
-        if (withheld) {
-          return ''
-        }
-        return [...read.values()]
-          .filter((entry) => ownsEntry(entry.itemId) === entry)
-          .map((entry) => entry.quoted)
-          .join('\n\n')
-      },
-      [Symbol.dispose]: () => {
-        for (const entry of read.values()) {
-          entry.writers--
-        }
-      },
-      delivered: () => {
-        if (withheld) {
-          return
-        }
-        for (const [itemId, text] of read) {
-          if (this.latest.get(itemId) === text) {
-            this.latest.delete(itemId)
-          }
-        }
-      }
-    }
+    return reserveContextEntries(
+      read,
+      this.latest,
+      () => contexts.get(sessionId) === this && !replacingMcpAppEpoch(sessionId)
+    )
   }
 }
-
-export type McpAppModelContextSend = Disposable & { text: string; delivered: () => void }
 
 // Kept per chat on its host, so a turn that starts its agent again still carries it.
 const contexts = new Map<string, McpAppModelContext>()

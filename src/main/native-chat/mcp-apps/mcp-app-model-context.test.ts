@@ -47,13 +47,40 @@ it('blocks removal from handoff until every writer declines or delivery consumes
   expect(remove()).toBeNull()
   expect(await reserveMcpAppModelContext(session, async () => true)).toBeNull()
   update()
-  const next = inspectMcpAppModelContext(session, 'row')
-  if (!next || next === 'not-removed') {
-    throw new Error('Missing context')
+  {
+    using unread = await reserveMcpAppModelContext(session, async () => true)
+    unread?.delivered()
   }
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ text: 'A', inFlight: false })
+  {
+    using send = await reserveMcpAppModelContext(session, async () => true)
+    expect(send?.text).toContain('\nA\n')
+    send?.delivered()
+  }
+  expect(inspectMcpAppModelContext(session, 'row')).toBeNull()
+})
+
+it('hands off a live replacement only within the same uninterrupted view', async () => {
+  const session = 'live-replacement'
+  const publish = (text: string) =>
+    setMcpAppModelContext(session, { itemId: 'row', server: 's', tool: 't', text })
+  publish('first')
   using send = await reserveMcpAppModelContext(session, async () => true)
+  publish('second')
+  expect(send?.text).toContain('\nsecond\n')
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ inFlight: true })
+  publish('third')
   send?.delivered()
-  expect(inspectMcpAppModelContext(session, 'row', next.id)).toBe('not-removed')
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({
+    text: 'third',
+    inFlight: false
+  })
+  using revoked = await reserveMcpAppModelContext(session, async () => true)
+  publish('')
+  publish('unrelated')
+  expect(revoked?.text).toBe('')
+  revoked?.delivered()
+  expect(inspectMcpAppModelContext(session, 'row')).toMatchObject({ text: 'unrelated' })
 })
 
 it('isolates updates from a later view that reuses the same tool row', () => {
@@ -145,9 +172,12 @@ it('checks committed views at handoff even after reservation and without a succe
   expect(send?.text).toContain('valid')
   expect(send?.text).not.toContain('private')
   setMcpAppModelContext(session, { ...row, itemId: 'b', text: 'later' })
-  expect(send?.text).toBe('')
+  expect(send?.text).toContain('\nlater\n')
+  setMcpAppModelContext(session, { ...row, itemId: 'b', text: 'unsent' })
   send?.delivered()
-  expect(inspectMcpAppModelContext(session, 'b', undefined, 'old')).toMatchObject({ text: 'later' })
+  expect(inspectMcpAppModelContext(session, 'b', undefined, 'old')).toMatchObject({
+    text: 'unsent'
+  })
 })
 
 it('holds pending context until overlapping epoch replacements commit or roll back', async () => {

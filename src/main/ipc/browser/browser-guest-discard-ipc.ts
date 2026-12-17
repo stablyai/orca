@@ -39,10 +39,8 @@ import {
 } from '../../browser/sessions/profiles/browser-session-lazy-init-state'
 import { browserSessionRegistry } from '../../browser/sessions/profiles/browser-session-registry'
 import {
-  cancelClientPageRelocationForSource,
   freeBrowserClientPageGuest,
-  parseWakeClientPageRequest,
-  wakeBrowserClientPageOutcome
+  wakeBrowserClientPage
 } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import { setGuestHtmlFullscreenVisibility } from '../../window/presentation/webview-html-fullscreen-escape'
 
@@ -70,9 +68,6 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
     }
     const guest = browserManager.getAuthorizedGuest(report.browserPageId, event.sender.id)
     if (guest?.id === report.webContentsId) {
-      if (report.visible === true) {
-        cancelClientPageRelocationForSource(report.browserPageId, event.sender.id)
-      }
       if (
         scheduler.report(report, event.sender.id, (request) => {
           // A cached frame veto can refuse the request in the renderer before reservation.
@@ -275,14 +270,17 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
   )
   registrar.handle(
     'browser:wakeClientPage',
-    (e, raw?: { browserPageId?: unknown; pageHostGeneration?: unknown; force?: unknown }) => {
-      const req = isTrustedBrowserRenderer(e.sender) ? parseWakeClientPageRequest(raw) : null
-      return req
-        ? (ensureBrowserClientPageRendererAttached(e.sender),
-          wakeBrowserClientPageOutcome(req.browserPageId, e.sender.id, req.pageHostGeneration, {
-            force: req.force
-          }))
-        : ('unavailable' as const)
+    (event, args: { browserPageId?: unknown; pageHostGeneration?: unknown }) => {
+      const gen = args?.pageHostGeneration
+      if (
+        !isTrustedBrowserRenderer(event.sender) ||
+        typeof args?.browserPageId !== 'string' ||
+        (gen !== undefined && (typeof gen !== 'number' || !Number.isSafeInteger(gen) || gen < 1))
+      ) {
+        return false
+      }
+      ensureBrowserClientPageRendererAttached(event.sender)
+      return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen)
     }
   )
   registrar.handle(

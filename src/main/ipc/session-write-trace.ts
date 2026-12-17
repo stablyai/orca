@@ -209,7 +209,7 @@ export function registerSessionReadAndFlushHandlers(
   })
   ipcMain.handle(
     'session:set-pure-client-frozen',
-    (event, environmentId: string, frozen: boolean): boolean => {
+    async (event, environmentId: string, frozen: boolean): Promise<boolean> => {
       if (typeof environmentId !== 'string' || !environmentId) {
         return false
       }
@@ -217,6 +217,7 @@ export function registerSessionReadAndFlushHandlers(
       if (!sender) {
         return false
       }
+      await runtime.remoteServerLayouts?.partitions.ready()
       const hostId = toRuntimeExecutionHostId(environmentId)
       return (
         runtime.remoteServerLayouts?.setHandoverSettled(

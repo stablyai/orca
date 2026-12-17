@@ -224,8 +224,10 @@ function SwipeRowActionsInner({
   )
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
   const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
-  // Hidden at rest, so the action can't show through a rounded group's antialiased corners.
-  const actionsStyle = useAnimatedStyle(() => ({ opacity: offset.value === 0 ? 0 : 1 }), [offset])
+  // Each side stays hidden unless the row slides to uncover it, so the opposite action never shows
+  // through rounded corners or a translucent frame while swiping the other way.
+  const leadingStyle = useAnimatedStyle(() => ({ opacity: offset.value > 0 ? 1 : 0 }), [offset])
+  const trailingStyle = useAnimatedStyle(() => ({ opacity: offset.value < 0 ? 1 : 0 }), [offset])
   // Past the actions the outermost one's colour stretches with the row, so no gap opens behind it.
   const leadingStretch = useAnimatedStyle(
     () => ({ width: Math.max(0, offset.value - maxRight) }),
@@ -285,8 +287,8 @@ function SwipeRowActionsInner({
   }
   return (
     <View>
-      <Animated.View pointerEvents="box-none" style={[styles.actions, actionsStyle]}>
-        {leading ? (
+      {leading ? (
+        <Animated.View pointerEvents="box-none" style={[styles.actions, leadingStyle]}>
           <Animated.View
             style={[
               styles.stretch,
@@ -294,8 +296,11 @@ function SwipeRowActionsInner({
               leadingStretch
             ]}
           />
-        ) : null}
-        {trailingActions.length > 0 ? (
+          {renderAction(leading, null)}
+        </Animated.View>
+      ) : null}
+      {trailingActions.length > 0 ? (
+        <Animated.View pointerEvents="box-none" style={[styles.actions, trailingStyle]}>
           <Animated.View
             style={[
               styles.stretch,
@@ -303,12 +308,11 @@ function SwipeRowActionsInner({
               trailingStretch
             ]}
           />
-        ) : null}
-        {leading ? renderAction(leading, null) : null}
-        {trailingActions.map((action, index) =>
-          renderAction(action, trailingActions.length - 1 - index)
-        )}
-      </Animated.View>
+          {trailingActions.map((action, index) =>
+            renderAction(action, trailingActions.length - 1 - index)
+          )}
+        </Animated.View>
+      ) : null}
       {/* pan-y keeps the page scrolling vertically over the row on the web. */}
       <GestureDetector gesture={pan} touchAction="pan-y">
         <Animated.View style={rowStyle}>{children(guardPress, guardDragRelease)}</Animated.View>
