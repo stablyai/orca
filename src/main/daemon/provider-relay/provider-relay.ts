@@ -140,8 +140,9 @@ export class ProviderRelay {
     stream: ProviderRelayStream,
     fromSeq: number
   ): Promise<ProviderRelayAttachResult> {
-    if (this.closeRequested) {
-      await this.closeState.waitForClose()
+    void (this.closeRequested && (await this.closeState.waitForClose()))
+    if (stream.socket.destroyed) {
+      throw new Error('Relay attach stream closed')
     }
     // Clamped before any wait: output arriving during the attach must stay above the cursor.
     const cursor = Math.min(fromSeq, this.spool.nextSeq - 1)
