@@ -307,8 +307,9 @@ describe('telegram-rich-format centralized routing policy', () => {
       ]
     })
 
-    // 8,000 repeated `**x** ` tokens = 48,009 raw Markdown chars, 16,005 rendered text chars (<= 32,768).
-    const repeated = `# Digest\n\n${'**x** '.repeat(8000)}`
+    // 2,400 repeated `**mediumword** ` tokens = 36,010 raw Markdown chars (> 32 KB raw),
+    // 26,406 UTF-8 rendered bytes (<= 32 KB), ~96 KB JSON payload (<= 128 KB).
+    const repeated = `# Digest\n\n${'**mediumword** '.repeat(2400)}`
     expect(repeated.length).toBeGreaterThan(TELEGRAM_RICH_MAX_CHARS)
     const decision = evaluateTelegramRichMessage(repeated)
     expect(decision.useRich).toBe(true)
@@ -318,12 +319,12 @@ describe('telegram-rich-format centralized routing policy', () => {
     }
   })
 
-  it('handles escaped pipes, nested inline code/links, unsafe schemes, lists, headings, and dividers', () => {
+  it('handles escaped pipes, nested inline code/links, mailto, unsafe scheme unwrapping, lists, headings, and dividers', () => {
     const md = [
       '# Release Report',
       '',
       'Math stays literal: 2 * 3 * 4, foo_bar_baz, *.ts.',
-      'Check ***all*** ~~old~~ [run `` `cmd` ``](https://example.com/path_(1)) and [bad](javascript:alert(1)).',
+      'Check ***all*** ~~old~~ [run `` `cmd` ``](https://example.com/path_(1)), [email](mailto:ops@example.com), and [bad](javascript:alert(1)).',
       '',
       '---',
       '',
@@ -356,7 +357,9 @@ describe('telegram-rich-format centralized routing policy', () => {
             text: ['run ', { type: 'code', text: '`cmd`' }],
             url: 'https://example.com/path_(1)'
           },
-          ' and bad (javascript:alert(1)).'
+          ', ',
+          { type: 'email_address', text: 'email', email_address: 'ops@example.com' },
+          ', and bad.'
         ]
       },
       { type: 'divider' },
@@ -426,6 +429,7 @@ describe('telegram-rich-format centralized routing policy', () => {
       shouldFallbackFromRichMessageError(apiErr(403, 'Forbidden: rich messages disabled'))
     ).toBe(true)
     expect(shouldFallbackFromRichMessageError(apiErr(404, 'Not Found'))).toBe(true)
+    expect(shouldFallbackFromRichMessageError(apiErr(413, 'Payload Too Large'))).toBe(true)
     expect(shouldFallbackFromRichMessageError(apiErr(501, 'Not Implemented'))).toBe(true)
 
     expect(shouldFallbackFromRichMessageError(apiErr(429, 'Too Many Requests'))).toBe(false)
@@ -458,7 +462,7 @@ describe('telegram-rich-format centralized routing policy', () => {
           })
         }
       }
-      expect(decision.stats.textChars).toBeLessThan(1000)
+      expect(decision.stats.textChars).toBeLessThan(2000)
     }
 
     // Even an externally constructed 2^40 shared-reference DAG must abort immediately on the char/node cap.
@@ -472,23 +476,17 @@ describe('telegram-rich-format centralized routing policy', () => {
     })
   })
 
-  it('keeps TAB-indented nested list children attached to their parent item', () => {
-    const md = [
+  it('keeps TAB-indented and mixed space+TAB nested list children attached to their parent item', () => {
+    const tabMd = [
       '| K | V |',
       '| --- | --- |',
       '| a | b |',
       '',
       '- parent',
       '\t- child',
-      '- sibling',
-      '',
-      '- gap parent',
-      '',
-      '\t- gap child',
-      '- after'
+      '- sibling'
     ].join('\n')
-    const rich = buildTelegramRichMessage(md)
-    expect(rich?.blocks.slice(1)).toEqual([
+    expect(buildTelegramRichMessage(tabMd)?.blocks.slice(1)).toEqual([
       {
         type: 'list',
         items: [
@@ -500,6 +498,38 @@ describe('telegram-rich-format centralized routing policy', () => {
           },
           { blocks: [{ type: 'paragraph', text: 'sibling' }] }
         ]
+      }
+    ])
+
+    const mixedMd = [
+      '| K | V |',
+      '| --- | --- |',
+      '| a | b |',
+      '',
+      '  - spaced parent',
+      '\t- tab child at col 4',
+      '  - spaced sibling',
+      '',
+      '  - gap parent',
+      '',
+      '\t- gap tab child',
+      '  - after'
+    ].join('\n')
+    expect(buildTelegramRichMessage(mixedMd)?.blocks.slice(1)).toEqual([
+      {
+        type: 'list',
+        items: [
+          {
+            blocks: [
+              { type: 'paragraph', text: 'spaced parent' },
+              {
+                type: 'list',
+                items: [{ blocks: [{ type: 'paragraph', text: 'tab child at col 4' }] }]
+              }
+            ]
+          },
+          { blocks: [{ type: 'paragraph', text: 'spaced sibling' }] }
+        ]
       },
       {
         type: 'list',
@@ -507,13 +537,51 @@ describe('telegram-rich-format centralized routing policy', () => {
           {
             blocks: [
               { type: 'paragraph', text: 'gap parent' },
-              { type: 'list', items: [{ blocks: [{ type: 'paragraph', text: 'gap child' }] }] }
+              { type: 'list', items: [{ blocks: [{ type: 'paragraph', text: 'gap tab child' }] }] }
             ]
           },
           { blocks: [{ type: 'paragraph', text: 'after' }] }
         ]
       }
     ])
+  })
+
+  it('handles 100k inline code spans without RangeError, picks sentinels in O(n), and enforces 32 KB UTF-8 including URLs', () => {
+    // 100,000 inline code spans (400 KB raw < 512 KB raw cap) must not throw RangeError when expanding.
+    const manyCodeSpans = `# Many\n\n${'`a` '.repeat(100_000)}`
+    expect(evaluateTelegramRichMessage(manyCodeSpans)).toEqual({
+      useRich: false,
+      reason: 'exceeds_char_limit'
+    })
+
+    // Thousands of distinct literal sentinel candidates in one inline run still pick an unused tag in O(n).
+    const literalSentinels = Array.from({ length: 2000 }, (_, i) => `\uE000${i + 1}:`).join('')
+    const sentinelTable = `| A | B |\n| --- | --- |\n| \`ok\` | ${literalSentinels} |`
+    const sentinelDecision = evaluateTelegramRichMessage(sentinelTable)
+    expect(sentinelDecision.useRich).toBe(true)
+    if (sentinelDecision.useRich) {
+      const tbl = sentinelDecision.richMessage.blocks[0]
+      expect(tbl?.type).toBe('table')
+      if (tbl?.type === 'table') {
+        expect(tbl.cells[1]?.[0]?.text).toEqual({ type: 'code', text: 'ok' })
+        expect(tbl.cells[1]?.[1]?.text).toBe(literalSentinels)
+      }
+    }
+
+    // 12,000 3-byte CJK chars = 12,000 UTF-16 code units (< 32,768) but 36,000 UTF-8 bytes (> 32 KB).
+    const multibyte = `| K | V |\n| --- | --- |\n| x | ${'中'.repeat(12_000)} |`
+    expect(multibyte.length).toBeLessThan(TELEGRAM_RICH_MAX_CHARS)
+    expect(evaluateTelegramRichMessage(multibyte)).toEqual({
+      useRich: false,
+      reason: 'exceeds_char_limit'
+    })
+
+    // Tiny link label with a >32 KB destination URL must exceed the 32 KB UTF-8 budget.
+    const longUrl = `| K | V |\n| --- | --- |\n| x | [go](https://example.com/${'a'.repeat(33_000)}) |`
+    expect(evaluateTelegramRichMessage(longUrl)).toEqual({
+      useRich: false,
+      reason: 'exceeds_char_limit'
+    })
   })
 
   it('preserves adjacent emphasis (**bold**_italic_ and **bold***italic*) with the cursor scanner', () => {

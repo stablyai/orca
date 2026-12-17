@@ -7,6 +7,11 @@ export type TelegramRichTextStrikethrough = { type: 'strikethrough'; text: Teleg
 export type TelegramRichTextSpoiler = { type: 'spoiler'; text: TelegramRichText }
 export type TelegramRichTextCode = { type: 'code'; text: TelegramRichText }
 export type TelegramRichTextUrl = { type: 'url'; text: TelegramRichText; url: string }
+export type TelegramRichTextEmailAddress = {
+  type: 'email_address'
+  text: TelegramRichText
+  email_address: string
+}
 
 export type TelegramRichText =
   | string
@@ -18,6 +23,7 @@ export type TelegramRichText =
   | TelegramRichTextSpoiler
   | TelegramRichTextCode
   | TelegramRichTextUrl
+  | TelegramRichTextEmailAddress
 
 export type TelegramRichTableAlign = 'left' | 'center' | 'right'
 export type TelegramRichTableValign = 'top' | 'middle' | 'bottom'

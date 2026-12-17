@@ -88,9 +88,11 @@ export function readMarkdownTableBlock(
     }
   }
   const cells: TelegramRichBlockTableCell[][] = [
-    headers.map((header, col) => makeCell(header, col, true)),
-    ...parsedRows.map((vals) => headers.map((_h, col) => makeCell(vals[col] ?? '', col, false)))
+    headers.map((header, col) => makeCell(header, col, true))
   ]
+  for (const vals of parsedRows) {
+    cells.push(headers.map((_h, col) => makeCell(vals[col] ?? '', col, false)))
+  }
   const block: TelegramInputRichBlockTable = {
     type: 'table',
     cells,
