@@ -16,7 +16,10 @@ const mocks = vi.hoisted(() => {
 })
 
 vi.mock('../../../store/index', () => ({
-  useAppStore: (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state)
+  useAppStore: Object.assign(
+    (selector: (state: Record<string, unknown>) => unknown) => selector(mocks.state),
+    { getState: () => mocks.state, subscribe: () => () => {} }
+  )
 }))
 vi.mock('../../../store/workspaces/floating/floating-workspace-unread-selector', () => ({
   selectFloatingWorkspaceHasUnread: () => false

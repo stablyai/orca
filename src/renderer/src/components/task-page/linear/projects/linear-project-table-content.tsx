@@ -70,13 +70,13 @@ function LinearProjectTableSkeleton(): React.JSX.Element {
             LIST_TABLE_SPAN_TRACKS_CLASS
           )}
         >
-          <div className="h-4 w-4/5 rounded bg-muted/70" />
-          <div className="h-4 w-20 rounded bg-muted/60" />
-          <div className="h-4 w-16 rounded bg-muted/60" />
-          <div className="h-4 w-16 rounded bg-muted/60" />
-          <div className="h-4 w-24 rounded bg-muted/60" />
-          <div className="h-4 w-20 rounded bg-muted/60" />
-          <div className="h-4 w-10 rounded bg-muted/60" />
+          <div className="h-4 w-4/5 animate-pulse rounded bg-muted/70" />
+          <div className="h-4 w-20 animate-pulse rounded bg-muted/60" />
+          <div className="h-4 w-16 animate-pulse rounded bg-muted/60" />
+          <div className="h-4 w-16 animate-pulse rounded bg-muted/60" />
+          <div className="h-4 w-24 animate-pulse rounded bg-muted/60" />
+          <div className="h-4 w-20 animate-pulse rounded bg-muted/60" />
+          <div className="h-4 w-10 animate-pulse rounded bg-muted/60" />
           <div />
         </div>
       ))}

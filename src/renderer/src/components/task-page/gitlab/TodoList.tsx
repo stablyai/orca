@@ -41,12 +41,12 @@ export function TaskPageGitLabTodoList({
                   LIST_TABLE_SPAN_TRACKS_CLASS
                 )}
               >
-                <div className="h-4 w-20 rounded bg-muted/70" />
+                <div className="h-4 w-20 animate-pulse rounded bg-muted/70" />
                 <div>
-                  <div className="h-4 w-3/5 rounded bg-muted/70" />
+                  <div className="h-4 w-3/5 animate-pulse rounded bg-muted/70" />
                 </div>
-                <div className="h-3 w-24 rounded bg-muted/60" />
-                <div className="h-3 w-20 rounded bg-muted/60" />
+                <div className="h-3 w-24 animate-pulse rounded bg-muted/60" />
+                <div className="h-3 w-20 animate-pulse rounded bg-muted/60" />
                 <div />
               </div>
             ))}

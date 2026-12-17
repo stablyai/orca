@@ -40,6 +40,7 @@ import {
   MIN_WIDTH
 } from './main-window/main-window-visual-lifecycle'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
+import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
 import { rectHasVisibleAreaOnAnyDisplay } from './presentation/window-bounds-validation'
 import { installWindowsPathRegistryChangeListener } from '../pty/environment/windows-path-registry-change'
 import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/agent-session-runtime-end-record'
@@ -124,6 +125,7 @@ export function createMainWindow(
     process.platform,
     linuxTilingWindowMode
   )
+  const initiallyShown = false
   const mainWindow = new BrowserWindow({
     width: savedBounds?.width ?? defaultBounds.width,
     height: savedBounds?.height ?? defaultBounds.height,
@@ -131,7 +133,7 @@ export function createMainWindow(
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
     title: opts?.title ?? 'Orca',
-    show: false,
+    show: initiallyShown,
     // Save menu-bar space on Windows/Linux; Alt reveals it and macOS uses the system menu.
     autoHideMenuBar: true,
     ...fullWindowChromeOptions(
@@ -207,13 +209,12 @@ export function createMainWindow(
     installMainWindowSwipeNavigation(mainWindow)
   }
 
-  // Resume may preserve focus and emit no visibility events; explicitly relay terminal wake and repaint stale surfaces.
+  // The global resume broadcast notifies renderers. This listener repairs the native window.
   const onSystemResume = (): void => {
     if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed?.() === true) {
       return
     }
     forceRepaint(mainWindow)
-    mainWindow.webContents.send('system:resumed')
     // Give a suspended recovery load its full budget on wake.
     focus.notifySystemResume()
   }
@@ -227,8 +228,9 @@ export function createMainWindow(
     nativeSettings
   })
   installMainWindowWebviewSecurity(mainWindow)
+  installWebviewHtmlFullscreenEscape(mainWindow)
   installNativeUnloadCoordinator(mainWindow, opts?.onBeforeReload)
-  const activity = installMainWindowActivityRelay(mainWindow)
+  const activity = installMainWindowActivityRelay(mainWindow, initiallyShown)
   if (pumpHiddenFrames) {
     stopHiddenWindowFramePumpOnShow(mainWindow)
   }

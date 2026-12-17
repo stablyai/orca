@@ -1,6 +1,7 @@
 // Which computer a bot's agent isn't signed in on. A bot on Windows runs the Windows agent, so a
 // sign-in made inside WSL doesn't count for it; naming the computer says where to sign in.
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -61,8 +62,9 @@ export function useBotSignInWhere(
   // Why gated: setup screens stay mounted while this line can't show, and each selector reruns on
   // every store write; ungated, both read the host catalog for nothing.
   const hostLabel = useAppStore((s) => (owed ? selectBotComputerLabel(s, hostId) : null))
-  const hasWslHost = useAppStore(
-    (s) => wslApplies && hasWslHostRuntimeEnvironment(s.runtimeEnvironments)
+  const hasWslHost = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) => wslApplies && hasWslHostRuntimeEnvironment(runtimeEnvironments)
   )
   if (!owed) {
     return null

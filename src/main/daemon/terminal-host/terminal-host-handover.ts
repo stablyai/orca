@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto'
+import { HostTerminalLedger } from '../admission/host-terminal-ledger'
 import { chmod, open, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import {
@@ -33,6 +34,7 @@ import {
 export type { TerminalHostHandoverBundle }
 
 export type TerminalHostHandoverAccess = {
+  ledgerDir?: string | undefined
   sessions: Map<string, Session>
   pendingCreations: Map<string, unknown>
   getKilledTombstoneIds: () => string[]
@@ -62,8 +64,9 @@ export function canImportTerminalHostHandover(
 
 export async function exportTerminalHostHandover(
   access: TerminalHostHandoverAccess,
-  bundleDir: string
-): Promise<ExportHandoverStateResult> {
+  bundleDir: string,
+  requireFence: boolean
+): Promise<ExportHandoverStateResult & { handoverId?: string }> {
   if (process.platform === 'win32' && !canReleaseHostProcessKillOnCloseJob()) {
     return { ok: false, reason: 'windows_host_job_unreleasable' }
   }
@@ -87,62 +90,71 @@ export async function exportTerminalHostHandover(
     }
   }
 
-  await rustClient.prepareHandover()
+  const handoverId = randomBytes(16).toString('hex')
+  const fenced = await rustClient.prepareHandover(handoverId)
+  if (requireFence && !fenced) {
+    await rustClient.abortHandover()
+    return { ok: false, reason: 'provider_relays_active' }
+  }
+  if (access.pendingCreations.size > 0) {
+    await rustClient.abortHandover()
+    return { ok: false, reason: 'spawns_in_flight' }
+  }
+  const bundlePath = join(bundleDir, `.ho-bundle-${randomBytes(8).toString('hex')}.json`)
+  const header: TerminalHostHandoverBundle = {
+    version: 2,
+    ...(fenced ? { handoverId, sourcePid: process.pid } : {}),
+    killedTombstones: access.getKilledTombstoneIds(),
+    automaticSessionIds: liveSessions
+      .filter((s) => access.isAutomaticSession?.(s.sessionId) === true)
+      .map((s) => s.sessionId)
+  }
+  const handle = await open(bundlePath, 'w', 0o600)
+  let exportedCount = 0
   try {
-    if (access.pendingCreations.size > 0) {
-      await rustClient.abortHandover().catch(() => {})
-      return { ok: false, reason: 'spawns_in_flight' }
-    }
-    const bundlePath = join(bundleDir, `.ho-bundle-${randomBytes(8).toString('hex')}.json`)
-    const header: TerminalHostHandoverBundle = {
-      version: 2,
-      killedTombstones: access.getKilledTombstoneIds(),
-      automaticSessionIds: liveSessions
-        .filter((s) => access.isAutomaticSession?.(s.sessionId) === true)
-        .map((s) => s.sessionId)
-    }
-    const handle = await open(bundlePath, 'w', 0o600)
-    let exportedCount = 0
-    try {
-      await writeAllHandoverText(handle, `${JSON.stringify(header)}\n`)
-      for (const session of liveSessions) {
-        const record = await session.exportHandoverRecord()
-        if (!record) {
-          await handle.close().catch(() => {})
-          await rm(bundlePath, { force: true }).catch(() => {})
-          await rustClient.abortHandover().catch(() => {})
-          return { ok: false, reason: 'session_export_incomplete' }
-        }
-        await writeAllHandoverText(handle, `${JSON.stringify(record)}\n`)
-        exportedCount += 1
+    await writeAllHandoverText(handle, `${JSON.stringify(header)}\n`)
+    for (const session of liveSessions) {
+      const record = await session.exportHandoverRecord()
+      if (!record) {
+        await handle.close().catch(() => {})
+        await removeExportedBundle(bundlePath)
+        await rustClient.abortHandover()
+        return { ok: false, reason: 'session_export_incomplete' }
       }
-    } catch (error) {
-      await handle.close().catch(() => {})
-      await rm(bundlePath, { force: true }).catch(() => {})
-      throw error
-    } finally {
-      await handle.close().catch(() => {})
-    }
-    if (process.platform !== 'win32') {
-      await chmod(bundlePath, 0o600).catch(() => {})
-    }
-    return {
-      ok: true,
-      bundlePath,
-      exportedCount,
-      rustHostEndpoint: rustClient.endpoint
+      await writeAllHandoverText(handle, `${JSON.stringify(record)}\n`)
+      exportedCount += 1
     }
   } catch (error) {
-    await rustClient.abortHandover().catch(() => {})
+    await handle.close().catch(() => {})
+    await removeExportedBundle(bundlePath)
     throw error
+  } finally {
+    await handle.close().catch(() => {})
+  }
+  if (process.platform !== 'win32') {
+    await chmod(bundlePath, 0o600).catch(() => {})
+  }
+  return {
+    ok: true,
+    ...(fenced ? { handoverId } : {}),
+    bundlePath,
+    exportedCount,
+    rustHostEndpoint: rustClient.endpoint
   }
 }
 
-export async function abortTerminalHostHandover(): Promise<void> {
-  const rustClient = getActiveRustPtyHostClient()
-  if (rustClient && rustClient.isDetachedHost && !rustClient.isClosed) {
-    await rustClient.abortHandover()
+export function removeExportedBundle(bundlePath: string): Promise<void> {
+  return rm(bundlePath, { force: true }).catch(() => {})
+}
+
+export async function abortTerminalHostHandover(
+  rustClient: ReturnType<typeof getActiveRustPtyHostClient>
+): Promise<boolean> {
+  if (!rustClient?.isDetachedHost || rustClient !== getActiveRustPtyHostClient()) {
+    return false
   }
+  await rustClient.abortHandover()
+  return true
 }
 
 export function detachTerminalHostSessionsForHandover(access: TerminalHostHandoverAccess): void {
@@ -180,6 +192,7 @@ export async function importTerminalHostHandover(
     }
     rustClient = await adoptSharedRustPtyHostClient(rustHostEndpoint, {
       claimController: true,
+      handoverId: bundle.version === 2 ? bundle.handoverId : undefined,
       startBuffered: true
     })
   } catch (error) {
@@ -247,6 +260,9 @@ export async function importTerminalHostHandover(
   }
   try {
     access.onAdoptedSessionsAdded?.(adoptedForGate.filter((e) => access.sessions.has(e.sessionId)))
+    if (bundle.version === 2 && bundle.handoverId && 'sourcePid' in bundle) {
+      HostTerminalLedger.consume(access.ledgerDir, bundle.sourcePid, bundle.handoverId)
+    }
   } catch (error) {
     console.warn('[daemon] Failed to notify adopted handover sessions:', error)
   }
@@ -269,6 +285,6 @@ export async function importTerminalHostHandover(
       })
     }
   }
-  await rm(bundlePath, { force: true }).catch(() => {})
+  await removeExportedBundle(bundlePath)
   return { importedCount, failedCount }
 }

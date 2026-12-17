@@ -168,11 +168,10 @@ export function syncClaudeProfileSettings(
     }
     return 'unchanged'
   }
-  const defaults = input.kind === 'present' ? selectSharedSettings(input.value) : {}
-  const legacyEnvDigest =
-    input.kind === 'present' && Object.hasOwn(input.value, 'env')
-      ? digestValue(input.value.env)
-      : undefined
+  const defaults = selectSharedSettings(input.value)
+  const legacyEnvDigest = Object.hasOwn(input.value, 'env')
+    ? digestValue(input.value.env)
+    : undefined
   const digests = digestSettings(defaults)
   let outcome: ClaudeProfileSurfaceOutcome | undefined
   let planned: { read: string; settings: Record<string, unknown> } | undefined
@@ -191,16 +190,13 @@ export function syncClaudeProfileSettings(
           : `unparsed:${current.text}`
     if (planned?.read === read) {
       writeFileAtomically(target, `${JSON.stringify(planned.settings, null, 2)}\n`, {
-        mode: input.kind === 'present' ? statSync(source).mode & 0o777 : 0o600
+        mode: statSync(source).mode & 0o777
       })
       outcome = 'synced'
       continue
     }
     const settings = mergeSettings(defaults, digests, current, lastSync, legacyEnvDigest)
-    const unchanged =
-      current.kind === 'present'
-        ? JSON.stringify(settings) === read
-        : current.kind === 'absent' && input.kind === 'absent'
+    const unchanged = current.kind === 'present' && JSON.stringify(settings) === read
     if (unchanged) {
       outcome = 'unchanged'
     }

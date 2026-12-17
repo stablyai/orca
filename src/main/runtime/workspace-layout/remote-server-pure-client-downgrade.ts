@@ -218,6 +218,17 @@ type RemoteStatusDecision =
   | { readonly kind: 'activate'; readonly identity: string }
   | { readonly kind: 'reconnect'; readonly ready: boolean }
 
+/** A verified paired server without layout.remoteClient.v1: main holds neither its layouts nor its catalog. */
+export function lacksRemoteClientCapability(
+  snapshot: RuntimeHostStatusSnapshot | null | undefined
+): boolean {
+  return (
+    snapshot?.verification === 'verified' &&
+    !snapshot.retired &&
+    !hasRemoteClientCapability(snapshot)
+  )
+}
+
 export function classifyRemoteStatusDecision(
   snapshot: RuntimeHostStatusSnapshot,
   isPureClient: boolean,
@@ -271,8 +282,12 @@ export function syncActivatedSession(
 export function emitCommitListeners(
   listeners: ReadonlySet<(environmentId: string) => void>,
   envId: string,
-  logFailure: (what: string, error: unknown) => void
+  logFailure: (what: string, error: unknown) => void,
+  notify = true
 ): void {
+  if (!notify) {
+    return
+  }
   for (const listener of listeners) {
     try {
       listener(envId)

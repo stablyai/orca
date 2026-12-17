@@ -14,7 +14,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 
 function SkeletonBar({ className }: { className?: string }): React.JSX.Element {
-  return <div className={cn('rounded bg-muted/60', className)} />
+  return <div className={cn('animate-pulse rounded bg-muted/60', className)} />
 }
 
 const TABLE_ROW_SKELETONS = [

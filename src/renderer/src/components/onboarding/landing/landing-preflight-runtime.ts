@@ -1,5 +1,5 @@
 import { useEffect, useMemo } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
@@ -12,8 +12,8 @@ import {
 import { appStoreActions } from '@/store/actions'
 
 export function useLandingPreflightRuntime(): { preflightIssues: PreflightIssue[] } {
-  const repos = useAppStore((s) => s.repos)
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
+  const repos = useAppStoreKey('repos')
+  const preflightStatus = useAppStoreKey('preflightStatus')
   const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
   const invalidatePreflightStatus = appStoreActions.invalidatePreflightStatus
   const activeRuntimeState = useAppStoreWithHostStatuses((s, statuses) => {

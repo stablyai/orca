@@ -1,4 +1,4 @@
-import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
 import { useBots } from '@/lib/bot-catalog'
 import { createBotOwnerMatcher, isBotHome } from '../../../../shared/bots/bot-homes'
@@ -18,10 +18,11 @@ export function useBotOwnerMatcher(
   enabled: boolean
 ): ((row: Pick<Worktree, 'botOwner' | 'hostId'>) => unknown) | undefined {
   const bots = useBots(enabled)
-  const installationKey = useAppStoreWithHostStatuses((s, statuses) =>
-    bots.length === 0
-      ? ''
-      : bots.map((bot) => selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '').join('\n')
+  const installationKey = useAppStoreWithHostStatusesWhen(
+    bots.length > 0,
+    (s, statuses) =>
+      bots.map((bot) => selectBotStoreInstallationId(s, statuses, bot.hostId) ?? '').join('\n'),
+    ''
   )
   return useMemo(() => {
     if (bots.length === 0) {
@@ -43,12 +44,11 @@ type BotWorkerRow = Pick<Worktree, 'id' | 'hostId'>
 const NO_FOLDERS: readonly FolderWorkspace[] = []
 
 /** The bot whose home this workspace sits under, while Hide bot workspaces is off and it shows in its project too. */
-export function useWorktreeBot(worktree: BotWorkerRow, botsEnabled: boolean): Bot | null {
-  // One subscription per card; absent reads as on, like the persisted default.
-  const folders = useAppStoreWithHostStatuses((s, statuses) =>
-    botsEnabled && s.hideBotCreatedWorkspaces === false
-      ? selectFolderAncestors(s, statuses, worktree)
-      : NO_FOLDERS
+export function useWorktreeBot(worktree: BotWorkerRow, enabled: boolean): Bot | null {
+  const folders = useAppStoreWithHostStatusesWhen(
+    enabled,
+    (s, statuses) => selectFolderAncestors(s, statuses, worktree),
+    NO_FOLDERS
   )
   return botOfFolders(folders, useBots(folders.length > 0))
 }
