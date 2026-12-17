@@ -4197,6 +4197,7 @@
       "notFound": "終端機已不再開啟。",
       "notSupported": "SSH、WSL 和 Claude Agent Teams 終端機保留各自的登入。",
       "noSession": "Orca 不知道此終端機執行的是哪個對話。",
+      "sessionChanged": "此終端機現在執行的是另一個對話。請重新開啟選單以移動它。",
       "alreadyThere": "該對話已在此帳戶上執行。",
       "accountUnavailable": "該帳戶無法在此電腦上執行終端機。",
       "signInFirst": "請先登入該帳戶。",

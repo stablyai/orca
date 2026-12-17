@@ -4193,6 +4193,7 @@
       "notFound": "El terminal ya no está abierto.",
       "notSupported": "Los terminales SSH, WSL y de Claude Agent Teams conservan su propio inicio de sesión.",
       "noSession": "Orca no sabe qué conversación ejecuta este terminal.",
+      "sessionChanged": "Este terminal ahora ejecuta otra conversación. Vuelve a abrir el menú para moverla.",
       "alreadyThere": "La conversación ya se ejecuta en esa cuenta.",
       "accountUnavailable": "Esa cuenta no puede ejecutar terminales en este equipo.",
       "signInFirst": "Inicia sesión primero en esa cuenta.",

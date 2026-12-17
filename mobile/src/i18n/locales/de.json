@@ -4079,6 +4079,7 @@
       "notFound": "Das Terminal ist nicht mehr geöffnet.",
       "notSupported": "Terminals über SSH, WSL und Claude Agent Teams behalten ihre eigene Anmeldung.",
       "noSession": "Orca weiß nicht, welche Unterhaltung in diesem Terminal läuft.",
+      "sessionChanged": "In diesem Terminal läuft jetzt eine andere Unterhaltung. Öffne das Menü erneut, um sie zu verschieben.",
       "alreadyThere": "Die Unterhaltung läuft bereits mit diesem Konto.",
       "accountUnavailable": "Dieses Konto kann auf diesem Computer keine Terminals ausführen.",
       "signInFirst": "Melde dich zuerst bei diesem Konto an.",

@@ -4073,6 +4073,7 @@
       "notFound": "ターミナルはもう開いていません。",
       "notSupported": "SSH、WSL、Claude Agent Teams のターミナルは独自のログインを使い続けます。",
       "noSession": "このターミナルで実行中の会話を Orca が特定できません。",
+      "sessionChanged": "このターミナルでは別の会話が実行中です。移動するにはメニューをもう一度開いてください。",
       "alreadyThere": "この会話はすでにそのアカウントで実行されています。",
       "accountUnavailable": "このアカウントはこのコンピューターでターミナルを実行できません。",
       "signInFirst": "先にそのアカウントにサインインしてください。",
