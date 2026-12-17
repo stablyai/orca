@@ -16285,7 +16285,7 @@
           "uncompared": "Orca bu sürümü onayladığınız sürümle karşılaştıramadı. Güncellemeden önce nelere erişebildiğini kontrol edin.",
           "newInVersion": "Bu sürümde yeni:",
           "titleMany": "{{value0}} güncellemeyi incele",
-          "history": "Değişiklikleri GitHub’da gör"
+          "history": "Değişiklikleri {{value0}}’da gör"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "yayıncı",

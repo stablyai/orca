@@ -15508,7 +15508,7 @@
           "uncompared": "Orca はこのバージョンを承認済みのバージョンと比較できませんでした。更新する前にアクセス内容を確認してください。",
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
-          "history": "GitHub で変更を見る"
+          "history": "{{value0}} で変更を見る"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",

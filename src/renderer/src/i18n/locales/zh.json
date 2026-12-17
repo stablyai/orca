@@ -15481,7 +15481,7 @@
           "uncompared": "Orca 无法将此版本与你批准的版本进行比较。更新前请检查它可以访问的内容",
           "newInVersion": "此版本新增：",
           "titleMany": "审核 {{value0}} 个更新",
-          "history": "在 GitHub 上查看更改"
+          "history": "在 {{value0}} 上查看更改"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "其发布者",

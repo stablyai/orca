@@ -16298,7 +16298,7 @@
           "uncompared": "Orca 無法將此版本與你核准的版本比較。更新前請檢查它可以存取的內容。",
           "newInVersion": "此版本新增：",
           "titleMany": "審查 {{value0}} 個更新",
-          "history": "在 GitHub 上查看變更"
+          "history": "在 {{value0}} 上查看變更"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "其發布者",
