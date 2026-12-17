@@ -83,8 +83,11 @@ export async function accountHoldsNoLogin(home: string): Promise<boolean> {
 export const CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE =
   "Orca couldn't delete this Claude account's folder. Quit any Claude running in this account, then remove it again."
 
-export const CLAUDE_WSL_ACCOUNT_FOLDER_LEFT_MESSAGE =
+export const CLAUDE_WSL_FOLDER_LEFT_MESSAGE =
   'Removed the account, but Orca could not delete its Claude folder in WSL. Delete it there to remove its sign-in.'
+
+export const CLAUDE_SELECTION_NOT_RESTORED_MESSAGE =
+  'Orca also could not select it again, so new Claude launches may use System default; check the selected account.'
 
 /** Deletes the account's folder; false when a WSL folder may stay. If deletion throws, the account
  *  stays, so `restore` puts back the selection removal moved before the in-use error is thrown. */
@@ -98,12 +101,20 @@ export async function removeClaudeAccountFolderOrRestore(
     return await runtimeAuth.removeAccountFolder(accountId, target)
   } catch (error) {
     console.warn('[claude-accounts] Could not delete the account folder:', error)
-    if (restore) {
-      await restore().catch((restoreError: unknown) => {
-        console.warn('[claude-accounts] Could not restore the Claude selection:', restoreError)
-      })
-    }
-    throw new Error(CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE)
+    const restored =
+      !restore ||
+      (await restore().then(
+        () => true,
+        (restoreError: unknown) => {
+          console.warn('[claude-accounts] Could not restore the Claude selection:', restoreError)
+          return false
+        }
+      ))
+    throw new Error(
+      restored
+        ? CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE
+        : `${CLAUDE_ACCOUNT_FOLDER_IN_USE_MESSAGE} ${CLAUDE_SELECTION_NOT_RESTORED_MESSAGE}`
+    )
   }
 }
 

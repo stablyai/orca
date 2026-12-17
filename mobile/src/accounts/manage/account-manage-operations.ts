@@ -2,46 +2,54 @@ import type { OrderedAccountProvider } from '../../../../src/shared/agent-accoun
 import { MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH } from '../../../../src/shared/agent-accounts/managed-account-display-names'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 
-async function send(client: RpcClient, method: string, params: unknown): Promise<void> {
+async function send(client: RpcClient, method: string, params: unknown): Promise<unknown> {
   const res = await client.sendRequest(method, params)
   if (!res.ok) {
     throw new Error(res.error.message)
   }
+  return res.result
 }
 
 /** An empty name clears it, so the row shows the sign-in email again. */
-export function renameManagedAccount(
+export async function renameManagedAccount(
   client: RpcClient,
   provider: OrderedAccountProvider,
   accountId: string,
   name: string
 ): Promise<void> {
   const displayName = name.trim().slice(0, MANAGED_ACCOUNT_DISPLAY_NAME_MAX_LENGTH) || null
-  return send(client, provider === 'claude' ? 'accounts.renameClaude' : 'accounts.renameCodex', {
+  await send(client, provider === 'claude' ? 'accounts.renameClaude' : 'accounts.renameCodex', {
     accountId,
     displayName
   })
 }
 
-/** The host refuses when the row now holds a login other than `expectedEmail`, the one confirmed. */
-export function removeManagedAccount(
+/** The host refuses when the row now holds a login other than `expectedEmail`, the one confirmed.
+ *  Resolves the host's warning when it dropped the row but sign-in files stayed on disk. */
+export async function removeManagedAccount(
   client: RpcClient,
   provider: OrderedAccountProvider,
   account: { id: string; email: string }
-): Promise<void> {
-  return send(client, provider === 'claude' ? 'accounts.removeClaude' : 'accounts.removeCodex', {
-    accountId: account.id,
-    expectedEmail: account.email
-  })
+): Promise<string | undefined> {
+  const result = await send(
+    client,
+    provider === 'claude' ? 'accounts.removeClaude' : 'accounts.removeCodex',
+    { accountId: account.id, expectedEmail: account.email }
+  )
+  const warning =
+    result && typeof result === 'object' && 'cleanupWarning' in result
+      ? result.cleanupWarning
+      : undefined
+  return typeof warning === 'string' ? warning : undefined
 }
 
 /** `ids` is the provider's whole roster in its new order, as the desktop's drag saves it. */
-export function saveProviderAccountOrder(
+export async function saveProviderAccountOrder(
   client: RpcClient,
   provider: OrderedAccountProvider,
   ids: readonly string[]
 ): Promise<void> {
-  return send(client, 'settings.update', { providerAccountOrder: { [provider]: [...ids] } })
+  await send(client, 'settings.update', { providerAccountOrder: { [provider]: [...ids] } })
 }
 
 /** The roster with `index` moved one place up or down; null at either end. */

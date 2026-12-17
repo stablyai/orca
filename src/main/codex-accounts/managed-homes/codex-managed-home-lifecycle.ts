@@ -1,5 +1,5 @@
 import {
-  existsSync,
+  lstatSync,
   mkdirSync,
   readFileSync,
   realpathSync,
@@ -64,14 +64,16 @@ const KEEP_ON_REMOVAL_SCRIPT = [
   '  if kept "$entry"; then any_kept=1; fi',
   'done',
   'if [ "$any_kept" = 0 ]; then',
-  '  rm -rf -- "$home"',
+  '  rm -rf -- "$home" || exit 1',
   '  rmdir -- "${home%/*}" 2>/dev/null || true',
   '  exit 0',
   'fi',
+  'failed=0',
   // GNU rm removes a link itself, never what it points to.
   'for entry in "$home"/* "$home"/.[!.]* "$home"/..?*; do',
-  '  if [ -e "$entry" ] || [ -L "$entry" ]; then kept "$entry" || rm -rf -- "$entry"; fi',
-  'done'
+  '  if [ -e "$entry" ] || [ -L "$entry" ]; then kept "$entry" || rm -rf -- "$entry" || failed=1; fi',
+  'done',
+  'exit "$failed"'
 ].join('\n')
 
 /**
@@ -101,6 +103,16 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
   }
   // Read again: history a writer created meanwhile must not fall to the whole-home removal.
   return (await readdir(home, { withFileTypes: true })).some(kept)
+}
+
+/** Permission and I/O errors leave the home's state unknown, so only a missing path counts. */
+function isDefinitelyAbsent(path: string): boolean {
+  try {
+    lstatSync(path)
+    return false
+  } catch (error) {
+    return isDefinitiveAbsence(error)
+  }
 }
 
 function removeManagedHomeTreeSync(targetPath: string): void {
@@ -182,7 +194,7 @@ export class CodexManagedHomeLifecycle {
       managedHomePath = await this.paths.assert(candidatePath, expectedAccountId)
     } catch (error) {
       console.warn('[codex-accounts] Refusing to remove untrusted managed home:', error)
-      return !existsSync(candidatePath)
+      return isDefinitelyAbsent(candidatePath)
     }
 
     const wslHome = parseWslUncPath(managedHomePath)

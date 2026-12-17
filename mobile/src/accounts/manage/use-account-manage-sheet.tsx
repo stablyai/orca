@@ -69,7 +69,7 @@ export function useAccountManageSheet(input: {
   const run = async (
     accountId: string,
     failedTitle: string,
-    action: (client: RpcClient) => Promise<void>,
+    action: (client: RpcClient) => Promise<string | void>,
     doneMessage?: string
   ) => {
     const client = input.client
@@ -78,15 +78,18 @@ export function useAccountManageSheet(input: {
     }
     input.onBusyAccountId(accountId)
     try {
-      await action(client)
+      const warning = await action(client)
       await input.onChanged()
-      if (doneMessage) {
+      if (warning) {
+        // The host dropped the row but its sign-in files stayed; say where.
+        input.onNotice({ title: doneMessage ?? failedTitle, message: warning })
+      } else if (doneMessage) {
         input.onToast(doneMessage)
       }
     } catch (e) {
       triggerError()
       input.onNotice({ title: failedTitle, message: e instanceof Error ? e.message : String(e) })
-      // A removal can fail after the host dropped the row (its folder stayed), so show what is left.
+      // A failure can follow a saved change, so show what the host now has.
       await input.onChanged().catch(() => {})
     } finally {
       input.onBusyAccountId(null)

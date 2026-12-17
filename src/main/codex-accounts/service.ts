@@ -111,6 +111,7 @@ export class CodexAccountService {
           this.managedHomePaths.assertHostOwnership(path, accountId),
           validate
         ),
+      readIdentityFromHome: this.identity.readFromHome.bind(this.identity),
       removeManagedHome: this.managedHomes.safeRemove.bind(this.managedHomes),
       discardResetAttempts: (accountId) => this.resetCredits.discardForRemovedAccount(accountId)
     })

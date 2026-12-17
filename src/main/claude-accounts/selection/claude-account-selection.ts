@@ -5,7 +5,6 @@ import type {
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import {
-  assertManagedAccountEmail,
   normalizeManagedAccountDisplayName,
   withManagedAccountDisplayName
 } from '../../../shared/agent-accounts/managed-account-display-names'
@@ -29,7 +28,7 @@ import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-sy
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
   accountHoldsNoLogin,
-  CLAUDE_WSL_ACCOUNT_FOLDER_LEFT_MESSAGE,
+  CLAUDE_WSL_FOLDER_LEFT_MESSAGE,
   claudeAccountRemovalPatch,
   claudeSelectionApplier,
   removeClaudeAccountFolderOrRestore,
@@ -39,6 +38,7 @@ import {
   observedClaudeManagedLogin,
   savedClaudeManagedAccountSummary
 } from './observed-claude-managed-login'
+import { assertClaudeRemovalEmail } from './claude-removal-identity'
 
 export type ClaudeAccountSettings = Pick<
   GlobalSettings,
@@ -166,9 +166,9 @@ export class ClaudeAccountSelection {
 
   async remove(accountId: string, expectedEmail?: string): Promise<ClaudeRateLimitAccountsState> {
     const account = this.requireAccount(accountId)
-    // The email the account list shows, which its folder's login can update.
-    assertManagedAccountEmail(
+    await assertClaudeRemovalEmail(
       expectedEmail,
+      account,
       () => this.list().accounts.find((entry) => entry.id === accountId)?.email ?? account.email
     )
     const settings = this.store.getSettings()
@@ -200,10 +200,8 @@ export class ClaudeAccountSelection {
     this.rateLimits.evictInactiveClaudeCache(accountId)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
-    if (folderRemoved === false) {
-      throw new Error(CLAUDE_WSL_ACCOUNT_FOLDER_LEFT_MESSAGE)
-    }
-    return this.list()
+    const state = this.list()
+    return folderRemoved ? state : { ...state, cleanupWarning: CLAUDE_WSL_FOLDER_LEFT_MESSAGE }
   }
 
   /** Names only; the account's record, sign-in and selection stay untouched. */

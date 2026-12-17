@@ -15,6 +15,7 @@ import { codexAuthIdentityContradictsAccount } from '../credentials/codex-auth-i
 import { hasStoredCodexSubscription } from '../credentials/managed-codex-auth-readiness'
 import type { CodexAccountServiceLifecycle } from './codex-account-service-types'
 import { toCodexManagedAccountSummary } from './codex-account-service-types'
+import { codexHomeEmailForRemoval, codexHomeLeftMessage } from './codex-removal-identity'
 import {
   assertManagedAccountEmail,
   normalizeManagedAccountDisplayName,
@@ -47,6 +48,11 @@ type CodexAccountSelectionDependencies = {
     expectedAccountId: string,
     validate?: (auth: string) => boolean
   ) => ResolvedCodexIdentity
+  /** Ownership-checked read of any home, WSL included. */
+  readIdentityFromHome: (
+    managedHomePath: string,
+    expectedAccountId: string
+  ) => Promise<ResolvedCodexIdentity>
   /** False when the home could stay on disk with its sign-in. */
   removeManagedHome: (candidatePath: string, expectedAccountId: string) => Promise<boolean>
   discardResetAttempts: (accountId: string) => Promise<void>
@@ -86,11 +92,11 @@ export class CodexAccountSelection {
   }
 
   async remove(accountId: string, expectedEmail?: string): Promise<CodexRateLimitAccountsState> {
-    if (expectedEmail !== undefined) {
-      this.adoptManagedHomeIdentities()
-    }
     const account = this.requireAccount(accountId)
-    assertManagedAccountEmail(expectedEmail, () => account.email)
+    if (expectedEmail !== undefined) {
+      const email = await codexHomeEmailForRemoval(this.dependencies.readIdentityFromHome, account)
+      assertManagedAccountEmail(expectedEmail, () => email)
+    }
     const settings = this.dependencies.store.getSettings()
     const nextAccounts = settings.codexManagedAccounts.filter((entry) => entry.id !== accountId)
     const previousSelection = normalizeCodexRuntimeSelection(settings)
@@ -142,12 +148,10 @@ export class CodexAccountSelection {
         accountTarget
       )
     }
-    if (homeRemoved === false) {
-      throw new Error(
-        `Removed the account, but Orca could not delete its Codex folder at ${account.managedHomePath}. Delete it to remove its sign-in and MCP logins.`
-      )
-    }
-    return this.snapshot()
+    const state = await this.snapshot()
+    return homeRemoved
+      ? state
+      : { ...state, cleanupWarning: codexHomeLeftMessage(account.managedHomePath) }
   }
 
   /** Names only; the account's record, home and selection stay untouched. */
