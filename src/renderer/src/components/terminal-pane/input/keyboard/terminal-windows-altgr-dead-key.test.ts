@@ -139,9 +139,12 @@ describe('terminal Windows AltGr dead keys (#71037)', () => {
     pressAltGr(textarea)
     releaseAltGr(textarea)
     dispatchKey(textarea, 'keydown', { key: 'ArrowUp', code: 'ArrowUp', keyCode: 38 })
+    pressAltGr(textarea)
+    releaseAltGr(textarea)
+    dispatchKey(textarea, 'keydown', { key: 'Backspace', code: 'Backspace', keyCode: 8 })
     typeAzertyDeadTilde(textarea)
     dispatchKey(textarea, 'keydown', { key: 'Escape', code: 'Escape', keyCode: 27 })
-    expect(sent).toEqual(['\x7f', '\x1b[A', '\x1b'])
+    expect(sent).toEqual(['\x7f', '\x1b[A', '\x7f', '\x1b'])
   })
 
   it('still sends a plain AltGr character once, followed by the next key', () => {
