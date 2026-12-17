@@ -5,7 +5,7 @@ import {
   decodeTerminalStreamText,
   TerminalStreamOpcode
 } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import { getLoadedHeadlessEmulator } from '../../../../daemon/emulation/headless-emulator-loader'
+import * as emulatorLoader from '../../../../daemon/emulation/headless-emulator-loader'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import { TERMINAL_SUBSCRIBE_METHODS } from './terminal-subscribe-method'
 
@@ -14,9 +14,8 @@ vi.hoisted(() => {
   vi.resetModules()
 })
 
-it('seeds only live paired panes when mobile subscriptions share the first emulator import', async () => {
+function createMobileSubscription(pty: (handle: string) => string) {
   const runtime = new OrcaRuntimeService()
-  const pty = (handle: string) => toRemoteRuntimePtyId(handle, 'paired-host')
   const grid = { cols: 50, rows: 18 }
   let mounted = false
   vi.spyOn(runtime, 'resolveLeafForHandle').mockImplementation((handle) => ({ ptyId: pty(handle) }))
@@ -29,16 +28,15 @@ it('seeds only live paired panes when mobile subscriptions share the first emula
     kill: () => true,
     getForegroundProcess: async () => null,
     getSize: () => grid,
-    hasRendererSerializer: (id) => id !== pty('remount') || mounted,
+    hasRendererSerializer: (id) => id !== pty('survivor') && (id !== pty('remount') || mounted),
     waitForRendererSerializer: async () => mounted,
+    serializeProviderBuffer: async () => ({
+      ...grid,
+      data: 'DAEMON SCREEN',
+      seq: 0,
+      source: 'headless'
+    }),
     serializeBuffer: async (id) => ({ ...grid, data: `screen ${id}`, seq: 0 })
-  })
-
-  const closed = new AbortController()
-  vi.doMock('../../../../daemon/emulation/headless-emulator-entry', async (importOriginal) => {
-    closed.abort()
-    await runtime.onPtyExit(pty('exited'), 0)
-    return importOriginal()
   })
 
   async function subscribe(terminal: string, request = new AbortController()) {
@@ -71,8 +69,44 @@ it('seeds only live paired panes when mobile subscriptions share the first emula
     return events
   }
 
+  return { runtime, subscribe }
+}
+
+it('publishes surviving daemon and renderer screens without seeding when emulation fails to load', async () => {
+  const { runtime, subscribe } = createMobileSubscription((handle) => handle)
+  const load = vi
+    .spyOn(emulatorLoader, 'loadHeadlessEmulator')
+    .mockRejectedValue(new Error('emulation chunk unavailable'))
   try {
-    expect(getLoadedHeadlessEmulator).toThrow()
+    for (const [terminal, screen] of [
+      ['survivor', 'DAEMON SCREEN'],
+      ['ready', 'screen ready'],
+      ['remount', 'screen remount']
+    ] as const) {
+      expect(await subscribe(terminal)).toEqual([
+        expect.objectContaining({ type: 'subscribed' }),
+        screen,
+        { type: 'end' }
+      ])
+      expect(runtime.hasHeadlessTerminalState(terminal)).toBe(false)
+    }
+  } finally {
+    load.mockRestore()
+  }
+})
+
+it('seeds only live paired panes when mobile subscriptions share the first emulator import', async () => {
+  const pty = (handle: string) => toRemoteRuntimePtyId(handle, 'paired-host')
+  const { runtime, subscribe } = createMobileSubscription(pty)
+  const closed = new AbortController()
+  vi.doMock('../../../../daemon/emulation/headless-emulator-entry', async (importOriginal) => {
+    closed.abort()
+    await runtime.onPtyExit(pty('exited'), 0)
+    return importOriginal()
+  })
+
+  try {
+    expect(emulatorLoader.getLoadedHeadlessEmulator).toThrow()
     const [cancelled, exited, ready, remounted] = await Promise.all([
       subscribe('closed', closed),
       subscribe('exited'),

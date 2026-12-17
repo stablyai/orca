@@ -271,6 +271,10 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
             historyManager.suspendSession(session.sessionId, recoveryFreeze)
             return
           }
+          // Even a header-only log can need replay once the daemon drains new output.
+          if (detection.status === 'restored') {
+            await loadHeadlessEmulator()
+          }
           historyManager.reopenSession(session.sessionId, recoveryFreeze)
         } finally {
           historyManager.abandonRecoveryFreeze(recoveryFreeze)
