@@ -13,28 +13,39 @@ export function useWorktreeParentPickerTransition(args: {
   pendingRef: React.MutableRefObject<PendingParentPicker | null>
   scopeRef: React.RefObject<HTMLDivElement | null>
   setMenuOpenState: (open: boolean) => void
-  setParentPicker: (picker: PendingParentPicker | null) => void
+  setParentPicker: (picker: PendingParentPicker | 'pending' | null) => void
   setParentPickerOpen: (open: boolean) => void
   unmountTimerRef: React.MutableRefObject<number | null>
   worktree: Worktree
 }) {
-  const openPendingParentPicker = useCallback(() => {
-    const pending = args.pendingRef.current
-    if (!pending) {
-      return
-    }
-    args.pendingRef.current = null
-    if (args.fallbackTimerRef.current != null) {
-      window.clearTimeout(args.fallbackTimerRef.current)
-      args.fallbackTimerRef.current = null
-    }
-    if (args.unmountTimerRef.current != null) {
-      window.clearTimeout(args.unmountTimerRef.current)
-      args.unmountTimerRef.current = null
-    }
-    args.setParentPicker(pending)
-    args.setParentPickerOpen(true)
-  }, [args])
+  const settlePendingParentPicker = useCallback(
+    (canceled: boolean) => {
+      const pending = args.pendingRef.current
+      if (!pending) {
+        return
+      }
+      if (args.fallbackTimerRef.current != null) {
+        window.clearTimeout(args.fallbackTimerRef.current)
+        args.fallbackTimerRef.current = null
+      }
+      if (canceled) {
+        args.pendingRef.current = null
+        args.setParentPicker(null)
+        return
+      }
+      if (args.unmountTimerRef.current != null) {
+        window.clearTimeout(args.unmountTimerRef.current)
+        args.unmountTimerRef.current = null
+      }
+      args.fallbackTimerRef.current = window.setTimeout(() => {
+        args.fallbackTimerRef.current = null
+        args.pendingRef.current = null
+        args.setParentPicker(pending)
+        args.setParentPickerOpen(true)
+      }, 0)
+    },
+    [args]
+  )
   const handleParentPickerOpenChange = useCallback(
     (open: boolean) => {
       if (open) {
@@ -56,10 +67,13 @@ export function useWorktreeParentPickerTransition(args: {
         return
       }
       args.pendingRef.current = { child: args.worktree, anchorElement }
+      // The lifecycle effect needs to observe a canceled transition even if the menu is already closed.
+      args.setParentPicker('pending')
       args.setMenuOpenState(false)
-      args.fallbackTimerRef.current = window.setTimeout(openPendingParentPicker, 50)
+      window.clearTimeout(args.fallbackTimerRef.current ?? undefined)
+      args.fallbackTimerRef.current = window.setTimeout(() => settlePendingParentPicker(false), 50)
     },
-    [args, openPendingParentPicker]
+    [args, settlePendingParentPicker]
   )
-  return { handleOpenParentPicker, handleParentPickerOpenChange, openPendingParentPicker }
+  return { handleOpenParentPicker, handleParentPickerOpenChange, settlePendingParentPicker }
 }

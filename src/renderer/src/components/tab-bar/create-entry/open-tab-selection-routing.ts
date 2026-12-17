@@ -7,10 +7,9 @@ import {
   activateBrowserPagePaletteResult,
   type BrowserPagePaletteActivationFailure
 } from '@/lib/browser/palette/browser-page-palette-activation'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { reserveMenuTerminalFocus } from '../create-menu/new-tab-menu-terminal-focus'
 import { activateSimulatorTabPaletteResult } from '@/lib/simulator/tabs/simulator-tab-palette-activation'
 import { activateWorkspaceTabPaletteResult } from '@/lib/workspace/search/tabs/workspace-tab-palette-activation'
-import { useAppStore } from '@/store/index'
 import type { OpenTabSearchResult } from './open-tab-search'
 
 export type OpenTabSelectionOutcome =
@@ -87,14 +86,14 @@ export function activateOpenTabSearchResult(result: OpenTabSearchResult): OpenTa
     return { status: 'activated', focus: null }
   }
 
-  const activation = activateWorkspaceTabPaletteResult({
-    executionHostId: result.executionHostId,
-    contentType: result.contentType,
-    entityId: result.entityId,
-    groupId: result.groupId,
-    tabId: result.tabId,
-    worktreeId: result.worktreeId
-  })
+  const focus =
+    result.contentType === 'terminal'
+      ? reserveMenuTerminalFocus(result.entityId, result.worktreeId)
+      : null
+  const activation = activateWorkspaceTabPaletteResult(result, { autoFocus: false })
+  if (activation.status !== 'activated') {
+    focus?.request.abort()
+  }
   if (activation.status === 'blocked') {
     return activation
   }
@@ -104,17 +103,5 @@ export function activateOpenTabSearchResult(result: OpenTabSearchResult): OpenTa
       translate('auto.components.tab.bar.TabBarCreateEntry.4f0d9a71c2', 'Tab no longer exists')
     )
   }
-  // Editors focus themselves when they mount; only the terminal surface needs a handoff.
-  return {
-    status: 'activated',
-    focus:
-      result.contentType === 'terminal'
-        ? (options) =>
-            focusTerminalTabSurface(
-              result.entityId,
-              useAppStore.getState().terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null,
-              options
-            )
-        : null
-  }
+  return { status: 'activated', focus }
 }

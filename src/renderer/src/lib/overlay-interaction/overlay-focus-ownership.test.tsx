@@ -1,7 +1,12 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { refocusTriggerIfFocusLost } from '@/components/app-rail/app-rail-menu-focus'
+import {
+  refocusTriggerIfFocusLost,
+  useAppRailTriggerFocus
+} from '@/components/app-rail/app-rail-menu-focus'
+import { useWorktreeContextMenuLifecycle } from '@/components/sidebar/workspace-actions/context-menu/use-worktree-context-menu-lifecycle'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
 import { useNewBotFocusReturn } from '@/components/bots/NewBotDialogShell'
 import {
@@ -204,4 +209,48 @@ it('consumes a pointer opener once even if the media return is canceled', () => 
   canceled.preventDefault()
   first.result.current.onCloseAutoFocus(canceled)
   expect(open().result.current.session.current.opener).toBeNull()
+})
+
+it('retires a suspended app rail return on replacement and unmount', () => {
+  vi.useFakeTimers({ toFake: ['requestAnimationFrame', 'cancelAnimationFrame'] })
+  const { getByRole } = render(<DialogWithTrigger open={false} />)
+  const trigger = { current: getByRole('button') }
+  const { result, unmount } = renderHook(() => useAppRailTriggerFocus(trigger))
+  result.current(new Event('close'))
+  result.current(new Event('close'))
+  expect(vi.getTimerCount()).toBe(1)
+  unmount()
+  expect(vi.getTimerCount()).toBe(0)
+})
+
+it('completes a canceled parent transition once without replaying the fallback', () => {
+  vi.useFakeTimers()
+  const worktree = makeWorktree({ id: 'repo::/sample', repoId: 'repo' })
+  const scopeRef = { current: document.createElement('div') }
+  let completions = 0
+  const options = {
+    worktree,
+    scopeRef,
+    createGroupDialogActiveRef: { current: false },
+    createGroupDialogOpen: false,
+    setMenuOpenState: () => {},
+    onLifecycleComplete: () => {
+      completions++
+    }
+  }
+  const { result, rerender } = renderHook(
+    (menuOpen) => useWorktreeContextMenuLifecycle({ ...options, menuOpen }),
+    { initialProps: true }
+  )
+  act(() => result.current.handleOpenParentPicker())
+  rerender(false)
+  const canceled = new Event('close', { cancelable: true })
+  canceled.preventDefault()
+  act(() => result.current.handleCloseAutoFocus(canceled))
+  act(() => {
+    vi.runAllTimers()
+  })
+  expect(result.current.parentPicker).toBeNull()
+  expect(result.current.parentPickerOpen).toBe(false)
+  expect(completions).toBe(1)
 })

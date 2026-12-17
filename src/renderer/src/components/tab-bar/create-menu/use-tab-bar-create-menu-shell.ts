@@ -1,15 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { reserveTerminalFocus } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
-import { useAppStore } from '../../../store/index'
+import {
+  activeTerminalId,
+  focusMenuTerminal,
+  reserveMenuTerminalFocus,
+  type MenuFocusAction,
+  type ReservedMenuFocus
+} from './new-tab-menu-terminal-focus'
 import { useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
 
 const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
 const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
 
-export type NewTabMenuFocus = (options: { signal: AbortSignal; shouldFocus: () => boolean }) => void
+export type NewTabMenuFocus = MenuFocusAction | ReservedMenuFocus
 
-type PendingFocus = { focus: NewTabMenuFocus; synchronous?: true }
+type PendingFocus = { focus: MenuFocusAction; synchronous?: true }
 
 export type TabBarCreateMenuShell = {
   newTabMenuOpen: boolean
@@ -22,7 +28,7 @@ export type TabBarCreateMenuShell = {
 }
 
 /** Lightweight open/focus shell owned by TabBar; picker/row hooks mount only while the menu is open. */
-export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
+export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuShell {
   // Why: <webview> clicks are out-of-process, so Radix's document-pointerdown outside-click check misses them; use window blur.
   const [newTabMenuOpen, setNewTabMenuOpen] = useState(false)
   useTabCreateMenuOpenBodyFlag(newTabMenuOpen)
@@ -39,53 +45,57 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
   const queueFocusAfterNewTabMenuClose = useCallback(
     (focus: NewTabMenuFocus, synchronous?: true): void => {
       cancelFocus()
-      pendingFocusRef.current = { focus, synchronous }
+      if (typeof focus === 'function') {
+        activeRequest.current = new AbortController()
+        pendingFocusRef.current = { focus, synchronous }
+      } else {
+        activeRequest.current = focus.request
+        pendingFocusRef.current = { focus: focus.focus, synchronous }
+      }
     },
     [cancelFocus]
   )
 
   const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback((): void => {
-    const previousActiveTabId = useAppStore.getState().activeTabId
-    queueFocusAfterNewTabMenuClose((options) => {
-      // Paired web/SSH tab creation waits for a new terminal in the host snapshot.
-      const expiresAt = Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS
-      let retry: number | undefined
-      const clearRetry = (): void => window.clearTimeout(retry)
-      const focusWhenReady = (): void => {
-        if (options.signal.aborted) {
+    const previousActiveTabId = activeTerminalId(worktreeId)
+    queueFocusAfterNewTabMenuClose({
+      request: reserveTerminalFocus(),
+      focus: (options) => {
+        const { signal } = options.request
+        // Paired web/SSH tab creation waits for a new terminal in the host snapshot.
+        const expiresAt = Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS
+        let retry: number | undefined
+        const clearRetry = (): void => window.clearTimeout(retry)
+        const focusWhenReady = (): void => {
+          if (signal.aborted) {
+            return
+          }
+          const tabId = activeTerminalId(worktreeId)
+          if (tabId && tabId !== previousActiveTabId) {
+            document.removeEventListener('focusin', cancelFocus, true)
+            signal.removeEventListener('abort', clearRetry)
+            focusMenuTerminal(tabId, worktreeId, options)
+          } else if (Date.now() < expiresAt) {
+            retry = window.setTimeout(focusWhenReady, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
+          } else {
+            cancelFocus()
+          }
+        }
+        // Watch for claims while waiting instead of scanning the entire document on every retry.
+        if (!options.shouldFocus()) {
           return
         }
-        const state = useAppStore.getState()
-        if (
-          (state.activeTabType === 'terminal' || state.activeTabType === 'simulator') &&
-          state.activeTabId &&
-          state.activeTabId !== previousActiveTabId
-        ) {
-          document.removeEventListener('focusin', cancelFocus, true)
-          options.signal.removeEventListener('abort', clearRetry)
-          focusTerminalTabSurface(state.activeTabId, undefined, options)
-        } else if (Date.now() < expiresAt) {
-          retry = window.setTimeout(focusWhenReady, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
-        } else {
-          cancelFocus()
-        }
+        document.addEventListener('focusin', cancelFocus, { capture: true, signal })
+        signal.addEventListener('abort', clearRetry, { once: true })
+        focusWhenReady()
       }
-      // Watch for claims while waiting instead of scanning the entire document on every retry.
-      if (!options.shouldFocus()) {
-        return
-      }
-      document.addEventListener('focusin', cancelFocus, { capture: true, signal: options.signal })
-      options.signal.addEventListener('abort', clearRetry, { once: true })
-      focusWhenReady()
     })
-  }, [cancelFocus, queueFocusAfterNewTabMenuClose])
+  }, [cancelFocus, queueFocusAfterNewTabMenuClose, worktreeId])
 
   const queueTerminalTabFocusAfterNewTabMenuClose = useCallback(
     (tabId: string): void =>
-      queueFocusAfterNewTabMenuClose((options) =>
-        focusTerminalTabSurface(tabId, undefined, options)
-      ),
-    [queueFocusAfterNewTabMenuClose]
+      queueFocusAfterNewTabMenuClose(reserveMenuTerminalFocus(tabId, worktreeId)),
+    [queueFocusAfterNewTabMenuClose, worktreeId]
   )
 
   const handleNewTabMenuCloseAutoFocus = useCallback(
@@ -96,12 +106,12 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
         event.preventDefault()
       }
       const pending = pendingFocusRef.current
-      cancelFocus()
-      if (canceled || !pending) {
+      const request = activeRequest.current
+      pendingFocusRef.current = null
+      if (canceled || !pending || !request || request.signal.aborted) {
+        cancelFocus()
         return
       }
-      const request = new AbortController()
-      activeRequest.current = request
       const { signal } = request
       const shouldFocus = (): boolean => {
         const active = document.activeElement
@@ -114,7 +124,7 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
         )
       }
       if (pending.synchronous) {
-        pending.focus({ signal, shouldFocus })
+        pending.focus({ request, shouldFocus })
         return
       }
       document.addEventListener('focusin', cancelFocus, { capture: true, signal })
@@ -123,7 +133,7 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
         signal.removeEventListener('abort', cancelFrame)
         if (!signal.aborted) {
           document.removeEventListener('focusin', cancelFocus, true)
-          pending.focus({ signal, shouldFocus })
+          pending.focus({ request, shouldFocus })
         }
       })
       signal.addEventListener('abort', cancelFrame, { once: true })

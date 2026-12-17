@@ -85,6 +85,7 @@ export function useTabAgentMenuLaunch({
       const result = launchAgentInNewTabWithOutcome({
         requestId: createNonSecureContextUuid(),
         focusIntent: captureNativeChatComposerFocusIntent(),
+        ...(onFocusHostTerminal ? { autoFocus: false } : {}),
         ...(row.kind === 'chat' || row.kind === 'cli'
           ? {
               requestedSurface: row.kind === 'chat' ? ('chat' as const) : ('terminal' as const),

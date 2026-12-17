@@ -23,7 +23,7 @@ export function useWorktreeContextMenuLifecycle({
   createGroupDialogActiveRef: RefObject<boolean>
   onLifecycleComplete?: () => void
 }) {
-  const [parentPicker, setParentPicker] = useState<PendingParentPicker | null>(null)
+  const [parentPicker, setParentPicker] = useState<PendingParentPicker | 'pending' | null>(null)
   const [parentPickerOpen, setParentPickerOpen] = useState(false)
   const pendingParentPickerRef = useRef<PendingParentPicker | null>(null)
   const parentPickerFallbackTimerRef = useRef<number | null>(null)
@@ -80,7 +80,7 @@ export function useWorktreeContextMenuLifecycle({
     []
   )
 
-  const { handleOpenParentPicker, handleParentPickerOpenChange, openPendingParentPicker } =
+  const { handleOpenParentPicker, handleParentPickerOpenChange, settlePendingParentPicker } =
     useWorktreeParentPickerTransition({
       fallbackTimerRef: parentPickerFallbackTimerRef,
       pendingRef: pendingParentPickerRef,
@@ -98,7 +98,7 @@ export function useWorktreeContextMenuLifecycle({
       // Suppress Radix focus restoration to a hidden trigger that can scroll the virtual list after Sleep/Delete.
       event.preventDefault()
       if (pendingParentPickerRef.current) {
-        window.setTimeout(openPendingParentPicker, 0)
+        settlePendingParentPicker(canceled)
         return
       }
       if (canceled) {
@@ -115,14 +115,14 @@ export function useWorktreeContextMenuLifecycle({
       }
       sidebar.focus({ preventScroll: true })
     },
-    [openPendingParentPicker, scopeRef]
+    [settlePendingParentPicker, scopeRef]
   )
 
   return {
     handleCloseAutoFocus,
     handleOpenParentPicker,
     handleParentPickerOpenChange,
-    parentPicker,
+    parentPicker: parentPicker === 'pending' ? null : parentPicker,
     parentPickerOpen
   }
 }

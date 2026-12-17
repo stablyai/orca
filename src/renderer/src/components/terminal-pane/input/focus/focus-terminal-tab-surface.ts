@@ -6,7 +6,14 @@ function cssAttributeString(value: string): string {
   return value.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
 }
 
-let cancelPendingFocus: (() => void) | undefined
+let pendingFocus: AbortController | undefined
+
+// The user action owns the order, even if it has to wait for a menu or a host.
+export function reserveTerminalFocus(): AbortController {
+  pendingFocus?.abort()
+  pendingFocus = new AbortController()
+  return pendingFocus
+}
 
 type FocusTerminalTabSurfaceOptions = {
   onlyIfFocusUnclaimed?: boolean
@@ -14,7 +21,7 @@ type FocusTerminalTabSurfaceOptions = {
   oneShotChatComposerFocus?: boolean
   shouldFocus?: () => boolean
   /** Menu handoffs expire on cancellation or an intervening focus change. */
-  signal?: AbortSignal
+  request?: AbortController
   onImeRefocusSkipped?: (activeElement: Element | null) => void
   refreshImeContext?: boolean
 }
@@ -36,16 +43,19 @@ function focusTerminalHelper(helper: HTMLElement, options: FocusTerminalTabSurfa
 }
 
 // Wait two frames for a fresh tab's xterm textarea to mount.
-function scheduleTerminalFocus(focus: () => void, signal?: AbortSignal): void {
-  if (signal?.aborted) {
+function scheduleTerminalFocus(focus: () => void, reserved?: AbortController): void {
+  const request = reserved ?? reserveTerminalFocus()
+  const { signal } = request
+  if (request !== pendingFocus || signal.aborted) {
     return
   }
-  cancelPendingFocus?.()
   let frame: number
   const release = (): void => {
-    cancelPendingFocus = undefined
-    if (signal) {
-      signal.removeEventListener('abort', cancel)
+    if (pendingFocus === request) {
+      pendingFocus = undefined
+    }
+    signal.removeEventListener('abort', cancel)
+    if (reserved) {
       document.removeEventListener('focusin', cancel, true)
     }
   }
@@ -55,17 +65,16 @@ function scheduleTerminalFocus(focus: () => void, signal?: AbortSignal): void {
     }
     release()
   }
-  cancelPendingFocus = cancel
-  if (signal) {
-    signal.addEventListener('abort', cancel)
+  signal.addEventListener('abort', cancel)
+  if (reserved) {
     document.addEventListener('focusin', cancel, true)
   }
   frame = requestAnimationFrame(() => {
-    if (cancelPendingFocus !== cancel) {
+    if (pendingFocus !== request) {
       return
     }
     frame = requestAnimationFrame(() => {
-      if (cancelPendingFocus === cancel) {
+      if (pendingFocus === request) {
         release()
         focus()
       }
@@ -138,11 +147,14 @@ export function focusTerminalTabSurface(
       }
       return
     }
+    if (options.request) {
+      return
+    }
     const fallback = document.querySelector(
       `${UNCOVERED_TERMINAL_LEAF_SELECTOR} .xterm-helper-textarea`
     ) as HTMLElement | null
     if (fallback) {
       focusTerminalHelper(fallback, options)
     }
-  }, options.signal)
+  }, options.request)
 }

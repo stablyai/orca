@@ -58,6 +58,7 @@ export function createTerminalTabCreationActions(
       const focusIfActive = (tabId: string): void => {
         if (
           shouldActivate &&
+          options?.autoFocus !== false &&
           (ownsGlobalSelection(get(), worktreeId) ||
             worktreeId === FLOATING_TERMINAL_WORKTREE_ID) &&
           typeof window !== 'undefined' &&

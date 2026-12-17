@@ -55,6 +55,8 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   providerSession?: AgentProviderSessionMetadata
   viewMode?: 'terminal' | 'chat'
   activate?: boolean
+  /** A menu may select the tab while deferring DOM focus until its own close. */
+  autoFocus?: boolean
   selectWorktree?: boolean
 }
 

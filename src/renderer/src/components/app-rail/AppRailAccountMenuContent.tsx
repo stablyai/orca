@@ -16,7 +16,7 @@ import {
   type HelpMenuController,
   type SetupMilestones
 } from '@/components/sidebar/chrome/help-menu-controller'
-import { refocusTriggerIfFocusLost } from './app-rail-menu-focus'
+import { useAppRailTriggerFocus } from './app-rail-menu-focus'
 import type { AppRailAccount } from './AppRailAccountMenu'
 
 export type AppRailAccountMenuContentProps = {
@@ -55,6 +55,7 @@ export function AppRailAccountMenuContent({
     Boolean(orcaProfileSignInProgress)
   )
   const settingsShortcut = useOptionalShortcutLabel('app.settings')
+  const refocusTrigger = useAppRailTriggerFocus(triggerRef)
 
   return (
     <DropdownMenuContent
@@ -64,7 +65,7 @@ export function AppRailAccountMenuContent({
       className="w-52"
       onCloseAutoFocus={(event) => {
         // A settings deep link can leave focus on body even when we suppress Radix's own return.
-        refocusTriggerIfFocusLost(event, triggerRef.current)
+        refocusTrigger(event)
         if (
           useAppStore.getState().activeView === 'settings' &&
           viewAtOpenRef.current !== 'settings'
