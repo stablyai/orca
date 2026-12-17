@@ -1,5 +1,5 @@
 import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
-import { isSafeUrlSlice } from './markdown-escaping'
+import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
 
 const BARE_URL_BODY = /[^\s<>]*/y
@@ -210,6 +210,64 @@ export function scanLink(
   return [null, crossed]
 }
 
+function oddBackslashesBefore(text: string, start: number, index: number): boolean {
+  let count = 0
+  while (index - 1 - count >= start && text.charCodeAt(index - 1 - count) === 92) {
+    count++
+  }
+  return count % 2 === 1
+}
+
+// What GFM leaves outside a bare URL's link when the URL ends with it.
+const SENTENCE_PUNCTUATION = '!"\'*,.:;?_~'
+
+/**
+ * Where the link of a bare URL ends, given the URL as the reader shows it: before trailing sentence punctuation
+ * and unmatched closing brackets, as GFM reads it. A URL left with no address, or one that cannot be saved bare, stays whole.
+ */
+export function bareUrlLinkEnd(url: string): number {
+  const schemeEnd = url.indexOf('//') + 2
+  let parens = 0
+  let brackets = 0
+  for (let i = schemeEnd; i < url.length; i++) {
+    const code = url.charCodeAt(i)
+    if (code === 40 || code === 41) {
+      parens += code === 40 ? 1 : -1
+    } else if (code === 91 || code === 93) {
+      brackets += code === 91 ? 1 : -1
+    }
+  }
+  let end = url.length
+  while (end > schemeEnd) {
+    const code = url.charCodeAt(end - 1)
+    if (code === 41 /* ) */) {
+      if (parens >= 0) {
+        break
+      }
+      parens++
+    } else if (code === 93 /* ] */) {
+      if (brackets >= 0) {
+        break
+      }
+      brackets++
+    } else if (
+      !SENTENCE_PUNCTUATION.includes(url[end - 1]!) ||
+      // A backslash-escaped `*` or `_` is the URL's own character, as it is to the scan that got here.
+      ((code === 42 || code === 95) && oddBackslashesBefore(url, schemeEnd, end - 1)) ||
+      // Text spelled like a reference stays whole, or `&amp` and `;` would save as one and read back as `&`.
+      entityStartBefore(url, end) !== -1
+    ) {
+      break
+    }
+    end--
+  }
+  // The page drops a NUL from text, so an address of nothing else counts as none.
+  const noAddress =
+    end === schemeEnd ||
+    (url.charCodeAt(schemeEnd) === 0 && /^\0*$/.test(url.slice(schemeEnd, end)))
+  return noAddress || (end < url.length && /[\s<]/.test(url)) ? url.length : end
+}
+
 // Fast native sticky regex when no emphasis is open; O(URL length) delimiter-aware loop when open.
 export function scanUrl(
   text: string,
@@ -227,15 +285,9 @@ export function scanUrl(
       return i
     }
     if (code === 42 || code === 95 || code === 126) {
-      if (code !== 126) {
-        let bs = 0
-        while (i - 1 - bs >= schemeEnd && text.charCodeAt(i - 1 - bs) === 92) {
-          bs++
-        }
-        if (bs % 2 === 1) {
-          i++
-          continue
-        }
+      if (code !== 126 && oddBackslashesBefore(text, schemeEnd, i)) {
+        i++
+        continue
       }
       let runEnd = i + 1
       while (text.charCodeAt(runEnd) === code) {

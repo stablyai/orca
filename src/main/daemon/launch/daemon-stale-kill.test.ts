@@ -2,6 +2,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { inspectDaemonProcessIdentity } from '../endpoint/identity/daemon-pid-identity'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import type { SocketProbeOutcome } from '../endpoint/publication/daemon-endpoint-probe'
@@ -35,6 +36,8 @@ describe.skipIf(process.platform === 'win32')('killStaleDaemon over an empty pid
     })
 
   it.each([
+    ['{"pid":0}', 'missing'],
+    ['{"pid":1.5}', 'refused'],
     ['', 'missing'],
     [' \n\t ', 'refused']
   ] as const)(
@@ -84,31 +87,48 @@ describe('killStaleDaemon signal errors', () => {
     rmSync(dir, { recursive: true, force: true })
   })
 
+  it('preserves a replacement published during process inspection even when the PID is reused', async () => {
+    const replacement = { pid: daemonPid, startedAtMs: 1, launchNonce: 'replacement' }
+    const path = getDaemonPidPath(dir)
+    vi.mocked(inspectDaemonProcessIdentity).mockImplementationOnce(async () => {
+      writeFileSync(path, JSON.stringify(replacement))
+      return 'match'
+    })
+    const signals: unknown[] = []
+    vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+      signals.push(signal)
+      throw errno('ESRCH')
+    })
+    const result = await killStaleDaemon(dir, getDaemonSocketPath(dir), getDaemonTokenPath(dir))
+    expect(result).toEqual({ killed: false, liveOwnerSurvived: true })
+    expect(signals).toEqual([])
+    expect(parseDaemonPidFile(readFileSync(path, 'utf8'))).toMatchObject(replacement)
+  })
+
   // A failed signal-0 check reads 'unknown' to the real inspector unless it is ESRCH.
   const run = async (
-    signalError: { at: 'SIGTERM-wait' | 'SIGKILL' | 'SIGKILL-wait'; error: Error },
-    recheck: 'match' | 'unknown'
+    signalError?: { at: 'SIGTERM-wait' | 'SIGKILL' | 'SIGKILL-wait'; error: Error },
+    recheck: 'match' | 'unknown' = 'match'
   ) => {
+    const inspect = vi.mocked(inspectDaemonProcessIdentity).mockResolvedValue('match')
     let sigkillSent = false
     const kill = vi.spyOn(process, 'kill').mockImplementation((pid, signal) => {
       expect(pid).toBe(daemonPid)
-      if (signal === 'SIGKILL') {
-        if (signalError.at === 'SIGKILL') {
+      if (signal === 'SIGTERM') {
+        inspect.mockResolvedValue(recheck)
+      } else if (signal === 'SIGKILL') {
+        if (signalError?.at === 'SIGKILL') {
           throw signalError.error
         }
         sigkillSent = true
       } else if (signal === 0) {
         const phase = sigkillSent ? 'SIGKILL-wait' : 'SIGTERM-wait'
-        if (signalError.at === phase) {
+        if (signalError?.at === phase) {
           throw signalError.error
         }
       }
       return true
     })
-    vi.mocked(inspectDaemonProcessIdentity)
-      .mockReset()
-      .mockResolvedValueOnce('match')
-      .mockResolvedValueOnce(recheck)
     let settled = false
     const outcome = killStaleDaemon(
       dir,
@@ -128,9 +148,29 @@ describe('killStaleDaemon signal errors', () => {
     return {
       outcome: await outcome,
       recordKept: existsSync(getDaemonPidPath(dir)),
-      sentSigkill: kill.mock.calls.some(([, signal]) => signal === 'SIGKILL')
+      signals: kill.mock.calls.map(([, signal]) => signal).filter((signal) => signal !== 0)
     }
   }
+
+  it.each(['SIGTERM', 'SIGKILL'] as const)(
+    'withholds %s when the PID is recycled during the final record read',
+    async (signal) => {
+      const read = incarnation.readDaemonPidRecordAsync
+      const reread = vi.spyOn(incarnation, 'readDaemonPidRecordAsync')
+      if (signal === 'SIGKILL') {
+        reread.mockImplementationOnce(read)
+      }
+      reread.mockImplementationOnce(async (path) => {
+        const record = await read(path)
+        vi.mocked(inspectDaemonProcessIdentity).mockResolvedValue('mismatch')
+        return record
+      })
+      const result = await run()
+      expect(result.signals).toEqual(signal === 'SIGTERM' ? [] : ['SIGTERM'])
+      expect(result.outcome).toEqual({ killed: false, liveOwnerSurvived: true })
+      expect(result.recordKept).toBe(true)
+    }
+  )
 
   const unconfirmed = [errno('EPERM'), errno('EACCES'), new Error('unexpected')]
 
@@ -149,7 +189,7 @@ describe('killStaleDaemon signal errors', () => {
       const result = await run({ at: 'SIGTERM-wait', error }, 'unknown')
       expect(result.outcome).toEqual({ killed: false, liveOwnerSurvived: true })
       expect(result.recordKept).toBe(true)
-      expect(result.sentSigkill).toBe(false)
+      expect(result.signals).toEqual(['SIGTERM'])
     }
   )
 
