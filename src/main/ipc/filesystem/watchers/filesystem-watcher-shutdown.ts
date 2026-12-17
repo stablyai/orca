@@ -3,6 +3,7 @@ import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import { trackDetachedLocalUnsubscribe } from './filesystem-watcher-listener-lifecycle'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
 import { resetLocalWatchPauseState } from './filesystem-watcher-pause-state'
+import { closeAllFileWatches } from './filesystem-file-watch'
 
 export async function closeAllWatchers(): Promise<void> {
   for (const lifetime of watcherLifecycleState.senderLifetimes.values()) {
@@ -12,12 +13,12 @@ export async function closeAllWatchers(): Promise<void> {
   watcherLifecycleState.unwatchableRoots.clear()
   watcherLifecycleState.suspendedLocalWatcherListeners.clear()
   watcherLifecycleState.cancelledLocalInstallWaiters.clear()
-  watcherLifecycleState.pendingLocalDocumentAuths.clear()
   for (const retry of watcherLifecycleState.pendingLocalCapacityRetries.values()) {
     retry.cancelWait()
   }
   watcherLifecycleState.pendingLocalCapacityRetries.clear()
   watcherLifecycleState.localSubscribeTimeoutAttempts.clear()
+  watcherLifecycleState.localWatchLimitAttempts.clear()
   resetLocalWatchPauseState()
 
   for (const timer of watcherLifecycleState.pendingTeardowns.values()) {
@@ -41,6 +42,7 @@ export async function closeAllWatchers(): Promise<void> {
   watcherLifecycleState.watchedRoots.clear()
   await Promise.allSettled(Array.from(watcherLifecycleState.pendingLocalUnsubscribes))
   watcherLifecycleState.failedLocalUnsubscribes.clear()
+  closeAllFileWatches()
   // Process exit frees native handles without crash-prone watcher.node async teardown.
   disposeWatcherProcess()
 }

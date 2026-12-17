@@ -153,3 +153,100 @@ it('clears a lead permission wait after a sibling subagent hook', async () => {
   expect(approve()).toBe(true)
   expect(row()?.state).toBe('working')
 })
+
+const activity = (status: 'working' | 'permission' | 'idle') =>
+  server.observeClaudeTerminalEvidence(PANE, { kind: 'activity', status })
+
+// Escape on the dialog also goes idle without a hook; that case stays open (#72261).
+it('keeps a permission wait when Claude goes idle from the dialog', async () => {
+  await waitOnPermission()
+  activity('permission')
+  activity('idle')
+  expect(row()?.state).toBe('waiting')
+})
+
+it('clears a permission wait when Claude resumes from the dialog', async () => {
+  await waitOnPermission()
+  activity('permission')
+  activity('working')
+  expect(row()?.state).toBe('working')
+})
+
+// Auto-approved calls never block, so working alone says nothing about the request.
+it('keeps a permission wait for working activity with no dialog shown', async () => {
+  await waitOnPermission()
+  activity('working')
+  expect(row()?.state).toBe('waiting')
+})
+
+it('clears a lead permission wait restated by a sibling subagent hook on approval', async () => {
+  await waitOnPermission()
+  activity('permission')
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Read',
+    tool_input: { file_path: '/tmp/a' },
+    tool_use_id: 'toolu_child',
+    agent_id: 'child-1',
+    agent_type: 'Explore'
+  })
+  activity('working')
+  expect(row()?.state).toBe('working')
+})
+
+// Claude reports the block before its PermissionRequest hook lands.
+it('clears a permission wait whose hook lands after Claude reports the dialog', async () => {
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    tool_use_id: 'toolu_rm'
+  })
+  activity('permission')
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: COMMAND })
+  activity('working')
+  expect(row()?.state).toBe('working')
+})
+
+// Both dialogs were queued before Claude reported the block, so the later sole call is the second's.
+it('keeps a later permission wait after an earlier queued dialog is approved', async () => {
+  const other = { command: 'rm -rf "$(cat /tmp/other-path)"' }
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: COMMAND,
+    tool_use_id: 'toolu_a'
+  })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: other,
+    tool_use_id: 'toolu_b'
+  })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: COMMAND })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: other })
+  activity('permission')
+  await hook({ hook_event_name: 'PostToolBatch', tool_calls: [{ tool_use_id: 'toolu_a' }] })
+  activity('working')
+  expect(row()?.state).toBe('waiting')
+})
+
+// A plugin's call has no agent id and can outlive the lead's turn.
+it('keeps a plugin permission wait when Claude resumes from its dialog', async () => {
+  const plugin = { command: 'ls /tmp/plugin' }
+  await hook({ hook_event_name: 'UserPromptSubmit', prompt: 'clean up' })
+  await hook({ hook_event_name: 'Stop', last_assistant_message: 'Done.' })
+  await hook({
+    hook_event_name: 'PreToolUse',
+    tool_name: 'Bash',
+    tool_input: plugin,
+    tool_use_id: 'toolu_plugin_1'
+  })
+  await hook({ hook_event_name: 'PermissionRequest', tool_name: 'Bash', tool_input: plugin })
+  expect(row()?.state).toBe('waiting')
+  activity('permission')
+  activity('working')
+  expect(row()?.state).toBe('waiting')
+})

@@ -2,8 +2,6 @@ import { useSourceControlWatchConsumers } from '../components/editor/external-ch
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { selectVisibleDocumentWatches } from '../components/editor/external-changes/watching/editor-local-document-watch-targets'
-import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import { subscribeEditorRuntimeFileWatch } from '../components/editor/external-changes/watching/editor-runtime-file-watch'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
@@ -36,7 +34,6 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
   console.warn('[filesystem-watch] failed to watch worktree', {
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
-    documentPath: target.documentPath,
     connectionId: target.connectionId,
     error: err instanceof Error ? err.message : String(err)
   })
@@ -50,26 +47,6 @@ export function useEditorExternalWatch(): void {
       [sectionTargets]
     )
   )
-  // Ownership changes outside the app store also change floating panel visibility.
-  useWindowOwnershipIndex()
-  const documents = useAppStoreFields(
-    [
-      'openFiles',
-      'worktreesByRepo',
-      'repos',
-      'folderWorkspaces',
-      'projectGroups',
-      'activeWorktreeId',
-      'lastVisitedAtByWorktreeId',
-      'groupsByWorktree',
-      'unifiedTabsByWorktree',
-      'settings',
-      'floatingWorkspacePanelOpen',
-      'floatingWorkspaceEnabledForWindow'
-    ],
-    (state) => selectVisibleDocumentWatches(state, sectionTargets)
-  )
-  const documentsRef = useRef(new Map<string, EditorExternalWatchTarget>())
   const targetsRef = useRef<EditorExternalWatchTarget[]>([])
   const unwatchedTargetKeysRef = useRef<ReadonlySet<string>>(new Set())
   const remoteWatchUnsubsRef = useRef(new Map<string, () => void>())
@@ -84,6 +61,60 @@ export function useEditorExternalWatch(): void {
     )
   )
   const [symlinkedFiles] = useState(() => new SymlinkedTabFiles())
+
+  // Why: one stable fs:changed listener prevents target-key changes from opening an event-loss gap.
+  // Why first: a runtime watch ready at mount resyncs synchronously, so its handler must already exist.
+  useEffect(() => {
+    const remoteWatchUnsubs = remoteWatchUnsubsRef.current
+    const heldWatchRoots = heldWatchRootsRef.current
+    const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(
+      (worktreePath, runtimeEnvironmentId, connectionId) => [
+        ...targetsRef.current.filter(
+          (target) =>
+            normalizeRuntimePathForComparison(target.worktreePath) ===
+              normalizeRuntimePathForComparison(worktreePath) &&
+            target.runtimeEnvironmentId === runtimeEnvironmentId &&
+            // Why: a local and an SSH root can share a path; runtime streams are already per host.
+            (runtimeEnvironmentId !== null || target.connectionId === connectionId)
+        ),
+        // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
+        ...(runtimeEnvironmentId === null
+          ? symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
+          : [])
+      ],
+      (payload, runtimeEnvironmentId) =>
+        symlinkedFiles.withLinkEvents(payload, runtimeEnvironmentId)
+    )
+    const unsubscribe = window.api.fs.onFsChanged((payload) => {
+      if (payload.resync && !payload.watchStillDown && !payload.connectionId) {
+        // Why every local resync: main sends one after a deferred install lands, whoever holds that root.
+        void refreshDeferredWatchRoot(
+          heldWatchRoots,
+          { worktreePath: payload.worktreePath, connectionId: undefined },
+          (error) => console.warn('[filesystem-watch] failed to rewatch deferred root', error)
+        )?.then(() => symlinkedFolders.noteSettled(payload.worktreePath, heldWatchRoots))
+      }
+      handleFsChanged(payload, null)
+    })
+    fsChangedHandlerRef.current = handleFsChanged
+    symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
+
+    return () => {
+      unsubscribe()
+      dispose()
+      fsChangedHandlerRef.current = null
+      symlinkedFolders.routeHandOversTo(undefined)
+      for (const remoteUnsubscribe of remoteWatchUnsubs.values()) {
+        remoteUnsubscribe()
+      }
+      remoteWatchUnsubs.clear()
+      symlinkedFolders.clear()
+      releaseAllWatchRoots(heldWatchRoots)
+      targetsRef.current = []
+      unwatchedTargetKeysRef.current = new Set()
+      // Why: module-scoped reload timers survive StrictMode's synthetic cleanup; a late reload dispatch is harmless.
+    }
+  }, [symlinkedFolders, symlinkedFiles])
 
   // Why: diff targets so unchanged worktrees keep their subscription; full teardown on every store change drops events in the gap.
   useEffect(() => {
@@ -163,108 +194,12 @@ export function useEditorExternalWatch(): void {
       }
     })
   }, [symlinkedFiles, snapshot])
+}
 
-  useEffect(() => {
-    const previous = documentsRef.current
-    const current = new Map<string, EditorExternalWatchTarget>()
-    for (const [key, target] of documents) {
-      current.set(key, previous.get(key) ?? { ...target })
-    }
-    documentsRef.current = current
-    for (const [key, target] of current) {
-      if (previous.has(key)) {
-        continue
-      }
-      const installed = acquireWatchRoot(heldWatchRootsRef.current, target, (error) =>
-        warnExternalWatchFailure(target, error)
-      )
-      void installed.then(() => {
-        if (documentsRef.current.get(key) !== target) {
-          return
-        }
-        fsChangedHandlerRef.current?.(
-          {
-            worktreePath: target.worktreePath,
-            documentPath: target.documentPath,
-            events: [{ kind: 'overflow', absolutePath: target.documentPath! }],
-            resync: true
-          },
-          null,
-          target
-        )
-      })
-    }
-    for (const [key, target] of previous) {
-      if (!current.has(key)) {
-        releaseWatchRoot(heldWatchRootsRef.current, target)
-      }
-    }
-  }, [documents])
-
-  // Why: one stable fs:changed listener prevents target-key changes from opening an event-loss gap.
-  useEffect(() => {
-    const remoteWatchUnsubs = remoteWatchUnsubsRef.current
-    const heldWatchRoots = heldWatchRootsRef.current
-    const { handleFsChanged, dispose } = buildEditorExternalWatchEventHandler(
-      (worktreePath, runtimeEnvironmentId, connectionId, documentPath) => [
-        ...(documentPath ? Array.from(documentsRef.current.values()) : targetsRef.current).filter(
-          (target) =>
-            normalizeRuntimePathForComparison(target.documentPath ?? target.worktreePath) ===
-              normalizeRuntimePathForComparison(documentPath ?? worktreePath) &&
-            target.runtimeEnvironmentId === runtimeEnvironmentId &&
-            // Why: a local and an SSH root can share a path; runtime streams are already per host.
-            (runtimeEnvironmentId !== null || target.connectionId === connectionId)
-        ),
-        // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
-        ...(!documentPath && runtimeEnvironmentId === null
-          ? symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
-          : [])
-      ],
-      (payload, runtimeEnvironmentId) =>
-        payload.documentPath
-          ? payload
-          : symlinkedFiles.withLinkEvents(payload, runtimeEnvironmentId)
-    )
-    const onFsChanged = (payload: FsChangedPayload): void => {
-      if (payload.resync && !payload.watchStillDown && !payload.connectionId) {
-        // Why every local resync: main sends one after a deferred install lands, whoever holds that root.
-        void refreshDeferredWatchRoot(
-          heldWatchRoots,
-          {
-            worktreePath: payload.worktreePath,
-            connectionId: undefined,
-            documentPath: payload.documentPath
-          },
-          (error) => console.warn('[filesystem-watch] failed to rewatch deferred root', error)
-        )?.then(
-          () =>
-            !payload.documentPath &&
-            symlinkedFolders.noteSettled(payload.worktreePath, heldWatchRoots)
-        )
-      }
-      handleFsChanged(payload, null)
-    }
-    const unsubscribe = window.api.fs.onFsChanged(onFsChanged, { includeDocumentWatches: true })
-    fsChangedHandlerRef.current = handleFsChanged
-    symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
-
-    return () => {
-      unsubscribe()
-      dispose()
-      fsChangedHandlerRef.current = null
-      symlinkedFolders.routeHandOversTo(undefined)
-      for (const remoteUnsubscribe of remoteWatchUnsubs.values()) {
-        remoteUnsubscribe()
-      }
-      remoteWatchUnsubs.clear()
-      symlinkedFolders.clear()
-      releaseAllWatchRoots(heldWatchRoots)
-      documentsRef.current.clear()
-      targetsRef.current = []
-      unwatchedTargetKeysRef.current = new Set()
-      // Why: module-scoped reload timers survive StrictMode's synthetic cleanup; a late reload dispatch is harmless.
-    }
-  }, [symlinkedFolders, symlinkedFiles])
+/** Headless host so the watch chunk loads only once a watch target can exist. */
+export function EditorExternalWatch(): null {
+  useEditorExternalWatch()
+  return null
 }
 
 function subscribeRuntimeTarget(

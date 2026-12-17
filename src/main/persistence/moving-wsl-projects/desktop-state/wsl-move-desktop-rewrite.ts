@@ -192,11 +192,13 @@ export function runWslMoveDesktopRewritePass(
   return next
 }
 
-/** After a move commits: a no-op unless the internal WSL hosts gate is open. */
+/** Deferred maintenance can race or outlive a failed startup import. */
 export function runGatedWslMoveDesktopRewritePass(
   options: WslMoveDesktopRewritePassOptions
 ): Promise<void> {
-  return wslHostsServing() ? runWslMoveDesktopRewritePass(options) : Promise.resolve()
+  return wslHostsServing() && isWslMoveDesktopRewriteRegistryComplete()
+    ? runWslMoveDesktopRewritePass(options)
+    : Promise.resolve()
 }
 
 const COMMITTED_PHASE_INDEX = WSL_MOVE_CUTOVER_PHASES.indexOf('destination-committed')

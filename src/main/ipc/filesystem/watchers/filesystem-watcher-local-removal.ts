@@ -1,16 +1,13 @@
 import { isCurrentWatcherSender } from './filesystem-watcher-sender-lifetime'
 import type { WebContents } from 'electron'
+import type { FsChangedPayload } from '../../../../shared/file-watch/filesystem-change-event'
 import {
   createWatcherRemovalDeadline,
   drainBeforeWatcherRemoval,
   WATCHER_REMOVAL_FINAL_DRAIN_RESERVE_MS,
   type WatcherRemovalDeadline
 } from '../../../workspaces/removal/watcher-removal-drain'
-import {
-  collectLocalTreeKeys,
-  getLocalWatcherPayloadScope,
-  localWatchPayload
-} from './filesystem-watcher-paths'
+import { getLocalWatcherRoot } from './filesystem-watcher-paths'
 import { watcherLifecycleState } from './filesystem-watcher-lifecycle-state'
 import {
   abandonLocalUnsubscribes,
@@ -18,52 +15,16 @@ import {
   clearLocalCapacityRetry,
   trackDetachedLocalUnsubscribe
 } from './filesystem-watcher-listener-lifecycle'
-import { scheduleLocalCapacityRetry } from './filesystem-watcher-local-capacity'
 import { subscribeLocalWatcher } from './filesystem-watcher-local-subscription'
 import { cancelLocalBatchFlush } from './filesystem-watcher-batch-control'
-
-async function runAllSettledOrThrow(tasks: readonly Promise<void>[]): Promise<void> {
-  const failed = (await Promise.allSettled(tasks)).find((r) => r.status === 'rejected')
-  if (failed) {
-    throw failed.reason
-  }
-}
 
 export async function closeLocalWatcherForWorktreePath(
   worktreePath: string,
   deadline: WatcherRemovalDeadline = createWatcherRemovalDeadline()
 ): Promise<void> {
-  const s = watcherLifecycleState
-  const keys = collectLocalTreeKeys(
-    worktreePath,
-    s.watchedRoots,
-    s.inFlightLocalInstalls,
-    s.pendingLocalInstallPromises,
-    s.pendingLocalCapacityRetries,
-    s.cancelledLocalInstallWaiters,
-    s.pendingLocalDocumentAuths,
-    s.pendingLocalUnsubscribesByRoot,
-    s.failedLocalUnsubscribes,
-    s.suspendedLocalWatcherListeners,
-    s.pendingTeardowns
-  )
-  const pathOf = (k: string) =>
-    s.watchedRoots.get(k)?.rootPath ??
-    s.suspendedLocalWatcherListeners.get(k)?.worktreePath ??
-    s.inFlightLocalInstalls.get(k)?.documentPath ??
-    s.pendingLocalCapacityRetries.get(k)?.documentPath ??
-    s.cancelledLocalInstallWaiters.get(k)?.values().next().value?.documentPath ??
-    worktreePath
-  await runAllSettledOrThrow(keys.map((k) => closeLocalWatcherRoot(k, pathOf(k), deadline)))
-}
-
-async function closeLocalWatcherRoot(
-  rootKey: string,
-  storedPath: string,
-  deadline: WatcherRemovalDeadline
-): Promise<void> {
+  const { key: rootKey } = getLocalWatcherRoot(worktreePath)
   const suspended = watcherLifecycleState.suspendedLocalWatcherListeners.get(rootKey) ?? {
-    worktreePath: storedPath,
+    worktreePath,
     listeners: new Map<number, WebContents>()
   }
   const waiters = watcherLifecycleState.cancelledLocalInstallWaiters.get(rootKey)
@@ -79,8 +40,6 @@ async function closeLocalWatcherRoot(
       }
     }
   }
-  // Cancel unauthenticated document watches without snapshotting them for post-failure restore.
-  watcherLifecycleState.pendingLocalDocumentAuths.delete(rootKey)
   // Restore owns retries after this close; waiters must not install independently.
   watcherLifecycleState.cancelledLocalInstallWaiters.delete(rootKey)
   if (suspended.listeners.size > 0) {
@@ -160,19 +119,11 @@ async function closeLocalWatcherRoot(
 }
 
 export async function restoreLocalWatcherAfterFailedRemoval(worktreePath: string): Promise<void> {
-  const keys = collectLocalTreeKeys(
-    worktreePath,
-    watcherLifecycleState.suspendedLocalWatcherListeners
-  )
-  await runAllSettledOrThrow(keys.map(restoreLocalWatcherRoot))
-}
-
-async function restoreLocalWatcherRoot(rootKey: string): Promise<void> {
+  const { key: rootKey } = getLocalWatcherRoot(worktreePath)
   const suspended = watcherLifecycleState.suspendedLocalWatcherListeners.get(rootKey)
   if (!suspended) {
     return
   }
-  const scope = getLocalWatcherPayloadScope(rootKey, suspended.worktreePath)
   const failures: {
     sender: WebContents
     signal: AbortSignal
@@ -193,11 +144,15 @@ async function restoreLocalWatcherRoot(rootKey: string): Promise<void> {
       continue
     }
     try {
-      await subscribeLocalWatcher(scope.worktreePath, sender, undefined, signal, scope.documentPath)
+      await subscribeLocalWatcher(suspended.worktreePath, sender, undefined, signal)
       if (!isCurrentWatcherSender(sender, signal)) {
         continue
       }
-      sender.send('fs:changed', localWatchPayload(scope, undefined, { resync: true }))
+      sender.send('fs:changed', {
+        worktreePath: suspended.worktreePath,
+        events: [{ kind: 'overflow', absolutePath: suspended.worktreePath }],
+        resync: true
+      } satisfies FsChangedPayload)
     } catch (error) {
       if (!isCurrentWatcherSender(sender, signal)) {
         continue
@@ -226,44 +181,5 @@ async function restoreLocalWatcherRoot(rootKey: string): Promise<void> {
 }
 
 export function forgetLocalWatcherRemovalSnapshot(worktreePath: string): void {
-  const suspended = watcherLifecycleState.suspendedLocalWatcherListeners
-  for (const key of collectLocalTreeKeys(worktreePath, suspended)) {
-    suspended.delete(key)
-  }
-}
-
-/** A mounted volume can cover the directory an existing native subscription watches. */
-export async function rewatchLocalRootAfterRemount(worktreePath: string): Promise<void> {
-  const s = watcherLifecycleState
-  const keys = collectLocalTreeKeys(worktreePath, s.watchedRoots, s.pendingLocalInstallPromises)
-  await Promise.all(
-    keys.map(async (rootKey) => {
-      const gen = s.localWatcherLifecycleGeneration
-      await s.pendingLocalInstallPromises.get(rootKey)?.catch(() => {})
-      const root = s.watchedRoots.get(rootKey)
-      if (!root || gen !== s.localWatcherLifecycleGeneration) {
-        return
-      }
-      const { worktreePath: dir, documentPath: doc } = getLocalWatcherPayloadScope(
-        rootKey,
-        root.rootPath
-      )
-      s.watchedRoots.delete(rootKey)
-      cancelLocalBatchFlush(root)
-      const detached = trackDetachedLocalUnsubscribe(rootKey, root)
-      const sub = (p: string, l: WebContents) =>
-        subscribeLocalWatcher(p, l, undefined, undefined, doc)
-      scheduleLocalCapacityRetry(
-        rootKey,
-        doc ? dir : worktreePath,
-        root.listeners,
-        sub,
-        (retry) => {
-          void detached.then(retry, retry)
-          return () => {}
-        },
-        doc
-      )
-    })
-  )
+  watcherLifecycleState.suspendedLocalWatcherListeners.delete(getLocalWatcherRoot(worktreePath).key)
 }

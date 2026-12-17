@@ -3,7 +3,7 @@ import { createGitLabMergeRequest } from './merge-request-creation'
 import { glabExecFileAsync } from '../../git/command-runner/hosted-cli/glab-exec-file'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 
-vi.mock('./merge-request-lookup', () => ({
+vi.mock('../projects/gitlab-project-slug', () => ({
   getProjectSlug: vi.fn(async () => ({ host: 'gitlab.example.internal', path: 'grp/app' }))
 }))
 vi.mock('../requests/glab-request-admission', () => ({

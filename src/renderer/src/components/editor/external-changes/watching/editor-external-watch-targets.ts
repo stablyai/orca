@@ -1,7 +1,7 @@
-import type { LocalFileAccess } from '../../../../../../shared/file-access/local-file-access'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
+import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
+import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { findRepoForHost } from '@/store/repos/repo-host-identity'
@@ -16,7 +16,7 @@ import {
   canWatchLocalWindowsWslAliases,
   resolveEditorExternalWatchTargetRows
 } from './editor-external-watch-target-rows'
-import { eligibleWatchWorkspaceIds } from './editor-external-watch-scope'
+import { selectWatchEligibleWorkspaceIds } from './editor-external-watch-scope'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import {
   selectFolderWorkspaces,
@@ -34,8 +34,6 @@ export type EditorExternalWatchTarget = {
   connectionId: string | undefined
   runtimeEnvironmentId: string | null
   allowLocalWindowsWslAliases?: true
-  documentPath?: string
-  access?: LocalFileAccess
 }
 
 export type EditorExternalWatchTargetState = Pick<
@@ -100,13 +98,6 @@ let cachedWatchedTargetsSnapshot: WatchedTargetsSnapshot = {
 }
 
 export function getEditorExternalWatchTargetKey(target: EditorExternalWatchTarget): string {
-  if (target.documentPath) {
-    return JSON.stringify([
-      target.worktreeId,
-      normalizeRuntimePathForComparison(target.documentPath),
-      target.access?.kind
-    ])
-  }
   // Include connectionId so hydrated SSH metadata replaces temporary local placeholder watch.
   return `${target.worktreeId}::${target.worktreePath}::${target.connectionId ?? 'local'}::${target.runtimeEnvironmentId ?? 'client'}::${target.allowLocalWindowsWslAliases === true ? 'wsl-aliases' : 'literal'}`
 }
@@ -126,7 +117,7 @@ export function getLocalWindowsWslAliasOption(
 }
 
 /** The host an open file was opened on; never the current selection, which may name another host's same-id workspace. */
-export function getOpenFileWatchConsumer(
+function getOpenFileWatchConsumer(
   file: Pick<OpenFile, 'externalSshTargetId' | 'operationProvenance' | 'runtimeEnvironmentId'>
 ): WatchConsumer {
   const owner = getOpenFileRuntimeOwner(file)
@@ -189,7 +180,15 @@ export function selectEditorExternalWatchTargets(
 
   const consumersByWorktreeId = new Map<string, Map<string, WatchConsumer>>()
   const unwatchedConsumersByWorktreeId = new Map<string, Map<string, WatchConsumer>>()
-  const watchEligibleIds = eligibleWatchWorkspaceIds(state, sectionTargets)
+  const watchEligibleIds = selectWatchEligibleWorkspaceIds({
+    activeWorktreeId: state.activeWorktreeId,
+    sourceControlWorkspaceIds: sectionTargets.map((target) => target.worktreeId),
+    lastVisitedAtByWorktreeId: state.lastVisitedAtByWorktreeId,
+    openFiles: state.openFiles,
+    exists: (id) =>
+      getIndexedWorktreesById(selectWorktreesByRepo(state), id).length > 0 ||
+      selectFolderWorkspaces(state).some((workspace) => folderWorkspaceKey(workspace.id) === id)
+  })
   // Key watchers by workspace and execution host, matching reads/saves: same id may be open locally, over SSH and in a runtime.
   for (const file of state.openFiles) {
     // Why: a virtual tab (CI details, chat visual) has no file in the workspace to watch.

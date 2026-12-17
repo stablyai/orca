@@ -1,3 +1,4 @@
+import { previewWorkspaceHistory } from './app-rail-preview-history'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -18,7 +19,7 @@ import type { WindowOwnershipSnapshot as OwnershipSnap } from '../../../../../sh
 import { isLiveWorkspaceHistoryEntry } from './workspace-navigation-live-entry'
 
 // Why: bound per-session history growth; 50 keeps goBack/goForward's linear scans cheap yet is never hit in normal use.
-const MAX_HISTORY = 50
+export const MAX_WORKSPACE_HISTORY = 50
 
 // Why: entries may be page sentinels, not just worktree IDs; names keep the "worktree" prefix for call-site stability.
 export type WorktreeNavHistorySimpleViewEntry = 'tasks' | 'automations' | 'artifacts' | 'skills'
@@ -113,7 +114,7 @@ function isTaskStackEntry(entry: WorktreeNavHistoryEntry): boolean {
   return entry === 'tasks' || (typeof entry === 'object' && entry.kind === 'task-detail')
 }
 
-function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
+export function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   if (typeof entry === 'string') {
     return isSimpleViewEntry(entry) ? `view:${entry}` : `worktree:${entry}`
   }
@@ -158,6 +159,14 @@ export function isLiveEntry(
   return isViewEntry(entry) || isLiveWorkspaceHistoryEntry(entry, state, snap)
 }
 
+// A duplicate returns the whole state, which would overwrite the activation's other changes.
+export function appendWorkspaceVisit(state: AppState, id: string): Partial<AppState> | null {
+  const next = appendHistoryEntry(state, id)
+  const preview = state.appRailPreview && previewWorkspaceHistory(state, id, appendHistoryEntry)
+  const patch = next === state ? null : next
+  return preview?.appRailPreview ? { ...patch, ...preview } : patch
+}
+
 export function appendHistoryEntry(
   s: { worktreeNavHistory: WorktreeNavHistoryEntry[]; worktreeNavHistoryIndex: number },
   entry: WorktreeNavHistoryEntry
@@ -172,21 +181,13 @@ export function appendHistoryEntry(
   }
 
   // Truncate forward entries so appending starts a new branch.
-  const truncated = s.worktreeNavHistory.slice(0, s.worktreeNavHistoryIndex + 1)
-  truncated.push(entry)
-  let nextIndex = s.worktreeNavHistoryIndex + 1
-
-  // Why: shift index left by the eviction count so it still points at the just-appended entry.
-  if (truncated.length > MAX_HISTORY) {
-    const evict = truncated.length - MAX_HISTORY
-    truncated.splice(0, evict)
-    nextIndex = Math.max(0, nextIndex - evict)
-  }
-
-  return {
-    worktreeNavHistory: truncated,
-    worktreeNavHistoryIndex: nextIndex
-  }
+  const end = s.worktreeNavHistoryIndex + 1
+  const worktreeNavHistory = s.worktreeNavHistory.slice(
+    Math.max(0, end + 1 - MAX_WORKSPACE_HISTORY),
+    end
+  )
+  worktreeNavHistory.push(entry)
+  return { worktreeNavHistory, worktreeNavHistoryIndex: worktreeNavHistory.length - 1 }
 }
 
 /** The most recent still-existing workspace at or before the current history entry, skipping pages. */
@@ -279,7 +280,7 @@ export const createWorktreeNavHistorySlice: StateCreator<
   worktreeNavHistoryIndex: -1,
   isNavigatingHistory: false,
 
-  recordWorktreeVisit: (worktreeId) => set((s) => appendHistoryEntry(s, worktreeId)),
+  recordWorktreeVisit: (id) => set((s) => appendWorkspaceVisit(s, id) ?? s),
   recordViewVisit: (entry) => set((s) => appendHistoryEntry(s, entry)),
   goBackWorktree: () => navigateToIndex(get, set, 'back'),
   goForwardWorktree: () => navigateToIndex(get, set, 'forward')
@@ -321,7 +322,7 @@ function navigateToIndex(
       }
       // Why: use setActiveView (not open*Page) so replay doesn't mutate previousViewBefore* or fire page-open side effects.
       viewActivator(targetEntry)
-      set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
+      set({ worktreeNavHistoryIndex: targetIndex })
     } else {
       if (!activator) {
         // Why: warn (not a silent no-op) so a missing activator is diagnosable.
@@ -331,9 +332,9 @@ function navigateToIndex(
         return
       }
       // Why: `false` is the activator's only failure signal — advance the index only on success.
-      const result = activator(targetEntry)
-      if (result !== false) {
-        set({ worktreeNavHistoryIndex: targetIndex } as Partial<AppState>)
+      if (activator(targetEntry) !== false) {
+        const preview = previewWorkspaceHistory(get(), targetEntry, direction, targetIndex)
+        set({ worktreeNavHistoryIndex: targetIndex, ...preview })
       }
     }
   } finally {
