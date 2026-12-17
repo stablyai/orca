@@ -43,7 +43,7 @@ export type PendingTelegramPrompt = {
   options: { id: string; label: string }[]
 }
 
-export const telegramReplyAccount = (id: string): string => `telegram:${id}`
+export { telegramReplyAccount } from './telegram-addressing'
 
 export const buildStopKeyboard = (id: string): TelegramInlineKeyboardMarkup => ({
   inline_keyboard: [[{ text: 'Stop', callback_data: `s:${id.slice(0, 48)}`, style: 'danger' }]]

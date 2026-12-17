@@ -6,10 +6,9 @@ import {
   resolveInboundAttachments,
   type InboundAttachmentItem
 } from '../external-conversations/connector-inbound-attachments'
-import type { TelegramRoutedMessage } from './telegram-addressing'
+import { telegramReplyAccount, type TelegramRoutedMessage } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
-import { telegramReplyAccount } from './telegram-bridge-delivery'
 import {
   buildReplyDocumentSummary,
   escapeTelegramHtml,
