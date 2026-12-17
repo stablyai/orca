@@ -15,8 +15,13 @@ export type DaemonExitMatch = {
   startedAtMs?: number | null
 }
 
+export type DaemonExitClassification = 'abnormal' | 'clean' | 'unknown'
+
 const MAX_DAEMON_EXIT_RECORDS = 16
+const MAX_INCARNATION_EXIT_RECORDS = 64
 const recentDaemonExits = new Map<number, DaemonExitRecord>()
+// Bounded LRU per incarnation without the 60s diagnostic TTL so delayed retries still classify crashes accurately.
+const incarnationExits = new Map<string, DaemonExitRecord>()
 // An older exit (a planned restart, say) must not be blamed for a later, unrelated death.
 const DAEMON_EXIT_RECORD_TTL_MS = 60_000
 const STARTED_AT_MATCH_TOLERANCE_MS = 5_000
@@ -29,6 +34,18 @@ type ExitEmitter = {
   on(event: 'exit', listener: (code: number | null, signal: NodeJS.Signals | null) => void): unknown
 }
 
+function incarnationExitKey(
+  record: Pick<DaemonExitRecord, 'pid' | 'launchNonce' | 'startedAtMs'>
+): string {
+  if (record.launchNonce) {
+    return `nonce:${record.launchNonce}`
+  }
+  if (record.startedAtMs != null) {
+    return `pid:${record.pid}:${record.startedAtMs}`
+  }
+  return `pid:${record.pid}`
+}
+
 function pruneExpiredDaemonExits(nowMs: number): void {
   for (const [pid, record] of recentDaemonExits) {
     if (nowMs - record.atMs > DAEMON_EXIT_RECORD_TTL_MS) {
@@ -38,11 +55,17 @@ function pruneExpiredDaemonExits(nowMs: number): void {
 }
 
 function matchesExitIncarnation(record: DaemonExitRecord, expected: DaemonExitMatch): boolean {
-  if (expected.pid === null || record.pid !== expected.pid) {
+  if (expected.pid !== null && record.pid !== expected.pid) {
     return false
   }
-  if (record.launchNonce && expected.launchNonce && record.launchNonce !== expected.launchNonce) {
+  if (
+    expected.pid === null &&
+    (!record.launchNonce || record.launchNonce !== expected.launchNonce)
+  ) {
     return false
+  }
+  if (record.launchNonce && expected.launchNonce) {
+    return record.launchNonce === expected.launchNonce
   }
   if (expected.startedAtMs != null && record.atMs < expected.startedAtMs) {
     return false
@@ -57,6 +80,48 @@ function matchesExitIncarnation(record: DaemonExitRecord, expected: DaemonExitMa
   return true
 }
 
+function findIncarnationExit(
+  expected: DaemonExitMatch
+): { key: string; record: DaemonExitRecord } | null {
+  if (expected.launchNonce) {
+    const key = `nonce:${expected.launchNonce}`
+    const record = incarnationExits.get(key)
+    if (record && matchesExitIncarnation(record, expected)) {
+      return { key, record }
+    }
+  }
+  if (expected.pid !== null && expected.startedAtMs != null) {
+    const key = `pid:${expected.pid}:${expected.startedAtMs}`
+    const record = incarnationExits.get(key)
+    if (record && matchesExitIncarnation(record, expected)) {
+      return { key, record }
+    }
+  }
+  if (expected.pid !== null) {
+    const key = `pid:${expected.pid}`
+    const record = incarnationExits.get(key)
+    if (record && matchesExitIncarnation(record, expected)) {
+      return { key, record }
+    }
+  }
+  for (const [key, record] of incarnationExits) {
+    if (matchesExitIncarnation(record, expected)) {
+      return { key, record }
+    }
+  }
+  return null
+}
+
+function deleteExitRecordFromBoth(record: DaemonExitRecord, incarnationKey?: string): void {
+  if (recentDaemonExits.get(record.pid) === record) {
+    recentDaemonExits.delete(record.pid)
+  }
+  const key = incarnationKey ?? incarnationExitKey(record)
+  if (incarnationExits.get(key) === record) {
+    incarnationExits.delete(key)
+  }
+}
+
 export function watchLaunchedDaemonExit(
   child: ExitEmitter,
   target: number | Pick<DaemonEndpointIdentity, 'pid' | 'launchNonce' | 'startedAtMs'>
@@ -64,9 +129,9 @@ export function watchLaunchedDaemonExit(
   const pid = typeof target === 'number' ? target : target.pid
   const launchNonce = typeof target === 'number' ? null : target.launchNonce || null
   const startedAtMs = typeof target === 'number' ? null : target.startedAtMs
-  // Only drop an older record for the same reused PID so a replacement child becoming ready
-  // cannot erase its predecessor's exit before deferred respawn diagnostics consume it.
+  // Only drop an older bare-PID record on PID reuse so predecessor incarnation records survive.
   recentDaemonExits.delete(pid)
+  incarnationExits.delete(`pid:${pid}`)
   let seen = false
   try {
     child.on('exit', (code: number | null, signal: NodeJS.Signals | null) => {
@@ -85,6 +150,16 @@ export function watchLaunchedDaemonExit(
           break
         }
         recentDaemonExits.delete(oldestPid)
+      }
+      const incKey = incarnationExitKey(record)
+      incarnationExits.delete(incKey)
+      incarnationExits.set(incKey, record)
+      while (incarnationExits.size > MAX_INCARNATION_EXIT_RECORDS) {
+        const oldestKey = incarnationExits.keys().next().value
+        if (oldestKey === undefined) {
+          break
+        }
+        incarnationExits.delete(oldestKey)
       }
       try {
         console.warn(`[daemon] Daemon process ${pid} exited: ${describeDaemonExit(record)}`)
@@ -110,56 +185,56 @@ export function takeLastDaemonExit(
   if (typeof expected === 'number') {
     const exit = recentDaemonExits.get(expected) ?? null
     if (exit) {
-      recentDaemonExits.delete(expected)
+      deleteExitRecordFromBoth(exit)
     }
     return exit
   }
   if (typeof expected === 'object') {
-    if (expected.pid === null) {
+    if (expected.pid === null && !expected.launchNonce) {
       return null
     }
-    const exit = recentDaemonExits.get(expected.pid) ?? null
-    if (!exit || !matchesExitIncarnation(exit, expected)) {
+    const found = findIncarnationExit(expected)
+    if (!found) {
       return null
     }
-    recentDaemonExits.delete(expected.pid)
-    return exit
+    deleteExitRecordFromBoth(found.record, found.key)
+    return found.record
   }
   let latest: DaemonExitRecord | null = null
   for (const record of recentDaemonExits.values()) {
     latest = record
   }
   if (latest) {
-    recentDaemonExits.delete(latest.pid)
+    deleteExitRecordFromBoth(latest)
   }
   return latest
 }
 
 export function clearDaemonExitRecords(): void {
   recentDaemonExits.clear()
+  incarnationExits.clear()
 }
 
-/** Non-consuming check for whether a specific incarnation has a recorded abnormal exit (signal or non-zero code). */
-export function hasAbnormalDaemonExit(
-  nowMs = Date.now(),
+/** Non-consuming per-incarnation exit classification, independent of the 60s diagnostic TTL. */
+export function getDaemonExitClassification(
   expected?: number | DaemonExitMatch | null
-): boolean {
-  pruneExpiredDaemonExits(nowMs)
+): DaemonExitClassification {
   if (expected === null || expected === undefined) {
-    return false
+    return 'unknown'
   }
-  const pid = typeof expected === 'number' ? expected : expected.pid
-  if (pid === null) {
-    return false
+  const match: DaemonExitMatch = typeof expected === 'number' ? { pid: expected } : expected
+  if (match.pid === null && !match.launchNonce) {
+    return 'unknown'
   }
-  const exit = recentDaemonExits.get(pid)
-  if (!exit) {
-    return false
+  const found = findIncarnationExit(match)
+  if (!found) {
+    return 'unknown'
   }
-  if (typeof expected === 'object' && !matchesExitIncarnation(exit, expected)) {
-    return false
+  const { record } = found
+  if (record.signal !== null || (record.code !== null && record.code !== 0)) {
+    return 'abnormal'
   }
-  return exit.signal !== null || (exit.code !== null && exit.code !== 0)
+  return record.code === 0 ? 'clean' : 'unknown'
 }
 
 export function describeDaemonExit(exit: Pick<DaemonExitRecord, 'code' | 'signal'>): string {

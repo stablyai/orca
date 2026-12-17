@@ -1,24 +1,18 @@
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
+import {
+  daemonDiedRespawnMessage,
+  getDaemonExitClassification
+} from '../../launch/daemon-exit-record'
 import type { DaemonProcessHandle, DaemonSpawner } from '../../launch/daemon-spawner'
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
-  incarnationFromHandle,
   incarnationFromIdentity,
   incarnationFromOwner,
   pickNewerCandidate,
   sameObservedIncarnation,
   type ObservedIncarnation
 } from './daemon-incarnation-match'
-
-export {
-  incarnationFromHandle,
-  incarnationFromIdentity,
-  pickNewerCandidate,
-  sameObservedIncarnation
-}
-export type { ObservedIncarnation }
 
 const MAX_RETIRED_INCARNATIONS = 64
 const MAX_PENDING_DEATHS = 16
@@ -120,46 +114,61 @@ function isPendingKey(tracker: DaemonDeathTracker, key: string): boolean {
   return tracker.pending.some((item) => item.key === key)
 }
 
+function retireNonPendingKeys(tracker: DaemonDeathTracker, keys?: readonly string[]): void {
+  for (const key of keys ?? []) {
+    if (!isPendingKey(tracker, key)) {
+      markKeyRetired(tracker, key)
+    }
+  }
+}
+
 export function retireProvenIncarnation(
   tracker: DaemonDeathTracker,
   identity: DaemonPidOwner,
-  supersededCandidates: readonly (ObservedIncarnation | null)[] = []
+  options?: { matchOnly?: boolean; supersededCandidates?: readonly (ObservedIncarnation | null)[] }
 ): void {
   const retired = incarnationFromOwner(identity)
   markKeyRetired(tracker, retired.key)
   const remaining: ObservedIncarnation[] = []
   for (const item of tracker.pending) {
     if (sameObservedIncarnation(item, retired)) {
-      for (const key of item.supersededKeys ?? []) {
-        if (!isPendingKey(tracker, key)) {
-          markKeyRetired(tracker, key)
-        }
-      }
+      retireNonPendingKeys(tracker, item.supersededKeys)
       continue
     }
     remaining.push(item)
   }
   tracker.pending = remaining
-  for (const candidate of [tracker.lastObservedLive, ...supersededCandidates]) {
+  if (options?.matchOnly) {
+    if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, retired)) {
+      tracker.lastObservedLive = null
+    }
+    return
+  }
+  for (const candidate of [tracker.lastObservedLive, ...(options?.supersededCandidates ?? [])]) {
     if (!candidate) {
       continue
     }
-    const isSameOrOlder =
-      sameObservedIncarnation(candidate, retired) ||
-      candidate.startedAtMs === null ||
-      retired.startedAtMs === null ||
-      candidate.startedAtMs <= retired.startedAtMs
-    if (!isSameOrOlder) {
+    const isSame = sameObservedIncarnation(candidate, retired)
+    const isOlder =
+      !isSame &&
+      (candidate.startedAtMs === null ||
+        retired.startedAtMs === null ||
+        candidate.startedAtMs <= retired.startedAtMs)
+    if (
+      (!isSame && !isOlder) ||
+      (!isSame &&
+        getDaemonExitClassification({
+          pid: candidate.pid,
+          launchNonce: candidate.nonce,
+          startedAtMs: candidate.startedAtMs
+        }) === 'abnormal')
+    ) {
       continue
     }
     if (candidate.key && !isPendingKey(tracker, candidate.key)) {
       markKeyRetired(tracker, candidate.key)
     }
-    for (const key of candidate.supersededKeys ?? []) {
-      if (!isPendingKey(tracker, key)) {
-        markKeyRetired(tracker, key)
-      }
-    }
+    retireNonPendingKeys(tracker, candidate.supersededKeys)
     if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, candidate)) {
       tracker.lastObservedLive = null
     }
@@ -172,18 +181,11 @@ export function retireAttributedIncumbents(
   candidates: readonly (ObservedIncarnation | null)[]
 ): void {
   for (const candidate of candidates) {
-    if (!candidate) {
-      continue
-    }
-    if (tracker.pending.some((item) => sameObservedIncarnation(item, candidate))) {
+    if (!candidate || tracker.pending.some((item) => sameObservedIncarnation(item, candidate))) {
       continue
     }
     markKeyRetired(tracker, candidate.key)
-    for (const key of candidate.supersededKeys ?? []) {
-      if (!isPendingKey(tracker, key)) {
-        markKeyRetired(tracker, key)
-      }
-    }
+    retireNonPendingKeys(tracker, candidate.supersededKeys)
     if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, candidate)) {
       tracker.lastObservedLive = null
     }

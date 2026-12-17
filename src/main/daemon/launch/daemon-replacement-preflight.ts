@@ -283,8 +283,11 @@ export async function prepareDaemonReplacement(
     }
   }
   if (!killOutcome.killed && attributedReason) {
-    // Allow the lifecycle tracker to veto inferred self-retirement when an abnormal crash was observed.
-    if (options.onIncumbentReplaced?.(null) !== false) {
+    if (options.onIncumbentReplaced) {
+      // Defer inferred self-retirement telemetry until launch settlement so late abnormal exits
+      // arriving during successor startup are never misclassified as clean replacements.
+      options.onIncumbentReplaced(null)
+    } else {
       trackDaemonReplaced(attributedReason, 0)
     }
   }

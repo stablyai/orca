@@ -153,15 +153,21 @@ describe('daemon death tracker recovery edge cases', () => {
       await spawner.ensureRunning()
       const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
 
-      // Attributed self-retirement + spawn failure must NOT double-emit died_respawn on retry.
+      // Attributed self-retirement + spawn failure emits replaced once and must NOT emit died_respawn on retry.
       mode = 'self-retire-fail'
       await expect(respawn('stale_bundle')).rejects.toThrow('child spawn failed')
       mode = 'B'
       await respawn('daemon_died')
-      expect(trackMock).not.toHaveBeenCalled()
+      expect(trackMock.mock.calls).toEqual([
+        [
+          'daemon_lifecycle',
+          expect.objectContaining({ transition: 'replaced', reason: 'stale_bundle' })
+        ]
+      ])
 
       // Failure BEFORE stopping B retains B in lastObservedLive (auth still pinned to retired A);
       // a subsequent attributed self-retirement (onIncumbentReplaced(null)) + spawn failure must retire B too!
+      trackMock.mockClear()
       mode = 'fail-before-stop'
       await expect(respawn('stale_bundle')).rejects.toThrow('preflight failed')
       expect(spawner.getHandle()).toBeNull()
@@ -169,9 +175,15 @@ describe('daemon death tracker recovery edge cases', () => {
       await expect(respawn('stale_bundle')).rejects.toThrow('child spawn failed')
       mode = 'C'
       await respawn('daemon_died')
-      expect(trackMock).not.toHaveBeenCalled()
+      expect(trackMock.mock.calls).toEqual([
+        [
+          'daemon_lifecycle',
+          expect.objectContaining({ transition: 'replaced', reason: 'stale_bundle' })
+        ]
+      ])
 
       // Conversely, failure BEFORE stopping C with NO self-retirement retains C so its real death emits once.
+      trackMock.mockClear()
       mode = 'fail-before-stop'
       await expect(respawn('stale_bundle')).rejects.toThrow('preflight failed')
       mode = 'B'
@@ -376,7 +388,12 @@ describe('daemon death tracker recovery edge cases', () => {
         '[daemon] Daemon process died (pid 8302, code 15) — respawning'
       )
       await runRawProbeScenario('self-retire-fail')
-      expect(trackMock).not.toHaveBeenCalled()
+      expect(trackMock.mock.calls).toEqual([
+        [
+          'daemon_lifecycle',
+          expect.objectContaining({ transition: 'replaced', reason: 'stale_bundle' })
+        ]
+      ])
       await runRawProbeScenario('proven-idle-stop-fail')
       expect(trackMock).not.toHaveBeenCalled()
       await runRawProbeScenario('health-kill-fail')

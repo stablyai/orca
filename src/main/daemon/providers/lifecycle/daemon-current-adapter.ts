@@ -4,9 +4,7 @@ import {
   pendingHostQuitVeto,
   pendingHostUninstallValidation
 } from '../../../startup/quit/host-shutdown-state'
-import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
-import { hasAbnormalDaemonExit } from '../../launch/daemon-exit-record'
 import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import {
   getDaemonPidPath,
@@ -20,21 +18,21 @@ import {
   dropReadoptedSurvivor,
   emitPendingDeaths,
   getDeathTracker,
-  incarnationFromHandle,
-  incarnationFromIdentity,
-  markKeyRetired,
   markPendingEligibleForFlush,
   observeDirectAuthenticatedLive,
-  pickNewerCandidate,
   recordPendingDeath,
-  retireAttributedIncumbents,
   retireProvenIncarnation,
   reviveObservedIncarnation,
   runSerializedRecovery,
-  sameObservedIncarnation,
   selectActiveIncarnation,
   type DaemonDeathTracker
 } from './daemon-death-tracker'
+import {
+  incarnationFromHandle,
+  incarnationFromIdentity,
+  sameObservedIncarnation
+} from './daemon-incarnation-match'
+import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
 import { isDaemonRestartInFlight, LocalPtyProviderChangedError } from './daemon-restart-state'
 
 function isAbortError(error: unknown): boolean {
@@ -137,99 +135,15 @@ export function createCurrentDaemonRespawnHandler(
       const launchSignal = getHostDaemonLaunchSignal()
 
       if (reason !== 'daemon_died') {
-        const handleBefore = incarnationFromHandle(spawner.getHandle())
-        const observedBefore = tracker.lastObservedLive
-        const authBefore = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
-        const activeBefore = selectActiveIncarnation(handleBefore, authBefore, tracker)
-        const priorCandidates = [activeBefore, handleBefore, observedBefore, authBefore]
-        const activeHasAbnormalExit = (): boolean =>
-          activeBefore !== null &&
-          (!activeBefore.key || !tracker.retiredKeys.has(activeBefore.key)) &&
-          hasAbnormalDaemonExit(undefined, {
-            pid: activeBefore.pid,
-            launchNonce: activeBefore.nonce,
-            startedAtMs: activeBefore.startedAtMs
-          })
-        let incumbentReplaced = false
-        const onIncumbentReplaced = (incumbent: DaemonPidOwner | null): boolean => {
-          if (incumbent) {
-            incumbentReplaced = true
-            retireProvenIncarnation(tracker, incumbent, priorCandidates)
-            return true
-          }
-          if (activeHasAbnormalExit()) {
-            return false
-          }
-          incumbentReplaced = true
-          retireAttributedIncumbents(tracker, priorCandidates)
-          return true
-        }
-        try {
-          // Preserve the live handle if throttled so a subsequent death is still observed.
-          await spawner.ensureRunning(undefined, undefined, undefined, {
-            clearHandleOnAdmit: true,
-            replaceReason: reason,
-            onIncumbentReplaced
-          })
-        } catch (error) {
-          if (!incumbentReplaced && activeHasAbnormalExit()) {
-            recordPendingDeath(tracker, activeBefore)
-            if (
-              !(error instanceof DaemonCrashLoopError) &&
-              !launchSignal.aborted &&
-              !isAbortError(error) &&
-              spawner.getShutdownGeneration() === entryShutdownGen
-            ) {
-              markPendingEligibleForFlush(tracker)
-              flushOrDeferEligibleDeaths(tracker)
-            }
-          } else if (
-            !incumbentReplaced &&
-            activeBefore &&
-            !tracker.retiredKeys.has(activeBefore.key ?? '')
-          ) {
-            const currentLive =
-              tracker.lastObservedLive &&
-              !tracker.retiredKeys.has(tracker.lastObservedLive.key ?? '')
-                ? tracker.lastObservedLive
-                : null
-            tracker.lastObservedLive = currentLive
-              ? pickNewerCandidate(activeBefore, currentLive)
-              : activeBefore
-          }
-          throw error
-        }
-        const nextHandle = spawner.getHandle()
-        const release = takeDaemonAdoptionLeaseRelease(nextHandle)
-        if (spawner.getShutdownGeneration() !== entryShutdownGen) {
-          release?.()
-          throw new Error('Daemon respawn canceled during shutdown')
-        }
-        const nextInc = incarnationFromHandle(nextHandle)
-        tracker.completedRecoverySeq++
-        dropReadoptedSurvivor(tracker, nextHandle, nextInc)
-        // If intentional replacement succeeded with a different daemon without any proven/attributed stop,
-        // activeBefore crashed before cleanup could retire it — unless concurrently retired already.
-        if (
-          !incumbentReplaced &&
-          activeBefore &&
-          (!activeBefore.key || !tracker.retiredKeys.has(activeBefore.key)) &&
-          nextInc &&
-          !sameObservedIncarnation(activeBefore, nextInc)
-        ) {
-          recordPendingDeath(tracker, activeBefore)
-        }
-        markPendingEligibleForFlush(tracker)
-        flushOrDeferEligibleDeaths(tracker)
-        if (nextInc) {
-          for (const prior of priorCandidates) {
-            if (prior?.key && !sameObservedIncarnation(prior, nextInc)) {
-              markKeyRetired(tracker, prior.key)
-            }
-          }
-          reviveObservedIncarnation(tracker, nextInc)
-        }
-        return release
+        return runIntentionalDaemonReplacement({
+          spawner,
+          tracker,
+          reason,
+          entryShutdownGen,
+          launchSignal,
+          getLastAuthenticatedIdentity,
+          flushOrDeferEligibleDeaths
+        })
       }
 
       const currentHandleInc = incarnationFromHandle(spawner.getHandle())
@@ -246,7 +160,7 @@ export function createCurrentDaemonRespawnHandler(
         await spawner.ensureRunning(undefined, undefined, undefined, {
           onIncumbentReplaced: (incumbent) => {
             if (incumbent) {
-              retireProvenIncarnation(tracker, incumbent)
+              retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
             }
           }
         })
