@@ -215,6 +215,19 @@ describe('history GC live owners', () => {
 })
 
 describe('history GC daemon session folders', () => {
+  it('leaves pending WSL history untouched when the full catalog is unreadable', async () => {
+    const pending = join(
+      userDataDir,
+      'terminal-history-wsl',
+      'fixture',
+      PENDING_DELETE_DIR_NAME,
+      'old'
+    )
+    mkdirSync(pending, { recursive: true })
+    await runHistoryGc(new Set([LIVE_WORKTREE_ID]), async () => knownOwners([]))
+    expect(existsSync(pending)).toBe(true)
+  })
+
   it('keeps tagged history rediscovered while the daemon inventory was pending', async () => {
     seedDir('rediscovered', { 'meta.json': meta(DEAD_WORKTREE_ID, OLD) })
     seedDir('gone', { 'meta.json': meta('repo-1::/gone', OLD) })

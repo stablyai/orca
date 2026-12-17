@@ -1,4 +1,10 @@
-import { createHistoryGcScan, type LoadOwners, type GcScan } from './terminal-history-gc-owners'
+import {
+  canDrainWslHistory,
+  resolveHistoryGcOwners,
+  createHistoryGcScan,
+  type LoadOwners,
+  type GcScan
+} from './terminal-history-gc-owners'
 import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
 import { join } from 'node:path'
 import type { Dirent } from 'node:fs'
@@ -174,7 +180,9 @@ async function executeHistoryGc(
       if (signal.aborted) {
         break
       }
-      await schedulePendingHistoryTreeRemovals(distroRoot)
+      if ((await canDrainWslHistory(scan, distroRoot)) && !signal.aborted) {
+        await schedulePendingHistoryTreeRemovals(distroRoot)
+      }
       const r = await gcScanRoot(distroRoot, scan, signal)
       wslTotals.totalDirs += r.totalDirs
       wslTotals.orphaned += r.orphaned
@@ -315,18 +323,7 @@ export function scheduleHistoryGc(
     scheduledHistoryGcTimer = null
     historyGcStarting = true
     try {
-      let liveWorktreeIds: Set<string>
-      let owners: SessionFolderGcOwners | LoadOwners | null
-      if (getPreview) {
-        liveWorktreeIds = await getPreview()
-        owners = getOwners
-      } else {
-        const snapshot = await getOwners()
-        liveWorktreeIds = snapshot.liveWorktreeIds
-        owners = snapshot.liveSessionIds
-          ? { ...snapshot, liveSessionIds: snapshot.liveSessionIds }
-          : null
-      }
+      const { liveWorktreeIds, owners } = await resolveHistoryGcOwners(getOwners, getPreview)
       if (!historyGcCancelled) {
         await runHistoryGc(liveWorktreeIds, owners)
       }

@@ -94,7 +94,7 @@ function refillHistoryRemovalQueue(historyRoot: string, queue: HistoryRemovalQue
   return queue.refill
 }
 
-async function readTombstoneNames(historyRoot: string): Promise<string[]> {
+export async function readTombstoneNames(historyRoot: string): Promise<string[]> {
   try {
     return await readdir(getPendingDeleteRoot(historyRoot))
   } catch (err) {

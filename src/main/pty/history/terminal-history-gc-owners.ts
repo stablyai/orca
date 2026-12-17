@@ -1,3 +1,4 @@
+import { readTombstoneNames } from './terminal-history-deletion'
 import type {
   SessionFolderGcOwners,
   SessionFolderGcScan
@@ -49,4 +50,26 @@ export function createHistoryGcScan(
     install(owners)
   }
   return scan
+}
+
+// WSL tombstones can delete guest fish files outside the renamed history tree.
+export async function canDrainWslHistory(scan: GcScan, root: string): Promise<boolean> {
+  if (scan.refresh) {
+    if ((await readTombstoneNames(root)).length === 0) {
+      return false
+    }
+    await scan.refresh()
+  }
+  return scan.liveWorktreeIds.size > 0
+}
+
+export async function resolveHistoryGcOwners(
+  getOwners: LoadOwners,
+  getPreview?: () => Promise<Set<string>>
+): Promise<{ liveWorktreeIds: Set<string>; owners: SessionFolderGcOwners | LoadOwners | null }> {
+  if (getPreview) {
+    return { liveWorktreeIds: await getPreview(), owners: getOwners }
+  }
+  const { liveWorktreeIds, liveSessionIds, ...rest } = await getOwners()
+  return { liveWorktreeIds, owners: liveSessionIds ? { ...rest, liveSessionIds } : null }
 }
