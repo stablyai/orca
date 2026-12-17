@@ -1,5 +1,8 @@
 import { spawn as spawnChild, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import type * as DistroCatalog from '../discovery/distro-catalog'
@@ -55,7 +58,7 @@ type StopOrder = 'note-after-exit' | 'no-note'
 function wslStandIn(
   distro: string,
   order: StopOrder = 'no-note',
-  loopKind: 'exits' | 'answers' = 'exits'
+  answeringLoop?: { tempDir: string }
 ) {
   const spawned: string[] = []
   const loops: ChildProcess[] = []
@@ -64,12 +67,12 @@ function wslStandIn(
     const argv0 = args.indexOf(WSL_COMMAND_LOOP_ARGV0)
     if (argv0 !== -1) {
       spawned.push('loop')
-      const loop =
-        loopKind === 'answers'
-          ? spawnChild('sh', ['-c', WSL_COMMAND_LOOP_SCRIPT, ...args.slice(argv0)], {
-              stdio: 'pipe'
-            })
-          : spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
+      const loop = answeringLoop
+        ? spawnChild('sh', ['-c', WSL_COMMAND_LOOP_SCRIPT, ...args.slice(argv0)], {
+            env: { ...process.env, TMPDIR: answeringLoop.tempDir },
+            stdio: 'pipe'
+          })
+        : spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
       loops.push(loop)
       if (order === 'note-after-exit') {
         loop.once('close', () => setImmediate(() => noteWslDistroMayHaveStopped(distro)))
@@ -216,7 +219,8 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
   }
 
   it('starts no replacement loop for a no-boot connect after its ready loop dies unasked', async () => {
-    const { target, spawned, loops, createTransport } = wslStandIn(distro, 'no-note', 'answers')
+    const tempDir = await mkdtemp(join(tmpdir(), 'orca-wsl-loop-'))
+    const { target, spawned, loops, createTransport } = wslStandIn(distro, 'no-note', { tempDir })
     const fence = openWslConnectStopFence(distro)
     const base = createTransport({ target })
     const fenced = fenceTransportOnStop(base, fence)
@@ -224,7 +228,8 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
       expect((await execCommand(fenced, 'echo first')).trim()).toBe('first')
       // `wsl --terminate` while the ready loop idles in the pool; nothing else notes the stop.
       const closed = once(loops[0], 'close')
-      loops[0].kill()
+      // The shell can defer its TERM trap until the pool has retired it. Terminate it outright.
+      loops[0].kill('SIGKILL')
       await closed
       await expect(execCommand(fenced, 'echo second')).rejects.toBeInstanceOf(
         WslDistroNotRunningError
@@ -233,6 +238,7 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
     } finally {
       fence.dispose()
       base.dispose()
+      await rm(tempDir, { recursive: true, force: true })
     }
   })
 
