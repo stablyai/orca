@@ -26,17 +26,19 @@ export function withViewerChatTabs(
 }
 
 /** The chats the sidebar lists: Home, those with an open tab (an older host doesn't say, so its open
- *  chats all list), and the viewer's own side chats with an unfinished worker, tab or not. */
+ *  chats all list), the viewer's own side chats with an unfinished worker, tab or not, and, where the
+ *  caller passes `ownLive`, the viewer's own tabless chats that reply or need attention. */
 export function botSidebarListedChats(
   chats: readonly BotChatTreeChat[],
-  ownChats?: readonly BotRowLineChat[]
+  ownChats?: readonly BotRowLineChat[],
+  ownLive?: (chat: BotChatTreeChat) => boolean
 ): BotChatTreeChat[] {
   const ownPanes = new Set(ownChats?.map((chat) => chat.paneKey))
   return chats.filter((chat) => {
     if (chat.closed) {
       return false
     }
-    if (chat.origin === 'home' || chat.tab !== false) {
+    if (chat.origin === 'home' || chat.tab !== false || (chat.live !== 'idle' && ownLive?.(chat))) {
       return true
     }
     return (
@@ -83,12 +85,12 @@ export type BotSidebarWorkspaceLike = {
   isPinned?: boolean
 }
 
-function workspaceHostKey(workspace: BotSidebarWorkspaceLike): string {
+export function workspaceHostKey(workspace: BotSidebarWorkspaceLike): string {
   return workspace.hostId ?? LOCAL_EXECUTION_HOST_ID
 }
 
 /** Translates a host emitted by the bot's runtime (`local` means `botHostId`) into viewer host coordinates. */
-function botRuntimeHostToViewer(host: string, botHostId: string): string {
+export function botRuntimeHostToViewer(host: string, botHostId: string): string {
   return host === LOCAL_EXECUTION_HOST_ID ? botHostId : host
 }
 

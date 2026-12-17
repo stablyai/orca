@@ -1,7 +1,8 @@
 // Each agent's own work as its host classes it for this reader (`bots.chats.own`): its side chats, and
 // the work that is someone else's. Read once per host for every agent's row (then only for the agents
 // a change names). Every status count of an agent reads it through here, so it shows only the
-// reader's own work; lists and opening don't, and show everyone's.
+// reader's own work; opening doesn't, and neither do lists, except the desktop sidebar's live chats
+// without tabs.
 import { useMemo, useSyncExternalStore } from 'react'
 import type { BotRowLineChat } from '../../../shared/bots/sidebar/bot-row-line'
 import {

@@ -7,8 +7,9 @@ import { openBotHomeTab } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
-import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatFoldKey, type BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   botLiveWorkspaceIds,
   botSidebarListedChats,
@@ -20,8 +21,8 @@ import { useBotWorkerLines, type BotWorkerLines } from '../../work/use-bot-worke
 import { BotChatStatusSlot } from '../../chats/BotChatOriginIcon'
 import { BotWorkerPaging } from '../../work/BotWorkerPaging'
 import { useBotChatPress } from '../../chat-tree/BotChatRowControls'
-import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
-import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
+import { useBotOthersWorkScope, useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
+import { botChatIsOthers, type BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
 import { BotNeedsYouBadge } from '../../needs-you/BotNeedsYouBadge'
 import { BOT_ROW_END_CLASS_NAME, BotRowText } from './BotRowText'
@@ -31,7 +32,8 @@ import {
   BotChatMoreButton,
   botChatHasMenu
 } from '../../chat-tree/BotChatRowMenu'
-import { openBotSession } from '../../chats/bot-session-open'
+import { BotChatTreeWorkerRow } from '../../chat-tree/BotChatTreeWorkerRow'
+import { openBotChatRun, openBotSession } from '../../chats/bot-session-open'
 import { botSidebarEntryKey } from '../../hosts/bot-sidebar-entry-keys'
 import {
   findFoldedRevealChatId,
@@ -93,9 +95,18 @@ export function BotSidebarChats({
   onShortcutWorkersChange?: BotWindowEntryWorkersHandler
 }): React.JSX.Element | null {
   const { chats, workspaceChats, workspaceChatsByHost: byHost } = tree
+  const scope = useBotOthersWorkScope(bot)
+  const isOwn = useCallback((chat: BotChatTreeChat) => !botChatIsOthers(chat, scope), [scope])
+  const childrenOf = useCallback(
+    (line: Worktree) => lineageChildrenByParentIdentity.get(getWorktreeHostIdentity(line)) ?? [],
+    [lineageChildrenByParentIdentity]
+  )
   // Only this bot's chats' folds, so a fold anywhere else re-renders nothing here.
   // Only the chats it lists, keyed once per chat list, not on every store write the selector runs for.
-  const listed = useMemo(() => botSidebarListedChats(chats, ownChats), [chats, ownChats])
+  const listed = useMemo(
+    () => botSidebarListedChats(chats, ownChats, isOwn),
+    [chats, ownChats, isOwn]
+  )
   const foldKeys = useMemo(
     () => listed.map((chat) => botChatFoldKey(bot.hostId, bot.id, chat.chatId)),
     [listed, bot.hostId, bot.id]
@@ -117,11 +128,14 @@ export function BotSidebarChats({
       foldOf: (chatId) => foldById.get(chatId),
       stepsOf: (chatId) => steps[chatId] ?? 0,
       activeLine,
+      liveWork: { isOwn, childrenOf },
       lineLive
     })
   }, [
     chats,
     listed,
+    isOwn,
+    childrenOf,
     workspaceChats,
     byHost,
     hostId,
@@ -328,7 +342,7 @@ function BotSidebarChat({
   onOpen: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { chat, foldable, open, lines, paging, steps } = view
+  const { chat, workers, foldable, open, lines, paging, steps } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const { waiting, running, beside, label } = useBotChatAsks(bot, view, title, others)
@@ -336,6 +350,10 @@ function BotSidebarChat({
   // its chat is already in front, it flashes that chat's pane so the press visibly lands.
   const pressRow = (event: { detail: number; repeat?: boolean }): void => {
     if (event.detail > 1 || event.repeat) {
+      return
+    }
+    if (chat.run) {
+      openBotChatRun(bot, chat.run)
       return
     }
     if (active) {
@@ -408,6 +426,20 @@ function BotSidebarChat({
       </BotChatContextMenu>
       {open ? (
         <div className="-ml-1 flex flex-col gap-1">
+          {workers.length > 0 ? (
+            // Indented as the chat's workspace lines are.
+            <div className="flex flex-col gap-1 pl-4">
+              {workers.map((worker) => (
+                <BotChatTreeWorkerRow
+                  key={worker.key}
+                  bot={bot}
+                  worker={worker}
+                  chat={title}
+                  onAfterOpen={onOpen}
+                />
+              ))}
+            </div>
+          ) : null}
           <AttachedWorktreeCards
             roots={lines}
             lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
