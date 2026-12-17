@@ -5,6 +5,7 @@ import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 // oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { BrowserManagerEventForwarding } from './browser-manager-event-forwarding'
+import { setLoadedBrowserManager } from '../../loaded-browser-singletons'
 
 type OpenLinkInTab = (url: string, activate: boolean) => void
 
@@ -63,6 +64,7 @@ export class BrowserManager extends BrowserManagerEventForwarding {
 }
 
 export const browserManager = new BrowserManager()
+setLoadedBrowserManager(browserManager)
 export const browserCertificateTrustController = new BrowserCertificateTrustController({
   resolveManagedGuestContext: (webContentsId) =>
     browserManager.getManagedBrowserGuestContext(webContentsId),

@@ -7,6 +7,12 @@ import { resolveExplicitFileLinkTarget } from '../../file-links/explicit-file-li
 import { detectBareFilenameLinks } from './terminal-bare-file-link-detection'
 import { readDollarNameRanges } from './terminal-dollar-name-path'
 import {
+  LOCAL_PATH_ROOTS,
+  readGoEscapeSplitRanges,
+  readScopedPackageRange,
+  readWordGluedDriveRange
+} from './terminal-local-path-readings'
+import {
   hasPathSeparator,
   LOCAL_PATH_CHAR,
   LOCAL_PATH_LOCATION,
@@ -26,6 +32,8 @@ import {
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
+import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
+import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -46,11 +54,8 @@ export type ResolvedTerminalFileLink = Pick<ParsedTerminalFileLink, 'line' | 'co
 // filename tokens that only become links if they resolve against the cwd.
 
 // Match separator paths with optional :line:col or #L10 fragment; preserve route punctuation (app/(shop)/[id]), Japanese middle dots and tildes without swallowing prose.
-const RELATIVE_WORD_ROOT = String.raw`[\p{L}\p{N}\p{M}._-]+[\\/]`
-// Why an ASCII boundary: `psql:/a.sql:12` ends a word in `l:`, not drive L; CJK prose (`见C:\a.ts`) still starts a drive.
-const ASCII_WORD_CHAR = '[A-Za-z0-9_]'
-const LOCAL_PATH_ROOTS = String.raw`~[\\/]|[\\/]|\.{1,2}[\\/]|(?<!${ASCII_WORD_CHAR})[A-Za-z]:[\\/]|${RELATIVE_WORD_ROOT}`
-const LOCAL_PATH_BODY = `${LOCAL_PATH_CHAR}*${LOCAL_PATH_LOCATION}`
+// Why: Go's module cache spells a capital as `!` + lowercase (`github.com/!burnt!sushi/toml`); a drive (`cjs.js!c:\a.css`) is never escaped.
+const LOCAL_PATH_BODY = String.raw`${LOCAL_PATH_CHAR}*(?:!(?![a-z]:[\\/])[a-z]${LOCAL_PATH_CHAR}*)*${LOCAL_PATH_LOCATION}`
 // Why: only a Windows host reads URL-style `/E:/…` (rendered Markdown) as one drive path; POSIX keeps `/a:/b` as a `:` list.
 const WINDOWS_ROOTED_DRIVE_ROOT = String.raw`\/[A-Za-z]:\/`
 // Why: a UNC host or share may end in `$` (`\\wsl$`, `\\server\C$`); elsewhere `$` stays shell text (`$HOME`, `$Recycle.Bin`).
@@ -62,51 +67,6 @@ const WINDOWS_HOST_LOCAL_PATH_REGEX = new RegExp(
   `(?:${WINDOWS_UNC_ROOT}|${WINDOWS_ROOTED_DRIVE_ROOT}|${LOCAL_PATH_ROOTS})${LOCAL_PATH_BODY}`,
   'gu'
 )
-
-const SCOPE_MARK_BOUNDARY_PATTERN = /[\s\p{Ps}\p{Pi}"'`]/u
-// Why: a scope is a word name; rooted ranges after `@` (`@/lib/u` aliases, `@./x`, `@C:\x`) are never scoped packages.
-const SCOPE_NAME_ROOT_REGEX = new RegExp(String.raw`^(?!\.)${RELATIVE_WORD_ROOT}`, 'u')
-
-function readScopedPackageRange(
-  lineText: string,
-  range: DetectedTerminalFileLinkRange
-): DetectedTerminalFileLinkRange | null {
-  const markIndex = range.startIndex - 1
-  if (lineText[markIndex] !== '@') {
-    return null
-  }
-  const before = lineText[markIndex - 1]
-  if (
-    (before !== undefined && !SCOPE_MARK_BOUNDARY_PATTERN.test(before)) ||
-    !SCOPE_NAME_ROOT_REGEX.test(range.text)
-  ) {
-    return null
-  }
-  return { text: `@${range.text}`, startIndex: markIndex, endIndex: range.endIndex }
-}
-
-const WORD_GLUED_DRIVE_PATTERN = new RegExp(String.raw`^${ASCII_WORD_CHAR}[A-Za-z]:[\\/]$`)
-
-// Why: a flag can glue onto a drive (`-IC:\include\a.h`), so the `X:` the root boundary skipped stays a reading the host settles.
-// An earlier match's `X:` (`/usr/bin:/bin`) is a list separator, not a skipped drive.
-function readWordGluedDriveRange(
-  lineText: string,
-  range: DetectedTerminalFileLinkRange,
-  previousMatchEndIndex: number
-): DetectedTerminalFileLinkRange | null {
-  const driveStart = range.startIndex - 2
-  if (
-    driveStart < Math.max(1, previousMatchEndIndex) ||
-    !WORD_GLUED_DRIVE_PATTERN.test(lineText.slice(driveStart - 1, range.startIndex + 1))
-  ) {
-    return null
-  }
-  return {
-    text: lineText.slice(driveStart, range.startIndex) + range.text,
-    startIndex: driveStart,
-    endIndex: range.endIndex
-  }
-}
 
 // Why: git diff headers prefix repo-root paths (`a/`, mnemonic `i/`, `1/`); like VS Code, offer them without.
 const GIT_DIFF_PATH_PREFIX_PATTERN = /^[abciow12]\//
@@ -183,6 +143,10 @@ function detectLocalPathLinks(
     if (link) {
       paths.push(link)
     }
+    // Why: grep prints the path first on a context line, so only a line-start word is read as one.
+    if (rawStart === 0) {
+      spacedPaths.push(...readGrepContextLineLinks(match[0]))
+    }
     // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
     const dollarPaths =
       hasDollar && rawStart >= dollarPathEndIndex
@@ -201,7 +165,14 @@ function detectLocalPathLinks(
       // Why: `"-IC:\Program Files\a.h"` grows from the glued drive too; the host keeps the reading that exists.
       growthStarts.push(start, ...(wordGluedDrive ? [{ ...start, range: wordGluedDrive }] : []))
       const dollarReading = path === range ? null : path
-      for (const reading of [dollarReading, unglued, proseCut, scoped, wordGluedDrive]) {
+      for (const reading of [
+        dollarReading,
+        unglued,
+        proseCut,
+        scoped,
+        wordGluedDrive,
+        ...readGoEscapeSplitRanges(path)
+      ]) {
         const readingLink = reading ? toParsedTerminalFileLink(reading) : null
         if (readingLink) {
           spacedPaths.push(readingLink)
@@ -221,7 +192,7 @@ function detectLocalPathLinks(
         spacedPaths.push(literalLink)
       }
     }
-    // Why: a path inside an earlier path's word (`a!b/c`) shares its growth; regrowing would rescan the word.
+    // Why: a path inside an earlier path's word (`a!B/c`) shares its growth; regrowing would rescan the word.
     if (rawStart < grownWordEndIndex) {
       continue
     }
@@ -242,7 +213,7 @@ export type TerminalFileLinkReadings = {
   links: ParsedTerminalFileLink[]
   /** A path continued across the following words or cut before glued prose; act on one only after the host finds it exists. */
   guesses: ParsedTerminalFileLink[]
-  /** Guesses git printed relative to the repository root (diff headers), not the cwd. */
+  /** Guesses git printed relative to the repository root (diff headers, `{old => new}` renames), not the cwd. */
   repoRootGuesses: ParsedTerminalFileLink[]
 }
 
@@ -275,7 +246,9 @@ export function extractTerminalFileLinkReadings(
           : (toParsedTerminalFileLink(range) ?? [])
       )
     ].map(withLine),
-    repoRootGuesses: repoRootPaths.map(withLine)
+    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(markdown.remainingText)].map(
+      withLine
+    )
   }
 }
 

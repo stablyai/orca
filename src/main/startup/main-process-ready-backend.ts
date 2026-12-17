@@ -3,23 +3,21 @@ import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/
 import { PR_REFRESH_BACKEND_READY } from '../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
-import {
-  browserCertificateTrustController,
-  browserManager
-} from '../browser/guest-lifecycle/manager/browser-manager'
-import { handleBrowserGuestLogin } from '../browser/guest-lifecycle/prompts/browser-http-auth-prompt'
+import { configureBrowserHubStartup, getLoadedBrowserHub } from '../browser/hub/browser-hub-loader'
 import { setBrowserNetworkProxySettingsResolver } from '../browser/sessions/proxy/browser-session-proxy'
-import { browserSiteDisplayController } from '../browser/site-settings/display/browser-site-display-controller'
 import { createDetachedNativeSettingsProjection } from '../core-desktop/native-settings-projection'
 import { installMainThreadHangWatchdog } from '../hang-watchdog/main-thread-hang-watchdog'
 import { preservePreviousHangDetection } from '../hang-watchdog/previous-hang-detection'
 import { registerLazyDocPreviewGrantHandlers } from '../ipc/register-lazy-doc-preview-grant-handlers'
+import { registerLazyWorkspaceSpaceWindowHandlers } from '../ipc/register-core-handlers/lazy-secondary-ipc-handlers'
+import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { installBackendWorktreeVisibility } from '../ipc/runtime-client/backend-worktree-visibility'
 import { createBackendCoreIpcForwarder } from '../ipc/runtime-client/backend-core-ipc-forwarding'
 import { registerBackendRepoPickers } from '../ipc/repos/repo-folder-picker-handlers'
 import { createBackendRuntimeForwarder } from '../ipc/runtime-client/backend-runtime-forwarding'
 import { createBackendTerminalForwarder } from '../ipc/runtime-client/backend-terminal-forwarding'
 import { sendToAllFullWindows } from '../window/app-window-routing'
+import { createBackendWindowHostBridge } from '../window/ownership/backend-window-host-bridge'
 import { configureMacMenuDeadKeyGuard } from '../menu/macos-menu-dead-key'
 import { createBackendJiraImageReader } from '../jira/attachments/backend-image-reader'
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
@@ -62,15 +60,21 @@ export async function initializeBackendOwnedMainProcessReady(
       callback,
       session.defaultSession
     )
-    handleBrowserGuestLogin(event, webContents, details, authInfo, callback)
+    getLoadedBrowserHub()?.handleBrowserGuestLogin(event, webContents, details, authInfo, callback)
   })
   const canonicalUserDataPath = getCanonicalUserDataPath()
   preservePreviousHangDetection(canonicalUserDataPath)
   installMainThreadHangWatchdog({ userDataPath: canonicalUserDataPath })
   app.on(
     'certificate-error',
-    (event, webContents, url, error, certificate, callback, isMainFrame) =>
-      browserCertificateTrustController.handleCertificateError({
+    (event, webContents, url, error, certificate, callback, isMainFrame) => {
+      const hub = getLoadedBrowserHub()
+      // No browser guest exists before the hub loads; reject like its unmanaged-guest path.
+      if (!hub) {
+        callback(false)
+        return
+      }
+      hub.browserCertificateTrustController.handleCertificateError({
         event,
         webContents,
         url,
@@ -79,6 +83,7 @@ export async function initializeBackendOwnedMainProcessReady(
         callback,
         isMainFrame
       })
+    }
   )
   const identity = state.devInstanceIdentity
   if (!identity) {
@@ -87,6 +92,7 @@ export async function initializeBackendOwnedMainProcessReady(
   if (process.platform === 'win32') {
     app.setAppUserModelId(app.isPackaged ? identity.appUserModelId : process.execPath)
   }
+  scheduleWindowsToastActivatorRegistration()
   app.setName(identity.appName)
   if (process.platform === 'darwin') {
     app.dock?.setBadge('')
@@ -105,8 +111,13 @@ export async function initializeBackendOwnedMainProcessReady(
   )
   setBrowserNetworkProxySettingsResolver(() => nativeSettings.getSettings())
   registerLazyDocPreviewGrantHandlers()
-  browserSiteDisplayController.followZoomSettings(nativeSettings)
-  browserManager.setSiteDisplayController(browserSiteDisplayController)
+  configureBrowserHubStartup({
+    orcaProfileId: profile.profile.id,
+    start: async (hub) => {
+      hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
+      hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)
+    }
+  })
 
   let handleRuntimeControl: ((method: string, params: unknown) => Promise<unknown>) | undefined
   const backend = new BackendSupervisor(null, {
@@ -132,10 +143,19 @@ export async function initializeBackendOwnedMainProcessReady(
     getMainWindow: () => mainWindow() ?? undefined,
     trackSender: (sender) => forwarder.trackSender(sender)
   })
+  const windowHostBridge = createBackendWindowHostBridge({
+    backend,
+    nativeSettings,
+    isQuitting: () => state.isQuitting,
+    getKeybindings: () => state.core.keybindings?.getOverrides()
+  })
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
   coreIpcForwarder.register()
   registerBackendRepoPickers(mainWindow, coreIpcForwarder)
+  registerLazyWorkspaceSpaceWindowHandlers(nativeSettings, () =>
+    state.core.keybindings?.getOverrides()
+  )
   terminalForwarder.register()
   // macOS app activation skips DOM focus events, so emit the AI Vault refresh signal from main.
   const onAiVaultWindowFocus = (_event: unknown, window: BrowserWindow): void => {
@@ -167,6 +187,7 @@ export async function initializeBackendOwnedMainProcessReady(
     jiraImages.clear()
     unsubscribeBackendState()
     visibility.dispose()
+    windowHostBridge.dispose()
     app.off('browser-window-focus', onAiVaultWindowFocus)
     terminalForwarder.dispose()
     coreIpcForwarder.dispose()

@@ -17,7 +17,10 @@ import type {
   OpenCodePromptFailureQuery,
   OpenCodePromptFailureResult
 } from './opencode-prompt-failure-result'
-import type { CodexStateThreadInfo } from './foreign-sqlite-reader-protocol'
+import type {
+  CodexGoneRunRolloutRead,
+  CodexStateThreadInfo
+} from './foreign-sqlite-reader-protocol'
 import type { CodexStateDbBackfillRead } from './codex-state-db-backfill-result'
 import type { SiteCookieSourceRead } from './browser-site-cookie-source-result'
 import type { CodexStateDbIndexedThreadsResult } from '../codex/history/index/codex-state-db'
@@ -54,6 +57,14 @@ export function readCodexStateThreadInfoFromWorker(
   threadId: string
 ): Promise<CodexStateThreadInfo> {
   return sharedClient.readCodexStateThreadInfo(dbPath, threadId)
+}
+
+export function readCodexGoneRunRolloutFromWorker(
+  codexHomePath: string,
+  sqliteHomeEnv: string | null,
+  threadId: string
+): Promise<CodexGoneRunRolloutRead> {
+  return sharedClient.readCodexGoneRunRollout({ codexHomePath, sqliteHomeEnv, threadId })
 }
 
 export function readCodexThreadGoalStatusFromWorker(
