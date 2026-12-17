@@ -53,15 +53,59 @@ it('resolves Bash expansions against the script and a directly sourced file', as
   ])
 })
 
-it.each(['local CONFIG_DIR', 'read -r "CONFIG_DIR"', 'for CONFIG_DIR in *; do :; done'])(
-  'does not jump past %s to a global assignment or a same-named function',
-  async (write) => {
-    const shadowed = usage(
-      `CONFIG_DIR=/etc\nCONFIG_DIR() { :; }\nf() { ${write}; echo "$CONFIG_DIR"; }`
-    )
-    expect(await resolveSymbolDefinitions(shadowed, host)).toEqual([])
+it.each([
+  'helper() { read -r CONFIG_DIR; for CONFIG_DIR in *; do :; done; source ./env.sh; }\necho "$CONFIG_DIR"',
+  'read -p CONFIG_DIR OTHER\necho "$CONFIG_DIR"',
+  'mapfile -C CONFIG_DIR OTHER\necho "$CONFIG_DIR"',
+  'echo $((CONFIG_DIR)) $((CONFIG_DIR == 1)) $((OTHER = CONFIG_DIR + 1))\necho "$CONFIG_DIR"',
+  'CONFIG_DIR="$CONFIG_DIR/more"'
+])('finds the previous binding through %s', async (statement) => {
+  const request = usage(`CONFIG_DIR=/etc\n${statement}`)
+  expect(await resolveSymbolDefinitions(request, host)).toMatchObject([
+    { relativePath: 'start.sh', line: 1, column: 1 }
+  ])
+})
+
+it('prefers the sourced binding and only falls back after a successful scan without a write', async () => {
+  const request = usage('CONFIG_DIR=/etc\n. ./env.sh\necho "$CONFIG_DIR"')
+  expect(await resolveSymbolDefinitions(request, host)).toMatchObject([{ relativePath: 'env.sh' }])
+  expect(await resolveSymbolHoverPreview(request, host, () => 'shell')).toMatchObject({
+    signature: 'export CONFIG_DIR=/srv/app'
+  })
+  for (const content of ['unset CONFIG_DIR', 'read CONFIG_DIR', 'if']) {
+    expect(
+      await resolveSymbolDefinitions(request, { ...host, readFile: async () => ({ content }) })
+    ).toEqual([])
   }
-)
+  expect(await resolveSymbolDefinitions(request, { ...host, readFile: async () => null })).toEqual(
+    []
+  )
+  expect(
+    await resolveSymbolDefinitions(request, {
+      ...host,
+      readFile: async () => ({ content: 'OTHER=1' })
+    })
+  ).toMatchObject([{ relativePath: 'start.sh', line: 1 }])
+})
+
+it.each([
+  'local CONFIG_DIR',
+  'read -r "CONFIG_DIR"',
+  'read -p prompt CONFIG_DIR',
+  'read -a CONFIG_DIR',
+  'read -rp prompt -- CONFIG_DIR',
+  '((CONFIG_DIR++))',
+  'echo $((CONFIG_DIR++))',
+  'echo $((++CONFIG_DIR))',
+  'echo $((CONFIG_DIR += 1))',
+  'echo "${CONFIG_DIR:=x}"',
+  'for CONFIG_DIR in *; do :; done'
+])('does not jump past %s to a global assignment or a same-named function', async (write) => {
+  const shadowed = usage(
+    `CONFIG_DIR=/etc\nCONFIG_DIR() { :; }\nf() { ${write}; echo "$CONFIG_DIR"; }`
+  )
+  expect(await resolveSymbolDefinitions(shadowed, host)).toEqual([])
+})
 
 describe('Bash top-level variables in Go to Symbol', () => {
   it('lists top-level assignments but not function locals or command prefixes', async () => {

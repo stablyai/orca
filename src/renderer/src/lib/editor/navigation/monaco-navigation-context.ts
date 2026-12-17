@@ -6,9 +6,13 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { buildWorkspaceFileContextForFile } from '@/runtime/files/workspace-file-host-routing'
 import { searchRuntimeFiles } from '@/runtime/files/search/runtime-file-search-client'
-import { readWorktreeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
+import {
+  readWorktreeFileContent,
+  readWorktreeScopedText
+} from '@/runtime/files/reads/runtime-file-read-client'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
+import { resolveGrammarForFile } from './language-grammar-registry'
 import type { DefinitionSearchHost } from './symbol-definition-resolver'
 import type { ResolvedEditorNavContext } from './monaco-navigation-providers'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
@@ -160,10 +164,18 @@ export function resolveModelNavContext(
     runtimeEnvironmentId
   )
   const readCache = new Map<string, string>()
+  // Bash source paths can drive passive reads, including hover and preview cache misses.
+  const read =
+    resolveGrammarForFile(relativePath || filePath, model.getLanguageId())?.id === 'bash'
+      ? readWorktreeScopedText
+      : readWorktreeFileContent
   const host: DefinitionSearchHost = {
     searchFiles: (options, signal) => searchRuntimeFiles(fileContext, options, signal),
     readFile: async (targetPath) => {
-      const result = await readWorktreeFileContent(fileContext, targetPath)
+      const result = await read(fileContext, targetPath)
+      if (!result) {
+        return null
+      }
       if (!result.isBinary && result.content.length <= MAX_PARSE_BYTES) {
         if (readCache.size >= MAX_READ_CACHE_ENTRIES) {
           const oldest = readCache.keys().next().value

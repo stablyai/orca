@@ -28,6 +28,28 @@ import {
 } from './runtime-paged-file-read'
 import { readRuntimeAttachmentPreview } from './runtime-attachment-preview-read'
 import { downloadRemoteRuntimeFile } from './runtime-remote-file-download'
+import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
+
+/** Preview reads check the canonical path and the opened file on the owning host. */
+export async function readWorktreeScopedText(
+  context: RuntimeFileOperationArgs,
+  filePath: string
+): Promise<RuntimeReadableFileContent | null> {
+  const { target, worktreePath, worktreeId, connectionId } = context
+  assertExternalSshReadOwnership(target, connectionId, context.expectedExternalSshTargetId)
+  const relativePath = getRelativePathInsideWorktree(worktreePath, filePath)
+  if (!relativePath || !worktreeId || (connectionId && target.kind !== 'environment')) {
+    return null
+  }
+  return callRuntimeRpc<RuntimeReadableFileContent>(target, 'files.readDocPreview', {
+    worktree: toRuntimeWorktreeSelector(worktreeId),
+    relativePath,
+    entryRelativePath: relativePath,
+    implicitRootRelativePath: null,
+    authorizedRootRelativePaths: []
+  })
+}
 
 /** SVG opens as editable markup; hosts send it as image bytes, or as a URL if a viewer asks. */
 export async function readRuntimeFileContent(

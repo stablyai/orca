@@ -158,9 +158,7 @@ export async function resolveSymbolDefinitions(
   if (grammar.id === 'bash') {
     const variableTargets = await resolveBashVariable(request, host)
     if (variableTargets) {
-      if (variableTargets.length > 0 && !request.signal?.aborted) {
-        resolutionCache.set(cacheKey, variableTargets)
-      }
+      // Sourced files and links can change independently of the requesting model.
       return variableTargets
     }
   }

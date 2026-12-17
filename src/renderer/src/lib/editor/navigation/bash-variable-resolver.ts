@@ -25,7 +25,7 @@ export async function resolveBashVariable(
     row: request.lineNumber - 1,
     column
   })
-  if (!binding || signal?.aborted) {
+  if (!binding || 'absent' in binding || signal?.aborted) {
     return []
   }
   if ('site' in binding) {
@@ -42,7 +42,13 @@ export async function resolveBashVariable(
     return []
   }
   const result = await scanBashVariable(file.content, symbolName)
-  return result && 'site' in result && !signal?.aborted
-    ? [{ filePath: path, relativePath: source, ...result.site }]
+  if (!result || signal?.aborted) {
+    return []
+  }
+  if ('site' in result) {
+    return [{ filePath: path, relativePath: source, ...result.site }]
+  }
+  return 'absent' in result && binding.fallback
+    ? [{ filePath, relativePath, ...binding.fallback }]
     : []
 }
