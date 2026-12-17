@@ -1,6 +1,6 @@
 import { AGENT_SESSION_GOAL_CONTROL_COPY } from '../../../../shared/agent-session/view/agent-session-goal-control-copy'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { resolvedCodexGoalSettings } from '../turns/codex-structured-message-options'
+import { installCodexRequestedSettings } from '../catalog/codex-structured-requested-settings'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
@@ -140,89 +140,19 @@ export async function changeCodexThreadGoalWithSettings(
   timeoutMs: number | undefined,
   current: () => boolean
 ): ReturnType<CodexThreadGoalChange> {
-  const generation = session.acquisitionGeneration
   const startsWork =
     input.change.kind === 'set' ||
     (input.change.kind === 'status' && input.change.status === 'active')
-  try {
-    if (startsWork) {
-      const requested = resolvedCodexGoalSettings(session, input.executionOptions)
-      let previousApplied = session.appliedTurnOptions
-      let previousInput = session.appliedTurnInputOptions
-      let invalidatedApplied: CodexSession['appliedTurnOptions']
-      let invalidatedInput: CodexSession['appliedTurnInputOptions']
-      const ownsAcquisition = () =>
-        current() &&
-        !session.ended &&
-        !session.connection.closed &&
-        session.fence === input.fence &&
-        session.acquisitionGeneration === generation
-      const installed = await session.appliedSettings?.install(
-        session.connection,
-        session.threadId,
-        requested,
-        timeoutMs,
-        input.signal,
-        () => {
-          if (!ownsAcquisition()) {
-            return
-          }
-          if (session.appliedTurnOptions === invalidatedApplied) {
-            session.appliedTurnOptions = { ...invalidatedApplied, ...requested }
-          }
-          if (session.appliedTurnInputOptions === invalidatedInput) {
-            session.appliedTurnInputOptions = { ...invalidatedInput, ...requested }
-          }
-        },
-        () => {
-          if (!ownsAcquisition()) {
-            return
-          }
-          if (session.appliedTurnOptions === invalidatedApplied) {
-            session.appliedTurnOptions = previousApplied
-          }
-          if (session.appliedTurnInputOptions === invalidatedInput) {
-            session.appliedTurnInputOptions = previousInput
-          }
-        },
-        () => {
-          previousApplied = session.appliedTurnOptions
-          previousInput = session.appliedTurnInputOptions
-          const known = { ...previousApplied }
-          const knownInput = { ...previousInput }
-          for (const key of ['model', 'effort'] as const) {
-            if (requested[key] !== undefined && requested[key] !== known[key]) {
-              delete known[key]
-            }
-            if (requested[key] !== undefined && requested[key] !== knownInput[key]) {
-              delete knownInput[key]
-            }
-          }
-          invalidatedApplied = known
-          invalidatedInput = knownInput
-          session.appliedTurnOptions = invalidatedApplied
-          session.appliedTurnInputOptions = invalidatedInput
-        }
-      )
-      if (installed && !installed.ok) {
-        return installed
-      }
+  if (startsWork) {
+    const installed = await installCodexRequestedSettings(session, input, timeoutMs, current)
+    if (!installed.ok) {
+      return { ok: false, rejected: installed.rejected }
     }
+  } else {
     throwIfSignalAborted(input.signal)
-    if (
-      !current() ||
-      session.ended ||
-      session.fence !== input.fence ||
-      session.acquisitionGeneration !== generation
-    ) {
+    if (!current() || session.ended || session.fence !== input.fence) {
       throw new Error('codex goal acquisition ended')
     }
-  } catch (error) {
-    if (!startsWork) {
-      throw error
-    }
-    // No goal write has been issued, even if the preceding settings write is uncertain.
-    return { ok: false, rejected: AGENT_SESSION_GOAL_CONTROL_COPY.settingsUnconfirmed }
   }
   return changeCodexThreadGoal(session, input.change, input.replacesGoal, timeoutMs, input.signal)
 }

@@ -246,7 +246,8 @@ function messageEvidence(
       continue
     }
     const script = nativeChatToolCallScript(call.name, call.input)
-    if (!script) {
+    // Only a line continuation can join parts of a command word when stripping shell text.
+    if (!script || !/gh|glab|push|\\\n/u.test(script)) {
       continue
     }
     const creates = isPullRequestCreateScript(script)

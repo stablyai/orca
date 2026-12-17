@@ -157,7 +157,7 @@ export function MobileBotItemRow({
 }
 
 /** What a Needs you item asks: its first question (with count when several), else its prose. */
-function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
+export function itemQuestionLine(item: BotItem, t: Translate): string | undefined {
   const imageCount = item.question?.images?.length ?? 0
   const plain = (raw: string) => botItemQuestionLine(stripSentImagePromptMarkers(raw, imageCount))
   const decisions = item.question?.decisions ?? []
