@@ -68,9 +68,10 @@ export const SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY = 'session-tabs.person-
 export const SESSION_TABS_ACTIVATE_RESUME_HINT_RUNTIME_CAPABILITY =
   'session-tabs.activate-resume-hint.v1' as const
 
-// Why: hosts with this take the tab folder layout commands and serve layout.setTabGroup; the CLI
-// checks it before creating a tab with --group, so an older host refuses instead of leaving it
-// outside its group, and a window sends folder commands only to such a host.
+// Why: hosts with this take the tab folder layout commands and serve layout.setTabGroup and
+// worker-start --group; the CLI checks it before creating a tab with --group, so an older host
+// refuses instead of leaving it outside its group, and a window sends folder commands only to such
+// a host.
 export const SESSION_TABS_FOLDERS_RUNTIME_CAPABILITY = 'session-tabs.folders.v1' as const
 
 export const SESSION_TABS_RUNTIME_CAPABILITIES = [

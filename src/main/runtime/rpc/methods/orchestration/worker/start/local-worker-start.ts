@@ -39,6 +39,7 @@ import {
   releaseRetriedWorkerTerminal
 } from '../release/retried-worker-terminal-release'
 import { createWorkerTerminalBinder } from './placement/worker-placement-topology'
+import { workerTabFolder } from './placement/worker-tab-folder'
 import { joinWorkerStartWarnings } from './launch/worker-launch-preferences'
 import { buildWorkerReadinessState } from './readiness/carried-worker-readiness'
 import { deliverAndSettleWorkerStartReadiness } from './readiness/worker-start-readiness-settlement'
@@ -198,7 +199,8 @@ export async function startLocalWorker(args: {
       effects,
       onStage,
       followUp:
-        retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp
+        retained && followUp && !terminal ? { ...followUp, reopen: retained.publish } : followUp,
+      tabFolder: workerTabFolder(runtime, params.group, coordinator?.paneKey, callerSession)
     })
     // New worktrees resolve host support after creation, so the final mode receipt may differ from preflight.
     mode = placed.mode

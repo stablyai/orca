@@ -17,6 +17,7 @@ import type { RuntimeTerminalPresentation } from '../../../../shared/terminal/ru
 import type { AgentLaunchTabViewerRule } from '../../../../shared/agent-launch/contracts/agent-launch-tab-publication'
 import type { SpawnIntent } from '../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import type { PtyHistorySeed } from '../../../providers/pty/provider-contract'
+import type { OpenTabFolder } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 
 export type TerminalCreateOptions = {
   command?: string
@@ -74,6 +75,8 @@ export type TerminalCreateOptions = {
   targetGroupId?: string
   /** Main-internal placement anchor; removed before PTY dispatch. */
   afterTabId?: string
+  /** Main-internal: the folder the new tab joins as it opens; removed before PTY dispatch. */
+  tabFolder?: OpenTabFolder
   /** The pane a CLI create ran in; the new tab goes last in the group of the tab showing it. */
   callerPaneKey?: string
   startupCommandDelivery?: WorktreeStartupLaunch['startupCommandDelivery']

@@ -39,6 +39,8 @@ export const WorkerStartParams = lazyZodSchema(() =>
       effort: OptionalWorkerLaunchPreference,
       retryOf: OptionalString,
       timeoutMs: OptionalFiniteNumber,
+      /** The tab group the worker's new tab joins in its pane, made when the pane has none. */
+      group: OptionalString,
       devMode: z.boolean().optional(),
       /** What the creator started this worker for (`bot-item:<uid>`), checked by its owner before the
        *  start and kept on the Dispatch; opaque to orchestration. */
@@ -62,6 +64,14 @@ export const WorkerStartParams = lazyZodSchema(() =>
           code: z.ZodIssueCode.custom,
           path: ['task'],
           message: 'Missing --task or --spec'
+        })
+      }
+      if (params.group !== undefined && (params.on || params.terminal)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['group'],
+          message:
+            "--group can't be combined with --on or --terminal: it groups the tab worker-start opens on this computer"
         })
       }
       if (params.task && params.spec) {

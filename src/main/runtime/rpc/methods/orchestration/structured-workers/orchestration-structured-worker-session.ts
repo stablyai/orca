@@ -7,7 +7,7 @@ import {
  * Open dispatches retain agents through the idle sweep; settled workers rest and restart on mail. The preamble is a turn, never keystrokes. */
 
 import { randomUUID } from 'node:crypto'
-import { isDefinitiveAgentSessionCreateRefusal } from '../../../../../../shared/agent-session/failures/agent-session-definitive-refusal'
+import { structuredCreateMayHaveCommitted } from './structured-worker-create-outcome'
 import type { AgentMessageSource } from '../../../../../../shared/agent-session/journal/agent-session-message-source'
 import { readAgentSessionFailureFact } from '../../../../../../shared/agent-session/failures/agent-session-failure'
 import {
@@ -141,6 +141,8 @@ export async function createStructuredWorkerSession(args: {
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
   person: NewChatTabPerson
+  /** The folder its tab joins as main opens it. */
+  tabFolder?: Parameters<typeof createStructuredAgentSessionForWorktree>[0]['tabFolder']
 }): Promise<{
   identity: StructuredWorkerIdentity
   host: StructuredAgentSessionHost
@@ -181,6 +183,7 @@ export async function createStructuredWorkerSession(args: {
       worktree: `id:${args.worktreeId}`,
       agent: args.agent,
       person: args.person,
+      ...(args.tabFolder ? { tabFolder: args.tabFolder } : {}),
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
@@ -214,13 +217,6 @@ export async function createStructuredWorkerSession(args: {
     }
     throw error
   }
-}
-
-/** Only definitive refusal proves no session exists. Unknown/throws after attach may leave a live child and tab, so attempt cleanup. */
-function structuredCreateMayHaveCommitted(
-  created: Awaited<ReturnType<typeof createStructuredAgentSessionForWorktree>> | undefined
-): boolean {
-  return !created || created.ok || !isDefinitiveAgentSessionCreateRefusal(created.refusal.code)
 }
 
 /** Failed starts close the child, hide its durable tab, then retire its live tab only after successful close.
