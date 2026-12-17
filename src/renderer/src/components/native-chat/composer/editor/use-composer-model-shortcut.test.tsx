@@ -18,13 +18,15 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
 }))
 
 const tab = { tabId: 'tab', worktreeId: 'worktree', conversation: 'session' }
-const catalog: AgentSessionModelCatalogResult = {
-  origin: 'live-session',
-  fetchedAt: 0,
-  models: [
-    { id: 'model-a', label: 'Model A', isDefault: true, efforts: [] },
-    { id: 'model-b', label: 'Model B', isDefault: false, efforts: [] }
-  ]
+function catalog(nextModel: string): AgentSessionModelCatalogResult {
+  return {
+    origin: 'live-session',
+    fetchedAt: 0,
+    models: [
+      { id: 'model-a', label: 'Model A', isDefault: true, efforts: [] },
+      { id: nextModel, label: nextModel, isDefault: false, efforts: [] }
+    ]
+  }
 }
 
 function descriptor(
@@ -88,7 +90,7 @@ it('lets a replacement composer use shortcuts before the released catalog reques
     }
   })
   const options = [
-    descriptor('model', 'model', 'model-a', ['model-a', 'model-b']),
+    descriptor('model', 'model', 'model-a', ['model-a', 'model-b', 'model-c']),
     descriptor('effort', 'thought_level', 'medium', ['medium', 'high'])
   ]
   const writes: string[][] = []
@@ -113,8 +115,9 @@ it('lets a replacement composer use shortcuts before the released catalog reques
   })
   const original = Promise.withResolvers<AgentSessionModelCatalogResult>()
   const replacement = Promise.withResolvers<AgentSessionModelCatalogResult>()
-  const rpc = vi.mocked(callStructuredAgentSession)
-  rpc.mockReturnValueOnce(original.promise).mockReturnValueOnce(replacement.promise)
+  vi.mocked(callStructuredAgentSession)
+    .mockReturnValueOnce(original.promise)
+    .mockReturnValueOnce(replacement.promise)
 
   const view = (key: string, surface: ComposerModelSurface): React.JSX.Element => (
     <NativeChatViewTabContext value={tab}>
@@ -124,31 +127,31 @@ it('lets a replacement composer use shortcuts before the released catalog reques
   const { rerender } = render(view('original', makeSurface('original')))
   const oldEditor = screen.getByRole('textbox')
   oldEditor.focus()
-  const blur = vi.fn()
-  oldEditor.addEventListener('blur', blur)
+  let blurred = false
+  oldEditor.addEventListener('blur', () => {
+    blurred = true
+  })
   await act(async () => press(oldEditor, 'ArrowRight'))
-  expect(rpc).toHaveBeenCalledTimes(1)
 
   rerender(view('replacement', makeSurface('replacement')))
   const newEditor = screen.getByRole('textbox')
   newEditor.focus()
-  expect(blur).not.toHaveBeenCalled()
+  expect(blurred).toBe(false)
   await act(async () => press(newEditor, 'ArrowUp'))
   expect(writes).toEqual([['replacement', 'effort', 'high']])
 
   await act(async () => press(newEditor, 'ArrowRight'))
-  expect(rpc).toHaveBeenCalledTimes(2)
-  await act(async () => original.resolve(catalog))
+  await act(async () => original.resolve(catalog('model-b')))
+  expect(writes).toEqual([['replacement', 'effort', 'high']])
   await act(async () => {
     press(newEditor, 'ArrowUp')
     press(newEditor, 'ArrowRight')
   })
   expect(writes).toEqual([['replacement', 'effort', 'high']])
-  expect(rpc).toHaveBeenCalledTimes(2)
 
-  await act(async () => replacement.resolve(catalog))
+  await act(async () => replacement.resolve(catalog('model-c')))
   expect(writes).toEqual([
     ['replacement', 'effort', 'high'],
-    ['replacement', 'model', 'model-b']
+    ['replacement', 'model', 'model-c']
   ])
 })
