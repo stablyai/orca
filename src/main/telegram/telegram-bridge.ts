@@ -20,7 +20,6 @@ import {
   postTelegramPrompt,
   resolveTelegramCallback,
   retireTelegramPrompts,
-  telegramReplyAccount,
   type PendingTelegramPrompt
 } from './telegram-bridge-delivery'
 import {
@@ -39,8 +38,6 @@ import type { TelegramStateStore } from './telegram-state-store'
 import { asLocalBridge } from '../external-conversations/external-conversation-watch-audiences'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendTelegramFiles } from './telegram-outbound-files'
-
-export { telegramReplyAccount }
 
 export type TelegramBridgeDeps = {
   seam: () => ExternalConversationSeam | null
@@ -65,7 +62,7 @@ export class TelegramBridge {
   private readonly drainAgain = new Set<string>()
   private readonly progress = new TelegramAnswerProgress()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
-  private readonly sweeping = new Set<string>()
+  private readonly sweeping = new Map<string, object>()
   private unwatch: (() => void) | null = null
 
   constructor(private readonly deps: TelegramBridgeDeps) {

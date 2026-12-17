@@ -111,7 +111,13 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
 
   function makeRpc(
     key: { source: 'lark' | 'telegram' | 'imessage' | 'slack'; externalId: string },
-    options?: { larkHost?: { bridge: LarkBridge; repliesFilled: () => void } | null }
+    options?: {
+      larkHost?: { bridge: LarkBridge; repliesFilled: () => void } | null
+      telegramHost?: {
+        bridge: { sendFiles: (...args: never[]) => Promise<{ sent: number; failed?: string }> }
+        repliesFilled: () => void
+      } | null
+    }
   ) {
     const runtime = {
       bots: { enabled: () => true, list: () => [BOT] },
@@ -128,13 +134,14 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
       larkHost:
         options && 'larkHost' in options
           ? options.larkHost
-          : { bridge, repliesFilled: () => void bridge.drainReplies(APP_ID) }
+          : { bridge, repliesFilled: () => void bridge.drainReplies(APP_ID) },
+      ...(options && 'telegramHost' in options ? { telegramHost: options.telegramHost } : {})
     }
-    return async (input: { text?: string; files: string[] }) => {
-      replySeq += 1
+    return async (input: { text?: string; files: string[]; replyId?: string }) => {
+      const replyId = input.replyId ?? `reply-${++replySeq}`
       const params = {
         sessionId: SESSION_ID,
-        replyId: `reply-${replySeq}`,
+        replyId,
         ...(input.text ? { text: input.text } : {}),
         files: input.files.map((p) => ({ path: p, name: basename(p) }))
       }
@@ -390,6 +397,54 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
     expect(slackRes.ok).toBe(false)
     if (!slackRes.ok) {
       expect(slackRes.error.code).toBe('cloud_files_redirect')
+    }
+  })
+
+  it('deduplicates repeated file-only replyId and reports queued text (not posted) on unreachable', async () => {
+    const filePath = join(dir, 'report.txt')
+    writeFileSync(filePath, 'hello')
+    const tgExtId = 'telegram:100001001:42:dm'
+    let sendCount = 0
+    const tgCall = makeRpc(
+      { source: 'telegram', externalId: tgExtId },
+      {
+        telegramHost: {
+          bridge: {
+            sendFiles: async () => {
+              sendCount += 1
+              return { sent: 1 }
+            }
+          },
+          repliesFilled: () => {}
+        }
+      }
+    )
+    const first = await tgCall({ files: [filePath], replyId: 'rep-dedup-1' })
+    const second = await tgCall({ files: [filePath], replyId: 'rep-dedup-1' })
+    expect(first).toEqual(second)
+    expect(first.ok).toBe(true)
+    expect(sendCount).toBe(1)
+
+    const unreachCall = makeRpc(
+      { source: 'telegram', externalId: tgExtId },
+      {
+        telegramHost: {
+          bridge: {
+            sendFiles: async () => ({ sent: 0, failed: 'unreachable' })
+          },
+          repliesFilled: () => {}
+        }
+      }
+    )
+    const unreach = await unreachCall({
+      text: 'Summary text',
+      files: [filePath],
+      replyId: 'rep-unreach-text-1'
+    })
+    expect(unreach.ok).toBe(false)
+    if (!unreach.ok) {
+      expect(unreach.error.message).toContain('Queued: the text; send only the rest.')
+      expect(unreach.error.message).not.toContain('Already posted: the text')
     }
   })
 })

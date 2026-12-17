@@ -134,7 +134,9 @@ export function createTelegramTurnUi(p: {
         return
       }
       if (await client.deleteMessage(ref).then(() => true, isPermanentDeleteError)) {
-        await stateStore.removePendingStatusMessage(botId, ref.messageId).catch(() => undefined)
+        await stateStore
+          .removePendingStatusMessage(botId, ref.chatId, ref.messageId)
+          .catch(() => undefined)
       }
     },
     persistStatus: (s, ref) =>
@@ -198,7 +200,7 @@ export async function finishAdmittedTelegramTurns(params: {
 
 /** Sweeps pre-restart status messages out-of-band, single-flight per bot. */
 export async function sweepTelegramOrphanStatuses(params: {
-  sweeping: Set<string>
+  sweeping: Map<string, object>
   stateStore: TelegramStateStore
   ui: TelegramTurnUi
   botId: string
@@ -208,17 +210,26 @@ export async function sweepTelegramOrphanStatuses(params: {
   if (sweeping.has(botId)) {
     return
   }
-  sweeping.add(botId)
+  const token = {}
+  const alive = () => sweeping.get(botId) === token
+  sweeping.set(botId, token)
   try {
     await stateStore.load().catch(() => undefined)
-    if (!sweeping.has(botId)) {
+    if (!alive()) {
       return
     }
-    await ui.sweepOrphans(botId, journal ?? { read: async () => [] }, telegramReplyAccount(botId))
+    await ui.sweepOrphans(
+      botId,
+      journal ?? { read: async () => [] },
+      telegramReplyAccount(botId),
+      alive
+    )
   } catch {
     // Transient failures stay persisted for the next drain.
   } finally {
-    sweeping.delete(botId)
+    if (alive()) {
+      sweeping.delete(botId)
+    }
   }
 }
 

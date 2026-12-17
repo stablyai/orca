@@ -58,7 +58,7 @@ export function parseLarkOwnerOpenIdContainer(containerId: string): string | nul
   return openId || null
 }
 
-/** Resolves the paired owner DM destination for proactive Feishu/Lark posts (addressed by open_id). */
+/** Resolves the most recently used paired owner DM destination for proactive Feishu/Lark posts. */
 export async function resolveLarkOwnerPlace<
   TApp extends { appId: string; botId: string; ownerOpenId?: string }
 >(
@@ -67,21 +67,35 @@ export async function resolveLarkOwnerPlace<
   stateStore: { listSeenPeople(appId: string): readonly { openId: string; lastSeenAt: number }[] },
   botId: string
 ): Promise<OwnerPlaceTarget | null> {
-  const cached = [...appsCache.values()].find((a) => a.botId === botId && a.ownerOpenId)
-  const app =
-    cached ??
-    (await credentialStore.getAppsForBot(botId).catch(() => [])).find((a) => a.ownerOpenId)
-  if (!app?.ownerOpenId) {
-    return null
+  const byId = new Map<string, TApp>()
+  for (const app of appsCache.values()) {
+    if (app.botId === botId && app.ownerOpenId) {
+      byId.set(app.appId, app)
+    }
   }
-  const lastUsedAt =
-    stateStore.listSeenPeople(app.appId).find((p) => p.openId === app.ownerOpenId)?.lastSeenAt ?? 0
-  return {
-    source: 'lark',
-    externalId: larkConversationExternalId(app.appId, `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId}`),
-    label: 'your Feishu / Lark DM',
-    lastUsedAt
+  for (const app of await credentialStore.getAppsForBot(botId).catch(() => [])) {
+    if (app.ownerOpenId && !byId.has(app.appId)) {
+      byId.set(app.appId, app)
+    }
   }
+  let best: OwnerPlaceTarget | null = null
+  for (const app of byId.values()) {
+    const lastUsedAt =
+      stateStore.listSeenPeople(app.appId).find((p) => p.openId === app.ownerOpenId)?.lastSeenAt ??
+      0
+    if (!best || lastUsedAt > best.lastUsedAt) {
+      best = {
+        source: 'lark',
+        externalId: larkConversationExternalId(
+          app.appId,
+          `${LARK_OPEN_ID_PREFIX}${app.ownerOpenId!}`
+        ),
+        label: 'your Feishu / Lark DM',
+        lastUsedAt
+      }
+    }
+  }
+  return best
 }
 
 export function larkConversationExternalId(appId: string, containerId: string): string {

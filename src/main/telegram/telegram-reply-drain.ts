@@ -79,7 +79,6 @@ export type DrainTelegramOutboxParams = {
   stateStore: TelegramStateStore
   getBot: () => Bot | null
   finishSlot: (id: string, count: number) => Promise<TelegramFinishedSlot | undefined>
-  sweepOrphans?: () => Promise<void>
   clearAckReactions?: (deliveryIds: readonly string[]) => Promise<void>
   progress: TelegramAnswerProgress
   onRetryAfter?: (delayMs: number) => void
@@ -148,7 +147,6 @@ export async function drainTelegramOutboxForBot(p: DrainTelegramOutboxParams): P
       }
     }
     if (page.length < PAGE_ROWS) {
-      await p.sweepOrphans?.().catch(() => undefined)
       return true
     }
   }

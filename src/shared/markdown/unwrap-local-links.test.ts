@@ -119,5 +119,12 @@ describe('unwrapLocalLinks', () => {
         'After a.ts.'
       ].join('\n')
     )
+    // Escaped backticks do not open a code span, while `foo\` still closes one; angle destinations strip `<>`.
+    expect(unwrapLocalLinks('Literal \\` then [report](/Users/x/report.pdf) then \\`')).toBe(
+      'Literal \\` then report then \\`'
+    )
+    expect(unwrapLocalLinks('`[stay](/Users/x/a.pdf)\\` and [](</Users/x/report.pdf>)')).toBe(
+      '`[stay](/Users/x/a.pdf)\\` and report.pdf'
+    )
   })
 })

@@ -48,8 +48,42 @@ type SenderHost = {
 }
 
 const MB = 1024 * 1024
+const MAX_TRACKED_FILE_REPLIES = 500
+type LocalFilePostResult = {
+  status: 'posted'
+  place?: string
+  local: true
+  files: number
+  posts: number
+}
+type FileReplyTracker = {
+  inFlight: Map<string, Promise<LocalFilePostResult>>
+  done: Map<string, LocalFilePostResult>
+}
+const fileReplyTrackers = new WeakMap<SenderHost['bridge'], FileReplyTracker>()
 const isLocal = (s: ConnectorSource): s is LocalConnectorSource =>
   s === 'lark' || s === 'telegram' || s === 'imessage'
+
+function trackerFor(bridge: SenderHost['bridge']): FileReplyTracker {
+  let tracker = fileReplyTrackers.get(bridge)
+  if (!tracker) {
+    tracker = { inFlight: new Map(), done: new Map() }
+    fileReplyTrackers.set(bridge, tracker)
+  }
+  return tracker
+}
+
+function rememberCompletedFileReply(
+  tracker: FileReplyTracker,
+  key: string,
+  result: LocalFilePostResult
+): void {
+  tracker.done.delete(key)
+  tracker.done.set(key, result)
+  if (tracker.done.size > MAX_TRACKED_FILE_REPLIES) {
+    tracker.done.delete(tracker.done.keys().next().value!)
+  }
+}
 
 async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mimeType'] | null> {
   const fh = await open(filePath, 'r')
@@ -66,20 +100,23 @@ function refusalFor(
   source: LocalConnectorSource,
   name: string,
   reason: OutboundFileRefusalReason,
-  postedText: boolean,
+  textState: 'none' | 'queued' | 'posted',
   postedFiles: readonly string[]
 ): ConnectorActError {
   const s = CONNECTOR_SOURCE_NAMES[source]
   const posted = [
-    ...(postedText ? ['the text'] : []),
+    ...(textState === 'posted' ? ['the text'] : []),
     ...(postedFiles.length > 0 ? [postedFiles.join(', ')] : [])
   ]
-  const none = posted.length === 0
-  const tail = !none
-    ? ` Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' ? '.' : '; send only the rest.'}`
-    : reason === 'unreachable' || reason === 'unknown_outcome'
-      ? ''
-      : ' Nothing was posted.'
+  const none = posted.length === 0 && textState === 'none'
+  const tail =
+    posted.length > 0
+      ? ` Already posted: ${posted.join(' and ')}${reason === 'unknown_outcome' ? '.' : '; send only the rest.'}`
+      : textState === 'queued'
+        ? ' Queued: the text; send only the rest.'
+        : reason === 'unreachable' || reason === 'unknown_outcome'
+          ? ''
+          : ' Nothing was posted.'
   const [code, head]: [ConnectorActError['code'], string] =
     reason === 'permission'
       ? [
@@ -160,20 +197,49 @@ export async function sendLocalFiles(input: {
         : [runtime.imessageHost, null]
   const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
   if (!host) {
-    throw refusalFor(source, prepared[0]!.name, 'unreachable', false, [])
+    throw refusalFor(source, prepared[0]!.name, 'unreachable', 'none', [])
   }
-  const text = input.text?.trim()
-  if (text) {
-    await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
-    wakeReplyDrainers(runtime)
+  const dedupKey = `${paneKey}\0${replyId}`
+  const tracker = trackerFor(host.bridge)
+  const done = tracker.done.get(dedupKey)
+  if (done) {
+    return done
   }
-  const { sent, failed } = await host.bridge.sendFiles(externalId, replyId, prepared)
-  if (sent > 0 || failed === 'unknown_outcome') {
-    connectorPostAttempts.attempted(paneKey, replyId, externalId)
+  const running = tracker.inFlight.get(dedupKey)
+  if (running) {
+    return running
   }
-  if (failed) {
-    const postedFiles = prepared.slice(0, sent).map((f) => f.name)
-    throw refusalFor(source, prepared[sent]!.name, failed, Boolean(text), postedFiles)
-  }
-  return { status: 'posted', place, local: true, files: prepared.length, posts: prepared.length }
+  const run = (async (): Promise<LocalFilePostResult> => {
+    const text = input.text?.trim()
+    if (text) {
+      await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
+      wakeReplyDrainers(runtime)
+    }
+    const { sent, failed } = await host.bridge.sendFiles(externalId, replyId, prepared)
+    if (sent > 0 || failed === 'unknown_outcome') {
+      connectorPostAttempts.attempted(paneKey, replyId, externalId)
+    }
+    if (failed) {
+      const postedFiles = prepared.slice(0, sent).map((f) => f.name)
+      const textState = !text
+        ? 'none'
+        : sent === 0 && failed === 'unreachable'
+          ? 'queued'
+          : 'posted'
+      throw refusalFor(source, prepared[sent]!.name, failed, textState, postedFiles)
+    }
+    const result: LocalFilePostResult = {
+      status: 'posted',
+      place,
+      local: true,
+      files: prepared.length,
+      posts: prepared.length
+    }
+    rememberCompletedFileReply(tracker, dedupKey, result)
+    return result
+  })().finally(() => {
+    tracker.inFlight.delete(dedupKey)
+  })
+  tracker.inFlight.set(dedupKey, run)
+  return run
 }

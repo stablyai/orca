@@ -247,9 +247,13 @@ export class TelegramStateStore {
     this.schedulePersist()
   }
 
-  async removePendingStatusMessage(telegramBotId: string, messageId: number): Promise<void> {
+  async removePendingStatusMessage(
+    telegramBotId: string,
+    chatId: number,
+    messageId: number
+  ): Promise<void> {
     await this.load()
-    if (removePendingStatusMessage(this.state.bots[telegramBotId], messageId)) {
+    if (removePendingStatusMessage(this.state.bots[telegramBotId], chatId, messageId)) {
       this.schedulePersist()
     }
   }

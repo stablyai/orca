@@ -58,6 +58,9 @@ export async function sendTelegramFiles(
   let replyToMessageId = target.kind === 'chain' ? target.rootMessageId : undefined
 
   for (const [index, file] of files.entries()) {
+    if (deps.getClient(target.telegramBotId) !== client) {
+      return { sent: index, failed: 'unreachable' }
+    }
     const asPhoto = file.isImage && (!file.imageMimeType || PHOTO_MIMES.has(file.imageMimeType))
     const sendAs = async (photo: boolean): Promise<OutboundFileRefusalReason | null> => {
       const mime = photo ? file.imageMimeType : undefined

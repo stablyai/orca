@@ -206,7 +206,8 @@ export class LocalTurnUi<M, R = string> {
   async sweepOrphans(
     accountId: string,
     journal: Pick<ConnectorReplyJournal, 'read'>,
-    replyAccount: string
+    replyAccount: string,
+    shouldContinue?: () => boolean
   ): Promise<void> {
     const live = new Set(
       [...this.opening, ...[...this.turns.values()].flat()]
@@ -223,6 +224,9 @@ export class LocalTurnUi<M, R = string> {
       (await journal.read()).filter((r) => r.account === replyAccount).map((r) => r.deliveryId)
     )
     for (const e of stale) {
+      if (shouldContinue && !shouldContinue()) {
+        return
+      }
       if (e.deliveryIds.every((id) => !owed.has(id))) {
         await this.opts.removeStatus(accountId, e.statusRef)
       }

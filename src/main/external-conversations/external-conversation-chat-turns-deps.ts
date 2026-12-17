@@ -51,5 +51,8 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     /** The "Left this thread" lines a turn's end owes its thread. */
     leaveLines?: Pick<LeaveLines, 'owed' | 'post' | 'ending' | 'afterTurnEnd'>
     /** Persists a desktop owned turn-end reply into the shared outbox; true when the outbox owns it. */
-    enqueueLocalTurnReply?: (event: Extract<ConversationEvent, { kind: 'turn-ended' }>) => boolean
+    enqueueLocalTurnReply?: (
+      event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+      mode?: 'watched' | 'unwatched'
+    ) => boolean | Promise<boolean>
   }

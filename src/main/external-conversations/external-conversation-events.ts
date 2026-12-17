@@ -77,7 +77,10 @@ export type ConversationEventsDeps = {
   /** Whom a chat's conversation acts for, as Orca recorded it. */
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
   replyFill?: () => ConversationReplyFill | null
-  enqueueLocalTurnReply?: (event: Extract<ConversationEvent, { kind: 'turn-ended' }>) => boolean
+  enqueueLocalTurnReply?: (
+    event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+    mode?: 'watched' | 'unwatched'
+  ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
   turnPlan?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnPlan']

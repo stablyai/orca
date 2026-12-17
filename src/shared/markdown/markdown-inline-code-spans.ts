@@ -1,5 +1,13 @@
 import { skipMarkdownBacktickRun } from './markdown-code-span-scanner'
 
+function isEscaped(raw: string, index: number): boolean {
+  let slashes = 0
+  for (let i = index - 1; i >= 0 && raw.charCodeAt(i) === 92; i -= 1) {
+    slashes += 1
+  }
+  return slashes % 2 === 1
+}
+
 /** Replaces code spans delimited by equal-length backtick runs; unmatched runs stay literal. */
 export function replaceInlineCodeSpans(
   raw: string,
@@ -27,7 +35,7 @@ export function replaceInlineCodeSpans(
   let textPos = 0
   for (let run = 0; run < runStarts.length;) {
     const closer = nextRunOfSameLength[run]
-    if (closer === -1) {
+    if (closer === -1 || isEscaped(raw, runStarts[run])) {
       run += 1
       continue
     }

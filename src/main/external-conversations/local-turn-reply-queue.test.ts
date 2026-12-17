@@ -97,22 +97,32 @@ describe('LocalTurnReplyQueue', () => {
       expect(queue.enqueue(ev2)).toBe(true)
       expect(queue.pendingCount).toBe(2)
 
-      // Let first write return false, then retry #2 throws, retry #3 returns false, retry #4 & #5 succeed.
+      // Let first write return false: retry timer stays armed despite concurrent ev2 enqueue.
       firstGate.resolve(false)
       await vi.advanceTimersByTimeAsync(0)
+      expect(attempts).toBe(1)
       expect(saved).toEqual([])
       expect(onSaved).not.toHaveBeenCalled()
 
-      await vi.advanceTimersByTimeAsync(50) // retry #2 -> throws
+      // Ordinary enqueue during retry backoff does not bypass the delay.
+      const ev3 = reportEvent('Third worker report', 3_000)
+      expect(queue.enqueue(ev3)).toBe(true)
+      await vi.advanceTimersByTimeAsync(49)
+      expect(attempts).toBe(1)
+
+      await vi.advanceTimersByTimeAsync(1) // retry #2 at 50ms -> throws
+      expect(attempts).toBe(2)
       expect(saved).toEqual([])
 
       await vi.advanceTimersByTimeAsync(100) // retry #3 -> returns false
+      expect(attempts).toBe(3)
       expect(saved).toEqual([])
 
-      await vi.advanceTimersByTimeAsync(200) // retry #4 & #5 -> both succeed in FIFO order
+      await vi.advanceTimersByTimeAsync(200) // retry #4, #5 & #6 -> all succeed in FIFO order
       expect(saved.map((entry) => entry.prose)).toEqual([
         'First worker report',
-        'Second worker report'
+        'Second worker report',
+        'Third worker report'
       ])
       expect(queue.pendingCount).toBe(0)
       expect(onSaved).toHaveBeenCalledTimes(1)
@@ -157,72 +167,135 @@ describe('LocalTurnReplyQueue', () => {
 
   it.each([
     ['lark', 'cli_app1:dm:oc_chat1'],
-    ['telegram', 'tg_bot1:1001']
+    ['telegram', 'telegram:tg_bot1:1001:dm']
   ] as const)(
-    'returns false up front on a read-only journal so %s hears a turn end once',
+    'keeps direct fallback on read-only or failed watched journal writes and suppresses only on confirmed commit for %s',
     async (source, externalId) => {
-      const enqueueFilled = vi.fn(async () => true)
-      const readOnlyJournal: ConnectorReplyJournal = {
-        readOnly: true,
-        read: async () => [],
-        readOwed: async () => [],
-        fillOutcomes: async () => false,
-        sent: async () => undefined,
-        enqueueFilled
-      }
-      const queue = new LocalTurnReplyQueue({ journal: () => readOnlyJournal, retryBaseMs: 50 })
-      const emitted: ConversationEvent[] = []
+      const makeEnd = (emitted: ConversationEvent[]) => ({
+        agent: 'claude' as const,
+        news: {
+          kind: 'turn-ended' as const,
+          sessionId: SESSION_ID,
+          outcome: 'success' as const,
+          at: 5_000,
+          readTurn: async () => ({
+            turnStartedAt: 4_000,
+            lastAssistantMessage: 'Worker finished'
+          })
+        },
+        ended: {
+          kind: 'turn-ended' as const,
+          conversation: { source, externalId },
+          worktreeId: WORKTREE_ID,
+          paneKey: PANE_KEY,
+          turnId: 4_000,
+          stopReason: 'success' as const,
+          at: 5_000
+        },
+        turnFor: () => ({}),
+        emit: (event: ConversationEvent) => emitted.push(event),
+        workersChecked: async () => undefined,
+        current: () => true,
+        leave: { settle: () => {} }
+      })
+      const turn = { turnStartedAt: 4_000, lastAssistantMessage: 'Worker finished' }
+      const endFields = { turnId: 4_000, origin: 'delivery' as const }
 
-      emitEndedTurn({
-        end: {
-          agent: 'claude',
-          news: {
-            kind: 'turn-ended',
-            sessionId: SESSION_ID,
-            outcome: 'success',
-            at: 5_000,
-            readTurn: async () => ({
-              turnStartedAt: 4_000,
-              lastAssistantMessage: 'Worker finished'
-            })
-          },
-          ended: {
-            kind: 'turn-ended',
-            conversation: { source, externalId },
-            worktreeId: WORKTREE_ID,
-            paneKey: PANE_KEY,
-            turnId: 4_000,
-            stopReason: 'success',
-            at: 5_000
-          },
-          turnFor: () => ({}),
-          emit: (event) => emitted.push(event),
-          workersChecked: async () => undefined,
-          current: () => true,
-          leave: { settle: () => {} }
-        },
-        turn: {
-          turnStartedAt: 4_000,
-          lastAssistantMessage: 'Worker finished'
-        },
-        endFields: { turnId: 4_000, origin: 'delivery' },
+      // 1) Read-only journal: does not write or suppress direct delivery.
+      const readOnlyWrite = vi.fn(async () => true)
+      const readOnlyQueue = new LocalTurnReplyQueue({
+        journal: () => ({
+          readOnly: true,
+          read: async () => [],
+          readOwed: async () => [],
+          fillOutcomes: async () => false,
+          sent: async () => undefined,
+          enqueueFilled: readOnlyWrite
+        }),
+        retryBaseMs: 50
+      })
+      const roEmitted: ConversationEvent[] = []
+      await emitEndedTurn({
+        end: makeEnd(roEmitted),
+        turn,
+        endFields,
         words: 'Worker finished',
         workLinks: [],
         mirrored: null,
-        enqueueLocalTurnReply: (event) => queue.enqueue(event)
+        enqueueLocalTurnReply: (ev, mode) =>
+          mode === 'watched' ? readOnlyQueue.persistWatched(ev) : readOnlyQueue.enqueue(ev)
       })
-      await queue.flush()
+      expect(readOnlyWrite).not.toHaveBeenCalled()
+      expect(readOnlyQueue.pendingCount).toBe(0)
+      expect(
+        roEmitted[0]?.kind === 'turn-ended' ? roEmitted[0].stateOnly : undefined
+      ).toBeUndefined()
+      readOnlyQueue.dispose()
 
-      expect(enqueueFilled).not.toHaveBeenCalled()
-      expect(queue.pendingCount).toBe(0)
-      expect(emitted).toHaveLength(1)
-      expect(emitted[0]).toMatchObject({
-        kind: 'turn-ended',
-        conversation: { source, externalId },
-        lastAssistantMessage: 'Worker finished'
+      // 2) Throwing writable journal: retains direct fallback and leaves no retry row to double-send.
+      const failingQueue = new LocalTurnReplyQueue({
+        journal: () => ({
+          readOnly: false,
+          read: async () => [],
+          readOwed: async () => [],
+          fillOutcomes: async () => false,
+          sent: async () => undefined,
+          enqueueFilled: async () => {
+            throw new Error('disk_full')
+          }
+        }),
+        retryBaseMs: 50
       })
-      expect(emitted[0]?.kind === 'turn-ended' ? emitted[0].stateOnly : undefined).toBeUndefined()
-      queue.dispose()
+      const failEmitted: ConversationEvent[] = []
+      await emitEndedTurn({
+        end: makeEnd(failEmitted),
+        turn,
+        endFields,
+        words: 'Worker finished',
+        workLinks: [],
+        mirrored: null,
+        enqueueLocalTurnReply: (ev, mode) =>
+          mode === 'watched' ? failingQueue.persistWatched(ev) : failingQueue.enqueue(ev)
+      })
+      expect(failingQueue.pendingCount).toBe(0)
+      expect(
+        failEmitted[0]?.kind === 'turn-ended' ? failEmitted[0].stateOnly : undefined
+      ).toBeUndefined()
+      failingQueue.dispose()
+
+      // 3) Confirmed writable journal commit: emits stateOnly: true and wakes drainers.
+      const onSaved = vi.fn()
+      const saved: JournalConnectorFilledReply[] = []
+      const okQueue = new LocalTurnReplyQueue({
+        journal: () => ({
+          readOnly: false,
+          read: async () => [],
+          readOwed: async () => [],
+          fillOutcomes: async () => true,
+          sent: async () => undefined,
+          enqueueFilled: async (entry) => {
+            saved.push(entry)
+            return true
+          }
+        }),
+        onSaved,
+        retryBaseMs: 50
+      })
+      const okEmitted: ConversationEvent[] = []
+      await emitEndedTurn({
+        end: makeEnd(okEmitted),
+        turn,
+        endFields,
+        words: 'Worker finished',
+        workLinks: [],
+        mirrored: null,
+        enqueueLocalTurnReply: (ev, mode) =>
+          mode === 'watched' ? okQueue.persistWatched(ev) : okQueue.enqueue(ev)
+      })
+      expect(saved).toHaveLength(1)
+      expect(onSaved).toHaveBeenCalledTimes(1)
+      expect(okEmitted[0]?.kind === 'turn-ended' ? okEmitted[0].stateOnly : undefined).toBe(true)
+      okQueue.dispose()
     }
   )
 

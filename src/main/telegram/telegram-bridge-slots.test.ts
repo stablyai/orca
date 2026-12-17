@@ -17,7 +17,8 @@ import {
   type TelegramConversationTarget
 } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { TelegramBridge, telegramReplyAccount } from './telegram-bridge'
+import { TelegramBridge } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
 import { createTelegramTurnUi } from './telegram-bridge-slots'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { TelegramRecentContext } from './telegram-recent-context'

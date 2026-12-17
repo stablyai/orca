@@ -69,8 +69,41 @@ export class LocalTurnReplyQueue {
     }
     this.queuedKeys.add(key)
     this.pending.push({ key, entry })
-    void this.flush()
+    if (!this.retryTimer) {
+      void this.flush()
+    }
     return true
+  }
+
+  /** Persists a watched Lark/Telegram turn-end reply before suppressing direct fallback; iMessage stays queued. */
+  async persistWatched(
+    event: Extract<ConversationEvent, { kind: 'turn-ended' }>
+  ): Promise<boolean> {
+    if (event.conversation.source === 'imessage') {
+      return this.enqueue(event)
+    }
+    const journal = this.deps.journal()
+    if (this.disposed || !journal?.enqueueFilled || journal.readOnly) {
+      return false
+    }
+    const entry = localTurnReplyEntry(event)
+    if (!entry) {
+      return false
+    }
+    try {
+      if (await journal.enqueueFilled(entry)) {
+        if (!this.disposed) {
+          this.deps.onSaved?.()
+        }
+        return true
+      }
+    } catch (error) {
+      console.warn(
+        '[connector] could not save watched local turn reply; using direct fallback',
+        error
+      )
+    }
+    return false
   }
 
   /** Flushes queued rows in FIFO order; retries transiently failed writes with bounded backoff. */
@@ -87,7 +120,7 @@ export class LocalTurnReplyQueue {
       if (this.flushing === run) {
         this.flushing = null
       }
-      if (this.flushAgain && !this.disposed && this.pending.length > 0) {
+      if (this.flushAgain && !this.disposed && !this.retryTimer && this.pending.length > 0) {
         this.flushAgain = false
         return this.flush()
       }
@@ -164,8 +197,13 @@ export class LocalTurnReplyQueue {
   }
 }
 
+export type EnqueueLocalTurnReply = (
+  event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+  mode?: 'watched' | 'unwatched'
+) => boolean | Promise<boolean>
+
 /** Builds and emits an ended turn, routing desktop owned replies through the shared outbox as stateOnly. */
-export function emitEndedTurn(input: {
+export async function emitEndedTurn(input: {
   end: ChatTurnEnd
   turn: EndedChatTurn
   endFields: Pick<
@@ -175,8 +213,8 @@ export function emitEndedTurn(input: {
   words: string | null
   workLinks: ConnectorWorkLink[]
   mirrored: SlackMirrorTurn | null | undefined
-  enqueueLocalTurnReply?: (event: Extract<ConversationEvent, { kind: 'turn-ended' }>) => boolean
-}): void {
+  enqueueLocalTurnReply?: EnqueueLocalTurnReply
+}): Promise<void> {
   const { end, turn, endFields, words, workLinks, mirrored, enqueueLocalTurnReply } = input
   const event: Extract<ConversationEvent, { kind: 'turn-ended' }> = {
     ...end.ended,
@@ -190,14 +228,21 @@ export function emitEndedTurn(input: {
     mirrored.release(event)
     return
   }
-  end.emit(enqueueLocalTurnReply?.(event) ? { ...event, stateOnly: true as const } : event)
+  const persisted = Boolean(await enqueueLocalTurnReply?.(event, 'watched'))
+  if (!end.current()) {
+    if (!persisted) {
+      void enqueueLocalTurnReply?.(event, 'unwatched')
+    }
+    return
+  }
+  end.emit(persisted ? { ...event, stateOnly: true as const } : event)
 }
 
 /** Builds the unwatched-turn callback for ExternalConversationSeam, or undefined if no queue is wired. */
 export function unwatchedLocalTurnEndHandler(input: {
   store: ExternalConversationLinkStore
   signal: AbortSignal
-  enqueueLocalTurnReply?: (event: Extract<ConversationEvent, { kind: 'turn-ended' }>) => boolean
+  enqueueLocalTurnReply?: EnqueueLocalTurnReply
 }):
   | ((news: Extract<ChatNews, { kind: 'turn-ended' }>, origin: ConnectorTurnOrigin) => void)
   | undefined {
@@ -214,7 +259,7 @@ export function handleUnwatchedLocalTurnEnd(input: {
   news: Extract<ChatNews, { kind: 'turn-ended' }>
   origin: ConnectorTurnOrigin
   signal: AbortSignal
-  enqueueLocalTurnReply: (event: Extract<ConversationEvent, { kind: 'turn-ended' }>) => boolean
+  enqueueLocalTurnReply: EnqueueLocalTurnReply
 }): void {
   const { store, news, origin, signal, enqueueLocalTurnReply } = input
   if (signal.aborted) {
@@ -259,11 +304,14 @@ export function handleUnwatchedLocalTurnEnd(input: {
       if (signal.aborted || !originEnd.matches(findLinkForPane(store, paneKey) ?? undefined)) {
         return
       }
-      enqueueLocalTurnReply({
-        ...ended,
-        ...originEnd.endFields,
-        lastAssistantMessage: words
-      })
+      void enqueueLocalTurnReply(
+        {
+          ...ended,
+          ...originEnd.endFields,
+          lastAssistantMessage: words
+        },
+        'unwatched'
+      )
     },
     (error: unknown) => {
       console.warn('[connector] could not read unwatched local turn end', error)

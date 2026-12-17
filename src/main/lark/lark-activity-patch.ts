@@ -17,20 +17,6 @@ export function clearTrailingPatchTimer(turn: LarkTurnActivityState): void {
   }
 }
 
-export function clearTurnsTimers(
-  turns: Map<string, LarkTurnActivityState[]>,
-  prefix?: string
-): void {
-  for (const [key, queue] of turns) {
-    if (prefix && !key.startsWith(prefix)) {
-      continue
-    }
-    for (const turn of queue) {
-      clearTrailingPatchTimer(turn)
-    }
-  }
-}
-
 function stepsEqual(a: readonly LarkCardStep[] | undefined, b: readonly LarkCardStep[]): boolean {
   return (
     (a?.length ?? 0) === b.length &&
@@ -39,7 +25,7 @@ function stepsEqual(a: readonly LarkCardStep[] | undefined, b: readonly LarkCard
 }
 
 /** Updates persisted progress steps on a pending status card if it has not yet been patched into an answer. */
-export function syncPendingStatusCardSteps(
+function syncPendingStatusCardSteps(
   stateStore: Pick<LarkStateStore, 'getPendingStatusCard' | 'upsertPendingStatusCard'>,
   appId: string,
   messageId: string,
@@ -84,38 +70,6 @@ function buildLiveActivityCard(
     canStop: true,
     stopValue: { action: 'stop', externalId }
   })
-}
-
-/** Records activity, syncs persisted steps, and returns a status card to PATCH if past throttle. */
-export function buildPatchedActivityCard(params: {
-  turn: LarkTurnActivityState & { appId: string; statusMessageId?: string; lastPatchedAt: number }
-  event: { text?: string; steps?: readonly ConnectorTurnActivityStep[] }
-  externalId: string
-  stateStore: Pick<LarkStateStore, 'getPendingStatusCard' | 'upsertPendingStatusCard'>
-  now: number
-  patchThrottleMs: number
-  canPatch: boolean
-}): LarkCard2 | null {
-  const { turn, event, externalId, stateStore, now, patchThrottleMs, canPatch } = params
-  recordLarkTurnActivity(turn, event)
-  if (!turn.statusMessageId) {
-    return null
-  }
-  const doneSteps = buildLarkTurnSteps(turn, { done: true })
-  const { totalSteps, capped } = describeLarkTurnStepCount(turn, doneSteps)
-  syncPendingStatusCardSteps(
-    stateStore,
-    turn.appId,
-    turn.statusMessageId,
-    doneSteps,
-    totalSteps,
-    capped
-  )
-  if (!canPatch || now - turn.lastPatchedAt < patchThrottleMs) {
-    return null
-  }
-  turn.lastPatchedAt = now
-  return buildLiveActivityCard(turn, externalId, event.text)
 }
 
 /** Patches immediately past throttle, or schedules one trailing flush at window end (no timer leak). */

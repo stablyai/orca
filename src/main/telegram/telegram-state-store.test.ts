@@ -307,7 +307,18 @@ describe('TelegramStateStore & TelegramRecentContext', () => {
         createdAt: t0
       }
     ])
-    await reloaded.removePendingStatusMessage('100001001', 700)
+    // Two chats with the same messageId stay distinct on upsert and removal.
+    await reloaded.savePendingStatusMessage('100001001', {
+      externalId: 'telegram:100001001:-2002:chain:10',
+      chatId: -2002,
+      messageId: 700,
+      deliveryIds: ['tg:100001001:-2002:10'],
+      createdAt: t0 + 1
+    })
+    expect(reloaded.listPendingStatusMessages('100001001')).toHaveLength(2)
+    await reloaded.removePendingStatusMessage('100001001', -1001, 700)
+    expect(reloaded.listPendingStatusMessages('100001001').map((e) => e.chatId)).toEqual([-2002])
+    await reloaded.removePendingStatusMessage('100001001', -2002, 700)
     await reloaded.flush()
     const afterRemove = new TelegramStateStore(filePath)
     await afterRemove.load()

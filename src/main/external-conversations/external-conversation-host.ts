@@ -60,7 +60,10 @@ export type ExternalConversationSeamDeps = {
   /** Fills the reply outbox rows an ended turn answered; null while no journal is open. */
   replyFill?: () => ConversationReplyFill | null
   /** Persists a desktop owned turn-end reply into the shared outbox; true when the outbox owns it. */
-  enqueueLocalTurnReply?: (event: Extract<ConversationEvent, { kind: 'turn-ended' }>) => boolean
+  enqueueLocalTurnReply?: (
+    event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
+    mode?: 'watched' | 'unwatched'
+  ) => boolean | Promise<boolean>
   /** Chat host followed for desktop turn ends even when no connector watcher is attached. */
   unwatchedChatHost?: ConversationChatHost
   /** A delivery was admitted to this chat through the reply outbox. */

@@ -322,7 +322,7 @@ export class ChatTurns {
         return live() ? end.leave.settle() : undefined
       }
       // Owner words steered in and posted to the thread go before the answer.
-      emitEndedTurn({
+      await emitEndedTurn({
         end,
         turn,
         endFields: originEnd.endFields,

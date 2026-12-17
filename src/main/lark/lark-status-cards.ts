@@ -16,18 +16,9 @@ import {
   acquireStatusCardUpdate,
   deletePendingStatusCard,
   isStatusCardRecalling,
-  isStatusCardUpdating,
-  patchLiveStatusCard,
-  settleTurnEndStatusCard,
-  updateOrRecallStatusCard
+  isStatusCardUpdating
 } from './lark-status-card-patch'
 
-export {
-  deletePendingStatusCard,
-  patchLiveStatusCard,
-  settleTurnEndStatusCard,
-  updateOrRecallStatusCard
-}
 export type LarkTurnContext = LarkDeliveryTarget &
   LarkTurnActivityState & { inboundMessageId: string }
 export type LarkTurnSlot = ActiveTurnSlot<LarkTurnContext, string>
@@ -50,9 +41,6 @@ export const toActiveLarkTurnUi = (s: LarkTurnSlot): ActiveLarkTurnUi => ({
   startedAt: s.startedAt
 })
 
-const cardFor = (externalId: string, statusText: string) =>
-  buildStatusCard({ statusText, canStop: true, stopValue: { action: 'stop', externalId } })
-
 export function createLarkTurnUi(p: {
   stateStore: LarkStateStore
   getClient: (appId: string) => LarkRestClient | null
@@ -67,7 +55,11 @@ export function createLarkTurnUi(p: {
     onSlotStop: (s) => clearTrailingPatchTimer(s.meta),
     postStatus: async (s) => {
       const client = getClient(s.accountId)
-      const card = cardFor(s.externalId, 'Thinking…')
+      const card = buildStatusCard({
+        statusText: 'Thinking…',
+        canStop: true,
+        stopValue: { action: 'stop', externalId: s.externalId }
+      })
       return client
         ? (
             await deliverLarkMessage(client, s.meta, 'interactive', card, {
@@ -75,13 +67,6 @@ export function createLarkTurnUi(p: {
             }).catch(() => null)
           )?.messageId
         : undefined
-    },
-    updateStatus: async (s, text) => {
-      const client = getClient(s.accountId)
-      if (client && s.statusRef) {
-        const card = cardFor(s.externalId, text)
-        await patchLiveStatusCard(client, stateStore, s.accountId, s.statusRef, card)
-      }
     },
     removeStatus: async (appId, id) => {
       const card = stateStore.listPendingStatusCards(appId).find((c) => c.messageId === id)

@@ -286,6 +286,13 @@ describe('iMessage outbound workspace files', () => {
     expect(stack.reader.state.prepare('SELECT paused FROM checkpoint').get()?.paused).toBe(0)
     vi.useRealTimers()
 
+    // Retrying the same uncertain replyId neither resends nor falsely reports posted.
+    const callsBeforeRetry = runProcessMock.mock.calls.length
+    await expect(
+      stack.send('rep_slow', [{ path: pdfPath, name: 'report.pdf' }])
+    ).rejects.toMatchObject({ code: 'connector_post_unknown' })
+    expect(runProcessMock.mock.calls.length).toBe(callsBeforeRetry)
+
     // Post-marker failure pauses DELIVERY_UNKNOWN and leaves staged copy for stale sweep.
     stack.advance(2_500)
     let unknownPath = ''
@@ -316,19 +323,7 @@ describe('iMessage outbound workspace files', () => {
     expect(safeOutboundFileName('...')).toBe('file')
 
     const oldTime = new Date(Date.now() - 20 * 60_000)
-    // 1. Symlink root must never be traversed or cleaned.
-    const victimDir = join(workDir, 'victim')
-    const victimUuid = join(victimDir, randomUUID())
-    mkdirSync(victimUuid, { recursive: true })
-    writeFileSync(join(victimDir, '.orca-owned'), '')
-    utimesSync(victimUuid, oldTime, oldTime)
-    const symMessages = join(workDir, 'sym-messages')
-    mkdirSync(symMessages)
-    symlinkSync(victimDir, join(symMessages, '.orca-outbound'))
-    await sweepStaleOutboundFiles(symMessages)
-    expect(existsSync(victimUuid)).toBe(true)
-
-    // 2. Unowned directory (missing .orca-owned) must not be touched.
+    // 1. Unowned directory (missing .orca-owned) must not be touched.
     const unownedMessages = join(workDir, 'unowned-messages')
     const unownedUuid = join(unownedMessages, '.orca-outbound', randomUUID())
     mkdirSync(unownedUuid, { recursive: true })
@@ -336,7 +331,7 @@ describe('iMessage outbound workspace files', () => {
     await sweepStaleOutboundFiles(unownedMessages)
     expect(existsSync(unownedUuid)).toBe(true)
 
-    // 3. Owned directory removes only stale UUID folders; keeps fresh UUIDs and non-UUID entries.
+    // 2. Owned directory removes only stale UUID folders; keeps fresh UUIDs and non-UUID entries.
     const ownedMessages = join(workDir, 'owned-messages')
     const root = join(ownedMessages, '.orca-outbound')
     const oldUuid = join(root, randomUUID())
@@ -353,4 +348,21 @@ describe('iMessage outbound workspace files', () => {
     expect(existsSync(freshUuid)).toBe(true)
     expect(existsSync(nonUuid)).toBe(true)
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'never traverses or cleans a symlinked outbound root',
+    async () => {
+      const oldTime = new Date(Date.now() - 20 * 60_000)
+      const victimDir = join(workDir, 'victim')
+      const victimUuid = join(victimDir, randomUUID())
+      mkdirSync(victimUuid, { recursive: true })
+      writeFileSync(join(victimDir, '.orca-owned'), '')
+      utimesSync(victimUuid, oldTime, oldTime)
+      const symMessages = join(workDir, 'sym-messages')
+      mkdirSync(symMessages)
+      symlinkSync(victimDir, join(symMessages, '.orca-outbound'))
+      await sweepStaleOutboundFiles(symMessages)
+      expect(existsSync(victimUuid)).toBe(true)
+    }
+  )
 })

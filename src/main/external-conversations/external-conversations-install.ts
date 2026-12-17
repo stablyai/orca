@@ -149,7 +149,8 @@ export function installExternalConversations(
         lines.resume((link) => seam?.replyTarget(link.paneKey)?.turnId ?? null)
       },
       replyFill: () => replyOutbox?.fill ?? null,
-      enqueueLocalTurnReply: (event) => replyOutbox?.enqueueLocalTurnReply(event) ?? false,
+      enqueueLocalTurnReply: (event, mode) =>
+        replyOutbox?.enqueueLocalTurnReply(event, mode) ?? false,
       unwatchedChatHost: runtimeChatHost({
         ensureStructuredAgentSessionHost: async () => {
           await runtime.ensureStructuredAgentSessionHost?.()
@@ -297,7 +298,8 @@ function connectorReplyOutbox(
       return filledTurn
     },
     admitted: (sessionId) => recovery.admitted(sessionId),
-    enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event),
+    enqueueLocalTurnReply: (event, mode) =>
+      mode === 'watched' ? localTurnReplies.persistWatched(event) : localTurnReplies.enqueue(event),
     flushLocalTurnReplies: () => void localTurnReplies.flush()
   }
 }

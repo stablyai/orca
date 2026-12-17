@@ -73,7 +73,7 @@ export function openIMessageState(userData: string): SyncDatabase {
     ) STRICT;
     CREATE TABLE IF NOT EXISTS attempt (
       reply TEXT PRIMARY KEY, request TEXT REFERENCES request(key) ON DELETE SET NULL,
-      digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT
+      digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT, outcome TEXT
     ) STRICT;
     CREATE INDEX IF NOT EXISTS attempt_request ON attempt(request);
     CREATE INDEX IF NOT EXISTS echo_lookup ON attempt(digest,sent);
@@ -171,21 +171,25 @@ export function disconnect(
 function migrateAttemptRequestNullable(db: SyncDatabase): void {
   const columns = db.prepare('PRAGMA table_info(attempt)').all()
   const requestCol = columns.find((col) => col.name === 'request')
-  if (requestCol?.notnull !== 1) {
-    return
-  }
-  transaction(db, () => {
-    db.exec(`CREATE TABLE attempt_v2 (
+  if (requestCol?.notnull === 1) {
+    transaction(db, () => {
+      db.exec(`CREATE TABLE attempt_v2 (
       reply TEXT PRIMARY KEY, request TEXT REFERENCES request(key) ON DELETE SET NULL,
-      digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT
+      digest TEXT NOT NULL, sent INTEGER NOT NULL, outgoing TEXT, incoming TEXT, outcome TEXT
     ) STRICT;
-    INSERT INTO attempt_v2 SELECT reply, request, digest, sent, outgoing, incoming FROM attempt;
+    INSERT INTO attempt_v2 (reply, request, digest, sent, outgoing, incoming)
+      SELECT reply, request, digest, sent, outgoing, incoming FROM attempt;
     DROP TABLE attempt;
     ALTER TABLE attempt_v2 RENAME TO attempt;
     CREATE INDEX IF NOT EXISTS attempt_request ON attempt(request);
     CREATE INDEX IF NOT EXISTS echo_lookup ON attempt(digest,sent);
     CREATE INDEX IF NOT EXISTS budget ON attempt(sent)`)
-  })
+    })
+    return
+  }
+  if (!columns.some((col) => col.name === 'outcome')) {
+    db.exec('ALTER TABLE attempt ADD COLUMN outcome TEXT')
+  }
 }
 
 export function reconcileCursor(

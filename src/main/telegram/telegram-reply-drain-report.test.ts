@@ -6,7 +6,7 @@ import type { JournalConnectorReplyRow } from '../../shared/agent-session/journa
 import { makeTestBot } from '../bots/bot.test-fixture'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramBotApiClient } from './telegram-bot-api'
-import { telegramReplyAccount } from './telegram-bridge'
+import { telegramReplyAccount } from './telegram-bridge-delivery'
 import { drainTelegramOutboxForBot, TelegramAnswerProgress } from './telegram-reply-drain'
 import { TelegramStateStore } from './telegram-state-store'
 

@@ -155,8 +155,9 @@ export async function attemptReply(
     ) {
       return 'paused'
     }
-    if (state.prepare('SELECT 1 FROM attempt WHERE reply=?').get(id)) {
-      return 'already-attempted'
+    const prior = state.prepare('SELECT outcome FROM attempt WHERE reply=?').get(id)
+    if (prior) {
+      return prior.outcome === 'uncertain' ? 'uncertain' : 'already-attempted'
     }
     let requestKey: string | null = null
     if (request !== undefined) {
@@ -202,7 +203,9 @@ export async function attemptReply(
       }
       return readProblem(error) ?? 'database'
     }
-    state.prepare('INSERT INTO attempt VALUES(?,?,?,?,NULL,NULL)').run(id, requestKey, hash, now)
+    state
+      .prepare('INSERT INTO attempt (reply, request, digest, sent, outcome) VALUES(?,?,?,?,?)')
+      .run(id, requestKey, hash, now, file ? 'uncertain' : null)
     state
       .prepare(
         'INSERT INTO send_budget VALUES (?,1) ON CONFLICT(generation) DO UPDATE SET used=used+1'
@@ -229,6 +232,9 @@ export async function attemptReply(
           .run(connection.generation)
       })
       return refused
+    }
+    if (file) {
+      state.prepare("UPDATE attempt SET outcome='submitted' WHERE reply=?").run(id)
     }
     return 'submitted'
   } catch {

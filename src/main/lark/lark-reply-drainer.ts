@@ -19,14 +19,9 @@ import { resolveLarkAnswerPresentation } from './lark-turn-progress'
 import { larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
-import {
-  settleTurnEndStatusCard,
-  updateOrRecallStatusCard,
-  type ClaimedLarkStatusCard
-} from './lark-status-cards'
+import { settleTurnEndStatusCard, updateOrRecallStatusCard } from './lark-status-card-patch'
+import type { ClaimedLarkStatusCard } from './lark-status-cards'
 import { recordLarkSentReply } from './lark-topic-history'
-
-export { larkReplyAccount } from './lark-message-text'
 
 const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000

@@ -45,7 +45,10 @@ function trimOuterBackticks(value: string): string {
 }
 
 function normalizePath(target: string): string {
-  const withoutScheme = target.trim().replace(FILE_SCHEME_RE, '')
+  const trimmed = target.trim()
+  const unwrapped =
+    trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
+  const withoutScheme = unwrapped.replace(FILE_SCHEME_RE, '')
   const withoutSuffix = stripQueryAndHash(withoutScheme)
   return trimTrailingSlashes(safeDecode(withoutSuffix).replaceAll('\\', '/'))
 }

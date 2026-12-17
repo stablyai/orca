@@ -19,11 +19,11 @@ import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
+import { patchLiveStatusCard } from './lark-status-card-patch'
 import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
   openLarkTurn,
-  patchLiveStatusCard,
   releaseLarkTurn,
   toActiveLarkTurnUi,
   type LarkTurnUi
@@ -33,8 +33,6 @@ import {
   deliverLarkTopicTurn,
   openOrReuseLarkContainer
 } from './lark-topic-turn'
-
-export { larkReplyAccount } from './lark-reply-drainer'
 
 const DEFAULT_PATCH_THROTTLE_MS = 3_000
 const ACK_REACTION_EMOJI = 'OnIt'

@@ -219,7 +219,9 @@ export function upsertPendingStatusMessage(
   bot: TelegramBotRuntimeState,
   entry: TelegramPendingStatusMessage
 ): void {
-  const list = (bot.pendingStatusMessages ?? []).filter((e) => e.messageId !== entry.messageId)
+  const list = (bot.pendingStatusMessages ?? []).filter(
+    (e) => !(e.chatId === entry.chatId && e.messageId === entry.messageId)
+  )
   list.push({ ...entry, deliveryIds: [...new Set(entry.deliveryIds)] })
   if (list.length > MAX_PENDING_STATUS_MESSAGES_PER_BOT) {
     list.sort((a, b) => b.createdAt - a.createdAt).length = MAX_PENDING_STATUS_MESSAGES_PER_BOT
@@ -229,13 +231,14 @@ export function upsertPendingStatusMessage(
 
 export function removePendingStatusMessage(
   bot: TelegramBotRuntimeState | undefined,
+  chatId: number,
   messageId: number
 ): boolean {
   const prev = bot?.pendingStatusMessages
   if (!bot || !prev?.length) {
     return false
   }
-  const next = prev.filter((e) => e.messageId !== messageId)
+  const next = prev.filter((e) => !(e.chatId === chatId && e.messageId === messageId))
   if (next.length === prev.length) {
     return false
   }

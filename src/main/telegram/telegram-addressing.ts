@@ -90,7 +90,7 @@ export function telegramConversationExternalId(t: TelegramConversationTarget): s
     : `${base}:${t.kind === 'topic' ? (t.threadId ?? 0) : (t.rootMessageId ?? 0)}`
 }
 
-/** Resolves the paired owner DM destination for proactive Telegram posts (private chat id = user id). */
+/** Resolves the most recently used paired owner DM destination for proactive Telegram posts. */
 export async function resolveTelegramOwnerPlace(
   botsCache: ReadonlyMap<string, TelegramBotCredential>,
   credentialStore: { listBots(): Promise<readonly TelegramBotCredential[]> },
@@ -99,28 +99,38 @@ export async function resolveTelegramOwnerPlace(
   },
   botId: string
 ): Promise<OwnerPlaceTarget | null> {
-  const cached = [...botsCache.values()].find((c) => c.botId === botId && c.ownerUserId)
-  const cred =
-    cached ??
-    (await credentialStore.listBots().catch(() => [])).find(
-      (c) => c.botId === botId && c.ownerUserId
-    )
-  if (!cred?.ownerUserId || !isPrivateTelegramChatId(cred.ownerUserId)) {
-    return null
+  const byId = new Map<string, TelegramBotCredential>()
+  const eligible = (c: TelegramBotCredential) =>
+    c.botId === botId && Boolean(c.ownerUserId && isPrivateTelegramChatId(c.ownerUserId))
+  for (const cred of botsCache.values()) {
+    if (eligible(cred)) {
+      byId.set(cred.telegramBotId, cred)
+    }
   }
-  const lastUsedAt =
-    stateStore.listPeople(cred.telegramBotId).find((p) => p.userId === cred.ownerUserId)
-      ?.lastSeenAt ?? 0
-  return {
-    source: 'telegram',
-    externalId: telegramConversationExternalId({
-      telegramBotId: cred.telegramBotId,
-      chatId: Number(cred.ownerUserId),
-      kind: 'dm'
-    }),
-    label: 'your Telegram DM',
-    lastUsedAt
+  for (const cred of await credentialStore.listBots().catch(() => [])) {
+    if (eligible(cred) && !byId.has(cred.telegramBotId)) {
+      byId.set(cred.telegramBotId, cred)
+    }
   }
+  let best: OwnerPlaceTarget | null = null
+  for (const cred of byId.values()) {
+    const lastUsedAt =
+      stateStore.listPeople(cred.telegramBotId).find((p) => p.userId === cred.ownerUserId)
+        ?.lastSeenAt ?? 0
+    if (!best || lastUsedAt > best.lastUsedAt) {
+      best = {
+        source: 'telegram',
+        externalId: telegramConversationExternalId({
+          telegramBotId: cred.telegramBotId,
+          chatId: Number(cred.ownerUserId!),
+          kind: 'dm'
+        }),
+        label: 'your Telegram DM',
+        lastUsedAt
+      }
+    }
+  }
+  return best
 }
 
 export function parseTelegramConversationExternalId(id: string): TelegramConversationTarget | null {

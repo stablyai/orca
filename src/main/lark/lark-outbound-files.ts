@@ -71,6 +71,9 @@ export async function sendLarkFiles(input: {
   await input.drainReplies(parsed.appId)
   const prefix = createHash('sha256').update(replyId).digest('hex').slice(0, 32)
   for (const [index, file] of files.entries()) {
+    if (input.getClient(parsed.appId) !== client) {
+      return { sent: index, failed: 'unreachable' }
+    }
     const sendAs = async (asImage: boolean): Promise<OutboundFileRefusalReason | null> => {
       let phase: 'upload' | 'send' = 'upload'
       try {

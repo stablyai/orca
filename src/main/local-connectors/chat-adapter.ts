@@ -40,8 +40,6 @@ export type ChatAdapter = {
   readonly can: ChatCapabilities
   /** True when only the owner may ask and unauthorized senders are dropped silently (iMessage 1:1). */
   readonly ownerOnly?: boolean
-  /** Resolves the paired owner DM destination for proactive posts on this adapter, if paired. */
-  ownerPlace?(botId: string): Promise<OwnerPlaceTarget | null> | OwnerPlaceTarget | null
 }
 
 export const LOCAL_CHAT_ADAPTERS: Record<LocalConnectorSource, ChatAdapter> = {
