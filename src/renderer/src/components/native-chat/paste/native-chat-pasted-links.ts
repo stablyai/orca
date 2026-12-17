@@ -1,64 +1,18 @@
 import { clipboardHtmlMayHaveLinks } from '../../../../../shared/clipboard/clipboard-link-html'
+import {
+  anchorLabelText,
+  findWholeWordLabel,
+  formatMarkdownLink,
+  isAlreadyMarkdownLinked,
+  restoreNativeChatAnchorDestination,
+  shouldLinkNativeChatLabel
+} from '../../../../../shared/native-chat/links/native-chat-markdown-link-restore'
 
-const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:'])
 // A page dump with more links than this pastes as plain text rather than paying a long scan.
 const MAX_PASTED_LINKS = 256
 
-function linkUrl(href: string): URL | null {
-  try {
-    const url = new URL(href)
-    return LINK_PROTOCOLS.has(url.protocol) ? url : null
-  } catch {
-    return null
-  }
-}
-
-// URL parsing trims only leading and trailing C0 controls and ASCII space. A leading Unicode space
-// or control would make the URL fail to parse, so it is padding; a trailing one is encoded into the link.
-const LEADING_URL_PADDING = /^[\s\p{Cc}]+/u
-
-function trimUrlPadding(href: string): string {
-  let end = href.length
-  while (end > 0 && href.charCodeAt(end - 1) <= 0x20) {
-    end--
-  }
-  return href.slice(0, end).replace(LEADING_URL_PADDING, '')
-}
-
-function markdownLink(label: string, href: string): string {
-  const escapedLabel = label.replace(/[\\[\]]/g, '\\$&')
-  const destination = href
-    .replace(/\s/g, encodeURIComponent)
-    .replaceAll('(', '%28')
-    .replaceAll(')', '%29')
-  return `[${escapedLabel}](${destination})`
-}
-
-const WORD_CHAR = /[\p{L}\p{N}_]/u
 // Total characters label searches may pass over in one paste; short labels that only occur inside words would otherwise rescan the text per anchor.
 const MAX_SEARCHED_CHARS = 2 * 1024 * 1024
-
-/** The label's next whole-word occurrence, so a short label cannot land inside a longer word. */
-function findLabel(text: string, label: string, from: number, budget: { left: number }): number {
-  const startsWord = WORD_CHAR.test(label[0])
-  const endsWord = WORD_CHAR.test(label.at(-1) ?? '')
-  for (let start = from; budget.left > 0;) {
-    const at = text.indexOf(label, start)
-    budget.left -= (at === -1 ? text.length : at + 1) - start
-    if (at === -1) {
-      return -1
-    }
-    const end = at + label.length
-    if (
-      !(startsWord && at > 0 && WORD_CHAR.test(text[at - 1])) &&
-      !(endsWord && end < text.length && WORD_CHAR.test(text[end]))
-    ) {
-      return at
-    }
-    start = at + 1
-  }
-  return -1
-}
 
 // Hidden nodes never reach the plain text, so the alignment skips them.
 function isHiddenNode(node: Node): boolean {
@@ -73,10 +27,6 @@ function isHiddenNode(node: Node): boolean {
 // Nodes and characters the alignment may read before it falls back to findLabel.
 const MAX_ALIGNED_WALK_NODES = 10_000
 const MAX_ALIGNED_WALK_CHARS = 64 * 1024
-
-function anchorLabel(anchor: Node): string {
-  return (anchor.textContent ?? '').replace(/\s+/g, ' ').trim()
-}
 
 // Match the intervening prose too: an earlier copy of the label may be plain text.
 function alignedAnchorOffsets(
@@ -120,7 +70,7 @@ function alignedAnchorOffsets(
     if (anchorSet.has(node)) {
       at = skipWhitespace(text, at)
       // Markers the plain text adds (roman numerals, image alt text, checkboxes) shift the label.
-      if (!text.startsWith(anchorLabel(node), at)) {
+      if (!text.startsWith(anchorLabelText(node), at)) {
         return null
       }
       offsets.set(node, at)
@@ -158,7 +108,7 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
     return text
   }
   const doc = new DOMParser().parseFromString(html, 'text/html')
-  const anchors = doc.querySelectorAll('a[href]')
+  const anchors = doc.querySelectorAll('a[href], a[data-orca-bot-item]')
   if (anchors.length === 0 || anchors.length > MAX_PASTED_LINKS) {
     return text
   }
@@ -170,26 +120,27 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
     if (budget.left <= 0) {
       break
     }
-    const label = anchorLabel(anchor)
+    const label = anchorLabelText(anchor)
     let at = -1
     if (label) {
-      at = offsets ? (offsets.get(anchor) ?? -1) : findLabel(text, label, cursor, budget)
+      at = offsets ? (offsets.get(anchor) ?? -1) : findWholeWordLabel(text, label, cursor, budget)
     }
     if (at < cursor) {
       continue
     }
     const end = at + label.length
-    const href = trimUrlPadding(anchor.getAttribute('href') ?? '')
-    const url = linkUrl(href)
+    const resolved = restoreNativeChatAnchorDestination(
+      anchor.getAttribute('href'),
+      anchor.getAttribute('data-orca-bot-item')
+    )
     // Unlinked anchors still advance the cursor, so a later label cannot match inside them.
     const linked =
-      url &&
-      label !== href &&
-      label !== url.href &&
-      `mailto:${label}` !== href &&
+      resolved !== null &&
+      shouldLinkNativeChatLabel(label, resolved.destination, resolved.rawHref) &&
       // The plain flavor may already carry Markdown links.
-      !(text[at - 1] === '[' && text.startsWith('](', end))
-    result += text.slice(cursor, at) + (linked ? markdownLink(label, href) : label)
+      !isAlreadyMarkdownLinked(text, at, end)
+    result +=
+      text.slice(cursor, at) + (linked ? formatMarkdownLink(label, resolved.destination) : label)
     cursor = end
   }
   return result + text.slice(cursor)
@@ -198,14 +149,15 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
 /** Pasting one URL over selected words links them, as most message editors do. */
 export function linkedSelectionText(selected: string, pasted: string): string | null {
   const href = pasted.trim()
+  const resolved = restoreNativeChatAnchorDestination(href)
   if (
     !selected.trim() ||
     /[\r\n]/.test(selected) ||
     /\s/.test(href) ||
-    !linkUrl(href) ||
-    linkUrl(selected.trim())
+    !resolved ||
+    restoreNativeChatAnchorDestination(selected.trim())
   ) {
     return null
   }
-  return markdownLink(selected, href)
+  return formatMarkdownLink(selected, resolved.destination)
 }
