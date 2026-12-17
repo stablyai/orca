@@ -17,6 +17,8 @@ import {
   recordStructuredAgentSessionRanOptions
 } from './structured-agent-session-ran-options'
 
+import { recordPreClearMessageIds } from './structured-agent-session-launch-reset'
+
 type Context = Parameters<typeof recordStructuredAgentSessionRanOptions>[0]
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Observation fixtures provide every accessed store/session member; omitted collaborators are never read.
@@ -136,5 +138,29 @@ it('recovers saved choice from a delayed report without inventing an applied obs
     model: 'executed-model',
     observedAt: 34_000,
     inputId: 'input-with-execution'
+  })
+})
+
+it('retains direct execution identity while the real clear reducer suppresses saved-option refill', async () => {
+  const { context, child, sessionId, readRecord } = observationContext()
+  await recordStructuredAgentSessionRanOptions(context, sessionId, 7, {
+    executed: { model: 'seed-model' }
+  })
+  await context.deps.store.updateRecord(sessionId, {
+    kind: 'options',
+    args: { sessionId, fence: 7, now: 33_000, options: {} }
+  })
+  const session = context.sessions.get(sessionId)!
+  recordPreClearMessageIds(session, ['model'], ['queued-before-clear'])
+  context.now = () => 34_000
+  await recordStructuredAgentSessionRanOptions(context, sessionId, 7, {
+    clientMessageId: 'queued-before-clear',
+    executed: { model: 'executed-model' }
+  })
+  expect(readRecord().options).toEqual({})
+  expect(readStructuredAgentSessionExecutionIdentity(child)?.applied).toEqual({
+    model: 'executed-model',
+    observedAt: 34_000,
+    inputId: 'queued-before-clear'
   })
 })

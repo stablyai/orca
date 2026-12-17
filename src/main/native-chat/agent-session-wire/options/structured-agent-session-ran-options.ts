@@ -262,16 +262,6 @@ export async function recordStructuredAgentSessionRanOptions(
       executed && !executed.model && newerModel ? { ...executed, model: newerModel } : executed
     )
   }
-  if (
-    suppressRanOptionsAfterLaunchClear(
-      context.sessions.get(sessionId),
-      child,
-      record.options,
-      handed
-    )
-  ) {
-    return
-  }
   if (executed?.model && !handed.reportBackfill) {
     childRuns.set(child, {
       ...childRuns.get(child),
@@ -281,6 +271,16 @@ export async function recordStructuredAgentSessionRanOptions(
         inputId: handed.clientMessageId ?? null
       }
     })
+  }
+  if (
+    suppressRanOptionsAfterLaunchClear(
+      context.sessions.get(sessionId),
+      child,
+      record.options,
+      handed
+    )
+  ) {
+    return
   }
   const model = executed ? (executed.model ?? newerModel) : message?.model
   childRuns.set(child, { ...childRuns.get(child), owed: executed && !model ? handed : undefined })
