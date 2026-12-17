@@ -253,6 +253,7 @@ export class StructuredAgentSessionHostRuntimeState {
   }
 
   discardEventSink(sessionId: string): void {
+    this.acquireAborts.cancelReplay(sessionId)
     this.eventSinks.delete(sessionId)
     this.refreshActivity(sessionId)
   }

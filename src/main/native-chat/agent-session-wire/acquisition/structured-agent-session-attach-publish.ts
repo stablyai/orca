@@ -2,6 +2,8 @@ import type { AgentModelCatalogSource } from '../../agent-model-catalog/agent-mo
 // The attach's last commit: the child it spawned or kept becomes the session's, its sink the one
 // the session's events go through, and its open begins.
 
+import { providerRelayReattached } from '../../../provider-relay/app-provider-relays'
+import { reconcileKeptReplaySubmissions } from './structured-agent-session-kept-replay-reconcile'
 import type { AttachedJournal } from './structured-agent-session-attach'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
@@ -137,6 +139,9 @@ export async function publishAttachedChild(
   if (context.runtimeState.startFlights.takeLost(sessionId, candidate.child)) {
     candidate.child.outcomeLost = true
   }
+  if (owner === 'acquired') {
+    context.runtimeState.acquireAborts.cancelReplay(sessionId)
+  }
   indexProviderChild(conversation, candidate.child)
   context.runtimeState.startFlights.published(sessionId, candidate.child)
   if (attempt.startup) {
@@ -156,14 +161,19 @@ export async function publishAttachedChild(
   }
   if (exited && indexed) {
     await context.endExitedChild(sessionId, indexed, structuredAgentSessionEndedEventExit(exited))
-  } else if (attempt.startup && !opens) {
-    noteStructuredAgentSessionProviderStarted(
-      context.deps,
-      sessionId,
-      () =>
-        context.sessions.get(sessionId)?.child === candidate.child &&
-        candidate.child.catalogSource?.() !== false
-    )
+  } else {
+    if (attempt.startup && !opens) {
+      noteStructuredAgentSessionProviderStarted(
+        context.deps,
+        sessionId,
+        () =>
+          context.sessions.get(sessionId)?.child === candidate.child &&
+          candidate.child.catalogSource?.() !== false
+      )
+    }
+    if (owner === 'acquired' && indexed === candidate.child && providerRelayReattached(sessionId)) {
+      reconcileKeptReplaySubmissions(context, sessionId, candidate.child, candidate.sink)
+    }
   }
   context.publishStatus?.(sessionId)
   return true

@@ -71,6 +71,39 @@ export class RelayedProviderConsumption {
   private consumed = 0
   private readonly caughtUp = new Set<() => void>()
 
+  private cut?: { from: number; through: number }
+
+  replayCut(from: number, through = 0): void {
+    if (through > from && (!this.cut || through > this.cut.through)) {
+      this.cut = { from, through }
+      this.replayProgress?.()
+    }
+  }
+
+  replayProgress?: (live?: boolean) => void
+
+  /** An open item can retain daemon lines long after this reader has taken the replay. */
+  replayTaken(through: number, released: () => number, signal: AbortSignal): Promise<boolean> {
+    this.replayProgress?.(false)
+    return new Promise((resolve) => {
+      const cancel = () => check(false)
+      const check = (live = true) => {
+        // A daemon cut skips only the missing suffix. Already pushed records still need their reader.
+        const target =
+          this.cut && this.cut.through >= through ? Math.min(through, this.cut.from) : through
+        if (live && this.upTo(released()) < target) {
+          return
+        }
+        signal.removeEventListener('abort', cancel)
+        this.replayProgress = undefined
+        resolve(live)
+      }
+      this.replayProgress = check
+      signal.addEventListener('abort', cancel, { once: true })
+      check(!signal.aborted)
+    })
+  }
+
   constructor(private readonly onTaken: () => void) {}
 
   readonly taking: ProviderRelayRecordTaking = {
@@ -95,6 +128,7 @@ export class RelayedProviderConsumption {
         }
         this.onTaken()
       }
+      this.replayProgress?.()
       this.notifyCaughtUp()
     }
   }
@@ -126,12 +160,14 @@ export class RelayedProviderConsumption {
     this.lineSeqs.length = 0
     this.head = 0
     this.consumed = seq
+    this.replayProgress?.()
     this.notifyCaughtUp()
   }
 
   /** A line (or, with `line` false, only the cursor) went onto the stream; `seq` is the cursor now. */
   pushed(line: boolean, seq: number): void {
     if (this.mode === 'off') {
+      this.replayProgress?.()
       return
     }
     if (line) {
@@ -142,6 +178,7 @@ export class RelayedProviderConsumption {
     } else {
       this.after[this.after.length - 1] = seq
     }
+    this.replayProgress?.()
     if (this.mode === 'unclaimed' && this.after.length - this.head > MAX_UNCLAIMED_LINES) {
       this.mode = 'off'
       this.reset(0)

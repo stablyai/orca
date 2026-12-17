@@ -134,7 +134,13 @@ export type JournalWriterInputOperation =
   /** keepQueued releases a hold only: a card picked for another agent never joins the running turn. */
   | { kind: 'queue-steer'; messageId: string; keepQueued?: true }
   | { kind: 'queue-reopen-mark'; fence: number; since?: number; cause: JournalQueueReopenCause }
-  | { kind: 'pending-unknown'; fence: number; reason?: string }
+  | {
+      kind: 'pending-unknown'
+      fence: number
+      reason?: string
+      beforeOpen?: true
+      except?: readonly string[]
+    }
   | { kind: 'pending-reject'; fence: number; rejection: AgentJournalDispatchRejection }
   | {
       kind: 'queued-reject'

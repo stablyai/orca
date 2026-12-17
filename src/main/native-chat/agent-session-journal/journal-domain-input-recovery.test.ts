@@ -477,3 +477,74 @@ it('makes an uncertain command turn unverifiable without manufacturing a failure
   expect(f.item('orca:command-turn%3Acommand')?.body).toMatchObject({ state: 'unverifiable' })
   expect(f.item('orca:command-result%3Acommand')).toBeUndefined()
 })
+
+it('scopes beforeOpen pending-unknown to pre-open handed-over sends, honors except, is idempotent, and allows late acceptance', () => {
+  const f = fixture()
+  f.admit('pre-settled')
+  f.dispatch({
+    clientMessageId: 'pre-settled',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  f.admit('pre-held')
+  f.dispatch({
+    clientMessageId: 'pre-held',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+  f.admit('pre-unhanded')
+  const openedThrough = f.head()
+  f.admit('post-open')
+  f.dispatch({
+    clientMessageId: 'post-open',
+    state: 'pending',
+    turnScope: { kind: 'thread' },
+    fence: 1
+  })
+
+  expect(() => f.recover({ kind: 'pending-unknown', fence: 1, beforeOpen: true })).toThrow(
+    'journal restart recovery requires its captured opening boundary'
+  )
+
+  const settled = f.recover(
+    { kind: 'pending-unknown', fence: 1, beforeOpen: true, except: ['pre-held'] },
+    openedThrough
+  )
+  expect(settled.value).toEqual({ value: ['pre-settled'] })
+  expect(f.attempt('pre-settled')?.submission).toMatchObject({
+    dispatchState: 'unknown',
+    recovered: true,
+    reason: 'host_restarted_before_acknowledgement'
+  })
+  expect(f.attempt('pre-held')?.submission.dispatchState).toBe('pending')
+  expect(f.attempt('pre-unhanded')?.submission.dispatchState).toBe('pending')
+  expect(f.attempt('post-open')?.submission.dispatchState).toBe('pending')
+
+  expect(
+    f.recover(
+      { kind: 'pending-unknown', fence: 1, beforeOpen: true, except: ['pre-held'] },
+      openedThrough
+    ).value
+  ).toEqual({ value: [] })
+
+  f.transaction(() =>
+    applyJournalDomainDispatch(
+      f.db,
+      target,
+      {
+        kind: 'late-dispatch',
+        input: {
+          clientMessageId: 'pre-settled',
+          state: 'accepted',
+          providerIdentity: { provider: 'codex', threadId: 'thread', turnId: 'turn-1', ordinal: 0 },
+          fence: 1
+        }
+      },
+      now + 40
+    )
+  )
+  expect(f.attempt('pre-settled')?.submission.dispatchState).toBe('accepted')
+  expect(f.attempt('pre-settled')?.submission.providerItemId).toBe('codex:thread:turn-1:0')
+})

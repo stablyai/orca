@@ -48,6 +48,20 @@ describe('createCodexStructuredNotificationRetry', () => {
     vi.useRealTimers()
   })
 
+  it('keeps replay behind a refused echo until admission, including synchronous retry', async () => {
+    const { retries, translated } = codexReader([BACKPRESSURE, BACKPRESSURE])
+    retries.handle('s1', 'item/started', {})
+    const beforeRecovery = retries.drained('s1').then(() => [...translated])
+    await Promise.resolve()
+    retries.handle('s1', 'turn/completed', {})
+    expect(await beforeRecovery).toEqual(['item/started', 'turn/completed'])
+    const other = codexReader([BACKPRESSURE, BACKPRESSURE])
+    other.retries.handle('s1', 'item/started', {})
+    const cleared = other.retries.drained('s1')
+    other.retries.clear('s1', other.connection)
+    await expect(cleared).rejects.toThrow('closed before admission')
+  })
+
   it('resumes reading once a timer-driven retry drains the queue', () => {
     vi.useFakeTimers()
     const reader = codexReader([BACKPRESSURE, BACKPRESSURE])

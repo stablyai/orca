@@ -20,6 +20,7 @@ type RetryState = {
   timer: ReturnType<typeof setTimeout> | null
   running: boolean
   failed: boolean
+  drain?: PromiseWithResolvers<boolean>
 }
 
 // The queue reads only these members; translate gets the caller's own session back.
@@ -53,6 +54,7 @@ export function createCodexStructuredNotificationRetry<Session extends RetrySess
       return
     }
     states.delete(sessionId)
+    state.drain?.resolve(!state.failed)
     reading(state.connection, 'retry').resumeReading()
   }
 
@@ -157,6 +159,12 @@ export function createCodexStructuredNotificationRetry<Session extends RetrySess
   }
 
   return {
+    drained: async (id: string): Promise<void> => {
+      const state = states.get(id)
+      if (state && !(await (state.drain ??= Promise.withResolvers<boolean>()).promise)) {
+        throw new Error('Codex replay notification queue closed before admission')
+      }
+    },
     handle: (
       sessionId: string,
       method: string,
@@ -203,6 +211,7 @@ export function createCodexStructuredNotificationRetry<Session extends RetrySess
       if (state.timer) {
         clearTimeout(state.timer)
       }
+      state.failed = true
       state.events.length = 0
       state.bytes = 0
       release(sessionId, state)

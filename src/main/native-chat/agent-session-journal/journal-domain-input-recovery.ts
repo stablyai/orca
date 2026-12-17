@@ -10,10 +10,7 @@ import type { JournalWriterOperation } from './journal-writer-command'
 import type { ResolveDispatchInput } from './journal-store-contracts'
 import { journalSubmissionSelected } from './journal-submission-selector'
 import { journalPendingSubmissionResolutions } from './submissions/journal-pending-submission-recovery'
-import {
-  isUnansweredHandedOverSubmission,
-  unsentSendKeptAsCard
-} from './queued-messages/journal-unsent-send-hold'
+import * as unsent from './queued-messages/journal-unsent-send-hold'
 import { DISPATCH_DOUBT_HOST_RESTARTED } from './projection/journal-dispatch-doubt-reasons'
 import { applyJournalDomainDispatch } from './journal-domain-dispatch'
 import {
@@ -30,8 +27,8 @@ import {
 import { appendJournalSqlEvent } from './journal-sql-event-tail'
 import { journalSqlFailure } from './journal-sql-failure'
 import {
-  publishedQueuedBodyBytes,
-  queuedMessagePublishedBytesRefusal
+  publishedQueuedBodyBytes as bytes,
+  queuedMessagePublishedBytesRefusal as refuses
 } from './queued-messages/queued-message-published-bytes'
 
 export type JournalDomainInputRecoveryOperation = Extract<
@@ -97,7 +94,20 @@ export function applyJournalDomainInputRecovery(
     cursor,
     operation.kind === 'hold-unsent' ? null : []
   )
-  const selected = recoverableSubmissions(db, target)
+  let selected = recoverableSubmissions(db, target)
+  if (operation.kind === 'pending-unknown' && operation.beforeOpen) {
+    const { openedThrough } = facts
+    if (!openedThrough) {
+      throw new Error('journal restart recovery requires its captured opening boundary')
+    }
+    const held = new Set(operation.except)
+    selected = selected.filter(
+      ({ attemptSequence, submission }) =>
+        openedThrough.epoch === target.epoch &&
+        attemptSequence <= openedThrough.sequence &&
+        !held.has(submission.clientMessageId)
+    )
+  }
   if (operation.kind === 'hold-unsent') {
     return holdUnsent(db, target, operation, facts, savedAt, selected, result)
   }
@@ -165,7 +175,7 @@ function holdUnsent(
   const batch = selected
     .filter(({ submission, attemptSequence }) =>
       unrun
-        ? isUnansweredHandedOverSubmission(submission) &&
+        ? unsent.isUnansweredHandedOverSubmission(submission) &&
           (unrun === true || journalSubmissionSelected(unrun, () => result.cursor)(submission))
         : isQueuedAgentJournalSubmission(submission) &&
           (hold.cause === 'hostRestarted'
@@ -209,7 +219,7 @@ function holdUnsent(
           !rawBody.command
           ? rawBody
           : null
-        : unsentSendKeptAsCard(
+        : unsent.unsentSendKeptAsCard(
             {
               ...submission,
               queuedMessageId: adm.familyId ?? undefined,
@@ -228,9 +238,7 @@ function holdUnsent(
               FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')`)
             .get(target.sessionId, target.epoch)!.bytes
         )
-        if (
-          queuedMessagePublishedBytesRefusal(queuedBytes + publishedQueuedBodyBytes(body), true)
-        ) {
+        if (refuses(queuedBytes + bytes(body), true)) {
           body = null
         }
       }

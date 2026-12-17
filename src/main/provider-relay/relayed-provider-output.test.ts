@@ -44,6 +44,27 @@ function rig(passWhileHeld?: (line: string) => boolean) {
 const settle = () => new Promise((resolve) => setImmediate(resolve))
 
 describe('relayed provider output', () => {
+  it('waits past a bounded flush for the captured reader boundary without waiting for live traffic', async () => {
+    const { output } = rig(() => false)
+    output.recordTaking.claim()
+    output.line('relayData', 1, 'echo')
+    output.line('relayData', 2, 'later live traffic')
+    const signal = new AbortController()
+    let taken = false
+    const replay = output.replayTaken(1, signal.signal).then((ok) => (taken = ok))
+    await output.release()
+    await output.allTaken(0)
+    expect(taken).toBe(false)
+    output.recordTaking.taken()
+    expect(await replay).toBe(true)
+    expect(output.ackedThrough(1)).toBe(false)
+    const next = output.replayTaken(2, signal.signal)
+    signal.abort()
+    expect(await next).toBe(false)
+    output.stop()
+    expect(await output.replayTaken(3, new AbortController().signal)).toBe(false)
+  })
+
   it('keeps one journal barrier across attachment changes and settles canceled callers', async () => {
     const started = Promise.withResolvers<void>()
     const journal = Promise.withResolvers<boolean>()

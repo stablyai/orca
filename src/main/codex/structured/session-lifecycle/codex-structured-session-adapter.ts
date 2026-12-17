@@ -193,6 +193,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     return s && !s.ended ? s.connection.relay?.launchOutgrown?.(outdated, owes) : undefined
   }
   heldSends = (id: string) => this.sessions.get(id)?.dispatchEchoes.heldSends()
+  awaitKeptReplaySettled = (id: string) => this.notificationRetries.drained(id)
 
   holdsLiveProviderProcess = codexHoldsLiveProviderProcess(this.sessions, this.acquisitions)
   requiresCliUpgradeRestart = cliFreshness.codexCliUpgradeRestart(this.sessions)

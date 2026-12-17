@@ -4,10 +4,7 @@ import type { AgentSessionJournalIdentity } from '../../../../shared/agent-sessi
 import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionAdapter as Adapter } from './structured-agent-session-adapter'
 import type { StructuredAgentSessionAcquisitionReceipt } from '../startup/structured-agent-session-startup-attempt-contract'
-import type {
-  StructuredAgentRegistration,
-  StructuredAgentRegistry
-} from './structured-agent-registry'
+import type * as reg from './structured-agent-registry'
 
 import {
   acknowledgeSessionRouteRelease,
@@ -25,7 +22,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   private closePromise: Promise<void> | null = null
 
   constructor(
-    private readonly agents: StructuredAgentRegistry,
+    private readonly agents: reg.StructuredAgentRegistry,
     private readonly closeAdapters: () => Promise<void>
   ) {}
 
@@ -173,6 +170,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     this.live(i.sessionId)?.requiresModelTransitionRestart?.(i) ?? false
   capturePendingOutput: Adapter['capturePendingOutput'] = (i) =>
     this.live(i.sessionId)?.capturePendingOutput?.(i)
+  awaitKeptReplaySettled = (id: string, s: AbortSignal) =>
+    this.live(id)?.awaitKeptReplaySettled?.(id, s)
   heldSends = (id: string) => this.live(id)?.heldSends?.(id)
   holdsLiveProviderProcess = (id: string, gen: string): boolean =>
     this.live(id)?.holdsLiveProviderProcess?.(id, gen) ?? false
@@ -345,8 +344,8 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
     return adapter
   }
 
-  private capabilityOwner(sessionId: string, agent?: string): StructuredAgentRegistration | null {
-    const route = this.routes.get(sessionId)
+  private capabilityOwner(id: string, agent?: string): reg.StructuredAgentRegistration | null {
+    const route = this.routes.get(id)
     const live = route?.state === 'live' ? route.registration : null
     return live ?? (agent ? this.agents.registration(agent) : null)
   }
@@ -358,7 +357,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
 
   private requireAgent(
     identity: Pick<AgentSessionJournalIdentity, 'agent'>
-  ): StructuredAgentRegistration {
+  ): reg.StructuredAgentRegistration {
     const registration = this.agents.registration(identity.agent)
     if (!registration) {
       throw new Error(`structured sessions do not support ${identity.agent}`)
