@@ -1,13 +1,5 @@
-import {
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  realpathSync,
-  rmSync,
-  writeFileSync,
-  type Dirent
-} from 'node:fs'
-import { readdir, rm } from 'node:fs/promises'
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { lstat, readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
@@ -106,9 +98,9 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
 }
 
 /** Permission and I/O errors leave the home's state unknown, so only a missing path counts. */
-function isDefinitelyAbsent(path: string): boolean {
+async function isDefinitelyAbsent(path: string): Promise<boolean> {
   try {
-    lstatSync(path)
+    await lstat(path)
     return false
   } catch (error) {
     return isDefinitiveAbsence(error)
@@ -194,7 +186,7 @@ export class CodexManagedHomeLifecycle {
       managedHomePath = await this.paths.assert(candidatePath, expectedAccountId)
     } catch (error) {
       console.warn('[codex-accounts] Refusing to remove untrusted managed home:', error)
-      return isDefinitelyAbsent(candidatePath)
+      return await isDefinitelyAbsent(candidatePath)
     }
 
     const wslHome = parseWslUncPath(managedHomePath)
