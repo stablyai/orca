@@ -49,19 +49,26 @@ function listZedCliInstallPaths(command: string, platform: NodeJS.Platform): str
   )
 }
 
-function listCursorCliInstallPaths(command: string, platform: NodeJS.Platform): string[] {
-  // Linux/Windows PATH already covers `cursor`; only macOS GUI installs leave the shim off PATH.
-  if (command !== 'cursor' || platform !== 'darwin') {
-    return []
-  }
-  // Cursor may live under Grok Build.app after the IDE rebrand; keep the `cursor` shim basename
-  // so Open-in / remote-SSH launcher detection still treats it as Cursor (#71868).
-  return ['Cursor.app', 'Grok Build.app'].flatMap((app) =>
-    listMacApplicationsPaths(posix.join(app, 'Contents/Resources/app/bin/cursor'))
+function macAppShims(app: string, names: readonly string[]): string[] {
+  return names.flatMap((name) =>
+    listMacApplicationsPaths(posix.join(app, 'Contents/Resources/app/bin', name))
   )
 }
 
-/** An editor's bundled CLI, for GUI launches whose PATH lacks its optional shim (`code`, `zed`, `cursor`). */
+function listCursorCliInstallPaths(command: string, platform: NodeJS.Platform): string[] {
+  if ((command !== 'cursor' && command !== 'grok-build') || platform !== 'darwin') {
+    return []
+  }
+  // Cursor installs as Grok Build.app after the rebrand and may bundle `cursor`, `grok-build`, or `code`.
+  return command === 'grok-build'
+    ? macAppShims('Grok Build.app', ['grok-build', 'cursor', 'code'])
+    : [
+        ...macAppShims('Cursor.app', ['cursor', 'code']),
+        ...macAppShims('Grok Build.app', ['cursor', 'grok-build', 'code'])
+      ]
+}
+
+/** An editor's bundled CLI, for GUI launches whose PATH lacks its optional shim (`code`, `zed`, `cursor`, `grok-build`). */
 export function findBundledEditorCli(
   command: string,
   platform: NodeJS.Platform,
