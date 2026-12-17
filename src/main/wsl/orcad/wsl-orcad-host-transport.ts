@@ -53,7 +53,10 @@ export type WslOrcadHostTransportOptions = {
   spawn?: PipedProcessSpawner
   /** Default tar beat /mnt copy on win-lowspec (0.97s vs 1.6s/20MB); guest-mount opts into direct reads when visible. */
   uploadSource?: 'tar' | 'guest-mount'
-  /** Test seam: false runs every command on its own wsl.exe. */
+  /**
+   * false runs every command on its own wsl.exe: for one-shot transports (liveness reads, account
+   * facts, the uninstall stop) that would never reuse a loop, and for tests.
+   */
   commandLoops?: boolean
   /** Test seam for the loop pool's self-test timing. */
   commandLoopTiming?: Pick<WslCommandLoopPoolOptions, 'readyTimeoutMs' | 'retryBackoffMs' | 'now'>

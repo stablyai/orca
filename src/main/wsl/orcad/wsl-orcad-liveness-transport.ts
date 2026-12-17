@@ -57,7 +57,7 @@ export async function withStopFencedWslLivenessTransport<T>(
     try {
       return await read(fenceTransportOnStop(transport, fence))
     } finally {
-      // Idle loops end now rather than on their idle timer; a busy one (a held channel) stays.
+      // Ends nothing a caller still holds: a watch's bridge channel is its own wsl.exe.
       transport.dispose()
     }
   } finally {
