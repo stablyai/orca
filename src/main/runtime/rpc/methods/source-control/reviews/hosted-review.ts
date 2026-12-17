@@ -1,3 +1,4 @@
+import { readTaskFolderReview } from '../../../../../source-control/task-folder-review'
 import { getLocalProjectWorktreeGitOptions } from '../../../../../workspaces/execution-host/project-runtime-git-options'
 import { defineMethod } from '../../../core'
 import { supportsHostedReviewCreation } from '../../../../../../shared/source-control/hosted-review/hosted-review-creation-providers'
@@ -6,10 +7,18 @@ import {
   GitCodeConnection,
   HostedReviewCreate,
   HostedReviewCreationEligibility,
+  HostedReviewDetectProvider,
   HostedReviewForBranch
 } from '../../../../../../shared/rpc-contract/source-control/hosted-review-params'
 
 export const HOSTED_REVIEW_METHODS = [
+  defineMethod({
+    name: 'hostedReview.detectProvider',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: HostedReviewDetectProvider,
+    handler: async (params, { runtime }) => runtime.detectHostedReviewProvider(params.repo)
+  }),
   defineMethod({
     name: 'gitcode.testConnection',
     permission: 'workspace',
@@ -32,6 +41,12 @@ export const HOSTED_REVIEW_METHODS = [
     share: 'not-shared',
     params: HostedReviewForBranch,
     handler: async (params, { runtime }) => {
+      if (params.taskFolderWorktreeId) {
+        return readTaskFolderReview(runtime.requireStore(), params.taskFolderWorktreeId, {
+          ...params,
+          repoPath: params.repo
+        })
+      }
       const fallbackGitHubPR =
         params.linkedGitHubPR == null ? (params.fallbackGitHubPR ?? null) : null
       return runtime.getHostedReviewForBranch({

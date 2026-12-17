@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { parseGitHubIssueOrPRLink } from '../../../../shared/github/repositories/links'
 import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { getGitHubWorkItemRowHostId } from '@/store/github/work-items/work-item-routing'

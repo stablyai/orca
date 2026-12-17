@@ -1,3 +1,8 @@
+import {
+  usePreflightCardStatuses,
+  type ReviewProviderCardProps
+} from './source-control-preflight-card-status'
+import type { SettingsHostScope } from '../../settings/host-scope/settings-host-scope'
 import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
 import { useState, useEffect } from 'react'
 import { GitPullRequestArrow } from 'lucide-react'
@@ -13,16 +18,20 @@ import {
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { selectRepoByIdForActiveWorkspace } from '@/store/repos/active-workspace-repository'
-import { useAppStore } from '@/store'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { gitCodeAccessLabel } from './gitcode-access-label'
 
 export function GitCodeIntegrationCard({
-  host
-}: {
-  host: PreflightStatusHost | null
-}): React.JSX.Element {
+  hostScope,
+  pickedPreflight
+}: ReviewProviderCardProps): React.JSX.Element {
+  const preflight = usePreflightCardStatuses('gitcode', pickedPreflight)
+  const host = hostScope?.available === false ? null : preflight.host
   const environmentId = host?.target.kind === 'environment' ? host.target.environmentId : null
-  const repo = useAppStore((state) => selectRepoByIdForActiveWorkspace(state, state.activeRepoId))
+  const repo = useAppStoreFields(
+    ['repos', 'activeRepoId', 'activeWorkspaceExecutionHostId'],
+    (state) => selectRepoByIdForActiveWorkspace(state, state.activeRepoId)
+  )
   const repoId =
     repo &&
     host &&
@@ -35,6 +44,7 @@ export function GitCodeIntegrationCard({
       key={JSON.stringify([host?.target.kind, environmentId, repoId])}
       environmentId={environmentId}
       repoId={repoId}
+      hostScope={hostScope}
       host={host}
     />
   )
@@ -43,8 +53,10 @@ export function GitCodeIntegrationCard({
 function ConnectionCard({
   environmentId,
   repoId,
+  hostScope,
   host
 }: {
+  hostScope?: SettingsHostScope
   repoId?: string
   environmentId: string | null
   host: PreflightStatusHost | null
@@ -92,11 +104,11 @@ function ConnectionCard({
       icon={<GitPullRequestArrow className="size-5" />}
       name="GitCode"
       description={t('gitcode.viaCli', 'Via gc CLI')}
-      checking={!result && !failed}
+      checking={hostScope?.available !== false && !result && !failed}
       statusLabel={integrationStatusLabel(status, t)}
       statusTone={connected ? 'connected' : 'attention'}
     >
-      <ProviderAccountScopeDetails host={host}>
+      <ProviderAccountScopeDetails host={host} hostScope={hostScope}>
         {(result || failed) && (
           <p className="text-xs text-muted-foreground">
             {[

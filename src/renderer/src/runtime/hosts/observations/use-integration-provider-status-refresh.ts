@@ -1,37 +1,52 @@
 import { useEffect } from 'react'
-import type { PreflightStatusHost } from '@/store/slices/preflight/preflight'
+import { useShallow } from '@/store/shallow'
 import { getLocalPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import { localPreflightContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import {
   getEnvironmentRuntimeIdentityKey,
-  getProviderRuntimeContextKey,
-  useProviderRuntimeSessionGeneration
+  useEnvironmentRuntimeContextKey
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import type { SettingsHostScope } from '@/components/settings/host-scope/settings-host-scope'
-import { recomputeOn } from '@/lib/recompute-on'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
 
 export function useIntegrationProviderStatusRefresh(
-  hostScope?: SettingsHostScope
-): PreflightStatusHost | null {
-  const settings = useAppStore((s) => s.settings)
-  const preflightHost = useAppStore((s) => s.preflightStatusHost)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusContextKey = useAppStore((s) => s.preflightStatusContextKey)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
-  const linearStatusContextKey = useAppStore((s) => s.linearStatusContextKey)
-  const jiraStatusChecked = useAppStore((s) => s.jiraStatusChecked)
-  const jiraStatusContextKey = useAppStore((s) => s.jiraStatusContextKey)
-  const checkLinearConnection = useAppStore((s) => s.checkLinearConnection)
-  const checkJiraConnection = useAppStore((s) => s.checkJiraConnection)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const expectedPreflightContextKey = useAppStore((s) =>
-    localPreflightContextKey(getLocalPreflightContext(s))
+  hostScope?: SettingsHostScope,
+  reviewHostScope?: SettingsHostScope
+): boolean {
+  const environmentId = useAppStoreKey(
+    'settings',
+    (settings) => settings?.activeRuntimeEnvironmentId?.trim() || null
   )
-  const providerRuntimeSessionGeneration = useProviderRuntimeSessionGeneration()
-  const providerRuntimeContextKey = recomputeOn([providerRuntimeSessionGeneration], () =>
-    getProviderRuntimeContextKey(settings)
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
+  const preflightStatusContextKey = useAppStoreKey('preflightStatusContextKey')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
+  const linearStatusContextKey = useAppStoreKey('linearStatusContextKey')
+  const jiraStatusChecked = useAppStoreKey('jiraStatusChecked')
+  const jiraStatusContextKey = useAppStoreKey('jiraStatusContextKey')
+  const checkLinearConnection = appStoreActions.checkLinearConnection
+  const checkJiraConnection = appStoreActions.checkJiraConnection
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const { expectedPreflightContextKey, storePreflightRuntimeKey } = useAppStore(
+    useShallow((s) => {
+      const context = getLocalPreflightContext(s)
+      return {
+        expectedPreflightContextKey: localPreflightContextKey(context),
+        storePreflightRuntimeKey: context?.runtimeContextKey
+      }
+    })
   )
+  const reviewTarget = reviewHostScope?.target
+  const storeOwnsReviewTarget =
+    reviewTarget?.kind === 'environment'
+      ? storePreflightRuntimeKey?.startsWith(
+          `${getEnvironmentRuntimeIdentityKey(reviewTarget.environmentId)}#`
+        )
+      : storePreflightRuntimeKey === undefined
+  const usesStorePreflight =
+    !reviewHostScope || (reviewHostScope.available && storeOwnsReviewTarget === true)
+  const providerRuntimeContextKey = useEnvironmentRuntimeContextKey(environmentId)
   const preflightStatusCurrent = preflightStatusContextKey === expectedPreflightContextKey
   const linearStatusCurrent = linearStatusContextKey === providerRuntimeContextKey
   const jiraStatusCurrent = jiraStatusContextKey === providerRuntimeContextKey
@@ -49,12 +64,13 @@ export function useIntegrationProviderStatusRefresh(
     // Reopening re-asks only while a CLI is not signed in, so an outside sign-in shows up and a ready card never re-probes.
     const status = useAppStore.getState().preflightStatus
     if (
+      usesStorePreflight &&
       status &&
       (!status.gh.authenticated || (status.glab?.installed && !status.glab.authenticated))
     ) {
       void refreshPreflightStatus()
     }
-  }, [expectedPreflightContextKey, refreshPreflightStatus])
+  }, [expectedPreflightContextKey, refreshPreflightStatus, usesStorePreflight])
 
   useEffect(() => {
     if (!skipTaskTrackers && (!linearStatusCurrent || !linearStatusChecked)) {
@@ -63,11 +79,12 @@ export function useIntegrationProviderStatusRefresh(
     if (!skipTaskTrackers && (!jiraStatusCurrent || !jiraStatusChecked)) {
       void checkJiraConnection()
     }
-    if (!preflightStatusCurrent || !preflightStatusChecked) {
+    if (usesStorePreflight && (!preflightStatusCurrent || !preflightStatusChecked)) {
       void refreshPreflightStatus()
     }
   }, [
     skipTaskTrackers,
+    usesStorePreflight,
     checkJiraConnection,
     checkLinearConnection,
     jiraStatusChecked,
@@ -83,6 +100,5 @@ export function useIntegrationProviderStatusRefresh(
     providerRuntimeContextKey,
     refreshPreflightStatus
   ])
-
-  return preflightStatusChecked && preflightStatusCurrent ? preflightHost : null
+  return usesStorePreflight
 }

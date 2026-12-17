@@ -21,7 +21,7 @@ import type {
   TerminalHandleLeaf
 } from '../terminal/identity/terminal-handle-records'
 import type { TerminalWaiter } from '../terminal/wait/terminal-waiter'
-import type { OrchestrationCompatibilityTerminalAuthority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
+import type { OrchestrationCompatibilityTerminalAuthority as Authority } from '../orchestration/terminal-authority/orchestration-compatibility-authority'
 import type { TitleDisplayClear } from '../workspaces/process-listing/runtime-worktree-status-projection'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { WorkerTerminalResourceRow } from '../orchestration/terminal-authority/release/worker-terminal-ownership'
@@ -54,6 +54,7 @@ import type { PtyPane, PtyPaneSource } from '../terminal/surface/pty-pane-query'
 export abstract class RuntimeConstructionServices extends RuntimeAgentStatusReadContract {
   abstract getOrchestrationDb(): OrchestrationDb
   abstract getExistingOrchestrationDb(): OrchestrationDb | null
+  abstract withOrchestrationDb(write: (db: OrchestrationDb) => void): void
   abstract listRepos(): Repo[]
   abstract invalidateResolvedWorktreeCache(): void
   abstract invalidateWorktreeScanCacheForRepo(repoId: string): void
@@ -122,6 +123,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
   protected abstract readScreenClearingBlockedTailForPty(ptyId: string): string | null
   protected abstract isAgentSettledForDelivery(ptyId: string): boolean
   protected abstract readRuledScreen(ptyId: string | null | undefined): RuledScreen | null
+  abstract getPtyOutputSequence(ptyId: string): number
   protected abstract readOutputClockAt(ptyId: string | null | undefined): number | null
   protected abstract requestReattachedRepaint(ptyId: string): void
   protected abstract confirmReattachedRestTitle(ptyId: string, agent: TuiAgent): Promise<boolean>
@@ -183,9 +185,7 @@ export abstract class RuntimeConstructionServices extends RuntimeAgentStatusRead
     handle: string,
     context?: IdentityRead
   ): string | null
-  abstract getOrchestrationDispatchAuthority(
-    terminalHandle: string
-  ): OrchestrationCompatibilityTerminalAuthority | null
+  abstract getOrchestrationDispatchAuthority(handle: string, ctx?: IdentityRead): Authority | null
   abstract getOrchestrationFleetAgentStatusSnapshot(
     context?: IdentityRead,
     rows?: AgentStatusIpcPayload[]

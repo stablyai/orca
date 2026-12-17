@@ -29,6 +29,7 @@ export type HostedReviewCacheEntry<T> = {
 export type HostedReviewCache = Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
 
 export type HostedReviewFetchOptions = {
+  taskFolderRoute?: { target: RuntimeClientTarget; worktreeId: string }
   /** Source-qualified exact lookup; does not replace the branch’s selected review. */
   exactReviewKey?: string
   force?: boolean

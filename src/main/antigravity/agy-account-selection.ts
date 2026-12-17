@@ -7,7 +7,12 @@ import { getOptionalEmailAccountInlineLabel } from '../../shared/agent-accounts/
 type SelectionChangedListener = (committed: () => boolean) => void
 type Vault = {
   selectedAccountId: string | null
-  accounts: readonly { id: string; email: string | null; displayName?: string }[]
+  accounts: readonly {
+    id: string
+    email: string | null
+    displayName?: string
+    updatedAt?: number
+  }[]
 }
 type Process = { onExit(listener: () => void): void }
 /** Where a launch's preparation left agy's login: on `key`, prepared for `target`; `failure` says
@@ -22,19 +27,25 @@ export class AgyAccountSelection {
   /** Undefined until the host's vault was first read. */
   private selected: string | null | undefined
   private revision = 0
+  private choice = 0
+  get choiceRevision() {
+    return this.choice
+  }
   private emails = new Map<string, string>()
   private labels = new Map<string, string>()
+  private updatedAts = new Map<string, number>()
   private savedIds = new Set<string>()
   private readonly removedIds = new Set<string>()
   private readVault: (() => Promise<unknown>) | null = null
+  private readingVault: Promise<void> | null = null
   private readonly listeners = new Set<SelectionChangedListener>()
   private readonly processes = new Map<Process, string>()
   private readonly processCounts = new Map<string, number>()
   private readonly oldLoginsGone = new Set<() => void>()
   private readonly notMoved = new Set<(chat: AgyChatNotMoved) => void>()
-  // The selection the latest preparation failed to put agy's login on, until one reaches it or
-  // another is selected: relaunching a chat for it would only fail again.
-  private stuck: string | null = null
+  // The selection the latest preparation failed to put agy's login on and the login left on disk,
+  // until one reaches it or another is selected: relaunching a chat for it would only fail again.
+  private stuck: { target: string; holder: string } | null = null
   // A selection whose native drift repair wrote the credential but failed readback before cleanup ran.
   private pendingRepair: { accountId: string; from: string | null } | null = null
 
@@ -57,6 +68,7 @@ export class AgyAccountSelection {
     this.savedIds = nextSavedIds
     this.pruneRemovedIds()
     if (nextSavedIds.size === 0 && vault.selectedAccountId === null && this.processes.size === 0) {
+      this.stuck = null
       this.pendingRepair = null
     }
     this.emails = new Map(
@@ -68,14 +80,32 @@ export class AgyAccountSelection {
         return label ? [[account.id, label]] : []
       })
     )
+    this.updatedAts = new Map(
+      vault.accounts.flatMap((account) =>
+        typeof account.updatedAt === 'number' && Number.isFinite(account.updatedAt)
+          ? [[account.id, account.updatedAt]]
+          : []
+      )
+    )
     const before = this.selected
     this.selected = vault.selectedAccountId
     if (before !== undefined && before !== vault.selectedAccountId) {
+      this.choice++
       this.stuck = null
       this.pendingRepair = null
       this.revision += 1
       this.notify()
     }
+  }
+
+  /** Saved credential timestamp for `accountId`, when noted from the vault. */
+  updatedAt(accountId: string): number | undefined {
+    return this.updatedAts.get(accountId)
+  }
+
+  /** Monotonic counter bumped on every host selection or login change. */
+  selectionRevision(): number {
+    return this.revision
   }
 
   /** Marks an account ID as removed while any live tracked invocation still references it. */
@@ -108,7 +138,7 @@ export class AgyAccountSelection {
     accountId: string,
     options?: { repaired?: boolean }
   ): { repaired: boolean; pendingFrom?: string | null } {
-    const wasStuck = this.stuck !== null && accountId === this.stuck
+    const wasStuck = this.stuck !== null && accountId === this.stuck.target
     if (wasStuck) {
       this.stuck = null
     }
@@ -126,8 +156,13 @@ export class AgyAccountSelection {
 
   /** What a start records: the account it launches on. */
   readonly atLaunch = async (): Promise<string> => {
-    if (this.selected === undefined) {
-      await this.readVault?.().catch(() => undefined)
+    if (this.selected === undefined && this.readVault) {
+      this.readingVault ??= this.readVault()
+        .catch(() => undefined)
+        .then(() => {
+          this.readingVault = null
+        })
+      await this.readingVault
     }
     return this.selected ?? NONE
   }
@@ -140,16 +175,20 @@ export class AgyAccountSelection {
    *  fail. In memory only, so a send's check does no IO. */
   readonly target = (): string | null => {
     const current = this.current()
-    return current !== null && current === this.stuck ? null : current
+    return current !== null && current === this.stuck?.target ? null : current
   }
+
+  /** On-disk login holding `target` when its latest preparation failed, else null. */
+  readonly stuckHolder = (target: string): string | null =>
+    this.stuck?.target === target ? this.stuck.holder : null
 
   /** A failed preparation stops chats moving to its selection; the next evidence that agy's login
    *  holds it (a launch, listing, exit-time restore or the switch itself) lets them move again,
    *  each at its next send. */
   prepared(login: AgyPreparedLogin): void {
     if (login.failure !== undefined) {
-      this.stuck = login.target
-    } else if (this.stuck !== null && login.key === this.stuck) {
+      this.stuck = { target: login.target, holder: login.key }
+    } else if (this.stuck !== null && login.key === this.stuck.target) {
       this.stuck = null
       this.revision += 1
       this.notify()
@@ -300,7 +339,8 @@ export class AgyAccountSelection {
     }
   }
 
-  private hasTrackedProcess(key: string): boolean {
+  /** Whether any live Orca-started agy process is currently tracked for `key`. */
+  hasTrackedProcess(key: string): boolean {
     return (this.processCounts.get(key) ?? 0) > 0
   }
 

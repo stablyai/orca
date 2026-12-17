@@ -13,7 +13,8 @@ export function withAgentConversationRetention(
   return (set, get, api) => {
     let index = createAgentConversationCapacityIndex()
     const cap = (
-      candidate: AppState,
+      conversations: AppState['agentConversationsByPaneKey'],
+      layouts: AppState['terminalLayoutsByTabId'],
       current: AppState
     ): AppState['agentConversationsByPaneKey'] => {
       try {
@@ -21,7 +22,7 @@ export function withAgentConversationRetention(
           index = createAgentConversationCapacityIndex()
           index.cap(current.agentConversationsByPaneKey, current.terminalLayoutsByTabId)
         }
-        return index.cap(candidate.agentConversationsByPaneKey, candidate.terminalLayoutsByTabId)
+        return index.cap(conversations, layouts)
       } catch (error) {
         index = createAgentConversationCapacityIndex()
         throw error
@@ -53,7 +54,11 @@ export function withAgentConversationRetention(
             ) {
               return requested
             }
-            const entries = cap(requested, state)
+            const entries = cap(
+              requested.agentConversationsByPaneKey,
+              requested.terminalLayoutsByTabId,
+              state
+            )
             return entries === requested.agentConversationsByPaneKey
               ? requested
               : { ...requested, agentConversationsByPaneKey: entries }
@@ -76,12 +81,23 @@ export function withAgentConversationRetention(
             ) {
               return requested
             }
+            const ownPatch = { ...requested }
+            const hasConversations = Object.hasOwn(ownPatch, 'agentConversationsByPaneKey')
+            const hasLayouts = Object.hasOwn(ownPatch, 'terminalLayoutsByTabId')
+            if (!hasConversations && !hasLayouts) {
+              return requested
+            }
             const current = get()
-            const candidate = { ...current, ...requested }
-            const entries = cap(candidate, current)
-            return entries === candidate.agentConversationsByPaneKey
-              ? requested
-              : { ...requested, agentConversationsByPaneKey: entries }
+            const conversations = hasConversations
+              ? ownPatch.agentConversationsByPaneKey!
+              : current.agentConversationsByPaneKey
+            const layouts = hasLayouts
+              ? ownPatch.terminalLayoutsByTabId!
+              : current.terminalLayoutsByTabId
+            const entries = cap(conversations, layouts, current)
+            return entries === conversations
+              ? ownPatch
+              : { ...ownPatch, agentConversationsByPaneKey: entries }
           })
         }
       }

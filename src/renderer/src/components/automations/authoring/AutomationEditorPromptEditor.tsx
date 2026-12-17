@@ -6,7 +6,9 @@ import {
   syncContentOnMount,
   syncContentUpdate
 } from '@/components/editor/model-lifetime/buffer-text/monaco-content-sync'
+import { getModelText } from '@/components/editor/model-lifetime/buffer-text/monaco-model-file-text'
 import { isMonacoFindWidgetOpen } from '@/components/editor/monaco/monaco-find-widget'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { monacoTypographyOptions } from '@/lib/editor/appearance/editor-typography'
 import { useEditorTypography } from '@/lib/editor/appearance/use-editor-typography'
 import '@/lib/editor/monaco/monaco-setup'
@@ -29,7 +31,7 @@ function installPromptEditorEscapeDismiss(
   onDismissRef: { current?: () => void }
 ): () => void {
   const handleEscape = (event: KeyboardEvent): void => {
-    if (event.key !== 'Escape' || event.repeat) {
+    if (event.key !== 'Escape' || event.repeat || isImeOwnedKeyboardEvent(event)) {
       return
     }
     if (isMonacoFindWidgetOpen(target)) {
@@ -47,7 +49,10 @@ function installPromptEditorEscapeDismiss(
   return () => target.removeEventListener('keydown', handleEscape, true)
 }
 
-type AutomationEditorPromptEditorProps = {
+type AutomationEditorPromptEditorProps = Pick<
+  React.AriaAttributes,
+  'aria-invalid' | 'aria-describedby'
+> & {
   value: string
   placeholder: string
   ariaLabel: string
@@ -60,7 +65,8 @@ export function AutomationEditorPromptEditor({
   placeholder,
   ariaLabel,
   onChange,
-  onDismiss
+  onDismiss,
+  ...validation
 }: AutomationEditorPromptEditorProps): React.JSX.Element {
   const typography = useEditorTypography()
   const editorRef = useRef<editor.IStandaloneCodeEditor | null>(null)
@@ -89,7 +95,9 @@ export function AutomationEditorPromptEditor({
       if (isApplyingProgrammaticContentRef.current) {
         return
       }
-      const next = nextValue ?? ''
+      // The wrapper emits getValue(), which drops a leading BOM that the syncs compare against.
+      const model = editorRef.current?.getModel()
+      const next = model ? getModelText(model) : (nextValue ?? '')
       lastSyncedContentRef.current = next
       onChange(next)
     },
@@ -136,10 +144,11 @@ export function AutomationEditorPromptEditor({
 
   return (
     <div
+      {...validation}
       data-slot={AUTOMATION_PROMPT_EDITOR_SLOT}
       className={cn(
         'code-editor-colors relative min-h-0 w-full flex-1 overflow-hidden rounded-lg border border-border/70 bg-editor-surface @max-[35rem]:min-h-[max(12rem,40vh)]',
-        'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50',
+        'focus-within:border-ring focus-within:ring-[3px] focus-within:ring-ring/50 aria-invalid:border-destructive aria-invalid:ring-destructive/20',
         // Tint Monaco’s placeholder token as ghost text rather than typed content.
         '[--vscode-editor-placeholder-foreground:color-mix(in_srgb,var(--muted-foreground)_50%,transparent)]'
       )}

@@ -2,20 +2,25 @@
 // reopening member chats on every send.
 import {
   botGroupCompletedText,
+  botGroupTurnEndFields,
   botGroupTurnReplyText,
   type BotGroupMessage,
   type BotGroupTurn
 } from '../../shared/bots/bot-group'
-import type { AgentJournalRenderItem } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { stripQuietBotMarker } from '../../shared/bot-quiet-result'
+import type { BotGroupTurnStretch } from '../../shared/bots/bot-group-turn-takeovers'
+import type { AgentTurnOutcome } from '../../shared/agent-status/lifecycle/agent-turn-outcome'
+import { isQuietBotResult, stripQuietBotMarker } from '../../shared/bot-quiet-result'
 import { botChatReads } from './bot-chat-reads'
+import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
 /** Each finished turn's reply text, keyed by operation: saved when the turn ended, or a retired
  *  member's from its frozen rows. Only turns saved before replies were read their member's chat. */
 export async function completedGroupReplies(
   groups: BotGroupRuntime,
-  messages: readonly BotGroupMessage[]
+  messages: readonly BotGroupMessage[],
+  /** Its room, whose person posts take over turns they join; absent, none does. */
+  room?: Pick<BotGroupMessage, 'groupId' | 'threadId'>
 ): Promise<Map<string, string>> {
   const turns = messages.flatMap((message) => message.turns)
   const unsaved = Map.groupBy(
@@ -23,10 +28,16 @@ export async function completedGroupReplies(
     (turn) => turn.sessionId
   )
   const reads = botChatReads(groups.runtime)
-  const read = new Map<string, AgentJournalRenderItem[]>()
+  const takesOver = room ? botGroupRoomTakesOver(groups, room) : undefined
+  const read = new Map<string, BotGroupTurnStretch>()
   for (const [sessionId, sessionTurns] of unsaved) {
-    for (const [operationId, items] of await reads.turnItems(sessionId, sessionTurns)) {
-      read.set(operationId, items)
+    for (const [operationId, stretch] of await reads.turnItems(
+      sessionId,
+      sessionTurns,
+      undefined,
+      takesOver
+    )) {
+      read.set(operationId, stretch)
     }
   }
   // Each message as it stands now: the reads above may have let an answer, error or reply land on it.
@@ -39,10 +50,11 @@ export async function completedGroupReplies(
   const replies = new Map<string, string>()
   const completed = new Map<string, string>()
   for (const turn of turns) {
-    const reply =
+    const rawReply =
       turn.reply === undefined
-        ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId) ?? [])
+        ? botGroupCompletedText(turn.frozenItems ?? read.get(turn.operationId)?.items ?? [])
         : turn.reply
+    const reply = rawReply && isQuietBotResult(rawReply) ? null : rawReply
     if (reply) {
       replies.set(turn.operationId, reply)
     }
@@ -57,23 +69,36 @@ export async function completedGroupReplies(
   }
   // What a read settles is saved too, so the next post reads that chat no more: the reply, or null
   // for a turn that ended without one (stopped, failed). Saved on the message as it stands now.
-  const settled = new Map<string, string | null>()
-  for (const [operationId, items] of read) {
-    const ended = items.some((item) => item.body.kind === 'turn' && item.body.state !== 'running')
-    if (replies.has(operationId) || ended) {
-      settled.set(operationId, replies.get(operationId) ?? null)
+  const settled = new Map<
+    string,
+    { reply: string | null; outcome?: AgentTurnOutcome; durationMs?: number; continuedBy?: string }
+  >()
+  for (const [operationId, { items, continuedBy }] of read) {
+    const row = items.find((item) => item.body.kind === 'turn' && item.body.state !== 'running')
+    if (replies.has(operationId) || row) {
+      const end = row?.body.kind === 'turn' ? botGroupTurnEndFields(row.body) : {}
+      settled.set(operationId, {
+        reply: replies.get(operationId) ?? null,
+        ...(continuedBy ? { continuedBy } : {}),
+        ...end
+      })
     }
   }
   const found = (turn: BotGroupTurn) => turn.reply === undefined && settled.has(turn.operationId)
+  const changedGroups = new Set<string>()
   for (const message of current) {
     if (message?.turns.some(found)) {
       groups.store.update({
         ...message,
         turns: message.turns.map((turn) =>
-          found(turn) ? { ...turn, reply: settled.get(turn.operationId) } : turn
+          found(turn) ? { ...turn, ...settled.get(turn.operationId) } : turn
         )
       })
+      changedGroups.add(message.groupId)
     }
+  }
+  for (const groupId of changedGroups) {
+    groups.changed(groupId)
   }
   return completed
 }

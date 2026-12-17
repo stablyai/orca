@@ -38,31 +38,25 @@ export function ThemeModeControl({
       icon: Sun
     }
   ]
-  const activeTheme = themes.find(({ id }) => id === value) ?? themes[0]
-
   return (
-    <div className="flex items-center gap-3">
-      <SettingsSegmentedControl
-        ariaLabel={t('components.onboarding.theme.looks.colorMode', 'Color mode')}
-        value={value}
-        onChange={onChange}
-        size="icon"
-        overlayTooltip
-        options={themes.map(({ id, label, hint, icon: Icon }) => {
-          const description = `${label} · ${hint}`
-          return {
-            value: id,
-            label: <Icon className="size-3.5" />,
-            ariaLabel: description,
-            tooltip: description
-          }
-        })}
-      />
-      <span className="text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{activeTheme.label}</span>
-        {' · '}
-        {activeTheme.hint}
-      </span>
-    </div>
+    <SettingsSegmentedControl
+      ariaLabel={t('components.onboarding.theme.looks.colorMode', 'Color mode')}
+      value={value}
+      onChange={onChange}
+      size="sm"
+      wrap={false}
+      overlayTooltip
+      options={themes.map(({ id, label, hint, icon: Icon }) => ({
+        value: id,
+        label: (
+          <span className="flex items-center gap-1.5 whitespace-nowrap">
+            <Icon className="size-3.5 shrink-0" />
+            <span>{label}</span>
+          </span>
+        ),
+        ariaLabel: `${label} · ${hint}`,
+        tooltip: hint
+      }))}
+    />
   )
 }

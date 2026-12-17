@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Globe, Monitor, Server } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -23,9 +24,10 @@ import {
   type ClientHostViewerAnswer
 } from '@/runtime/browser/client-hosting/use-client-host-viewer'
 import type { Translate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 function runtimeHostLabel(
-  settings: GlobalSettings | null,
+  settings: Pick<GlobalSettings, 'hostSettingOverrides'>,
   environmentId: string,
   environmentName: string | undefined
 ): string {
@@ -52,8 +54,8 @@ function EgressIndicatorButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
+  const openSettingsTarget = appStoreActions.openSettingsTarget
+  const openSettingsPage = appStoreActions.openSettingsPage
   return (
     <Popover modal={false} open={open} onOpenChange={setOpen}>
       {/* Why: suppress the hover tooltip while the popover is open — both anchor below the icon and would overlap. */}
@@ -117,9 +119,20 @@ export function SshEgressIndicator({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const settings = useAppStore((s) => s.settings)
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
+  )
+  const browserSshWorkspaceRoutingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingEnabled
+  )
+  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingDisabledTargetIds
+  )
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const host = parseExecutionHostId(executionHostId)
   const environment =
     host?.kind === 'runtime'
@@ -127,16 +140,20 @@ export function SshEgressIndicator({
       : undefined
   const routeEligibility = resolveSshWorkspaceBrowserRouteEligibility(
     executionHostId,
-    settings,
+    { browserSshWorkspaceRoutingEnabled, browserSshWorkspaceRoutingDisabledTargetIds },
     runtimeEnvironments
   )
   const targetId = routeEligibility?.targetId
   const routed = routeEligibility?.eligible ?? false
   const hostLabel =
     host?.kind === 'runtime'
-      ? runtimeHostLabel(settings, host.environmentId, environment?.name)
+      ? runtimeHostLabel({ hostSettingOverrides }, host.environmentId, environment?.name)
       : targetId
-        ? (getHostSettingOverride(settings, toSshExecutionHostId(targetId), 'displayLabel') ??
+        ? (getHostSettingOverride(
+            { hostSettingOverrides },
+            toSshExecutionHostId(targetId),
+            'displayLabel'
+          ) ??
           sshTargetLabels.get(targetId) ??
           targetId)
         : null
@@ -230,12 +247,20 @@ export function RemoteRuntimeEgressIndicator({
   presentation: 'client-hosted' | 'streamed'
 }): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
-  const environmentName = useAppStore(
-    (s) =>
-      s.runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
   )
-  const hostLabel = runtimeHostLabel(settings, runtimeEnvironmentId, environmentName)
+  const environmentName = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) =>
+      runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name
+  )
+  const hostLabel = runtimeHostLabel(
+    { hostSettingOverrides },
+    runtimeEnvironmentId,
+    environmentName
+  )
   const clientHosted = presentation === 'client-hosted'
   const viewer = useClientHostViewer(runtimeEnvironmentId, clientHosted)
   const copy = remoteRuntimeEgressCopy(t, { presentation, viewer, hostLabel })

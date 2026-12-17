@@ -77,7 +77,7 @@ export function parseWorkspaceReferenceUrl(
 ): WorkspaceAttachment {
   const url = referenceUrl(input)
   const knownProvider = referenceHostProvider(url.hostname)
-  const item = parseReferenceRoute(url, knownProvider ?? providerHint)
+  const item = parseReferenceRoute(url, knownProvider ?? providerHint, input)
   if (
     (knownProvider && item.provider !== knownProvider) ||
     (providerHint && item.provider !== providerHint)
@@ -89,7 +89,8 @@ export function parseWorkspaceReferenceUrl(
 
 function parseReferenceRoute(
   url: URL,
-  providerHint?: WorkspaceAttachment['provider']
+  providerHint: WorkspaceAttachment['provider'] | undefined,
+  input: string
 ): WorkspaceAttachment {
   if (url.hostname === 'gitcode.com') {
     const pull = /^(\/[^/]+\/[^/]+)\/(?:merge_requests|pulls?)\/(\d+)(?:\/.*)?$/.exec(url.pathname)
@@ -114,7 +115,7 @@ function parseReferenceRoute(
   // Git hosts (and Bitbucket Server /repos/ file views) also serve /browse/KEY-1 paths.
   const jira =
     (!providerHint || providerHint === 'jira') && !url.pathname.includes('/repos/')
-      ? parseJiraIssueUrl(url.href)
+      ? parseJiraIssueUrl(input)
       : null
   if (jira) {
     url.pathname = `${jira.sitePath}/browse/${jira.issueKey}`
@@ -140,7 +141,7 @@ function parseReferenceRoute(
       gitlab[3]
     )
   }
-  const azure = /^(\/.+\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
+  const azure = /^((?:\/.+)?\/_git\/[^/]+)\/pullrequest\/(\d+)(?:\/.*)?$/.exec(url.pathname)
   if (azure) {
     return numberedReference(url, 'azure-devops', 'pr', `${azure[1]}/pullrequest`, azure[2])
   }
@@ -148,7 +149,7 @@ function parseReferenceRoute(
   if (
     bitbucket &&
     (url.hostname === 'bitbucket.org' ||
-      /\/projects\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
+      /\/(?:projects|users)\/[^/]+\/repos\/[^/]+$/.test(bitbucket[1]) ||
       providerHint === 'bitbucket')
   ) {
     return numberedReference(url, 'bitbucket', 'pr', `${bitbucket[1]}/pull-requests`, bitbucket[2])

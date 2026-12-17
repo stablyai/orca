@@ -4,10 +4,7 @@ import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remot
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import type { PublishedTab } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import { setFrameDrawnServerWorkspaces } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import {
-  indexMirroredTerminalSurfaces,
-  resetMirroredTerminalHandlesForTests
-} from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
+import { resetMirroredTerminalHandlesForTests } from '../../web-session-tabs-sync/terminal-handles/mirrored-terminal-handle-index'
 import { mainLayoutFrameSender } from '../testing/main-loaded-layout-frames.test-fixture'
 import {
   CAPABLE,
@@ -19,9 +16,7 @@ import {
   senderSnapshot,
   serverLayout,
   serverTerminalTab,
-  sessionTabs,
   settle,
-  surface,
   WT
 } from './testing/server-layout-frames.test-fixture'
 
@@ -75,22 +70,12 @@ it('replaces a pane binding the window wrote ahead of the frames when another pa
   harness.install(store)
   const stream = mocks.streams!.openTo(ENV)
   const sender = mainLayoutFrameSender()
-  const first = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')
+  const first = serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1', undefined, 'handle-1')
   const bound = serverLayout([
     first,
-    serverTerminalTab('host-tab-2', SECOND_LEAF_ID, 'server-pty-2')
+    serverTerminalTab('host-tab-2', SECOND_LEAF_ID, 'server-pty-2', undefined, 'handle-2')
   ])
   mocks.streams!.send(stream, senderSnapshot(sender, { [WT]: bound }, 1))
-  indexMirroredTerminalSurfaces(
-    ENV,
-    sessionTabs(
-      [
-        surface('host-tab-1', LEAF_ID, 'handle-1'),
-        surface('host-tab-2', SECOND_LEAF_ID, 'handle-2')
-      ],
-      2
-    )
-  )
   await settle()
 
   // The first tab's pane binds a terminal the frames do not name yet, as a wake that beats them does.

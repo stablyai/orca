@@ -1,4 +1,6 @@
+import type { AgentCliAutoUpdateState } from '../../../shared/updater/agent-cli-update-mode'
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PerfNoticeId } from '../../../shared/perf-notices/perf-notice-settings'
 import type {
   TerminalConfigImportPreview,
@@ -42,7 +44,19 @@ export const settingsApi = {
   onChanged: (callback: (updates: Record<string, unknown>) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, updates: Record<string, unknown>): void =>
       callback(updates)
-    ipcRenderer.on('settings:changed', listener)
-    return () => ipcRenderer.removeListener('settings:changed', listener)
+    return subscribeToIpc('settings:changed', listener)
   }
 } satisfies PreloadApi['settings']
+
+export const agentCliAutoUpdateApi = {
+  getState: (): Promise<AgentCliAutoUpdateState> =>
+    ipcRenderer.invoke('agentCliAutoUpdate:getState'),
+  evaluate: (): Promise<void> => ipcRenderer.invoke('agentCliAutoUpdate:evaluate'),
+  claimPrompt: (): Promise<{ claimed: boolean }> =>
+    ipcRenderer.invoke('agentCliAutoUpdate:claimPrompt'),
+  onChanged: (callback: (state: AgentCliAutoUpdateState) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, state: AgentCliAutoUpdateState) =>
+      callback(state)
+    return subscribeToIpc('agentCliAutoUpdate:changed', listener)
+  }
+}
