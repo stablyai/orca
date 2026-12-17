@@ -28,7 +28,7 @@ import type {
   AgentJournalToolCallState
 } from '../agent-session/journal/agent-session-journal-types'
 import type { AgentType } from '../agent-status/contracts/agent-status-types'
-import type { NativeChatToolMetadata } from './tools/native-chat-tool-identity'
+import type { NativeChatToolCallBlockMetadata } from './tools/native-chat-tool-identity'
 import type {
   AgentJournalAutomationSavedItem,
   AgentJournalWaitEndedItem,
@@ -101,7 +101,7 @@ export type NativeChatTextBlock = {
 } & NativeChatBotCardFields
 
 /** Tool arguments remain unknown because provider shapes differ; renderers preview the serialized payload. */
-export type NativeChatToolCallBlock = NativeChatToolMetadata & {
+export type NativeChatToolCallBlock = NativeChatToolCallBlockMetadata & {
   type: 'tool-call'
   name: string
   input: unknown
@@ -279,8 +279,6 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
   parentId?: string
   /** How a user message was delivered when it was not an ordinary prompt. */
   sentAs?: AgentJournalMessageSendMode
-  /** On a person's message: how many automation result notes went to the agent with it. */
-  automationResultsCarried?: number
   /** Its text was shortened to fit the copy sent to this client; the host keeps it whole. */
   shortened?: true
   /** The journal row's own lifecycle; absent means unknown, never live. */
@@ -305,6 +303,7 @@ export type NativeChatMessage = NativeChatJournalRowFields & {
    *  owner's card answer: nothing, since the card shows its receipt. On Orca's turn handing the bot a
    *  workspace: a divider, and the owner's goal as their words. */
   orcaNotice?: 'bot-created' | 'card-answer' | 'took-over'
+  restartContinuation?: true
   /** Beside `took-over`: what its divider and goal show. */
   tookOver?: TookOverNotice
   /** On a bot automation run's message: the run, drawn as the automation's row, never the person's. */

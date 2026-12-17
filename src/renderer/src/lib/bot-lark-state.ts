@@ -32,8 +32,14 @@ function larkShape(current: BotLarkView): string | null {
     current.lark.apps.map((app) => [
       app.appId,
       app.region,
+      app.botName,
+      app.tenantName,
+      app.ownerName,
       app.wsState,
+      app.wsFailureReason,
       app.groupMsgStatus,
+      app.appEnabled,
+      app.canSendReplies,
       app.ownerOpenId,
       app.pairingCode,
       app.lastInboundMessageAt
@@ -45,7 +51,8 @@ const lark = createConnectorHostState<BotLarkView>({
   loading: { status: 'loading' },
   ask: askLark,
   shape: larkShape,
-  returnUrl: () => null
+  returnUrl: () => null,
+  followBotsSettings: (view) => view.status === 'ready' || view.status === 'failed'
 })
 
 export const readBotLark = lark.read

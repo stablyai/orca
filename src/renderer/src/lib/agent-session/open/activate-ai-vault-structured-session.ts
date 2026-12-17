@@ -20,7 +20,11 @@ import type {
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { nativeChatRestartStillStarting } from '@/components/native-chat-recovery/offers/native-chat-restart-runtimes'
 import { showChatOpenUnavailable, type ChatOpenUnavailable } from './chat-open-failure-toast'
-import { openOnPairedServer, pairedServerToAsk } from './paired-server-open'
+import {
+  followPairedOpenRedirect,
+  selectPairedOpenRedirect,
+  type PairedOpenRedirect
+} from './remote-paired-server-redirect'
 import { openingSessionId } from './structured-session-restore'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
 import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
@@ -32,44 +36,23 @@ import {
 } from './open-bot-group-member-room'
 import { openingPairedHostId, selectsOtherHost } from './structured-session-open-host'
 import { focusOpenSessionInTwinRow } from './twin-row-session-focus'
+import { structuredSessionOpenFeedbackText } from './structured-session-open-feedback-text'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 
 type StructuredSessionActivationDeps = StructuredSessionOpenAdapterDeps &
   StructuredSessionOpenFeedback
 
 /** `terminalGone` replaces the shared pane-unavailable notice for callers that name the agent themselves;
- *  `notLocated` the one for an agent its host answered it cannot find. */
+ *  `notLocated` the one for an agent its host answered it cannot find. `ended` replaces every "nothing
+ *  to open" answer (not found, chat removed, terminal exited) for an agent the caller knows has ended,
+ *  so it can say how the agent ended instead. */
 export type StructuredSessionOpenFeedback = {
   unavailable: (agent?: string, context?: ChatOpenUnavailable) => void
   gone: (agent?: string) => void
   hostCannotOpen: (agent?: string) => void
   terminalGone?: () => void
   notLocated?: (agent?: string) => void
-}
-
-/** The open remedies' words, so labelled opens (the orchestration panel) say the same thing. */
-export const structuredSessionOpenFeedbackText = {
-  gone: () =>
-    translate(
-      'auto.lib.activateAiVaultStructuredSession.gone',
-      'This chat is no longer on this host, so it cannot be reopened here.'
-    ),
-  hostCannotOpen: () =>
-    translate(
-      'auto.lib.activateAiVaultStructuredSession.hostCannotOpen',
-      "This chat can't be reopened until Orca is updated."
-    ),
-  notLocated: (agent?: string) =>
-    agent
-      ? translate(
-          'auto.lib.activateAiVaultStructuredSession.notLocatedNamed',
-          "Orca can't find where {{agent}} is running, so it can't open it.",
-          { agent }
-        )
-      : translate(
-          'auto.lib.activateAiVaultStructuredSession.notLocated',
-          "Orca can't find where this agent is running, so it can't open it."
-        )
+  ended?: (agent?: string) => void
 }
 
 export const structuredSessionOpenFeedback: StructuredSessionOpenFeedback = {
@@ -153,6 +136,8 @@ export async function activateAiVaultStructuredSession(
 
 type DesktopStructuredSessionOpenOptions = {
   target?: RuntimeClientTarget
+  pairedServer?: string
+  allowPairedRedirect?: boolean
   deps?: StructuredSessionActivationDeps
   locate?: StructuredSessionOpenDeps['locate']
   feedback?: StructuredSessionOpenFeedback
@@ -180,11 +165,13 @@ async function openDesktopStructuredSessionWhileCurrent(
   options: DesktopStructuredSessionOpenOptions,
   current: () => boolean
 ): Promise<StructuredSessionOpenResult> {
-  const { target, deps, locate, feedback, retry } = options
+  const { target, deps, locate, feedback, retry, allowPairedRedirect = true } = options
+  const agent = source.kind === 'sender' ? source.displayName : source.agent
+  const base = feedback ?? deps ?? structuredSessionOpenFeedback
   // Read when the open starts: the selection may move before it settles.
   const pairedHostId = openingPairedHostId(source, target)
   const retryOpen = retry === 'open' ? () => openDesktopStructuredSession(source, options) : retry
-  let pairedServer: string | undefined
+  let redirect: PairedOpenRedirect | undefined
   let groupMember: LocatedBotGroupMember | undefined
   const result = await openDesktopStructuredSessionInteraction(source, {
     target,
@@ -198,43 +185,43 @@ async function openDesktopStructuredSessionWhileCurrent(
       if (groupMember) {
         return
       }
-      pairedServer = pairedServerToAsk(answer, owner)
-      if (!pairedServer) {
-        presentDesktopStructuredSession(
-          answer,
-          source,
-          feedback ?? deps ?? structuredSessionOpenFeedback,
-          pairedHostId,
-          { owner, retry: retryOpen }
-        )
+      redirect = allowPairedRedirect
+        ? selectPairedOpenRedirect(answer, owner, options.pairedServer)
+        : undefined
+      if (!redirect) {
+        presentDesktopStructuredSession(answer, source, base, pairedHostId, {
+          owner,
+          retry: retryOpen
+        })
       }
     }
   })
   if (groupMember) {
-    return openLocatedBotGroupMemberRoom(
-      groupMember,
-      source.kind === 'sender' ? source.displayName : source.agent,
-      {
-        current: () => current() && deps?.current?.() !== false,
-        feedback: feedback ?? deps ?? structuredSessionOpenFeedback,
-        retry: retryOpen ?? (() => openDesktopStructuredSession(source, options)),
-        signal: deps?.signal
-      }
-    )
+    return openLocatedBotGroupMemberRoom(groupMember, agent, {
+      current: () => current() && deps?.current?.() !== false,
+      feedback: base,
+      retry: retryOpen ?? (() => openDesktopStructuredSession(source, options)),
+      signal: deps?.signal
+    })
   }
-  if (!pairedServer || !current()) {
-    return pairedServer ? { kind: 'superseded' } : result
+  if (!redirect) {
+    return result
   }
-  // This computer started it on a paired server, which alone knows where it runs: ask there, as
-  // `worker-show --environment` does.
-  const agent = source.kind === 'sender' ? source.displayName : source.agent
-  const base = feedback ?? deps ?? structuredSessionOpenFeedback
-  return openOnPairedServer(pairedServer, agent, base, (host, onServer) =>
-    openDesktopStructuredSessionWhileCurrent(
-      source,
-      { ...options, locate: undefined, target: host, feedback: onServer },
-      current
-    )
+  const redirectOptions = (host: RuntimeClientTarget, onHost: StructuredSessionOpenFeedback) => ({
+    ...options,
+    pairedServer: undefined,
+    allowPairedRedirect: false,
+    locate: undefined,
+    target: host,
+    feedback: onHost
+  })
+  return followPairedOpenRedirect(
+    redirect,
+    agent,
+    base,
+    (host, onHost) =>
+      openDesktopStructuredSessionWhileCurrent(source, redirectOptions(host, onHost), current),
+    { current: () => current() && deps?.current?.() !== false, signal: deps?.signal }
   )
 }
 
@@ -286,6 +273,12 @@ function presentDesktopStructuredSession(
                 'The worktree was deleted.'
               )
       )
+    } else if (
+      deps.ended &&
+      (result.failure.reason === 'gone' ||
+        (result.failure.reason === 'unknown' && source.kind === 'sender'))
+    ) {
+      deps.ended(agent)
     } else if (result.failure.reason === 'gone') {
       if (result.failure.surface === 'terminal') {
         const terminalGone = deps.terminalGone ?? showAgentPaneUnavailable
@@ -294,7 +287,11 @@ function presentDesktopStructuredSession(
         deps.gone(agent)
       }
     } else if (result.failure.reason === 'unsupported') {
-      deps.hostCannotOpen(agent)
+      if (result.failure.code === 'forbidden') {
+        toast.error(structuredSessionOpenFeedbackText.permissionDenied())
+      } else {
+        deps.hostCannotOpen(agent)
+      }
     } else if (result.failure.reason === 'unknown' && source.kind === 'sender') {
       // The host answered and found no chat or terminal for this agent: no session is pending.
       if (deps.notLocated) {

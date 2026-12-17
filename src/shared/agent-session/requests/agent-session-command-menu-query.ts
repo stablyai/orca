@@ -4,10 +4,14 @@ import { MCP_SKILL_NOTICES } from '../../native-chat/input/composer/native-chat-
 /** Bounded freshness window for settled menu reads so resting-chat stamp changes still converge. */
 export const SETTLED_COMMAND_MENU_TTL_MS = 60_000
 
-/** Own recovery only while this target's menu is demanded. */
+/** Failed reads in a row before a menu query stops retrying. */
+const COMMAND_MENU_QUERY_ATTEMPTS = 3
+
+/** Own recovery only while this target's menu is demanded. `gaveUp` runs when it stops before a settled answer. */
 export function startAgentSessionCommandMenuQuery(
   read: () => Promise<AgentSessionCommandsResult>,
-  accept: (result: AgentSessionCommandsResult) => void
+  accept: (result: AgentSessionCommandsResult) => void,
+  gaveUp: () => void = () => {}
 ): { invalidate(): void; dispose(): void } {
   let stopped = false
   let running = false
@@ -15,19 +19,26 @@ export function startAgentSessionCommandMenuQuery(
   let failures = 0
   let deadline = Date.now() + 330_000
   let timer: ReturnType<typeof setTimeout> | undefined
-  const schedule = (delay: number): void => {
+  const schedule = (delay: number): boolean => {
     clearTimeout(timer)
-    if (!stopped && Date.now() + delay < deadline) {
-      timer = setTimeout(() => void run(), delay)
+    if (stopped || Date.now() + delay >= deadline) {
+      return false
     }
+    timer = setTimeout(() => void run(), delay)
+    return true
   }
   const run = async (): Promise<void> => {
-    if (stopped || Date.now() >= deadline) {
+    if (stopped) {
+      return
+    }
+    if (Date.now() >= deadline) {
+      gaveUp()
       return
     }
     running = true
     dirty = false
     let delay: number | undefined
+    let settled = false
     try {
       const result = await read()
       if (stopped || Date.now() >= deadline) {
@@ -37,17 +48,19 @@ export function startAgentSessionCommandMenuQuery(
       failures = 0
       if (result.commandsPending) {
         delay = 10_000
+      } else {
+        settled = true
       }
     } catch {
-      if (++failures < 3) {
+      if (++failures < COMMAND_MENU_QUERY_ATTEMPTS) {
         delay = 10_000
       }
     } finally {
       running = false
-      if (dirty) {
-        schedule(0)
-      } else if (delay !== undefined) {
-        schedule(delay)
+      const next = dirty ? 0 : delay
+      const retrying = next !== undefined && schedule(next)
+      if (!stopped && !retrying && !settled) {
+        gaveUp()
       }
     }
   }

@@ -122,7 +122,12 @@ export type UsageRateLimitMetadata = {
   signedOutAt?: number
   /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
   apiKeyBilling?: true
+  /** Antigravity: chats on this host sign in with this, so they bill Google Cloud per use; the
+   *  reading then carries no plan windows. Older hosts omit it. */
+  chatBilledMethod?: AntigravityChatBilledMethod
 }
+
+export type AntigravityChatBilledMethod = 'gemini-api-key' | 'agent-platform'
 
 /** Today's local usage for an API-key-billed reading; costUsd is null when nothing was priced. */
 export type ProviderApiSpend = {
@@ -228,6 +233,21 @@ export type AntigravityAccountUsage = {
   rateLimits: ProviderRateLimits | null
 }
 
+/** Why an inactive Antigravity account has no reading, or that its read is in flight. */
+export type InactiveAntigravityReadStatus =
+  | 'reading'
+  | 'failed'
+  | 'sign-in-hold'
+  | 'unsupported-sign-in'
+  | 'old-agy'
+  /** This host never reads inactive accounts (Windows, or a non-host target). */
+  | 'not-read'
+
+export type InactiveAntigravityRead = {
+  accountId: string
+  status: InactiveAntigravityReadStatus
+}
+
 export type GrokAccountStatus = {
   signedIn: boolean
   email: string | null
@@ -298,6 +318,8 @@ export type RateLimitState = {
   inactiveCodexAccounts: InactiveAccountUsage[]
   /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
   antigravityAccounts?: AntigravityAccountUsage[]
+  /** Last inactive-read outcome per saved Antigravity account without a reading; absent on older hosts. */
+  inactiveAntigravityReads?: InactiveAntigravityRead[]
 }
 
 export type RuntimeTargetUsageProvider = 'claude' | 'codex'

@@ -2,11 +2,43 @@ import { createRequire } from 'node:module'
 import { describe, expect, it } from 'vitest'
 
 const require = createRequire(import.meta.url)
+const { parseDn } = require('builder-util-runtime')
 const {
   applyWindowsInstallerArchiveFilter,
   getWindowsInstallerArtifactName,
   getWindowsUpdateChannelPublishOptions
 } = require('../windows-package-architecture.cjs')
+
+function loadBuilderConfigWithEnv(overrides) {
+  const configPath = require.resolve('../electron-builder.config.cjs')
+  const saved = new Map()
+  for (const key of [
+    'ORCA_WIN_HOURLY',
+    'ORCA_WIN_ADHOC',
+    'ORCA_HOURLY_BUILD_VERSION',
+    'ORCA_ADHOC_BUILD_VERSION',
+    'ORCA_WINDOWS_ARM64_BUILD'
+  ]) {
+    saved.set(key, process.env[key])
+    delete process.env[key]
+  }
+  for (const [key, value] of Object.entries(overrides)) {
+    process.env[key] = value
+  }
+  delete require.cache[configPath]
+  try {
+    return require(configPath)
+  } finally {
+    delete require.cache[configPath]
+    for (const [key, value] of saved.entries()) {
+      if (value === undefined) {
+        delete process.env[key]
+      } else {
+        process.env[key] = value
+      }
+    }
+  }
+}
 
 describe('Windows package architecture', () => {
   it('gives native ARM64 installers a distinct name', () => {
@@ -35,5 +67,35 @@ describe('Windows package architecture', () => {
     const customEnv = { ELECTRON_BUILDER_7Z_FILTER: 'BCJ' }
     applyWindowsInstallerArchiveFilter(customEnv)
     expect(customEnv.ELECTRON_BUILDER_7Z_FILTER).toBe('BCJ')
+  })
+
+  it('configures dual bridge publisherName for release builds and omits it on unsigned dev channels', () => {
+    const releaseConfig = loadBuilderConfigWithEnv({})
+    expect(releaseConfig.win.signtoolOptions.publisherName).toEqual([
+      'SignPath Foundation',
+      'Lovecast Inc. d/b/a Stably AI'
+    ])
+    expect(releaseConfig.win.verifyUpdateCodeSignature).toBeUndefined()
+
+    // Prove electron-updater's CN-only comparison matches both SignPath and the Azure certificate subject.
+    const signPathSubject = parseDn(
+      'CN=SignPath Foundation, O=SignPath Foundation, L=Lewes, S=Delaware, C=US'
+    )
+    const azureSubject = parseDn(
+      'CN=Lovecast Inc. d/b/a Stably AI, O=Lovecast Inc. d/b/a Stably AI, L=San Francisco, S=California, C=US'
+    )
+    const publishers = releaseConfig.win.signtoolOptions.publisherName
+    expect(publishers.every((name) => parseDn(name).size === 0)).toBe(true)
+    expect(publishers.includes(signPathSubject.get('CN'))).toBe(true)
+    expect(publishers.includes(azureSubject.get('CN'))).toBe(true)
+
+    for (const devEnv of [
+      { ORCA_WIN_HOURLY: '1', ORCA_HOURLY_BUILD_VERSION: '1.4.306-hourly.202612110100' },
+      { ORCA_WIN_ADHOC: '1', ORCA_ADHOC_BUILD_VERSION: '1.4.306-adhoc.20261211010000' }
+    ]) {
+      const devConfig = loadBuilderConfigWithEnv(devEnv)
+      expect(devConfig.win.signtoolOptions.publisherName).toBeUndefined()
+      expect(devConfig.win.verifyUpdateCodeSignature).toBe(false)
+    }
   })
 })

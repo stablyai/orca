@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
 import { normalizeResizePtySize } from '../protocol/daemon-pty-size'
@@ -163,17 +164,14 @@ export class Session extends SessionProcessInspection {
     }
   }
 
-  resize(cols: number, rows: number): void {
-    if (this._state === 'exited' || this._disposed) {
-      return
-    }
-    const next = normalizeResizePtySize(cols, rows)
+  resize(cols: number, rows: number, cell?: PtyCellSize): void {
+    const next = this.isAlive && !this._disposed && normalizeResizePtySize(cols, rows)
     if (!next) {
       return
     }
     this.repaintNudge.retire()
     this.output.resize(next.cols, next.rows)
-    this.subprocess.resize(next.cols, next.rows)
+    this.subprocess.resize(next.cols, next.rows, cell)
   }
 
   /** Apply PTY backpressure with separate lost-resume and stream-stall protection. */
@@ -240,8 +238,13 @@ export class Session extends SessionProcessInspection {
     await this.recoveryBarrier.awaitProofSettled()
     await this.output.flushParsedWrites()
   }
-  clearScrollback = (): void =>
-    this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+  clearScrollback = (): void => {
+    const sentCtrlL = this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
+    // A running program keeps diffing against the frame the clear erased; an idle prompt needs no redraw.
+    if (!sentCtrlL && this.recoveryBarrier.commandActivity !== 'idle') {
+      this.requestRepaint()
+    }
+  }
   resetInputModes = (): void =>
     this.output.applyInputModeGround(this.recoveryBarrier.groundInputModes())
 

@@ -1,6 +1,8 @@
 // The desktop's reads of a bot's connectors, as the shared list (src/shared/bots/bot-connector-entries). Settings
 // and the bot page's Connectors tab list these rows; Needs you and the tab count the ones that need the owner.
 import { useMemo } from 'react'
+import { useIMessageSupported } from './bot-connectors'
+import { imessageState } from '@/lib/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotDiscord, type BotDiscordView } from '@/lib/bot-discord-state'
@@ -77,6 +79,9 @@ export function useBotConnectorInventory(
   const hostId = bot?.hostId ?? ownBotHost().hostId
   const linear = useBotLinear(hostId, shown)
   const discord = useBotDiscord(hostId, shown)
+  const supported = useIMessageSupported(hostId)
+  const card = imessageState.useView(hostId, shown && supported)
+  const imessage = supported && card?.botId === bot?.id ? card : null
   const telegram = useBotTelegram(hostId, shown)
   const lark = useBotLark(hostId, shown)
   const github = useBotGitHub(hostId, shown)
@@ -104,15 +109,22 @@ export function useBotConnectorInventory(
     if (tools.status !== 'ready') {
       unresolved.push('app')
     }
-    return {
-      entries: botConnectorEntries(
-        bot,
-        { slack, linear, discord, telegram, lark, github, google, composio, tools },
-        t
-      ),
-      unresolved
+    const entries = botConnectorEntries(
+      bot,
+      { slack, linear, discord, telegram, lark, github, google, composio, tools },
+      t
+    )
+    if (imessage) {
+      entries.push({
+        kind: 'imessage',
+        key: 'imessage',
+        imessage,
+        needsOwner: imessage.status !== 'connected' && imessage.status !== 'paused',
+        title: { service: t('bots.imessage.name', 'iMessage'), name: null }
+      })
     }
-  }, [bot, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
+    return { entries, unresolved }
+  }, [bot, imessage, slack, linear, discord, telegram, lark, github, google, composio, tools, t])
 }
 
 /** The list itself, from the bot and its sources. */
@@ -149,10 +161,7 @@ export function botConnectorEntries(
       const tone = telegramCardFace(tg, telegram).status?.tone
       return tone === 'attention'
     },
-    larkNeedsOwner: (app) => {
-      const tone = larkCardFace(app, lark).status?.tone
-      return tone === 'attention' || tone === 'warning'
-    },
+    larkNeedsOwner: (app) => larkCardFace(app, lark).status?.tone === 'attention',
     github: {
       installations:
         github.status === 'ready' && github.github.account ? github.github.installations : [],

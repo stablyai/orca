@@ -9,7 +9,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight, CornerDownRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../../shared/bot-types'
 import { botItemCommentImages, type BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemCommentFiles } from '../../../../../shared/bots/bot-item-comment-files'
@@ -19,6 +19,7 @@ import {
 } from '../../../../../shared/bots/bot-item-pending-comment-row'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { useNativeChatMessageTimeLabel } from '../../native-chat/messages/rows/NativeChatMessageTimestamp'
+import { NativeChatTextAttachmentScope } from '../../native-chat/media/text/NativeChatTextAttachments'
 import { BotItemCommentImages } from './BotItemCommentImages'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
 import { stripSentImagePromptMarkers } from '../../../../../shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
@@ -26,11 +27,15 @@ import { BotItemActivityCard, BotItemActorAvatar } from './BotItemActivityCard'
 import { BotItemClampedText } from './BotItemClampedText'
 import { BotItemMarkdown } from './BotItemMarkdown'
 import type { BotItemActivityEntry } from '../../../../../shared/bots/bot-item-activity'
-import { botItemActorName } from '../../../../../shared/bots/bot-item-actor-name'
+import {
+  botItemActorName,
+  showsBotItemSenderHeader
+} from '../../../../../shared/bots/bot-item-actor-name'
 import { botItemQuestionLine, botItemQuestionShape } from '../../../../../shared/bots/bot-item-ask'
 import { botItemAnswerWords } from '../../../../../shared/bots/bot-item-answer-lines'
 import { BotItemQuestionLines } from './BotItemQuestionLines'
 import { BOT_ITEM_COMMENT_ATTRIBUTE } from './bot-item-comment-reveal'
+import { botItemCommentDraftScope } from './bot-item-comment-draft'
 import { botItemHeldAnswersScope } from './bot-item-held-answers'
 import type { BotItemQuickReplyActions } from './use-bot-item-question-steps'
 
@@ -131,26 +136,38 @@ export function BotItemCommentCard({
     stripSentImagePromptMarkers(entry.beside ?? shape.body, images.length)
   )
   const { files } = botItemCommentFiles(typeof event.data.text === 'string' ? event.data.text : '')
-  const viewerAccountId = useAppStore((state) => state.orcaProfileAuthStatus?.cloud?.userId)
-  const name = botItemActorName(event, item, t, bot, viewerAccountId)
+  const viewerAccountId = useAppStoreKey(
+    'orcaProfileAuthStatus',
+    (orcaProfileAuthStatus) => orcaProfileAuthStatus?.cloud?.userId
+  )
+  const showSender = showsBotItemSenderHeader(event.actor)
+  const name = showSender ? botItemActorName(event, item, t, bot, viewerAccountId) : undefined
   const fullTime = useNativeChatMessageTimeLabel(event.at)
   const jump =
     'rounded-sm outline-none hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring/50'
   return (
     <BotItemActivityCard
       ref={article}
-      avatar={<BotItemActorAvatar bot={bot} actor={event.actor} name={name} />}
+      avatar={
+        showSender && name !== undefined ? (
+          <BotItemActorAvatar bot={bot} actor={event.actor} name={name} />
+        ) : undefined
+      }
       name={name}
       at={event.at}
       tag={waiting ? <NeedsYouTag /> : null}
-      quiet={done}
+      quiet={done || !showSender}
       {...{ [BOT_ITEM_COMMENT_ATTRIBUTE]: event.id }}
       tabIndex={-1}
       role="article"
-      aria-label={t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
-        name,
-        time: fullTime ?? ''
-      })}
+      aria-label={
+        showSender && name !== undefined
+          ? t('bots.items.activity.commentLabel', '{{name}}, {{time}}', {
+              name,
+              time: fullTime ?? ''
+            })
+          : (fullTime ?? undefined)
+      }
       // Shown from "Replying to": a full ring and tint, easing out as it ends.
       className="data-[flash=on]:bg-foreground/8 data-[flash=on]:ring-2 data-[flash=on]:ring-ring data-[flash=fading]:transition-[box-shadow,background-color] data-[flash=fading]:duration-600 dark:data-[flash=on]:bg-foreground/8"
     >
@@ -213,17 +230,33 @@ export function BotItemCommentCard({
           ) : (
             <BotItemMarkdown
               text={words}
-              // On the card's edge: list markers stay inside it.
+              // On the card's edge: list markers stay inside it. Margin, not padding: long ordered
+              // lists widen their own start padding.
               className={
                 rows
-                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:pl-4 [&_ul]:pl-4'
+                  ? 'text-muted-foreground [&_*]:text-muted-foreground [&_ol]:ms-9 [&_ul]:ms-9'
                   : undefined
               }
             />
           )
         ) : null}
-        <BotItemCommentImages images={images} />
-        <BotItemCommentFiles paths={files} />
+        <BotItemCommentImages
+          images={images}
+          stagedScope={notice ? botItemCommentDraftScope(bot, item.uid) : undefined}
+        />
+        {notice ? (
+          <NativeChatTextAttachmentScope
+            enabled
+            draftScopeKey={botItemCommentDraftScope(bot, item.uid)}
+          >
+            <BotItemCommentFiles
+              paths={files}
+              stagedScope={botItemCommentDraftScope(bot, item.uid)}
+            />
+          </NativeChatTextAttachmentScope>
+        ) : (
+          <BotItemCommentFiles paths={files} />
+        )}
         {shape.decisions.length > 0 ? (
           <BotItemQuestionLines
             shape={shape}
@@ -232,6 +265,9 @@ export function BotItemCommentCard({
               shape.decisions.length > 1
                 ? botItemHeldAnswersScope(bot, item.uid, event.id)
                 : undefined
+            }
+            boxScope={
+              shape.decisions.length > 1 ? botItemCommentDraftScope(bot, item.uid) : undefined
             }
             waiting={waiting}
             answers={entry.answers}
@@ -243,13 +279,38 @@ export function BotItemCommentCard({
             actions={quickReplies}
           />
         ) : null}
+        {notice?.kind === 'uploading' ? (
+          <div
+            role="status"
+            className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground"
+          >
+            <span>
+              {t(
+                'components.native-chat.composer.waitingForUpload',
+                'Waiting for upload to finish…'
+              )}
+            </span>
+            <button type="button" className="hover:underline" onClick={onDiscard}>
+              {t('bots.items.activity.discard', 'Discard')}
+            </button>
+          </div>
+        ) : null}
         {notice?.kind === 'sending' ? (
           <SendingNote key={notice.showAt} showAt={notice.showAt} />
         ) : null}
         {notice?.kind === 'failure' ? (
           // Desktop post never marks delivery ambiguous, so every failure here can be retried.
           <div className="mt-1.5 flex items-center gap-2 text-xs text-muted-foreground">
-            <span>{t('bots.items.activity.notSent', 'Not sent.')}</span>
+            <span>
+              {notice.uploadFailureReason === 'stalled'
+                ? t(
+                    'components.native-chat.composer.uploadStalled',
+                    'Upload stalled — check your connection and retry'
+                  )
+                : notice.uploadFailed
+                  ? t('components.native-chat.composer.uploadFailed', 'Upload failed')
+                  : t('bots.items.activity.notSent', 'Not sent.')}
+            </span>
             <button
               type="button"
               className="font-medium text-foreground hover:underline"

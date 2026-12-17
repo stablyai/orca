@@ -1,5 +1,4 @@
 import { ClipboardCopy, FolderOpen, Share2, Trash2 } from 'lucide-react'
-import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -13,6 +12,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { DiscoveredSkill } from '../../../../../shared/skills/discovery/skills'
 import { sourceKindLabel } from '../presentation/skill-display-labels'
@@ -56,6 +56,7 @@ function agentNames(
 export function SkillDetailDialog({
   skill,
   agentByRootPath,
+  sourceLabels,
   shareable,
   deletable,
   deleteDisabledReason,
@@ -67,6 +68,8 @@ export function SkillDetailDialog({
 }: {
   skill: DiscoveredSkill | null
   agentByRootPath: ReadonlyMap<string, string>
+  /** English source label → UI-language label. */
+  sourceLabels: ReadonlyMap<string, string>
   shareable: boolean
   deletable: boolean
   /** Remote deletion is supported, so disabled actions need a specific cause. */
@@ -84,12 +87,11 @@ export function SkillDetailDialog({
     return null
   }
 
-  const copyPath = async (): Promise<void> => {
-    await window.api.ui.writeClipboardText(
-      formatClipboardFilePath(skill.skillFilePath, ownerHostId)
+  const copyPath = (): Promise<boolean> =>
+    copyPathText(
+      formatClipboardFilePath(skill.skillFilePath, ownerHostId),
+      t('auto.components.skills.SkillRow.pathCopied', 'Path copied')
     )
-    toast.success(t('auto.components.skills.SkillRow.pathCopied', 'Path copied'))
-  }
 
   const agents = agentNames(skill, agentByRootPath)
 
@@ -109,7 +111,7 @@ export function SkillDetailDialog({
           <DialogDescription className="text-xs">
             {sourceKindLabel(skill.sourceKind, t)}
             {' · '}
-            {skill.sourceLabel}
+            {sourceLabels.get(skill.sourceLabel) ?? skill.sourceLabel}
           </DialogDescription>
         </DialogHeader>
 
