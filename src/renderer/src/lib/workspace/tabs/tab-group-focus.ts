@@ -5,6 +5,7 @@ import { getEffectiveLayoutForWorktree } from '@/components/terminal/workspace-m
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
+import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { isBlankBrowserUrl } from '@/lib/browser/palette/browser-palette-search'
 import { resolveBrowserWorkspaceOwner } from '@/lib/browser/workspace/browser-workspace-source-resolution'
 import { useAppStore } from '@/store/index'
@@ -37,7 +38,7 @@ export function computeBrowserSplitFocusEligibilityByWorkspace(
   >
 ): Record<string, BrowserSplitFocusEligibility> {
   const result: Record<string, BrowserSplitFocusEligibility> = {}
-  for (const [worktreeId, tabs] of Object.entries(state.unifiedTabsByWorktree)) {
+  for (const [worktreeId, tabs] of ownWorkspaceEntries(state.unifiedTabsByWorktree)) {
     const browserTabs = tabs.filter((tab) => tab.contentType === 'browser')
     if (browserTabs.length === 0) {
       continue

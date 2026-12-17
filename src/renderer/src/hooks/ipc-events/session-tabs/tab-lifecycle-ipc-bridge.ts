@@ -6,6 +6,7 @@ import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/i
 import type { BrowserSplitFocusEligibility } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 
 function splitFocusEligibilityMapsEqual(
   a: Record<string, BrowserSplitFocusEligibility> | null,
@@ -57,16 +58,10 @@ export function registerTabLifecycleIpcBridge(unsubs: (() => void)[]): void {
   }
   publishSplitFocusEligibility(useAppStore.getState())
   unsubs.push(
-    useAppStore.subscribe((state, prevState) => {
-      if (
-        state.layoutByWorktree === prevState.layoutByWorktree &&
-        state.groupsByWorktree === prevState.groupsByWorktree &&
-        state.unifiedTabsByWorktree === prevState.unifiedTabsByWorktree
-      ) {
-        return
-      }
-      publishSplitFocusEligibility(state)
-    })
+    subscribeAppStoreKeys(
+      ['layoutByWorktree', 'groupsByWorktree', 'activeGroupIdByWorktree', 'unifiedTabsByWorktree'],
+      () => publishSplitFocusEligibility(useAppStore.getState())
+    )
   )
   unsubs.push(
     // Why: a focused page is its own process, so main hands its tab chords back to run through

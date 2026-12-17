@@ -7,15 +7,16 @@ const {
   mockFocusTerminalTabSurface,
   mockGetTabGroupBodyElement,
   mockStoreState
-} = vi.hoisted(() => ({
-  mockRequestBrowserFocus: vi.fn(),
-  mockRequestNativeChatComposerFocus: vi.fn(),
-  mockFocusTerminalTabSurface: vi.fn(),
-  mockGetTabGroupBodyElement: vi.fn(),
-  mockStoreState: {
-    current: {} as Record<string, unknown>
+} = vi.hoisted(() => {
+  const mockStoreState: { current: Record<string, unknown> } = { current: {} }
+  return {
+    mockRequestBrowserFocus: vi.fn(),
+    mockRequestNativeChatComposerFocus: vi.fn(),
+    mockFocusTerminalTabSurface: vi.fn(),
+    mockGetTabGroupBodyElement: vi.fn(),
+    mockStoreState
   }
-}))
+})
 
 vi.mock('@/components/browser-pane/host-guest/input/browser-focus', () => ({
   requestBrowserFocus: mockRequestBrowserFocus
@@ -48,6 +49,7 @@ import {
 } from './tab-group-focus'
 
 const groups = (...ids: string[]) => ids.map((id) => ({ id }))
+const activeGroupIds = (groupId: string): Record<string, string> => ({ wt1: groupId })
 
 describe('resolveHorizontalTabGroupId', () => {
   it('returns null when there is only one live group or only a vertical split', () => {
@@ -255,6 +257,37 @@ describe('resolveHorizontalTabGroupId', () => {
     ).toBe('bottom-left')
   })
 
+  it('uses rendered split ratios beyond the drag limits when picking the aligned neighbor', () => {
+    const layout: TabGroupLayoutNode = {
+      type: 'split',
+      direction: 'horizontal',
+      first: {
+        type: 'split',
+        direction: 'vertical',
+        ratio: 0.97,
+        first: { type: 'leaf', groupId: 'a' },
+        second: { type: 'leaf', groupId: 'b' }
+      },
+      second: {
+        type: 'split',
+        direction: 'vertical',
+        ratio: 0.99,
+        first: { type: 'leaf', groupId: 'c' },
+        second: { type: 'leaf', groupId: 'd' }
+      }
+    }
+
+    // b spans 0.97-1, overlapping c by 0.02 and d by 0.01.
+    expect(
+      resolveHorizontalTabGroupId({
+        layout,
+        groups: groups('a', 'b', 'c', 'd'),
+        activeGroupId: 'b',
+        direction: 'right'
+      })
+    ).toBe('c')
+  })
+
   it('falls back to the leftmost or rightmost group when activeGroupId is missing', () => {
     const layout: TabGroupLayoutNode = {
       type: 'split',
@@ -387,7 +420,7 @@ describe('focusTabGroupInDirection', () => {
 
     try {
       const state = {
-        activeGroupIdByWorktree: { wt1: 'g-editor' } as Record<string, string>,
+        activeGroupIdByWorktree: activeGroupIds('g-editor'),
         groupsByWorktree: {
           wt1: [
             { id: 'g-editor', activeTabId: 'tab-editor' },
@@ -436,7 +469,7 @@ describe('focusTabGroupInDirection', () => {
 
     try {
       const state = {
-        activeGroupIdByWorktree: { wt1: 'g-a' } as Record<string, string>,
+        activeGroupIdByWorktree: activeGroupIds('g-a'),
         groupsByWorktree: {
           wt1: [
             { id: 'g-a', activeTabId: 'tab-a' },
@@ -487,7 +520,7 @@ describe('focusTabGroupInDirection', () => {
 
   it('restores browser webview focus when a browser-sourced shortcut hits the outer horizontal edge', () => {
     const state = {
-      activeGroupIdByWorktree: { wt1: 'g-right' } as Record<string, string>,
+      activeGroupIdByWorktree: activeGroupIds('g-right'),
       groupsByWorktree: {
         wt1: [
           { id: 'g-left', activeTabId: 'tab-left' },

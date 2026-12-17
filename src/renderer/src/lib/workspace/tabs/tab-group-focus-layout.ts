@@ -3,6 +3,7 @@ import type {
   TabGroup,
   TabGroupLayoutNode
 } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { getTabGroupSplitRatio } from './tab-group-split-ratio'
 
 const EPSILON = 1e-6
 
@@ -64,8 +65,7 @@ function collectLeafRects(
     out.push({ groupId: node.groupId, ...rect })
     return
   }
-  const rawRatio = typeof node.ratio === 'number' && Number.isFinite(node.ratio) ? node.ratio : 0.5
-  const ratio = Math.min(0.95, Math.max(0.05, rawRatio))
+  const ratio = getTabGroupSplitRatio(node)
   if (node.direction === 'horizontal') {
     const mid = rect.left + (rect.right - rect.left) * ratio
     collectLeafRects(node.first, { ...rect, right: mid }, out)
