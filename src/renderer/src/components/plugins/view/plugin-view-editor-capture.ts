@@ -94,6 +94,9 @@ export async function captureOpenEditor(
       'The open editor did not hand over its latest edits, so Orca did not reload it for the shot. Save or wait, then shoot again.'
     )
   }
+  if (!usePluginViewCaptureStore.getState().owns(capture.captureId)) {
+    return refuse(requestId, 'capture_superseded', 'This editor shot has ended.')
+  }
   const wantDark = capture.colorScheme === undefined ? null : capture.colorScheme === 'dark'
   const size =
     capture.width !== undefined || capture.height !== undefined
@@ -140,6 +143,9 @@ export async function captureOpenEditor(
     : { met: false }
   await waitForColorScheme(wantDark)
   await nextPaintedFrames()
+  if (!usePluginViewCaptureStore.getState().owns(capture.captureId)) {
+    return refuse(requestId, 'capture_superseded', 'This editor shot has ended.')
+  }
   const rect = measureEditorFrame(fileId)
   if (!rect) {
     return refuse(requestId, 'editor_hidden', 'The editor is not on screen.')

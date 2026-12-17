@@ -7,7 +7,6 @@ import {
   type PluginViewRequest
 } from '../../../../../shared/plugins/view/plugin-view-protocol'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { canShowRightSidebarForView } from '@/components/right-sidebar/visibility/right-sidebar-visibility'
 import { useAppStore } from '@/store/index'
@@ -16,10 +15,6 @@ import {
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
 import { usePluginPanelsStore } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import {
-  collectActivePluginCustomEditors,
-  useCustomEditorViewStore
-} from '@/store/plugins/file-editors/plugin-custom-editors'
 import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 import {
   measurePluginPanelGuest,
@@ -33,9 +28,8 @@ import { finishPluginSurface, trackPluginSurface } from './plugin-view-surface'
 import { restoreActedPanel, settleAndActOnPanel } from './plugin-view-capture-acts'
 import { pluginPanelNotShownReason } from './plugin-view-shown'
 import { endPluginShotReplay, replayPluginPanel } from './plugin-view-replay'
-import { showWorkspaceForFile } from './plugin-view-editor-workspace'
-import { captureOpenEditor } from './plugin-view-editor-capture'
-import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-editor-shot-cleanup'
+import { openPluginEditor } from './plugin-view-editor-open'
+import { runEditorShotCleanup } from './plugin-view-editor-shot-cleanup'
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
@@ -55,8 +49,6 @@ const fail = (requestId: string, code: string, message: string): Failure => ({
 
 const NO_WORKSPACE_MESSAGE =
   'Orca shows plugin panels and editors beside an open workspace, and none is showing or could be selected.'
-const NO_EDITOR_WORKSPACE_MESSAGE =
-  'No workspace shows the file, and Orca could not open its folder as a folder workspace.'
 
 /** `open` may leave Settings for the workspace behind it; a capture never changes the view. */
 function showWorkspace(requestId: string, leaveSettings: boolean): Failure | null {
@@ -191,57 +183,6 @@ async function capturePanel(
   }
 }
 
-async function openEditor(
-  request: Extract<PluginViewRequest, { kind: 'open-editor' }>
-): Promise<PluginViewReply> {
-  const { requestId, pluginKey, editorId, filePath, capture } = request
-  await usePluginPanelsStore.getState().fetchPlugins()
-  const editor = collectActivePluginCustomEditors(usePluginPanelsStore.getState().plugins).find(
-    (entry) => entry.pluginKey === pluginKey && entry.id === editorId
-  )
-  if (!editor) {
-    return fail(
-      requestId,
-      'editor_unavailable',
-      `This window does not list ${pluginKey}/${editorId} yet.`
-    )
-  }
-  if (useAppStore.getState().activeView === 'settings') {
-    useAppStore.getState().closeSettingsPage()
-  }
-  const previousWorktreeId = useAppStore.getState().activeWorktreeId
-  const paths = [filePath, ...(request.filePathAliases ?? [])]
-  const workspace = await showWorkspaceForFile(paths, request.fallbackFolder)
-  if (!workspace) {
-    return fail(requestId, PLUGIN_VIEW_NO_WORKSPACE_CODE, NO_EDITOR_WORKSPACE_MESSAGE)
-  }
-  const openBefore = new Set(useAppStore.getState().openFiles.map((file) => file.id))
-  const fileId = await useAppStore.getState().openFile(
-    {
-      filePath: workspace.filePath,
-      relativePath: workspace.relativePath,
-      worktreeId: workspace.worktreeId,
-      language: detectLanguage(workspace.filePath),
-      mode: 'edit'
-    },
-    { preview: false }
-  )
-  if (!fileId) {
-    return fail(requestId, 'editor_unavailable', 'The editor did not open.')
-  }
-  useCustomEditorViewStore.getState().setChoice(fileId, editor.key)
-  if (!capture) {
-    return { requestId, ok: true }
-  }
-  planEditorShotCleanup(capture.captureId, {
-    fileId,
-    openedByShot: !openBefore.has(fileId) && !capture.keepOpen,
-    scratchRepoId: capture.scratch ? (workspace.addedRepoId ?? null) : null,
-    previousWorktreeId
-  })
-  return captureOpenEditor(requestId, fileId, capture)
-}
-
 export async function handlePluginViewRequest(
   request: PluginViewRequest
 ): Promise<PluginViewReply> {
@@ -250,7 +191,7 @@ export async function handlePluginViewRequest(
       case 'open-panel':
         return await openPanel(request)
       case 'open-editor':
-        return await openEditor(request)
+        return await openPluginEditor(request)
       case 'replay-panel':
         return await replayPluginPanel(request)
       case 'capture-chrome':
@@ -265,7 +206,7 @@ export async function handlePluginViewRequest(
         const surfaceVerified = finishPluginSurface(request.captureId)
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
-        await runEditorShotCleanup(request.captureId)
+        runEditorShotCleanup(request.captureId)
         const restored = await restoreActedPanel(request.captureId)
         return {
           requestId: request.requestId,

@@ -89,8 +89,9 @@ export function findWorkspaceShowingFile(
  */
 export async function showWorkspaceForFile(
   paths: readonly string[],
-  fallbackFolder: string
-): Promise<PluginEditorWorkspace | null> {
+  fallbackFolder: string,
+  isCurrent: () => boolean = () => true
+): Promise<PluginEditorWorkspace | { cancelled: true; addedRepoId?: string } | null> {
   const find = (): PluginEditorWorkspace | null | 'removing' => {
     const state = useAppStore.getState()
     const rows = [
@@ -126,9 +127,15 @@ export async function showWorkspaceForFile(
     if (!repo) {
       return null
     }
+    if (!isCurrent()) {
+      return { cancelled: true, addedRepoId: repo.id }
+    }
     await useAppStore.getState().fetchWorktrees(repo.id)
     addedRepoId = repo.id
     found = find()
+  }
+  if (!isCurrent()) {
+    return { cancelled: true, ...(addedRepoId ? { addedRepoId } : {}) }
   }
   if (!found || found === 'removing') {
     return null

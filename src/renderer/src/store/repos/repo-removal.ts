@@ -287,8 +287,9 @@ export function createRepoRemovalActions(
             lastVisitedAtByWorktreeId: nextLastVisitedAtByWorktreeId,
             folderWorkspacePathStatuses: {},
             sortEpoch: s.sortEpoch + 1,
-            // Why: removing the last repo must reset activeView + clear activeWorktreeId so App renders Landing, not an empty settings/terminal pane.
-            ...(nextRepos.length === 0
+            // An unrelated folder workspace can stay selected after the last repo is removed.
+            ...(nextRepos.length === 0 &&
+            (s.activeWorktreeId === null || worktreeIdSet.has(s.activeWorktreeId))
               ? {
                   activeView: 'terminal' as const,
                   activeWorktreeId: null,
