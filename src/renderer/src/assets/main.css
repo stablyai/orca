@@ -6018,6 +6018,8 @@ body[data-tab-create-menu-open] [data-contextual-tour-overlay='workspace-agent-s
 
 .orca-diff-comment-popover-footer {
   display: flex;
+  /* Why: longer translations don't fit narrow cards; wrap instead of spilling past the left edge. */
+  flex-wrap: wrap;
   align-items: center;
   justify-content: flex-end;
   gap: 8px;
