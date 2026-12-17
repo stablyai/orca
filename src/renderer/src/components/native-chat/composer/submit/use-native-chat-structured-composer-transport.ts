@@ -176,6 +176,7 @@ export function useNativeChatStructuredComposerTransport(args: {
           return false
         }
         const requiresSession =
+          request[0]?.audioDataUrl !== undefined ||
           attachments.length > 0 ||
           request[0]?.prepareAttachments !== undefined ||
           Boolean(request[0]?.skills?.length)
@@ -240,6 +241,7 @@ export function useNativeChatStructuredComposerTransport(args: {
       conversationCommands: controller.conversationCommands,
       compactInstructions: controller.compactInstructions,
       optionSnapshot: controller.optionSnapshot,
+      audioModel: controller.audioModel,
       optionPickerRequest,
       ...(harnessSwitch ? { harnessSwitch } : {}),
       sessionCommands: controller.sessionCommands,

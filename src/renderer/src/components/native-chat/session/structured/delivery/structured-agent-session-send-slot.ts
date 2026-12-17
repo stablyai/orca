@@ -39,6 +39,7 @@ export type StructuredAgentSessionAttachmentPreparation = (
 
 export type StructuredAgentSessionSendInput = {
   sessionId: string
+  audioDataUrl?: string
   prepareAttachments?: StructuredAgentSessionAttachmentPreparation
   text: string
   attachments?: readonly StructuredAgentSessionAttachment[]
@@ -68,6 +69,7 @@ export type StructuredAgentSessionSendInput = {
 
 export type StructuredAgentSessionSendRequest = Pick<
   StructuredAgentSessionSendInput,
+  | 'audioDataUrl'
   | 'callerKeepsText'
   | 'usageLimitContinuationOfTurnItemId'
   | 'skills'
@@ -121,7 +123,7 @@ export function takeStructuredAgentSessionSendSlot(
   const entry: StructuredAgentSessionPendingSend = {
     clientMessageId: createStructuredAgentSessionOperationId(createBrowserUuid),
     sessionId: input.sessionId,
-    body: structuredAgentSessionSendBody(input.text, attachments, input.skills),
+    body: structuredAgentSessionSendBody(input.text, attachments, input.skills, input.audioDataUrl),
     previewUris: attachments.map((attachment) => attachment.previewUri),
     queuedAt: input.now ?? Date.now(),
     ...(input.delivery ? { delivery: input.delivery } : {}),

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import type {
   SpeechModelManifest,
   SpeechModelState,
@@ -13,6 +14,7 @@ import { useShortcutKeyDetails, useShortcutLabel } from '@/lib/keyboard/useShort
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { localizeUnassignedDisplay } from '@/i18n/unassigned-label'
 import { Button } from '../../ui/button'
+import { Checkbox } from '../../ui/checkbox'
 import { Switch } from '../../ui/switch'
 import { SettingsRow, SettingsSegmentedControl } from '../form-controls/SettingsFormControls'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -81,6 +83,8 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
   const shortcut = localizeUnassignedDisplay(useShortcutLabel('voice.dictation'))
   const shortcutKeys = useShortcutKeyDetails('voice.dictation')
   const mode = dictationShortcutMode(voiceSettings)
+  const nativeAudioId = useId()
+  const nativeAudioDescriptionId = `${nativeAudioId}-description`
   const dictationLabel = t('components.settings.voice.dictation.label', 'Dictation')
   const modeLabel = t('components.settings.voice.mode.label', 'Mode')
   const modeDescription = {
@@ -151,6 +155,26 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
                 label: t('auto.components.settings.VoicePane.118b3c2dee', 'Toggle')
               }
             ]}
+          />
+        }
+      />
+      <SettingsRow
+        id={VOICE_SETTING_ANCHORS.nativeAudio}
+        htmlFor={nativeAudioId}
+        label={t('components.settings.voice.dictation.nativeAudioLabel', 'Prefer native audio')}
+        descriptionId={nativeAudioDescriptionId}
+        description={t(
+          'components.settings.voice.dictation.nativeAudioDescription',
+          'In supported Codex chats, stopping dictation shortens long pauses and sends the recording directly to Codex. Elsewhere, dictation produces text.'
+        )}
+        control={
+          <Checkbox
+            id={nativeAudioId}
+            aria-describedby={nativeAudioDescriptionId}
+            checked={voiceSettings.preferNativeAudio === true}
+            onCheckedChange={(checked) =>
+              onUpdateVoiceSettings({ preferNativeAudio: checked === true })
+            }
           />
         }
       />

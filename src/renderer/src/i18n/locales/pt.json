@@ -27226,6 +27226,8 @@
         },
         "pageDescription": "Fale em vez de digitar em qualquer painel.",
         "dictation": {
+          "nativeAudioLabel": "Preferir áudio nativo",
+          "nativeAudioDescription": "Em chats compatíveis do Codex, ao parar o ditado, o Orca encurta as pausas longas e envia a gravação diretamente ao Codex. Nos demais casos, transcreve o ditado.",
           "label": "Ditado",
           "ready": "Pressione {{shortcut}} em qualquer painel.",
           "off": "Ative para ditar com {{shortcut}} em qualquer painel.",

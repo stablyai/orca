@@ -24,8 +24,8 @@ import {
 import { finishJournalSqlCommand, journalSqlInputCoordinates } from './journal-sql-command-result'
 import { journalDomainPublicCursor } from './journal-domain-context-replacement'
 import {
-  queuedMessagePublishedBytesRefusal,
-  publishedQueuedBodyBytes
+  QUEUED_BODIES_SQL,
+  queuedSendBytesRefusal
 } from './queued-messages/queued-message-published-bytes'
 import type { JournalWriterCommand } from './journal-writer-command'
 import type { JournalSendAdmissionResult } from './journal-send-admission'
@@ -218,17 +218,8 @@ export function applyJournalSqlSendAdmission(
   if (queue) {
     // Cards this message carries leave the queue with it; its own body already holds their text.
     const carriedIds = carried.map((row) => row.card.messageId)
-    const queuedBytes = Number(
-      db
-        .prepare(`SELECT COALESCE(SUM(length(CAST(json_extract(payload_json,'$.body') AS BLOB))),0) AS bytes
-      FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned')
-        AND message_id NOT IN (SELECT value FROM json_each(?))`)
-        .get(...scope.prefix, JSON.stringify(carriedIds))!.bytes
-    )
-    const refusal = queuedMessagePublishedBytesRefusal(
-      queuedBytes + publishedQueuedBodyBytes(input.body),
-      operation.fromPerson
-    )
+    const rows = db.prepare(QUEUED_BODIES_SQL).all(...scope.prefix, JSON.stringify(carriedIds))
+    const refusal = queuedSendBytesRefusal(rows, input.body, operation.fromPerson)
     if (refusal) {
       return empty({ kind: 'refused', refusal })
     }

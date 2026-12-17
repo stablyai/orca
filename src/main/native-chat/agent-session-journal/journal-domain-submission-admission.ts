@@ -1,4 +1,5 @@
 import type Database from '../../sqlite/sync-database'
+import { audioDisplayBlocks } from '../../../shared/native-chat/media/native-chat-audio'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionJournalProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgentSessionExecutionOptions } from '../../../shared/agent-session/options/protocol/agent-session-execution-options'
@@ -161,7 +162,7 @@ export function applyJournalDomainSubmission(
     revision: 0,
     sequence,
     observedAt: savedAt,
-    body: input.body,
+    body: { ...input.body, blocks: audioDisplayBlocks(input.body.blocks) },
     turnScope: scope
   }
   const ordinal = Number(

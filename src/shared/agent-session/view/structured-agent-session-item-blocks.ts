@@ -1,3 +1,4 @@
+import { audioDisplayBlocks } from '../../native-chat/media/native-chat-audio'
 import type { AgentJournalRenderItem } from '../journal/agent-session-journal-types'
 import {
   CODEX_BROWSER_COMPLETION_PRESENTATION,
@@ -61,7 +62,8 @@ export function itemBlocks(item: AgentJournalRenderItem): {
         return { role: body.role, blocks: [{ ...first, text }] }
       }
     }
-    return { role: body.role, ...connectorMessageShown(body) }
+    const shown = connectorMessageShown(body)
+    return { role: body.role, ...shown, blocks: audioDisplayBlocks(shown.blocks) }
   }
   if (isStructuredAgentSessionToolAction(body)) {
     const call = structuredAgentSessionToolCallBlock(body, item.itemId)

@@ -24836,6 +24836,8 @@
         },
         "pageDescription": "在任意面板中用说话代替打字",
         "dictation": {
+          "nativeAudioLabel": "优先使用原生音频",
+          "nativeAudioDescription": "在支持原生音频的 Codex 聊天中，停止听写后会缩短较长的静音片段，并将录音直接发送给 Codex。其他场景仍会将语音转为文字。",
           "label": "听写",
           "ready": "在任意面板中按 {{shortcut}}",
           "off": "开启后，可在任意面板中按 {{shortcut}} 听写",

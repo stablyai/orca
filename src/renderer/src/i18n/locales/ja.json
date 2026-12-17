@@ -24854,6 +24854,8 @@
         },
         "pageDescription": "どのペインでも、入力の代わりに話せます。",
         "dictation": {
+          "nativeAudioLabel": "ネイティブ音声を優先",
+          "nativeAudioDescription": "対応する Codex チャットでは、音声入力を停止すると、長い無音区間を短くして録音を Codex に直接送信します。それ以外では音声を文字に変換します。",
           "label": "音声入力",
           "ready": "どのペインでも {{shortcut}} を押します。",
           "off": "オンにすると、どのペインでも {{shortcut}} で音声入力できます。",

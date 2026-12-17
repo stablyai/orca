@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { audioPlaceholder } from '../../../../../shared/native-chat/media/native-chat-audio'
 import type {
   NativeChatBlock,
   NativeChatMessage
@@ -161,6 +162,9 @@ function boundMessage(
 }
 
 function boundBlock(block: NativeChatBlock, state: TranscriptBoundState): NativeChatBlock {
+  if (block.type === 'audio') {
+    return audioPlaceholder()
+  }
   if (block.type === 'text') {
     return { ...block, text: clipText(block.text, state) }
   }
@@ -178,11 +182,7 @@ function boundBlock(block: NativeChatBlock, state: TranscriptBoundState): Native
       input: boundToolInput(block.input, budget, 0, state)
     }
   }
-  if (
-    block.type === 'subagent-group' ||
-    block.type === 'subagent' ||
-    block.type === 'background-task'
-  ) {
+  if (block.type !== 'image-ref') {
     return boundWorkerTranscriptActivityBlock(block, {
       clipMetadata: (value) => clipMetadata(value, state),
       clipText: (value) => clipText(value, state),

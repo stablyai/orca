@@ -18,6 +18,7 @@ import type {
   NativeChatBlock,
   NativeChatMessage
 } from '../../../shared/native-chat/native-chat-types'
+import { audioPlaceholder } from '../../../shared/native-chat/media/native-chat-audio'
 import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 
 export type JournalOutlineSource = {
@@ -44,6 +45,8 @@ function outlineBlocks(blocks: readonly NativeChatBlock[]): NativeChatBlock[] {
         return [{ type: 'tool-call', name: '', input: null, callId: block.callId }]
       case 'tool-result':
         return [{ type: 'tool-result', output: '', callId: block.callId }]
+      case 'audio':
+        return [audioPlaceholder()]
       case 'image-ref':
         return [{ type: 'image-ref' }]
       case 'background-task':

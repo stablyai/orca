@@ -1,3 +1,4 @@
+import { audioDisplayBlocks } from '../../../../shared/native-chat/media/native-chat-audio'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import {
   QUEUED_MESSAGE_PAUSED_SEND_FAILED,
@@ -115,7 +116,7 @@ function computePublishedQueuedMessages(
     published.push({
       messageId: row.messageId,
       position: row.position,
-      body,
+      body: { ...body, blocks: audioDisplayBlocks(body.blocks) },
       state: row.state,
       ...(itemOwner ? { itemOwner } : {}),
       ...(held ? { paused: true as const } : {}),

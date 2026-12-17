@@ -13,6 +13,7 @@ import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/a
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
+  structuredAgentSessionDescribedModel,
   structuredAgentSessionOptionSnapshot
 } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
@@ -99,9 +100,17 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     isCurrentContext
   })
   const modelOption = optionSnapshot.find((row) => row.id === 'model')
+  const selectedModel =
+    modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined
+  const audioModel =
+    agent === 'codex' &&
+    selectedModel &&
+    structuredAgentSessionDescribedModel(renderedView, selectedModel)?.supportsAudio === true
+      ? selectedModel
+      : undefined
   const hostCatalog = useHostModelCatalogUpgrade({
     agent,
-    selectedModel: modelOption?.kind.type === 'select' ? modelOption.kind.currentValue : undefined,
+    selectedModel,
     sessionId,
     target,
     optionCatalog,
@@ -223,6 +232,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     /** Undefined until this fence's options read answers, or from a host that predates forks. */
     forkSupport: support?.fence === fence ? support.forkSupport : undefined,
     optionSnapshot,
+    audioModel,
     optionSurface,
     setStructuredOption,
     sendSource: { optionStateRef, optionView, takesSendOptions, takesSelection },

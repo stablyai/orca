@@ -25906,6 +25906,8 @@
         },
         "pageDescription": "Sprechen statt tippen, in jedem Bereich.",
         "dictation": {
+          "nativeAudioLabel": "Natives Audio bevorzugen",
+          "nativeAudioDescription": "In unterstützten Codex-Chats kürzt Orca beim Beenden des Diktats lange Pausen und sendet die Aufnahme direkt an Codex. Sonst wird das Diktat in Text umgewandelt.",
           "label": "Diktieren",
           "ready": "Drücke {{shortcut}} in einem beliebigen Bereich.",
           "off": "Schalte es ein, um mit {{shortcut}} in jedem Bereich zu diktieren.",

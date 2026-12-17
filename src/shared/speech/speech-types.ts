@@ -120,6 +120,8 @@ export type VoiceSettings = {
   dictationLanguage: string
   dictationMode: DictationMode
   dictationHoldToRecord: boolean
+  /** Send recordings directly in supported Codex chats. Absent = off. */
+  preferNativeAudio?: boolean
   /** Drops "um", "uh" and their equivalents in the dictation language before text is inserted. */
   removeFillerWords: boolean
   terminalConfirmBeforeInsert: boolean

@@ -318,6 +318,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     respond: (item: StructuredPromptItem, response: AgentSessionPromptResponse) =>
       respondToStructuredAgentSessionPrompt({ item, response, action: admit() }),
     optionSnapshot: options.optionSnapshot,
+    audioModel: options.audioModel,
     optionSurface: options.optionSurface,
     sessionCommands: transportEnabled ? (state.commands ?? undefined) : undefined,
     ...commandMenu,

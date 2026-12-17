@@ -25945,6 +25945,8 @@
         },
         "pageDescription": "Talk instead of typing in any pane.",
         "dictation": {
+          "nativeAudioLabel": "Prefer native audio",
+          "nativeAudioDescription": "In supported Codex chats, stopping dictation shortens long pauses and sends the recording directly to Codex. Elsewhere, dictation produces text.",
           "needsUpdate": "Update {{model}} below to keep dictating.",
           "downloading": "Works once {{model}} finishes downloading.",
           "noModel": "Download a local speech model to keep audio on this computer.",

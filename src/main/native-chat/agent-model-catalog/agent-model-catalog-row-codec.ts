@@ -107,6 +107,7 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
       ? { supportsFastMode: row.supportsFastMode }
       : {}),
     ...(typeof row.defaultFastMode === 'boolean' ? { defaultFastMode: row.defaultFastMode } : {}),
+    ...(row.supportsAudio === true ? { supportsAudio: true } : {}),
     ...(typeof row.supportsAutoMode === 'boolean'
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),

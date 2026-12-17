@@ -1,0 +1,92 @@
+import { MAX_AUDIO_DATA_URL_BYTES } from '../../../../shared/native-chat/media/native-chat-audio'
+import {
+  DICTATION_SAMPLE_RATE,
+  PCM_BYTES_PER_SAMPLE
+} from '../../../../shared/rpc-contract/speech/speech-params'
+import { measureDictationAudioChunk } from '../../../../shared/speech/dictation/dictation-audio-meter'
+import { encodeMonoWav } from '../settings/voice/voice-microphone-test-wav'
+import { blobToBase64 } from '@/lib/clipboard/images/image-blob-png'
+
+// Worklet frames are 100 ms. Keep both edges of long pauses to protect soft consonants.
+const PAUSE_FRAMES = 10
+const EDGE_FRAMES = 2
+
+const WAV_PREFIX = 'data:audio/wav;base64,'
+const MAX_WAV_BYTES = Math.floor((MAX_AUDIO_DATA_URL_BYTES - WAV_PREFIX.length) / 4) * 3
+const MAX_SAMPLES = Math.floor((MAX_WAV_BYTES - 44) / PCM_BYTES_PER_SAMPLE)
+// Leave room for the stop tail and one partially filled worklet frame.
+const STOP_AT_SAMPLES = MAX_SAMPLES - DICTATION_SAMPLE_RATE * 0.4
+
+export function createNativeAudioRecording(onLimit?: () => void) {
+  const frames: Float32Array[] = []
+  const quiet: Float32Array[] = []
+  let longPause = false
+  let committedSamples = 0
+  let stopping = false
+
+  function keep(frame: Float32Array): void {
+    const { rms, peak } = measureDictationAudioChunk(frame)
+    if (rms < 0.004 && peak < 0.02) {
+      quiet.push(frame)
+      if (quiet.length > PAUSE_FRAMES) {
+        longPause = true
+      }
+      if (longPause) {
+        quiet.splice(EDGE_FRAMES, quiet.length - 2 * EDGE_FRAMES)
+      }
+      return
+    }
+    const pause = longPause && !frames.length ? quiet.slice(-EDGE_FRAMES) : quiet
+    for (const chunk of pause) {
+      if (committedSamples + chunk.length > STOP_AT_SAMPLES) {
+        break
+      }
+      frames.push(chunk)
+      committedSamples += chunk.length
+    }
+    if (committedSamples + frame.length <= MAX_SAMPLES) {
+      frames.push(frame)
+      committedSamples += frame.length
+    }
+    quiet.length = 0
+    longPause = false
+    if (!stopping && committedSamples >= STOP_AT_SAMPLES) {
+      stopping = true
+      onLimit?.()
+    }
+  }
+
+  function samples(): Float32Array {
+    if (!frames.length) {
+      return new Float32Array()
+    }
+    const tail = longPause ? quiet.slice(0, EDGE_FRAMES) : quiet
+    const chunks = frames.slice()
+    let length = committedSamples
+    for (const chunk of tail) {
+      if (length + chunk.length > MAX_SAMPLES) {
+        break
+      }
+      chunks.push(chunk)
+      length += chunk.length
+    }
+    const result = new Float32Array(length)
+    let offset = 0
+    for (const frame of chunks) {
+      result.set(frame, offset)
+      offset += frame.length
+    }
+    return result
+  }
+
+  async function dataUrl(signal: AbortSignal): Promise<string | null> {
+    const audio = samples()
+    if (!audio.length) {
+      return null
+    }
+    const wav = encodeMonoWav(audio, DICTATION_SAMPLE_RATE)
+    return `${WAV_PREFIX}${await blobToBase64(wav, signal)}`
+  }
+
+  return { keep, samples, dataUrl }
+}

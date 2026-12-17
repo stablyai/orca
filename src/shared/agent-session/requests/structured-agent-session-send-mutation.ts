@@ -139,11 +139,12 @@ export function structuredAgentSessionStoredText(text: string): string {
   return text.trimEnd()
 }
 
-/** Text then images, retaining only picked skills still mentioned by $name. */
+/** Text, images, then optional audio, retaining only picked skills still mentioned by $name. */
 export function structuredAgentSessionSendBody(
   text: string,
   attachments: readonly StructuredAgentSessionAttachment[],
-  skills: readonly AgentJournalSkillRef[] = []
+  skills: readonly AgentJournalSkillRef[] = [],
+  audioDataUrl?: string
 ): z.infer<typeof SendBody> {
   const picked = pickedSkillsInText(text, skills)
   if (picked.length > MAX_SKILL_REFS) {
@@ -156,7 +157,8 @@ export function structuredAgentSessionSendBody(
       ...(text.trim().length > 0
         ? [{ type: 'text' as const, text: structuredAgentSessionStoredText(text) }]
         : []),
-      ...attachments.map((attachment) => ({ type: 'image-ref' as const, path: attachment.path }))
+      ...attachments.map((attachment) => ({ type: 'image-ref' as const, path: attachment.path })),
+      ...(audioDataUrl === undefined ? [] : [{ type: 'audio' as const, dataUrl: audioDataUrl }])
     ],
     ...(picked.length > 0 ? { skills: picked } : {})
   }

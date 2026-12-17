@@ -119,7 +119,7 @@ export function useStructuredAgentSessionSends(args: {
       attachments: readonly StructuredAgentSessionAttachment[] = [],
       request?: StructuredAgentSessionSendRequest
     ): boolean | 'queued' => {
-      if (!text.trim() && attachments.length === 0) {
+      if (!text.trim() && attachments.length === 0 && !request?.audioDataUrl) {
         return false
       }
       const wire = structuredAgentSessionSendWire({
@@ -133,6 +133,7 @@ export function useStructuredAgentSessionSends(args: {
         sessionId,
         target,
         onCreated: request?.onCreated,
+        audioDataUrl: request?.audioDataUrl,
         text,
         attachments,
         ...(request?.prepareAttachments ? { prepareAttachments: request.prepareAttachments } : {}),

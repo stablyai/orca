@@ -25,6 +25,7 @@ const [
   textBlock,
   toolCallBlock,
   toolResultBlock,
+  audioBlock,
   imageRefBlock,
   subagentGroupBlock,
   subagentBlock,
@@ -193,6 +194,7 @@ const block = lazyZodSchema(() =>
         .optional(),
       fullOutputItemId: text
     }),
+    audioBlock,
     imageRefBlock,
     subagentGroupBlock,
     subagentBlock,
