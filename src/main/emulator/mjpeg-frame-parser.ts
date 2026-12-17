@@ -60,6 +60,7 @@ export class MjpegFrameAccumulator {
       }
       if (code === 0xd9) {
         if (!this.discarding) {
+          // The cap limits bytes retained between reads. A completing chunk can finish a larger image.
           const tail = bytes.subarray(frameStart, offset)
           frames.push(this.size ? Buffer.concat([this.frame.subarray(0, this.size), tail]) : tail)
         }
