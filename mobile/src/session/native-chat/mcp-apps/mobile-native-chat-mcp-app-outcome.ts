@@ -1,11 +1,27 @@
+import * as z from 'zod'
 import { durableDraftRowKey } from '../../../drafts/durable-draft-rows'
-import { encodeDeviceStoreValue } from '../../../device-store/device-store-value-codec'
+import {
+  decodeDeviceStoreValue,
+  encodeDeviceStoreValue
+} from '../../../device-store/device-store-value-codec'
 import { randomV4Uuid } from '../../../platform/random-v4-uuid'
 import {
   readPageDeviceStore,
   type PageDeviceStore
 } from '../../../mobile-web-shell/bridge/page-storage/page-device-store'
 import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
+
+const warning = z.object({
+  tool: z.string().max(512).optional(),
+  receipt: z.string().uuid().optional(),
+  delivered: z.boolean().optional()
+})
+type Warning = z.infer<typeof warning>
+
+function readWarning(value: string): Warning {
+  // Earlier releases stored only a nonce. Keep that warning until explicitly cleared.
+  return warning.safeParse(decodeDeviceStoreValue(value)).data ?? {}
+}
 
 type Outcome = ReturnType<typeof createOutcome>
 const pages = new WeakMap<PageDeviceStore, Map<string, Outcome>>()
@@ -30,8 +46,7 @@ export function mobileMcpAppOutcome(
 
 function createOutcome(store: PageDeviceStore | null, key: string) {
   const listeners = new Set<() => void>()
-  let pending: symbol | undefined
-  let hostReceipt: string | undefined
+  let pending: Warning | undefined
   let marker: string | null = null
   let lostReply = false
   let active: string | null = null
@@ -45,8 +60,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
     )
     return next
   }
-  function publish(token?: symbol, receipt?: string) {
-    hostReceipt = receipt
+  function publish(token?: Warning) {
     pending = token
     for (const listener of listeners) {
       listener()
@@ -71,7 +85,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
     if (saved !== marker) {
       marker = saved
       if (saved !== null || !lostReply) {
-        publish(saved === null ? undefined : Symbol())
+        publish(saved === null ? undefined : readWarning(saved))
       }
     }
     return true
@@ -108,7 +122,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         listeners.delete(listener)
       }
     },
-    begin: () =>
+    begin: (tool?: string) =>
       serialize(async () => {
         if (active) {
           return 'busy' as const
@@ -122,7 +136,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         if (unsettled) {
           await settle(unsettled, null)
         }
-        const value = encodeDeviceStoreValue(randomV4Uuid())
+        const value = encodeDeviceStoreValue({ id: randomV4Uuid(), tool })
         const reply = await store
           ?.write('draft', [{ key, value, expectedValue: null, claim: 'hold' }])
           .catch(() => undefined)
@@ -137,7 +151,7 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         unsettled = null
         return 'started' as const
       }),
-    finish: (unknown: boolean, receipt?: string) =>
+    finish: (notice?: Warning) =>
       serialize(async () => {
         if (!active) {
           return
@@ -145,13 +159,13 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         const expectedValue = active
         active = null
         // A lost reply gets a fresh warning. An acknowledgement made before settlement is stale.
-        const value = unknown ? encodeDeviceStoreValue(randomV4Uuid()) : null
+        const value = notice ? encodeDeviceStoreValue({ id: randomV4Uuid(), ...notice }) : null
         if (await settle(expectedValue, value)) {
           marker = value
         } else {
           await restore().catch(() => false)
         }
-        if (unknown) {
+        if (notice && (marker === null || marker === expectedValue || marker === value)) {
           lostReply = true
           if (marker === null && value) {
             const saved = await store
@@ -161,22 +175,25 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
               marker = value
             }
           }
-          publish(Symbol(), receipt)
+          publish(notice)
         } else if (marker !== null && !pending) {
-          publish(Symbol())
+          publish(readWarning(marker))
         }
       }),
-    acknowledge: (token: symbol) =>
+    acknowledge: (token: Warning, send: (receipt: string) => Promise<boolean>) =>
       serialize(async () => {
-        const receipt = hostReceipt
-        if (pending === token && !active && (await clear())) {
+        if (active || !(await restore()) || token !== pending) {
+          return
+        }
+        if (token.receipt && !(await send(token.receipt))) {
+          return
+        }
+        if (await clear()) {
           lostReply = false
           if (pending) {
             publish()
           }
-          return receipt
         }
-        return undefined
       })
   }
 }

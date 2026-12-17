@@ -84,11 +84,11 @@ it('blocks a repeat after process loss before the first reply, even with another
   if (!token) {
     throw new Error('Missing warning')
   }
-  await reopened.acknowledge(token)
+  await reopened.acknowledge(token, async () => true)
   expect(await reopened.begin()).toBe('started')
-  await before.finish(false)
+  await before.finish()
   expect(await mount(rows).begin()).toBe('unknown')
-  await reopened.finish(false)
+  await reopened.finish()
   expect(rows.size).toBe(0)
 })
 
@@ -98,7 +98,7 @@ it('blocks overlapping calls and keeps a newer page warning across stale acknowl
   const view = mount(rows)
   expect(await view.begin()).toBe('started')
   expect(await view.begin()).toBe('busy')
-  await view.finish(true, 'older-receipt')
+  await view.finish({ receipt: '0e83ad66-7a0b-4f56-8190-446243de3897' })
   const earlier = view.snapshot()
   if (!earlier) {
     throw new Error('Missing initial warning')
@@ -109,16 +109,18 @@ it('blocks overlapping calls and keeps a newer page warning across stale acknowl
   if (!warning) {
     throw new Error('Missing shared warning')
   }
-  await other.acknowledge(warning)
+  await other.acknowledge(warning, async () => true)
   expect(await other.begin()).toBe('started')
-  await other.finish(true)
-  expect(await view.acknowledge(earlier)).toBeUndefined()
+  await other.finish({})
+  await view.acknowledge(earlier, async () => {
+    throw new Error('Stale receipt')
+  })
   expect(rows.size).toBe(1)
   const current = view.snapshot()
   if (!current) {
     throw new Error('A stale acknowledgement allowed a duplicate call')
   }
-  await view.acknowledge(current)
+  await view.acknowledge(current, async () => true)
   expect(view.snapshot()).toBeUndefined()
   expect(rows.size).toBe(0)
 })
@@ -140,10 +142,10 @@ it('blocks another page from acknowledging until the sender receives its reply',
   if (!warning) {
     throw new Error('Missing warning')
   }
-  await other.acknowledge(warning)
+  await other.acknowledge(warning, async () => true)
   expect(rows.size).toBe(1)
   expect(await other.begin()).toBe('unknown')
-  await sending.finish(false)
+  await sending.finish()
   expect(rows.size).toBe(0)
   expect(sending.snapshot()).toBeUndefined()
   expect(await sending.begin()).toBe('started')
@@ -160,8 +162,8 @@ it('keeps a lost reply blocked when another page cleared the marker', async () =
     throw new Error('Missing shared warning')
   }
   rows.clear()
-  await sender.finish(true)
-  await other.acknowledge(previous)
+  await sender.finish({})
+  await other.acknowledge(previous, async () => true)
   expect(rows.size).toBe(1)
   const warning = sender.snapshot()
   if (!warning) {
@@ -171,14 +173,14 @@ it('keeps a lost reply blocked when another page cleared the marker', async () =
   rows.clear()
   expect(await sender.begin()).toBe('unknown')
   expect(sender.snapshot()).toBe(warning)
-  await sender.acknowledge(warning)
+  await sender.acknowledge(warning, async () => true)
   expect(await sender.begin()).toBe('started')
 })
 
 it('reconciles a lost deletion reply against the durable row before warning', async () => {
   const view = mount(new Map(), true, true)
   expect(await view.begin()).toBe('started')
-  await view.finish(false)
+  await view.finish()
   expect(view.snapshot()).toBeUndefined()
   expect(await view.begin()).toBe('started')
 })
@@ -191,9 +193,9 @@ it('recovers an abandoned hold on the same page when both setup and cleanup repl
   if (!warning) {
     throw new Error('Missing abandoned hold')
   }
-  await view.acknowledge(warning)
+  await view.acknowledge(warning, async () => true)
   expect(await view.begin()).toBe('started')
-  await view.finish(false)
+  await view.finish()
   expect(rows.size).toBe(0)
 })
 
@@ -203,7 +205,7 @@ it('settles the original call after a subscriber observes a missing marker', asy
   expect(await view.begin()).toBe('started')
   rows.clear()
   const unsubscribe = view.subscribe(() => {})
-  await view.finish(true, 'current-receipt')
+  await view.finish({ receipt: '0e83ad66-7a0b-4f56-8190-446243de3897' })
   unsubscribe()
   expect(await view.begin()).toBe('unknown')
   expect(rows.size).toBe(1)
@@ -211,6 +213,31 @@ it('settles the original call after a subscriber observes a missing marker', asy
   if (!warning) {
     throw new Error('Missing outcome warning')
   }
-  expect(await view.acknowledge(warning)).toBe('current-receipt')
+  await view.acknowledge(
+    warning,
+    async (receipt) => receipt === '0e83ad66-7a0b-4f56-8190-446243de3897'
+  )
   expect(await view.begin()).toBe('started')
+})
+
+it('preserves the delivered action through a lost acknowledgement and a page restart', async () => {
+  const rows = new Map<string, string>()
+  const sender = mount(rows)
+  const receipt = 'ebfd0c82-5333-437d-b874-85baac519b43'
+  expect(await sender.begin('send')).toBe('started')
+  await sender.finish({ tool: 'send', receipt, delivered: true })
+  sender.close()
+  const reopened = mount(rows)
+  expect(await reopened.begin('list')).toBe('unknown')
+  const notice = reopened.snapshot()
+  if (!notice) {
+    throw new Error('Missing receipt')
+  }
+  expect(notice).toEqual({ tool: 'send', receipt, delivered: true })
+  await reopened.acknowledge(notice, async () => false)
+  expect(reopened.snapshot()).toBe(notice)
+  expect(await mount(rows).begin('list')).toBe('unknown')
+  await reopened.acknowledge(notice, async (token) => token === receipt)
+  expect(await reopened.begin('list')).toBe('started')
+  await reopened.finish()
 })

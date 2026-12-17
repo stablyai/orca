@@ -137,7 +137,12 @@ export function createMcpAppHost(options: McpAppHostOptions): McpAppHost {
       case 'tools/call': {
         const name = params.name
         const args = params.arguments ?? {}
-        if (typeof name !== 'string' || name.trim() === '' || !isRecord(args)) {
+        if (
+          typeof name !== 'string' ||
+          name.length > 512 ||
+          name.trim() === '' ||
+          !isRecord(args)
+        ) {
           fail(id, -32602, 'tools/call needs a tool name and object arguments.')
           return
         }

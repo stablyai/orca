@@ -125,7 +125,7 @@ export async function callMcpAppTool(
     answer = await call(true)
   }
   if (!answer.ok && 'unknownOutcome' in answer && answer.receipt) {
-    if (await confirm(name, true)) {
+    if (await confirm(answer.previousTool ?? '', true)) {
       await request(row, 'agentSession.mcpAppCallTool', { acknowledge: answer.receipt })
     }
     // Checking a previous outcome never authorizes a new call.

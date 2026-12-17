@@ -20,11 +20,12 @@ export type MobileNativeChatMcpAppViewRead =
   | { kind: 'unreachable' }
 
 export type MobileNativeChatMcpAppViewCall =
-  | { ok: true; result: McpAppToolResult }
+  | { ok: true; result: McpAppToolResult; receipt?: string }
   | {
       ok: false
       code: 'desktop-required' | 'unknown' | 'failed'
       receipt?: string
+      previousTool?: string
       message?: string
     }
 
@@ -44,6 +45,7 @@ const failure = z.object({
   message: z.string(),
   receipt: z.string().uuid().optional(),
   unknownOutcome: z.boolean().optional(),
+  previousTool: z.string().max(512).optional(),
   confirm: z.object({ tool: z.string() }).optional()
 })
 const domains = z.array(z.string()).optional()
@@ -166,13 +168,14 @@ export async function acknowledgeMobileMcpAppCall(
   acknowledge: string
 ) {
   try {
-    await viewToolCall.request(
+    const response = await viewToolCall.request(
       source.client,
       { sessionId: source.sessionId, itemId, ...(viewId ? { viewId } : {}), acknowledge },
       { timeoutMs: 5000, budgetSpansConnect: true }
     )
+    return viewToolCall.interpret(response)?.ok === true
   } catch {
-    // Keep the original result even if the client disconnected before sending the receipt.
+    return false
   }
 }
 
@@ -197,10 +200,19 @@ export async function callMobileNativeChatMcpAppViewTool(
       return { ok: false, code: refused ? 'failed' : 'unknown' }
     }
     if (!reply.ok && reply.unknownOutcome) {
-      return { ok: false, code: 'unknown', receipt: reply.receipt }
+      return {
+        ok: false,
+        code: 'unknown',
+        receipt: reply.receipt,
+        previousTool: reply.previousTool
+      }
     }
-    if (reply.ok && reply.receipt) {
-      await acknowledgeMobileMcpAppCall(source, itemId, viewId, reply.receipt)
+    if (
+      reply.ok &&
+      reply.receipt &&
+      !(await acknowledgeMobileMcpAppCall(source, itemId, viewId, reply.receipt))
+    ) {
+      return { ok: true, result: reply.value, receipt: reply.receipt }
     }
     if (!reply.ok && reply.confirm) {
       return { ok: false, code: 'desktop-required' }

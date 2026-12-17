@@ -105,6 +105,7 @@ async function answer<T>(
         ok: false,
         message: error.message,
         unknownOutcome: true,
+        ...(error.previousTool && { previousTool: error.previousTool }),
         ...(error.receipt && { receipt: error.receipt })
       }
     }
@@ -158,16 +159,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
       if (checkPreview && resolved.previewState === 'running') {
         return { ok: true, snapshot: { html: '', input: null, result: null, preview: true } }
       }
+      const rowKey = [sessionId, itemId, viewId, app.legacyRow, app.revision]
       const pageKey =
         !checkPreview && htmlOffset !== undefined && app.revision
-          ? JSON.stringify([
-              sessionId,
-              itemId,
-              viewId,
-              app.legacyRow,
-              app.revision,
-              resolved.documentPath
-            ])
+          ? JSON.stringify([...rowKey, resolved.documentPath])
           : undefined
       const html = pageKey && htmlOffset ? pagedHtml.get(pageKey) : undefined
       const snapshot =
@@ -178,16 +173,8 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         return { ok: false, reason: 'gone' }
       }
       if (checkPreview) {
-        return {
-          ok: true,
-          snapshot: {
-            html: '',
-            input: snapshot.input,
-            result: snapshot.result,
-            cancelled: snapshot.cancelled,
-            unavailable: snapshot.unavailable
-          }
-        }
+        const { input, result, cancelled, unavailable } = snapshot
+        return { ok: true, snapshot: { html: '', input, result, cancelled, unavailable } }
       }
       if (pageKey && htmlOffset !== undefined && app.revision) {
         const page = mcpAppDocumentPage(snapshot, app.revision, htmlOffset)
@@ -215,21 +202,25 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     handler: async (params, ctx): Promise<AgentSessionMcpAppCallToolResult> => {
       const { sessionId, itemId, viewId } = params
       const reply = await answer(async () => {
+        // Receipts settle an existing effect even while new provider actions are paused.
+        const viewKey = (legacyRow?: string) =>
+          JSON.stringify([sessionId, itemId, viewId, legacyRow])
+        if ('acknowledge' in params) {
+          const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
+          requireStructuredSessionHost(ctx, sessionId)
+          acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge)
+          return { result: { content: [] }, receipt: undefined }
+        }
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         const { app, agent, legacyRow } = await actionableApp(ctx, sessionId, itemId, viewId)
         action.check()
         requireStructuredSessionHost(ctx, sessionId)
-        const key = JSON.stringify([sessionId, itemId, viewId, legacyRow])
-        if ('acknowledge' in params) {
-          acknowledgeMcpAppCall(key, params.acknowledge)
-          return { result: { content: [] }, receipt: undefined }
-        }
         const { name, arguments: args, confirmed } = params
         const mobile = ctx.clientKind === 'mobile'
         if (confirmed && mobile) {
           throw new Error('This tool requires confirmation on a computer.')
         }
-        return await runMcpAppCall(key, mobile, () =>
+        return await runMcpAppCall(viewKey(legacyRow), mobile, name, () =>
           agent.callTool(
             sessionId,
             {

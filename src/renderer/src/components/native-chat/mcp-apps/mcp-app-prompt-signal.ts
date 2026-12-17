@@ -46,7 +46,7 @@ export function mcpAppToolPrompt(
           "Your agent doesn't ask before running tools an app calls."
         ),
     // Every argument the call sends stays readable, a long one scrolling in place.
-    description: checkOutcome ? undefined : JSON.stringify(args, null, 2),
+    description: checkOutcome ? tool || undefined : JSON.stringify(args, null, 2),
     descriptionClassName:
       'max-h-48 overflow-y-auto whitespace-pre-wrap break-all font-mono text-xs',
     confirmLabel: checkOutcome

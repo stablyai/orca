@@ -24,21 +24,27 @@ export function useMcpAppCardHandlers(
   return useMemo<McpAppHostHandlers>(
     () => ({
       callTool: async (name, args, signal) => {
-        const start = await uncertain.begin().catch(() => 'unavailable')
+        const start = await uncertain.begin(name).catch(() => 'unavailable')
         if (start !== 'started') {
           const code = start === 'unknown' || start === 'busy' ? start : 'storage'
           onCallOutcome(code === 'unknown' ? null : code)
           throw new Error(mobileNativeChatMcpAppViewCallFailureText(code))
         }
         if (signal?.aborted) {
-          await uncertain.finish(false)
+          await uncertain.finish()
           throw signal.reason
         }
         const reply = await callMobileNativeChatMcpAppViewTool(source, callId, viewId, name, args)
-        await uncertain.finish(
-          !reply.ok && reply.code === 'unknown',
-          reply.ok ? undefined : reply.receipt
-        )
+        if (reply.ok && reply.receipt) {
+          await uncertain.finish({ tool: name, receipt: reply.receipt, delivered: true })
+        } else if (!reply.ok && reply.code === 'unknown') {
+          await uncertain.finish({
+            tool: reply.receipt ? reply.previousTool : name,
+            receipt: reply.receipt
+          })
+        } else {
+          await uncertain.finish()
+        }
         onCallOutcome(reply.ok || uncertain.snapshot() ? null : reply.code)
         if (reply.ok) {
           return reply.result

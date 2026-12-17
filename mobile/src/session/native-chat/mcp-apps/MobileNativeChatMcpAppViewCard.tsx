@@ -94,23 +94,28 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
       {pending ? (
         <View accessibilityRole="alert">
           <Text style={styles.notice}>
-            {mobileNativeChatMcpAppViewCallFailureText('unknown', t)}
+            {pending.delivered
+              ? t(
+                  'session.nativeChatMcpApp.unconfirmed',
+                  'Result received. Retry the receipt confirmation without running the tool again.'
+                )
+              : mobileNativeChatMcpAppViewCallFailureText('unknown', t)}
+            {pending.tool ? '\n' + pending.tool : null}
           </Text>
           <Pressable
             accessibilityRole="button"
             onPress={() =>
               void uncertain
-                .acknowledge(pending)
-                .then((receipt) => {
-                  if (receipt) {
-                    return acknowledgeMobileMcpAppCall(source, callId, app.viewId, receipt)
-                  }
-                })
+                .acknowledge(pending, (receipt) =>
+                  acknowledgeMobileMcpAppCall(source, callId, app.viewId, receipt)
+                )
                 .catch(() => {})
             }
           >
             <Text style={styles.header}>
-              {t('session.nativeChatMcpApp.checked', 'I checked the result')}
+              {pending.delivered
+                ? t('session.nativeChatMcpApp.retryReceipt', 'Retry confirmation')
+                : t('session.nativeChatMcpApp.checked', 'I checked the result')}
             </Text>
           </Pressable>
         </View>

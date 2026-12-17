@@ -3292,7 +3292,9 @@
       "openFullscreen": "Open {{title}} full screen",
       "show": "Show {{server}} app",
       "collapse": "Collapse",
-      "checked": "I checked the result"
+      "checked": "I checked the result",
+      "unconfirmed": "Result received. Retry the receipt confirmation without running the tool again.",
+      "retryReceipt": "Retry confirmation"
     },
     "nativeChatAttachActions": {
       "photos": "Photos",

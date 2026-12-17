@@ -7,7 +7,8 @@ import {
 export class McpAppToolOutcomeUnknown extends Error {
   constructor(
     cause?: unknown,
-    readonly receipt?: string
+    readonly receipt?: string,
+    readonly previousTool?: string
   ) {
     super('The tool may already have run. Check the result before trying again.', { cause })
   }
@@ -16,8 +17,11 @@ export class McpAppToolOutcomeUnknown extends Error {
 // A mobile result remains unconfirmed until the client receives it or someone checks the outcome.
 const RECEIPT_LIFETIME_MS = 24 * 60 * 60 * 1000
 const MAX_MOBILE_CALLS = 4096
-const mobileCalls = new Map<string, 'running' | { receipt: string; expires: number }>()
-const desktopCalls = new Map<string, number>()
+const mobileCalls = new Map<
+  string,
+  'running' | { receipt: string; tool: string; expires: number }
+>()
+const desktopCalls = new Set<string>()
 
 export function acknowledgeMcpAppCall(key: string, receipt: string) {
   const call = mobileCalls.get(key)
@@ -29,30 +33,26 @@ export function acknowledgeMcpAppCall(key: string, receipt: string) {
 export async function runMcpAppCall(
   key: string,
   mobile: boolean,
+  tool: string,
   invoke: () => Promise<McpAppToolResult>
 ): Promise<{ result: McpAppToolResult; receipt?: string }> {
   const now = Date.now()
   const pending = mobileCalls.get(key)
   if (pending && pending !== 'running') {
     if (pending.expires > now) {
-      throw new McpAppToolOutcomeUnknown(undefined, pending.receipt)
+      throw new McpAppToolOutcomeUnknown(undefined, pending.receipt, pending.tool)
     }
     mobileCalls.delete(key)
   }
-  if (pending === 'running' || (mobile && desktopCalls.has(key))) {
+  if (pending === 'running' || desktopCalls.has(key)) {
     throw new Error('A tool call from this view is still running.')
   }
   if (!mobile) {
-    desktopCalls.set(key, (desktopCalls.get(key) ?? 0) + 1)
+    desktopCalls.add(key)
     try {
       return { result: await invoke() }
     } finally {
-      const remaining = (desktopCalls.get(key) ?? 1) - 1
-      if (remaining) {
-        desktopCalls.set(key, remaining)
-      } else {
-        desktopCalls.delete(key)
-      }
+      desktopCalls.delete(key)
     }
   }
   if (mobileCalls.size >= MAX_MOBILE_CALLS) {
@@ -69,12 +69,12 @@ export async function runMcpAppCall(
   mobileCalls.set(key, 'running')
   try {
     const result = await invoke()
-    mobileCalls.set(key, { receipt, expires: Date.now() + RECEIPT_LIFETIME_MS })
+    mobileCalls.set(key, { receipt, tool, expires: Date.now() + RECEIPT_LIFETIME_MS })
     return { result, receipt }
   } catch (error) {
     if (error instanceof McpAppToolOutcomeUnknown) {
-      mobileCalls.set(key, { receipt, expires: Date.now() + RECEIPT_LIFETIME_MS })
-      throw new McpAppToolOutcomeUnknown(error, receipt)
+      mobileCalls.set(key, { receipt, tool, expires: Date.now() + RECEIPT_LIFETIME_MS })
+      throw new McpAppToolOutcomeUnknown(error, receipt, tool)
     }
     mobileCalls.delete(key)
     throw error
