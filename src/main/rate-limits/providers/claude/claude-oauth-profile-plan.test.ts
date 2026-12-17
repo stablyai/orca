@@ -38,3 +38,12 @@ it('ignores unrecognised plans and failures, and retries a failure only after a 
   expect(readClaudeProfilePlanType('token-c')).toBeUndefined()
   expect(request).toHaveBeenCalledTimes(2)
 })
+
+it('cancels the body of a non-OK profile response', async () => {
+  const response = new Response('denied', { status: 429 })
+  const cancel = vi.spyOn(response.body!, 'cancel')
+  request.mockResolvedValue(response)
+  readClaudeProfilePlanType('token-d')
+  await claudeProfilePlanLookupsForTest()
+  expect(cancel).toHaveBeenCalled()
+})

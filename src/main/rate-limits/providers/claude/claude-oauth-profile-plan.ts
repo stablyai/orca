@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto'
+import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
 import { readClaudePlanType } from './claude-oauth-credentials'
 import { requestClaudeOAuthEndpoint, type ClaudeUsageAccount } from './claude-oauth-usage-request'
 
@@ -40,7 +41,13 @@ async function lookupProfilePlan(
       { timeoutMs: PROFILE_TIMEOUT_MS, skipProxyBackoff: true },
       deadline.signal,
       account
-    ).then(async (response) => (response.ok ? planFromProfile(await response.json()) : undefined))
+    ).then(async (response) => {
+      if (!response.ok) {
+        await cancelUnreadResponseBody(response)
+        return undefined
+      }
+      return planFromProfile(await response.json())
+    })
     // Proxy preparation ignores the signal, so the race is what frees the lookup at the deadline.
     const expired = new Promise<undefined>((resolve) =>
       deadline.signal.addEventListener('abort', () => resolve(undefined))
