@@ -4,6 +4,12 @@ type Cancellable = {
   settle: (attempt: LifecycleAttempt) => void
 }
 
+type QueuedKind = {
+  state: string
+  kind: string
+  command?: { force?: boolean } | null
+}
+
 /** Drop matching queued entries and settle each with `message`. */
 export function cancelQueuedEntries<T extends Cancellable>(
   entries: T[],
@@ -19,4 +25,12 @@ export function cancelQueuedEntries<T extends Cancellable>(
     entry.settle({ outcome: 'settled', error: new Error(message), threw: true })
   }
   return entries.filter((entry) => !drop.has(entry))
+}
+
+/** Forced hostGone Sleep must not wait behind an earlier unforced Sleep or wake. */
+export function blocksForcedHostGoneSleep(entry: QueuedKind): boolean {
+  return (
+    entry.state === 'queued' &&
+    ((entry.kind === 'sleep' && entry.command?.force !== true) || entry.kind === 'wake')
+  )
 }

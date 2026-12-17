@@ -108,6 +108,55 @@ describe('sleepWorkspace hostGone', () => {
     expect(suspendVm).toHaveBeenCalledTimes(1)
   })
 
+  it('treats dial failures marked lostContact as unverifiable for hostGone', async () => {
+    const suspendVm = vi.fn(async () => true)
+    const result = await sleepWorkspace(
+      deps({
+        callEnvironment: () => async () => {
+          throw Object.assign(new Error('Could not connect to the remote Orca runtime.'), {
+            code: 'remote_runtime_unavailable',
+            data: { lostContact: true }
+          })
+        },
+        suspendVm
+      }),
+      target(),
+      true,
+      batch(),
+      () => false,
+      undefined,
+      undefined,
+      true
+    )
+    expect(result.failure).toBeUndefined()
+    expect(result.unverifiable).toBe(true)
+    expect(suspendVm).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps answered remote_runtime_unavailable refusals fail-closed', async () => {
+    const suspendVm = vi.fn(async () => true)
+    const result = await sleepWorkspace(
+      deps({
+        callEnvironment: () => async () => {
+          throw Object.assign(new Error('Relay refused.'), {
+            code: 'remote_runtime_unavailable'
+          })
+        },
+        suspendVm
+      }),
+      target(),
+      true,
+      batch(),
+      () => false,
+      undefined,
+      undefined,
+      true
+    )
+    expect(result.failure).toBe('Relay refused.')
+    expect(result.unverifiable).toBe(false)
+    expect(suspendVm).not.toHaveBeenCalled()
+  })
+
   it('with hostGone, still refuses when the host proves terminals are still live', async () => {
     const suspendVm = vi.fn(async () => true)
     const result = await sleepWorkspace(
