@@ -132,7 +132,11 @@ describe('window mobile tab references', () => {
       kind: 'browser',
       browserPageId: 'remote-page'
     })
-    for (const provisional of [{ staged: true }, { restoredFromSession: true }] as const) {
+    for (const provisional of [
+      { staged: true },
+      { stagedClientHosted: true },
+      { restoredFromSession: true }
+    ] as const) {
       const unconfirmed = inputs({
         ...base,
         remoteBrowserPageHandlesByPageId: new Map([

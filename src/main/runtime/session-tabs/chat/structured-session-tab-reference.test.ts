@@ -247,20 +247,52 @@ describe('chat reference admission provenance', () => {
   })
 
   it('carries a confirmed explicit create result through publication', async () => {
-    installHost(null)
+    installHost('reserved-slot', 'reserved-slot')
     const admitted = await admitStructuredSessionTabPublication(
       { sessionId: SESSION, tabId: 'reserved-slot' },
       async () => {}
     )
+    expect(admitted.eligible()).toBe(true)
     expect(admitted.referenceTabId).toBe('reserved-slot')
     const runtime = runtimeWith()
     runtime.mainLayoutWorkspace = () => layoutWithSlots(0)
     runtime.mainLayoutTabOfRow = () => undefined
-    publish(runtime, { tabId: admitted.tabId, referenceTabId: admitted.referenceTabId })
+    publish(runtime, {
+      tabId: admitted.tabId,
+      referenceTabId: admitted.referenceTabId,
+      eligible: admitted.eligible
+    })
     expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)?.tabs[0]).toMatchObject({
       tabReference: { unifiedTabId: 'reserved-slot', kind: 'chat', orcaSessionId: SESSION },
       tabReferenceSource: 'admission'
     })
+  })
+
+  it('rejects and does not project an explicit create once it loses eligibility', async () => {
+    for (const [current, winner] of [
+      [null, undefined],
+      [null, 'reserved-slot'],
+      ['other-slot', 'reserved-slot']
+    ] as const) {
+      installHost(current, winner)
+      const admitted = await admitStructuredSessionTabPublication(
+        { sessionId: SESSION, tabId: 'reserved-slot' },
+        async () => {}
+      )
+      expect(admitted.eligible()).toBe(false)
+      const runtime = runtimeWith()
+      runtime.mainLayoutWorkspace = () => layoutWithSlots(0)
+      runtime.mainLayoutTabOfRow = () => undefined
+      expect(() =>
+        publish(runtime, {
+          tabId: admitted.tabId,
+          referenceTabId: admitted.referenceTabId,
+          eligible: admitted.eligible
+        })
+      ).toThrow('Chat tab publication was superseded')
+      expect(runtime.mobileSessionTabsByWorktree.get(WORKTREE)).toBeUndefined()
+      expect(runtime.emitted).toHaveLength(0)
+    }
   })
 })
 

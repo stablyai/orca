@@ -35,7 +35,7 @@ If you have the legacy Android app, install the new `dev.orca.app` separately; i
 - Run **Quick Commands** in a workspace — saved terminal commands or agent prompts that sync with the desktop list.
 - Use the current tab's header **…** menu for tab actions, including **Copy tab ID**, **Close**, and **Close Other Tabs**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same menu can switch Chat UI ↔ terminal.
 
-**Copy tab ID** copies the same structured reference as desktop, ready to paste into the Orca CLI or an agent. It appears only when the paired host can attest the real desktop tab identity; older hosts do not show it. Chat references also include the Orca session ID, not the agent provider's session ID.
+**Copy tab ID** copies the same structured reference as desktop, ready to paste into the Orca CLI or an agent. It appears only when the paired host can attest the real desktop tab identity; older hosts do not show it. Chat references also include the Orca session ID, not the agent provider's session ID. Browser page commands require a confirmed page ID or a receiving host that can resolve the tab ID.
 
 - Open a browser session in **Web** or **Mobile** view when you need to check a responsive page from your phone. A browser tab you open on the phone keeps loading while the desktop is minimized or in its screen saver.
 - Open Source Control for a worktree or folder workspace to review changed files, stage or unstage, and commit from your phone.
@@ -120,7 +120,7 @@ Tap the tab count in the session header to open the sidebar. It groups tabs by w
 
 Tap the current tab title or its header **…** menu for actions, including **Copy tab ID**, **Close**, and **Close Other Tabs**. Bulk close skips dirty markdown tabs (mobile has no save prompt on close) and pinned tabs. For chat-capable agent tabs, the same menu can switch between Chat UI and terminal; for a Pi terminal, choose **Continue in chat** to carry the conversation into a chat, or **Continue in terminal** from a Pi chat. See [Chat UI](/docs/agents/native-chat) for more on moving conversations between views.
 
-**Copy tab ID** copies the same structured reference as desktop, ready to paste into the Orca CLI or an agent. It appears only when the paired host can attest the real desktop tab identity; older hosts do not show it. Chat references also include the Orca session ID, not the agent provider's session ID.
+**Copy tab ID** copies the same structured reference as desktop, ready to paste into the Orca CLI or an agent. It appears only when the paired host can attest the real desktop tab identity; older hosts do not show it. Chat references also include the Orca session ID, not the agent provider's session ID. Browser page commands require a confirmed page ID or a receiving host that can resolve the tab ID.
 
 ## Account switcher
 
