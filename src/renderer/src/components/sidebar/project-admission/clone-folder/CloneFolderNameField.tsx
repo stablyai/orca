@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useId } from 'react'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CloneFolderOverride } from './use-clone-folder-override'
@@ -15,12 +15,14 @@ export function CloneFolderNameField({
   onKeyDown?: (event: React.KeyboardEvent<HTMLInputElement>) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const folderNameFieldId = useId()
   return (
     <div className="space-y-1">
-      <label className="text-[11px] font-medium text-muted-foreground">
+      <label htmlFor={folderNameFieldId} className="text-[11px] font-medium text-muted-foreground">
         {t('auto.components.sidebar.AddRepoSteps.cloneFolderName', 'Folder name')}
       </label>
       <Input
+        id={folderNameFieldId}
         value={cloneFolder.name}
         onChange={(event) => onChange(event.target.value)}
         onKeyDown={onKeyDown}

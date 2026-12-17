@@ -1,5 +1,4 @@
 import { useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
 import type {
   HookCommandSourcePolicy,
   OrcaHooks,
@@ -17,7 +16,7 @@ import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { resolveHookCommandSourcePolicy } from '../../../../../../shared/workspace-setup/hooks/hook-command-source-policy'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
@@ -36,6 +35,7 @@ import {
   RepositorySetupAgentStartupSetting,
   RepositorySetupRunPolicySetting
 } from './RepositoryHookPolicySettings'
+import type { YamlHooksState } from './RepositoryHooksYamlStatus'
 import { OrcaYamlApprovalRow } from './OrcaYamlApprovalRow'
 import { RepositoryIssueCommandSetting } from './RepositoryIssueCommandSetting'
 import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
@@ -54,6 +54,7 @@ type RepositoryHooksSectionProps = {
   yamlHooks: OrcaHooks | null
   hasHooksFile: boolean
   hooksInspectionReady: boolean
+  hooksInspectionError?: boolean
   mayNeedUpdate: boolean
   copiedTemplate: boolean
   forceVisible?: boolean
@@ -70,6 +71,7 @@ export function RepositoryHooksSection({
   yamlHooks,
   hasHooksFile,
   hooksInspectionReady,
+  hooksInspectionError = false,
   mayNeedUpdate,
   copiedTemplate,
   forceVisible = false,
@@ -77,22 +79,25 @@ export function RepositoryHooksSection({
   onUpdateHookSettings
 }: RepositoryHooksSectionProps): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
-  const settingsSearchQuery = useAppStore((state) => state.settingsSearchQuery)
-  const repos = useAppStore((state) => state.repos)
+  const settingsSearchQuery = useAppStoreKey('settingsSearchQuery')
+  const repos = useAppStoreKey('repos')
   const isRepoIdOnSeveralHosts = useMemo(
     () => isOrcaHookRepoIdOnSeveralHosts(repos, repo.id),
     [repos, repo.id]
   )
   const selectedHostId = getRepoExecutionHostId(repo)
   const repoHostIdentity = `${selectedHostId}\0${repo.id}`
-  const yamlState = yamlHooks
-    ? 'loaded'
-    : hasHooksFile
-      ? mayNeedUpdate
-        ? 'update-available'
-        : 'invalid'
-      : 'missing'
+  const yamlState: YamlHooksState = !hooksInspectionReady
+    ? 'checking'
+    : hooksInspectionError
+      ? 'error'
+      : yamlHooks
+        ? 'loaded'
+        : hasHooksFile
+          ? mayNeedUpdate
+            ? 'update-available'
+            : 'invalid'
+          : 'missing'
   const {
     hookSettingsDraft,
     updateScriptDraft,
@@ -146,16 +151,16 @@ export function RepositoryHooksSection({
           !showArchive
             ? t(
                 'settings.groupHooks.description',
-                'Scripts that run in this folder when a workspace is created. Every workspace shares the folder. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.'
+                'Run in the shared folder when creating a workspace. Local scripts stay here. Your team shares `orca.yaml`.'
               )
             : isFolder
               ? t(
                   'components.settings.RepositoryHooksSection.folderDescription',
-                  'Scripts that run in this folder when a workspace is created or removed. Every workspace shares the folder. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.'
+                  'Run in the shared folder when creating or removing a workspace. Local scripts stay here. Your team shares `orca.yaml`.'
                 )
               : t(
                   'auto.components.settings.RepositoryHooksSection.8567127a40',
-                  'Scripts that run when worktrees are created or archived. Local scripts are stored on this machine; `orca.yaml` scripts are shared with your team.'
+                  'Run when creating or archiving worktrees. Local scripts stay on this computer. Your team shares `orca.yaml`.'
                 )
         }
       >

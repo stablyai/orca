@@ -7,7 +7,7 @@ const ROOT = process.cwd()
 const OXLINT_BIN = path.join(ROOT, 'node_modules/oxlint/bin/oxlint')
 const PLUGIN_SPECIFIER = path.join(ROOT, 'config/oxlint-plugins/app-store-performance.mjs')
 
-export function createAppStoreLintHarness() {
+export function createAppStoreLintHarness({ wildcard = false } = {}) {
   const tempRoot = mkdtempSync(path.join(tmpdir(), 'orca-app-store-lint-'))
   const configPath = path.join(tempRoot, 'oxlint.json')
   writeFileSync(
@@ -25,6 +25,8 @@ export function createAppStoreLintHarness() {
       },
       jsPlugins: [{ name: 'app-store-performance', specifier: PLUGIN_SPECIFIER }],
       rules: {
+        'app-store-performance/no-hidden-selector-read': 'error',
+        'app-store-performance/no-wildcard-subscription': wildcard ? 'error' : 'off',
         'app-store-performance/no-fresh-selector-result': 'error',
         'app-store-performance/no-nested-fresh-under-shallow': 'error',
         'app-store-performance/no-whole-hot-map-selector': 'error',

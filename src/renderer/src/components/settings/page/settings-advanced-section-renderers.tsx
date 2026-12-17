@@ -37,7 +37,7 @@ export function renderAdvancedSettingsSection(
             )
           : t(
               'components.settings.advanced.localOnlyNotice',
-              'Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}.',
+              'Compatibility settings apply to this computer only. {{host}} keeps its own settings.',
               { host: serverName }
             )
       }

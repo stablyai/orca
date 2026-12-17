@@ -100,6 +100,7 @@ export function NativeChatQueuedMessageCard({
   agentWorking,
   steerInterrupts = false,
   steerHeld = false,
+  hideSwitchBadge = false,
   pending = null,
   onSteer,
   onDelete,
@@ -122,6 +123,8 @@ export function NativeChatQueuedMessageCard({
   steerInterrupts?: boolean
   /** The chat reads Stopping: the card waits for the stop (`NativeChatQueuedMessageList`). */
   steerHeld?: boolean
+  /** Hide the "Switches to <agent>" badge before any turn has started. */
+  hideSwitchBadge?: boolean
   /** Disable the card during its own action or Clear all; spin only the pressed action. */
   pending?: QueuedMessagesPendingAction | null
   onSteer: () => void
@@ -184,6 +187,29 @@ export function NativeChatQueuedMessageCard({
       </li>
     )
   }
+  const switchBadge =
+    !caption && card.switchesTo && !hideSwitchBadge ? (
+      <p
+        className={cn(
+          'flex items-center gap-1 text-xs text-muted-foreground',
+          card.waitsForBackgroundTasks ? 'pl-4.5' : 'truncate'
+        )}
+      >
+        {isTuiAgent(card.switchesTo) ? (
+          <span aria-hidden className="inline-flex shrink-0">
+            <AgentVariantIcon agent={card.switchesTo} size={12} />
+          </span>
+        ) : null}
+        <span className={card.waitsForBackgroundTasks ? 'break-words' : 'truncate'}>
+          {t('components.native-chat.queuedMessages.switchesTo', 'Switches to {{agent}}', {
+            agent: structuredAgentLabel(card.switchesTo)
+          })}
+          {card.waitsForBackgroundTasks
+            ? ` · ${t('components.native-chat.writeNotice.backgroundTasksRunning', 'Background tasks are still running.')}`
+            : null}
+        </span>
+      </p>
+    ) : null
   const editable = card.hold !== 'sending' && !card.notEditable && onEdit !== undefined
   const toolCount = editable ? 2 : 1
   const toolStyle: React.CSSProperties & {
@@ -285,20 +311,9 @@ export function NativeChatQueuedMessageCard({
               ) : null}
               {caption}
             </p>
-          ) : card.switchesTo ? (
-            <p className="flex items-center gap-1 truncate text-xs text-muted-foreground">
-              {isTuiAgent(card.switchesTo) ? (
-                <span aria-hidden className="inline-flex shrink-0">
-                  <AgentVariantIcon agent={card.switchesTo} size={12} />
-                </span>
-              ) : null}
-              <span className="truncate">
-                {t('components.native-chat.queuedMessages.switchesTo', 'Switches to {{agent}}', {
-                  agent: structuredAgentLabel(card.switchesTo)
-                })}
-              </span>
-            </p>
-          ) : null}
+          ) : card.waitsForBackgroundTasks ? null : (
+            switchBadge
+          )}
         </div>
         {/* Each glyph's own box spacing (an icon button's 5px, the image count's padding) sets the even
             rhythm. A 1px seam separates every target, the hover-revealed tools included: at a fractional x
@@ -388,6 +403,7 @@ export function NativeChatQueuedMessageCard({
           ) : null}
         </div>
       </div>
+      {card.waitsForBackgroundTasks ? switchBadge : null}
     </li>
   )
 }

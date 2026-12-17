@@ -21,11 +21,10 @@ import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-sess
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { resolveSessionFilePath } from '../../native-chat/session-file-resolver'
 import { supportsClaudeStructuredLocation } from '../structured/launch/claude-structured-location-support'
+import { isPermanentJournalFailure } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
 import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-
-type Journal = StructuredAgentSessionGoneRun['journal']
 
 /** Startup opens many chats at once; each reads at most one transcript tail. */
 const CATCH_UPS = new PrioritySemaphore(4)
@@ -34,8 +33,10 @@ const SLOT_WAIT_MS = 5_000
 const FIND_MS = 5_000
 const IMPORT_MS = 10_000
 
-export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun): Promise<void> {
-  const { record, journal } = input
+export async function catchUpClaudeGoneRun(
+  input: StructuredAgentSessionGoneRun
+): Promise<'incomplete' | void> {
+  const { record, journal, signal, assertCurrent } = input
   const head = activeProviderContext(record).head?.handle
   const leafUuid = head ? claudeProviderHandleLeafUuid(head) : undefined
   if (
@@ -48,7 +49,12 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
   ) {
     return
   }
-  const release = await withTimeoutSignal(SLOT_WAIT_MS, (signal) =>
+  const runningItem = input.runningItem ?? (await journal.reads.runningTurn({ root: true }))?.item
+  const running = readAgentJournalTurn(runningItem?.body)
+  if (running && isStructuredAgentSessionCommandTurnId(running.turnId)) {
+    return
+  }
+  const release = await withTimeoutSignal(SLOT_WAIT_MS, signal, (signal) =>
     CATCH_UPS.acquire(0, signal).catch(() => null)
   )
   if (!release) {
@@ -56,23 +62,19 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
       scope: 'claude-gone-run',
       sessionId: record.sessionId
     })
-    return
+    return 'incomplete'
   }
   try {
     const providerSessionId = head.nativeId
     const cwd = record.launchDirectory
-    const found = await findTranscript(record, providerSessionId, cwd)
+    const found = await findTranscript(record, providerSessionId, cwd, signal)
+    assertCurrent?.()
     if (!found) {
-      input.logger.warn("a gone Claude run's transcript was not found", {
-        scope: 'claude-gone-run',
-        sessionId: record.sessionId
-      })
       return
     }
-    const runningItem = (await journal.reads.runningTurn())?.item
-    const running = readAgentJournalTurn(runningItem?.body)
     const read: { end?: ClaudeTranscriptTurnEnd } = {}
-    await catchUpClaudeTranscript({
+    let declined = false
+    const caughtUp = await catchUpClaudeTranscript({
       sessionId: record.sessionId,
       providerSessionId,
       leafUuid,
@@ -81,8 +83,14 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
       ...(cwd ? { cwd } : {}),
       sink: createAtRestHistorySink(journal, record.currentFence),
       timeoutMs: IMPORT_MS,
+      assertCurrent,
+      signal,
+      rethrowError: assertCurrent && isPermanentJournalFailure,
+      onDeterministicDecline: () => {
+        declined = true
+      },
       // A command turn (such as a compaction) ends by its own result, never by a reply's text.
-      ...(runningItem && running && !isStructuredAgentSessionCommandTurnId(running.turnId)
+      ...(runningItem && running
         ? {
             runningTurn: {
               itemId: runningItem.itemId,
@@ -95,8 +103,11 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
         : {}),
       logger: input.logger
     })
+    if (!caughtUp) {
+      return declined ? undefined : 'incomplete'
+    }
     if (read.end && runningItem) {
-      await completeRunningTurn(journal, record.currentFence, runningItem.itemId, read.end)
+      await completeRunningTurn(input, runningItem.itemId, read.end)
     }
   } finally {
     release()
@@ -107,7 +118,8 @@ export async function catchUpClaudeGoneRun(input: StructuredAgentSessionGoneRun)
 async function findTranscript(
   record: StructuredAgentSessionGoneRun['record'],
   providerSessionId: string,
-  cwd: string | undefined
+  cwd: string | undefined,
+  parentSignal?: AbortSignal
 ): Promise<{ home: string; filePath: string } | null> {
   const launched = record.launchedAccount?.accountHome
   const router = getClaudeProfileRouter()
@@ -116,44 +128,40 @@ async function findTranscript(
     ...(isLegacyAgentSessionAccountHome(record.accountHome) ? [record.accountHome.path] : []),
     ...(router ? [router.systemDefaultHome()] : [])
   ])
-  return withTimeoutSignal(FIND_MS, async (signal) => {
+  return withTimeoutSignal(FIND_MS, parentSignal, async (signal) => {
     const probe = (home: string) =>
       waitForPromiseWithSignal(
         resolveSessionFilePath(
           'claude',
           providerSessionId,
-          { claudeProjectsDir: join(home, 'projects'), ...(cwd ? { cwd } : {}) },
+          { claudeProjectsDir: join(home, 'projects'), cwd, strictErrors: true },
           signal
-        ).catch(() => null),
+        ),
         signal
-      ).catch(() => null)
+      )
 
     for (const home of known) {
       const filePath = await probe(home)
+      signal.throwIfAborted()
       if (filePath) {
         return { home, filePath }
-      }
-      if (signal.aborted) {
-        return null
       }
     }
     if (!router) {
       return null
     }
     const fallbacks = await waitForPromiseWithSignal(
-      router.accountHomesAsync().catch(() => []),
+      router.accountHomesAsync({ strictErrors: true }),
       signal
-    ).catch(() => [])
+    )
     for (const home of new Set(fallbacks)) {
       if (known.has(home)) {
         continue
       }
       const filePath = await probe(home)
+      signal.throwIfAborted()
       if (filePath) {
         return { home, filePath }
-      }
-      if (signal.aborted) {
-        return null
       }
     }
     return null
@@ -162,12 +170,13 @@ async function findTranscript(
 
 async function withTimeoutSignal<T>(
   ms: number,
+  parent: AbortSignal | undefined,
   run: (signal: AbortSignal) => Promise<T>
 ): Promise<T> {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), ms)
   try {
-    return await run(controller.signal)
+    return await run(parent ? AbortSignal.any([controller.signal, parent]) : controller.signal)
   } finally {
     clearTimeout(timer)
   }
@@ -175,8 +184,7 @@ async function withTimeoutSignal<T>(
 
 /** The chat's newest turn ended in Claude's transcript: it settles as finished, not cut. */
 async function completeRunningTurn(
-  journal: Journal,
-  fence: number,
+  { journal, record, assertCurrent, signal }: StructuredAgentSessionGoneRun,
   itemId: string,
   end: ClaudeTranscriptTurnEnd
 ): Promise<void> {
@@ -186,12 +194,17 @@ async function completeRunningTurn(
   if (!item || turn?.state !== 'running') {
     return
   }
+  if (end.outcome === 'failure' && !(await journal.reads.terminalUsageLimitStatus(item.itemId))) {
+    return
+  }
   const { outcome: _outcome, completedAt: _completedAt, durationMs: _durationMs, ...kept } = turn
   const began = Math.max(turn.requestedAt ?? 0, turn.startedAt ?? 0)
   const completedAt = end.at === undefined ? undefined : Math.max(end.at, began)
+  assertCurrent?.()
+  signal?.throwIfAborted()
   await journal.appendLifecycleBatch({
     settlementId: `claude-transcript-turn-end:${item.itemId}`,
-    fence,
+    fence: record.currentFence,
     mutations: [
       {
         kind: 'item',
@@ -199,7 +212,7 @@ async function completeRunningTurn(
         body: agentJournalTurnBody({
           ...kept,
           state: 'completed',
-          outcome: 'success',
+          outcome: end.outcome ?? 'success',
           ...(completedAt === undefined ? {} : { completedAt }),
           ...(end.durationMs === undefined ? {} : { durationMs: end.durationMs })
         }),

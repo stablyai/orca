@@ -26,6 +26,9 @@ function emitOptionsReported(
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
     reportedOptions: session.options.observedCurrent(session.permissionModes),
+    ...(session.options.dialect.steerCommand
+      ? { steering: session.options.hasSteerCommand ? ('inject' as const) : ('queue' as const) }
+      : {}),
     catalogListing: { models: session.options.read().models }
   })
 }
@@ -34,14 +37,15 @@ function emitOptionsReported(
 export function reportAcpReadySessionUpdate(
   session: AcpStructuredSession,
   update: SessionUpdate,
-  onEvent: AcpStructuredSessionAdapterDeps['onEvent']
+  onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
+  steeringChanged = false
 ): void {
   if (update.sessionUpdate === 'usage_update' || reportsAcpOptions(update)) {
     noteAcpDeferredPermissionActivity(session, 'settled')
   } else if (STREAMING_UPDATES.has(update.sessionUpdate)) {
     noteAcpDeferredPermissionActivity(session, 'streaming')
   }
-  if (reportsAcpOptions(update)) {
+  if (reportsAcpOptions(update) || steeringChanged) {
     emitOptionsReported(session, onEvent)
   }
 }
@@ -64,20 +68,33 @@ export function reportsAcpOptions(update: SessionUpdate): boolean {
   )
 }
 
-/** Update options before journaling so synchronous reads see the latest frame. */
+/** Update options before journaling so synchronous reads see the latest frame. Returns true when live steering changed. */
 export function routeAcpSessionEvent(
-  session: Pick<AcpStructuredSession, 'lane' | 'options'>,
+  session: Pick<AcpStructuredSession, 'lane' | 'options'> & {
+    turns?: { syncQueueBoundary: () => void } | null
+  },
   event: AcpSessionEvent,
   at: number,
   reattaching = false
-): void {
+): boolean {
+  let steeringChanged = false
   if (
     event.kind === 'known' &&
     event.notification.sessionId === session.lane.translator.providerSessionId
   ) {
     const { update } = event.notification
+    const receipt = !reattaching ? session.options.steerReceipt : undefined
+    if (
+      receipt &&
+      update.sessionUpdate === 'agent_message_chunk' &&
+      update.content.type === 'text' &&
+      (update.content.text === receipt || update.content.text === `${receipt}\n`)
+    ) {
+      session.options.steerReceipt = undefined
+      return false
+    }
     if (update.sessionUpdate === 'available_commands_update') {
-      session.options.adoptCommands(update.availableCommands)
+      steeringChanged = session.options.adoptCommands(update.availableCommands)
     } else if (update.sessionUpdate === 'config_option_update') {
       session.options.adoptConfigOptions(update.configOptions)
     } else if (update.sessionUpdate === 'current_mode_update') {
@@ -86,7 +103,7 @@ export function routeAcpSessionEvent(
     }
   }
   if (absorbsAcpModelCommandOutput(session.options, event)) {
-    return
+    return steeringChanged
   }
   const { translator } = session.lane
   session.lane.apply(
@@ -98,4 +115,12 @@ export function routeAcpSessionEvent(
         )
       : translator.sessionEvent(event, at)
   )
+  if (!reattaching) {
+    const kind = event.kind === 'known' ? event.notification.update.sessionUpdate : undefined
+    // Text/thought chunks never alter background-work trackers, and beforeUpdate already cleared any boundary.
+    if (kind !== 'agent_message_chunk' && kind !== 'agent_thought_chunk') {
+      session.turns?.syncQueueBoundary()
+    }
+  }
+  return steeringChanged
 }

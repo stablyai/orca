@@ -107,9 +107,11 @@ export function useGitLabPrimaryActions(
         if (mountedRef.current) {
           useAppStore.getState().recordFeatureInteraction('gitlab-tasks')
           toast.success(
-            translate('auto.components.GitLabItemDialog.e089f62594', 'Merged MR !{{value0}}', {
-              value0: item.number
-            })
+            res.autoMerge
+              ? translate('auto.components.GitHubItemDialog.a35ea5a0f6', 'Auto-merge enabled')
+              : translate('auto.components.GitLabItemDialog.e089f62594', 'Merged MR !{{value0}}', {
+                  value0: item.number
+                })
           )
         }
       } else {
