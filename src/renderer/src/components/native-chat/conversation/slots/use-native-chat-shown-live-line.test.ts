@@ -3,6 +3,8 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { nativeChatTrailingRunLive } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
+import type { NativeChatLiveLine } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
+import { useNativeChatShownLiveLine } from './use-native-chat-shown-live-line'
 import { useNativeChatTranscriptSlots } from './use-native-chat-transcript-slots'
 
 beforeEach(() => {
@@ -127,4 +129,49 @@ it('swaps the shown line for a running call or reply text in one commit, never a
   expect(shown()).toBe(true)
   view.rerender({ messages: [...fast, call('c3', 'completed'), reply], thinking: false })
   expect([shown(), replied()]).toEqual([false, true])
+})
+
+function line(over: Partial<NativeChatLiveLine> = {}): NativeChatLiveLine {
+  return {
+    thinking: false,
+    stopping: false,
+    activityText: null,
+    waitingFor: null,
+    reasoning: null,
+    ...over
+  }
+}
+
+function renderShown(liveLine: NativeChatLiveLine | null, messages: NativeChatMessage[]) {
+  return renderHook(
+    (props: { liveLine: NativeChatLiveLine | null; messages: NativeChatMessage[] }) =>
+      useNativeChatShownLiveLine(props.liveLine, null, props.messages),
+    { initialProps: { liveLine, messages } }
+  )
+}
+
+it('hands a specific line shown since mount straight to the generic line', () => {
+  const view = renderShown(line({ waitingFor: 'Claude' }), [ask])
+  expect(view.result.current).not.toBeNull()
+  view.rerender({ liveLine: line({ thinking: true }), messages: [ask] })
+  view.rerender({ liveLine: line(), messages: [ask] })
+  expect(view.result.current).not.toBeNull()
+
+  const fromNothing = renderShown(null, [ask])
+  fromNothing.rerender({ liveLine: line({ thinking: true }), messages: [ask] })
+  fromNothing.rerender({ liveLine: line(), messages: [ask] })
+  expect(fromNothing.result.current).not.toBeNull()
+})
+
+it('drops the shown line when reply text streams above a queued send', () => {
+  const queuedAsk: NativeChatMessage = { ...ask, id: 'next', queued: true, pendingSend: 'queued' }
+  const view = renderShown(line(), [ask, ran])
+  act(() => {
+    vi.advanceTimersByTime(1_500)
+  })
+  expect(view.result.current).not.toBeNull()
+  view.rerender({ liveLine: line(), messages: [ask, ran, queuedAsk] })
+  expect(view.result.current).not.toBeNull()
+  view.rerender({ liveLine: line(), messages: [ask, ran, reply, queuedAsk] })
+  expect(view.result.current).toBeNull()
 })

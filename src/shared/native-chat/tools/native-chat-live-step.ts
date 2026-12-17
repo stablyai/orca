@@ -166,13 +166,21 @@ export function nativeChatTrailingRunLive(
   return header.step || header.latestCallLabel !== null ? 'step' : header.gap ? 'gap' : null
 }
 
-/** The newest row that is not reasoning: a reasoning block starting or ending is not new content. */
+/** The newest row the turn drew: reasoning starting or ending is not new content, and a queued or
+ *  unsent send sorts after the reply it waits on. */
 export function nativeChatContentTail(
   messages: readonly NativeChatMessage[]
 ): NativeChatMessage | undefined {
   for (let index = messages.length - 1; index >= 0; index -= 1) {
-    if (messages[index]!.role !== 'reasoning') {
-      return messages[index]
+    const message = messages[index]!
+    if (
+      message.role !== 'reasoning' &&
+      message.role !== 'system' &&
+      !message.unsent &&
+      !message.queued &&
+      message.pendingSend !== 'queued'
+    ) {
+      return message
     }
   }
   return undefined

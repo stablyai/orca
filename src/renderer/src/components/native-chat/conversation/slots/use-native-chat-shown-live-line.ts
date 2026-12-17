@@ -28,12 +28,13 @@ export function useNativeChatShownLiveLine(
     liveLine !== null && trailingRunLive !== 'step' ? nativeChatTailRowKey(tail) : null
   // The quiet stretch the slot shows for.
   const [held, setHeld] = useState<string | null>(null)
-  const [wasGeneric, setWasGeneric] = useState(generic)
+  const specific = liveLine !== null && !generic
+  const [wasSpecific, setWasSpecific] = useState(false)
   let next = held
-  if (generic !== wasGeneric) {
-    setWasGeneric(generic)
+  if (specific !== wasSpecific) {
+    setWasSpecific(specific)
     // A specific line (thinking, waiting) mounts the slot; the generic line takes it over in place.
-    if (!generic && quietKey !== null) {
+    if (specific && quietKey !== null) {
       next = quietKey
     }
   }
