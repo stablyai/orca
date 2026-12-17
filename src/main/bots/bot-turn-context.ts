@@ -28,8 +28,8 @@ import {
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
-import { readBotHomeFiles } from './bot-preamble'
-import { botTurnFirstRunRules } from './bot-turn-first-run'
+import { botRulesBlock, readBotHomeFiles } from './bot-preamble'
+import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
 
@@ -85,6 +85,15 @@ export function createBotTurnContext(
       given.set(sessionId, { ...entry, ...fields })
     }
   }
+  const markTurnActive = (
+    sessionId: string,
+    extra?: Partial<Omit<Given, 'botId' | 'folder'>>
+  ): void => {
+    const entry = given.get(sessionId)
+    if (entry) {
+      update(sessionId, { ...extra, turnEpoch: entry.turnEpoch + 1, turnActive: true })
+    }
+  }
   /** A project linked or unlinked since launch makes the list the agent should have now. */
   const relinked = async (sessionId: string, entry: Given): Promise<Given> => {
     const next = await relinkedSkills(linkedSkills, sessionId, entry)
@@ -95,7 +104,11 @@ export function createBotTurnContext(
   }
   /** Orca's Tools and Rules, under the bot's current name, go first, where they outrank memory. */
   const withOrcaRules = (sessionId: string, entry: Given, held: Held, plan: TurnPlan | null) => {
-    const known = { ...entry.orcaRules, name: currentBotName(entry.botId) ?? entry.orcaRules.name }
+    const known = {
+      ...entry.orcaRules,
+      ...(entry.orcaRules.agent ? { block: botRulesBlock(entry.orcaRules.agent) } : {}),
+      name: currentBotName(entry.botId) ?? entry.orcaRules.name
+    }
     return withBotRulesUpdate(known, held, plan, (orcaRules) => update(sessionId, { orcaRules }))
   }
   return {
@@ -177,8 +190,11 @@ export function createBotTurnContext(
         ...(entry.topics ? {} : { topics })
       })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
+      const rules = carriesBotFirstRunRules(message)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        : null
       const skillsNow = skillsUpdate(entry)
-      const text = [...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
+      const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
       const idleKey = unanswered?.idleKey
       const botContextKeys =
         home.contextKeys || idleKey
@@ -236,10 +252,9 @@ export function createBotTurnContext(
       })
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true)
       const skillsNow = skillsUpdate(entry)
-      const rules =
-        message.memorySource || message.origin === 'connector'
-          ? null
-          : await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+      const rules = carriesBotFirstRunRules(message)
+        ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
+        : null
       const recentKey = recent ? fingerprint(recent.key) : null
       const others = recent && recentKey !== entry.recentChats ? recent.text : null
       const nextRecent =
@@ -272,7 +287,8 @@ export function createBotTurnContext(
       })
     },
     handedOver: (sessionId) =>
-      update(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+      markTurnActive(sessionId, { memoryAtStart: null, topicsAtStart: null, receiptAtStart: null }),
+    turnRunning: (sessionId) => markTurnActive(sessionId),
     turnReplied: (sessionId, turnId, readItems) => {
       const entry = given.get(sessionId)
       const done = entry ? firstRun.turnReplied(entry.botId, sessionId, turnId, readItems) : null

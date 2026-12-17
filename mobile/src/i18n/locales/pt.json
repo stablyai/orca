@@ -973,14 +973,7 @@
       "windowWeeklyModel": "uso semanal do modelo",
       "switchAccount": "Trocar conta",
       "accounts": "Contas",
-      "accountUnavailable": "Este chat não pode ser transferido para outra conta. Passe-o para outro agente.",
-      "autoContinueCancelFailed": "Não foi possível cancelar a continuação automática. Tente novamente.",
-      "autoContinueCancel": "Não continuar",
-      "statusResetAt": "Redefinido às {{time}}",
-      "statusResetsAt": "Redefine às {{time}}",
-      "statusContinuesShortly": "O Orca continuará em breve",
-      "statusContinuesThen": "O Orca continuará então",
-      "statusWontContinue": "O Orca não continuará automaticamente"
+      "accountUnavailable": "Este chat não pode ser transferido para outra conta. Passe-o para outro agente."
     },
     "useImageUpload": {
       "attachFailed": "Falha ao anexar",
@@ -2385,17 +2378,7 @@
         "failed": "Falhou",
         "unexpected": "Parou inesperadamente",
         "stopping": "Parando…",
-        "workerCount_many": "{{count}} workers",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers",
-        "taskCount_many": "{{count}} tarefas",
-        "taskCount_one": "{{count}} tarefa",
-        "taskCount_other": "{{count}} tarefas",
-        "failedCount": "{{count}} com falha",
-        "needsYouCount": "{{count}} aguardando você",
-        "runningCount": "{{count}} em execução",
-        "workersRegion": "Workers",
-        "stopOnComputer": "Pare ou limpe os workers no computador em que são executados"
+        "unavailable": "Status desconhecido"
       },
       "steer": {
         "notAnswered": "Não respondida",
@@ -3136,6 +3119,21 @@
       "workspaceCount_other": "{{count}} espaços de trabalho",
       "workspaceListUnavailable": "Lista de espaços de trabalho indisponível",
       "workspaceCount_many": "{{count}} espaços de trabalho"
+    },
+    "search": {
+      "placeholder": "Buscar ou começar algo novo",
+      "start": "Começar",
+      "newWorkspace": "Novo espaço de trabalho",
+      "newBot": "Novo bot",
+      "workspaces": "Espaços de trabalho",
+      "agents": "Agentes",
+      "noResults": "Nenhum bot, espaço de trabalho ou agente corresponde a “{{query}}”.",
+      "hint": "Busque bots, espaços de trabalho e agentes em todos os computadores."
+    },
+    "start": {
+      "title": "Começar",
+      "sideChatWith": "Chat paralelo com",
+      "allBots": "Todos os bots"
     }
   },
   "hooks": {
@@ -4778,7 +4776,6 @@
       "badge": "Worker",
       "badgeTooltip": "Worker de orquestração",
       "keepOpen": "Manter aberto",
-      "running": "Fecha 2 min após o fim",
       "finished": "Fecha em {{countdown}}"
     },
     "terminalLayoutSheet": {

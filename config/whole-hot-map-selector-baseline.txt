@@ -373,14 +373,11 @@
 1 src/renderer/src/components/sidebar/worktree-list/listing/manual-sort-switch-toast.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-agent-send-target.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-empty-project-placeholders.ts:wildcard
-1 src/renderer/src/components/sidebar/worktree-list/listing/use-filters.ts:wildcard
 2 src/renderer/src/components/sidebar/worktree-list/listing/use-folder-path-statuses.ts:wildcard
 2 src/renderer/src/components/sidebar/worktree-list/listing/use-section-rows.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-sort-order.ts:wildcard
 4 src/renderer/src/components/sidebar/worktree-list/listing/use-visible-worktrees.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/listing/use-window-list-model.ts:wildcard
-1 src/renderer/src/components/sidebar/worktree-list/navigation/WorktreeListShortcutKeyboard.tsx:wildcard
-1 src/renderer/src/components/sidebar/worktree-list/navigation/sidebar-keyboard-cycle-state.ts:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/rows/HostSectionHeaderMenuBody.tsx:wildcard
 1 src/renderer/src/components/sidebar/worktree-list/rows/ProjectWindowMarkerRow.tsx:wildcard
 4 src/renderer/src/components/sidebar/worktree-list/rows/RepoScanUnavailableIndicator.tsx:wildcard
