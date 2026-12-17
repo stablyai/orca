@@ -1,5 +1,6 @@
 // Commit an in-chat harness switch once the outgoing harness owes no work.
 
+import { isBotAgent } from '../../../../shared/bot-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
@@ -55,12 +56,13 @@ export type ProviderSwitchHostContext = Pick<
 }
 
 export function hostSupportsTargetAgent(
-  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'adapter'>,
+  deps: Pick<StructuredAgentSessionHostDeps, 'agents' | 'adapter' | 'isBotHome'>,
   record: AgentSessionRecord,
   agent: StructuredAgentId
 ): boolean {
   return (
     deps.agents.definition(agent) !== null &&
+    (isBotAgent(agent) || !deps.isBotHome?.(record.location.workspaceId)) &&
     adapterSupportsCreateIfDeclared(deps.adapter, record.location, agent)
   )
 }
