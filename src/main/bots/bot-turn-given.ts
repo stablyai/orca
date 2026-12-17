@@ -1,4 +1,5 @@
 // What a bot chat's agent was given, as far as Orca knows: per session, in memory.
+import type { AgentSessionBotContextKeys } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botContextNoteBody, type BotContextChange } from '../../shared/bots/bot-context-note'
 import type { BotMemoryTopics } from './bot-turn-memory-update'
 import {
@@ -26,9 +27,11 @@ export type BotTurnGiven = BotTurnSkills & {
   /** What the agent knows of MEMORY.md (`botMemoryKnown`), so a change sends only its lines; null:
    *  unknown. */
   memoryText: string | null
-  /** The files as the chat last had them. A resume leaves `soul` and `memory` unknown, so it sends
-   *  both; this only tells which of them changed. */
+  /** The files as the chat last had them, so a post-compaction or post-rewind resend names only a
+   *  file that actually changed. */
   lastHad: { soul: string | null; memory: string | null }
+  /** Home file keys rendered into this launch's prompt, persisted when a fresh or rebuilt open confirms. */
+  launchedHomeKeys: { soul: string; memory: string }
   /** memory/ as the agent has seen it; null: unknown, so the next turn takes it as seen. */
   topics: BotMemoryTopics | null
   /** memory/ when the running turn started (its key); null: unchecked. */
@@ -44,15 +47,8 @@ export type BotTurnGiven = BotTurnSkills & {
   scannedThrough: number | null
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
-  /** The provider conversation the launch carried on (its last handle); null: a fresh one or
-   *  unknown. A resume of the same conversation keeps what its earlier turns gave. */
-  thread?: string | null
-  /** The newest compaction row (its journal sequence) whose effect on the files is already applied,
-   *  so a turn end that reads it again does not drop the files the agent was given since. */
-  compactedThrough?: number | null
-  /** Counts each time the files' copies were made unknown (a compaction applied, or a turn end that
-   *  could not read whether one happened), so a turn planned before it doesn't mark them known. */
-  filesDropped?: number
+  /** The provider conversation the agent carries on; null: unknown or fresh. */
+  thread: string | null
 }
 
 /** What a launch gave its agent: the files when `delivered`, memory/ as the session's agent last saw
@@ -70,44 +66,46 @@ export function launchedBotTurnGiven(launch: {
   /** It carries on the earlier conversation; a fresh one (/clear, a provider switch, a portable
    *  rewind) has seen none of memory/. */
   resumed: boolean
-  /** The provider conversation it carries on, when resumed. */
+  /** Persisted keys from the session record for resumes across host restart. */
+  recordedKeys?: AgentSessionBotContextKeys
+  /** The provider conversation it resumes; another one than `prior`'s has seen none of the files. */
   thread?: string | null
-  /** The earlier launch's turn end is still running: a compaction it has yet to apply may have
-   *  dropped what its turns gave. */
-  endPending?: boolean
 }): BotTurnGiven {
-  const { files, delivered, prior } = launch
+  const { files, delivered, prior, recordedKeys } = launch
   const thread = launch.thread ?? null
-  // A resume in this host of the conversation the earlier launch ran still holds what its turns
-  // gave, so an unchanged file is not sent again. A restart, an unknown copy, another conversation,
-  // a compaction since (which makes the copy unknown), a turn end still running (which may yet
-  // apply one) or a record that no longer vouches for the context (a rewind or /clear drops its
-  // receipt) sends it.
-  const kept =
-    !delivered &&
-    launch.resumed &&
-    launch.orcaRules.recorded !== null &&
-    !launch.endPending &&
-    prior !== undefined &&
-    prior.soul !== null &&
-    prior.memory !== null &&
-    (prior.thread == null || thread === null || prior.thread === thread)
-      ? prior
-      : null
+  // A resume of another conversation (a Claude cursor move stays in one) has seen none of it.
+  const otherThread =
+    thread !== null && prior !== undefined && prior.thread !== null && prior.thread !== thread
+  const resumed = launch.resumed && !otherThread
+  const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
+  // A rewind wipes the record's rules receipt; ignore in-memory `prior` from before the rewind.
+  const rewound =
+    prior !== undefined && prior.orcaRules.recorded !== null && launch.orcaRules.recorded === null
+  const kept = resumed && !rewound ? prior : undefined
+  const resumedKey = <K extends keyof AgentSessionBotContextKeys>(k: K) =>
+    resumed ? (kept ? kept[k] : (recordedKeys?.[k] ?? null)) : null
+  const soul = delivered ? launchedHomeKeys.soul : resumedKey('soul')
+  const memory = delivered ? launchedHomeKeys.memory : resumedKey('memory')
   return {
     botId: launch.botId,
     folder: launch.folder,
-    soul: delivered ? fingerprint(files.soul) : (kept?.soul ?? null),
-    memory: delivered ? fingerprint(files.memory) : (kept?.memory ?? null),
-    memoryText: delivered ? botMemoryKnown(null, files.memory) : (kept?.memoryText ?? null),
+    soul,
+    memory,
+    memoryText: delivered
+      ? botMemoryKnown(null, files.memory)
+      : memory !== null && kept?.memory === memory
+        ? kept.memoryText
+        : null,
     lastHad: {
-      soul: prior?.soul ?? prior?.lastHad.soul ?? null,
-      memory: prior?.memory ?? prior?.lastHad.memory ?? null
+      soul: prior?.soul ?? prior?.lastHad.soul ?? (resumed ? (recordedKeys?.soul ?? null) : null),
+      memory:
+        prior?.memory ?? prior?.lastHad.memory ?? (resumed ? (recordedKeys?.memory ?? null) : null)
     },
-    topics: launch.resumed ? (prior?.topics ?? null) : null,
+    launchedHomeKeys,
+    topics: resumed ? (prior?.topics ?? null) : null,
     topicsAtStart: null,
-    recentChats: null,
-    memoryRecord: kept ? kept.memoryRecord : launch.memoryRecord,
+    recentChats: resumedKey('recentChats'),
+    memoryRecord: launch.memoryRecord,
     memoryAtStart: null,
     receiptAtStart: null,
     scannedThrough: null,
@@ -115,61 +113,28 @@ export function launchedBotTurnGiven(launch: {
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
     orcaRules: botLaunchedTurnRules(launch.orcaRules),
-    thread: thread ?? kept?.thread ?? null,
-    compactedThrough: prior?.compactedThrough ?? null,
-    filesDropped: prior?.filesDropped ?? 0
+    thread
   }
 }
 
-/** A compaction replaced the conversation's history with a summary, which may have dropped
- *  SOUL.md and MEMORY.md as earlier turns carried them: the agent's copy turns unknown, so the next
- *  turn sends both once; the row still names only a file that changed since the chat last had it. */
-export function compactedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
+/** Forget what the agent holds of home files and recent chats (compaction or rewind), keeping
+ *  `lastHad` so the UI row names only files that actually changed. */
+export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
   return {
     soul: null,
     memory: null,
     memoryText: null,
-    lastHad: {
-      soul: entry.soul ?? entry.lastHad.soul,
-      memory: entry.memory ?? entry.lastHad.memory
-    },
-    filesDropped: (entry.filesDropped ?? 0) + 1
-  }
-}
-
-/** What a taken turn gave of the home files. Copies dropped after the turn was planned (a turn end
- *  slower than its wait applied a compaction, or failed to read whether there was one) leave the
- *  files unknown, so the next turn sends them; the handled-compaction mark stays, so a retried
- *  memory step does not drop them again. */
-export function homeGivenSince(
-  planned: Pick<BotTurnGiven, 'filesDropped'>,
-  now: Pick<BotTurnGiven, 'filesDropped'> | undefined,
-  fields: Partial<BotTurnGiven>
-): Partial<BotTurnGiven> {
-  if ((now?.filesDropped ?? 0) === (planned.filesDropped ?? 0)) {
-    return fields
-  }
-  const { soul: _soul, memory: _memory, memoryText: _memoryText, ...rest } = fields
-  return rest
-}
-
-/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. The
- *  rewound context may predate SOUL.md and MEMORY.md as its cut turns carried them, so the agent's
- *  copy turns unknown and the next turn sends both; the row still names only a file that changed
- *  since the chat last had it. */
-export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  if (held !== null || entry.orcaRules.recorded === null) {
-    return {}
-  }
-  return {
-    soul: null,
-    memory: null,
-    memoryText: null,
+    recentChats: null,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
     }
   }
+}
+
+/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
+export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
+  return held === null && entry.orcaRules.recorded !== null ? clearedBotTurnFiles(entry) : {}
 }
 
 /** SOUL.md, MEMORY.md and memory/ as a turn of any kind sends them: each that differs from what the
@@ -197,9 +162,12 @@ export function botTurnHomeUpdate(
     ...(soul !== hadSoul ? ['soul' as const] : []),
     ...((memoryNow && memory !== hadMemory) || topicsNow ? ['memory' as const] : [])
   ]
+  const contextKeys: AgentSessionBotContextKeys | undefined =
+    soul !== entry.soul || memory !== entry.memory ? { soul, memory } : undefined
   return {
     updates: [soulNow, memoryNow, topicsNow],
     note: changed.length > 0 ? botContextNoteBody({ botId: entry.botId, changed }) : null,
+    contextKeys,
     given: () => ({
       soul,
       memory,
@@ -213,8 +181,6 @@ export function botTurnHomeUpdate(
 /** Waits briefly (default 2s) for an in-flight `turnEnded` before reading home files. */
 export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 2_000) {
   const ending = new Map<string, Promise<unknown>>()
-  /** Every turn end not settled yet, even one a turn stopped waiting for. */
-  const running = new Map<string, Promise<unknown>>()
   const drop = (sessionId: string, done: Promise<unknown>): void => {
     if (ending.get(sessionId) === done) {
       ending.delete(sessionId)
@@ -223,16 +189,9 @@ export function createBotTurnEndWait<T>(given: ReadonlyMap<string, T>, waitMs = 
   return {
     track: (sessionId: string, done: Promise<unknown>): void => {
       ending.set(sessionId, done)
-      running.set(sessionId, done)
-      void done.finally(() => {
-        drop(sessionId, done)
-        if (running.get(sessionId) === done) {
-          running.delete(sessionId)
-        }
-      })
+      void done.finally(() => drop(sessionId, done))
     },
     clear: (sessionId: string): boolean => ending.delete(sessionId),
-    pending: (sessionId: string): boolean => running.has(sessionId),
     stored: async (sessionId: string): Promise<T | undefined> => {
       const pending = given.has(sessionId) ? ending.get(sessionId) : undefined
       if (pending) {

@@ -25,22 +25,20 @@ import {
   type AgentCliUpdateSettings,
   type OwnAgentCli
 } from './agent-cli-own-install'
-import { invalidateAgentCliReleaseCache, latestAgentCliRelease } from './agent-cli-latest-release'
+import { invalidateAgentCliReleaseCache } from './agent-cli-latest-release'
 import { buildAgentCliCheck, type AgentCliCheck } from './agent-cli-channel-lag'
 import {
   refreshModelRequirementsOnDemand,
   type AgentCliModelRequirementList
 } from './agent-cli-model-requirements'
-import {
-  agentCliUpdateDefinition,
-  agentCliUpdaterLimits,
-  type AgentCliUpdatePlan
-} from './agent-cli-update-agents'
+import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { latestReleaseFor, planCommand, updatePlan } from './agent-cli-update-plan'
 import { checkThroughGate, updateThroughGate } from './agent-cli-update-gate'
 import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process'
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdaterEnvironment } from './agent-cli-updater-environment'
+import { watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
@@ -70,23 +68,6 @@ const answering = new Set<{
   updated: Set<AgentCliUpdateAgent>
 }>()
 
-function updatePlan(agent: AgentCliUpdateAgent, cli: OwnAgentCli, version: string) {
-  return agentCliUpdateDefinition(agent).plan(version, cli.realPath)
-}
-
-function planCommand(cli: OwnAgentCli, plan: AgentCliUpdatePlan): string {
-  return plan.runnable ? [cli.command, ...plan.args].join(' ') : plan.command
-}
-
-function latestRelease(
-  agent: AgentCliUpdateAgent,
-  installed: string,
-  realPath: string,
-  env: Readonly<Record<string, string>>
-): Promise<string | null> {
-  return latestAgentCliRelease(agentCliUpdateDefinition(agent).latest(installed, realPath, env))
-}
-
 async function readReleaseState(
   agent: AgentCliUpdateAgent,
   cli: OwnAgentCli,
@@ -94,7 +75,7 @@ async function readReleaseState(
 ): Promise<{ version: string; latest: string; behind: boolean } | null> {
   const version = await installedVersion(agent, cli, recheck)
   // Which release line is latest can depend on the installed major and installation channel.
-  const latest = version ? await latestRelease(agent, version, cli.realPath, cli.env) : null
+  const latest = version ? await latestReleaseFor(agent, cli, version) : null
   if (!version || !latest) {
     return null
   }
@@ -132,6 +113,7 @@ async function readAgentCliUpdate(
         latestVersion: latest,
         command: planCommand(cli, plan),
         runnable: plan.runnable,
+        ...(!plan.runnable && plan.message ? { message: plan.message } : {}),
         ...(models ? { models } : {})
       }
     },
@@ -237,9 +219,11 @@ async function updateAgentCli(
   // An unread version compares equal to every gate, so the agent's own update still runs.
   const plan = updatePlan(agent, cli, version ?? '')
   if (!plan.runnable) {
-    return { ok: false, output: `Run this to update:\n${plan.command}` }
+    return { ok: false, output: plan.message ?? `Run this to update:\n${plan.command}` }
   }
   const command = planCommand(cli, plan)
+  // Where a manual update's npm runs log, for its failure to read what npm reported.
+  const npm: NpmRunLogs = {}
   let result: UpdaterRun
   const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
   try {
@@ -257,7 +241,11 @@ async function updateAgentCli(
       program: cli.program,
       args: plan.args,
       cwd: homedir(),
-      env: agentCliUpdaterEnvironment(agent, cli.env),
+      env: await watchNpmRuns(
+        auto ? null : npm,
+        agent,
+        await agentCliUpdaterEnvironment(agent, cli)
+      ),
       ...agentCliUpdaterLimits(agent, cli.realPath)
     })
   } catch (error) {
@@ -279,8 +267,8 @@ async function updateAgentCli(
     }
     return { ok: true }
   }
-  const latest = after ? await latestRelease(agent, after, updated.realPath, updated.env) : null
-  return manualUpdateResult(agent, updated, after, latest, result, command)
+  const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
+  return manualUpdateResult(agent, updated, after, latest, result, command, npm)
 }
 
 /** Joins an update of `agent` already running on this host. */

@@ -11,6 +11,7 @@ import {
   type LarkRestClientOptions
 } from './lark-http-transport'
 import { probeLarkAccess } from './lark-probe-error'
+import { decodeLarkMentions, type LarkMessageMention } from './lark-ws-events'
 
 export {
   isLarkAuthError,
@@ -37,9 +38,11 @@ export type LarkListedMessage = {
   chatId?: string
   msgType: string
   createTime?: string
+  deleted?: boolean
   senderId?: string
   senderType?: string
   bodyContent?: string
+  mentions?: LarkMessageMention[]
 }
 export type LarkAccessProbeResult = {
   status: 'connected' | 'pending_admin' | 'pending_enable' | 'auth_error'
@@ -47,6 +50,7 @@ export type LarkAccessProbeResult = {
   botName?: string
   groupMsgStatus: LarkGroupMsgStatus
   appEnabled?: boolean
+  canSendReplies?: boolean
   errorCode?: number | null
 }
 
@@ -170,35 +174,47 @@ export class LarkRestClient {
   async listMessages(input: {
     containerId: string
     containerIdType?: 'chat' | 'thread'
+    sortType?: 'ByCreateTimeAsc' | 'ByCreateTimeDesc'
     pageSize?: number
     pageToken?: string
+    maxRateLimitRetries?: number
   }): Promise<PageResult<LarkListedMessage>> {
     const q = pageQuery(
       {
         container_id_type: input.containerIdType ?? 'chat',
         container_id: input.containerId,
+        ...(input.sortType ? { sort_type: input.sortType } : {}),
         page_size: String(input.pageSize ?? 20)
       },
       input.pageToken
     )
-    const res = await this.transport.authedJson('GET', `/open-apis/im/v1/messages?${q}`)
+    const res = await this.transport.authedJson(
+      'GET',
+      `/open-apis/im/v1/messages?${q}`,
+      undefined,
+      input
+    )
     return mapPageItems(asLarkRecord(res.data), (rec) => {
       const messageId = asLarkString(rec.message_id)
+      if (!messageId) {
+        return null
+      }
       const sender = asLarkRecord(rec.sender)
-      return messageId
-        ? {
-            messageId,
-            rootId: asLarkString(rec.root_id),
-            parentId: asLarkString(rec.parent_id),
-            threadId: asLarkString(rec.thread_id),
-            chatId: asLarkString(rec.chat_id),
-            msgType: asLarkString(rec.msg_type) ?? 'text',
-            createTime: asLarkString(rec.create_time),
-            senderId: asLarkString(sender?.id),
-            senderType: asLarkString(sender?.sender_type),
-            bodyContent: asLarkString(asLarkRecord(rec.body)?.content)
-          }
-        : null
+      const mentions = decodeLarkMentions(rec.mentions)
+      return {
+        messageId,
+        rootId: asLarkString(rec.root_id),
+        parentId: asLarkString(rec.parent_id),
+        threadId: asLarkString(rec.thread_id),
+        chatId: asLarkString(rec.chat_id),
+        msgType: asLarkString(rec.msg_type) ?? 'text',
+        createTime: asLarkString(rec.create_time),
+        ...(rec.deleted === true ? { deleted: true } : {}),
+        senderId: asLarkString(sender?.id),
+        senderType: asLarkString(sender?.sender_type),
+        bodyContent: asLarkString(asLarkRecord(rec.body)?.content),
+        ...(mentions.length > 0 ? { mentions } : {})
+      }
     })
   }
 
@@ -268,14 +284,14 @@ export class LarkRestClient {
 
   async listChatMembers(
     chatId: string,
-    options: { pageSize?: number; pageToken?: string } = {}
+    options: { pageSize?: number; pageToken?: string; maxRateLimitRetries?: number } = {}
   ): Promise<PageResult<LarkChatMember>> {
     const q = pageQuery(
       { member_id_type: 'open_id', page_size: String(options.pageSize ?? 100) },
       options.pageToken
     )
     const path = `/open-apis/im/v1/chats/${enc(chatId)}/members?${q}`
-    const res = await this.transport.authedJson('GET', path)
+    const res = await this.transport.authedJson('GET', path, undefined, options)
     return mapPageItems(asLarkRecord(res.data), (rec) => {
       const openId = asLarkString(rec.member_id)
       return openId ? { openId, name: asLarkString(rec.name) ?? openId } : null

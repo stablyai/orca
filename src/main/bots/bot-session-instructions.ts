@@ -9,9 +9,8 @@ function startsFresh(record: BotSessionLaunch): boolean {
   return record.instructionsEachStart || record.providerHandleChain.length === 0
 }
 
-/** The conversation a resume carries on: the chain's last provider handle's conversation id, as a
- *  key. A resume cursor (Claude's leaf) moves on every turn within one conversation, so it is left
- *  out; a rewind is told apart by its dropped instructions receipt instead. */
+/** The provider conversation a resume carries on, without Claude's resume cursor, which moves
+ *  every turn within one conversation; null: nothing to resume or no id to tell it by. */
 function resumedThread(record: BotSessionLaunch): string | null {
   const last = record.providerHandleChain.at(-1)
   if (last === undefined) {
@@ -45,7 +44,12 @@ function rulesDelivered(record: BotSessionLaunch): boolean {
 
 type BotSessionLaunch = Pick<
   AgentSessionRecord,
-  'sessionId' | 'provider' | 'instructionsKey' | 'forkedFrom' | 'providerSwitchedAtFence'
+  | 'sessionId'
+  | 'provider'
+  | 'instructionsKey'
+  | 'botContextKeys'
+  | 'forkedFrom'
+  | 'providerSwitchedAtFence'
 > & {
   location: Pick<AgentSessionRecord['location'], 'workspaceId'>
   /** Empty until the provider has a conversation to resume. */
@@ -92,6 +96,7 @@ export async function botSessionInstructions(
           rebuilt: record.instructionsEachStart
         },
         record.providerHandleChain.length > 0,
+        record.botContextKeys,
         resumedThread(record)
       )
     }

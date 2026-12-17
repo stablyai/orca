@@ -179,6 +179,11 @@ export class CodexKeptServers {
     }
   }
 
+  find(run: CodexPooledRun): CodexSharedServer | undefined {
+    const server = this.servers.find(run.relayId)
+    return server && !server.exited && this.matches(server, run) ? server : undefined
+  }
+
   matches(server: CodexSharedServer, run: CodexPooledRun): boolean {
     const placement = this.placements.get(server)
     return !!placement && sameCodexRun({ ...placement, workload: run.workload }, run)
@@ -207,6 +212,13 @@ export class CodexKeptServers {
     if (!sameCodexRun(run, codexPooledRunOf(sessionId))) {
       return { kind: 'unreachable' }
     }
+    const spec = { key: '', launch: { command: '', args: [], cwd: '' }, chatEnv: {} }
+    const missing = () =>
+      ({ kind: this.servers.holds(sessionId, run.relayId) ? 'gone' : 'ended' }) as const
+    const gate = () =>
+      codexPooledRunGate(sessionId, { requireTreeCloseProof: true }).catch((error: unknown) =>
+        error instanceof KeptProviderRelayEndedError ? null : ('unreachable' as const)
+      )
     let server = this.servers.find(run.relayId)
     if (server && !server.exited && server.keep.endedChats.has(sessionId)) {
       return { kind: 'ended' }
@@ -218,23 +230,16 @@ export class CodexKeptServers {
           return { kind: 'unreachable' }
         }
       }
-      let relay: KeptProviderRelay | null
-      try {
-        relay = await codexPooledRunGate(sessionId, { requireTreeCloseProof: true })
-      } catch {
+      const relay = await gate()
+      if (relay === 'unreachable') {
         return { kind: 'unreachable' }
       }
       if (!relay) {
-        return { kind: this.servers.holds(sessionId, run.relayId) ? 'gone' : 'ended' }
+        return missing()
       }
       try {
-        server =
-          this.servers.find(run.relayId) ??
-          this.reattachServer(
-            { key: '', launch: { command: '', args: [], cwd: '' }, chatEnv: {} },
-            relay,
-            run
-          )
+        const current = this.servers.find(run.relayId)
+        server = current && !current.exited ? current : this.reattachServer(spec, relay, run)
       } catch (error) {
         if (error instanceof KeptProviderRelayUnreachableError) {
           return { kind: 'unreachable' }
@@ -245,15 +250,8 @@ export class CodexKeptServers {
     try {
       await server.ready
     } catch (error) {
-      if (error instanceof KeptProviderRelayEndedError) {
-        try {
-          const current = await codexPooledRunGate(sessionId, { requireTreeCloseProof: true })
-          if (!current) {
-            return { kind: this.servers.holds(sessionId, run.relayId) ? 'gone' : 'ended' }
-          }
-        } catch {
-          return { kind: 'unreachable' }
-        }
+      if (error instanceof KeptProviderRelayEndedError && (await gate()) === null) {
+        return missing()
       }
       return { kind: 'unreachable' }
     }
