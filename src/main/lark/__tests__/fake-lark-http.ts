@@ -1,5 +1,10 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import {
+  handleFakeHistoryHttp,
+  maybeRejectSendMessage,
+  type FakeLarkListMessagesRequest
+} from './fake-lark-messages'
 
 export type FakeLarkAppConfig = {
   appId: string
@@ -8,13 +13,28 @@ export type FakeLarkAppConfig = {
   botName: string
   activateStatus?: number
   groupMsgMissing?: boolean
+  sendAsBotMissing?: boolean
+  scopes?: { scope_name: string; grant_status: number }[]
+  scopesError?: { httpStatus: number; code: number; msg: string }
+  fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
   replyInThreadUnsupported?: boolean
   recalledMessageIds?: string[]
   reactionError?: { httpStatus: number; code: number; msg: string }
   deleteReactionError?: { httpStatus: number; code: number; msg: string }
   patchError?: { httpStatus: number; code: number; msg: string }
-  sendErrors?: { msgType?: string; httpStatus: number; code: number; msg: string }[]
+  sendErrors?: {
+    msgType?: string
+    httpStatus: number
+    code: number | null
+    msg: string
+    rawBody?: string
+  }[]
   chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
+  chatMembersPageSize?: number
+  chatMembersError?: { httpStatus: number; code: number; msg: string }
+  threadMessages?: Record<string, Record<string, unknown>[]>
+  listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
+  listMessagesDelayMs?: number
 }
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
@@ -76,6 +96,8 @@ export type FakeLarkHttpState = {
   wsClientConfig: FakeLarkWsClientConfig
   endpointOverrides: FakeLarkEndpointOverride[]
   endpointCalls: { appId: string; locale?: string }[]
+  listMessagesRequests: FakeLarkListMessagesRequest[]
+  chatMemberRequests: { appId: string; chatId: string }[]
 }
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
@@ -125,36 +147,32 @@ export function handleFakeLarkHttp(
       sendJson(res, 200, { code: 10014, msg: 'invalid credentials' })
       return
     }
-    sendJson(res, 200, {
+    return sendJson(res, 200, {
       code: 0,
       data: {
         URL: `ws://127.0.0.1:${state.port}/ws?device_id=dev_${appId}&service_id=1&app_id=${encodeURIComponent(appId)}`,
         ClientConfig: state.wsClientConfig
       }
     })
-    return
   }
   if (path === '/open-apis/auth/v3/tenant_access_token/internal' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const appId = str(data.app_id) ?? ''
     const app = state.apps.get(appId)
     if (!app || app.appSecret !== data.app_secret) {
-      sendJson(res, 401, { code: 10014, msg: 'invalid app_secret' })
-      return
+      return sendJson(res, 401, { code: 10014, msg: 'invalid app_secret' })
     }
     const token = `tok_${appId}`
     state.tokens.set(token, appId)
-    sendJson(res, 200, { code: 0, tenant_access_token: token, expire: 7200 })
-    return
+    return sendJson(res, 200, { code: 0, tenant_access_token: token, expire: 7200 })
   }
   const appId = state.tokens.get((req.headers.authorization ?? '').replace(/^Bearer\s+/, ''))
   const app = appId ? state.apps.get(appId) : undefined
   if (!app) {
-    sendJson(res, 401, { code: 99991663, msg: 'invalid token' })
-    return
+    return sendJson(res, 401, { code: 99991663, msg: 'invalid token' })
   }
   if (path === '/open-apis/bot/v3/info') {
-    sendJson(res, 200, {
+    return sendJson(res, 200, {
       code: 0,
       bot: {
         open_id: app.botOpenId,
@@ -162,15 +180,11 @@ export function handleFakeLarkHttp(
         activate_status: app.activateStatus ?? 2
       }
     })
-    return
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
     const msgType = str(data.msg_type)
-    const errIdx = app.sendErrors?.findIndex((e) => !e.msgType || e.msgType === msgType) ?? -1
-    if (errIdx !== -1) {
-      const err = app.sendErrors!.splice(errIdx, 1)[0]!
-      sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    if (maybeRejectSendMessage(app, msgType, res, sendJson)) {
       return
     }
     const messageId = state.nextMessageId('om_out')
@@ -178,23 +192,26 @@ export function handleFakeLarkHttp(
       kind: 'send',
       messageId,
       targetId: str(data.receive_id),
-      msgType: str(data.msg_type),
+      msgType,
       content: str(data.content),
       uuid: str(data.uuid)
     })
-    sendJson(res, 200, { code: 0, data: { message_id: messageId, chat_id: data.receive_id } })
-    return
+    return sendJson(res, 200, {
+      code: 0,
+      data: { message_id: messageId, chat_id: data.receive_id }
+    })
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
-    const data = readFakeRecord(body)
-    if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
-      sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
+    if (maybeRejectSendMessage(app, undefined, res, sendJson, false)) {
       return
     }
+    const data = readFakeRecord(body)
+    if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
+      return sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
+    }
     if (data.reply_in_thread === true && app.replyInThreadUnsupported) {
-      sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
-      return
+      return sendJson(res, 400, { code: 230072, msg: 'reply_in_thread not supported in this chat' })
     }
     const messageId = state.nextMessageId('om_reply')
     const threadId = data.reply_in_thread === true ? `omt_${replyMatch[1]}` : undefined
@@ -207,7 +224,7 @@ export function handleFakeLarkHttp(
       replyInThread: data.reply_in_thread === true,
       uuid: str(data.uuid)
     })
-    sendJson(res, 200, {
+    return sendJson(res, 200, {
       code: 0,
       data: {
         message_id: messageId,
@@ -215,7 +232,6 @@ export function handleFakeLarkHttp(
         ...(threadId ? { thread_id: threadId } : {})
       }
     })
-    return
   }
   const reactionMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reactions$/.exec(path)
   if (reactionMatch && req.method === 'POST') {
@@ -277,27 +293,21 @@ export function handleFakeLarkHttp(
     })
     return sendJson(res, 200, { code: 0 })
   }
-  if (path === '/open-apis/im/v1/files' && req.method === 'POST') {
-    const fileKey = `file_v2_${state.uploads.length + 1}`
-    const nameMatch = /filename="([^"]+)"/.exec(body)
-    state.uploads.push({ fileName: nameMatch?.[1] ?? 'file', fileKey })
-    return sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
-  }
-  if (path === '/open-apis/im/v1/chats' && req.method === 'GET') {
-    const items = (app.chats ?? []).map((c) => ({ chat_id: c.chatId, name: c.name }))
-    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
-  }
-  const membersMatch = /^\/open-apis\/im\/v1\/chats\/([^/]+)\/members$/.exec(path)
-  if (membersMatch && req.method === 'GET') {
-    const chat = (app.chats ?? []).find((c) => c.chatId === membersMatch[1])
-    const items = (chat?.members ?? []).map((m) => ({ member_id: m.openId, name: m.name }))
-    return sendJson(res, 200, { code: 0, data: { items, has_more: false } })
-  }
-  if (path === '/open-apis/im/v1/messages' && req.method === 'GET') {
-    if (app.groupMsgMissing) {
-      return sendJson(res, 403, { code: 99991672, msg: 'missing im:message.group_msg' })
-    }
-    return sendJson(res, 200, { code: 0, data: { items: [], has_more: false } })
+  if (
+    handleFakeHistoryHttp({
+      app,
+      path,
+      method: req.method,
+      body,
+      url: new URL(req.url ?? '/', state.baseUrl),
+      uploads: state.uploads,
+      listMessagesRequests: state.listMessagesRequests,
+      chatMemberRequests: state.chatMemberRequests,
+      res,
+      sendJson
+    })
+  ) {
+    return
   }
   sendJson(res, 404, { code: 404, msg: `unhandled ${req.method} ${path}` })
 }

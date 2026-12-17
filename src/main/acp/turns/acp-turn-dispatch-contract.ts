@@ -24,6 +24,7 @@ export type AcpDispatchSettlement = { clientMessageId: string } & (
 
 // `adopted`: an earlier app's prompt, whose acceptance no replay settles.
 export type AcpTurnSend = {
+  liveTurnId?: string
   clientMessageId: string
   prompt: ContentBlock[]
   requestedAt: number
@@ -56,6 +57,8 @@ export type AcpStructuredTurnsDeps = {
   keepSessionAfterLoss?: (error: Error) => boolean
   cancelGraceMs?: number
   onCancelTimeout?: (reason: string) => void
+  /** Called once after a model reply step settles into background-wait so queued follow-ups can drain. */
+  onQueueBoundary?: () => void
   /** The agent had no model for the prompt, which it may word like a sign-in failure. */
   modelRefusal?: (error: AcpAgentError) => SubmissionRejectionFact | undefined
 }

@@ -5,6 +5,7 @@ import type {
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
 import type { AgentChildWorkEvidence } from '../../../../shared/agent-status/child-work/agent-status-child-work-evidence'
 import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
 import type {
   StructuredAgentSessionEventTarget,
   StructuredAgentSessionSinkAdmission,
@@ -13,6 +14,13 @@ import type {
   LiveTextReaders
 } from './structured-agent-session-event-sink'
 
+export type StructuredAgentSessionPublishMode = boolean | 'queue-only'
+
+export type StructuredAgentSessionTargetPublish = (
+  activity?: AgentSessionTurnActivity | null,
+  renewActivity?: StructuredAgentSessionPublishMode
+) => void
+
 export type StructuredAgentSessionPublishOptions = Pick<
   StructuredAgentSessionAppendOptions,
   'lifecycle'
@@ -20,11 +28,13 @@ export type StructuredAgentSessionPublishOptions = Pick<
   coalescingKey?: string
   /** False delivers subscriber metadata updates (e.g. command/skill lists) without renewing idle time. */
   activity?: boolean
+  /** True wakes automatic queued-message drain only, skipping subscriber/status/settlement fanout. */
+  queueOnly?: boolean
 }
 
 export const structuredPublishKey = (o: StructuredAgentSessionPublishOptions): string => {
   const base = o.coalescingKey ?? 'publish'
-  return o.activity === false ? `${base}:passive` : base
+  return o.queueOnly ? `${base}:queue` : o.activity === false ? `${base}:passive` : base
 }
 
 /** `fence` is the acquisition fence this sink was bound to when the publication ran. */
