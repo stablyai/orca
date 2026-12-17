@@ -17,7 +17,7 @@ import {
   DrainedLegacyRetirementMonitor,
   LEGACY_RELAY_RECHECK_MS
 } from '../providers/routing/daemon-legacy-idle-retirement'
-import { disconnectDaemon } from '../providers/lifecycle/daemon-provider-state'
+import { disconnectAndStopLocalTerminalDaemons } from '../launch/complete-quit-daemon-stop'
 import { DaemonRelayServer } from '../server/daemon-relay-server'
 import {
   adoptExistingLazyRelayClients,
@@ -441,27 +441,30 @@ describeUnix('lazy-relay-daemon-host', () => {
     const launcherStarted = Promise.withResolvers<void>()
     const allowEndpoint = Promise.withResolvers<void>()
     let leaseReleased = false
-    const launch = ensureLazyRelayClient(primaryDir, () => async (socketPath, tokenPath) => {
-      launcherStarted.resolve()
-      await allowEndpoint.promise
-      const server = new DaemonRelayServer({ socketPath, tokenPath })
-      await server.start()
-      closers.push(() => server.shutdown())
-      return {
-        releaseAdoptionLease: () => {
-          leaseReleased = true
-        },
-        shutdown: () => server.shutdown()
+    const launch = ensureLazyRelayClient(
+      primaryDir,
+      () => async (socketPath, tokenPath, _pidPath, _launchNonce, signal) => {
+        signal?.addEventListener('abort', () => allowEndpoint.resolve(), { once: true })
+        launcherStarted.resolve()
+        await allowEndpoint.promise
+        const server = new DaemonRelayServer({ socketPath, tokenPath })
+        await server.start()
+        closers.push(() => server.shutdown())
+        return {
+          releaseAdoptionLease: () => {
+            leaseReleased = true
+          },
+          shutdown: () => server.shutdown()
+        }
       }
-    })
+    )
 
     await launcherStarted.promise
-    const joined = disconnectDaemon({
-      stopLocalDaemonsForProfile: profile,
+    const joined = disconnectAndStopLocalTerminalDaemons(
+      profile,
       // ast-grep-ignore: test-no-wall-clock -- The relay binds a real socket during desktop quit.
-      deadlineAt: Date.now() + 5_000
-    }).then(() => leaseReleased)
-    allowEndpoint.resolve()
+      Date.now() + 5_000
+    ).then(() => leaseReleased)
 
     await expect(joined).resolves.toBe(true)
     await expect(launch).resolves.toBeNull()

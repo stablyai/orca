@@ -208,8 +208,8 @@ export function beginDesktopCoreShutdown(
           native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
         )
       : import('../daemon/launch/complete-quit-daemon-stop').then(
-          ({ stopDesktopProfileTerminalDaemons }) =>
-            stopDesktopProfileTerminalDaemons(daemonStopDeadlineAt, true)
+          ({ disconnectAndStopLocalTerminalDaemons }) =>
+            disconnectAndStopLocalTerminalDaemons(getCanonicalUserDataPath(), daemonStopDeadlineAt)
         )
   const finalStore = profile.store
   const beginSshShutdownAndFinalSave = (removalStopped: boolean) => {

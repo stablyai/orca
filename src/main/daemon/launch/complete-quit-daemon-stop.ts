@@ -96,15 +96,15 @@ export async function stopLocalTerminalDaemonsForCompleteQuit(
   }
 }
 
-export async function stopDesktopProfileTerminalDaemons(
-  deadlineAt: number,
-  disconnectDesktopProvider = false
+export function stopDesktopProfileTerminalDaemons(deadlineAt: number): Promise<void> {
+  return stopLocalTerminalDaemonsForCompleteQuit(getCanonicalUserDataPath(), deadlineAt)
+}
+
+export async function disconnectAndStopLocalTerminalDaemons(
+  userDataPath: string,
+  deadlineAt: number
 ): Promise<void> {
-  const stop = () => stopLocalTerminalDaemonsForCompleteQuit(getCanonicalUserDataPath(), deadlineAt)
-  if (!disconnectDesktopProvider) {
-    await stop()
-    return
-  }
+  const stop = () => stopLocalTerminalDaemonsForCompleteQuit(userDataPath, deadlineAt)
   const pendingRelayLaunch = pendingLazyRelayLaunch()
   const { disconnectDaemon } = await import('../providers/lifecycle/daemon-provider-state')
   await disconnectDaemon('dispose')
