@@ -10,6 +10,7 @@ import {
   hasPersistentUserConfiguredControlMaster,
   type SystemSshBuildArgsOptions
 } from '../system-transport/system-ssh-args'
+import type { SystemSshAskpassBridge } from '../system-transport/system-ssh-askpass'
 import type { SystemSshLoopbackRoute } from '../system-transport/forwarding/system-ssh-loopback-route'
 import { createSshOperationAbortError } from './ssh-exec-options'
 import type { SshConnectionCallbacks } from './ssh-connection-callbacks'
@@ -42,6 +43,8 @@ export abstract class SshConnectionBase {
   protected orcaStorePinnedGeneration: number | null = null
   protected systemSshControlMasterDisabledForSession = false
   protected systemSshGssapiOnlyForSession = false
+  protected systemSshPath: string | null = null
+  protected systemSshAskpassBridge: SystemSshAskpassBridge | null = null
   protected systemSshLoopbackRoute: SystemSshLoopbackRoute | null = null
   protected systemSshLoopbackRouteStartingGeneration: number | null = null
   protected systemSshLoopbackRouteAbortController: AbortController | null = null
@@ -115,23 +118,26 @@ export abstract class SshConnectionBase {
     if (!this.useSystemSshTransport) {
       return true
     }
-    return (
-      getOrcaControlSocketPath(this.target, {
-        ...this.getSystemSshBuildArgsOptions()
-      }) !== null
-    )
+    return getOrcaControlSocketPath(this.target, this.controlMasterOptions()) !== null
+  }
+  private controlMasterOptions(): SystemSshBuildArgsOptions {
+    return {
+      resolvedConfig: this.systemSshResolvedConfig ?? undefined,
+      disableControlMaster: this.systemSshControlMasterDisabledForSession,
+      gssapiOnly: this.systemSshGssapiOnlyForSession
+    }
   }
   /** True when exec channels forward an SSH agent over a persistent SSH session (ssh2 or ControlMaster). */
   hasPersistentAgentForwarding(): boolean {
     if (this.useSystemSshTransport) {
-      const hasPersistentMaster =
-        this.canRunConcurrentExecCommands() ||
-        hasPersistentUserConfiguredControlMaster(this.target, this.getSystemSshBuildArgsOptions())
-      if (!hasPersistentMaster) {
+      const resolved = this.systemSshResolvedConfig ?? this.hostKeyResolvedConfig
+      if (!resolved?.forwardAgent && !resolved?.forwardAgentSocket) {
         return false
       }
-      const resolved = this.systemSshResolvedConfig ?? this.hostKeyResolvedConfig
-      return Boolean(resolved?.forwardAgent || resolved?.forwardAgentSocket)
+      return (
+        this.canRunConcurrentExecCommands() ||
+        hasPersistentUserConfiguredControlMaster(this.target, this.controlMasterOptions())
+      )
     }
     return this.ssh2AgentForwardEnabled
   }
@@ -221,6 +227,12 @@ export abstract class SshConnectionBase {
     }
     if (this.systemSshLoopbackRoute) {
       options.loopbackRoute = this.systemSshLoopbackRoute.args
+    }
+    if (this.systemSshPath) {
+      options.sshPath = this.systemSshPath
+    }
+    if (this.systemSshAskpassBridge && !this.systemSshGssapiOnlyForSession) {
+      options.env = this.systemSshAskpassBridge.env
     }
     return options
   }

@@ -1,3 +1,4 @@
+import { markWorktreeCatalogRefreshAnnounced } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
 import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecycle-event'
 import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
@@ -11,7 +12,7 @@ import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-ch
 
 type CatalogDesktopSink = Pick<
   RuntimeNotifier,
-  'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet'
+  'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet' | 'workspaceCleanupRunFinished'
 >
 
 export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraftOwner {
@@ -27,6 +28,9 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
   ): void {
     if (options?.invalidateGitScans !== false) {
       runWorktreeChangeInvalidators(repoId)
+      if (!options?.sortOrderOnly) {
+        markWorktreeCatalogRefreshAnnounced(repoId)
+      }
     }
     // Invalidators already ran above when requested; avoid running them a second time in the window notifier.
     const desktop = this.notifier ?? this.catalogDesktopSink
@@ -86,7 +90,8 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
 
   /** The cleanup runner finished a run on this host; clients may toast. */
   notifyWorkspaceCleanupRunFinished(run: WorkspaceCleanupRunFinishedEvent['run']): void {
-    this.notifier?.workspaceCleanupRunFinished?.(run)
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.workspaceCleanupRunFinished?.(run)
     this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
   }
 }

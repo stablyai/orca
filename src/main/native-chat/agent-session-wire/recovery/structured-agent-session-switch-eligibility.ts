@@ -1,5 +1,8 @@
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
-import type { HostUsageLimitCut } from './structured-agent-session-usage-limit-chain'
+import {
+  isEligibleSwitchChain,
+  type HostUsageLimitCut
+} from './structured-agent-session-usage-limit-chain'
 import {
   cancelsCut,
   isUsageLimitChatOpen
@@ -28,10 +31,11 @@ export function eligibleAccountSwitchCut(
   const { turnEndedAt } = cut
   const record = store.getRecord(id)
   if (
-    cut.chain !== 0 ||
+    !isEligibleSwitchChain(cut.chain) ||
     turnEndedAt === undefined ||
     cut.fence === undefined ||
     !record ||
+    (record.provider === 'antigravity' && cut.chain !== 0) ||
     record.location.executionHostId !== store.hostId ||
     record.location.wslDistro !== null
   ) {
