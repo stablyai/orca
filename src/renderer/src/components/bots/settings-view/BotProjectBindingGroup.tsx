@@ -1,4 +1,6 @@
-import { FolderKanban, KeyRound } from 'lucide-react'
+import { FileText, FolderKanban, KeyRound } from 'lucide-react'
+import { BOTS_PROJECT_AGENTS_MD_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import { useBotHostHas } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotUpdateParams } from '../../../../../shared/rpc-contract/bots-params'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -26,6 +28,8 @@ export function BotProjectBindingGroup({
   update
 }: BotProjectBindingGroupProps): React.JSX.Element {
   const t = useTranslate()
+  const supportsAgentsMd = useBotHostHas(bot.hostId, BOTS_PROJECT_AGENTS_MD_RUNTIME_CAPABILITY)
+  const agentsLabel = t('bots.settingsView.loadProjectAgentsMd', 'Load project AGENTS.md')
   const projects = useAppStoreKey('projects')
   const boundProject = projects.find((entry) => entry.id === bot.projectId) ?? null
   const declaredSecrets = boundProject?.config?.secretDeclarations ?? []
@@ -82,6 +86,25 @@ export function BotProjectBindingGroup({
           </Select>
         }
       />
+      {boundProject && supportsAgentsMd && !bot.shareViewer ? (
+        <SettingsInsetRow
+          icon={<FileText />}
+          title={agentsLabel}
+          detail={t(
+            'bots.settingsView.loadProjectAgentsMdDetail',
+            'New Home Chats use the root file of a single trusted local repository. A configured instructions path takes priority.'
+          )}
+          wrapDetail
+          end={
+            <Switch
+              size="compact"
+              checked={bot.loadProjectAgentsMd === true}
+              aria-label={agentsLabel}
+              onCheckedChange={(checked) => void update({ loadProjectAgentsMd: checked })}
+            />
+          }
+        />
+      ) : null}
       {boundProject && declaredSecrets.length > 0
         ? declaredSecrets.map((decl) => (
             <SettingsInsetRow

@@ -33808,6 +33808,8 @@
       "project": "Projet",
       "boundProject": "Projet associé",
       "boundProjectDetail": "Facultatif. Laissez vide pour conserver ce bot en tant que bot de dossier autonome.",
+      "loadProjectAgentsMd": "Charger AGENTS.md du projet",
+      "loadProjectAgentsMdDetail": "Les nouveaux chats d’accueil lisent le fichier à la racine d’un seul dépôt local de confiance. Le chemin d’instructions configuré est prioritaire.",
       "standaloneBot": "Aucun (autonome)",
       "secretGrantDetail": "Autoriser ce bot à utiliser ce secret du projet lors des exécutions approuvées par le propriétaire du bot.",
       "pathCopied": "Chemin copié",

@@ -8,7 +8,6 @@ import { BoundedMap } from '../../shared/collections/bounded-map'
 import type { KnownPairedBotRoster } from './paired-bot-rosters'
 import type { StructuredAgentSessionRuntimeDeps } from '../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
-import type { botEffectiveLaunchOptions } from './bot-start-options'
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
@@ -38,17 +37,16 @@ import {
   linkedSkillProjects
 } from './bot-skill-projects'
 import { linkedSkillsSection, NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
-import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds,
-  resolveBotSessionEnv,
-  type BotProjectRuntimeEnvStore
+  resolveBotSessionEnv
 } from './bot-project-runtime-env'
 import {
   appendBotBoundProjectInstructions,
-  getBotMcpWorkspaceKey
+  getBotMcpWorkspaceKey,
+  type BotSessionStore
 } from './bot-project-session-context'
 
 /** The agents that reload a watched skills folder mid-chat (checked on Claude 2.1.319, Codex 0.163). */
@@ -60,11 +58,7 @@ export type WiredBot = Bot
 export function botStructuredSessionWiring(
   deps: BotProviderSwitchSyncOptions & {
     /** The host's bots, and its projects, which bots link for skills. */
-    store: () => {
-      getBots?: () => readonly Bot[]
-      getRepos: () => readonly Repo[]
-      getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0]
-    } & BotProjectRuntimeEnvStore
+    store: () => BotSessionStore
     /** First-run setup's end, each bot's MEMORY.md, and owner Home Chat composer-switch default sync. */
     bots: Pick<BotController, 'endFirstRun' | 'memory' | 'setHome'>
     /** The bot's chats as a turn end reads them. */
@@ -210,7 +204,7 @@ export function botStructuredSessionWiring(
         launchDirectory,
         linkedSkills
       )
-      return appendBotBoundProjectInstructions(base, bot, deps.store())
+      return appendBotBoundProjectInstructions(base, bot, deps.store(), record, deps.rootOfSession)
     },
     resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
     // The agent turned its roots down after launch: its next turn gets the list.

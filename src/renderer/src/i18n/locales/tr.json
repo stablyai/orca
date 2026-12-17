@@ -32361,6 +32361,8 @@
       "project": "Proje",
       "boundProject": "Bağlı proje",
       "boundProjectDetail": "İsteğe bağlı. Bu botu bağımsız bir klasör botu olarak tutmak için boş bırakın.",
+      "loadProjectAgentsMd": "Projenin AGENTS.md dosyasını yükle",
+      "loadProjectAgentsMdDetail": "Yeni ana sohbetler, tek bir güvenilir yerel deponun kök dizinindeki dosyayı kullanır. Yapılandırılmış talimat yolu önceliklidir.",
       "standaloneBot": "Yok (bağımsız)",
       "secretGrantDetail": "Bot sahibinin onayladığı çalıştırmalarda bu botun bu proje gizli bilgisini kullanmasına izin verin.",
       "backToItems": "Ana sayfaya dön",

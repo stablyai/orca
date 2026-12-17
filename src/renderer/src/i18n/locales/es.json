@@ -34395,6 +34395,8 @@
       "project": "Proyecto",
       "boundProject": "Proyecto vinculado",
       "boundProjectDetail": "Opcional. Déjalo sin asignar para mantener este bot como un bot de carpeta independiente.",
+      "loadProjectAgentsMd": "Cargar AGENTS.md del proyecto",
+      "loadProjectAgentsMdDetail": "Los nuevos chats de inicio leen el archivo de la raíz de un único repositorio local de confianza. La ruta de instrucciones configurada tiene prioridad.",
       "standaloneBot": "Ninguno (independiente)",
       "secretGrantDetail": "Permitir que este bot use este secreto del proyecto en ejecuciones aprobadas por el propietario del bot.",
       "pathCopied": "Ruta copiada",

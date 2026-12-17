@@ -1,15 +1,28 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import type { Bot } from '../../shared/bot-types'
 import {
   getRepoExecutionHostId,
+  isNativeLocalLocation,
   LOCAL_EXECUTION_HOST_ID
 } from '../../shared/execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../../shared/project/project-types'
 import type { Repo } from '../../shared/repository/repo-types'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import { isCanonicalPathContained } from '../runtime/workspaces/task-folder/task-folder-symlink'
+import type { botEffectiveLaunchOptions } from './bot-start-options'
+import { canDiscoverAgentsMd } from './bot-project-agents-md'
 import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
+
+export type BotSessionStore = BotProjectRuntimeEnvStore & {
+  getBots?: () => readonly Bot[]
+  getRepos: () => readonly Repo[]
+  getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] & {
+    agentWorkspaceTrustEnabled?: boolean
+  }
+}
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768
 
@@ -214,14 +227,12 @@ async function readBoundedProjectInstructions(
 }
 
 /** Builds a concise Bound Project section (+ optional fenced instructionsPath content) for a bot session's instructions. */
-export async function buildBotBoundProjectInstructions(
-  bot: Pick<Bot, 'projectId'>,
-  store: BotProjectRuntimeEnvStore | undefined
-): Promise<string | null> {
-  const project = findBoundProject(bot, store)
-  if (!project) {
-    return null
-  }
+async function buildBotBoundProjectInstructions(
+  project: Project,
+  store: BotSessionStore,
+  explicitPath: string | undefined,
+  discoverAgentsMd: boolean
+): Promise<string> {
   const localRepos = collectProjectLocalRepos(project, store)
   const repoById = new Map(localRepos.map((repo) => [repo.id, repo]))
 
@@ -253,7 +264,9 @@ export async function buildBotBoundProjectInstructions(
     sections.push(`Repositories & folders:\n${memberLines.join('\n')}`)
   }
 
-  const instructionsPath = project.config?.instructionsPath?.trim()
+  const instructionsPath =
+    explicitPath ||
+    (discoverAgentsMd && canDiscoverAgentsMd(project, localRepos, store) ? 'AGENTS.md' : null)
   const primaryRoot =
     localRepos[0]?.path ??
     project.members?.find((member) => isLocalMemberSource(member))?.sourcePath ??
@@ -272,12 +285,36 @@ export async function buildBotBoundProjectInstructions(
 
 export async function appendBotBoundProjectInstructions(
   base: string | null,
-  bot: Pick<Bot, 'projectId'> | null,
-  store: BotProjectRuntimeEnvStore | undefined
+  bot: Bot | null,
+  store: BotSessionStore,
+  record: Pick<AgentSessionRecord, 'sessionId' | 'location'>,
+  rootOfSession?: (id: string) => string
 ): Promise<string | null> {
   if (!base || !bot?.projectId) {
     return base
   }
-  const projectBlock = await buildBotBoundProjectInstructions(bot, store)
-  return projectBlock ? `${base}\n\n${projectBlock}` : base
+  const project = findBoundProject(bot, store)
+  if (!project) {
+    return base
+  }
+  const explicitPath = project.config?.instructionsPath?.trim()
+  const discoverAgentsMd =
+    !explicitPath &&
+    bot.loadProjectAgentsMd === true &&
+    isNativeLocalLocation(record.location) &&
+    botHomeOfSession(bot, record.sessionId, rootOfSession) === 'owner'
+  const projectBlock = await buildBotBoundProjectInstructions(
+    project,
+    store,
+    explicitPath,
+    discoverAgentsMd
+  )
+  // The owner may have switched projects or withdrawn consent while the file was being read.
+  if (discoverAgentsMd) {
+    const current = store.getBots?.().find((entry) => entry.id === bot.id)
+    if (current?.projectId !== bot.projectId || !current.loadProjectAgentsMd) {
+      return base
+    }
+  }
+  return `${base}\n\n${projectBlock}`
 }

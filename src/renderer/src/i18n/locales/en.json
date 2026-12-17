@@ -33735,6 +33735,8 @@
       "project": "Project",
       "boundProject": "Bound project",
       "boundProjectDetail": "Optional. Leave unset to keep this bot as a standalone folder bot.",
+      "loadProjectAgentsMd": "Load project AGENTS.md",
+      "loadProjectAgentsMdDetail": "New Home Chats use the root file of a single trusted local repository. A configured instructions path takes priority.",
       "standaloneBot": "None (standalone)",
       "secretGrantDetail": "Allow this bot to use this project secret during owner-approved runs."
     },

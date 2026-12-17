@@ -33853,6 +33853,8 @@
       "project": "プロジェクト",
       "boundProject": "連携プロジェクト",
       "boundProjectDetail": "任意。未設定にすると、この bot はスタンドアロンのフォルダー bot として動作します。",
+      "loadProjectAgentsMd": "プロジェクトの AGENTS.md を読み込む",
+      "loadProjectAgentsMdDetail": "信頼済みのローカルリポジトリが 1 つの場合、新しいホームチャットでルートのファイルを読み込みます。設定済みの指示ファイルのパスが優先されます。",
       "standaloneBot": "なし（スタンドアロン）",
       "secretGrantDetail": "bot のオーナーが承認した実行で、この bot がこのプロジェクトシークレットを使用できるようにします。",
       "pathCopied": "パスをコピーしました",

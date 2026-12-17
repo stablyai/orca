@@ -32958,6 +32958,8 @@
       "project": "项目",
       "boundProject": "绑定项目",
       "boundProjectDetail": "可选。留空则将此 bot 保留为独立的文件夹 bot。",
+      "loadProjectAgentsMd": "加载项目 AGENTS.md",
+      "loadProjectAgentsMdDetail": "新主对话会读取单个受信任本地仓库根目录下的文件。已配置的指令路径优先。",
       "standaloneBot": "无（独立）",
       "secretGrantDetail": "允许此 bot 在所有者批准的运行中使用此项目密钥。",
       "pathCopied": "路径已复制",

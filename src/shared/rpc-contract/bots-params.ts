@@ -229,6 +229,9 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (projectId !== undefined && projectId !== bot.projectId) {
+    delete next.loadProjectAgentsMd
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

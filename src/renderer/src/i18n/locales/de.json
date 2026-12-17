@@ -33671,6 +33671,8 @@
       "project": "Projekt",
       "boundProject": "Verknüpftes Projekt",
       "boundProjectDetail": "Optional. Leer lassen, um diesen Bot als eigenständigen Ordner-Bot zu betreiben.",
+      "loadProjectAgentsMd": "AGENTS.md des Projekts laden",
+      "loadProjectAgentsMdDetail": "Neue Home-Chats lesen die Datei im Stammverzeichnis eines einzelnen vertrauenswürdigen lokalen Repositorys. Ein festgelegter Anweisungspfad hat Vorrang.",
       "standaloneBot": "Keines (eigenständig)",
       "secretGrantDetail": "Diesem Bot erlauben, dieses Projekt-Secret bei vom Bot-Eigentümer genehmigten Ausführungen zu verwenden.",
       "pathCopied": "Pfad kopiert",
