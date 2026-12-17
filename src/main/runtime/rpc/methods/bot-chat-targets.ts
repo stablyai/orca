@@ -1,11 +1,6 @@
-import {
-  botChatPick,
-  planBotChatPick,
-  retainHomePick,
-  withBotDefaults
-} from '../../../bots/bot-provider-coordination'
+import * as coordination from '../../../bots/bot-provider-coordination'
 import { beginBotSwitch } from '../../../bots/bot-switch-journal'
-import { StaleBotSetupError } from '../../../bots/bot-controller-store'
+import { StaleBotSetupError, UncertainBotSwitchError } from '../../../bots/bot-controller-store'
 import { structuredTargetSelectionsEqual } from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { targets } from './bot-chat-target-list'
 import { BotLaunchSchema } from '../../../../shared/bots/bot-launch'
@@ -83,7 +78,7 @@ export const BOT_CHAT_TARGETS = defineMethod({
     if (!home) {
       return { id: change.sessionId, status: 'stale' }
     }
-    return withBotDefaults(ctx.runtime.bots, [home.bot], () => switchBot(ctx, change))
+    return coordination.withBotDefaults(ctx.runtime.bots, [home.bot], () => switchBot(ctx, change))
   }
 })
 type Change = NonNullable<ReturnType<typeof BotChatTargets.parse>['change']>
@@ -107,7 +102,8 @@ async function switchBot(ctx: RpcContext, change: Change) {
     return result('unsupported')
   }
   const bot = ctx.runtime.bots.list().find((b) => b.id === home.bot)
-  if (!bot?.chatSessionId) {
+  const homeId = bot?.chatSessionId
+  if (!bot || !homeId) {
     return result('stale')
   }
   const store = readAgentSessionRecordStore()
@@ -116,7 +112,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
   }
   const entries = rows.map((row) => {
     const before = store.getRecord(row.id)?.stagedTargetSelection ?? null
-    const planned = planBotChatPick(row, before, change)
+    const planned = coordination.planBotChatPick(row, before, change)
     return { session: row.id, provider: row.active, before, planned }
   })
   const host = requireStructuredSessionHost(ctx, sessionId)
@@ -131,7 +127,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
   let committed = false
   const revisions = new Map(rows.map((row) => [row.id, row.revision]))
   let retainedOptions = 0
-  try {
+  const apply = async () => {
     for (const [index, row] of rows.entries()) {
       const record = store.getRecord(row.id)
       if (!record) {
@@ -143,9 +139,9 @@ async function switchBot(ctx: RpcContext, change: Change) {
         }
         const { before, planned } = entries[index]
         if (before && !before.botChatOnly && planned?.botChatOnly) {
-          const read = () => targets(ctx, row.id, bot.id)[0]
+          const read = () => targets(ctx, row.id, row)[0]
           const current = () => read()?.revision === row.revision
-          const saved = await retainHomePick(host.deps.store, row.id, before, current)
+          const saved = await coordination.retainHomePick(host.deps.store, row.id, before, current)
           const after = read()
           if (!saved || !after || after.state !== 'idle') {
             return result('stale')
@@ -170,14 +166,14 @@ async function switchBot(ctx: RpcContext, change: Change) {
           revision: row.revision
         },
         owner,
-        bot.id
+        row
       )
       if (!('after' in r) || !r.after) {
         return result(r.status)
       }
       revisions.set(row.id, r.after.revision)
     }
-    const latest = targets(ctx, undefined, bot.id)
+    const latest = targets(ctx, undefined, home)
     if (
       ctx.signal?.aborted ||
       latest.length !== revisions.size ||
@@ -190,17 +186,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
     if (!choice || choice.agent !== agent) {
       return result('stale')
     }
-    const sameAgent = agent === bot.agent
-    const nextModel = model ?? (sameAgent ? bot.launch?.model : choice.model)
-    const nextEffort = effort ?? (sameAgent ? bot.launch?.options?.effort : choice.effort)
-    const options = {
-      ...(sameAgent ? bot.launch?.options : {}),
-      ...(nextEffort ? { effort: nextEffort } : {})
-    }
-    const launch =
-      nextModel || Object.keys(options).length
-        ? { model: nextModel, ...(Object.keys(options).length ? { options } : {}) }
-        : null
+    const launch = coordination.botSwitchLaunch(bot, change, choice)
     if (launch && !BotLaunchSchema.safeParse(launch).success) {
       return result('unsupported')
     }
@@ -208,7 +194,7 @@ async function switchBot(ctx: RpcContext, change: Change) {
       bot.id,
       'owner',
       {
-        sessionId: bot.chatSessionId,
+        sessionId: homeId,
         agent,
         onlyIfSameHomeRoot: (id) => id,
         switchCommit: owner,
@@ -220,22 +206,38 @@ async function switchBot(ctx: RpcContext, change: Change) {
     if (!committed || saved.agent !== agent || saved.chatSessionId !== bot.chatSessionId) {
       return result('stale')
     }
-    const after = targets(ctx, undefined, bot.id).find((c) => c.id === home.id)
-    return after && after.defaults.agent === agent
-      ? { ...result('applied'), after, retainedOptions }
-      : result('unknown')
-  } catch (error) {
+    const after = targets(ctx, home.id, home)[0]
+    return { ...result('applied'), after, retainedOptions }
+  }
+  const outcome = await apply().catch((error: unknown) => {
+    if (error instanceof UncertainBotSwitchError) {
+      // Only the persisted marker on reopening can resolve an ambiguous double failure.
+      console.warn('[bot-switch] preserving journal until restart', error)
+      return result('recovery-required')
+    }
     committed = ctx.runtime.bots
       .list()
       .some((b) => b.id === bot.id && b.providerSwitchCommit === owner)
     return result(error instanceof StaleBotSetupError ? 'stale' : 'unknown')
-  } finally {
+  })
+  if (outcome.status === 'recovery-required') {
+    return outcome
+  }
+  try {
     await batch.finish(committed, host.publishBotSwitchStatus)
+    return outcome
+  } catch {
+    return result(committed ? 'committed-pending' : 'rollback-pending')
   }
 }
-async function stageOne(ctx: RpcContext, change: Change, switchOwner?: string, ownerId?: string) {
+async function stageOne(
+  ctx: RpcContext,
+  change: Change,
+  switchOwner?: string,
+  seat?: { bot: string; room?: string }
+) {
   const { sessionId, revision, agent, model, effort } = change
-  const read = () => targets(ctx, sessionId, ownerId)[0]
+  const read = () => targets(ctx, sessionId, seat)[0]
   const before = read()
   const outcome = (status: string) => ({ id: sessionId, status })
   if (!before || before.revision !== revision) {
@@ -271,7 +273,9 @@ async function stageOne(ctx: RpcContext, change: Change, switchOwner?: string, o
       })
     }
   })
-  const expected = targetSelection ? botChatPick(before.scope, targetSelection) : undefined
+  const expected = targetSelection
+    ? coordination.botChatPick(before.scope, targetSelection)
+    : undefined
   const result = await host.mutations.setTargetSelection(structuredCallerFor(ctx), {
     ...params,
     switchOwner,

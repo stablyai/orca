@@ -317,6 +317,7 @@ function ownBatch(store: Store, slot: Slot, batch: Batch) {
         try {
           await recover()
         } finally {
+          pending.waiting = true
           retryWhileWaiting(pending)
         }
       }

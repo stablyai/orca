@@ -1,3 +1,4 @@
+import type { Bot } from '../../shared/bot-types'
 import type { AgentSessionRecordStore } from '../runtime/agent-session/records/agent-session-record-store'
 import { structuredTargetSelectionsEqual } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '../../shared/agent-session/requests/structured-agent-session-send-mutation'
@@ -72,4 +73,23 @@ export async function retainHomePick(
     store.getRecord(session)?.stagedTargetSelection,
     targetSelection
   )
+}
+
+export function botSwitchLaunch(
+  bot: Bot,
+  { agent, model, effort }: { agent: string; model?: string; effort?: string },
+  choice: { model?: string; effort?: string }
+) {
+  const sameAgent = agent === bot.agent
+  const nextModel = model ?? (sameAgent ? bot.launch?.model : choice.model)
+  const nextEffort = effort ?? (sameAgent ? bot.launch?.options?.effort : choice.effort)
+  const options = {
+    ...(sameAgent ? bot.launch?.options : {}),
+    ...(nextEffort ? { effort: nextEffort } : {})
+  }
+  const launch =
+    nextModel || Object.keys(options).length
+      ? { model: nextModel, ...(Object.keys(options).length ? { options } : {}) }
+      : null
+  return launch
 }

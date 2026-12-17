@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { callBotRpc } from '@/lib/bot-hosts'
@@ -36,9 +36,16 @@ export function BotSwitchDialog({
   close: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const dismissed = useRef(false)
+  function dismiss() {
+    if (!dismissed.current) {
+      dismissed.current = true
+      close()
+    }
+  }
   const [rows, setRows] = useState<Chat[]>()
 
-  const [pick, setPick] = useState<BotAgentSetup>()
+  const [selected, setPick] = useState<BotAgentSetup>()
   const [saving, save] = useState(false)
   const [error, fail] = useState(false)
   const [attempt, retry] = useState(0)
@@ -85,9 +92,11 @@ export function BotSwitchDialog({
     setPick(undefined)
     retry((n) => n + 1)
   }
-  const ready = target && !busy && pick && choices.includes(pick.agent) && !saving && !error
+  const pick = selected ?? setup
+  const settled = menu.model.state === 'settled'
+  const ready = settled && target && !busy && choices.includes(pick.agent) && !saving && !error
   async function apply(): Promise<void> {
-    if (!ready || !target || !pick) {
+    if (!ready || !target) {
       return
     }
     save(true)
@@ -106,6 +115,21 @@ export function BotSwitchDialog({
           }
         }
       )
+      if (result.status === 'committed-pending') {
+        toast.info(t('bots.row.switchPending', 'Provider saved. Chat status is still updating.'))
+        dismiss()
+        return
+      }
+      if (result.status === 'recovery-required') {
+        toast.error(
+          t(
+            'bots.row.switchRecovery',
+            'Restart Orca to recover the saved provider before trying again.'
+          )
+        )
+        dismiss()
+        return
+      }
       if (result.status !== 'applied') {
         fail(true)
         save(false)
@@ -119,7 +143,7 @@ export function BotSwitchDialog({
             )
           : undefined
       })
-      close()
+      dismiss()
     } catch {
       fail(true)
     }
@@ -129,8 +153,8 @@ export function BotSwitchDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && !saving) {
-          close()
+        if (!open) {
+          dismiss()
         }
       }}
     >
@@ -171,6 +195,10 @@ export function BotSwitchDialog({
           '…'
         ) : !target ? (
           t('bots.row.switchEmpty', 'No open chats')
+        ) : !settled ? (
+          '…'
+        ) : !choices.length ? (
+          t('bots.row.switchNone', 'No other eligible providers.')
         ) : (
           <>
             <p className="text-sm text-muted-foreground">
@@ -180,7 +208,8 @@ export function BotSwitchDialog({
               key={target.id}
               model={menu.model}
               choices={choices}
-              value={pick ?? setup}
+              value={pick}
+              modelAndEffortOnly
               worktreeId={folderWorkspaceKey(bot.folderWorkspaceId)}
               withPermission={false}
               variant="switcher"
@@ -194,14 +223,19 @@ export function BotSwitchDialog({
             )}
           </>
         )}
+        {saving && (
+          <p role="status">
+            {t('bots.row.switchSaving', 'Saving… Closing this window will not cancel the switch.')}
+          </p>
+        )}
         <DialogFooter>
           {busy && !error && (
             <Button variant="outline" disabled={saving} onClick={refresh}>
               {t('bots.row.switchRefresh', 'Refresh')}
             </Button>
           )}
-          <Button variant="outline" disabled={saving} onClick={close}>
-            {t('common.cancel', 'Cancel')}
+          <Button variant="outline" onClick={dismiss}>
+            {saving ? t('common.close', 'Close') : t('common.cancel', 'Cancel')}
           </Button>
           <Button disabled={!ready} onClick={() => void apply()}>
             {t('bots.access.fixAskAction', 'Switch')}

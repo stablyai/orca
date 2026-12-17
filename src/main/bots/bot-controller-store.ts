@@ -93,9 +93,10 @@ export async function saveBotHomeChange(
   const launch = typeof agentUpdate === 'object' ? agentUpdate.launch : undefined
   const bot = requireStoredBot(store, botId)
   if (
-    expectedSetup &&
-    (expectedSetup.agent !== bot.agent ||
-      JSON.stringify(expectedSetup.launch) !== JSON.stringify(bot.launch))
+    (switchCommit && bot.paused) ||
+    (expectedSetup &&
+      (expectedSetup.agent !== bot.agent ||
+        JSON.stringify(expectedSetup.launch) !== JSON.stringify(bot.launch)))
   ) {
     throw new StaleBotSetupError()
   }
@@ -148,13 +149,21 @@ export async function saveBotHomeChange(
     launchChanged
   ) {
     await persistBotStore(store).catch(async (error: unknown) => {
-      store.saveBot(bot)
-      if (home?.known) {
-        await writeBotHome(deps.filesystem, botHomeFolder(base, deps.botsRoot()), base).catch(
-          () => undefined
-        )
+      const failures: unknown[] = [error]
+      try {
+        store.saveBot(bot)
+        if (home?.known) {
+          await writeBotHome(deps.filesystem, botHomeFolder(base, deps.botsRoot()), base).catch(
+            (failure: unknown) => failures.push(failure)
+          )
+        }
+        await persistBotStore(store)
+      } catch (rollback) {
+        failures.push(rollback)
       }
-      await persistBotStore(store).catch(() => undefined)
+      if (switchCommit && failures.length > 1) {
+        throw new UncertainBotSwitchError(failures, 'Cannot confirm bot switch rollback')
+      }
       throw error
     })
   }
@@ -163,6 +172,7 @@ export async function saveBotHomeChange(
 
 type BotHomeFollowEntry = NonNullable<Bot['homePermissionFollowed']>[string]
 
+export class UncertainBotSwitchError extends AggregateError {}
 export class StaleBotSetupError extends Error {}
 
 /** A Home pointer to save, with the entry a Default bot's new Home starts with. */

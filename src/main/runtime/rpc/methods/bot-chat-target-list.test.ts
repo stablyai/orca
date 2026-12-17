@@ -29,7 +29,12 @@ vi.mock('../../orchestration/addressing/session-lineage/structured-session-linea
   resolveLineageRunningSession: (_store: unknown, sessionId: string) => ({
     kind: 'here',
     sessionId,
-    record: { provider: 'codex', currentFence: 1, ownerObservation: {} }
+    record: {
+      provider: 'codex',
+      currentFence: 1,
+      ownerObservation: {},
+      conversationCommand: { command: 'clear', phase: 'committed', state: 'completed' }
+    }
   })
 }))
 
@@ -52,8 +57,10 @@ it('invalidates member and whole-bot previews as soon as a room reserves a turn'
     ['other', 'group']
   ])
   expect(targets(ctx, 'seat')[0].revision).toBe(before[1].revision)
+  expect(targets(ctx, 'other', before[2])[0].revision).toBe(before[2].revision)
   pending.mockReturnValue([{ turn: { sessionId: 'seat' } }])
   const reserved = targets(ctx)
+  expect(targets(ctx, 'seat', before[1])[0].state).toBe('busy')
   expect(reserved.map((c) => c.state)).toEqual(['idle', 'busy', 'idle'])
   expect(reserved[0].botRevision).not.toBe(before[0].botRevision)
   expect(targets(ctx, 'seat')[0].revision).not.toBe(before[1].revision)

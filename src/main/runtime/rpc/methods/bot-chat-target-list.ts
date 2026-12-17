@@ -9,13 +9,19 @@ import {
 import { botFallback } from '../../../../shared/bots/bot-avatar-fallback'
 import { runtimeBotGroups } from '../../../bots/bot-group-runtime'
 import { readBotChatsNow } from './bots-chats'
-export function targets({ runtime }: RpcContext, only?: string, ownerId?: string) {
+export function targets(
+  { runtime }: RpcContext,
+  only?: string,
+  seat?: { bot: string; room?: string }
+) {
   const store = readAgentSessionRecordStore()
   const roster = runtime.bots.list()
   const groups = runtimeBotGroups(runtime).store
-  const membership = only ? groups.memberOf(only) : null
+  // A batch owns the bot-default lane. Read only its known group on each guard.
+  const membership = only && !seat ? groups.memberOf(only) : null
+  const roomId = seat?.room?.split('/')[0] ?? membership?.group.id
   const owner =
-    ownerId ??
+    seat?.bot ??
     (only &&
       (membership?.member.botId ??
         botOfHomeWorkspace(roster, store?.getRecord?.(only)?.location.workspaceId)?.id))
@@ -46,7 +52,9 @@ export function targets({ runtime }: RpcContext, only?: string, ownerId?: string
       bot.paused ||
       reserved.has(sessionId) ||
       record.lastTurn?.state === 'open' ||
-      record.conversationCommand ||
+      (record.conversationCommand &&
+        (record.conversationCommand.phase !== 'committed' ||
+          record.conversationCommand.state !== 'completed')) ||
       record.ownerObservation.handoffStage ||
       record.ownerObservation.claimStatus === 'conflicted'
         ? 'busy'
@@ -92,7 +100,7 @@ export function targets({ runtime }: RpcContext, only?: string, ownerId?: string
       }
     ]
   }
-  const candidates = membership
+  const candidates = roomId
     ? []
     : bots.flatMap((bot) =>
         readBotChatsNow(runtime, bot, null, false, only).flatMap((chat) =>
@@ -102,7 +110,7 @@ export function targets({ runtime }: RpcContext, only?: string, ownerId?: string
         )
       )
   const roomNames = new Map<string, string>()
-  const rooms = only ? (membership ? [groups.get(membership.group.id)] : []) : groups.list()
+  const rooms = only ? (roomId ? [groups.get(roomId)] : []) : groups.list()
   for (const group of rooms) {
     for (const thread of [group, ...(group.threads ?? [])]) {
       const key = `${group.id}/${thread.id}`
