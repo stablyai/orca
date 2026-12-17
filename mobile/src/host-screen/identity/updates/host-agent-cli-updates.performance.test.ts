@@ -323,14 +323,13 @@ describe('host-agent-cli-updates RPC and subscription contracts', () => {
     expect(host.wireSubscriberCount()).toBe(0)
     expect(host.getCheckCount()).toBe(0)
   })
-})
 
-it.each(['event first', 'reply first'])(
-  'retries a shared check once on failure (%s)',
-  async (order) => {
+  async function verifySharedFailure(
+    schedule: (finish: () => void, answer: () => Promise<void>) => Promise<void>
+  ) {
     const host = createFakeAgentCliHost()
     const observer = createFakeAgentCliHost()
-    const stop = subscribeHostAgentCliUpdateEvents(order, host.client)
+    const stop = subscribeHostAgentCliUpdateEvents('owner', host.client)
     const other = subscribeHostAgentCliUpdateEvents('observer', observer.client)
     const finish = () => {
       const event = { type: 'agentCliUpdateFinished', agent: 'claude' }
@@ -339,17 +338,12 @@ it.each(['event first', 'reply first'])(
     }
     try {
       const held = host.holdNextCheck()
-      const run = runHostAgentCliUpdate(order, host.client, 'claude')
+      const run = runHostAgentCliUpdate('owner', host.client, 'claude')
       await flushMicrotasks()
-      if (order === 'event first') {
-        finish()
-        await flushMicrotasks()
-      }
-      host.resolveRun('claude', { ok: true })
-      await run
-      if (order === 'reply first') {
-        finish()
-      }
+      await schedule(finish, async () => {
+        host.resolveRun('claude', { ok: true })
+        await run
+      })
       await flushMicrotasks()
       expect(host.getCheckCount()).toBe(1)
       host.failNextCheck()
@@ -364,8 +358,23 @@ it.each(['event first', 'reply first'])(
     } finally {
       stop()
       other()
-      forgetHostAgentCliUpdates(order)
+      forgetHostAgentCliUpdates('owner')
       forgetHostAgentCliUpdates('observer')
     }
   }
-)
+
+  it('retries a failed finish check once when the answer joined it', async () => {
+    await verifySharedFailure(async (finish, answer) => {
+      finish()
+      await flushMicrotasks()
+      await answer()
+    })
+  })
+
+  it('retries a failed answer check once when the finish joined it', async () => {
+    await verifySharedFailure(async (finish, answer) => {
+      await answer()
+      finish()
+    })
+  })
+})

@@ -195,11 +195,11 @@ function settleRun(
     writeRun(hostId, entry, agent, failed)
     return failed
   }
-  // A check sent after the finish already observes the installed version, even if the RPC reply lags.
-  if (finishCheck?.phase !== 'reading' && finishCheck?.phase !== 'succeeded') {
-    entry.revision += 1
-    entry.updatedAt.set(agent, entry.revision)
-  }
+  entry.revision += 1
+  entry.updatedAt.set(agent, {
+    revision: entry.revision,
+    finishTarget: finishCheck?.phase === 'reading' ? target : undefined
+  })
   write(hostId, entry, (host) =>
     applyHostCliRunSuccess(host, agent, target, finishCheck?.phase === 'succeeded')
   )
