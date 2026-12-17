@@ -24,6 +24,8 @@ type Owner = {
   start?: string
   nowStart?: string
   flock?: boolean
+  /** Whether this guard holds the flock itself; default true. */
+  ourFlock?: boolean
   nsEnded?: boolean
   machine?: string
 }
@@ -54,7 +56,7 @@ function ownerGone(owner: Owner, os: 'linux-x64' | 'darwin-arm64' = 'linux-x64')
     `orcad_path_is_local() { return 0; }; orcad_owner_ns_ended() { return ${owner.nsEnded ? 0 : 1}; }; `
   const vars =
     `orcad_lboot='${OURS}'; orcad_pns='[222]'; orcad_lid=machine-a; orcad_lmid=machine-a; orcad_bt=; ` +
-    `orcad_flk=flock; orcad_of=${JSON.stringify(ownerFile)}; orcad_lp=4242; orcad_oh='${owner.boot}'; ` +
+    `orcad_flk=${owner.ourFlock === false ? "''" : 'flock'}; orcad_of=${JSON.stringify(ownerFile)}; orcad_lp=4242; orcad_oh='${owner.boot}'; ` +
     `orcad_os='${owner.start ?? ''}'; orcad_omid='${owner.machine ?? 'machine-a'}'; orcad_oflk='${owner.flock ? 'flock' : ''}'; `
   const run = spawnSync('/bin/sh', ['-c', `${vars}${stubs}${definitions(os)} orcad_owner_gone`], {
     encoding: 'utf8'
@@ -83,6 +85,18 @@ describeOnPosix('launch-mutex owner judgment', () => {
   ])('still applies the flock rule to such an owner when %s', (_why, owner) => {
     expect(ownerGone(owner)).toBe(0)
     expect(ownerGone({ ...owner, flock: false })).toBe(1)
+  })
+
+  it.each<[string, Owner]>([
+    ['a PID we cannot signal', { boot: REUSED_NS, pidState: 2, flock: true }],
+    [
+      'a live PID with its recorded start',
+      { boot: REUSED_NS, pidState: 0, start: '77', nowStart: '77', flock: true }
+    ]
+  ])('reclaims a flock owner with %s only while this guard holds the flock too', (_why, owner) => {
+    // Without our own flock nothing proves the owner's flock was released: it may be live here.
+    expect(ownerGone({ ...owner, ourFlock: false })).toBe(1)
+    expect(ownerGone({ ...owner, ourFlock: true })).toBe(0)
   })
 
   it('applies only the cross-instance rules to an owner from another namespace', () => {
