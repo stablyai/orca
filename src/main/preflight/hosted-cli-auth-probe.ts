@@ -18,6 +18,7 @@ import { DEFAULT_GITLAB_HOSTS } from '../gitlab/projects/project-ref-parser'
 export type HostedCliAuthProbeTarget = {
   wslTarget?: WslPreflightTarget | null
   binary?: string | null
+  onWslAuthTimeout?: () => void
 }
 
 // A stored-token read takes ~0.1s; a short budget keeps a hung keyring inside the 15s remote preflight call.
@@ -91,6 +92,7 @@ export async function probeGhAuthentication(
   } catch (error) {
     if (isTimeout(error)) {
       if (probe.wslTarget) {
+        probe.onWslAuthTimeout?.()
         return false
       }
       // gh 2.17+; only an expiring token makes it call out, as auth status does.
@@ -157,6 +159,7 @@ export async function isGlabAuthenticated(probe: HostedCliAuthProbeTarget): Prom
   } catch (error) {
     if (isTimeout(error)) {
       if (probe.wslTarget) {
+        probe.onWslAuthTimeout?.()
         return false
       }
       // glab gets no previous answer; undecided reads as signed out.

@@ -48,7 +48,16 @@ async function probeHostedCliInDistro(
   if (!(await isCommandAvailable(command, wslTarget))) {
     return { installed: false, authenticated: false }
   }
-  const authenticated = await AUTH_PROBES[command]({ wslTarget })
+  let timedOut = false
+  const authenticated = await AUTH_PROBES[command]({
+    wslTarget,
+    onWslAuthTimeout: () => {
+      timedOut = true
+    }
+  })
+  if (timedOut) {
+    return { installed: true, authenticated: false, authTimedOut: true }
+  }
   return typeof authenticated === 'boolean'
     ? { installed: true, authenticated }
     : { installed: true, ...authenticated }

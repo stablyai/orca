@@ -12,9 +12,15 @@ export type PreflightStatus = {
     authenticated: boolean
     fromWslCache?: boolean
     authRetryAt?: number
+    authTimedOut?: boolean
   }
   /** Absent on payloads predating GitLab support. */
-  glab?: { installed: boolean; authenticated: boolean; fromWslCache?: boolean }
+  glab?: {
+    installed: boolean
+    authenticated: boolean
+    fromWslCache?: boolean
+    authTimedOut?: boolean
+  }
   bitbucket?: { configured: boolean; authenticated: boolean; account: string | null }
   azureDevOps?: {
     configured: boolean

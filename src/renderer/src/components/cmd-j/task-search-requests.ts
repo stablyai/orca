@@ -69,14 +69,12 @@ export function createCmdJTaskSearchRequests(args: {
       if (!source) {
         continue
       }
-      const cli = provider === 'github' ? state.preflightStatus?.gh : state.preflightStatus?.glab
       if (
         getRepoBackedProviderAvailability({
           provider,
           contexts: [source],
           preflightStatus: state.preflightStatus,
-          preflightReady:
-            source.hostId === 'local' && state.preflightStatusChecked && !cli?.fromWslCache
+          preflightReady: source.hostId === 'local' && state.preflightStatusChecked
         }).length
       ) {
         continue
