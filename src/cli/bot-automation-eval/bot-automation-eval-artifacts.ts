@@ -124,7 +124,7 @@ function item(state: EvalHostState, number: number): BotItem {
     status: seeded.status ?? 'working',
     chat: { id: 'chat-home', kind: 'home', title: null },
     madeBy: null,
-    question: null,
+    question: seeded.question ?? null,
     closeNote: seeded.closeNote ?? null,
     wait: seeded.wait ? { text: seeded.wait, at: 0 } : null,
     links: seeded.links ?? [],

@@ -4,6 +4,7 @@ import type { ArtifactListItem } from '../../shared/artifacts/artifacts'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { Bot } from '../../shared/bot-types'
 import type { BotItemEvent, BotItemLinkView } from '../../shared/bots/bot-items'
+import type { BotItemQuestion } from '../../shared/bots/bot-item-question-view'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotWorkPullRequest } from '../../shared/bots/bot-work-pull-request'
 import type { BotLookState } from '../../main/bots/bot-look-around-state'
@@ -112,6 +113,7 @@ export type EvalHostState = {
     status?: 'planned' | 'working' | 'waiting' | 'needs_you' | 'done' | 'canceled'
     version?: number
     wait?: string | null
+    question?: BotItemQuestion | null
     closeNote?: string | null
     links?: BotItemLinkView[]
     events?: BotItemEvent[]

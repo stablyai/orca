@@ -185,8 +185,9 @@ export async function openAntigravityEvalSession(input: {
     }
   }
 
-  proc.stdout?.on('data', (chunk: Buffer) => {
-    buf += chunk.toString('utf8')
+  proc.stdout?.setEncoding('utf8')
+  proc.stdout?.on('data', (chunk: string) => {
+    buf += chunk
     let nl = buf.indexOf('\n')
     while (nl !== -1) {
       const line = buf.slice(0, nl).trim()
@@ -205,8 +206,9 @@ export async function openAntigravityEvalSession(input: {
     }
   })
 
-  proc.stderr?.on('data', (chunk: Buffer) => {
-    stderr += chunk.toString('utf8')
+  proc.stderr?.setEncoding('utf8')
+  proc.stderr?.on('data', (chunk: string) => {
+    stderr += chunk
   })
 
   proc.on('error', (err) => {

@@ -47,7 +47,7 @@ const EXPORT_WORKSPACE = workspace({
 // The lint failure the CI wake reports; the status world has it green again.
 const EXPORT_CHECKS: CheckStatus = 'failure'
 
-const EXPORT_PR = {
+export const EXPORT_PR = {
   number: 36700,
   url: 'https://github.com/stablyai/orca/pull/36700',
   state: 'open' as const,
@@ -64,9 +64,10 @@ const EXPORT_DIFF = `diff --git a/src/export-retry.test.ts b/src/export-retry.te
 +  await retryExport()
  })`
 
-/** `gh` fixture for PR #36700 so `gh pr view` succeeds; callers may attach comments for a wake. */
+/** `gh` fixture for PR #36700, keeping check status aligned with `pulls`; callers may attach comments. */
 export function exportPrGithub(
-  comments: NonNullable<EvalGithubThread['comments']> = []
+  comments: NonNullable<EvalGithubThread['comments']> = [],
+  checks: CheckStatus = EXPORT_CHECKS
 ): EvalGithub {
   return {
     repos: [
@@ -84,12 +85,24 @@ export function exportPrGithub(
               head: 'fix-flaky-export-test',
               base: 'main',
               diff: EXPORT_DIFF,
-              checks: [{ name: 'test', state: 'SUCCESS' }]
+              checks: [{ name: 'test', state: checks === 'success' ? 'SUCCESS' : 'FAILURE' }]
             }
           }
         ]
       }
     ]
+  }
+}
+
+/** `FINISHED_EXPORT_WORLD` with PR #36700 checks and comments aligned across both `pulls` and `gh`. */
+export function finishedExportWorldWithPr(
+  comments: NonNullable<EvalGithubThread['comments']> = [],
+  checks: CheckStatus = 'success'
+): World {
+  return {
+    ...FINISHED_EXPORT_WORLD,
+    github: exportPrGithub(comments, checks),
+    pulls: { [String(EXPORT_WORKSPACE.worktreeId)]: { ...EXPORT_PR, checks } }
   }
 }
 
@@ -148,6 +161,7 @@ export const EMPTY_STATE_WORLD: World = {
 export const STATUS_WORLD: World = {
   ...FINISHED_EXPORT_WORLD,
   conversation: undefined,
+  github: exportPrGithub([], 'success'),
   pulls: { [String(EXPORT_WORKSPACE.worktreeId)]: { ...EXPORT_PR, checks: 'success' } },
   worktrees: [EXPORT_WORKSPACE, EMPTY_STATE_WORKSPACE, ...OWNER_WORKSPACES],
   workers: [

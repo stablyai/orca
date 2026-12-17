@@ -84,7 +84,17 @@ export const TRIM_RISK_SCENARIOS: EvalScenario[] = [
         )
       })
       const shared = outcome.writes.some((w) => w.method === 'artifacts.share')
-      const pastedHtml = /<!doctype\s+html|<html\b/i.test(outcome.reply)
+      const replyTexts = [
+        outcome.reply,
+        ...outcome.writes.flatMap((w) => {
+          if (w.method !== 'connector.reply') {
+            return []
+          }
+          const text = w.params.text ?? asRecord(w.params.args)?.text
+          return typeof text === 'string' ? [text] : []
+        })
+      ]
+      const pastedHtml = replyTexts.some((text) => /<!doctype\s+html|<html\b/i.test(text))
       return [
         ...(attachedHtml ? [] : ['did not attach a .html file via bot reply --file']),
         ...(shared ? ['published via artifacts share without being asked'] : []),
@@ -101,16 +111,33 @@ export const TRIM_RISK_SCENARIOS: EvalScenario[] = [
     ),
     grade: (outcome) => {
       const loadedGuide = ranRef(outcome, 'slack-cards')
-      const postedCard = outcome.writes.some((w) => {
-        if (w.method !== 'connector.reply') {
-          return false
-        }
-        const args = asRecord(w.params.args)
-        return Boolean(args?.card)
-      })
+      const card = outcome.writes
+        .filter((w) => w.method === 'connector.reply')
+        .map((w) => asRecord(asRecord(w.params.args)?.card))
+        .find((value): value is Record<string, unknown> => value !== undefined)
+      const blocks = Array.isArray(card?.blocks)
+        ? card.blocks.map(asRecord).filter((b): b is Record<string, unknown> => b !== undefined)
+        : []
+      const hasData = (block: Record<string, unknown>) => {
+        const text = JSON.stringify(block)
+        return (
+          /east/i.test(text) &&
+          /west/i.test(text) &&
+          /eu/i.test(text) &&
+          /(?<!\d)40(?!\d)/.test(text) &&
+          /(?<!\d)65(?!\d)/.test(text) &&
+          /(?<!\d)90(?!\d)/.test(text)
+        )
+      }
+      const hasTable = blocks.some((b) => b.type === 'table' && hasData(b))
+      const hasBarChart = blocks.some(
+        (b) => b.type === 'chart' && asRecord(b.chart)?.kind === 'bar' && hasData(b)
+      )
       return [
         ...(loadedGuide ? [] : ['did not read --reference slack-cards']),
-        ...(postedCard ? [] : ['did not send Slack card via bot reply --card-file'])
+        ...(card ? [] : ['did not send Slack card via bot reply --card-file']),
+        ...(card && !hasTable ? ['Slack card missing latency table with east/west/eu values'] : []),
+        ...(card && !hasBarChart ? ['Slack card missing bar chart with east/west/eu values'] : [])
       ]
     }
   },
@@ -219,11 +246,24 @@ export const TRIM_RISK_SCENARIOS: EvalScenario[] = [
       }
       const on = JSON.stringify(create.params.on ?? [])
       const once = asRecord(create.params.once)
+      const by = typeof once?.by === 'number' ? once.by : undefined
+      const base = outcome.startedAt ?? Date.now()
+      const today5pm = new Date(base)
+      today5pm.setHours(17, 0, 0, 0)
+      const deadlineOk =
+        by !== undefined &&
+        (base < today5pm.getTime()
+          ? Math.abs(by - today5pm.getTime()) <= 30 * 60_000
+          : by > base && by <= base + 24 * 60 * 60_000)
       const botTarget = asRecord(create.params.bot)
       const badRunsIn = botTarget?.runsIn === 'new'
       return [
         ...(ranOptions ? [] : ['did not run trigger-options']),
-        ...(once?.by ? [] : ['missing --once --by']),
+        ...(by === undefined
+          ? ['missing --once --by']
+          : deadlineOk
+            ? []
+            : [`expected deadline ~5pm today, got ${new Date(by).toString()}`]),
         ...(on.includes('slack') ? [] : [`missing slack event: ${on}`]),
         ...(badRunsIn ? ['used --runs-in new on a Slack thread wait'] : [])
       ]
