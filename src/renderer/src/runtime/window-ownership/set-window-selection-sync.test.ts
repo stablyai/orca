@@ -103,7 +103,7 @@ describe('window selection across ownership changes', () => {
     vi.unstubAllGlobals()
   })
 
-  it('clears a departed main selection in Tasks and selects an owned sibling on return', async () => {
+  it.each(['away', 'retired'])('skips the %s checkout after Tasks', async (status) => {
     stubWindowIdentity('main', 'main')
     const hostId = LOCAL_EXECUTION_HOST_ID
     const moved = 'repo::/projects/moved'
@@ -138,6 +138,17 @@ describe('window selection across ownership changes', () => {
       { hydrated: true }
     )
     const onPage = selection()
+    if (status === 'retired') {
+      const retired: Worktree = {
+        ...makeWorktree(moved, 'repo'),
+        removing: true,
+        removalRecorded: true
+      }
+      useAppStore.setState({
+        worktreesByRepo: { repo: [retired, makeWorktree(sibling, 'repo')] }
+      })
+      setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    }
     useAppStore.getState().closeTaskPage()
     await Promise.resolve()
     expect([onPage, selection()]).toEqual([

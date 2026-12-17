@@ -28,15 +28,21 @@ type OwnedSuccessor = {
   readonly hostId: ExecutionHostId | null
 }
 
+function isAvailableWorktree(state: AppState, worktree: Worktree): boolean {
+  return (
+    !worktree.isArchived &&
+    !isWorktreeRetiredByRemoval(worktree) &&
+    !getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting
+  )
+}
+
 function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): OwnedSuccessor | null {
   const worktreesByRepo = selectWorktreesByRepo(state)
   const departedRepoId = departedId.includes('::') ? getRepoIdFromWorktreeId(departedId) : null
   const lastVisited = state.lastVisitedAtByWorktreeId
   const isEligibleWorktree = (worktree: Worktree): boolean =>
     worktree.id !== departedId &&
-    !worktree.isArchived &&
-    !isWorktreeRetiredByRemoval(worktree) &&
-    !getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting &&
+    isAvailableWorktree(state, worktree) &&
     isWorkspaceOwnedByThisWindow(worktree.id, worktree.hostId)
 
   const pickBest = (
@@ -138,12 +144,20 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         state.activePendingCreationId === null
       ) {
         deferred = null
-        const successor =
-          !activeId &&
-          isWorkspaceOwnedByThisWindow(departed.id, departed.hostId) &&
-          state.getKnownWorktreeById(departed.id, departed.hostId)
-            ? departed
-            : pickOwnedSuccessorWorkspace(state, departed.id)
+        if (!activeId && isWorkspaceOwnedByThisWindow(departed.id, departed.hostId)) {
+          const returned = state.getKnownWorktreeById(departed.id, departed.hostId)
+          if (returned && isAvailableWorktree(state, returned)) {
+            const restored = activateAndRevealWorkspace(departed.id, {
+              executionHostId: departed.hostId,
+              revealInSidebar: false
+            })
+            const live = useAppStore.getState()
+            if (restored || live.activeWorktreeId || live.activePendingCreationId) {
+              return
+            }
+          }
+        }
+        const successor = pickOwnedSuccessorWorkspace(useAppStore.getState(), departed.id)
         if (successor) {
           activateAndRevealWorkspace(successor.id, {
             ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
