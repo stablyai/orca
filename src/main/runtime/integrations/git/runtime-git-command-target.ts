@@ -90,7 +90,7 @@ export function requireLocalRuntimeGitRoute(
 /** A provider for the target's own host; an `ssh:` host and a `runtime:` host both throw. */
 export function requireRuntimeGitProvider(
   target: RuntimeGitTarget,
-  options?: Pick<LocalGitProviderOptions, 'diffEncoding'>
+  options?: Pick<LocalGitProviderOptions, 'diffContent'>
 ): LocalGitProvider {
   return requireLocalRuntimeGitRoute(target).createProvider({
     ...localGitOptionsForTarget(target),

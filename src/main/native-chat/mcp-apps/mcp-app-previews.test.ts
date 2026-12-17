@@ -122,6 +122,28 @@ it('never hands a completed call to a different guest, even during preview captu
     )
   ).toEqual(replacement)
   expect((await resolveMcpAppCompletion(terminal)).previewState).toBe('unavailable')
+
+  const published = Promise.withResolvers<typeof preview>()
+  previews.start(
+    'retry',
+    async () => preview,
+    (app) => published.resolve({ ...preview, ...app })
+  )
+  const original = await published.promise
+  const pending = previews.completing('retry')!
+  await expect(
+    previews.finish(
+      'retry',
+      { content: [] },
+      undefined,
+      async () => {
+        throw new Error('read failed')
+      },
+      selected
+    )
+  ).rejects.toThrow('read failed')
+  expect((await resolveMcpAppCompletion(original)).previewState).toBe('unavailable')
+  expect((await resolveMcpAppCompletion(pending)).previewState).toBe('unavailable')
 })
 
 it('terminates published previews on settlement or loss of the snapshot store', async () => {
@@ -303,16 +325,14 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     const row = { sessionId: 's', itemId: 'item' }
     await readMcpAppSnapshot(saved, true, row)
     await writeFile(saved.snapshotPath, '{')
-    expect(await hasSuccessfulMcpAppResult(saved, row, true)).toBe(true)
-    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
-    expect(await hasSuccessfulMcpAppResult({ ...saved, viewId: 'replacement' }, row, true)).toBe(
-      false
-    )
-    expect(await hasSuccessfulMcpAppResult(saved, { ...row, sessionId: 'other' }, true)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(true)
+    expect(await hasSuccessfulMcpAppResult({ ...saved, revision: 'other' }, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult({ ...saved, viewId: 'replacement' }, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, { ...row, sessionId: 'other' })).toBe(false)
     await writeFile(saved.snapshotPath, JSON.stringify({ result: { content: [], isError: true } }))
     expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
     await writeFile(saved.snapshotPath, '{')
-    expect(await hasSuccessfulMcpAppResult(saved, row, true)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
   } finally {
     setAgentSessionAttachmentStore(previous, claimer)
     await rm(dir, { recursive: true, force: true })

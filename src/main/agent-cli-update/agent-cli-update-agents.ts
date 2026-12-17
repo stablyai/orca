@@ -17,7 +17,6 @@ import {
   type HomebrewDelivery
 } from './agent-cli-homebrew-install'
 import type { AgentCliReleaseSource } from './agent-cli-latest-release'
-import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
 /** Runs `args` on the found CLI, or names a command the user runs themselves; a bare http(s) URL as `command` names a page to open. */
 export type AgentCliUpdatePlan =
@@ -30,12 +29,15 @@ type AgentCliUpdateDefinition = {
   updatesOutsideLauncher?: true
   /** It runs the newest copy its updater writes to a user-owned cache, so a read-only install doesn't block it. */
   updatesPackageCache?: true
-  /** Its own updater downloads without printing progress, so going quiet doesn't mean it waits on a prompt. */
-  silentDownload?: true
+  /** Its majors are separate products, so one isn't replaced by another unasked. */
+  staysOnMajor?: true
+  /** Its installer replaces an older product, which a package manager goes on offering. */
+  installerReplacesOlder?: true
   latest: (
     installed: string,
     realPath: string,
-    env?: Readonly<Record<string, string>>
+    /** The CLI as found: the command its update runs and the environment it runs in. */
+    cli?: { program: string; env: Readonly<Record<string, string>> }
   ) => AgentCliReleaseSource
   plan: (installed: string, realPath: string) => AgentCliUpdatePlan
 }
@@ -60,9 +62,9 @@ function viaHomebrew(
 ): AgentCliUpdateDefinition {
   return {
     ...definition,
-    latest: (installed, realPath, env) => {
+    latest: (installed, realPath, cli) => {
       const keg = deliveringKeg(delivery, installed, realPath)
-      return keg ? homebrewReleaseSource(keg) : definition.latest(installed, realPath, env)
+      return keg ? homebrewReleaseSource(keg) : definition.latest(installed, realPath, cli)
     },
     plan: (installed, realPath) => {
       const keg = deliveringKeg(delivery, installed, realPath)
@@ -79,10 +81,6 @@ const CLAUDE_HOMEBREW: HomebrewDelivery = { casks: ['claude-code', 'claude-code@
 export function claudeHomebrewCask(realPath: string): string | null {
   return deliveringKeg(CLAUDE_HOMEBREW, '', realPath)?.keg ?? null
 }
-
-// The CLI's own update only prints the package manager's command for an install it owns.
-const packageManagerPlan = (command: string | null): AgentCliUpdatePlan | null =>
-  command ? { runnable: false, command } : null
 
 // `claude update` only names the winget command for this install.
 function claudeUpdatePlan(_installed: string, realPath: string): AgentCliUpdatePlan {
@@ -110,14 +108,6 @@ function manualCodexUpdateCommand(realPath: string): string {
     : (agentSessionInstallCommand('codex', process.platform) ?? 'codex update')
 }
 
-// Volta runs the copy it installed: its Windows shims are .cmd scripts in its bin folder, its other
-// shims link to volta-shim. The CLI's own update changes npm's copy instead, or refuses.
-function voltaInstallCommand(pkg: string, realPath: string): string | null {
-  return /[/\\]volta[/\\]bin[/\\][^/\\]+\.cmd$|(?:^|[/\\])volta-shim(?:\.exe)?$/i.test(realPath)
-    ? `volta install ${pkg}@latest`
-    : null
-}
-
 // `opencode upgrade` stays on the installed major: 1.x ships as opencode-ai, 2.x as @opencode/cli.
 const opencodePackage = (installed: string): string =>
   compareAppVersions(installed, '2.0.0') >= 0 ? '@opencode/cli' : 'opencode-ai'
@@ -141,47 +131,45 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   }),
   codex: viaHomebrew(CODEX_HOMEBREW, {
     parseVersion: parseCodexCliVersion,
-    silentDownload: true,
     // Codex's npm and standalone builds publish from this release.
     latest: () => ({ kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }),
     plan: (installed, realPath) =>
       isCodexDesktopAppBinaryPath(realPath)
         ? { runnable: false, command: 'https://chatgpt.com/codex' }
-        : (packageManagerPlan(voltaInstallCommand('@openai/codex', realPath)) ??
-          (compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
-            ? { runnable: true, args: ['update'] }
-            : { runnable: false, command: manualCodexUpdateCommand(realPath) }))
+        : compareAppVersions(installed, CODEX_UPDATE_COMMAND_SINCE) >= 0
+          ? { runnable: true, args: ['update'] }
+          : { runnable: false, command: manualCodexUpdateCommand(realPath) }
   }),
-  // Stock `grok update` follows npm's latest tag; unified agent-host installs (and Windows copies
-  // whose config selects a unified channel) follow the unified feed.
-  grok: {
-    latest: (installed, realPath, env) =>
-      isUnifiedGrokBinary(realPath)
-        ? { kind: 'grok-unified', env }
-        : !isNpmInstall(realPath) && isUnifiedCursorVersion(installed)
-          ? { kind: 'grok-unified', env, fallbackNpm: '@xai-official/grok' }
-          : npm('@xai-official/grok'),
-    plan: selfUpdate('update')
-  },
+  // Grok's own check names the release `grok update` installs: it depends on the installer, channel,
+  // mirror and version pins. Homebrew's cask can trail it; so can WinGet's package, which has no feed here.
+  grok: viaHomebrew(
+    { casks: ['grok-build'] },
+    {
+      latest: (installed, realPath, cli) => ({
+        kind: 'grok-update-check',
+        program: cli?.program ?? realPath,
+        installed,
+        env: cli?.env
+      }),
+      // On a WinGet install `grok update` installs nothing: it names WinGet's command.
+      plan: (_installed, realPath) =>
+        /[/\\]WinGet[/\\]Packages[/\\]xAI\.GrokBuild_/i.test(realPath)
+          ? { runnable: false, command: 'winget upgrade --id xAI.GrokBuild -e' }
+          : { runnable: true, args: ['update'] }
+    }
+  ),
   // `opencode upgrade` runs brew for Homebrew Core's formula (OpenCode 2); a 1.x keg of that name is the tap's and follows npm.
   opencode: viaHomebrew(
     { formulae: ['opencode'], since: '2.0.0', ownUpdateRunsBrew: () => true },
     {
+      staysOnMajor: true,
       latest: (installed) => npm(opencodePackage(installed)),
-      plan: (installed, realPath) =>
-        packageManagerPlan(voltaInstallCommand(opencodePackage(installed), realPath)) ?? {
-          runnable: true,
-          args: ['upgrade']
-        }
+      plan: selfUpdate('upgrade')
     }
   ),
   opencode2: {
     latest: () => npm('@opencode/cli'),
-    plan: (_installed, realPath) =>
-      packageManagerPlan(voltaInstallCommand('@opencode/cli', realPath)) ?? {
-        runnable: true,
-        args: ['upgrade']
-      }
+    plan: selfUpdate('upgrade')
   },
   omp: { latest: () => npm('@oh-my-pi/pi-coding-agent'), plan: selfUpdate('update') },
   // An npm install's loader runs the newest copy in Copilot's package cache.
@@ -194,6 +182,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   kimi: viaHomebrew(
     { formulae: ['kimi-code'] },
     {
+      installerReplacesOlder: true,
       latest: () => npm('@moonshot-ai/kimi-code'),
       plan: (installed) =>
         compareAppVersions(installed, KIMI_CODE_SINCE) >= 0
@@ -212,9 +201,9 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
       const version = parseCliVersion(output)
       return version && !isUnifiedCursorVersion(version) ? version.split('-')[0] : version
     },
-    latest: (installed, realPath, env) =>
+    latest: (installed, realPath, cli) =>
       isUnifiedCursorVersion(installed) || isUnifiedGrokBinary(realPath)
-        ? { kind: 'grok-unified', env }
+        ? { kind: 'grok-unified', env: cli?.env }
         : { kind: 'acp-registry', id: 'cursor' },
     plan: selfUpdate('update')
   },
@@ -278,7 +267,6 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: {
-    silentDownload: true,
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
   },
@@ -301,17 +289,4 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
 
 export function agentCliUpdateDefinition(agent: AgentCliUpdateAgent): AgentCliUpdateDefinition {
   return AGENT_CLI_UPDATE_DEFINITIONS[agent]
-}
-
-export function agentCliUpdaterLimits(
-  agent: AgentCliUpdateAgent,
-  realPath: string
-): { idleStop: boolean; timeoutMs: number } {
-  const { silentDownload } = AGENT_CLI_UPDATE_DEFINITIONS[agent]
-  // npm prints nothing while it downloads, and its install can outlast the idle stop; killing it
-  // mid-install leaves the CLI it replaced without the binary it needs.
-  return {
-    idleStop: !silentDownload && !isNpmInstall(realPath),
-    timeoutMs: silentDownload ? SILENT_DOWNLOAD_UPDATER_MAX_MS : UPDATER_MAX_MS
-  }
 }

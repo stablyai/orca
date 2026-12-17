@@ -152,8 +152,7 @@ export async function captureMcpAppSnapshot(
 // Authorize from the host's persisted result, including captures made before view IDs.
 export async function hasSuccessfulMcpAppResult(
   app: AgentJournalMcpApp,
-  row?: ResourceRow,
-  allowResourceRecovery = false
+  row?: ResourceRow
 ): Promise<boolean> {
   const store = getAgentSessionAttachmentStore()
   if (
@@ -174,7 +173,7 @@ export async function hasSuccessfulMcpAppResult(
     }
     return success
   } catch {
-    return allowResourceRecovery && !!row && hasVerifiedDocument(store, row, app)
+    return !!row && hasVerifiedDocument(store, row, app)
   }
 }
 

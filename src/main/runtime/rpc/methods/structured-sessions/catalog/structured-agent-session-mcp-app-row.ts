@@ -44,8 +44,7 @@ export async function actionableApp(
   sessionId: string,
   itemId: string,
   viewId: string | undefined,
-  displayedRow: string | undefined,
-  resource = false
+  displayedRow: string | undefined
 ) {
   const captured = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
   if (displayedRow !== undefined && displayedRow !== captured.legacyRow) {
@@ -55,11 +54,7 @@ export async function actionableApp(
   if (
     app.previewState ||
     app.cancelled ||
-    !(await hasSuccessfulMcpAppResult(
-      app,
-      { sessionId, itemId, legacyRow: captured.legacyRow },
-      resource
-    ))
+    !(await hasSuccessfulMcpAppResult(app, { sessionId, itemId, legacyRow: captured.legacyRow }))
   ) {
     throw new Error('App actions require a successful tool result.')
   }

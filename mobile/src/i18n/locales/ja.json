@@ -3056,6 +3056,21 @@
       "workspaceCount_one": "{{count}} 件のワークスペース",
       "workspaceCount_other": "{{count}} 件のワークスペース",
       "workspaceListUnavailable": "ワークスペース一覧を取得できません"
+    },
+    "search": {
+      "placeholder": "検索または新規作成",
+      "start": "新規作成",
+      "newWorkspace": "新規ワークスペース",
+      "newBot": "新規ボット",
+      "workspaces": "ワークスペース",
+      "agents": "Agent",
+      "noResults": "「{{query}}」に一致するボット、ワークスペース、Agent はありません。",
+      "hint": "すべてのコンピューターのボット、ワークスペース、Agent を検索します。"
+    },
+    "start": {
+      "title": "新規作成",
+      "sideChatWith": "サイドチャットを始める",
+      "allBots": "すべてのボット"
     }
   },
   "hooks": {
