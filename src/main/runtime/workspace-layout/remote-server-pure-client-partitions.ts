@@ -1,8 +1,6 @@
 // Pure-client paired server partition freeze, cache-exclusion, and display-only last-seen state.
 
 import {
-  normalizeExecutionHostId,
-  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -16,7 +14,8 @@ import {
   applyCacheCommitToPartitionStores,
   DeferredDowngradeCoordinator,
   disposePartitionStores,
-  handBackOnDowngrade
+  handBackOnDowngrade,
+  runtimeEnvIdOf
 } from './remote-server-pure-client-downgrade'
 import {
   mergeDesktopOverlayIntoSession,
@@ -32,11 +31,6 @@ import {
 } from './remote-server-layout-types'
 
 export type { PureClientPartitionsHooks }
-
-const runtimeEnvIdOf = (hostId: string | null | undefined): string | null => {
-  const parsed = parseExecutionHostId(normalizeExecutionHostId(hostId) ?? '')
-  return parsed?.kind === 'runtime' ? parsed.environmentId : null
-}
 
 export class RemoteServerPureClientPartitions {
   private readonly lastSeen = new RemoteServerLastSeenStore()
@@ -165,7 +159,9 @@ export class RemoteServerPureClientPartitions {
     this.handoverSettledEnvs.has(envId) || this.lastSeen.has(envId)
 
   private canTrack = (envId: string): boolean =>
-    !this.verifiedNonPureEnvs.has(envId) && this.isKnownPureOrFrozen(envId)
+    this.downgrades.isLoaded &&
+    !this.verifiedNonPureEnvs.has(envId) &&
+    this.isKnownPureOrFrozen(envId)
 
   noteCacheCommit(
     envId: string,
@@ -314,20 +310,22 @@ export class RemoteServerPureClientPartitions {
   ): void {
     const added = !this.handoverSettledEnvs.has(envId)
     this.handoverSettledEnvs.add(envId)
-    if (liveSnapshot) {
-      this.overlay.removeWorkspaces(envId, this.lastSeen.update(envId, liveSnapshot))
-    }
-    this.ensureOverlayMigrated(envId, storedSession)
+    // Defer overlay/last-seen writes until disk loads finish so early handover cannot wipe saved overlay pages.
+    this.downgrades.whenLoaded(() => {
+      if (!this.handoverSettledEnvs.has(envId) || this.verifiedNonPureEnvs.has(envId)) {
+        return
+      }
+      if (liveSnapshot) {
+        this.overlay.removeWorkspaces(envId, this.lastSeen.update(envId, liveSnapshot))
+      }
+      this.ensureOverlayMigrated(envId, storedSession)
+    })
     if (added) {
       this.notifyExclusion(envId)
       this.hooks.onFreezeChanged?.(envId, true)
     }
   }
 
-  private notifyExclusion(envId: string): void {
-    const hostId = toRuntimeExecutionHostId(envId)
-    for (const listener of this.exclusionListeners) {
-      listener(hostId)
-    }
-  }
+  private notifyExclusion = (envId: string): void =>
+    this.exclusionListeners.forEach((listener) => listener(toRuntimeExecutionHostId(envId)))
 }

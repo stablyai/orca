@@ -1,6 +1,8 @@
 // Deferred downgrade coordination and stale-transition guards for pure-client paired servers.
 
 import {
+  normalizeExecutionHostId,
+  parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
@@ -26,6 +28,10 @@ export class DeferredDowngradeCoordinator {
   private loadGeneration = 0
   private loaded = true
 
+  get isLoaded(): boolean {
+    return this.loaded
+  }
+
   has(environmentId: string): boolean {
     return this.pending.has(environmentId)
   }
@@ -35,6 +41,20 @@ export class DeferredDowngradeCoordinator {
   }
 
   ready = (): Promise<void> => this.readyPromise
+
+  /** Run immediately when disk loads finished; otherwise once the current load generation finishes. */
+  whenLoaded(fn: () => void): void {
+    if (this.loaded) {
+      fn()
+      return
+    }
+    const generation = this.loadGeneration
+    void this.readyPromise.then(() => {
+      if (generation === this.loadGeneration) {
+        fn()
+      }
+    })
+  }
 
   beginLoad(
     loadBoth: Promise<unknown>,
@@ -277,6 +297,11 @@ export function syncActivatedSession(
   } else if (transportReady) {
     session.reconnectNowIfIdle()
   }
+}
+
+export function runtimeEnvIdOf(hostId: string | null | undefined): string | null {
+  const parsed = parseExecutionHostId(normalizeExecutionHostId(hostId) ?? '')
+  return parsed?.kind === 'runtime' ? parsed.environmentId : null
 }
 
 export function emitCommitListeners(
