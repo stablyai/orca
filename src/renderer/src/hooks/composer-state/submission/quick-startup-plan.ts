@@ -7,7 +7,7 @@ import { terminalSessionOptionInputs } from '../../../../../shared/agent-launch/
 import { resolveStartupShell } from '../../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { useAppStore } from '@/store/index'
 import type { resolveQuickCreateLinkedWorkItemPrompt } from '@/lib/work-items/linked-work-item-context'
-import { resolveQuickCreatePromptForAgent } from './quick-create-agent-prompt'
+import { resolveQuickCreatePromptForAgent } from './plugin-task-prompt'
 import type { ComposerModel } from '../composer-model'
 import type { QuickSubmitOptions } from './quick-creation-request'
 import { ensureAgentLaunchPreferences } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'

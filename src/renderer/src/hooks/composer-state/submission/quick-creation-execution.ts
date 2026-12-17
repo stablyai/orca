@@ -10,7 +10,8 @@ import { runBackgroundWorktreeCreation } from '@/lib/workspace/creation/worktree
 import type { ComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
 import { translate } from '@/i18n/i18n'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { resolveQuickCreatePromptForAgent } from './quick-create-agent-prompt'
+import { resolveQuickCreatePromptForAgent } from './plugin-task-prompt'
+import { pluginTaskRequest, pluginTaskStartup } from './plugin-task-fields'
 import {
   clearComposerMemberBaseBranches,
   getComposerMemberDraft
@@ -180,10 +181,8 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         isRemote: selectedRepoIsRemote,
         telemetrySource,
         route: agentLaunchRoute,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
-        ephemeralVm: Boolean(ephemeralVmRecipe),
-        pluginTask: options
+        ...pluginTaskStartup(options),
+        ephemeralVm: Boolean(ephemeralVmRecipe)
       })
 
       if (isSubmissionCancelled()) {
@@ -200,7 +199,6 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
           Boolean(activeEphemeralVmRecipeId) || selectedRepoTarget?.kind === 'environment',
         taskSourceContext,
         linkedWorkItem: submitLinkedWorkItem,
-        linkedPluginTask: options?.linkedPluginTask,
         workspaceRunContext,
         workspaceName,
         nameWasGenerated,
@@ -220,8 +218,7 @@ export function useQuickCreationExecution(input: QuickCreationExecutionInput) {
         pushTarget: submitPushTarget,
         agent,
         agentLaunchRoute,
-        launchInputs: options?.launchInputs,
-        legacyLaunchInputs: options?.legacyLaunchInputs,
+        ...pluginTaskRequest(options),
         creationStartup: quickStartup.creationStartup,
         linkedLinearIssue,
         linkedLinearIssueWorkspaceId,
