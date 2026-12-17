@@ -10,6 +10,7 @@ import {
 import { ALL_AUTOMATION_HOSTS_FILTER } from '../../../../../shared/automations/ownership/automation-host-filter'
 import { useAutomationRunLinkTarget } from './automation-run-link-context'
 import { canRerunAutomationRun } from './automation-run-view-state'
+import { shouldProcessPendingAutomationNavigation } from '../../right-sidebar/automations/automation-sidebar-state'
 import { getAutomationRunDetailsWorkspaceName } from './automation-run-workspace-display'
 import type { AutomationsPageListState } from '../listing/use-automations-page-list-state'
 import type { AutomationsPageLocalState } from '../use-automations-page-local-state'
@@ -21,7 +22,8 @@ export function useAutomationRunPageState({
   store,
   local,
   list,
-  setup
+  setup,
+  processPendingNavigation = true
 }: {
   store: Pick<
     AutomationsPageStoreState,
@@ -53,6 +55,7 @@ export function useAutomationRunPageState({
     AutomationsPageSetupState,
     'selectedRuns' | 'selectedRunsReady' | 'selectedRunsNotice' | 'selectedAutomationRunPage'
   >
+  processPendingNavigation?: boolean
 }) {
   const t = useTranslate()
   const {
@@ -128,7 +131,12 @@ export function useAutomationRunPageState({
     setSelectedAutomationRunPageId
   ])
   useEffect(() => {
-    if (!pendingAutomationRunNavigation) {
+    if (
+      !shouldProcessPendingAutomationNavigation(
+        processPendingNavigation,
+        pendingAutomationRunNavigation
+      )
+    ) {
       return
     }
     const pending = pendingAutomationRunNavigation
@@ -227,6 +235,7 @@ export function useAutomationRunPageState({
     })
     setPageView('run')
   }, [
+    processPendingNavigation,
     automations,
     automationHostTargetKey,
     isLoading,

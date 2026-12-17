@@ -21,7 +21,9 @@ import { useAutomationRunsDashboard } from './runs/use-automation-runs-dashboard
 import { createAutomationsPageNavigation } from './automations-page-navigation'
 import { useAutomationsPageBotFilterRequest } from './use-automations-page-bot-filter-request'
 
-export function useAutomationsPageController() {
+export function useAutomationsPageController({
+  processPendingNavigation = true
+}: { processPendingNavigation?: boolean } = {}) {
   const store = useAutomationsPageStoreState()
   const local = useAutomationsPageLocalState(store)
   const list = useAutomationsPageListState({ store, local })
@@ -46,7 +48,7 @@ export function useAutomationsPageController() {
     list,
     draftRepos: destinationForm.dialogRepos
   })
-  const runPage = useAutomationRunPageState({ store, local, list, setup })
+  const runPage = useAutomationRunPageState({ store, local, list, setup, processPendingNavigation })
   const presentation = useAutomationsPagePresentationState({
     store,
     local,
