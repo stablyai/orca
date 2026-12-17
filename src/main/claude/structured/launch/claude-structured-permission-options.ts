@@ -26,7 +26,8 @@ export function claudeStructuredPermissionOptions(
   mode: AgentChatPermissionChoice
 ): ClaudePermissionOptions {
   if (mode === 'own') {
-    // An omitted mode lets the CLI apply the user's settings defaultMode.
+    // An omitted mode lets the CLI apply the user's settings defaultMode; with none named the
+    // chat takes the terminal's start (claude-own-starting-mode).
     return {}
   }
   return mode === 'full-access'

@@ -25,13 +25,13 @@ import {
   readClaudeStructuredSessionSettings
 } from '../launch/claude-structured-session-acquisition-options'
 import {
-  claudeStructuredSessionOptionsFrom,
   observeClaudeSettingsApplied,
   readClaudeSettingsApplied,
   readClaudeFastModeFacts,
   observeClaudeSettingsEffort
 } from '../launch/claude-structured-session-options'
-import { claudeExecutionObservations } from '../turns/claude-structured-execution-observations'
+import { startClaudeStartupSettings } from '../launch/claude-startup-settings-wait'
+import { claudeStartedReportedOptions } from './claude-started-reported-options'
 import {
   claudeExitForReport,
   claudeStartupAnswerAfterExit
@@ -46,6 +46,7 @@ import {
   readClaudeSettingsAutoDisabled,
   readClaudeSettingsBypassDisabled
 } from '../permissions/claude-full-access-refusal'
+import { claudeOwnSettingsStartInAuto } from '../permissions/claude-own-starting-mode'
 import type {
   ClaudeAuthDiagnostic,
   ClaudeStructuredSessionEvent
@@ -209,22 +210,6 @@ function applyClaudeSettingsFacts(
   session.events?.publish()
 }
 
-/** Do not persist display-only effort: that would pin an unchosen default across later starts. */
-function claudeStartedReportedOptions(
-  session: ClaudeSession,
-  catalog: unknown[]
-): Pick<ClaudeOpenFacts, 'reportedOptions'> {
-  const { current } = claudeStructuredSessionOptionsFrom(session, catalog)
-  const { model: _projected, ...rest } = current
-  const model = claudeExecutionObservations(session).model
-  const observed = { ...rest, ...(model ? { model } : {}) }
-  if (session.options.has('effort')) {
-    return { reportedOptions: observed }
-  }
-  const { effort: _displayOnly, ...persisted } = observed
-  return { reportedOptions: persisted }
-}
-
 export async function openClaudeSession(input: {
   session: ClaudeSession
   facts: Promise<ClaudeInitializeFacts>
@@ -258,7 +243,9 @@ export async function openClaudeSession(input: {
     ...claudeStartedReportedOptions(session, readClaudeModels(initialized.initialization))
   }
   // A refused Full access chat's first send waits on this read to choose its mode.
-  session.startupSettings = settleClaudeStartupSettings(input, initialized).catch(() => {})
+  startClaudeStartupSettings(session, input.readSettings, input.isCurrent, () =>
+    settleClaudeStartupSettings(input, initialized)
+  )
   return result
 }
 
@@ -291,6 +278,8 @@ async function settleClaudeStartupSettings(
       readClaudeSettingsAutoDisabled(settings)
     )
     syncClaudeExternalAuth(session, initialized, settings)
+    // A send that stopped waiting for this read keeps Claude's start for the process.
+    session.ownStartsInAuto ??= claudeOwnSettingsStartInAuto(session, settings)
   }
   if (!input.isCurrent() || token.pending || session.settingsObservation !== token) {
     return
