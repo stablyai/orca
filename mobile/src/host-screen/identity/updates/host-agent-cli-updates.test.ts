@@ -9,7 +9,7 @@ import {
 it.each(['event', 'answer'])(
   'refreshes once per finished run when the %s arrives first',
   async (first) => {
-    const hostId = 'fixture-' + first
+    const hostId = `fixture-${first}`
     let checks = 0
     const finish = (runId: string) =>
       checkHostAgentCliUpdates(hostId, client, { force: true, runId })
