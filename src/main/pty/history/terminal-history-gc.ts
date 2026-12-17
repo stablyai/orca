@@ -315,19 +315,20 @@ export function scheduleHistoryGc(
     scheduledHistoryGcTimer = null
     historyGcStarting = true
     try {
+      let liveWorktreeIds: Set<string>
+      let owners: SessionFolderGcOwners | LoadOwners | null
       if (getPreview) {
-        const preview = await getPreview()
-        if (!historyGcCancelled) {
-          await runHistoryGc(preview, getOwners)
-        }
-        return
+        liveWorktreeIds = await getPreview()
+        owners = getOwners
+      } else {
+        const snapshot = await getOwners()
+        liveWorktreeIds = snapshot.liveWorktreeIds
+        owners = snapshot.liveSessionIds
+          ? { ...snapshot, liveSessionIds: snapshot.liveSessionIds }
+          : null
       }
-      const { liveWorktreeIds, liveSessionIds, ...sessionFolderOwners } = await getOwners()
       if (!historyGcCancelled) {
-        await runHistoryGc(
-          liveWorktreeIds,
-          liveSessionIds ? { ...sessionFolderOwners, liveSessionIds } : null
-        )
+        await runHistoryGc(liveWorktreeIds, owners)
       }
     } catch (err) {
       console.warn(
