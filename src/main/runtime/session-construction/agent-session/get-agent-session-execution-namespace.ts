@@ -89,6 +89,8 @@ export abstract class OrcaRuntimeWithGetAgentSessionExecutionNamespace extends O
     const options = {
       ...(preferences.model ? { model: preferences.model } : {}),
       ...(preferences.effort ? { effort: preferences.effort } : {}),
+      ...(preferences.fastMode ? { fastMode: preferences.fastMode } : {}),
+      ...(preferences.serviceTier ? { serviceTier: preferences.serviceTier } : {}),
       ...(preferences.mode ? { mode: preferences.mode } : {})
     }
     return Object.keys(options).length > 0 ? options : undefined

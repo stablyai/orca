@@ -71,6 +71,8 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
           request.agentArgs === undefined ? 'host-default' : 'client-override',
           request.launchPreferences?.model ?? null,
           request.launchPreferences?.effort ?? null,
+          request.launchPreferences?.fastMode ?? null,
+          request.launchPreferences?.serviceTier ?? null,
           request.launchPreferences?.mode ?? null,
           request.sessionOptions === undefined
             ? null
@@ -142,6 +144,8 @@ export abstract class OrcaRuntimeWithCreateAgentSession extends OrcaRuntimeWithG
             request.agentArgs === undefined ? 'host-default' : 'client-override',
             request.launchPreferences?.model ?? null,
             request.launchPreferences?.effort ?? null,
+            request.launchPreferences?.fastMode ?? null,
+            request.launchPreferences?.serviceTier ?? null,
             request.launchPreferences?.mode ?? null,
             request.sessionOptions === undefined
               ? null

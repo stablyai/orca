@@ -48,20 +48,30 @@ export function checkAgentLaunchModelPreferences(args: {
   surface?: AgentLaunchSurface
   model?: string
   effort?: string
+  fast?: boolean
+  serviceTier?: string
 }): AgentLaunchModelPreferenceCheck {
   if (args.effort && !args.model) {
     return refuse('invalid_argument', '--effort requires --model.')
   }
-  if (!args.model) {
+  if (
+    args.fast &&
+    args.serviceTier &&
+    args.serviceTier !== 'priority' &&
+    args.serviceTier !== 'fast'
+  ) {
+    return refuse('invalid_argument', '--fast and --service-tier cannot disagree.')
+  }
+  if (!args.model && !args.fast && !args.serviceTier) {
     return { preferences: undefined }
   }
-  if (args.agent === 'opencode' && args.createsWorktree) {
+  if (args.model && args.agent === 'opencode' && args.createsWorktree) {
     return refuse(
       'capability_unsupported',
       'OpenCode model selection requires an existing worktree. Use --worktree current or an existing worktree selector, or omit --model.'
     )
   }
-  if (args.agent === 'opencode' && args.openCodeModelLaunchSupported !== true) {
+  if (args.model && args.agent === 'opencode' && args.openCodeModelLaunchSupported !== true) {
     return refuse(
       'capability_unsupported',
       'OpenCode cannot apply a model choice on this execution host. Use a fresh local terminal in an existing workspace, or omit --model.'
@@ -80,18 +90,20 @@ export function checkAgentLaunchModelPreferences(args: {
     return refuse('invalid_argument', structuredOnlyModelLaunchRefusal(args.agent))
   }
 
-  const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
-  if (piRefusal) {
-    return refuse('invalid_argument', piRefusal)
+  if (args.model) {
+    const piRefusal = args.agent === 'pi' ? piModelOptionIdRefusal(args.model) : undefined
+    if (piRefusal) {
+      return refuse('invalid_argument', piRefusal)
+    }
   }
 
+  const model = args.model ? findCatalogModel(catalog, args.model) : undefined
+  const findOption = (id: 'effort' | 'fastMode' | 'serviceTier') =>
+    findCatalogOption(model, id) ??
+    (!model ? catalog.unknownModelOptions?.find((candidate) => candidate.id === id) : undefined)
+
   if (args.effort) {
-    const model = findCatalogModel(catalog, args.model)
-    const option =
-      findCatalogOption(model, 'effort') ??
-      (!model
-        ? catalog.unknownModelOptions?.find((candidate) => candidate.id === 'effort')
-        : undefined)
+    const option = findOption('effort')
     if (!option || !launchAcceptsChoice(catalog, model, option, args.effort)) {
       return refuse(
         'invalid_argument',
@@ -100,9 +112,26 @@ export function checkAgentLaunchModelPreferences(args: {
     }
   }
 
+  let fastMode: string | undefined
+  let serviceTier = args.serviceTier
+  if (args.fast) {
+    if (findOption('fastMode')) {
+      fastMode = 'true'
+    } else if (findOption('serviceTier')) {
+      serviceTier = args.serviceTier ?? 'priority'
+    } else {
+      return refuse('invalid_argument', `Agent ${args.agent} does not support --fast.`)
+    }
+  }
+  if (args.serviceTier && !findOption('serviceTier')) {
+    return refuse('invalid_argument', `Agent ${args.agent} does not support --service-tier.`)
+  }
+
   const requested: AgentLaunchPreferences = {
-    model: args.model,
-    ...(args.effort ? { effort: args.effort } : {})
+    ...(args.model ? { model: args.model } : {}),
+    ...(args.effort ? { effort: args.effort } : {}),
+    ...(fastMode ? { fastMode } : {}),
+    ...(serviceTier ? { serviceTier } : {})
   }
   if (structuredOnly) {
     return { preferences: requested }
@@ -110,7 +139,9 @@ export function checkAgentLaunchModelPreferences(args: {
   const resolved = resolveAgentSessionOptionLaunch(args.agent, requested, [], false)
   if (
     resolved.appliedValues.model !== args.model ||
-    resolved.appliedValues.effort !== args.effort
+    resolved.appliedValues.effort !== args.effort ||
+    (fastMode ? resolved.appliedValues.fastMode !== true : false) ||
+    (serviceTier ? resolved.appliedValues.serviceTier !== serviceTier : false)
   ) {
     return refuse(
       'invalid_argument',

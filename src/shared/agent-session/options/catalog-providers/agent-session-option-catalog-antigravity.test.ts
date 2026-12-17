@@ -5,6 +5,7 @@ import {
   resolveAgentStartupPlanInputs,
   type AgentStartupSettings
 } from '../../../agent-launch/startup/agent-startup-plan-inputs'
+import { checkAgentLaunchModelPreferences } from '../../../agent-launch/choices/agent-launch-model-preferences'
 import {
   getExtraAgentArgsPlaceholder,
   mergeExtraAgentArgs,
@@ -18,6 +19,7 @@ import { findOptionOccurrence } from '../../../cli/command-option-occurrence'
 import { getCommitMessageAgentSpec } from '../../../source-control/ai/generation/commit-message-agent-spec'
 import { planCommitMessageGeneration } from '../../../source-control/ai/generation/commit-message-plan'
 import { removeSourceControlAiArgumentFlag } from '../../../source-control/ai/recipes/source-control-ai-argument-flags'
+import { composeAntigravityLaunchModel } from './agent-session-option-catalog-antigravity'
 
 const LAUNCH = {
   agent: 'antigravity',
@@ -268,4 +270,47 @@ describe('a requested leveled Antigravity model id keeps its own level (#66043)'
       terminalLaunch('codex', saved)
     )
   })
+})
+
+it('accepts xhigh and max effort for Antigravity launch preferences', () => {
+  expect(
+    checkAgentLaunchModelPreferences({
+      agent: 'antigravity',
+      model: 'gemini-4-neon',
+      effort: 'xhigh'
+    })
+  ).toEqual({
+    preferences: { model: 'gemini-4-neon', effort: 'xhigh' }
+  })
+
+  expect(
+    checkAgentLaunchModelPreferences({
+      agent: 'antigravity',
+      model: 'gemini-4-hydrogen',
+      effort: 'max'
+    })
+  ).toEqual({
+    preferences: { model: 'gemini-4-hydrogen', effort: 'max' }
+  })
+})
+
+it('rejects unsupported effort values on Antigravity launch preferences', () => {
+  expect(
+    checkAgentLaunchModelPreferences({
+      agent: 'antigravity',
+      model: 'gemini-4-neon',
+      effort: 'bogus'
+    })
+  ).toEqual({
+    refusal: {
+      code: 'invalid_argument',
+      message: 'Agent antigravity model gemini-4-neon does not support effort bogus.'
+    }
+  })
+})
+
+it('strips conflicting leveled suffix when composing Antigravity launch model', () => {
+  expect(composeAntigravityLaunchModel('gemini-4-neon-high', 'xhigh')).toBe('gemini-4-neon')
+  expect(composeAntigravityLaunchModel('gemini-4-neon-xhigh', 'xhigh')).toBe('gemini-4-neon-xhigh')
+  expect(composeAntigravityLaunchModel('gemini-4-neon', 'xhigh')).toBe('gemini-4-neon')
 })
