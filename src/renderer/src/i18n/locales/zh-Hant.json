@@ -480,6 +480,9 @@
       "details": "詳細資料",
       "noBrowserTitle": "無法在此開啟此分頁",
       "noBrowserBody": "此伺服器沒有瀏覽器。",
+      "unsavedInOtherWindowTitle": "另一個視窗中有未儲存的變更",
+      "unsavedInOtherWindowBody": "將此分頁移回即可保留你的編輯內容；在此重新開啟則不會保留。",
+      "reopenHere": "在此重新開啟",
       "download": {
         "started": "正在下載 {{filename}}…",
         "completed": "已下載 {{filename}}",
@@ -533,8 +536,12 @@
     "sshEgress": {
       "routedTooltip": "透過 {{value0}} 瀏覽",
       "localTooltip": "從這台裝置瀏覽，不經由 {{value0}}",
-      "routedDetail": "網路流量與 DNS 查詢都會經由工作區的 SSH 主機。",
+      "routedDetail": "流量與 DNS 透過 {{value0}} 路由。",
       "localDetail": "頁面從本機及其網路載入。",
+      "localSshTitle": "從目前裝置瀏覽",
+      "localSshDetail": "使用目前裝置的網路，而非 {{value0}}。",
+      "localSshAgentControlPaused": "代理程式瀏覽器控制已暫停。",
+      "useHost": "使用 {{value0}}",
       "settingsLink": "路由設定"
     },
     "remoteEgress": {
@@ -1410,13 +1417,14 @@
         "rowDescription": "適用於新頁面。流量一律通過遠端伺服器。"
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "改從這台裝置瀏覽的主機：",
         "optionHost": "SSH 主機",
-        "optionHostTooltip": "流量和 DNS 通過工作區的 SSH 主機。",
+        "optionHostTooltip": "透過 SSH 主機路由流量與 DNS。",
         "optionDevice": "目前裝置",
-        "optionDeviceTooltip": "頁面使用這台電腦的網路連線。",
+        "optionDeviceTooltip": "使用目前裝置的網路（會暫停 SSH 代理程式控制）。",
         "rowTitle": "SSH 工作區",
-        "rowDescription": "瀏覽器流量從何處連線。頁面一律在這台裝置上呈現。",
+        "rowDescription": "透過 SSH 主機或目前裝置路由流量。",
+        "deviceAgentControlPausedNote": "使用目前裝置時，SSH 代理程式瀏覽器控制已暫停。",
+        "agentControlPausedBadge": "代理程式控制已暫停",
         "useHost": "使用 SSH 主機"
       },
       "remoteBrowsing": {
@@ -3322,17 +3330,19 @@
       "bunAotRuntime": {
         "title": "Bun AOT 執行環境",
         "description": "下載原生執行環境，加快啟動並減少記憶體用量。",
-        "copy": "下載 Bun AOT（約 88 MB），加快背景輔助程式啟動並減少記憶體用量。重新啟動後生效。關閉可切回 Electron。",
+        "copy": "在原生 Bun AOT 執行環境中執行背景輔助程式，以加快啟動並減少記憶體用量。關閉可切回 Electron；重新啟動後此實驗性開關將會隱藏。",
         "active": "已在目前工作階段啟用。",
         "toggleLabel": "切換 Bun AOT 執行環境",
         "restartBanner": "重新啟動 Orca 以套用執行環境變更。",
+        "restartDisableBanner": "重新啟動 Orca 以切回 Electron。重新啟動後此實驗性開關將會隱藏。",
+        "hiddenOnCloseBanner": "此實驗已暫停新使用者開啟，關閉設定後該開關將會隱藏。",
         "restarting": "正在重新啟動…",
         "restartNow": "立即重新啟動",
         "dialog": {
           "disableTitle": "重新啟動以還原標準執行環境",
           "readyTitle": "Bun AOT 執行環境已就緒",
           "downloadTitle": "正在下載 Bun AOT 執行環境",
-          "disableDesc": "Orca 會在重新啟動時切回標準 Electron 輔助執行環境。",
+          "disableDesc": "Orca 會在重新啟動時切回標準 Electron 輔助執行環境。此實驗已暫停新使用者開啟，重新啟動後此開關將會隱藏。",
           "readyDesc": "重新啟動 Orca，以使用預先編譯的 Bun AOT 執行環境啟動背景輔助程式。",
           "downloadDesc": "正在為你的電腦擷取原生 Bun AOT 輔助二進位檔。你隨時可以取消以繼續使用標準執行環境。"
         },
@@ -3351,6 +3361,17 @@
           "memory": "記憶體",
           "performance": "效能",
           "startup": "啟動"
+        }
+      },
+      "slackQuestionCards": {
+        "title": "Bots 的 Slack 提問卡片",
+        "description": "當項目需要你回答時，bots 會在 Slack 中以卡片提問。",
+        "kw": {
+          "slack": "slack",
+          "question": "問題",
+          "cards": "卡片",
+          "bots": "bots",
+          "items": "項目"
         }
       }
     },
@@ -3933,6 +3954,7 @@
         "nonConnectableDestination": "此存取連結包含無法連線的目標位址。",
         "loopback": "回送位址",
         "tailscale": "Tailscale 位址",
+        "vpn": "VPN 位址",
         "lan": "私有 LAN 位址",
         "public": "公用位址",
         "custom": "自訂主機名稱",
@@ -12141,8 +12163,11 @@
           "proxyConnectionReuseHelp": "透過速度較慢的 ProxyCommand 或 ProxyJump 主機連線時，可加快連線速度。僅在 ssh_config 不依賴各主機專用的 Match 或 %h 規則時啟用。",
           "reconnectOnLaunch": "啟動時重新連線",
           "reconnectOnLaunchHelp": "關閉時，Orca 啟動後不會連線至此主機或透過此主機存取的任何 Orca 伺服器，直到手動連線為止。",
-          "allowRemoteCliControl": "允許此主機控制其工作區中的 Orca 瀏覽器分頁",
-          "allowRemoteCliControlHelp": "新主機預設開啟。此主機上的代理程式和 orca 命令可以開啟、讀取和使用這臺電腦上的 Orca 瀏覽器分頁，僅限此主機的工作區，且僅在主機連線期間有效。它控制的分頁會顯示其名稱。此主機上由舊版 Orca 啟動的終端機也需要開啟此項，才能執行 orca 編排命令。它無法讀取你的檔案、剪貼簿或 Cookie。",
+          "allowRemoteCliControl": "瀏覽器分頁控制",
+          "allowRemoteCliControlHelp": "允許此主機上的代理程式使用其工作區中的瀏覽器分頁。無法存取檔案、剪貼簿或 Cookie。",
+          "allowRemoteCliControlPausedBadge": "已暫停",
+          "allowRemoteCliControlPausedGlobal": "因「目前裝置」路由而暫停。",
+          "allowRemoteCliControlPausedHost": "此主機使用目前裝置時已暫停。",
           "editTitle": "編輯 SSH 主機",
           "addTitle": "新增 SSH 主機",
           "editDescription": "更新此機器的連線詳情。變更將在下次連線時生效。",
@@ -16106,6 +16131,7 @@
           "updateFailedLead": "上次更新未完成。",
           "unreachableHint": "請確認伺服器上正在執行 Orca，且此電腦可連線至其位址。",
           "tailscaleTip": "這是 Tailscale 位址，因此兩台電腦都必須登入同一個 tailnet。",
+          "vpnTip": "這是 VPN 位址（例如 Tailscale），因此兩台電腦都必須連線至同一個 VPN。",
           "loopbackTip": "127.0.0.1 位址只能透過 SSH 通道使用。",
           "lastSeen": "上次上線：{{when}}",
           "retry": "重試",
@@ -23355,6 +23381,10 @@
         "accountSwitch": "此回合將使用 {{from}} 完成。你的下一則訊息會使用 {{to}}。",
         "antigravityNativeAccountChanged": "Antigravity 的原生帳戶已變更。請先在「AI 供應商帳戶」重新選擇帳戶，再啟動 agy。",
         "accountNotMoved": "無法將此聊天移至 {{to}}：{{reason}}",
+        "accountSwitchFromUnknown": "此回合將使用先前的帳戶完成。你的下一則訊息會使用 {{to}}。",
+        "accountSwitchToUnknown": "此回合將使用 {{from}} 完成。你的下一則訊息會使用所選帳戶。",
+        "accountSwitchBothUnknown": "此回合將使用先前的帳戶完成。你的下一則訊息會使用所選帳戶。",
+        "accountNotMovedToUnknown": "無法將此聊天移至所選帳戶：{{reason}}",
         "modelFallback": "Claude 已切換模型：{{from}} → {{to}}。",
         "forkedFrom": "分支來源",
         "forkedFromUnknown": "分支來源：另一個聊天",
@@ -24189,7 +24219,9 @@
         "tooLongToSaveQuoted": "內容太長，無法儲存。請縮短內容或移除引用。",
         "sendAll": "全部傳送",
         "queuedCount_one": "{{count}} 則已排隊",
-        "switchesTo": "會切換至 {{agent}}"
+        "switchesTo": "會切換至 {{agent}}",
+        "automationSender": "自動化",
+        "couldNotSendRetryAfterTurn": "無法傳送 · 本回合結束後可重試"
       },
       "thought": "已思考",
       "thoughtForDuration": "思考了 {{duration}}",
@@ -25779,6 +25811,12 @@
         "composerMarkdownCopy": "在訊息輸入框中預覽格式。代理程式收到的是原始 Markdown。",
         "composerMarkdownSearchMarkdown": "Markdown",
         "composerMarkdownSearchRichText": "格式化文字",
+        "backgroundCompactionToggleLabel": "切換背景壓縮",
+        "backgroundCompactionTitle": "背景壓縮",
+        "backgroundCompactionCopy": "在代理程式工作時預先準備上下文摘要，適用於 Codex、Claude、Pi 和 OpenCode 2.3.1+。即使聊天在壓縮前就結束，預先產生的摘要仍會計入用量。",
+        "backgroundCompactionSearchCompact": "壓縮",
+        "backgroundCompactionSearchBackground": "背景",
+        "backgroundCompactionSearchContext": "上下文",
         "claudeArtifactToolCopy": "允許 Claude 發布至 claude.ai。從下次啟動代理程式起，每次請求都會加入上下文並增加用量。",
         "claudeArtifactToolSearchArtifacts": "成品",
         "claudeArtifactToolSearchPublish": "發佈",
@@ -27655,8 +27693,10 @@
       "unavailable": "此電腦目前無法使用搜尋。",
       "unreadable_other": "無法讀取 {{count}} 個工作階段，稍後會重試。",
       "roots_other": "無法檢查 {{count}} 個工作階段資料夾。",
-      "searchable": "可搜尋 {{sessions}} 個工作階段 · {{messages}} 則訊息",
-      "searchableSessions": "可搜尋 {{sessions}} 個工作階段",
+      "searchable_one": "可搜尋 {{sessions}} 個工作階段 · {{messages}} 則訊息",
+      "searchable_other": "可搜尋 {{sessions}} 個工作階段 · {{messages}} 則訊息",
+      "searchableSessions_one": "可搜尋 {{sessions}} 個工作階段",
+      "searchableSessions_other": "可搜尋 {{sessions}} 個工作階段",
       "catchingUp": "已為 {{total}} 個工作階段中的 {{indexed}} 個建立索引 · 可搜尋 {{messages}} 則訊息",
       "catchingUpSessions": "已為 {{total}} 個工作階段中的 {{indexed}} 個建立索引",
       "unreadable_one": "無法讀取 {{count}} 個工作階段，稍後會重試。",
@@ -30721,7 +30761,8 @@
       "removeAllPrompt": "要移除全部 {{count}} 人嗎？",
       "removeAllPrompt_one": "要移除全部 {{count}} 人嗎？",
       "removeAllPrompt_other": "要移除全部 {{count}} 人嗎？",
-      "showLess": "顯示較少"
+      "showLess": "顯示較少",
+      "addSelected": "新增 {{count}} 項"
     },
     "deepLink": {
       "missing": "該對話未在這台電腦上開啟。",
@@ -32771,7 +32812,18 @@
       "summaryMany": "你和其他 {{count}} 人可以向 {{name}} 提問。",
       "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
       "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
-      "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文"
+      "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
+      "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",
+      "titleManyRoles": "要授予 {{count}} 個身分組存取 {{name}} 的權限嗎？",
+      "titleMixed": "要授予存取 {{name}} 的權限嗎？",
+      "confirmApproveOwnerOnly": "只有你可以核准它的請求",
+      "confirmApproveOnlyOne": "只有你和 {{person}} 可以核准它的請求",
+      "confirmApproveOnlyInvited": "只有你和受邀人員可以核准它的請求",
+      "confirmRoleScope": "在 {{server}} 中擁有 {{roles}} 的任何人（包括之後加入的人）都可以向 {{name}} 提問。",
+      "confirmGroupScopeOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
+      "confirmGroupScopeMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法透過私訊提問。",
+      "onlyYouApprove": "如果它請求核准，只有你可以核准。",
+      "peopleOrOwnerApprove": "如果它請求核准，只有你和受邀人員可以核准。"
     },
     "accessRequest": {
       "toast": "{{person}} 申請存取 {{name}}",
@@ -34525,7 +34577,19 @@
       "whoCanAsk": {
         "peopleIn": "{{org}} 中的人員",
         "outsiders": "{{org}} 中的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
-        "notYet": "請重新連線 {{service}}，以從 {{org}} 新增人員。"
+        "notYet": "請重新連線 {{service}}，以從 {{org}} 新增人員。",
+        "groupTag": "群組",
+        "addOneGroup": "新增 1 個群組",
+        "addManyGroups": "新增 {{count}} 個群組",
+        "loadFailedWithGroups": "無法從 {{service}} 載入人員或群組。請再試一次。",
+        "searchInWithGroups": "在 {{org}} 中搜尋群組或人員",
+        "groupsHeading": "{{service}} 群組",
+        "addPeopleOrGroups": "新增人員或群組",
+        "noMatchWithGroups": "找不到符合「{{query}}」的群組或人員",
+        "noMatchWithGroupsDetail": "這裡會顯示 {{name}} 所在的群組，以及它曾在 {{org}} 中見過的人員。",
+        "outsidersWithGroups": "{{org}} 中不屬於 {{groups}} 的其他人會收到提示，說明只有擁有者或受邀人員可以提問。",
+        "groupNoteOne": "{{groups}} 中的所有人都可以在該群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。",
+        "groupNoteMany": "{{groups}} 中的所有人都可以在這些群組中 @ 提及 {{name}} 來提問，但無法私訊它或核准操作。"
       },
       "connection": {
         "diagnosticsCopied": "已將診斷資訊複製到剪貼簿",
@@ -34553,7 +34617,10 @@
         "adminLinkCopied": "已將管理員核准連結複製到剪貼簿",
         "adminLinkCopyFailed": "無法複製管理員核准連結",
         "appNotEnabled": "應用程式未啟用",
-        "appNotEnabledDetail": "{{org}} 的組織管理員必須先啟用 {{name}}，私訊或 <code>@{{name}}</code> 提及才能生效。"
+        "appNotEnabledDetail": "{{org}} 的組織管理員必須先啟用 {{name}}，私訊或 <code>@{{name}}</code> 提及才能生效。",
+        "cantSendReplies": "無法傳送回覆",
+        "cantSendRepliesDetail": "{{name}} 目前無法在 {{service}} 中回覆。請先開啟「以應用的身份發消息」（Send messages as an app）權限並發布應用程式。",
+        "openPermissions": "開啟 {{service}} 權限設定"
       }
     },
     "toolOauth": {
@@ -35090,6 +35157,7 @@
     "readsBehindLatest": "Orca 從 {{location}} 讀取到 {{agent}} {{version}}；最新版本為 {{latest}}。",
     "unwritableInstall": "Orca 無法更新 {{agent}}：它安裝在 {{directory}}，目前帳戶沒有該目錄的寫入權限。請使用安裝它的工具進行更新。",
     "npmReleaseTooNew": "你的 npm 設定指定了 {{settings}}，因此 npm 不會安裝發布時間過近的版本，而 {{agent}} 的最新版本正是如此。若要立即更新，請變更該設定。",
+    "npmDependencyTooNew": "你的 npm 設定指定了 {{settings}}，因此 npm 不會安裝發布時間過近的版本，而更新 {{agent}} 所需的套件（{{package}}）正是如此。若要立即更新，請變更該設定。",
     "statusCount_one": "{{count}} 個 CLI 更新",
     "toastUpdating_one": "正在更新第 {{current}} 個 CLI，共 {{count}} 個",
     "toastDone_one": "已更新 {{count}} 個 CLI",
@@ -35384,7 +35452,10 @@
       "moveFailedTitle": "無法將工作區移至視窗",
       "reparentedTitle": "{{name}} 已隨其父項移至 {{window}}",
       "moveFailedNoActiveWorkspace": "請先選取工作區，再移至新視窗",
-      "moveFailedArchived": "已封存的工作區無法在新視窗中開啟"
+      "moveFailedArchived": "已封存的工作區無法在新視窗中開啟",
+      "moveFailedUnsavedBrowserPage": "此視窗的瀏覽器分頁有未儲存的變更",
+      "moveFailedOtherWindowUnsavedBrowserPage": "另一個視窗的瀏覽器分頁有未儲存的變更",
+      "moveAnywayAction": "仍要移動"
     }
   },
   "ownership": {

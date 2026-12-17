@@ -157,12 +157,14 @@ export class LarkReplyDrainer {
               await this.deps
                 .recallStatusCard(client, first.conversation.externalId, ids)
                 .catch(() => {})
-              await this.deps.clearAckReactions?.(appId, ids).catch(() => {})
             }
           }),
         (error) => {
           hadFailure = true
           console.warn('[lark-bridge] reply delivery failed; will retry', { appId, error })
+        },
+        (_first, ids) => {
+          void this.deps.clearAckReactions?.(appId, ids)?.catch(() => undefined)
         }
       )
       if (this.drainTokens.get(appId) !== token) {
@@ -203,7 +205,6 @@ export class LarkReplyDrainer {
         : null
     if (markdown === null || !target) {
       await this.deps.recallStatusCard(client, externalId, deliveryIds)
-      await this.deps.clearAckReactions?.(appId, deliveryIds)
       return false
     }
     const claimed = this.deps.claimStatusCard
@@ -236,7 +237,6 @@ export class LarkReplyDrainer {
         })
         recordLarkSentReply(sentId, markdown)
       }
-      await this.deps.clearAckReactions?.(appId, deliveryIds)
       return true
     } finally {
       claimed?.release()
@@ -266,7 +266,7 @@ export class LarkReplyDrainer {
         drainOutbox: journal ? () => void this.drain(ended.appId) : undefined
       })
       if (!event.stateOnly || !journal) {
-        await this.deps.clearAckReactions?.(appId, ended.deliveryIds)
+        void this.deps.clearAckReactions?.(appId, ended.deliveryIds)?.catch(() => undefined)
       }
       return
     }

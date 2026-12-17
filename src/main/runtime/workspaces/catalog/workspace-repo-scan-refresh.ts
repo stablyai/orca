@@ -20,6 +20,7 @@ import {
 } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import {
   invalidateWorktreeCatalogForRepo,
+  markWorktreeCatalogRefreshAnnounced,
   peekWorktreeCatalog,
   readWorktreeCatalog
 } from '../../../workspaces/catalog/repo-worktree-catalog-owner'
@@ -266,6 +267,7 @@ export abstract class RuntimeWorkspaceRepoScanRefresh extends RuntimeWorkspaceCa
     this.invalidateWorktreeScanCacheForRepo(repoId)
     const desktop = this.notifier ?? this.catalogDesktopSink
     desktop?.worktreesChanged(repoId, { oldWorktreeId, newWorktreeId })
+    markWorktreeCatalogRefreshAnnounced(repoId)
     // Mirror notifyBranchRenamed so in-process onClientEvent listeners also see the rename.
     this.emitClientEvent({ type: 'worktreesChanged', repoId })
   }

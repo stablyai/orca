@@ -2,6 +2,8 @@ import { useEffect, useEffectEvent, useMemo } from 'react'
 import { useStore } from 'zustand'
 import { createStore } from 'zustand/vanilla'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { FOLDER_WORKSPACE_PATH_STATUS_TTL_MS } from '../../../../../shared/folder-workspaces/folder-workspace-path-status'
 import type { AppState } from '@/store/types'
 import { readFolderWorkspacePathStatus } from '@/store/folder-workspaces/folder-workspace-path-status-read'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
@@ -67,34 +69,55 @@ export function isFolderGitMarkerMissing(state: AppState, file: OpenFile): boole
   return marker !== null && folderGitMarkerStore.getState()[marker.key] === false
 }
 
-const pendingFolderGitMarkerProbes = new Set<string>()
+const generation = createStore<number>(() => 0)
+const freshUntil = new Map<string, number>()
+const pending = new Set<string>()
+let observing = false
+
+function invalidateMarkers(): void {
+  freshUntil.clear()
+  pending.clear()
+  generation.setState((value) => value + 1)
+}
+
+function observeMarkerChanges(): void {
+  if (observing) {
+    return
+  }
+  observing = true
+  // The cache outlives editor panels, including while a terminal owns the group.
+  subscribeAppStoreKeys(['folderWorkspacePathStatuses'], () => {
+    if (Object.keys(useAppStore.getState().folderWorkspacePathStatuses).length === 0) {
+      invalidateMarkers()
+    }
+  })
+  window.addEventListener('focus', invalidateMarkers)
+}
 
 async function readFolderGitMarker(marker: FolderGitMarker): Promise<void> {
+  if (pending.has(marker.key)) {
+    return
+  }
+  const started = generation.getState()
+  pending.add(marker.key)
   const status = await readFolderWorkspacePathStatus(
     { scope: 'path', path: marker.path },
     marker.runtimeEnvironmentId
   ).catch(() => null)
+  if (started !== generation.getState()) {
+    return
+  }
+  pending.delete(marker.key)
   // Linked worktrees have a .git file, reported as not-directory.
   const present = status?.exists === true || status?.reason === 'not-directory'
   // Unavailable or failed probes keep the last known result.
-  if (
-    (present || status?.reason === 'missing') &&
-    folderGitMarkerStore.getState()[marker.key] !== present
-  ) {
-    folderGitMarkerStore.setState({ [marker.key]: present })
-  }
-}
-
-// A missing marker is rechecked on each reveal so `git init` restores Changes.
-function probeFolderGitMarker(marker: FolderGitMarker): void {
-  if (
-    folderGitMarkerStore.getState()[marker.key] === true ||
-    pendingFolderGitMarkerProbes.has(marker.key)
-  ) {
+  if (!present && status?.reason !== 'missing') {
     return
   }
-  pendingFolderGitMarkerProbes.add(marker.key)
-  void readFolderGitMarker(marker).finally(() => pendingFolderGitMarkerProbes.delete(marker.key))
+  freshUntil.set(marker.key, Date.now() + FOLDER_WORKSPACE_PATH_STATUS_TTL_MS)
+  if (folderGitMarkerStore.getState()[marker.key] !== present) {
+    folderGitMarkerStore.setState({ [marker.key]: present })
+  }
 }
 
 /** False only once a probe confirms the tab's folder root has no `.git`. */
@@ -109,16 +132,25 @@ export function useFolderGitMarkerPresent(
     [file, root]
   )
   const markerKey = marker?.key
+  const revision = useStore(generation, (value) => (markerKey && isVisible ? value : null))
   const probe = useEffectEvent((): void => {
-    if (marker) {
-      probeFolderGitMarker(marker)
+    if (marker && (freshUntil.get(marker.key) ?? 0) <= Date.now()) {
+      void readFolderGitMarker(marker)
     }
   })
-  // Tabs sharing a root share a key, so switching between them does not re-stat a missing marker.
   useEffect(() => {
-    if (isVisible && markerKey) {
-      probe()
+    if (!markerKey || revision === null) {
+      return
     }
-  }, [isVisible, markerKey])
+    observeMarkerChanges()
+    const remaining = (freshUntil.get(markerKey) ?? 0) - Date.now()
+    if (remaining <= 0) {
+      probe()
+      return
+    }
+    // A suppressed reveal still catches external git init if the editor stays open.
+    const timer = window.setTimeout(probe, remaining)
+    return () => window.clearTimeout(timer)
+  }, [markerKey, revision])
   return useStore(folderGitMarkerStore, (markers) => (markerKey ? markers[markerKey] : undefined))
 }
