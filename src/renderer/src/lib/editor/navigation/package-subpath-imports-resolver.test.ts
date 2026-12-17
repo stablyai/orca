@@ -63,12 +63,13 @@ describe('package.json #subpath imports resolution', () => {
       'packages/web/src/utils/$&route.js'
     )
 
-    // Nested `null` exclusions, unreachable keys after `default: null`, external targets, trailing-slash prefix mappings, and empty wildcard captures.
+    // Nested `null` exclusions, null-only arrays, array fallbacks after `null`, unreachable keys after `default: null`, external targets, trailing-slash prefix mappings, and empty wildcard captures.
     const edgeConfig = parsePackageSubpathImportsJson(
       JSON.stringify({
         imports: {
           '#*': './src/*.ts',
-          '#blocked-arr': [null, './src/nope.ts'],
+          '#blocked-arr': [null],
+          '#null-array-fallback': [null, './src/fallback.ts'],
           '#blocked-cond': { default: null, import: './src/unreachable.ts' },
           '#blocked-import': { import: null, default: './src/fallback.ts' },
           '#browser-null-node': { browser: null, default: './src/node-only.ts' },
@@ -80,6 +81,9 @@ describe('package.json #subpath imports resolution', () => {
       'packages/web'
     )
     expect(buildPackageSubpathCandidates('#blocked-arr', edgeConfig)).toEqual([])
+    expect(buildPackageSubpathCandidates('#null-array-fallback', edgeConfig)[0]).toBe(
+      'packages/web/src/fallback.ts'
+    )
     expect(buildPackageSubpathCandidates('#blocked-cond', edgeConfig)).toEqual([])
     expect(buildPackageSubpathCandidates('#blocked-import', edgeConfig)).toEqual([])
     expect(buildPackageSubpathCandidates('#browser-null-node', edgeConfig)[0]).toBe(

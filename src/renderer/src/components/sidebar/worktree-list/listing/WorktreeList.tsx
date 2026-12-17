@@ -3,6 +3,7 @@ import { getProjectGroupingSettings } from '../../../../../../shared/project/gro
 import React, { useCallback, useMemo } from 'react'
 import { createPortal } from 'react-dom'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectSidebarChildrenByParentIdentity } from '@/store/slices/worktrees/metadata/cross-store-lineage-parents'
 import { useShallow } from '@/store/shallow'
 import {
@@ -29,8 +30,9 @@ import { selectWorktreeListReviewCacheInputs } from './review-cache-inputs'
 import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized-scrolling/useVirtualizedScrollAnchor'
 import { SidebarWorktreeListDialogs } from '../rows/ProjectGroupDialogs'
 import { SidebarWorktreeListEmptyState } from './EmptyState'
-import { VirtualizedWorktreeViewport } from '../viewport/VirtualizedWorktreeViewport'
+import { useWorktreeLoadingStatus, WorktreeViewport } from '../viewport/WorktreeViewport'
 import { selectSidebarCycleOrigin } from '../navigation/sidebar-keyboard-cycle-state'
+import { cancelPendingProjectsReveal } from '../navigation/pending-reveal-inputs'
 import { markSidebarWorktreeActiveImmediately } from '../rows/option-dom'
 import { EMPTY_PROJECT_GROUPS } from '../viewport/viewport-props'
 import { NOOP_WORKSPACE_BOARD_DRAG_PREVIEW_CALLBACK } from '../drag/drop-commit-context'
@@ -57,6 +59,7 @@ import {
 } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type WorktreeListProps = {
+  visible: boolean
   scrollOffsetRef: React.MutableRefObject<number>
   scrollAnchorRef: React.MutableRefObject<VirtualizedScrollAnchor>
   workspaceBoardOpen?: boolean
@@ -69,10 +72,6 @@ type WorktreeListProps = {
 
 const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
-const handleImmediateWorktreeActivate = (worktreeId: string, rowKey?: string): void => {
-  // Update the active row directly on pointer input to avoid virtualized rerender latency; store state reconciles afterward.
-  markSidebarWorktreeActiveImmediately(worktreeId, rowKey)
-}
 const handleOpenRepoSettings = (projectId: string, sectionId?: string): void => {
   const state = getAppStoreState()
   state.openSettingsTarget({ pane: 'repo', repoId: projectId, ...(sectionId ? { sectionId } : {}) })
@@ -107,6 +106,7 @@ const useSidebarListModel =
     : useWindowSidebarListModel
 
 const WorktreeList = React.memo(function WorktreeList({
+  visible,
   scrollOffsetRef,
   scrollAnchorRef,
   workspaceBoardOpen = false,
@@ -119,34 +119,34 @@ const WorktreeList = React.memo(function WorktreeList({
   const allWorktrees = useAllWorktrees()
   const repoMap = useRepoMap()
   const worktreeMap = useWorktreeMap()
-  const repos = useAppStore((s) => s.repos)
-  const worktreeLineageById = useAppStore((s) => s.worktreeLineageById)
+  const repos = useAppStoreKey('repos')
+  const worktreeLineageById = useAppStoreKey('worktreeLineageById')
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
   )
   const detectedWorktreesByRepo = useAppStore((s) => selectDetectedWorktreesByRepo(s))
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceExecutionHostId = useAppStore((s) => s.activeWorkspaceExecutionHostId)
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceExecutionHostId = useAppStoreKey('activeWorkspaceExecutionHostId')
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const currentSidebarWorktreeId = getActiveSidebarWorkspaceId(activeWorkspaceKey, activeWorktreeId)
-  const groupBy = useAppStore((s) => s.groupBy)
+  const groupBy = useAppStoreKey('groupBy')
   const boardStatuses = useWorkspaceBoardStatuses()
-  const sortBy = useAppStore((s) => s.sortBy)
-  const projectOrderBy = useAppStore((s) => s.projectOrderBy)
+  const sortBy = useAppStoreKey('sortBy')
+  const projectOrderBy = useAppStoreKey('projectOrderBy')
   const {
     clearPendingRevealWorktreeId,
     clearPendingRevealSidebarRow,
     toggleCollapsedGroup: toggleGroup,
     setCollapsedGroups
   } = getAppStoreState()
-  const activeModal = useAppStore((s) => s.activeModal)
-  const pendingRevealWorktree = useAppStore((s) => s.pendingRevealWorktree)
-  const pendingRevealSidebarRow = useAppStore((s) => s.pendingRevealSidebarRow)
-  const collapsedGroups = useAppStore((s) => s.collapsedGroups)
-  const projectGroups = useAppStore((s) => s.projectGroups ?? EMPTY_PROJECT_GROUPS)
+  const activeModal = useAppStoreKey('activeModal')
+  const pendingRevealWorktree = useAppStoreKey('pendingRevealWorktree')
+  const pendingRevealSidebarRow = useAppStoreKey('pendingRevealSidebarRow')
+  const collapsedGroups = useAppStoreKey('collapsedGroups')
+  const projectGroups = useAppStoreKey('projectGroups') ?? EMPTY_PROJECT_GROUPS
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
-  const settings = useAppStore((s) => s.settings)
-  const cardProps = useAppStore((s) => s.worktreeCardProperties)
+  const settings = useAppStoreKey('settings')
+  const cardProps = useAppStoreKey('worktreeCardProperties')
   const { prCache, hostedReviewCache } = useAppStore(
     useShallow((s) => selectWorktreeListReviewCacheInputs(s, groupBy, cardProps))
   )
@@ -219,13 +219,12 @@ const WorktreeList = React.memo(function WorktreeList({
   const handleToggleAllProjects = useCallback(() => {
     void useAppStore.getState().recordFeatureInteraction('projects-collapse-all')
     // Direction follows what is displayed, which may differ from stored state while a picker forces sections open.
-    setCollapsedGroups(
-      setAllProjectsCollapsed(
-        useAppStore.getState().collapsedGroups,
-        projectCollapseKeys,
-        !allProjectsCollapsed
-      )
-    )
+    const collapse = !allProjectsCollapsed
+    if (collapse) {
+      cancelPendingProjectsReveal()
+    }
+    const current = useAppStore.getState().collapsedGroups
+    setCollapsedGroups(setAllProjectsCollapsed(current, projectCollapseKeys, collapse))
   }, [allProjectsCollapsed, projectCollapseKeys, setCollapsedGroups])
   // Full-page Tasks/Activity views have no selected worktree card; the shortcut starts from the same one.
   const activeCardWorktreeId = useAppStore(selectSidebarCycleOrigin)
@@ -234,10 +233,7 @@ const WorktreeList = React.memo(function WorktreeList({
     pinnedDisplayPolicy,
     active: { worktreeId: activeCardWorktreeId, hostId: activeWorkspaceExecutionHostId }
   })
-  const statusMutations = useWorktreeStatusMutations({
-    workspaceStatuses: boardStatuses,
-    sortBy
-  })
+  const statusMutations = useWorktreeStatusMutations({ workspaceStatuses: boardStatuses, sortBy })
   const projectGroupDialogs = useProjectGroupDialogs({ repos, repoMap, projectGroups })
 
   useSidebarRevealRequests({
@@ -279,22 +275,25 @@ const WorktreeList = React.memo(function WorktreeList({
     [announceProjectCollapse, toggleGroup]
   )
   // Clear Filters must outrank empty project headers when filtering hides every workspace.
-  if (
-    projectWindowScope?.kind === 'pending' ||
-    markedSectionRows.length === 0 ||
-    filtersHideAllRows
-  ) {
+  const showEmptyState =
+    projectWindowScope?.kind === 'pending' || markedSectionRows.length === 0 || filtersHideAllRows
+  const { loadingStatus, viewportContentRef } = useWorktreeLoadingStatus(visible, showEmptyState)
+  if (showEmptyState) {
     return (
-      <SidebarWorktreeListEmptyState
-        hasFilters={hasFilters}
-        onClearFilters={clearFilters}
-        projectWindowScope={projectWindowScope}
-      />
+      <>
+        {loadingStatus}
+        <SidebarWorktreeListEmptyState
+          hasFilters={hasFilters}
+          onClearFilters={clearFilters}
+          projectWindowScope={projectWindowScope}
+        />
+      </>
     )
   }
 
   return (
     <>
+      {loadingStatus}
       {projectsCollapseTarget && projectCollapseKeys.length > 0
         ? createPortal(
             <ProjectsCollapseAllButton
@@ -322,7 +321,10 @@ const WorktreeList = React.memo(function WorktreeList({
         }}
         onOpenWorktreeVisibility={handleOpenWorktreeVisibility}
       />
-      <VirtualizedWorktreeViewport
+      <WorktreeViewport
+        viewportContentRef={viewportContentRef}
+        visible={visible}
+        settings={settings}
         // Wake moves status headers; preserve viewport identity across those changes.
         key={`group:${groupBy}:host:${filterState.visibleWorkspaceHostIds?.join(',') ?? 'all'}:lineage`}
         rows={markedSectionRows}
@@ -372,7 +374,7 @@ const WorktreeList = React.memo(function WorktreeList({
         focusedWorkspaceExecutionHostId={selection.focusedWorkspaceExecutionHostId}
         onKeyboardSelect={selection.selectWorktree}
         onSelectionGesture={selection.updateSelectionForGesture}
-        onImmediateWorktreeActivate={handleImmediateWorktreeActivate}
+        onImmediateWorktreeActivate={markSidebarWorktreeActiveImmediately}
         onContextMenuSelect={selection.selectForContextMenu}
         repoMap={repoMap}
         defaultHostId={defaultHostId}

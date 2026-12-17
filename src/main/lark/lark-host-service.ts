@@ -5,7 +5,11 @@ import { recheckLarkApproval } from './lark-approval-recheck'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
-import { completeLarkOwnerPairing, resolveLarkActorName } from './lark-identity-lookup'
+import {
+  completeLarkOwnerPairing,
+  createLarkPlaceNamer,
+  resolveLarkActorName
+} from './lark-identity-lookup'
 import {
   defaultLarkCredentialStorePath,
   LarkCredentialStore,
@@ -28,6 +32,7 @@ export class LarkHostService {
   readonly wsManager: LarkWsManager
   readonly router: LarkRouter
   readonly bridge: LarkBridge
+  readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
   private readonly deps: LarkHostServiceDeps
   private readonly isEnabled: () => boolean
   private readonly appsCache = new Map<string, LarkAppCredential>()
@@ -47,6 +52,7 @@ export class LarkHostService {
       new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
+    this.placeNames = createLarkPlaceNamer(this.appsCache, this.clients, this.stateStore, deps)
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
@@ -81,10 +87,10 @@ export class LarkHostService {
         })
         return this.bridge.dispatchInbound(routed)
       },
-      sendNotice: (app, event, text, kind) =>
-        kind === 'unsupported'
-          ? replyLarkNote(this.clients.get(app.appId), event.messageId, text)
-          : replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNotice: (app, event, text) =>
+        replyLarkText(this.clients.get(app.appId), event.messageId, text),
+      sendNote: (app, event, text) =>
+        replyLarkNote(this.clients.get(app.appId), event.messageId, text),
       onOwnerPaired: (app, ownerOpenId, chatId) =>
         completeLarkOwnerPairing(this, app, ownerOpenId, chatId, this.deps.onOwnerPaired),
       onPromptAnswer: (prompt, optionId, actorOpenId) =>
@@ -147,8 +153,11 @@ export class LarkHostService {
     const apps = await this.credentialStore.listApps()
     const validBotIds = new Set(this.deps.getBots().map((b) => b.id))
     for (const app of apps) {
-      if (validBotIds.has(app.botId)) {
-        await this.connectAppWithRetry(app)
+      if (validBotIds.has(app.botId) && (await this.connectAppWithRetry(app))) {
+        void recheckLarkApproval(this, app, {
+          lastCheckedAt: this.approvalRecheckAt,
+          now: this.deps.now?.()
+        })
       }
     }
   }
@@ -184,7 +193,7 @@ export class LarkHostService {
       appId,
       new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
     )
-    this.bridge.startWatching()
+    this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({
       appId,
       appSecret,
@@ -277,6 +286,7 @@ export class LarkHostService {
     this.wsManager.disconnectApp(appId)
     this.appsCache.delete(appId)
     this.clients.delete(appId)
+    this.placeNames.clearApp(appId)
     this.router.clearAppMemory(appId)
     this.bridge.clearApp(appId)
   }
@@ -305,5 +315,6 @@ export class LarkHostService {
     this.bridge.stopWatching()
     this.appsCache.clear()
     this.clients.clear()
+    this.placeNames.clear()
   }
 }

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import {
   Command,
@@ -60,17 +61,21 @@ const SidebarFilter = React.memo(function SidebarFilter({
 }: SidebarFilterProps) {
   const t = useTranslate()
   useUiLanguageRevision()
-  const showSleepingWorkspaces = useAppStore((s) => s.showSleepingWorkspaces)
+  const searchProjectsLabel = t(
+    'auto.components.sidebar.SidebarFilter.489d1c8c9f',
+    'Search projects...'
+  )
+  const showSleepingWorkspaces = useAppStoreKey('showSleepingWorkspaces')
   // Expose user bindings here so the filter menu also teaches the sleeping-workspace shortcut.
   const sleepingShortcut = useShortcutLabel('sidebar.sleepingWorkspaces.toggle')
-  const hideDefaultBranchWorkspace = useAppStore((s) => s.hideDefaultBranchWorkspace)
-  const hideAutomationGeneratedWorkspaces = useAppStore((s) => s.hideAutomationGeneratedWorkspaces)
-  const hideCliCreatedWorkspaces = useAppStore((s) => s.hideCliCreatedWorkspaces)
-  const hideDetachedHeadWorkspaces = useAppStore((s) => s.hideDetachedHeadWorkspaces)
-  const hidePoppedOutWorkspaces = useAppStore((s) => s.hidePoppedOutWorkspaces)
-  const alwaysShowDefaultBranchWorkspace = useAppStore((s) => s.alwaysShowDefaultBranchWorkspace)
-  const filterRepoIds = useAppStore((s) => s.filterRepoIds)
-  const allRepos = useAppStore((s) => s.repos)
+  const hideDefaultBranchWorkspace = useAppStoreKey('hideDefaultBranchWorkspace')
+  const hideAutomationGeneratedWorkspaces = useAppStoreKey('hideAutomationGeneratedWorkspaces')
+  const hideCliCreatedWorkspaces = useAppStoreKey('hideCliCreatedWorkspaces')
+  const hideDetachedHeadWorkspaces = useAppStoreKey('hideDetachedHeadWorkspaces')
+  const hidePoppedOutWorkspaces = useAppStoreKey('hidePoppedOutWorkspaces')
+  const alwaysShowDefaultBranchWorkspace = useAppStoreKey('alwaysShowDefaultBranchWorkspace')
+  const filterRepoIds = useAppStoreKey('filterRepoIds')
+  const allRepos = useAppStoreKey('repos')
   const repos = useMemo(() => withoutHiddenRepos(allRepos), [allRepos])
   const {
     setHideDefaultBranchWorkspace,
@@ -282,10 +287,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
             >
               <CommandInput
                 autoFocus
-                placeholder={t(
-                  'auto.components.sidebar.SidebarFilter.489d1c8c9f',
-                  'Search projects...'
-                )}
+                placeholder={searchProjectsLabel}
                 value={query}
                 onValueChange={(nextQuery) => {
                   // Reset keyboard selection when typing produces a new result list.

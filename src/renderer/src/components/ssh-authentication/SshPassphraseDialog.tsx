@@ -10,15 +10,18 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
 export function SshPassphraseDialog(): React.JSX.Element | null {
   const t = useTranslate()
-  const request = useAppStore((s) => s.sshCredentialQueue[0] ?? null)
-  const targetLabels = useAppStore((s) => s.sshTargetLabels)
+  const request = useAppStoreKey(
+    'sshCredentialQueue',
+    (sshCredentialQueue) => sshCredentialQueue[0] ?? null
+  )
+  const targetLabels = useAppStoreKey('sshTargetLabels')
   const removeRequest = appStoreActions.removeSshCredentialRequest
   const [value, setValue] = useState('')
   const [submitting, setSubmitting] = useState(false)

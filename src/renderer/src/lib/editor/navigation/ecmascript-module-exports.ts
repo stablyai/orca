@@ -247,7 +247,7 @@ export function readModuleExports(
     (tree, grammar) => {
       const hasUnparsedStatements = tree.rootNode.hasError
       const readDefinitions = (name: string): Pick<ModuleExports, 'sites' | 'exportedSites'> => {
-        const definitionNodes = collectSymbolCaptures(tree, grammar, name).definitionNodes
+        const definitionNodes = collectSymbolCaptures(tree, grammar, name)?.definitionNodes ?? []
         const exportedNodes = definitionNodes.filter(
           (node) =>
             isExportedBinding(node) ||

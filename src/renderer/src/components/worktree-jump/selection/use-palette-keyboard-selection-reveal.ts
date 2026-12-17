@@ -1,46 +1,157 @@
-import { useLayoutEffect, useRef, type RefObject } from 'react'
-import type React from 'react'
+import { useLayoutEffect, useRef, useState, type MouseEvent } from 'react'
+import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 
 const ENABLED_ITEM = '[cmdk-item]:not([aria-disabled="true"])'
 const MOVE_KEYS = new Set(['ArrowDown', 'ArrowUp', 'Home', 'End'])
 const VIM_MOVE_KEYS = new Set(['n', 'j', 'p', 'k'])
 
-/**
- * Keeps a keyboard-selected row in view. cmdk scrolls before our controlled value lands, so a
- * wrap left the new row off-screen. The first row shows the list from its top, heading included.
- */
+export function isPaletteNavigationKey(event: React.KeyboardEvent): boolean {
+  return MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key))
+}
+
+function revealSelection(list: HTMLElement | null, itemId: string): void {
+  if (!list || !itemId) {
+    return
+  }
+  const selected = list.querySelector(`[cmdk-item][data-value="${CSS.escape(itemId)}"]`)
+  if (selected && selected === list.querySelector(ENABLED_ITEM)) {
+    list.scrollTop = 0
+  } else {
+    selected?.scrollIntoView({ block: 'nearest' })
+  }
+}
+
+/** cmdk scrolls before the controlled selection lands. A rerank can also move the same row. */
 export function usePaletteKeyboardSelectionReveal(
-  listRef: RefObject<HTMLElement | null>,
-  selectedItemId: string
-): {
-  onKeyDown: (event: React.KeyboardEvent) => void
-  onPointerMove: () => void
-} {
+  {
+    dialogElement,
+    listRef,
+    inputRef,
+    selectExplicitly,
+    openSession,
+    query,
+    deferredQuery,
+    resultsReady,
+    visible,
+    commandSelectedItemId: selectedItemId,
+    listEntryRenderKeys,
+    explicitSelectionRef
+  }: WorktreeJumpPaletteController,
+  cancelPendingActivation: () => void
+) {
   const keyboardMoveRef = useRef(false)
+  const keyboardRevealRef = useRef<string | null>(null)
+  const [reassertSelection, setReassertSelection] = useState(false)
+
+  function cancelKeyboardMove(): void {
+    keyboardMoveRef.current = false
+    keyboardRevealRef.current = null
+  }
   useLayoutEffect(() => {
-    const list = listRef.current
-    if (!keyboardMoveRef.current || !list || !selectedItemId) {
+    // A batched reopen can keep cmdk's uncommitted move even when the controlled value is unchanged.
+    if (openSession && keyboardRevealRef.current) {
+      setReassertSelection(true)
+    }
+    cancelKeyboardMove()
+    if (!openSession) {
       return
     }
-    keyboardMoveRef.current = false
-    const selected = list.querySelector(`[cmdk-item][data-value="${CSS.escape(selectedItemId)}"]`)
-    if (selected === list.querySelector(ENABLED_ITEM)) {
-      list.scrollTop = 0
-    } else {
-      selected?.scrollIntoView({ block: 'nearest' })
+    window.addEventListener('blur', cancelKeyboardMove)
+    return () => window.removeEventListener('blur', cancelKeyboardMove)
+  }, [openSession])
+  // cmdk reapplies the controlled value only when the prop changes after its own fallback.
+  useLayoutEffect(() => {
+    if (reassertSelection) {
+      setReassertSelection(false)
     }
-  }, [listRef, selectedItemId])
+  }, [reassertSelection])
+  const previousId = useRef('')
+  const selectedIndex = listEntryRenderKeys.indexOf(selectedItemId)
+  useLayoutEffect(() => {
+    const list = listRef.current
+    // cmdk updates the active descendant on its own moves, but not on controlled reranks.
+    const selected =
+      dialogElement && visible && resultsReady && selectedItemId
+        ? list?.querySelector(`[cmdk-item][data-value="${CSS.escape(selectedItemId)}"]`)
+        : null
+    for (const element of [inputRef.current, list]) {
+      if (!element || element.getAttribute('aria-activedescendant') === (selected?.id ?? null)) {
+        continue
+      }
+      if (selected?.id) {
+        element.setAttribute('aria-activedescendant', selected.id)
+      } else {
+        element.removeAttribute('aria-activedescendant')
+      }
+    }
+  }, [
+    dialogElement,
+    inputRef,
+    listRef,
+    openSession,
+    resultsReady,
+    selectedItemId,
+    selectedIndex,
+    visible
+  ])
+  useLayoutEffect(() => {
+    const keyboardTarget = keyboardRevealRef.current
+    keyboardRevealRef.current = null
+    const retained =
+      previousId.current === selectedItemId &&
+      explicitSelectionRef.current?.itemId === selectedItemId
+    previousId.current = selectedItemId
+    if (visible && (retained || keyboardTarget === selectedItemId)) {
+      revealSelection(listRef.current, selectedItemId)
+    }
+  }, [listRef, selectedItemId, selectedIndex, explicitSelectionRef, visible])
+
   return {
-    // Bubble phase on the cmdk root: keys the emoji picker or Filter menu claimed never get here.
-    onKeyDown: (event) => {
-      keyboardMoveRef.current =
-        !event.defaultPrevented &&
-        !event.nativeEvent.isComposing &&
-        (MOVE_KEYS.has(event.key) || (event.ctrlKey && VIM_MOVE_KEYS.has(event.key)))
+    value: reassertSelection ? undefined : resultsReady ? selectedItemId : '',
+    onValueChange: (itemId: string) => {
+      if (keyboardMoveRef.current && query === deferredQuery) {
+        keyboardMoveRef.current = false
+        keyboardRevealRef.current = itemId
+        selectExplicitly(itemId)
+      } else if (itemId !== selectedItemId && itemId !== explicitSelectionRef.current?.itemId) {
+        // cmdk resets to the first DOM row on search changes, even if recents rank above it.
+        setReassertSelection(true)
+      }
     },
-    // A key that moved nothing must not make the next hover selection scroll the list.
-    onPointerMove: () => {
-      keyboardMoveRef.current = false
+    // Bubble phase skips keys claimed by the emoji picker or Filter menu.
+    onKeyDown: (event: React.KeyboardEvent) => {
+      keyboardMoveRef.current = query === deferredQuery && isPaletteNavigationKey(event)
+      if (keyboardMoveRef.current) {
+        // cmdk calls onValueChange synchronously unless navigation confirms the current row.
+        selectExplicitly(selectedItemId)
+        queueMicrotask(() => {
+          if (keyboardMoveRef.current) {
+            keyboardMoveRef.current = false
+            revealSelection(listRef.current, selectedItemId)
+          }
+        })
+      }
+    },
+    onBlur: (event: React.FocusEvent) => {
+      // cmdk moves focus from the root to the input before calling onValueChange.
+      if (event.target !== event.currentTarget || event.relatedTarget !== inputRef.current) {
+        cancelKeyboardMove()
+      }
+      cancelPendingActivation()
+    },
+    onPointerSelection: (event: MouseEvent) => {
+      cancelKeyboardMove()
+      const id =
+        event.target instanceof Element &&
+        event.target.closest<HTMLElement>(ENABLED_ITEM)?.dataset.value
+      if (id) {
+        cancelPendingActivation()
+        if (query !== deferredQuery) {
+          event.stopPropagation()
+          return
+        }
+        selectExplicitly(id)
+      }
     }
   }
 }

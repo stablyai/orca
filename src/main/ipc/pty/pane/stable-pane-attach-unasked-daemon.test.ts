@@ -44,7 +44,9 @@ describe('a miss while a daemon no adapter asked may still run the pane', () => 
   })
 
   it('holds instead of starting a second copy', async () => {
-    await expect(attach(() => OWNER)).rejects.toThrow('terminal_pane_owner_unverified')
+    await expect(attach(() => OWNER)).rejects.toThrow(
+      'terminal_pane_owner_unverified_unasked_daemon'
+    )
   })
 
   it('goes on to the fresh start when no such daemon may run', async () => {

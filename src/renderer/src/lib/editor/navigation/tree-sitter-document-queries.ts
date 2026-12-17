@@ -1,6 +1,11 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
-import { nodeToSite, withParsedTree, type SymbolDefinitionSite } from './tree-sitter-runtime'
+import {
+  isOverloadSignature,
+  nodeToSite,
+  withParsedTree,
+  type SymbolDefinitionSite
+} from './tree-sitter-runtime'
 import {
   classifyDocumentSymbolKind,
   isClassFieldDeclarator,
@@ -60,20 +65,24 @@ export async function findAllDefinitionsInText(
     (tree, grammar) => {
       const seen = new Set<string>()
       const items: DocumentSymbolItem[] = []
-      // Fields only fill capacity left by other declarations so they never displace methods.
-      const fields: DocumentSymbolItem[] = []
+      // Class fields and Bash top-level assignments only fill capacity left by other declarations so they never displace functions or methods.
+      const secondary: DocumentSymbolItem[] = []
       for (const capture of grammar.query.captures(tree.rootNode)) {
         if (capture.name !== 'name' && capture.name !== 'outline_name') {
           continue
         }
-        const name = capture.node.text
+        const declNode = resolveDeclarationNode(capture.node)
+        const name =
+          declNode.type === 'destructor_declaration' ? `~${capture.node.text}` : capture.node.text
         if (!name) {
           continue
         }
-        const declNode = resolveDeclarationNode(capture.node)
         const isField = isClassFieldDeclarator(declNode)
+        const isSecondary = isField || declNode.type === 'variable_assignment'
         if (
-          isField ? fields.length >= MAX_DOCUMENT_SYMBOLS : !shouldIncludeDocumentSymbol(declNode)
+          isSecondary
+            ? secondary.length >= MAX_DOCUMENT_SYMBOLS
+            : !shouldIncludeDocumentSymbol(declNode)
         ) {
           continue
         }
@@ -93,8 +102,8 @@ export async function findAllDefinitionsInText(
           rangeEndLine: declNode.endPosition.row + 1,
           rangeEndColumn: declNode.endPosition.column + 1
         }
-        if (isField) {
-          fields.push(item)
+        if (isSecondary) {
+          secondary.push(item)
           continue
         }
         items.push(item)
@@ -102,7 +111,7 @@ export async function findAllDefinitionsInText(
           break
         }
       }
-      return [...items, ...fields.slice(0, MAX_DOCUMENT_SYMBOLS - items.length)].sort(
+      return [...items, ...secondary.slice(0, MAX_DOCUMENT_SYMBOLS - items.length)].sort(
         (a, b) => a.line - b.line || a.column - b.column
       )
     },
@@ -224,10 +233,10 @@ function isInsideCommentOrString(node: Node): boolean {
   return false
 }
 
-/** Excludes function-local `const`/`let` bindings from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
+/** Excludes function-local `const`/`let` bindings and non-ambient overload signatures from `Cmd+Shift+O` outline while keeping module-level & function bindings. */
 function shouldIncludeDocumentSymbol(decl: Node): boolean {
   if (decl.type !== 'variable_declarator') {
-    return true
+    return !isOverloadSignature(decl)
   }
   const valueType = decl.childForFieldName('value')?.type ?? ''
   if (/function|arrow|class/.test(valueType)) {
@@ -242,6 +251,10 @@ function shouldIncludeDocumentSymbol(decl: Node): boolean {
     scopeParent.type === 'program' ||
     scopeParent.type === 'export_statement' ||
     scopeParent.type === 'module' ||
-    (scopeParent.type === 'statement_block' && scopeParent.parent?.type === 'internal_module')
+    scopeParent.type === 'ambient_declaration' ||
+    (scopeParent.type === 'statement_block' &&
+      (scopeParent.parent?.type === 'internal_module' ||
+        scopeParent.parent?.type === 'module' ||
+        scopeParent.parent?.type === 'ambient_declaration'))
   )
 }

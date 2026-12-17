@@ -1,3 +1,4 @@
+import { JournalProviderHistoryPages } from './journal-provider-history-pages'
 import { legacyProofReply } from './journal-legacy-proof-reply'
 import { measureJournalConversionStorage } from './journal-conversion-storage'
 import { JournalForkPreparation } from './journal-fork-preparation'
@@ -37,6 +38,7 @@ const walGap = new JournalSqlReaderWalGap(workerData.filename)
 let db: Database.Database | undefined
 let original: Database.Database | undefined
 let fork: { id: number; preparation: JournalForkPreparation } | undefined
+const historyPages = new JournalProviderHistoryPages()
 const conversions = new Map<number, JournalDomainImport['pages']>()
 const replyCredit = ReplyCredit.parseJournalReaderReplyCreditGrant(workerData.replyCredit)
 let requests = Promise.resolve()
@@ -142,6 +144,10 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     if (!db) {
       throw new Error('journal SQL reader is unavailable')
     }
+    if (operation.kind === 'history-page' || operation.kind === 'history-release') {
+      reply(historyPages.next(id, operation))
+      return
+    }
     if (fork && !operation.kind.startsWith('fork-')) {
       throw new Error('fork reader is exclusively reserved')
     }
@@ -186,10 +192,9 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         })
         break
       case 'point':
-        reply({
-          type: 'point',
-          id,
-          result:
+        reply(
+          historyPages.start(
+            id,
             operation.request.operation.kind === 'find-texts'
               ? await readJournalSqlFindTexts(
                   db,
@@ -197,7 +202,8 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
                   operation.request.operation
                 )
               : readJournalSqlPoint(db, operation.request)
-        })
+          )
+        )
         break
       case 'database':
         reply({ type: 'database', id, result: readJournalSqlDatabase(db, operation.operation) })
@@ -265,7 +271,7 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
   } catch (error) {
     let retire = operation.kind === 'fork-prepare'
-    if (fork) {
+    if (fork && operation.kind !== 'history-page' && operation.kind !== 'history-release') {
       try {
         fork.preparation.close()
       } catch {

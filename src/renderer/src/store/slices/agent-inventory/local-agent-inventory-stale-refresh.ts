@@ -2,6 +2,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { isTuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { getLocalAgentPreflightContext } from '@/runtime/hosts/preflight/local-preflight-context'
 import {
+  LOCAL_NATIVE_HOST_SCOPE_KEY,
   localAgentInventoryContextKey,
   localAgentInventoryHostScopeKey
 } from '@/runtime/hosts/preflight/local-preflight-context-key'
@@ -47,6 +48,10 @@ export function refreshStaleLocalAgentInventory(
   const enabledContextKey = localAgentInventoryContextKey(context)
   const hostScopeKey = localAgentInventoryHostScopeKey(context, includeDisabled)
   const enabledHostScopeKey = localAgentInventoryHostScopeKey(context)
+  // Passive stale revalidation only runs on the native host; WSL skips wsl.exe churn until explicit Refresh.
+  if (enabledHostScopeKey !== LOCAL_NATIVE_HOST_SCOPE_KEY) {
+    return Promise.resolve()
+  }
   if (
     lifecycle.detectPromises.has(contextKey) ||
     lifecycle.refreshPromises.has(contextKey) ||
