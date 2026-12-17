@@ -12,7 +12,11 @@ export function terminalAgentAttentionEvent(change: AgentPaneChange): RuntimeCli
   if (change.to !== 'done' && change.to !== 'needs-you') {
     return null
   }
-  return { type: 'terminalAgentAttention', worktreeId: change.workspace.worktreeId }
+  return {
+    type: 'terminalAgentAttention',
+    worktreeId: change.workspace.worktreeId,
+    edge: { paneKey: change.paneKey, phase: change.to, at: change.transitionAt ?? change.at }
+  }
 }
 
 /** A paired desktop with a hidden window hears its agents' news only through mirrors it parked. */

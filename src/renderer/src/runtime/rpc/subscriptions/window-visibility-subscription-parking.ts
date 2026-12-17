@@ -25,8 +25,6 @@ export type WindowVisibilitySubscriptionContext = {
   visibilityGeneration: number
   /** Opened by a wake, not by the user: the host must count neither it nor its end as use. */
   background?: boolean
-  /** With `background`: when the window was hidden, so the woken inventory announces only news. */
-  wakeHiddenSinceMs?: number
   /** Resubscribe host-ended/error streams on backoff. Transport drops are reconnect replay’s responsibility; lost contact alone is no stream end. */
   ended: () => void
 }
@@ -67,14 +65,11 @@ export function installWindowVisibilitySubscriptionParking(
   let parkTimer: ReturnType<typeof setTimeout> | null = null
   let currentParkDelayMs = parkDelayMs
   let hiddenSinceMs: number | null = null
-  // A window hidden from the start has no hide event; its mirrors' rows predate this at most.
-  const installedAtMs = Date.now()
   const entries = specs.map(createWindowVisibilitySubscriptionEntry)
   const wakes = createWindowVisibilityWakes({
     entries,
     // A shown window's streams are live and park on their own grace once it hides.
     canWake: () => !disposed && !getWindowParkVisible(),
-    hiddenSinceMs: () => hiddenSinceMs ?? installedAtMs,
     visibilityGeneration: () => visibilityGeneration,
     isEffectivelyVisible: () => effectiveVisible,
     onVisibilityResume: options.onVisibilityResume,
@@ -135,7 +130,6 @@ export function installWindowVisibilitySubscriptionParking(
       subscription = spec.subscribe(isCurrent, {
         visibilityGeneration: entry.visibilityGeneration,
         background: entry.background,
-        ...(entry.background ? { wakeHiddenSinceMs: entry.wakeHiddenSinceMs } : {}),
         ended: () => endEntry(entry, spec, generation)
       })
     } catch (error) {

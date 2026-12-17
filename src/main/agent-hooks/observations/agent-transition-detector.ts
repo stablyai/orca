@@ -53,6 +53,8 @@ export type AgentPaneChange =
       from: AgentPhase
       to: AgentPhase
       at: number
+      /** The segment or turn end in the host's session inventory, independent of detection time. */
+      transitionAt?: number
       transition: AgentTransition | null
     }
 
@@ -229,8 +231,13 @@ export class AgentTransitionDetector {
       return
     }
     this.emit({ kind: 'observed', paneKey, workspace, phase: observed, at: now })
-    this.advance(paneKey, row ? workspace : null, observed, now, (from, to) =>
-      row ? hookRowTransition(from, to, row) : null
+    this.advance(
+      paneKey,
+      row ? workspace : null,
+      observed,
+      now,
+      (from, to) => (row ? hookRowTransition(from, to, row) : null),
+      row?.state === 'done' ? (row.turnEndedAt ?? row.stateStartedAt) : row?.stateStartedAt
     )
   }
 
@@ -239,7 +246,8 @@ export class AgentTransitionDetector {
     workspace: AgentPaneWorkspace | null,
     observed: AgentPhase,
     now: number,
-    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null
+    transitionOf: (from: AgentPhase, to: AgentPhase) => AgentTransition | null,
+    transitionAt?: number
   ): void {
     this.leaveIfMoved(paneKey, workspace, now)
     if (!workspace) {
@@ -258,6 +266,7 @@ export class AgentTransitionDetector {
       from,
       to,
       at: now,
+      transitionAt,
       transition: transitionOf(from, to)
     })
   }

@@ -29,11 +29,15 @@ export function beginWorkspaceNavigation(signal?: AbortSignal): () => boolean {
 
 export function navigateWithActivation(run: Step, signal?: AbortSignal): void {
   const isCurrent = beginWorkspaceNavigation(signal)
-  withWorktreeActivation((activation) => {
-    if (isCurrent()) {
-      run(activation)
-    }
-  })
+  withWorktreeActivation(
+    (activation) => {
+      if (isCurrent()) {
+        run(activation)
+      }
+    },
+    undefined,
+    isCurrent
+  )
 }
 
 export function pendingWorkspaceCursor(): Cursor | undefined {
@@ -74,7 +78,8 @@ export function navigateHistoryStep(
       if (isCurrent()) {
         pendingHistory = undefined
       }
-    }
+    },
+    () => isCurrent() && steps.some((step) => !step.signal?.aborted)
   )
 }
 
@@ -93,12 +98,16 @@ export function queueWorkspaceStep(cursor: Cursor, step: Step, signal?: AbortSig
       pending = undefined
     }
   }
-  withWorktreeActivation((activation) => {
-    clear()
-    if (isCurrent()) {
-      for (const apply of batch.steps) {
-        apply(activation)
+  withWorktreeActivation(
+    (activation) => {
+      clear()
+      if (isCurrent()) {
+        for (const apply of batch.steps) {
+          apply(activation)
+        }
       }
-    }
-  }, clear)
+    },
+    clear,
+    isCurrent
+  )
 }

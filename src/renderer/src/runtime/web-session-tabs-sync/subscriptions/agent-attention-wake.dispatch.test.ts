@@ -2,6 +2,7 @@
 // notifier: a done the window saw live is not re-announced by the wake's inventory, and the host's
 // restatement adding the reply and verdict on the woken stream refreshes that one banner (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -135,7 +136,7 @@ const mirrorStreams = (): Stream[] =>
 function installMirror(): () => void {
   const ref = <T>(current: T) => ({ current })
   return installGlobalSessionTabsSubscriptions({
-    runtimeSessionMirrorEnvironmentKey: `${ENV_ID}\u0001\u00011\u0001`,
+    runtimeSessionMirrorEnvironmentKey: `${ENV_ID}\u0001\u0001${getRuntimeEnvironmentConnectionGeneration(ENV_ID)}\u0001`,
     workspaceSessionReady: true,
     refs: {
       activeRuntimeEnvironmentId: ref<string | null>(null),

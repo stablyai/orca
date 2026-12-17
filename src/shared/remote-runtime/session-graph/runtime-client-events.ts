@@ -16,6 +16,13 @@ import type { SidebarInputsChangedEvent } from '../../sidebar-list/feed/sidebar-
 import type { BrowserClientHostRequestEvent } from '../../browser/client-hosting/browser-client-host-request-protocol'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../workspace-cleanup/workspace-cleanup-run'
 
+export type TerminalAgentAttentionEvent = {
+  type: 'terminalAgentAttention'
+  worktreeId: string
+  /** Older hosts name only the workspace. Both stamps and pane keys are in the host's frame. */
+  edge?: { paneKey: string; phase: 'done' | 'needs-you'; at: number }
+}
+
 export type RuntimeClientEvent =
   | {
       type: 'notificationAttentionAcknowledged'
@@ -56,7 +63,7 @@ export type RuntimeClientEvent =
   | { type: 'terminalSideEffects'; batch: TerminalSideEffectBatch }
   /** A terminal agent in this workspace finished or needs input. A desktop whose hidden window parked
    *  its session mirrors resumes them so the notification is not held until it is shown. Old clients drop it. */
-  | { type: 'terminalAgentAttention'; worktreeId: string }
+  | TerminalAgentAttentionEvent
   /** Only while this host's own phone reads the sidebar feed; every other reader drops it. */
   | SidebarInputsChangedEvent
   // Paired clients lack ssh:state-changed IPC; publish host SSH transitions so their reconnect overlays update (STA-1468).

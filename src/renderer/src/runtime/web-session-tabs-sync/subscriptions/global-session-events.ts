@@ -30,8 +30,8 @@ export type GlobalSessionEventArgs = {
   expectedEnvironmentPairingRevision?: number
   expectedTrackingGeneration: number
   visibilityGeneration: number
-  /** A hidden window's wake opened this stream for an agent's attention: when it was hidden. */
-  wakeHiddenSinceMs?: number
+  background?: boolean
+  onInventoryApplied?: () => void
   isCurrent: () => boolean
   event: unknown
   response: RuntimeRpcResponse<unknown>
@@ -45,10 +45,8 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
     expectedEnvironmentConnectionGeneration,
     expectedEnvironmentPairingRevision,
     expectedTrackingGeneration,
-    visibilityGeneration,
     isCurrent,
     response,
-    awaitingVisibilityResumeInventory,
     coordinator
   } = args
   if (!isCurrent()) {
@@ -68,20 +66,7 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
     | { type: 'end' }
   const replayed = isRuntimeSubscriptionReplayResponse(response)
   if (event.type === 'snapshots') {
-    handleGlobalSessionInventoryEvent({
-      environmentId,
-      expectedEnvironmentConnectionGeneration,
-      expectedEnvironmentPairingRevision,
-      expectedTrackingGeneration,
-      visibilityGeneration,
-      wakeHiddenSinceMs: args.wakeHiddenSinceMs,
-      isCurrent,
-      event,
-      replayed,
-      runtimeId,
-      awaitingVisibilityResumeInventory,
-      coordinator
-    })
+    handleGlobalSessionInventoryEvent({ ...args, event, replayed, runtimeId })
     return
   }
   if (event.type !== 'snapshot' && event.type !== 'updated') {
@@ -167,8 +152,8 @@ export function handleGlobalSessionEvent(args: GlobalSessionEventArgs): void {
             ? 'replay'
             : event.type !== 'updated'
               ? false
-              : args.wakeHiddenSinceMs !== undefined
-                ? { wakeHiddenSinceMs: args.wakeHiddenSinceMs, live: true }
+              : args.background
+                ? 'background-update'
                 : true
         )
         coordinator.recordSnapshot(environmentId, recovered, receivedFrame, runtimeId)

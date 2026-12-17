@@ -41,7 +41,7 @@ export function emitRuntimeClientWindowEvent(
     return true
   }
   if (event.type === 'terminalAgentAttention') {
-    wakeSessionMirrorsForAgentAttention(environmentId, event.worktreeId)
+    wakeSessionMirrorsForAgentAttention(environmentId, event.worktreeId, event.edge)
     return true
   }
   if (event.type === 'workspaceCleanupRunFinished') {

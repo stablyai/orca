@@ -31,9 +31,7 @@ export type GlobalSessionInventoryEventArgs = {
   expectedEnvironmentPairingRevision?: number
   expectedTrackingGeneration: number
   visibilityGeneration: number
-  /** When a hidden window's wake opened this stream, the time it was hidden: this inventory
-   *  carries the edge that raised the wake. */
-  wakeHiddenSinceMs?: number
+  onInventoryApplied?: () => void
   isCurrent: () => boolean
   event: { type: 'snapshots'; snapshots: RuntimeMobileSessionTabsResult[]; authoritative?: boolean }
   replayed: boolean
@@ -48,7 +46,7 @@ export function handleGlobalSessionInventoryEvent({
   expectedEnvironmentPairingRevision,
   expectedTrackingGeneration,
   visibilityGeneration,
-  wakeHiddenSinceMs,
+  onInventoryApplied,
   isCurrent,
   event,
   replayed,
@@ -163,10 +161,11 @@ export function handleGlobalSessionInventoryEvent({
           }
         },
         freshSnapshots,
-        // Why: a wake's inventory is how the edge that raised it arrives, needs-input included, but
-        // only for rows unlike what this window saw; a reveal's inventory keeps the replay rule.
-        replayed ? 'replay' : wakeHiddenSinceMs !== undefined ? { wakeHiddenSinceMs } : false
+        replayed ? 'replay' : false
       )
+      if (!replayed && event.authoritative && applicable.length === event.snapshots.length) {
+        onInventoryApplied?.()
+      }
       const freshSet = new Set(freshSnapshots)
       for (const { index, snapshot } of applicable) {
         if (unchanged[index]) {

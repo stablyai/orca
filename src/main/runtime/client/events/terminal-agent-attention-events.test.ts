@@ -12,14 +12,11 @@ function moved(
 }
 
 describe('terminalAgentAttentionEvent', () => {
-  it('announces a finish and a need for input', () => {
-    expect(terminalAgentAttentionEvent(moved('working', 'done'))).toEqual({
-      type: 'terminalAgentAttention',
-      worktreeId: 'repo::/work/wt'
-    })
+  it('uses the host observation stamp when a title is the only evidence', () => {
     expect(terminalAgentAttentionEvent(moved('working', 'needs-you'))).toEqual({
       type: 'terminalAgentAttention',
-      worktreeId: 'repo::/work/wt'
+      worktreeId: 'repo::/work/wt',
+      edge: { paneKey: 'tab-1:1', phase: 'needs-you', at: 1 }
     })
   })
 

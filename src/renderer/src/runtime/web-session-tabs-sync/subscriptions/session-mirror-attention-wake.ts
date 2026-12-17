@@ -3,34 +3,29 @@ import {
   subscribeWindowParkVisibility
 } from '@/lib/window-activity/window-park-visibility'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
+import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { TerminalAgentAttentionEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import { getRuntimeEnvironmentRevision } from '../../rpc/environment-revisions/runtime-environment-revision'
-import { hasHostSessionMirrorHydrated } from '../hydration/host-session-mirror-hydration'
 import type { HostSessionMirrorPatchFrame } from '../hydration/mirror-settle'
+import { attentionRow, ATTENTION_HOLD_MS } from '../snapshots/wake-attention-edge'
 
-export const SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS = 10_000
-
-type SessionMirrorWaker = (
-  environmentId: string,
-  hiddenSince?: number,
-  holdMs?: number
-) => boolean | void
-type PendingWake = {
-  key: string
+type SessionMirrorWaker = (environmentId: string, holdMs: number) => boolean
+export type PendingWake = {
   environmentId: string
-  hiddenSince?: number
-  receivedAt: number
+  worktreeId: string
+  edge: TerminalAgentAttentionEvent['edge']
+  deadline: number
   generation: number
   revision: number | undefined
   expiry: ReturnType<typeof setTimeout>
 }
 
 const wakers = new Set<SessionMirrorWaker>()
-const pending = new Map<string, PendingWake>()
-let hiddenSince: number | undefined
+const pending = new Set<PendingWake>()
 
-function forget(key: string): void {
-  clearTimeout(pending.get(key)?.expiry)
-  pending.delete(key)
+export function acceptSessionMirrorAttention(wake: PendingWake): void {
+  clearTimeout(wake.expiry)
+  pending.delete(wake)
 }
 
 function remaining(wake: PendingWake): number {
@@ -40,35 +35,31 @@ function remaining(wake: PendingWake): number {
   ) {
     return 0
   }
-  return wake.receivedAt + SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS - Date.now()
+  return wake.deadline - performance.now()
+}
+
+function holdPending(waker: SessionMirrorWaker): void {
+  if (!getWindowParkVisible()) {
+    for (const wake of pending) {
+      const holdMs = remaining(wake)
+      if (holdMs > 0) {
+        waker(wake.environmentId, holdMs)
+      }
+    }
+  }
 }
 
 export function trackSessionMirrorVisibility(): () => void {
-  const update = (): void => {
-    hiddenSince = getWindowParkVisible() ? undefined : (hiddenSince ?? Date.now())
-  }
-  update()
-  const unsubscribe = subscribeWindowParkVisibility(update)
+  const unsubscribe = subscribeWindowParkVisibility(() => wakers.forEach(holdPending))
   return () => {
     unsubscribe()
-    hiddenSince = undefined
-    for (const key of pending.keys()) {
-      forget(key)
-    }
+    pending.forEach(acceptSessionMirrorAttention)
   }
 }
 
 export function registerSessionMirrorAttentionWaker(waker: SessionMirrorWaker): () => void {
   wakers.add(waker)
-  // A host set change replaces even streams still waiting for their opening inventory.
-  for (const [key, wake] of pending) {
-    const holdMs = remaining(wake)
-    if (holdMs <= 0) {
-      forget(key)
-    } else if (!getWindowParkVisible()) {
-      waker(wake.environmentId, wake.hiddenSince ?? hiddenSince, holdMs)
-    }
-  }
+  holdPending(waker)
   return () => {
     wakers.delete(waker)
   }
@@ -76,59 +67,52 @@ export function registerSessionMirrorAttentionWaker(waker: SessionMirrorWaker): 
 
 export function wakeSessionMirrorsForAgentAttention(
   environmentId: string,
-  worktreeId: string
+  worktreeId: string,
+  edge?: TerminalAgentAttentionEvent['edge']
 ): void {
-  let handled = false
   for (const waker of wakers) {
-    if (waker(environmentId) !== false) {
-      handled = true
+    // Only a current stream's own inventory lets us rely on live updates from a workspace-only host.
+    if (waker(environmentId, ATTENTION_HOLD_MS) && !edge && getWindowParkVisible()) {
+      return
     }
   }
-  const visible = getWindowParkVisible()
-  if (visible && handled && hasHostSessionMirrorHydrated(environmentId, worktreeId)) {
-    return
-  }
-  const key = `${environmentId}\0${worktreeId}`
-  const receivedAt = Date.now()
-  forget(key)
-  pending.set(key, {
-    key,
+  const wake: PendingWake = {
     environmentId,
-    hiddenSince: visible ? undefined : (hiddenSince ?? receivedAt),
-    receivedAt,
+    worktreeId,
+    edge,
+    deadline: performance.now() + ATTENTION_HOLD_MS,
     generation: getRuntimeEnvironmentConnectionGeneration(environmentId),
     revision: getRuntimeEnvironmentRevision(environmentId),
-    expiry: setTimeout(() => forget(key), SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS)
-  })
+    expiry: setTimeout(() => pending.delete(wake), ATTENTION_HOLD_MS)
+  }
+  pending.add(wake)
 }
 
 // Bootstrap, the active workspace or the global stream can win the race to commit a row.
 export function pendingSessionMirrorAttention(
   frames: readonly HostSessionMirrorPatchFrame[]
-): Map<NonNullable<HostSessionMirrorPatchFrame['source']>, PendingWake> | undefined {
+): Map<AgentStatusEntry, PendingWake[]> | undefined {
   if (!pending.size) {
     return
   }
-  const matches = new Map<NonNullable<HostSessionMirrorPatchFrame['source']>, PendingWake>()
-  for (const frame of frames) {
-    const key = `${frame.environmentId}\0${frame.worktreeId}`
-    const wake = pending.get(key)
-    if (
-      wake &&
-      frame.source &&
-      frame.decision.apply &&
-      frame.expectedEnvironmentConnectionGeneration === wake.generation &&
-      frame.expectedEnvironmentPairingRevision === wake.revision &&
-      remaining(wake) > 0
-    ) {
-      matches.set(frame.source, wake)
+  const matches = new Map<AgentStatusEntry, PendingWake[]>()
+  for (const wake of pending) {
+    const frame = frames.find(
+      (frame) =>
+        frame.decision.apply &&
+        frame.environmentId === wake.environmentId &&
+        frame.worktreeId === wake.worktreeId &&
+        frame.expectedEnvironmentConnectionGeneration === wake.generation &&
+        frame.expectedEnvironmentPairingRevision === wake.revision
+    )
+    if (frame?.source && remaining(wake) > 0) {
+      const row = attentionRow(frame.source, wake.edge)
+      if (row) {
+        const matchesForRow = matches.get(row) ?? []
+        matchesForRow.push(wake)
+        matches.set(row, matchesForRow)
+      }
     }
   }
   return matches
-}
-
-export function acceptSessionMirrorAttention(wake: PendingWake): void {
-  if (pending.get(wake.key) === wake) {
-    forget(wake.key)
-  }
 }

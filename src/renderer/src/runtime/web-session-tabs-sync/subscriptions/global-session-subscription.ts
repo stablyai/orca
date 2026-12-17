@@ -22,10 +22,7 @@ import type {
 } from '../visibility-resume/visibility-resume-types'
 import { isSessionTabsStreamEnd, WEB_SESSION_TABS_VISIBILITY_RESUME_STAGGER_MS } from '../state'
 import { subscribeRuntimeEnvironment } from '../../rpc/environment-revisions/runtime-environment-pairing-refresh'
-import {
-  registerSessionMirrorAttentionWaker,
-  SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS
-} from './session-mirror-attention-wake'
+import { registerSessionMirrorAttentionWaker } from './session-mirror-attention-wake'
 
 type Ref<T> = { current: T }
 
@@ -98,6 +95,7 @@ export function installGlobalSessionTabsSubscriptions({
     return undefined
   }
 
+  const hydratedStreams = new Map<string, () => boolean>()
   const subscriptionSpecs: WindowVisibilitySubscriptionSpec[] = []
   const environmentIdBySpec: string[] = []
   const coordinator = new VisibilityResumeCoordinator({
@@ -111,11 +109,7 @@ export function installGlobalSessionTabsSubscriptions({
   refs.snapshotAccepted.current = coordinator.recordSnapshot.bind(coordinator)
 
   for (const environment of environments) {
-    const {
-      environmentId,
-      expectedEnvironmentConnectionGeneration,
-      expectedEnvironmentPairingRevision
-    } = environment
+    const { environmentId, expectedEnvironmentPairingRevision } = environment
     if (
       !shouldSyncAllRuntimeSessionTabs({
         activeRuntimeEnvironmentId: environmentId,
@@ -128,18 +122,21 @@ export function installGlobalSessionTabsSubscriptions({
     const expectedTrackingGeneration = getWebSessionTabsTrackingGeneration(environmentId)
     environmentIdBySpec.push(environmentId)
     subscriptionSpecs.push({
-      subscribe: (isCurrent, { visibilityGeneration, background, wakeHiddenSinceMs, ended }) => {
-        const awaitingVisibilityResumeInventory = { value: visibilityGeneration > 0 }
+      subscribe: (isCurrent, { visibilityGeneration, background, ended }) => {
+        const stream = {
+          ...environment,
+          expectedTrackingGeneration,
+          visibilityGeneration,
+          background,
+          isCurrent,
+          awaitingVisibilityResumeInventory: { value: visibilityGeneration > 0 },
+          onInventoryApplied: () => hydratedStreams.set(environmentId, isCurrent),
+          coordinator
+        }
         // A wake's stream answers with its own inventory; the bootstrap read would count as use.
         if (!requestedInitialLoad && !background) {
           requestedInitialLoad = true
-          loadInitialWebSessionTabs({
-            environmentId,
-            expectedEnvironmentConnectionGeneration,
-            expectedEnvironmentPairingRevision,
-            expectedTrackingGeneration,
-            isCurrent
-          })
+          loadInitialWebSessionTabs({ ...stream, expectedEnvironmentPairingRevision })
         }
         return subscribeRuntimeEnvironment(
           {
@@ -164,19 +161,11 @@ export function installGlobalSessionTabsSubscriptions({
                 ended()
               }
               handleGlobalSessionEvent({
-                environmentId,
-                expectedEnvironmentConnectionGeneration,
-                expectedEnvironmentPairingRevision,
-                expectedTrackingGeneration,
-                visibilityGeneration,
-                ...(background && wakeHiddenSinceMs !== undefined ? { wakeHiddenSinceMs } : {}),
-                isCurrent,
+                ...stream,
                 event: response.ok
                   ? response.result
                   : ({ type: 'end' } satisfies SessionTabsStreamEvent),
-                response,
-                awaitingVisibilityResumeInventory,
-                coordinator
+                response
               })
             },
             onError: (error) => {
@@ -213,17 +202,13 @@ export function installGlobalSessionTabsSubscriptions({
   })
   // Why: a remote agent's finish reaches this window only through these streams, so a hidden window
   // that parked them would hold the notification until it is shown again (#70636).
-  const unregisterAttentionWaker = registerSessionMirrorAttentionWaker(
-    (environmentId, hiddenSince, holdMs = SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS) => {
-      const specIndexes = environmentIdBySpec.flatMap((id, index) =>
-        id === environmentId ? [index] : []
-      )
-      if (specIndexes.length > 0) {
-        dispose.wakeWhileHidden(specIndexes, holdMs, hiddenSince)
-      }
-      return specIndexes.length > 0
+  const unregisterAttentionWaker = registerSessionMirrorAttentionWaker((environmentId, holdMs) => {
+    const index = environmentIdBySpec.indexOf(environmentId)
+    if (index !== -1) {
+      dispose.wakeWhileHidden([index], holdMs)
     }
-  )
+    return hydratedStreams.get(environmentId)?.() === true
+  })
   return Object.assign(
     () => {
       unregisterAttentionWaker()

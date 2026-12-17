@@ -18,13 +18,14 @@ export function createNotifiedWorktreeActivator(
       // Local CLI IDs activate locally; remote stream activation follows its separate host route.
       return
     }
-    const isCurrent = beginWorkspaceNavigation()
+    const currentNavigation = beginWorkspaceNavigation()
+    const isCurrent = () => currentNavigation() && !isDisposed() && options.isCurrent?.() !== false
     const existedBeforeFetch = Boolean(
       useAppStore.getState().getKnownWorktreeById(worktreeId, options.executionHostId)
     )
     // Why: fetch first so activation can resolve the CLI-created worktree; it arrived from main, not yet in renderer state.
     const [{ activateAndRevealWorktree }] = await Promise.all([
-      loadWorktreeActivation(),
+      loadWorktreeActivation(isCurrent),
       options.executionHostId
         ? useAppStore
             .getState()
@@ -32,7 +33,7 @@ export function createNotifiedWorktreeActivator(
         : useAppStore.getState().fetchWorktrees(repoId)
     ])
     // A connection or bridge replacement during discovery revokes this navigation.
-    if (!isCurrent() || isDisposed() || options.isCurrent?.() === false) {
+    if (!isCurrent()) {
       return
     }
     const existsAfterFetch = Boolean(

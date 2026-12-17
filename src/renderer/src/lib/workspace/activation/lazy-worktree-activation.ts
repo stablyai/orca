@@ -8,41 +8,43 @@ export type Activation = Pick<
 
 let activation: Activation | undefined
 let pending: Promise<Activation> | undefined
+const consumers: (() => boolean)[] = []
 
 export function registerLoadedWorktreeActivation(loaded: Activation): void {
   activation = loaded
 }
 
-export function loadWorktreeActivation(): Promise<Activation> {
+export function loadWorktreeActivation(isCurrent = () => true): Promise<Activation> {
   if (activation && !pending) {
     return Promise.resolve(activation)
   }
+  consumers.push(isCurrent)
   pending ??= loadChunkWithRetry(() => import('./worktree-activation'), {
-    reloadKey: 'worktree-activation'
-  }).then(
-    (module) => {
+    reloadKey: 'worktree-activation',
+    canRecover: () => consumers.some((needed) => needed())
+  })
+    .then((module) => (activation = module))
+    .finally(() => {
+      consumers.length = 0
       pending = undefined
-      return (activation = module)
-    },
-    (error: unknown) => {
-      pending = undefined
-      throw error
-    }
-  )
+    })
   return pending
 }
 
 export function withWorktreeActivation(
   run: (loaded: Activation) => void,
-  onFailure?: () => void
+  onFailure?: () => void,
+  isCurrent?: () => boolean
 ): void {
   if (activation && !pending) {
     run(activation)
     return
   }
-  void loadWorktreeActivation().then(run, (error: unknown) => {
+  void loadWorktreeActivation(isCurrent).then(run, (error: unknown) => {
     onFailure?.()
-    console.error('[workspace] Failed to load activation', error)
+    if (isCurrent?.() !== false) {
+      console.error('[workspace] Failed to load activation', error)
+    }
   })
 }
 
@@ -74,7 +76,8 @@ export function createOwnershipActivation(
       },
       () => {
         waiting = false
-      }
+      },
+      () => !disposed
     )
   }
 }

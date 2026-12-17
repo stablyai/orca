@@ -10,14 +10,13 @@ export type WakeableWindowVisibilitySubscriptionParking = WindowVisibilitySubscr
 export type WindowVisibilityWakes = {
   /** Held specs stay live through a park; their hold's end parks them. */
   isHeld: (index: number) => boolean
-  wake: (specIndexes: readonly number[], holdMs: number, hiddenSince?: number) => void
+  wake: (specIndexes: readonly number[], holdMs: number) => void
   clear: () => void
 }
 
 export function createWindowVisibilityWakes(deps: {
   entries: readonly SubscriptionEntry[]
   canWake: () => boolean
-  hiddenSinceMs: () => number
   visibilityGeneration: () => number
   /** Whether the window is shown, or still inside its hide grace with every stream live. */
   isEffectivelyVisible: () => boolean
@@ -44,7 +43,7 @@ export function createWindowVisibilityWakes(deps: {
   }
   return {
     isHeld: (index) => holds.has(index),
-    wake: (specIndexes, holdMs, hiddenSince) => {
+    wake: (specIndexes, holdMs) => {
       if (!deps.canWake()) {
         return
       }
@@ -63,7 +62,6 @@ export function createWindowVisibilityWakes(deps: {
         const entry = deps.entries[index]
         entry.visibilityGeneration = visibilityGeneration
         entry.background = true
-        entry.wakeHiddenSinceMs = hiddenSince ?? deps.hiddenSinceMs()
         entry.desired = true
         deps.start(index)
       }
