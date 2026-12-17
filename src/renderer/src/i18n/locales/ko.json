@@ -27552,8 +27552,6 @@
       "recover": "{{branch}}(으)로 전환",
       "copy": "브랜치 이름 복사",
       "create": "{{branch}}에서 {{name}} 브랜치 만들기",
-      "open": "워크스페이스 열기",
-      "occupied": "{{path}}에서 체크아웃됨",
       "remote": "원격",
       "statusFailed": "Orca가 이 체크아웃의 변경 사항을 읽지 못했습니다. 전환하기 전에 소스 제어를 새로고침하세요.",
       "statusUnknown": "전환하기 전에 이 체크아웃의 변경 사항을 읽으세요.",

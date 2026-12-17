@@ -384,8 +384,6 @@
       "recover": "Trocar para {{branch}}",
       "copy": "Copiar nome do branch",
       "create": "Criar branch {{name}} a partir de {{branch}}",
-      "open": "Abrir espaço de trabalho",
-      "occupied": "Em uso em {{path}}",
       "remote": "remoto",
       "statusFailed": "O Orca não conseguiu ler as alterações desta cópia de trabalho. Atualize o Controle de código-fonte antes de trocar.",
       "statusUnknown": "Leia as alterações desta cópia de trabalho antes de trocar.",
