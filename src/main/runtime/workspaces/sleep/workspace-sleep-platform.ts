@@ -11,7 +11,8 @@ export type WorkspaceSleepPlatform = {
   ) => Promise<RuntimeRpcResponse<unknown>>
   /** Whether this host holds a recipe VM for the workspace. */
   ownsVm: (workspaceId: string) => boolean
-  suspendVm: (workspaceId: string) => Promise<void>
+  /** True only when the recipe actually suspended; false when skipped or no runtime. */
+  suspendVm: (workspaceId: string) => Promise<boolean>
   /** What a wake must honour from the moment it was accepted, before it waits its turn. */
   acceptWake: (workspaceId: string) => VmWakeRequest
   /** Resumes the VM if it is suspended; null when the workspace has none. */

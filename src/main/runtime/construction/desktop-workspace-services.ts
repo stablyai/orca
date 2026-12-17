@@ -35,7 +35,7 @@ export function desktopWorkspaceSleepPlatform(
       findWorkspaceEphemeralVmRuntime(userDataPath(), workspaceId) !== undefined,
     suspendVm: async (workspaceId) => {
       const { suspendEphemeralVmWorkspace } = await import('../../ephemeral-vm/workspace-suspend')
-      return suspendEphemeralVmWorkspace(store, workspaceId)
+      return (await suspendEphemeralVmWorkspace(store, workspaceId)) === true
     },
     acceptWake: (workspaceId) => acceptEphemeralVmWorkspaceWake(workspaceId),
     resumeVm: async (workspaceId, request) => {

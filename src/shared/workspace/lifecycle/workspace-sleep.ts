@@ -30,6 +30,7 @@ export type WorkspaceSleepRequest = {
   /**
    * When the terminal host never confirmed shutdown (lost contact), still suspend the recipe VM
    * and settle the workspace asleep. Refusals that prove terminals are still live stay fail-closed.
+   * A hostGone retry also bypasses a lifecycle queue pause waiting on fresh terminal liveness.
    */
   hostGone?: boolean
 }

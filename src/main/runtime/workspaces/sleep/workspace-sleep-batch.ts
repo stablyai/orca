@@ -34,6 +34,8 @@ export async function sleepWorkspaces(
       try {
         return await queue.submit(target, {
           kind: 'sleep',
+          // hostGone retries must not wait on fresh liveness that already failed.
+          ...(request.hostGone === true ? { force: true } : {}),
           run: async () => {
             // Loaded on its turn, off startup; the queue already holds this sleep's place.
             const { sleepWorkspace } = await import('./workspace-sleep-execution').catch(
@@ -56,7 +58,9 @@ export async function sleepWorkspaces(
               request.hostGone === true
             )
           },
-          outcome: (attempt) => (attempt.unverifiable ? 'unverifiable' : 'settled')
+          // A settled hostGone sleep still reports unverifiable for UI; do not re-pause the queue.
+          outcome: (attempt) =>
+            attempt.unverifiable && attempt.failure !== undefined ? 'unverifiable' : 'settled'
         })
       } catch (error) {
         chatsSettled()

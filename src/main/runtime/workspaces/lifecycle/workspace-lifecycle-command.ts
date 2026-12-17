@@ -21,6 +21,11 @@ export type LifecycleCommand<T> = {
   /** Whether a thrown error means contact was lost mid-run rather than a definite failure. */
   lostContact?: (error: unknown) => boolean
   observe?: () => Promise<void>
+  /**
+   * Bypass a paused queue (Force Delete, or a hostGone Sleep retry that cannot wait on
+   * fresh terminal liveness).
+   */
+  force?: boolean
   delete?: LifecycleDeleteOptions
 }
 

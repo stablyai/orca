@@ -198,7 +198,17 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
           } catch (error) {
             ended(false)
             const failure = error instanceof Error ? error.message : String(error)
-            return { worktreeId, failure, chatFailed: false, receipts: [] }
+            const unverifiable =
+              error instanceof Error &&
+              'unverifiable' in error &&
+              (error as Error & { unverifiable?: unknown }).unverifiable === true
+            return {
+              worktreeId,
+              failure,
+              chatFailed: false,
+              receipts: [],
+              ...(unverifiable ? { unverifiable: true } : {})
+            }
           }
         })
       ),
