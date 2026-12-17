@@ -120,7 +120,7 @@ export async function noteChatNotMovedToAccount(
     `account-not-moved:${fence}`,
     agentAccountSwitchRow({
       to: chat.to ?? 'the selected account',
-      reason: chat.reason,
+      reason: chat.reason.trim(),
       ...(chat.to === null && { toUnknown: true as const })
     })
   ).catch(warn)
