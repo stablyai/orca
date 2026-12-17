@@ -1,10 +1,14 @@
 import { ChevronDown } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { EditingTarget } from './ssh-target-draft'
 import { useTranslate } from '@/i18n/use-translate'
@@ -17,6 +21,7 @@ export function SshHostAdvancedFields({
   disabled,
   onFormChange,
   targetId = null,
+  onOpenRoutingSettings,
   offerProxyConnectionReuse = false,
   offerReconnectOnLaunch = false
 }: {
@@ -27,6 +32,8 @@ export function SshHostAdvancedFields({
   onFormChange: (updater: (prev: EditingTarget) => EditingTarget) => void
   /** Existing SSH target id when editing so per-host local browsing opt-outs can be surfaced. */
   targetId?: string | null
+  /** Close any enclosing host modal before navigating to Browser routing settings. */
+  onOpenRoutingSettings?: () => void
   /** Only for hosts this Windows desktop dials itself; a paired server runs its own ssh. */
   offerProxyConnectionReuse?: boolean
   /** Only for hosts this desktop restores at launch; a paired server keeps its own hosts. */
@@ -36,26 +43,24 @@ export function SshHostAdvancedFields({
   // Only hosts dialed by this desktop use this desktop's SSH workspace routing setting.
   const usesDesktopRoutingSetting = offerProxyConnectionReuse || offerReconnectOnLaunch
   const browserRoutingPausedByDevice = useAppStoreKeyWhen(
-    usesDesktopRoutingSetting,
+    usesDesktopRoutingSetting && open,
     'settings',
-    (settings) => {
-      const globalDisabled = settings?.browserSshWorkspaceRoutingEnabled === false
-      const hostDisabled =
-        targetId != null &&
-        settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId) === true
-      if (globalDisabled && hostDisabled) {
-        return 'both'
-      }
-      if (globalDisabled) {
+    (settings): 'global' | 'host' | null => {
+      if (settings?.browserSshWorkspaceRoutingEnabled === false) {
         return 'global'
       }
-      if (hostDisabled) {
+      if (
+        targetId != null &&
+        settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId) === true
+      ) {
         return 'host'
       }
       return null
     },
     null
   )
+  const showBrowserRoutingPaused =
+    form.allowRemoteCliControl && browserRoutingPausedByDevice !== null
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="col-span-2 sm:col-span-2">
       <CollapsibleTrigger asChild>
@@ -202,37 +207,77 @@ export function SshHostAdvancedFields({
           ) : null}
           <div className="flex items-start justify-between gap-4 py-1 text-xs">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <Label className="text-xs font-medium">
-                {t(
-                  'auto.components.settings.SshTargetForm.allowRemoteCliControl',
-                  'Allow this host to control Orca browser tabs in its workspaces'
-                )}
-              </Label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Label className="text-xs font-medium">
+                  {t(
+                    'auto.components.settings.SshTargetForm.allowRemoteCliControl',
+                    'Browser tab control'
+                  )}
+                </Label>
+                {showBrowserRoutingPaused ? (
+                  <Badge variant="compactMuted">
+                    {t(
+                      'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedBadge',
+                      'Paused'
+                    )}
+                  </Badge>
+                ) : null}
+              </div>
               <p className="text-muted-foreground">
                 {t(
                   'auto.components.settings.SshTargetForm.allowRemoteCliControlHelp',
-                  "On by default for new hosts. Agents and orca commands on this host can open, read and use Orca browser tabs on this desktop, only in this host's workspaces, while connected, and while browser traffic routes through the SSH host. Tabs it controls show its name. Terminals started on this host by an older Orca also need this on to run orca orchestration commands. It cannot read your files, clipboard or cookies."
+                  'Lets agents on this host use browser tabs in its workspaces. No access to files, clipboard, or cookies.'
                 )}
               </p>
-              {form.allowRemoteCliControl && browserRoutingPausedByDevice !== null ? (
+              {showBrowserRoutingPaused ? (
                 <div
                   role="note"
-                  className="mt-2 rounded-md border border-border/70 bg-muted/35 px-3 py-2 text-xs text-muted-foreground"
+                  className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground"
                 >
-                  {browserRoutingPausedByDevice === 'global'
-                    ? t(
-                        'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedGlobal',
-                        'Paused while SSH workspaces browse from this device. Set Settings › Browser › SSH workspaces to "SSH host" to restore browser control.'
-                      )
-                    : browserRoutingPausedByDevice === 'host'
+                  <span>
+                    {browserRoutingPausedByDevice === 'host'
                       ? t(
                           'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedHost',
-                          'Paused while this host browses from this device. Under Settings › Browser › SSH workspaces, click "Use SSH host" next to this host to restore browser control.'
+                          'Paused while this host uses this device.'
                         )
                       : t(
-                          'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedBoth',
-                          'Paused while this host browses from this device. Set Settings › Browser › SSH workspaces to "SSH host" and click "Use SSH host" next to this host to restore browser control.'
+                          'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedGlobal',
+                          'Paused by "This device" routing.'
                         )}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="inlineText"
+                    disabled={disabled}
+                    onClick={() => {
+                      if (browserRoutingPausedByDevice === 'host' && targetId != null) {
+                        const current =
+                          useAppStore.getState().settings
+                            ?.browserSshWorkspaceRoutingDisabledTargetIds ?? []
+                        if (!current.includes(targetId)) {
+                          return
+                        }
+                        void appStoreActions.updateSettings({
+                          browserSshWorkspaceRoutingDisabledTargetIds: current.filter(
+                            (id) => id !== targetId
+                          )
+                        })
+                        return
+                      }
+                      onOpenRoutingSettings?.()
+                      appStoreActions.openSettingsTarget({
+                        pane: 'browser',
+                        repoId: null,
+                        sectionId: BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
+                      })
+                      appStoreActions.openSettingsPage()
+                    }}
+                  >
+                    {browserRoutingPausedByDevice === 'host' && targetId != null
+                      ? t('settings.browser.sshWorkspaceRouting.useHost', 'Use SSH host')
+                      : t('browser.sshEgress.settingsLink', 'Routing settings')}
+                  </Button>
                 </div>
               ) : null}
             </div>
@@ -247,7 +292,7 @@ export function SshHostAdvancedFields({
               }
               aria-label={t(
                 'auto.components.settings.SshTargetForm.allowRemoteCliControl',
-                'Allow this host to control Orca browser tabs in its workspaces'
+                'Browser tab control'
               )}
             />
           </div>

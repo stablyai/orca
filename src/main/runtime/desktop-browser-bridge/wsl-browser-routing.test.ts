@@ -460,7 +460,7 @@ describe('WSL managed host browser routing (#52523)', () => {
       ok: false,
       error: {
         code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-        message: expect.stringContaining('Hosts browsing from this device instead')
+        message: expect.stringContaining('Use SSH host')
       }
     })
 
@@ -553,7 +553,7 @@ describe('WSL managed host browser routing (#52523)', () => {
       ok: false,
       error: {
         code: DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-        message: expect.stringContaining('Hosts browsing from this device instead')
+        message: expect.stringContaining('Use SSH host')
       }
     })
     await expect(
@@ -565,7 +565,7 @@ describe('WSL managed host browser routing (#52523)', () => {
       ok: false,
       error: {
         code: 'browser_no_tab',
-        message: expect.stringContaining('Hosts browsing from this device instead')
+        message: expect.stringContaining('Use SSH host')
       }
     })
     engineBridge.setUnroutedReason('conn-engine', null)
