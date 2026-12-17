@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { HostedReviewApiRequestError } from '../source-control/hosted-review-api-request'
 import { gitCodeSlug } from './provider'
 import { gitCodeBranchReview, gitCodeReviewByUrl } from './pull-requests'
 
@@ -172,9 +173,16 @@ it('discovers an origin-only fork PR in its parent and keeps same-repo matches',
     head: { ref: input.branch, sha: 'abc', repo: { full_path: 'chenyang159/KPTorch' } }
   }
   const other = { ...row, number: 3, head: { ...row.head, repo: { full_path: 'other/KPTorch' } } }
+  let failurePath: string | undefined
   let upstream = [other, row]
   let local: (typeof row)[] = []
   vi.mocked(gitCodeRequest).mockImplementation(async (path) => {
+    if (
+      failurePath &&
+      (path === failurePath || (failurePath.endsWith('?') && path.startsWith(failurePath)))
+    ) {
+      throw new HostedReviewApiRequestError('Access denied', { status: 403 })
+    }
     if (path === 'repos/chenyang159/kptorch') {
       return { parent: { full_name: 'KunpengAI/KPTorch' } }
     }
@@ -192,6 +200,16 @@ it('discovers an origin-only fork PR in its parent and keeps same-repo matches',
     expect(await gitCodeForgeProvider.getReviewForBranch(input)).toMatchObject({
       url: 'https://gitcode.com/chenyang159/kptorch/merge_requests/16'
     })
+    for (failurePath of ['repos/kunpengai/kptorch/pulls?', 'repos/chenyang159/kptorch']) {
+      local = [{ ...row, state: 'closed' }]
+      await expect(gitCodeForgeProvider.getReviewForBranch(input)).resolves.toMatchObject({
+        state: 'closed',
+        url: 'https://gitcode.com/chenyang159/kptorch/merge_requests/16',
+        gitCodeParentLookupFailure: 'forbidden'
+      })
+      local = []
+      await expect(gitCodeForgeProvider.getReviewForBranch(input)).rejects.toThrow('Access denied')
+    }
   } finally {
     probe.mockRestore()
   }

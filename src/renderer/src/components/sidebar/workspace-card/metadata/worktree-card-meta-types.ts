@@ -86,8 +86,7 @@ export type WorktreeCardDetailsHoverProps = WorktreeCardMetaBadgesProps & {
   onOpenLinearIssueInOrca?: (event: React.MouseEvent) => void
   onOpenReviewInOrca?: (event: React.MouseEvent, review?: WorktreeCardPrDisplay) => void
   onOpenReviewInBrowser?: (url: string) => void
-  onUnlinkReview?: () => void
-  onUnlinkReviewItem?: (item: WorkspaceAttachment) => void
+  onUnlinkReview?: (item?: WorkspaceAttachment) => void
   onOpenAutomation?: (event: React.MouseEvent) => void
   onOpenAutomationRun?: (event: React.MouseEvent) => void
   hoverControl?: WorktreeCardDetailsHoverControl

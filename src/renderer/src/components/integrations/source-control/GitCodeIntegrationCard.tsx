@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button'
 import { IntegrationCardShell } from '../presentation/integration-card-shell'
 import {
   ProviderAccountScopeDetails,
+  RecheckButton,
   integrationStatusLabel
 } from './cli-source-control-integration-cards'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -26,7 +27,7 @@ export function GitCodeIntegrationCard({
   pickedPreflight
 }: ReviewProviderCardProps): React.JSX.Element {
   const preflight = usePreflightCardStatuses('gitcode', pickedPreflight)
-  const host = hostScope?.available === false ? null : preflight.host
+  const host = hostScope?.available === false || preflight.unavailable ? null : preflight.host
   const environmentId = host?.target.kind === 'environment' ? host.target.environmentId : null
   const repo = useAppStoreFields(
     ['repos', 'activeRepoId', 'activeWorkspaceExecutionHostId'],
@@ -46,6 +47,7 @@ export function GitCodeIntegrationCard({
       repoId={repoId}
       hostScope={hostScope}
       host={host}
+      preflight={preflight}
     />
   )
 }
@@ -54,11 +56,13 @@ function ConnectionCard({
   environmentId,
   repoId,
   hostScope,
-  host
+  host,
+  preflight
 }: {
   hostScope?: SettingsHostScope
   repoId?: string
   environmentId: string | null
+  preflight: ReturnType<typeof usePreflightCardStatuses>
   host: PreflightStatusHost | null
 }): React.JSX.Element {
   const t = useTranslate()
@@ -103,8 +107,13 @@ function ConnectionCard({
     <IntegrationCardShell
       icon={<GitPullRequestArrow className="size-5" />}
       name="GitCode"
-      description={t('gitcode.viaCli', 'Via gc CLI')}
-      checking={hostScope?.available !== false && !result && !failed}
+      description={preflight.unreachableNote ?? t('gitcode.viaCli', 'Via gc CLI')}
+      actions={
+        preflight.unavailable ? (
+          <RecheckButton onClick={preflight.canRecheck === false ? null : preflight.refresh} />
+        ) : null
+      }
+      checking={!preflight.unavailable && hostScope?.available !== false && !result && !failed}
       statusLabel={integrationStatusLabel(status, t)}
       statusTone={connected ? 'connected' : 'attention'}
     >

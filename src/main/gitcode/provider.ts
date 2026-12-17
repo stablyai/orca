@@ -102,8 +102,17 @@ export const gitCodeForgeProvider = {
       return local
     }
     const { gitCodeForkParent } = await import('./pull-requests')
-    const parent = await gitCodeForkParent(slug, input)
-    const remote = parent && (await gitCodeBranchReview(parent, input, slug))
+    let remote
+    try {
+      const parent = await gitCodeForkParent(slug, input)
+      remote = parent && (await gitCodeBranchReview(parent, input, slug))
+    } catch (error) {
+      if (!local) {
+        throw error
+      }
+      const { gitCodeAccessFailure } = await import('./connection-status')
+      return { ...local, gitCodeParentLookupFailure: gitCodeAccessFailure(error) }
+    }
     if (
       !remote ||
       (local &&

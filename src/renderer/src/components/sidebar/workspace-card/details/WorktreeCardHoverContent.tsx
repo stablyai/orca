@@ -1,3 +1,5 @@
+import { matchWorkspaceReferenceReview } from '../review/workspace-reference-details'
+import { getReadonlyWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
 import React from 'react'
 import { Pencil, StickyNote } from 'lucide-react'
 import { HoverCardContent } from '@/components/ui/hover-card'
@@ -74,7 +76,6 @@ export function WorktreeCardHoverContent({
   onOpenLinearIssueInOrca,
   onOpenReviewInOrca,
   onUnlinkReview,
-  onUnlinkReviewItem,
   onOpenAutomation,
   onOpenAutomationRun,
   detailsHoverControl,
@@ -103,6 +104,9 @@ export function WorktreeCardHoverContent({
     onOpenLinearIssueInOrca
   })
 
+  const storedReview = getReadonlyWorkspaceAttachments(workspace).find((item) =>
+    matchWorkspaceReferenceReview(item, review)
+  )
   return (
     <>
       <span className="contents" onClick={(event) => event.stopPropagation()}>
@@ -146,7 +150,13 @@ export function WorktreeCardHoverContent({
                 onReviewMenuOpenChange={handleReviewMenuOpenChange}
                 onOpenReviewInOrca={onOpenReviewInOrca}
                 onOpenLink={onOpenLink}
-                onUnlinkReview={onUnlinkReview}
+                onUnlinkReview={
+                  storedReview && onUnlinkReview
+                    ? () => onUnlinkReview(storedReview)
+                    : review?.provider === 'gitcode'
+                      ? undefined
+                      : onUnlinkReview
+                }
                 closeHover={closeHover}
               />
 
@@ -181,11 +191,9 @@ export function WorktreeCardHoverContent({
                 onOpenInOrca={onOpenReviewInOrca}
                 // An unstored live row can only be hidden by GitHub's suppression; others have no link to drop.
                 onUnlink={
-                  storedItem && onUnlinkReviewItem
-                    ? () => onUnlinkReviewItem(storedItem)
-                    : onUnlinkReview && live?.provider === 'github'
-                      ? onUnlinkReview
-                      : undefined
+                  onUnlinkReview && (storedItem || live?.provider === 'github')
+                    ? () => onUnlinkReview(storedItem)
+                    : undefined
                 }
                 closeHover={closeHover}
               />

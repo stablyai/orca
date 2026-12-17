@@ -50,6 +50,7 @@ export type HostedReviewInfo = {
   githubRepository?: GitHubRepositoryIdentity
   /** GitLab project the merge request was read from; absent on older runtimes and other providers. */
   gitlabProject?: GitLabProjectRef
+  gitCodeParentLookupFailure?: GitCodeConnectionStatus['access']
   // Mirror PRInfo containment proof so merged-review cache checks retain confirmed worktree heads.
   confirmedContainedHeadOid?: string
   /** Target branch name for review-created worktree compare-base repair. */

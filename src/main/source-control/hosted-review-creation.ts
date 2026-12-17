@@ -179,6 +179,10 @@ export async function getHostedReviewCreationEligibility(
     console.warn('Hosted review lookup failed; treating existing-review as unavailable:', error)
   }
 
+  if (review?.gitCodeParentLookupFailure) {
+    lookupFailed = true
+    gitCodeAccessFailure = review.gitCodeParentLookupFailure
+  }
   if (isTerminalGitCodeReview(review)) {
     review = null
   }
