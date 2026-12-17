@@ -5,12 +5,11 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
+import { LocalTurnUi } from '../local-connectors/turn-ui'
 import { LarkBridge } from './lark-bridge'
-import type { ActiveLarkTurnUi } from './lark-bridge-delivery'
-import { recallAnsweredTurnCards } from './lark-status-cards'
+import { recallAnsweredTurnCards, type LarkTurnContext } from './lark-status-cards'
 import { LarkApiError } from './lark-http-transport'
-import { larkConversationExternalId } from './lark-message-text'
-import { larkReplyAccount } from './lark-reply-drainer'
+import { larkConversationExternalId, larkReplyAccount } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkRoutedMessage, LarkRouter } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
@@ -298,25 +297,30 @@ describe('LarkBridge status card recall', () => {
     const deleting = Promise.withResolvers<void>()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recallAnsweredTurnCards only calls deleteMessage
     const client = { deleteMessage: () => deleting.promise } as unknown as LarkRestClient
-    const turn: ActiveLarkTurnUi = {
-      appId: APP,
-      botName: 'Scout',
-      chatId: 'oc_dm',
-      isGroup: false,
-      deliveryIds: ['om_msg_0001'],
-      statusMessageId: 'om_card_a',
-      lastPatchedAt: 0,
-      startedAt: 0
-    }
-    const turns = new Map([['ext', [turn]]])
+    const turnUi = new LocalTurnUi<LarkTurnContext, string>({
+      removeStatus: async () => undefined
+    })
+    const slot = await turnUi.open({
+      accountId: APP,
+      externalId: 'ext',
+      deliveryId: 'om_msg_0001',
+      existingStatusRef: 'om_card_a',
+      meta: {
+        appId: APP,
+        botName: 'Scout',
+        chatId: 'oc_dm',
+        isGroup: false,
+        inboundMessageId: 'om_msg_0001'
+      }
+    })
 
-    const recalling = recallAnsweredTurnCards(turns, client, 'ext', ['om_msg_0001'])
+    const recalling = recallAnsweredTurnCards(turnUi, client, 'ext', ['om_msg_0001'])
     // A merged message moves its own card into the slot while card A is still being deleted.
-    turn.statusMessageId = 'om_card_b'
+    slot.statusRef = 'om_card_b'
     deleting.resolve()
     await recalling
 
-    expect(turn.statusMessageId).toBe('om_card_b')
+    expect(slot.statusRef).toBe('om_card_b')
   })
 
   it('updates a status card in place once without recall when drainReplies and turn-ended race concurrently', async () => {
@@ -416,49 +420,27 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it('delivers a non-outbox owned turn-ended reply once via the outbox without also patching the active status card', async () => {
-    const { bridge, routed, deleted, raw, endTurn, close } = setup({ outcome: 'accepted' })
+  it('locks the claimed card synchronously before reaction removal settles so a concurrent follow-up cannot delete it', async () => {
+    const { bridge, routed, owed, deleted, raw, close } = setup({ outcome: 'accepted' })
+    const deleteRxGate = Promise.withResolvers<void>()
+    vi.spyOn(raw, 'deleteReaction').mockImplementation(() => deleteRxGate.promise)
+    const patchGate = Promise.withResolvers<void>()
+    vi.spyOn(raw, 'patchCardMessage').mockImplementation(() => patchGate.promise)
+
     await bridge.dispatchInbound(routed('om_msg_0001'))
-    const sendsBefore = raw.sendMessage.mock.calls.length
-
-    endTurn({
-      stateOnly: false,
-      origin: 'delivery',
-      paneKey: 'pane:1',
-      turnId: 7,
-      at: 1_700_000_005_000,
-      lastAssistantMessage: 'single-owner worker report'
-    })
-
-    await vi.waitFor(() => expect(raw.sendMessage).toHaveBeenCalledTimes(sendsBefore + 1))
-    expect(deleted).toEqual(['om_card_1'])
-    expect(raw.patchCardMessage).not.toHaveBeenCalled()
-    expect(JSON.stringify(raw.sendMessage.mock.calls.at(-1))).toContain(
-      'single-owner worker report'
-    )
-    close()
-  })
-
-  it('falls back to direct delivery once when enqueueFilled rejects', async () => {
-    const { bridge, routed, journal, raw, endTurn, close } = setup({ outcome: 'accepted' })
-    await bridge.dispatchInbound(routed('om_msg_0001'))
-    const sendsBefore = raw.sendMessage.mock.calls.length
-    vi.spyOn(journal, 'enqueueFilled').mockRejectedValueOnce(new Error('journal_write_failed'))
-
-    endTurn({
-      stateOnly: false,
-      origin: 'delivery',
-      paneKey: 'pane:1',
-      turnId: 8,
-      at: 1_700_000_006_000,
-      lastAssistantMessage: 'fallback-delivered report'
-    })
-
+    owed.push(answeredRow(1, 'oc_dm'))
+    const drainPromise = bridge.drainReplies(APP)
     await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
-    expect(JSON.stringify(raw.patchCardMessage.mock.calls[0])).toContain(
-      'fallback-delivered report'
-    )
-    expect(raw.sendMessage).toHaveBeenCalledTimes(sendsBefore)
+
+    // Even with deleteReaction still pending, om_card_1 is already locked and patched without waiting.
+    await bridge.dispatchInbound(routed('om_msg_0002'))
+    expect(deleted).toEqual([])
+
+    patchGate.resolve()
+    await vi.waitFor(() => expect(raw.deleteReaction).toHaveBeenCalledWith('om_msg_0001', 'r'))
+    deleteRxGate.resolve()
+    await drainPromise
+    expect(deleted).toEqual([])
     close()
   })
 
