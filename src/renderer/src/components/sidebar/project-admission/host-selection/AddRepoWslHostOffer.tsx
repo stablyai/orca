@@ -92,7 +92,7 @@ export function AddRepoWslHostOffer({
         </p>
       ) : null}
       {error ? (
-        <p role="alert" className="text-2xs text-destructive">
+        <p role="alert" className="text-2xs text-destructive wrap-anywhere">
           {error}
         </p>
       ) : null}

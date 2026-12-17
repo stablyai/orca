@@ -1,5 +1,4 @@
 import type { IDisposable } from '@xterm/xterm'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../../shared/workspace-layout/layout-owner-switch'
 import type { resolveTerminalPaneOwnerContext } from '../host-state/terminal-pane-owner-context'
 import type { HasPty } from './lifecycle/terminal-dead-session-reconcile'
 import { consumeRestartReplacement } from './spawn/restart-replacement-on-show'
@@ -93,6 +92,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.agentCompletionCoordinator.startProcessTracking()
       // Why: the hidden-delivery gate must follow every pane visibility flip.
       session.syncHiddenRendererPtyDelivery()
+      session.predictiveEcho?.onVisibilityChange(session.deps.isVisibleRef.current)
       if (!session.deps.isVisibleRef.current) {
         session.pendingVisibleRemoteViewportClaim = false
       }
@@ -107,9 +107,9 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       consumeRestartReplacement(session)
       session.resumeDeferredSpawnOnReveal()
       session.mainPaneStartOnReveal?.()
-      if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-        session.transport.wakeForUse?.()
-      }
+
+      session.transport.wakeForUse?.()
+
       session.requestKnownWindowsShiftEnterReconfirmation()
       session.sampleVisiblePaneForegroundAgent()
     },
@@ -141,6 +141,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       }, SHIFT_ENTER_RECONFIRM_IDLE_MS)
     },
     markShortcutTerminalInputSent() {
+      session.predictiveEcho?.onBoundaryInput()
       session.markInteractiveRedrawInput()
     },
     reconcileIfSessionMissing: session.reconcileIfSessionMissing,
@@ -281,6 +282,7 @@ export function createPanePtyBinding(session: ConnectPanePtySession): PanePtyBin
       session.visibleForegroundSampleSettled = false
       session.paneForegroundAgentTracker.dispose()
       session.agentCompletionCoordinator.dispose()
+      session.predictiveEcho?.dispose()
     }
   }
 }

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
 import { setForegroundTerminalTabIds } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
@@ -21,9 +21,9 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
     activeTabId,
     activeTabType,
     activeView,
+    activeWorktreeBrowserTabs,
     activeWorktreeId,
     activityTerminalPortals,
-    browserTabsByWorktree,
     ensureWorktreeRootGroup,
     groupsByWorktree,
     hydrationSucceeded,
@@ -69,9 +69,7 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   }, [activeWorktreeId, ensureWorktreeRootGroup])
 
   const worktreeFiles = useWorktreeFiles(openFiles, renderedActiveWorktreeId)
-  const worktreeBrowserTabs = renderedActiveWorktreeId
-    ? (browserTabsByWorktree[renderedActiveWorktreeId] ?? [])
-    : []
+  const worktreeBrowserTabs = activeWorktreeBrowserTabs ?? []
   // Before host layout arrives, paired clients may own browser pages absent on host; include them so they remain closable.
   const worktreeClientHostedBrowserRows = useClientHostedBrowserRows(renderedActiveWorktreeId ?? '')
   const getEffectiveLayoutForWorktree = useCallback(
@@ -82,29 +80,28 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   const effectiveActiveLayout = renderedActiveWorktreeId
     ? getEffectiveLayoutForWorktree(renderedActiveWorktreeId)
     : undefined
-  const activeWorktreeBrowserTabIdsKey = renderedActiveWorktreeId
-    ? (browserTabsByWorktree[renderedActiveWorktreeId] ?? []).map((tab) => tab.id).join(',')
-    : ''
-  const activeContextualTourId = useAppStore((state) => state.activeContextualTourId)
-  const hasSplitTerminalPane = useAppStore((state) =>
-    hasFeatureInteraction(state.featureInteractions, 'terminal-pane-split')
+  const activeWorktreeBrowserTabIdsKey = worktreeBrowserTabs.map((tab) => tab.id).join(',')
+  const activeContextualTourId = useAppStoreKey('activeContextualTourId')
+  const hasSplitTerminalPane = useAppStoreKey('featureInteractions', (featureInteractions) =>
+    hasFeatureInteraction(featureInteractions, 'terminal-pane-split')
   )
   // After a split the owed tip points into the sidebar; don't watch the page for it while it's closed.
-  const nextTourTipReachable = useAppStore(
+  const nextTourTipReachable = useAppStoreFields(
+    ['sidebarOpen', 'featureInteractions'],
     (state) =>
       state.sidebarOpen ||
       (!hasFeatureInteraction(state.featureInteractions, 'terminal-pane-split') &&
         !hasFeatureInteraction(state.featureInteractions, 'tab-splits'))
   )
-  const splitLandingGroupIds = useAppStore((state) => state.splitLandingGroupIds)
+  const splitLandingGroupIds = useAppStoreKey('splitLandingGroupIds')
   const focusesSplitLanding = Boolean(
     findFocusedSplitLandingGroup(
       { groupsByWorktree, activeGroupIdByWorktree, splitLandingGroupIds },
       activeWorktreeId
     )
   )
-  const hasSplitTab = useAppStore((state) =>
-    hasFeatureInteraction(state.featureInteractions, 'tab-splits')
+  const hasSplitTab = useAppStoreKey('featureInteractions', (featureInteractions) =>
+    hasFeatureInteraction(featureInteractions, 'tab-splits')
   )
 
   useContextualTour(

@@ -1,3 +1,4 @@
+import { agentCliPolicy } from '../../shared/updater/agent-cli-update-mode'
 import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartResult
@@ -120,6 +121,8 @@ export class OrcaAccountService {
     if (result.status === 'connected') {
       this.hooks.onAuthMutation?.()
       this.hooks.onSignedIn?.()
+    } else if (result.status === 'failed') {
+      console.warn('[orca-account] Sign-in failed:', result.error)
     }
     return result
   }
@@ -213,6 +216,7 @@ export class OrcaAccountService {
 
 function authPolicyChanged(previous: OrcaProfileAuthStatus, next: OrcaProfileAuthStatus): boolean {
   return (
+    agentCliPolicy(previous) !== agentCliPolicy(next) ||
     previous.cloud?.activeOrgId !== next.cloud?.activeOrgId ||
     previous.state !== next.state ||
     previous.managedGate?.blocked !== next.managedGate?.blocked ||

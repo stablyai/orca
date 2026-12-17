@@ -5,27 +5,31 @@ import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { ownBotHost } from '@/lib/bot-hosts'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { watchBotGroups } from '@/lib/bot-group-list'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot,
+  subscribeWindowOwnershipSnapshot
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useAppStore } from '@/store'
 import type { StructuredAgentSessionStatusChange } from '@/runtime/native-chat/status/structured-agent-session-status-dispatch'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionStatusSnapshot } from '../../../../shared/agent-session/view/agent-session-status-snapshot-fold'
 import type { Bot } from '../../../../shared/bot-types'
-import { isBotGroupMemberSession, type BotGroup } from '../../../../shared/bots/bot-group'
-import { isStructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import {
-  chatPaneKey,
-  structuredAgentSessionTabId
-} from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { BotGroup } from '../../../../shared/bots/bot-group'
+import type { WindowOwnershipSnapshot } from '../../../../shared/window-ownership/window-claims'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import {
   getStructuredAgentSessionTabs,
-  structuredTabsShowingConversation,
   type StructuredTab
 } from '../native-chat/session/status/structured-agent-session-tabs'
+import {
+  botSessionStandIn,
+  NO_BOT_BACKGROUND_SESSIONS,
+  projectBotSessions,
+  type BotStandInOwnership
+} from './bot-background-session-stand-in'
 
-const NO_SESSIONS: readonly StructuredTab[] = []
+export { botSessionStandIn, type BotStandInOwnership }
 
 /** This app's own host's bots, whose tabless sessions its own status feed lists. */
 function readBots(): readonly Bot[] {
@@ -36,107 +40,7 @@ function ownSessionFeed() {
   return getStructuredAgentSessionStatusFeed(ownBotHost().target)
 }
 
-const groupHomesByGroups = new WeakMap<readonly BotGroup[], Map<string, string>>()
-
-/** Each current or former member session's group home; the first group holding it wins, as in findBotGroupRoomOfSession. */
-function groupHomesBySession(groups: readonly BotGroup[]): Map<string, string> {
-  let homes = groupHomesByGroups.get(groups)
-  if (!homes) {
-    homes = new Map()
-    for (const group of groups) {
-      const home = folderWorkspaceKey(group.folderWorkspaceId)
-      for (const room of [group, ...(group.threads ?? [])]) {
-        for (const sessionId of [
-          ...room.members.map((member) => member.sessionId),
-          ...(room.formerSessionIds ?? [])
-        ]) {
-          if (!homes.has(sessionId)) {
-            homes.set(sessionId, home)
-          }
-        }
-      }
-    }
-    groupHomesByGroups.set(groups, homes)
-  }
-  return homes
-}
-
-/** Where a bot session with no tab stands in; null when it has a tab or is no bot's. */
-function botSessionStandIn(
-  bots: readonly Bot[],
-  groups: readonly BotGroup[],
-  unifiedTabsByWorktree: Record<string, Tab[]>
-): (summary: AgentSessionStatusSummary) => string | null {
-  const homes = new Set<string>(bots.map((bot) => folderWorkspaceKey(bot.folderWorkspaceId)))
-  const groupHomes = groupHomesBySession(groups)
-  const opened = new Map<string, Set<string>>()
-  return ({ sessionId, workspaceId, agent }) => {
-    if (!homes.has(workspaceId) || !isStructuredAgentId(agent)) {
-      return null
-    }
-    let tabbed = opened.get(workspaceId)
-    if (!tabbed) {
-      tabbed = new Set((unifiedTabsByWorktree[workspaceId] ?? []).map((tab) => tab.entityId))
-      opened.set(workspaceId, tabbed)
-    }
-    // A tab in any workspace shows it, so that tab, not a stand-in, carries its status.
-    if (
-      tabbed.has(sessionId) ||
-      !structuredTabsShowingConversation(unifiedTabsByWorktree, chatPaneKey(sessionId)).next().done
-    ) {
-      return null
-    }
-    return isBotGroupMemberSession(sessionId)
-      ? (groupHomes.get(sessionId) ?? workspaceId)
-      : workspaceId
-  }
-}
-
-function projectBotSessions(
-  sessions: AgentSessionStatusSnapshot,
-  standIn: (summary: AgentSessionStatusSummary) => string | null
-): readonly StructuredTab[] {
-  const tabs: StructuredTab[] = []
-  const executionHostId = ownBotHost().hostId
-  for (const summary of sessions.values()) {
-    const worktreeId = standIn(summary)
-    if (worktreeId === null) {
-      continue
-    }
-    const { sessionId, agent } = summary
-    const id = structuredAgentSessionTabId(sessionId)
-    tabs.push({
-      id,
-      entityId: sessionId,
-      groupId: id,
-      worktreeId,
-      executionHostId,
-      contentType: 'agent-session',
-      agentSessionAgent: agent,
-      label: '',
-      customLabel: null,
-      color: null,
-      sortOrder: 0,
-      createdAt: 0
-    })
-  }
-  return tabs.length > 0 ? tabs : NO_SESSIONS
-}
-
-/** The bot sessions this host lists that have no tab, each as the tab it would open as. */
-export function botBackgroundSessionTabs(
-  bots: readonly Bot[],
-  groups: readonly BotGroup[],
-  sessions: AgentSessionStatusSnapshot,
-  unifiedTabsByWorktree: Record<string, Tab[]>
-): readonly StructuredTab[] {
-  if (bots.length === 0) {
-    return NO_SESSIONS
-  }
-  return projectBotSessions(sessions, botSessionStandIn(bots, groups, unifiedTabsByWorktree))
-}
-
-let current: readonly StructuredTab[] = NO_SESSIONS
+let current: readonly StructuredTab[] = NO_BOT_BACKGROUND_SESSIONS
 let currentBySession = new Map<string, StructuredTab>()
 const listeners = new Set<() => void>()
 let stopWatching: (() => void) | null = null
@@ -144,25 +48,36 @@ type StandIn = {
   bots: readonly Bot[]
   groups: readonly BotGroup[]
   unifiedTabsByWorktree: Record<string, Tab[]>
+  ownershipSnapshot: WindowOwnershipSnapshot
+  windowKey: string
   place: (summary: AgentSessionStatusSummary) => string | null
 }
 let standIn: StandIn | null = null
 
-/** The stand-in rule for the bots, groups and tabs as they are now, rebuilt only when one of them changes. */
+/** The stand-in rule for the bots, groups, tabs and ownership as they are now, rebuilt only when one changes. */
 function readStandIn(): StandIn {
   const bots = readBots()
   const groups = readBotGroups()
   const { unifiedTabsByWorktree } = useAppStore.getState()
+  const ownershipSnapshot = getWindowOwnershipSnapshot()
+  const windowKey = currentWindowKey()
   if (
     standIn?.bots !== bots ||
     standIn.groups !== groups ||
-    standIn.unifiedTabsByWorktree !== unifiedTabsByWorktree
+    standIn.unifiedTabsByWorktree !== unifiedTabsByWorktree ||
+    standIn.ownershipSnapshot !== ownershipSnapshot ||
+    standIn.windowKey !== windowKey
   ) {
     standIn = {
       bots,
       groups,
       unifiedTabsByWorktree,
-      place: botSessionStandIn(bots, groups, unifiedTabsByWorktree)
+      ownershipSnapshot,
+      windowKey,
+      place: botSessionStandIn(bots, groups, unifiedTabsByWorktree, {
+        snapshot: ownershipSnapshot,
+        windowKey
+      })
     }
   }
   return standIn
@@ -170,7 +85,7 @@ function readStandIn(): StandIn {
 
 function recompute(): void {
   // Without bots there is nothing to stand in for, so the host's sessions are not read.
-  let next = NO_SESSIONS
+  let next = NO_BOT_BACKGROUND_SESSIONS
   if (readBots().length === 0) {
     standIn = null
   } else {
@@ -187,7 +102,7 @@ function recompute(): void {
   if (kept.length === current.length && kept.every((tab, index) => tab === current[index])) {
     return
   }
-  current = kept.length > 0 ? kept : NO_SESSIONS
+  current = kept.length > 0 ? kept : NO_BOT_BACKGROUND_SESSIONS
   currentBySession = new Map(current.map((tab) => [tab.entityId, tab]))
   listeners.forEach((listener) => listener())
 }
@@ -232,6 +147,7 @@ function watch(): () => void {
   }
   const stops = [
     subscribeToBotChanges(follow),
+    subscribeWindowOwnershipSnapshot(recompute),
     useAppStore.subscribe((state, previous) => {
       if (state.unifiedTabsByWorktree !== previous.unifiedTabsByWorktree) {
         recompute()
@@ -255,7 +171,7 @@ export function subscribeBotBackgroundSessionTabs(listener: () => void): () => v
     if (listeners.size === 0) {
       stopWatching?.()
       stopWatching = null
-      current = NO_SESSIONS
+      current = NO_BOT_BACKGROUND_SESSIONS
       currentBySession = new Map()
       standIn = null
     }

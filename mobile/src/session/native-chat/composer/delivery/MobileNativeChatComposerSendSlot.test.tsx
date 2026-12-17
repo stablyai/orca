@@ -24,7 +24,7 @@ vi.mock('../../../../i18n/use-mobile-translation', () => ({
   useMobileTranslation: () => (_key: string, fallback: string) => fallback
 }))
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
-  useReducedMotionEnabled: () => true
+  useReduceMotion: () => true
 }))
 vi.mock('react-native', () => {
   class AnimatedValue {

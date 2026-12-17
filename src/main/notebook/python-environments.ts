@@ -8,6 +8,7 @@ import type {
   PythonEnvironments
 } from '../../shared/editor/notebooks/notebook-kernel-types'
 import { venvInterpreterSegments } from '../../shared/editor/notebooks/notebook-venv-location'
+import { translateMain } from '../i18n/main-i18n'
 
 const PROBE = 'import sys, platform; print(sys.executable); print(platform.python_version())'
 const PROBE_TIMEOUT_MS = 10_000
@@ -161,9 +162,15 @@ function failureDetail(result: ProcessResult): string {
     return output
   }
   if (result.timedOut) {
-    return 'Timed out.'
+    return translateMain('editor.notebook.errors.timedOut', 'Timed out.')
   }
-  return result.signal ? `Stopped by ${result.signal}.` : `Exited with code ${result.code}.`
+  return result.signal
+    ? translateMain('editor.notebook.errors.stoppedBySignal', 'Stopped by {{signal}}.', {
+        signal: result.signal
+      })
+    : translateMain('editor.notebook.errors.exitedWithCode', 'Exited with code {{code}}.', {
+        code: result.code
+      })
 }
 
 function errorDetail(error: unknown): string {
@@ -222,5 +229,12 @@ export async function createNotebookVenv(
   const environment = await describePython(interpreter)
   return environment
     ? { ok: true, environment }
-    : { ok: false, detail: `${interpreter} did not run after the environment was created.` }
+    : {
+        ok: false,
+        detail: translateMain(
+          'editor.notebook.errors.interpreterDidNotRun',
+          '{{interpreter}} did not run after the environment was created.',
+          { interpreter }
+        )
+      }
 }

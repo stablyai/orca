@@ -7,6 +7,8 @@ import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
+import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { getRuntimePathBasename } from '../../../../shared/file-access/cross-platform-path'
 import { BOT_IMPORT_EXPORT_PROMPT, BOT_IMPORT_REPLY_MAX } from '../../../../shared/bots/bot-import'
 
@@ -109,7 +111,7 @@ export function ImportBotExportFields({
         onChange({ ...value, folder })
       }
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(readIpcErrorDetail(error) ?? String(error))
     }
   }
   const chosen = exportImportPaths(value) !== null
@@ -129,7 +131,9 @@ export function ImportBotExportFields({
               void window.api.ui.writeClipboardText(BOT_IMPORT_EXPORT_PROMPT).then(
                 () => setCopied(true),
                 (error: unknown) =>
-                  toast.error(error instanceof Error ? error.message : String(error))
+                  toast.error(t('bots.import.copyFailed', 'Failed to copy message'), {
+                    description: describeClipboardWriteFailure(error)
+                  })
               )
             }}
           >

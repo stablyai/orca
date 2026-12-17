@@ -1,6 +1,5 @@
 // The Connect card a bot asks for with `orca bot connectors --offer`: connects in one click, and reads
 // Connected however the connector got added, with the action that adds access to it.
-import { useTranslation } from 'react-i18next'
 import { Button } from '@/components/ui/button'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -101,7 +100,6 @@ function OfferCard({
   note?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const answering = useNativeChatOffer(bot.id, messageId)
   const setup = useConnectorSetup(bot)
   const connector = BOT_CONNECTORS.find((entry) => entry.id === offer.source)

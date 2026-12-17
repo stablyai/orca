@@ -39,6 +39,8 @@ export type HostedReviewInfo = {
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState
+  /** Set by providers that do not report mergeability; their UNKNOWN never means "still computing". */
+  mergeableUnreported?: true
   reviewDecision?: PRReviewDecision | null
   autoMergeEnabled?: boolean
   autoMergeAllowed?: boolean | null
@@ -57,6 +59,7 @@ export type HostedReviewInfo = {
 }
 
 export type HostedReviewForBranchArgs = {
+  taskFolderWorktreeId?: string
   force?: boolean
   /** Only a manual click invalidates pre-click work; force also serves automatic polling. */
   userRefresh?: boolean
@@ -161,6 +164,8 @@ export type CreateHostedReviewFailureReason =
   | 'same_base_branch'
   /** Bitbucket, Azure DevOps and Gitea need a base branch, head branch and title. */
   | 'base_head_title_required'
+  /** GitHub and GitLab need a base branch and title. */
+  | 'base_and_title_required'
   | 'rejected'
   | 'repository_not_found'
   | 'create_failed'

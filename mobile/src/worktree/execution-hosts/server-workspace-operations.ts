@@ -38,6 +38,7 @@ const relayHostSchema = z.looseObject({
   stoppedOnDesktop: z.literal(true).optional().catch(undefined),
   unavailableOnDesktop: z.literal(true).optional().catch(undefined),
   installationId: z.string().optional().catch(undefined),
+  runtimeId: z.string().max(128).optional().catch(undefined),
   rowChanges: z.literal(true).optional().catch(undefined),
   managedOverSsh: z.literal(true).optional().catch(undefined),
   wsl: z

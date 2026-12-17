@@ -1,9 +1,20 @@
 // A bot's items as the panel's Items tab shows them: every open one, closed ones a page at a time, read
 // again with the route's other reads (botsChanged, reconnect, foreground). A failed re-read keeps the
-// last good read up. A group can request only its rooms’ items.
-import { useCallback, useEffect, useRef, useState } from 'react'
-import type { BotItemsListRead } from '../../../../src/shared/bots/bot-item-schema'
-import type { BotItem } from '../../../../src/shared/bots/bot-items'
+// last good read up. A group can request only its rooms’ items. The last read lives in the page's query
+// cache (and the phone's store), so a reopen or relaunch shows it at once while it is read again.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import {
+  BotItemsListReadSchema,
+  type BotItemsListRead
+} from '../../../../src/shared/bots/bot-item-schema'
+import { parseBotItemEventId, type BotItem } from '../../../../src/shared/bots/bot-items'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  normalizeExecutionHostId
+} from '../../../../src/shared/execution-host/execution-host'
+import { hostQueryKey, type HostQueryKey } from '../../query/host-query-key'
+import type { PersistedHostFamily } from '../../query/host-query-persistence'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   botItemAskCardDraftsClock,
@@ -12,8 +23,14 @@ import {
 import { readBotItems } from './bot-item-operations'
 
 export type PhoneBotItems = {
-  /** The last good read, with any Closed pages read past it; null until one lands. */
+  /** The last good read, with any Closed pages read past it; null until one lands. It may be an earlier
+   *  open's (or launch's) until `landed`. */
   read: BotItemsListRead | null
+  /** A read landed since the list was last shown. */
+  landed: boolean
+  /** The host moved the seen mark here: the kept read takes it, later marks only, so the next open
+   *  doesn't dot rows already seen. */
+  noteSeen: (seenEventId: string) => void
   /** Closed items read past the first page. */
   items: BotItem[]
   /** Null while the latest read landed; why it failed otherwise (empty when nothing said why), with
@@ -28,9 +45,49 @@ export type PhoneBotItems = {
   closedEnded: boolean
 }
 
-type Shown = {
+export const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
+  family: 'bots.items',
+  persist: {
+    version: 1,
+    dataSchema: BotItemsListReadSchema,
+    // A host before `summary` answers whole; rows show none of these and the item page reads its own.
+    strip: (read) => ({
+      ...read,
+      items: read.items.map((item) => ({
+        ...item,
+        description: null,
+        doneMeans: null,
+        closeNote: null
+      }))
+    })
+  }
+}
+
+// Kept fresh by the route's item notices (`itemReads`), which re-read on reconnect themselves.
+const ITEMS_META = { streamBacked: true, persist: botItemsFamily.persist }
+
+/** The cache key of a bot's list on one execution host (`hostBotsKey`), for these chats or all. */
+export function botItemsQueryKey(
+  hostKey: string,
+  botId: string,
+  chatIds: readonly string[] | null
+) {
+  const [pairedHostId, exec] = hostKey.split('\n')
+  return hostQueryKey(
+    pairedHostId,
+    botItemsFamily.family,
+    { exec: normalizeExecutionHostId(exec) ?? LOCAL_EXECUTION_HOST_ID },
+    { bot: botId, chats: chatIds?.join('\n') ?? null }
+  )
+}
+
+/** Whether `next` is a later seen mark than `current`. */
+function laterMark(next: string, current: string): boolean {
+  return (parseBotItemEventId(next) ?? 0) > (parseBotItemEventId(current) ?? 0)
+}
+
+type Status = {
   key: string
-  read: BotItemsListRead
   error: string | null
   reads: number
   attempt: number
@@ -38,8 +95,8 @@ type Shown = {
 }
 type Pages = {
   key: string
-  /** The list read these pages continue. */
-  base: BotItemsListRead
+  /** The rows of the list read these pages continue: a seen-only update keeps them, a new read does not. */
+  baseItems: readonly BotItem[]
   depth: number
   items: BotItem[]
   cursor: string | null
@@ -64,8 +121,26 @@ export function usePhoneBotItems({
   /** The route's item read count (`itemReads`): each items or workers notice, reconnect or foreground. */
   reads: number
 }): PhoneBotItems {
-  const key = `${botId}\n${chatIds?.join('\n') ?? '*'}`
-  const [shown, setShown] = useState<Shown | null>(null)
+  const queryClient = useQueryClient()
+  const queryKey = useMemo(
+    () => botItemsQueryKey(hostKey, botId, chatIds),
+    [hostKey, botId, chatIds]
+  )
+  const key = hashKey(queryKey)
+  const cached = useQuery<BotItemsListRead, Error, BotItemsListRead, HostQueryKey>({
+    queryKey,
+    queryFn: skipToken,
+    meta: ITEMS_META,
+    // Each landed read is a new list, as before, so its deeper Closed pages are read again with it.
+    structuralSharing: false,
+    notifyOnChangeProps: ['data']
+  }).data
+  const [status, setStatus] = useState<Status | null>(null)
+  // The key whose read landed while shown; hidden, the next showing waits for its own.
+  const [landedKey, setLandedKey] = useState<string | null>(null)
+  if (!showing && landedKey !== null) {
+    setLandedKey(null)
+  }
   const [failedFirst, setFailedFirst] = useState<{ key: string; error: string } | null>(null)
   const [attempt, setAttempt] = useState(0)
   const [pages, setPages] = useState<Pages | null>(null)
@@ -86,23 +161,32 @@ export function usePhoneBotItems({
         return
       }
       if (answer.kind === 'read') {
-        setShown({ key, read: answer.value, error: null, reads, attempt, client })
+        queryClient.setQueryData(queryKey, answer.value)
+        setStatus({ key, error: null, reads, attempt, client })
         setFailedFirst(null)
+        setLandedKey(key)
       } else {
         const error = answer.message ?? ''
-        setShown((last) => (last?.key === key ? { ...last, error } : last))
+        setStatus((last) => (last?.key === key ? { ...last, error } : null))
         setFailedFirst({ key, error })
       }
     })
     return () => {
       current = false
     }
-  }, [client, hostKey, botId, chatIds, key, showing, reads, attempt])
+  }, [client, hostKey, botId, chatIds, key, queryClient, queryKey, showing, reads, attempt])
 
-  const read = shown?.key === key ? shown.read : null
+  const read = cached ?? null
+  const noteSeen = useCallback(
+    (seenEventId: string) =>
+      queryClient.setQueryData<BotItemsListRead>(queryKey, (last) =>
+        last && laterMark(seenEventId, last.seenEventId) ? { ...last, seenEventId } : last
+      ),
+    [queryClient, queryKey]
+  )
   const ownPages = pages?.key === key ? pages : null
   const depth = ownPages?.depth ?? 0
-  const upToDate = ownPages !== null && ownPages.base === read
+  const upToDate = ownPages !== null && ownPages.baseItems === read?.items
   // A newer list moves where its first page ends, so the loaded depth is read again from the new end:
   // no closed item is stranded between a stale page and a spent cursor (as the desktop does).
   useEffect(() => {
@@ -119,7 +203,7 @@ export function usePhoneBotItems({
       depth
     ).then((next) => {
       if (generation.current === mine) {
-        setPages(next ? { key, base: read, depth, ...next } : null)
+        setPages(next ? { key, baseItems: read.items, depth, ...next } : null)
       }
     })
   }, [client, read, depth, upToDate, hostKey, botId, chatIds, key])
@@ -136,10 +220,10 @@ export function usePhoneBotItems({
     }
     if (generation.current === mine) {
       setPages((prev) => {
-        const kept = prev?.key === key && prev.base === read ? prev : null
+        const kept = prev?.key === key && prev.baseItems === read.items ? prev : null
         return {
           key,
-          base: read,
+          baseItems: read.items,
           depth: (kept?.depth ?? 0) + 1,
           items: [...(kept?.items ?? []), ...next.items],
           cursor: next.cursor
@@ -151,16 +235,18 @@ export function usePhoneBotItems({
 
   return {
     read,
+    landed: landedKey === key,
+    noteSeen,
     // While the depth is read again, the old rows stay up.
     items: ownPages?.items ?? [],
-    error: shown?.key === key ? shown.error : failedFirst?.key === key ? failedFirst.error : null,
+    error: status?.key === key ? status.error : failedFirst?.key === key ? failedFirst.error : null,
     retry: () => setAttempt((value) => value + 1),
     currentReads:
-      shown?.key === key &&
-      shown.client === client &&
-      shown.error === null &&
-      shown.attempt === attempt
-        ? shown.reads
+      status?.key === key &&
+      status.client === client &&
+      status.error === null &&
+      status.attempt === attempt
+        ? status.reads
         : null,
     loadMoreClosed: cursor ? loadMoreClosed : null,
     closedEnded: read !== null && cursor === null && (depth === 0 || upToDate)

@@ -44,6 +44,42 @@ describe('a card that names its agent', () => {
     ).toBe('claude')
   })
 
+  it('formats model and effort like the in-chat pill without repeating the agent name', () => {
+    const withModelAndEffort = botCreateOfferAgent(
+      { agent: 'claude', launch: { model: 'claude-opus-4-8', options: { effort: 'medium' } } },
+      proposer,
+      { kind: 'ready' },
+      label,
+      say
+    )
+    expect(withModelAndEffort).toMatchObject({
+      text: 'Opus 4.8 Med',
+      label: 'Runs on CLAUDE · Opus 4.8 Med'
+    })
+    const withCatalogModel = botCreateOfferAgent(
+      { agent: 'codex', launch: { model: 'gpt-5.6-sol', options: { effort: 'high' } } },
+      proposer,
+      { kind: 'ready' },
+      label,
+      say
+    )
+    expect(withCatalogModel).toMatchObject({
+      text: 'GPT-5.6 Sol High',
+      label: 'Runs on CODEX · GPT-5.6 Sol High'
+    })
+    const withEffortOnly = botCreateOfferAgent(
+      { agent: 'claude', launch: { options: { effort: 'medium' } } },
+      proposer,
+      { kind: 'ready' },
+      label,
+      say
+    )
+    expect(withEffortOnly).toMatchObject({
+      text: 'CLAUDE · Med',
+      label: 'Runs on CLAUDE · Med'
+    })
+  })
+
   it('is never swapped for another agent when the computer can’t run it', () => {
     const runs = botCreateOfferAgent(
       offer('grok').proposal,
@@ -90,6 +126,7 @@ describe('a card that names no agent', () => {
         requested: false,
         create: 'ready',
         label: 'Runs on CODEX, like Builder',
+        text: 'CODEX',
         warning: null
       }
     )

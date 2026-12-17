@@ -13,6 +13,8 @@ import type { ChatTurnReplies, SlackMirrorTurn } from './external-conversation-t
 
 export type ChatTurnsDeps = ConversationWorkersDeps &
   ChatTurnReplies & {
+    /** Live provider of a linked session; absent falls back to `link.agent`. */
+    agentOf?: (sessionId: string) => string | undefined
     readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
     pendingPrompt: (link: ExternalConversationLink) => PendingPrompt | null
     /** Read once per ended turn. */
@@ -45,6 +47,6 @@ export type ChatTurnsDeps = ConversationWorkersDeps &
     ) => void
     /** A chat's turn ended, heard or not. */
     turnEnded?: (paneKey: string) => void
-    /** The "I've left this thread" lines a turn's end owes its thread. */
+    /** The "Left this thread" lines a turn's end owes its thread. */
     leaveLines?: Pick<LeaveLines, 'owed' | 'post' | 'ending' | 'afterTurnEnd'>
   }
