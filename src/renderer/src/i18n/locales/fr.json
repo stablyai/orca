@@ -11225,6 +11225,8 @@
           "workerAutoReleaseDescription": "Fermez le terminal ou le chat du worker 2 minutes après sa fin, sauf si vous choisissez Garder ouvert. Toute reprise du travail réinitialise le délai.",
           "workerAutoReleaseKeywordClose": "fermer",
           "workerAutoReleaseKeywordRelease": "libérer",
+          "workerNativeSubagentsTitle": "Utiliser les paramètres natifs des sous-agents",
+          "workerNativeSubagentsDescription": "Chaque worker suit les règles de son agent pour utiliser des sous-agents. Il ne peut lancer d’autres workers Orca que sur demande explicite.",
           "coordinatorApprovalsTitle": "Autoriser les coordinateurs à approuver les autorisations des workers",
           "coordinatorApprovalsDescription": "Les coordinateurs peuvent approuver une demande en donnant un motif. Vous pouvez toujours l’autoriser ou la refuser. La première réponse prévaut.",
           "coordinatorApprovalsDescriptionOnHost": "Les coordinateurs peuvent approuver les demandes des workers sur {{host}} en donnant un motif. Vous pouvez toujours les autoriser ou les refuser. La première réponse prévaut.",

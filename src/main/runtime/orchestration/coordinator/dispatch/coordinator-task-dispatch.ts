@@ -104,6 +104,7 @@ export async function dispatchTaskToWorker(params: {
   const devMode = process.env.ORCA_USER_DATA_PATH?.includes('orca-dev')
   const cliTarget = runtime.getTerminalOrchestrationCliTarget?.(targetHandle)
   const preamble = buildDispatchPreamble({
+    nativeSubagentsEnabled: runtime.workerNativeSubagentsEnabled?.(),
     taskId: task.id,
     dispatchId: dispatch.id,
     canDispatchSubWorkers: dispatch.depth < params.nestedWorkerMaxDepth,

@@ -10375,6 +10375,8 @@
           "workerAutoReleaseDescription": "「開いたままにする」を選ばなければ、ワーカーの完了から 2 分後にそのターミナルやチャットを閉じます。作業が再開するとタイマーをリセットします。",
           "workerAutoReleaseKeywordClose": "閉じる",
           "workerAutoReleaseKeywordRelease": "解放",
+          "workerNativeSubagentsTitle": "Agent 固有のサブ Agent 設定を使う",
+          "workerNativeSubagentsDescription": "ワーカーは各 Agent のルールに従ってサブ Agent を使います。他の Orca ワーカーを起動するには、引き続き明示的な指示が必要です。",
           "coordinatorApprovalsTitle": "コーディネーターによるワーカーの権限の承認を許可",
           "coordinatorApprovalsDescription": "コーディネーターは理由を添えて要求を承認できます。自分で許可・拒否することもできます。最初の回答が優先されます。",
           "coordinatorApprovalsDescriptionOnHost": "コーディネーターは {{host}} のワーカーからの要求を、理由を添えて承認できます。自分で許可・拒否することもできます。最初の回答が優先されます。",

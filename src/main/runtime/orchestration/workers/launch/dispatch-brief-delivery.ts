@@ -67,7 +67,10 @@ export function buildWindowsDispatchBriefPointerForTarget(
 
 /** Build the exact preamble + task text for `orchestration.brief` from persisted orchestration state. */
 export function buildStoredDispatchBriefPreamble(args: {
-  runtime: Pick<OrcaRuntimeService, 'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliTarget'>
+  runtime: Pick<
+    OrcaRuntimeService,
+    'getNestedWorkerMaxDepth' | 'getTerminalOrchestrationCliTarget' | 'workerNativeSubagentsEnabled'
+  >
   db: OrchestrationDb
   dispatch: DispatchContextRow
   task: TaskRow
@@ -104,6 +107,7 @@ export function buildStoredDispatchBriefPreamble(args: {
       ? { ...resolvedCliTarget, runsInAntigravity: briefContext.runsInAntigravity }
       : resolvedCliTarget
   const preamble = buildDispatchPreamble({
+    nativeSubagentsEnabled: runtime.workerNativeSubagentsEnabled(),
     configured: workerSettings(options)?.configured,
     canDispatchSubWorkers: dispatch.depth < runtime.getNestedWorkerMaxDepth(),
     taskId: task.id,

@@ -10337,6 +10337,8 @@
           "workerAutoReleaseKeywordClose": "关闭",
           "workerAutoReleaseKeywordRelease": "释放",
           "8a94078d05": "智能体编排",
+          "workerNativeSubagentsTitle": "使用原生子智能体设置",
+          "workerNativeSubagentsDescription": "工作者会遵循其智能体的子智能体使用规则。只有在任务明确要求时，才能启动其他 Orca 工作者。",
           "coordinatorApprovalsTitle": "允许协调者批准工作者权限",
           "coordinatorApprovalsDescription": "协调者可以批准请求并说明原因。你仍可允许或拒绝，以最先给出的回答为准。",
           "coordinatorApprovalsDescriptionOnHost": "协调者可以批准 {{host}} 上工作者的请求并说明原因。你仍可允许或拒绝，以最先给出的回答为准。",

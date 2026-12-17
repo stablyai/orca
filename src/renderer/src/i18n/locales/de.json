@@ -11453,6 +11453,8 @@
           "workerAutoReleaseDescription": "Terminal oder Chat des Workers 2 Minuten nach dessen Abschluss schließen, sofern du nicht „Offen halten“ wählst. Weitere Arbeit setzt den Timer zurück.",
           "workerAutoReleaseKeywordClose": "schließen",
           "workerAutoReleaseKeywordRelease": "freigeben",
+          "workerNativeSubagentsTitle": "Native Subagenten-Einstellungen verwenden",
+          "workerNativeSubagentsDescription": "Worker folgen den Subagenten-Regeln ihres Agenten. Weitere Orca-Worker dürfen sie nur auf ausdrückliche Aufforderung starten.",
           "coordinatorApprovalsTitle": "Koordinatoren dürfen Worker-Berechtigungen genehmigen",
           "coordinatorApprovalsDescription": "Koordinatoren können eine Anfrage mit Begründung genehmigen. Du kannst sie weiterhin zulassen oder ablehnen. Die erste Antwort gilt.",
           "coordinatorApprovalsDescriptionOnHost": "Koordinatoren können Anfragen von Workern auf {{host}} mit Begründung genehmigen. Du kannst sie weiterhin zulassen oder ablehnen. Die erste Antwort gilt.",
