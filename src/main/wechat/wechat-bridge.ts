@@ -161,6 +161,15 @@ export class WechatBridge {
       place: { kind: 'direct_message', id: message.fromUserId },
       context: []
     }
+    // Store the message's reply token before the conversation is admitted: the drainer can see
+    // a filled row while delivery is still in flight, and must not send without the token.
+    if (message.contextToken) {
+      this.deps.stateStore.setMessageContextToken(
+        app.wechatBotId,
+        message.messageId,
+        message.contextToken
+      )
+    }
     const reply = { account: wechatReplyAccount(app.wechatBotId) }
     const host = this.deps.host()
     const delivery = await deliverLocalMessage(seam, host, key, message.messageId, {
@@ -177,8 +186,8 @@ export class WechatBridge {
       this.sendReceipt(client, message.fromUserId, message.contextToken, delivery)
       // Automation matching is gated on the same live check: a disconnect or same-account
       // re-setup during the delivery wait must not admit a first handoff for the old actor.
-      // Awaited so the poller's ack follows durable automation acceptance.
-      await this.runMessageTriggers(routed)
+      // Fire-and-forget: a pending automation lane must not hold the rest of the poll batch.
+      void this.runMessageTriggers(routed)
     }
     if (delivery.outcome === 'refused') {
       console.warn('[wechat] conversation start refused', {
@@ -263,9 +272,19 @@ export class WechatBridge {
       return
     }
     this.triggerRetries.set(retryKey, attempt)
+    // A replayed failure must not leave an older timer for the same event firing afterwards.
+    const existing = this.retryTimers.get(retryKey)
+    if (existing) {
+      clearTimeout(existing)
+    }
     const timer = setTimeout(
       () => {
         this.retryTimers.delete(retryKey)
+        // The callback re-checks the generation: a disconnect or relink after scheduling must
+        // not let this timer submit the old actor and message.
+        if ((this.botGenerations.get(wechatBotId) ?? 0) !== generation) {
+          return
+        }
         void this.deps
           .runForEvent?.(automationId, event)
           .then(() => {

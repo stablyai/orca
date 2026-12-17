@@ -194,16 +194,11 @@ export class WechatPoller {
       ...(media.length ? { media } : {}),
       ...(message.context_token ? { contextToken: message.context_token } : {})
     })
-    // Context is stored only for admitted senders: a rejected sender must not leave an entry in
-    // the per-sender map, and a refused conversation must not consume the retryable seen mark.
-    // A stop mid-delivery commits nothing either, so both context writes check it as well.
+    // The per-sender context is stored only for admitted senders: a rejected sender must not
+    // leave an entry in the map. The per-message token is stored by the bridge before delivery,
+    // so the drainer never races it; a stop mid-delivery commits nothing.
     if (outcome === 'admitted' && message.context_token && !this.stopped) {
       this.deps.stateStore.setContextToken(this.deps.wechatBotId, fromUserId, message.context_token)
-      this.deps.stateStore.setMessageContextToken(
-        this.deps.wechatBotId,
-        messageId,
-        message.context_token
-      )
     }
     // Seen only after the message is admitted; a failure above leaves it retryable. A stopped
     // poller commits nothing, so a replacement's newer state stands.

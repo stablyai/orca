@@ -571,7 +571,9 @@ export class WechatApiClient {
     const onCallerAbort = () => controller.abort()
     options.abortSignal?.addEventListener('abort', onCallerAbort, { once: true })
     try {
-      const res = await this.fetchFn(url.toString(), {
+      // Authenticated API POSTs go through the same redirect-aware official-host helper as
+      // media, so a body-preserving redirect cannot forward message or poll data outward.
+      const res = await fetchOfficialWechat(this.fetchFn, url, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
