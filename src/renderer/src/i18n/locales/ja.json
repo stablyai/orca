@@ -29324,7 +29324,8 @@
       "pageSearch": "このページを検索",
       "editorNavigateBack": "戻る",
       "editorNavigateForward": "進む",
-      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動"
+      "editorGoToSymbolInWorkspace": "ワークスペース内のシンボルへ移動",
+      "appearanceToggleTheme": "ライト/ダークテーマを切り替え"
     },
     "group": {
       "global": "グローバル",
@@ -35696,5 +35697,14 @@
   "forms": {
     "required": "この項目は必須です。",
     "port": "1 から 65535 までのポート番号を入力してください。"
+  },
+  "toggleTheme": {
+    "description": "Orca のライトとダークを切り替えます。",
+    "verbs": {
+      "toggleTheme": "テーマを切り替え",
+      "switchTheme": "テーマを変更",
+      "darkMode": "ダークモード",
+      "lightMode": "ライトモード"
+    }
   }
 }

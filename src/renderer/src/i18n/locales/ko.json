@@ -29343,7 +29343,8 @@
       "pageSearch": "이 페이지 검색",
       "editorNavigateBack": "뒤로 이동",
       "editorNavigateForward": "앞으로 이동",
-      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동"
+      "editorGoToSymbolInWorkspace": "워크스페이스에서 기호로 이동",
+      "appearanceToggleTheme": "라이트/다크 테마 전환"
     },
     "group": {
       "global": "글로벌",
@@ -35715,5 +35716,14 @@
   "forms": {
     "required": "필수 입력 항목입니다.",
     "port": "1에서 65535 사이의 포트 번호를 입력하세요."
+  },
+  "toggleTheme": {
+    "description": "Orca를 라이트와 다크 간에 전환합니다.",
+    "verbs": {
+      "toggleTheme": "테마 전환",
+      "switchTheme": "테마 변경",
+      "darkMode": "다크 모드",
+      "lightMode": "라이트 모드"
+    }
   }
 }

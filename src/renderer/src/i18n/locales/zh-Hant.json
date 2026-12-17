@@ -29433,7 +29433,8 @@
       "pageSearch": "搜尋此頁面",
       "editorNavigateBack": "往回導覽",
       "editorNavigateForward": "往前導覽",
-      "editorGoToSymbolInWorkspace": "前往工作區中的符號"
+      "editorGoToSymbolInWorkspace": "前往工作區中的符號",
+      "appearanceToggleTheme": "切換淺色/深色主題"
     },
     "group": {
       "global": "全域",
@@ -35744,5 +35745,14 @@
   "forms": {
     "required": "此欄位為必填。",
     "port": "請輸入 1 到 65535 之間的連接埠號碼。"
+  },
+  "toggleTheme": {
+    "description": "在淺色與深色之間切換 Orca。",
+    "verbs": {
+      "toggleTheme": "切換主題",
+      "switchTheme": "更換主題",
+      "darkMode": "深色模式",
+      "lightMode": "淺色模式"
+    }
   }
 }

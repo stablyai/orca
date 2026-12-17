@@ -29412,7 +29412,8 @@
       "pageSearch": "在此页面中搜索",
       "editorNavigateBack": "后退导航",
       "editorNavigateForward": "前进导航",
-      "editorGoToSymbolInWorkspace": "转到工作区中的符号"
+      "editorGoToSymbolInWorkspace": "转到工作区中的符号",
+      "appearanceToggleTheme": "切换浅色/深色主题"
     },
     "group": {
       "global": "全局",
@@ -35696,5 +35697,14 @@
   "forms": {
     "required": "此项为必填项。",
     "port": "请输入 1 到 65535 之间的端口号。"
+  },
+  "toggleTheme": {
+    "description": "在浅色与深色之间切换 Orca。",
+    "verbs": {
+      "toggleTheme": "切换主题",
+      "switchTheme": "更换主题",
+      "darkMode": "深色模式",
+      "lightMode": "浅色模式"
+    }
   }
 }

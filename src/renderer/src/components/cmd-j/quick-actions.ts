@@ -12,6 +12,7 @@ import {
   PanelRightClose,
   Play,
   SquareTerminal,
+  SunMoon,
   Trash2
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
@@ -24,6 +25,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getNativeChatSplitQuickActions } from './native-chat-split-quick-actions'
+import { toggleLightDarkTheme } from '@/lib/app-commands/toggle-light-dark-theme'
 import { getEditorReloadQuickAction } from './editor-reload-quick-action'
 
 export type CmdJQuickActionRunResult =
@@ -267,6 +269,24 @@ export const getCmdJQuickActions = createLocalizedCatalog((): CmdJQuickAction[] 
     isAvailable: () => ({ available: true }),
     run: async (ctx) => {
       ctx.openAddQuickCommand()
+      return { status: 'ok' }
+    }
+  },
+  {
+    id: 'toggle-light-dark-theme',
+    kind: 'action',
+    title: translate('keybindings.title.appearanceToggleTheme', 'Toggle light/dark theme'),
+    description: translate('toggleTheme.description', 'Switch Orca between light and dark.'),
+    icon: SunMoon,
+    verbKeywords: [
+      translate('toggleTheme.verbs.toggleTheme', 'toggle theme'),
+      translate('toggleTheme.verbs.switchTheme', 'switch theme'),
+      translate('toggleTheme.verbs.darkMode', 'dark mode'),
+      translate('toggleTheme.verbs.lightMode', 'light mode')
+    ],
+    isAvailable: () => ({ available: true }),
+    run: async () => {
+      toggleLightDarkTheme()
       return { status: 'ok' }
     }
   }

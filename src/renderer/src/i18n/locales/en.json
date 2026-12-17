@@ -29748,7 +29748,8 @@
       "pageSearch": "Search this page",
       "editorNavigateBack": "Navigate back",
       "editorNavigateForward": "Navigate forward",
-      "editorGoToSymbolInWorkspace": "Go to symbol in workspace"
+      "editorGoToSymbolInWorkspace": "Go to symbol in workspace",
+      "appearanceToggleTheme": "Toggle light/dark theme"
     },
     "group": {
       "global": "Global",
@@ -35769,5 +35770,14 @@
   "forms": {
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
+  },
+  "toggleTheme": {
+    "description": "Switch Orca between light and dark.",
+    "verbs": {
+      "toggleTheme": "toggle theme",
+      "switchTheme": "switch theme",
+      "darkMode": "dark mode",
+      "lightMode": "light mode"
+    }
   }
 }

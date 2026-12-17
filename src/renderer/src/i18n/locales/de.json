@@ -29694,7 +29694,8 @@
       "pageSearch": "Diese Seite durchsuchen",
       "editorNavigateBack": "Zurück navigieren",
       "editorNavigateForward": "Vorwärts navigieren",
-      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln"
+      "editorGoToSymbolInWorkspace": "Zu Symbol im Arbeitsbereich wechseln",
+      "appearanceToggleTheme": "Helles/dunkles Design umschalten"
     },
     "group": {
       "global": "Global",
@@ -35712,5 +35713,14 @@
   "forms": {
     "required": "Dieses Feld ist erforderlich.",
     "port": "Gib einen Port zwischen 1 und 65535 ein."
+  },
+  "toggleTheme": {
+    "description": "Orca zwischen hell und dunkel umschalten.",
+    "verbs": {
+      "toggleTheme": "Design umschalten",
+      "switchTheme": "Design wechseln",
+      "darkMode": "Dunkelmodus",
+      "lightMode": "Hellmodus"
+    }
   }
 }

@@ -29412,7 +29412,8 @@
       "pageSearch": "Bu sayfada ara",
       "editorNavigateBack": "Geri git",
       "editorNavigateForward": "İleri git",
-      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git"
+      "editorGoToSymbolInWorkspace": "Çalışma alanında sembole git",
+      "appearanceToggleTheme": "Açık/koyu temayı değiştir"
     },
     "group": {
       "global": "Genel",
@@ -35696,5 +35697,14 @@
   "forms": {
     "required": "Bu alan zorunludur.",
     "port": "1 ile 65535 arasında bir bağlantı noktası girin."
+  },
+  "toggleTheme": {
+    "description": "Orca'yı açık ve koyu arasında değiştirir.",
+    "verbs": {
+      "toggleTheme": "temayı değiştir",
+      "switchTheme": "tema değiştir",
+      "darkMode": "koyu mod",
+      "lightMode": "açık mod"
+    }
   }
 }

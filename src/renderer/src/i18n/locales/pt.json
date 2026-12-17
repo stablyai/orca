@@ -29874,7 +29874,8 @@
       "botItemBack": "Voltar aos itens",
       "editorNavigateBack": "Navegar para trás",
       "editorNavigateForward": "Navegar para frente",
-      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho"
+      "editorGoToSymbolInWorkspace": "Ir para símbolo no espaço de trabalho",
+      "appearanceToggleTheme": "Alternar tema claro/escuro"
     },
     "group": {
       "global": "Global",
@@ -36339,5 +36340,14 @@
   "forms": {
     "required": "Este campo é obrigatório.",
     "port": "Insira uma porta entre 1 e 65535."
+  },
+  "toggleTheme": {
+    "description": "Alterna o Orca entre claro e escuro.",
+    "verbs": {
+      "toggleTheme": "alternar tema",
+      "switchTheme": "mudar tema",
+      "darkMode": "modo escuro",
+      "lightMode": "modo claro"
+    }
   }
 }

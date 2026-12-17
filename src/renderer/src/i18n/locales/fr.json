@@ -29869,7 +29869,8 @@
       "pageSearch": "Rechercher dans cette page",
       "editorNavigateBack": "Naviguer en arrière",
       "editorNavigateForward": "Naviguer en avant",
-      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail"
+      "editorGoToSymbolInWorkspace": "Atteindre le symbole dans l’espace de travail",
+      "appearanceToggleTheme": "Basculer entre thème clair et sombre"
     },
     "group": {
       "global": "Global",
@@ -36334,5 +36335,14 @@
   "forms": {
     "required": "Ce champ est obligatoire.",
     "port": "Saisissez un port entre 1 et 65535."
+  },
+  "toggleTheme": {
+    "description": "Basculer Orca entre clair et sombre.",
+    "verbs": {
+      "toggleTheme": "basculer le thème",
+      "switchTheme": "changer de thème",
+      "darkMode": "mode sombre",
+      "lightMode": "mode clair"
+    }
   }
 }
