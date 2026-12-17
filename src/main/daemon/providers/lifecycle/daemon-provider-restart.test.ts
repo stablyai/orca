@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
 import { DaemonSpawner } from '../../launch/daemon-spawner'
+import { createCurrentDaemonRespawnHandler } from './daemon-current-adapter'
 import { restartDaemon } from './daemon-provider-restart'
 
 const sessions = new Set<string>()
@@ -180,21 +181,37 @@ describe('daemon restart', () => {
     expect(cleanupDaemonForProtocol).not.toHaveBeenCalled()
     expect(realSpawner.getHandle()?.observedIdentity).toEqual(freshOwner)
 
-    // Pre-existing stale handle A cached while confirmed verified owner is primary: restart must proceed!
+    // Pre-existing stale handle A cached while confirmed verified owner is primary: restart must proceed,
+    // and primaryCleanup.cleaned=true must mark primary retired even though ensureRunning throws before commit.
     const staleHandle = {
       launchNonce: 'stale-A',
       observedIdentity: { pid: 99, startedAtMs: 500, launchNonce: 'stale-A' },
       shutdown: async () => {}
     }
-    activeSpawner = {
-      getHandle: () => staleHandle,
-      resetRespawnWindow: () => {},
-      resetHandle: () => {},
-      waitForIdleStart: async () => {},
-      ensureRunning
-    }
+    const staleSpawner = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => {
+        if (cleanupDaemonForProtocol.mock.calls.length === 0) {
+          return staleHandle
+        }
+        throw new Error('stop after cleanup')
+      }
+    })
+    await staleSpawner.ensureRunning()
+    activeSpawner = staleSpawner
     cleanupDaemonForProtocol.mockResolvedValue({ cleaned: true, killedCount: 0 })
     await expect(restartDaemon(confirmed)).rejects.toThrow('stop after cleanup')
     expect(cleanupDaemonForProtocol).toHaveBeenCalled()
+
+    // After proven deliberate stop failed to relaunch, a subsequent daemon_died retry for primary
+    // must NOT treat primary as a crash-death (warn for died_respawn must not fire).
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const postRestartRespawn = createCurrentDaemonRespawnHandler(staleSpawner, () => primary)
+      await expect(postRestartRespawn('daemon_died')).rejects.toThrow('stop after cleanup')
+      expect(warnSpy).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
   })
 })

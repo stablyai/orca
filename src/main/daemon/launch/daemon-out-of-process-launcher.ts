@@ -52,7 +52,8 @@ export function createOutOfProcessLauncher(
     callerSignal,
     restartOwner,
     isRestartCanceled,
-    replaceReason
+    replaceReason,
+    onIncumbentReplaced
   ) => {
     const attributedReason = replaceReason ?? null
     return runHostDaemonLaunch(async (signal) => {
@@ -239,7 +240,8 @@ export function createOutOfProcessLauncher(
           preserveDaemon,
           tryLiveHandover,
           launchNonce,
-          signal
+          signal,
+          onIncumbentReplaced
         })
         if (preservedHandle) {
           return preservedHandle

@@ -1,3 +1,4 @@
+import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
@@ -49,7 +50,8 @@ export type DaemonLauncher = (
   /** null permits discovery only. Ordinary startup has no restart approval. */
   restartOwner?: DaemonEndpointIdentity | null,
   isRestartCanceled?: () => boolean,
-  replaceReason?: DaemonReplaceReason
+  replaceReason?: DaemonReplaceReason,
+  onIncumbentReplaced?: (identity: DaemonPidOwner) => void
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonEnsureRunningOptions = {
@@ -57,6 +59,8 @@ export type DaemonEnsureRunningOptions = {
   replaceReason?: DaemonReplaceReason
   /** Clear any cached handle only after respawn throttle admission succeeds. */
   clearHandleOnAdmit?: boolean
+  /** Notified as soon as launch preflight proves an incumbent stopped, even if spawn later fails. */
+  onIncumbentReplaced?: (identity: DaemonPidOwner) => void
 }
 
 export type DaemonSpawnerOptions = {
@@ -65,4 +69,14 @@ export type DaemonSpawnerOptions = {
   respawnThrottle?: DaemonRespawnThrottle
   /** Retain the launch policy across restarts that reuse this spawner. */
   staleDaemonRecycleVersion?: string | null
+}
+
+export type DaemonLaunchPolicy = {
+  isRestartInFlight?: () => boolean
+  macosLoginSessionWatch?: boolean
+  startupTimeoutMs?: number
+  spawnAdmission?: 'observe' | 'enforce'
+  disableRustDaemon?: boolean
+  macLaunchdLabelSuffix?: string
+  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
 }

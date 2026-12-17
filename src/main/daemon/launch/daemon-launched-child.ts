@@ -249,7 +249,7 @@ async function launchDaemonChildAttempt(
         releaseStderr()
         child.disconnect()
         child.unref()
-        watchLaunchedDaemonExit(child, readyIdentity.pid)
+        watchLaunchedDaemonExit(child, launchedIdentity)
         healthProbe.markReady(readyIdentity.pid)
         resolve()
       }

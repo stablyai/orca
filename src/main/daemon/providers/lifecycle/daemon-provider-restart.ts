@@ -28,7 +28,8 @@ import * as deferred from './daemon-provider-deferred-restart'
 import { adoptRetainedRelay } from '../routing/daemon-legacy-adapters'
 import {
   createCurrentDaemonAdapter,
-  noteDaemonIncarnationRetiredByRestart
+  noteDaemonIncarnationRetiredByRestart,
+  reconcilePendingDeathsOnRestartCommit
 } from './daemon-current-adapter'
 import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
@@ -260,6 +261,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     currentOnly.retireForRestart()
     daemonState.replaceDaemonProvider(newProvider)
     committed = true
+    reconcilePendingDeathsOnRestartCommit(currentSpawner)
     rebindLocalProviderListeners()
     if (!targeted && getSeveredDaemon() === quarantine) {
       clearSeveredDaemon()

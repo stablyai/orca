@@ -7,6 +7,7 @@ vi.mock('../../launch/daemon-bundle-staleness', () => ({
   isDaemonStaleForCurrentBundle: async () => stale.value
 }))
 
+import { DaemonConnectionLostError } from '../../protocol/daemon-errors'
 import { DaemonPtyAdapter } from './daemon-pty-adapter'
 import { STALE_BUNDLE_RECHECK_MS } from './stale-bundle-recheck'
 
@@ -211,4 +212,36 @@ it('disconnects client and skips respawn when disposed mid-stale-probe, without 
   await vi.advanceTimersByTimeAsync(STALE_BUNDLE_RECHECK_MS)
   expect(warnThrow.respawns).toEqual(['stale_bundle'])
   warnThrow.adapter.dispose()
+
+  // Disposing while requestIdleRetirement is in flight must stay permanently closed even after reject.
+  const perm = staleAdapter()
+  const idleRejectGate = Promise.withResolvers<void>()
+  let permCalls = 0
+  Object.assign(perm.adapter, {
+    ensureConnected: async () => {
+      throw new DaemonConnectionLostError('daemon gone')
+    },
+    client: {
+      ensureConnected: async () => {
+        permCalls++
+        if (permCalls === 1) {
+          await idleRejectGate.promise
+        }
+        throw new DaemonConnectionLostError('daemon gone')
+      },
+      disconnect: () => {},
+      hasObservedAuthenticatedDisconnect: () => false,
+      getDaemonIdentity: () => ({ pid: 11, startedAtMs: 1_000, launchNonce: 'n-perm' }),
+      request: async () => {
+        throw new DaemonConnectionLostError('daemon gone')
+      }
+    }
+  })
+  const permRetire = perm.adapter.requestIdleRetirement('n-perm')
+  perm.adapter.dispose()
+  idleRejectGate.resolve()
+  expect((await permRetire).state).toBe('unverifiable')
+  // Adapter must remain permanently closed — late withDaemonRetry on daemon-gone error cannot respawn.
+  await expect(perm.adapter.listProcesses()).rejects.toBeInstanceOf(DaemonConnectionLostError)
+  expect(perm.respawns).toEqual([])
 })

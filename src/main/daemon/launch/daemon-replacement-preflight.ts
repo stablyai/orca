@@ -31,6 +31,7 @@ import {
 } from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
+export type { DaemonLaunchPolicy } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
 import { replaceStaleOrMismatchedDaemon } from './daemon-stale-replacement'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
@@ -42,20 +43,16 @@ import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 // Cap rapid hello-reset retries as well as elapsed time to prevent a hot loop.
 export const WEDGED_DAEMON_GRACE_RETRIES = 11
 
-export type DaemonLaunchPolicy = {
-  isRestartInFlight?: () => boolean
-  macosLoginSessionWatch?: boolean
-  startupTimeoutMs?: number
-  spawnAdmission?: 'observe' | 'enforce'
-  disableRustDaemon?: boolean
-  macLaunchdLabelSuffix?: string
-  entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
-}
-
 type PreserveDaemon = (
   mode?: 'degraded-new-pty-fallback',
   connectedClient?: DaemonClient
 ) => Promise<DaemonProcessHandle>
+
+type LiveHandoverFn = (options?: {
+  incumbentIdentity?: DaemonEndpointIdentity
+  incumbentPid?: number
+  incumbentClient?: DaemonClient
+}) => Promise<LiveHandoverAttemptResult>
 
 type ReplacementPreflightOptions = {
   runtimeDir: string
@@ -73,13 +70,10 @@ type ReplacementPreflightOptions = {
   releaseAdoptionClient: () => void
   takeAdoptionClient: () => DaemonClient | null
   preserveDaemon: PreserveDaemon
-  tryLiveHandover?: (options?: {
-    incumbentIdentity?: DaemonEndpointIdentity
-    incumbentPid?: number
-    incumbentClient?: DaemonClient
-  }) => Promise<LiveHandoverAttemptResult>
+  tryLiveHandover?: LiveHandoverFn
   launchNonce: string
   signal?: AbortSignal
+  onIncumbentReplaced?: (identity: DaemonPidOwner) => void
 }
 
 export async function reclaimPreviousBootDaemonPid(
@@ -150,20 +144,21 @@ export async function prepareDaemonReplacement(
     const { pid, startedAtMs, launchNonce } = incumbent
     const expected = { pid, startedAtMs, launchNonce }
     if (reason === 'different_app_path' || reason === 'stale_bundle') {
-      return replaceStaleOrMismatchedDaemon(
-        {
-          runtimeDir,
-          stalePackagedBundle: reason === 'stale_bundle',
-          expectedOwner: expected,
-          pidRecordPid: pid,
-          isCanceled,
-          releaseAdoptionClient,
-          takeAdoptionClient,
-          preserveDaemon,
-          tryLiveHandover
-        },
-        { cleanupIdleDaemon: cleanupDaemonForProtocol }
-      )
+      const staleParams = {
+        runtimeDir,
+        stalePackagedBundle: reason === 'stale_bundle',
+        expectedOwner: expected,
+        pidRecordPid: pid,
+        isCanceled,
+        releaseAdoptionClient,
+        takeAdoptionClient,
+        preserveDaemon,
+        tryLiveHandover,
+        onIncumbentReplaced: options.onIncumbentReplaced
+      }
+      return replaceStaleOrMismatchedDaemon(staleParams, {
+        cleanupIdleDaemon: cleanupDaemonForProtocol
+      })
     }
     // Keep the adoption connection through shutdownIfIdle so the last disconnect cannot retire it first.
     const { cleaned } = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, expected, {
@@ -175,6 +170,7 @@ export async function prepareDaemonReplacement(
       return reprobeOwner()
     }
     trackDaemonReplaced(reason === 'failed_health_check' ? (attributedReason ?? reason) : reason, 0)
+    options.onIncumbentReplaced?.(expected)
     return null
   }
   const pidRecord = await readDaemonPidRecordAsync(pidPath)
@@ -310,10 +306,11 @@ export async function prepareDaemonReplacement(
       )
     }
   }
-  if (attributedReason) {
-    trackDaemonReplaced(attributedReason, 0)
-  } else if (killOutcome.killed) {
-    trackDaemonReplaced('failed_health_check', null)
+  if (attributedReason || killOutcome.killed) {
+    trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
+    if (incumbent) {
+      options.onIncumbentReplaced?.(incumbent)
+    }
   }
   return null
 }

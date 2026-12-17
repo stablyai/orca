@@ -86,25 +86,19 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     this.removeRecoveryListener?.()
     this.removeRecoveryListener = undefined
     this.staleBundleRecheck.cancel()
-    this.respawnAdoptionClosed = true
+    this.permanentlyClosed = this.respawnAdoptionClosed = true
     this.activeSessionIds.clear()
     this.sessionsAwaitingDaemonRecovery.clear()
     this.writeRecoveryAttempted = false
     this.releasePendingRespawnAdoptionLease()
     this.stopCheckpointTimer()
-    this.dirtySessionVersions.clear()
-    this.lastFullCheckpointAt.clear()
     this.sessionsNeedingFullCheckpoint.clear()
     this.sessionsNeedingLiveCheckpoint.clear()
     this.sessionsNeedingContinuityCheckpoint.clear()
     this.overlayDeadlineWarnedSessionIds.clear()
     this.periodicDeadlineWarnedSessionIds.clear()
     this.nonFinalAdmissionDeniedSessionIds.clear()
-    this.coldRestoreCache.clear()
-    this.wslDistrosBySessionId.clear()
-    this.wslPaneKeysBySessionId.clear()
-    this.pausedProducerSessionIds.clear()
-    this.producerResumesOwedOnReconnect.clear()
+    this.clearSharedSessionCaches()
     this.auditObservationListeners.length = 0
     this.identityChangeListeners.length = 0
     this.removeEventListener?.()
@@ -172,8 +166,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
         this.idleRetirement = null
       }
     })
-    this.idleRetirement = { expectedInstance, canDispatch, request }
-    return request
+    return (this.idleRetirement = { expectedInstance, canDispatch, request }).request
   }
 
   private async finishIdleRetirementRequest(
@@ -260,6 +253,9 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
   }
 
   private reopenAfterRefusedIdleRetirement(): void {
+    if (this.permanentlyClosed) {
+      return
+    }
     this.idleRetirementState = 'open'
     this.retiredInstance = undefined
     this.releaseRetiredFenceOnSuccessor = false
@@ -272,7 +268,7 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     if (!this.disconnectOnlyPromise) {
       this.removeRetirementReconnectListener()
       this.staleBundleRecheck.cancel()
-      this.respawnAdoptionClosed = true
+      this.permanentlyClosed = this.respawnAdoptionClosed = true
       this.sessionsAwaitingDaemonRecovery.clear()
       this.writeRecoveryAttempted = false
       this.releasePendingRespawnAdoptionLease()
@@ -306,17 +302,11 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
       },
       { rescheduleDirty: false }
     )
-    this.dirtySessionVersions.clear()
-    this.lastFullCheckpointAt.clear()
-    this.coldRestoreCache.clear()
-    this.wslDistrosBySessionId.clear()
-    this.wslPaneKeysBySessionId.clear()
     // Daemon PTYs survive disconnect; resume producers so warm reattach does not wait for a pause failsafe.
     for (const id of this.pausedProducerSessionIds) {
       this.client.notify('resumePty', { sessionId: id })
     }
-    this.pausedProducerSessionIds.clear()
-    this.producerResumesOwedOnReconnect.clear()
+    this.clearSharedSessionCaches()
     this.removeEventListener?.()
     this.removeEventListener = null
     if (this.protocolVersion >= CLEAN_DISCONNECT_PROTOCOL_VERSION) {
@@ -333,5 +323,15 @@ export abstract class DaemonPtyEventSubscriptions extends DaemonPtySessionInvent
     }
     this.clientDisconnectedForTeardown = true
     this.client.disconnect()
+  }
+
+  private clearSharedSessionCaches(): void {
+    this.dirtySessionVersions.clear()
+    this.lastFullCheckpointAt.clear()
+    this.coldRestoreCache.clear()
+    this.wslDistrosBySessionId.clear()
+    this.wslPaneKeysBySessionId.clear()
+    this.pausedProducerSessionIds.clear()
+    this.producerResumesOwedOnReconnect.clear()
   }
 }

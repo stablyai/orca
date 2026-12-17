@@ -1,3 +1,4 @@
+import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -34,6 +35,7 @@ export async function replaceStaleOrMismatchedDaemon(
       incumbentPid?: number
       incumbentClient?: DaemonClient
     }) => Promise<LiveHandoverAttemptResult>
+    onIncumbentReplaced?: (identity: DaemonPidOwner) => void
   },
   deps: StaleDaemonReplacementDeps
 ): Promise<DaemonProcessHandle | null> {
@@ -82,6 +84,9 @@ export async function replaceStaleOrMismatchedDaemon(
         ...(adoptedForCleanup?.isConnected() ? { incumbentClient: adoptedForCleanup } : {})
       })
       if (handover?.status === 'handed-over') {
+        if (params.expectedOwner) {
+          params.onIncumbentReplaced?.(params.expectedOwner)
+        }
         return handover.handle
       }
       // Fall through only if the incumbent was proven exited before handover started; never overwrite a post-retirement staged owner.
@@ -104,5 +109,8 @@ export async function replaceStaleOrMismatchedDaemon(
   )
   // Never run unfenced killStaleDaemon() after idle retirement: a concurrent fresh daemon must be adopted, not killed.
   trackDaemonReplaced(params.stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
+  if (params.expectedOwner) {
+    params.onIncumbentReplaced?.(params.expectedOwner)
+  }
   return null
 }

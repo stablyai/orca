@@ -97,7 +97,8 @@ export class DaemonSpawner {
           signal,
           restartOwner,
           isRestartCanceled,
-          options?.replaceReason
+          options?.replaceReason,
+          options?.onIncumbentReplaced
         )
         if (this.shutdownGeneration !== startGeneration) {
           launched.releaseAdoptionLease?.()
