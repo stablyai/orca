@@ -227,11 +227,15 @@ function setupRuntime(args: {
   return { runtime, rows, stopped, spawned }
 }
 
-function mockRouter(overrides: { prepared: string; onPrepare?: () => void }): void {
+function mockRouter(overrides: {
+  prepared: string
+  onPrepare?: () => void
+  accountLogin?: () => { email: string } | null
+}): void {
   const router = {
     savedAccount: (id: string) => ({ id, managedAuthRuntime: 'host' }),
     coveredBySystemDefault: () => false,
-    accountLogin: () => ({ email: 'b@example.com' }),
+    accountLogin: overrides.accountLogin ?? (() => ({ email: 'b@example.com' })),
     systemDefaultLogin: () => null,
     prepareAccount: async () => {
       overrides.onPrepare?.()
@@ -273,6 +277,33 @@ describe('moveClaudeSessionToAccount', () => {
     // Kept in the recipe, so a later restart of the replacement launches pinned again.
     expect(pinOf(runtime.recordedAgentEnv('pty-new-1'))).toEqual(pinOf(spawned[0].env))
     expect(runtime.restartNote('pty-new-1')?.accountId).toBe(b.id)
+  })
+
+  it('reads a conversation resumed into a moved terminal before its first hook', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, rows } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    mockRouter({ prepared: b.managedAuthPath })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: true })
+    // The launch-seeded row of another resume, which names no folder of its own yet.
+    rows[0].providerSessionOnly = true
+    rows[0].providerSession = {
+      key: 'session_id',
+      id: 's-b',
+      transcriptPath: sharedTranscript('s-b', a.managedAuthPath)
+    }
+    expect((await runtime.describeClaudeSessionAccount(PANE_KEY)).sessionId).toBe('s-b')
   })
 
   it('moves a mid-turn Claude only when the caller agrees to stop its work', async () => {
@@ -394,6 +425,33 @@ describe('moveClaudeSessionToAccount', () => {
     expect(
       await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
     ).toEqual({ ok: false, reason: 'session_changed' })
+    expect(stopped).toEqual([])
+  })
+
+  it('refuses a folder whose account signs out while it is prepared, before the stop', async () => {
+    const a = managedAccount('account-a')
+    const b = managedAccount('account-b')
+    const { runtime, stopped } = setupRuntime({
+      accounts: [a, b],
+      row: {
+        providerSession: {
+          key: 'session_id',
+          id: 's-a',
+          transcriptPath: sharedTranscript('s-a', a.managedAuthPath, b.managedAuthPath)
+        }
+      }
+    })
+    let signedIn = true
+    mockRouter({
+      prepared: b.managedAuthPath,
+      onPrepare: () => {
+        signedIn = false
+      },
+      accountLogin: () => (signedIn ? { email: 'b@example.com' } : null)
+    })
+    expect(
+      await runtime.moveClaudeSessionToAccount({ paneKey: PANE_KEY, accountId: b.id })
+    ).toEqual({ ok: false, reason: 'needs_sign_in' })
     expect(stopped).toEqual([])
   })
 

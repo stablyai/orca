@@ -5,6 +5,7 @@ import { canReadClaudeTranscript } from './claude-transcript-access'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { readClaudeSystemDefaultSignInIssue } from '../../../claude-accounts/selection/claude-system-default-sign-in'
 import {
+  claudeLaunchAccountId,
   claudeMoveCrossesOrganization,
   isClaudePaneOnAccount,
   type ClaudeHostFolders,
@@ -25,9 +26,8 @@ import type { AgentPaneRestartRefusal } from './restart-agent-pane-in-place'
 import type { PaneRestartSession } from './restart-agent-pane-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-type PinChoice =
-  | { pin: ClaudeAccountPin; accountId: string | null }
-  | { refusal: ClaudeSessionMoveRefusal }
+type PinnedAccount = { pin: ClaudeAccountPin; accountId: string | null }
+type PinChoice = PinnedAccount | { refusal: ClaudeSessionMoveRefusal }
 
 const RESTART_REFUSALS: Record<AgentPaneRestartRefusal, ClaudeSessionMoveRefusal> = {
   not_local: 'not_found',
@@ -60,6 +60,17 @@ async function claudeSystemDefaultNeedsSignIn(
     !carriesToken &&
     !!home &&
     !!(await readClaudeSystemDefaultSignInIssue(home, email).catch(() => undefined))
+  )
+}
+
+/** A folder pin whose account lost its own login meanwhile: it would launch signed out, and its
+ *  organization would read as System default's. */
+function claudePinLostSignIn({ pin, accountId }: PinnedAccount, host: ClaudeHostFolders): boolean {
+  return (
+    pin.kind === 'config-dir' &&
+    accountId !== null &&
+    (claudeLaunchAccountId(host, accountId) !== accountId ||
+      !getClaudeProfileRouter()?.accountLogin(accountId))
   )
 }
 
@@ -135,10 +146,9 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (!(await canReadClaudeTranscript(session, targetDir))) {
       return refused('history_unreachable')
     }
-    // A turn that starts while the folder is prepared asks for consent, as one before it does.
-    let turnStarted = false
-    let crossedOrganization = false
-    let sessionChanged = false
+    // Set when one of the checks below refused the restart. A turn that starts while the folder is
+    // prepared asks for consent, as one before it does.
+    let refusal: ClaudeSessionMoveRefusal | undefined
     const restart: PaneRestartSession = {
       agent: 'claude',
       providerSession: session,
@@ -147,18 +157,19 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     }
     const runsSession = (current: RuntimePtyWorktreeRecord): boolean => {
       const id = this.claudePaneOf(current)?.session?.id
-      sessionChanged = id !== undefined && id !== session.id
+      refusal = id !== undefined && id !== session.id ? 'session_changed' : undefined
       return id === session.id
     }
     const result = await this.restartAgentPaneInPlace(
       pty.ptyId,
       restart,
       () => {
+        refusal = undefined
         const current = this.ptysById.get(pty.ptyId)
         return Boolean(current?.connected && runsSession(current))
       },
-      // Last before the stop: the same conversation, outside Agent Teams, the pin's own destination
-      // still inside its organization after any sign-in during the awaits, and a new turn only with consent.
+      // Last before the stop: the same conversation, outside Agent Teams, the pin's own folder still
+      // signed in and inside its organization after the awaits, and a new turn only with consent.
       (current) => {
         const currentHandle = this.handleByPtyId.get(current.ptyId)
         if (
@@ -167,31 +178,22 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         ) {
           return false
         }
-        crossedOrganization = claudeMoveCrossesOrganization(
-          folder,
-          choice.accountId,
-          this.freshClaudeHostFolders()
-        )
-        if (crossedOrganization) {
-          return false
+        const host = this.freshClaudeHostFolders()
+        if (claudePinLostSignIn(choice, host)) {
+          refusal = 'needs_sign_in'
+        } else if (claudeMoveCrossesOrganization(folder, choice.accountId, host)) {
+          refusal = 'other_organization'
+        } else {
+          const workingNow = isWorking()
+          // The resumed worker's continuation follows its state at the stop, not at the call.
+          restart.alreadyAtRest = !workingNow
+          refusal = args.stopWork !== true && workingNow ? 'working' : undefined
         }
-        const workingNow = isWorking()
-        // The resumed worker's continuation follows its state at the stop, not at the call.
-        restart.alreadyAtRest = !workingNow
-        turnStarted = args.stopWork !== true && workingNow
-        return !turnStarted
+        return refusal === undefined
       }
     )
     if (!result.ok) {
-      return refused(
-        crossedOrganization
-          ? 'other_organization'
-          : sessionChanged
-            ? 'session_changed'
-            : turnStarted
-              ? 'working'
-              : RESTART_REFUSALS[result.reason]
-      )
+      return refused(refusal ?? RESTART_REFUSALS[result.reason])
     }
     // Its launch-seeded row still names the old folder until a hook names the pinned one.
     this.restartedClaudePanes.set(result.ptyId, { session, accountId: choice.accountId })
