@@ -102,6 +102,8 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   OWNERSHIP_CREATED_ELSEWHERE_CHANNEL,
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
+  'workspaceCleanup:scanProgress',
+  'workspaceSpace:progress',
   'aiVault:scanProgress',
   'aiVault:scanPartialSessions',
   'gh:prRefreshEvent',

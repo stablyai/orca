@@ -1,5 +1,6 @@
 import type { Plugin, Rollup } from 'vite'
 import { assertAgentSessionChunkIsolated } from './main-chunk-agent-session-guard'
+import { assertIntegrationsChunkIsolated } from './main-chunk-integrations-guard'
 import {
   assertDeferredPluginAndBackendReadyIsolation,
   collectChunkClosure
@@ -218,6 +219,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
         guardedEntries
       )
       assertAgentSessionChunkIsolated(allMainChunks, byFileName)
+      assertIntegrationsChunkIsolated(allMainChunks, byFileName)
 
       const backendEntry = entryByName.get('backend-entry')
       if (backendEntry) {

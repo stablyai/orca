@@ -1,10 +1,49 @@
 import { Node, type JSONContent, type MarkdownRendererHelpers } from '@tiptap/core'
+import { TextSelection } from '@tiptap/pm/state'
+import { canSplit } from '@tiptap/pm/transform'
 
 export const ListLeadingBlock = Node.create({
   name: 'listLeadingBlock',
   content: 'block+',
   // A required attribute keeps ProseMirror from inserting this wrapper during normal list commands.
   addAttributes: () => ({ blockFirst: { isRequired: true, rendered: false } }),
+  addKeyboardShortcuts() {
+    return {
+      Enter: ({ editor }) => {
+        const { $from, empty } = editor.state.selection
+        if (
+          !empty ||
+          $from.depth < 3 ||
+          $from.parent.type.name !== 'heading' ||
+          $from.node(-1).type !== this.type ||
+          $from.node(-1).childCount !== 1
+        ) {
+          return false
+        }
+        const { tr, schema } = editor.state
+        const item = $from.node(-2).type
+        if ($from.pos === $from.end()) {
+          // Start the next item with a normal paragraph and carry any following blocks with it.
+          const after = $from.after(-1)
+          tr.insert(after, schema.nodes.paragraph.create())
+          if (!canSplit(tr.doc, after)) {
+            return false
+          }
+          tr.split(after, 1, [{ type: item }])
+          tr.setSelection(TextSelection.create(tr.doc, after + 3))
+        } else if ($from.pos === $from.start()) {
+          tr.insert($from.before(-2), item.create(null, schema.nodes.paragraph.create()))
+        } else {
+          if (!canSplit(tr.doc, $from.pos, 3)) {
+            return false
+          }
+          tr.split($from.pos, 3, [{ type: item }])
+        }
+        editor.view.dispatch(tr.scrollIntoView())
+        return true
+      }
+    }
+  },
   parseHTML: () => [
     {
       tag: 'div[data-list-leading-block]',

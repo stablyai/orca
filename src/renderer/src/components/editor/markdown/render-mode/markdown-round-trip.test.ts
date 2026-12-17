@@ -396,9 +396,10 @@ describe('rich markdown ordered list start numbers', () => {
     expect(roundTripMarkdown(once)).toBe(expected)
   })
 
-  it('keeps a leading code block and its prose below a two-digit marker', () => {
-    const source =
-      '10. \n    ```ts\n    read()\n    ```\n\n    See [[Guide]] and List<T>.\n11. next'
+  it.each([
+    '10. \n    ```ts\n    read()\n    ```\n\n    See [[Guide]] and List<T>.\n11. next',
+    '10. parent\n    1. \n       ```ts\n       read()\n       1. marker\n       ```'
+  ])('keeps leading code under a two-digit marker in %j', (source) => {
     expect(roundTripMarkdown(source)).toBe(source)
   })
 

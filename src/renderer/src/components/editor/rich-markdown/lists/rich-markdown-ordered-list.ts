@@ -28,7 +28,10 @@ function isOrderedListItem(line: string): boolean {
 
 // Tiptap always treats the marker line as prose. Let Marked parse the block below it.
 const separateMarker =
-  /^ {0,3}\d{1,9}\. \n[ \t]+(?:```|~~~|#{1,6}(?:[ \t]|$)|>|[-+*][ \t]|\*\*\*$|\d{1,9}\. )/m
+  /^( {0,3})\d{1,9}\. \n[ \t]+(?:```|~~~|#{1,6}(?:[ \t]|$)|>|[-+*][ \t]|\*\*\*$|\d{1,9}\. )/m
+// Tiptap trims only the first line of a leading nested fence, leaving spaces in its body.
+const nestedFence =
+  /^ {0,3}\d{1,9}\. (?![ \t]|```|~~~)[^\n]+\n +(?:[-+*] |\d{1,9}\. \n +)(?:```|~~~)/m
 const baseParser = OrderedList.config.parseMarkdown
 const baseTokenizer = OrderedList.config.markdownTokenizer as MarkdownTokenizer
 
@@ -98,7 +101,12 @@ export const RichMarkdownOrderedList = OrderedList.extend({
         return undefined
       }
       const source = boundOrderedListSource(src)
-      if (/^ {0,3}\d{1,9}[.)][ \t]/.test(source) && separateMarker.test(source)) {
+      // A nested number after a quote can instead belong to the quote in Marked.
+      const marker = separateMarker.exec(source)
+      if (
+        /^ {0,3}\d{1,9}[.)][ \t]/.test(source) &&
+        ((marker && source.startsWith(marker[1])) || nestedFence.test(source))
+      ) {
         return undefined
       }
       return baseTokenizer.tokenize(source, tokens, lexer)

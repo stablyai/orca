@@ -33048,7 +33048,6 @@
       "whoeverAskedApproves": "Si une approbation est demandée, la personne à l’origine de la requête peut l’accorder.",
       "reachLinear": "Commenter, mettre à jour et créer des issues Linear en votre nom",
       "yourComputer": "votre ordinateur",
-      "confirmRoleWarning": "Toute personne disposant de {{roles}} sur {{server}} — y compris celles ajoutées ultérieurement — peut envoyer des demandes à {{name}} et utiliser ses outils. Votre accord reste nécessaire pour les approbations.",
       "reachDiscord": "Publier sur Discord en tant que {{name}}",
       "reachTelegram": "Publier sur Telegram en tant que {{name}}",
       "reachLark": "Publier sur Feishu / Lark en tant que {{name}}"
@@ -35121,13 +35120,9 @@
         "appAlreadyLinked": "Cette application {{service}} est déjà connectée sur un autre ordinateur. Déconnectez-la là-bas ou utilisez une autre application."
       },
       "whoCanAsk": {
-        "searchIn": "Rechercher des personnes dans {{org}}",
         "peopleIn": "Personnes dans {{org}}",
-        "noMatch": "Aucune personne ne correspond à « {{query}} »",
-        "noMatchDetail": "Les personnes que {{name}} a vues dans {{org}} apparaissent ici.",
         "outsiders": "Toutes les autres personnes dans {{org}} sont informées que seuls le propriétaire ou les personnes invitées peuvent solliciter le bot.",
-        "notYet": "Reconnectez {{service}} pour ajouter des personnes depuis {{org}}.",
-        "loadFailed": "Impossible de charger les personnes depuis {{service}}. Réessayez."
+        "notYet": "Reconnectez {{service}} pour ajouter des personnes depuis {{org}}."
       },
       "connection": {
         "diagnosticsCopied": "Diagnostics copiés dans le presse-papiers",
