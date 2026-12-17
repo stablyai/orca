@@ -140,12 +140,18 @@ function MobileNativeChatToolLineSheetHost({
       copyOutputLabel={subagent ? t('chat.toolSheet.copyAnswer', 'Copy answer') : undefined}
     >
       {subagent ? (
-        <MobileNativeChatSubagentStepDetail
-          prompt={subagent.prompt}
-          answer={subagent.answer}
-          output={sheetOutput}
-          fontScale={fontScale}
-        />
+        <>
+          <MobileNativeChatSubagentStepDetail
+            prompt={subagent.prompt}
+            answer={subagent.answer}
+            output={sheetOutput}
+            fontScale={fontScale}
+          />
+          {/* A subagent that outlived its turn reports here, as a handed-off command does. */}
+          {taskResult ? (
+            <MobileNativeChatLaunchedTaskResult result={taskResult} fontScale={fontScale} />
+          ) : null}
+        </>
       ) : (
         <>
           <ToolLineDetail
