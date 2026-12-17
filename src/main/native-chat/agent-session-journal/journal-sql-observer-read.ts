@@ -54,6 +54,11 @@ export function readJournalSqlObserver(
     ...(input.includeLatestRequestTurnId
       ? { latestRequestTurnItemId: latest.kind === 'turn' ? latest.item.itemId : null }
       : {}),
-    work: readJournalSqlWorkState(context, work, input.authority)
+    work: readJournalSqlWorkState(
+      context,
+      work,
+      input.authority,
+      state.summary.openAsyncQuestion?.itemId ?? null
+    )
   }
 }

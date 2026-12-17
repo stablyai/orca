@@ -222,9 +222,11 @@ export class LarkRouter {
     const prompt = this.promptCards.find(mapKey)
     const optionId = asLarkString(event.actionValue.optionId)
     if (!prompt || !optionId) {
-      return staleCardResponse(prompt?.title ?? bot.name, 'This prompt has already been resolved.')
+      return staleCardResponse(prompt?.title ?? bot.name, 'This prompt is no longer pending.')
     }
-    const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId)
+    const role =
+      localSenderRole(bot, 'lark', app.appId, app.ownerOpenId, event.operatorOpenId) ?? 'member'
+    const settled = await this.deps.onPromptAnswer?.(prompt, optionId, event.operatorOpenId, role)
     if (settled) {
       this.promptCards.drop(prompt)
       return toast('success', 'Response sent.')

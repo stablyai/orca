@@ -276,7 +276,8 @@ export class TelegramBridge {
       (await this.prompts.handle(event, {
         post: (prompt) =>
           postTelegramPrompt(client, this.deps.stateStore, target, externalId, prompt),
-        retire: (cards, why) => retireTelegramPrompts(client, cards, why)
+        retire: (cards, why) => retireTelegramPrompts(client, cards, why),
+        onShown: (promptId) => this.deps.seam()?.promptShown?.(event.conversation, promptId)
       }))
     ) {
       return

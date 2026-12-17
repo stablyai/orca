@@ -53,6 +53,8 @@ export type EndedTurnReplies = {
   live?: true
   /** A Slack leave saved by this live turn. */
   left?: true
+  /** An async question card was shown for this turn, so no separate reply text is owed. */
+  promptShown?: true
   /** How a retry of the turn is asked (retryAskerOf): absent when the turn gets none. */
   askedBy?: Pick<AgentJournalMessageItem, 'origin' | 'asker' | 'connectorConversation'>
   /** Report turn (no outbox rows) cut by a usage limit: check the same pause path with no rows. */
@@ -203,6 +205,7 @@ export function conversationReplyFill(
           const handled =
             row.acknowledged === true ||
             turn.left === true ||
+            turn.promptShown === true ||
             leftThread?.(row.conversation, turn) === true
           directed.set(group, (directed.get(group) ?? true) && handled)
         }

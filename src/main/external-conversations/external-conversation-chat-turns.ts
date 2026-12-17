@@ -16,6 +16,7 @@ import {
   endMirroredTurn,
   endRepliedTurn,
   readOnce,
+  readTurnWithoutShown,
   turnFailure,
   type ChatTurnEnd
 } from './external-conversation-turn-ends'
@@ -169,8 +170,7 @@ export class ChatTurns {
     }
     if (
       // Resumed from an answered prompt: the same turn.
-      previous === 'blocked' ||
-      previous === 'waiting' ||
+      (open !== undefined && (previous === 'blocked' || previous === 'waiting')) ||
       open === lead.stateStartedAt ||
       // Still working with no delivery waiting to start another, a new date is the row re-dating its
       // turn (from the send to its handover), not a new turn.
@@ -283,7 +283,7 @@ export class ChatTurns {
     }
     // A synced Orca-typed turn the thread didn't hear posts its reply too.
     if (mirrored && !heard) {
-      return endMirroredTurn(end, mirrored, linked.link)
+      return endMirroredTurn(end, mirrored, linked.link, this.deps.shownAsyncPromptIds?.(paneKey))
     }
     // Someone in the thread spoke during it: the thread mirrors the chat, so it gets the answer
     // whatever opened the turn.
@@ -295,7 +295,7 @@ export class ChatTurns {
     if (shared && !heard && !persistedAdopted) {
       return end.leave.settle()
     }
-    void news.readTurn().then(async (turn) => {
+    void readTurnWithoutShown(news, this.deps.shownAsyncPromptIds?.(paneKey)).then(async (turn) => {
       const links = readOnce(() => this.toldLinks.next(paneKey, linked.link))
       // Mail finishing what its conversation asked (its workers' reports, another bot's answer to its
       // request) woke the chat, so the answer goes back there; other mail is answered in Orca.

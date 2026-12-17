@@ -3,8 +3,12 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   handleFakeHistoryHttp,
   maybeRejectSendMessage,
-  type FakeLarkListMessagesRequest
+  rejectOversizedLarkUuid,
+  type FakeLarkListMessagesRequest,
+  type FakeLarkWsClientConfig,
+  type RecordedMessageOp
 } from './fake-lark-messages'
+export type { FakeLarkWsClientConfig, RecordedMessageOp }
 
 export type FakeLarkAppConfig = {
   appId: string
@@ -41,23 +45,6 @@ export type FakeLarkAppConfig = {
 const VALID_LARK_EMOJI_TYPES = new Set(
   'OK THUMBSUP DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
 )
-
-export type RecordedMessageOp = {
-  kind: 'send' | 'reply' | 'patch' | 'delete'
-  messageId: string
-  targetId?: string
-  msgType?: string
-  content?: string
-  replyInThread?: boolean
-  uuid?: string
-}
-
-export type FakeLarkWsClientConfig = {
-  PingInterval: number
-  ReconnectCount: number
-  ReconnectInterval: number
-  ReconnectNonce: number
-}
 
 export type FakeLarkEndpointOverride =
   | { httpStatus: number; body?: unknown }
@@ -183,6 +170,9 @@ export function handleFakeLarkHttp(
   }
   if (path === '/open-apis/im/v1/messages' && req.method === 'POST') {
     const data = readFakeRecord(body)
+    if (rejectOversizedLarkUuid(str(data.uuid), res, sendJson)) {
+      return
+    }
     const msgType = str(data.msg_type)
     if (maybeRejectSendMessage(app, msgType, res, sendJson)) {
       return
@@ -203,10 +193,13 @@ export function handleFakeLarkHttp(
   }
   const replyMatch = /^\/open-apis\/im\/v1\/messages\/([^/]+)\/reply$/.exec(path)
   if (replyMatch && req.method === 'POST') {
+    const data = readFakeRecord(body)
+    if (rejectOversizedLarkUuid(str(data.uuid), res, sendJson)) {
+      return
+    }
     if (maybeRejectSendMessage(app, undefined, res, sendJson, false)) {
       return
     }
-    const data = readFakeRecord(body)
     if (app.recalledMessageIds?.includes(replyMatch[1] ?? '')) {
       return sendJson(res, 400, { code: 230011, msg: 'The message was withdrawn.' })
     }
