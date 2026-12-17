@@ -15,6 +15,13 @@ export const CLAUDE_AUTH_ENV_VARS = [
   'AWS_BEARER_TOKEN_BEDROCK'
 ] as const
 
+/** Words, in any case, that mark an ANTHROPIC_CUSTOM_HEADERS value as carrying a login. */
+export const CLAUDE_AUTH_HEADER_WORDS = ['authorization', 'api-key', 'bearer'] as const
+
+export function isAuthLikeCustomHeaders(value: string | undefined): boolean {
+  return !!value && new RegExp(CLAUDE_AUTH_HEADER_WORDS.join('|'), 'i').test(value)
+}
+
 export const CLAUDE_PROFILE_MISSING_MESSAGE =
   "The selected Claude account's folder is missing. Sign in to it again or choose another account."
 

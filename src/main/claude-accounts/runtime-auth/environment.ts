@@ -4,7 +4,8 @@ import {
   CLAUDE_AUTH_ENV_VARS,
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
-  CLAUDE_USER_CONFIG_DIR_ENV
+  CLAUDE_USER_CONFIG_DIR_ENV,
+  isAuthLikeCustomHeaders
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth-types'
 
@@ -13,7 +14,7 @@ export function hasClaudeSecureStorageOverride(env: NodeJS.ProcessEnv | null) {
   return readEnvironmentVariable(env ?? {}, 'CLAUDE_SECURESTORAGE_CONFIG_DIR') !== undefined
 }
 
-export { CLAUDE_AUTH_ENV_VARS }
+export { CLAUDE_AUTH_ENV_VARS, isAuthLikeCustomHeaders }
 
 export type ClaudeEnvPatch = {
   [CLAUDE_PROFILE_POINTER_ENV]?: string
@@ -117,11 +118,4 @@ export function isHostManagedClaudeAccount(
   return (
     (accounts ?? []).find((account) => account.id === activeAccountId)?.managedAuthRuntime !== 'wsl'
   )
-}
-
-export function isAuthLikeCustomHeaders(value: string | undefined): boolean {
-  if (!value) {
-    return false
-  }
-  return /authorization|x-api-key|api-key|bearer/i.test(value)
 }

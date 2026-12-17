@@ -7,12 +7,17 @@ import {
   CLAUDE_MANAGED_HOOK_COMMAND_PATTERN
 } from '../../../agent-hook-listener/providers/claude/claude-hook-plugin'
 import { CLAUDE_PINNED_CONFIG_DIR_ENV } from '../../../agent-accounts/claude/claude-account-pin'
-import { CLAUDE_AUTH_ENV_VARS } from '../../../agent-accounts/claude/claude-profile-routing'
+import {
+  CLAUDE_AUTH_ENV_VARS,
+  CLAUDE_AUTH_HEADER_WORDS
+} from '../../../agent-accounts/claude/claude-profile-routing'
 
 // A startup file may export an env login again after the spawn dropped it for the pin.
 const PINNED_UNSET_NAMES = [...CLAUDE_AUTH_ENV_VARS, 'ORCA_CLAUDE_INJECTED_CONFIG_DIR']
 const PINNED_ENV_UNSETS = PINNED_UNSET_NAMES.map((name) => `-u ${name}`).join(' ')
 const POWERSHELL_AUTH_NAMES = CLAUDE_AUTH_ENV_VARS.map((name) => `'${name}'`).join(', ')
+const AUTH_HEADER_PATTERN = CLAUDE_AUTH_HEADER_WORDS.join('|')
+const PINNED_AWK_UNSETS = `for __orca_n in $(command awk 'BEGIN { for (k in ENVIRON) { u = toupper(k); if (u ~ /^(${PINNED_UNSET_NAMES.join('|')})$/ || (u == "ANTHROPIC_CUSTOM_HEADERS" && tolower(ENVIRON[k]) ~ /${AUTH_HEADER_PATTERN}/)) print k } }' 2>/dev/null); do command unset "$__orca_n" 2>/dev/null; done`
 
 /**
  * Re-read account selection on every launch in Orca-routed panes with a real claude binary.
@@ -20,8 +25,8 @@ const POWERSHELL_AUTH_NAMES = CLAUDE_AUTH_ENV_VARS.map((name) => `'${name}'`).jo
  * to one account keeps it even when a startup file exports its own CLAUDE_CONFIG_DIR.
  * Create account homes without a login silently and unset CLAUDE_CODE_OAUTH_TOKEN on managed
  * profiles (via `env -u`, which clears readonly exports too) while preserving non-OAuth Anthropic
- * auth; a pinned terminal drops every env login, as its move chose that folder's own. Refuse
- * nonabsolute pointers rather than run under the wrong account.
+ * auth; a pinned terminal drops every env login and credential header, as its move chose that
+ * folder's own. Refuse nonabsolute pointers rather than run under the wrong account.
  *
  * Shell invariants kept out of the emitted script to preserve worker bundle budget:
  * - `typeset -f`: a user's own claude function wins; `command -v` prints bare names (`-x` checks cwd).
@@ -29,6 +34,7 @@ const POWERSHELL_AUTH_NAMES = CLAUDE_AUTH_ENV_VARS.map((name) => `'${name}'`).jo
  * - WSL pointers start with `~/`, resolved against guest `$HOME`.
  * - `exec` + `unset -f`: keeps Claude leading the foreground group in bash (where `exec` only runs external binaries, not `command`) and avoids zsh function recursion or hijacking (`claude` or a user `env` such as grc).
  * - MSYS/Cygwin: exec Claude directly since exec of MSYS `env` orphans it from the pane tree; `command` (zsh: `posix_builtins`) turns a readonly error into the `env` fallback.
+ * - Pinned: `awk` also names env logins in any case, as Windows reads them, and a credential ANTHROPIC_CUSTOM_HEADERS.
  * - `mkdir -p -m 700`: matches Orca's private credentials folder mode.
  */
 export function getPosixClaudeShellFunction(): string {
@@ -53,7 +59,9 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
     if [ -n "\${${CLAUDE_PINNED_CONFIG_DIR_ENV}:-}" ]; then
       __orca_claude_hook_plugin "$${CLAUDE_PINNED_CONFIG_DIR_ENV}"
       ( [ -z "$__orca_claude_plugins" ] || export CLAUDE_CODE_PLUGIN_DIRS="$__orca_claude_plugins"
-        case "\${OSTYPE:-}" in msys*|cygwin*) [ -z "\${ZSH_VERSION:-}" ] || setopt posix_builtins
+        [ -z "\${ZSH_VERSION:-}" ] || setopt posix_builtins
+        ${PINNED_AWK_UNSETS}
+        case "\${OSTYPE:-}" in msys*|cygwin*)
           command unset ${PINNED_UNSET_NAMES.join(' ')} 2>/dev/null &&
             command export CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" 2>/dev/null &&
             { unset -f claude; exec claude "$@"; } ;; esac
@@ -116,7 +124,9 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
     if test -n "$${CLAUDE_PINNED_CONFIG_DIR_ENV}"
       set -l plugins (__orca_claude_hook_plugin "$${CLAUDE_PINNED_CONFIG_DIR_ENV}")
       test -n "$plugins"; and set -lx CLAUDE_CODE_PLUGIN_DIRS "$plugins"
-      command env ${PINNED_ENV_UNSETS} CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" claude $argv
+      set -l unsets
+      string match -qir '${AUTH_HEADER_PATTERN}' -- "$ANTHROPIC_CUSTOM_HEADERS"; and set unsets -u ANTHROPIC_CUSTOM_HEADERS
+      command env ${PINNED_ENV_UNSETS} $unsets CLAUDE_CONFIG_DIR="$${CLAUDE_PINNED_CONFIG_DIR_ENV}" claude $argv
       return $status
     end
     if test -z "$ORCA_CLAUDE_PROFILE_POINTER"
@@ -167,7 +177,7 @@ export function getPowerShellClaudeShellFunction(): string {
   return `if (($env:ORCA_CLAUDE_PROFILE_POINTER -or $env:${CLAUDE_HOOK_PLUGIN_DIR_ENV} -or $env:${ORCA_IMAGE_PROTOCOL_ENV} -ceq '${ORCA_IMAGE_PROTOCOL_VALUE}') -and
     (Get-Command claude -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript)) {
 function Global:claude {
-    $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', ${POWERSHELL_AUTH_NAMES})
+    $names = @('CLAUDE_CONFIG_DIR', 'ORCA_CLAUDE_INJECTED_CONFIG_DIR', 'CLAUDE_CODE_FORCE_TERMINAL_IMAGES', 'CLAUDE_CODE_PLUGIN_DIRS', 'ANTHROPIC_CUSTOM_HEADERS', ${POWERSHELL_AUTH_NAMES})
     $saved = @{}
     foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
     try {
@@ -182,6 +192,7 @@ function Global:claude {
         $own = ("$env:ORCA_CLAUDE_USER_CONFIG_DIR" -replace '/', '\\').TrimEnd('\\')
         if ($env:${CLAUDE_PINNED_CONFIG_DIR_ENV}) {
             foreach ($name in @('ORCA_CLAUDE_INJECTED_CONFIG_DIR', ${POWERSHELL_AUTH_NAMES})) { Remove-Item "Env:$name" -ea 0 }
+            if ($env:ANTHROPIC_CUSTOM_HEADERS -match '${AUTH_HEADER_PATTERN}') { Remove-Item Env:ANTHROPIC_CUSTOM_HEADERS }
             $env:CLAUDE_CONFIG_DIR = $env:${CLAUDE_PINNED_CONFIG_DIR_ENV}
         } elseif (-not $pointer -or (
             $env:CLAUDE_CONFIG_DIR -and $env:CLAUDE_CONFIG_DIR -ne $env:ORCA_CLAUDE_INJECTED_CONFIG_DIR -and
