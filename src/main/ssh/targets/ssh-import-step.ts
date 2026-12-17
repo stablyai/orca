@@ -1,6 +1,12 @@
 import type { SshImportRequester } from '../application/ssh-application-requests'
 
-// Release profile ordering even if an existing file or ssh -G operation takes longer to settle.
+export function checkSshRequester(requester?: SshImportRequester): void {
+  if (requester && (requester.signal.aborted || !requester.isCurrent())) {
+    throw new Error('SSH import cancelled')
+  }
+}
+
+// A file read may take longer to settle than its requesting document lives.
 export async function runSshImportStep<T>(
   requester: SshImportRequester | undefined,
   run: () => Promise<T>
@@ -8,10 +14,8 @@ export async function runSshImportStep<T>(
   if (!requester) {
     return run()
   }
-  const { signal, isCurrent } = requester
-  if (signal.aborted || !isCurrent()) {
-    throw new Error('SSH import cancelled')
-  }
+  checkSshRequester(requester)
+  const { signal } = requester
   const cancelled = Promise.withResolvers<never>()
   const abort = () => cancelled.reject(new Error('SSH import cancelled'))
   signal.addEventListener('abort', abort, { once: true })

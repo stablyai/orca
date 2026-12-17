@@ -123,8 +123,7 @@ export async function resolveSshRouteKeys(
   const keys: string[] = []
   let next = 0
   const worker = async (): Promise<void> => {
-    while (next < targets.length) {
-      signal?.throwIfAborted()
+    while (next < targets.length && !signal?.aborted) {
       const index = next++
       keys[index] = await resolveRouteKey(targets[index]!, resolvers, signal).catch(() => '')
     }

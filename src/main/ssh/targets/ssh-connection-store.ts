@@ -1,5 +1,5 @@
 import type { SshImportRequester } from '../application/ssh-application-requests'
-import { runSshImportStep } from './ssh-import-step'
+import { checkSshRequester, runSshImportStep } from './ssh-import-step'
 import {
   sshConfigTargetUpdate,
   trackQueuedSshEdits,
@@ -187,12 +187,10 @@ export class SshConnectionStore {
       let snapshot: SshRouteSnapshot
       try {
         config = await runSshImportStep(requester, () => readSshConfigForImport(requester?.signal))
-        snapshot = await runSshImportStep(requester, () =>
-          this.buildSshRouteSnapshot(config, requester?.signal)
-        )
-        if (requester && (!requester.isCurrent() || requester.signal.aborted)) {
-          throw new Error('SSH import cancelled')
-        }
+        checkSshRequester(requester)
+        // Keep the queue until the active probes finish their bounded process-tree cleanup.
+        snapshot = await this.buildSshRouteSnapshot(config, requester?.signal)
+        checkSshRequester(requester)
       } finally {
         untrack?.()
       }

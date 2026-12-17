@@ -220,6 +220,8 @@ export async function runSshG(
       args,
       stdio: SSH_G_STDIO,
       signal,
+      // Match exec can leave helpers behind when a retired import interrupts ssh.
+      terminationBarrier: signal !== undefined,
       timeoutMs: SSH_G_TIMEOUT_MS
     })
     if (result.code !== 0 || result.timedOut) {
