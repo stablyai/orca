@@ -230,6 +230,7 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
             alternateScreen: state.emulator.isAlternateScreen
           })
           state.outputSequence = snapshot.seq
+          state.seedCoverage = { seq: snapshot.seq, escapeTail: snapshot.pendingEscapeTailAnsi }
           seeded = true
         })
         .catch(() => {
@@ -311,7 +312,9 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
       // Why on the chain: the ground must land after every PTY chunk already queued.
       const completion = state.writeChain.then(async () => {
         await state.emulator.write(state.ownership.groundInputModes())
-        state.rendererSeedEscapeTail = undefined
+        if (state.seedCoverage) {
+          state.seedCoverage.escapeTail = ''
+        }
       })
       state.writeChain = completion.catch(() => {})
       return completion

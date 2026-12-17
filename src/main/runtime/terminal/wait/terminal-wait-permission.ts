@@ -73,7 +73,8 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
     paneAgent: TerminalAgent | null = this.getPaneAgentForTuiIdle(ptyId)
   ): TerminalInteractiveWaitEvidence | Promise<TerminalInteractiveWaitEvidence | undefined> {
     const readScreen =
-      (paneAgent === 'claude' || paneAgent === 'copilot') && this.headlessTerminals.has(ptyId)
+      (paneAgent === 'claude' || paneAgent === 'copilot') &&
+      (this.headlessEmulatorGate.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId))
     const immediate = readScreen
       ? null
       : this.buildTerminalInteractiveWaitEvidence(handle, ptyId, 'not-read')
@@ -209,12 +210,19 @@ export abstract class OrcaRuntimeWithResolveAuthoritativeTerminalWaitPermission 
   }
 
   protected isPtyBlockedForMailDelivery(ptyId: string): boolean {
-    return this.readPtyDeliveryInputHold(ptyId) !== null
+    return (
+      this.readPtyDeliveryInputHold(ptyId) !== null ||
+      (this.getPaneAgentForTuiIdle(ptyId) === 'claude' &&
+        (this.headlessEmulatorGate.has(ptyId) || this.providerSnapshotPreferredPtys.has(ptyId)) &&
+        !this.readCurrentTrustedScreen(ptyId))
+    )
   }
 
   protected canResumeDeferredMailEnter(ptyId: string): boolean {
+    // A retry must reach screen catch-up. The deferred composer check still requires a readable frame.
     return (
-      !this.isPtyBlockedForMailDelivery(ptyId) && !isPtyActivelyTyping(this.terminalRunFacts, ptyId)
+      this.readPtyDeliveryInputHold(ptyId) === null &&
+      !isPtyActivelyTyping(this.terminalRunFacts, ptyId)
     )
   }
 

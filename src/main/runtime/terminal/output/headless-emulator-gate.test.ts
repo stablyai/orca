@@ -13,6 +13,17 @@ async function coldRuntime(controller: Partial<RuntimePtyController> = {}) {
       return this.terminalCwdByPtyId.get(id)
     }
 
+    registerClaude(id: string) {
+      this.registerPty(id, 'test-workspace')
+      const pty = this.ptysById.get(id)!
+      pty.launchAgent = 'claude'
+      return this.issuePtyHandle(pty)
+    }
+
+    visible(id: string) {
+      return this.readVisibleTerminalState(id)
+    }
+
     async screen(id: string) {
       const visible = await this.readHeadlessVisibleTerminalState(id)
       return visible?.lines.map((line) => line.trimEnd()).filter(Boolean)
@@ -91,6 +102,33 @@ it('hydrates exactly once and only applies the uncovered live suffix', async () 
   expect(await runtime.screen('p')).toEqual(['history', 'abcdef'])
 })
 
+it('cuts live output inside a chunk and restores the unfinished escape at the cut', async () => {
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    serializeBuffer: async (id) => ({ ...grid, data: 'abc', seq: id === 'plain' ? 3 : 5 })
+  })
+  runtime.onPtyData('plain', 'abcdef', 1)
+  runtime.onPtyData('escape', 'abc\x1b[31mdef', 1)
+  expect(await runtime.screen('plain')).toEqual(['abcdef'])
+  expect(await runtime.screen('escape')).toEqual(['abcdef'])
+  expect((await runtime.serializeMainTerminalBuffer('plain'))?.seq).toBe(6)
+})
+
+it('keeps renderer history recoverable after unsequenced hydration overlaps live bytes', async () => {
+  let seq: number | undefined
+  const { runtime } = await coldRuntime({
+    hasRendererSerializer: () => true,
+    serializeBuffer: async () => ({ ...grid, data: 'history\r\nabc', seq })
+  })
+  runtime.onPtyData('p', 'abc', 1)
+  const first = runtime.serializeTerminalBuffer('p', { scrollbackRows: 20 })
+  expect(await runtime.screen('p')).toEqual(['abc'])
+  expect((await first)?.data).toBe('history\r\nabc')
+  seq = 3
+  await expect(runtime.maybeHydrateHeadlessFromRenderer('p')).resolves.toBe(true)
+  expect(await runtime.screen('p')).toEqual(['history', 'abc'])
+})
+
 it('replaces a partial mirror with the complete recovery before accepting a live suffix', async () => {
   let registered = false
   const { runtime } = await coldRuntime({
@@ -129,6 +167,89 @@ it('replaces a pending POSIX model with the corrected WSL provider image', async
   expect(await runtime.screen('p')).toEqual(['fullabc'])
   expect(runtime.cwd('p')).toBe(cwd)
   expect(await runtime.serializeMainTerminalBuffer('p')).toMatchObject({ cwd })
+})
+
+it('replays only live bytes beyond the translated WSL provider snapshot', async () => {
+  const { runtime } = await coldRuntime({
+    serializeProviderBuffer: async () => ({ ...grid, data: 'abcdef', seq: 6, source: 'headless' })
+  })
+  runtime.onPtyData('p', 'old', 1)
+  runtime.synchronizePtyOutputSequenceFromProvider('p', { value: 0, generation: 'reset' }, 3)
+  runtime.onPtyData('p', 'abc', 2)
+  runtime.preparePtyExecutionContext('p', 'Ubuntu')
+  runtime.onPtyData('p', 'def', 3)
+  runtime.onPtyData('p', 'ghi', 4)
+  expect(await runtime.screen('p')).toEqual(['abcdefghi'])
+  expect((await runtime.serializeMainTerminalBuffer('p'))?.seq).toBe(12)
+})
+
+it.each([false, true])(
+  'never publishes a replacement PTY to a pending snapshot (hold=%s)',
+  async (held) => {
+    const { runtime } = await coldRuntime()
+    const release = held ? runtime.holdHeadlessTerminalThroughExit('p') : undefined
+    runtime.seedHeadlessTerminal('p', 'OLD')
+    const mobile = runtime.serializeTerminalBuffer('p')
+    const desktop = runtime.serializeHiddenOutputRecoveryBuffer('p')
+    const exit = runtime.onPtyExit('p', 0)
+    runtime.seedHeadlessTerminal('p', 'NEW')
+    expect(await mobile).toBeNull()
+    expect(await desktop).toBeNull()
+    expect(await runtime.screen('p')).toEqual(['NEW'])
+    release?.()
+    await exit
+  }
+)
+
+it('allows an in-flight publication to finish from its own held model after exit', async () => {
+  const { runtime } = await coldRuntime()
+  const release = runtime.holdHeadlessTerminalThroughExit('p')
+  runtime.seedHeadlessTerminal('p', 'OLD')
+  const pending = runtime.serializeTerminalBuffer('p')
+  const exit = runtime.onPtyExit('p', 0)
+  expect((await pending)?.data).toContain('OLD')
+  release()
+  await exit
+})
+
+it('reads the pending Claude question before admitting a mailbox Enter', async () => {
+  const { runtime } = await coldRuntime({ getForegroundProcess: async () => 'claude' })
+  runtime.registerClaude('p')
+  runtime.onPtyData(
+    'p',
+    'Which color?\r\n❯ 1. Red\r\n  2. Blue\r\nEnter to select · Esc to cancel',
+    1
+  )
+  await runtime['preparePtyScreenBeforeEnter']('p')
+  expect(runtime['isPtyAwaitingUserInput']('p')).toBe(true)
+  runtime.onPtyData('p', '\x1b[2J\x1b[HReady', 2)
+  await runtime['preparePtyScreenBeforeEnter']('p')
+  expect(runtime['isPtyBlockedForMailDelivery']('p')).toBe(false)
+})
+
+it('withholds Enter if neither the pending mirror nor a provider can rule out a dialog', async () => {
+  const { runtime } = await coldRuntime({ getForegroundProcess: async () => 'claude' })
+  const handle = runtime.registerClaude('p')
+  vi.doMock('../../../daemon/emulation/headless-emulator', () => {
+    throw new Error('unavailable chunk')
+  })
+  runtime.seedHeadlessTerminal('p', 'unreadable')
+  await runtime['preparePtyScreenBeforeEnter']('p')
+  expect(runtime['isPtyBlockedForMailDelivery']('p')).toBe(true)
+  expect(await runtime.getTerminalInteractiveWait(handle)).toBeUndefined()
+})
+
+it('detects a seeded trust dialog on the very first interactive wait', async () => {
+  const { runtime } = await coldRuntime({ getForegroundProcess: async () => 'claude' })
+  const handle = runtime.registerClaude('p')
+  runtime.seedHeadlessTerminal(
+    'p',
+    'Do you trust this folder?\r\n\r\n❯ 1. Yes, I trust this folder\r\n  2. Cancel\r\n\r\nEnter to select · ↑/↓ to navigate · Esc to cancel\r\n'
+  )
+  expect(await runtime.getTerminalInteractiveWait(handle)).toMatchObject({
+    source: 'prompt-text',
+    reason: 'agent-trust-workspace'
+  })
 })
 
 it('retires only the exiting incarnation and never recreates its seed metadata', async () => {
@@ -204,6 +325,47 @@ it('settles failed reads, clears and hydration, then accepts an independent succ
   await retry
   runtime.onPtyData('p', '!', 4)
   expect(await runtime.screen('p')).toEqual(['fresh!'])
+})
+
+it('uses a provider projection on the same read that lost its cold mirror', async () => {
+  const { runtime } = await coldRuntime({
+    supportsVisibleProjectionSnapshot: () => true,
+    serializeProviderBuffer: async (_id, options) =>
+      options?.visibleProjection
+        ? {
+            ...grid,
+            data: '',
+            seq: 3,
+            source: 'headless',
+            visibleProjection: { lines: ['provider'] }
+          }
+        : null
+  })
+  vi.doMock('../../../daemon/emulation/headless-emulator', () => {
+    throw new Error('unavailable chunk')
+  })
+  runtime.onPtyData('p', 'abc', 1)
+  expect((await runtime.visible('p'))?.lines).toEqual(['provider'])
+})
+
+it('keeps a failed ANSI projection unknown until a later read can parse it', async () => {
+  const { runtime, loader } = await coldRuntime({
+    serializeProviderBuffer: async () => ({
+      ...grid,
+      data: 'retained',
+      alternateScreen: false,
+      seq: 3,
+      source: 'headless'
+    })
+  })
+  vi.doMock('../../../daemon/emulation/headless-emulator', () => {
+    throw new Error('unavailable chunk')
+  })
+  runtime.synchronizePtyOutputSequenceFromProvider('p', { value: 3, generation: 'continued' })
+  expect(await runtime.visible('p')).toBeNull()
+  vi.doUnmock('../../../daemon/emulation/headless-emulator')
+  await loader.loadHeadlessEmulator()
+  expect((await runtime.visible('p'))?.lines).toContain('retained')
 })
 
 it('discards an overflowing mirror without losing other terminals or stranding its readers', async () => {

@@ -288,8 +288,8 @@ export abstract class OrcaRuntimeWithFitOverrideListeners extends OrcaRuntimeWit
 
   protected terminalFileUriHostnameByPtyId = new Map<string, string>()
 
-  // Guard one hydration per PTY: pending serializes live writes, done includes skipped attempts (docs/mobile-prefer-renderer-scrollback.md).
-  protected headlessHydrationState = new Map<string, 'pending' | 'done'>()
+  // Retry incomplete mirrors on explicit hydration only. Replacing one on every live chunk loses its suffix.
+  protected headlessHydrationState = new Map<string, 'pending' | 'done' | 'incomplete'>()
 
   // Key transient fit overrides by stable PTY, not reissued handle; restart must drop them.
   protected terminalFitOverrides = new Map<

@@ -1,4 +1,8 @@
-import { PendingHeadlessTerminal, retainedChunkBytes } from './headless-emulator-gate'
+import {
+  onHeadlessReady,
+  PendingHeadlessTerminal,
+  retainedChunkBytes
+} from './headless-emulator-gate'
 import type {
   RuntimeHeadlessTerminal,
   RuntimePtyWorktreeRecord
@@ -19,7 +23,7 @@ import {
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
 } from '../../../../shared/agent-status/title/agent-title-status'
-import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { outputBeyondHeadlessSeed } from './headless-seed-coverage'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
@@ -61,7 +65,8 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
 
   // Create emulator state synchronously and chain renderer hydration first so concurrent live bytes cannot be overwritten by a late seed (docs/mobile-prefer-renderer-scrollback.md).
   maybeHydrateHeadlessFromRenderer(ptyId: string, live = false): Promise<boolean> | null {
-    if (this.headlessHydrationState.has(ptyId)) {
+    const hydration = this.headlessHydrationState.get(ptyId)
+    if (hydration && (live || hydration !== 'incomplete')) {
       return null
     }
     const providerSnapshotPreferred = this.providerSnapshotPreferredPtys.has(ptyId)
@@ -108,13 +113,12 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           ) {
             return
           }
+          const seq = rendered.seq
+          const sequenced = seq !== undefined && Number.isSafeInteger(seq) && seq >= 0
           // A snapshot with unknown coverage cannot safely be followed by the same live bytes.
           if (live || this.getPtyOutputSequence(ptyId) !== outputSequence) {
-            if (
-              rendered.seq === undefined ||
-              !Number.isSafeInteger(rendered.seq) ||
-              rendered.seq < 0
-            ) {
+            if (!sequenced) {
+              this.providerSnapshotPreferredPtys.add(ptyId)
               return
             }
           } else {
@@ -132,8 +136,9 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
             return
           }
           // Why: the renderer parsed live bytes queued behind this seed while serializing; writing them again doubles TUI frames and splits escapes.
-          if (typeof rendered.seq === 'number') {
-            state.rendererSeedSeq = rendered.seq
+          if (sequenced) {
+            state.seedCoverage = { seq }
+            state.outputSequence = seq
           }
           if (cols !== rendered.cols || rows !== rendered.rows) {
             state.emulator.resize(cols, rows)
@@ -154,7 +159,10 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
           // writeChain that this catch-arm leaves intact.
         } finally {
           if (this.headlessTerminals.get(ptyId) === state) {
-            this.headlessHydrationState.set(ptyId, 'done')
+            this.headlessHydrationState.set(
+              ptyId,
+              this.providerSnapshotPreferredPtys.has(ptyId) ? 'incomplete' : 'done'
+            )
           }
         }
       })
@@ -206,30 +214,19 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
   ): void {
     const model = this.getOrCreateHeadlessTerminal(ptyId)
     const outputObservedAt = Date.now()
-    if (model instanceof PendingHeadlessTerminal) {
-      model.defer(
-        (state) =>
-          this.queueHeadlessWrite(
-            state,
-            ptyId,
-            data,
-            outputSequence,
-            outputObservedAt,
-            forwardQueryReplies,
-            preScanned
-          ),
-        retainedChunkBytes(data, preScanned)
-      )
-      return
-    }
-    this.queueHeadlessWrite(
+    onHeadlessReady(
       model,
-      ptyId,
-      data,
-      outputSequence,
-      outputObservedAt,
-      forwardQueryReplies,
-      preScanned
+      (state) =>
+        this.queueHeadlessWrite(
+          state,
+          ptyId,
+          data,
+          outputSequence,
+          outputObservedAt,
+          forwardQueryReplies,
+          preScanned
+        ),
+      model instanceof PendingHeadlessTerminal ? retainedChunkBytes(data, preScanned) : 0
     )
   }
 
@@ -245,20 +242,24 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     const completion = state.writeChain.then(async () => {
       // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
       state.ownership.scan(data)
-      if (state.rendererSeedSeq !== undefined) {
-        if (outputSequence <= state.rendererSeedSeq) {
-          state.rendererSeedEscapeTail = advancePartialEscapeTail(
-            state.rendererSeedEscapeTail ?? '',
-            data
-          )
-          state.outputSequence = outputSequence
+      if (state.seedCoverage) {
+        const suffix = outputBeyondHeadlessSeed(state, data, outputSequence, preScanned)
+        if (suffix === 'covered') {
           return
         }
-        const escapeTail = state.rendererSeedEscapeTail
-        state.rendererSeedSeq = undefined
-        state.rendererSeedEscapeTail = undefined
-        if (escapeTail) {
-          await state.emulator.write(escapeTail)
+        if (suffix === 'unmappable') {
+          if (this.headlessTerminals.get(ptyId) === state) {
+            this.providerSnapshotPreferredPtys.add(ptyId)
+            this.headlessHydrationState.set(ptyId, 'incomplete')
+          }
+          return
+        }
+        if (suffix.data !== data) {
+          data = suffix.data
+          preScanned = undefined
+        }
+        if (suffix.escapeTail) {
+          await state.emulator.write(suffix.escapeTail)
         }
       }
       const chunks = splitFreebuffScreenUpdates(data, state.emulator.partialEscapeTailAnsi)

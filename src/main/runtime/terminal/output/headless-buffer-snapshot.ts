@@ -59,10 +59,9 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
       const scrollbackRows = opts.scrollbackRows ?? 0
       const snapshot = state.emulator.getSnapshot({ scrollbackRows })
       const terminalOwner = state.ownership.owner
-      const pendingEscapeTailAnsi =
-        state.rendererSeedSeq !== undefined
-          ? state.rendererSeedEscapeTail
-          : snapshot.pendingEscapeTailAnsi
+      const pendingEscapeTailAnsi = state.seedCoverage
+        ? state.seedCoverage.escapeTail
+        : snapshot.pendingEscapeTailAnsi
       const data = snapshot.rehydrateSequences + snapshot.snapshotAnsi
       return data.length > 0 || opts.includeEmpty === true
         ? this.preferTrackedLastTitle(ptyId, {
@@ -111,7 +110,7 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
   }
 
   // An exited PTY's held model answers only while no live PTY has taken its id.
-  private readableHeadlessTerminal(ptyId: string): HeadlessTerminalModel | undefined {
+  protected readableHeadlessTerminal(ptyId: string): HeadlessTerminalModel | undefined {
     return (
       this.headlessEmulatorGate.get(ptyId) ??
       (this.ptysById.get(ptyId)?.connected === true

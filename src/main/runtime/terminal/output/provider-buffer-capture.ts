@@ -19,6 +19,7 @@ import {
   terminalReadLimit
 } from './tail/terminal-tail-read'
 import { DEFAULT_TERMINAL_READ_LIMIT } from './tail/terminal-tail-limits'
+import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { loadHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import {
   projectTerminalTailLines,
@@ -42,24 +43,21 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
     data: string
     cols: number
     rows: number
-  }): Promise<RuntimeTerminalProjection> {
+  }): Promise<RuntimeTerminalProjection | null> {
     if (snapshot.data.length === 0) {
       return { lines: [] }
     }
-    const HeadlessEmulator = await loadHeadlessEmulator().catch(() => null)
-    if (!HeadlessEmulator) {
-      return { lines: [] }
-    }
-    const emulator = new HeadlessEmulator({
-      cols: snapshot.cols,
-      rows: snapshot.rows,
-      scrollback: 0
-    })
+    let emulator: HeadlessEmulator | undefined
     try {
+      const Emulator = await loadHeadlessEmulator()
+      emulator = new Emulator({ cols: snapshot.cols, rows: snapshot.rows, scrollback: 0 })
       await emulator.write(`\x1b[2J\x1b[3J\x1b[H${snapshot.data}`)
       return projectTerminalVisibleLines(emulator)
+    } catch {
+      // An unavailable parser says nothing about the contents of the provider's screen.
+      return null
     } finally {
-      emulator.dispose()
+      emulator?.dispose()
     }
   }
 
@@ -280,7 +278,7 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
       // Live bytes ordered after the provider frame make that frame stale.
       return this.ptyLifecycleGenerationById.get(ptyId) === generation &&
         this.getPtyOutputSequence(ptyId) <= snapshot.seq
-        ? projection
+        ? (projection ?? { lines: [] })
         : { lines: [] }
     }
     const data = `${snapshot.scrollbackAnsi ?? ''}${snapshot.data}`

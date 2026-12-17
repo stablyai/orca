@@ -292,6 +292,11 @@ export function normalizeModulePath(id: string): string {
   return id.replaceAll('\\', '/')
 }
 
+function lazyDomainChunk(normalized: string): string {
+  const match = MAIN_LAZY_DOMAIN_RULES.find((rule) => rule.pattern.test(normalized))
+  return match?.chunk ?? `${PACKED_LAZY_CHUNK_PREFIX}misc`
+}
+
 export function classifyMainLazyChunk(id: string): string {
   const normalized = normalizeModulePath(id)
   // Windows host and automatic move recovery run independently of drive conversion requests.
@@ -307,12 +312,7 @@ export function classifyMainLazyChunk(id: string): string {
   if (normalized.includes('/src/main/codex/history/backfill/')) {
     return `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`
   }
-  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
-    if (rule.pattern.test(normalized)) {
-      return rule.chunk
-    }
-  }
-  return `${PACKED_LAZY_CHUNK_PREFIX}misc`
+  return lazyDomainChunk(normalized)
 }
 
 export function classifyPackedBackendLazyChunk(id: string): string {
@@ -329,10 +329,6 @@ export function classifyPackedBackendLazyChunk(id: string): string {
   if (normalized.includes('/src/main/runtime/orchestration/workers/transcripts/')) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
   }
-  for (const rule of MAIN_LAZY_DOMAIN_RULES) {
-    if (rule.pattern.test(normalized)) {
-      return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${rule.chunk.slice(PACKED_LAZY_CHUNK_PREFIX.length)}`
-    }
-  }
-  return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`
+  const domain = lazyDomainChunk(normalized).slice(PACKED_LAZY_CHUNK_PREFIX.length)
+  return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}${domain}`
 }

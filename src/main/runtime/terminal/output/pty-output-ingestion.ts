@@ -132,6 +132,8 @@ export abstract class OrcaRuntimeWithOnPtyData extends OrcaRuntimeWithPreparePty
     this.maybeHydrateHeadlessFromRenderer(ptyId, true)
     // The shared tracker processes every title in byte order, preserving coalesced working-to-idle transitions (#1083).
     this.trackHeadlessTerminalData(ptyId, data, outputSequence, forwardQueryReplies, {
+      rawLength: sequenceChars,
+      transformed,
       escapeTail,
       ...(oscScan.headlessOscTitle ? { oscTitle: oscScan.headlessOscTitle } : {})
     })

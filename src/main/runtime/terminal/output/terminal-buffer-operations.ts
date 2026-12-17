@@ -7,9 +7,9 @@ import {
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type {
   HeadlessSeedMetadata,
-  ProviderTerminalBufferWait
+  ProviderTerminalBufferWait,
+  RuntimeTerminalBufferSnapshot
 } from '../records/runtime-terminal-state-records'
-import type { OrcaRuntimeWithSerializeTerminalBufferFromAvailableState } from './terminal-buffer-selection'
 import { OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged } from '../layout/terminal-view-presence'
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import {
@@ -31,12 +31,6 @@ import type { AgentStatus } from '../../../../shared/agent-status/title/agent-ti
 
 export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRuntimeWithNotifyRemoteTerminalViewPresenceChanged {
   protected abstract readCaughtUpRuledScreen(ptyId: string): RuledScreen | null
-  protected abstract serializePreferredRestoredTerminalBuffer(
-    ptyId: string,
-    opts?: { scrollbackRows?: number }
-  ): ReturnType<
-    OrcaRuntimeWithSerializeTerminalBufferFromAvailableState['serializePreferredRestoredTerminalBuffer']
-  >
   protected abstract serializeHeadlessTerminalBuffer(
     ptyId: string,
     opts?: { scrollbackRows?: number; includeEmpty?: boolean }
@@ -112,38 +106,11 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     return this.serializeHeadlessTerminalBuffer(ptyId, { ...opts, includeEmpty: true })
   }
 
-  async serializeHiddenOutputRecoveryBuffer(
+  serializeHiddenOutputRecoveryBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
-  ): Promise<{
-    data: string
-    frameRestoreAnsi?: string
-    cols: number
-    rows: number
-    cwd?: string | null
-    lastTitle?: string
-    seq?: number
-    source?: 'headless' | 'renderer'
-    oscLinks?: TerminalOscLinkRange[]
-    alternateScreen?: boolean
-    scrollbackAnsi?: string
-    pendingEscapeTailAnsi?: string
-    terminalOwner?: 'shell'
-  } | null> {
-    const restoredSnapshot = await this.serializePreferredRestoredTerminalBuffer(ptyId, opts)
-    if (restoredSnapshot) {
-      return restoredSnapshot
-    }
-    const headlessSnapshot = await this.serializeHeadlessTerminalBuffer(ptyId, {
-      ...opts,
-      includeEmpty: true
-    })
-    if (headlessSnapshot) {
-      return headlessSnapshot
-    }
-    // Before headless state exists, use the mounted xterm for desktop recovery instead of falsely reporting no snapshot.
-    const rendererSnapshot = await this.serializeRendererTerminalBuffer(ptyId, opts)
-    return rendererSnapshot ?? this.serializeProviderTerminalBuffer(ptyId, opts)
+  ): Promise<RuntimeTerminalBufferSnapshot | null> {
+    return this.serializeTerminalBufferFromAvailableState(ptyId, opts, true)
   }
 
   async clearTerminalBuffer(handle: string): Promise<{ handle: string; cleared: boolean }> {

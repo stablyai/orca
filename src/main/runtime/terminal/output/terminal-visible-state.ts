@@ -77,14 +77,15 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
   protected async loadVisibleTerminalState(
     ptyId: string
   ): Promise<RuntimeVisibleTerminalState | null> {
+    const generation = this.getPtyLifecycleGeneration(ptyId)
     const model = this.headlessEmulatorGate.get(ptyId)
     if (model instanceof PendingHeadlessTerminal) {
       const state = await model.ready.promise
-      if (!state) {
-        return null
-      }
-      await state.writeChain
-      if (this.headlessTerminals.get(ptyId) !== state) {
+      await state?.writeChain
+      if (
+        this.ptyLifecycleGenerationById.get(ptyId) !== generation ||
+        this.headlessEmulatorGate.get(ptyId) !== (state ?? undefined)
+      ) {
         return null
       }
     }
@@ -92,23 +93,14 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       return this.readHeadlessVisibleTerminalState(ptyId)
     }
 
-    const generation = this.getPtyLifecycleGeneration(ptyId)
-    const outputSequence = this.getPtyOutputSequence(ptyId)
     const cached = this.readCurrentProviderVisibleState(ptyId)
     if (cached) {
       return cached
     }
     const trackedMode = this.providerModeTrackersByPtyId.get(ptyId)
-    if (trackedMode && !trackedMode.isAlternateScreen) {
+    if (trackedMode && !trackedMode.isAlternateScreen && this.headlessTerminals.has(ptyId)) {
       const headlessState = await this.readHeadlessVisibleTerminalState(ptyId)
-      return headlessState
-        ? { ...headlessState, isAlternateScreen: false }
-        : {
-            lines: [],
-            isAlternateScreen: false,
-            sequence: outputSequence,
-            generation
-          }
+      return headlessState ? { ...headlessState, isAlternateScreen: false } : null
     }
     return this.captureProviderVisibleState(ptyId)
   }
@@ -159,7 +151,10 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     generation: number,
     snapshot: PtyProviderBufferSnapshot | null
   ): Promise<RuntimeVisibleTerminalState | null> {
-    if (!snapshot || this.getPtyLifecycleGeneration(ptyId) !== generation) {
+    if (this.ptyLifecycleGenerationById.get(ptyId) !== generation) {
+      return null
+    }
+    if (!snapshot) {
       this.providerVisibleRetryAtByPtyId.set(ptyId, Date.now() + VISIBLE_TERMINAL_SNAPSHOT_RETRY_MS)
       return null
     }
@@ -174,7 +169,8 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     }
     const projection = snapshot.visibleProjection ?? (await this.parseVisibleSnapshot(snapshot))
     if (
-      this.getPtyLifecycleGeneration(ptyId) !== generation ||
+      !projection ||
+      this.ptyLifecycleGenerationById.get(ptyId) !== generation ||
       this.getPtyOutputSequence(ptyId) > snapshot.seq
     ) {
       return null
@@ -324,7 +320,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
       if (!snapshot || snapshot.data.length === 0) {
         return { lines: [] }
       }
-      return await this.parseVisibleSnapshot(snapshot)
+      return (await this.parseVisibleSnapshot(snapshot)) ?? { lines: [] }
     } catch {
       return { lines: [] }
     }
