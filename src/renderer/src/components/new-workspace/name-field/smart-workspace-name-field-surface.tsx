@@ -107,19 +107,21 @@ function SmartWorkspaceSourcePopover({
           </div>
         )}
       >
-        <SourceResults.WithFallback
-          fallback={
-            // Suspense can hold even a fast Retry for 300 ms before revealing the results.
-            <DelayedLoadingStatus
-              label={t('common.loading', 'Loading…')}
-              delayMs={350}
-              className="mx-3 my-2"
-            />
-          }
-          recoveryEnabled={sourcesOpen}
-          controller={controller}
-          t={t}
-        />
+        {/* Radix keeps content during exit. Only already loaded results can animate out. */}
+        {sourcesOpen || SourceResults.isLoaded() ? (
+          <SourceResults.WithFallback
+            fallback={
+              // Suspense can hold even a fast Retry for 300 ms before revealing the results.
+              <DelayedLoadingStatus
+                label={t('common.loading', 'Loading…')}
+                delayMs={350}
+                className="mx-3 my-2"
+              />
+            }
+            controller={controller}
+            t={t}
+          />
+        ) : null}
       </RecoverableRenderErrorBoundary>
     </PopoverContent>
   )

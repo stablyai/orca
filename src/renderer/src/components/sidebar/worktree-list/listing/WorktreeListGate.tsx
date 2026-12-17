@@ -175,7 +175,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
         list !== document.activeElement &&
         !useAppStore.getState().pendingRevealWorktree?.beginRename
       ) {
-        focusProjects(() => list ?? null)
+        focusProjects(() => list ?? container?.querySelector('button') ?? null)
       }
     } else if (container && !list && document.activeElement === document.body) {
       container.querySelectorAll('button')[focus]?.focus({ preventScroll: true })

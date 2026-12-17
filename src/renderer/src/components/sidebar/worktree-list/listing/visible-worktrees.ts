@@ -1,10 +1,6 @@
 import { computeVisibleWorktrees, type VisibleWorktreeOptions } from './compute-visible-worktrees'
 
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import {
-  getVisibleWorkspaceHostIdSet,
-  worktreeMatchesVisibleHost
-} from './visible-worktree-host-scope'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import {
   buildWorktreeComparator,
@@ -123,16 +119,11 @@ function computeUnmountedVisibleWorktrees(
     sortedKeys = sorted.map(getWorktreeHostIdentity)
   }
 
-  const visibleHostIds = getVisibleWorkspaceHostIdSet(state)
+  // Host filtering precedes lineage injection so a folded parent stays the shortcut target.
   const visible = computeVisibleWorktrees(selectWorktreesByRepo(state), sortedKeys, {
     ...options,
     sortedByHostIdentity: true
-  }).filter(
-    (worktree) =>
-      !worktree.isArchived &&
-      (projectWindowScope !== undefined ||
-        worktreeMatchesVisibleHost(worktree, visibleHostIds, repoMap, defaultHostId))
-  )
+  })
   // The mounted lists hide a VM's checkout until its create finishes; digits must not reach it.
   const withoutHidden = withoutHiddenVmWorktrees(visible, readHiddenVmCheckouts())
   if (!projectWindowScope) {

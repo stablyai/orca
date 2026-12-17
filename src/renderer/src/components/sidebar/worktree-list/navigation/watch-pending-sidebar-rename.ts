@@ -1,7 +1,14 @@
+import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { useAppStore } from '@/store'
 import { focusedTabSelectionKey } from '@/store/slices/tabs/focused-tab-selection-key'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../../shared/workspace/identity/workspace-scope'
+
+const retryButton = () => document.querySelector('[data-chunk-recovery="sidebar.worktree-list"]')
+
+export function watchHeldRename(cancel: () => void): () => void {
+  return watchPendingSidebarRename(retryButton, cancel)
+}
 
 // Only a rename can transfer focus when the lazy row eventually mounts.
 export function watchPendingSidebarRename(root: () => Node | null, cancel: () => void): () => void {
@@ -15,6 +22,12 @@ export function watchPendingSidebarRename(root: () => Node | null, cancel: () =>
     ) {
       cancel()
     }
+  }
+  const onKeyDown = ({ key, target }: KeyboardEvent): void => {
+    if ((key === 'Enter' || key === ' ') && target && target === retryButton()) {
+      return
+    }
+    cancel()
   }
   const ui = ['activeView', 'activeModal', 'sidebarOpen', 'sidebarBody'] as const
   const ids = ['activeWorkspaceKey', 'activeWorktreeId', 'activeWorkspaceExecutionHostId'] as const
@@ -34,11 +47,15 @@ export function watchPendingSidebarRename(root: () => Node | null, cancel: () =>
     }
   }
   const stopTabs = subscribeAppStoreKeys(['groupsByWorktree', 'activeGroupIdByWorktree'], checkTabs)
+  addAppKeyListener('keydown', onKeyDown, { first: true })
+  window.addEventListener('beforeinput', cancel, true)
   document.addEventListener('focusin', cancelOutside, true)
   document.addEventListener('pointerdown', cancelOutside, true)
   return () => {
     unsubscribe()
     stopTabs()
+    removeAppKeyListener('keydown', onKeyDown)
+    window.removeEventListener('beforeinput', cancel, true)
     document.removeEventListener('focusin', cancelOutside, true)
     document.removeEventListener('pointerdown', cancelOutside, true)
   }

@@ -9,29 +9,11 @@ import { appStoreActions } from '@/store/actions'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { sidebarRevealTargetKey } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
-import { watchPendingSidebarRename } from './watch-pending-sidebar-rename'
+import { watchHeldRename } from './watch-pending-sidebar-rename'
 
 type HeldRequest = {
   detail: ScrollToCurrentWorkspaceRevealRequestDetail | undefined
   targetKey: string | null
-}
-
-function watchHeldRename(cancel: () => void): () => void {
-  const retry = () => document.querySelector('[data-chunk-recovery="sidebar.worktree-list"]')
-  const stop = watchPendingSidebarRename(retry, cancel)
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if ((event.key === 'Enter' || event.key === ' ') && event.target === retry()) {
-      return
-    }
-    cancel()
-  }
-  window.addEventListener('keydown', onKeyDown, true)
-  window.addEventListener('beforeinput', cancel, true)
-  return () => {
-    stop()
-    window.removeEventListener('keydown', onKeyDown, true)
-    window.removeEventListener('beforeinput', cancel, true)
-  }
 }
 
 /** Projects waits for its listener. Agents redirects both sections to the workspaces body. */
