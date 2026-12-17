@@ -10,6 +10,8 @@ import {
 import type { NativeChatLiveLine } from '../transcript/row-content/native-chat-live-line'
 import { nativeChatToolCategory, type NativeChatToolCategory } from './native-chat-tool-icon'
 import { nativeChatFullCommand } from './native-chat-tool-input-text'
+import { mcpToolIdentity } from './native-chat-tool-identity'
+import { nativeChatToolLineLabel, type NativeChatToolRowVerb } from './native-chat-tool-line-label'
 import { nativeChatToolRunHeader, type NativeChatLiveStep } from './native-chat-tool-run-header'
 import {
   nativeChatToolRunSentence,
@@ -23,16 +25,25 @@ export type NativeChatLiveStepFacts = {
   calls: readonly NativeChatToolCallBlock[]
   /** The newest call's command first line or target. */
   newestText: string | null
-  newestCategory: NativeChatToolCategory
   /** Full commands or paths, newline-joined. */
   title: string | null
   startedAt: number | null
+  row: ReturnType<typeof nativeChatToolLineLabel> | null
 }
 
 export type NativeChatLiveStepWords = NativeChatToolRunSentenceWords & {
-  runningPreview: (preview: string) => string
-  editing: (target: string) => string
+  row: (verb: NativeChatToolRowVerb) => string
   detail: (label: string, detail: string) => string
+}
+
+/** A running row's words: "Reading notes.log", or "Server / tool" for a verbless MCP call. */
+export function nativeChatLiveRowText(
+  call: NativeChatToolCallBlock,
+  row: { verb: string | null; target: string }
+): string {
+  const mcp = mcpToolIdentity(call.name, call.mcpIdentity)
+  const name = row.verb ?? (mcp ? `${mcp.server} / ${mcp.tool}` : call.name)
+  return row.target ? `${name} ${row.target}` : name
 }
 
 function callFacts(call: NativeChatToolCallBlock): {
@@ -58,35 +69,32 @@ export function nativeChatLiveStepFacts(step: NativeChatLiveStep): NativeChatLiv
   const facts = step.calls.map(callFacts)
   const newest = facts.at(-1)!
   const titles = facts.flatMap((fact) => (fact.title ? [fact.title] : []))
+  const row = step.calls.length === 1 ? nativeChatToolLineLabel(step.newest) : null
   return {
     key: JSON.stringify([
       step.startedAt,
       step.calls.map((call, index) => [call.callId, call.name, facts[index]!.category]),
       newest.text,
-      titles
+      titles,
+      row
     ]),
     calls: step.calls,
     newestText: newest.text,
-    newestCategory: newest.category,
     title: titles.length > 0 ? titles.join('\n') : null,
-    startedAt: step.startedAt
+    startedAt: step.startedAt,
+    row
   }
 }
 
-/** "Running npm test", "Editing greet.py", else the live sentence and the newest call's words. */
 export function nativeChatLiveStepLabel(
   facts: NativeChatLiveStepFacts,
   words: NativeChatLiveStepWords
 ): string {
-  const text = facts.newestText
-  if (facts.calls.length === 1 && text) {
-    if (facts.newestCategory === 'unknown') {
-      return words.runningPreview(text)
-    }
-    if (facts.newestCategory === 'fileChange') {
-      return words.editing(text)
-    }
+  const { row } = facts
+  if (row) {
+    return nativeChatLiveRowText(facts.calls[0]!, { ...row, verb: row.verb && words.row(row.verb) })
   }
+  const text = facts.newestText
   const sentence = nativeChatToolRunSentence(facts.calls, { live: true }, words) ?? ''
   return text ? words.detail(sentence, text) : sentence
 }

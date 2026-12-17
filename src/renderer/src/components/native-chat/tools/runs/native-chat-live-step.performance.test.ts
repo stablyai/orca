@@ -77,7 +77,7 @@ const slotInput = (messages: NativeChatMessage[]) => {
   }
 }
 
-const wordSpies = (['runningPreview', 'editing', 'detail'] as const).map((k) =>
+const wordSpies = (['row', 'detail'] as const).map((k) =>
   vi.spyOn(runLabel.NATIVE_CHAT_LIVE_STEP_WORDS, k)
 )
 const formats = () => wordSpies.reduce((sum, s) => sum + s.mock.calls.length, 0)

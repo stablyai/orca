@@ -30,6 +30,7 @@ import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpand
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
 import { NativeChatLiveStepText } from '../../conversation/turns/NativeChatLiveStepClock'
+import { nativeChatLiveRowText } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import { nativeChatLiveStepOf } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 
 const TARGET_CLASS =
@@ -138,7 +139,7 @@ export function NativeChatToolLine({
   // A call opens to its output; its arguments are the row's own words, bar a shortened command.
   const fullCommand = label?.commandDetail ?? null
   const commandAlone = label?.command === true && label.verb !== null && label.target.length > 0
-  const liveLabel = [label?.verb ?? name, label?.target].filter(Boolean).join(' ')
+  const liveLabel = isCall && label ? nativeChatLiveRowText(block, label) : ''
 
   return (
     <div>
