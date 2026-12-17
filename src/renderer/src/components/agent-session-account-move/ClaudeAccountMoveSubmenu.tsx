@@ -84,24 +84,27 @@ export function ClaudeAccountMoveSubmenu({
           ? getClaudeAccountLabel(accounts, null)
           : t('components.agentSessionAccountMove.ownFolder', 'Own Claude folder')
       : null
-  const choices: ClaudeAccountMoveChoice[] | 'loading' | 'failed' =
-    typeof loaded === 'object'
-      ? [
-          null,
-          ...loaded.accounts.accounts.filter((account) => account.managedAuthRuntime !== 'wsl')
-        ].map((account) => {
-          const id = account?.id ?? null
-          return {
-            id,
-            label: getClaudeAccountLabel(loaded.accounts, id),
-            needsSignIn: account
-              ? account.needsSignIn === true
-              : loaded.session.systemDefaultNeedsSignIn,
-            otherOrganization: loaded.session.otherOrganization.includes(id),
-            current: Boolean(folder && isClaudePaneOnAccount(folder, id, loaded.accounts))
-          }
-        })
-      : loaded
+  const sessionId = typeof loaded === 'object' ? loaded.session.sessionId : null
+  const choices: ClaudeAccountMoveChoice[] | 'loading' | 'failed' | 'no-session' =
+    typeof loaded !== 'object'
+      ? loaded
+      : sessionId === null
+        ? 'no-session'
+        : [
+            null,
+            ...loaded.accounts.accounts.filter((account) => account.managedAuthRuntime !== 'wsl')
+          ].map((account) => {
+            const id = account?.id ?? null
+            return {
+              id,
+              label: getClaudeAccountLabel(loaded.accounts, id),
+              needsSignIn: account
+                ? account.needsSignIn === true
+                : loaded.session.systemDefaultNeedsSignIn,
+              otherOrganization: loaded.session.otherOrganization.includes(id),
+              current: Boolean(folder && isClaudePaneOnAccount(folder, id, loaded.accounts))
+            }
+          })
   return (
     <ClaudeAccountMoveSubmenuView
       menuKind={menuKind}
@@ -109,14 +112,16 @@ export function ClaudeAccountMoveSubmenu({
       disabled={pane.blocked !== null}
       currentLabel={currentLabel}
       choices={choices}
-      onPick={(choice) =>
-        void runClaudeAccountMove(t, {
-          paneKey: pane.paneKey,
-          sessionId: typeof loaded === 'object' ? loaded.session.sessionId : null,
-          accountId: choice.id,
-          label: choice.label
-        })
-      }
+      onPick={(choice) => {
+        if (sessionId !== null) {
+          void runClaudeAccountMove(t, {
+            paneKey: pane.paneKey,
+            sessionId,
+            accountId: choice.id,
+            label: choice.label
+          })
+        }
+      }}
       onRetry={() => {
         setLoaded('loading')
         setAttempt((count) => count + 1)
@@ -128,7 +133,7 @@ export function ClaudeAccountMoveSubmenu({
 type ClaudeAccountMoveRequest = {
   paneKey: string
   /** The conversation the menu opened on; Stop and move leaves a newer one in the pane alone. */
-  sessionId: string | null
+  sessionId: string
   accountId: string | null
   label: string
 }

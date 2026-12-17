@@ -50,7 +50,8 @@ const MENU_PARTS = {
 } as const
 
 /** The "Claude account ▸" submenu as shown: the trigger names the current account, and the
- *  choices are 'loading' or 'failed' until the account list arrives. */
+ *  choices are 'loading' or 'failed' until the account list arrives, or 'no-session' while the
+ *  terminal runs no conversation Orca knows, since a move binds to one. */
 export function ClaudeAccountMoveSubmenuView({
   menuKind,
   separator,
@@ -65,7 +66,7 @@ export function ClaudeAccountMoveSubmenuView({
   separator?: 'before' | 'after'
   disabled: boolean
   currentLabel: string | null
-  choices: readonly ClaudeAccountMoveChoice[] | 'loading' | 'failed'
+  choices: readonly ClaudeAccountMoveChoice[] | 'loading' | 'failed' | 'no-session'
   onPick: (choice: ClaudeAccountMoveChoice) => void
   onRetry: () => void
 }): React.JSX.Element {
@@ -98,10 +99,15 @@ export function ClaudeAccountMoveSubmenuView({
             <Item disabled>
               {t('components.agentSessionAccountMove.loading', 'Loading accounts…')}
             </Item>
-          ) : choices === 'failed' ? (
+          ) : choices === 'failed' || choices === 'no-session' ? (
             <>
               <Item disabled>
-                {t('components.agentSessionAccountMove.loadFailed', 'Could not load accounts.')}
+                {choices === 'failed'
+                  ? t('components.agentSessionAccountMove.loadFailed', 'Could not load accounts.')
+                  : t(
+                      'components.agentSessionAccountMove.noSession',
+                      'Orca does not know which conversation this terminal runs.'
+                    )}
               </Item>
               <Item
                 onSelect={(event) => {
