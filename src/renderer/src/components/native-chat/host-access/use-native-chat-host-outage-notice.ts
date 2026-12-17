@@ -39,18 +39,19 @@ export function useNativeChatHostOutageNotice(
     }
   }
   const offline = outage.kind === 'offline'
+  const text = offline
+    ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {
+        hostName: outage.hostLabel
+      })
+    : t('components.native-chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', {
+        hostName: outage.hostLabel
+      })
   return {
     key: 'host-outage',
     kind: 'host',
     tone: offline ? 'warning' : 'muted',
-    text: offline
-      ? t('components.native-chat.hostOutage.offline', '{{hostName}} is offline', {
-          hostName: outage.hostLabel
-        })
-      : t('components.native-chat.hostOutage.reconnecting', '{{hostName}} is reconnecting…', {
-          hostName: outage.hostLabel
-        }),
-    ...(offline ? { content: nativeChatHostOfflineNoticeContent(outage.hostLabel) } : {}),
+    text,
+    ...(offline ? { content: nativeChatHostOfflineNoticeContent(text, outage.hostLabel) } : {}),
     ...(outage.canReconnect
       ? {
           action: {

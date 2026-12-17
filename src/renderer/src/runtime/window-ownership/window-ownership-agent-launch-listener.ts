@@ -160,13 +160,16 @@ export function createWindowOwnershipAgentLaunchHandler(
   }
 }
 
-/** Receive main-routed cross-window agent launches for workspaces owned by this window. */
-export function installWindowOwnershipAgentLaunchListener(unsubs: (() => void)[]): void {
-  const ownership = typeof window !== 'undefined' ? window.api?.ownership : undefined
-  if (!ownership?.onLaunchAgent || !ownership?.replyLaunchAgentResult) {
-    return
-  }
-  const handler = createWindowOwnershipAgentLaunchHandler({
+type OwnerWindowLaunchBridge = Pick<
+  NonNullable<Window['api']['ownership']>,
+  'get' | 'replyLaunchAgentResult'
+>
+
+/** The handler for main-routed cross-window agent launches into workspaces this window owns. */
+export function createOwnerWindowAgentLaunchHandler(
+  ownership: OwnerWindowLaunchBridge
+): ReturnType<typeof createWindowOwnershipAgentLaunchHandler> {
+  return createWindowOwnershipAgentLaunchHandler({
     isWorkspaceOwned: (workspace) =>
       isWorkspaceOwnedByThisWindow(workspace.workspaceKey, workspace.hostId),
     isWorkspaceReleasing: (identity) => isWorkspaceReleasingInThisWindow(identity),
@@ -191,9 +194,4 @@ export function installWindowOwnershipAgentLaunchListener(unsubs: (() => void)[]
     executeLaunch: executeOwnerWindowAgentLaunch,
     reply: (ack) => ownership.replyLaunchAgentResult(ack)
   })
-  unsubs.push(
-    ownership.onLaunchAgent((request) => {
-      void handler.handle(request)
-    })
-  )
 }
