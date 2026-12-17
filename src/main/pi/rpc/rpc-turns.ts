@@ -38,8 +38,8 @@ export class PiRpcTurns {
   private opening = false
 
   constructor(private readonly deps: PiRpcTurnDeps) {
-    const context = new PiRpcContextUsage()
-    this.compaction = new PiRpcCompaction(context)
+    const context = new PiRpcContextUsage(deps, () => (this.stopped ? undefined : this.active))
+    this.compaction = new PiRpcCompaction(context, deps)
     this.messages = new PiRpcMessages(deps.generation, context)
     this.usage = new PiRpcUsageReadBack(context, deps, () => this.ended)
     this.idleCheck = new PiRpcIdleCheck({
@@ -48,6 +48,7 @@ export class PiRpcTurns {
       current: (revision) =>
         !this.ended && this.settling && !this.compaction.running && revision === this.revision,
       settled: (state) => {
+        deps.onStateObserved?.(state)
         this.usage.modelInForce(state.model ?? undefined)
         this.finish()
       },
@@ -212,6 +213,7 @@ export class PiRpcTurns {
 
   stop(): void {
     this.stopped = true
+    this.deps.onInterrupt?.()
   }
 
   beginCommand(command: StructuredAgentSessionCommandRun): void {

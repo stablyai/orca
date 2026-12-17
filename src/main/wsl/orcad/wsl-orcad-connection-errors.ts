@@ -29,6 +29,17 @@ export class WslDistroNotRunningError extends Error {
   }
 }
 
+/**
+ * A running list read past a background wsl.exe's unasked death no longer names the distro: a
+ * proven stop. A fence that only heard a stop note (a guest shell's or a holder's exit) proves none.
+ */
+export class WslDistroConfirmedStoppedError extends WslDistroNotRunningError {
+  constructor(distro: string) {
+    super(distro)
+    this.name = 'WslDistroConfirmedStoppedError'
+  }
+}
+
 /** A no-boot gate couldn't read WSL's running list: nothing was started, and the verdict is open. */
 export class WslDistroUnverifiableConnectError extends Error {
   constructor(distro: string) {
