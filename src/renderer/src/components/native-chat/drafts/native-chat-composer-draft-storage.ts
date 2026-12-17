@@ -10,6 +10,11 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../../share
 import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
+import {
+  MAX_NATIVE_CHAT_CITATIONS,
+  NativeChatCitationSchema,
+  type NativeChatCitation
+} from '../../../../../shared/native-chat/input/quotes/native-chat-citation'
 
 export type NativeChatComposerDraftImage = {
   id: string
@@ -36,6 +41,8 @@ export type NativeChatComposerDraft = {
   readonly skillOrigin?: string
   readonly images: readonly NativeChatComposerDraftImage[]
   readonly targetSelection?: NativeChatComposerTargetSelection
+  /** The reply passages the text quotes, by the group each was added as. */
+  readonly citations?: readonly NativeChatCitation[]
 }
 
 /** The workspace whose chat the draft was written in; its removal deletes the draft. */
@@ -207,6 +214,9 @@ export function parseStoredNativeChatComposerDraft(
     : undefined
   const owner = parseOwner(value.owner)
   const parsedDocument = isEditorDocument(document) ? document : undefined
+  const citations = NativeChatCitationSchema.array()
+    .max(MAX_NATIVE_CHAT_CITATIONS)
+    .safeParse(value.citations)
   const rawSkillOrigin =
     typeof value.skillOrigin === 'string' && value.skillOrigin !== ''
       ? value.skillOrigin
@@ -227,7 +237,8 @@ export function parseStoredNativeChatComposerDraft(
     images: images.flatMap((image) => parseImage(image) ?? []),
     savedAt,
     ...(owner ? { owner } : {}),
-    ...(targetSelection ? { targetSelection } : {})
+    ...(targetSelection ? { targetSelection } : {}),
+    ...(citations.success && citations.data.length ? { citations: citations.data } : {})
   }
 }
 
@@ -261,6 +272,8 @@ export type NativeChatComposerDraftChange = {
   images?: readonly NativeChatComposerDraftImage[]
   /** Present, even as undefined, to replace the picked agent. */
   targetSelection?: NativeChatComposerTargetSelection
+  /** Present to replace the quote sources the text holds. */
+  citations?: readonly NativeChatCitation[]
   /** Text shown but never saved while the draft still holds exactly it. */
   unsavedText?: string
   /** A new draft's owner when its chat may no longer be open to name it: the one it was begun in. */

@@ -301,6 +301,8 @@ export function useNativeChatNavigation({
   })
   return {
     beginNavigation,
+    startHistoryJump,
+    releaseHistory,
     selectRailItem,
     revealDiff,
     revealItem,

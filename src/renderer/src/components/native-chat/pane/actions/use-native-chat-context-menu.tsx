@@ -305,7 +305,7 @@ export function useNativeChatContextMenu({
             target={target}
             onQuote={(text) => {
               flushSync(() => setState((prev) => ({ ...prev, open: false })))
-              composerRef.current?.appendText(formatNativeChatQuote(text))
+              composerRef.current?.appendQuote?.(formatNativeChatQuote(text), target.quoteCitation)
             }}
             rewind={rewind}
           />

@@ -19,6 +19,7 @@ import {
   type QueuedMessageEdit
 } from '../../../../../../shared/native-chat/input/queued-messages/queued-message-edit'
 import { pickedSkillsInText } from '../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { sentNativeChatCitations } from '../../../../../../shared/native-chat/input/quotes/native-chat-citation'
 import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { promptSkillRefs } from '../../composer/editor/native-chat-prompt-document'
 import {
@@ -102,7 +103,8 @@ export function createNativeChatQueuedEditDraft(
 export function nativeChatQueuedEditInput(
   edit: NativeChatQueuedEditDraft,
   imagesCapable: boolean,
-  skillsCapable: boolean
+  skillsCapable: boolean,
+  citationsCapable: boolean
 ): QueuedMessageEdit {
   const draft = readNativeChatComposerDraft(edit.scopeKey)
   const words = imageReferencesToPromptMarkers(
@@ -123,7 +125,8 @@ export function nativeChatQueuedEditInput(
     ...(imagesCapable ? { images } : {}),
     ...(skillsCapable
       ? { skills: pickedSkillsInText(text, promptSkillRefs(draft.document), ['$', '/']) }
-      : {})
+      : {}),
+    ...(citationsCapable && draft.citations?.length ? { citations: draft.citations } : {})
   }
 }
 
@@ -180,11 +183,16 @@ export function handBackNativeChatQueuedEdit(
   }
   releaseNativeChatReplyScope(edit.scopeKey)
   const pending = nativeChatPendingAttachmentSnapshot(edit.scopeKey)
+  // The quotes the returned words still hold: the card's own and the ones added while editing.
+  const citations = dirty
+    ? sentNativeChatCitations(text, [...(edit.body.citations ?? []), ...(draft.citations ?? [])])
+    : []
   appendToNativeChatComposerDraft(edit.destination, {
     text,
     document,
     images,
-    pastedTextFiles: draft.pastedTextFiles
+    pastedTextFiles: draft.pastedTextFiles,
+    ...(citations.length ? { citations } : {})
   })
   redirectNativeChatEditDraft(edit.scopeKey, edit.destination)
   moveNativeChatPendingAttachments(edit.scopeKey, edit.destination)

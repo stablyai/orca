@@ -101,7 +101,12 @@ export async function dispatchNativeChatStructuredComposerText(
   skills: readonly AgentJournalSkillRef[] = [],
   intent: Pick<
     StructuredAgentSessionSendRequest,
-    'alternate' | 'prepareAttachments' | 'onSettled' | 'replyCustody' | 'targetSelection'
+    | 'alternate'
+    | 'prepareAttachments'
+    | 'onSettled'
+    | 'replyCustody'
+    | 'targetSelection'
+    | 'citations'
   > & { interactionModeCommand?: string } = {},
   onPending?: () => void
 ): Promise<Omit<StructuredAgentSessionCommandOutcome, 'handled'> & { revealsTranscript: boolean }> {

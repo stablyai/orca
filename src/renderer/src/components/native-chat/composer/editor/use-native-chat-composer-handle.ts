@@ -9,6 +9,14 @@ import { useNativeChatPastedTextFile } from '../../paste/use-native-chat-pasted-
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 import { glowNativeChatComposer } from '../../native-chat-composer-glow'
 import { stripNativeChatAddedText } from '../controls/native-chat-hidden-characters'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '../../drafts/native-chat-composer-draft-store'
+import {
+  MAX_NATIVE_CHAT_CITATIONS,
+  type NativeChatCitation
+} from '../../../../../../shared/native-chat/input/quotes/native-chat-citation'
 
 type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInsertion>[0] &
   Omit<UseNativeChatComposerPasteArgs, 'insertTypedText'> & {
@@ -19,6 +27,20 @@ type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInser
     /** Text this long pastes as a "Pasted text" file; defaults to chat's. */
     longPasteThreshold?: number
   }
+
+/** Record where a quote just appended to the draft came from; past the limit a quote stays plain.
+ *  `held` are the citations the draft had before its text changed: writing the text keeps only the
+ *  quotes it still carries, which drops one whose words the new quote repeats. */
+function addDraftCitation(
+  scopeKey: string,
+  citation: NativeChatCitation,
+  held: readonly NativeChatCitation[] | undefined
+): void {
+  if ((held?.length ?? 0) >= MAX_NATIVE_CHAT_CITATIONS) {
+    return
+  }
+  updateNativeChatComposerDraft(scopeKey, { citations: [...(held ?? []), citation] }, 'immediate')
+}
 
 /** Expose typed/pasted insertion to pane routing and return the paste handler. */
 export function useNativeChatComposerHandle(
@@ -50,6 +72,18 @@ export function useNativeChatComposerHandle(
       }
     },
     [appendPlainText, attachmentScopeKey]
+  )
+  const appendQuote = useCallback(
+    (text: string, citation: NativeChatCitation | null): void => {
+      const held = attachmentScopeKey
+        ? readNativeChatComposerDraft(attachmentScopeKey).citations
+        : undefined
+      appendPlainText(stripNativeChatAddedText(attachmentScopeKey, text))
+      if (citation && attachmentScopeKey && acceptsText()) {
+        addDraftCitation(attachmentScopeKey, citation, held)
+      }
+    },
+    [acceptsText, appendPlainText, attachmentScopeKey]
   )
 
   const focus = useCallback(
@@ -106,6 +140,7 @@ export function useNativeChatComposerHandle(
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
       appendText,
+      appendQuote,
       handlePasteEvent,
       pasteFromClipboard,
       attachGeneratedImage,
@@ -120,6 +155,7 @@ export function useNativeChatComposerHandle(
       insertPastedTextOrFile,
       acceptsText,
       appendText,
+      appendQuote,
       handlePasteEvent,
       pasteFromClipboard,
       attachGeneratedImage,

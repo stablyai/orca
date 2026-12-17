@@ -157,14 +157,14 @@ function createSendReservation(
     settlement,
     active: () => held() !== undefined,
     legacy: () => clearTimeout(deadline),
-    prepare: (input) => {
+    prepare: ({ text, attachments = [], skills, citations }) => {
       const current = held()
       if (!current) {
         return false
       }
       updateStructuredAgentSessionPendingSend(current.sessionId, current.clientMessageId, {
-        body: structuredAgentSessionSendBody(input.text, input.attachments ?? [], input.skills),
-        previewUris: (input.attachments ?? []).map((image) => image.previewUri)
+        body: structuredAgentSessionSendBody(text, attachments, skills, citations),
+        previewUris: attachments.map((image) => image.previewUri)
       })
       return true
     },

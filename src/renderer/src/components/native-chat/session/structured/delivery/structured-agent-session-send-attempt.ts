@@ -14,7 +14,10 @@ import type { AgentSessionWriteNoticePart } from '../../../../../../../shared/ag
 import { structuredAgentSessionMessageSendMutation } from '../../../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { structuredAgentSessionBlocksTooLarge } from '../../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { isStructuredAgentId } from '../../../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY } from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import {
+  AGENT_SESSION_SEND_CITATIONS_RUNTIME_CAPABILITY,
+  AGENT_SESSION_SEND_SKILLS_RUNTIME_CAPABILITY
+} from '../../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import {
   structuredAgentSessionSendEvidence,
   type StructuredAgentSessionSendAnswer,
@@ -153,6 +156,17 @@ export async function attemptStructuredAgentSessionSend(args: {
       ))
     ) {
       const { skills: _skills, ...compatibleBody } = body
+      body = compatibleBody
+    }
+    // An older host refuses a send body carrying `citations`; there the quotes stay plain text.
+    if (
+      body.citations?.length &&
+      !(await structuredAgentSessionHostSupports(
+        target,
+        AGENT_SESSION_SEND_CITATIONS_RUNTIME_CAPABILITY
+      ))
+    ) {
+      const { citations: _citations, ...compatibleBody } = body
       body = compatibleBody
     }
   } catch (error) {

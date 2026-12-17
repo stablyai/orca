@@ -49,7 +49,7 @@ export type ChainedSendReservation = {
   legacy: () => void
   active: () => boolean
   prepare: (
-    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills'>
+    input: Pick<StructuredAgentSessionSendInput, 'text' | 'attachments' | 'skills' | 'citations'>
   ) => boolean
   send: (target: RuntimeClientTarget) => unknown
 }
@@ -158,7 +158,9 @@ export function enqueueChainedSend(
         if (!reservation.active()) {
           return
         }
-        if (!reservation.prepare({ ...prepared, skills: input.skills })) {
+        if (
+          !reservation.prepare({ ...prepared, skills: input.skills, citations: input.citations })
+        ) {
           return
         }
         updateStructuredAgentSessionPendingSend(input.sessionId, reservation.clientMessageId, {

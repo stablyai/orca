@@ -7,6 +7,7 @@ import type { NativeChatStructuredComposerTransport } from './submit/native-chat
 import type { NativeChatComposerNotice } from './controls/native-chat-composer-notice'
 import type { NativeChatRecallSource } from '../drafts/native-chat-sent-prompt-history'
 import type { OrchestrationAgentReference } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { NativeChatCitation } from '../../../../../shared/native-chat/input/quotes/native-chat-citation'
 
 /** A room target `@` lists, e.g. a bot group's member or another bot from a bot's chat. */
 export type NativeChatRoomMention = {
@@ -127,6 +128,8 @@ export type NativeChatComposerHandle = {
   acceptsText: () => boolean
   /** Append text after a blank line and place the caret at its end; repeated additions stay separate; `glow` flashes the box once. */
   appendText: (text: string, options?: { glow?: boolean }) => void
+  /** Append a quoted selection, with the reply passage it was taken from, where it names one. */
+  appendQuote?: (text: string, citation: NativeChatCitation | null) => void
   /** Routes pane-level paste events back to the composer field. */
   handlePasteEvent: (event: {
     clipboardData: DataTransfer | null

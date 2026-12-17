@@ -42,6 +42,8 @@ import {
   remarkNativeChatFileDestinations
 } from './native-chat-markdown-file-destinations'
 import { remarkNativeChatListItemNumbers } from './native-chat-markdown-list-item-numbers'
+import { nativeChatCitationsIn, withNativeChatCitations } from './native-chat-citation-markdown'
+import type { NativeChatCitation } from '../../../../../shared/native-chat/input/quotes/native-chat-citation'
 import { createNativeChatItemLinkExtension } from './native-chat-markdown-item-links'
 import { NativeChatLinkPeek } from '../links/previews/NativeChatLinkPeek'
 import {
@@ -92,6 +94,8 @@ type NativeChatMarkdownProps = Omit<
   fadeAnimates?: boolean
   /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
   renderImages?: boolean
+  /** The sources the text's quote blocks were quoted from; each quote opens its passage. */
+  citations?: readonly NativeChatCitation[]
 }
 
 const NO_NAMES: readonly string[] = []
@@ -328,6 +332,7 @@ export function NativeChatMarkdown({
   slackMentions = false,
   fadeAnimates = true,
   renderImages = true,
+  citations,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
   const onLinkClick = useNativeChatLinkClick()
@@ -338,7 +343,8 @@ export function NativeChatMarkdown({
   // A Slack message's drawn form has its tokens drawn already.
   const chatSlackPeople = useContext(NativeChatSlackPeopleContext)
   const slackPeople = slackMentions ? null : chatSlackPeople
-  const extension = useMemo(
+  const cited = useMemo(() => nativeChatCitationsIn(content, citations), [content, citations])
+  const base = useMemo(
     () =>
       createNativeChatImageExtension(
         visualExtension,
@@ -361,6 +367,8 @@ export function NativeChatMarkdown({
       visualExtension
     ]
   )
+  // A quote the person added from a passage keeps its look and gains the way back to it.
+  const extension = useMemo(() => withNativeChatCitations(base, cited), [base, cited])
   const fileLinkExists = useNativeChatFileLinkExists(
     linkifyFilePaths && onLinkClick !== undefined,
     streaming

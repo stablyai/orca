@@ -17,6 +17,7 @@ import type { AgentSessionFailureRowWords } from '../failures/agent-session-fail
 import type { AgentSessionQuestionAnswer } from '../requests/prompts/agent-session-question-answer'
 import type { NativeChatToolMetadata } from '../../native-chat/tools/native-chat-tool-identity'
 import type { NativeChatBlock, NativeChatRole } from '../../native-chat/native-chat-types'
+import type { NativeChatCitation } from '../../native-chat/input/quotes/native-chat-citation'
 import type { AgentMessageSource } from './agent-session-message-source'
 import type { AgentSessionExecutionOptions } from '../options/protocol/agent-session-execution-options'
 import type { StructuredAgentSessionTargetSelection } from '../requests/structured-agent-session-send-mutation'
@@ -82,6 +83,9 @@ export type AgentJournalMessageItem = {
   /** The skills the user picked from the menu for this message, by the file the agent selects
    *  each by. The text still carries each `$name`; agents that select by name ignore this. */
   skills?: AgentJournalSkillRef[]
+  /** The reply passages this message quotes, by the group each was added as, so the quotes jump
+   *  back to them. Client-written; the provider never receives it, and its quotes stay in the text. */
+  citations?: NativeChatCitation[]
   /** Present on a message another agent sent through Orca; absent, the person's. Host-written,
    *  outside every fingerprint, never sent to the provider. */
   from?: AgentMessageSource

@@ -73,7 +73,8 @@ export function useNativeChatRewind(input: RewindInput) {
                   message.blocks,
                   undefined,
                   undefined,
-                  message.skills
+                  message.skills,
+                  message.citations
                 )
               }
             }

@@ -144,6 +144,7 @@ export function useStructuredAgentSessionSends(args: {
         ...wire,
         ...captured,
         ...(takesSkills && request?.skills?.length ? { skills: request.skills } : {}),
+        ...(request?.citations?.length ? { citations: request.citations } : {}),
         ...(stopping ? { sentWhileStopping: true as const } : {})
       })
       if (!sent) {

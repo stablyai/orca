@@ -50,6 +50,8 @@ export type QueuedEditTransport = {
   /** The host advertises `agent-session.queued-message-image-edit.v1`: Save may replace images. */
   imagesCapable?: boolean
   skillsCapable?: boolean
+  /** The host advertises `agent-session.send-citations.v1`: Save may add quote sources. */
+  citationsCapable?: boolean
   reorderCapable?: boolean
   write: StructuredAgentSessionWrite
 }
@@ -254,7 +256,7 @@ export function nativeChatQueuedEditEditor(
   save: () => void,
   cancel: () => void
 ): QueuedMessageInlineEditor | undefined {
-  const input = shown && nativeChatQueuedEditInput(shown, imagesCapable, skillsCapable)
+  const input = shown && nativeChatQueuedEditInput(shown, imagesCapable, skillsCapable, false)
   const typed = shown && input && queuedMessageWithEdit(shown.body, input)
   // Too many skills is reported as too large too; only length is fixed by shortening.
   const tooLong =

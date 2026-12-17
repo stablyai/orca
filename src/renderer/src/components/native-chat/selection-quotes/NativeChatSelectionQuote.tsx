@@ -6,6 +6,7 @@ import {
   formatNativeChatQuote,
   readNativeChatQuotableSelection
 } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
+import { readNativeChatCitation } from '../../../../../shared/native-chat/input/quotes/native-chat-citation'
 import { readNativeChatTranscriptSelection } from './native-chat-transcript-selection'
 import { SelectionAddToChatPopover } from './SelectionAddToChatPopover'
 
@@ -21,7 +22,10 @@ function copyTranscriptSelectionOnSelect(root: HTMLElement): void {
 }
 
 /** A box a selection is quoted into: chat's composer, or an item's comment box. */
-export type NativeChatQuoteTarget = Pick<NativeChatComposerHandle, 'acceptsText' | 'appendText'>
+export type NativeChatQuoteTarget = Pick<
+  NativeChatComposerHandle,
+  'acceptsText' | 'appendText' | 'appendQuote'
+>
 
 /** The quote target of a box built on chat's composer. */
 export function composerQuoteTarget(
@@ -29,7 +33,8 @@ export function composerQuoteTarget(
 ): NativeChatQuoteTarget {
   return {
     acceptsText: () => composer.current?.acceptsText() === true,
-    appendText: (text, options) => composer.current?.appendText(text, options)
+    appendText: (text, options) => composer.current?.appendText(text, options),
+    appendQuote: (text, citation) => composer.current?.appendQuote?.(text, citation)
   }
 }
 
@@ -50,7 +55,20 @@ export function NativeChatSelectionQuote({
         composerRef.current?.acceptsText() ? readNativeChatQuotableSelection(root) : null
       }
       onSelectionSettled={copyTranscriptSelectionOnSelect}
-      onAdd={(text) => composerRef.current?.appendText(formatNativeChatQuote(text))}
+      onAdd={(text) => {
+        // The offer stays only while the selection it read does, so the same words still name the source.
+        const root = rootRef.current
+        const held = root ? readNativeChatQuotableSelection(root) : null
+        const citation = held?.text === text ? readNativeChatCitation(held.range, text) : null
+        const target = composerRef.current
+        const quote = formatNativeChatQuote(text)
+        // A box that records no source takes the plain quote.
+        if (target?.appendQuote) {
+          target.appendQuote(quote, citation)
+        } else {
+          target?.appendText(quote)
+        }
+      }}
     />
   )
 }

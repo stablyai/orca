@@ -39,7 +39,14 @@ import {
 export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditArgs) {
   const { transport, messages, cards, submissions, composerScopeKey, promptOpen } = args
   const { target, sessionId, capable, write } = transport
-  const imagesCapable = transport.imagesCapable === true
+  const caps = useMemo(
+    () => ({
+      images: transport.imagesCapable === true,
+      skills: transport.skillsCapable === true,
+      citations: transport.citationsCapable === true
+    }),
+    [transport.citationsCapable, transport.imagesCapable, transport.skillsCapable]
+  )
   const scope = `${structuredAgentSessionHostKey(target)}:${sessionId}:${composerScopeKey ?? ''}`
   const { activeRef, shown, setShown, reopenRef } = useKeptNativeChatQueuedEdit()
   const latest = useRef({ messages, cards, submissions, promptOpen })
@@ -245,9 +252,9 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
       close(edit)
       return
     }
-    const input = nativeChatQueuedEditInput(edit, imagesCapable, transport.skillsCapable === true)
+    const input = nativeChatQueuedEditInput(edit, caps.images, caps.skills, caps.citations)
     const edited = queuedMessageWithEdit(edit.body, input)
-    if (!edited.ok || nativeChatQueuedEditHeld(edit, imagesCapable)) {
+    if (!edited.ok || nativeChatQueuedEditHeld(edit, caps.images)) {
       return
     }
     const attempt = {
@@ -266,7 +273,7 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
       { messageId: edit.messageId, expectedBodyFingerprint: attempt.expected, ...input }
     )
     settle(edit, attempt, result)
-  }, [activeRef, close, imagesCapable, render, sessionId, settle, write, transport.skillsCapable])
+  }, [activeRef, caps, close, render, sessionId, settle, write])
 
   const publication = useMemo(
     () => queuedEditPublicationKey({ messages, cards, submissions }, sessionId, shown?.messageId),
@@ -299,14 +306,8 @@ export function useStructuredAgentSessionQueuedEdit(args: StructuredQueuedEditAr
     }
   }, [activeRef, cards, messages, reopenRef, scope, sessionId, submissions])
 
-  const editor = nativeChatQueuedEditEditor(
-    shown,
-    scope,
-    imagesCapable,
-    transport.skillsCapable === true,
-    () => void save(),
-    () => close()
-  )
+  const onSave = useCallback(() => void save(), [save])
+  const editor = nativeChatQueuedEditEditor(shown, scope, caps.images, caps.skills, onSave, close)
   return { editor, begin, capable }
 }
 

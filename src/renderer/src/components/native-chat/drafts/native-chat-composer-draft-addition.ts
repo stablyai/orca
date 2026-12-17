@@ -8,6 +8,7 @@ import {
 import { appendReturnedDraftText } from '../../../../../shared/native-chat/input/drafts/returned-draft-text'
 import { isLoneStructuredAgentSessionConversationCommand } from '../../../../../shared/agent-session/view/structured-agent-session-composer'
 import { basename } from '@/lib/path'
+import type { NativeChatCitation } from '../../../../../shared/native-chat/input/quotes/native-chat-citation'
 import type {
   NativeChatComposerDraft,
   NativeChatComposerDraftImage
@@ -19,6 +20,8 @@ export type NativeChatComposerDraftAddition = {
   readonly skillOrigin?: string
   readonly pastedTextFiles?: Readonly<Record<string, string>>
   readonly images?: readonly NativeChatComposerDraftImage[]
+  /** The quote sources that returned with the text, such as a send's own draft given back. */
+  readonly citations?: readonly NativeChatCitation[]
   /** Only an image the user attaches takes the place of a placeholder with its file name. */
   readonly fromUser?: boolean
   /** The held image the new ones go in front of, so they keep the order they were attached in. */
