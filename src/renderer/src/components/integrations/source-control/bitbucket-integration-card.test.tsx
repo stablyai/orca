@@ -99,7 +99,19 @@ it('shares one picked-host preflight and retries the pane without showing store 
     </TooltipProvider>
   )
   const providerRead = () => call.mock.calls.filter(([, method]) => method === 'preflight.check')
-  await waitFor(() => expect(screen.getAllByText(/Couldn't reach/)).toHaveLength(5))
+  await waitFor(() => {
+    const rows = screen
+      .getAllByText(/Couldn't reach/)
+      .map((note) => note.closest('[id^="integrations-"]')?.id)
+    expect(rows.sort()).toEqual([
+      'integrations-azure-devops',
+      'integrations-bitbucket',
+      'integrations-gitcode',
+      'integrations-gitea',
+      'integrations-github',
+      'integrations-gitlab'
+    ])
+  })
   expect(screen.queryByText(/store-account/)).toBeNull()
   expect(providerRead()).toEqual([
     [
