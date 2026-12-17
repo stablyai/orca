@@ -115,7 +115,8 @@ export function createBrowserCloseActions(
           }
           const nextActiveTabTypeByWorktree = { ...s.activeTabTypeByWorktree }
           let nextActiveTabType = s.activeTabType
-          if (remainingBrowserTabs.length === 0) {
+          // Why: a preserved selection keeps the worktree's surface type, e.g. a refused create never showed.
+          if (remainingBrowserTabs.length === 0 && !options?.preserveWorktreeSelection) {
             const fallbackTabType = getFallbackTabTypeForWorktree(
               owningWorktreeId,
               s.openFiles,

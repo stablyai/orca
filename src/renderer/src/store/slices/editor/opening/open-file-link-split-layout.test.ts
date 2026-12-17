@@ -298,6 +298,20 @@ describe('file link split open layout invariants', () => {
     expect(isBrowserPageMountAdmitted(pageId)).toBe(false)
   })
 
+  it('counts a new browser tab only once its delayed twin split is drawn', async () => {
+    await boot('twin')
+    const recordFeatureInteraction = vi.fn()
+    store.setState({ recordFeatureInteraction })
+    layoutApplyTestTransport.answerWith('pending')
+    await store.getState().openNewBrowserTabInActiveWorkspace(HOST_GROUP, 'right')
+    vanishSourceGroup()
+    expect(recordFeatureInteraction).not.toHaveBeenCalledWith('browser-tab-created')
+    await answerAndSettle({ refuse: 'host_not_owned' })
+
+    expect(store.getState().browserTabsByWorktree[WT] ?? []).toEqual([])
+    expect(recordFeatureInteraction).not.toHaveBeenCalledWith('browser-tab-created')
+  })
+
   it('keeps selection when a foreground browser split is refused directly', async () => {
     await boot('paired')
     stopRoutes?.()
