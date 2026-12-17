@@ -1,8 +1,8 @@
 import { readBrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../shared/workspace-layout/layout-owner-switch'
-import { app, nativeTheme, shell, webContents } from 'electron'
+import { app, nativeTheme, powerMonitor, shell, webContents } from 'electron'
 import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
+import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
 import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
 import type { AgentBrowserBridge } from '../browser/agent-browser/agent-browser-bridge'
 import { setAgentBrowserBridgeRef } from '../ipc/browser/browser'
@@ -22,6 +22,8 @@ import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire
 import { recordProcessGoneCrash } from './main-window/main-window-lifecycle-flags'
 import { isGpuFallbackCrashCandidate } from '../crash-reporting/recovery/gpu-crash-fallback-decision'
 import { mainProcessState as state } from './main-process-state'
+import { mainWindow } from '../window/app-window-registry'
+import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder'
 import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
@@ -36,8 +38,8 @@ import {
   showMainWindowFromTray,
   showMessageBoxOnMainWindow
 } from './main-window/main-window-actions'
-import { restartApp } from './quit/app-relaunch'
 import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
+import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
 import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
@@ -174,23 +176,30 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
     startObservers: () => initializeMainProcessObservers(store),
     getWorkingAgentCount: () => getMaintenanceActiveWorktreeIds().length,
     getMaintenanceActiveWorktreeIds,
+    isOnBatteryPower: () => powerMonitor.isOnBatteryPower(),
+    subscribeBattery: (listener) => {
+      powerMonitor.on('on-battery', listener)
+      return () => powerMonitor.off('on-battery', listener)
+    },
     startUsageBackend,
     desktopHost: createElectronRuntimeDesktopHostPorts({
       getDesktopWindowStatus,
       sendTerminalSideEffects: (batch) => {
-        if (state.mainWindow && !state.mainWindow.isDestroyed() && windowHearsPty(batch.ptyId)) {
-          state.mainWindow.webContents.send('pty:sideEffect', batch)
+        if (!windowHearsPty(batch.ptyId)) {
+          return
         }
+        ;(resolvePtyHolderWindow(batch.ptyId) ?? mainWindow())?.webContents.send(
+          'pty:sideEffect',
+          batch
+        )
       },
       attachBrowserHost: (runtime) => {
         browserManager.setBrowserGuestStateChangedListener((worktreeId) => {
           runtime.notifyMobileSessionTabsChanged(worktreeId)
         })
         // Main writes the rows of what it owns, so a window page's live fields reach them from here.
-        browserManager.setWindowPageRowChangedListener(
-          ORCA_LAYOUT_OWNER_IS_MAIN
-            ? (worktreeId) => runtime.windowBrowserPageChanged(worktreeId)
-            : null
+        browserManager.setWindowPageRowChangedListener((worktreeId) =>
+          runtime.windowBrowserPageChanged(worktreeId)
         )
         runtime.setBrowserTabLiveRowReader((tabId, pageId) =>
           readBrowserTabLiveRowFields(browserManager, liveBrowserGuest, tabId, pageId)
@@ -240,15 +249,17 @@ function startInstalledBundleReplacedWatch(fallbackMs: number): void {
       .then(({ createInstalledBundleReplacedWatch }) => {
         const watch = createInstalledBundleReplacedWatch({
           readChange: readInstalledBundleChange,
-          isQuitting: () => state.isQuitting || isNativeUpdateInstallUnderWay(),
+          isQuitting: isQuittingOrUpdating,
           showMessageBox: (options) => {
-            if (state.mainWindow && !state.mainWindow.isDestroyed()) {
+            const win = mainWindow()
+            if (win && !win.isDestroyed()) {
               showMainWindowFromTray()
             }
             return showMessageBoxOnMainWindow(options)
           },
           restart: () => {
-            void restartApp('installed-bundle-replaced').catch((error: unknown) => {
+            // Shares the renderer-exit relaunch guard so accepting during its quit cannot register twice.
+            void installedBundleRestart.requestRestart().catch((error: unknown) => {
               console.warn('[app] Failed to restart for replaced bundle:', error)
             })
           },
@@ -282,6 +293,8 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
     await refuseRealtimeSchedulingUnderZeroRtTime()
   }
   await codexRolloutReady
+  // Resolve installed Bun AOT binary before composeDesktopCore spawns the usage backend or daemons.
+  await prepareBunAotRuntimeForBoot(store)
   await composeDesktopCore(state.core, {
     store,
     paths: {
@@ -290,8 +303,11 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
       isPackaged: app.isPackaged
     },
     native: desktopCoreNative(store),
+    awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
+  // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.
+  await startBunAotRuntimeLifecycle(store)
   // Offer a restart once the bundle on disk stops matching this process, before a lazy chunk fails.
   startInstalledBundleReplacedWatch(WORKTREE_TRASH_SWEEP_FALLBACK_MS)
 }

@@ -48,10 +48,11 @@ function formatInlineMarkdown(raw: string): string {
 
 function formatInlineEmphasis(raw: string): string {
   let out = escapeTelegramHtml(raw)
-  out = out.replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
-  out = out.replace(/~~(.+?)~~/g, '<s>$1</s>')
-  out = out.replace(/(^|[\s(])\*([^*\n]+)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
-  out = out.replace(/(^|[\s(])_([^_\n]+)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  // Why: CommonMark emphasis needs a delimiter that touches text, so `2 * 3 * 4` stays literal.
+  out = out.replace(/\*\*(?=[^\s*])((?:(?!\*\*).)+)(?<=\S)\*\*/g, '<b>$1</b>')
+  out = out.replace(/~~(?=\S)((?:(?!~~).)+)(?<=\S)~~/g, '<s>$1</s>')
+  out = out.replace(/(^|[\s(])\*(?=\S)([^*\n]+)(?<=\S)\*(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
+  out = out.replace(/(^|[\s(])_(?=\S)([^_\n]+)(?<=\S)_(?=$|[\s).,!?:;])/g, '$1<i>$2</i>')
   return out
 }
 
@@ -60,9 +61,14 @@ function parseTableRow(line: string): string[] {
   return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 
-function isTableSeparatorLine(line: string): boolean {
+function isTableDelimiterRow(headerLine: string, line: string): boolean {
   const cells = parseTableRow(line)
-  return cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+  // Why: GFM only starts a table when the delimiter row has as many cells as the header.
+  return (
+    cells.length >= 2 &&
+    cells.every((cell) => /^:?-+:?$/.test(cell)) &&
+    cells.length === parseTableRow(headerLine).length
+  )
 }
 
 function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
@@ -110,14 +116,20 @@ export function markdownToTelegramHtml(markdown: string): string {
       i = codeBlock.nextLine
       continue
     }
-    if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1] ?? '')) {
+    const delimiterLine = lines[i + 1] ?? ''
+    if (line.includes('|') && isTableDelimiterRow(line, delimiterLine)) {
       const bodyLines: string[] = []
       let j = i + 2
       while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
         bodyLines.push(lines[j] ?? '')
         j += 1
       }
-      blocks.push(formatTableAsCards(line, bodyLines))
+      // Why: cards are built per body row, so a header-only table would render as nothing.
+      blocks.push(
+        bodyLines.length > 0
+          ? formatTableAsCards(line, bodyLines)
+          : `${formatInlineMarkdown(line)}\n${escapeTelegramHtml(delimiterLine)}`
+      )
       i = j
       continue
     }
@@ -136,7 +148,7 @@ export function markdownToTelegramHtml(markdown: string): string {
       i += 1
       continue
     }
-    const bullet = /^(\s*)[-*]\s+(.+)$/.exec(line)
+    const bullet = /^(\s*)[-*+]\s+(.+)$/.exec(line)
     if (bullet) {
       const indent = ' '.repeat(Math.min((bullet[1] ?? '').length, 4))
       blocks.push(`${indent}• ${formatInlineMarkdown(bullet[2] ?? '')}`)

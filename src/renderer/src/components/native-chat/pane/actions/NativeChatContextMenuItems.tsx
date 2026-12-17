@@ -16,7 +16,7 @@ import {
 import { startNativeChatReply } from '../../composer/reply/native-chat-reply-context'
 import { DropdownMenuItem, DropdownMenuShortcut } from '@/components/ui/dropdown-menu'
 import { formatOptionalPrimaryShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { LinkAction } from '@/components/link-actions/link-action-request'
 import { useTranslate } from '@/i18n/use-translate'
 import { toCodeClipboardText } from '@/lib/clipboard/clipboard-line-endings'
@@ -100,7 +100,7 @@ export function NativeChatContextMenuTargetItems({
 
 export function NativeChatFindMenuItem({ onSelect }: { onSelect: () => void }): React.JSX.Element {
   const t = useTranslate()
-  const keybindings = useAppStore((state) => state.keybindings)
+  const keybindings = useAppStoreKey('keybindings')
   const shortcut = formatOptionalPrimaryShortcutLabel('chat.find', keybindings)
   return (
     <DropdownMenuItem onSelect={onSelect}>

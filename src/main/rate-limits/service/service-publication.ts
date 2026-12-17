@@ -11,6 +11,7 @@ export type AccountStreamUsage = { rateLimits: RateLimitState; usageRevision: nu
 
 export abstract class RateLimitServicePublication extends RateLimitServiceReadings {
   protected stateListeners = new Set<(state: AccountStreamUsage) => void>()
+  private readonly usageRevisionListeners = new Set<() => void>()
   protected readonly usagePublication = new AccountUsagePublication()
   accountUsageDeltasEnabled = () => false
 
@@ -101,12 +102,29 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
     return this.usagePublication.subscribe(listener)
   }
 
+  onUsageRevision(listener: () => void): () => void {
+    this.usageRevisionListeners.add(listener)
+    return () => this.usageRevisionListeners.delete(listener)
+  }
+
+  private bumpUsageRevision(): void {
+    this.usageMutationRevision += 1
+    if (!this.publicationStopped) {
+      for (const listener of this.usageRevisionListeners) {
+        try {
+          listener()
+        } catch {}
+      }
+    }
+  }
+
   protected abstract getStateForAccountStream(): Promise<AccountStreamUsage>
   protected abstract isProviderUsageEnabled(provider: 'antigravity'): boolean
 
   protected pushToRenderer(): void {
     const prev = this.lastSwitchState
     const next = [this.state, this.state.claude, this.state.codex, this.antigravityAccounts]
+    this.lastSwitchState = next
     // Advance on switchable slot changes or direct cache/roster pushes, not no-change updateState().
     if (
       !prev.length ||
@@ -115,9 +133,8 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
       prev[2] !== next[2] ||
       prev[3] !== next[3]
     ) {
-      this.usageMutationRevision += 1
+      this.bumpUsageRevision()
     }
-    this.lastSwitchState = next
     if (this.publicationStopped) {
       return
     }
@@ -127,7 +144,7 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
 
   protected publishAccountUsage(update: AccountUsageUpdate, includeLegacyStream = false): void {
     if (update.provider === 'claude' || update.provider === 'codex') {
-      this.usageMutationRevision += 1
+      this.bumpUsageRevision()
     }
     if (!this.accountUsageDeltasEnabled()) {
       if (includeLegacyStream) {
@@ -192,7 +209,11 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
           continue
         }
         this.publicationPending = false
-        if (!this.stateListeners.size && (!this.mainWindow || this.mainWindow.isDestroyed())) {
+        if (
+          !this.stateListeners.size &&
+          !this.publishStateToWindows &&
+          (!this.mainWindow || this.mainWindow.isDestroyed())
+        ) {
           continue
         }
         const claudeGeneration = this.claudeFetchGeneration
@@ -233,7 +254,9 @@ export abstract class RateLimitServicePublication extends RateLimitServiceReadin
             // One failing listener must not interrupt delivery.
           }
         }
-        if (this.mainWindow && !this.mainWindow.isDestroyed()) {
+        if (this.publishStateToWindows) {
+          this.publishStateToWindows(state.rateLimits)
+        } else if (this.mainWindow && !this.mainWindow.isDestroyed()) {
           this.mainWindow.webContents.send('rateLimits:update', state.rateLimits)
         }
       }

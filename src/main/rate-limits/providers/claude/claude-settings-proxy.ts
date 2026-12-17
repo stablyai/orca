@@ -5,7 +5,7 @@ import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import { withoutByteOrderMark } from '../../../../shared/text/byte-order-mark'
 import {
   buildConfiguredProxyEnv,
-  normalizeProxyBypassRules,
+  normalizeNoProxyRules,
   normalizeProxyUrl,
   type NetworkProxySettings
 } from '../../../../shared/network/network-proxy'
@@ -65,7 +65,7 @@ function resolveClaudeProxy(env: Env): NetworkProxySettings {
   const bypass = lower && upper && lower !== upper ? `${lower},${upper}` : lower || upper
   return {
     httpProxyUrl: normalizeProxyUrl(key ? env[key] : '').value,
-    httpProxyBypassRules: normalizeProxyBypassRules(bypass?.split(/[,\s]+/).join(','))
+    httpProxyBypassRules: normalizeNoProxyRules(bypass)
   }
 }
 

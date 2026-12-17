@@ -22,7 +22,7 @@ import {
 function openOnClick(notification: Notification, route: NotificationClickRoute): void {
   const click = (): void => {
     release()
-    openNotificationClickRoute(route)
+    void openNotificationClickRoute(route)
   }
   // Retained so the click listener outlives garbage collection until the banner leaves.
   const release = retainNotificationUntilRelease(notification, () => {

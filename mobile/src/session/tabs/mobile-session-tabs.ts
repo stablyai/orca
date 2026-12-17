@@ -57,6 +57,7 @@ type MobileSessionTabRow =
           | 'launchAgent'
           | 'launchDraft'
           | 'launchDraftCreatedAt'
+          | 'appliedSessionOptions'
           | 'terminalTheme'
           | 'unread'
           | 'unreadAt'

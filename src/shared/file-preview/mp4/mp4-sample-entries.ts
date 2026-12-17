@@ -22,17 +22,18 @@ function parseDescriptorLength(
 /** Extracts RFC 6381 mp4a codec string from an esds box payload (after 4-byte version/flags). */
 function parseEsdsCodec(bytes: Uint8Array, start: number, end: number): string | null {
   let pos = start + 4
-  if (pos >= end) {
+  let limit = end
+  if (pos >= limit) {
     return null
   }
   if (bytes[pos] === 0x03) {
-    pos += 1
-    const len = parseDescriptorLength(bytes, pos, end)
-    if (!len) {
+    const len = parseDescriptorLength(bytes, pos + 1, limit)
+    if (!len || len.next + len.length > limit) {
       return null
     }
+    limit = len.next + len.length
     pos = len.next + 2
-    if (pos >= end) {
+    if (pos >= limit) {
       return null
     }
     const flags = bytes[pos++]!
@@ -40,7 +41,7 @@ function parseEsdsCodec(bytes: Uint8Array, start: number, end: number): string |
       pos += 2
     }
     if (flags & 0x40) {
-      if (pos >= end) {
+      if (pos >= limit) {
         return null
       }
       pos += 1 + bytes[pos]!
@@ -49,14 +50,14 @@ function parseEsdsCodec(bytes: Uint8Array, start: number, end: number): string |
       pos += 2
     }
   }
-  if (pos >= end || bytes[pos] !== 0x04) {
+  if (pos >= limit || bytes[pos] !== 0x04) {
     return null
   }
-  pos += 1
-  const decLen = parseDescriptorLength(bytes, pos, end)
-  if (!decLen || decLen.next + 13 > end) {
+  const decLen = parseDescriptorLength(bytes, pos + 1, limit)
+  if (!decLen || decLen.length < 13 || decLen.next + decLen.length > limit) {
     return null
   }
+  const decEnd = decLen.next + decLen.length
   const objectTypeIndication = bytes[decLen.next]!
   pos = decLen.next + 13
   if (objectTypeIndication !== 0x40) {
@@ -64,18 +65,18 @@ function parseEsdsCodec(bytes: Uint8Array, start: number, end: number): string |
       ? `mp4a.${hex2(objectTypeIndication).toLowerCase()}`
       : null
   }
-  if (pos < end && bytes[pos] === 0x05) {
-    pos += 1
-    const ascLen = parseDescriptorLength(bytes, pos, end)
-    if (ascLen && ascLen.next < end) {
-      const first = bytes[ascLen.next]!
-      let audioObjectType = first >>> 3
-      if (audioObjectType === 31 && ascLen.next + 1 < end) {
-        audioObjectType = 32 + (((first & 0x07) << 3) | (bytes[ascLen.next + 1]! >>> 5))
-      }
-      if (audioObjectType > 0) {
-        return `mp4a.40.${audioObjectType}`
-      }
+  if (pos < decEnd && bytes[pos] === 0x05) {
+    const ascLen = parseDescriptorLength(bytes, pos + 1, decEnd)
+    if (!ascLen || ascLen.length < 1 || ascLen.next + ascLen.length > decEnd) {
+      return null
+    }
+    const first = bytes[ascLen.next]!
+    let audioObjectType = first >>> 3
+    if (audioObjectType === 31 && ascLen.length >= 2) {
+      audioObjectType = 32 + (((first & 0x07) << 3) | (bytes[ascLen.next + 1]! >>> 5))
+    }
+    if (audioObjectType > 0) {
+      return `mp4a.40.${audioObjectType}`
     }
   }
   return 'mp4a.40.2'
@@ -119,10 +120,10 @@ export function parseVideoSampleEntry(
   bytes: Uint8Array,
   entry: Mp4BoxSlice
 ): { codec: string; sampleEntry: Uint8Array } | null {
-  if (entry.size < 86) {
+  if (entry.end - entry.dataStart < 78) {
     return null
   }
-  const childrenStart = entry.offset + 86
+  const childrenStart = entry.dataStart + 78
   if (entry.type === 'avc1' || entry.type === 'avc3') {
     const avcC = findBox(bytes, childrenStart, entry.end, 'avcC')
     if (!avcC || avcC.end - avcC.dataStart < 4) {
@@ -175,7 +176,7 @@ export function parseAudioSampleEntry(
   bytes: Uint8Array,
   entry: Mp4BoxSlice
 ): { codec: string; sampleEntry: Uint8Array } | null {
-  if (entry.size < 36) {
+  if (entry.end - entry.dataStart < 28) {
     return null
   }
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
@@ -185,20 +186,21 @@ export function parseAudioSampleEntry(
   if (entry.type !== 'mp4a') {
     return null
   }
-  const version = view.getUint16(entry.offset + 16, false)
-  let channels = view.getUint16(entry.offset + 24, false)
-  const sampleSizeBits = view.getUint16(entry.offset + 26, false) || 16
-  let sampleRate = view.getUint32(entry.offset + 32, false) >>> 16
-  let childrenStart = entry.offset + 36
+  const d = entry.dataStart
+  const version = view.getUint16(d + 8, false)
+  let channels = view.getUint16(d + 16, false)
+  const sampleSizeBits = view.getUint16(d + 18, false) || 16
+  let sampleRate = view.getUint32(d + 24, false) >>> 16
+  let childrenStart = d + 28
   if (version === 1) {
-    childrenStart = entry.offset + 52
+    childrenStart = d + 44
   } else if (version === 2) {
-    if (entry.size < 72) {
+    if (entry.end - d < 64) {
       return null
     }
-    sampleRate = Math.round(view.getFloat64(entry.offset + 40, false))
-    channels = view.getUint32(entry.offset + 48, false)
-    childrenStart = entry.offset + 72
+    sampleRate = Math.round(view.getFloat64(d + 32, false))
+    channels = view.getUint32(d + 40, false)
+    childrenStart = d + 64
   } else if (version !== 0) {
     return null
   }
@@ -241,6 +243,7 @@ export function parseEditList(
   trak: Mp4BoxSlice,
   movieTimescale: number,
   trackTimescale: number,
+  trackDuration: number,
   kind: 'video' | 'audio'
 ): { editShift: number; editMediaTime: number } | null {
   const edts = findBox(bytes, trak.dataStart, trak.end, 'edts')
@@ -260,6 +263,7 @@ export function parseEditList(
   }
   let editShift = 0
   let editMediaTime = 0
+  let mediaEditDur = 0
   let sawEmptyEdit = false
   let sawMediaEdit = false
   for (let i = 0; i < entryCount; i += 1) {
@@ -282,10 +286,16 @@ export function parseEditList(
       }
       sawMediaEdit = true
       editMediaTime = mediaTime
+      mediaEditDur = segDur
     } else {
       return null
     }
   }
   const maxPreroll = Math.round(trackTimescale * (kind === 'video' ? 0.5 : 0.1))
+  // Reject non-destructive end trims (where edit duration is substantially shorter than track media).
+  const expectedMediaSec = Math.max(0, (trackDuration - editMediaTime) / trackTimescale)
+  if (mediaEditDur > 0 && expectedMediaSec - mediaEditDur / movieTimescale > 0.25) {
+    return null
+  }
   return editMediaTime > maxPreroll ? null : { editShift, editMediaTime }
 }

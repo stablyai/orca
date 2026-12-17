@@ -1,3 +1,4 @@
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
 import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecycle-event'
 import type { AutomationsChangedPayload } from '../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { WorkspaceCleanupRunFinishedEvent } from '../../../../shared/workspace-cleanup/workspace-cleanup-run'
@@ -7,6 +8,11 @@ import { runWorktreeChangeInvalidators } from '../../../ipc/worktrees/listing/wo
 import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
 import type { WorkspaceMetadataSet } from '../../../../shared/worktree/metadata/workspace-metadata-set'
 import { NativeChatLaunchDraftOwner } from '../../agent-session/launch/native-chat-launch-draft-owner'
+
+type CatalogDesktopSink = Pick<
+  RuntimeNotifier,
+  'reposChanged' | 'worktreesChanged' | 'workspaceMetadataSet' | 'workspaceCleanupRunFinished'
+>
 
 export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraftOwner {
   protected abstract pruneUnregisteredWorktreeScans(): void
@@ -23,7 +29,8 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
       runWorktreeChangeInvalidators(repoId)
     }
     // Invalidators already ran above when requested; avoid running them a second time in the window notifier.
-    this.notifier?.worktreesChanged(repoId, undefined, { invalidateGitScans: false })
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.worktreesChanged(repoId, undefined, { invalidateGitScans: false })
     this.emitClientEvent({
       type: 'worktreesChanged',
       repoId,
@@ -36,7 +43,8 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
 
   /** One workspace's metadata, addressed: clients patch that row instead of refetching its repo. Interim transport for the record. */
   publishWorkspaceMetadataSet(set: WorkspaceMetadataSet): void {
-    this.notifier?.workspaceMetadataSet?.(set)
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.workspaceMetadataSet?.(set)
     this.emitClientEvent({ type: 'workspaceMetadataSet', ...set })
   }
 
@@ -49,10 +57,17 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
     this.worktreeLifecycleEvents.emit(event)
   }
 
+  protected catalogDesktopSink: CatalogDesktopSink | null = null
+
+  setCatalogDesktopSink(sink: CatalogDesktopSink | null): void {
+    this.catalogDesktopSink = sink
+  }
+
   protected notifyReposChanged(): void {
     this.pruneUnregisteredWorktreeScans()
     wakeFolderRepoGitUpgradeWatch()
-    this.notifier?.reposChanged()
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.reposChanged()
     this.emitClientEvent({ type: 'reposChanged' })
     // Same as the desktop IPC path: repo or nesting changes move the roots the watcher follows.
     scheduleCurrentWorktreeBaseDirectoryWatcherSync()
@@ -71,7 +86,8 @@ export abstract class RuntimeWorkspaceChangeEvents extends NativeChatLaunchDraft
 
   /** The cleanup runner finished a run on this host; clients may toast. */
   notifyWorkspaceCleanupRunFinished(run: WorkspaceCleanupRunFinishedEvent['run']): void {
-    this.notifier?.workspaceCleanupRunFinished?.(run)
+    const desktop = this.notifier ?? this.catalogDesktopSink
+    desktop?.workspaceCleanupRunFinished?.(run)
     this.emitClientEvent({ type: 'workspaceCleanupRunFinished', run })
   }
 }

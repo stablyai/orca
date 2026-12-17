@@ -12,10 +12,8 @@ import {
   supersedeInFlightWorkspaceCleanupScans,
   throwIfWorkspaceCleanupScanSuperseded
 } from './workspace-cleanup-broad-scan-registry'
-import {
-  applyWorkspaceCleanupDismissal,
-  enrichWorkspaceCleanupCandidates
-} from './workspace-cleanup-candidate-enrichment'
+import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'
+import { applyWorkspaceCleanupDismissal } from './workspace-cleanup-dismissal'
 import { getInitialWorkspaceCleanupGitDeferrals } from './workspace-cleanup-local-evidence'
 import {
   beginWorkspaceCleanupScan,

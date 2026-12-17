@@ -30,18 +30,16 @@ export function BrowserLinkRoutingModifierSetting({
       description={description}
       keywords={getBrowserPaneSettingKeywords('linkRoutingModifier', { isMac })}
     >
-      <div className="ml-4 border-l border-border pl-4">
-        <SettingsSwitchRow
-          label={title}
-          description={description}
-          checked={settings.openLinksInAppModifierInverts === true}
-          onChange={() =>
-            updateSettings({
-              openLinksInAppModifierInverts: settings.openLinksInAppModifierInverts !== true
-            })
-          }
-        />
-      </div>
+      <SettingsSwitchRow
+        label={title}
+        description={description}
+        checked={settings.openLinksInAppModifierInverts === true}
+        onChange={() =>
+          updateSettings({
+            openLinksInAppModifierInverts: settings.openLinksInAppModifierInverts !== true
+          })
+        }
+      />
     </SearchableSetting>
   )
 }

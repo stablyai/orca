@@ -11,6 +11,16 @@ import {
   type WslDriveLegacyGitSetting
 } from '../../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveHostPathConflicts } from '../../../../shared/wsl-move/wsl-move-host-path-conflicts'
+import {
+  toWslDistroUncPath,
+  type WslMappedDrive
+} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
 import { wslMoveCatalogCandidates, wslMoveDistroOfPath } from './wsl-move-scope-rows'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'
@@ -27,7 +37,7 @@ export type WslBridgeMovePromptInput = {
     'id' | 'folderPath' | 'connectionId' | 'executionHostId'
   >[]
   settings: WslDriveLegacyGitSetting | null | undefined
-  hostStatuses: readonly Pick<WslHostStatus, 'distro' | 'state'>[]
+  hostStatuses: readonly Pick<WslHostStatus, 'environmentId' | 'distro' | 'state'>[]
   /** Keys (see `wslMoveOrchestratorDistroKey`) of distros whose project the user opened this session. */
   openedDistros: ReadonlySet<string>
   now: number
@@ -85,12 +95,71 @@ export function wslBridgeDistros(catalog: WslBridgeCatalog): Map<string, string>
   return distros
 }
 
-/** The distro's bridge projects a move would take. */
+/** The distro's bridge projects, each row counted, whether or not a move could take it. */
 export function wslBridgeProjectCount(catalog: WslBridgeCatalog, distro: string): number {
   const candidates = wslMoveCatalogCandidates(catalog, distro)
   return (
     candidates.repoIds.filter((id) => !isWslDriveLegacyGitRepo(catalog.settings, id)).length +
     candidates.folderWorkspaceIds.length
+  )
+}
+
+/**
+ * The distro's bridge projects a move would take. Like the planner, it leaves out a repo whose
+ * folder is already a different project on the distro's host (`hostIds`, as this window lists that
+ * host's rows) or that another project of the move names first: the move never takes those.
+ */
+export function wslBridgeMovableProjectCount(
+  bridgeCatalog: WslBridgeCatalog,
+  distro: string,
+  hostIds: ReadonlySet<string>,
+  /** Drives mapped into a distro: a project saved under one counts by its share path. */
+  mappedDrives: readonly WslMappedDrive[] = []
+): number {
+  const catalog: WslBridgeCatalog =
+    mappedDrives.length === 0
+      ? bridgeCatalog
+      : {
+          ...bridgeCatalog,
+          repos: bridgeCatalog.repos.map((repo) => ({
+            ...repo,
+            path: toWslDistroUncPath(repo.path, mappedDrives)
+          })),
+          folders: bridgeCatalog.folders.map((folder) => ({
+            ...folder,
+            folderPath: toWslDistroUncPath(folder.folderPath, mappedDrives)
+          }))
+        }
+  const candidates = wslMoveCatalogCandidates(catalog, distro)
+  const hostRepos = catalog.repos.filter(
+    (repo) => repo.executionHostId && hostIds.has(repo.executionHostId) && !repo.connectionId
+  )
+  // A repo the host holds under its own id is held, as in the planner: the move takes nothing.
+  const heldIds = new Set(hostRepos.map((repo) => repo.id))
+  // A mapped-drive repo can be on the legacy split list (it holds drive-letter repos), but the
+  // planner moves it like any other, so the list only filters repos saved under their share path.
+  const viaMappedDrive = new Set(
+    bridgeCatalog.repos
+      .filter((repo) => toWslDistroUncPath(repo.path, mappedDrives) !== repo.path)
+      .map((repo) => repo.id)
+  )
+  const movable = new Set(
+    candidates.repoIds.filter(
+      (id) =>
+        (viaMappedDrive.has(id) || !isWslDriveLegacyGitRepo(catalog.settings, id)) &&
+        !heldIds.has(id)
+    )
+  )
+  const conflicts = wslMoveHostPathConflicts(
+    catalog.repos.filter(
+      (repo) => movable.has(repo.id) && getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+    ),
+    hostRepos,
+    distro,
+    []
+  )
+  return (
+    [...movable].filter((id) => !conflicts.has(id)).length + candidates.folderWorkspaceIds.length
   )
 }
 
@@ -114,7 +183,12 @@ export function wslBridgeMovePrompts(input: WslBridgeMovePromptInput): WslBridge
     if (!recordAllowsPrompt(input.records[key], input.now)) {
       continue
     }
-    const projects = wslBridgeProjectCount(input, distro)
+    const hostIds = new Set(
+      input.hostStatuses
+        .filter((status) => wslMoveOrchestratorDistroKey(status.distro) === key)
+        .map((status) => toRuntimeExecutionHostId(status.environmentId))
+    )
+    const projects = wslBridgeMovableProjectCount(input, distro, hostIds)
     if (projects > 0) {
       prompts.push({ distro, projects })
     }
