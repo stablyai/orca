@@ -130,7 +130,6 @@ export function markOverlayExitInterrupted(owner: Element): void {
 
 export function handleOverlayCloseAutoFocus(event: Event, handler?: FocusEventHandler): void {
   const owner = event.target
-  handler?.(event)
   // A freeze can defer Radix's unmount autofocus until another surface has claimed focus.
   if (owner instanceof HTMLElement && interruptedExits.delete(owner)) {
     const { activeElement, body, documentElement } = owner.ownerDocument
@@ -143,6 +142,7 @@ export function handleOverlayCloseAutoFocus(event: Event, handler?: FocusEventHa
       event.preventDefault()
     }
   }
+  handler?.(event)
   // Radix restores the trigger after this callback returns; deliver the handoff afterward.
   queueMicrotask(() => {
     if (owner instanceof HTMLElement) {

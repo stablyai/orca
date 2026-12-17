@@ -9,11 +9,21 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-function DialogWithTrigger({ open }: { open: boolean }) {
+function DialogWithTrigger({
+  open,
+  onCloseAutoFocus
+}: {
+  open: boolean
+  onCloseAutoFocus?: (event: Event) => void
+}) {
   return (
     <Dialog open={open}>
       <DialogTrigger>Open</DialogTrigger>
-      <DialogContent aria-describedby={undefined} showCloseButton={false}>
+      <DialogContent
+        aria-describedby={undefined}
+        showCloseButton={false}
+        onCloseAutoFocus={onCloseAutoFocus}
+      >
         <DialogTitle>Confirm</DialogTitle>
         <input />
       </DialogContent>
@@ -48,3 +58,31 @@ it.each([
     expect(document.activeElement).toBe(expected === 'trigger' ? trigger : input)
   }
 )
+
+it('prevents default before custom onCloseAutoFocus runs after an interrupted exit', () => {
+  vi.useFakeTimers()
+  let sawDefaultPrevented: boolean | null = null
+  const handleCloseAutoFocus = (event: Event) => {
+    sawDefaultPrevented = event.defaultPrevented
+    if (event.defaultPrevented) {
+      return
+    }
+    event.preventDefault()
+    trigger.focus()
+  }
+  const { getByRole, rerender } = render(
+    <DialogWithTrigger open={false} onCloseAutoFocus={handleCloseAutoFocus} />
+  )
+  const trigger = getByRole('button')
+  const input = getByRole('textbox')
+  trigger.focus()
+  rerender(<DialogWithTrigger open onCloseAutoFocus={handleCloseAutoFocus} />)
+  markOverlayExitInterrupted(getByRole('dialog'))
+  rerender(<DialogWithTrigger open={false} onCloseAutoFocus={handleCloseAutoFocus} />)
+  input.focus()
+  act(() => {
+    vi.runOnlyPendingTimers()
+  })
+  expect(sawDefaultPrevented).toBe(true)
+  expect(document.activeElement).toBe(input)
+})
