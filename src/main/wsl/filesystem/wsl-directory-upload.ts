@@ -202,6 +202,8 @@ export async function uploadDirectoryIntoWsl(
     options?.privatePayload
       ? [
           `stage=${quotePosixShell(stage)}`,
+          // The old per-file publisher created directories under the guest umask. Preserve that mode on rename.
+          'find "$stage" -type d -exec chmod =rwx {} + || exit 1',
           ...verifyDigestStatements(plan.files.length > 0),
           `echo ${WSL_UPLOAD_PROMOTED}`
         ].join('\n')
