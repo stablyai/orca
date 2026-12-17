@@ -93,7 +93,7 @@ type NativeChatMarkdownProps = Omit<
   fadeAnimates?: boolean
   /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
   renderImages?: boolean
-  /** False drops the chat's own syntax (carousels, mentions, item and file: links) for GitHub text. */
+  /** False reads GitHub text by GitHub's rules: no chat carousels, mentions, item or file: links. */
   chatSyntax?: boolean
 }
 
@@ -415,8 +415,8 @@ export function NativeChatMarkdown({
           fadeFrom={fadeFrom}
           renderMermaid={!streaming}
           keepMermaidSourceWhilePending
-          unknownHtmlAsText
-          singleTildeStrikethrough={false}
+          unknownHtmlAsText={chatSyntax}
+          singleTildeStrikethrough={!chatSyntax}
           data-word-fade={wordFadeArmed ? '' : undefined}
           data-block-fade={wordFadeArmed && streaming ? '' : undefined}
           className={cn('native-chat-markdown', className)}
