@@ -1,6 +1,7 @@
 import { normalizeCodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import {
   claudeLaunchAccountId,
+  claudeTranscriptConfigDir,
   resolveClaudePaneFolder,
   type ClaudeHostFolders,
   type ClaudeHostSelectionChange,
@@ -10,6 +11,7 @@ import type {
   ClaudeHostRunningSessionsMove,
   ClaudeManagedAccount
 } from '../../../../shared/agent-accounts/managed-account-types'
+import type { ClaudeResumeFolder } from '../../../../shared/agent-launch/startup/claude-resume-folder'
 
 /** The launch accounts a selection goes between, and whether it moves the host's own: a WSL lane
  *  keeps its own pointer, and the same account again moves nothing. */
@@ -81,6 +83,40 @@ export function resolveHostClaudePaneFolder(
       : { kind: 'account', accountId: restarted.accountId }
   }
   return resolveClaudePaneFolder(transcriptPath, saved, host, platform)
+}
+
+/** The folder an in-place restart resumes a host pane's conversation in when it is not the selected
+ *  account's launch folder. Undefined resumes it on the selection, as when its folder is unknown,
+ *  signed out, or removed. */
+export function claudeOwningResumeFolder(
+  restarted: { accountId: string | null | undefined } | undefined,
+  transcriptPath: string | undefined,
+  saved: readonly ClaudeManagedAccount[],
+  host: ClaudeHostFolders & { activeAccountId: string | null },
+  platform: NodeJS.Platform
+): ClaudeResumeFolder | undefined {
+  const folder = resolveHostClaudePaneFolder(restarted, transcriptPath, saved, host, platform)
+  if (folder?.kind === 'own-folder') {
+    const configDir = claudeTranscriptConfigDir(transcriptPath)
+    return configDir ? { kind: 'config-dir', configDir } : undefined
+  }
+  const selected = claudeLaunchAccountId(host, host.activeAccountId)
+  const account =
+    folder?.kind === 'account'
+      ? host.accounts.find((candidate) => candidate.id === folder.accountId)
+      : undefined
+  const launchId =
+    folder?.kind === 'system-default' ? null : account && claudeLaunchAccountId(host, account.id)
+  if (launchId === undefined || launchId === selected) {
+    return undefined
+  }
+  // Like an account's folder, System default is only used while it is signed in.
+  if (launchId === null) {
+    return host.systemDefaultEmail ? { kind: 'system-default' } : undefined
+  }
+  return account?.home && !account.needsSignIn
+    ? { kind: 'config-dir', configDir: account.home }
+    : undefined
 }
 
 /** An answer restarts what its Ask left, unless a later switch moved the host off that account.

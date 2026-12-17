@@ -41,7 +41,7 @@ export type AntigravityLaunchPrepareDeps = {
     current: AntigravityNativeCredential
   ) => Promise<AntigravityCredentialIdentity | null>
   readNative: () => Promise<AntigravityNativeCredential | null>
-  persistVerifiedLogin: (fingerprint: string) => Promise<void>
+  persistVerifiedLogin: () => Promise<void>
   saveCurrentLogin: (
     vault: AntigravityAccountVault,
     current: AntigravityNativeCredential,
@@ -211,7 +211,7 @@ async function prepareLogin(
         throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
       }
       if (fingerprint !== null) {
-        await deps.persistVerifiedLogin(fingerprint)
+        await deps.persistVerifiedLogin()
       }
       warn('saved-and-launched-native', saved.current)
       return saved.savedId
@@ -221,6 +221,7 @@ async function prepareLogin(
     if ((await deps.store.read()).selectedAccountId !== selected.id) {
       throw new Error('Antigravity snapshots changed during selection; refresh before retrying.')
     }
+    await deps.persistVerifiedLogin()
     return selected.id
   }
   const chatRestore = () =>

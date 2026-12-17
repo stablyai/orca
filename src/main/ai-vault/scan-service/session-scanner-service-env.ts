@@ -1,4 +1,7 @@
-import { isBunCompiledExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import {
+  isBunAotExecutable,
+  isBunCompiledExecutable
+} from '../../../shared/runtime/bun-compiled-executable'
 
 /** Allowlist child environments to exclude secrets and Node flags that override heap caps or load code. */
 
@@ -33,8 +36,10 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   'CLINE_SESSION_DATA_DIR',
   'COPILOT_HOME',
   'DEVIN_HOME',
+  'DSH_HOME',
   'GROK_HOME',
   'HERMES_HOME',
+  'JCODE_HOME',
   'KIMI_CODE_HOME',
   'KIRO_HOME',
   // Hermes' Windows installs live in %LOCALAPPDATA%\hermes.
@@ -88,7 +93,7 @@ export function buildAiVaultServiceEnv(
     platform
   )
   env.ELECTRON_RUN_AS_NODE = '1'
-  if (isBunCompiledExecutable()) {
+  if (isBunCompiledExecutable() && !isBunAotExecutable()) {
     env.BUN_BE_BUN = '1'
   }
   return env

@@ -3,19 +3,23 @@
  * only a distro the running-distro read confirms gets its host connected, or added for a bridge
  * user who never added one. A failed read proves nothing, so it never counts as stopped.
  */
-import type { WslRunningDistrosRead } from '../../../wsl/discovery/wsl-background-distro-gate'
+import {
+  readSettledConfirmedRunningWslDistros,
+  type WslRunningDistrosRead
+} from '../../../wsl/discovery/wsl-background-distro-gate'
 import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
 import type { WslHostAddResult } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslMoveHostReadiness } from '../orchestration/wsl-move-orchestrator-ports'
 
 export type WslMoveHostReadinessDeps = {
-  readRunningDistros: () => Promise<WslRunningDistrosRead>
+  /** Defaults to the gate's settled read: a distro a link just died in may still be listed. */
+  readRunningDistros?: (distro: string) => Promise<WslRunningDistrosRead>
   isHostReady: (distro: string) => boolean
   /** E11: a Remove that could not prove the server stopped; such a host is never touched. */
   removalPending: (distro: string) => boolean | Promise<boolean>
   hasHost: (distro: string) => boolean | Promise<boolean>
-  /** Connects an added host; called only for a confirmed-running distro. */
-  connect: (distro: string) => Promise<void>
+  /** Connects an added host; called only for a confirmed-running distro, and never to boot it. */
+  connect: (distro: string, request: { noBoot: true }) => Promise<void>
   /** Adds a host without starting a stopped distro. */
   add: (distro: string) => Promise<WslHostAddResult>
 }
@@ -29,9 +33,10 @@ export async function prepareWslMoveHost(
   if (await deps.removalPending(distro)) {
     return 'failed'
   }
-  const running = await deps
-    .readRunningDistros()
-    .catch((): WslRunningDistrosRead => ({ status: 'unavailable' }))
+  const readRunning = deps.readRunningDistros ?? readSettledConfirmedRunningWslDistros
+  const running = await readRunning(distro).catch((): WslRunningDistrosRead => ({
+    status: 'unavailable'
+  }))
   if (running.status !== 'confirmed') {
     return 'unverifiable'
   }
@@ -51,7 +56,8 @@ export async function prepareWslMoveHost(
       if (!stillWanted()) {
         return 'failed'
       }
-      await deps.connect(distro)
+      // The list may have gone stale since: a stopped distro must fail the step, not boot.
+      await deps.connect(distro, { noBoot: true })
     } else if (!stillWanted() || !(await deps.add(distro)).ok) {
       return 'failed'
     }

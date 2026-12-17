@@ -82,7 +82,12 @@ export async function isPathMissingOnDisk(
   signal?: AbortSignal
 ): Promise<boolean> {
   try {
-    await withBackgroundWorktreeFsSlot(() => stat(targetPath), { priority: BG, scopeKey, signal })
+    await withBackgroundWorktreeFsSlot(() => stat(targetPath), {
+      priority: BG,
+      scopeKey,
+      signal,
+      boundStallReleases: true
+    })
     return false
   } catch (error) {
     if (signal?.aborted) {

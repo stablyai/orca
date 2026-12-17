@@ -10,6 +10,11 @@ import {
   MobileAgentMessageContext
 } from './mobile-agent-message-context'
 
+vi.mock('../messages/MobileNativeChatEventSheet', () => ({
+  // Like the drawer, its content draws only while it shows.
+  MobileNativeChatEventSheet: ({ visible, children }: { visible: boolean; children: unknown }) =>
+    visible ? children : null
+}))
 vi.mock('react-native', () => vi.importActual('react-native-web'))
 vi.mock('@react-native-async-storage/async-storage', () => ({
   default: { getItem: async () => null }
@@ -21,7 +26,7 @@ vi.mock('../../../../components/code-presentation/MobileSourceCopyButton', () =>
   MobileSourceCopyButton: () => null
 }))
 vi.mock('../../../../platform/accessibility/use-reduced-motion', () => ({
-  useReducedMotionEnabled: () => true
+  useReduceMotion: () => true
 }))
 
 it.each([1, 2] as const)(

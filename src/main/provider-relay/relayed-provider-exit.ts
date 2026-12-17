@@ -1,17 +1,28 @@
+import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { jsonProperty } from '../../shared/json-stream/json-value-property'
 import type { ProviderRelayChannel } from './provider-relay-channel'
 import type { RelayedProviderOutput } from './relayed-provider-output'
 
 const EXIT_AFTER_OUTPUT_WAIT_MS = 10_000
+const EXIT_SETTLE_WAIT_MS = 1_000
 
-function relayReplyRemoved(reply: unknown, key: 'closed' | 'removedOn'): boolean {
-  const value = jsonProperty(reply, key)
-  return key === 'closed' ? value === true : typeof value === 'string' && value.length > 0
+function relayCloseConfirmed(reply: unknown): boolean | null {
+  if (typeof reply === 'boolean') {
+    return reply
+  }
+  const value = jsonProperty(reply, 'closed')
+  return typeof value === 'boolean' ? value : null
+}
+
+function relayAckRemoved(reply: unknown): boolean {
+  const value = jsonProperty(reply, 'removedOn')
+  return typeof value === 'string' && value.length > 0
 }
 
 /** Tracks whether the daemon already removed a relay so exit detaches only retained ones. */
 export class RelayedProviderExitCleanup {
   private removed = false
+  private closeUnproven = false
   private closing: Promise<void> | null = null
 
   constructor(
@@ -19,9 +30,20 @@ export class RelayedProviderExitCleanup {
     private readonly relayId: string
   ) {}
 
+  get isRemoved(): boolean {
+    return this.removed
+  }
+
+  get isCloseUnproven(): boolean {
+    return this.closeUnproven
+  }
+
   ack<T>(pending: Promise<T>): Promise<T> {
     return pending.then((reply) => {
-      this.removed ||= relayReplyRemoved(reply, 'removedOn')
+      if (relayAckRemoved(reply)) {
+        this.removed = true
+        this.closeUnproven = false
+      }
       return reply
     })
   }
@@ -30,9 +52,22 @@ export class RelayedProviderExitCleanup {
     const closing = this.channel
       .close(this.relayId, grace)
       .then((reply) => {
-        this.removed ||= relayReplyRemoved(reply, 'closed')
+        const confirmed = relayCloseConfirmed(reply)
+        if (confirmed === true) {
+          this.removed = true
+          this.closeUnproven = false
+        } else if (confirmed === false && !this.removed) {
+          this.closeUnproven = true
+        }
       })
-      .catch(() => {})
+      .catch((error: unknown) => {
+        if (error instanceof Error && error.message === 'Relay not found') {
+          this.removed = true
+          this.closeUnproven = false
+        } else if (!this.removed) {
+          this.closeUnproven = true
+        }
+      })
     const prev = this.closing
     this.closing = prev ? Promise.all([prev, closing]).then(() => {}) : closing
     return closing
@@ -68,16 +103,18 @@ export function finishRelayedProviderExit(
   cleanup?: RelayedProviderExitCleanup
 ): void {
   const taken = output.allTaken(EXIT_AFTER_OUTPUT_WAIT_MS)
-  void taken.then(() =>
+  const settled = taken.then(() =>
     output
-      .settle()
+      .settle('exit')
       .finally(unbind)
       .finally(() => cleanup?.detachIfRetained())
   )
   void taken.then(() =>
-    setImmediate(() => {
-      notify('exit')
-      setImmediate(() => notify('close'))
-    })
+    withTimeout(settled, EXIT_SETTLE_WAIT_MS, undefined).then(() =>
+      setImmediate(() => {
+        notify('exit')
+        setImmediate(() => notify('close'))
+      })
+    )
   )
 }

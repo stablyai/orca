@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectOnboardingWorkspaceId } from './onboarding-workspace-selection'
 import { applyDocumentTheme } from '@/app-shell/appearance/document-theme'
 import { resolvePaintedTheme } from '@/app-shell/appearance/terminal-app-theme'
@@ -28,26 +29,30 @@ import {
 import { useOnboardingIntegrationsAutoAdvance } from './use-onboarding-integrations-auto-advance'
 import { useOnboardingFlowActions } from './use-onboarding-flow-actions'
 import { useOnboardingFlowTelemetry } from './use-onboarding-flow-telemetry'
+import { appStoreActions } from '@/store/actions'
 
 export function useOnboardingFlow(
   onboarding: OnboardingState,
   onOnboardingChange: (state: OnboardingState) => void
 ) {
-  const settings = useAppStore((s) => s.settings)
+  const settings = useAppStoreKey('settings')
   const { isTreatment, waitingForSettings, canNavigate } = useOnboardingSettingsGate(settings)
-  const updateSettingsOrThrow = useAppStore((s) => s.updateSettingsOrThrow)
-  const detectedAgentIds = useAppStore((s) => s.detectedAgentIds)
-  const isDetectingAgents = useAppStore((s) => s.isDetectingAgents || s.isRefreshingAgents)
-  const pathSource = useAppStore((s) => s.pathSource)
-  const pathFailureReason = useAppStore((s) => s.pathFailureReason)
-  const openModal = useAppStore((s) => s.openModal)
+  const updateSettingsOrThrow = appStoreActions.updateSettingsOrThrow
+  const detectedAgentIds = useAppStoreKey('detectedAgentIds')
+  const isDetectingAgents = useAppStoreFields(
+    ['isDetectingAgents', 'isRefreshingAgents'],
+    (s) => s.isDetectingAgents || s.isRefreshingAgents
+  )
+  const pathSource = useAppStoreKey('pathSource')
+  const pathFailureReason = useAppStoreKey('pathFailureReason')
+  const openModal = appStoreActions.openModal
   const selectedWorkspaceId = useAppStore(selectOnboardingWorkspaceId)
-  const preflightStatus = useAppStore((s) => s.preflightStatus)
-  const preflightStatusChecked = useAppStore((s) => s.preflightStatusChecked)
-  const preflightStatusLoading = useAppStore((s) => s.preflightStatusLoading)
-  const refreshPreflightStatus = useAppStore((s) => s.refreshPreflightStatus)
-  const linearStatus = useAppStore((s) => s.linearStatus)
-  const linearStatusChecked = useAppStore((s) => s.linearStatusChecked)
+  const preflightStatus = useAppStoreKey('preflightStatus')
+  const preflightStatusChecked = useAppStoreKey('preflightStatusChecked')
+  const preflightStatusLoading = useAppStoreKey('preflightStatusLoading')
+  const refreshPreflightStatus = appStoreActions.refreshPreflightStatus
+  const linearStatus = useAppStoreKey('linearStatus')
+  const linearStatusChecked = useAppStoreKey('linearStatusChecked')
   // Why: renderToStaticMarkup uses Zustand's initial snapshot; the sync read keeps tests and the first client render aligned.
   const effectivePreflightStatus = preflightStatus ?? useAppStore.getState().preflightStatus
 
@@ -220,7 +225,8 @@ export function useOnboardingFlow(
     preflightStatus,
     preflightStatusLoading,
     linearStatus,
-    linearStatusChecked
+    linearStatusChecked,
+    waitingForSettings
   })
 
   // Why: auto-pick only on first mount; otherwise re-running would clobber/race the user's own agent selection.
@@ -293,7 +299,7 @@ export function useOnboardingFlow(
     isTreatment,
     waitingForSettings,
     canNavigate,
-    updateSettings: useAppStore((s) => s.updateSettings),
+    updateSettings: appStoreActions.updateSettings,
     stepIndex,
     progressSteps,
     progressStepIndex,

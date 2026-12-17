@@ -1,18 +1,20 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
 import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
 import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
 
 /** The disk a bot home lives on; only this computer's today, an SSH/WSL adapter later. */
 export type BotHomeFilesystem = {
@@ -24,6 +26,8 @@ export type BotHomeFilesystem = {
   listNames(path: string): Promise<string[]>
   /** A file's size and last change; null when it is missing or unreadable. */
   statFile(path: string): Promise<{ size: number; mtimeMs: number } | null>
+  /** True only when the file is known not to exist (`isDefinitiveAbsence`), not merely unreadable. */
+  fileMissing(path: string): Promise<boolean>
   writeBytes(path: string, bytes: Uint8Array): Promise<void>
   /** Replaces the file whole or not at all: a crash mid-write leaves the old one. */
   replaceBytes(path: string, bytes: Uint8Array): Promise<void>
@@ -46,6 +50,7 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
       ({ size, mtimeMs }) => ({ size, mtimeMs }),
       () => null
     ),
+  fileMissing: (path) => stat(path).then(() => false, isDefinitiveAbsence),
   writeBytes: (path, bytes) => writeFile(path, bytes),
   replaceBytes: (path, bytes) => writeFileDurable(durableWriteTempPath(path), path, bytes),
   writeText: async (path, text, options) => {
@@ -83,35 +88,13 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
   removeTree: (path) => rm(path, { recursive: true, force: true })
 }
 
-export type BotsRootPaths = {
-  userData: string
-  appData: string
-  home: string
-  xdgDataHome?: string
-}
-
-// A shared-home SSH server's per-machine data root, `~/.orca-<machine key prefix>`.
-const MACHINE_DATA_ROOT = /^\.orca-[a-f0-9]{8}$/u
+export type BotsRootPaths = ProfileStatePaths
 
 /** The hidden Bots project group's folder: `~/.orca/bots` for every profile a real setup runs on
  *  (desktop, shared dev, orcad's defaults, shared-home servers), `<userData>/bots` for any other
  *  data folder, so isolated runs never write into the real setup. */
 export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): string {
-  // Case-folded: app.setName can recase a default profile's path on case-insensitive disks.
-  const comparable = (path: string) => normalizeRuntimePathForComparison(path).toLowerCase()
-  const userData = comparable(paths.userData)
-  const standardProfiles = [
-    join(paths.appData, 'orca'),
-    join(paths.appData, 'orca-dev'),
-    join(paths.home, '.orca'),
-    ...(paths.xdgDataHome ? [join(paths.xdgDataHome, 'Orca')] : [])
-  ].map(comparable)
-  const machineDataRoot =
-    comparable(dirname(paths.userData)) === comparable(paths.home) &&
-    MACHINE_DATA_ROOT.test(basename(userData))
-  return standardProfiles.includes(userData) || machineDataRoot
-    ? join(paths.home, '.orca', 'bots')
-    : join(paths.userData, 'bots')
+  return join(profileStateRoot(paths), 'bots')
 }
 
 function currentBotsRootPaths(): BotsRootPaths {

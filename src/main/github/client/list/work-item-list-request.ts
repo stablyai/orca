@@ -60,10 +60,8 @@ export function buildWorkItemListRequest(args: {
   } else {
     searchParts.push(...authorTerms)
   }
-  if (query.labels.length > 0) {
-    for (const label of query.labels) {
-      searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
-    }
+  for (const label of query.labels) {
+    searchParts.push(`label:${quoteGitHubSearchValue(label)}`)
   }
   if (kind === 'pr' && query.reviewRequested) {
     searchParts.push(`review-requested:${quoteGitHubSearchValue(query.reviewRequested)}`)

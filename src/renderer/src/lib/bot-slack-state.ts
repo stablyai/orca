@@ -14,7 +14,7 @@ import { botRefKey, type BotRef } from './bot-hosts'
 export type BotSlackView =
   | { status: 'loading' }
   | { status: 'ready'; slack: ConnectorBotSlackStateResponse }
-  | { status: 'failed'; error: string }
+  | { status: 'failed'; error: string; detail?: string }
 
 export { slackTeamState }
 
@@ -97,7 +97,11 @@ async function askBotSlack(
       (result): BotSlackView =>
         result.ok
           ? { status: 'ready', slack: result.value }
-          : { status: 'failed', error: result.error },
+          : {
+              status: 'failed',
+              error: result.error,
+              ...(result.detail ? { detail: result.detail } : {})
+            },
       (): BotSlackView => ({ status: 'failed', error: BOT_SLACK_DESKTOP_ERRORS.failed })
     )
   const kept =

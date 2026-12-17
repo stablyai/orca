@@ -18,7 +18,6 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../../../platform/external-links/external-link'
 import { pressedStyle, radii, spacing, typography } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { MobileNativeChatAutomationResultsCarried } from '../MobileNativeChatBotRowNotes'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { MobileSlackMirrorPostLine } from '../../slack-mirror/MobileSlackMirrorPost'
 import { useMobileSlackMirrorContext } from '../../slack-mirror/use-mobile-slack-mirror'
@@ -217,8 +216,7 @@ export function MobileNativeChatConnectorMarks({
   )
 }
 
-/** Under the person's bubble, as on desktop: its Slack post's line, "Sent as goal", then the
- *  automation results it carried. */
+/** Under the person's bubble, as on desktop: its Slack post's line, then "Sent as goal". */
 export function MobileNativeChatUserMessageNotes({
   message
 }: {
@@ -227,11 +225,8 @@ export function MobileNativeChatUserMessageNotes({
   return (
     <>
       <MobileSlackMirrorPostLine messageId={message.id} />
-      <MobileNativeChatMessageDelivery messageId={message.id} />
+      <MobileNativeChatMessageDelivery message={message} />
       {message.sentAs === 'goal' ? <MobileNativeChatSentAsGoal /> : null}
-      {message.automationResultsCarried ? (
-        <MobileNativeChatAutomationResultsCarried count={message.automationResultsCarried} />
-      ) : null}
     </>
   )
 }
@@ -274,12 +269,10 @@ export function MobileNativeChatConnectorNoAccessNote({
         onPress={() => setOpen(!open)}
       >
         <Text style={styles.toggleText}>{view.toggle}</Text>
-        <ChevronRight
-          size={ICON_SIZE}
-          color={colors.textMuted}
-          strokeWidth={2}
-          style={open ? styles.chevronOpen : undefined}
-        />
+        {/* Rotate a View around the icon: a style on the icon turns its path out of its own box. */}
+        <View style={open ? styles.chevronOpen : undefined}>
+          <ChevronRight size={ICON_SIZE} color={colors.textMuted} strokeWidth={2} />
+        </View>
       </Pressable>
       {open
         ? view.lines.map((line) => (

@@ -9,12 +9,13 @@ import {
   editorModelSiblingTabs,
   editorTabModelUri,
   isCodeViewTab
-} from '../../save/queue/editor-save-disk-precondition'
+} from '../../save/queue/editor-code-view-tab'
 import {
   getOpenFilesForExternalFileChange,
   type EditorPathMutationTarget
 } from '../../autosave/editor-autosave'
 import type { FileContent } from '../../loading/editor-panel-content-types'
+import { getModelText, replaceModelText } from './monaco-model-file-text'
 
 /** Apply rich/notebook/CSV commits to hidden retained models as one undo step; visible code models follow their own content sync. */
 export function applyEditorBufferText(
@@ -32,16 +33,21 @@ export function applyEditorBufferText(
   const uris = new Set(
     state.openFiles
       .filter((view) => viewIds.has(view.id) && view.mode === 'edit')
-      .map((view) => editorTabModelUri(state, view))
+      .map((view) => editorTabModelUri(state, view, registry.Uri))
   )
   for (const uri of uris) {
     const model = registry.editor.getModel(registry.Uri.parse(uri))
-    if (!model || model.isDisposed() || model.isAttachedToEditor() || model.getValue() === text) {
+    if (
+      !model ||
+      model.isDisposed() ||
+      model.isAttachedToEditor() ||
+      getModelText(model) === text
+    ) {
       continue
     }
     // Bracket each commit as an independent undo step.
     model.pushStackElement()
-    model.pushEditOperations([], [{ range: model.getFullModelRange(), text }], () => null)
+    replaceModelText(model, text)
     model.pushStackElement()
   }
 }

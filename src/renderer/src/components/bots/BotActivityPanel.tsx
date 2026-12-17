@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { botRefKey } from '@/lib/bot-hosts'
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -16,11 +16,8 @@ import { useBotNeedsYouCount, useBotNow } from './use-bot-now'
 import { updateBotReporting } from './bot-update-reporting'
 import { useBotPictureSetting } from '../settings/bots/use-bot-picture-setting'
 import { BotPanelHeader } from './BotPanelHeader'
-import {
-  BOT_PANEL_STICKY_HEADER_CLEARANCE,
-  BOT_PANEL_STICKY_HEADER_WITH_PROJECT_CLEARANCE,
-  BotPanelStickyHeader
-} from './BotPanelStickyHeader'
+import { BotProjectContextChip } from './BotProjectContextChip'
+import { BOT_PANEL_STICKY_HEADER_CLEARANCE, BotPanelStickyHeader } from './BotPanelStickyHeader'
 import {
   botAutomationCardRows,
   botNextRun,
@@ -76,7 +73,7 @@ function focusGearAfterClose(panel: HTMLElement | null): void {
 /** The right sidebar's Activity panel: a bot's header and Activity list or its settings, a group's
  *  members' items, or the focused chat's workers. */
 export default function BotActivityPanel(): React.JSX.Element | null {
-  const workspaceId = useAppStore((s) => s.activeWorktreeId)
+  const workspaceId = useAppStoreKey('activeWorktreeId')
   const bot = useBotForWorkspace(workspaceId)
   const group = useBotGroupForWorkspace(bot ? null : workspaceId)
   if (group) {
@@ -298,10 +295,7 @@ function BotActivityTab({
         />
       </BotPanelStickyHeader>
       {/* Items act for a teammate as for the owner; only the agent's settings stay the owner's. */}
-      <fieldset
-        disabled={offline}
-        className={`contents ${bot.projectId ? BOT_PANEL_STICKY_HEADER_WITH_PROJECT_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
-      >
+      <fieldset disabled={offline} className={`contents ${BOT_PANEL_STICKY_HEADER_CLEARANCE}`}>
         {list.read ? (
           <BotItemsFilterChips filter={filter} onFilter={setFilter} people={personPick} />
         ) : null}
@@ -325,6 +319,11 @@ function BotActivityTab({
           scroller={scroll}
           personMark={personMark}
           teammate={botPickedOther(pick, entries)?.label ?? null}
+        />
+        <BotProjectContextChip
+          bot={bot}
+          readOnly={readOnly || offline}
+          onOpenBotSettings={() => setBotSettingsPlace('panel', { botId: bot.id, page: null })}
         />
         <BotUpcomingSection
           bot={bot}

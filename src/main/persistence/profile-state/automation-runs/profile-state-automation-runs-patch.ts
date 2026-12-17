@@ -314,6 +314,9 @@ export function prepareProfileStateAutomationRunsPatch(
     kind: 'patch',
     changed,
     deletes: [...deletesToApply],
+    ...(deleteSet.size === 1 && deletesToApply.size === 1
+      ? { singleDeletedOrdinal: matched.get([...deletesToApply][0]!)?.ordinal }
+      : {}),
     updates,
     shiftedOrdinals,
     inserts,

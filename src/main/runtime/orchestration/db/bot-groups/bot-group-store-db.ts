@@ -1,40 +1,23 @@
 import {
   BotGroupLatestSchema,
   BotGroupSchema,
-  LegacyBotGroupSchema,
   type LegacyBotGroup
 } from '../../../../../shared/bots/bot-group-schema'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import type { BotGroup, BotGroupLatest } from '../../../../../shared/bots/bot-group'
 import { withoutClearedRoster } from '../../../../bots/bot-group-store-tables'
 import type { OrchestrationDbConnection } from '../orchestration-db'
-import {
-  appendBotGroupMessage,
-  bindBotGroupWorker,
-  findBotGroupMailLine,
-  getBotGroupMessage,
-  getBotGroupOperationMessage,
-  getBotGroupPendingContext,
-  getBotGroupRemoteAskMessage,
-  getBotGroupWorkerOperation,
-  listBotGroupIdsWithUnreadRoomMail,
-  listBotGroupMessages,
-  listBotGroupRemoteAnswerMessages,
-  listBotGroupRoomMessages,
-  listPendingBotGroupTurns,
-  listUnreadBotGroupRoomMail,
-  markBotGroupOperationsDelivered,
-  retargetBotGroupMessage,
-  runBotGroupTransaction,
-  updateBotGroupMessage,
-  type BotGroupMessagesDbMethods
-} from './bot-group-messages-db'
-import { bindBotGroupPeerMail, getBotGroupPeerMailOperation } from './bot-group-peer-mail-db'
+import * as botGroupMessageDbMethods from './bot-group-messages-db'
+import { botGroupOwnsFolder, parseRecord, readRecords } from './bot-group-records-db'
+import { botGroupMailDbMethods } from './bot-group-peer-mail-db'
 import {
   deleteBotGroupReplyIntent,
   ensureBotGroupReplyIntents,
   listBotGroupReplyIntents,
+  MAX_REPLY_ORDER,
   reserveBotGroupReplyIntent,
-  storedBotGroupReplyOrder
+  storedBotGroupReplyOrder,
+  validLatestOrder
 } from './bot-group-reply-intents-db'
 import { botGroupReplyDbMethods, ensureBotGroupReplyTables } from './bot-group-posted-replies-db'
 
@@ -115,58 +98,32 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks (request_id TEXT PRIMARY KEY, message_id TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS bot_group_remote_asks_message ON bot_group_remote_asks(message_id);
     CREATE TABLE IF NOT EXISTS bot_group_remote_asks_scanned (id INTEGER PRIMARY KEY CHECK (id = 1), sequence INTEGER NOT NULL);`)
-  ensureBotGroupReplyIntents(this)
   ensureBotGroupReplyTables(this)
+  ensureBotGroupReplyIntents(this)
   for (const [table, field] of KEPT_FIELDS) {
     this.db.exec(keepFieldTrigger(table, field))
   }
   return indexRemoteAsks(this)
 }
 
-function readRecords(conn: OrchestrationDbConnection): unknown[] {
-  return conn.db
-    .prepare('SELECT record FROM bot_groups ORDER BY rowid')
-    .all()
-    .map((row) => JSON.parse(String(row.record)))
-}
-
-function isBotGroupSidebarRow(
-  row: unknown
-): row is { group_id: unknown; sidebar_order: unknown; latest: unknown } {
-  return (
-    typeof row === 'object' &&
-    row !== null &&
-    'group_id' in row &&
-    'sidebar_order' in row &&
-    'latest' in row
+export function listBotGroups(this: OrchestrationDbConnection, strict = false): BotGroup[] {
+  return readRecords(this, strict).flatMap((group) =>
+    'folderWorkspaceId' in group ? [withoutClearedRoster(group)] : []
   )
 }
 
-export function listBotGroups(this: OrchestrationDbConnection): BotGroup[] {
-  return readRecords(this).flatMap((record) => {
-    const group = BotGroupSchema.safeParse(record).data
-    return group ? [withoutClearedRoster(group)] : []
-  })
-}
-
 export function listBotGroupListing(this: OrchestrationDbConnection): BotGroup[] {
-  const rows = new Map<string, { sidebar_order: unknown; latest: unknown }>()
-  for (const row of this.db
+  const rows = this.db
     .prepare('SELECT group_id, sidebar_order, latest FROM bot_group_sidebar')
-    .all()) {
-    if (isBotGroupSidebarRow(row)) {
-      rows.set(String(row.group_id), row)
-    }
-  }
+    .all()
+  const sidebar = new Map(rows.map((row) => [row.group_id, row]))
   return listBotGroups.call(this).map((group) => {
-    const row = rows.get(group.id)
-    const latest = row?.latest
-      ? BotGroupLatestSchema.safeParse(JSON.parse(String(row.latest)))
-      : null
+    const row = sidebar.get(group.id)
+    const latest = row?.latest ? BotGroupLatestSchema.safeParse(parseRecord(row.latest)).data : null
     return {
       ...group,
       ...(typeof row?.sidebar_order === 'number' ? { sidebarOrder: row.sidebar_order } : {}),
-      ...(latest?.success ? { latest: latest.data } : {})
+      ...(latest ? { latest } : {})
     }
   })
 }
@@ -189,44 +146,62 @@ export function setBotGroupLatest(
   latest: BotGroupLatest,
   order: BotGroupLatestOrder
 ): boolean {
-  const text = latest.text.replace(/\s+/g, ' ').trim().slice(0, 500)
+  const text = sliceAtCodeUnitLimit(latest.text.replace(/\s+/g, ' ').trim(), 500)
   const sequence = 'post' in order ? order.post : order.after
   const tie = 'post' in order ? -1 : order.reply
   const replyTie = 'post' in order ? undefined : order.tie
+  if (tie > MAX_REPLY_ORDER || (replyTie !== undefined && replyTie > MAX_REPLY_ORDER)) {
+    throw new RangeError('Invalid group reply order.')
+  }
   const result = this.db
     .prepare(
       `INSERT INTO bot_group_sidebar(group_id, latest) VALUES (?, ?) ON CONFLICT(group_id) DO UPDATE SET latest = excluded.latest
-       WHERE latest IS NULL
-         OR coalesce(json_extract(latest, '$.sequence'), -1) < json_extract(excluded.latest, '$.sequence')
-         OR (coalesce(json_extract(latest, '$.sequence'), -1) = json_extract(excluded.latest, '$.sequence')
-             AND (coalesce(json_extract(latest, '$.tie'), -1), coalesce(json_extract(latest, '$.replyTie'), 0))
-              < (json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0)))`
+       WHERE CASE WHEN ${validLatestOrder} THEN
+         (json_extract(latest, '$.sequence'), json_extract(latest, '$.tie'), coalesce(json_extract(latest, '$.replyTie'), 0))
+         < (json_extract(excluded.latest, '$.sequence'), json_extract(excluded.latest, '$.tie'), coalesce(json_extract(excluded.latest, '$.replyTie'), 0))
+       ELSE 1 END`
     )
     .run(groupId, JSON.stringify({ ...latest, text, sequence, tie, replyTie }))
   return Number(result.changes) > 0
 }
 
 export function listLegacyBotGroups(this: OrchestrationDbConnection): LegacyBotGroup[] {
-  return readRecords(this).flatMap((record) =>
-    BotGroupSchema.safeParse(record).success
-      ? []
-      : (LegacyBotGroupSchema.safeParse(record).data ?? [])
-  )
+  return readRecords(this).filter((group) => 'anchorSessionId' in group)
 }
 
-export function getBotGroup(this: OrchestrationDbConnection, id: string): BotGroup {
+function readBotGroupRecord(
+  this: OrchestrationDbConnection,
+  id: string
+): BotGroup | 'missing' | 'unreadable' {
   const row = this.db.prepare('SELECT record FROM bot_groups WHERE id = ?').get(id)
   if (!row) {
+    return 'missing'
+  }
+  const group = BotGroupSchema.safeParse(parseRecord(row.record)).data
+  return group && group.id === id ? withoutClearedRoster(group) : 'unreadable'
+}
+
+export class UnreadableBotGroupError extends Error {}
+
+export function getBotGroup(this: OrchestrationDbConnection, id: string): BotGroup {
+  const group = readBotGroupRecord.call(this, id)
+  if (group === 'missing') {
     throw new Error('Group not found.')
   }
-  return withoutClearedRoster(BotGroupSchema.parse(JSON.parse(String(row.record))))
+  if (group === 'unreadable') {
+    throw new UnreadableBotGroupError('Could not verify the group record.')
+  }
+  return group
 }
 
 export function botGroupExists(this: OrchestrationDbConnection, groupId: string): boolean {
   return this.db.prepare('SELECT 1 FROM bot_groups WHERE id = ?').get(groupId) !== undefined
 }
 
-export function putBotGroup(this: OrchestrationDbConnection, group: BotGroup): void {
+export function putBotGroup(
+  this: OrchestrationDbConnection,
+  group: BotGroup | LegacyBotGroup
+): void {
   this.db
     .prepare(
       'INSERT INTO bot_groups(id, record) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET record = excluded.record'
@@ -237,7 +212,7 @@ export function putBotGroup(this: OrchestrationDbConnection, group: BotGroup): v
 export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string): void {
   const ofGroup = 'SELECT id FROM bot_group_messages WHERE group_id = ?'
   const ops = `SELECT operation_id FROM bot_group_operations WHERE message_id IN (${ofGroup})`
-  runBotGroupTransaction.call(this, () => {
+  botGroupMessageDbMethods.runBotGroupTransaction.call(this, () => {
     for (const statement of [
       `DELETE FROM bot_group_worker_operations WHERE operation_id IN (${ops})`,
       `DELETE FROM bot_group_peer_mail_operations WHERE operation_id IN (${ops})`,
@@ -253,62 +228,34 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
   })
 }
 
-export type BotGroupStoreDbMethods = BotGroupMessagesDbMethods & {
-  ensureBotGroupTables: typeof ensureBotGroupTables
-  listBotGroups: typeof listBotGroups
-  listBotGroupListing: typeof listBotGroupListing
-  setBotGroupSidebarOrder: typeof setBotGroupSidebarOrder
-  setBotGroupLatest: typeof setBotGroupLatest
-  storedBotGroupReplyOrder: typeof storedBotGroupReplyOrder
-  reserveBotGroupReplyIntent: typeof reserveBotGroupReplyIntent
-  listBotGroupReplyIntents: typeof listBotGroupReplyIntents
-  deleteBotGroupReplyIntent: typeof deleteBotGroupReplyIntent
-  listLegacyBotGroups: typeof listLegacyBotGroups
-  getBotGroup: typeof getBotGroup
-  botGroupExists: typeof botGroupExists
-  putBotGroup: typeof putBotGroup
-  runBotGroupTransaction: typeof runBotGroupTransaction
-  deleteBotGroup: typeof deleteBotGroup
-  bindBotGroupPeerMail: typeof bindBotGroupPeerMail
-  getBotGroupPeerMailOperation: typeof getBotGroupPeerMailOperation
-} & typeof botGroupReplyDbMethods
+const botGroupStoreDbMethods = {
+  ensureBotGroupTables,
+  listBotGroups,
+  listBotGroupListing,
+  setBotGroupSidebarOrder,
+  setBotGroupLatest,
+  storedBotGroupReplyOrder,
+  reserveBotGroupReplyIntent,
+  listBotGroupReplyIntents,
+  deleteBotGroupReplyIntent,
+  ...botGroupReplyDbMethods,
+  listLegacyBotGroups,
+  botGroupOwnsFolder,
+  getBotGroup,
+  readBotGroupRecord,
+  botGroupExists,
+  putBotGroup,
+  deleteBotGroup,
+  ...botGroupMailDbMethods,
+  ...botGroupMessageDbMethods
+}
+
+export type BotGroupStoreDbMethods = typeof botGroupStoreDbMethods
+
+export function botGroupStoreConnection(db: OrchestrationDbConnection['db']) {
+  return { db, ...botGroupStoreDbMethods }
+}
 
 export function attachBotGroupStoreDb(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    ensureBotGroupTables,
-    listBotGroups,
-    listBotGroupListing,
-    setBotGroupSidebarOrder,
-    setBotGroupLatest,
-    storedBotGroupReplyOrder,
-    reserveBotGroupReplyIntent,
-    listBotGroupReplyIntents,
-    deleteBotGroupReplyIntent,
-    ...botGroupReplyDbMethods,
-    listLegacyBotGroups,
-    getBotGroup,
-    botGroupExists,
-    putBotGroup,
-    runBotGroupTransaction,
-    deleteBotGroup,
-    listBotGroupMessages,
-    listBotGroupRoomMessages,
-    getBotGroupMessage,
-    getBotGroupRemoteAskMessage,
-    getBotGroupOperationMessage,
-    appendBotGroupMessage,
-    updateBotGroupMessage,
-    retargetBotGroupMessage,
-    bindBotGroupWorker,
-    getBotGroupWorkerOperation,
-    bindBotGroupPeerMail,
-    getBotGroupPeerMailOperation,
-    listPendingBotGroupTurns,
-    getBotGroupPendingContext,
-    markBotGroupOperationsDelivered,
-    findBotGroupMailLine,
-    listBotGroupRemoteAnswerMessages,
-    listUnreadBotGroupRoomMail,
-    listBotGroupIdsWithUnreadRoomMail
-  })
+  Object.assign(ctor.prototype, botGroupStoreDbMethods)
 }

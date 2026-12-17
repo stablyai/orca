@@ -1,15 +1,28 @@
+import { useOriginalFolderProject } from '../../folder-workspaces/use-original-folder-project'
+import { OriginalFolderOverview } from '../../folder-workspaces/OriginalFolderOverview'
 import { memo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { SourceControlPanelReady } from './panel-ready'
 import { TaskFolderUnifiedSourceControl } from './TaskFolderUnifiedSourceControl'
 import { useSourceControlPanelModel } from './use-panel-model'
+import { useTaskFolderSourceControlRoute } from './use-task-folder-source-control-route'
 
 export const SourceControlPanel = memo(function SourceControlPanel() {
   const t = useTranslate()
   useUiLanguageRevision()
   const model = useSourceControlPanelModel()
   const { activeRepo, activeWorktree, isFolder, worktreePath } = model
+  const originalProject = useOriginalFolderProject(activeRepo, activeWorktree)
+  const hasMultiRepoMembers =
+    isFolder &&
+    Boolean(activeWorktree?.taskFolderRoot) &&
+    (activeWorktree?.taskFolderMembers?.some((member) => member.kind === 'git') ?? false)
+  const taskFolderRoute = useTaskFolderSourceControlRoute(
+    activeWorktree && hasMultiRepoMembers
+      ? { worktreeId: activeWorktree.id, hostId: activeWorktree.hostId }
+      : null
+  )
 
   if (!activeWorktree || !activeRepo || !worktreePath) {
     return (
@@ -22,16 +35,22 @@ export const SourceControlPanel = memo(function SourceControlPanel() {
     )
   }
   if (isFolder) {
-    const hasLocalMultiRepoMembers =
-      Boolean(activeWorktree.taskFolderRoot) &&
-      (activeWorktree.taskFolderMembers?.some((member) => member.kind === 'git') ?? false) &&
-      (!activeWorktree.hostId || activeWorktree.hostId === 'local')
-    if (hasLocalMultiRepoMembers && activeWorktree.taskFolderRoot) {
+    if (originalProject) {
+      return (
+        <OriginalFolderOverview
+          key={activeWorktree.id}
+          repo={activeRepo}
+          project={originalProject}
+        />
+      )
+    }
+    if (taskFolderRoute && activeWorktree.taskFolderRoot) {
       return (
         <div className="flex h-full flex-col overflow-auto scrollbar-sleek">
           <TaskFolderUnifiedSourceControl
-            key={activeWorktree.id}
-            worktreeId={activeWorktree.id}
+            key={`${activeWorktree.hostId}:${activeWorktree.id}:${activeWorktree.taskFolderId}`}
+            taskFolderId={activeWorktree.taskFolderId}
+            route={taskFolderRoute}
             taskFolderRoot={activeWorktree.taskFolderRoot}
             members={activeWorktree.taskFolderMembers ?? []}
             anchorCheckoutPath=""

@@ -37,9 +37,11 @@ import {
   type StructuredAgentSessionHistory
 } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 import { ANTIGRAVITY_TRANSCRIPT_IMPORT } from './antigravity-transcript-import'
-import { reconcileAntigravityTranscriptHistory } from './antigravity-transcript-reconcile'
+import { forgetReconcileCacheEntry } from './antigravity-transcript-reconcile-cache'
+import { ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED } from '../../shared/agent-accounts/antigravity/antigravity-launch-messages'
 import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { deliverAntigravityInstructions } from '../acp/launch/acp-instructions'
+import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from './antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from './antigravity-chat-account'
 import { AGY_HOST_SELECTION } from './agy-account-selection'
@@ -65,10 +67,13 @@ import {
 import { antigravityUserHome } from './antigravity-chat-user-skills'
 import {
   antigravityOwnPermissionGrantsFullAccess,
+  readAntigravityConfiguredModel,
   resolveAntigravityUserLaunchArgs
 } from './antigravity-cli-settings'
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
+import { readAntigravityOwnHttpMcpServers } from './antigravity-own-mcp-servers'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS } from './antigravity-session-store-hooks'
+import { classifyAntigravityAuthError } from './antigravity-oauth-network-error'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
 // `-c` is not refused: managed chats live elsewhere, so it would block agy for every Chat user.
@@ -107,11 +112,19 @@ function scrubAgyHostEnvironment(
 const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   agent: 'antigravity',
   command: 'agy',
-  ignoreAgentCommandSetting: true,
-  args: ({ fullAccess }) => ['acp', ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : [])],
+  args: ({ fullAccess, additionalDirs = [] }) => [
+    'acp',
+    ...(fullAccess ? [AGY_SKIP_PERMISSIONS_FLAG] : []),
+    ...additionalDirs.flatMap((dir) => ['--add-dir', dir])
+  ],
   userLaunchArgs: (tokens, env, cwd) =>
     resolveAntigravityUserLaunchArgs(tokens, antigravityUserHome(env), process.platform, cwd),
   ownPermissionGrantsFullAccess: (env) => antigravityOwnPermissionGrantsFullAccess(env),
+  // Google sign-in (personal or Enterprise) shares agy's login and CLI model setting across homes.
+  configuredModel: (env, auth) =>
+    !auth || savedChatAuthUsesAgyLogin(auth)
+      ? readAntigravityConfiguredModel(env)
+      : Promise.resolve(undefined),
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
@@ -129,18 +142,18 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
   authMethod: ({ antigravityChatAuth }) =>
     savedChatAuthOverridesAgyHost(antigravityChatAuth) ? antigravityChatAuth.method : undefined,
   authMethodBeforeSession: true,
-  authMethodUnavailableMessage:
-    'Antigravity does not support the selected account type. Update Antigravity or change the account type in Settings.',
+  authMethodUnavailableMessage: ANTIGRAVITY_ACCOUNT_TYPE_UNSUPPORTED,
   captureAuthSnapshot: (launch) => captureAntigravityAgyAuthSnapshot(launch),
   onAuthObserved: (signedIn, launch) => {
     if (!launch.antigravityChatAuth || savedChatAuthIsPersonal(launch.antigravityChatAuth)) {
       if (signedIn) {
         noteAntigravityAgySignedIn(launch)
       } else {
-        clearAntigravityAgySignedInProof()
+        clearAntigravityAgySignedInProof(launch)
       }
     }
   },
+  classifyAuthError: classifyAntigravityAuthError,
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
   modelDiscovery: agySessionModelDiscovery(),
   modelConfigFiles: ({ env, homePath }) =>
@@ -156,14 +169,14 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     },
     // An agy still on a previous account may have written its login back over the selected one
     // (#50100); API-key and Agent Platform overrides verify their credentials without touching it.
-    prepare: async (env, config, _assertCurrent, purpose, envToDelete) => {
+    prepare: async (env, config, _assertCurrent, purpose, envToDelete, invocation) => {
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
       }
       if (purpose !== 'listing') {
         await clearStaleAgyOverrideAuthState(env, config, envToDelete)
       }
-      return restoreSelectedAntigravityAccount(env, envToDelete)
+      return restoreSelectedAntigravityAccount(env, envToDelete, invocation)
     }
   },
   minimumVersions: [ANTIGRAVITY_HOST_ACP_MINIMUM_VERSION],
@@ -171,6 +184,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     ...(process.platform === 'win32'
       ? windowsLocalAppDataBinDirectories(env, homePath, 'agy')
       : []),
+    join(homePath, '.gemini', 'bin'),
     join(homePath, '.local', 'bin')
   ],
   // agy has no full-access mode; its flag skips most checks and Orca answers the rest in full access.
@@ -186,9 +200,17 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     checkAutoOffered: true
   },
   instructions: deliverAntigravityInstructions,
+  // Sent on session/new only; acpSessionOpenFields drops resolved antigravity.systemPrompt on reopen (#53195).
+  resolveSessionMeta: async ({ initialized }) => antigravityOrcaHostSessionMeta(initialized),
+  ownMcpServers: readAntigravityOwnHttpMcpServers,
+  directBridgedMcp: true,
   // `agy` runs text after `/compact` as another turn, so leave compactionInstructions off.
   compaction: true,
-  reconcileAtRestHistory: reconcileAntigravityTranscriptHistory,
+  reconcileAtRestHistory: async (input) =>
+    (await import('./antigravity-transcript-reconcile')).reconcileAntigravityTranscriptHistory(
+      input
+    ),
+  forgetAtRestHistory: forgetReconcileCacheEntry,
   transcriptImport: ANTIGRAVITY_TRANSCRIPT_IMPORT,
   observeChildSessions: observeAntigravityChildSessions,
   sessionHistory: ANTIGRAVITY_SESSION_HISTORY,
@@ -235,7 +257,7 @@ const ANTIGRAVITY_AGY_ORCA_HOME_LAUNCH_SPEC: AcpLaunchSpec = {
       if (signedIn) {
         noteAntigravityAgySignedIn(launch)
       } else {
-        clearAntigravityAgySignedInProof()
+        clearAntigravityAgySignedInProof(launch)
       }
     }
   },

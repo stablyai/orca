@@ -50,7 +50,11 @@ const NOTES_TEXT = 'Notes on a.png (numbered marks in the attached image):\n1. l
 const NOTES: NativeChatMediaNote[] = [
   { id: 'n1', number: 1, text: 'look here', mark: { kind: 'pin', x: 0.5, y: 0.5 } }
 ]
-const LOADED = { size: { width: 10, height: 10 }, image: new Image() }
+const IMAGE = new Image()
+const LOADED = {
+  size: { width: 10, height: 10 },
+  frame: async () => ({ image: IMAGE, width: 10, height: 10 })
+}
 const noop = (): void => {}
 const draft = () => {
   const { text, images } = readNativeChatComposerDraft(SCOPE)
@@ -623,4 +627,140 @@ it('a message box whose pane goes inert while the copy is saved keeps nothing', 
     box.parentElement?.setAttribute('inert', '')
   })
   expectRefused(view, onOpenChange, 'No message box to add notes to.')
+})
+
+it('Copy notes that lands after a note was placed doesn’t bring back "copied" and its Discard', async () => {
+  const write = Promise.withResolvers<void>()
+  vi.stubGlobal('api', { ui: { writeClipboardText: () => write.promise } })
+  try {
+    const { opener } = chat({ blocked: 'command' })
+    const view = viewer(opener, vi.fn())
+    await act(async () => {
+      await view.result.current.delivery.close()
+    })
+    const status = view.result.current.editor.status
+    act(() => {
+      if (status?.kind === 'error') {
+        status.copy?.()
+      }
+    })
+    // A new note goes down while the clipboard is still being written: the line it cleared stays
+    // cleared, and Discard isn't offered for notes the clipboard doesn't hold.
+    act(() => {
+      view.result.current.editor.place({ kind: 'pin', x: 0.2, y: 0.2 })
+    })
+    act(() => view.result.current.editor.setDraftText('new words'))
+    await act(async () => {
+      write.resolve()
+      await write.promise
+    })
+    expect(view.result.current.editor.status).toBeNull()
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('Copy notes that lands after the open note was typed in doesn’t say they were copied', async () => {
+  const write = Promise.withResolvers<void>()
+  vi.stubGlobal('api', { ui: { writeClipboardText: () => write.promise } })
+  try {
+    const { opener } = chat({ blocked: 'command' })
+    const view = viewer(opener, vi.fn())
+    await act(async () => {
+      await view.result.current.delivery.close()
+    })
+    const status = view.result.current.editor.status
+    act(() => {
+      if (status?.kind === 'error') {
+        status.copy?.()
+      }
+    })
+    act(() => {
+      view.result.current.editor.open('n1')
+    })
+    act(() => view.result.current.editor.setDraftText('look over there'))
+    await act(async () => {
+      write.resolve()
+      await write.promise
+    })
+    expect(view.result.current.editor.status).toBe(status)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('Copy notes says they were copied when nothing changed meanwhile', async () => {
+  vi.stubGlobal('api', { ui: { writeClipboardText: async () => {} } })
+  try {
+    const { opener } = chat({ blocked: 'command' })
+    const view = viewer(opener, vi.fn())
+    await act(async () => {
+      await view.result.current.delivery.close()
+    })
+    const status = view.result.current.editor.status
+    await act(async () => {
+      if (status?.kind === 'error') {
+        status.copy?.()
+      }
+      await Promise.resolve()
+    })
+    const copied = view.result.current.editor.status
+    expect(copied?.kind === 'error' && copied.message).toMatch(/^Notes copied/)
+    expect(copied?.kind === 'error' && Boolean(copied.discard)).toBe(true)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('Keep editing on the question Open in editor raised drops the trip to the editor', async () => {
+  const { opener } = chat({ blocked: 'command' })
+  const onOpenChange = vi.fn()
+  const view = viewer(opener, onOpenChange)
+  await act(async () => {
+    await view.result.current.delivery.close()
+  })
+  const blocked = view.result.current.editor.status
+  // A changed note, then Open in editor: the viewer asks about the change first.
+  act(() => {
+    view.result.current.editor.open('n1')
+  })
+  act(() => view.result.current.editor.setDraftText('look over there'))
+  const openInEditor = vi.fn()
+  await act(async () => {
+    await view.result.current.delivery.close(openInEditor)
+  })
+  expect(view.result.current.editor.confirm?.reason).toBe('close')
+  act(() => view.result.current.editor.setConfirm(null))
+  // The error line from the first Close is still there; its Discard closes, and goes nowhere after.
+  act(() => {
+    if (blocked?.kind === 'error') {
+      blocked.discard?.()
+    }
+  })
+  expect(onOpenChange).toHaveBeenCalledWith(false)
+  expect(openInEditor).not.toHaveBeenCalled()
+})
+
+it('a question Open in editor raised, once answered, still goes to the editor', async () => {
+  const { opener } = chat()
+  const onOpenChange = vi.fn()
+  const view = viewer(opener, onOpenChange)
+  act(() => {
+    view.result.current.editor.open('n1')
+  })
+  act(() => view.result.current.editor.setDraftText('look over there'))
+  const openInEditor = vi.fn()
+  await act(async () => {
+    await view.result.current.delivery.close(openInEditor)
+  })
+  expect(view.result.current.editor.confirm?.reason).toBe('close')
+  // Save: the viewer goes on with the Close (as its prompt effect does).
+  act(() => {
+    view.result.current.editor.commit()
+  })
+  await act(async () => {
+    await view.result.current.delivery.resumeClose()
+  })
+  expect(onOpenChange).toHaveBeenCalledWith(false)
+  expect(openInEditor).toHaveBeenCalledTimes(1)
 })

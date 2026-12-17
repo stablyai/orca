@@ -32,35 +32,12 @@ import { PR_CHECKS_EAGER_PREFETCH_LIMIT } from '../../task-page-source-context'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'
 import { sameOptionalGitHubOwnerRepo } from './task-page-github-review-model'
 import { recomputeOn } from '@/lib/recompute-on'
-import { useAppStore } from '@/store/index'
+import { readTaskPRChecks } from './task-pr-check-admission'
 import {
-  getPRChecksCacheTtl,
-  prChecksCacheSuffix,
-  sourceScopedRepoCacheKey
-} from '@/store/github/cache/cache-identity'
-
-function readCachedPRChecksObservedAt(
-  repoPath: string,
-  repoId: string,
-  item: Pick<GitHubWorkItem, 'number' | 'headSha' | 'prRepo'>,
-  sourceContext: ReturnType<typeof getTaskPageRepoSourceContext>
-): number | undefined {
-  const { checksCache } = useAppStore.getState()
-  // A GitHub task source scopes the key by itself, so fetchPRChecks' repo-owner inputs do not apply.
-  const key = (sha?: string) =>
-    sourceScopedRepoCacheKey(
-      repoPath,
-      repoId,
-      prChecksCacheSuffix(item.number, item.prRepo, sha),
-      undefined,
-      undefined,
-      undefined,
-      sourceContext,
-      true
-    )
-  const cached = checksCache[key(item.headSha)] ?? (item.headSha ? checksCache[key()] : undefined)
-  return cached && (!item.headSha || cached.headSha === item.headSha) ? cached.fetchedAt : undefined
-}
+  readTaskPRCheckReplay,
+  recordTaskPRCheckReplay,
+  useTaskPRCheckReplays
+} from './task-pr-check-replays'
 
 function hasChecks(
   row: Partial<GitHubWorkItem>,
@@ -70,13 +47,6 @@ function hasChecks(
     Boolean(row.checksSummary) &&
     (!contract.complete || completePRCheckOwnerScope(row) === contract.scope)
   )
-}
-
-type PRCheckRead = {
-  contract: PRCheckContract
-  patch?: Partial<GitHubWorkItem>
-  observedAt?: number
-  ttlMs?: number
 }
 
 export function useTaskPagePRCheckHydration(
@@ -109,7 +79,6 @@ export function useTaskPagePRCheckHydration(
       })
       .join('|')
   )
-  // A new list query owns its own bounded demand reads; list replacements reuse a successful read's patch.
   const checkReads = useMemo(
     () =>
       recomputeOn(
@@ -119,7 +88,7 @@ export function useTaskPagePRCheckHydration(
           model.workItemsInvalidationNonce,
           model.appliedTaskSearch
         ],
-        () => new Map<string, PRCheckRead>()
+        () => new Map<string, PRCheckContract>()
       ),
     [
       model.selectedReposKey,
@@ -128,16 +97,18 @@ export function useTaskPagePRCheckHydration(
       model.appliedTaskSearch
     ]
   )
+  const checkReplays = useTaskPRCheckReplays(model)
   const activeCheckReads = useRef<typeof checkReads | null>(null)
+  const checkReadAbort = useRef<AbortController | null>(null)
   useLayoutEffect(() => {
+    const controller = new AbortController()
+    checkReadAbort.current = controller
     activeCheckReads.current = checkReads
     return () => {
-      if (activeCheckReads.current === checkReads) {
-        activeCheckReads.current = null
-      }
+      controller.abort()
+      activeCheckReads.current = null
     }
   }, [checkReads])
-  // Capability observations wake the existing demand trigger without adding per-row subscriptions.
   const ensurePRChecksLoaded = useMemo(
     () =>
       recomputeOn([localCapabilities, runtimeStatuses], () => (item: GitHubWorkItem): void => {
@@ -149,15 +120,18 @@ export function useTaskPagePRCheckHydration(
           return
         }
         const sourceContext = getTaskPageRepoSourceContext(repo, 'github')
+        const runtimeTarget = getGitHubSourceRuntimeTarget(sourceContext)
         const runtimeContract = capturePRCheckContract(
           readRuntimeStatuses,
-          getGitHubSourceRuntimeTarget(sourceContext),
+          runtimeTarget,
           sourceContext
         )
         const generation = model.paginationGenerationRef.current
+        const signal = checkReadAbort.current?.signal
         const contract = {
           ...runtimeContract,
           current: () =>
+            !signal?.aborted &&
             runtimeContract.current() &&
             activeCheckReads.current === checkReads &&
             model.paginationGenerationRef.current === generation
@@ -189,24 +163,23 @@ export function useTaskPagePRCheckHydration(
           sourceContext,
           contract.complete
         ])
-        const priorRead = checkReads.get(readKey)
-        if (priorRead?.contract.current()) {
-          if (!priorRead.patch) {
-            return
-          }
-          // Replays stay TTL-bounded like demand reads; same-head CI status can still change.
-          const replayTtl = priorRead.ttlMs ?? getPRChecksCacheTtl(undefined)
-          if (Date.now() - (priorRead.observedAt ?? 0) <= replayTtl) {
-            patchChecks(priorRead.patch)
-            return
-          }
+        // In-flight and failed reads stay keyed; successful ones move to the replays.
+        if (checkReads.get(readKey)?.current()) {
+          return
         }
-        const entry: PRCheckRead = { contract }
-        checkReads.set(readKey, entry)
+        const replay = readTaskPRCheckReplay(checkReplays, readKey)
+        if (replay) {
+          patchChecks(replay)
+          return
+        }
+        checkReads.set(readKey, contract)
         // The query's loaded/demanded rows bound attempts; eviction must not re-arm failed eager reads.
         const owner = resolvePullRequestRepo(item)
-        const read =
-          contract.complete && owner
+        const read = readTaskPRChecks(runtimeTarget, signal, async () => {
+          if (!contract.current()) {
+            return null
+          }
+          return contract.complete && owner
             ? lookupGitHubWorkItemByOwnerRepoForSource({
                 repoPath: repo.path,
                 repoId: repo.id,
@@ -229,6 +202,7 @@ export function useTaskPagePRCheckHydration(
                   throwOnError: true
                 }
               )
+        })
         void read
           .then((result) => {
             if (!contract.current()) {
@@ -264,15 +238,16 @@ export function useTaskPagePRCheckHydration(
                 : { checksSummary }
             // Keep only patches the row will skip on, so a reapply cannot repeat every render.
             if (hasChecks(patch, contract)) {
-              entry.patch = patch
-              const cachedObservedAt = Array.isArray(result)
-                ? readCachedPRChecksObservedAt(repo.path, repo.id, item, sourceContext)
-                : undefined
-              entry.observedAt = cachedObservedAt ?? Date.now()
-              // An empty detail list gets the demand path's shorter TTL; checks may start late.
-              entry.ttlMs = getPRChecksCacheTtl(
-                Array.isArray(result) ? { data: result, fetchedAt: entry.observedAt } : undefined
-              )
+              checkReads.delete(readKey)
+              recordTaskPRCheckReplay(checkReplays, readKey, {
+                contract: runtimeContract,
+                patch,
+                checks: Array.isArray(result) ? result : undefined,
+                repoPath: repo.path,
+                repoId: repo.id,
+                item,
+                sourceContext
+              })
             }
             patchChecks(patch)
           })
@@ -282,6 +257,7 @@ export function useTaskPagePRCheckHydration(
       localCapabilities,
       runtimeStatuses,
       checkReads,
+      checkReplays,
       fetchPRChecks,
       model.paginationGenerationRef,
       patchTaskPageWorkItemRows,

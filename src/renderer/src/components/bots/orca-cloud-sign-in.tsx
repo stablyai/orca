@@ -8,9 +8,10 @@ import { DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/co
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { useOrcaCloudSignedOut } from './orca-cloud-signed-out'
+import { appStoreActions } from '@/store/actions'
 
 /** Runs `work` with `busy` set true until it settles, however it ends. */
 async function whileBusy(setBusy: (busy: boolean) => void, work: () => Promise<unknown>) {
@@ -27,8 +28,10 @@ function useSignInThen(
   onSignedIn?: () => unknown,
   onSignInStart?: (attempt: Promise<void>) => void
 ): { start: () => void; busy: boolean } {
-  const connect = useAppStore((state) => state.connectCurrentOrcaProfile)
-  const signingIn = useAppStore((state) => Boolean(state.orcaProfileSignInProgress))
+  const connect = appStoreActions.connectCurrentOrcaProfile
+  const signingIn = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
+    Boolean(orcaProfileSignInProgress)
+  )
   const [pending, setPending] = useState(false)
   const start = (): void => {
     const attempt = whileBusy(setPending, async () => {
@@ -78,7 +81,7 @@ export function OrcaCloudSignInButton({
 }
 
 /** "<what> connects through Orca Cloud. Sign in to Orca to continue." */
-export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear'): string {
+export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear' | 'discord'): string {
   switch (what) {
     case 'slack':
       return translate(
@@ -94,6 +97,11 @@ export function orcaCloudSignInReason(what: 'slack' | 'github' | 'linear'): stri
       return translate(
         'bots.cloudSignIn.linear',
         'Linear connects through Orca Cloud. Sign in to Orca to continue.'
+      )
+    case 'discord':
+      return translate(
+        'bots.cloudSignIn.discord',
+        'Discord connects through Orca Cloud. Sign in to Orca to continue.'
       )
   }
 }
@@ -206,7 +214,9 @@ export function OrcaCloudSignInLine({
   className?: string
 }): React.JSX.Element {
   const { start, busy } = useSignInThen(onSignedIn)
-  const waiting = useAppStore((state) => Boolean(state.orcaProfileSignInProgress?.link))
+  const waiting = useAppStoreKey('orcaProfileSignInProgress', (orcaProfileSignInProgress) =>
+    Boolean(orcaProfileSignInProgress?.link)
+  )
   if (waiting) {
     return <OrcaSignInWaitNotice className={className} />
   }

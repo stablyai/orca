@@ -26,6 +26,10 @@ vi.mock('electron', () => ({
 vi.mock('../../../updater/linux-package/linux-update-package-type', () => ({
   getLinuxPackageType: () => 'non-root'
 }))
+// The host under test self-updates; a Linux runner has no $APPIMAGE of its own.
+vi.mock('../../../updater/linux-package/appimage-runtime-identity', () => ({
+  hasAppImagePathEnvironment: () => true
+}))
 
 function hostStatus(overrides: Partial<RuntimeStatus> = {}): RuntimeStatus {
   return {
@@ -94,10 +98,10 @@ class TestHostUpdater extends UpdaterRemoteStatus {
 }
 
 describe('enforceRemoteServerUpdaterPolicy', () => {
-  it('pins updater.check to the policy-resolved targetTag and strips overridden caller flags', async () => {
+  it('pins an untargeted updater.check to the policy-resolved targetTag and strips overridden caller flags', async () => {
     const decision = await enforceRemoteServerUpdaterPolicy({
       method: 'updater.check',
-      params: { targetTag: 'v9.9.9', includePrerelease: true, includePerfPrerelease: true },
+      params: { includePrerelease: true, includePerfPrerelease: true },
       runtimeId: 'rt_host',
       getPolicyContext: () => ({
         teamPolicy: { orgIds: ['org'], updateChannel: 'stable', updateDelayDays: 7 },
@@ -436,9 +440,12 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
       support,
       error: null
     }
-    const getUpdaterStatus = vi.fn(async () => {
-      throw new Error('should not poll')
-    })
+    const getUpdaterStatus = vi.fn(async () => ({
+      appVersion: '2.0.0',
+      runtimeId: 'rt_host',
+      support,
+      status: { state: 'idle' as const }
+    }))
     const download = vi.fn(async () => {
       throw new Error('should not download')
     })
@@ -464,7 +471,7 @@ describe('enforceRemoteServerUpdaterPolicy', () => {
     )
     expect(resumed.phase).toBe('downloaded')
     expect(resumed.targetVersion).toBe('2.1.0')
-    expect(getUpdaterStatus).not.toHaveBeenCalled()
+    expect(getUpdaterStatus).toHaveBeenCalledTimes(1)
     expect(download).not.toHaveBeenCalled()
 
     const mismatched = await downloadRemoteServerUpdate(
@@ -613,7 +620,7 @@ describe('enforceRelayedUpdaterFrame', () => {
     const replies: string[] = []
     const link = {
       abortController: new AbortController(),
-      replies: { text: (raw: string) => raw }
+      replies: { text: (raw: string) => ({ frame: raw }) }
     }
     const phone = { reply: (frame: string) => replies.push(frame) }
     const host: MobileDesktopRelayHost = {
@@ -719,7 +726,7 @@ describe('enforceRelayedUpdaterFrame', () => {
         result: olderHost
       })
     )
-    expect(JSON.parse(rewritten!).result.remoteUpdateSupport).toEqual({
+    expect(JSON.parse(rewritten!.frame).result.remoteUpdateSupport).toEqual({
       installMode: 'interactive',
       automatic: false,
       reason: 'pinned-update-unsupported'

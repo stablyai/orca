@@ -1,10 +1,13 @@
+import { isEditorContentAtBaseline } from '../../model-lifetime/buffer-text/editor-content-dirty-state'
+import { afterEmptyDiffSave } from '../../diff/sections/diff-section-bom-history'
 import { useCallback, useContext, useLayoutEffect, useRef } from 'react'
 import type React from 'react'
 import type { editor as monacoEditor } from 'monaco-editor'
 import { useAppStore } from '@/store'
-import { joinPath } from '@/lib/path'
+import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
+import { diffSectionHasBom, type DiffSection } from '../../diff/sections/diff-section-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
 import {
   getStoredTextDiffContent,
@@ -12,6 +15,7 @@ import {
   isPrunedTextDiffResult
 } from '../../diff/large-files/large-diff-section-content'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { combinedDiffSectionSaveOperation } from '../load-sections/combined-diff-section-connection'
 import { writeEditorSave } from '../../save/queue/editor-save-disk-precondition'
 import { withEditorFileWriteLock } from '../../save/queue/editor-file-write-lock'
 import { editorPathHoldKey } from '../../autosave/editor-autosave-holds'
@@ -48,8 +52,7 @@ export function useCombinedDiffSectionSave({
         return undefined
       }
 
-      const content = modifiedEditor?.getValue() ?? section.modifiedContent
-      const absolutePath = joinPath(file.filePath, section.path)
+      const absolutePath = joinGitFilePath(file.filePath, section.path)
       // Why: edits live in modifiedContent; the diff result keeps the text loaded from (or last
       // written to) disk, unless a large diff pruned it, in which case no version is known.
       // Why first: a save earlier in this section's chain wrote it, maybe before state caught up.
@@ -61,6 +64,20 @@ export function useCombinedDiffSectionSave({
           ? section.diffResult
           : undefined
       const loaded = writtenContent ?? loadedResult?.modifiedContent
+      const content = modifiedEditor
+        ? diffFileText(
+            loaded ?? section.modifiedContent,
+            modifiedEditor.getValue(),
+            diffSectionHasBom(section)
+          )
+        : section.modifiedContent
+      const clearsBom = content === '' && diffSectionHasBom(section)
+      const model = clearsBom ? modifiedEditor?.getModel() : undefined
+      const emptyVersion = model
+        ? { modelId: model.id, emptyVersion: model.getAlternativeVersionId() }
+        : clearsBom
+          ? section.bom?.cleared
+          : undefined
       const utf8DiskSignature =
         writtenContent === undefined ? loadedResult?.modifiedUtf8DiskSignature : undefined
       const markConflict = (): void =>
@@ -74,13 +91,14 @@ export function useCombinedDiffSectionSave({
         return undefined
       }
       try {
-        operation.assertCurrent()
+        const writer = combinedDiffSectionSaveOperation(file, section.path, operation)
+        writer.assertCurrent()
         const writeResult = await withEditorFileWriteLock(
-          editorPathHoldKey(useAppStore.getState(), operation.file, absolutePath),
+          editorPathHoldKey(useAppStore.getState(), writer.file, absolutePath),
           () => {
-            operation.assertCurrent()
+            writer.assertCurrent()
             return writeEditorSave(
-              operation.mutationContext(),
+              writer.mutationContext(),
               absolutePath,
               content,
               undefined,
@@ -106,7 +124,7 @@ export function useCombinedDiffSectionSave({
           return undefined
         }
         try {
-          operation.assertCurrent()
+          writer.assertCurrent()
         } catch {
           return undefined
         }
@@ -132,12 +150,29 @@ export function useCombinedDiffSectionSave({
                     modifiedUtf8DiskSignature: undefined
                   }
                 : null
-            // Typing during the write is newer intent; advance only the baseline.
+            // A repeat save of plain text can finish after undo restores an earlier marked blank.
+            const savedEmpty =
+              emptyVersion ??
+              (content === '' && s.modifiedContent === '' && s.bom?.present
+                ? s.bom.cleared
+                : undefined)
+            const saved =
+              savedEmpty && s.bom
+                ? { ...s, bom: afterEmptyDiffSave(s.bom, savedEmpty, s.modifiedContent) }
+                : s
+            // Undo during a write can return to the previous baseline, which is no longer on disk.
             if (s.modifiedContent !== content) {
-              return written ? { ...s, diffResult: written, saveConflict: undefined } : s
+              return written
+                ? {
+                    ...saved,
+                    diffResult: written,
+                    dirty: !isEditorContentAtBaseline(s.modifiedContent, written, false),
+                    saveConflict: undefined
+                  }
+                : saved
             }
             if (!written) {
-              return { ...s, dirty: false, saveConflict: undefined }
+              return { ...saved, dirty: false, saveConflict: undefined }
             }
             const nextLargeDiffRenderLimit = getLargeDiffRenderLimit({
               originalContent: s.originalContent,
@@ -145,7 +180,7 @@ export function useCombinedDiffSectionSave({
             })
             const storedContent = getStoredTextDiffContent(written, nextLargeDiffRenderLimit)
             return {
-              ...s,
+              ...saved,
               modifiedContent: storedContent.modifiedContent,
               originalContent: storedContent.originalContent,
               dirty: false,
@@ -160,7 +195,7 @@ export function useCombinedDiffSectionSave({
       }
       return undefined
     },
-    [file.filePath, sectionsRef, setSections]
+    [file, sectionsRef, setSections]
   )
 
   const confirm = useContext(ConfirmationDialogContext)
