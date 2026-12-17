@@ -4,21 +4,10 @@ import { safeCallback } from './daemon-cleanup-probes'
 import { peekDaemonExitRecord, takeLastDaemonExit } from './daemon-exit-record'
 import { getDaemonPidPath } from './daemon-spawner'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
-import {
-  endpointIsProvenDead,
-  probeSocketConnect,
-  type SocketProbeOutcome
-} from '../endpoint/publication/daemon-endpoint-probe'
-import {
-  readDaemonPidRecordAsync,
-  sameEndpointIdentity,
-  type DaemonPidOwner
-} from '../endpoint/identity/daemon-endpoint-incarnation'
+import * as probe from '../endpoint/publication/daemon-endpoint-probe'
+import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
-import {
-  inspectDaemonProcessIdentity,
-  isNoSuchProcessError
-} from '../endpoint/identity/daemon-pid-identity'
+import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import { hasErrorCode } from '../endpoint/identity/daemon-process-inspection'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 
@@ -34,7 +23,7 @@ async function waitForProcessExit(pid: number, timeoutMs: number): Promise<boole
     try {
       process.kill(pid, 0)
     } catch (error) {
-      return isNoSuchProcessError(error)
+      return pidIdentity.isNoSuchProcessError(error)
     }
     if (Date.now() >= deadline) {
       return false
@@ -46,12 +35,12 @@ async function waitForProcessExit(pid: number, timeoutMs: number): Promise<boole
 /** Inject probe verdicts because non-socket errno differs across platforms (macOS ENOTSOCK, Linux refused). */
 export type StaleDaemonKillOptions = {
   /** null means the caller observed no owner before probing. */
-  expectedOwner?: DaemonPidOwner | null
+  expectedOwner?: incarnation.DaemonPidOwner | null
   /** A hung authenticated launch requires independent argv and OS start-time evidence. */
   requiredLaunchNonce?: string
   isCanceled?: () => boolean
   maySignal?: () => boolean
-  probeEndpoint?: (socketPath: string) => Promise<SocketProbeOutcome>
+  probeEndpoint?: (socketPath: string) => Promise<probe.SocketProbeOutcome>
   /** Invoked once the targeted PID owner is confirmed exited (by our signal or prior death). */
   onOwnerConfirmedAbsent?: () => void
 }
@@ -71,7 +60,7 @@ export async function killStaleDaemon(
   options?: StaleDaemonKillOptions
 ): Promise<StaleDaemonKillOutcome> {
   const isCanceled = options?.isCanceled
-  const probeEndpoint = options?.probeEndpoint ?? probeSocketConnect
+  const probeEndpoint = options?.probeEndpoint ?? probe.probeSocketConnect
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
   const warn = (message: string): void => safeCallback(() => console.warn(message))
   const isPidExited = (pid: number): boolean => {
@@ -79,7 +68,7 @@ export async function killStaleDaemon(
       process.kill(pid, 0)
       return false
     } catch (error) {
-      return isNoSuchProcessError(error)
+      return pidIdentity.isNoSuchProcessError(error)
     }
   }
   let ownerAbsenceNotified = false
@@ -102,8 +91,7 @@ export async function killStaleDaemon(
   const expected = options?.expectedOwner
   const mustPreserveMissingOrTorn = (forceGuard: boolean, tornRecord: boolean): boolean => {
     const exited =
-      expected !== null &&
-      expected !== undefined &&
+      expected != null &&
       (isPidExited(expected.pid) ||
         peekDaemonExitRecord({
           pid: expected.pid,
@@ -120,7 +108,7 @@ export async function killStaleDaemon(
     )
   }
   const inspectOwner = (owner: NonNullable<ReturnType<typeof parseDaemonPidOwner>>) =>
-    inspectDaemonProcessIdentity(
+    pidIdentity.inspectDaemonProcessIdentity(
       owner.pid,
       socketPath,
       tokenPath,
@@ -149,7 +137,7 @@ export async function killStaleDaemon(
       if (
         parsedPid &&
         expected !== undefined &&
-        (!expected || !sameEndpointIdentity(expected, parsedPid))
+        (!expected || !incarnation.sameEndpointIdentity(expected, parsedPid))
       ) {
         notifyOwnerAbsentIfExited(expected?.pid)
         return { killed: false, liveOwnerSurvived: true }
@@ -178,8 +166,8 @@ export async function killStaleDaemon(
         const { pid, startedAtMs } = parsedPid
         const recheckIdentity = () => inspectOwner(parsedPid)
         const checkStillOwned = async (): Promise<'owned' | 'absent' | 'unverified'> => {
-          const current = await readDaemonPidRecordAsync(pidPath)
-          if (current === null || !sameEndpointIdentity(parsedPid, current)) {
+          const current = await incarnation.readDaemonPidRecordAsync(pidPath)
+          if (current === null || !incarnation.sameEndpointIdentity(parsedPid, current)) {
             return options?.onOwnerConfirmedAbsent && isPidExited(pid) ? 'absent' : 'unverified'
           }
           const recheck = await recheckIdentity()
@@ -203,7 +191,7 @@ export async function killStaleDaemon(
           sentSignals.add('SIGTERM')
         } catch (error) {
           // Only ESRCH proves absence; other errors must not authorize a competing daemon.
-          if (!isNoSuchProcessError(error)) {
+          if (!pidIdentity.isNoSuchProcessError(error)) {
             return { killed: false, liveOwnerSurvived: true }
           }
         }
@@ -260,7 +248,7 @@ export async function killStaleDaemon(
                 process.kill(pid, 'SIGKILL')
                 sentSignals.add('SIGKILL')
               } catch (error) {
-                exited = isNoSuchProcessError(error)
+                exited = pidIdentity.isNoSuchProcessError(error)
               }
               // A process in an uninterruptible syscall may survive SIGKILL until the syscall returns.
               exited = exited || (await waitForProcessExit(pid, SIGKILL_CONFIRM_WAIT_MS))
@@ -319,11 +307,13 @@ export async function killStaleDaemon(
 
   // Only publishers replace dead endpoints; this probe is advisory and never removes another daemon's name.
   const endpointOutcome = await probeEndpoint(socketPath)
-  // Without a confirmed process exit an inconclusive probe still leaves a possible live owner.
-  if (endpointOutcome === 'connected' || (!confirmedAbsent && endpointOutcome === 'unknown')) {
+  // Without a confirmed exit — or on any owned/targeted preflight — an inconclusive probe leaves a possible live owner.
+  const strictProbe =
+    !confirmedAbsent || options?.requiredLaunchNonce !== undefined || expected !== undefined
+  if (endpointOutcome === 'connected' || (strictProbe && endpointOutcome === 'unknown')) {
     return { killed: killedDaemon, liveOwnerSurvived: true }
   }
-  if (malformedRecord && endpointIsProvenDead(endpointOutcome)) {
+  if (malformedRecord && probe.endpointIsProvenDead(endpointOutcome)) {
     // A publishing daemon's record is empty until written, so reclaim malformed records only once its endpoint is dead.
     await claimAndUnlinkDaemonPidFile(pidPath, matches)
   }

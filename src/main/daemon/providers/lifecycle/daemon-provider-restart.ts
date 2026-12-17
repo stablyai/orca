@@ -187,6 +187,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       return
     }
     notified = true
+    safeCallback(() => lifecycle.noteDaemonIncarnationProvenStopped(currentSpawner, expectedOwner))
     noteStopped()
     teardownRestartTargetIfStillOwned({
       expectedOwner,
@@ -236,6 +237,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
         expectedOwner,
         retireIncarnation: (id, opts) =>
           lifecycle.noteDaemonIncarnationRetiredByRestart(currentSpawner, id, opts),
+        markProvenStopped: (id) => lifecycle.noteDaemonIncarnationProvenStopped(currentSpawner, id),
         onExpectedStopped: endPrimaryStoppedHost
       })
     })

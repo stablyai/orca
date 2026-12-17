@@ -25,6 +25,8 @@ import {
   incarnationFromIdentity,
   incarnationFromOwner,
   isLaunchCancellationError,
+  isStrictlyOlderIncarnation,
+  markIncarnationProvenStopped,
   pickNewerCandidate,
   recordUncertainPredecessor,
   sameObservedIncarnation,
@@ -76,8 +78,8 @@ export async function runIntentionalDaemonReplacement(params: {
     (tracker.pending.some((item) => sameObservedIncarnation(item, activeBefore!)) ||
       activeExitKind() === 'abnormal')
   const consumeActiveExit = (): void => {
-    if (activeMatch) {
-      takeLastDaemonExit(undefined, activeMatch)
+    if (activeMatch && takeLastDaemonExit(undefined, activeMatch) !== null && activeBefore) {
+      markIncarnationProvenStopped(tracker, activeBefore)
     }
   }
   const commitInferredSelfRetirement = (allowTelemetry: boolean): void => {
@@ -102,9 +104,12 @@ export async function runIntentionalDaemonReplacement(params: {
   const observedDuringCall: ObservedIncarnation[] = []
   const onIncumbentReplaced = (
     incumbent: DaemonPidOwner | null,
-    details?: { confirmedAbsentOnly?: boolean }
+    details?: { confirmedAbsentOnly?: boolean; provenStopped?: boolean }
   ): void => {
     if (details?.confirmedAbsentOnly) {
+      if (incumbent) {
+        markIncarnationProvenStopped(tracker, incumbent)
+      }
       return
     }
     if (incumbent) {
@@ -112,10 +117,16 @@ export async function runIntentionalDaemonReplacement(params: {
       provenReplacedThisCall.push(incumbentInc)
       if (activeBefore && sameObservedIncarnation(activeBefore, incumbentInc)) {
         activeBeforeProvenReplaced = true
-        retireProvenIncarnation(tracker, incumbent, { supersededCandidates: priorCandidates })
+        retireProvenIncarnation(tracker, incumbent, {
+          supersededCandidates: priorCandidates,
+          provenStopped: details?.provenStopped
+        })
       } else {
         provenOtherReplaced = true
-        retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
+        retireProvenIncarnation(tracker, incumbent, {
+          matchOnly: true,
+          provenStopped: details?.provenStopped
+        })
       }
       return
     }
@@ -150,7 +161,8 @@ export async function runIntentionalDaemonReplacement(params: {
       observedDuringCall.some(
         (obs) =>
           !sameObservedIncarnation(obs, activeBefore) &&
-          (obs.startedAtMs === null ||
+          (isStrictlyOlderIncarnation(activeBefore, obs, tracker.observedOrderByKey) ||
+            obs.startedAtMs === null ||
             activeBefore.startedAtMs === null ||
             obs.startedAtMs >= activeBefore.startedAtMs)
       )
@@ -179,7 +191,7 @@ export async function runIntentionalDaemonReplacement(params: {
           ? tracker.lastObservedLive
           : null
       tracker.lastObservedLive = currentLive
-        ? pickNewerCandidate(activeBefore, currentLive)
+        ? pickNewerCandidate(activeBefore, currentLive, tracker.observedOrderByKey)
         : activeBefore
     } else if (!activeBeforeProvenReplaced && observedNewerThanActive && activeBefore) {
       const wasUnretired = isActiveUnretired()

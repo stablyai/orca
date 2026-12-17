@@ -1,28 +1,18 @@
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
-import {
-  daemonDiedRespawnMessage,
-  getDaemonExitClassification
-} from '../../launch/daemon-exit-record'
+import * as exitRecord from '../../launch/daemon-exit-record'
 import type { DaemonProcessHandle, DaemonSpawner } from '../../launch/daemon-spawner'
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
-import {
-  createDeathTracker,
-  dropIncarnationFromQueues,
-  incarnationFromIdentity,
-  incarnationFromOwner,
-  markKeyProvenStopped,
-  markKeyRetired,
-  pickNewerCandidate,
-  recordUncertainPredecessor,
-  sameObservedIncarnation,
-  type DaemonDeathTracker,
-  type ObservedIncarnation,
-  type PendingReplacementTelemetry
+import * as match from './daemon-incarnation-match'
+import type {
+  DaemonDeathTracker,
+  ObservedIncarnation,
+  PendingReplacementTelemetry
 } from './daemon-incarnation-match'
 import { isDaemonRestartInFlight } from './daemon-restart-state'
 
-export { markKeyRetired, type DaemonDeathTracker, type PendingReplacementTelemetry }
+export const markKeyRetired = match.markKeyRetired
+export type { DaemonDeathTracker, PendingReplacementTelemetry }
 
 const MAX_PENDING_DEATHS = 16
 
@@ -31,7 +21,7 @@ const spawnerDeathTrackers = new WeakMap<DaemonSpawner, DaemonDeathTracker>()
 export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
   let tracker = spawnerDeathTrackers.get(spawner)
   if (!tracker) {
-    tracker = createDeathTracker()
+    tracker = match.createDeathTracker()
     spawnerDeathTrackers.set(spawner, tracker)
   }
   return tracker
@@ -47,6 +37,7 @@ export function reviveObservedIncarnation(
     tracker.provenStoppedKeys.delete(incarnation.key)
   }
   if (incarnation) {
+    match.noteObservedOrder(tracker, incarnation, true)
     tracker.lastObservedLive = incarnation
     if (incarnation.pid !== null) {
       tracker.lastUnprovenGuard = incarnation
@@ -59,22 +50,22 @@ export function observeDirectAuthenticatedLive(
   tracker: DaemonDeathTracker,
   identity: DaemonEndpointIdentity
 ): void {
-  const live = incarnationFromIdentity(identity)
+  const live = match.incarnationFromIdentity(identity)
   if (!live) {
     return
   }
   const prevLive = tracker.lastObservedLive
   if (
     prevLive &&
-    !sameObservedIncarnation(prevLive, live) &&
+    !match.sameObservedIncarnation(prevLive, live) &&
     (!prevLive.key || !tracker.retiredKeys.has(prevLive.key))
   ) {
-    recordUncertainPredecessor(tracker, prevLive, { eligibleForFlush: false })
+    match.recordUncertainPredecessor(tracker, prevLive, { eligibleForFlush: false })
   }
-  dropIncarnationFromQueues(tracker, live, { keepRestartStops: isDaemonRestartInFlight() })
+  match.dropIncarnationFromQueues(tracker, live, { keepRestartStops: isDaemonRestartInFlight() })
   reviveObservedIncarnation(tracker, live)
   const observed = tracker.observedDuringRecovery
-  if (observed && !observed.some((item) => sameObservedIncarnation(item, live))) {
+  if (observed && !observed.some((item) => match.sameObservedIncarnation(item, live))) {
     observed.push(live)
     if (observed.length > MAX_PENDING_DEATHS) {
       observed.shift()
@@ -99,23 +90,27 @@ export function retireProvenIncarnation(
   options?: {
     matchOnly?: boolean
     keepRestartStop?: boolean
+    provenStopped?: boolean
     supersededCandidates?: readonly (ObservedIncarnation | null)[]
   }
 ): void {
-  const retired = incarnationFromOwner(identity)
+  const retired = match.incarnationFromOwner(identity)
+  match.noteObservedOrder(tracker, retired)
   markKeyRetired(tracker, retired.key)
-  markKeyProvenStopped(tracker, retired.key)
-  if (tracker.lastUnprovenGuard && sameObservedIncarnation(tracker.lastUnprovenGuard, retired)) {
-    tracker.lastUnprovenGuard = null
+  if (options?.provenStopped !== false) {
+    match.markIncarnationProvenStopped(tracker, retired)
   }
   for (const item of tracker.pending) {
-    if (sameObservedIncarnation(item, retired)) {
+    if (match.sameObservedIncarnation(item, retired)) {
       retireNonPendingKeys(tracker, item.supersededKeys)
     }
   }
-  dropIncarnationFromQueues(tracker, retired, { keepRestartStops: options?.keepRestartStop })
+  match.dropIncarnationFromQueues(tracker, retired, { keepRestartStops: options?.keepRestartStop })
   if (options?.matchOnly) {
-    if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, retired)) {
+    if (
+      tracker.lastObservedLive &&
+      match.sameObservedIncarnation(tracker.lastObservedLive, retired)
+    ) {
       tracker.lastObservedLive = null
     }
     return
@@ -124,20 +119,12 @@ export function retireProvenIncarnation(
     if (!candidate) {
       continue
     }
-    const isSame = sameObservedIncarnation(candidate, retired)
-    const isOlder =
-      !isSame &&
-      (candidate.startedAtMs === null ||
-        retired.startedAtMs === null ||
-        candidate.startedAtMs <= retired.startedAtMs)
+    const isSame = match.sameObservedIncarnation(candidate, retired)
     if (
-      (!isSame && !isOlder) ||
-      (!isSame &&
-        getDaemonExitClassification({
-          pid: candidate.pid,
-          launchNonce: candidate.nonce,
-          startedAtMs: candidate.startedAtMs
-        }) === 'abnormal')
+      !isSame &&
+      (!match.isNotNewerIncarnation(candidate, retired, tracker.observedOrderByKey) ||
+        exitRecord.getDaemonExitClassification(match.exitMatchForIncarnation(candidate)) ===
+          'abnormal')
     ) {
       continue
     }
@@ -145,7 +132,10 @@ export function retireProvenIncarnation(
       markKeyRetired(tracker, candidate.key)
     }
     retireNonPendingKeys(tracker, candidate.supersededKeys)
-    if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, candidate)) {
+    if (
+      tracker.lastObservedLive &&
+      match.sameObservedIncarnation(tracker.lastObservedLive, candidate)
+    ) {
       tracker.lastObservedLive = null
     }
   }
@@ -157,12 +147,18 @@ export function retireAttributedIncumbents(
   candidates: readonly (ObservedIncarnation | null)[]
 ): void {
   for (const candidate of candidates) {
-    if (!candidate || tracker.pending.some((item) => sameObservedIncarnation(item, candidate))) {
+    if (
+      !candidate ||
+      tracker.pending.some((item) => match.sameObservedIncarnation(item, candidate))
+    ) {
       continue
     }
     markKeyRetired(tracker, candidate.key)
     retireNonPendingKeys(tracker, candidate.supersededKeys)
-    if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, candidate)) {
+    if (
+      tracker.lastObservedLive &&
+      match.sameObservedIncarnation(tracker.lastObservedLive, candidate)
+    ) {
       tracker.lastObservedLive = null
     }
   }
@@ -199,17 +195,19 @@ export function selectActiveIncarnation(
   if (candidates.length === 0) {
     return null
   }
-  const chosen = candidates.reduce((acc, next) => pickNewerCandidate(acc, next))
+  const chosen = candidates.reduce((acc, next) =>
+    match.pickNewerCandidate(acc, next, tracker.observedOrderByKey)
+  )
   if (
     !liveHandle &&
     !liveObserved &&
-    chosen.startedAtMs !== null &&
-    tracker.pending.some(
-      (item) => item.startedAtMs !== null && chosen.startedAtMs! < item.startedAtMs
+    tracker.pending.some((item) =>
+      match.isStrictlyOlderIncarnation(chosen, item, tracker.observedOrderByKey)
     )
   ) {
     return null
   }
+  match.noteObservedOrder(tracker, chosen)
   return chosen
 }
 
@@ -221,22 +219,26 @@ export function recordPendingDeath(
   if (!incarnation) {
     return
   }
+  match.noteObservedOrder(tracker, incarnation)
   // Preserve prior eligibility conditionally on abnormal exit before enforcing one disposition.
   const priorUncertain = tracker.uncertainPredecessors.find((item) =>
-    sameObservedIncarnation(item, incarnation)
+    match.sameObservedIncarnation(item, incarnation)
   )
   const inheritAbnormalEligibility =
     priorUncertain?.eligibleForFlush === true || incarnation.eligibleOnAbnormalExit === true
   tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
-    (item) => !sameObservedIncarnation(item, incarnation)
+    (item) => !match.sameObservedIncarnation(item, incarnation)
   )
   tracker.pendingReplacements = tracker.pendingReplacements.filter(
-    (item) => !item.incumbent || !sameObservedIncarnation(item.incumbent, incarnation)
+    (item) => !item.incumbent || !match.sameObservedIncarnation(item.incumbent, incarnation)
   )
-  if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, incarnation)) {
+  if (
+    tracker.lastObservedLive &&
+    match.sameObservedIncarnation(tracker.lastObservedLive, incarnation)
+  ) {
     tracker.lastObservedLive = null
   }
-  const existing = tracker.pending.find((item) => sameObservedIncarnation(item, incarnation))
+  const existing = tracker.pending.find((item) => match.sameObservedIncarnation(item, incarnation))
   if (existing) {
     existing.pid ??= incarnation.pid
     existing.eligibleForFlush = existing.eligibleForFlush || options?.eligibleForFlush === true
@@ -269,7 +271,7 @@ export function dropReadoptedSurvivor(
   nextInc: ObservedIncarnation | null
 ): void {
   if (nextHandle?.adopted === true && nextInc) {
-    dropIncarnationFromQueues(tracker, nextInc)
+    match.dropIncarnationFromQueues(tracker, nextInc)
   }
 }
 
@@ -291,14 +293,13 @@ export function emitPendingDeaths(
     for (const key of pending.supersededKeys ?? []) {
       markKeyRetired(tracker, key)
     }
+    const exitMatch = match.exitMatchForIncarnation(pending)
+    // Preserve exact watched-exit proof before log consumption so PID reuse never wedges missing-endpoint retries.
+    if (exitRecord.peekDaemonExitRecord(exitMatch) !== null) {
+      match.markIncarnationProvenStopped(tracker, pending)
+    }
     try {
-      console.warn(
-        daemonDiedRespawnMessage(undefined, {
-          pid: pending.pid,
-          launchNonce: pending.nonce,
-          startedAtMs: pending.startedAtMs
-        })
-      )
+      console.warn(exitRecord.daemonDiedRespawnMessage(undefined, exitMatch))
     } catch {
       // Diagnostics must never reject a completed recovery or drop its adoption lease.
     }

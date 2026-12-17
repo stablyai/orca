@@ -12,6 +12,8 @@ import {
 import {
   exitMatchForIncarnation,
   incarnationFromIdentity,
+  markIncarnationProvenStopped,
+  noteObservedOrder,
   recordUncertainPredecessor,
   sameObservedIncarnation,
   type DaemonDeathTracker,
@@ -30,6 +32,7 @@ export function recordPendingRestartStop(
   if (!target || (target.key && tracker.retiredKeys.has(target.key))) {
     return
   }
+  noteObservedOrder(tracker, target)
   const existing = tracker.pendingRestartStops.find((item) =>
     sameObservedIncarnation(item.target, target)
   )
@@ -69,8 +72,12 @@ export function reconcilePendingRestartStops(tracker: DaemonDeathTracker): void 
           retireProvenIncarnation(tracker, owner, { matchOnly: true })
         }
       } else if (hasPending && owner) {
-        // Retire overlapping pending death immediately, but keep ack tracking until exit arrives to consume it.
-        retireProvenIncarnation(tracker, owner, { matchOnly: true, keepRestartStop: true })
+        // Suppress overlapping died_respawn telemetry without releasing the live launch guard until process exit is verified.
+        retireProvenIncarnation(tracker, owner, {
+          matchOnly: true,
+          keepRestartStop: true,
+          provenStopped: false
+        })
       }
       continue
     }
@@ -185,6 +192,7 @@ export function noteDaemonIncarnationLeasedAtInit(
   const leased = incarnationFromIdentity(identity ?? null)
   const tracker = getDeathTracker(spawner)
   if (leased && (!leased.key || !tracker.retiredKeys.has(leased.key))) {
+    noteObservedOrder(tracker, leased, true)
     recordUncertainPredecessor(tracker, leased, { eligibleForFlush: false })
   }
 }
@@ -217,7 +225,8 @@ export function createRestartCleanupHooks(
     onShutdownRequested: () => noteDaemonShutdownDispatched(spawner, target),
     onShutdownAcknowledged: () =>
       noteDaemonShutdownDispatched(spawner, target, { acknowledged: true }),
-    onShutdownAccepted: () => retireProvenIncarnation(getDeathTracker(spawner), target),
+    onShutdownAccepted: () =>
+      retireProvenIncarnation(getDeathTracker(spawner), target, { provenStopped: false }),
     onTargetStopped
   }
 }
@@ -248,7 +257,9 @@ export function emitPendingReplacements(tracker: DaemonDeathTracker): void {
         emitPendingDeaths(tracker, { eligibleOnly: true })
         continue
       }
-      takeLastDaemonExit(undefined, match)
+      if (takeLastDaemonExit(undefined, match) !== null) {
+        markIncarnationProvenStopped(tracker, incumbent)
+      }
     }
     try {
       trackDaemonReplaced(item.reason, item.liveSessionCount)

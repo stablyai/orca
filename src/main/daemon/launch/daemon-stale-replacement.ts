@@ -73,7 +73,7 @@ export async function replaceStaleOrMismatchedDaemon(
           shutdownAccepted = true
           trackDaemonReplaced(params.stalePackagedBundle ? 'stale_bundle' : 'different_app_path', 0)
           if (params.expectedOwner) {
-            params.onIncumbentReplaced?.(params.expectedOwner)
+            params.onIncumbentReplaced?.(params.expectedOwner, { provenStopped: false })
           }
         }
       }
@@ -101,7 +101,7 @@ export async function replaceStaleOrMismatchedDaemon(
         ...(adoptedForCleanup?.isConnected() ? { incumbentClient: adoptedForCleanup } : {}),
         onIncumbentRetiring: () => {
           if (params.expectedOwner) {
-            params.onIncumbentReplaced?.(params.expectedOwner)
+            params.onIncumbentReplaced?.(params.expectedOwner, { provenStopped: false })
           }
         }
       })
@@ -121,6 +121,9 @@ export async function replaceStaleOrMismatchedDaemon(
     }
     if (!shutdownAccepted) {
       return null
+    }
+    if (params.expectedOwner) {
+      params.onIncumbentReplaced?.(params.expectedOwner, { confirmedAbsentOnly: true })
     }
   } finally {
     adoptedForCleanup?.disconnect()

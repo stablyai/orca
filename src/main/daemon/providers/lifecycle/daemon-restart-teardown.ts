@@ -52,21 +52,33 @@ export function teardownRestartTargetIfStillOwned(params: {
 
 export function createRestartIncumbentReplacedHandler(params: {
   expectedOwner: DaemonEndpointIdentity
-  retireIncarnation: (identity: DaemonPidOwner, options?: { matchOnly?: boolean }) => void
+  retireIncarnation: (
+    identity: DaemonPidOwner,
+    options?: { matchOnly?: boolean; provenStopped?: boolean }
+  ) => void
+  markProvenStopped?: (identity: DaemonPidOwner) => void
   onExpectedStopped: () => void
 }): OnIncumbentReplacedCallback {
   return (incumbent, details) => {
     if (!incumbent) {
       return
     }
-    if (sameEndpointIdentity(params.expectedOwner, incumbent)) {
-      if (!details?.confirmedAbsentOnly) {
-        params.retireIncarnation(params.expectedOwner)
+    if (details?.confirmedAbsentOnly) {
+      params.markProvenStopped?.(incumbent)
+      if (sameEndpointIdentity(params.expectedOwner, incumbent)) {
+        params.onExpectedStopped()
       }
+      return
+    }
+    if (sameEndpointIdentity(params.expectedOwner, incumbent)) {
+      params.retireIncarnation(params.expectedOwner, { provenStopped: details?.provenStopped })
       params.onExpectedStopped()
-    } else if (!details?.confirmedAbsentOnly) {
+    } else {
       // Retire any specifically host-killed child (e.g. failed lease cleanup) without tearing down expectedOwner.
-      params.retireIncarnation(incumbent, { matchOnly: true })
+      params.retireIncarnation(incumbent, {
+        matchOnly: true,
+        provenStopped: details?.provenStopped
+      })
     }
   }
 }

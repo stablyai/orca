@@ -9,6 +9,17 @@ import {
 } from '../../launch/daemon-endpoint-adoption'
 import type { DaemonProcessHandle } from '../../launch/daemon-spawner'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import { noteObservedOrder } from './daemon-incarnation-order'
+export {
+  isNotNewerIncarnation,
+  isStrictlyOlderIncarnation,
+  markIncarnationProvenStopped,
+  markKeyProvenStopped,
+  markKeyRetired,
+  noteObservedOrder,
+  pickNewerCandidate,
+  selectGuardOwner
+} from './daemon-incarnation-order'
 
 export type PendingReplacementTelemetry = {
   reason: DaemonReplaceReason
@@ -32,8 +43,11 @@ export type DaemonDeathTracker = {
   pendingRestartStops: PendingRestartStop[]
   /** Incarnation keys already reported dead or superseded; touched on access so pinned auth never evicts. */
   retiredKeys: Set<string>
-  /** Incarnation keys proven stopped/retired (never set by unproven died_respawn telemetry). */
+  /** Incarnation keys proven stopped/retired (never set by unproven died_respawn telemetry or unexited acks). */
   provenStoppedKeys: Set<string>
+  /** Monotonic counter and per-key causal observation order so known successors beat equal or reversed wall clocks. */
+  observationSeq: number
+  observedOrderByKey: Map<string, number>
   /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
   lastObservedLive: ObservedIncarnation | null
   /** Newest unproven live owner retained across failed/throttled retries independently of telemetry. */
@@ -136,6 +150,8 @@ export function createDeathTracker(): DaemonDeathTracker {
     pendingRestartStops: [],
     retiredKeys: new Set<string>(),
     provenStoppedKeys: new Set<string>(),
+    observationSeq: 0,
+    observedOrderByKey: new Map<string, number>(),
     lastObservedLive: null,
     lastUnprovenGuard: null,
     observedDuringRecovery: null,
@@ -146,34 +162,6 @@ export function createDeathTracker(): DaemonDeathTracker {
   }
 }
 
-export const markKeyProvenStopped = (tracker: DaemonDeathTracker, key: string | null): void =>
-  addCappedKey(tracker.provenStoppedKeys, key)
-
-/** Pick the newest known-live owner independently of telemetry retirement, skipping only proven-stopped incarnations. */
-export function selectGuardOwner(
-  handleInc: ObservedIncarnation | null,
-  authInc: ObservedIncarnation | null,
-  tracker: DaemonDeathTracker
-): DaemonPidOwner | null {
-  const candidates = [
-    handleInc,
-    tracker.lastObservedLive,
-    tracker.lastUnprovenGuard,
-    authInc,
-    ...tracker.pending,
-    ...tracker.uncertainPredecessors
-  ].filter(
-    (item): item is ObservedIncarnation =>
-      item !== null && item.pid !== null && (!item.key || !tracker.provenStoppedKeys.has(item.key))
-  )
-  if (candidates.length === 0) {
-    return null
-  }
-  const chosen = candidates.reduce((acc, next) => pickNewerCandidate(acc, next))
-  tracker.lastUnprovenGuard = chosen
-  return ownerFromIncarnation(chosen)
-}
-
 export function sameObservedIncarnation(a: ObservedIncarnation, b: ObservedIncarnation): boolean {
   if (a.identity && b.identity) {
     return sameEndpointIdentity(a.identity, b.identity)
@@ -182,39 +170,6 @@ export function sameObservedIncarnation(a: ObservedIncarnation, b: ObservedIncar
     return a.nonce === b.nonce
   }
   return a.key !== null && b.key !== null && a.key === b.key
-}
-
-export function pickNewerCandidate(
-  left: ObservedIncarnation,
-  right: ObservedIncarnation
-): ObservedIncarnation {
-  if (sameObservedIncarnation(left, right)) {
-    const supersededKeys = [
-      ...new Set([...(left.supersededKeys ?? []), ...(right.supersededKeys ?? [])])
-    ]
-    return {
-      key: left.key ?? right.key,
-      nonce: left.nonce ?? right.nonce,
-      pid: left.pid ?? right.pid,
-      startedAtMs: left.startedAtMs ?? right.startedAtMs,
-      identity: left.identity ?? right.identity,
-      adopted: left.adopted && right.adopted,
-      ...(supersededKeys.length > 0 ? { supersededKeys } : {})
-    }
-  }
-  const preferRight =
-    left.startedAtMs !== null && right.startedAtMs !== null
-      ? right.startedAtMs >= left.startedAtMs
-      : left.startedAtMs === null && (left.adopted || !left.nonce)
-  const [newer, older] = preferRight ? [right, left] : [left, right]
-  const supersededKeys = [
-    ...new Set([
-      ...(newer.supersededKeys ?? []),
-      ...(older.supersededKeys ?? []),
-      ...(older.key ? [older.key] : [])
-    ])
-  ]
-  return { ...newer, ...(supersededKeys.length > 0 ? { supersededKeys } : {}) }
 }
 
 /** Distinguish real abort/cleanup/handover/restart cancellations from unrelated ordinary launch failures. */
@@ -245,25 +200,6 @@ export function exitMatchForIncarnation(incarnation: ObservedIncarnation) {
     startedAtMs: incarnation.startedAtMs
   }
 }
-
-const MAX_RETIRED_INCARNATIONS = 64
-
-function addCappedKey(keys: Set<string>, key: string | null): void {
-  if (!key) {
-    return
-  }
-  keys.delete(key)
-  keys.add(key)
-  while (keys.size > MAX_RETIRED_INCARNATIONS) {
-    const oldest = keys.values().next().value
-    if (oldest !== undefined) {
-      keys.delete(oldest)
-    }
-  }
-}
-
-export const markKeyRetired = (tracker: DaemonDeathTracker, key: string | null): void =>
-  addCappedKey(tracker.retiredKeys, key)
 
 export function dropIncarnationFromQueues(
   tracker: DaemonDeathTracker,
@@ -307,6 +243,7 @@ export function recordUncertainPredecessor(
     }
     return
   }
+  noteObservedOrder(tracker, incarnation)
   tracker.uncertainPredecessors.push({
     ...incarnation,
     eligibleForFlush: options?.eligibleForFlush === true

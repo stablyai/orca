@@ -163,12 +163,13 @@ export async function prepareDaemonReplacement(
           reason === 'failed_health_check' ? (attributedReason ?? reason) : reason,
           0
         )
-        options.onIncumbentReplaced?.(expected)
+        options.onIncumbentReplaced?.(expected, { provenStopped: false })
       }
     })
     if (!cleaned) {
       return reprobeOwner()
     }
+    options.onIncumbentReplaced?.(expected, { confirmedAbsentOnly: true })
     return null
   }
   const pidRecord = await readDaemonPidRecordAsync(pidPath)

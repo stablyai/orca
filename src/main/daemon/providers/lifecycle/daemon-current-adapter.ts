@@ -1,9 +1,4 @@
-import {
-  getHostDaemonLaunchSignal,
-  isHostStoppingOrShuttingDown,
-  pendingHostQuitVeto,
-  pendingHostUninstallValidation
-} from '../../../startup/quit/host-shutdown-state'
+import * as hostShutdown from '../../../startup/quit/host-shutdown-state'
 import {
   DaemonEndpointOwnershipError,
   takeDaemonAdoptionLeaseRelease
@@ -18,37 +13,9 @@ import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-inc
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
-import {
-  dropReadoptedSurvivor,
-  emitPendingDeaths,
-  getDeathTracker,
-  observeDirectAuthenticatedLive,
-  recordPendingDeath,
-  retireProvenIncarnation,
-  reviveObservedIncarnation,
-  selectActiveIncarnation,
-  type DaemonDeathTracker
-} from './daemon-death-tracker'
-import {
-  incarnationFromHandle,
-  incarnationFromIdentity,
-  incarnationFromOwner,
-  isLaunchCancellationError,
-  runSerializedQueue,
-  sameObservedIncarnation,
-  selectGuardOwner,
-  type ObservedIncarnation
-} from './daemon-incarnation-match'
-import {
-  clearUnackedPendingRestartStop,
-  emitPendingReplacements,
-  markPendingEligibleForFlush,
-  promoteConfirmedUncertainPredecessors,
-  promoteEligibleAbnormalPending,
-  queueUnretiredAbnormalTarget,
-  recheckAbnormalIncarnations,
-  reconcilePendingRestartStops
-} from './daemon-recovery-reconciliation'
+import * as death from './daemon-death-tracker'
+import * as match from './daemon-incarnation-match'
+import * as reconcile from './daemon-recovery-reconciliation'
 export * from './daemon-recovery-reconciliation'
 import { runIntentionalDaemonReplacement } from './daemon-replacement-settlement'
 import {
@@ -57,7 +24,7 @@ import {
   settledDaemonRestart
 } from './daemon-restart-state'
 
-function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
+function hasEligiblePendingTelemetry(tracker: death.DaemonDeathTracker): boolean {
   return (
     tracker.pending.some(
       (item) => item.eligibleForFlush === true || item.eligibleOnAbnormalExit === true
@@ -67,23 +34,26 @@ function hasEligiblePendingTelemetry(tracker: DaemonDeathTracker): boolean {
   )
 }
 
-function emitEligibleTelemetry(tracker: DaemonDeathTracker): void {
-  reconcilePendingRestartStops(tracker)
-  promoteConfirmedUncertainPredecessors(tracker)
-  promoteEligibleAbnormalPending(tracker)
-  emitPendingDeaths(tracker, { eligibleOnly: true })
-  emitPendingReplacements(tracker)
+function emitEligibleTelemetry(tracker: death.DaemonDeathTracker): void {
+  reconcile.reconcilePendingRestartStops(tracker)
+  reconcile.promoteConfirmedUncertainPredecessors(tracker)
+  reconcile.promoteEligibleAbnormalPending(tracker)
+  death.emitPendingDeaths(tracker, { eligibleOnly: true })
+  reconcile.emitPendingReplacements(tracker)
 }
 
 function isTelemetryDeferred(ignoreRestartFence = false): boolean {
-  return isHostStoppingOrShuttingDown() || (!ignoreRestartFence && isDaemonRestartInFlight())
+  return (
+    hostShutdown.isHostStoppingOrShuttingDown() ||
+    (!ignoreRestartFence && isDaemonRestartInFlight())
+  )
 }
 
-function scheduleVetoFlush(tracker: DaemonDeathTracker, ignoreRestartFence = false): void {
+function scheduleVetoFlush(tracker: death.DaemonDeathTracker, ignoreRestartFence = false): void {
   const reversibleFence =
     (ignoreRestartFence ? undefined : settledDaemonRestart()) ??
-    pendingHostQuitVeto() ??
-    pendingHostUninstallValidation()
+    hostShutdown.pendingHostQuitVeto() ??
+    hostShutdown.pendingHostUninstallValidation()
   if (!reversibleFence || tracker.vetoFlushScheduled || !hasEligiblePendingTelemetry(tracker)) {
     return
   }
@@ -100,7 +70,7 @@ function scheduleVetoFlush(tracker: DaemonDeathTracker, ignoreRestartFence = fal
     }
     if (tracker.recoveryInFlight) {
       // Never consume exit records or flush mid-recovery while stale-kill/preflight is inspecting them.
-      void runSerializedQueue(tracker, async () => {
+      void match.runSerializedQueue(tracker, async () => {
         flush()
       })
     } else {
@@ -110,7 +80,7 @@ function scheduleVetoFlush(tracker: DaemonDeathTracker, ignoreRestartFence = fal
 }
 
 function flushOrDeferEligibleTelemetry(
-  tracker: DaemonDeathTracker,
+  tracker: death.DaemonDeathTracker,
   options?: { ignoreRestartFence?: boolean }
 ): void {
   const ignore = options?.ignoreRestartFence === true
@@ -125,40 +95,48 @@ function flushOrDeferEligibleTelemetry(
 export const noteDaemonIncarnationRetiredByRestart = (
   spawner: DaemonSpawner,
   identity: DaemonPidOwner,
-  options?: { matchOnly?: boolean }
-): void => retireProvenIncarnation(getDeathTracker(spawner), identity, options)
+  options?: { matchOnly?: boolean; provenStopped?: boolean }
+): void => death.retireProvenIncarnation(death.getDeathTracker(spawner), identity, options)
+
+/** Record verified process absence independently of telemetry retirement. */
+export const noteDaemonIncarnationProvenStopped = (
+  spawner: DaemonSpawner,
+  identity: DaemonPidOwner
+): void => match.markIncarnationProvenStopped(death.getDeathTracker(spawner), identity)
 
 /** Revive a daemon observed live on direct authenticated reconnect so future exits are never suppressed. */
 export const noteDaemonIncarnationObservedLive = (
   spawner: DaemonSpawner,
   identity: DaemonEndpointIdentity
-): void => observeDirectAuthenticatedLive(getDeathTracker(spawner), identity)
+): void => death.observeDirectAuthenticatedLive(death.getDeathTracker(spawner), identity)
 
 /** Flush any pre-existing already-dead throttled or crashed target incarnation once manual restart commits recovery. */
 export function reconcilePendingDeathsOnRestartCommit(
   spawner: DaemonSpawner,
   replacedTarget?: DaemonEndpointIdentity | null
 ): void {
-  const tracker = getDeathTracker(spawner)
-  reconcilePendingRestartStops(tracker)
-  promoteConfirmedUncertainPredecessors(tracker)
-  const nextInc = incarnationFromHandle(spawner.getHandle())
-  queueUnretiredAbnormalTarget(tracker, replacedTarget, {
+  const tracker = death.getDeathTracker(spawner)
+  reconcile.reconcilePendingRestartStops(tracker)
+  reconcile.promoteConfirmedUncertainPredecessors(tracker)
+  const nextInc = match.incarnationFromHandle(spawner.getHandle())
+  reconcile.queueUnretiredAbnormalTarget(tracker, replacedTarget, {
     exclude: nextInc,
     eligibleForFlush: true
   })
   if (nextInc) {
     // A late timeout from the outgoing adapter must never emit or retire the newly committed successor.
-    tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))
+    tracker.pending = tracker.pending.filter(
+      (item) => !match.sameObservedIncarnation(item, nextInc)
+    )
     tracker.uncertainPredecessors = tracker.uncertainPredecessors.filter(
-      (item) => !sameObservedIncarnation(item, nextInc)
+      (item) => !match.sameObservedIncarnation(item, nextInc)
     )
   }
-  promoteConfirmedUncertainPredecessors(tracker, { eligibleForFlush: true })
-  markPendingEligibleForFlush(tracker)
+  reconcile.promoteConfirmedUncertainPredecessors(tracker, { eligibleForFlush: true })
+  reconcile.markPendingEligibleForFlush(tracker)
   flushOrDeferEligibleTelemetry(tracker, { ignoreRestartFence: true })
-  clearUnackedPendingRestartStop(spawner, replacedTarget)
-  reviveObservedIncarnation(tracker, nextInc)
+  reconcile.clearUnackedPendingRestartStop(spawner, replacedTarget)
+  death.reviveObservedIncarnation(tracker, nextInc)
 }
 
 export function createCurrentDaemonRespawnHandler(
@@ -166,21 +144,21 @@ export function createCurrentDaemonRespawnHandler(
   getLastAuthenticatedIdentity?: () => DaemonEndpointIdentity | null,
   isAdapterClosed?: () => boolean
 ): (reason: DaemonRespawnReason) => Promise<(() => void) | undefined> {
-  const tracker = getDeathTracker(spawner)
+  const tracker = death.getDeathTracker(spawner)
 
   return (reason) => {
     const entryShutdownGen = spawner.getShutdownGeneration()
     const entryRecoverySeq = tracker.completedRecoverySeq
     const observedAtCall =
       reason === 'daemon_died'
-        ? selectActiveIncarnation(
-            incarnationFromHandle(spawner.getHandle()),
-            incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null),
+        ? death.selectActiveIncarnation(
+            match.incarnationFromHandle(spawner.getHandle()),
+            match.incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null),
             tracker
           )
         : null
 
-    return runSerializedQueue(tracker, async () => {
+    return match.runSerializedQueue(tracker, async () => {
       tracker.recoveryInFlight = true
       try {
         if (spawner.getShutdownGeneration() !== entryShutdownGen || isAdapterClosed?.() === true) {
@@ -194,12 +172,12 @@ export function createCurrentDaemonRespawnHandler(
             observedAtCall &&
             (!observedAtCall.key || !tracker.retiredKeys.has(observedAtCall.key))
           ) {
-            recordPendingDeath(tracker, observedAtCall)
+            death.recordPendingDeath(tracker, observedAtCall)
           }
           flushOrDeferEligibleTelemetry(tracker)
           throw new LocalPtyProviderChangedError()
         }
-        const launchSignal = getHostDaemonLaunchSignal()
+        const launchSignal = hostShutdown.getHostDaemonLaunchSignal()
 
         if (reason !== 'daemon_died') {
           return await runIntentionalDaemonReplacement({
@@ -213,32 +191,40 @@ export function createCurrentDaemonRespawnHandler(
           })
         }
 
-        const currentHandleInc = incarnationFromHandle(spawner.getHandle())
+        const currentHandleInc = match.incarnationFromHandle(spawner.getHandle())
         // Coalesce duplicate death reports if an earlier queued recovery already succeeded and installed a live handle.
         if (tracker.completedRecoverySeq !== entryRecoverySeq && currentHandleInc) {
           return undefined
         }
 
-        const authInc = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
-        reconcilePendingRestartStops(tracker)
-        promoteConfirmedUncertainPredecessors(tracker)
+        const authInc = match.incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
+        reconcile.reconcilePendingRestartStops(tracker)
+        reconcile.promoteConfirmedUncertainPredecessors(tracker)
         const pendingBefore = [...tracker.pending]
-        const activeBefore = selectActiveIncarnation(currentHandleInc, authInc, tracker)
-        const knownOwner = selectGuardOwner(currentHandleInc, authInc, tracker)
-        recordPendingDeath(tracker, activeBefore)
+        const activeBefore = death.selectActiveIncarnation(currentHandleInc, authInc, tracker)
+        const knownOwner = match.selectGuardOwner(currentHandleInc, authInc, tracker)
+        death.recordPendingDeath(tracker, activeBefore)
         spawner.resetHandle()
 
-        const provenReplacedThisCall: ObservedIncarnation[] = []
-        const observedDuringCall: ObservedIncarnation[] = []
+        const provenReplacedThisCall: match.ObservedIncarnation[] = []
+        const observedDuringCall: match.ObservedIncarnation[] = []
         tracker.observedDuringRecovery = observedDuringCall
 
         try {
           await spawner.ensureRunning(undefined, undefined, undefined, {
             onIncumbentReplaced: (incumbent, details) => {
-              if (incumbent && !details?.confirmedAbsentOnly) {
-                provenReplacedThisCall.push(incarnationFromOwner(incumbent))
-                retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
+              if (!incumbent) {
+                return
               }
+              if (details?.confirmedAbsentOnly) {
+                match.markIncarnationProvenStopped(tracker, incumbent)
+                return
+              }
+              provenReplacedThisCall.push(match.incarnationFromOwner(incumbent))
+              death.retireProvenIncarnation(tracker, incumbent, {
+                matchOnly: true,
+                provenStopped: details?.provenStopped
+              })
             },
             knownOwner
           })
@@ -246,12 +232,12 @@ export function createCurrentDaemonRespawnHandler(
           if (tracker.observedDuringRecovery === observedDuringCall) {
             tracker.observedDuringRecovery = null
           }
-          promoteConfirmedUncertainPredecessors(tracker)
+          reconcile.promoteConfirmedUncertainPredecessors(tracker)
           const isNormalFailure =
             !(error instanceof DaemonCrashLoopError) &&
-            !isLaunchCancellationError(error, launchSignal) &&
+            !match.isLaunchCancellationError(error, launchSignal) &&
             spawner.getShutdownGeneration() === entryShutdownGen
-          recheckAbnormalIncarnations(
+          reconcile.recheckAbnormalIncarnations(
             tracker,
             [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
             provenReplacedThisCall,
@@ -260,7 +246,7 @@ export function createCurrentDaemonRespawnHandler(
           )
           // Ownership refusal means an incumbent could not be confirmed stopped; only proven abnormal exits may flush.
           if (isNormalFailure && !(error instanceof DaemonEndpointOwnershipError)) {
-            markPendingEligibleForFlush(tracker)
+            reconcile.markPendingEligibleForFlush(tracker)
           }
           if (spawner.getShutdownGeneration() === entryShutdownGen) {
             flushOrDeferEligibleTelemetry(tracker)
@@ -277,20 +263,20 @@ export function createCurrentDaemonRespawnHandler(
           release?.()
           throw new Error('Daemon respawn canceled during shutdown')
         }
-        const nextInc = incarnationFromHandle(nextHandle)
+        const nextInc = match.incarnationFromHandle(nextHandle)
         tracker.completedRecoverySeq++
-        dropReadoptedSurvivor(tracker, nextHandle, nextInc)
-        promoteConfirmedUncertainPredecessors(tracker)
-        recheckAbnormalIncarnations(
+        death.dropReadoptedSurvivor(tracker, nextHandle, nextInc)
+        reconcile.promoteConfirmedUncertainPredecessors(tracker)
+        reconcile.recheckAbnormalIncarnations(
           tracker,
           [activeBefore, ...pendingBefore, ...observedDuringCall, tracker.lastObservedLive],
           provenReplacedThisCall,
           nextInc,
           { eligibleForFlush: true }
         )
-        markPendingEligibleForFlush(tracker)
+        reconcile.markPendingEligibleForFlush(tracker)
         flushOrDeferEligibleTelemetry(tracker)
-        reviveObservedIncarnation(tracker, nextInc)
+        death.reviveObservedIncarnation(tracker, nextInc)
         return release
       } finally {
         tracker.recoveryInFlight = false

@@ -44,8 +44,10 @@ export type DaemonProcessHandle = {
 }
 
 export type OnIncumbentReplacedDetails = {
-  /** Target was proven absent (e.g. ESRCH) without kill attribution; tear down without retiring crash telemetry. */
+  /** Target was proven absent (e.g. ESRCH) without kill attribution; tear down / release guard without retiring crash telemetry. */
   confirmedAbsentOnly?: boolean
+  /** False when retirement was acknowledged before process exit was verified; suppresses telemetry while keeping the launch guard. */
+  provenStopped?: boolean
 }
 
 export type OnIncumbentReplacedCallback = (

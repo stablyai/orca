@@ -133,7 +133,7 @@ export async function settleNonIdleShutdownExit(params: {
       waitResult.targetExited || isTargetDaemonProcessExited(params.observedPid, params.target)
     if (waitResult.status !== 'exited') {
       if (params.shutdownAccepted && (targetExited || waitResult.status === 'replaced')) {
-        // A acknowledged shutdown and released the endpoint to a successor; retire it immediately.
+        // A acknowledged shutdown and released the endpoint to a successor; retire telemetry immediately.
         safeCallback(params.options?.onShutdownAccepted)
       }
       if (!targetExited && params.shutdownAccepted && waitResult.status === 'replaced') {
@@ -171,34 +171,62 @@ export async function probePreConnectCleanupResult(params: {
   options?: CleanupDaemonForProtocolOptions
 }): Promise<OrphanedDaemonCleanupResult | null> {
   const probe = await probeSocketConnect(params.socketPath)
-  if (
-    params.idleOnly ||
-    (params.options?.waitForProcessExit && params.expectedOwnerPid !== undefined)
-  ) {
+  const target = typeof params.expectedOwner === 'object' ? params.expectedOwner : null
+  if (params.idleOnly) {
     if (endpointIsProvenDead(probe)) {
       const waitStatus = await waitForDaemonEndpointAndProcessDeadStatus(
         params.socketPath,
         params.pidPath,
         params.observedPid,
-        params.idleOnly ? params.idleErrorExitWaitMs : DAEMON_SELF_SHUTDOWN_WAIT_MS
+        params.idleErrorExitWaitMs
       )
-      const target = typeof params.expectedOwner === 'object' ? params.expectedOwner : null
-      if (
-        waitStatus === 'exited' ||
-        (!params.idleOnly && isTargetDaemonProcessExited(params.observedPid, target))
-      ) {
+      if (waitStatus === 'exited') {
         safeCallback(params.options?.onTargetStopped)
       }
       return toUnackedExitResult(waitStatus)
     }
-    if (params.idleOnly) {
-      return probe !== 'connected' ? { cleaned: false, killedCount: 0 } : null
+    return probe !== 'connected' ? { cleaned: false, killedCount: 0 } : null
+  }
+  if (
+    params.options?.waitForProcessExit &&
+    params.expectedOwnerPid !== undefined &&
+    endpointIsProvenDead(probe)
+  ) {
+    const waitResult = await waitForShutdownExitOrTakeover(
+      params.socketPath,
+      params.pidPath,
+      params.observedPid,
+      target,
+      DAEMON_SELF_SHUTDOWN_WAIT_MS,
+      { waitForProcessExit: true }
+    )
+    const targetExited =
+      waitResult.status === 'exited' ||
+      waitResult.targetExited ||
+      isTargetDaemonProcessExited(params.observedPid, target)
+    if (targetExited && (waitResult.status === 'exited' || !params.options?.isCanceled?.())) {
+      safeCallback(params.options?.onTargetStopped)
     }
+    if (waitResult.status === 'exited') {
+      return { cleaned: true, killedCount: 0 }
+    }
+    throw new DaemonEndpointOwnershipError(
+      waitResult.status === 'replaced'
+        ? OWNERSHIP_CHANGED_ERROR
+        : 'Daemon cleanup aborted: could not verify the terminal daemon endpoint'
+    )
   }
   if (probe === 'connected') {
     return null
   }
   if (!endpointIsProvenDead(probe)) {
+    if (
+      params.expectedOwnerPid !== undefined &&
+      !params.options?.isCanceled?.() &&
+      isTargetDaemonProcessExited(params.observedPid, target)
+    ) {
+      safeCallback(params.options?.onTargetStopped)
+    }
     throw new DaemonEndpointOwnershipError(
       'Daemon cleanup aborted: could not verify the terminal daemon endpoint'
     )
