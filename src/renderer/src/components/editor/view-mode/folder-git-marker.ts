@@ -55,6 +55,13 @@ function resolveFolderGitMarker(
   }
 }
 
+function resolveCurrentFolderGitMarker(
+  file: OpenFile,
+  root: string | null
+): FolderGitMarker | null {
+  return resolveFolderGitMarker(useAppStore.getState(), file, root)
+}
+
 export function isFolderGitMarkerMissing(state: AppState, file: OpenFile): boolean {
   const marker = resolveFolderGitMarker(state, file, folderGitRoot(file))
   return marker !== null && folderGitMarkerStore.getState()[marker.key] === false
@@ -96,14 +103,10 @@ export function useFolderGitMarkerPresent(
   isVisible: boolean
 ): boolean | undefined {
   const root = file ? folderGitRoot(file) : null
-  const fileId = file?.id
-  const runtimeEnvironmentId = file?.runtimeEnvironmentId
-  const operationProvenance = file?.operationProvenance
+  // An owner that has not hydrated yet resolves to null, which keeps Changes available as before.
   const marker = useMemo(
-    () => (file ? resolveFolderGitMarker(useAppStore.getState(), file, root) : null),
-    // Why isVisible: a tab restored before its owner hydrates resolves again on reveal.
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- these are the tab fields that decide its owner and root.
-    [fileId, root, runtimeEnvironmentId, operationProvenance, isVisible]
+    () => (file ? resolveCurrentFolderGitMarker(file, root) : null),
+    [file, root]
   )
   const markerKey = marker?.key
   const probe = useEffectEvent((): void => {

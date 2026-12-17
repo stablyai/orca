@@ -153,23 +153,6 @@ describe('folder Git marker', () => {
     expect(second.result.current).toBe(true)
   })
 
-  it('resolves an owner that hydrates after the tab first rendered on its next reveal', async () => {
-    readContext.mockImplementation(() => {
-      throw new Error('owner not hydrated')
-    })
-    const { result, rerender } = renderMarker(folderFile('/late-owner'))
-    expect(readStatus).not.toHaveBeenCalled()
-
-    readContext.mockReturnValue({ target: { kind: 'local' } })
-    readStatus.mockResolvedValueOnce({ path: '/late-owner/.git', exists: false, reason: 'missing' })
-    rerender({ visible: false })
-    rerender({ visible: true })
-    await act(async () => {})
-
-    expect(readStatus).toHaveBeenCalledWith({ scope: 'path', path: '/late-owner/.git' }, null)
-    expect(result.current).toBe(false)
-  })
-
   it('renders once per tab switch and does not re-stat a missing marker for same-root tabs', async () => {
     readStatus.mockResolvedValue({ path: '/switch/.git', exists: false, reason: 'missing' })
     const tabs = ['a', 'b', 'c', 'd'].map((name) =>
