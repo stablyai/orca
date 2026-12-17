@@ -146,10 +146,17 @@ export function crewRecipientOwnerQueries(db: OrchestrationDb) {
         json_extract(value, '$.suffix') AS suffix, json_extract(value, '$.id') AS id FROM json_each(?)
     ), candidates AS (
       SELECT requested.key, r.rowid AS ordinal, ${runColumns} FROM requested CROSS JOIN runs r
-      WHERE r.legacy = 0 AND r.coordinator_orca_session_id = requested.session
+      WHERE r.legacy = 0 AND r.shared = 0 AND r.coordinator_orca_session_id = requested.session
       UNION
       SELECT requested.key, r.rowid AS ordinal, ${runColumns} FROM requested CROSS JOIN runs r
-      WHERE r.legacy = 0 AND r.coordinator_pane_key IS NOT NULL AND ${RUN_PANE_KEY_MATCH_SUFFIX_SQL.replaceAll('coordinator_pane_key', 'r.coordinator_pane_key')} = requested.suffix
+      WHERE r.legacy = 0 AND r.shared = 0 AND r.coordinator_pane_key IS NOT NULL AND ${RUN_PANE_KEY_MATCH_SUFFIX_SQL.replaceAll('coordinator_pane_key', 'r.coordinator_pane_key')} = requested.suffix
+      UNION
+      SELECT requested.key, r.rowid AS ordinal, r.id, r.legacy, r.home_database,
+        c.pane_key AS coordinator_pane_key, c.orca_session_id AS coordinator_orca_session_id,
+        r.consumer_generation AS coordinator_orca_session_id_generation, r.consumer_generation
+      FROM requested JOIN shared_run_coordinators c
+        ON c.pane_suffix = requested.suffix OR c.orca_session_id = requested.session
+      JOIN runs r ON r.id = c.run_id WHERE r.legacy = 0 AND r.shared = 1
       UNION
       SELECT requested.key, r.rowid AS ordinal, ${runColumns} FROM requested JOIN runs r ON r.id = requested.id
     ) SELECT * FROM candidates ORDER BY ordinal DESC`)

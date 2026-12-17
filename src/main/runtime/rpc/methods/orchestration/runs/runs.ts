@@ -4,6 +4,7 @@ import { readRunRemovedWork } from '../../../../orchestration/db/reset/removed-o
 import { boundRunWorkerNext } from '../../../../orchestration/db/runs/worker-run-binding'
 import { assertCallerHandleMatchesEvidence, resolveOrchestrationCaller } from './run-scope'
 import { exposeRun } from './run-receipt'
+import { listRunSenders } from '../../../../orchestration/db/runs/run-sender-grants'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
@@ -33,10 +34,12 @@ export function createBoundRun(
   runtime: OrcaRuntimeService,
   caller: OrchestrationCallerIdentity,
   from: string,
-  objective: string
+  objective: string,
+  shared = false
 ): RunRow {
   const run = runtime.getOrchestrationDb().createRun({
     objective,
+    shared,
     coordinatorHandle: caller.terminalHandle,
     coordinatorPaneKey: caller.paneKey,
     coordinatorOrcaSessionId: caller.orcaSessionId
@@ -61,7 +64,11 @@ export const ORCHESTRATION_RUN_METHODS = [
         callerSession: orchestrationCaller,
         requireStablePane: true
       })
-      return { run: exposeRun(createBoundRun(runtime, caller, params.from, params.objective)) }
+      return {
+        run: exposeRun(
+          createBoundRun(runtime, caller, params.from, params.objective, params.shared)
+        )
+      }
     }
   }),
   defineOrchestrationMethod({
@@ -122,10 +129,13 @@ export const ORCHESTRATION_RUN_METHODS = [
       }
       runtime.cancelMessageWaiters(params.from)
       cancelBoundDispatchWaiters(runtime, caller, run.id)
-      // run-use keeps only this Run, so every Run it held before has a new or no consumer.
-      const moved = [...new Set([params.id, ...priorRuns.map((prior) => prior.id)])].map(
-        (runId) => `run:${runId}`
-      )
+      // Shared membership changes leave other readers' deliveries and waits intact.
+      const moved = [
+        ...new Set([
+          ...(!run.shared ? [params.id] : []),
+          ...priorRuns.filter((prior) => !prior.shared).map((prior) => prior.id)
+        ])
+      ].map((runId) => `run:${runId}`)
       moved.forEach((mailbox) => runtime.cancelMessageWaiters(mailbox))
       // The former coordinator's waiting report cards are the new one's mail now.
       runtime.withdrawStaleChatMail(moved)
@@ -178,7 +188,12 @@ export const ORCHESTRATION_RUN_METHODS = [
         throw new OrchestrationError('run_not_found', `Run ${params.id} was not found.`)
       }
       const removedWork = readRunRemovedWork(db.db, run.id, params)
-      return removedWork ? { run: exposeRun(run), removedWork } : { run: exposeRun(run) }
+      const senders = listRunSenders(db, run)
+      return {
+        run: exposeRun(run),
+        ...(senders.length > 0 ? { senders } : {}),
+        ...(removedWork ? { removedWork } : {})
+      }
     }
   })
 ]

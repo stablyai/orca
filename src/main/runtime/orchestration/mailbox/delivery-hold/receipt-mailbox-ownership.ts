@@ -19,6 +19,13 @@ export function receiptMailboxOwnershipHold(
   })
   if (mailbox.startsWith('run:')) {
     const run = db.getRun(mailbox.slice('run:'.length))
+    if (run?.shared) {
+      return paneKeys.some((paneKey) =>
+        db.getCoordinatedRun({ terminalHandle: handle, paneKey, orcaSessionId: null }, run.id)
+      )
+        ? null
+        : notRead(currentMailbox(db, terminal))
+    }
     const runPane = run && !run.legacy ? run.coordinator_pane_key : null
     const bound = !!runPane && paneKeys.some((paneKey) => isEquivalentPaneKey(runPane, paneKey))
     return bound ? null : notRead(currentMailbox(db, terminal))

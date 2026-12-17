@@ -53,7 +53,7 @@ describe('v58 dispatch creator answer delivery ids', () => {
       const { path, dispatchId } = seedWithoutColumn(stamp)
       const db = new OrchestrationDb(path)
       try {
-        expect(db.db.pragma('user_version', { simple: true })).toBe(58)
+        expect(db.db.pragma('user_version', { simple: true })).toBe(59)
         const row = db.getDispatchContextById(dispatchId)
         expect(row?.creator_turn_source).toBe('connector')
         expect(row?.creator_answer_delivery_id).toBeNull()

@@ -17,7 +17,8 @@ const DISPATCH_IDS = 'SELECT id FROM dispatch_contexts WHERE run_id = ?1'
 const RUN_HEADER_PARTIES = `SELECT 'handle' AS kind, 'run:' || ?1 AS party
   UNION SELECT 'handle', coordinator_handle FROM runs WHERE id = ?1
   UNION SELECT 'handle', terminal_handle FROM run_coordinator_handles WHERE run_id = ?1
-  UNION SELECT 'pane', coordinator_pane_key FROM runs WHERE id = ?1`
+  UNION SELECT 'pane', coordinator_pane_key FROM runs WHERE id = ?1
+  UNION SELECT 'pane', pane_key FROM shared_run_coordinators WHERE run_id = ?1`
 
 const RUN_PARTIES_SQL = `${RUN_HEADER_PARTIES}
   UNION SELECT 'handle', to_handle FROM messages

@@ -1157,6 +1157,8 @@
     "orchestration.runCreate",
     "orchestration.runCurrent",
     "orchestration.runList",
+    "orchestration.runSenderGrant",
+    "orchestration.runSenderRevoke",
     "orchestration.runShow",
     "orchestration.runStop",
     "orchestration.runUse",

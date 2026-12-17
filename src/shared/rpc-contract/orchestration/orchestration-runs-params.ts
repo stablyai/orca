@@ -6,6 +6,7 @@ import { ORCHESTRATION_RUN_PAGE_LIMIT } from '../../orchestration/orchestration-
 export const RunCreateParams = lazyZodSchema(() =>
   z.object({
     objective: requiredString('Missing --objective'),
+    shared: OptionalBoolean,
     from: requiredString('Missing coordinator terminal')
   })
 )
@@ -36,5 +37,13 @@ export const RunShowParams = lazyZodSchema(() =>
     // Lists removed work 200 entries per page; older hosts strip both and return no removedWork.
     removed: OptionalBoolean,
     cursor: z.string().min(1).optional()
+  })
+)
+
+export const RunSenderParams = lazyZodSchema(() =>
+  z.object({
+    sender: requiredString('Missing --sender'),
+    run: OptionalString,
+    from: requiredString('Missing coordinator terminal')
   })
 )
