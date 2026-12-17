@@ -25,6 +25,29 @@ type Lane = {
 /** One delivery order; active handovers retain their place through settlement. */
 export class StructuredAgentSessionDeliveryOrder {
   private readonly lanes = new Map<string, Lane>()
+  private readonly accepted = new Map<string, number>()
+
+  /** Counted from the moment an operation is accepted until it settles, even across lane releases. */
+  accept(sessionId: string): () => void {
+    this.accepted.set(sessionId, (this.accepted.get(sessionId) ?? 0) + 1)
+    let released = false
+    return () => {
+      if (released) {
+        return
+      }
+      released = true
+      const left = (this.accepted.get(sessionId) ?? 1) - 1
+      if (left > 0) {
+        this.accepted.set(sessionId, left)
+      } else {
+        this.accepted.delete(sessionId)
+      }
+    }
+  }
+
+  hasAccepted(sessionId: string): boolean {
+    return this.accepted.has(sessionId)
+  }
 
   async reconcile(sessionId: string, journal: AgentSessionJournal | undefined): Promise<void> {
     const selected = journal && (await selectedStructuredSubmission(journal))

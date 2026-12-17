@@ -83,6 +83,8 @@ export function sendStructuredAgentSessionTurn(
   arrival?: Parameters<typeof sendPreparation>[2]
 ): Promise<AgentSessionMutationResult<AgentSessionSendResult>> {
   const plan = sendPlan(params)
+  // Marked before any await so a close admitted in the lane sees a send not yet in the journal.
+  const settled = context.deliveryOrder.accept(params.envelope.sessionId)
   return runAfterRewindStart(context, caller.callerKey, params.envelope, plan, (selection) =>
     runStructuredAgentSessionMutation(
       context,
@@ -130,7 +132,7 @@ export function sendStructuredAgentSessionTurn(
       },
       sendPreparation(context, params.envelope, arrival, selection)
     )
-  )
+  ).finally(settled)
 }
 
 export function cancelStructuredAgentSessionTurn(

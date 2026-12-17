@@ -34,6 +34,7 @@ export async function admitClosingStructuredAgentSession(
   const ownedWork = () =>
     runtimeState.hasDeliveryWork(sessionId) ||
     runtimeState.acquireAborts.has(sessionId) ||
+    runtimeState.deliveryOrder.hasAccepted(sessionId) ||
     host.childWorkOpen(sessionId) ||
     (!!child && (child.phase === 'starting' || !!child.close))
   const finish = (state: StructuredAgentSessionCloseWork['state']) =>
