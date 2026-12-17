@@ -67,67 +67,69 @@ describe('botRecentChatsSection', () => {
   })
 })
 
-it('keeps readable chats distinct from a confirmed empty worker list until recovery', async () => {
+describe('readBotRecentChats', () => {
   const bot = makeTestBot()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the bot lookup uses the runtime outside the stubbed reads.
-  const runtime = { bots: { list: () => [bot] } } as unknown as OrcaRuntimeService
-  const row = { ...chat('Updated'), lastAsked: null, home: false, closed: false }
-  vi.mocked(readBotChats)
-    .mockResolvedValueOnce([row])
-    .mockResolvedValueOnce([{ ...row, self: true }])
-  vi.mocked(readSharedBotChatTreeParts).mockRejectedValueOnce(new Error('unavailable'))
-  const read = () => readBotRecentChats(runtime, bot.id, 'home', 'claude', now)
-  const partial = await read()
-  expect(partial?.text).toContain('Updated')
-  expect(partial?.key).not.toBe(botRecentChatsSection(bot.name, [row], now, 'claude')?.key)
-  expect(await read()).toBeNull()
-})
-
-it('keeps independent worker renames when local dispatch records are unreadable', async () => {
-  const bot = makeTestBot()
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the bot lookup uses the runtime outside the stubbed reads.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the only runtime access outside the two read stubs is the bot lookup.
   const runtime = { bots: { list: () => [bot] } } as unknown as OrcaRuntimeService
   const row = { ...chat('Updated'), lastAsked: null, home: true, closed: false }
-  const read = async (title: string, settled: boolean) => {
-    const dispatch = {
-      id: 'local',
-      chatId: row.id,
-      settled,
-      failed: false,
-      at: now,
-      worktreeId: null,
-      title: 'Unchecked'
-    }
-    const placed = [{ chatId: row.id, dispatch }]
-    const tree = buildBotChatTree({
-      chats: [idleHomeRow(row.id)],
-      placed,
-      workers: new Map(),
-      extras: [
-        {
-          settled: false,
-          at: now,
-          worker: { key: 'peer', title, state: 'running', startedAt: now }
-        }
-      ]
-    })
-    vi.mocked(readBotChats).mockResolvedValueOnce([row])
-    vi.mocked(readSharedBotChatTreeParts).mockResolvedValueOnce({
-      tree,
-      placed,
-      workerChats: [],
-      rootOf: (id) => id,
-      unreadWorkerIds: new Set(['local'])
-    })
+  const read = (self = false) => {
+    vi.mocked(readBotChats).mockResolvedValueOnce([{ ...row, self }])
     return readBotRecentChats(runtime, bot.id, 'other', 'claude', now)
   }
-  const prior = await read('Build', true)
-  const renamed = await read('Deploy', true)
-  expect(renamed?.key).not.toBe(prior?.key)
-  expect(renamed?.text).toContain('Deploy')
-  expect(renamed?.text).not.toContain('unavailable')
-  const partial = await read('Deploy', false)
-  expect(partial?.text).toContain('Deploy')
-  expect(partial?.text).not.toContain('Unchecked')
-  expect(partial?.key).not.toBe(renamed?.key)
+  const chats = [idleHomeRow(row.id)]
+  const parts = { workerChats: [], rootOf: (id: string) => id }
+
+  it('distinguishes a failed worker read from recovery with no workers or no chats', async () => {
+    vi.mocked(readSharedBotChatTreeParts)
+      .mockRejectedValueOnce(new Error('unavailable'))
+      .mockResolvedValueOnce({
+        ...parts,
+        placed: [],
+        tree: buildBotChatTree({ chats, placed: [], workers: new Map() })
+      })
+    const partial = await read()
+    const recovered = await read()
+    expect(partial?.text).toContain('Updated')
+    expect(recovered?.text).toContain('Updated')
+    expect(partial?.key).not.toBe(recovered?.key)
+    expect(await read(true)).toBeNull()
+  })
+
+  it('keeps independent worker renames when local dispatch records are unreadable', async () => {
+    const withWorker = (title: string, settled: boolean) => {
+      const dispatch = {
+        id: 'local',
+        chatId: row.id,
+        settled,
+        failed: false,
+        at: now,
+        worktreeId: null,
+        title: 'Unchecked'
+      }
+      const placed = [{ chatId: row.id, dispatch }]
+      const worker = { key: 'peer', title, state: 'running' as const, startedAt: now }
+      const tree = buildBotChatTree({
+        chats,
+        placed,
+        workers: new Map(),
+        extras: [{ settled: false, at: now, worker }]
+      })
+      vi.mocked(readSharedBotChatTreeParts).mockResolvedValueOnce({
+        ...parts,
+        tree,
+        placed,
+        unreadWorkerIds: new Set(['local'])
+      })
+      return read()
+    }
+    const prior = await withWorker('Build', true)
+    const renamed = await withWorker('Deploy', true)
+    expect(renamed?.key).not.toBe(prior?.key)
+    expect(renamed?.text).toContain('Deploy')
+    expect(renamed?.text).not.toContain('unavailable')
+    const partial = await withWorker('Deploy', false)
+    expect(partial?.text).toContain('Deploy')
+    expect(partial?.text).not.toContain('Unchecked')
+    expect(partial?.key).not.toBe(renamed?.key)
+  })
 })

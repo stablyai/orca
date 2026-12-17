@@ -283,7 +283,7 @@ it.each(['person', 'mail'] as const)(
   }
 )
 
-function listChat() {
+async function listChat(resume?: { recentChats?: string }) {
   const state = { chats: ['tango'], work: [7], offline: false, account: '', name: 'Scout' }
   const { recentChats } = createBotTurnNotes({
     audience: () =>
@@ -317,22 +317,29 @@ function listChat() {
     bot: () => null,
     routeIdleItems: () => undefined
   })
-  const open = (recorded?: {
-    instructionsKey?: string
-    botContextKeys?: AgentSessionBotContextKeys
-  }) =>
-    bot('Scout', '', 'person', {
-      recentChats,
-      recordedKeys: recorded?.botContextKeys,
-      recordedRules: recorded?.instructionsKey
-    })
-  return { state, open }
+  const open = (recordedKeys?: AgentSessionBotContextKeys, recordedRules?: string) =>
+    bot('Scout', '', 'person', { recentChats, recordedKeys, recordedRules })
+  const chat = open(resume)
+  await (resume ? chat.resumed() : chat.started())
+  const restart = async () => {
+    const { botContextKeys, instructionsKey } = chat.recorded()
+    const cold = open(botContextKeys, instructionsKey)
+    await cold.resumed()
+    return cold
+  }
+  const expectClearsOnRecovery = async (first: string | undefined) => {
+    expect(first).toContain('no live work')
+    expect(first).not.toContain('no other chats')
+    state.offline = false
+    const next = await chat.send()
+    expect(next?.text).toContain('no other chats')
+    expect(next?.text).not.toContain('no live work')
+  }
+  return { state, chat, restart, expectClearsOnRecovery }
 }
 
 it('sends only changed lists, and retries each unconfirmed clear independently', async () => {
-  const { state, open } = listChat()
-  const chat = open()
-  await chat.started()
+  const { state, chat } = await listChat()
   const first = await chat.send()
   expect(first?.text).toContain('tango')
   expect(first?.text).toContain('Item 7')
@@ -367,15 +374,12 @@ it('sends only changed lists, and retries each unconfirmed clear independently',
 })
 
 it('recovers a legacy digest one list at a time across restarts', async () => {
-  const { state, open } = listChat()
+  const { state, chat, restart } = await listChat({ recentChats: 'a'.repeat(64) })
   state.offline = true
   state.chats = []
-  const chat = open({ botContextKeys: { recentChats: 'a'.repeat(64) } })
-  await chat.resumed()
   expect((await chat.send())?.text).toContain('Item 7')
   state.offline = false
-  const cold = open(chat.recorded())
-  await cold.resumed()
+  const cold = await restart()
   const next = await cold.send()
   expect(next?.text).toContain('no other chats')
   expect(next?.text).not.toContain('Item 7')
@@ -385,9 +389,7 @@ it('recovers a legacy digest one list at a time across restarts', async () => {
 it.each(['person', 'mail'] as const)(
   'reasserts empty lists after a rewind starting with %s',
   async (kind) => {
-    const { state, open } = listChat()
-    const chat = open()
-    await chat.started()
+    const { state, chat, expectClearsOnRecovery } = await listChat()
     await chat.send()
     state.chats = []
     state.work = []
@@ -396,21 +398,15 @@ it.each(['person', 'mail'] as const)(
     state.offline = true
     const first = await chat.send(true, kind, null)
     const person = kind === 'mail' ? await chat.send() : first
-    expect(person?.text).toContain('no live work')
-    state.offline = false
-    const next = await chat.send()
-    expect(next?.text).toContain('no other chats')
-    expect(next?.text).not.toContain('no live work')
+    await expectClearsOnRecovery(person?.text)
     expect(await chat.send()).toBeNull()
   }
 )
 
 it('reasserts empty lists after compaction overtakes a send, once each becomes readable', async () => {
-  const { state, open } = listChat()
+  const { state, chat, expectClearsOnRecovery } = await listChat()
   state.chats = []
   state.work = []
-  const chat = open()
-  await chat.started()
   expect((await chat.send())?.text ?? '').toBe('')
   state.chats = ['tango']
   state.work = [7]
@@ -422,13 +418,7 @@ it('reasserts empty lists after compaction overtakes a send, once each becomes r
   state.chats = []
   state.work = []
   state.offline = true
-  const first = await chat.send()
-  expect(first?.text).toContain('no live work')
-  expect(first?.text).not.toContain('no other chats')
-  state.offline = false
-  const next = await chat.send()
-  expect(next?.text).toContain('no other chats')
-  expect(next?.text).not.toContain('no live work')
+  await expectClearsOnRecovery((await chat.send())?.text)
 
   pending?.given(TAKEN)
   expect(pending?.uncertain?.()).toBeUndefined()
@@ -436,25 +426,20 @@ it('reasserts empty lists after compaction overtakes a send, once each becomes r
 })
 
 it('distinguishes lost receipts from a fresh or confirmed empty thread', async () => {
-  const { state, open } = listChat()
+  const { state, chat, restart } = await listChat({})
   state.chats = []
   state.work = []
-  const chat = open()
-  await chat.resumed()
   const repair = await chat.send()
   expect(repair?.text).toContain('no other chats')
   expect(repair?.text).toContain('no live work')
-  const cold = open(chat.recorded())
-  await cold.resumed()
+  const cold = await restart()
   expect(await cold.send()).toBeNull()
   await cold.started()
   expect(await cold.send()).toBeNull()
 })
 
 it('never reuses a different audience’s work receipt or resends owner chats to teammates', async () => {
-  const { state, open } = listChat()
-  const chat = open()
-  await chat.started()
+  const { state, chat } = await listChat()
   await chat.send()
   state.account = 'a'
   state.work = [8]
@@ -467,9 +452,7 @@ it('never reuses a different audience’s work receipt or resends owner chats to
 })
 
 it('refreshes the chat command address without repeating unchanged work', async () => {
-  const { state, open } = listChat()
-  const chat = open()
-  await chat.started()
+  const { state, chat } = await listChat()
   await chat.send()
   state.name = 'Robin'
   const renamed = await chat.send()

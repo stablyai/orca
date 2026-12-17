@@ -83,6 +83,10 @@ export function createBotTurnContext(
       given.set(sessionId, { ...entry, ...fields })
     }
   }
+  const recordListInvalidation = (sessionId: string, lists: Given['lists']) => {
+    update(sessionId, { lists })
+    return { recentChats: botListKey(lists) }
+  }
   const markTurnActive = (
     sessionId: string,
     extra?: Partial<Omit<Given, 'botId' | 'folder'>>
@@ -166,11 +170,7 @@ export function createBotTurnContext(
     compactionGeneration,
     unrun: (sessionId, id) => {
       const lists = unrunBotLists(given.get(sessionId)?.lists, id)
-      if (!lists) {
-        return undefined
-      }
-      update(sessionId, { lists })
-      return { recentChats: botListKey(lists) }
+      return lists && recordListInvalidation(sessionId, lists)
     },
     launchUpdate: async (sessionId, message, held) => {
       const stored = await storedAfterTurn(sessionId)
@@ -277,13 +277,8 @@ export function createBotTurnContext(
         text: [...(rules ? [rules] : []), ...updates, ...workNotes].join('\n\n'),
         ...(home.note ? { note: home.note } : {}),
         ...(botContextKeys ? { botContextKeys } : {}),
-        uncertain: () => {
-          if (lists && isCurrent()) {
-            update(sessionId, { lists: lists.uncertain })
-            return { recentChats: botListKey(lists.uncertain) }
-          }
-          return undefined
-        },
+        uncertain: () =>
+          lists && isCurrent() ? recordListInvalidation(sessionId, lists.uncertain) : undefined,
         given: withNoteGiven(unanswered, () => {
           if (!isCurrent()) {
             return
