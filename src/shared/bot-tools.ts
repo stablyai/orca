@@ -5,7 +5,7 @@ import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
-import { isServerPath, meaningful, nameFromLocalPath } from './bot-tool-name-words'
+import { meaningful, nameFromLocalPath, serverPathKind } from './bot-tool-name-words'
 
 export const BOT_TOOL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/
 const BotToolName = lazyZodSchema(() => z.string().regex(BOT_TOOL_NAME_PATTERN))
@@ -227,7 +227,8 @@ export function botToolNameFrom(detail: string): string {
     // The package's own name, else its scope (@sentry/mcp-server → sentry); never its version.
     const [scope, base] = pkg.startsWith('@') ? pkg.slice(1).split('/') : [undefined, pkg]
     const words = (base ?? '').replace(/@[^@]*$/, '').split(/[-_.]/)
-    const fromPath = isServerPath(parts, Math.max(pkgIndex, 0)) ? nameFromLocalPath(pkg) : ''
+    const pathKind = serverPathKind(parts, Math.max(pkgIndex, 0))
+    const fromPath = pathKind ? nameFromLocalPath(pkg, pathKind === 'directory') : ''
     name = fromPath || meaningful(words) || meaningful([scope ?? ''])
   }
   return BOT_TOOL_NAME_PATTERN.test(name) ? name : 'tool'
