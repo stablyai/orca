@@ -6,7 +6,9 @@ type FakeChild = EventEmitter & { stdout: PassThrough; stderr: PassThrough; kill
 
 const device = vi.hoisted(() => ({
   host: { changeCount: 1, text: 'host' },
+  hostReads: 0,
   simulatorText: 'simulator',
+  simulatorReads: 0,
   simulatorReadGate: Promise.resolve(),
   children: new Array<FakeChild>()
 }))
@@ -14,6 +16,7 @@ const device = vi.hoisted(() => ({
 vi.mock('@orca/process-host', () => ({
   runProcess: async (spec: { program: string }) => {
     if (spec.program === '/usr/bin/osascript') {
+      device.hostReads += 1
       return {
         code: 0,
         stdout: JSON.stringify(device.host),
@@ -21,6 +24,7 @@ vi.mock('@orca/process-host', () => ({
         stdoutTruncated: false
       }
     }
+    device.simulatorReads += 1
     const text = device.simulatorText
     await device.simulatorReadGate
     return { code: 0, stdout: text, stdoutTruncated: false }
@@ -41,44 +45,66 @@ const { setSimulatorHostClipboard, stopSimulatorClipboardWatches, watchSimulator
 
 let enabled = true
 const written: string[] = []
+const decisions: boolean[] = []
 setSimulatorHostClipboard({
   enabled: () => enabled,
   write: async (text, shouldWrite) => {
-    if (await shouldWrite()) {
+    const write = await shouldWrite()
+    if (write) {
       written.push(text)
+      device.host = { changeCount: device.host.changeCount + 1, text }
     }
+    decisions.push(write)
   }
 })
 
-const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
 const copyInSimulator = (text: string, watcher = device.children.at(-1)): void => {
   device.simulatorText = text
   watcher?.stdout.write('com.apple.pasteboard.notify.changed\n')
+}
+
+// Holds the first copy's simulator read open while the second copy's change arrives.
+async function copyTwiceWhileFirstIsRead(): Promise<() => void> {
+  let finishFirstRead = (): void => {}
+  device.simulatorReadGate = new Promise((resolve) => (finishFirstRead = resolve))
+  copyInSimulator('first')
+  await vi.waitFor(() => expect(device.simulatorReads).toBe(1))
+  const hostReadsBefore = device.hostReads
+  copyInSimulator('second')
+  await vi.waitFor(() => expect(device.hostReads).toBe(hostReadsBefore + 1))
+  device.simulatorReadGate = Promise.resolve()
+  return finishFirstRead
 }
 
 describe('watchSimulatorClipboard', () => {
   beforeEach(() => {
     stopSimulatorClipboardWatches()
     written.length = 0
+    decisions.length = 0
     enabled = true
     device.host = { changeCount: 1, text: 'host' }
+    device.hostReads = 0
+    device.simulatorReads = 0
     device.simulatorReadGate = Promise.resolve()
   })
 
   it('keeps a host copy made after a simulator copy that waited for an earlier read', async () => {
     const release = watchSimulatorClipboard('UDID')
-    let finishFirstRead = (): void => {}
-    device.simulatorReadGate = new Promise((resolve) => (finishFirstRead = resolve))
-    copyInSimulator('first')
-    await settle()
-    copyInSimulator('second')
-    await settle()
+    const finishFirstRead = await copyTwiceWhileFirstIsRead()
     device.host = { changeCount: 2, text: 'newer host copy' }
-    device.simulatorReadGate = Promise.resolve()
     finishFirstRead()
-    await settle()
 
+    await vi.waitFor(() => expect(decisions).toEqual([false, false]))
     expect(written).toEqual([])
+    release()
+  })
+
+  it('syncs a simulator copy made while the previous one was being written', async () => {
+    const release = watchSimulatorClipboard('UDID')
+    const finishFirstRead = await copyTwiceWhileFirstIsRead()
+    finishFirstRead()
+
+    await vi.waitFor(() => expect(written).toEqual(['first', 'second']))
     release()
   })
 
@@ -88,10 +114,11 @@ describe('watchSimulatorClipboard', () => {
     enabled = false
     stopSimulatorClipboardWatches()
     enabled = true
-    copyInSimulator('ignored', oldWatcher)
-    await settle()
     expect(oldWatcher?.killed).toBe(true)
-    expect(written).toEqual([])
+    const delivered = new Promise((resolve) => oldWatcher?.stdout.once('data', resolve))
+    copyInSimulator('ignored', oldWatcher)
+    await delivered
+    expect(device.hostReads).toBe(0)
 
     const newPaneRelease = watchSimulatorClipboard('UDID')
     const newWatcher = device.children.at(-1)
@@ -100,8 +127,7 @@ describe('watchSimulatorClipboard', () => {
     const otherViewerRelease = watchSimulatorClipboard('UDID')
     expect(device.children.length).toBe(watchersBefore)
     copyInSimulator('synced', newWatcher)
-    await settle()
-    expect(written).toEqual(['synced'])
+    await vi.waitFor(() => expect(written).toEqual(['synced']))
 
     otherViewerRelease()
     newPaneRelease()

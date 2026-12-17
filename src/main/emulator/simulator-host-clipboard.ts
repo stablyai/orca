@@ -73,6 +73,8 @@ JSON.stringify(unchanged ? { changeCount, text: text.isNil() ? null : ObjC.unwra
   .replace(/[\u007f-\uffff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'))`
 
 type HostClipboardState = { changeCount: number; text: string | null }
+/** The host changeCount right after Orca's last simulator write, so that write is not taken for a host copy. */
+type OwnWrite = { changeCount: number | null }
 
 function parseHostClipboard(stdout: string): HostClipboardState | null {
   try {
@@ -111,7 +113,8 @@ async function copyToHost(
   udid: string,
   clipboard: SimulatorHostClipboard,
   watching: () => boolean,
-  hostAtChange: Promise<HostClipboardState | null>
+  hostAtChange: Promise<HostClipboardState | null>,
+  ownWrite: OwnWrite
 ): Promise<void> {
   const allowed = (): boolean => watching() && clipboard.enabled()
   if (!allowed()) {
@@ -126,13 +129,19 @@ async function copyToHost(
     return
   }
   // Rechecked in the queue: the pane, the setting or the host clipboard may have changed meanwhile.
+  let written = false
   await clipboard.write(text, async () => {
     if (!allowed()) {
       return false
     }
-    const hostNow = await readHostClipboard()
-    return allowed() && hostNow?.changeCount === hostBefore.changeCount
+    const count = (await readHostClipboard())?.changeCount
+    written = allowed() && (count === hostBefore.changeCount || count === ownWrite.changeCount)
+    return written
   })
+  if (written) {
+    const hostAfter = await readHostClipboard()
+    ownWrite.changeCount = hostAfter?.text === text ? hostAfter.changeCount : null
+  }
 }
 
 function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void {
@@ -142,14 +151,15 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
   let respawnDelay = RESPAWN_MIN_MS
   let reading = false
   let hostAtLatestChange: Promise<HostClipboardState | null> | null = null
+  const ownWrite: OwnWrite = { changeCount: null }
 
   const onChanged = (): void => {
     if (stopped || !clipboard.enabled()) {
       return
     }
     // Snapshot the host now, not when a read already running finishes: a host copy made after the
-    // simulator's is newer and must win.
-    hostAtLatestChange = readHostClipboard()
+    // simulator's is newer and must win. A burst reuses the waiting snapshot, which only drops more.
+    hostAtLatestChange ??= readHostClipboard()
     if (reading) {
       return
     }
@@ -158,7 +168,7 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
       while (hostAtLatestChange && !stopped) {
         const hostAtChange = hostAtLatestChange
         hostAtLatestChange = null
-        await copyToHost(udid, clipboard, () => !stopped, hostAtChange).catch(() => {
+        await copyToHost(udid, clipboard, () => !stopped, hostAtChange, ownWrite).catch(() => {
           // The cause can name platform state, and the copied text must never reach a log.
           console.warn('[emulator] could not copy the simulator pasteboard to this computer')
         })
