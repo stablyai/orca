@@ -195,11 +195,17 @@ export const FinishClaudeSignInParams = lazyZodSchema(() =>
 )
 
 export const HostAccountSignInStartParams = lazyZodSchema(() =>
-  z.object({
-    provider: z.enum(['claude', 'codex']),
-    /** Re-authenticates this saved account instead of adding one; send only to hosts with the reauth capability. */
-    accountId: z.string().min(1).max(128).optional()
-  })
+  z
+    .object({
+      provider: z.enum(['claude', 'codex']),
+      /** Re-authenticates this saved account instead of adding one; send only to hosts with the reauth capability. */
+      accountId: z.string().min(1).max(128).optional(),
+      codexBrowser: z.literal(true).optional()
+    })
+    .refine(
+      ({ provider, accountId, codexBrowser }) =>
+        !codexBrowser || (provider === 'codex' && accountId === undefined)
+    )
 )
 
 export const HostAccountSignInWaitParams = lazyZodSchema(() =>

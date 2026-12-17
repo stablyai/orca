@@ -13,6 +13,7 @@ import type { CodexAccountSelectionTarget } from '../../shared/agent-accounts/co
 import { CodexAccountIdentity } from './credentials/codex-account-identity'
 import { CodexConfigMirror } from './managed-homes/codex-config-mirror'
 import { runCodexLoginSession, type CodexLoginChild } from './login/codex-login-session'
+import { runCodexBrowserSignIn } from './login/codex-browser-sign-in'
 import { CodexManagedHomePath } from './managed-homes/codex-managed-home-path'
 import { CodexManagedHomeLifecycle } from './managed-homes/codex-managed-home-lifecycle'
 import { CodexResetCreditCoordinator } from './reset-credits/codex-reset-credit-coordinator'
@@ -30,7 +31,10 @@ import type {
 } from './account-management/codex-account-service-types'
 import { toCodexManagedAccountSummary } from './account-management/codex-account-service-types'
 import { CODEX_LOGIN_CANCELLED_MESSAGE } from '../../shared/agent-accounts/codex/codex-auth-errors'
-import type { HostAccountSignInChannel } from '../../shared/agent-accounts/host-account-sign-in-types'
+import type {
+  HostAccountSignInChannel,
+  HostAccountSignInOptions
+} from '../../shared/agent-accounts/host-account-sign-in-types'
 
 async function killLoginProcessTree(
   child: CodexLoginChild,
@@ -143,13 +147,12 @@ export class CodexAccountService {
     return this.serializeMutation(() => this.registration.add(target))
   }
 
-  /** Adds a host account, or re-authenticates `accountId`, through a device code opened on another device. */
-  async signInWithDeviceCode(
+  async signInOnHost(
     channel: HostAccountSignInChannel,
-    accountId?: string
+    { accountId, codexBrowser }: HostAccountSignInOptions = {}
   ): Promise<CodexRateLimitAccountsState> {
     this.supersedePendingLogin()
-    const login = (home: string): Promise<void> => this.runCodexLogin(home, channel)
+    const login = (home: string): Promise<void> => this.runCodexLogin(home, channel, codexBrowser)
     return this.serializeMutation(() =>
       accountId
         ? this.registration.reauthenticate(accountId, undefined, login)
@@ -286,19 +289,26 @@ export class CodexAccountService {
 
   private async runCodexLogin(
     managedHomePath: string,
-    deviceChannel?: HostAccountSignInChannel
+    channel?: HostAccountSignInChannel,
+    browser = false
   ): Promise<void> {
-    // A device flow cancelled while queued must never spawn a login.
-    if (deviceChannel?.signal.aborted) {
+    // A remote sign-in cancelled while queued must never start a login.
+    if (channel?.signal.aborted) {
       throw new Error(CODEX_LOGIN_CANCELLED_MESSAGE)
     }
     // Capture this login so a late abort cannot cancel a newer flow.
     let cancelThisLogin: (() => boolean) | null = null
-    const cancelForChannel = (): void => {
-      cancelThisLogin?.()
+    const cancelForChannel = (): boolean | undefined => cancelThisLogin?.()
+    const setCancel = (cancel: () => boolean): void => {
+      this.cancelPendingCodexLogin = cancel
+      cancelThisLogin = cancel
     }
-    deviceChannel?.signal.addEventListener('abort', cancelForChannel, { once: true })
+    channel?.signal.addEventListener('abort', cancelForChannel, { once: true })
     try {
+      if (browser && channel) {
+        await runCodexBrowserSignIn(managedHomePath, channel, setCancel)
+        return
+      }
       await runCodexLoginSession(managedHomePath, {
         wslCommand: windowsSystem32Binary('wsl.exe'),
         spawn: ({ command, args, env, stdio }) => {
@@ -311,23 +321,17 @@ export class CodexAccountService {
           })
         },
         killProcessTree: killLoginProcessTree,
-        setCancel: (cancel) => {
-          this.cancelPendingCodexLogin = cancel
-          cancelThisLogin = cancel
-        },
+        setCancel,
         onAuthUrl: (url) => this.setPendingLoginUrl(url),
         openWslAuthUrl: this.openWslLoginUrl,
-        ...(deviceChannel
+        deviceAuth: channel
           ? {
-              deviceAuth: {
-                onPrompt: ({ url, userCode }) =>
-                  deviceChannel.onPrompt({ url, userCode, needsCode: false })
-              }
+              onPrompt: ({ url, userCode }) => channel.onPrompt({ url, userCode, needsCode: false })
             }
-          : {})
+          : undefined
       })
     } finally {
-      deviceChannel?.signal.removeEventListener('abort', cancelForChannel)
+      channel?.signal.removeEventListener('abort', cancelForChannel)
       // Clear the link and cancellation handle when their login server ends.
       this.cancelPendingCodexLogin = null
       this.setPendingLoginUrl(null)

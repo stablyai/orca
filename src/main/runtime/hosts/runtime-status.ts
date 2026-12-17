@@ -39,7 +39,7 @@ import {
 import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import { advertisedOrcadMigrationDestinationCapabilities } from '../../orcad/migration/orcad-migration-destination-capabilities'
 import {
-  MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY,
+  HOST_SIGN_IN_REQUIRED_CAPABILITIES,
   USAGE_POLLER_REQUIRED_CAPABILITIES
 } from '../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { hostAccountSignInRunsOn } from '../agent-session/environment/host-account-sign-in-flows'
@@ -201,7 +201,7 @@ export abstract class OrcaRuntimeWithGetStatus extends RuntimeWorkspaceChangeEve
           (capability !== update.REMOTE_SERVER_UPDATE_PINNED_CAPABILITY || remoteUpdater) &&
           // Only hosts running their own usage poller can consume saved keys or spend Claude resets.
           (hasUsageRateLimits || !USAGE_POLLER_REQUIRED_CAPABILITIES.has(capability)) &&
-          (capability !== MOBILE_HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY || hostAccountSignIn)
+          (hostAccountSignIn || !HOST_SIGN_IN_REQUIRED_CAPABILITIES.has(capability))
       )
       capabilities.push(
         ...(consent && autoUpdate ? ['agent-cli-receipts.v1'] : []),

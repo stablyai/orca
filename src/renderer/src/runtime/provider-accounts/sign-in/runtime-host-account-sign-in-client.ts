@@ -3,6 +3,7 @@ import type {
   CodexRateLimitAccountsState
 } from '../../../../../shared/agent-accounts/managed-account-types'
 import type {
+  HostAccountSignInOptions,
   HostAccountSignInProvider,
   HostAccountSignInStatus
 } from '../../../../../shared/agent-accounts/host-account-sign-in-types'
@@ -11,8 +12,10 @@ import {
   type HostAccountSignInTransport
 } from '../../../../../shared/agent-accounts/host-account-sign-in-run'
 import { hostAccountSignInFailureText } from './host-account-sign-in-failure-text'
+import { openCodexBrowserSignIn } from './codex-browser-sign-in'
 import { isLostHostAnswer } from './host-sign-in-lost-answers'
 import {
+  CODEX_BROWSER_SIGN_IN_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY,
   HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
@@ -32,11 +35,10 @@ const CANCELLED_MESSAGE: Record<HostAccountSignInProvider, string> = {
 }
 
 /** Per-provider host sign-in: checking → running. Register before await so Cancel persists until host names/acknowledges its flow. Pin original pairing so another machine never receives the code. */
-type Attempt = {
+type Attempt = HostAccountSignInOptions & {
   owner: EnvironmentTarget
   provider: HostAccountSignInProvider
-  /** The saved account to re-authenticate; undefined adds a new one. */
-  accountId: string | undefined
+  browser?: Awaited<ReturnType<typeof openCodexBrowserSignIn>>
   /** Set once the capability check passes; Cancel before then ends the attempt here. */
   run: HostAccountSignInRun | null
   cancelRequested: boolean
@@ -57,8 +59,7 @@ function notify(): void {
 }
 
 function transportFor(
-  owner: EnvironmentTarget,
-  provider: HostAccountSignInProvider,
+  { owner, provider, codexBrowser }: Attempt,
   pairingRevision: number | undefined,
   pinnedRuntimeId: string | undefined
 ): HostAccountSignInTransport {
@@ -66,7 +67,7 @@ function transportFor(
     method: string,
     params: unknown,
     timeoutMs = CALL_TIMEOUT_MS,
-    expectedEnvironmentRuntimeId?: string
+    expectedEnvironmentRuntimeId = codexBrowser ? pinnedRuntimeId : undefined
   ): Promise<HostAccountSignInStatus> =>
     callRuntimeRpc<HostAccountSignInStatus>(owner, method, params, {
       timeoutMs,
@@ -75,7 +76,13 @@ function transportFor(
     })
   return {
     // Why pinned: a replacement runtime may predate re-auth and would add a second account.
-    start: (params) => call('accounts.hostSignInStart', params, CALL_TIMEOUT_MS, pinnedRuntimeId),
+    start: (params) =>
+      call(
+        'accounts.hostSignInStart',
+        codexBrowser ? { ...params, codexBrowser } : params,
+        CALL_TIMEOUT_MS,
+        pinnedRuntimeId
+      ),
     wait: (params, timeoutMs) => call('accounts.hostSignInWait', params, timeoutMs),
     submitCode: (params) => call('accounts.hostSignInSubmitCode', params),
     cancel: (params) => call('accounts.hostSignInCancel', params),
@@ -89,11 +96,18 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   const pairingRevision = captureRuntimeEnvironmentRequestRevision(attempt.owner.environmentId)
   const proof = await runtimeEnvironmentCapabilityProof(
     attempt.owner.environmentId,
-    attempt.accountId
-      ? HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY
-      : HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
+    attempt.codexBrowser
+      ? CODEX_BROWSER_SIGN_IN_RUNTIME_CAPABILITY
+      : attempt.accountId
+        ? HOST_ACCOUNT_REAUTH_RUNTIME_CAPABILITY
+        : HOST_ACCOUNT_SIGN_IN_RUNTIME_CAPABILITY
   )
   if (!proof.supported) {
+    if (attempt.codexBrowser) {
+      throw new Error(
+        'This server does not support Codex browser sign-in. Use “Sign in with Codex”.'
+      )
+    }
     throw new Error(
       attempt.accountId
         ? 'This server runs an older Orca that cannot re-authenticate accounts from here. Update Orca on that server, or remove the account and add it again.'
@@ -103,30 +117,51 @@ async function follow(attempt: Attempt): Promise<HostAccountSignInStatus> {
   if (attempt.cancelRequested) {
     throw new Error(CANCELLED_MESSAGE[attempt.provider])
   }
+  if (attempt.codexBrowser) {
+    attempt.browser = await openCodexBrowserSignIn(notify)
+    if (attempt.cancelRequested) {
+      attempt.browser.finish(false)
+      throw new Error(CANCELLED_MESSAGE.codex)
+    }
+  }
   const run = new HostAccountSignInRun(
     attempt.provider,
     attempt.accountId,
     transportFor(
-      attempt.owner,
-      attempt.provider,
+      attempt,
       pairingRevision,
-      attempt.accountId ? proof.runtimeId : undefined
+      attempt.accountId || attempt.codexBrowser ? proof.runtimeId : undefined
     ),
-    notify
+    () => {
+      attempt.browser?.update(run)
+      notify()
+    }
   )
   attempt.run = run
-  return run.run()
+  try {
+    return await run.run()
+  } catch (error) {
+    if (attempt.browser?.failed) {
+      throw new Error(hostAccountSignInFailureText({}))
+    }
+    throw error
+  } finally {
+    attempt.browser?.finish(run.status?.phase === 'signedIn')
+  }
 }
 
 /** Starts a sign-in on `owner`, or joins the same one this client already runs there. */
 function runHostAccountSignIn(
   owner: EnvironmentTarget,
   provider: HostAccountSignInProvider,
-  accountId: string | undefined
+  options: HostAccountSignInOptions
 ): Promise<HostAccountSignInStatus> {
   const key = keyOf(owner, provider)
   const running = attempts.get(key)
-  if (running && running.accountId !== accountId) {
+  if (
+    running &&
+    (running.accountId !== options.accountId || running.codexBrowser !== options.codexBrowser)
+  ) {
     return Promise.reject(
       new Error('Another sign-in is already running on this server. Finish or cancel it first.')
     )
@@ -145,7 +180,7 @@ function runHostAccountSignIn(
   const attempt: Attempt = {
     owner,
     provider,
-    accountId,
+    ...options,
     run: null,
     cancelRequested: false,
     done: null
@@ -196,9 +231,10 @@ export function readHostAccountSignIn(
   owner: RuntimeClientTarget,
   provider: HostAccountSignInProvider
 ): HostAccountSignInStatus | null {
-  return owner.kind === 'environment'
-    ? (attempts.get(keyOf(owner, provider))?.run?.status ?? null)
-    : null
+  const attempt = owner.kind === 'environment' ? attempts.get(keyOf(owner, provider)) : undefined
+  const status = attempt?.run?.status
+  // Do not expose Open or Copy link until the local listener is ready.
+  return status?.prompt?.codexBrowser && !attempt?.browser?.ready ? null : (status ?? null)
 }
 
 /** Adds a Claude account on `owner`, or re-authenticates `accountId`: its login runs there, and this client relays the code. */
@@ -206,19 +242,19 @@ export async function signInClaudeAccountOnHost(
   owner: EnvironmentTarget,
   accountId?: string
 ): Promise<ClaudeRateLimitAccountsState> {
-  const status = await runHostAccountSignIn(owner, 'claude', accountId)
+  const status = await runHostAccountSignIn(owner, 'claude', { accountId })
   if (!status.claude) {
     throw new Error('Claude signed in, but the server sent no account list.')
   }
   return status.claude
 }
 
-/** Adds a Codex account on `owner`, or re-authenticates `accountId`, through codex's device code opened on this device. */
+/** Browser sign-in is opt-in for additions. Re-authentication keeps the device-code flow. */
 export async function signInCodexAccountOnHost(
   owner: EnvironmentTarget,
-  accountId?: string
+  options: HostAccountSignInOptions = {}
 ): Promise<CodexRateLimitAccountsState> {
-  const status = await runHostAccountSignIn(owner, 'codex', accountId)
+  const status = await runHostAccountSignIn(owner, 'codex', options)
   if (!status.codex) {
     throw new Error('Codex signed in, but the server sent no account list.')
   }

@@ -99,6 +99,14 @@ export class HostAccountSignInRun<TStatus extends FlowStatus = HostAccountSignIn
     }
   }
 
+  /** Revision zero returns the host's current state without waiting for another change. */
+  async refreshStatus(): Promise<void> {
+    const flowId = this.status?.flowId
+    if (flowId && !this.cancelRequested) {
+      this.advance(await this.transport.wait({ flowId, afterRevision: 0 }, WAIT_TIMEOUT_MS))
+    }
+  }
+
   async submitCode(code: string): Promise<void> {
     const flowId = this.status?.flowId
     if (!flowId || this.cancelRequested) {

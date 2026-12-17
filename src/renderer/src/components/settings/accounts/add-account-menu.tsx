@@ -1,5 +1,8 @@
-import { Link, X } from 'lucide-react'
+import { ExternalLink, Link, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
+import { CODEX_BROWSER_SIGN_IN_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
 import { AccountRowActionButton } from './provider-account-list'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import {
@@ -27,6 +30,15 @@ export function AddAccountMenu({
 }) {
   const t = useTranslate()
   const { accountOwner, accountRuntime, runClaudeAccountAction, runCodexAccountAction } = model
+  const canUseCodexBrowser = useRuntimeEnvironmentCapability(
+    provider === 'codex' &&
+      accountOwner.kind === 'environment' &&
+      !isPairedWebClientWindow() &&
+      window.api.oauthLoopback
+      ? accountOwner.environmentId
+      : null,
+    CODEX_BROWSER_SIGN_IN_RUNTIME_CAPABILITY
+  )
   const target = { runtime: accountRuntime.runtime, wslDistro: accountRuntime.wslDistro }
   const action = provider === 'codex' ? model.codexAction : model.claudeAction
   const pending = action === 'adding'
@@ -41,12 +53,12 @@ export function AddAccountMenu({
       )
     )
   }
-  const addCodex = () => {
+  const addCodex = (codexBrowser?: true) => {
     reveal('accounts-codex')
     void runCodexAccountAction('adding', () =>
       trackAccountAddition('codex', accountOwner, () =>
         accountOwner.kind === 'environment'
-          ? signInCodexAccountOnHost(accountOwner)
+          ? signInCodexAccountOnHost(accountOwner, { codexBrowser })
           : window.api.codexAccounts.add(target)
       )
     )
@@ -101,12 +113,20 @@ export function AddAccountMenu({
         </p>
       )}
       {provider === 'codex' ? (
-        <DropdownMenuItem onSelect={addCodex}>
-          {t('accounts.directory.signInCodex', 'Sign in with Codex')}
+        <DropdownMenuItem onSelect={() => addCodex()}>
+          {canUseCodexBrowser
+            ? t('accounts.directory.signInCodexDevice', 'Sign in with a device code')
+            : t('accounts.directory.signInCodex', 'Sign in with Codex')}
         </DropdownMenuItem>
       ) : (
         <DropdownMenuItem onSelect={() => addClaude(false)}>
           {t('accounts.directory.signInClaude', 'Sign in with Claude')}
+        </DropdownMenuItem>
+      )}
+      {canUseCodexBrowser && (
+        <DropdownMenuItem onSelect={() => addCodex(true)}>
+          <ExternalLink />
+          {t('accounts.directory.signInCodexBrowser', 'Sign in via browser')}
         </DropdownMenuItem>
       )}
       {copy && (
