@@ -4,6 +4,7 @@ import {
   summarizeBundledSkillOutcomes,
   type BundledSkillResultSummary
 } from '../../../../../shared/skills/bundled/bundled-skill-summary'
+import { captureSkillUpdateHost } from '@/hooks/skills/runtime/use-bundled-skill-registration'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import {
   bundledSkillTargetKey,
@@ -47,6 +48,7 @@ type RunSlot = {
   run: SkillUpdateRun
   remoteBackup?: RemoteBackup
   isCurrent?: () => boolean
+  holdsHost?: () => boolean
   successTimer: ReturnType<typeof setTimeout> | null
 }
 
@@ -89,6 +91,10 @@ function beginRun(target: BundledSkillTarget, names: string[], background = fals
     latestTargetKey = targetKey
   }
   emit()
+  // A subscriber can replace the registration before the request starts.
+  if (slots.get(targetKey) === slot) {
+    slot.holdsHost = captureSkillUpdateHost(target)
+  }
   return slot
 }
 
@@ -112,13 +118,21 @@ function reportRetiredRun({ remoteBackup, run }: RunSlot): void {
   }
 }
 
-// A replacement pairing cannot inherit the previous host's result or its in-flight update.
+function retireStaleRun(key: string, slot: RunSlot): boolean {
+  if (!slot.isCurrent || slot.isCurrent()) {
+    return false
+  }
+  if (slot.run.state === 'running' && slot.holdsHost?.()) {
+    return false
+  }
+  removeRun(key, slot)
+  reportRetiredRun(slot)
+  return true
+}
+
 onRuntimeEnvironmentRevisionsPublished(() => {
   for (const [key, slot] of slots) {
-    if (slot.isCurrent && !slot.isCurrent()) {
-      removeRun(key, slot)
-      reportRetiredRun(slot)
-    }
+    retireStaleRun(key, slot)
   }
 })
 
@@ -227,11 +241,11 @@ export async function startSkillUpdateRun(request: {
       message: readIpcErrorDetail(error) ?? String(error)
     })
   )
-  if (slots.get(targetKey) === slot) {
+  if (slots.get(targetKey) !== slot) {
+    reportRetiredRun(slot)
+  } else if (!slot.holdsHost || !retireStaleRun(targetKey, slot)) {
     scheduleSuccessLinger(targetKey)
     emit()
-  } else {
-    reportRetiredRun(slot)
   }
   // A run of any outcome may have changed the disk, so every skills surface re-reads it.
   notifyInstalledAgentSkillsChanged()

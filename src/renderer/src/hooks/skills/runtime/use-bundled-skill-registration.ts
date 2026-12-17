@@ -3,16 +3,44 @@ import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-targ
 import { runtimeEnvironmentPairingId } from '@/runtime/hosts/teammate-views/teammate-view-environment'
 import {
   getRuntimeEnvironmentRegistration,
+  getRuntimeEnvironmentRevision,
+  isRuntimeEnvironmentContinuationPending,
+  resolveContinuedRuntimeEnvironmentRevision,
+  runtimeEnvironmentLifetime,
   type RuntimeEnvironmentRegistration,
   onRuntimeEnvironmentRevisionsPublished
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
+function skillPairingId(target: BundledSkillTarget | null): string | null {
+  return target?.kind === 'environment' ? runtimeEnvironmentPairingId(target.environmentId) : null
+}
+
 export function bundledSkillRegistration(
   target: BundledSkillTarget | null
 ): RuntimeEnvironmentRegistration | undefined {
-  const id =
-    target?.kind === 'environment' ? runtimeEnvironmentPairingId(target.environmentId) : null
+  const id = skillPairingId(target)
   return id === null ? undefined : getRuntimeEnvironmentRegistration(id)
+}
+
+// A key rotation can invalidate a plan while the same machine is still updating files.
+export function captureSkillUpdateHost(target: BundledSkillTarget): (() => boolean) | undefined {
+  const id = skillPairingId(target)
+  if (id === null) {
+    return
+  }
+  const revision = getRuntimeEnvironmentRevision(id)
+  if (revision === undefined) {
+    return
+  }
+  const { signal } = runtimeEnvironmentLifetime(id)
+  return () => {
+    const continued = resolveContinuedRuntimeEnvironmentRevision(id, revision)
+    return (
+      !signal.aborted &&
+      (continued === getRuntimeEnvironmentRevision(id) ||
+        isRuntimeEnvironmentContinuationPending(id, continued))
+    )
+  }
 }
 
 function subscribeDisabled(): () => void {
