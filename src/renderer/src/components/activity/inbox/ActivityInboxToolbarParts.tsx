@@ -29,14 +29,20 @@ export function PresetItem({
 export function StatusFilterItem({
   label,
   active,
+  toggle = false,
   onSelect
 }: {
   label: string
   active: boolean
+  /** An on/off option rather than one choice of several. */
+  toggle?: boolean
   onSelect: () => void
 }): React.JSX.Element {
   return (
-    <DropdownMenuItem onSelect={onSelect}>
+    <DropdownMenuItem
+      onSelect={onSelect}
+      {...(toggle ? { role: 'menuitemcheckbox', 'aria-checked': active } : {})}
+    >
       <span>{label}</span>
       {active ? <Check className="ml-auto size-3.5 text-foreground" aria-hidden /> : null}
     </DropdownMenuItem>

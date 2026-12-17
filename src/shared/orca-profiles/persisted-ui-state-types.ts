@@ -141,6 +141,8 @@ export type PersistedUIState = {
   agentsGroupBy?: ActivityGroupBy
   /** Activity inbox status filter (rail on). Absent means 'all'. */
   activityInboxStatusFilter?: ActivityInboxStatusFilter
+  /** Activity inbox lists running chats and bots' finished turns too (rail on). Absent means off. */
+  activityInboxShowAllChats?: boolean
   collapsedGroups: string[]
   uiZoomLevel: number
   editorFontZoomLevel: number

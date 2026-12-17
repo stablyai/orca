@@ -1,30 +1,36 @@
 // Agent rows of the inbox: every ask and finished turn, read or not, until cleared. Cleared turns never reach
-// here (their events are cut off before threads are built); running and idle work is never listed.
+// here (their events are cut off before threads are built); running and stopped work is listed only by Show all chats.
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
 import { findBotByWorkspace } from '@/components/bots/bot-workspace'
-import { activityInboxKind, isActivityInboxToDo } from './activity-inbox'
+import { activityInboxKind, isActivityInboxToDo, isChildWorkerThread } from './activity-inbox'
 import { botOfWorkspace } from './activity-inbox-bot-workspace'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 
 export type AgentEntry = Extract<ActivityInboxEntry, { kind: 'agent' }>
 /** `null`: a thread that is not listed, or a bot's own finished turn (`hidden`). */
 type CachedAgentEntry = { entry: AgentEntry | null; hidden: boolean }
-/** Rebuilt whenever bots or workspace lineage change, since those decide a row's bot. */
+/** Rebuilt whenever bots, workspace lineage or Show all chats change, since those decide a row and its bot. */
 export type AgentEntryCache = WeakMap<AgentPaneThread, CachedAgentEntry>
 
-function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgentEntry {
+function agentEntryOf(
+  thread: AgentPaneThread,
+  bots: readonly Bot[],
+  showAllChats: boolean
+): CachedAgentEntry {
   const kind = activityInboxKind(thread)
-  if (kind === null) {
+  if (kind === null && (!showAllChats || isChildWorkerThread(thread))) {
     return { entry: null, hidden: false }
   }
   const state = useAppStore.getState()
   const bot = botOfWorkspace(state, bots, thread.worktree)
   // A bot's finished turns are its own work, not news to you; what it needs from you, and a failure only you
-  // can fix, are. Matches the rail dot's id-based fallback when the workspace is unknown to the store.
+  // can fix, are. Matches the rail dot's id-based fallback when the workspace is unknown to the store. Show all
+  // chats lists them without lighting the dot: bots finish turns all day.
   if (
+    !showAllChats &&
     kind === 'outcome' &&
     activityThreadStatusId(thread) !== 'failed' &&
     (bot !== null ||
@@ -36,6 +42,7 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
   }
   // An agent blocked on you is a to-do: it stays until it is answered, read or not.
   const todo = isActivityInboxToDo(thread)
+  const running = kind === null && thread.currentAgentState !== null
   return {
     hidden: false,
     entry: {
@@ -44,8 +51,10 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
       at: thread.latestTimestamp,
       thread,
       ask: kind === 'ask',
-      read: !thread.unread,
+      // An earlier turn's unread mark is not news while the next one runs.
+      read: running || !thread.unread,
       ...(todo ? { todo: true as const } : {}),
+      ...(running ? { running: true as const } : {}),
       bot
     }
   }
@@ -54,7 +63,8 @@ function agentEntryOf(thread: AgentPaneThread, bots: readonly Bot[]): CachedAgen
 export function agentEntriesOf(
   threads: readonly AgentPaneThread[],
   bots: readonly Bot[],
-  cache: AgentEntryCache
+  cache: AgentEntryCache,
+  showAllChats: boolean
 ): { entries: AgentEntry[]; hiddenUnread: AgentPaneThread[] } {
   const entries: AgentEntry[] = []
   // A bot's unread finished turns: not listed, but Mark all read still reads them, as it did when they were.
@@ -62,7 +72,7 @@ export function agentEntriesOf(
   for (const thread of threads) {
     let cached = cache.get(thread)
     if (!cached) {
-      cached = agentEntryOf(thread, bots)
+      cached = agentEntryOf(thread, bots, showAllChats)
       cache.set(thread, cached)
     }
     if (cached.entry) {

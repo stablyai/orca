@@ -35423,7 +35423,9 @@
     "searchPlaceholder": "篩選活動…",
     "clearSearch": "清除搜尋",
     "filterByStatusActive": "篩選：{{status}}",
-    "rowCount_one": "{{count}} 項"
+    "rowCount_one": "{{count}} 項",
+    "showAllChats": "顯示所有聊天",
+    "noChatsDetail": "執行中、等待你回應與已完成的聊天會顯示在這裡。"
   },
   "queueBatch": {
     "changed": "佇列已變更。請查看最新訊息後再試一次。",

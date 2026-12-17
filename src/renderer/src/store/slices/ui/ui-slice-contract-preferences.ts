@@ -125,6 +125,9 @@ export type UISlicePreferences = {
   /** Activity inbox status filter; kept while Activity is closed so reopening it shows the same filter. */
   activityInboxStatusFilter: ActivityInboxStatusFilter
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
+  /** Activity inbox also lists running chats and bots' finished turns, grouped by state. */
+  activityInboxShowAllChats: boolean
+  setActivityInboxShowAllChats: (v: boolean) => void
   collapsedGroups: Set<string>
   toggleCollapsedGroup: (key: string) => void
   setCollapsedGroups: (keys: Set<string>) => void

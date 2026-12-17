@@ -153,7 +153,7 @@ describe('ActivityInbox renderer hot-path scale contracts', () => {
       counters.botOfWorkspaceCalls = 0
       counters.getKnownWorktreeByIdCalls = 0
       const threads = makeThreads(n, bots)
-      const result = agentEntriesOf(threads, bots, new WeakMap())
+      const result = agentEntriesOf(threads, bots, new WeakMap(), false)
       return {
         entries: result.entries.length,
         botOfWorkspaceCalls: counters.botOfWorkspaceCalls,

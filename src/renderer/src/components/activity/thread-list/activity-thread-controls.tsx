@@ -82,7 +82,7 @@ export function ActivityStatusGroupHeader({
   onToggle,
   className
 }: {
-  group: ActivityThreadGroup
+  group: Pick<ActivityThreadGroup, 'label' | 'state'> & { threads: readonly unknown[] }
   collapsed?: boolean
   onToggle?: () => void
   className?: string
@@ -121,12 +121,14 @@ export function ActivityStatusGroupHeader({
       <span className="rounded-full border border-border/80 bg-muted/80 px-1.5 py-0.5 text-[10px] font-semibold tabular-nums leading-none text-foreground/80 shadow-xs">
         {group.threads.length}
       </span>
-      <ChevronDown
-        className={cn(
-          'size-3 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:text-foreground',
-          collapsed && '-rotate-90'
-        )}
-      />
+      {isInteractive ? (
+        <ChevronDown
+          className={cn(
+            'size-3 shrink-0 text-muted-foreground transition-transform duration-150 group-hover:text-foreground',
+            collapsed && '-rotate-90'
+          )}
+        />
+      ) : null}
     </div>
   )
 }

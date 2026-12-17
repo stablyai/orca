@@ -35477,7 +35477,9 @@
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}",
     "rowCount_one": "{{count}} item",
-    "rowCount_other": "{{count}} items"
+    "rowCount_other": "{{count}} items",
+    "noChatsDetail": "Running, waiting and finished chats show up here.",
+    "showAllChats": "Show all chats"
   },
   "orchestration": {
     "progressNote": {

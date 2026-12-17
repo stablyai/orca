@@ -71,7 +71,7 @@ export function isChildWorkerEntry(
   return entry?.orchestration !== undefined
 }
 
-function isChildWorkerThread(thread: AgentPaneThread): boolean {
+export function isChildWorkerThread(thread: AgentPaneThread): boolean {
   return (
     isChildWorkerEntry(thread.currentAgentEntry) ||
     isChildWorkerEntry(thread.paneEntry) ||
