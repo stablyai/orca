@@ -2893,8 +2893,8 @@
       "move": {
         "title": "{{name}} Orca'ya taşınsın mı?",
         "allTitle": "{{count}} sunucu Orca'ya taşınsın mı?",
-        "line": "Bu ana makinenin sunucu girdisini ekleyin veya mevcut girdiyi kullanın. Orca, kaldırılabilecek kopyaları kaldırmayı denemeden önce {{agents}} ayarlarını yedekler.",
-        "allLine": "Sunucuları tek tek taşıyın; hata durumunda durun. Orca, her ana makine girdisini ekler veya mevcut girdiyi kullanır ve kaldırılabilecek kopyaları kaldırmayı denemeden önce {{agents}} ayarlarını yedekler.",
+        "line": "Bu ana makinenin sunucu girdisini ekleyin veya mevcut girdiyi kullanın. Orca, {{agents}} ayarlarından uygun kopyaları kaldırmayı dener. Her ayar dosyasını değiştirmeden önce o dosyayı yedekler.",
+        "allLine": "Sunucuları tek tek taşıyın; hata durumunda durun. Orca, her ana makine girdisini ekler veya mevcut girdiyi kullanır ve {{agents}} ayarlarından uygun kopyaları kaldırmayı dener. Her ayar dosyasını değiştirmeden önce o dosyayı yedekler.",
         "confirm": "Taşı",
         "allTitle_one": "{{count}} sunucu Orca'ya taşınsın mı?",
         "allTitle_other": "{{count}} sunucu Orca'ya taşınsın mı?"

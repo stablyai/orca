@@ -997,14 +997,7 @@
       "windowWeeklyModel": "на неделю для модели",
       "switchAccount": "Сменить аккаунт",
       "accounts": "Учётные записи",
-      "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту.",
-      "autoContinueCancelFailed": "Не удалось отменить автоматическое продолжение. Попробуйте ещё раз.",
-      "autoContinueCancel": "Не продолжать",
-      "statusResetAt": "Сброшено в {{time}}",
-      "statusResetsAt": "Сброс в {{time}}",
-      "statusContinuesShortly": "Orca скоро продолжит",
-      "statusContinuesThen": "Orca продолжит тогда",
-      "statusWontContinue": "Orca не продолжит автоматически"
+      "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту."
     },
     "useImageUpload": {
       "attachFailed": "Не удалось прикрепить",
@@ -2438,22 +2431,10 @@
         "idle": "В ожидании",
         "failed": "Ошибка",
         "stopping": "Останавливается…",
-        "failedCount": "С ошибкой: {{count}}",
-        "needsYouCount": "Требуют внимания: {{count}}",
-        "runningCount": "Выполняется: {{count}}",
         "coordinator": "Ожидает координатора",
         "saving": "Сохранение результата…",
         "unexpected": "Неожиданно остановлен",
-        "workersRegion": "Исполнители",
-        "stopOnComputer": "Останавливайте или убирайте исполнителей на компьютере, где они запущены",
-        "workerCount_one": "{{count}} исполнитель",
-        "workerCount_few": "{{count}} исполнителя",
-        "workerCount_many": "{{count}} исполнителей",
-        "workerCount_other": "{{count}} исполнителя",
-        "taskCount_one": "{{count}} задача",
-        "taskCount_few": "{{count}} задачи",
-        "taskCount_many": "{{count}} задач",
-        "taskCount_other": "{{count}} задачи"
+        "unavailable": "Статус неизвестен"
       },
       "steer": {
         "notAnswered": "Без ответа",
@@ -3212,6 +3193,21 @@
       "workspaceListUnavailable": "Список рабочих пространств недоступен",
       "workspaceCount_few": "{{count}} рабочих пространства",
       "workspaceCount_many": "{{count}} рабочих пространств"
+    },
+    "search": {
+      "placeholder": "Найти или начать",
+      "start": "Начать",
+      "newWorkspace": "Новое рабочее пространство",
+      "newBot": "Новый бот",
+      "workspaces": "Рабочие пространства",
+      "agents": "Агенты",
+      "noResults": "Нет ботов, рабочих пространств или агентов по запросу «{{query}}».",
+      "hint": "Ищите ботов, рабочие пространства и агентов на всех компьютерах."
+    },
+    "start": {
+      "title": "Начать",
+      "sideChatWith": "Побочный чат с",
+      "allBots": "Все боты"
     }
   },
   "hooks": {
@@ -4903,7 +4899,6 @@
       "badge": "Воркер",
       "badgeTooltip": "Воркер оркестрации",
       "keepOpen": "Не закрывать",
-      "running": "Закроется через 2 мин по завершении",
       "finished": "Закроется через {{countdown}}"
     },
     "terminalLayoutSheet": {
