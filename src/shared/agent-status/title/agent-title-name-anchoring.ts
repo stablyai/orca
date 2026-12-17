@@ -25,7 +25,9 @@ const NAME_TOKENS: readonly (readonly [string, TerminalAgent])[] = [
   ['openclaw', 'openclaw'],
   ['aider', 'aider'],
   ['grok', 'grok'],
-  ['devin', 'devin']
+  ['devin', 'devin'],
+  ['gjc', 'gajae-code'],
+  ['gajae code', 'gajae-code']
 ]
 
 /** Agents whose name is matched by a dedicated pattern rather than a plain token. */
@@ -42,7 +44,8 @@ const EMITTED_DISPLAY_LABEL_AGENTS = [
   'minimax-code',
   'prime-agent',
   'command-code',
-  'copilot'
+  'copilot',
+  'gajae-code'
 ] as const satisfies readonly TerminalAgent[]
 
 const DISPLAY_LABELS = [

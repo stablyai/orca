@@ -35,5 +35,6 @@ export const TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   openclaw: 'openclaw.ai',
   codebuddy: 'codebuddy.ai',
   reasonix: 'reasonix.homes',
+  'gajae-code': 'gajae-code.com',
   jcode: 'jcode.sh'
 }

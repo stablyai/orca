@@ -2616,6 +2616,8 @@
         "remoteSsh": "Auf {{host}} über SSH. {{bot}} läuft auf diesem Computer und kann diese noch nicht laden.",
         "claudeOnly": "Nur Claude",
         "notClaude": "Nicht für Claude",
+        "notGajaeCode": "Nicht für Gajae Code",
+        "notClaudeOrGajaeCode": "Weder für Claude noch für Gajae Code",
         "own": "Eigene Skills von {{bot}}",
         "ownNone": "Noch keine eigenen Skills.",
         "ownShort": "Eigene Skills",
@@ -3950,7 +3952,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         },
         "skill": {
           "cli": {
@@ -35198,6 +35201,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "Befehl kopiert",
     "commandNotCopied": "Befehl konnte nicht kopiert werden",
     "copyCommand": "Kopieren",

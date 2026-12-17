@@ -47,10 +47,45 @@ describe('npm-installed Claude Code release', () => {
     const { latestAgentCliRelease } = await import('./agent-cli-latest-release')
     const { agentCliUpdateDefinition } = await import('./agent-cli-update-agents')
 
-    const source = agentCliUpdateDefinition('claude').latest('2.1.332', NPM_CLAUDE)
+    const source = await agentCliUpdateDefinition('claude').latest('2.1.332', NPM_CLAUDE)
     expect(await latestAgentCliRelease(source)).toBe(version)
     expect(refreshPin).not.toHaveBeenCalled()
   })
+})
+
+it('looks up the published GJC nightly from the account channel and keeps its full version', async () => {
+  const home = mkdtempSync(join(tmpdir(), 'orca-gjc-release-'))
+  try {
+    writeFileSync(join(home, 'config.yml'), 'startup:\n  updateChannel: nightly\n')
+    fetch.mockImplementation(async (url: string) =>
+      url === 'https://api.github.com/repos/Yeachan-Heo/gajae-code/releases?per_page=40'
+        ? Response.json([
+            { tag_name: 'v0.24.0-nightly.20261218000100.210.ga5f', draft: true, prerelease: true },
+            { tag_name: 'v0.23.1-beta.1', draft: false, prerelease: true },
+            { tag_name: 'v0.23.0-nightly.20261218000000.209.ga3f', draft: false, prerelease: true }
+          ])
+        : new Response(null, { status: 404 })
+    )
+    const { latestReleaseFor } = await import('./agent-cli-update-plan')
+    const { compareAppVersions, parseCliVersion } =
+      await import('../../shared/app-lifecycle/identity/app-version')
+    const installed = parseCliVersion('gjc/0.23.0-nightly.20261217000000.208.ga2f') ?? ''
+    const latest = await latestReleaseFor(
+      'gajae-code',
+      {
+        program: join(home, 'gjc'),
+        realPath: join(home, 'gjc'),
+        command: 'gjc',
+        env: { GJC_CODING_AGENT_DIR: home },
+        version: { prefixArgs: [], env: {} }
+      },
+      installed
+    )
+    expect(latest).toBe('0.23.0-nightly.20261218000000.209.ga3f')
+    expect(compareAppVersions(latest ?? '', installed)).toBeGreaterThan(0)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
 })
 
 // formulae.brew.sh nests a formula's version where a cask's is top-level.

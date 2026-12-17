@@ -1538,6 +1538,8 @@
         "remoteSsh": "位于通过 SSH 连接的 {{host}} 上。{{bot}} 在此电脑上运行，因此暂时无法加载这些技能",
         "claudeOnly": "仅限 Claude",
         "notClaude": "不适用于 Claude",
+        "notGajaeCode": "不适用于 Gajae Code",
+        "notClaudeOrGajaeCode": "不适用于 Claude 或 Gajae Code",
         "own": "{{bot}} 自己的技能",
         "ownNone": "还没有自己的技能",
         "ownShort": "自有技能",
@@ -2879,7 +2881,8 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI 中国版",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         },
         "skill": {
           "cli": {
@@ -35174,6 +35177,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "命令已复制",
     "commandNotCopied": "无法复制命令",
     "copyCommand": "复制",

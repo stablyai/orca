@@ -29,6 +29,9 @@ import {
   type MiseTool
 } from './agent-cli-mise-tool'
 import { voltaShim } from './agent-cli-volta-package'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { gajaeCodeDistTag } from '../gajae-code/gajae-code-configured-model'
+import { latestAgentCliRelease } from './agent-cli-latest-release'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -96,6 +99,69 @@ async function installedFile(
   return packagedFile(program, programRealPath)
 }
 
+async function gajaeCodeManagedPackage(
+  programRealPath: string | null,
+  realPath: string,
+  env: Record<string, string>,
+  packageManager: AgentCliPackageManager | null
+): Promise<ManagedPackage | undefined> {
+  // Use the outer package owning the shim, not an @gajae-code dependency nested inside it.
+  const match =
+    /^(.*?)[/\\]node_modules[/\\](gajae-code|@gajae-code[/\\]coding-agent)(?:[/\\]|$)/.exec(
+      realPath
+    )
+  if (!match) {
+    return undefined
+  }
+  let prefixArg = ''
+  // Windows npm puts its .cmd shim beside node_modules rather than linking from bin/.
+  if (!packageManager) {
+    if (!programRealPath || !/\.cmd$/i.test(programRealPath)) {
+      return undefined
+    }
+    const prefix = win32.dirname(win32.normalize(programRealPath))
+    if (win32.normalize(match[1]).toLowerCase() !== prefix.toLowerCase()) {
+      return undefined
+    }
+    const appData = readEnvironmentVariable(env, 'APPDATA', 'win32')
+    if (
+      (!appData || win32.join(appData, 'npm').toLowerCase() !== prefix.toLowerCase()) &&
+      !(await access(join(dirname(programRealPath), 'npm.cmd')).then(
+        () => true,
+        () => false
+      ))
+    ) {
+      return undefined
+    }
+    // NPM_CONFIG_PREFIX may name another prefix, so name this shim's. cmd and PowerShell expand
+    // some characters even inside double quotes; such a prefix gets the manual guidance instead.
+    if (/["%$`!]/.test(prefix)) {
+      return undefined
+    }
+    prefixArg = ` --prefix "${prefix}"`
+  } else if (packageManager.kind === 'bun') {
+    // `bun add -g` installs where BUN_INSTALL points, which may not be the copy PATH selected.
+    const globalDir =
+      readEnvironmentVariable(env, 'BUN_INSTALL_GLOBAL_DIR') ??
+      join(
+        readEnvironmentVariable(env, 'BUN_INSTALL') ??
+          join(env.HOME ?? env.USERPROFILE ?? homedir(), '.bun'),
+        'install',
+        'global'
+      )
+    if ((await realpath(globalDir).catch(() => null)) !== match[1]) {
+      return undefined
+    }
+  }
+  const pkg = match[2].replaceAll('\\', '/')
+  const tag = await gajaeCodeDistTag(env)
+  return {
+    ownsCommand: true,
+    candidateVersion: () => latestAgentCliRelease({ kind: 'npm', package: pkg, tag }),
+    upgradeCommand: `npm install -g${prefixArg} ${pkg}@${tag}`
+  }
+}
+
 export async function findOwnAgentCli(
   agent: AgentCliUpdateAgent,
   settings: AgentCliUpdateSettings
@@ -152,6 +218,7 @@ export async function findOwnAgentCli(
     return null
   }
   const unwritableDirectory = await unwritableInstallDirectory(realPath)
+  const packageManager = await agentCliPackageManager(program, realPath, env)
   const managedPackage =
     volta?.managedPackage ??
     (await miseToolFor(realPath, findMise, env)) ??
@@ -162,8 +229,11 @@ export async function findOwnAgentCli(
           realPath,
           // The PATH the command was found on, as the lookup falls back to Orca's own.
           effectivePathEnv ?? process.env.PATH ?? process.env.Path ?? ''
-        )) ?? (await systemPackageOf(realPath))))
-  const packageManager = await agentCliPackageManager(program, realPath, env)
+        )) ??
+        (await systemPackageOf(realPath)) ??
+        (agent === 'gajae-code'
+          ? await gajaeCodeManagedPackage(programRealPath, realPath, env, packageManager)
+          : undefined)))
   return {
     program,
     realPath,

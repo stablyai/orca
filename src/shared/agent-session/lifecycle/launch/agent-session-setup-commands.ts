@@ -141,6 +141,15 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
   },
   // An `agy` login signs in only chats on agy's own home (`system`); Orca's homes keep their own.
   {
+    agent: 'gajae-code',
+    loginCommand: ['gjc'],
+    slashCommand: '/login',
+    installCommand:
+      'curl -fsSL https://raw.githubusercontent.com/Yeachan-Heo/gajae-code/main/scripts/install.sh | sh',
+    windowsInstallScript:
+      'https://raw.githubusercontent.com/Yeachan-Heo/gajae-code/main/scripts/install.ps1'
+  },
+  {
     agent: 'antigravity',
     loginCommand: [],
     systemLoginCommand: ['agy'],

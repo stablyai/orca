@@ -1,7 +1,7 @@
 // ACP has no standard channel for standing instructions; each agent takes them its own way.
 
 import { randomUUID } from 'node:crypto'
-import { lstat, mkdir, readdir, rename, rm, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
@@ -12,7 +12,7 @@ import type { InitializeResponse } from '../generated/acp-protocol.generated'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import { placeCursorOpeningRule } from '../../cursor/cursor-opening-rule'
 import { removeFolderContextFile, writeFolderContextFile } from './acp-folder-context-file'
-import { clearEarlierRunsOnce } from './acp-instructions-earlier-runs'
+import { clearEarlierRunsOnce, removeTreeKeepingLinkTargets } from './acp-instructions-earlier-runs'
 import {
   openCodeSourceConfigDirectory,
   openCodeTakesConfigDirInstructions,
@@ -62,6 +62,8 @@ export type AcpInstructionsDelivery = {
    *  otherwise a reopened one keeps the text it began with. */
   eachStart: boolean
   launch: AcpInstructionsLaunchInput
+  /** Coordinate opening a session even when it has no standing instructions. */
+  withoutText?: AcpInstructionsLaunch['aroundSessionOpen']
   /** Optional resume-only session `_meta` delivering a shared server's per-chat visuals scratch path. */
   resumeVisualsMeta?: (scratchFolder: string) => Record<string, unknown>
 }
@@ -332,22 +334,6 @@ export async function writeAcpInstructionsFolder(
   return dir
 }
 
-/** Removes a tree, unlinking links and junctions rather than descending into them (#1083). */
-async function removeTreeKeepingLinkTargets(path: string): Promise<void> {
-  const stats = await lstat(path).catch(() => null)
-  if (!stats) {
-    return
-  }
-  if (stats.isSymbolicLink() || !stats.isDirectory()) {
-    await unlink(path).catch(() => undefined)
-    return
-  }
-  for (const name of await readdir(path).catch(() => [])) {
-    await removeTreeKeepingLinkTargets(join(path, name))
-  }
-  await rmdir(path).catch(() => undefined)
-}
-
 /** A new folder per launch, so a child still running from an earlier one keeps reading its own.
  *  Folders may link into the user's files, so clearing never follows a link (#1083). */
 export async function makeAcpInstructionsFolder(
@@ -377,7 +363,8 @@ export async function acpLaunchInstructions(
 ): Promise<AcpInstructionsLaunch | null> {
   const { text } = input
   if (!text) {
-    return null
+    const aroundSessionOpen = spec.instructions?.withoutText
+    return aroundSessionOpen ? { aroundSessionOpen } : null
   }
   const delivered = await spec.instructions?.launch({
     text,

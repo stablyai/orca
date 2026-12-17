@@ -163,7 +163,15 @@ const NATIVE_CHAT_AGENT_PROFILES: Record<NativeChatAgent, NativeChatAgentProfile
     expandsSlashCommandsFromText: true
   },
   // Orca knows no Qoder CN skill folders yet; live sessions report their own commands.
-  'qoder-cn': null
+  'qoder-cn': null,
+  // GJC loads only `.gjc/skills` (project) and `~/.gjc/agent/skills` (user), and reports them as
+  // `skill:<name>` commands; the shared `.agents/skills` root is not a GJC runtime authority.
+  'gajae-code': {
+    skillPrefix: '/',
+    skillSourceOwner: 'gajae-code',
+    skillNamePrefix: 'skill:',
+    skipsSharedSkillFolders: true
+  }
 }
 
 /** Whether `skill` under `source` reaches `profile`'s agent: shared roots unless the profile sets

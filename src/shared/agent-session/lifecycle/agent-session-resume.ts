@@ -35,6 +35,7 @@ export const RESUMABLE_TUI_AGENTS = [
   'zcode',
   'dsh',
   'jcode',
+  'gajae-code',
   'kiro',
   'hermes'
 ] as const satisfies readonly TuiAgent[]

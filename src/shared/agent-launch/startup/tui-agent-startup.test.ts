@@ -10,6 +10,17 @@ import {
 import type { TuiAgent } from '../catalog/tui-agent'
 import { TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
+it('submits a GJC @-prefixed prompt without exposing it to the CLI file-argument parser', () => {
+  const plan = buildAgentStartupPlan({
+    agent: 'gajae-code',
+    prompt: '@nonexistent',
+    cmdOverrides: {},
+    platform: 'linux',
+    shell: 'posix'
+  })
+  expect(plan).toMatchObject({ launchCommand: 'gjc', followupPrompt: '@nonexistent' })
+})
+
 function promptLaunch(
   agentArgs: string,
   shell: AgentStartupShell,

@@ -1357,6 +1357,8 @@
         "remoteSsh": "SSH로 연결된 {{host}}에 있습니다. {{bot}}은(는) 이 컴퓨터에서 실행되므로 아직 이 스킬을 불러올 수 없습니다.",
         "claudeOnly": "Claude 전용",
         "notClaude": "Claude에서는 사용 불가",
+        "notGajaeCode": "Gajae Code에서는 사용 불가",
+        "notClaudeOrGajaeCode": "Claude 및 Gajae Code에서는 사용 불가",
         "own": "{{bot}}의 자체 스킬",
         "ownNone": "아직 자체 스킬이 없습니다.",
         "ownShort": "자체 스킬",
@@ -2879,7 +2881,8 @@
           "qoder_label": "Qoder CLI",
           "qoder_cn_label": "Qoder CLI China",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         },
         "skill": {
           "cli": {
@@ -35201,6 +35204,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "명령이 복사됨",
     "commandNotCopied": "명령을 복사할 수 없습니다",
     "copyCommand": "복사",

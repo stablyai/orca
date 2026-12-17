@@ -57,7 +57,8 @@ export type BotOwnSkills = {
 
 const AGENT_FOLDERS: readonly (readonly [BotAgentSkillsFolder, string])[] = [
   ['claude', BOT_AGENT_SKILLS_FOLDERS.claude],
-  ['agents', BOT_AGENT_SKILLS_FOLDERS.agents]
+  ['agents', BOT_AGENT_SKILLS_FOLDERS.agents],
+  ['gajae-code', BOT_AGENT_SKILLS_FOLDERS['gajae-code']]
 ]
 
 /** skills/'s own skills: real folders right under it (never links) holding a SKILL.md. */

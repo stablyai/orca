@@ -2395,6 +2395,8 @@
         "remoteSsh": "На {{host}} по SSH. {{bot}} работает на этом компьютере, поэтому пока не может их загрузить.",
         "claudeOnly": "Только Claude",
         "notClaude": "Не для Claude",
+        "notGajaeCode": "Не для Gajae Code",
+        "notClaudeOrGajaeCode": "Не для Claude и не для Gajae Code",
         "notLoaded": "Ни один агент не загружает этот навык",
         "own": "Собственные навыки {{bot}}",
         "ownNone": "Собственных навыков пока нет.",
@@ -4164,7 +4166,8 @@
           "qoder_cn_label": "Qoder CLI China",
           "jcode_label": "Jcode",
           "minimax_code_label": "MiniMax Code",
-          "reasonix_label": "Reasonix"
+          "reasonix_label": "Reasonix",
+          "gajae_code_label": "Gajae Code"
         },
         "skill": {
           "cli": {
@@ -36431,6 +36434,7 @@
     "codebuddyProduct": "CodeBuddy Code",
     "antigravityProduct": "Antigravity CLI",
     "dshProduct": "DeepSeek Harness",
+    "gajaeCodeProduct": "Gajae Code",
     "commandCopied": "Команда скопирована",
     "commandNotCopied": "Не удалось скопировать команду",
     "copyCommand": "Копировать",

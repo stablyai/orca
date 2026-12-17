@@ -37,7 +37,7 @@ export type AgentCliReleaseSource =
   | { kind: 'npm'; package: string; tag?: string }
   | { kind: 'homebrew-cask'; cask: string }
   | { kind: 'homebrew-formula'; formula: string }
-  | { kind: 'github'; repo: string; tagPrefix: string }
+  | { kind: 'github'; repo: string; tagPrefix: string; nightly?: boolean }
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
   | { kind: 'agy' }
@@ -63,6 +63,15 @@ const formulaSchema = lazyZodSchema(() =>
   z.object({ versions: z.object({ stable: z.string().regex(VERSION) }) })
 )
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
+const githubNightliesSchema = lazyZodSchema(() =>
+  z.array(
+    z.object({
+      tag_name: z.string(),
+      prerelease: z.boolean(),
+      draft: z.boolean()
+    })
+  )
+)
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
   z.object({
@@ -123,8 +132,23 @@ async function homebrewFormulaVersion(formula: string): Promise<string> {
   return formulaSchema.parse(await fetchJson(url)).versions.stable
 }
 
-async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
-  const url = `https://api.github.com/repos/${repo}/releases/latest`
+async function githubLatest(repo: string, tagPrefix: string, nightly = false): Promise<string> {
+  const releases = `https://api.github.com/repos/${repo}/releases`
+  if (nightly) {
+    const entries = githubNightliesSchema.parse(
+      await fetchGitHubPublicApiJson(`${releases}?per_page=40`, {
+        signal: AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+      })
+    )
+    for (const { tag_name: tag, draft, prerelease } of entries) {
+      const version = tag.startsWith(tagPrefix) ? tag.slice(tagPrefix.length) : ''
+      if (!draft && prerelease && /^\d+\.\d+\.\d+-nightly\.\d+\.\d+\.g[0-9a-f]+$/.test(version)) {
+        return version
+      }
+    }
+    throw new Error(`${repo} has no published nightly release`)
+  }
+  const url = `${releases}/latest`
   const tag = githubReleaseSchema.parse(
     await fetchGitHubPublicApiJson(url, { signal: AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS) })
   ).tag_name
@@ -243,8 +267,8 @@ export async function latestAgentCliReleaseWithFreshness(
         homebrewFormulaVersion(source.formula)
       )
     case 'github':
-      return lookUpVersion(`GitHub ${source.repo}`, () =>
-        githubLatest(source.repo, source.tagPrefix)
+      return lookUpVersion(`GitHub ${source.repo}${source.nightly ? ' nightly' : ''}`, () =>
+        githubLatest(source.repo, source.tagPrefix, source.nightly)
       )
     case 'acp-registry': {
       const registry = await acpRegistryLookup.withFreshness()
