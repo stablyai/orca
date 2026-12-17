@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
@@ -45,6 +45,7 @@ export function ComposerMemberBaseBranchesSection({
   isVm
 }: ComposerMemberBaseBranchesSectionProps): React.JSX.Element | null {
   const t = useTranslate()
+  const errorIdPrefix = useId()
   const projects = useAppStoreKey('projects')
   const setups = useAppStoreKey('projectHostSetups')
   const repos = useAppStoreKey('repos')
@@ -211,6 +212,7 @@ export function ComposerMemberBaseBranchesSection({
               checkResult.hostId === validationHostId &&
               checkResult.overrides === overrides &&
               checkResult.unknownMemberIds.has(member.id)
+            const errorId = `${errorIdPrefix}-${member.id}`
             return (
               <div key={member.id} className="flex flex-col gap-0.5">
                 <div className="flex items-center justify-between gap-2">
@@ -262,6 +264,7 @@ export function ComposerMemberBaseBranchesSection({
                     placeholder={defaultPlaceholderForMember(member, defaultPlaceholder)}
                     className="w-2/5 max-w-48"
                     aria-invalid={unknown}
+                    aria-describedby={unknown ? errorId : undefined}
                     aria-label={t(
                       'newWorkspace.memberBaseBranches.memberInputAria',
                       'Base branch for {{name}}',
@@ -270,7 +273,7 @@ export function ComposerMemberBaseBranchesSection({
                   />
                 </div>
                 {unknown ? (
-                  <span role="alert" className="text-right text-2xs text-destructive">
+                  <span id={errorId} role="alert" className="text-right text-2xs text-destructive">
                     {t(
                       'newWorkspace.memberBaseBranches.unknownBranch',
                       'No branch with this name in this repository'
