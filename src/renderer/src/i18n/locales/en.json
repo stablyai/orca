@@ -550,8 +550,12 @@
     "sshEgress": {
       "routedTooltip": "Browsing through {{value0}}",
       "localTooltip": "Browsing from this device, not {{value0}}",
-      "routedDetail": "Network traffic and DNS go through the workspace's SSH host.",
+      "routedDetail": "Traffic and DNS route through {{value0}}.",
       "localDetail": "Pages load from this machine and its network.",
+      "localSshTitle": "Browsing from this device",
+      "localSshDetail": "Uses this device's network, not {{value0}}.",
+      "localSshAgentControlPaused": "Agent browser control paused.",
+      "useHost": "Use {{value0}}",
       "settingsLink": "Routing settings"
     },
     "remoteEgress": {
@@ -1398,13 +1402,14 @@
         "rowDescription": "Applies to new pages. Traffic always goes through the remote server."
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "Hosts browsing from this device instead:",
         "optionHost": "SSH host",
-        "optionHostTooltip": "Traffic and DNS go through the workspace's SSH host.",
+        "optionHostTooltip": "Route traffic and DNS through the SSH host.",
         "optionDevice": "This device",
-        "optionDeviceTooltip": "Pages browse from this machine's network.",
+        "optionDeviceTooltip": "Use this device's network (pauses SSH agent control).",
         "rowTitle": "SSH workspaces",
-        "rowDescription": "Where browser traffic leaves from. Pages always render on this device.",
+        "rowDescription": "Route traffic through the SSH host or this device.",
+        "deviceAgentControlPausedNote": "SSH agent browser control paused while using this device.",
+        "agentControlPausedBadge": "Agent control paused",
         "useHost": "Use SSH host"
       },
       "remoteBrowsing": {
@@ -2885,8 +2890,8 @@
       "move": {
         "title": "Move {{name}} to Orca?",
         "allTitle": "Move {{count}} servers to Orca?",
-        "line": "Add or reuse this host’s server entry. Orca backs up settings for {{agents}} before trying to remove eligible copies.",
-        "allLine": "Move one server at a time, stopping on failure. Orca adds or reuses each host entry and backs up settings for {{agents}} before trying to remove eligible copies.",
+        "line": "Add or reuse this host’s server entry. Orca tries to remove eligible copies from the settings for {{agents}}. It backs up each file before editing it.",
+        "allLine": "Move one server at a time, stopping on failure. Orca adds or reuses each host entry and tries to remove eligible copies from the settings for {{agents}}. It backs up each file before editing it.",
         "confirm": "Move",
         "allTitle_one": "Move {{count}} server to Orca?",
         "allTitle_other": "Move {{count}} servers to Orca?"
@@ -3969,6 +3974,7 @@
         "nonConnectableDestination": "This access link contains a non-connectable destination.",
         "loopback": "Loopback",
         "tailscale": "Tailscale address",
+        "vpn": "VPN address",
         "lan": "Private LAN address",
         "public": "Public address",
         "custom": "Custom hostname"
@@ -12171,8 +12177,11 @@
           "proxyConnectionReuseHelp": "Faster connects through slow ProxyCommand or ProxyJump hosts. Only enable if your ssh_config doesn't rely on host-specific Match or %h rules.",
           "reconnectOnLaunch": "Reconnect on launch",
           "reconnectOnLaunchHelp": "When off, Orca leaves this host, and any Orca server reached through it, disconnected at launch until you connect it.",
-          "allowRemoteCliControl": "Allow this host to control Orca browser tabs in its workspaces",
-          "allowRemoteCliControlHelp": "On by default for new hosts. Agents and orca commands on this host can open, read and use Orca browser tabs on this desktop, only in this host's workspaces and only while it is connected. Tabs it controls show its name. Terminals started on this host by an older Orca also need this on to run orca orchestration commands. It cannot read your files, clipboard or cookies.",
+          "allowRemoteCliControl": "Browser tab control",
+          "allowRemoteCliControlHelp": "Lets agents on this host use browser tabs in its workspaces. No access to files, clipboard, or cookies.",
+          "allowRemoteCliControlPausedBadge": "Paused",
+          "allowRemoteCliControlPausedGlobal": "Paused by \"This device\" routing.",
+          "allowRemoteCliControlPausedHost": "Paused while this host uses this device.",
           "editTitle": "Edit SSH host",
           "addTitle": "Add SSH host",
           "editDescription": "Update connection details for this machine. Changes apply on next connect.",
@@ -16105,6 +16114,7 @@
           "updateFailedLead": "The last update didn’t finish.",
           "unreachableHint": "Check that Orca is running on the server and that this computer can reach its address.",
           "tailscaleTip": "This is a Tailscale address, so both computers need to be signed in to the same tailnet.",
+          "vpnTip": "This is a VPN address, such as Tailscale, so both computers need to be on the same VPN.",
           "loopbackTip": "A 127.0.0.1 address works only through an SSH tunnel.",
           "lastSeen": "Last seen {{when}}",
           "retry": "Retry",
@@ -25821,7 +25831,13 @@
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "rich text"
+        "composerMarkdownSearchRichText": "rich text",
+        "backgroundCompactionToggleLabel": "Toggle background compaction",
+        "backgroundCompactionTitle": "Background compaction",
+        "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, Pi, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
+        "backgroundCompactionSearchCompact": "compact",
+        "backgroundCompactionSearchBackground": "background",
+        "backgroundCompactionSearchContext": "context"
       },
       "voice": {
         "dictationLanguage": {

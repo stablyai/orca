@@ -928,14 +928,7 @@
       "windowWeeklyModel": "模型每周",
       "switchAccount": "切换账号",
       "accounts": "账户",
-      "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体",
-      "autoContinueCancelFailed": "无法取消自动继续。请重试",
-      "autoContinueCancel": "不要继续",
-      "statusResetAt": "已于 {{time}} 重置",
-      "statusResetsAt": "将于 {{time}} 重置",
-      "statusContinuesShortly": "Orca 即将继续",
-      "statusContinuesThen": "届时 Orca 将继续",
-      "statusWontContinue": "Orca 不会自动继续"
+      "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体"
     },
     "useImageUpload": {
       "imageCountLimit": "每条消息最多可附加 {{max}} 张图片。请移除其他图片或拆分这张截图。",
@@ -2349,15 +2342,7 @@
         "failed": "失败",
         "unexpected": "意外停止",
         "stopping": "正在停止…",
-        "workerCount_one": "{{count}} 个工作者",
-        "workerCount_other": "{{count}} 个工作者",
-        "taskCount_one": "{{count}} 个任务",
-        "taskCount_other": "{{count}} 个任务",
-        "failedCount": "{{count}} 个失败",
-        "needsYouCount": "{{count}} 个需要你",
-        "runningCount": "{{count}} 个运行中",
-        "workersRegion": "工作者",
-        "stopOnComputer": "请在工作者运行的电脑上停止或清除它们"
+        "unavailable": "状态未知"
       },
       "steer": {
         "notAnswered": "未回复",
@@ -2848,6 +2833,10 @@
     "filePreviewBody": {
       "emptyFile": "空文件",
       "imageLabel": "{{title}} 图像"
+    },
+    "filePreviewShare": {
+      "preparing": "正在准备分享文件…",
+      "retry": "重试分享"
     },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 编辑器"
@@ -4664,7 +4653,6 @@
       "badge": "工作者",
       "badgeTooltip": "编排工作者",
       "keepOpen": "保持打开",
-      "running": "完成2分钟后关闭",
       "finished": "{{countdown}}后关闭"
     },
     "terminalLayoutSheet": {

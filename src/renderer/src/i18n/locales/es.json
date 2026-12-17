@@ -359,13 +359,14 @@
         "rowDescription": "Se aplica a páginas nuevas. El tráfico siempre pasa por el servidor remoto."
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "En su lugar, los anfitriones navegan desde este dispositivo:",
         "optionHost": "Anfitrión SSH",
-        "optionHostTooltip": "El tráfico y el DNS pasan por el host SSH del espacio de trabajo.",
+        "optionHostTooltip": "Enruta el tráfico y el DNS a través del host SSH.",
         "optionDevice": "Este dispositivo",
-        "optionDeviceTooltip": "Las páginas navegan desde la red de esta máquina.",
+        "optionDeviceTooltip": "Usa la red de este dispositivo (pausa el control de agentes SSH).",
         "rowTitle": "Espacios de trabajo SSH",
-        "rowDescription": "De dónde sale el tráfico del navegador. Las páginas siempre se renderizan en este dispositivo.",
+        "rowDescription": "Enruta el tráfico a través del host SSH o de este dispositivo.",
+        "deviceAgentControlPausedNote": "Control del navegador por agentes SSH en pausa al usar este dispositivo.",
+        "agentControlPausedBadge": "Control de agentes en pausa",
         "useHost": "Usar host SSH"
       },
       "remoteBrowsing": {
@@ -1889,8 +1890,8 @@
       "move": {
         "title": "¿Mover {{name}} a Orca?",
         "allTitle": "¿Mover {{count}} servidores a Orca?",
-        "line": "Añade o reutiliza la entrada del servidor de este host. Orca respalda la configuración de {{agents}} antes de intentar eliminar las copias elegibles.",
-        "allLine": "Mueve un servidor a la vez y se detiene si falla. Orca añade o reutiliza cada entrada de host y respalda la configuración de {{agents}} antes de intentar eliminar las copias elegibles.",
+        "line": "Añade o reutiliza la entrada del servidor de este host. Orca intenta eliminar las copias elegibles de la configuración de {{agents}}. Guarda una copia de seguridad de cada archivo antes de modificarlo.",
+        "allLine": "Mueve un servidor a la vez y se detiene si falla. Orca añade o reutiliza cada entrada de host e intenta eliminar las copias elegibles de la configuración de {{agents}}. Guarda una copia de seguridad de cada archivo antes de modificarlo.",
         "confirm": "Mover",
         "allTitle_one": "¿Mover {{count}} servidor a Orca?",
         "allTitle_other": "¿Mover {{count}} servidores a Orca?",
@@ -9333,7 +9334,7 @@
           "noWsl2Title": "No se encontraron distribuciones de WSL 2",
           "noWsl2Install": "Instala una desde una terminal de Windows con {{command}} y luego elige Actualizar.",
           "descriptionMoveFromSidebar": "Git, los archivos y los terminales se ejecutan de forma nativa en Linux. Los proyectos de WSL existentes se quedan en Windows hasta que elijas Mover al host … en su menú de proyecto.",
-          "descriptionAutoMove": "Git, los archivos y los terminales se ejecutan de forma nativa en Linux. Tus proyectos de WSL se mueven aquí cuando sus terminales estén inactivos.",
+          "descriptionAutoMove": "Las operaciones con Git y archivos, así como los terminales, se ejecutan de forma nativa en Linux. Tus proyectos de WSL se mueven aquí cuando sus terminales estén inactivos.",
           "startingDistro": "Iniciando {{distro}}…"
         },
         "wslHostRowStatus": {
@@ -11247,8 +11248,11 @@
           "editingPrefix": "Editando",
           "reconnectOnLaunch": "Reconectar al iniciar",
           "reconnectOnLaunchHelp": "Si está desactivado, Orca deja este host, y cualquier servidor de Orca al que se llegue a través de él, desconectado al iniciarse hasta que lo conectes.",
-          "allowRemoteCliControl": "Permitir que este host controle pestañas del navegador de Orca en sus espacios de trabajo",
-          "allowRemoteCliControlHelp": "Activado de forma predeterminada en los hosts nuevos. Los agentes y comandos orca de este host pueden abrir, leer y usar pestañas del navegador de Orca en este escritorio, solo en los espacios de trabajo de este host y solo mientras esté conectado. Las pestañas que controla muestran su nombre. Las terminales iniciadas en este host por una versión anterior de Orca también necesitan esto activado para ejecutar comandos de orquestación de orca. No puede leer tus archivos, tu portapapeles ni tus cookies.",
+          "allowRemoteCliControl": "Control de pestañas del navegador",
+          "allowRemoteCliControlHelp": "Permite que los agentes de este host usen pestañas del navegador en sus espacios de trabajo. Sin acceso a archivos, portapapeles ni cookies.",
+          "allowRemoteCliControlPausedBadge": "En pausa",
+          "allowRemoteCliControlPausedGlobal": "En pausa por el enrutamiento «Este dispositivo».",
+          "allowRemoteCliControlPausedHost": "En pausa mientras este host usa este dispositivo.",
           "addHost": "Añadir host",
           "proxyConnectionReuse": "Reutilizar una sola conexión proxy",
           "proxyConnectionReuseHelp": "Conexiones más rápidas a través de hosts ProxyCommand o ProxyJump lentos. Actívalo solo si tu ssh_config no depende de reglas Match o %h específicas de cada host.",
@@ -26474,8 +26478,12 @@
     "sshEgress": {
       "routedTooltip": "Navegando a través de {{value0}}",
       "localTooltip": "Navegando desde este dispositivo, no desde {{value0}}",
-      "routedDetail": "El tráfico de red y el DNS pasan por el host SSH del espacio de trabajo.",
+      "routedDetail": "El tráfico y el DNS pasan por {{value0}}.",
       "localDetail": "Las páginas se cargan desde esta máquina y su red.",
+      "localSshTitle": "Navegando desde este dispositivo",
+      "localSshDetail": "Usa la red de este dispositivo, no {{value0}}.",
+      "localSshAgentControlPaused": "Control del navegador por agentes en pausa.",
+      "useHost": "Usar {{value0}}",
       "settingsLink": "Ajustes de enrutamiento"
     },
     "remoteEgress": {

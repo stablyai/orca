@@ -61,6 +61,26 @@ export function isOpenCodeHookRow(
   return row.observation?.origin === 'hook' && isOpenCodeAgent(row.payload.agentType)
 }
 
+/** An open question or approval sends no hooks, so a live program's lease restating the hook row's state is the row's only liveness evidence. */
+export function programStatusLeaseRenewsHookRow(
+  previous: EnrichedAgentHookEventPayload,
+  {
+    payload,
+    renewsProgramStatusLease
+  }: { payload: ParsedAgentStatusPayload; renewsProgramStatusLease?: true }
+): boolean {
+  return (
+    renewsProgramStatusLease === true &&
+    previous.observation?.origin === 'hook' &&
+    previous.restoredUnconfirmed !== true &&
+    // OpenCode's report can describe another session sharing the folder.
+    !isOpenCodeAgent(previous.payload.agentType) &&
+    payload.agentType === previous.payload.agentType &&
+    payload.state === previous.payload.state &&
+    (payload.state === 'waiting' || payload.state === 'blocked')
+  )
+}
+
 /** Pi-family extensions withhold agent_end while children run, so a held hook row is working and lists them without a done lead. */
 function isPiHookRowHeldByChildren({ payload }: EnrichedAgentHookEventPayload): boolean {
   return (

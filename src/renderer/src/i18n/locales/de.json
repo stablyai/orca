@@ -533,8 +533,12 @@
     "sshEgress": {
       "routedTooltip": "Surfen über {{value0}}",
       "localTooltip": "Surfen von diesem Gerät aus, nicht über {{value0}}",
-      "routedDetail": "Netzwerkverkehr und DNS laufen über den SSH-Host des Arbeitsbereichs.",
+      "routedDetail": "Datenverkehr und DNS laufen über {{value0}}.",
       "localDetail": "Seiten werden von diesem Computer und über dessen Netzwerk geladen.",
+      "localSshTitle": "Surfen über dieses Gerät",
+      "localSshDetail": "Nutzt das Netzwerk dieses Geräts, nicht {{value0}}.",
+      "localSshAgentControlPaused": "Browser-Steuerung durch Agents pausiert.",
+      "useHost": "{{value0}} verwenden",
       "settingsLink": "Routing-Einstellungen"
     },
     "remoteEgress": {
@@ -1410,13 +1414,14 @@
         "rowDescription": "Gilt für neue Seiten. Der Datenverkehr läuft immer über den entfernten Server."
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "Hosts, für die stattdessen von diesem Gerät aus gesurft wird:",
         "optionHost": "SSH-Host",
-        "optionHostTooltip": "Datenverkehr und DNS laufen über den SSH-Host des Arbeitsbereichs.",
+        "optionHostTooltip": "Datenverkehr und DNS über den SSH-Host leiten.",
         "optionDevice": "Dieses Gerät",
-        "optionDeviceTooltip": "Seiten werden über das Netzwerk dieses Computers aufgerufen.",
+        "optionDeviceTooltip": "Netzwerk dieses Geräts nutzen (pausiert SSH-Agent-Steuerung).",
         "rowTitle": "SSH-Arbeitsbereiche",
-        "rowDescription": "Ausgangspunkt des Browser-Datenverkehrs. Seiten werden immer auf diesem Gerät dargestellt.",
+        "rowDescription": "Datenverkehr über den SSH-Host oder dieses Gerät leiten.",
+        "deviceAgentControlPausedNote": "Browser-Steuerung durch SSH-Agents pausiert, solange dieses Gerät genutzt wird.",
+        "agentControlPausedBadge": "Agent-Steuerung pausiert",
         "useHost": "SSH-Host verwenden"
       },
       "remoteBrowsing": {
@@ -2893,8 +2898,8 @@
       "move": {
         "title": "{{name}} zu Orca verschieben?",
         "allTitle": "{{count}} Server zu Orca verschieben?",
-        "line": "Den Servereintrag dieses Hosts hinzufügen oder wiederverwenden. Orca sichert die Einstellungen für {{agents}}, bevor es versucht, infrage kommende Kopien zu entfernen.",
-        "allLine": "Server einzeln verschieben und bei einem Fehler stoppen. Orca fügt jeden Host-Eintrag hinzu oder verwendet ihn wieder und sichert die Einstellungen für {{agents}}, bevor es versucht, infrage kommende Kopien zu entfernen.",
+        "line": "Den Servereintrag dieses Hosts hinzufügen oder wiederverwenden. Orca versucht, infrage kommende Kopien aus den Einstellungen für {{agents}} zu entfernen. Orca sichert jede Datei, bevor es sie ändert.",
+        "allLine": "Server einzeln verschieben und bei einem Fehler stoppen. Orca fügt jeden Host-Eintrag hinzu oder verwendet ihn wieder und versucht, infrage kommende Kopien aus den Einstellungen für {{agents}} zu entfernen. Orca sichert jede Datei, bevor es sie ändert.",
         "confirm": "Verschieben",
         "allTitle_one": "{{count}} Server zu Orca verschieben?",
         "allTitle_other": "{{count}} Server zu Orca verschieben?"
@@ -12140,8 +12145,11 @@
           "proxyConnectionReuseHelp": "Schnellere Verbindungen über langsame ProxyCommand- oder ProxyJump-Hosts. Nur aktivieren, wenn ssh_config keine hostspezifischen Match- oder %h-Regeln verwendet.",
           "reconnectOnLaunch": "Beim Start erneut verbinden",
           "reconnectOnLaunchHelp": "Wenn deaktiviert, bleiben dieser Host und alle darüber erreichbaren Orca-Server beim Start getrennt, bis eine Verbindung hergestellt wird.",
-          "allowRemoteCliControl": "Diesem Host erlauben, Orca-Browser-Tabs in seinen Arbeitsbereichen zu steuern",
-          "allowRemoteCliControlHelp": "Für neue Hosts standardmäßig aktiviert. Agents und orca-Befehle auf diesem Host können Orca-Browser-Tabs auf diesem Desktop öffnen, lesen und verwenden – nur in den Arbeitsbereichen dieses Hosts und nur bei bestehender Verbindung. Tabs, die er steuert, zeigen seinen Namen. Terminals, die auf diesem Host von einer älteren Orca-Version gestartet wurden, benötigen diese Option ebenfalls, um orca-Orchestrierungsbefehle auszuführen. Er kann weder deine Dateien noch Zwischenablage oder Cookies lesen.",
+          "allowRemoteCliControl": "Browser-Tab-Steuerung",
+          "allowRemoteCliControlHelp": "Ermöglicht Agents auf diesem Host, Browser-Tabs in seinen Arbeitsbereichen zu nutzen. Kein Zugriff auf Dateien, Zwischenablage oder Cookies.",
+          "allowRemoteCliControlPausedBadge": "Pausiert",
+          "allowRemoteCliControlPausedGlobal": "Pausiert durch Routing über „Dieses Gerät“.",
+          "allowRemoteCliControlPausedHost": "Pausiert, solange dieser Host dieses Gerät nutzt.",
           "editTitle": "SSH-Host bearbeiten",
           "addTitle": "SSH-Host hinzufügen",
           "editDescription": "Verbindungsdaten für diesen Rechner aktualisieren. Änderungen gelten ab der nächsten Verbindung.",

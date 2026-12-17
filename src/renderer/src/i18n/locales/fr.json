@@ -186,8 +186,12 @@
     "sshEgress": {
       "routedTooltip": "Parcourir {{value0}}",
       "localTooltip": "Navigation depuis cet appareil, et non depuis {{value0}}",
-      "routedDetail": "Le trafic réseau et DNS transitent par l'hôte SSH de l'espace de travail.",
+      "routedDetail": "Le trafic et le DNS transitent par {{value0}}.",
       "localDetail": "Les pages se chargent depuis cette machine et son réseau.",
+      "localSshTitle": "Navigation depuis cet appareil",
+      "localSshDetail": "Utilise le réseau de cet appareil, pas {{value0}}.",
+      "localSshAgentControlPaused": "Contrôle du navigateur par les agents en pause.",
+      "useHost": "Utiliser {{value0}}",
       "settingsLink": "Paramètres de routage"
     },
     "remoteEgress": {
@@ -984,13 +988,14 @@
         "rowDescription": "S’applique aux nouvelles pages. Le trafic passe toujours par le serveur distant."
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "À la place, les hôtes naviguent à partir de cet appareil :",
         "optionHost": "Hôte SSH",
-        "optionHostTooltip": "Le trafic et le DNS transitent par l'hôte SSH de l'espace de travail.",
+        "optionHostTooltip": "Achemine le trafic et le DNS via l'hôte SSH.",
         "optionDevice": "Cet appareil",
-        "optionDeviceTooltip": "Les pages parcourent à partir du réseau de cette machine.",
+        "optionDeviceTooltip": "Utilise le réseau de cet appareil (met en pause le contrôle des agents SSH).",
         "rowTitle": "Espaces de travail SSH",
-        "rowDescription": "D’où part le trafic du navigateur. Les pages s'affichent toujours sur cet appareil.",
+        "rowDescription": "Achemine le trafic via l'hôte SSH ou cet appareil.",
+        "deviceAgentControlPausedNote": "Contrôle du navigateur par les agents SSH en pause lors de l'utilisation de cet appareil.",
+        "agentControlPausedBadge": "Contrôle des agents en pause",
         "useHost": "Utiliser l'hôte SSH"
       },
       "remoteBrowsing": {
@@ -2514,8 +2519,8 @@
       "move": {
         "title": "Déplacer {{name}} vers Orca ?",
         "allTitle": "Déplacer {{count}} serveurs vers Orca ?",
-        "line": "Ajoute ou réutilise l’entrée serveur de cet hôte. Orca sauvegarde les paramètres de {{agents}} avant de tenter de supprimer les copies éligibles.",
-        "allLine": "Déplace les serveurs un par un et s’arrête en cas d’échec. Orca ajoute ou réutilise chaque entrée d’hôte et sauvegarde les paramètres de {{agents}} avant de tenter de supprimer les copies éligibles.",
+        "line": "Ajoute ou réutilise l’entrée serveur de cet hôte. Orca tente de supprimer les copies éligibles des paramètres de {{agents}}. Orca sauvegarde chaque fichier avant de le modifier.",
+        "allLine": "Déplace les serveurs un par un et s’arrête en cas d’échec. Orca ajoute ou réutilise chaque entrée d’hôte et tente de supprimer les copies éligibles des paramètres de {{agents}}. Orca sauvegarde chaque fichier avant de le modifier.",
         "confirm": "Déplacer",
         "allTitle_one": "Déplacer {{count}} serveur vers Orca ?",
         "allTitle_other": "Déplacer {{count}} serveurs vers Orca ?",
@@ -11916,8 +11921,11 @@
           "editingPrefix": "Modification",
           "reconnectOnLaunch": "Se reconnecter au lancement",
           "reconnectOnLaunchHelp": "Si désactivé, Orca laisse cet hôte, et tout serveur Orca joint par son intermédiaire, déconnecté au démarrage jusqu'à ce que vous le connectiez.",
-          "allowRemoteCliControl": "Autoriser cet hôte à contrôler les onglets du navigateur Orca dans ses espaces de travail",
-          "allowRemoteCliControlHelp": "Activé par défaut pour les nouveaux hôtes. Les agents et commandes orca de cet hôte peuvent ouvrir, lire et utiliser des onglets du navigateur Orca sur ce bureau, uniquement dans les espaces de travail de cet hôte et uniquement tant qu'il est connecté. Les onglets qu'il contrôle affichent son nom. Les terminaux lancés sur cet hôte par une ancienne version d'Orca ont aussi besoin de cette option pour exécuter les commandes d'orchestration orca. Il ne peut pas lire vos fichiers, votre presse-papiers ni vos cookies.",
+          "allowRemoteCliControl": "Contrôle des onglets du navigateur",
+          "allowRemoteCliControlHelp": "Permet aux agents de cet hôte d'utiliser les onglets du navigateur dans ses espaces de travail. Aucun accès aux fichiers, au presse-papiers ni aux cookies.",
+          "allowRemoteCliControlPausedBadge": "En pause",
+          "allowRemoteCliControlPausedGlobal": "En pause avec le routage « Cet appareil ».",
+          "allowRemoteCliControlPausedHost": "En pause tant que cet hôte utilise cet appareil.",
           "addHost": "Ajouter un hôte",
           "proxyConnectionReuse": "Réutiliser une seule connexion proxy",
           "proxyConnectionReuseHelp": "Connexions plus rapides via des hôtes ProxyCommand ou ProxyJump lents. Activez-le uniquement si votre ssh_config ne dépend pas de règles Match ou %h propres à chaque hôte.",

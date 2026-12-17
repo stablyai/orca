@@ -533,8 +533,12 @@
     "sshEgress": {
       "routedTooltip": "{{value0}} üzerinden geziniliyor",
       "localTooltip": "Bu cihazdan geziniliyor, {{value0}} üzerinden değil",
-      "routedDetail": "Ağ trafiği ve DNS, çalışma alanının SSH sunucusu üzerinden gider.",
+      "routedDetail": "Trafik ve DNS, {{value0}} üzerinden yönlendirilir.",
       "localDetail": "Sayfalar bu makineden ve onun ağından yüklenir.",
+      "localSshTitle": "Bu cihazdan geziniliyor",
+      "localSshDetail": "{{value0}} yerine bu cihazın ağı kullanılır.",
+      "localSshAgentControlPaused": "Ajan tarayıcı kontrolü duraklatıldı.",
+      "useHost": "{{value0}} kullan",
       "settingsLink": "Yönlendirme ayarları"
     },
     "remoteEgress": {
@@ -1410,13 +1414,14 @@
         "rowDescription": "Yeni sayfalar için geçerlidir. Trafik her zaman uzak sunucudan geçer."
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "Bunun yerine bu cihazdan gezinen sunucular:",
         "optionHost": "SSH sunucusu",
-        "optionHostTooltip": "Trafik ve DNS, çalışma alanının SSH sunucusu üzerinden gider.",
+        "optionHostTooltip": "Trafiği ve DNS'i SSH sunucusu üzerinden yönlendirir.",
         "optionDevice": "Bu cihaz",
-        "optionDeviceTooltip": "Sayfalar bu makinenin ağından gezinir.",
+        "optionDeviceTooltip": "Bu cihazın ağını kullanır (SSH ajan kontrolünü duraklatır).",
         "rowTitle": "SSH çalışma alanları",
-        "rowDescription": "Tarayıcı trafiğinin nereden çıktığı. Sayfalar her zaman bu cihazda render edilir.",
+        "rowDescription": "Trafiği SSH sunucusu veya bu cihaz üzerinden yönlendirin.",
+        "deviceAgentControlPausedNote": "Bu cihaz kullanılırken SSH ajan tarayıcı kontrolü duraklatılır.",
+        "agentControlPausedBadge": "Ajan kontrolü duraklatıldı",
         "useHost": "SSH sunucusunu kullan"
       },
       "remoteBrowsing": {
@@ -2893,8 +2898,8 @@
       "move": {
         "title": "{{name}} Orca'ya taşınsın mı?",
         "allTitle": "{{count}} sunucu Orca'ya taşınsın mı?",
-        "line": "Bu ana makinenin sunucu girdisini ekleyin veya mevcut girdiyi kullanın. Orca, kaldırılabilecek kopyaları kaldırmayı denemeden önce {{agents}} ayarlarını yedekler.",
-        "allLine": "Sunucuları tek tek taşıyın; hata durumunda durun. Orca, her ana makine girdisini ekler veya mevcut girdiyi kullanır ve kaldırılabilecek kopyaları kaldırmayı denemeden önce {{agents}} ayarlarını yedekler.",
+        "line": "Bu ana makinenin sunucu girdisini ekleyin veya mevcut girdiyi kullanın. Orca, {{agents}} ayarlarından uygun kopyaları kaldırmayı dener. Her ayar dosyasını değiştirmeden önce o dosyayı yedekler.",
+        "allLine": "Sunucuları tek tek taşıyın; hata durumunda durun. Orca, her ana makine girdisini ekler veya mevcut girdiyi kullanır ve {{agents}} ayarlarından uygun kopyaları kaldırmayı dener. Her ayar dosyasını değiştirmeden önce o dosyayı yedekler.",
         "confirm": "Taşı",
         "allTitle_one": "{{count}} sunucu Orca'ya taşınsın mı?",
         "allTitle_other": "{{count}} sunucu Orca'ya taşınsın mı?"
@@ -12146,8 +12151,11 @@
           "proxyConnectionReuseHelp": "Yavaş ProxyCommand veya ProxyJump sunucuları üzerinden daha hızlı bağlantı sağlar. Yalnızca ssh_config yapılandırmanız sunucuya özgü Match veya %h kurallarına dayanmıyorsa etkinleştirin.",
           "reconnectOnLaunch": "Açılışta yeniden bağlan",
           "reconnectOnLaunchHelp": "Kapalıyken Orca, siz bağlanana kadar bu sunucuya ve onun üzerinden erişilen Orca sunucularına açılışta bağlanmaz.",
-          "allowRemoteCliControl": "Bu sunucunun kendi çalışma alanlarındaki Orca tarayıcı sekmelerini kontrol etmesine izin ver",
-          "allowRemoteCliControlHelp": "Yeni sunucular için varsayılan olarak açıktır. Bu sunucudaki ajanlar ve orca komutları, yalnızca bu sunucunun çalışma alanlarında ve yalnızca sunucu bağlıyken bu masaüstündeki Orca tarayıcı sekmelerini açabilir, okuyabilir ve kullanabilir. Kontrol ettiği sekmeler adını gösterir. Bu sunucuda eski bir Orca sürümü tarafından başlatılan terminallerin orca orkestrasyon komutlarını çalıştırması için de bu ayarın açık olması gerekir. Dosyalarınızı, panonuzu veya çerezlerinizi okuyamaz.",
+          "allowRemoteCliControl": "Tarayıcı sekmesi kontrolü",
+          "allowRemoteCliControlHelp": "Bu sunucudaki ajanların kendi çalışma alanlarındaki tarayıcı sekmelerini kullanmasına izin verir. Dosyalara, panoya veya çerezlere erişemez.",
+          "allowRemoteCliControlPausedBadge": "Duraklatıldı",
+          "allowRemoteCliControlPausedGlobal": "\"Bu cihaz\" yönlendirmesi nedeniyle duraklatıldı.",
+          "allowRemoteCliControlPausedHost": "Bu sunucu bu cihazı kullanırken duraklatıldı.",
           "editTitle": "SSH sunucusunu düzenle",
           "addTitle": "SSH sunucusu ekle",
           "editDescription": "Bu makine için bağlantı bilgilerini güncelleyin. Değişiklikler bir sonraki bağlantıda uygulanır.",
