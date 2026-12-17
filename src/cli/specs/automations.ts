@@ -41,7 +41,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['automations', 'create'],
     summary: 'Create a scheduled Orca automation',
     usage:
-      'orca automations create --name <name> (--trigger <preset|cron|rrule> | --on "<source>.<event> ..."... | --once --by <time> with --bot) --prompt <text> (--provider <agent> [--setup run|skip] [--repo <selector>|--workspace <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] | --bot <name> [--agent <agent> [--model <id>] [--effort <level>]] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|owner|none|channel:<channel>] [--once [--by <time>]] [--item <n>]) [--precheck <command>] [--json]',
+      'orca automations create --name <name> (--trigger <preset|cron|rrule> | --on "<source>.<event> ..."... | --once --by <time> with --bot) --prompt <text> (--provider <agent> [--setup run|skip] [--repo <selector>|--workspace <selector>|--project <id-or-name> [--host <host>]|--project-host-setup <id>] | --bot <name> [--agent <agent> [--model <id>] [--effort <level>]] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|owner|none|channel:<channel>] [--let-bot-react on|off] [--once [--by <time>]] [--item <n>]) [--precheck <command>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'item',
@@ -55,6 +55,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'effort',
       'runs-in',
       'results-to',
+      'let-bot-react',
       'on',
       'once',
       'by',
@@ -79,6 +80,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'Use --reuse-session only with existing-workspace automations to submit later runs to the previous live automation session when it is still available. Use --fresh-session to disable reuse.',
       "Use --bot <name> to run as a bot, in its folder with its agent; --provider and the project flags do not apply. --runs-in new (default) starts a new conversation each run, except that one made from a chat other than its Home Chat runs in that chat, so its results reach whoever asked there, and one made from a group room runs in that room as its owner's post (only the human owner, or that room seat's own bot from the room or its owner's chats, can create or edit one that runs in a group room); chat continues the bot's Chat; chat:<id> (from `orca bot chats`) continues that chat, and a run fails if it was closed. --results-to says where the result goes: chat (the default), thread, owner (your Feishu, Telegram or iMessage DM with the bot), none, channel:<channel> (a #name, link or id), or linear:<issue> (a bot on Linear; ENG-123 or a link); keep the default unless asked for another place. thread answers in the Slack thread, pull request or issue the event happened on, where the run can also post updates with `orca bot reply`; it is the default for eligible event-only automations that start a new conversation, except for --once. create and show print where the result goes as `results to:`.",
       THREAD_RESULTS_NOTE,
+      "Use --let-bot-react on (bots only, with --runs-in new and --results-to chat) to start a turn with each result so the bot can act on it; off (the default) leaves the result in the bot's Chat as a note it reads with your next message.",
       'Use --on "<source>.<event> [in=<place>,<place>] [subject=<one>] [contains="<text>"] [from=<people>] [except=<people>]" (repeatable, bots only) to start a run each time the event happens, whoever does it (from= narrows it to some people, by @name or id, and except= leaves some out; project= keeps a Linear rule to issues in those projects; on=mine keeps a slack.reaction to reactions on your own messages); it takes the place of --trigger, and both together are refused (make two automations for a schedule and events). `orca automations trigger-options` lists the events, and `orca bot connectors` the bot\'s workspaces and teams as refs for in=.',
       "Use --agent <agent> [--model <id>] [--effort <level>] (bots only, with --runs-in new) to run a bot's automation on another agent or model than the bot's own; it keeps the bot's folder, memory, connectors and results. Use it instead of a project automation when a bot's job needs another model. Without --agent, --model and --effort apply to the bot's current agent.",
       'Use --item <n> (bots only) to link the automation to your item n, so the item shows what will wake you for it.',
@@ -132,7 +134,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
     path: ['automations', 'edit'],
     summary: 'Edit an Orca automation',
     usage:
-      'orca automations edit <id> [--name <name>] [--trigger <preset|cron|rrule|none>] [--on "<source>.<event> ..."|none]... [--setup run|skip] [--agent <agent>|bot] [--model <id>] [--effort <level>] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|owner|none|channel:<channel>|linear:<issue>] [--once [--by <time>]] [--json]',
+      'orca automations edit <id> [--name <name>] [--trigger <preset|cron|rrule|none>] [--on "<source>.<event> ..."|none]... [--setup run|skip] [--agent <agent>|bot] [--model <id>] [--effort <level>] [--runs-in new|chat|chat:<id>] [--results-to chat|thread|owner|none|channel:<channel>|linear:<issue>] [--let-bot-react on|off] [--once [--by <time>]] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'id',
@@ -146,6 +148,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       'effort',
       'runs-in',
       'results-to',
+      'let-bot-react',
       'once',
       'by',
       ...AUTOMATION_PRECHECK_FLAGS,
@@ -161,6 +164,7 @@ export const AUTOMATION_COMMAND_SPECS: CommandSpec[] = [
       '--runs-in and --results-to change where a bot automation runs and where its results go, as on create; the automation keeps its id and run history.',
       THREAD_RESULTS_NOTE,
       'To run a thread-reply automation in an existing chat, also change --results-to in the same edit.',
+      '--let-bot-react on|off changes whether each result starts a turn for the bot, as on create; omit it to keep the saved choice.',
       "--agent, --model and --effort change a bot automation's own agent: --model or --effort alone keeps its agent and other choices; another --agent starts that agent on its defaults; --agent bot goes back to the bot's agent.",
       'Use --setup run|skip only for new-per-run automations. Omit it to preserve the saved setup choice.',
       'Omit --precheck to keep the saved precheck and its timeout; pass --precheck-timeout alone to retime the saved command, or --precheck "" to remove the precheck.',
