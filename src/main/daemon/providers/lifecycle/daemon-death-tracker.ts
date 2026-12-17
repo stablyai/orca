@@ -1,24 +1,21 @@
-import {
-  sameEndpointIdentity,
-  type DaemonPidOwner
-} from '../../endpoint/identity/daemon-endpoint-incarnation'
+import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { daemonDiedRespawnMessage } from '../../launch/daemon-exit-record'
 import type { DaemonProcessHandle, DaemonSpawner } from '../../launch/daemon-spawner'
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import {
+  incarnationFromHandle,
+  incarnationFromIdentity,
+  incarnationFromOwner,
+  sameObservedIncarnation,
+  type ObservedIncarnation
+} from './daemon-incarnation-match'
+
+export { incarnationFromHandle, incarnationFromIdentity, sameObservedIncarnation }
+export type { ObservedIncarnation }
 
 const MAX_RETIRED_INCARNATIONS = 64
 const MAX_PENDING_DEATHS = 16
-
-export type ObservedIncarnation = {
-  key: string | null
-  nonce: string | null
-  pid: number | null
-  startedAtMs: number | null
-  identity: DaemonEndpointIdentity | null
-  adopted: boolean
-  supersededKeys?: string[]
-}
 
 export type DaemonDeathTracker = {
   /** Un-emitted dead incarnations preserved individually across throttles, quits, and adapter swaps. */
@@ -29,11 +26,12 @@ export type DaemonDeathTracker = {
   lastObservedLive: ObservedIncarnation | null
   /** Per-spawner serialization tail from handle snapshot through lease transfer and tracker update. */
   tail: Promise<void>
+  /** Incremented whenever a serialized recovery completes with a live handle. */
+  completedRecoverySeq: number
   /** Guard so reversible quit/uninstall vetoes schedule at most one pending flush continuation. */
   vetoFlushScheduled: boolean
 }
 
-// Scope death-dedup state to the spawner so adapter replacement cannot lose pending or retired history.
 const spawnerDeathTrackers = new WeakMap<DaemonSpawner, DaemonDeathTracker>()
 
 export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
@@ -44,6 +42,7 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
       retiredKeys: new Set<string>(),
       lastObservedLive: null,
       tail: Promise.resolve(),
+      completedRecoverySeq: 0,
       vetoFlushScheduled: false
     }
     spawnerDeathTrackers.set(spawner, tracker)
@@ -98,33 +97,55 @@ export function reviveObservedIncarnation(
   tracker.lastObservedLive = incarnation
 }
 
+/** Revive a directly reconnected daemon and drop any stale pending death for it. */
+export function observeDirectAuthenticatedLive(
+  tracker: DaemonDeathTracker,
+  identity: DaemonEndpointIdentity
+): void {
+  const live = incarnationFromIdentity(identity)
+  if (!live) {
+    return
+  }
+  tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, live))
+  reviveObservedIncarnation(tracker, live)
+}
+
 export function retireProvenIncarnation(
   tracker: DaemonDeathTracker,
   identity: DaemonPidOwner
 ): void {
-  const retired: ObservedIncarnation = {
-    key: identity.launchNonce
-      ? `nonce:${identity.launchNonce}`
-      : identity.startedAtMs !== null
-        ? `pid:${identity.pid}:${identity.startedAtMs}`
-        : null,
-    nonce: identity.launchNonce || null,
-    pid: identity.pid,
-    startedAtMs: identity.startedAtMs,
-    identity:
-      identity.startedAtMs !== null && identity.launchNonce
-        ? {
-            pid: identity.pid,
-            startedAtMs: identity.startedAtMs,
-            launchNonce: identity.launchNonce
-          }
-        : null,
-    adopted: false
-  }
+  const retired = incarnationFromOwner(identity)
   markKeyRetired(tracker, retired.key)
   tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, retired))
-  if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, retired)) {
+  const lastLive = tracker.lastObservedLive
+  if (
+    lastLive &&
+    (sameObservedIncarnation(lastLive, retired) ||
+      lastLive.startedAtMs === null ||
+      retired.startedAtMs === null ||
+      lastLive.startedAtMs <= retired.startedAtMs)
+  ) {
+    markKeyRetired(tracker, lastLive.key)
     tracker.lastObservedLive = null
+  }
+}
+
+/** Retire non-pending incumbents after an attributed self-retirement without erasing queued real deaths. */
+export function retireAttributedIncumbents(
+  tracker: DaemonDeathTracker,
+  candidates: readonly (ObservedIncarnation | null)[]
+): void {
+  for (const candidate of candidates) {
+    if (!candidate?.key) {
+      continue
+    }
+    if (tracker.pending.some((item) => sameObservedIncarnation(item, candidate))) {
+      continue
+    }
+    markKeyRetired(tracker, candidate.key)
+    if (tracker.lastObservedLive && sameObservedIncarnation(tracker.lastObservedLive, candidate)) {
+      tracker.lastObservedLive = null
+    }
   }
 }
 
@@ -136,77 +157,10 @@ function isRetiredOrPinnedStale(
     return false
   }
   if (tracker.retiredKeys.has(candidate.key)) {
-    // Refresh in LRU so a pinned stale auth identity cannot be evicted after 64+ launches.
     markKeyRetired(tracker, candidate.key)
     return true
   }
   return tracker.pending.some((item) => item.supersededKeys?.includes(candidate.key!) === true)
-}
-
-export function incarnationFromIdentity(
-  identity: DaemonEndpointIdentity | null
-): ObservedIncarnation | null {
-  if (!identity) {
-    return null
-  }
-  return {
-    key: identity.launchNonce
-      ? `nonce:${identity.launchNonce}`
-      : `pid:${identity.pid}:${identity.startedAtMs}`,
-    nonce: identity.launchNonce || null,
-    pid: identity.pid,
-    startedAtMs: identity.startedAtMs,
-    identity,
-    adopted: false
-  }
-}
-
-export function incarnationFromHandle(
-  handle: DaemonProcessHandle | null
-): ObservedIncarnation | null {
-  if (!handle) {
-    return null
-  }
-  if (handle.observedIdentity) {
-    const id = handle.observedIdentity
-    const nonce = id.launchNonce || handle.launchNonce || null
-    return {
-      key: nonce ? `nonce:${nonce}` : `pid:${id.pid}:${id.startedAtMs}`,
-      nonce,
-      pid: id.pid,
-      startedAtMs: id.startedAtMs,
-      identity: id,
-      adopted: handle.adopted === true
-    }
-  }
-  if (handle.launchNonce) {
-    return {
-      key: `nonce:${handle.launchNonce}`,
-      nonce: handle.launchNonce,
-      pid: null,
-      startedAtMs: null,
-      identity: null,
-      adopted: handle.adopted === true
-    }
-  }
-  return {
-    key: null,
-    nonce: null,
-    pid: null,
-    startedAtMs: null,
-    identity: null,
-    adopted: handle.adopted === true
-  }
-}
-
-export function sameObservedIncarnation(a: ObservedIncarnation, b: ObservedIncarnation): boolean {
-  if (a.identity && b.identity) {
-    return sameEndpointIdentity(a.identity, b.identity)
-  }
-  if (a.nonce && b.nonce) {
-    return a.nonce === b.nonce
-  }
-  return a.key !== null && b.key !== null && a.key === b.key
 }
 
 export function selectActiveIncarnation(
@@ -248,10 +202,7 @@ export function selectActiveIncarnation(
       ? liveAuth.startedAtMs >= liveHandle.startedAtMs
       : liveHandle.startedAtMs === null && (liveHandle.adopted || !liveHandle.nonce)
   const [newer, older] = preferAuth ? [liveAuth, liveHandle] : [liveHandle, liveAuth]
-  return {
-    ...newer,
-    supersededKeys: older.key ? [older.key] : undefined
-  }
+  return { ...newer, supersededKeys: older.key ? [older.key] : undefined }
 }
 
 export function recordPendingDeath(
@@ -276,12 +227,18 @@ export function recordPendingDeath(
     }
     return
   }
-  tracker.pending.push(incarnation)
+  tracker.pending.push({ ...incarnation, eligibleForFlush: false })
   while (tracker.pending.length > MAX_PENDING_DEATHS) {
     const dropped = tracker.pending.shift()
     if (dropped) {
       markKeyRetired(tracker, dropped.key)
     }
+  }
+}
+
+export function markPendingEligibleForFlush(tracker: DaemonDeathTracker): void {
+  for (const item of tracker.pending) {
+    item.eligibleForFlush = true
   }
 }
 
@@ -296,11 +253,22 @@ export function dropReadoptedSurvivor(
   tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))
 }
 
-export function emitPendingDeaths(tracker: DaemonDeathTracker): void {
+export function emitPendingDeaths(
+  tracker: DaemonDeathTracker,
+  options?: { eligibleOnly?: boolean }
+): void {
   if (tracker.pending.length === 0) {
     return
   }
-  const toEmit = tracker.pending.splice(0)
+  const toEmit = options?.eligibleOnly
+    ? tracker.pending.filter((item) => item.eligibleForFlush === true)
+    : tracker.pending
+  if (toEmit.length === 0) {
+    return
+  }
+  tracker.pending = options?.eligibleOnly
+    ? tracker.pending.filter((item) => item.eligibleForFlush !== true)
+    : []
   for (const pending of toEmit) {
     markKeyRetired(tracker, pending.key)
     for (const key of pending.supersededKeys ?? []) {

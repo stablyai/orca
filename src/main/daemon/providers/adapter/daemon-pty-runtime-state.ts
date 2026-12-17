@@ -95,6 +95,7 @@ export abstract class DaemonPtyRuntimeState {
   protected historyManager: HistoryManager | null
   protected historyReader: HistoryReader | null
   protected respawnFn: DaemonPtyAdapterOptions['respawn'] | null
+  protected onAuthenticatedIdentity: DaemonPtyAdapterOptions['onAuthenticatedIdentity'] | null
   protected runtimeDir: string | null
   protected packagedAppVersion: string | null
   protected pendingRespawnAdoptionRelease: (() => void) | null = null
@@ -244,6 +245,7 @@ export abstract class DaemonPtyRuntimeState {
       : null
     this.historyReader = opts.historyPath ? new HistoryReader(opts.historyPath) : null
     this.respawnFn = opts.respawn ?? null
+    this.onAuthenticatedIdentity = opts.onAuthenticatedIdentity ?? null
     this.readRunningWslDistros = opts.readRunningWslDistros
     this.wslBridgeBootIdentity = opts.wslBridgeBootIdentity ?? new WslBridgeBootIdentity()
     this.runtimeDir = opts.runtimeDir ?? opts.profileScope ?? null
@@ -287,17 +289,11 @@ export abstract class DaemonPtyRuntimeState {
     )
   }
 
-  getHistoryManager(): HistoryManager | null {
-    return this.historyManager
-  }
-
-  getLastAuthenticatedDaemonIdentity(): DaemonEndpointIdentity | null {
-    return this.lastAuthenticatedIdentity ? { ...this.lastAuthenticatedIdentity } : null
-  }
-
-  getLastAuditObservation(): DaemonAuditObservation | null {
-    return this.lastAuditObservation
-  }
+  getHistoryManager = (): HistoryManager | null => this.historyManager
+  getLastAuthenticatedDaemonIdentity = (): DaemonEndpointIdentity | null =>
+    this.lastAuthenticatedIdentity ? { ...this.lastAuthenticatedIdentity } : null
+  isPermanentlyClosed = (): boolean => this.permanentlyClosed
+  getLastAuditObservation = (): DaemonAuditObservation | null => this.lastAuditObservation
 
   onDaemonIdentityChanged(listener: (event: DaemonIdentityChangeEvent) => void): () => void {
     this.identityChangeListeners.push(listener)

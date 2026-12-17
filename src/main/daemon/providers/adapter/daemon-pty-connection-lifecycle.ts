@@ -65,6 +65,7 @@ export abstract class DaemonPtyConnectionLifecycle extends DaemonPtyEventSubscri
     if (!current) {
       return
     }
+    this.onAuthenticatedIdentity?.(current)
     const previous = this.lastAuthenticatedIdentity
     if (previous && sameEndpointIdentity(previous, current)) {
       return

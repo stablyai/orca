@@ -10,6 +10,7 @@ vi.mock('../../../telemetry/client', () => ({
 }))
 
 import {
+  acquireHostUninstallValidationFence,
   clearHostQuitPending,
   markHostQuitPending
 } from '../../../startup/quit/host-shutdown-state'
@@ -24,6 +25,8 @@ import { DaemonSpawner, type DaemonProcessHandle } from '../../launch/daemon-spa
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
   createCurrentDaemonRespawnHandler,
+  noteDaemonIncarnationObservedLive,
+  noteDaemonIncarnationRetiredByRestart,
   reconcilePendingDeathsOnRestartCommit
 } from './daemon-current-adapter'
 
@@ -45,119 +48,137 @@ describe('daemon death tracker recovery edge cases', () => {
     }
   })
 
-  it('flushes pending death immediately on quit veto and on manual restart commit', async () => {
+  it('flushes only settled deaths across overlapping quit/uninstall fences, non-abort quit failures, and manual restart commit', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-death-veto-'))
     dirs.push(dir)
     const idA = id(8001, 1_000, 'veto-A')
     const idB = id(8002, 2_000, 'veto-B')
+    let nowMs = 1_000
     let cur = idA
+    let failSpawn = false
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const spawner = new DaemonSpawner({
         runtimeDir: dir,
-        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
-        launcher: async () => ({
-          launchNonce: cur.launchNonce,
-          observedIdentity: cur,
-          shutdown: async () => {}
-        })
-      })
-      await spawner.ensureRunning()
-      const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
-
-      markHostQuitPending()
-      cur = idB
-      await respawn('daemon_died')
-      expect(trackMock).not.toHaveBeenCalled()
-
-      // Vetoing quit flushes A's pending death immediately without waiting for B to die.
-      clearHostQuitPending()
-      await Promise.resolve()
-      await Promise.resolve()
-      expect(trackMock).toHaveBeenCalledTimes(1)
-
-      // Manual restart commit flushes an already-dead throttled incarnation immediately.
-      trackMock.mockClear()
-      let nowMs = 5_000
-      const throttledSpawner = new DaemonSpawner({
-        runtimeDir: dir,
         respawnThrottle: new DaemonRespawnThrottle({
-          maxAttempts: 1,
+          maxAttempts: 2,
           windowMs: 60_000,
           now: () => nowMs
         }),
-        launcher: async () => ({
-          launchNonce: cur.launchNonce,
-          observedIdentity: cur,
-          shutdown: async () => {}
-        })
-      })
-      cur = idA
-      await throttledSpawner.ensureRunning()
-      const throttledRespawn = createCurrentDaemonRespawnHandler(throttledSpawner, () => idA)
-      await expect(throttledRespawn('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError)
-      expect(trackMock).not.toHaveBeenCalled()
-      nowMs += 60_000
-      cur = idB
-      await throttledSpawner.ensureRunning()
-      reconcilePendingDeathsOnRestartCommit(throttledSpawner)
-      expect(trackMock).toHaveBeenCalledTimes(1)
-    } finally {
-      warnSpy.mockRestore()
-    }
-  })
-
-  it('reconciles preflight-proven intentional stops on spawn failure and preserves unstopped B handle when auth is stale', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-death-preflight-'))
-    dirs.push(dir)
-    const idA = id(8101, 1_000, 'pre-A')
-    const idB = id(8102, 2_000, 'pre-B')
-    let mode: 'start-A' | 'stop-A-fail-spawn' | 'start-B' | 'fail-before-stop' | 'start-C' =
-      'start-A'
-    const idC = id(8103, 3_000, 'pre-C')
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
-    try {
-      const spawner = new DaemonSpawner({
-        runtimeDir: dir,
-        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
-        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
-          if (mode === 'stop-A-fail-spawn') {
-            onIncumbentReplaced?.(idA)
-            throw new Error('child spawn failed after idle stop')
+        launcher: async () => {
+          if (failSpawn) {
+            throw new Error('spawn failed during pending quit')
           }
-          if (mode === 'fail-before-stop') {
-            throw new Error('preflight failed before stopping B')
-          }
-          const cur = mode === 'start-A' ? idA : mode === 'start-B' ? idB : idC
           return { launchNonce: cur.launchNonce, observedIdentity: cur, shutdown: async () => {} }
         }
       })
       await spawner.ensureRunning()
       const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
 
-      // Intentional replacement stops A (notifying onIncumbentReplaced) then fails child spawn:
-      // retry via daemon_died must emit 0 died_respawn (A was already counted as replaced).
-      mode = 'stop-A-fail-spawn'
-      await expect(respawn('stale_bundle')).rejects.toThrow('child spawn failed')
-      mode = 'start-B'
-      await respawn('daemon_died')
+      // Overlapping quit + uninstall validation fences: A settles (eligible), then B hits throttle (NOT eligible).
+      markHostQuitPending()
+      const releaseUninstall = acquireHostUninstallValidationFence()
+      cur = idB
+      await respawn('daemon_died') // attempt 2 -> B launched; A is settled & eligible
+      await expect(respawn('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError) // B throttled!
       expect(trackMock).not.toHaveBeenCalled()
 
-      // Now B is live (sole observed handle; auth is STILL pinned to retired A!).
-      // Intentional replacement fails BEFORE stopping B, clearing spawner.handle:
-      // B's later real death must STILL be observed and emitted once!
-      mode = 'fail-before-stop'
-      await expect(respawn('stale_bundle')).rejects.toThrow('preflight failed')
-      expect(spawner.getHandle()).toBeNull()
-      mode = 'start-C'
-      await respawn('daemon_died')
+      // Releasing uninstall alone must NOT flush while quit is still pending.
+      releaseUninstall()
+      await Promise.resolve()
+      expect(trackMock).not.toHaveBeenCalled()
+
+      // Vetoing quit flushes ONLY settled A (1 event), leaving throttled B queued!
+      clearHostQuitPending()
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(trackMock).toHaveBeenCalledTimes(1)
+
+      // Manual restart commit flushes remaining throttled B immediately.
+      nowMs += 60_000
+      cur = id(8003, 3_000, 'veto-C')
+      await spawner.ensureRunning()
+      reconcilePendingDeathsOnRestartCommit(spawner)
+      expect(trackMock).toHaveBeenCalledTimes(2)
+
+      // Non-abort failure during pending quit flushes once quit is vetoed.
+      trackMock.mockClear()
+      nowMs += 60_000
+      failSpawn = true
+      markHostQuitPending()
+      await expect(respawn('daemon_died')).rejects.toThrow('spawn failed during pending quit')
+      expect(trackMock).not.toHaveBeenCalled()
+      clearHostQuitPending()
+      await Promise.resolve()
+      await Promise.resolve()
       expect(trackMock).toHaveBeenCalledTimes(1)
     } finally {
       warnSpy.mockRestore()
     }
   })
 
-  it('revives transiently unreachable survivors, serializes concurrent lease transfer, ignores older auth behind pending B, and guards exit records against PID reuse', async () => {
+  it('reconciles preflight stops vs attributed self-retirement, preserves unstopped B, and clears stale lastObservedLive on newer stop', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-death-preflight-'))
+    dirs.push(dir)
+    const idA = id(8101, 1_000, 'pre-A')
+    const idB = id(8102, 2_000, 'pre-B')
+    const idC = id(8103, 3_000, 'pre-C')
+    let mode: 'A' | 'self-retire-fail' | 'B' | 'fail-before-stop' | 'C' | 'fail' = 'A'
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      const spawner = new DaemonSpawner({
+        runtimeDir: dir,
+        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 20, windowMs: 60_000 }),
+        launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, _reason, onIncumbentReplaced) => {
+          if (mode === 'self-retire-fail') {
+            // Attributed self-retirement (PID file already unlinked): passes null.
+            onIncumbentReplaced?.(null)
+            throw new Error('child spawn failed after self-retire')
+          }
+          if (mode === 'fail-before-stop') {
+            throw new Error('preflight failed before stopping B')
+          }
+          if (mode === 'fail') {
+            throw new Error('still down')
+          }
+          const cur = mode === 'A' ? idA : mode === 'B' ? idB : idC
+          return { launchNonce: cur.launchNonce, observedIdentity: cur, shutdown: async () => {} }
+        }
+      })
+      await spawner.ensureRunning()
+      const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
+
+      // Attributed self-retirement + spawn failure must NOT double-emit died_respawn on retry.
+      mode = 'self-retire-fail'
+      await expect(respawn('stale_bundle')).rejects.toThrow('child spawn failed')
+      mode = 'B'
+      await respawn('daemon_died')
+      expect(trackMock).not.toHaveBeenCalled()
+
+      // Failure BEFORE stopping B retains B in lastObservedLive (auth still pinned to retired A).
+      mode = 'fail-before-stop'
+      await expect(respawn('stale_bundle')).rejects.toThrow('preflight failed')
+      expect(spawner.getHandle()).toBeNull()
+      mode = 'C'
+      await respawn('daemon_died')
+      expect(trackMock).toHaveBeenCalledTimes(1)
+
+      // If newer authenticated D is deliberately stopped while stale C sits in lastObservedLive,
+      // failed retry must NOT emit a phantom death for stale C.
+      trackMock.mockClear()
+      const idD = id(8104, 4_000, 'pre-D')
+      noteDaemonIncarnationRetiredByRestart(spawner, idD)
+      spawner.resetHandle()
+      const respawnD = createCurrentDaemonRespawnHandler(spawner, () => idD)
+      mode = 'fail'
+      await expect(respawnD('daemon_died')).rejects.toThrow('still down')
+      expect(trackMock).not.toHaveBeenCalled()
+    } finally {
+      warnSpy.mockRestore()
+    }
+  })
+
+  it('blocks queued recovery after shutdown, coalesces duplicate death reports, revives direct reconnects, and rejects reused PID exits', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-death-revive-'))
     dirs.push(dir)
     const pidPath = join(dir, 'daemon.pid')
@@ -165,18 +186,19 @@ describe('daemon death tracker recovery edge cases', () => {
     const idB = id(8202, 2_000, 'rev-B')
     const leaseB = vi.fn()
     const gate = Promise.withResolvers<void>()
-    let step: 'A' | 'fail' | 'adopt-A' | 'B-gated' | 'C' = 'A'
-    const idC = id(8203, 3_000, 'rev-C')
+    let launchCalls = 0
+    let step: 'A' | 'fail' | 'B-gated' | 'preserve-A' = 'A'
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const spawner = new DaemonSpawner({
         runtimeDir: dir,
-        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
+        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 20, windowMs: 60_000 }),
         launcher: async (): Promise<DaemonProcessHandle> => {
+          launchCalls++
           if (step === 'fail') {
             throw new Error('transient hello timeout')
           }
-          if (step === 'adopt-A') {
+          if (step === 'preserve-A') {
             return createPreservedDaemonHandle(dir, pidPath, idA)
           }
           if (step === 'B-gated') {
@@ -188,55 +210,66 @@ describe('daemon death tracker recovery edge cases', () => {
               shutdown: async () => {}
             }
           }
-          const cur = step === 'A' ? idA : idC
-          return { launchNonce: cur.launchNonce, observedIdentity: cur, shutdown: async () => {} }
+          return { launchNonce: idA.launchNonce, observedIdentity: idA, shutdown: async () => {} }
         }
       })
       await spawner.ensureRunning()
       const respawn = createCurrentDaemonRespawnHandler(spawner, () => idA)
 
-      // A transiently fails recovery (emits 1), then is re-adopted alive -> revived!
+      // Failed recovery retires A; direct authenticated reconnect revives A so its later exit IS reported.
       step = 'fail'
       await expect(respawn('daemon_died')).rejects.toThrow('transient hello timeout')
       expect(trackMock).toHaveBeenCalledTimes(1)
-      step = 'adopt-A'
-      await respawn('daemon_died')
-      expect(trackMock).toHaveBeenCalledTimes(1)
+      noteDaemonIncarnationObservedLive(spawner, idA)
+      const childA = new EventEmitter()
+      watchLaunchedDaemonExit(childA, idA)
+      childA.emit('exit', 11, null)
+      warnSpy.mockClear()
 
-      // Now two concurrent respawns race on A's real death -> serialized so B's lease is NOT lost!
+      // Two concurrent reports for A's real death: Call 1 launches B (1 launch), Call 2 coalesces without resetting B!
+      const launchesBefore = launchCalls
       step = 'B-gated'
       const first = respawn('daemon_died')
       const second = respawn('daemon_died')
       gate.resolve()
-      const firstLease = await first
-      expect(firstLease).toBe(leaseB)
-      step = 'C'
-      await second
-      expect(trackMock).toHaveBeenCalledTimes(3) // initial fail + revived A real death + B real death
+      expect(await first).toBe(leaseB)
+      expect(await second).toBeUndefined()
+      expect(launchCalls - launchesBefore).toBe(1)
+      expect(spawner.getHandle()?.observedIdentity).toEqual(idB)
+      expect(trackMock).toHaveBeenCalledTimes(2)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8201, code 11) — respawning'
+      )
 
-      // Older stale auth A must NOT overwrite or emit alongside newer pending B on throttled retries.
-      trackMock.mockClear()
-      let nowMs = 10_000
-      const throttled = new DaemonSpawner({
+      // Queued recovery must abort if spawner.shutdown() runs while waiting behind an in-flight call.
+      const enteredLaunch = Promise.withResolvers<void>()
+      const shutGate = Promise.withResolvers<void>()
+      let shutLaunches = 0
+      const shutSpawner = new DaemonSpawner({
         runtimeDir: dir,
-        respawnThrottle: new DaemonRespawnThrottle({
-          maxAttempts: 1,
-          windowMs: 60_000,
-          now: () => nowMs
-        }),
-        launcher: async () => ({
-          launchNonce: idB.launchNonce,
-          observedIdentity: idB,
-          shutdown: async () => {}
-        })
+        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
+        launcher: async () => {
+          shutLaunches++
+          enteredLaunch.resolve()
+          await shutGate.promise
+          return { launchNonce: 'never', observedIdentity: idB, shutdown: async () => {} }
+        }
       })
-      await throttled.ensureRunning()
-      const respawnOlder = createCurrentDaemonRespawnHandler(throttled, () => idA)
-      await expect(respawnOlder('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError)
-      await expect(respawnOlder('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError)
-      nowMs += 60_000
-      await respawnOlder('daemon_died')
-      expect(trackMock).toHaveBeenCalledTimes(1)
+      const shutRespawn = createCurrentDaemonRespawnHandler(shutSpawner, () => idA)
+      const inFlight = shutRespawn('daemon_died')
+      await enteredLaunch.promise
+      const queued = shutRespawn('daemon_died')
+      const queuedResult = queued.then(
+        () => 'resolved',
+        (err: unknown) => (err instanceof Error ? err.message : String(err))
+      )
+      const shutdownPromise = shutSpawner.shutdown()
+      shutGate.resolve()
+      await expect(inFlight).rejects.toThrow('shut down during startup')
+      await shutdownPromise
+      expect(await queuedResult).toContain('canceled during shutdown')
+      expect(shutLaunches).toBe(1)
+      expect(shutSpawner.getHandle()).toBeNull()
 
       // Exit listener isolates throwing console.warn and rejects reused PIDs from an older incarnation.
       warnSpy.mockImplementation(() => {

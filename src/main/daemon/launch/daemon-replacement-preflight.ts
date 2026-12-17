@@ -73,7 +73,7 @@ type ReplacementPreflightOptions = {
   tryLiveHandover?: LiveHandoverFn
   launchNonce: string
   signal?: AbortSignal
-  onIncumbentReplaced?: (identity: DaemonPidOwner) => void
+  onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
 }
 
 export async function reclaimPreviousBootDaemonPid(
@@ -308,9 +308,8 @@ export async function prepareDaemonReplacement(
   }
   if (attributedReason || killOutcome.killed) {
     trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
-    if (incumbent) {
-      options.onIncumbentReplaced?.(incumbent)
-    }
+    // Pass the proven incumbent only when cleanup actually stopped it; pass null for attributed self-retirement.
+    options.onIncumbentReplaced?.(killOutcome.killed ? (incumbent ?? null) : null)
   }
   return null
 }

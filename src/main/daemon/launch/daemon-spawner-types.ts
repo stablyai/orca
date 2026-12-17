@@ -51,7 +51,7 @@ export type DaemonLauncher = (
   restartOwner?: DaemonEndpointIdentity | null,
   isRestartCanceled?: () => boolean,
   replaceReason?: DaemonReplaceReason,
-  onIncumbentReplaced?: (identity: DaemonPidOwner) => void
+  onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonEnsureRunningOptions = {
@@ -59,8 +59,8 @@ export type DaemonEnsureRunningOptions = {
   replaceReason?: DaemonReplaceReason
   /** Clear any cached handle only after respawn throttle admission succeeds. */
   clearHandleOnAdmit?: boolean
-  /** Notified as soon as launch preflight proves an incumbent stopped, even if spawn later fails. */
-  onIncumbentReplaced?: (identity: DaemonPidOwner) => void
+  /** Notified when preflight stops an incumbent (identity) or attributes self-retirement (null). */
+  onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
 }
 
 export type DaemonSpawnerOptions = {

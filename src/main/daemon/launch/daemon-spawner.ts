@@ -138,6 +138,10 @@ export class DaemonSpawner {
     return this.handle
   }
 
+  getShutdownGeneration(): number {
+    return this.shutdownGeneration
+  }
+
   // Forget a dead process so ensureRunning can launch its replacement.
   resetHandle(): void {
     this.handle = null

@@ -35,7 +35,7 @@ export async function replaceStaleOrMismatchedDaemon(
       incumbentPid?: number
       incumbentClient?: DaemonClient
     }) => Promise<LiveHandoverAttemptResult>
-    onIncumbentReplaced?: (identity: DaemonPidOwner) => void
+    onIncumbentReplaced?: (identity: DaemonPidOwner | null) => void
   },
   deps: StaleDaemonReplacementDeps
 ): Promise<DaemonProcessHandle | null> {
