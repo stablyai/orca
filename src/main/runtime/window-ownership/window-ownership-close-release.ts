@@ -105,8 +105,7 @@ export async function runReleaseWindowClaims(params: {
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
   readonly groups?: WindowGroupOwnership
-  readonly discardUnsavedBrowserPages?: boolean
-}): Promise<boolean> {
+}): Promise<void> {
   const { state, ports, windowKey, item, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (params.groups?.isTabWindow(windowKey)) {
     const tabClaims = state.claimsByWindow.get(windowKey) ?? []
@@ -125,18 +124,18 @@ export async function runReleaseWindowClaims(params: {
           reason: 'target_not_ready'
         })
       }
-      return false
+      return
     }
-    const { discardUnsavedBrowserPages: discard } = params
-    return await params.groups.releaseNow(windowKey, item, 'release', false, undefined, discard)
+    await params.groups.releaseNow(windowKey, item, 'release', false)
+    return
   }
   const claims = state.claimsByWindow.get(windowKey)
   if (!claims || claims.length === 0) {
-    return true
+    return
   }
   const preview = releaseWindowClaims(state.currentWindowClaims(), windowKey, item)
   if (preview.affectedWindowKeys.length === 0) {
-    return true
+    return
   }
   const closesWindow = preview.windowsToClose.includes(windowKey)
   const targetItemId = item ? claimItemIdentity(item) : null
@@ -160,16 +159,14 @@ export async function runReleaseWindowClaims(params: {
         reason: 'target_not_ready'
       })
     }
-    return false
+    return
   }
-  return await executeClaimMutationReconcile({
+  await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey, item),
     reason: 'release',
-    quiesceTimeoutMs,
-    discardUnsavedBrowserPages: params.discardUnsavedBrowserPages,
-    retry: { kind: 'release', windowKey, ...(item ? { item } : {}) }
+    quiesceTimeoutMs
   })
 }
 
@@ -180,15 +177,14 @@ export async function runReleaseWindowClaimItems(params: {
   readonly items: readonly WindowClaim[]
   readonly quiesceTimeoutMs: number
   readonly targetReadyTimeoutMs: number
-  readonly discardUnsavedBrowserPages?: boolean
-}): Promise<boolean> {
+}): Promise<void> {
   const { state, ports, items, quiesceTimeoutMs, targetReadyTimeoutMs } = params
   if (items.length === 0) {
-    return true
+    return
   }
   const preview = releaseWindowClaimItems(state.currentWindowClaims(), items)
   if (preview.affectedWindowKeys.length === 0) {
-    return true
+    return
   }
   const itemIds = new Set(items.map((claim) => claimItemIdentity(claim)))
   const closingSet = new Set(preview.windowsToClose)
@@ -222,16 +218,14 @@ export async function runReleaseWindowClaimItems(params: {
         })
       }
     }
-    return false
+    return
   }
-  return await executeClaimMutationReconcile({
+  await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaimItems(current, items),
     reason: 'release',
-    quiesceTimeoutMs,
-    discardUnsavedBrowserPages: params.discardUnsavedBrowserPages,
-    retry: { kind: 'releaseItems', items }
+    quiesceTimeoutMs
   })
 }
 
@@ -264,8 +258,7 @@ export async function runWindowClosedTransfer(params: {
     beforeCommit,
     quiesceTimeoutMs,
     ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
-    skipCloseWindows: true,
-    retry: { kind: 'release', windowKey }
+    skipCloseWindows: true
   })
 }
 
@@ -278,7 +271,7 @@ export async function runGuardedWindowClosing(params: {
   readonly enqueueMutation: (task: () => Promise<void>) => Promise<void>
   readonly groups?: WindowGroupOwnership
 }): Promise<boolean> {
-  const { state, windowKey, enqueueMutation } = params
+  const { state, ports, windowKey, bounds, quiesceTimeoutMs, enqueueMutation, groups } = params
   if (windowKey === MAIN_WINDOW_KEY || state.frozenForQuit) {
     return true
   }
@@ -290,8 +283,13 @@ export async function runGuardedWindowClosing(params: {
   try {
     await enqueueMutation(async () => {
       transferred = await runWindowClosedTransfer({
-        ...params,
-        skipQuiesce: false
+        state,
+        ports,
+        windowKey,
+        bounds,
+        quiesceTimeoutMs,
+        skipQuiesce: false,
+        groups
       })
     })
     return transferred

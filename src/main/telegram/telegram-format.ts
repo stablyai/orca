@@ -2,6 +2,7 @@
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
+import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
@@ -9,12 +10,11 @@ export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
 const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
-// Why: a glob `**` (`src/**/x`) is text even inside bold, and so is one that would open bold in math (`2**10`,
-// `x**2`); a closer beside a digit still closes (`**1**st`).
-const GLOB_STARS = String.raw`(?<=[/\\])\*\*(?=[/\\]|\.\w)`
+// Why: `**` that would open bold in math (`2**10`, `x**2`) is text; a closer beside a digit still
+// closes (`**1**st`).
 const MATH_STARS = String.raw`(?<=\d)\*\*(?=[A-Za-z0-9])|(?<=[A-Za-z])\*\*(?=\d)`
 const BOLD = new RegExp(
-  String.raw`(?!${GLOB_STARS}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_STARS}|(?!\*\*).)+)(?<=\S)(?!${GLOB_STARS})\*\*`,
+  String.raw`(?!${GLOB_DOUBLE_STAR_PATTERN}|${MATH_STARS})\*\*(?=[^\s*])((?:${GLOB_DOUBLE_STAR_PATTERN}|(?!\*\*).)+)(?<=\S)(?!${GLOB_DOUBLE_STAR_PATTERN})\*\*`,
   'g'
 )
 

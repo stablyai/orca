@@ -1,7 +1,15 @@
 // Anchored side popover for answering a bot's item directly from the Activity inbox without switching
 // workspaces. Reuses BotItemView so quick replies, multi-step asks, comments, attachments, status and
 // snooze behave identically to the bot's Home panel.
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import React, {
+  useCallback,
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
 import { overlayFocusContains } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -67,12 +75,15 @@ export function ActivityInboxBotItemPopover({
   onOpenInBot: () => void
   renderAnchor: (controlsId: string, anchorRef: React.Ref<HTMLDivElement>) => React.ReactNode
 }): React.JSX.Element {
+  const itemKey = `${bot.hostId}\0${bot.id}\0${item.uid}`
+  const [goneKey, setGoneKey] = useState<string | null>(null)
+  const onItemGone = useCallback(() => setGoneKey(itemKey), [itemKey])
   return (
     <ActivityInboxBotItemPopoverFrame
       bot={bot}
       itemTitle={item.title}
       open={open}
-      canOpenInBot={canOpenInBot}
+      canOpenInBot={canOpenInBot && goneKey !== itemKey}
       onOpenChange={onOpenChange}
       onOpenInBot={onOpenInBot}
       renderAnchor={renderAnchor}
@@ -85,6 +96,7 @@ export function ActivityInboxBotItemPopover({
           listed={item}
           takeFocus={canBotItemPaneTakeFocus}
           commentRef={commentRef}
+          onGone={onItemGone}
         />
       )}
     </ActivityInboxBotItemPopoverFrame>
