@@ -52,12 +52,11 @@ export function AutomationBotTargetFields({
   const choice = botResultsToChoice(target.resultsTo)
   const posted = typeof target.resultsTo === 'object' ? target.resultsTo : null
   const reactId = useId()
+  const runsInLabel = t('automations.botTarget.runsIn', 'Runs in')
+  const resultsToLabel = t('automations.botTarget.resultsTo', 'Send results to')
   return (
     <div className="flex flex-col gap-4">
-      <Field
-        labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
-        label={t('automations.botTarget.runsIn', 'Runs in')}
-      >
+      <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={runsInLabel}>
         <Select
           value={target.chat ? RUNS_IN_SAVED_CHAT : target.runsIn}
           onValueChange={(next: AutomationBotTarget['runsIn'] | typeof RUNS_IN_SAVED_CHAT) => {
@@ -73,7 +72,7 @@ export function AutomationBotTargetFields({
             }
           }}
         >
-          <SelectTrigger className="w-full">
+          <SelectTrigger aria-label={runsInLabel} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
@@ -89,17 +88,14 @@ export function AutomationBotTargetFields({
         </Select>
       </Field>
       {agentField}
-      <Field
-        labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
-        label={t('automations.botTarget.resultsTo', 'Send results to')}
-      >
+      <Field labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS} label={resultsToLabel}>
         <Select
           value={choice}
           onValueChange={(next: BotResultsToChoice) =>
             onChange({ ...target, resultsTo: botResultsToOf(next) })
           }
         >
-          <SelectTrigger className="w-full">
+          <SelectTrigger aria-label={resultsToLabel} className="w-full">
             <SelectValue />
           </SelectTrigger>
           <SelectContent position="popper" side="bottom" align="start" sideOffset={4}>
@@ -139,6 +135,10 @@ export function AutomationBotTargetFields({
                     'A Linear issue (connect Linear first)'
                   )}
             </SelectItem>
+            {/* CLI-saved --results-to owner; offered only once saved, with no new desktop picker. */}
+            {target.resultsTo === 'owner' ? (
+              <SelectItem value="owner">{botResultsPlace('owner')}</SelectItem>
+            ) : null}
             <SelectItem value="none">
               {t('automations.botTarget.resultsToNone', 'Nowhere')}
             </SelectItem>

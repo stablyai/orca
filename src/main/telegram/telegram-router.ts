@@ -1,6 +1,11 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
-import { botMemberSource, type Bot } from '../../shared/bot-types'
-import type { TelegramMessage, TelegramUpdate } from './telegram-api-types'
+import {
+  LocalConnectorAdmission,
+  localConnectorContextItem,
+  localSenderRole
+} from '../local-connectors/admission'
+import type { Bot } from '../../shared/bot-types'
+import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
   displayNameOf,
@@ -9,34 +14,43 @@ import {
   parseTelegramCallbackDecision,
   stripMention,
   telegramConversationExternalId,
+  telegramGreetingNotice,
+  telegramTurnAwayNotice,
   toTelegramBotRef,
   type TelegramBotRef,
   type TelegramConversationTarget,
   type TelegramRouteDecision
 } from './telegram-addressing'
 import type { TelegramBotCredential } from './telegram-credential-store'
+import { hasTelegramAttachments } from './telegram-media'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
-const UNAUTH_COOLDOWN_MS = 3_600_000
 const DM_MAX_AGE_SEC = 86_400
 const GROUP_MAX_AGE_SEC = 1_800
 const ANDROID_TOPIC_WINDOW_MS = 10_000
+const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
 export class TelegramRouter {
-  private readonly noticeAt = new Map<string, number>()
+  private readonly admission: LocalConnectorAdmission
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
-  private readonly teammateCtx = new Map<string, string[]>()
 
   constructor(
     private readonly deps: {
       stateStore: TelegramStateStore
       recentContext: TelegramRecentContext
       getBot: (botId: string) => Bot | null
+      /** A bot connected by token has no owner yet: true when this DM's text is its pair code. */
+      claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
       onChatMigrated?: (oldId: string, newId: string) => void
       now?: () => number
     }
-  ) {}
+  ) {
+    this.admission = new LocalConnectorAdmission('telegram', { now: deps.now })
+  }
+
+  clearTeammateContext = (telegramBotId: string): void =>
+    this.admission.clearTeammateContext(telegramBotId)
 
   async routeUpdate(
     cred: TelegramBotCredential,
@@ -44,27 +58,31 @@ export class TelegramRouter {
   ): Promise<TelegramRouteDecision> {
     const now = this.deps.now?.() ?? Date.now()
     const bot = this.deps.getBot(cred.botId)
-    if (!bot || bot.paused) {
-      return { kind: 'ignore' }
-    }
-    const claimed = await this.deps.stateStore.claimMessage(
-      cred.telegramBotId,
-      `u:${update.update_id}`,
-      now
-    )
-    if (!claimed) {
-      return { kind: 'ignore' }
+    if (
+      !bot ||
+      (bot.paused && (!update.message || !cred.ownerUserId)) ||
+      !(await this.deps.stateStore.claimMessage(cred.telegramBotId, `u:${update.update_id}`, now))
+    ) {
+      return IGNORE
     }
     const botRef = toTelegramBotRef(cred)
+    if (!cred.ownerUserId) {
+      return this.routeUnclaimed(botRef, bot, update.message)
+    }
     if (update.callback_query) {
       const role =
-        this.authorize(botRef, bot, String(update.callback_query.from.id)) ?? 'unauthorized'
+        localSenderRole(
+          bot,
+          'telegram',
+          botRef.telegramBotId,
+          botRef.ownerUserId,
+          String(update.callback_query.from.id)
+        ) ?? 'unauthorized'
       return parseTelegramCallbackDecision(botRef, bot, update.callback_query, role)
     }
-    if (update.channel_post || !update.message) {
-      return { kind: 'ignore' }
-    }
-    return this.routeMessage(botRef, bot, update.message, now)
+    return update.channel_post || !update.message
+      ? IGNORE
+      : this.routeMessage(botRef, bot, update.message, now)
   }
 
   /** Undoes this update's claims after its handler failed, so the poller's retry is not ignored. */
@@ -89,54 +107,63 @@ export class TelegramRouter {
       )
       this.deps.recentContext.migrateChat(botId, msg.chat.id, msg.migrate_to_chat_id)
       moved.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
-      return { kind: 'ignore' }
+      return IGNORE
     }
     const from = msg.from
-    if (!from || from.is_bot || String(from.id) === botId) {
-      return { kind: 'ignore' }
+    if (!from) {
+      return IGNORE
     }
+    const author = { id: String(from.id), name: displayNameOf(from), fromBot: from.is_bot }
     if (
+      this.admission.isIgnoredSender(author, botId) ||
       !(await this.deps.stateStore.claimMessage(botId, `m:${msg.chat.id}:${msg.message_id}`, now))
     ) {
-      return { kind: 'ignore' }
+      return IGNORE
     }
-    const senderId = String(from.id)
-    const senderName = displayNameOf(from)
     await this.deps.stateStore.recordPerson(
       botId,
-      { userId: senderId, name: senderName, username: from.username },
+      { userId: author.id, name: author.name, username: from.username },
       now
     )
     const rawText = (msg.text ?? msg.caption ?? '').trim()
-    const role = this.authorize(botRef, bot, senderId)
     const ageSec = Math.floor(now / 1000) - msg.date
 
     if (msg.chat.type === 'private') {
       if (ageSec > DM_MAX_AGE_SEC) {
-        return { kind: 'ignore' }
+        return IGNORE
       }
       const topicKey = `${botId}:${msg.chat.id}`
       if (msg.forum_topic_created && msg.message_thread_id) {
         this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
-        return { kind: 'ignore' }
+        return IGNORE
       }
-      let threadId = msg.is_topic_message ? msg.message_thread_id : undefined
-      const recent = threadId === undefined ? this.privateTopics.get(topicKey) : undefined
+      let threadId =
+        msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
+      const recent =
+        msg.message_thread_id === undefined ? this.privateTopics.get(topicKey) : undefined
       if (recent && now - recent.at <= ANDROID_TOPIC_WINDOW_MS) {
         threadId = recent.threadId
         this.privateTopics.delete(topicKey)
       }
-      if (!role) {
-        return this.maybeUnauth(botRef, bot, msg, senderId, now, threadId)
+      const decision = this.admission.evaluate(
+        bot,
+        botRef.ownerUserId,
+        {
+          accountId: botId,
+          place: { kind: 'dm', chatId: String(msg.chat.id) },
+          author,
+          text: rawText
+        },
+        now
+      )
+      if (decision.kind === 'notice') {
+        return telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, threadId)
+      }
+      if (decision.kind !== 'admit') {
+        return IGNORE
       }
       if (rawText === '/start') {
-        return {
-          kind: 'notice',
-          botRef,
-          chatId: msg.chat.id,
-          messageThreadId: threadId,
-          text: `Hi ${senderName}! Send me a message anytime to ask ${bot.name}.`
-        }
+        return telegramGreetingNotice(botRef, msg.chat.id, author.name, bot.name, threadId)
       }
       const target: TelegramConversationTarget = threadId
         ? { telegramBotId: botId, chatId: msg.chat.id, kind: 'topic', threadId }
@@ -149,32 +176,37 @@ export class TelegramRouter {
         externalId: telegramConversationExternalId(target),
         target,
         text: rawText,
-        senderId,
-        senderName,
-        role,
+        senderId: author.id,
+        senderName: author.name,
+        role: decision.role,
         isDm: true,
-        isNewThread: false
+        isNewThread: false,
+        context: []
       }
     }
 
     if (msg.chat.type !== 'group' && msg.chat.type !== 'supergroup') {
-      return { kind: 'ignore' }
+      return IGNORE
     }
     await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
     if (ageSec > GROUP_MAX_AGE_SEC) {
-      return { kind: 'ignore' }
+      return IGNORE
     }
-    const isTopic = Boolean(
+    const topicId =
       msg.chat.is_forum && msg.message_thread_id && msg.message_thread_id !== 1
-    )
-    const topicId = isTopic ? msg.message_thread_id : undefined
-    this.deps.recentContext.push(botId, msg.chat.id, topicId, {
-      messageId: msg.message_id,
-      senderName,
-      senderUsername: from.username,
-      text: rawText,
-      timestampSec: msg.date
-    })
+        ? msg.message_thread_id
+        : undefined
+    const isTopic = topicId !== undefined
+    // A paused bot keeps nothing, so no paused message reaches a later request's context.
+    if (!bot.paused) {
+      this.deps.recentContext.push(botId, msg.chat.id, topicId, {
+        messageId: msg.message_id,
+        senderId: author.id,
+        senderName: author.name,
+        text: rawText,
+        timestampSec: msg.date
+      })
+    }
     const addressed = isBotAddressed(msg, botId, botRef.botUsername)
     const reply = getRealReply(msg)
     const bound =
@@ -183,24 +215,34 @@ export class TelegramRouter {
         : reply
           ? this.deps.stateStore.findThreadByReply(botId, msg.chat.id, reply.message_id)
           : null
-    if (!addressed && !bound) {
-      return { kind: 'ignore' }
+    const hasMedia = hasTelegramAttachments(msg)
+    if (
+      !rawText &&
+      !hasMedia &&
+      localSenderRole(bot, 'telegram', botId, botRef.ownerUserId, author.id)
+    ) {
+      return IGNORE
     }
-    if (!role) {
-      if (addressed) {
-        return this.maybeUnauth(botRef, bot, msg, senderId, now, topicId)
-      }
-      if (isTopic && bound && rawText) {
-        const prev = this.teammateCtx.get(bound.conversationId) ?? []
-        this.teammateCtx.set(
-          bound.conversationId,
-          [...prev, `- ${senderName}: ${rawText}`].slice(-20)
-        )
-      }
-      return { kind: 'ignore' }
+    const decision = this.admission.evaluate(
+      bot,
+      botRef.ownerUserId,
+      {
+        accountId: botId,
+        place: { kind: 'group', chatId: String(msg.chat.id), threadId: bound?.conversationId },
+        author,
+        text: rawText || null,
+        hasContent: Boolean(rawText || hasMedia),
+        mentioned: addressed,
+        addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
+        bufferTeammate: isTopic
+      },
+      now
+    )
+    if (decision.kind === 'notice') {
+      return telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, topicId)
     }
-    if (isTopic && !addressed && bound && addressesOther(msg, botId, botRef.botUsername)) {
-      return { kind: 'ignore' }
+    if (decision.kind !== 'admit') {
+      return IGNORE
     }
     const rootMessageId = bound?.rootMessageId ?? msg.message_id
     const target: TelegramConversationTarget =
@@ -208,24 +250,30 @@ export class TelegramRouter {
         ? { telegramBotId: botId, chatId: msg.chat.id, kind: 'topic', threadId: topicId }
         : { telegramBotId: botId, chatId: msg.chat.id, kind: 'chain', rootMessageId }
     const externalId = telegramConversationExternalId(target)
-    await this.deps.stateStore.bindThread(botId, {
-      conversationId: externalId,
-      botId: bot.id,
-      chatId: msg.chat.id,
-      kind: target.kind,
-      threadId: target.threadId,
-      rootMessageId: target.rootMessageId,
-      messageIds: target.kind === 'chain' ? [rootMessageId, msg.message_id] : [msg.message_id],
-      updatedAt: now
-    })
-    const ring = !bound
-      ? this.deps.recentContext.formatContextBlock(botId, msg.chat.id, topicId, msg.message_id)
-      : null
-    const buffered = this.teammateCtx.get(externalId)
-    this.teammateCtx.delete(externalId)
-    const team = buffered?.length
-      ? `<teammate_context>\n${buffered.join('\n')}\n</teammate_context>`
-      : null
+    try {
+      await this.deps.stateStore.bindThread(botId, {
+        conversationId: externalId,
+        botId: bot.id,
+        chatId: msg.chat.id,
+        kind: target.kind,
+        threadId: target.threadId,
+        rootMessageId: target.rootMessageId,
+        messageIds: target.kind === 'chain' ? [rootMessageId, msg.message_id] : [msg.message_id],
+        updatedAt: now
+      })
+    } catch (error) {
+      decision.restoreTeammateContext()
+      throw error
+    }
+    const recent = bound
+      ? []
+      : this.deps.recentContext.readContextItems(
+          botId,
+          msg.chat.id,
+          topicId,
+          msg.message_id,
+          (id) => localSenderRole(bot, 'telegram', botId, botRef.ownerUserId, id)
+        )
     return {
       kind: 'message',
       bot,
@@ -233,49 +281,34 @@ export class TelegramRouter {
       message: msg,
       externalId,
       target,
-      text: stripMention(rawText, botRef.botUsername),
-      senderId,
-      senderName,
-      role,
+      text: stripMention(rawText, botRef.botUsername) || (hasMedia ? '' : rawText),
+      senderId: author.id,
+      senderName: author.name,
+      role: decision.role,
       isDm: false,
       isNewThread: !bound,
-      contextBlock: [ring, team].filter(Boolean).join('\n') || undefined
+      context: [
+        ...recent,
+        ...decision.teammateContext.map((line) => localConnectorContextItem(line, null))
+      ]
     }
   }
 
-  private authorize(botRef: TelegramBotRef, bot: Bot, senderId: string) {
-    if (botRef.ownerUserId && senderId === botRef.ownerUserId) {
-      return 'owner' as const
-    }
-    const ok = bot.members.some(
-      (m) =>
-        botMemberSource(m) === 'telegram' &&
-        m.id === senderId &&
-        (!m.workspaceId || m.workspaceId === botRef.telegramBotId)
-    )
-    return ok ? ('member' as const) : null
-  }
-
-  private maybeUnauth(
+  /** Until someone claims it, the bot answers no one; only its pair code in a DM is read. */
+  private async routeUnclaimed(
     botRef: TelegramBotRef,
     bot: Bot,
-    msg: TelegramMessage,
-    senderId: string,
-    now: number,
-    threadId?: number
-  ): TelegramRouteDecision {
-    const key = `${botRef.telegramBotId}:${msg.chat.id}:${senderId}`
-    if ((this.noticeAt.get(key) ?? -Infinity) + UNAUTH_COOLDOWN_MS > now) {
-      return { kind: 'ignore' }
+    msg: TelegramMessage | undefined
+  ): Promise<TelegramRouteDecision> {
+    const from = msg?.from
+    if (!msg || msg.chat.type !== 'private' || !from || from.is_bot || !msg.text) {
+      return IGNORE
     }
-    this.noticeAt.set(key, now)
-    return {
-      kind: 'notice',
-      botRef,
-      chatId: msg.chat.id,
-      messageThreadId: threadId,
-      replyToMessageId: msg.message_id,
-      text: `Only the owner or invited people can ask ${bot.name}.`
+    if (!(await this.deps.claimOwner?.(botRef.telegramBotId, from, msg.text))) {
+      return IGNORE
     }
+    const threadId =
+      msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
+    return telegramGreetingNotice(botRef, msg.chat.id, displayNameOf(from), bot.name, threadId)
   }
 }

@@ -28,7 +28,7 @@ export function NativeChatSurface({
   surface: NativeChatSurfaceState
   working: boolean
   children: ReactNode
-  /** Extra root classes, e.g. the size container a structured chat's worker dock measures. */
+  /** Extra root classes, e.g. `relative` for panes with a sliding sheet layer. */
   className?: string
 } & Record<`data-${string}`, string | undefined>): React.JSX.Element {
   const {
@@ -54,8 +54,14 @@ export function NativeChatSurface({
       {...rootProps}
       className={cn(
         NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+        appearance.colorScheme === 'dark'
+          ? 'nc-d'
+          : appearance.colorScheme === 'light'
+            ? 'nc-l'
+            : undefined,
         // Static: focus:outline-none toggles a variable on this ::selection owner, restyling the whole transcript.
-        'flex h-full min-h-0 w-full flex-col outline-none',
+        // Size containment lets descendants size against the chat pane (`cqh`) rather than the window.
+        'flex h-full min-h-0 w-full flex-col outline-none [container-type:size]',
         className
       )}
       style={appearance}

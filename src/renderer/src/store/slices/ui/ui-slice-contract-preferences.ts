@@ -26,6 +26,7 @@ import type { CustomPet } from '../../../../../shared/pets/pet-types'
 import type { ReleaseChannel } from '../../../../../shared/updater/release-channel'
 import type { ChangelogData, UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
+import type { UsageMachine } from '../../../../../shared/agent-usage/display/usage-machine'
 import type { PersistedUIWriteBaseline } from './persisted-ui-write-baseline'
 import type { UISliceCore } from './ui-slice-contract-core'
 import type { BotSidebarView } from '../../../../../shared/bots/bot-sidebar-view'
@@ -86,6 +87,8 @@ export type UISlicePreferences = {
   setHideDetachedHeadWorkspaces: (v: boolean) => void
   hideWorkspacesFromOtherDevices: boolean
   setHideWorkspacesFromOtherDevices: (v: boolean) => void
+  hidePoppedOutWorkspaces: boolean
+  setHidePoppedOutWorkspaces: (v: boolean) => void
   alwaysShowDefaultBranchWorkspace: boolean
   setAlwaysShowDefaultBranchWorkspace: (v: boolean) => void
   explorerDisplayRootByWorktree: Record<string, string>
@@ -161,6 +164,8 @@ export type UISlicePreferences = {
   setUsagePercentageDisplay: (display: UsagePercentageDisplay) => void
   statusBarUsageMode: StatusBarUsageMode
   setStatusBarUsageMode: (mode: StatusBarUsageMode) => void
+  usageMachine: UsageMachine
+  setUsageMachine: (machine: UsageMachine) => void
   statusBarUsageFormat: StatusBarUsageFormat
   setStatusBarUsageFormat: (format: StatusBarUsageFormat) => void
 }
@@ -231,6 +236,9 @@ export type UISlicePersistence = {
   setUIZoomLevel: (level: number) => void
   editorFontZoomLevel: number
   setEditorFontZoomLevel: (level: number) => void
+  /** Per-window native chat text size override in secondary windows; null in main. */
+  nativeChatFontSize: number | null
+  setNativeChatFontSize: (size: number | null) => void
   hydratePersistedUI: (
     ui: PersistedUIState,
     source?: 'startup' | 'startup-fallback' | 'sync'
@@ -245,7 +253,7 @@ export type UISlicePersistence = {
   dismissedUpdateVersion: string | null
   dismissUpdate: (versionOverride?: string) => void
   clearDismissedUpdateVersion: () => void
-  /** Version when the sign-out notice was seen or dismissed; null = unseen. */
+  /** Sign-out event id (or legacy app version) for which the sign-out notice was seen or dismissed. */
   dismissedUnexpectedSignoutVersion: string | null
   unexpectedSignoutDismissedVersions: string[]
   dismissUnexpectedSignoutCard: (version: string) => void

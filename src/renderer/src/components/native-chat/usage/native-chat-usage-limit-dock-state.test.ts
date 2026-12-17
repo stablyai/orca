@@ -85,6 +85,7 @@ describe('usage-limit dock state machine', () => {
     expect(latestUnresolvedNativeChatUsageLimitCut(itemsWithPending, pendingSub)).toEqual({
       turnItemId: 'turn-1',
       resetsAt: 1_800_000_000_000,
+      window: 'session',
       turnEndedAt: 1500
     })
 
@@ -95,6 +96,7 @@ describe('usage-limit dock state machine', () => {
     expect(latestUnresolvedNativeChatUsageLimitCut(itemsWithPending, unknownSub)).toEqual({
       turnItemId: 'turn-1',
       resetsAt: 1_800_000_000_000,
+      window: 'session',
       turnEndedAt: 1500
     })
 

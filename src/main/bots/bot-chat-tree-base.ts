@@ -12,7 +12,10 @@ import { botOfHomeWorkspace } from '../../shared/bots/bot-homes'
 import type { BotChatOrigin, BotChatTreeChat } from '../../shared/bots/bot-chat-tree'
 import { HOME_CHAT_TITLE } from '../../shared/bots/bot-chat-tree-model'
 import { botHomeRoots, botHomes, type BotHomeOf } from '../../shared/bots/bot-home-of'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import {
+  CONNECTOR_SOURCE_NAMES,
+  type ExternalConversationLink
+} from '../../shared/connectors/external-conversation-link'
 import {
   isOrcaSessionId,
   type OrcaSessionId
@@ -237,9 +240,9 @@ export function buildBotChatBase(
     }
   }
   for (const link of inputs.links) {
-    // Discord and Telegram have no separate tree mark; their threads show as side chats.
-    const origin: BotChatOrigin =
-      link.source === 'discord' || link.source === 'telegram' ? 'side' : link.source
+    const origin: BotChatOrigin = Object.hasOwn(CONNECTOR_SOURCE_NAMES, link.source)
+      ? link.source
+      : 'side'
     originBySessionId.set(rootOf(link.sessionId), {
       origin,
       ...(link.place ? { label: link.place } : {}),

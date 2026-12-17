@@ -2,7 +2,6 @@ import type { OnboardingAgentSurfaceCohort } from '../../../../shared/telemetry/
 import { ProtectedSecretPersistence } from '../../../credentials/protected-secret-persistence'
 import { hydrateProfileSecretsForLoad } from '../../loading-store/profile-loading/hydrate-profile-secrets'
 import { Store } from '../../loading-store/store'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { ensureProfileStatePreMigrationBackup } from '../backup/profile-state-pre-migration-backup'
 import { runProfileStateBackupWorker } from '../backup/profile-state-backup-worker'
 import {
@@ -14,15 +13,21 @@ import {
   ProfileStateWorkerAuthority,
   type ProfileStateWorkerAuthorityOptions
 } from '../profile-state-worker-authority'
-import { openProfileStateDatabaseReadOnly } from '../database/profile-state-database'
-import { ProfileStateDatabaseOpenError } from '../database/profile-state-database-errors'
+import {
+  openProfileStateDatabaseReadOnly,
+  ProfileStateWalSharedMemoryError
+} from '../database/profile-state-database'
+import {
+  isNonCorruptProfileStateOpenError,
+  ProfileStateDatabaseOpenError
+} from '../database/profile-state-database-errors'
 import { ProfileStateRecoveryRequiredError } from '../recovery/profile-state-recovery-required'
 import { ProfileStateWriterError } from '../writer/profile-state-writer-errors'
 
 // Startup waits on this copy; a stalled disk must fall back to skipping the repairs, not hang the boot.
 const STARTUP_BACKUP_TIMEOUT_MS = 30_000
 
-/** Publish state only after a worker owns its exact bootstrap revision. */
+/** Hand off the admitted revision, including when the first write opens the worker. */
 export async function createLiveProfileStateStore(
   options: ProfileStateStoreFactoryOptions & {
     assignOnboardingAgentSurfaceCohort?: () => OnboardingAgentSurfaceCohort
@@ -36,17 +41,30 @@ export async function createLiveProfileStateStore(
   // Consume before retirement to preserve the bootstrap revision fence.
   const parsed = initial.takeParsedState?.()
   const serializedState = initial.serializedState
-  const authority = new ProfileStateWorkerAuthority(
-    initial.authority.retireForWorker(),
-    workerOptions
-  )
-  let workerReady = false
+  let admitted = false
+  // Before admission, the startup recovery path owns error reporting.
+  const authority = new ProfileStateWorkerAuthority(initial.authority.retireForWorker(), {
+    ...workerOptions,
+    onFailure: (error) => {
+      if (admitted) {
+        workerOptions.onFailure?.(error)
+      }
+    },
+    onSaveDelayChanged: (delayed) => {
+      if (admitted) {
+        workerOptions.onSaveDelayChanged?.(delayed)
+      }
+    }
+  })
   try {
-    await authority.ready
-    workerReady = true
-    // COMPAT(layout-owner): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
+    // Newly created and migrated databases were just validated. Existing files still need
+    // the worker's off-main integrity check, schema upgrades and writable revision fence.
+    if (prepared.classification === 'sqlite-only' || prepared.classification === 'both') {
+      await authority.assertCurrentRevision()
+    }
+    admitted = true
+    // COMPAT(profile-pre-migration-backup): profile copy before the layout repairs at load; remove one release after the window-owned path is deleted.
     const skipLayoutOwnerLoadRepairs =
-      ORCA_LAYOUT_OWNER_IS_MAIN &&
       (await ensureProfileStatePreMigrationBackup(options.databaseFile, options.profileId, (job) =>
         runProfileStateBackupWorker(job, {
           workerPath: workerOptions.backupWorkerPath,
@@ -90,8 +108,15 @@ export async function createLiveProfileStateStore(
     } catch (closeError) {
       console.error('[persistence] Failed to close a refused profile writer:', closeError)
     }
-    if (!workerReady) {
-      if (error instanceof ProfileStateDatabaseOpenError && error.code !== 'newer-schema') {
+    if (!admitted) {
+      if (error instanceof ProfileStateDatabaseOpenError && error.code === 'wal-shm-unsupported') {
+        // The writer sends only the code, message and SQLite cause. We already know its path.
+        throw new ProfileStateWalSharedMemoryError(options.databaseFile, error.cause)
+      }
+      if (
+        error instanceof ProfileStateDatabaseOpenError &&
+        !isNonCorruptProfileStateOpenError(error)
+      ) {
         throw new ProfileStateRecoveryRequiredError(options, error)
       }
       if (error instanceof ProfileStateWriterError) {
@@ -100,9 +125,15 @@ export async function createLiveProfileStateStore(
         } catch (openError) {
           if (
             openError instanceof ProfileStateDatabaseOpenError &&
-            openError.code !== 'newer-schema'
+            !isNonCorruptProfileStateOpenError(openError)
           ) {
             throw new ProfileStateRecoveryRequiredError(options, openError)
+          }
+          if (
+            openError instanceof ProfileStateDatabaseOpenError &&
+            openError.code === 'wal-shm-unsupported'
+          ) {
+            throw openError
           }
         }
       }

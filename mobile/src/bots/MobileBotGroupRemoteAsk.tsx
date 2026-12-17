@@ -17,7 +17,8 @@ import {
 } from '../session/native-chat/transcript/messages/MobileNativeChatEventRow'
 import {
   scaledType,
-  stylesSheet
+  stylesSheet,
+  TRANSCRIPT_GLYPH_SLOT
 } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
 import { typography } from '../theme/mobile-theme'
 import { groupStylesSheet } from './mobile-bot-group-styles'
@@ -52,7 +53,7 @@ export function MobileBotGroupRemoteAsk({
     return (
       <View style={messageStyles.row}>
         <MobileNativeChatEventRow
-          icon={<MobileBotAvatar avatar={identity.avatar} size={14} />}
+          icon={<MobileBotAvatar avatar={identity.avatar} size={TRANSCRIPT_GLYPH_SLOT} />}
           label={`${ask.name} · ${status}`}
           details={detail ? <Text style={[styles.label, metaScale]}>{detail}</Text> : null}
           disclosureKey={`group-remote-ask:${ask.requestId}`}

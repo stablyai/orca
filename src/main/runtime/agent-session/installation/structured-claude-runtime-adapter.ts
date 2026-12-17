@@ -53,6 +53,7 @@ export type StructuredClaudeRuntimeAdapterDeps = {
   onDispatchSettledLate?: ClaudeStructuredSessionAdapterDeps['onDispatchSettledLate']
   onUserRenamed?: ClaudeStructuredSessionAdapterDeps['onUserRenamed']
   onChildWorkEvidence?: ClaudeStructuredSessionAdapterDeps['onChildWorkEvidence']
+  backgroundCompaction?: ClaudeStructuredSessionAdapterDeps['backgroundCompaction']
   logger?: ClaudeStructuredSessionAdapterDeps['logger']
 }
 
@@ -122,8 +123,11 @@ export function createStructuredClaudeRuntimeAdapter(
       const record = store.getRecord(sessionId)
       const currentFence = record?.lease.runtimeFence ?? fence
       const head = record ? agentSessionProviderHandleChainHead(record.providerHandleChain) : null
+      if (!head) {
+        // Only a start's created/adopted link opens a chain; nothing was committed, so there is no resume point to advance.
+        return
+      }
       if (
-        head &&
         agentSessionProviderHandlesEqual(
           head.handle,
           claudeProviderHandle(providerSessionId, leafUuid)
@@ -167,6 +171,7 @@ export function createStructuredClaudeRuntimeAdapter(
     ...(deps.onDispatchSettledLate ? { onDispatchSettledLate: deps.onDispatchSettledLate } : {}),
     ...(deps.onUserRenamed ? { onUserRenamed: deps.onUserRenamed } : {}),
     ...(deps.onChildWorkEvidence ? { onChildWorkEvidence: deps.onChildWorkEvidence } : {}),
+    ...(deps.backgroundCompaction ? { backgroundCompaction: deps.backgroundCompaction } : {}),
     ...(deps.logger ? { logger: deps.logger } : {}),
     ...openClaudeConnectionOf(deps),
     ...(deps.readProcessStartTime ? { readProcessStartTime: deps.readProcessStartTime } : {})

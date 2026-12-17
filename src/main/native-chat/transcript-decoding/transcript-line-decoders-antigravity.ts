@@ -15,6 +15,10 @@ export function decodeAntigravityTranscriptLine(
   return record ? decodeAntigravityTranscriptRecord(record) : null
 }
 
+export function isAntigravitySystemMessageRecord(record: Record<string, unknown>): boolean {
+  return extractString(record.type) === 'SYSTEM_MESSAGE'
+}
+
 export function decodeAntigravityTranscriptRecord(
   record: Record<string, unknown>
 ): { recordId: string; message: NativeChatMessage } | null {
