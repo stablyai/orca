@@ -1,3 +1,4 @@
+import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
@@ -18,45 +19,78 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-it.each(['before opening', 'during setup'])(
-  'refuses a WSL observer when its parent is replaced %s',
-  async (when) => {
-    const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
-    replaceRuntimeEnvironmentRevisions([host])
-    const wsl = 'relayed-wsl:server:wsl%3AUbuntu'
-    const ptyId = toRemoteRuntimePtyId('term_123', wsl)
-    let subscribed = false
+it('pins WSL to its parent and refuses a re-registration during setup even at the same revision', async () => {
+  const host = { id: 'server', createdAt: 1, pairingRevision: 7 }
+  replaceRuntimeEnvironmentRevisions([host])
+  const wsl = 'relayed-wsl:server:wsl%3AUbuntu'
+  const ptyId = toRemoteRuntimePtyId('term_123', wsl)
+  const frames: number[] = []
+  stubRuntimeEnvironmentBridge({
+    subscribe: async (
+      {
+        selector,
+        expectedEnvironmentPairingRevision
+      }: { selector: string; expectedEnvironmentPairingRevision?: number },
+      callbacks: RecordedRuntimeSubscriptionCallbacks
+    ) => {
+      expect(selector).toBe(wsl)
+      expect(expectedEnvironmentPairingRevision).toBe(7)
+      callbacks.onResponse({ ok: true, result: { type: 'ready' } })
+      replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
+      return {
+        unsubscribe() {},
+        sendBinary(bytes: Uint8Array) {
+          const frame = decodeTerminalStreamFrame(bytes)
+          if (frame) {
+            frames.push(frame.opcode)
+          }
+        }
+      }
+    }
+  })
+  await expect(subscribeToRuntimeTerminalData(ptyId, 'observer', () => {})).rejects.toThrow(
+    /pairing changed|removed or replaced/
+  )
+  expect(frames).not.toContain(TerminalStreamOpcode.Subscribe)
+})
+
+it.each(['end', 'early end', 'transport close'])(
+  'releases the observer abort listener on %s in a teammate view without a catalog entry',
+  async (termination) => {
+    const { signal } = new AbortController()
+    const view = 'teammate-view:person:home:agent:teammate'
+    const ptyId = toRemoteRuntimePtyId('term_123', view)
+    let end!: () => void
     stubRuntimeEnvironmentBridge({
       subscribe: async (
-        {
-          selector,
-          expectedEnvironmentPairingRevision
-        }: { selector: string; expectedEnvironmentPairingRevision?: number },
+        { selector }: { selector: string },
         callbacks: RecordedRuntimeSubscriptionCallbacks
       ) => {
-        if (selector !== wsl) {
-          throw new Error('Wrong execution host')
-        }
-        if (when === 'before opening' && expectedEnvironmentPairingRevision === 7) {
-          throw new Error('Runtime environment pairing changed')
-        }
+        expect(selector).toBe(view)
         callbacks.onResponse({ ok: true, result: { type: 'ready' } })
-        if (when === 'during setup') {
-          replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
+        end = () => {
+          if (termination === 'transport close') {
+            callbacks.onClose?.()
+          } else {
+            callbacks.onResponse({ ok: true, result: { type: 'end', streamId: 1 } })
+          }
         }
         return {
           unsubscribe() {},
-          sendBinary(bytes: Uint8Array) {
-            subscribed ||=
-              decodeTerminalStreamFrame(bytes)?.opcode === TerminalStreamOpcode.Subscribe
+          sendBinary() {
+            if (termination === 'early end') {
+              end()
+            }
           }
         }
       }
     })
-    await expect(subscribeToRuntimeTerminalData(ptyId, 'observer', () => {})).rejects.toThrow(
-      /pairing changed|removed or replaced/
-    )
-    expect(subscribed).toBe(false)
+    await subscribeToRuntimeTerminalData(ptyId, 'observer', () => {}, { signal })
+    if (termination !== 'early end') {
+      expect(getEventListeners(signal, 'abort')).toHaveLength(1)
+      end()
+    }
+    expect(getEventListeners(signal, 'abort')).toHaveLength(0)
   }
 )
 

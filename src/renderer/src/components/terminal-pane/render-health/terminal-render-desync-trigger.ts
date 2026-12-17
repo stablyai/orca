@@ -75,7 +75,6 @@ function installClickListener(): void {
   console.warn('[terminal] render-desync sentinel armed (10s post-link bursts + ⇧-capture)')
 }
 
-// A cold first click belongs only to this arming and this live terminal.
 async function captureWhenLoaded(
   listener: (event: MouseEvent) => void,
   paneKey: string,
@@ -87,16 +86,15 @@ async function captureWhenLoaded(
     if (clickListener !== listener) {
       return
     }
-    forEachLivePaneForDesyncSentinel((key, pane) => {
-      if (key !== paneKey || pane.terminal !== terminal) {
-        return
+    if (manual) {
+      const snapshot = pendingSnapshots.get(paneKey)
+      if (snapshot) {
+        implementation.persistManualRenderDesync(snapshot)
       }
-      if (manual) {
-        const snapshot = pendingSnapshots.get(paneKey)
-        if (snapshot) {
-          implementation.persistManualRenderDesync(snapshot)
-        }
-      } else {
+      return
+    }
+    forEachLivePaneForDesyncSentinel((key, pane) => {
+      if (key === paneKey && pane.terminal === terminal) {
         implementation.startRenderDesyncSampleBurst(terminal)
       }
     })

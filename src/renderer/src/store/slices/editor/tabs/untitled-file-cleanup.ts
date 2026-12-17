@@ -5,7 +5,7 @@ import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
-import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
+import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 
@@ -17,28 +17,28 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
   async function cleanup(): Promise<void> {
     const state = getState()
     const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state), file.worktreeId)
-    const owner = getEditorFileOperationContext(state, file, worktree?.path ?? null)
-    const { target, assertCurrent } = captureRuntimeTargetPairing(owner.target, undefined, () => {
-      if (getState().openFiles.some((candidate) => mayShareEditorBackingFile(candidate, file))) {
-        throw new Error('Untitled file reopened during cleanup')
-      }
-    })
-    assertCurrent()
-    const context = { ...owner, target }
-    const { deleteRuntimePath, deleteRuntimeRelativePath } = await loadChunkWithRetry(
+    const context = getEditorFileOperationContext(state, file, worktree?.path ?? null)
+    // Remote and WSL UNC deletes bypass Trash and cannot atomically check for external writes.
+    if (
+      context.target.kind !== 'local' ||
+      context.expectedExecutionHostId !== 'local' ||
+      file.runtimeEnvironmentId?.trim() ||
+      isWslUncPath(file.filePath)
+    ) {
+      return
+    }
+    const reopened = () =>
+      getState().openFiles.some((candidate) => mayShareEditorBackingFile(candidate, file))
+    const { deleteRuntimePath } = await loadChunkWithRetry(
       () => import('@/runtime/files/mutations/runtime-file-mutation-client'),
       { reloadKey: 'untitled-file-cleanup', canRecover: () => false }
     )
-    assertCurrent()
-    // An external writer can fill the placeholder while the mutation client loads.
-    const stat = await statRuntimePath(context, file.filePath)
-    if (stat.size !== 0 || stat.isDirectory) {
+    if (reopened()) {
       return
     }
-    assertCurrent()
-    if (target.kind === 'environment') {
-      await deleteRuntimeRelativePath(context, file.relativePath)
-    } else if (!file.runtimeEnvironmentId?.trim()) {
+    // An external writer can fill the placeholder while the mutation client loads.
+    const stat = await statRuntimePath(context, file.filePath)
+    if (stat.size === 0 && !stat.isDirectory && !reopened()) {
       await deleteRuntimePath(context, file.filePath)
     }
   }

@@ -1,9 +1,6 @@
-import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
-
 import type { RuntimeFileOperationArgs } from '../runtime-file-client-types'
 import {
   assertLocalFilesystemFallbackAllowed,
-  canReadRelativeRuntimeFile,
   getRelativePathInsideWorktree,
   getRemoteFileArgs,
   withSshMutationExpectation,
@@ -11,7 +8,6 @@ import {
 } from '../runtime-file-routing'
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
 import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
-import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
 import { REMOTE_RUNTIME_MAX_FILE_WRITE_CONTENT_BYTES } from '../../../../../shared/remote-runtime/remote-runtime-memory-limits'
 import { formatFileSize } from '../../../../../shared/text/format-bytes'
@@ -245,30 +241,4 @@ export async function deleteRuntimePath(
     }),
     15_000
   )
-}
-
-export async function deleteRuntimeRelativePath(
-  context: RuntimeFileOperationArgs,
-  relativePath: string,
-  recursive?: boolean
-): Promise<boolean> {
-  const target = context.target
-  if (
-    target.kind !== 'environment' ||
-    !context.worktreeId ||
-    !canReadRelativeRuntimeFile(relativePath)
-  ) {
-    return false
-  }
-  await callRuntimeFileMutation(
-    target,
-    'files.delete',
-    withSshMutationExpectation(context, {
-      worktree: toRuntimeWorktreeSelector(context.worktreeId),
-      relativePath: normalizeRelativePath(relativePath),
-      recursive
-    }),
-    15_000
-  )
-  return true
 }

@@ -82,13 +82,18 @@ export async function createUntitledFile(
             now: options.now
           }))
     if (content !== null) {
-      assertCurrent()
-      // Delete cannot atomically verify ownership or emptiness after a failed write.
-      const written = await writeRuntimeFile(context, filePath, content, undefined, {
-        expectedSignature: getDiskBaselineSignature('')
-      })
-      if (!written.ok) {
-        continue
+      try {
+        assertCurrent()
+        const written = await writeRuntimeFile(context, filePath, content, undefined, {
+          expectedSignature: getDiskBaselineSignature('')
+        })
+        if (!written.ok) {
+          continue
+        }
+      } catch (cause) {
+        // Another writer may already own the path, so leave it intact.
+        const reason = cause instanceof Error ? cause.message : String(cause)
+        throw new Error(`${reason}\nAn empty file may remain at “${filePath}”.`, { cause })
       }
     }
 

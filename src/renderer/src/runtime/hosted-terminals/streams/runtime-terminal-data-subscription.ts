@@ -54,6 +54,11 @@ export async function subscribeToRuntimeTerminalData(
   const rejectPendingLiveTail = (message: string): void => {
     settleLiveTail?.(new Error(message))
   }
+  let ended = false
+  function detachAbort(): void {
+    ended = true
+    signal?.removeEventListener('abort', close)
+  }
 
   const stream = await getRemoteRuntimeTerminalMultiplexer(target.environmentId).subscribeTerminal({
     terminal,
@@ -79,6 +84,7 @@ export async function subscribeToRuntimeTerminalData(
         settleLiveTail?.()
       },
       onEnd: () => {
+        detachAbort()
         rejectPendingLiveTail('Remote terminal ended before live output was ready.')
         options?.onEnd?.()
       },
@@ -87,17 +93,22 @@ export async function subscribeToRuntimeTerminalData(
         options?.onError?.(message)
       },
       onTransportClose: (event) => {
+        detachAbort()
         rejectPendingLiveTail('Remote terminal closed before live output was ready.')
         options?.onTransportClose?.(event)
       }
     }
   })
 
-  const close = (): void => {
-    signal?.removeEventListener('abort', close)
-    stream.close()
+  function close(): void {
+    if (!ended) {
+      detachAbort()
+      stream.close()
+    }
   }
-  signal?.addEventListener('abort', close, { once: true })
+  if (!ended) {
+    signal?.addEventListener('abort', close, { once: true })
+  }
   try {
     throwIfSignalAborted(signal)
     if (liveTailReady) {

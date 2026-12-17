@@ -1,5 +1,5 @@
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { runtimeEnvironmentPairingId } from '../../hosts/teammate-views/teammate-view-environment'
 import { runtimeEnvironmentPairingChangedError } from './runtime-environment-pairing-refresh'
 import {
   getRuntimeEnvironmentRegistration,
@@ -20,17 +20,19 @@ export function captureRuntimeTargetPairing<T extends RuntimeRpcTarget>(
   expectedRevision?: number,
   assertOperationCurrent?: () => void
 ) {
-  const id = target.kind === 'environment' ? pairingEnvironmentId(target.environmentId) : null
+  const id =
+    target.kind === 'environment' ? runtimeEnvironmentPairingId(target.environmentId) : null
   const registration = id === null ? undefined : getRuntimeEnvironmentRegistration(id)
   const revision =
     expectedRevision ??
     target[runtimeRequestGuard]?.revision ??
     (id === null ? undefined : getRuntimeEnvironmentRevision(id))
   const isCurrent = (): boolean =>
-    id === null ||
-    (revision !== undefined &&
-      getRuntimeEnvironmentRegistration(id) === registration &&
-      getRuntimeEnvironmentRevision(id) === revision)
+    id === null
+      ? revision === undefined
+      : revision !== undefined &&
+        getRuntimeEnvironmentRegistration(id) === registration &&
+        getRuntimeEnvironmentRevision(id) === revision
   const assertCurrent = (): void => {
     if (!isCurrent()) {
       throw runtimeEnvironmentPairingChangedError()

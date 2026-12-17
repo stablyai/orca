@@ -64,15 +64,11 @@ export function waitForAgentDraftInputReady(
     }
 
     if (isRemoteRuntimePtyId(ptyId)) {
-      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData)
-        .then((remoteUnsubscribe) => {
-          if (settled) {
-            remoteUnsubscribe()
-            return
-          }
-          unsubscribe = remoteUnsubscribe
-        })
-        .catch(() => finish(false))
+      const controller = new AbortController()
+      unsubscribe = () => controller.abort()
+      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData, {
+        signal: controller.signal
+      }).catch(() => finish(false))
     } else {
       unsubscribe = subscribeToPtyData(ptyId, observeData)
       // Replay early buffered Codex output to this observer without consuming xterm’s primary copy.

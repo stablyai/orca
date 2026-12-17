@@ -1,5 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import {
+  fsCreateFile,
+  fsDeletePath,
+  fsPathExists,
+  fsStat,
+  fsWriteFile,
   installRuntimeFileClientEnvironment,
   runtimeEnvironmentCall,
   runtimeEnvironmentTransportCall
@@ -108,33 +113,116 @@ it('does not page the initial disk comparison into a replacement with the same r
   expect(leaked).toEqual([])
 })
 
-it('leaves a placeholder on a substitute host when an untitled tab closes', async () => {
-  const store = createEditorStore()
-  store.setState({ activeWorkspaceExecutionHostId: 'runtime:server' })
-  replaceRuntimeEnvironmentRevisions([host])
+it('creates and seeds a teammate file without a pairing, but still checks its owner', async () => {
+  const worktreeId = 'person:home:agent:teammate'
+  const view = {
+    kind: 'environment',
+    environmentId: 'teammate-view:person:home:agent:teammate'
+  } as const
+  let current = true
   let disk: string | undefined
-  runtimeEnvironmentCall.mockImplementation(({ method }) => {
-    if (method === 'files.stat' && disk === undefined) {
+  runtimeEnvironmentCall.mockImplementation(({ selector, method }) => {
+    if (selector !== view.environmentId) {
+      throw new Error('Wrong owner')
+    }
+    if (method === 'files.stat') {
       throw new Error('ENOENT')
     }
     if (method === 'files.createFile') {
       disk = ''
-    } else if (method === 'files.delete') {
+    }
+    if (method === 'files.write') {
+      disk = 'template'
+    }
+    return { ok: true, result: { content: disk, isBinary: false } }
+  })
+  const create = () =>
+    createUntitledMarkdownFile('/repo', worktreeId, undefined, view, {
+      newFile: { extension: '.md', content: 'template' },
+      assertOperationCurrent: () => {
+        if (!current) {
+          throw new Error('View closed')
+        }
+      }
+    })
+  await create()
+  expect(disk).toBe('template')
+  const pending = create()
+  current = false
+  await expect(pending).rejects.toThrow('View closed')
+})
+
+it.each(['server', 'teammate-view:person:broken'])(
+  'rejects an unknown owner %s',
+  async (environmentId) => {
+    await expect(
+      createUntitledMarkdownFile('/repo', 'wt-1', undefined, { kind: 'environment', environmentId })
+    ).rejects.toThrow(/pairing changed/)
+  }
+)
+
+it('reports the surviving placeholder when the initial write runs out of space', async () => {
+  let disk: string | undefined
+  fsPathExists.mockResolvedValue(false)
+  fsCreateFile.mockImplementation(() => {
+    disk = ''
+  })
+  fsWriteFile.mockRejectedValue(new Error('ENOSPC'))
+  fsDeletePath.mockImplementation(() => {
+    disk = undefined
+  })
+  await expect(
+    createUntitledMarkdownFile(
+      '/repo',
+      'wt-1',
+      undefined,
+      { kind: 'local' },
+      {
+        newFile: { extension: '.md', content: 'template' }
+      }
+    )
+  ).rejects.toThrow(/ENOSPC.*[/]repo[/]untitled[.]md/s)
+  expect(disk).toBe('')
+})
+
+const untitled = {
+  filePath: '/repo/untitled.md',
+  id: '/repo/untitled.md',
+  relativePath: 'untitled.md',
+  worktreeId: 'wt-1',
+  language: 'markdown',
+  mode: 'edit',
+  isDirty: false,
+  isUntitled: true
+} as const
+
+it('never permanently deletes a remote file on the strength of an empty stat', async () => {
+  const store = createEditorStore()
+  store.setState({ activeWorkspaceExecutionHostId: 'runtime:server' })
+  replaceRuntimeEnvironmentRevisions([host])
+  let disk: string | undefined = 'external edit'
+  runtimeEnvironmentCall.mockImplementation(({ method }) => {
+    if (method === 'files.delete') {
       disk = undefined
     }
-    return { ok: true, result: { size: disk?.length } }
+    // The stat predates the external edit.
+    return { ok: true, result: { size: 0, isDirectory: false } }
   })
-  const created = await createUntitledMarkdownFile('/repo', 'wt-1', undefined, {
-    kind: 'environment',
-    environmentId: 'server'
-  })
-  const file = { ...created, id: created.filePath, runtimeEnvironmentId: 'server', isDirty: false }
-  deleteUntouchedUntitledFile(store.getState, file)
-  replaceRuntimeEnvironmentRevisions([host], { retired: [host.id], sameHost: [] })
+  deleteUntouchedUntitledFile(store.getState, { ...untitled, runtimeEnvironmentId: 'server' })
   await vi.dynamicImportSettled()
-  expect(disk).toBe('')
+  expect(disk).toBe('external edit')
+})
 
-  deleteUntouchedUntitledFile(store.getState, file)
+it('only trashes untouched local placeholders with a recoverable delete', async () => {
+  const store = createEditorStore()
+  const wsl = '//wsl.localhost/Ubuntu/repo/untitled.md'
+  const files = new Set([wsl, untitled.filePath])
+  fsStat.mockResolvedValue({ size: 0, isDirectory: false })
+  fsDeletePath.mockImplementation(({ targetPath }: { targetPath: string }) =>
+    files.delete(targetPath)
+  )
+  deleteUntouchedUntitledFile(store.getState, { ...untitled, filePath: wsl })
+  deleteUntouchedUntitledFile(store.getState, untitled)
   await vi.dynamicImportSettled()
-  expect(disk).toBeUndefined()
+  expect([...files]).toEqual([wsl])
 })

@@ -63,6 +63,7 @@ function hasClaudeModelSwitchRejection(buffer: string): boolean {
 
 function subscribeToClaudeModelSwitchData(args: {
   ptyId: string
+  signal: AbortSignal
   subscribeToData?: SubscribeToData
   watcher: (data: string) => void
 }): Promise<() => void> | (() => void) {
@@ -74,7 +75,7 @@ function subscribeToClaudeModelSwitchData(args: {
       args.ptyId,
       `desktop:native-chat-model-switch:${args.ptyId}`,
       args.watcher,
-      { startAtLiveTail: true }
+      { startAtLiveTail: true, signal: args.signal }
     )
   }
   return subscribeToPtyData(args.ptyId, args.watcher)
@@ -87,6 +88,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
   submitConfirmation?: () => boolean | void
   timeoutMs?: number
 }): ClaudeModelSwitchConfirmationObserver {
+  const controller = new AbortController()
   let armed = false
   let settled = false
   let confirmationSubmitted = false
@@ -107,6 +109,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
       return
     }
     settled = true
+    controller.abort()
     if (timeout !== null) {
       clearTimeout(timeout)
       timeout = null
@@ -157,6 +160,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
   try {
     const subscription = subscribeToClaudeModelSwitchData({
       ptyId: args.ptyId,
+      signal: controller.signal,
       subscribeToData: args.subscribeToData,
       watcher: observeData
     })
