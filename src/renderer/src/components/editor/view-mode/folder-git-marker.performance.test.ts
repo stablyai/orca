@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-import { act, renderHook } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { act, cleanup, renderHook } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { useFolderGitMarkerPresent } from './folder-git-marker'
@@ -17,7 +17,13 @@ vi.mock('@/store/folder-workspaces/folder-workspace-path-status-read', () => ({
   }
 }))
 
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+
 it('shares one missing marker read across editor remounts', async () => {
+  vi.useFakeTimers()
   const file = makeOpenFile({
     id: '/plain/a.ts',
     filePath: '/plain/a.ts',
