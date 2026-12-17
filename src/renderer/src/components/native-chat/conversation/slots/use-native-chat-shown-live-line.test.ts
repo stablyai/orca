@@ -88,10 +88,12 @@ it('keeps the shown gap line through a reasoning block without re-arming its wai
   act(() => {
     vi.advanceTimersByTime(1_500)
   })
-  expect(view.result.current.liveLine).not.toBeNull()
+  // The quiet run says it in its header; the reasoning row after it moves the line to the bottom.
+  expect([view.result.current.liveLine, view.result.current.runThinking]).toEqual([null, true])
 
   view.rerender({ messages: [ask, ran, reasoning('running')], thinking: true })
   expect(view.result.current.liveLine?.thinking).toBe(true)
+  expect(view.result.current.runThinking).toBe(false)
   view.rerender({ messages: [ask, ran, reasoning('completed')], thinking: false })
   expect(view.result.current.liveLine).not.toBeNull()
 
@@ -108,7 +110,7 @@ it('swaps the shown line for a running call or reply text in one commit, never a
   act(() => {
     vi.advanceTimersByTime(1_500)
   })
-  const shown = () => view.result.current.liveLine !== null
+  const shown = () => view.result.current.liveLine !== null || view.result.current.runThinking
   const running = () => nativeChatTrailingRunLive(view.result.current.slots) === 'step'
   const replied = () =>
     view.result.current.slots.some((slot) => slot.kind === 'message' && slot.message.id === 'reply')
@@ -145,7 +147,7 @@ function line(over: Partial<NativeChatLiveLine> = {}): NativeChatLiveLine {
 function renderShown(liveLine: NativeChatLiveLine | null, messages: NativeChatMessage[]) {
   return renderHook(
     (props: { liveLine: NativeChatLiveLine | null; messages: NativeChatMessage[] }) =>
-      useNativeChatShownLiveLine(props.liveLine, null, props.messages),
+      useNativeChatShownLiveLine(props.liveLine, null, props.messages).line,
     { initialProps: { liveLine, messages } }
   )
 }

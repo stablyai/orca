@@ -25,6 +25,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup()
   vi.useRealTimers()
+  vi.restoreAllMocks()
 })
 
 let clock = 0
@@ -306,5 +307,72 @@ it('keeps the generic line off while a terminal-backed run names its running com
   act(() => {
     vi.advanceTimersByTime(1_500)
   })
+  expect(activity()).toBeNull()
+})
+
+function call(id: string, command: string, state: 'running' | 'completed'): NativeChatMessage {
+  clock += 1
+  return {
+    id,
+    role: 'assistant',
+    source: 'transcript',
+    timestamp: clock,
+    blocks: [
+      { type: 'tool-call', name: 'Bash', input: { command }, callId: id, state },
+      ...(state === 'completed' ? [{ type: 'tool-result' as const, output: 'ok', callId: id }] : [])
+    ]
+  }
+}
+
+/** Lay the transcript window out so it draws its rows. */
+function sizeViewport(): void {
+  vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(600)
+  vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(
+    new DOMRect(0, 0, 800, 600)
+  )
+}
+
+function runHeaders(): string[] {
+  return [...document.querySelectorAll('[data-native-chat-tool-run-state]')].map(
+    (header) => header.textContent ?? ''
+  )
+}
+
+it('says Thinking in a quiet run header, not a bottom line, and the next call takes it over in place', () => {
+  sizeViewport()
+  const ran = [sent, call('c1', 'npm test', 'completed')]
+  const view = render(list('claude', ran, true))
+  expect(runHeaders()).toEqual(['npm test'])
+  act(() => {
+    vi.advanceTimersByTime(1_500)
+  })
+  expect(runHeaders()).toEqual(['npm test · Thinking'])
+  expect(activity()).toBeNull()
+  // The run's button keeps its name: the suffix is not announced.
+  expect(screen.getByRole('button', { name: 'npm test' })).toBeTruthy()
+
+  const rows = () => document.querySelectorAll('[data-native-chat-row-key]').length
+  const before = rows()
+  view.rerender(list('claude', [...ran, call('c2', 'npm run lint', 'running')], true))
+  expect(rows()).toBe(before)
+  expect(runHeaders()).toHaveLength(1)
+  expect(runHeaders()[0]).toContain('Running')
+  expect(runHeaders()[0]).not.toContain('Thinking')
+  expect(activity()).toBeNull()
+})
+
+it('drops the run header Thinking in the commit reply text mounts', () => {
+  sizeViewport()
+  const ran = [sent, call('c1', 'npm test', 'completed')]
+  const view = render(list('claude', ran, true))
+  act(() => {
+    vi.advanceTimersByTime(1_500)
+  })
+  expect(runHeaders()).toEqual(['npm test · Thinking'])
+
+  view.rerender(list('claude', [...ran, row('done', 'assistant', 'Tests pass.')], true))
+  expect(document.querySelector('[data-native-chat-message-id="done"]')).not.toBeNull()
+  expect(runHeaders()).toEqual(['npm test'])
   expect(activity()).toBeNull()
 })

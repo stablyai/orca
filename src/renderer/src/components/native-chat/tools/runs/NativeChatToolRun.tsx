@@ -1,4 +1,4 @@
-import { useContext, useMemo, useState } from 'react'
+import { use, useContext, useMemo, useState } from 'react'
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatTranscriptScrollContext } from '../../viewport/scroll/native-chat-transcript-scroll-context'
@@ -24,6 +24,7 @@ import {
   nativeChatLiveStepFacts
 } from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import { NativeChatLiveStepText } from '../../conversation/turns/NativeChatLiveStepClock'
+import { NativeChatRunThinkingContext } from '../../conversation/slots/use-native-chat-shown-live-line'
 import { NATIVE_CHAT_TOOL_ACTIVITY_COPY } from '../../../../../../shared/native-chat/tools/native-chat-tool-activity'
 import { nativeChatToolRunHeader } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 import { nativeChatToolRunIconName } from '../../../../../../shared/native-chat/tools/native-chat-tool-icon'
@@ -154,7 +155,9 @@ export function NativeChatToolRun({
   )
   const [stepLabeler] = useState(createNativeChatLiveStepLabeler)
   const stepLabel = stepFacts ? stepLabeler(stepFacts, NATIVE_CHAT_LIVE_STEP_WORDS, t) : null
-  // Between calls the run reads settled; the bottom line says the turn still works.
+  // Between calls the run reads settled; once the turn goes quiet its header says it is thinking.
+  // Only a run between calls reads the context, so its edges re-render that header alone.
+  const thinking = gap && use(NativeChatRunThinkingContext)
   const pulses = live && !gap
   // A running member row carries the live signal, so the header above it stays still.
   const headerPulses = pulses && step === undefined
@@ -227,6 +230,9 @@ export function NativeChatToolRun({
               clock={stepFacts?.startedAt != null}
               shimmer={stepFacts !== null}
               joiner="dot"
+              detail={
+                thinking ? t('components.native-chat.status.thinking', 'Thinking') : undefined
+              }
               className={
                 stepFacts
                   ? 'truncate text-chat-foreground'

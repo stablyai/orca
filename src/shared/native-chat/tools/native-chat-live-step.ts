@@ -186,6 +186,22 @@ export function nativeChatContentTail(
   return undefined
 }
 
+/** The turn's newest drawn row, reasoning included, is a run's tool work rather than reply text. */
+export function nativeChatRunEndsTurn(messages: readonly NativeChatMessage[]): boolean {
+  for (let index = messages.length - 1; index >= 0; index -= 1) {
+    const message = messages[index]!
+    if (
+      message.role !== 'system' &&
+      !message.unsent &&
+      !message.queued &&
+      message.pendingSend !== 'queued'
+    ) {
+      return message.role === 'assistant' && !nativeChatTailShowsText(message)
+    }
+  }
+  return false
+}
+
 /** What the newest row has shown so far: it changes on every streamed frame, read in O(1). */
 export function nativeChatTailRowKey(message: NativeChatMessage | undefined): string {
   if (!message) {

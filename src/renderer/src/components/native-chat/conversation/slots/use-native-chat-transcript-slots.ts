@@ -65,6 +65,7 @@ export function useNativeChatTranscriptSlots({
   slots: NativeChatTranscriptSlot[]
   forkPoint: NativeChatSideChatForkPoint | null
   liveLine: NativeChatLiveLine | null
+  runThinking: boolean
   botChat: boolean
   unfoldedForFind: boolean
 } {
@@ -300,6 +301,7 @@ export function useNativeChatTranscriptSlots({
     leaving: leavingTurnKeys,
     setLeaving: setLeavingTurnKeys
   })
-  const shownLiveLine = useNativeChatShownLiveLine(liveLine, trailingRunLive, messages)
-  return { slots, forkPoint, liveLine: shownLiveLine, botChat, unfoldedForFind }
+  const shown = useNativeChatShownLiveLine(liveLine, trailingRunLive, messages)
+  const { runThinking } = shown
+  return { slots, forkPoint, liveLine: shown.line, runThinking, botChat, unfoldedForFind }
 }

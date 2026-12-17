@@ -30,6 +30,7 @@ import {
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
 import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
+import { NativeChatRunThinkingContext } from './conversation/slots/use-native-chat-shown-live-line'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
@@ -162,6 +163,7 @@ export function NativeChatMessageList({
   const {
     slots: allSlots,
     liveLine,
+    runThinking,
     forkPoint,
     botChat,
     unfoldedForFind
@@ -368,26 +370,28 @@ export function NativeChatMessageList({
               >
                 <NativeChatBotFindUnfoldedContext value={botChat ? unfoldedForFind : undefined}>
                   <NativeChatHostClockOffsetContext value={hostWork?.hostClockOffsetMs ?? 0}>
-                    {scope.lead}
-                    <NativeChatTranscriptItems
-                      transcriptKey={transcriptKey}
-                      navigationRequest={navigationRequest}
-                      slots={slots}
-                      timedRows={timedRows}
-                      loadedMessageIds={loadedMessageIds}
-                      context={rowContext}
-                      window={transcriptWindow}
-                      isFollowingEnd={transcriptScroll.isFollowingEnd}
-                      newRowsMarker={newRows.marker}
-                    />
-                    {liveLine ? (
-                      <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
-                    ) : tailRow === 'awaiting-input' ? (
-                      <NativeChatAwaitingInputRow subject={null} pending />
-                    ) : subagentId === null ? (
-                      <NativeChatSwitchingAccountsLine agent={session.agent} />
-                    ) : null}
-                    <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
+                    <NativeChatRunThinkingContext value={runThinking}>
+                      {scope.lead}
+                      <NativeChatTranscriptItems
+                        transcriptKey={transcriptKey}
+                        navigationRequest={navigationRequest}
+                        slots={slots}
+                        timedRows={timedRows}
+                        loadedMessageIds={loadedMessageIds}
+                        context={rowContext}
+                        window={transcriptWindow}
+                        isFollowingEnd={transcriptScroll.isFollowingEnd}
+                        newRowsMarker={newRows.marker}
+                      />
+                      {liveLine ? (
+                        <NativeChatTurnActivityLine line={liveLine} context={rowContext} />
+                      ) : tailRow === 'awaiting-input' ? (
+                        <NativeChatAwaitingInputRow subject={null} pending />
+                      ) : subagentId === null ? (
+                        <NativeChatSwitchingAccountsLine agent={session.agent} />
+                      ) : null}
+                      <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
+                    </NativeChatRunThinkingContext>
                   </NativeChatHostClockOffsetContext>
                 </NativeChatBotFindUnfoldedContext>
               </NativeChatTranscriptColumn>

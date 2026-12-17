@@ -22,6 +22,7 @@ export function NativeChatLiveStepText({
   clock,
   joiner,
   shimmer = true,
+  detail,
   className,
   id
 }: {
@@ -31,12 +32,15 @@ export function NativeChatLiveStepText({
   clock: boolean
   joiner: 'dot' | 'for'
   shimmer?: boolean
+  /** Shimmering words in the clock's place, e.g. "Thinking"; ignored while a clock shows. */
+  detail?: string
   className?: string
   id?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const values = { label: LABEL, detail: DURATION }
-  const pattern = clock
+  const trails = clock || detail !== undefined
+  const pattern = trails
     ? joiner === 'for'
       ? t('components.native-chat.tool.stepFor', '{{label}} for {{detail}}', values)
       : t('components.native-chat.tool.stepDetail', '{{label}} · {{detail}}', values)
@@ -48,9 +52,22 @@ export function NativeChatLiveStepText({
       prefix={parts.leafPrefix}
       suffix={parts.leafSuffix}
     />
+  ) : detail !== undefined ? (
+    // Hidden like the clock: the label alone names the row.
+    <span aria-hidden className="shrink-0 whitespace-pre text-chat-foreground-faint">
+      {parts.leafPrefix}
+      <span
+        ref={observeOffscreenAnimation}
+        onAnimationStart={handleShimmerAnimationStart}
+        className={cn('text-chat-foreground', LIVE_SHIMMER)}
+      >
+        {detail}
+      </span>
+      {parts.leafSuffix}
+    </span>
   ) : null
   return (
-    <span className={clock ? 'flex min-w-0 items-baseline' : 'contents'}>
+    <span className={trails ? 'flex min-w-0 items-baseline' : 'contents'}>
       {parts.durationFirst ? leaf : null}
       {/* Announce the step, never the ticking clock. */}
       <span
