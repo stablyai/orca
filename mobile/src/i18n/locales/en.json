@@ -5248,7 +5248,8 @@
       "copyAnswer": "Copy answer",
       "headOnly": "Showing the start only. Reopen to load the rest.",
       "asked": "Asked",
-      "answer": "Answer"
+      "answer": "Answer",
+      "taskResult": "Background task"
     },
     "liveRail": {
       "title": "Running now",
@@ -5271,6 +5272,12 @@
       "taskCount_other": "{{count}} tasks",
       "workerCount_one": "{{count}} worker",
       "workerCount_other": "{{count}} workers"
+    },
+    "liveLine": {
+      "waitingOnCommands_one": "Waiting on {{count}} command",
+      "waitingOnCommands_other": "Waiting on {{count}} commands",
+      "waitingOnTasks_one": "Waiting on {{count}} background task",
+      "waitingOnTasks_other": "Waiting on {{count}} background tasks"
     }
   },
   "sourceControl": {
