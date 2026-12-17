@@ -1,4 +1,5 @@
 import { BROWSER_CLIENT_HOST_PAGE_INVENTORY_URL_MAX_LENGTH } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientPageWakeOutcome } from '../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import { normalizeBrowserNavigationUrl } from '../../../../shared/browser/navigation/browser-url'
 import { browserGuestShowsFormPost } from '../../guest-lifecycle/browser-guest-freeing'
 import { refreshBrowserGuestDiscardProtection } from '../../guest-lifecycle/manager/registration/browser-guest-discard-protection'
@@ -12,6 +13,12 @@ import type { BrowserClientRetainedPage } from './browser-client-page-retained-s
 export type ClientPageUnloadProbe = {
   promise: Promise<void>
   abort: () => void
+  relocation?: {
+    targetId: number
+    sourceRendererId: number
+    cancelFromSource: () => void
+    outcome: Promise<BrowserClientPageWakeOutcome>
+  }
 }
 
 export async function abortClientPageUnloadProbe(

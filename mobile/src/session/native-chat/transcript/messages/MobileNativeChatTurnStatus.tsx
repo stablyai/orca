@@ -2,8 +2,15 @@ import { MobileBotAvatar } from '../../../../bots/MobileBotAvatar'
 import { MobileNativeChatBotIdentityContext } from '../../mobile-native-chat-bot-identity'
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { ChevronRight, Clock } from 'lucide-react-native'
-import { nativeChatElapsedSeconds } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import { ChevronRight, Clock, ListChecks } from 'lucide-react-native'
+import {
+  formatNativeChatDuration,
+  nativeChatElapsedSeconds
+} from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
+import {
+  mobileNativeChatTurnSummaryWords,
+  type MobileNativeChatTurnSummary
+} from '../turn-state/mobile-native-chat-turn-summary'
 import {
   formatMobileNativeChatTurnStatusLabel,
   nativeChatTurnStatusCopy
@@ -26,6 +33,8 @@ import {
   TRANSCRIPT_CHEVRON_SIZE
 } from './mobile-native-chat-message-styles'
 
+const UNFINISHED: ReadonlySet<string> = new Set(['failure', 'cancellation', 'superseded'])
+
 // Stop ticking settled turns so old transcripts retain no timers.
 function useElapsedSeconds(startedAt: number | null, counting: boolean): number {
   // Preserves the pre-stamp epoch for the frame before the turn's startedAt lands.
@@ -43,7 +52,8 @@ export function MobileNativeChatTurnStatus({
   fontScale = 1,
   onToggleExpanded,
   trailing,
-  live = false
+  live = false,
+  summary
 }: {
   pendingLabel?: string
   startedAt: number | null
@@ -56,6 +66,8 @@ export function MobileNativeChatTurnStatus({
   trailing?: React.ReactNode
   /** The live line under it would only say "Working…" or "Waiting for <agent>…", so it is not drawn: the row spins in its place. */
   live?: boolean
+  /** What the turn did: a settled turn that succeeded says this, with its time at the row's end. */
+  summary?: MobileNativeChatTurnSummary
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const colors = useMobileColors()
@@ -63,9 +75,26 @@ export function MobileNativeChatTurnStatus({
   const bot = useContext(MobileNativeChatBotIdentityContext)
   const settled = workedSeconds != null || Boolean(pendingLabel)
   const elapsedSeconds = useElapsedSeconds(startedAt, !settled)
+  // A failed or stopped turn keeps saying so; one that went through says what it did.
+  const said =
+    summary &&
+    (summary.clauses.length > 0 || summary.failed > 0) &&
+    workedSeconds != null &&
+    !UNFINISHED.has(verdict ?? '')
+      ? mobileNativeChatTurnSummaryWords(summary, t)
+      : null
   const label =
     pendingLabel ??
+    said?.words ??
     formatMobileNativeChatTurnStatusLabel({ workedSeconds, elapsedSeconds, verdict }, t)
+  const words = label
+  const durationWords =
+    said && workedSeconds != null ? formatNativeChatDuration(workedSeconds, t) : null
+  const duration = durationWords ? (
+    <Text style={[styles.value, chatMetaType(fontScale)]} numberOfLines={1}>
+      {durationWords}
+    </Text>
+  ) : null
   const nameScale =
     fontScale !== 1
       ? scaledType(
@@ -75,6 +104,15 @@ export function MobileNativeChatTurnStatus({
         )
       : null
   const labelScale = bot?.showName ? chatMetaType(fontScale) : chatRowType(fontScale)
+  // The failure never truncates away: the summary's words shrink before it does.
+  const failure = said?.failed ? (
+    <Text
+      style={[styles.failed, bot?.showName && !words && styles.labelBesideName, labelScale]}
+      numberOfLines={1}
+    >
+      {words ? ` · ${said.failed}` : said.failed}
+    </Text>
+  ) : null
   const spinner =
     live && !settled ? (
       <LoadingSpinner size={scaledTranscriptGlyphSize(fontScale, 14)} color={colors.textMuted} />
@@ -88,12 +126,21 @@ export function MobileNativeChatTurnStatus({
     // A settled turn's clock takes the spinner's slot, so the line keeps the tool rows' glyph and text columns.
     <View style={styles.identity}>
       {spinner ??
-        (settled ? (
-          <Clock
-            size={scaledTranscriptGlyphSize(fontScale, 14)}
-            color={colors.textMuted}
-            strokeWidth={2}
-          />
+        (settled || !bot ? (
+          // A summary lists the turn's steps; a bare duration, live or settled, is a clock.
+          said ? (
+            <ListChecks
+              size={scaledTranscriptGlyphSize(fontScale, 14)}
+              color={colors.textMuted}
+              strokeWidth={2}
+            />
+          ) : (
+            <Clock
+              size={scaledTranscriptGlyphSize(fontScale, 14)}
+              color={colors.textMuted}
+              strokeWidth={2}
+            />
+          )
         ) : null)}
     </View>
   )
@@ -105,11 +152,15 @@ export function MobileNativeChatTurnStatus({
         onPress={onToggleExpanded}
         accessibilityRole="button"
         accessibilityState={{ expanded }}
-        accessibilityLabel={
-          bot
-            ? `${bot.name}, ${label}, ${nativeChatTurnStatusCopy(t).toggleDetails}`
-            : nativeChatTurnStatusCopy(t).toggleDetails
-        }
+        accessibilityLabel={[
+          bot?.name,
+          words || null,
+          said?.failed,
+          durationWords,
+          nativeChatTurnStatusCopy(t).toggleDetails
+        ]
+          .filter(Boolean)
+          .join(', ')}
       >
         {identity}
         {bot?.showName ? (
@@ -117,13 +168,17 @@ export function MobileNativeChatTurnStatus({
             {bot.name}
           </Text>
         ) : null}
-        <Text
-          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-          numberOfLines={1}
-        >
-          {label}
-        </Text>
-        <View style={expanded ? styles.caretOpen : undefined}>
+        {words ? (
+          <Text
+            style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+            numberOfLines={1}
+          >
+            {words}
+          </Text>
+        ) : null}
+        {failure}
+        {duration}
+        <View style={[!duration && styles.rowEnd, expanded && styles.caretOpen]}>
           <ChevronRight
             size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
             color={colors.textMuted}
@@ -143,12 +198,16 @@ export function MobileNativeChatTurnStatus({
           {bot.name}
         </Text>
       ) : null}
-      <Text
-        style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
-        numberOfLines={1}
-      >
-        {label}
-      </Text>
+      {words ? (
+        <Text
+          style={[styles.label, bot?.showName && styles.labelBesideName, labelScale]}
+          numberOfLines={1}
+        >
+          {words}
+        </Text>
+      ) : null}
+      {failure}
+      {duration}
       {trailing ? <View style={styles.trailing}>{trailing}</View> : null}
     </View>
   )
@@ -195,6 +254,19 @@ const stylesSheet = themedStyleSheet((colors) => ({
   trailing: {
     marginLeft: 'auto'
   },
+  // The turn's time at the row's end, as tool rows hold theirs.
+  value: {
+    marginLeft: 'auto',
+    flexShrink: 0,
+    color: colors.textMuted,
+    fontVariant: ['tabular-nums']
+  },
+  failed: {
+    color: colors.statusRed,
+    flexShrink: 0
+  },
+  // With no time beside it, the chevron still holds the row's end.
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   }

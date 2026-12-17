@@ -115,6 +115,18 @@ function bot(memory: string, start = Date.UTC(2026, 10, 6)) {
           ...(memorySource ? { memorySource } : {})
         }
       })
+      journal.push({
+        itemId: `i${journal.length}`,
+        revision: 1,
+        sequence: journal.length + 1,
+        observedAt: 1,
+        body: {
+          kind: 'tool-call',
+          name: 'Edit',
+          input: { file_path: MEMORY, new_string: '' },
+          state: 'completed'
+        }
+      })
       context.turnEnded?.('chat', `t${journal.length}`, async () => ({
         items: journal,
         openerIds: new Map()

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { RemoteInstallTransport } from './remote-install-transport'
+import { isRemoteTransportRefusal, type RemoteInstallTransport } from './remote-install-transport'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
@@ -184,15 +184,35 @@ export async function releaseRelayGcClaimWithRetry(
   return result
 }
 
+/** The GC claim still read held (or unreadable) when the wait's deadline came. */
+export class RelayGcClaimBusyError extends Error {
+  constructor(claimPath: string) {
+    super(`The relay cleanup claim at ${claimPath} was still held when the wait ran out.`)
+    this.name = 'RelayGcClaimBusyError'
+  }
+}
+
+/**
+ * Waits for a GC claim to clear, stealing it once stale. `deadlineAt` (a Date.now() time) bounds
+ * the wait: an error that never clears (an unreadable probe, a failing steal) reads as "claimed"
+ * on every pass, and must not hold a connect, and every connect queued behind it, forever.
+ * Past the deadline it throws `busyError()`, else a RelayGcClaimBusyError.
+ */
 export async function waitForRelayGcClaimRelease(
   conn: RemoteInstallTransport,
   remoteRelayDir: string,
   host: RemoteHostPlatform = DEFAULT_REMOTE_HOST,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  {
+    deadlineAt = Date.now() + RELAY_GC_CLAIM_STALE_SECONDS * 1000 + 60_000,
+    busyError
+  }: { deadlineAt?: number; busyError?: () => Error } = {}
 ): Promise<void> {
   while (true) {
+    // A transport that refuses every command (a stopped distro's no-boot fence) would read
+    // "claimed" until the deadline; its refusal ends the wait at once.
     const claimed = await isRelayGcClaimed(conn, remoteRelayDir, host, signal).catch((error) => {
-      if (isUnconfirmedSshCommandTermination(error)) {
+      if (isUnconfirmedSshCommandTermination(error) || isRemoteTransportRefusal(error)) {
         throw error
       }
       return true
@@ -205,12 +225,14 @@ export async function waitForRelayGcClaimRelease(
     const recovered = await stealInstallLock(conn, host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS, {
       signal
     }).catch((error) => {
-      if (isUnconfirmedSshCommandTermination(error)) {
+      if (isUnconfirmedSshCommandTermination(error) || isRemoteTransportRefusal(error)) {
         throw error
       }
       return 'BUSY'
     })
     signal?.throwIfAborted()
+    // An uncertain release may leave a successor at the stable path; probe again at once.
+    let probeAgainNow = false
     if (recovered.trim().endsWith('OK')) {
       const token = await writeRelayGcClaimOwner(conn, remoteRelayDir, host, signal)
       if (token) {
@@ -219,7 +241,12 @@ export async function waitForRelayGcClaimRelease(
           return
         }
       }
-      // An uncertain release may leave a successor at the stable path; probe again.
+      probeAgainNow = true
+    }
+    if (Date.now() >= deadlineAt) {
+      throw busyError?.() ?? new RelayGcClaimBusyError(claimPath)
+    }
+    if (probeAgainNow) {
       continue
     }
     await new Promise<void>((resolve, reject) => {
