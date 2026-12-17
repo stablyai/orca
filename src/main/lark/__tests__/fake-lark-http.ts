@@ -1,104 +1,22 @@
 // HTTP Open API routes for FakeLarkServer (auth, bot info, messages, reactions, files, chats).
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import {
-  handleFakeHistoryHttp,
-  maybeRejectSendMessage,
-  type FakeLarkListMessagesRequest
-} from './fake-lark-messages'
+import type { FakeLarkHttpState } from './fake-lark-http-types'
+import { handleFakeHistoryHttp, maybeRejectSendMessage } from './fake-lark-messages'
 
-export type FakeLarkAppConfig = {
-  appId: string
-  appSecret: string
-  botOpenId: string
-  botName: string
-  activateStatus?: number
-  groupMsgMissing?: boolean
-  sendAsBotMissing?: boolean
-  scopes?: { scope_name: string; grant_status: number }[]
-  scopesError?: { httpStatus: number; code: number; msg: string }
-  fileUploadErrors?: { httpStatus: number; code: number; msg: string }[]
-  replyInThreadUnsupported?: boolean
-  recalledMessageIds?: string[]
-  reactionError?: { httpStatus: number; code: number; msg: string }
-  deleteReactionError?: { httpStatus: number; code: number; msg: string }
-  patchError?: { httpStatus: number; code: number; msg: string }
-  sendErrors?: {
-    msgType?: string
-    httpStatus: number
-    code: number | null
-    msg: string
-    rawBody?: string
-  }[]
-  chats?: { chatId: string; name: string; members: { openId: string; name: string }[] }[]
-  chatMembersPageSize?: number
-  chatMembersError?: { httpStatus: number; code: number; msg: string }
-  threadMessages?: Record<string, Record<string, unknown>[]>
-  listMessagesError?: { httpStatus: number; code: number; msg: string; delayMs?: number }
-  listMessagesDelayMs?: number
-}
+export type {
+  FakeLarkAppConfig,
+  FakeLarkEndpointOverride,
+  FakeLarkHttpState,
+  FakeLarkPushAck,
+  FakeLarkResource,
+  FakeLarkWsClientConfig,
+  RecordedMessageOp
+} from './fake-lark-http-types'
 
 /** Subset of official Lark emoji_type keys from /server-docs/im-v1/message-reaction/emojis-introduce. */
 const VALID_LARK_EMOJI_TYPES = new Set(
   'OK THUMBSUP DONE SMILE THINKING GLANCE Typing Get OnIt CheckMark HEART'.split(' ')
 )
-
-export type RecordedMessageOp = {
-  kind: 'send' | 'reply' | 'patch' | 'delete'
-  messageId: string
-  targetId?: string
-  msgType?: string
-  content?: string
-  replyInThread?: boolean
-  uuid?: string
-}
-
-export type FakeLarkWsClientConfig = {
-  PingInterval: number
-  ReconnectCount: number
-  ReconnectInterval: number
-  ReconnectNonce: number
-}
-
-export type FakeLarkEndpointOverride =
-  | { httpStatus: number; body?: unknown }
-  | { code: number; msg?: string }
-
-export type FakeLarkPushAck = {
-  ackCode: number
-  ackData: unknown
-  latencyMs: number
-  bizRt?: string
-  seqId: bigint
-  logId: bigint
-  payloadEncoding?: string
-  payloadType?: string
-}
-
-export type FakeLarkResource = {
-  bytes: Buffer
-  contentType?: string
-  status?: number
-  headers?: Record<string, string>
-}
-
-export type FakeLarkHttpState = {
-  baseUrl: string
-  port: number
-  apps: Map<string, FakeLarkAppConfig>
-  tokens: Map<string, string>
-  ops: RecordedMessageOp[]
-  reactions: { messageId: string; emojiType: string }[]
-  deletedReactions: { messageId: string; reactionId: string }[]
-  uploads: { fileName: string; fileKey: string }[]
-  resources: Map<string, FakeLarkResource>
-  resourceRequests: { messageId: string; fileKey: string; type?: string }[]
-  nextMessageId: (prefix: string) => string
-  wsClientConfig: FakeLarkWsClientConfig
-  endpointOverrides: FakeLarkEndpointOverride[]
-  endpointCalls: { appId: string; locale?: string }[]
-  listMessagesRequests: FakeLarkListMessagesRequest[]
-  chatMemberRequests: { appId: string; chatId: string }[]
-}
 
 function sendJson(res: ServerResponse, status: number, payload: unknown): void {
   res.writeHead(status, { 'Content-Type': 'application/json' })
@@ -187,14 +105,25 @@ export function handleFakeLarkHttp(
     if (maybeRejectSendMessage(app, msgType, res, sendJson)) {
       return
     }
+    const uuid = str(data.uuid)
+    const duplicate = uuid ? state.ops.find((op) => op.kind === 'send' && op.uuid === uuid) : null
+    if (duplicate) {
+      return sendJson(res, 200, {
+        code: 0,
+        data: { message_id: duplicate.messageId, chat_id: data.receive_id }
+      })
+    }
+    const receiveIdType =
+      new URL(req.url ?? '/', state.baseUrl).searchParams.get('receive_id_type') ?? undefined
     const messageId = state.nextMessageId('om_out')
     state.ops.push({
       kind: 'send',
       messageId,
       targetId: str(data.receive_id),
+      receiveIdType,
       msgType,
       content: str(data.content),
-      uuid: str(data.uuid)
+      uuid
     })
     return sendJson(res, 200, {
       code: 0,
@@ -292,6 +221,31 @@ export function handleFakeLarkHttp(
       ...(req.method === 'PATCH' ? { content: str(data.content) } : {})
     })
     return sendJson(res, 200, { code: 0 })
+  }
+  if (path === '/open-apis/im/v1/files' && req.method === 'POST') {
+    const err = app.fileUploadErrors?.shift()
+    if (err) {
+      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    }
+    const fileKey = `file_v2_${state.uploads.length + 1}`
+    const nameMatch = /filename="([^"]+)"/.exec(body)
+    const typeMatch = /name="file_type"\r?\n\r?\n([^\r\n]+)/.exec(body)
+    state.uploads.push({
+      fileName: nameMatch?.[1] ?? 'file',
+      fileKey,
+      ...(typeMatch?.[1] ? { fileType: typeMatch[1] } : {})
+    })
+    return sendJson(res, 200, { code: 0, data: { file_key: fileKey } })
+  }
+  if (path === '/open-apis/im/v1/images' && req.method === 'POST') {
+    const err = app.imageUploadErrors?.shift()
+    if (err) {
+      return sendJson(res, err.httpStatus, { code: err.code, msg: err.msg })
+    }
+    const imageKey = `img_v2_${state.imageUploads.length + 1}`
+    const nameMatch = /filename="([^"]+)"/.exec(body)
+    state.imageUploads.push({ fileName: nameMatch?.[1] ?? 'image', imageKey })
+    return sendJson(res, 200, { code: 0, data: { image_key: imageKey } })
   }
   if (
     handleFakeHistoryHttp({

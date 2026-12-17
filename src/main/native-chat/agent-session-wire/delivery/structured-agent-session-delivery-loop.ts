@@ -29,7 +29,6 @@ type Prepared =
   | 'continue'
   | { start: StructuredAgentSessionStartClaim }
   | {
-      ok: true
       awaited: StructuredAgentSessionProviderChildIdentity
       clientMessageId: string
       readiness: StructuredAgentSessionStartReadiness | null
@@ -44,6 +43,10 @@ export class StructuredAgentSessionDeliveryLoop {
   private disposed = false
 
   constructor(private readonly deps: StructuredAgentSessionDeliveryLoopDeps) {}
+
+  get isDisposed(): boolean {
+    return this.disposed
+  }
 
   isRunning(sessionId: string): boolean {
     return this.running.has(sessionId)
@@ -115,11 +118,11 @@ export class StructuredAgentSessionDeliveryLoop {
           }
           continue
         }
-        const { readiness, before, awaited, clientMessageId } = prepared
+        const { readiness, awaited, clientMessageId } = prepared
         if (readiness) {
           await readiness.wait()
         }
-        await before
+        await prepared.before
         const handed = await owned(() =>
           this.handOver(sessionId, awaited, clientMessageId, readiness !== null)
         )
@@ -211,7 +214,6 @@ export class StructuredAgentSessionDeliveryLoop {
       return { start: await progress.claim(sessionId, this.deps, oldest.clientMessageId) }
     }
     return {
-      ok: true,
       awaited: { generation: child.generation, fence: child.fence },
       clientMessageId: oldest.clientMessageId,
       readiness: child.phase === 'starting' ? this.deps.readiness(sessionId, child) : null,
