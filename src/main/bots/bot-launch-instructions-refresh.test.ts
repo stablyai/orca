@@ -2,12 +2,9 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BotSchema, type Bot } from '../../shared/bot-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionAccountHome } from '../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
-import { CODEX_STRUCTURED_AGENT } from '../codex/structured/launch/codex-structured-agent-definition'
-import { CLAUDE_STRUCTURED_AGENT } from '../claude/structured/claude-structured-agent-definition'
 import { PI_RPC_AGENT } from '../pi/rpc-agent-definition'
 import {
   composeStructuredLaunch,
@@ -15,11 +12,7 @@ import {
   type StructuredAgentLaunchSources
 } from '../runtime/agent-session/launch/structured-agent-launch-composition'
 import { commitStructuredLaunchInstructions } from '../runtime/agent-session/launch/structured-agent-launch-instructions-commit'
-import { structuredAgentsDeclaringNothing } from '../native-chat/agent-session-wire/providers/testing/structured-agent-session-adapter-router.test-fixture'
-import {
-  createQueuedMessageTestRig,
-  type QueuedMessageTestRig
-} from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import type { QueuedMessageTestRig } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { StructuredAgentSessionInputNotAdmitted } from '../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import { HOST_TEST_SESSION as SESSION } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -28,13 +21,14 @@ import { createStructuredAgentSessionLogger } from '../native-chat/agent-session
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { structuredWorkerOwesWork } from '../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-custody'
 import type * as botHomeModule from './bot-home'
-import { botHomeFolder, localBotHomeFilesystem } from './bot-home'
+import { botHomeFolder } from './bot-home'
 import { createBotLaunchInstructionsTracker } from './bot-launch-instructions-tracker'
-import { botStructuredSessionWiring } from './bot-structured-session-wiring'
-import { createBotMemoryRecord } from './bot-memory-record'
-import { createBotTurnContext } from './bot-turn-context'
 import { botTurnFingerprint } from './bot-turn-memory-update'
-import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
+import {
+  createBotRefreshRig,
+  makeSyntheticBot,
+  setupBotTrackerFixture
+} from './bot-launch-instructions-refresh.test-fixture'
 
 vi.mock('./bot-home', async () => {
   const actual = await vi.importActual<typeof botHomeModule>('./bot-home')
@@ -59,166 +53,21 @@ afterEach(async () => {
   await Promise.all(tempDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })))
 })
 
-function makeSyntheticBot(id: string, agent: 'codex' | 'claude' = 'codex'): Bot {
-  return BotSchema.parse({
-    id,
-    hostId: 'local',
-    name: 'Scout',
-    agent: agent === 'codex' ? 'pi' : 'claude',
-    folder: 'scout',
-    folderWorkspaceId: `bot-${id}`,
-    avatar: '',
-    paused: false,
-    notifications: {
-      needsPermission: false,
-      taskComplete: false,
-      couldNotFinish: false
-    },
-    members: [],
-    slack: {
-      appId: 'A1',
-      teamId: 'T1'
-    },
-    createdAt: 1000,
-    updatedAt: 1000
-  })
+const setBotHomeDir = (dir: string) => {
+  mockedBotHomeFolder.mockImplementation(() => dir)
 }
 
-function createBotWiring(
-  bot: Bot,
-  homeDir: string,
-  homeFs?: Parameters<typeof botStructuredSessionWiring>[0]['homeFs']
-) {
-  mockedBotHomeFolder.mockImplementation(() => homeDir)
-  return botStructuredSessionWiring({
-    store: () => ({
-      getBots: () => [bot],
-      getRepos: () => []
-    }),
-    bots: {
-      endFirstRun: async () => {},
-      memory: createBotMemoryRecord({
-        readText: async () => null,
-        replaceText: async () => false,
-        writeText: async () => true
-      }),
-      setHome: async () => bot
+const setupRigWithBot = (options: Parameters<typeof createBotRefreshRig>[1]) =>
+  createBotRefreshRig(
+    {
+      trackTempDir: (dir) => tempDirs.push(dir),
+      setBotHomeDir,
+      setRig: (r) => {
+        rig = r
+      }
     },
-    chats: NO_BOT_CHAT_JOURNAL,
-    work: {
-      turnNote: async () => null,
-      handedOver: () => {},
-      turnEnded: () => {}
-    },
-    lookAround: {
-      botOfLook: () => null,
-      botOfTidyUp: () => null,
-      lookTurnIsQuiet: () => false
-    },
-    turnReplied: () => {},
-    ...(homeFs ? { homeFs } : {})
-  })
-}
-
-async function setupRigWithBot(options: {
-  agent: 'pi' | 'claude'
-  soul: string
-  hasOpenDispatch?: (
-    record: Pick<AgentSessionRecord, 'sessionId' | 'location' | 'conversationCommand'>
-  ) => boolean
-  homeFs?: Parameters<typeof botStructuredSessionWiring>[0]['homeFs']
-  keptLaunchOutgrown?: (
-    sessionId: string,
-    outdated: boolean,
-    owes: () => Promise<boolean>
-  ) => boolean | 'pending' | undefined | Promise<boolean | 'pending' | undefined>
-}) {
-  const homeDir = await mkdtemp(join(tmpdir(), 'orca-soul-refresh-'))
-  tempDirs.push(homeDir)
-  await writeFile(join(homeDir, 'SOUL.md'), options.soul, 'utf8')
-
-  const rigAgent = options.agent === 'pi' ? 'codex' : 'claude'
-  const bot = makeSyntheticBot('b-synth', rigAgent)
-  const wiring = createBotWiring(bot, homeDir, options.homeFs)
-  const launchedPrompts: string[] = []
-  const warnLogs: { message: string; context?: Record<string, unknown> }[] = []
-  const logger = {
-    ...createStructuredAgentSessionLogger(),
-    warn: (message: string, context?: Record<string, unknown>) => {
-      warnLogs.push({ message, context })
-    }
-  }
-
-  let startCount = 0
-  rig = await createQueuedMessageTestRig({
-    ...(rigAgent === 'claude' ? { agent: 'claude' as const } : {}),
-    restartable: true,
-    location: {
-      executionHostId: 'local',
-      workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
-      workspaceKind: 'folder',
-      wslDistro: null
-    },
-    wrapAdapter: (scripted) => ({
-      ...scripted,
-      acquire: async (acquireInput) => {
-        const isResume = startCount > 0
-        startCount += 1
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the record fields read by resolveSessionInstructions.
-        const record = {
-          sessionId: acquireInput.identity.sessionId,
-          provider: rigAgent,
-          location: {
-            executionHostId: 'local',
-            workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
-            workspaceKind: 'folder',
-            wslDistro: null
-          },
-          providerHandleChain: isResume ? [{}] : []
-        } as unknown as Parameters<typeof wiring.resolveSessionInstructions>[0]
-        const prompt = await wiring.resolveSessionInstructions(
-          record,
-          homeDir,
-          null,
-          options.agent === 'pi'
-        )
-        if (prompt) {
-          launchedPrompts.push(prompt)
-        }
-        return scripted.acquire(acquireInput)
-      },
-      ...(options.keptLaunchOutgrown ? { keptLaunchOutgrown: options.keptLaunchOutgrown } : {})
-    }),
-    hostDeps: {
-      agents: structuredAgentsDeclaringNothing([
-        { ...CODEX_STRUCTURED_AGENT, instructionsEachStart: true },
-        CLAUDE_STRUCTURED_AGENT
-      ]),
-      logger,
-      turnContext: wiring.turnContext,
-      launchInstructionsChanged: wiring.launchInstructionsChanged,
-      ...(options.hasOpenDispatch ? { hasOpenDispatch: options.hasOpenDispatch } : {})
-    }
-  })
-
-  const currentRig = rig
-
-  const dispatchTexts = (): string[] =>
-    currentRig.dispatch.mock.calls.map((call) =>
-      call[0].body.blocks.map((b) => (b.type === 'text' ? b.text : '')).join('\n')
-    )
-
-  return {
-    rig: currentRig,
-    homeDir,
-    bot,
-    wiring,
-    launchedPrompts,
-    warnLogs,
-    startCount: () => startCount,
-    dispatchTexts
-  }
-}
+    options
+  )
 
 describe('bot SOUL.md outgrown-child refresh (Part A)', () => {
   it('1. relaxes Rule A -> B on warm instructionsEachStart=true session for person turn and non-person mail without duplicate prefix', async () => {
@@ -698,46 +547,13 @@ describe('Pi-reattach launch-instructions regressions', () => {
     expect(ctx.warnLogs.some((entry) => entry.context?.reason === 'instructions')).toBe(true)
   })
 
-  const setupTrackerFixture = async (agent: 'codex' | 'claude', soul: string, memory: string) => {
-    const homeDir = await mkdtemp(join(tmpdir(), 'orca-soul-tracker-'))
-    tempDirs.push(homeDir)
-    await writeFile(join(homeDir, 'SOUL.md'), soul, 'utf8')
-    await writeFile(join(homeDir, 'MEMORY.md'), memory, 'utf8')
-    const bot = makeSyntheticBot(`b-${agent}`, agent)
-    mockedBotHomeFolder.mockImplementation(() => homeDir)
-    const makeTracker = () => {
-      const turnContext = createBotTurnContext(localBotHomeFilesystem)
-      const tracker = createBotLaunchInstructionsTracker(
-        () => bot,
-        (botId) => (botId === bot.id ? bot : undefined),
-        () => ({}),
-        turnContext
-      )
-      return { turnContext, tracker }
-    }
-    const makeRecord = (
-      handleChain: unknown[],
-      botContextKeys?: { soul?: string; memory?: string }
-    ) =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double supplies only the record fields read by resolveSessionInstructions.
-      ({
-        sessionId: SESSION,
-        provider: agent === 'claude' ? 'claude' : 'pi',
-        accountHome: agentSessionAccountHome(
-          agent === 'claude' ? CLAUDE_STRUCTURED_AGENT : PI_RPC_AGENT,
-          homeDir
-        ),
-        location: {
-          executionHostId: 'local',
-          workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
-          workspaceKind: 'folder',
-          wslDistro: null
-        },
-        providerHandleChain: handleChain,
-        ...(botContextKeys ? { botContextKeys } : {})
-      }) as unknown as AgentSessionRecord
-    return { homeDir, makeTracker, makeRecord }
-  }
+  const setupTrackerFixture = (agent: 'codex' | 'claude', soul: string, memory: string) =>
+    setupBotTrackerFixture(
+      { trackTempDir: (dir) => tempDirs.push(dir), setBotHomeDir },
+      agent,
+      soul,
+      memory
+    )
 
   it('9. forwards recordedKeys (8th arg) through both deferred and immediate turnContext.launched paths', async () => {
     const { homeDir, makeTracker, makeRecord } = await setupTrackerFixture(
@@ -886,5 +702,75 @@ describe('Pi-reattach launch-instructions regressions', () => {
         memory: botTurnFingerprint('MEMORY A')
       }
     })
+  })
+
+  it('12. declined tools/instructions retirement retries admission on the healthy child without start-failure error rows', async () => {
+    let checksSinceEdit = 0
+    let armed = false
+    let revertedOnRetire = false
+    let homeDirRef = ''
+    const ctx = await setupRigWithBot({
+      agent: 'pi',
+      soul: 'SOUL A',
+      wrapLaunchInstructionsChanged: (defaultChanged) => async (sessionId) => {
+        if (armed && !revertedOnRetire) {
+          checksSinceEdit += 1
+          // 1: admitFreshInput, 2: awaitToolsRefresh, 3: continueInput toolsDue, 4: retireOutgrownChild.
+          if (checksSinceEdit === 4) {
+            revertedOnRetire = true
+            await writeFile(join(homeDirRef, 'SOUL.md'), 'SOUL A', 'utf8')
+          }
+        }
+        return defaultChanged(sessionId)
+      }
+    })
+    homeDirRef = ctx.homeDir
+
+    let dispatchCount = 0
+    ctx.rig.dispatch.mockImplementation(async (input) => {
+      dispatchCount += 1
+      if (dispatchCount === 2 && !armed) {
+        await writeFile(join(ctx.homeDir, 'SOUL.md'), 'SOUL B', 'utf8')
+        armed = true
+      }
+      const admission = await input.admitFreshInput?.(
+        () => ({ kind: 'sent', response: Promise.resolve() }),
+        input.signal,
+        'fresh'
+      )
+      if (admission && admission.kind !== 'sent') {
+        throw new StructuredAgentSessionInputNotAdmitted(
+          undefined,
+          admission.kind === 'acquire' ? admission.reason : 'permission'
+        )
+      }
+      return { state: 'admitted' as const }
+    })
+
+    const t1 = await ctx.rig.workingSend()
+    await ctx.rig.settleAccepted(t1, 'ack A')
+    expect(ctx.startCount()).toBe(1)
+
+    const t2 = await ctx.rig.workingSend()
+    await ctx.rig.settleAccepted(t2, 'ack after declined retire')
+
+    expect(revertedOnRetire).toBe(true)
+    expect(dispatchCount).toBe(3)
+    expect(ctx.startCount()).toBe(1)
+    expect(ctx.dispatchTexts()).toHaveLength(3)
+    expect(ctx.warnLogs.some((entry) => entry.context?.scope === 'outgrown-child')).toBe(false)
+    const history = await ctx.rig.host.history({
+      sessionId: SESSION,
+      direction: 'tail',
+      limit: 200
+    })
+    expect(history.ok).toBe(true)
+    if (history.ok) {
+      expect(
+        history.page.items.filter(
+          (item) => item.body.kind === 'status' && item.body.tone === 'error'
+        )
+      ).toEqual([])
+    }
   })
 })

@@ -35,10 +35,6 @@ import { structuredAgentSessionEndedChildFailure } from '../termination/structur
 import { sameProviderChild } from '../host/structured-agent-session-provider-child'
 import { previousExitUnverifiableRefusal } from '../termination/structured-agent-session-child-close'
 
-const neverReachedAgent = () => ({
-  failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true })
-})
-
 type StartFailure = NonNullable<Awaited<ReturnType<typeof startThatFailedWhileQueued>>>
 
 /** The scheduler's selected input keeps one handover while its exact child binding changes. */
@@ -56,7 +52,6 @@ export async function beginStructuredAgentSessionInputHandover(
   const isBound = () => deps.sessions.get(sessionId) === session && session.child === binding
   const isCurrent = () => isBound() && !binding.close
   const toolsRefresh = () => launchRefreshDue(deps, sessionId, next.clientMessageId)
-  const toolsDue = async () => (await toolsRefresh()) === 'due'
   const accountDue = (signal?: AbortSignal) =>
     accountSwitchRefreshDue(deps, sessionId, next.clientMessageId, signal)
   const validate = (signal?: AbortSignal) =>
@@ -127,7 +122,12 @@ export async function beginStructuredAgentSessionInputHandover(
           )
         // Never reached a child; a kept child lacking the launch's tools gets nothing, so a retry works.
         const restartFailed = () =>
-          deps.serialize(sessionId, () => failed(neverReachedAgent(), binding.fence))
+          deps.serialize(sessionId, () =>
+            failed(
+              { failure: agentSessionFailureFact('restartFailed', { neverReachedAgent: true }) },
+              binding.fence
+            )
+          )
         try {
           const mode = await waitForPromiseWithSignal(
             deps.serialize(sessionId, async () => {
@@ -183,7 +183,7 @@ export async function beginStructuredAgentSessionInputHandover(
               // Past the hold a replay stays acked, so only 'due' (never 'pending') replaces a child.
               const acquire =
                 reason === 'tools'
-                  ? await toolsDue()
+                  ? (await toolsRefresh()) === 'due'
                   : reason === 'account'
                     ? await accountDue(signal)
                     : reason === 'replaced' || permissionAcquire
@@ -194,6 +194,14 @@ export async function beginStructuredAgentSessionInputHandover(
                 ? deps.stopPermissionTransitionChild(sessionId)
                 : deps.retireOutgrownChild(sessionId, next.clientMessageId))
               signal?.throwIfAborted()
+              if (
+                reason === 'tools' &&
+                ownsInput() &&
+                session.child === binding &&
+                !binding.close
+              ) {
+                return null
+              }
               const ended = session.lastEndedChild
               if (
                 !ownsInput() ||
@@ -253,35 +261,24 @@ export async function beginStructuredAgentSessionInputHandover(
             }),
             signal
           )
-          if (rebound) {
-            return rebound
-          }
-          return { kind: 'ready', isCurrent }
+          return rebound ?? { kind: 'ready', isCurrent }
         } catch (error) {
           if (error instanceof StructuredAgentSessionInputNotAdmitted && error.outcome) {
             return { kind: 'failed', fence: binding.fence, outcome: error.outcome }
           }
-          if (signal?.aborted) {
-            return deps.serialize(sessionId, () => {
-              const ended = session.lastEndedChild
-              return failed(
-                (ended?.cause === 'exit'
+          return deps.serialize(sessionId, () => {
+            const ended = session.lastEndedChild
+            const cause = signal?.aborted
+              ? ((ended?.cause === 'exit'
                   ? structuredAgentSessionEndedChildFailure(ended)
                   : null) ?? {
                   failure: agentSessionFailureFact('cancelled')
-                },
-                deps.conversationFence(sessionId)
-              )
-            })
-          }
-          return deps.serialize(sessionId, () =>
-            failed(
-              binding.close && isBound()
+                })
+              : binding.close && isBound()
                 ? { refusal: previousExitUnverifiableRefusal() }
-                : { failure: providerStartupFailureFact(error) },
-              deps.conversationFence(sessionId)
-            )
-          )
+                : { failure: providerStartupFailureFact(error) }
+            return failed(cause, deps.conversationFence(sessionId))
+          })
         }
       },
 
