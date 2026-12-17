@@ -1,13 +1,20 @@
+import { iterateNulDelimitedFields } from '../commands/nul-delimited-fields'
 import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
 import type { GitWorktreeInfo } from '../../worktree/types'
 
 const utf8Encoder = new TextEncoder()
 const utf8Decoder = new TextDecoder()
+// Synchronous encode/decode pairs only. Never retain an oversized path buffer.
+const fieldBytes = new Uint8Array(4096)
 
 /** Copy substrings >= 13 chars so V8 SlicedStrings don't pin the full `git worktree list` stdout in memory. */
 function detachPorcelainString(value: string): string {
   if (value.length < 13) {
     return value
+  }
+  if (value.length * 3 <= fieldBytes.length) {
+    const { written } = utf8Encoder.encodeInto(value, fieldBytes)
+    return utf8Decoder.decode(fieldBytes.subarray(0, written))
   }
   return utf8Decoder.decode(utf8Encoder.encode(value))
 }
@@ -81,35 +88,38 @@ export function parseWorktreeList(
   return worktrees
 }
 
-function splitLineWorktreeList(output: string): string[][] {
-  return output
-    .trim()
-    .split(/\r?\n\r?\n/)
-    .map((block) => block.trim().split(/\r?\n/))
+function* splitLineWorktreeList(output: string): Generator<string[]> {
+  const separator = /\r?\n\r?\n/g
+  const text = output.trim()
+  let start = 0
+  let match: RegExpExecArray | null
+  while ((match = separator.exec(text)) !== null) {
+    yield text.slice(start, match.index).trim().split(/\r?\n/)
+    start = separator.lastIndex
+  }
+  yield text.slice(start).trim().split(/\r?\n/)
 }
 
-function splitNulWorktreeList(output: string): string[][] {
+function* splitNulWorktreeList(output: string): Generator<string[]> {
   if (!output.includes('\0')) {
-    return splitLineWorktreeList(output)
+    yield* splitLineWorktreeList(output)
+    return
   }
 
-  const blocks: string[][] = []
   let currentBlock: string[] = []
 
-  for (const field of output.split('\0')) {
+  for (const field of iterateNulDelimitedFields(output)) {
     if (field) {
       currentBlock.push(field)
       continue
     }
     if (currentBlock.length > 0) {
-      blocks.push(currentBlock)
+      yield currentBlock
       currentBlock = []
     }
   }
 
   if (currentBlock.length > 0) {
-    blocks.push(currentBlock)
+    yield currentBlock
   }
-
-  return blocks
 }
