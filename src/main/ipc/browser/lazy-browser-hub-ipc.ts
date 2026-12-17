@@ -3,6 +3,10 @@ import { BROWSER_PASSKEY_REQUEST_LIST_CHANNEL } from '../../../shared/browser/pr
 import { BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL } from '../../../shared/browser/cookies/browser-sign-in-import-offer'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
+  clientRouteCookieImportSources,
+  sshCookieImportRoute
+} from '../../browser/cookies/client-route/client-route-cookie-import-source-store'
+import {
   browserSessionProfilesBeforeHubLoad,
   getLoadedBrowserHub,
   isBrowserHubLoading,
@@ -71,7 +75,6 @@ const BROWSER_HUB_IPC_CHANNELS = [
   'browser:session:clearGoogleCookies',
   'browser:session:importFromBrowserForClientHost',
   'browser:session:importCookiesForClientHost',
-  'browser:session:clientRouteImportSources',
   'browser:session:clearCookies',
   'browser:session:clearCookiesForClientHost',
   'browser:session:clearCookiesForSshHost',
@@ -158,6 +161,23 @@ export function registerLazyBrowserHubHandlers(
     published = handlers
     return handlers
   }
+
+  // A remote default host needs this desktop's import badges even without any browser tabs.
+  ipcMain.removeHandler('browser:session:clientRouteImportSources')
+  ipcMain.handle(
+    'browser:session:clientRouteImportSources',
+    (event, args: { environmentId?: unknown; sshTargetId?: unknown }) => {
+      if (!isTrustedBrowserRenderer(event.sender)) {
+        return {}
+      }
+      if (typeof args?.environmentId === 'string') {
+        return clientRouteCookieImportSources(args.environmentId)
+      }
+      return typeof args?.sshTargetId === 'string'
+        ? clientRouteCookieImportSources(sshCookieImportRoute(args.sshTargetId))
+        : {}
+    }
+  )
 
   for (const channel of BROWSER_HUB_IPC_CHANNELS) {
     ipcMain.removeHandler(channel)

@@ -2,8 +2,6 @@ import { placeUnshownLiveTerminalsBestEffort } from '../../runtime/terminal/adop
 import type { OrcaRuntimeRpcServer } from '../../runtime/rpc/server/runtime-rpc'
 import { registerHeadlessPtyRuntime } from '../../ipc/pty/register-headless-runtime'
 import { publishHeadlessRuntimeGraph } from '../../runtime/session-graph/headless-runtime-graph'
-import { OffscreenBrowserBackend } from '../../browser/backends/offscreen-browser-backend'
-import { memorySaverIdleMs } from '../../browser/backends/offscreen-page-idle-freeing'
 import { loadBrowserHub } from '../../browser/hub/browser-hub-loader'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
@@ -74,8 +72,9 @@ export async function launchServeMode(
 
   // Headless hosts need display-backed offscreen WebContents; advertise browser capability only when usable.
   if (state.headlessBrowserDisplayAvailable && !e2eHeadlessServeWithoutBrowser()) {
+    const { OffscreenBrowserBackend, browserManager, memorySaverIdleMs } = await loadBrowserHub()
     runtime.setOffscreenBrowserBackend(
-      new OffscreenBrowserBackend((await loadBrowserHub()).browserManager, {
+      new OffscreenBrowserBackend(browserManager, {
         getAgentBrowserBridge: () => state.agentBrowserBridge,
         onPageNavigated: (page) => runtime.serveBrowserPageNavigated(page),
         isPageSaved: (page) => runtime.serveBrowserTabs.isSaved(page),

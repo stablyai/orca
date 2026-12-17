@@ -1,6 +1,7 @@
 import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
 import {
+  DESKTOP_BROWSER_MODULE_PATHS,
   PACKED_BACKEND_AGENT_SESSION_CHUNK,
   PACKED_BACKEND_ORCHESTRATION_DB_CHUNK,
   PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK,
@@ -293,6 +294,13 @@ export function normalizeModulePath(id: string): string {
 
 export function classifyMainLazyChunk(id: string): string {
   const normalized = normalizeModulePath(id)
+  if (DESKTOP_BROWSER_MODULE_PATHS.some((path) => normalized.includes(path))) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}browser`
+  }
+  // Desktop frame streams belong with their IPC handlers, independently of the backend grouping.
+  if (normalized.includes('/src/main/emulator/')) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}workspace`
+  }
   // Windows host and automatic move recovery run independently of drive conversion requests.
   if (
     /\/src\/main\/ipc\/wsl\/(?!wsl-drive-)/.test(normalized) ||

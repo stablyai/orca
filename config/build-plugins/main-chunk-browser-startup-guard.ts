@@ -58,6 +58,14 @@ const IDLE_ROOTS = [
   ...ORCHESTRATION_DB_ROOT_SUFFIXES,
   ...WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
   ...WSL_STARTUP_ROOT_SUFFIXES,
+  '/src/main/ipc/ssh/ssh-host-server-on-connect-wiring.ts',
+  '/src/main/updater/releases/remote-server-release-policy.ts',
+  '/src/main/hang-watchdog/unrecovered-stall-report.ts',
+  '/src/main/hang-watchdog/previous-native-hang-telemetry.ts',
+  '/src/main/updater/windows-bridge-onehop/startup.ts',
+  '/src/main/skills/transaction-state/skill-transaction-startup-recovery.ts',
+  '/src/main/plugins/catalog/required-team-plugin-installation.ts',
+  '/src/main/plugins/catalog/plugin-marketplace-stale-refresh.ts',
   '/src/main/ipc/register-core-handlers/register-core-handlers.ts',
   '/src/main/ipc/wsl/wsl-move-driver-wiring.ts',
   '/src/main/ipc/wsl/lazy-wsl-drive-project-handlers.ts'
@@ -70,6 +78,9 @@ const IDLE_CHUNKS = new Set([
   'main-lazy-wsl-startup',
   'main-lazy-wsl-ipc',
   'main-lazy-remote',
+  'main-lazy-workspace',
+  'main-lazy-misc',
+  'main-lazy-plugins',
   'main-lazy-codex-session-backfill',
   'packed-backend-lazy-agent-cli-update'
 ])

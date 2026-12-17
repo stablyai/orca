@@ -40,6 +40,15 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
+// Desktop IPC and commands that statically use the hub, outside the browser directory.
+export const DESKTOP_BROWSER_MODULE_PATHS = [
+  '/src/main/browser-passwords/',
+  '/src/main/runtime/browser/',
+  '/src/main/ipc/browser/',
+  '/src/main/ipc/runtime-environments/browser-hosting/',
+  '/src/main/ipc/doc-preview-grant-ipc.ts'
+] as const
+
 export const WSL_STARTUP_ROOT_SUFFIXES = [
   '/src/main/cli/wsl/wsl-cli-registration-reconciliation.ts',
   '/src/main/persistence/moving-wsl-projects/startup/wsl-move-main-startup.ts',
@@ -116,6 +125,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/ipc/browser/desktop-browser-bridge-wiring.ts',
   // Shared with Windows move recovery before there is a browser client host.
   '/src/main/browser/client-hosts/leases/paired-runtime-browser-authority-identity.ts',
+  // Plugin guests and filesystem downloads share these helpers with the on-demand browser.
+  '/src/main/browser/guest-lifecycle/input/shortcuts/browser-guest-shortcut-forwarding.ts',
+  '/src/main/window/editing/editable-context-menu.ts',
+  '/src/main/ipc/filesystem/downloads/filesystem-download-promotion.ts',
   '/src/main/ipc/mobile.ts',
   '/src/main/ipc/preflight/preflight.ts',
   '/src/main/linear/accounts/linear-account-client.ts',

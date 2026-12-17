@@ -20,7 +20,7 @@ type BrowserHubStartup = {
   start(hub: BrowserHub): Promise<void>
 }
 
-// Keep partially started sessions available to quit without exposing them to callers.
+// Keep partially started sessions available for teardown and network changes.
 let started: BrowserHub | null = null
 let loaded: BrowserHub | null = null
 let loading: Promise<BrowserHub> | null = null
@@ -36,6 +36,10 @@ export function configureBrowserHubStartup(config: BrowserHubStartup): void {
 
 export function getLoadedBrowserHub(): BrowserHub | null {
   return loaded
+}
+
+export function reverifyStartedBrowserWebRtcPolicies(): void {
+  started?.reverifyLocalBrowserWebRtcPolicies()
 }
 
 export function isBrowserHubLoading(): boolean {
