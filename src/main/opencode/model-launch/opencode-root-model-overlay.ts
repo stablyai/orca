@@ -8,6 +8,7 @@ import {
 const OPENCODE_EXECUTABLE = /^opencode2?(\.(exe|cmd))?$/i
 const MODEL_FLAGS = ['--model', '-m']
 const VALUE_FLAGS = ['--prompt', '--session', '-s']
+const RESUME_FLAGS = ['--session', '-s', '--continue', '-c']
 // Flags the launch builders append unquoted; every other argument Orca emits is quoteStartupArg'd.
 const BARE_FLAGS = new Set(['--prompt', '--standalone'])
 const LITERAL_HEAD = /^[A-Za-z0-9._/\\:-]+$/
@@ -19,6 +20,8 @@ export type OpenCodeRootModelRewrite = {
   /** The command without its root model option, with `--standalone` so a private server reads the overlay. */
   command: string
   model: string
+  /** Set when a root option reopens an existing session instead of starting a new one. */
+  resumesSession: boolean
   /** The OpenCode executable token, set only when the remaining root options cannot change the primary agent. */
   probeExecutable?: string
 }
@@ -72,6 +75,7 @@ export function planOpenCodeRootModelRewrite(
   let model: string | undefined
   let probeNeutral = true
   let standaloneOption = false
+  let resumesSession = false
   for (let index = executable + 1; index < tokens.length; index += 1) {
     const token = tokens[index]
     // A positional (subcommand or directory) ends the root options; its own flags are not ours.
@@ -96,6 +100,7 @@ export function planOpenCodeRootModelRewrite(
       continue
     }
     standaloneOption ||= token === '--standalone'
+    resumesSession ||= RESUME_FLAGS.some((name) => token === name || token.startsWith(`${name}=`))
     if (VALUE_FLAGS.includes(token)) {
       probeNeutral &&= token === '--prompt'
       index += 1
@@ -117,6 +122,7 @@ export function planOpenCodeRootModelRewrite(
   return {
     command: `${standalone}${suffix}`,
     model,
+    resumesSession,
     ...(probeNeutral ? { probeExecutable: head } : {})
   }
 }

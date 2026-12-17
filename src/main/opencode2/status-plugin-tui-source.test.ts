@@ -62,7 +62,7 @@ describe('OpenCode 2 TUI launch model gate', () => {
     }
   })
 
-  it('holds setup, and with it the first frame, until the catalog lists the launch model', async () => {
+  it('resolves setup only once a catalog sync lists the launch model', async () => {
     const setup = await loadTuiSetup('opencode-go/deepseek-v4.1-flash#high')
     const catalog = [FALLBACK]
     const arrival = Date.now() + 2_000
@@ -83,33 +83,60 @@ describe('OpenCode 2 TUI launch model gate', () => {
     await expect(listedAtReturn).resolves.toBe(true)
   })
 
-  it('gives up within the readiness budget and still reports status', async () => {
+  it('resolves setup at the 10 s deadline, starts no sync after it and registers its listener (deadline-during-poll-sleep)', async () => {
     const setup = await loadTuiSetup('opencode-go/deepseek-v4.1-flash')
-    const { ctx, listeners } = openCodeTui([FALLBACK], async () => {})
+    const started = Date.now()
+    const syncs: number[] = []
+    const { ctx, listeners } = openCodeTui([FALLBACK], () => {
+      syncs.push(Date.now() - started)
+      return new Promise<void>((resolve) => setTimeout(resolve, 30))
+    })
+    let returnedAt: number | undefined
     let dispose: (() => Promise<void>) | undefined
 
     void setup(ctx).then((result) => {
+      returnedAt = Date.now() - started
       dispose = result
     })
     await vi.advanceTimersByTimeAsync(20_000)
 
-    expect(dispose).toBeTypeOf('function')
+    expect(returnedAt).toBe(10_000)
+    expect(Math.max(...syncs)).toBeLessThan(10_000)
     expect(listeners.size).toBe(1)
     await dispose?.()
     expect(listeners.size).toBe(0)
   })
 
-  it.each([
-    ['no launch model was set', ''],
-    ['the catalog already lists the launch model', 'opencode-go/deepseek-v4.1-flash']
-  ])('does not wait when %s', async (_case, launchModel) => {
+  const pendingSync = () => new Promise<void>(() => {})
+  const rejectedSync = () => Promise.reject(new Error('catalog offline'))
+
+  it.each<[string, string, CatalogModel[], () => Promise<void>]>([
+    ['no launch model is set', '', [FALLBACK], pendingSync],
+    ['the provider is blank', ' /deepseek-v4.1-flash', [FALLBACK], pendingSync],
+    ['the model is blank', 'opencode-go/ ', [FALLBACK], pendingSync],
+    ['the variant is blank', 'opencode-go/deepseek-v4.1-flash# ', [FALLBACK], pendingSync],
+    ['the launch model is padded', ' opencode-go/deepseek-v4.1-flash ', [FALLBACK], pendingSync],
+    [
+      'the catalog lists the model while its sync never settles (cached-pending-sync)',
+      'opencode-go/deepseek-v4.1-flash#high',
+      [FALLBACK, REQUESTED],
+      pendingSync
+    ],
+    [
+      'the catalog lists the model while its sync rejects (cached-rejected-sync)',
+      'opencode-go/deepseek-v4.1-flash',
+      [FALLBACK, REQUESTED],
+      rejectedSync
+    ]
+  ])('resolves setup without waiting when %s', async (_case, launchModel, catalog, sync) => {
     const setup = await loadTuiSetup(launchModel)
-    const { ctx } = openCodeTui([FALLBACK, REQUESTED], async () => {})
+    const { ctx } = openCodeTui(catalog, sync)
     let dispose: (() => Promise<void>) | undefined
 
     void setup(ctx).then((result) => {
       dispose = result
     })
+    // Fake timers stay put, so only a setup that never waits on a timer resolves here.
     await new Promise((resolve) => setImmediate(resolve))
 
     expect(dispose).toBeTypeOf('function')

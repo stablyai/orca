@@ -23,7 +23,16 @@ describe('applyOpenCodeRootModelOverlay', () => {
     expect(launchEnv.ORCA_OPENCODE_LAUNCH_MODEL).toBe('opencode-go/deepseek-v4.1-flash#high')
   })
 
-  it('names no launch model when the command sets none', async () => {
-    expect(await launchEnvFor("opencode '--standalone'")).toEqual({})
-  })
+  it.each([["'--session' 'ses_existing'"], ["'-s' 'ses_existing'"], ["'--continue'"], ["'-c'"]])(
+    'moves the model into the config overlay but names none for the TUI when resuming with %s',
+    async (resume) => {
+      const launchEnv = await launchEnvFor(
+        `opencode '--model' 'opencode-go/deepseek-v4.1-flash' ${resume}`
+      )
+
+      expect(launchEnv).toEqual({
+        OPENCODE_CONFIG_CONTENT: '{"model":"opencode-go/deepseek-v4.1-flash"}'
+      })
+    }
+  )
 })
