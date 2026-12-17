@@ -199,7 +199,7 @@ async function runAttachUnderAbort(
       recordPhase: options.recordPhase,
       acquireSignal: lock.signal,
       lock,
-      ...attachStartupAttemptFields(options),
+      ...attachStartupAttemptFields(options, context.sessions.get(sessionId)?.restartSelection),
       startedFor: options.startedFor,
       passiveRelayRebind,
       onStartupAttempt: (startup) => {

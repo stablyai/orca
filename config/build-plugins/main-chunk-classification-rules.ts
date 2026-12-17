@@ -121,7 +121,10 @@ export const DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES = [
   '/src/main/updater/updater-service.ts',
   '/src/main/updater/lifecycle/electron-updater-proxy-session.ts',
   '/src/main/updater/releases/updater-emergency-policy.ts',
-  '/src/main/updater/releases/updater-release-policy.ts'
+  '/src/main/updater/releases/updater-release-policy.ts',
+  // Helpers lazy-bots shares with workspace and remote; inside it they would load every bot module.
+  '/src/shared/concurrency/coalescing-keyed-runner.ts',
+  '/src/main/archive/ustar-entry-header.ts'
 ] as const
 
 // Core plugin startup + base IPC stay isolated from marketplace/skills/capture/misc lazy domains.

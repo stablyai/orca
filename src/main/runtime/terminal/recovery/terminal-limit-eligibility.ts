@@ -17,6 +17,7 @@ import {
 import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import { cooldownHolds } from '../../../../shared/settings/account-fallback-cooldowns'
 import { subscriptionSpentUntil } from '../../../../shared/agent-accounts/next-account-in-order'
 import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
 import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
@@ -127,16 +128,20 @@ export function limitProjector(
       const readings = observed.get(lane)
       const selected = hostSelectionId(lane, settings)
       const system = latestAccountReading(readings, null)
-      const cooldown = (id: string | null) => cooldowns?.[hostCooldownAccountKey(lane, id)] ?? 0
+      const cooldown = (id: string | null, r: Reading) => {
+        const k = hostCooldownAccountKey(lane, id)
+        return cooldownHolds(settings, lane, k, r, now) ? (cooldowns?.[k] ?? 0) : 0
+      }
       const target = (id: string | null) => {
         const reading = id === null ? system : latestAccountReading(readings, id)
         const spent =
           reading && freshThrough(reading) > now && !overageCarriesTurns(reading.extraUsage)
             ? subscriptionSpentUntil(reading, undefined, now)
             : undefined
-        tuple.push(cooldown(id) > now)
-        deadline(cooldown(id))
-        targetHold(id, undefined, cooldown(id), freshEnd(reading, spent))
+        const cd = cooldown(id, reading)
+        tuple.push(cd > now)
+        deadline(cd)
+        targetHold(id, undefined, cd, freshEnd(reading, spent))
       }
       tuple.push(selected)
       target(selected)
@@ -156,7 +161,7 @@ export function limitProjector(
         tuple.push(account.id, block ?? account.lastAuthenticatedAt)
         if (!block) {
           const backup = (reading: Reading, id: string | null) => {
-            const [state, end] = managedBackup(reading, account, model, cooldown(id), now)
+            const [state, end] = managedBackup(reading, account, model, cooldown(id, reading), now)
             tuple.push(state)
             deadline(end)
           }
