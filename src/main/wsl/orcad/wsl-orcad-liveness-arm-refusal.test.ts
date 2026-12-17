@@ -32,6 +32,7 @@ function supervisedWithRechecks(distro: string, ensureError?: Error) {
   let runningReads = 0
   let ensures = 0
   let identityError: Error | null = null
+  let watchHold: { reached: () => void; released: Promise<void> } | null = null
   let retires = 0
   const published: WslOrcadConnectionStatus['state'][] = []
   const deferred: (() => unknown)[] = []
@@ -65,6 +66,10 @@ function supervisedWithRechecks(distro: string, ensureError?: Error) {
       return { distroInstance: 'boot-1', orcad }
     },
     openWatch: async () => {
+      const hold = watchHold
+      watchHold = null
+      hold?.reached()
+      await hold?.released
       const watch = { closes: 0, exit: (_code: number | null) => {} }
       watches.push(watch)
       return {
@@ -117,6 +122,13 @@ function supervisedWithRechecks(distro: string, ensureError?: Error) {
     },
     failNextIdentity: (error: Error) => {
       identityError = error
+    },
+    /** The next watch probe waits for `release`; `reached` settles once it started. */
+    holdNextWatch: () => {
+      const reached = Promise.withResolvers<void>()
+      const released = Promise.withResolvers<void>()
+      watchHold = { reached: reached.resolve, released: released.promise }
+      return { reached: reached.promise, release: released.resolve }
     }
   }
 }
@@ -256,6 +268,59 @@ describe("a background arm's refused recheck", () => {
     // The running edge arrives after the user's connect: its verify belongs to the stop it outlived.
     run.deferred[0]()
     expect(run.runningReads()).toBe(reads)
+    await run.supervisor.dispose()
+  })
+
+  it('writes no ready state after its watch recheck once a newer connect superseded it', async () => {
+    const run = supervisedWithRechecks('StaleReadyDistro')
+    const stale = run.supervisor.connect('StaleReadyDistro', { requireRunning: async () => true })
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
+    run.rechecks[0].resolve()
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(2))
+    // A newer no-boot connect starts arming while the stale arm waits on its watch recheck.
+    const newer = run.supervisor.connect('StaleReadyDistro', { requireRunning: async () => true })
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(3))
+    run.rechecks[1].resolve()
+    await stale
+    // The newer arm is refused unverifiable: nothing has armed it, so its verify reports ready.
+    run.rechecks[2].reject(new WslDistroUnverifiableConnectError('StaleReadyDistro'))
+    await expect(newer).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
+    await vi.waitFor(() => expect(run.published).toContain('ready'))
+    await run.supervisor.dispose()
+  })
+
+  it('makes no watch recheck once a user connect superseded it during its watch probe', async () => {
+    const run = supervisedWithRechecks('StaleWatchDistro')
+    const watch = run.holdNextWatch()
+    const stale = run.supervisor.connect('StaleWatchDistro', { requireRunning: async () => true })
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
+    run.rechecks[0].resolve()
+    await watch.reached
+    await run.supervisor.connect('StaleWatchDistro')
+    let settled = false
+    void stale.then(() => (settled = true))
+    watch.release()
+    // Settles at once, or waits on a recheck it should never have made.
+    await vi.waitFor(() => expect(settled || run.rechecks.length > 1).toBe(true))
+    expect(run.rechecks).toHaveLength(1)
+    await stale
+    await run.supervisor.dispose()
+  })
+
+  it("leaves a newer connect's listener when a superseded incumbent re-arm reads a stop", async () => {
+    const updateError = new Error('update rejected')
+    const run = supervisedWithRechecks('IncumbentStopDistro', updateError)
+    await run.supervisor.connect('IncumbentStopDistro')
+    const background = run.supervisor.connect('IncumbentStopDistro', {
+      requireRunning: async () => true
+    })
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
+    // The user's connect takes the entry; its own update fails too, and it re-arms the incumbent.
+    await expect(run.supervisor.connect('IncumbentStopDistro')).rejects.toBe(updateError)
+    run.rechecks[0].reject(new WslDistroConfirmedStoppedError('IncumbentStopDistro'))
+    await expect(background).rejects.toBe(updateError)
+    expect(run.retires()).toBe(0)
+    expect(run.published).not.toContain('distro-stopped')
     await run.supervisor.dispose()
   })
 })

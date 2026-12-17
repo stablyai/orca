@@ -51,11 +51,13 @@ import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-chec
 import {
   _resetWslBackgroundStopFencesForTests,
   assertBackgroundStillRunning,
+  assertRunningPastUnaskedDeaths,
   gateTransportOnBackgroundStops,
   holdBackgroundStopFence,
   noteBackgroundSpawnDiedUnasked,
   noteUserConnectRunning
 } from './wsl-orcad-background-stop-fences'
+import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
 import { openWslConnectStopFence, whileBackgroundFenced } from './wsl-orcad-connect-stop-fence'
 import {
   WslDistroConfirmedStoppedError,
@@ -288,6 +290,21 @@ describe('an unasked death mark', () => {
       expect(refusal).toBeInstanceOf(WslDistroNotRunningError)
       expect(refusal).not.toBeInstanceOf(WslDistroConfirmedStoppedError)
     })
+  })
+
+  it('is proven past by a fenceless read, though not inside a user act on the distro', async () => {
+    reset(['stopped'])
+    const { gated, fence } = gatedDials('UserActDistro')
+    ;(await gated.exec('bridge')).emit('exit', 1, null)
+    fence.dispose()
+    // A user act may start the distro anyway: no list read.
+    await runAsWslUserAct('UserActDistro', () => assertRunningPastUnaskedDeaths('UserActDistro'))
+    expect(reads.startedAfter).toEqual([])
+    // Background work outside it reads first, and the list proves the stop.
+    await expect(assertRunningPastUnaskedDeaths('UserActDistro')).rejects.toBeInstanceOf(
+      WslDistroConfirmedStoppedError
+    )
+    expect(reads.startedAfter).toHaveLength(1)
   })
 
   it('bypasses the failure backoff only on its first unverifiable confirm', async () => {
