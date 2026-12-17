@@ -1,7 +1,7 @@
 import { runProcess, spawnProcess } from '@orca/process-host'
 import type { ChildProcessWithoutNullStreams } from 'node:child_process'
 import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
-import { readSimulatorPasteboard, isOrcaStagedSimulatorText } from './simulator-text-input'
+import { readSimulatorPasteboard, orcaStagedSimulatorTextCheck } from './simulator-text-input'
 
 /** Where simulator copies go on a host that has a clipboard. */
 export type SimulatorHostClipboard = {
@@ -63,14 +63,25 @@ async function readHostClipboard(): Promise<string | null> {
   return result.code === 0 && !result.stdoutTruncated ? result.stdout : null
 }
 
-async function copyToHost(udid: string, clipboard: SimulatorHostClipboard): Promise<void> {
-  if (!clipboard.enabled()) {
+async function copyToHost(
+  udid: string,
+  clipboard: SimulatorHostClipboard,
+  watching: () => boolean
+): Promise<void> {
+  const allowed = (): boolean => watching() && clipboard.enabled()
+  if (!allowed()) {
     return
   }
+  const isOrcaStaged = orcaStagedSimulatorTextCheck(udid)
   const text = await readSimulatorPasteboard(udid)
-  // Orca's own paste, or Simulator.app syncing the host clipboard in: neither is the person's copy,
-  // and writing the latter back as plain text would drop the files or rich text it came with.
-  if (!text || isOrcaStagedSimulatorText(udid, text) || (await readHostClipboard()) === text) {
+  if (!text || isOrcaStaged(text)) {
+    return
+  }
+  // Simulator.app syncs the host clipboard in; writing it back as plain text would drop the files
+  // or rich text it came with. Unread, the host may hold exactly that, so nothing is written.
+  const hostText = await readHostClipboard()
+  // The reads can take seconds: the pane may have closed or the setting turned off meanwhile.
+  if (hostText === null || hostText === text || !allowed()) {
     return
   }
   await clipboard.write(text)
@@ -93,7 +104,7 @@ function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void
     void (async () => {
       do {
         changedWhileReading = false
-        await copyToHost(udid, clipboard).catch(() => {
+        await copyToHost(udid, clipboard, () => !stopped).catch(() => {
           // The cause can name platform state, and the copied text must never reach a log.
           console.warn('[emulator] could not copy the simulator pasteboard to this computer')
         })

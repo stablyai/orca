@@ -78,9 +78,20 @@ export function registerEmulatorVideoStreamHandlers(
               owner.send('emulator:frameStreamError', { streamId, message })
             }
           }
+          // simctl only reaches simulators on this computer, not a paired server's. Synced only once
+          // frames arrive; an error ends the subscription and releases the watch.
+          const local = pairedForwardAvccUrl(streamUrl) === null
+          let unwatchClipboard: (() => void) | null = null
           const stream = new AvccFrameStream(iosVideoStreamUrl, {
             onFrame: (frame) => {
               if (!owner.isDestroyed()) {
+                if (
+                  local &&
+                  !unwatchClipboard &&
+                  subscriptions.get(streamId) === pendingSubscription
+                ) {
+                  unwatchClipboard = watchSimulatorClipboard(args.deviceId)
+                }
                 owner.send('emulator:videoStreamFrame', {
                   streamId,
                   deviceId: args.deviceId,
@@ -90,14 +101,10 @@ export function registerEmulatorVideoStreamHandlers(
             },
             onError: fail
           })
-          // simctl only reaches simulators on this computer, not a paired server's.
-          const unwatchClipboard =
-            pairedForwardAvccUrl(streamUrl) === null
-              ? watchSimulatorClipboard(args.deviceId)
-              : () => {}
           pendingSubscription.unsubscribe = () => {
             stream.stop()
-            unwatchClipboard()
+            unwatchClipboard?.()
+            unwatchClipboard = null
           }
           try {
             stream.start()

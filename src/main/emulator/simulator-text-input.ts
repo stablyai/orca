@@ -49,9 +49,16 @@ function textHash(text: string): string {
   return createHash('sha256').update(text).digest('hex')
 }
 
-/** True for the text Orca last put on this pasteboard to paste it, which is no copy of the person's. */
-export function isOrcaStagedSimulatorText(udid: string, text: string): boolean {
-  return stagedTextHashByDevice.get(udid) === textHash(text)
+/**
+ * Call before reading the pasteboard. The returned check is true for text Orca put there to paste
+ * it, which is no copy of the person's: the text staged when the read began, or staged since.
+ */
+export function orcaStagedSimulatorTextCheck(udid: string): (text: string) => boolean {
+  const stagedAtRead = stagedTextHashByDevice.get(udid)
+  return (text) => {
+    const hash = textHash(text)
+    return hash === stagedAtRead || hash === stagedTextHashByDevice.get(udid)
+  }
 }
 
 /** The guest pasteboard's text, or null when no route could read it. */
@@ -69,16 +76,28 @@ export async function readSimulatorPasteboard(udid: string): Promise<string | nu
 
 /** Exit 0 is not proof: simctl pbcopy can leave the guest pasteboard stale, so success needs a matching read-back. */
 async function stageSimulatorPasteboard(udid: string, text: string): Promise<void> {
+  const previousStaged = stagedTextHashByDevice.get(udid)
+  let copied = false
   for (const route of pasteboardRoutes) {
     const run = (verb: 'copy' | 'paste', input?: string) => runPasteboard(route, verb, udid, input)
+    // Set before the copy: the watcher can see its change before the copy command exits.
     stagedTextHashByDevice.set(udid, textHash(text))
     if ((await run('copy', text)).code !== 0) {
       continue
     }
+    copied = true
     const readBack = await run('paste')
     if (readBack.code === 0 && readBack.stdout === text) {
       pasteboardRoutes = [route, ...pasteboardRoutes.filter((other) => other !== route)]
       return
+    }
+  }
+  // No copy ran, so the pasteboard still holds the earlier text; a later copy of this text is the person's.
+  if (!copied) {
+    if (previousStaged === undefined) {
+      stagedTextHashByDevice.delete(udid)
+    } else {
+      stagedTextHashByDevice.set(udid, previousStaged)
     }
   }
   throw new EmulatorError(
