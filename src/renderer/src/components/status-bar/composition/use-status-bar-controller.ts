@@ -223,7 +223,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
         Promise.all([
           kimiBalance &&
             window.api.kimiApi
-              ?.refresh(true, kimiBalance.preferenceRevision)
+              ?.refresh('shared', kimiBalance.preferenceRevision)
               .catch(() => undefined),
           (refreshRemote ?? appStoreActions.refreshRateLimits)(displayedAccounts),
           refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })

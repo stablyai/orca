@@ -95,7 +95,13 @@ export function registerLazyAccountAndDiagnosticIpcHandlers(rateLimits: RateLimi
   })
 
   registerLazyIpcHandleGroup(
-    ['kimiApi:read', 'kimiApi:refresh', 'kimiApi:replace', 'kimiApi:automatic'],
+    [
+      'kimiApi:read',
+      'kimiApi:refresh',
+      'kimiApi:replace',
+      'kimiApi:automatic',
+      'kimiApi:visibility'
+    ],
     async (ipc) => {
       const { registerKimiHandlers } = await import('../accounts/kimi-api')
       registerKimiHandlers(ipc)

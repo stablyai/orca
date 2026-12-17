@@ -1,47 +1,19 @@
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { createHash } from 'node:crypto'
-import { z } from 'zod'
-import { canPollKimi, type KimiBalance } from '../../shared/agent-usage/kimi-api'
-import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
+import {
+  canPollKimi,
+  type KimiBalance,
+  type KimiRefreshArgs,
+  type KimiRefreshResult
+} from '../../shared/agent-usage/kimi-api'
 import type { MainHttpClient } from '../network/http-client'
+import { requestBalance } from './balance-request'
 import { createRetryDeadlines } from './retry-deadlines'
-import { parseUsageRetryAfterMs } from '../rate-limits/providers/usage-retry-after'
+import type { createKimiVault } from './vault'
 
-const responseSchema = lazyZodSchema(() =>
-  z.object({
-    code: z.literal(0),
-    status: z.literal(true),
-    data: z.object({
-      available_balance: z.number().finite().nonnegative(),
-      cash_balance: z.number().finite(),
-      voucher_balance: z.number().finite().nonnegative()
-    })
-  })
-)
-
-/** Preserve the server's available amount. Negative cash cannot offset vouchers. */
-export function parseBalance(payload: unknown): KimiBalance['entry'] {
-  const result = responseSchema.safeParse(payload)
-  if (!result.success) {
-    return null
-  }
-  const {
-    available_balance: total,
-    cash_balance: toppedUp,
-    voucher_balance: granted
-  } = result.data.data
-  if (toppedUp < 0 && Math.abs(total - granted) > Number.EPSILON * Math.max(1, total, granted)) {
-    return null
-  }
-  return { currencyCode: 'CNY', total, toppedUp, granted }
-}
-
-type Vault = {
-  read(): Promise<{ key: string; automatic: boolean } | null>
-  replace(key: string | null, automatic?: boolean): Promise<void>
-}
+type Vault = ReturnType<typeof createKimiVault>
 const empty: KimiBalance = {
   configured: false,
+  hidden: false,
   automatic: false,
   preferenceRevision: 0,
   pendingAutomatic: null,
@@ -52,56 +24,12 @@ const empty: KimiBalance = {
 }
 const pollMs = 15 * 60_000
 
-async function request(
-  client: MainHttpClient,
-  key: string,
-  signal: AbortSignal
-): Promise<Pick<KimiBalance, 'error' | 'entry' | 'retryAt'>> {
-  const failure = (error: KimiBalance['error'], retryAt: number | null = null) => ({
-    error,
-    entry: null,
-    retryAt
-  })
-  try {
-    const response = await client.fetch('https://api.moonshot.cn/v1/users/me/balance', {
-      method: 'GET',
-      redirect: 'error',
-      credentials: 'omit',
-      cache: 'no-store',
-      headers: { Authorization: `Bearer ${key}`, Accept: 'application/json' },
-      signal
-    })
-    if (!response.ok) {
-      void response.body?.cancel().catch(() => undefined)
-      if (response.status === 401) {
-        return failure('unauthorized')
-      }
-      if (response.status === 403) {
-        return failure('forbidden')
-      }
-      if (response.status === 429) {
-        return failure(
-          'limited',
-          Date.now() + (parseUsageRetryAfterMs(response.headers.get('retry-after')) ?? 60_000)
-        )
-      }
-      return failure('service')
-    }
-    try {
-      const entry = parseBalance(await readFetchResponseJsonWithinLimit<unknown>(response, 32_768))
-      return entry ? { entry, error: null, retryAt: null } : failure('invalid')
-    } catch {
-      return failure(signal.aborted ? 'network' : 'invalid')
-    }
-  } catch {
-    return failure('network')
-  }
-}
-
 /** Serialize credential changes, but never block clear or replace on the network. */
 export function createBalanceService(vault: Vault, client: MainHttpClient, invalidate: () => void) {
   let state = empty
   let identity: string | null = null
+  let confirmedIdentity: string | null = null
+  let legacyHidden = false
   let pending:
     | { controller: AbortController; result: Promise<KimiBalance>; denied: boolean }
     | undefined
@@ -131,14 +59,23 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
     return identity === failedChange.requested ? 'unconfirmed' : 'different'
   }
   function publish(value: KimiBalance) {
-    state = limits.apply(identity, { ...value, keyChangeError: keyChangeError(value) })
+    state = limits.apply(identity, {
+      ...value,
+      keyChangeError: keyChangeError(value),
+      keySaveUnconfirmed: value.configured && identity !== confirmedIdentity
+    })
     invalidate()
     return state
   }
   function publishPreference(value: KimiBalance) {
     return publish({ ...value, preferenceRevision: state.preferenceRevision + 1 })
   }
-  function reset(next: string | null, automatic = false, pendingAutomatic: boolean | null = null) {
+  function reset(
+    next: string | null,
+    automatic = false,
+    hidden = state.hidden,
+    pendingAutomatic: boolean | null = null
+  ) {
     pending?.controller.abort()
     pending = undefined
     if (identity !== next) {
@@ -148,7 +85,9 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
     return publishPreference({
       ...empty,
       configured: next !== null,
+      hidden,
       automatic,
+      pendingVisibility: pendingAutomatic === null ? undefined : state.pendingVisibility,
       pendingAutomatic
     })
   }
@@ -160,6 +99,8 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
     return publishPreference({
       ...empty,
       error: 'storage',
+      hidden: state.hidden || identity === null || state.pendingVisibility === false,
+      pendingVisibility: state.pendingVisibility,
       pendingAutomatic: pause ? false : state.pendingAutomatic
     })
   }
@@ -168,10 +109,15 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
       const stored = await vault.read()
       const key = stored?.key ?? null
       const next = key ? createHash('sha256').update(key).digest('hex') : null
+      const hidden = stored ? (stored.hidden ?? legacyHidden) : false
+      const automatic = !hidden && !!stored?.automatic
+      if (!failedChange) {
+        confirmedIdentity = next
+      }
       if (identity !== next || state.error === 'storage') {
-        reset(next, stored?.automatic, next === identity ? state.pendingAutomatic : null)
-      } else if (stored && stored.automatic !== state.automatic) {
-        publishPreference({ ...state, automatic: stored.automatic })
+        reset(next, automatic, hidden, next === identity ? state.pendingAutomatic : null)
+      } else if (automatic !== state.automatic || hidden !== state.hidden) {
+        publishPreference({ ...state, automatic, hidden })
       }
       return key
     } catch {
@@ -181,36 +127,59 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
       return null
     }
   }
-  async function saveAutomatic(key: string, enabled: boolean, snapshot = state) {
+  async function savePreferences(
+    key: string,
+    enabled: boolean,
+    snapshot = state,
+    visible?: boolean
+  ) {
+    const hidden = visible === undefined ? state.hidden : !visible
     try {
-      await vault.replace(key, enabled)
+      await vault.replace(key, enabled, hidden)
     } catch {
       // The rename may have succeeded before directory sync failed.
-      publishPreference({ ...snapshot, pendingAutomatic: enabled })
+      publishPreference({ ...snapshot, pendingVisibility: visible, pendingAutomatic: enabled })
       await currentKey()
       return false
     }
+    confirmedIdentity = identity
     if (failedChange?.requested === identity) {
       failedChange = undefined
     }
-    publishPreference({ ...snapshot, automatic: enabled, pendingAutomatic: null })
+    publishPreference({
+      ...snapshot,
+      hidden,
+      automatic: enabled,
+      pendingVisibility: undefined,
+      pendingAutomatic: null
+    })
     return true
   }
-  function refresh(...[manual, revision]: [false] | [true, number]) {
+  function refresh(...[manual, revision]: KimiRefreshArgs): Promise<KimiRefreshResult> {
     return ordered(async () => {
       const previous = identity
       const stale = manual && revision !== state.preferenceRevision
       const key = await currentKey()
       const requestedIdentity = identity
-      if (pending && !stale) {
+      if (
+        stale ||
+        (manual && previous !== requestedIdentity && (previous !== null || failedChange))
+      ) {
+        return {
+          result: Promise.resolve({
+            ...limits.apply(identity, state),
+            refreshSkipped: 'stale' as const
+          })
+        }
+      }
+      if (pending) {
         return pending
       }
       const now = Date.now()
       if (
         !key ||
         !requestedIdentity ||
-        stale ||
-        (manual && previous !== requestedIdentity && (previous !== null || failedChange)) ||
+        (manual === 'shared' && (state.hidden || state.updatedAt === null)) ||
         limits.active(requestedIdentity) !== null ||
         (!manual && (!canPollKimi(state) || (lastAttempt !== null && now - lastAttempt < pollMs)))
       ) {
@@ -219,7 +188,7 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
       lastAttempt = now
       const controller = new AbortController()
       const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)])
-      const result = request(client, key, signal).then((response) => {
+      const result = requestBalance(client, key, signal).then((response) => {
         // A refresh may already be queued behind a slow replacement. Block it on receipt.
         if (response.retryAt) {
           limits.record(requestedIdentity, response.retryAt)
@@ -245,11 +214,12 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
             const rejected = {
               ...empty,
               configured: true,
+              hidden: state.hidden,
               automatic: state.automatic,
               error: response.error
             }
             if (current && (state.automatic || state.pendingAutomatic !== null)) {
-              await saveAutomatic(current, false, rejected)
+              await savePreferences(current, false, rejected, state.pendingVisibility)
               return state
             }
             return publishPreference(rejected)
@@ -265,28 +235,47 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
     }).then((task) => task.result)
   }
   return {
-    read: (mode?: 'snapshot') =>
+    read: (mode?: 'snapshot' | 'legacy-hidden') =>
       ordered(async () => {
+        if (mode === 'legacy-hidden') {
+          legacyHidden = true
+        }
         if (mode !== 'snapshot') {
           await currentKey()
         }
         return state
       }),
     refresh,
+    visibility: (visible: boolean, revision: number) =>
+      ordered(async () => {
+        const key = await currentKey()
+        if (!key || revision !== state.preferenceRevision) {
+          throw new Error('Visibility preference is out of date')
+        }
+        if (visible === !state.hidden && state.pendingVisibility === undefined) {
+          return state
+        }
+        if (!(await savePreferences(key, false, state, visible))) {
+          throw new Error('Secure storage failed')
+        }
+        return state
+      }),
     automatic: (enabled: boolean, revision: number) =>
       ordered(async () => {
         const key = await currentKey()
         if (!key || revision !== state.preferenceRevision) {
           throw new Error('Auto-refresh preference is out of date')
         }
+        if (enabled && state.hidden) {
+          throw new Error('Cannot enable polling for a hidden meter')
+        }
         if (enabled && (state.error === 'unauthorized' || state.error === 'forbidden')) {
           return state
         }
         if (state.automatic === enabled && state.pendingAutomatic === null) {
-          // Hiding an already-off meter also invalidates older enable actions.
-          return enabled ? state : publishPreference(state)
+          return state
         }
-        if (!(await saveAutomatic(key, enabled))) {
+        if (!(await savePreferences(key, enabled))) {
           throw new Error('Secure storage failed')
         }
         return state
@@ -298,16 +287,20 @@ export function createBalanceService(vault: Vault, client: MainHttpClient, inval
         }
         const requested = key ? createHash('sha256').update(key.trim()).digest('hex') : null
         try {
-          await vault.replace(key?.trim() ?? null)
+          await vault.replace(key?.trim() ?? null, false, state.hidden)
         } catch {
           // A failed directory sync can leave the new key readable. Never return the key itself.
+          if (requested === confirmedIdentity) {
+            confirmedIdentity = null
+          }
           failedChange = { requested }
           storageFailed()
           await currentKey()
           return state
         }
         failedChange = undefined
-        return reset(requested)
+        confirmedIdentity = requested
+        return reset(requested, false, requested !== null && state.hidden)
       })
   }
 }

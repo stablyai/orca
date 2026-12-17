@@ -7,6 +7,7 @@ import { useKimiBalance } from './use-kimi-balance'
 const unavailable: KimiBalance = {
   configured: false,
   automatic: false,
+  hidden: false,
   preferenceRevision: 1,
   pendingAutomatic: false,
   entry: null,

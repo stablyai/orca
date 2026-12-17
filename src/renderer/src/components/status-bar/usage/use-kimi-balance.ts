@@ -1,5 +1,5 @@
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useEffect, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   canPollKimi,
@@ -17,34 +17,20 @@ export function getLocalKimiApi() {
     : undefined
 }
 
-// Persist only the local visibility preference. No account data enters the settings sync.
-const hiddenKey = 'orca.hideKimiApiMeter'
-function subscribeVisibility(listener: () => void) {
-  window.addEventListener('storage', listener)
-  window.addEventListener(hiddenKey, listener)
-  return () => {
-    window.removeEventListener('storage', listener)
-    window.removeEventListener(hiddenKey, listener)
-  }
-}
-function visible() {
+// Only v1 vaults need the old renderer preference. A saved vault mode always wins.
+function legacyMode() {
   try {
-    return window.localStorage.getItem(hiddenKey) !== '1'
+    return window.localStorage.getItem('orca.hideKimiApiMeter') === '1'
+      ? 'legacy-hidden'
+      : undefined
   } catch {
-    return false
+    return 'legacy-hidden'
   }
 }
-export function useKimiVisibility() {
-  return useSyncExternalStore(subscribeVisibility, visible, () => false)
-}
-export function setKimiVisibility(show: boolean) {
-  window.localStorage.setItem(hiddenKey, show ? '0' : '1')
-  window.dispatchEvent(new Event(hiddenKey))
-}
+
 export function useKimiMeter(active: boolean, picked: string | null) {
-  const show = useKimiVisibility()
-  const balance = useKimiBalance(active && show && (picked === null || picked === 'local'))
-  return balance?.configured ? balance : null
+  const balance = useKimiBalance(active && (picked === null || picked === 'local'))
+  return balance?.configured && !balance.hidden ? balance : null
 }
 
 // A late IPC read must not restore a balance after the account changes or the view unmounts.
@@ -52,7 +38,6 @@ function subscribeToBalance(
   readBalance: KimiDesktopApi['read'],
   onChange: KimiDesktopApi['onChange'],
   refresh: KimiDesktopApi['refresh'],
-  show: boolean,
   setSnapshot: (balance: KimiBalance | null) => void
 ) {
   let generation = 0
@@ -80,8 +65,7 @@ function subscribeToBalance(
   }
   function update(value: KimiBalance | null) {
     setSnapshot(value)
-    const next =
-      value?.error === 'storage' ? 'storage' : show && canPollKimi(value) ? 'automatic' : null
+    const next = value?.error === 'storage' ? 'storage' : canPollKimi(value) ? 'automatic' : null
     if (mode === next) {
       return
     }
@@ -95,7 +79,7 @@ function subscribeToBalance(
   function read(mode?: 'snapshot') {
     const current = ++generation
     reading = true
-    void readBalance(mode)
+    void readBalance(mode ?? legacyMode())
       .catch(() => null)
       .then((value) => {
         if (generation === current) {
@@ -116,7 +100,6 @@ function subscribeToBalance(
 }
 
 export function useKimiBalance(local: boolean) {
-  const show = useKimiVisibility()
   const api = local ? getLocalKimiApi() : undefined
   const readBalance = api?.read
   const onChange = api?.onChange
@@ -126,7 +109,7 @@ export function useKimiBalance(local: boolean) {
     if (!readBalance || !onChange || !refresh) {
       return
     }
-    return subscribeToBalance(readBalance, onChange, refresh, show, setSnapshot)
-  }, [readBalance, onChange, refresh, show])
+    return subscribeToBalance(readBalance, onChange, refresh, setSnapshot)
+  }, [readBalance, onChange, refresh])
   return api ? snapshot : null
 }

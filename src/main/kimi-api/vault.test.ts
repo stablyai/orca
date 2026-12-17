@@ -66,9 +66,21 @@ it('requires a strong keychain and preserves existing ciphertext on failure', as
     setSecretStore(fake)
     await vault.replace(marker)
     expect(await readFile(path, 'utf8')).toBe('opaque-test-cipher')
-    expect(await vault.read()).toEqual({ key: marker, automatic: false })
+    expect(await vault.read()).toEqual({ key: marker, automatic: false, hidden: false })
     await vault.replace(marker, true)
-    expect(await createKimiVault(path).read()).toEqual({ key: marker, automatic: true })
+    expect(await createKimiVault(path).read()).toEqual({
+      key: marker,
+      automatic: true,
+      hidden: false
+    })
+    await vault.replace(marker, true, true)
+    expect(await createKimiVault(path).read()).toEqual({
+      key: marker,
+      automatic: false,
+      hidden: true
+    })
+    sealed = `v1:1\n${marker}`
+    expect(await vault.read()).toEqual({ key: marker, automatic: true, hidden: undefined })
     sealed = marker
     expect((await vault.read())?.automatic).toBe(false)
     sealed = `v1:2\n${marker}`

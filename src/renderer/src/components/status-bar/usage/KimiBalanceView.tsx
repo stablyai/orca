@@ -1,4 +1,4 @@
-import { runWithFinally } from '@/lib/run-with-finally'
+import { useKimiRefresh } from './use-kimi-refresh'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
@@ -10,7 +10,6 @@ import { ProviderPanel } from './provider-usage-panel'
 import { PrepaidBalanceDetails } from './PrepaidBalanceDetails'
 import { useNow } from '@/lib/window-activity/use-now'
 import { money, useStale } from './KimiChip'
-import { useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
@@ -50,13 +49,14 @@ export function KimiMenu({
   const name = t('kimiApi.title', 'Kimi API')
   const view = useKimiPresentation(balance)
   const now = useNow(60_000, true)
-  const { busy, failed, refresh } = useRefresh(balance.preferenceRevision)
+  const manual = useKimiRefresh(balance.preferenceRevision, balance.updatedAt)
+  const { busy, refresh } = manual
   const stale = useStale(balance)
   const statusLabel = balance.entry
     ? stale
       ? t('kimiApi.stale', 'Stale')
       : money(balance.entry.total, t)
-    : balance.error
+    : balance.error || manual.error
       ? '!'
       : '—'
   return (
@@ -95,43 +95,53 @@ export function KimiMenu({
                   {t('kimiApi.cashDebt', 'Cash debt')} {money(balance.entry.toppedUp, t)}
                 </p>
               )}
-              {failed && <p role="alert">{t('kimiApi.localError', 'Local connection failed')}</p>}
             </>
           ) : (
-            <KimiBalanceView balance={balance} />
+            <KimiBalanceDetails balance={balance} manual={manual} />
           )}
+          <KimiRefreshError error={manual.error} />
         </div>
       }
     />
   )
 }
 
-function useRefresh(revision: number) {
-  const [busy, setBusy] = useState(false)
-  const [failed, setFailed] = useState(false)
-  async function refresh() {
-    setBusy(true)
-    setFailed(false)
-    await runWithFinally(
-      async () => {
-        await window.api.kimiApi?.refresh(true, revision)
-      },
-      () => setBusy(false)
-    ).catch(() => setFailed(true))
-  }
-  return { busy, failed, refresh }
+type ManualRefresh = ReturnType<typeof useKimiRefresh>
+
+export function KimiRefreshError({ error }: Pick<ManualRefresh, 'error'>) {
+  const t = useTranslate()
+  return error ? (
+    <p role="alert" className="text-xs text-destructive">
+      {error === 'stale'
+        ? t('kimiApi.refreshSkipped', 'Settings changed. Refresh the balance again.')
+        : t('kimiApi.localError', 'Local connection failed')}
+    </p>
+  ) : null
 }
 
-export function KimiBalanceView({
+export function KimiBalanceView({ balance }: { balance: KimiBalance }) {
+  const manual = useKimiRefresh(balance.preferenceRevision, balance.updatedAt)
+  return (
+    <>
+      <KimiBalanceDetails balance={balance} manual={manual} />
+      <KimiRefreshError error={manual.error} />
+    </>
+  )
+}
+
+export function KimiBalanceDetails({
   balance,
+  manual,
   inSettings = false
 }: {
   balance: KimiBalance
+  manual: ManualRefresh
   inSettings?: boolean
 }) {
   const locale = useIntlLocale()
   const t = useTranslate()
-  const { busy, failed, refresh } = useRefresh(balance.preferenceRevision)
+  const failed = !!manual.error
+  const { busy, refresh } = manual
   const { entry, error, retryAt, updatedAt } = balance
   const message = {
     unauthorized: t('kimiApi.unauthorized', 'Key rejected. Replace it.'),
@@ -180,7 +190,7 @@ export function KimiBalanceView({
           )}
         </span>
         {!inSettings && balance.configured && (
-          <Button variant="outline" size="xs" disabled={busy} onClick={() => void refresh()}>
+          <Button variant="outline" size="xs" disabled={busy} onClick={refresh}>
             <RefreshCw className={busy ? 'size-3 animate-spin' : 'size-3'} />
             {t('kimiApi.refresh', 'Refresh balance')}
           </Button>
@@ -215,7 +225,6 @@ export function KimiBalanceView({
           {message[error]} {retryAt && new Date(retryAt).toLocaleString(locale)}
         </p>
       )}
-      {failed && <p role="alert">{t('kimiApi.localError', 'Local connection failed')}</p>}
       {!entry && !error && !failed && (
         <p className="text-muted-foreground">
           {t('kimiApi.pending', 'No query yet. Select Refresh balance.')}

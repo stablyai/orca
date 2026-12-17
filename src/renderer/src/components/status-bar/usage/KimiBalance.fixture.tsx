@@ -19,6 +19,7 @@ import { ProviderSegment } from './StatusBarProviderSegment'
 const example: KimiBalance = {
   configured: true,
   automatic: false,
+  hidden: false,
   preferenceRevision: 1,
   pendingAutomatic: null,
   entry: { currencyCode: 'CNY', total: 18.5, toppedUp: 15, granted: 3.5 },
@@ -58,6 +59,7 @@ function installFixture() {
   window.api.kimiApi = {
     read: async () => example,
     refresh: async () => example,
+    visibility: async () => example,
     automatic: async () => example,
     replace: async () => example,
     onChange: () => noop

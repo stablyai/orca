@@ -1,71 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { canPollKimi, canRefreshKimi } from '../../shared/agent-usage/kimi-api'
-import { createBalanceService, parseBalance } from './balance'
-
-const sample = (cash = 36, voucher = 6.5, total = 42.5) => ({
-  code: 0,
-  status: true,
-  data: { cash_balance: cash, voucher_balance: voucher, available_balance: total }
-})
-const marker = 'SYNTHETIC_KIMI_SECRET'
-function setup(fetch: (url: string, init?: RequestInit) => Promise<Response>) {
-  let stored: { key: string; automatic: boolean } | null = { key: marker, automatic: false }
-  const vault = {
-    read: async () => stored,
-    replace: async (next: string | null, automatic = false) => {
-      stored = next ? { key: next, automatic } : null
-    }
-  }
-  const changed = vi.fn()
-  const restart = () => createBalanceService(vault, { fetch, proxySession: () => null }, changed)
-  return {
-    service: restart(),
-    restart,
-    changed,
-    vault
-  }
-}
-
-async function manualRefresh(service: ReturnType<typeof createBalanceService>) {
-  return service.refresh(true, (await service.read()).preferenceRevision)
-}
-
-async function setAutomatic(service: ReturnType<typeof createBalanceService>, enabled: boolean) {
-  return service.automatic(enabled, (await service.read()).preferenceRevision)
-}
+import { manualRefresh, marker, sample, setAutomatic, setup } from './balance-service-fixture'
 
 describe('Kimi mainland account balance', () => {
-  it.each([
-    [36, 6.5, 42.5],
-    [-5, 10, 10],
-    [-5, 0, 0],
-    [0.004, 0, 0.004],
-    [10.004, 1.004, 11.008]
-  ])('preserves %s cash and %s voucher', (cash, voucher, total) => {
-    expect(parseBalance(sample(cash, voucher, total))).toEqual({
-      currencyCode: 'CNY',
-      total,
-      granted: voucher,
-      toppedUp: cash
-    })
-  })
-  it('rejects invalid business status, negative voucher, invalid cash debt total and non-numbers', () => {
-    for (const entry of [
-      null,
-      {},
-      sample(10, -1, 9),
-      sample(-5, 10, 5),
-      sample(0, 0, -1),
-      sample(Number.NaN),
-      sample(Infinity),
-      { ...sample(), code: 1 },
-      { ...sample(), status: false },
-      { ...sample(), data: { ...sample().data, cash_balance: '1' } },
-      { ...sample(), data: {} }
-    ]) {
-      expect(parseBalance(entry)).toBeNull()
-    }
-  })
   it('defaults to offline, coalesces windows, only sends to the fixed CN endpoint and emits empty events', async () => {
     const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(sample()))
     const { service, changed } = setup(fetch)
@@ -389,7 +326,7 @@ it('rejects an old opt-in retry even after another reader has already observed t
   const retry = service.automatic(true, stale.preferenceRevision)
   expect((await observed).automatic).toBe(false)
   await expect(retry).rejects.toThrow('out of date')
-  expect(await vault.read()).toEqual({ key: 'other', automatic: false })
+  expect(await vault.read()).toEqual({ key: 'other', automatic: false, hidden: false })
   expect((await service.refresh(false)).entry).toBeNull()
 })
 
@@ -683,23 +620,159 @@ it('never sends a manual query for a replacement from an older snapshot', async 
   const mutation = service.replace('second')
   const stale = service.refresh(true, old.preferenceRevision)
   const second = await mutation
-  expect((await stale).entry).toBeNull()
+  expect(await stale).toMatchObject({ entry: null, refreshSkipped: 'stale' })
   await vault.replace('third')
-  expect((await service.refresh(true, second.preferenceRevision)).entry).toBeNull()
+  expect(await service.refresh(true, second.preferenceRevision)).toMatchObject({
+    entry: null,
+    refreshSkipped: 'stale'
+  })
   expect(calls).toBe(1)
   expect((await manualRefresh(service)).entry?.total).toBe(42.5)
 })
 
-it('serializes hide and opt-in so an outdated window cannot silently keep polling enabled', async () => {
-  const { service, vault } = setup(async () => Response.json(sample()))
+it('serializes both orderings of hide and opt-in and persists only hidden/off', async () => {
+  const { service, vault, restart } = setup(async () => Response.json(sample()))
   const first = await service.read()
-  await service.automatic(true, first.preferenceRevision)
-  await expect(service.automatic(false, first.preferenceRevision)).rejects.toThrow('out of date')
-  await setAutomatic(service, false)
-  const off = await service.read()
-  await service.automatic(false, off.preferenceRevision)
-  await expect(service.automatic(true, off.preferenceRevision)).rejects.toThrow('out of date')
-  expect((await vault.read())?.automatic).toBe(false)
+  const enabled = await service.automatic(true, first.preferenceRevision)
+  await expect(service.visibility(false, first.preferenceRevision)).rejects.toThrow('out of date')
+  const hiding = service.visibility(false, enabled.preferenceRevision)
+  const staleEnable = service.automatic(true, enabled.preferenceRevision)
+  const hidden = await hiding
+  await expect(staleEnable).rejects.toThrow('out of date')
+  await expect(service.automatic(true, hidden.preferenceRevision)).rejects.toThrow('hidden')
+  expect(await vault.read()).toEqual({ key: marker, automatic: false, hidden: true })
+  const restored = restart()
+  const snapshot = await restored.read()
+  expect(snapshot).toMatchObject({ hidden: true, automatic: false })
+  expect(await restored.visibility(true, snapshot.preferenceRevision)).toMatchObject({
+    hidden: false,
+    automatic: false
+  })
+  expect((await restored.refresh(false)).entry).toBeNull()
+})
+
+it('preserves a legacy hidden preference until explicitly shown, without reviving polling', async () => {
+  const { service, vault, restart } = setup(async () => Response.json(sample()))
+  vi.spyOn(vault, 'read')
+    .mockResolvedValueOnce({ key: marker, automatic: true })
+    .mockResolvedValueOnce({ key: marker, automatic: true })
+  const hidden = await service.read('legacy-hidden')
+  expect(hidden).toMatchObject({ hidden: true, automatic: false })
+  await service.visibility(true, hidden.preferenceRevision)
+  expect(await restart().read('legacy-hidden')).toMatchObject({ hidden: false, automatic: false })
+})
+
+it('drops old visibility on removal and ignores the legacy hint when no key remains', async () => {
+  const { service, restart } = setup(async () => Response.json(sample()))
+  const hidden = await service.read('legacy-hidden')
+  await service.visibility(true, hidden.preferenceRevision)
+  await service.replace(null)
+  expect((await service.read('legacy-hidden')).hidden).toBe(false)
+  const next = await service.replace('second')
+  expect(next.hidden).toBe(false)
+  await service.visibility(false, next.preferenceRevision)
+  expect((await service.replace('third')).hidden).toBe(true)
+  expect((await service.replace(null)).hidden).toBe(false)
+  expect((await restart().read('legacy-hidden')).hidden).toBe(false)
+})
+
+it('keeps a replacement private when the original visibility cannot be read', async () => {
+  const { service, vault } = setup(async () => Response.json(sample()))
+  vi.spyOn(vault, 'read').mockRejectedValueOnce(new Error(marker))
+  await service.read('legacy-hidden')
+  expect(await service.replace('second')).toMatchObject({ hidden: true, automatic: false })
+})
+
+it.each([true, false])(
+  'reconciles an ambiguous hide (published=%s) and keeps polling paused',
+  async (published) => {
+    const { service, vault } = setup(async () => Response.json(sample()))
+    const enabled = await setAutomatic(service, true)
+    const write = vault.replace
+    vi.spyOn(vault, 'replace').mockImplementationOnce(async (...args) => {
+      if (published) {
+        await write(...args)
+      }
+      throw new Error(marker)
+    })
+    await expect(service.visibility(false, enabled.preferenceRevision)).rejects.toThrow(
+      'Secure storage failed'
+    )
+    const current = await service.read()
+    expect(current).toMatchObject({
+      hidden: published,
+      automatic: !published,
+      pendingVisibility: false,
+      pendingAutomatic: false
+    })
+    expect(canPollKimi(current)).toBe(false)
+    const saved = await service.visibility(false, current.preferenceRevision)
+    expect(saved.pendingVisibility).toBeUndefined()
+    expect(saved).toMatchObject({ hidden: true, automatic: false, pendingAutomatic: null })
+  }
+)
+
+it('preserves a pending hide on replacement if the directory sync and readback both fail', async () => {
+  const { service, vault } = setup(async () => Response.json(sample()))
+  const visible = await service.read()
+  const write = vault.replace
+  vi.spyOn(vault, 'replace').mockImplementationOnce(async (...args) => {
+    await write(...args)
+    vi.spyOn(vault, 'read').mockRejectedValueOnce(new Error(marker))
+    throw new Error('Directory sync failed')
+  })
+  await expect(service.visibility(false, visible.preferenceRevision)).rejects.toThrow(
+    'Secure storage failed'
+  )
+  expect((await service.read('snapshot')).error).toBe('storage')
+  expect(await service.replace('second')).toMatchObject({ hidden: true, automatic: false })
+  expect(await vault.read()).toEqual({ key: 'second', hidden: true, automatic: false })
+})
+
+it('retries the original show after a failed write and readback without enabling polling', async () => {
+  const { service, vault } = setup(async () => Response.json(sample()))
+  const hidden = await service.visibility(false, (await service.read()).preferenceRevision)
+  vi.spyOn(vault, 'replace').mockImplementationOnce(async () => {
+    vi.spyOn(vault, 'read').mockRejectedValueOnce(new Error(marker))
+    throw new Error(marker)
+  })
+  await expect(service.visibility(true, hidden.preferenceRevision)).rejects.toThrow(
+    'Secure storage failed'
+  )
+  const recovered = await service.read()
+  expect(recovered).toMatchObject({ hidden: true, pendingVisibility: true })
+  const saved = await service.visibility(true, recovered.preferenceRevision)
+  expect(saved).toMatchObject({ hidden: false, automatic: false, pendingAutomatic: null })
+  expect(saved.pendingVisibility).toBeUndefined()
+})
+
+it('reports a stale manual refresh only to the requesting window, then allows a retry', async () => {
+  const { service } = setup(async () => Response.json(sample()))
+  const first = await service.read()
+  const hidden = await service.visibility(false, first.preferenceRevision)
+  expect(await service.refresh(true, first.preferenceRevision)).toMatchObject({
+    refreshSkipped: 'stale',
+    entry: null
+  })
+  expect(await service.read('snapshot')).not.toHaveProperty('refreshSkipped')
+  expect((await service.refresh(true, hidden.preferenceRevision)).entry?.total).toBe(42.5)
+})
+
+it('never makes the first query from shared refresh, even after restart or key replacement', async () => {
+  let queries = 0
+  const { service, restart } = setup(async () => Response.json(sample(++queries, 0, queries)))
+  const first = await service.read()
+  expect((await service.refresh('shared', first.preferenceRevision)).entry).toBeNull()
+  expect((await manualRefresh(service)).entry?.total).toBe(1)
+  expect((await service.refresh('shared', first.preferenceRevision)).entry?.total).toBe(2)
+  const hidden = await service.visibility(false, first.preferenceRevision)
+  await service.refresh('shared', hidden.preferenceRevision)
+  await service.visibility(true, hidden.preferenceRevision)
+  const restored = restart()
+  await restored.refresh('shared', (await restored.read()).preferenceRevision)
+  const next = await service.replace('second')
+  await service.refresh('shared', next.preferenceRevision)
+  expect(queries).toBe(2)
 })
 
 it('keeps notification reads independent of a flaky vault until an explicit probe', async () => {
@@ -721,7 +794,18 @@ it('keeps a key-change warning after consecutive failures until the active key i
     })
     .mockRejectedValueOnce(new Error(marker))
   expect((await service.replace('second')).keyChangeError).toBe('unconfirmed')
-  expect((await service.replace('third')).keyChangeError).toBe('different')
+  expect(await service.replace('third')).toMatchObject({
+    keyChangeError: 'different',
+    keySaveUnconfirmed: true
+  })
+  expect(await setAutomatic(service, true)).toMatchObject({
+    keyChangeError: 'different',
+    keySaveUnconfirmed: false
+  })
+  expect(await service.read()).toMatchObject({
+    keyChangeError: 'different',
+    keySaveUnconfirmed: false
+  })
   expect((await vault.read())?.key).toBe('second')
   expect((await service.replace('second')).keyChangeError).toBeUndefined()
 })

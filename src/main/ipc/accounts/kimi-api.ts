@@ -31,17 +31,21 @@ export function registerKimiHandlers(ipc: IpcHandleRegistrar) {
   )
   ipc.handle('kimiApi:read', (event, mode: unknown) => {
     check(event)
-    return service.read(mode === 'snapshot' ? mode : undefined)
+    return service.read(mode === 'snapshot' || mode === 'legacy-hidden' ? mode : undefined)
   })
   ipc.handle('kimiApi:refresh', (event, manual: unknown, revision: unknown) => {
     check(event)
     if (manual === false) {
       return service.refresh(false)
     }
-    if (manual !== true || typeof revision !== 'number' || !Number.isSafeInteger(revision)) {
+    if (
+      (manual !== true && manual !== 'shared') ||
+      typeof revision !== 'number' ||
+      !Number.isSafeInteger(revision)
+    ) {
       throw new Error('Invalid balance refresh')
     }
-    return service.refresh(true, revision)
+    return service.refresh(manual, revision)
   })
   ipc.handle('kimiApi:replace', (event, key: unknown) => {
     check(event)
@@ -50,15 +54,17 @@ export function registerKimiHandlers(ipc: IpcHandleRegistrar) {
     }
     return service.replace(key)
   })
-  ipc.handle('kimiApi:automatic', (event, enabled: unknown, revision: unknown) => {
-    check(event)
-    if (
-      typeof enabled !== 'boolean' ||
-      typeof revision !== 'number' ||
-      !Number.isSafeInteger(revision)
-    ) {
-      throw new Error('Invalid auto-refresh preference')
-    }
-    return service.automatic(enabled, revision)
-  })
+  for (const action of ['automatic', 'visibility'] as const) {
+    ipc.handle(`kimiApi:${action}`, (event, enabled: unknown, revision: unknown) => {
+      check(event)
+      if (
+        typeof enabled !== 'boolean' ||
+        typeof revision !== 'number' ||
+        !Number.isSafeInteger(revision)
+      ) {
+        throw new Error('Invalid Kimi preference')
+      }
+      return service[action](enabled, revision)
+    })
+  }
 }

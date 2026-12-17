@@ -5,12 +5,13 @@ import { Lock, LockOpen, ShieldCheck, RefreshCw, Loader2 } from 'lucide-react'
 import { Badge } from '../../../ui/badge'
 import { Label } from '../../../ui/label'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { KimiBalanceView, useKimiPresentation } from '../../../status-bar/usage/KimiBalanceView'
+import { useKimiRefresh } from '../../../status-bar/usage/use-kimi-refresh'
 import {
-  useKimiBalance,
-  useKimiVisibility,
-  setKimiVisibility
-} from '../../../status-bar/usage/use-kimi-balance'
+  KimiBalanceDetails,
+  KimiRefreshError,
+  useKimiPresentation
+} from '../../../status-bar/usage/KimiBalanceView'
+import { useKimiBalance } from '../../../status-bar/usage/use-kimi-balance'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Switch } from '../../../ui/switch'
@@ -21,25 +22,29 @@ export function KimiAccountsSection() {
   const t = useTranslate()
   const balance = useKimiBalance(true)
   const limits = useKimiPresentation(balance)
-  const visible = useKimiVisibility()
+  const visible = !balance?.hidden
   const [draft, setDraft] = useState('')
-  const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const manual = useKimiRefresh(balance?.preferenceRevision, balance?.updatedAt)
+  const busy = saving || manual.busy
   const [failed, setFailed] = useState(false)
   const api = window.api?.kimiApi
   if (!api) {
     return null
   }
   async function update(action: () => Promise<unknown>, clearDraft = false) {
-    setBusy(true)
+    manual.clear()
+    setSaving(true)
     setFailed(false)
     if (clearDraft) {
       setDraft('')
     }
-    await runWithFinally(action, () => setBusy(false)).catch(() => setFailed(true))
+    await runWithFinally(action, () => setSaving(false)).catch(() => setFailed(true))
   }
   const configured = balance?.configured === true
   const pendingAutomatic = balance?.pendingAutomatic
-  const unconfirmed = !!balance?.keyChangeError
+  const pendingVisibility = balance?.pendingVisibility
+  const unconfirmed = balance?.keySaveUnconfirmed
   const changeErrors = {
     unconfirmed: t(
       'kimiApi.unconfirmed',
@@ -88,9 +93,10 @@ export function KimiAccountsSection() {
             className="shrink-0"
             variant="outline"
             disabled={busy || !canRefreshKimi(balance)}
-            onClick={() =>
-              balance && void update(() => api.refresh(true, balance.preferenceRevision))
-            }
+            onClick={() => {
+              setFailed(false)
+              void manual.refresh()
+            }}
           >
             {busy ? <Loader2 className="size-3 animate-spin" /> : <RefreshCw className="size-3" />}
             {t('kimiApi.refresh', 'Refresh balance')}
@@ -164,8 +170,9 @@ export function KimiAccountsSection() {
             {t('kimiApi.failed', 'Change failed. Check the key and OS keychain.')}
           </p>
         )}
+        <KimiRefreshError error={manual.error} />
         {balance && (configured || balance.error) && (
-          <KimiBalanceView balance={balance} inSettings />
+          <KimiBalanceDetails balance={balance} manual={manual} inSettings />
         )}
         {configured && (
           <label className="flex items-center gap-2">
@@ -173,12 +180,7 @@ export function KimiAccountsSection() {
               checked={visible}
               disabled={busy}
               onCheckedChange={(enabled) =>
-                void update(async () => {
-                  if (!enabled) {
-                    await api.automatic(false, balance.preferenceRevision)
-                  }
-                  setKimiVisibility(enabled)
-                })
+                void update(() => api.visibility(enabled, balance.preferenceRevision))
               }
             />
             {t('kimiApi.visible', 'Show in the local status bar and Usage')}
@@ -189,7 +191,12 @@ export function KimiAccountsSection() {
             <Switch
               id="kimi-api-automatic"
               checked={balance?.automatic ?? false}
-              disabled={busy || balance?.error === 'unauthorized' || balance?.error === 'forbidden'}
+              disabled={
+                busy ||
+                pendingVisibility !== undefined ||
+                balance?.error === 'unauthorized' ||
+                balance?.error === 'forbidden'
+              }
               onCheckedChange={(enabled) =>
                 void update(() => api.automatic(enabled, balance.preferenceRevision))
               }
@@ -213,12 +220,20 @@ export function KimiAccountsSection() {
               variant="outline"
               disabled={busy || !configured}
               onClick={() =>
-                void update(() => api.automatic(pendingAutomatic, balance.preferenceRevision))
+                void update(() =>
+                  pendingVisibility === undefined
+                    ? api.automatic(pendingAutomatic, balance.preferenceRevision)
+                    : api.visibility(pendingVisibility, balance.preferenceRevision)
+                )
               }
             >
-              {pendingAutomatic
-                ? t('kimiApi.retryOn', 'Retry enabling auto-refresh')
-                : t('kimiApi.retryOff', 'Retry disabling auto-refresh')}
+              {pendingVisibility !== undefined
+                ? pendingVisibility
+                  ? t('kimiApi.retryShow', 'Retry showing the meter')
+                  : t('kimiApi.retryHide', 'Retry hiding the meter')
+                : pendingAutomatic
+                  ? t('kimiApi.retryOn', 'Retry enabling auto-refresh')
+                  : t('kimiApi.retryOff', 'Retry disabling auto-refresh')}
             </Button>
           </div>
         )}

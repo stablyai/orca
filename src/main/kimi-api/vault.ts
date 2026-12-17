@@ -21,7 +21,7 @@ function keychain() {
 /** Separate desktop vault. Requires OS-backed encryption and an explicitly saved key. */
 export function createKimiVault(path: string) {
   return {
-    read: () =>
+    read: (): Promise<{ key: string; automatic: boolean; hidden?: boolean } | null> =>
       inCredentialFileOrder(path, async () => {
         let cipher: Buffer
         try {
@@ -41,13 +41,18 @@ export function createKimiVault(path: string) {
         }
         const plain = keychain().decryptString(cipher)
         // Legacy keys cannot contain line breaks and always start with polling off.
-        const match = /^(?:v1:([01])\n)?([!-~]{1,4096})$/.exec(plain)
+        const match = /^(?:(v1:[01]|v2:off|v2:on|v2:hidden)\n)?([!-~]{1,4096})$/.exec(plain)
         if (!match) {
           throw new Error('Invalid stored credential')
         }
-        return { key: match[2], automatic: match[1] === '1' }
+        const mode = match[1]
+        return {
+          key: match[2],
+          automatic: mode === 'v1:1' || mode === 'v2:on',
+          hidden: mode?.startsWith('v2:') ? mode === 'v2:hidden' : undefined
+        }
       }),
-    replace: (key: string | null, automatic = false) =>
+    replace: (key: string | null, automatic = false, hidden = false) =>
       inCredentialFileOrder(path, async () => {
         if (key === null) {
           return rm(path, { force: true })
@@ -55,7 +60,7 @@ export function createKimiVault(path: string) {
         if (!/^[!-~]{1,4096}$/.test(key)) {
           throw new Error('Invalid API key')
         }
-        const plain = `v1:${automatic ? 1 : 0}\n${key}`
+        const plain = `v2:${hidden ? 'hidden' : automatic ? 'on' : 'off'}\n${key}`
         const cipher = keychain().encryptString(plain)
         if (
           !(await stageCredentialFile(path, cipher, {

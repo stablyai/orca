@@ -20,6 +20,8 @@
     "unverified": "保存未确认",
     "unavailable": "存储不可用",
     "paused": "本次会话已暂停自动刷新，设置可能尚未保存。",
+    "retryShow": "重试显示余额",
+    "retryHide": "重试隐藏余额",
     "retryOn": "重试开启自动刷新",
     "retryOff": "重试关闭自动刷新",
     "automatic": "约每 15 分钟自动刷新（在本机记住此设置）",
@@ -43,6 +45,7 @@
     "zero": "余额不足",
     "lastSuccess": "旧值 · 上次成功",
     "updated": "更新于",
+    "refreshSkipped": "设置已更改，请重新刷新余额。",
     "localError": "本地连接失败",
     "pending": "尚未查询，点击刷新余额"
   },

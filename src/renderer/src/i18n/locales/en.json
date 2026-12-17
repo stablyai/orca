@@ -20,6 +20,8 @@
     "unverified": "Save unconfirmed",
     "unavailable": "Storage unavailable",
     "paused": "Auto-refresh is paused for this session. The setting may not be saved.",
+    "retryShow": "Retry showing the meter",
+    "retryHide": "Retry hiding the meter",
     "retryOn": "Retry enabling auto-refresh",
     "retryOff": "Retry disabling auto-refresh",
     "automatic": "Auto-refresh about every 15 minutes (remember on this device)",
@@ -43,6 +45,7 @@
     "zero": "No funds",
     "lastSuccess": "Stale · last success",
     "updated": "Updated",
+    "refreshSkipped": "Settings changed. Refresh the balance again.",
     "localError": "Local connection failed",
     "pending": "No query yet. Select Refresh balance."
   },
