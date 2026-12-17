@@ -159,10 +159,7 @@ export class WebSocketTransport implements RpcTransport {
   // Port 0 chooses a port at bind; advertise the actual port in metadata/QR.
   get resolvedPort(): number {
     const addr = this.httpServer?.address()
-    if (addr && typeof addr === 'object') {
-      return addr.port
-    }
-    return this.port
+    return addr && typeof addr === 'object' ? addr.port : this.port
   }
 
   // Expose actual bound interface to verify loopback versus all-interface scope (STA-2370).
@@ -171,12 +168,18 @@ export class WebSocketTransport implements RpcTransport {
     return addr && typeof addr === 'object' ? addr.address : null
   }
 
-  async start(): Promise<void> {
+  async start(signal?: AbortSignal, assertRunning?: () => void): Promise<void> {
     if (this.wss) {
       return
     }
+    const listen = async (port: number) => {
+      await assertPortNotShadowingListener(this.host, port, undefined, signal)
+      signal?.throwIfAborted()
+      assertRunning?.()
+      return this.tryListen(port)
+    }
     if (this.requirePinnedPort) {
-      await this.tryListen(this.port).catch((error: unknown) => {
+      await listen(this.port).catch((error: unknown) => {
         throw isPortListenFallbackError(error, this.port)
           ? new PinnedPortUnavailableError(this.host, this.port, error)
           : error
@@ -200,9 +203,11 @@ export class WebSocketTransport implements RpcTransport {
     ]
     for (const port of candidatePorts) {
       try {
-        await this.tryListen(port)
+        await listen(port)
         return
       } catch (error: unknown) {
+        signal?.throwIfAborted()
+        assertRunning?.()
         if (port === persistedFallbackPort) {
           this.persistedFallbackBindFailed = true
         }
@@ -219,12 +224,11 @@ export class WebSocketTransport implements RpcTransport {
       }
     }
     console.warn('[ws-transport] All configured ports failed to bind, using an OS-assigned port')
-    await this.tryListen(0)
+    await listen(0)
   }
 
   // Attach WSS after successful listen or EADDRINUSE becomes an uncatchable re-emitted exception.
   private async tryListen(port: number): Promise<void> {
-    await assertPortNotShadowingListener(this.host, port)
     // Without an HTTP request listener, plain HTTP hangs instead of receiving 404 (#30100).
     const httpServer = createHttpServer(
       this.staticRoot ? createStaticWebClientHandler(this.staticRoot) : answerWithoutWebClient

@@ -97,6 +97,9 @@ export class OrcaRuntimeRpcServer extends RuntimeRpcMobilePairing {
     this.mobileDesktopRelay = null
     // Fence new exposure and await pending rebind before snapshotting transports, or late wide listeners can leak into cleared arrays (STA-2370).
     this.stopping = true
+    if (!keepLocal) {
+      this.local.listenerShutdown.abort()
+    }
     const pendingExposure = this.networkExposurePromise
     if (pendingExposure) {
       await pendingExposure.catch(() => {

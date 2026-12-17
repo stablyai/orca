@@ -18,7 +18,7 @@ export type RuntimeMetadataOwnershipWatchOptions = {
   userDataPath: string
   ownedPid: number
   ownedRuntimeId: string
-  republish: () => void
+  republish: (previous: RuntimeMetadata | null) => boolean
   pollIntervalMs?: number
   isProcessRunning?: (pid: number) => boolean
   onReclaim?: (previous: RuntimeMetadata | null) => void
@@ -61,7 +61,9 @@ export function watchRuntimeMetadataOwnership(
       return
     }
     try {
-      options.republish()
+      if (!options.republish(current)) {
+        return
+      }
     } catch (error) {
       // Retry transient write failure on the next tick.
       console.error('[runtime] Failed to reclaim runtime metadata ownership:', error)

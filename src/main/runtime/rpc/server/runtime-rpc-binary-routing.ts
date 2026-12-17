@@ -136,7 +136,10 @@ export class RuntimeRpcBinaryRouting extends RuntimeRpcState {
       }
       this.announcePairedDevicesChanged(change)
     })
-    this.runtime.republishClientHostedBrowserRows()
+    // Desktop publishes when its device proxy can resolve this server.
+    if (Object.is(this.runtime.botShareDevices, this)) {
+      this.runtime.republishClientHostedBrowserRows()
+    }
     return identity
   }
 

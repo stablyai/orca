@@ -18,7 +18,6 @@ export class DesktopRuntimeRpcServer {
   private startup?: Promise<void>
   private loading?: Promise<OrcaRuntimeRpcServer>
   private server?: OrcaRuntimeRpcServer
-  private stopping = false
   private localReady = false
   private demanded = false
   private resuming?: Promise<void>
@@ -54,6 +53,10 @@ export class DesktopRuntimeRpcServer {
         void this.pairing().catch((error) => console.warn('[runtime] Share startup failed:', error))
       }
     })
+  }
+
+  private get stopping(): boolean {
+    return this.local.listenerShutdown.signal.aborted
   }
 
   get current(): OrcaRuntimeRpcServer | undefined {
@@ -140,11 +143,16 @@ export class DesktopRuntimeRpcServer {
       this.configure(server)
       await server.startWebSocket(() => this.assertPairingAllowed())
       this.assertPairingAllowed()
+      this.server = server
+      // Only now can the desktop proxy identify the owner's restored pages.
+      if (server.getDeviceRegistry()) {
+        this.options.runtime.republishClientHostedBrowserRows()
+      }
     } catch (error) {
+      this.server = undefined
       await server.stop({ keepLocal: true })
       throw error
     }
-    this.server = server
     // Startup publishes both endpoints together before relay and push start.
     if (this.localReady && server.getWebSocketEndpoint()) {
       try {
@@ -208,7 +216,7 @@ export class DesktopRuntimeRpcServer {
   }
 
   async stop(): Promise<void> {
-    this.stopping = true
+    this.local.listenerShutdown.abort(new Error('Runtime RPC server is stopping'))
     this.stopWatchingBots()
     this.started.resolve()
     if (!this.localReady || this.loading) {

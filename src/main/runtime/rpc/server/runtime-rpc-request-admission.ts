@@ -1,6 +1,6 @@
 import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { watchRuntimeMetadataOwnership } from './runtime-metadata-ownership-watch'
-import { writeRuntimeMetadata } from './runtime-metadata'
+import { writeRuntimeMetadata, type RuntimeMetadataOwner } from './runtime-metadata'
 import type { RpcMessageContext } from '../transport'
 import type { PairingAdminRpcContext, RpcRequest, RpcResponse } from '../core'
 import { errorResponse } from '../responses/rpc-response'
@@ -253,13 +253,7 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
       ownedPid: this.pid,
       ownedRuntimeId: this.runtime.getRuntimeId(),
       pollIntervalMs: this.metadataOwnershipPollMs,
-      republish: () => {
-        // Never publish torn-down endpoints.
-        if (this.activeTransports.length === 0) {
-          return
-        }
-        this.writeMetadata()
-      },
+      republish: (previous) => this.activeTransports.length > 0 && this.writeMetadata(previous),
       onReclaim: (previous) => {
         console.warn(
           `[runtime] Reclaimed orca-runtime.json from a dead runtime (pid ${previous?.pid ?? 'none'}); republished pid ${this.pid}.`
@@ -268,9 +262,9 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
     })
   }
 
-  writeMetadata(): void {
+  writeMetadata(expected?: RuntimeMetadataOwner | null): boolean {
     if (this.candidateFenced) {
-      return
+      return false
     }
     const metadata: RuntimeMetadata = {
       runtimeId: this.runtime.getRuntimeId(),
@@ -279,6 +273,6 @@ export class RuntimeRpcRequestAdmission extends RuntimeRpcLocalState {
       authToken: this.authToken,
       startedAt: this.runtime.getStartedAt()
     }
-    writeRuntimeMetadata(this.userDataPath, metadata)
+    return writeRuntimeMetadata(this.userDataPath, metadata, expected)
   }
 }

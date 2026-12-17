@@ -34,6 +34,7 @@ import { RuntimeRpcRequestAdmission } from './runtime-rpc-request-admission'
 
 /** Owns discovery, request limits and the Unix socket or named pipe for the entire session. */
 export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
+  readonly listenerShutdown = new AbortController()
   keypair?: E2EEKeypair | null
   private descriptor?: Awaited<ReturnType<typeof loadHostDescriptor>>
 
@@ -174,11 +175,11 @@ export class RuntimeRpcLocalServer extends RuntimeRpcRequestAdmission {
     this.watchMetadataOwnership()
   }
 
-  // Only startup and the ownership watch can claim discovery from another runtime.
+  // Skip contention with a known sibling. The writer rechecks this owner under the lock.
   refreshMetadata(): void {
     const current = readRuntimeMetadata(this.userDataPath)
     if (current?.pid === this.pid && current.runtimeId === this.runtime.getRuntimeId()) {
-      this.writeMetadata()
+      this.writeMetadata(current)
     }
   }
 

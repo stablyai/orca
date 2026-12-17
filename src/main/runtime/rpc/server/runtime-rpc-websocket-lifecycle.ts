@@ -63,7 +63,8 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
         port: this.wsPort,
         preferPinnedPort: this.preferPinnedWsPort,
         requirePinnedPort: this.requirePinnedWsPort,
-        fallbackPort: binding.fallbackPort
+        fallbackPort: binding.fallbackPort,
+        assertRunning
       })
       this.local.activeTransports.push(transport)
       this.local.transports.push({ kind: 'websocket', endpoint })
@@ -100,6 +101,7 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     preferPinnedPort: boolean
     requirePinnedPort?: boolean
     fallbackPort?: number
+    assertRunning?: () => void
   }): Promise<{ transport: WebSocketTransport; endpoint: string }> {
     const deviceRegistry = this.deviceRegistry
     const e2eeKeypair = this.e2eeKeypair
@@ -122,11 +124,15 @@ export class RuntimeRpcWebSocketLifecycle extends RuntimeRpcWebSocketDispatch {
     )
 
     try {
-      await wsTransport.start()
+      const { signal } = this.local.listenerShutdown
+      await wsTransport.start(signal, options.assertRunning)
+      signal.throwIfAborted()
+      options.assertRunning?.()
     } catch (error) {
       // Detach listeners that failed to bind so session wiring never retains dead revocation targets.
       this.detachWebSocketWiring?.()
       this.detachWebSocketWiring = null
+      await wsTransport.stop()
       throw error
     }
     this.wsBoundHost = options.host

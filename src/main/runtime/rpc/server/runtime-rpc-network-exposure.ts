@@ -56,6 +56,9 @@ export class RuntimeRpcNetworkExposure extends RuntimeRpcWebSocketLifecycle {
         preferPinnedPort: true
       })
     } catch (error) {
+      if (this.stopping) {
+        throw error
+      }
       // Failed wide bind must restore loopback on the same port, retain retry state, then propagate failure; never advertise unserved LAN.
       console.error('[runtime] Failed to widen WebSocket transport for pairing:', error)
       await this.recoverWebSocketBindAfterFailedWiden(index, previousPort)
