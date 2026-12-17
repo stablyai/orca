@@ -52,6 +52,8 @@ export type GitDiffTextResult = {
   modifiedIsBinary: false
   /** The writer's UTF-8 baseline for a modified side displayed in another encoding. */
   modifiedUtf8DiskSignature?: string
+  /** Raw-byte digest of the modified side, proving a lossy baseline still names the same bytes. */
+  modifiedRawDiskSignature?: string
   modifiedFromCommit?: true
   largeDiffRenderLimit?: LargeDiffRenderLimit
 }

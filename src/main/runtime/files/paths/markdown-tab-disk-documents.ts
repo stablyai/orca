@@ -107,10 +107,12 @@ function tabReadOnlyReason(
 function readOnlyReason(
   tab: ListedMarkdownTab,
   file: PersistedOpenFile,
-  disk: Pick<MarkdownDiskFile, 'byteLength' | 'decodedLegacy'>
+  disk: Pick<MarkdownDiskFile, 'byteLength' | 'complete' | 'decodedLegacy'>
 ): RuntimeMarkdownReadTabResult['readOnlyReason'] {
   return (
     tabReadOnlyReason(tab, file) ??
+    // Why: a prefix can be small in raw bytes yet incomplete, and its raw size must not re-enable editing.
+    (!disk.complete ? 'file_too_large' : undefined) ??
     (disk.byteLength > MOBILE_MARKDOWN_EDIT_MAX_BYTES ? 'file_too_large' : undefined) ??
     (disk.decodedLegacy ? 'not_utf8' : undefined)
   )

@@ -231,10 +231,10 @@ async function loadDiff(
   let modifiedContent = ''
   let originalIsBinary = false
   let modifiedIsBinary = false
-  let modifiedDeleted = false
-  let readFailed = false
-  let tooLarge = false
-  let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
+  let modifiedDeleted = false,
+    readFailed = false,
+    tooLarge = false
+  let modifiedSigs: Pick<GitBlobReadResult, 'utf8DiskSignature' | 'rawDiskSignature'> = {}
   const conversion = blobConversion(
     worktreePath,
     filePath,
@@ -292,7 +292,7 @@ async function loadDiff(
       modifiedDeleted = !workingTreeBlob.exists
       readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
       tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
-      modifiedUtf8DiskSignature = workingTreeBlob.utf8DiskSignature
+      modifiedSigs = workingTreeBlob
     }
   } catch {
     readFailed = true
@@ -312,8 +312,11 @@ async function loadDiff(
   if (result.kind === 'binary' && modifiedDeleted) {
     return { result: { ...result, modifiedDeleted: true }, reusable }
   }
-  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
-    result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedSigs.utf8DiskSignature) {
+    result.modifiedUtf8DiskSignature = await modifiedSigs.utf8DiskSignature()
+    if (modifiedSigs.rawDiskSignature) {
+      result.modifiedRawDiskSignature = await modifiedSigs.rawDiskSignature()
+    }
   }
   return { result, reusable }
 }

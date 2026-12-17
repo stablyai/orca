@@ -65,6 +65,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   let modifiedIsBinary = false
   let tooLarge = false
   let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
+  let modifiedRawDiskSignature: GitBlobReadResult['rawDiskSignature']
   try {
     const left = await readGitBlobAtOidPath(
       submoduleWorktreePath,
@@ -86,6 +87,7 @@ export async function buildSubmoduleInnerCommitRangeDiff(
     modifiedIsBinary = right.isBinary
     tooLarge = left.tooLarge === true || right.tooLarge === true
     modifiedUtf8DiskSignature = right.utf8DiskSignature
+    modifiedRawDiskSignature = right.rawDiskSignature
   } catch {}
   const result = buildDiffResult(
     originalContent,
@@ -98,6 +100,9 @@ export async function buildSubmoduleInnerCommitRangeDiff(
   if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedUtf8DiskSignature) {
     result.modifiedUtf8DiskSignature = await modifiedUtf8DiskSignature()
     result.modifiedFromCommit = true
+  }
+  if (result.kind === 'text' && !result.largeDiffRenderLimit && modifiedRawDiskSignature) {
+    result.modifiedRawDiskSignature = await modifiedRawDiskSignature()
   }
   return result
 }

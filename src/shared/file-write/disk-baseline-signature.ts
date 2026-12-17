@@ -41,6 +41,19 @@ export function diskBaselineSignatureLength(signature: string): number | null {
 
 const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
 
+/** Same FNV lanes over raw bytes, for proving a lossy text signature still names the original bytes. */
+export function getRawBytesSignature(bytes: Uint8Array): string {
+  let hashA = 2166136261
+  let hashB = 84696351
+  for (let i = 0; i < bytes.length; i += 1) {
+    const byte = bytes[i]
+    hashA ^= byte
+    hashA = Math.imul(hashA, 16777619)
+    hashB = Math.imul(hashB ^ byte, 1099511627)
+  }
+  return `raw-${(hashA >>> 0).toString(16)}-${(hashB >>> 0).toString(16)}-${bytes.length.toString(16)}`
+}
+
 /** Signature of what disk holds after a UTF-8 write of `content`, which stores each lone surrogate as U+FFFD. */
 export function getWrittenContentDiskSignature(content: string): string {
   return getDiskBaselineSignature(content.replace(LONE_SURROGATE, '�'))

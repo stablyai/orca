@@ -112,6 +112,47 @@ describe('saveMarkdownTabToDisk', () => {
     expect(read.readOnlyReason).toBe('not_utf8')
   })
 
+  it('keeps an incomplete read read-only at open and at save', async () => {
+    const file = {
+      filePath: '/r/notes.md',
+      relativePath: 'notes.md',
+      language: 'markdown',
+      worktreeId: 'wt'
+    }
+    const io: MarkdownFileIo = {
+      // Small raw size, but only a prefix of the document was read.
+      readFile: async () => ({ content: 'prefix', byteLength: 180_003, complete: false }),
+      writeFileIfUnchanged: async () => ({ ok: true })
+    }
+    const host: MarkdownTabDiskHost = {
+      getWorkspaceSessionForWorktree: () => ({
+        activeRepoId: null,
+        activeWorktreeId: null,
+        activeTabId: null,
+        tabsByWorktree: {},
+        terminalLayoutsByTabId: {},
+        openFilesByWorktree: { wt: [file] }
+      }),
+      readFile: io.readFile,
+      forSave: async () => io
+    }
+    const tab: ListedMarkdownTab = {
+      id: 'tab',
+      mode: 'edit',
+      filePath: file.filePath,
+      sourceFilePath: file.filePath,
+      sourceRelativePath: 'notes.md',
+      isDirty: false
+    }
+
+    const read = await readMarkdownTabFromDisk(host, 'wt', tab)
+    expect(read.editable).toBe(false)
+    expect(read.readOnlyReason).toBe('file_too_large')
+    await expect(saveMarkdownTabToDisk(host, 'wt', tab, read.version, 'prefix!')).rejects.toThrow(
+      'file_too_large'
+    )
+  })
+
   it('saves valid UTF-8 that holds a literal U+FFFD', async () => {
     const { outcome, filePath } = await saveEditedFile(Buffer.from('Caf� au lait.\n'))
 

@@ -2,7 +2,10 @@ import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
-import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
+import {
+  getDiskBaselineSignature,
+  getRawBytesSignature
+} from '../../../shared/file-write/disk-baseline-signature'
 import { missingOrIdenticalPrecondition } from '../../../shared/file-write/file-write-disk-precondition'
 import { writeLocalTextFileWithDiskPrecondition } from './local-disk-write-precondition'
 
@@ -79,11 +82,22 @@ it('converts a legacy file guarded by its lossy UTF-8 baseline only with consent
   ).resolves.toEqual({ ok: false, diskConflict: 'not-utf8' })
   expect((await readFile(path)).equals(original)).toBe(true)
 
-  await writeFile(path, Buffer.from('2f2f20bcd70a', 'hex'))
+  // Consent alone cannot verify the original bytes, so an unverifiable baseline refuses as changed.
   await expect(
     writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', {
       ...baseline,
       allowLegacyConversion: true
+    })
+  ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
+  expect((await readFile(path)).equals(original)).toBe(true)
+
+  // A different GBK text can share the same lossy signature; the raw digest must catch it.
+  await writeFile(path, Buffer.from('2f2f20b2e3cad4d6d0cec40a', 'hex'))
+  await expect(
+    writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', {
+      ...baseline,
+      allowLegacyConversion: true,
+      expectedRawSignature: getRawBytesSignature(original)
     })
   ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
 
@@ -91,7 +105,8 @@ it('converts a legacy file guarded by its lossy UTF-8 baseline only with consent
   await expect(
     writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', {
       ...baseline,
-      allowLegacyConversion: true
+      allowLegacyConversion: true,
+      expectedRawSignature: getRawBytesSignature(original)
     })
   ).resolves.toEqual({ ok: true })
   expect(await readFile(path, 'utf8')).toBe('// 编辑\n')

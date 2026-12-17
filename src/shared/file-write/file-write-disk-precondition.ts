@@ -34,6 +34,8 @@ export type FileWriteDiskPrecondition = {
   requireLosslessUtf8?: boolean
   /** Explicit user consent to replace non-UTF-8 bytes with UTF-8. */
   allowLegacyConversion?: true
+  /** Digest of the original disk bytes; a lossy text signature alone cannot prove them unchanged. */
+  expectedRawSignature?: string
   /** Permission bits (at most 0o777) for a file this write creates; an existing file keeps its own. */
   createMode?: number
 }

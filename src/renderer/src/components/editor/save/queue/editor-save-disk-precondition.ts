@@ -88,6 +88,7 @@ export type EditorSavePrecondition =
       allowMissing: boolean
       requireLosslessUtf8?: boolean
       allowLegacyConversion?: true
+      expectedRawSignature?: string
     }
   | { kind: 'explicit-overwrite'; allowLegacyConversion?: true }
   | { kind: 'blocked'; reason: 'no-baseline' }
@@ -211,7 +212,10 @@ export function writeEditorSave(
           expectedSignature: write.signature,
           allowMissing: write.allowMissing,
           ...(write.requireLosslessUtf8 ? { requireLosslessUtf8: true } : {}),
-          ...(write.allowLegacyConversion ? { allowLegacyConversion: true as const } : {})
+          ...(write.allowLegacyConversion ? { allowLegacyConversion: true as const } : {}),
+          ...(write.expectedRawSignature
+            ? { expectedRawSignature: write.expectedRawSignature }
+            : {})
         }
       : undefined
   if (grant) {

@@ -63,6 +63,8 @@ export function useCombinedDiffSectionSave({
       const loaded = writtenContent ?? loadedResult?.modifiedContent
       const utf8DiskSignature =
         writtenContent === undefined ? loadedResult?.modifiedUtf8DiskSignature : undefined
+      const rawDiskSignature =
+        writtenContent === undefined ? loadedResult?.modifiedRawDiskSignature : undefined
       const markConflict = (): void =>
         setSections((prev) =>
           prev.map((s) =>
@@ -97,7 +99,8 @@ export function useCombinedDiffSectionSave({
                     requireLosslessUtf8:
                       mode !== 'convert' &&
                       (utf8DiskSignature !== undefined || loaded.includes('\uFFFD')),
-                    ...(mode === 'convert' ? { allowLegacyConversion: true as const } : {})
+                    ...(mode === 'convert' ? { allowLegacyConversion: true as const } : {}),
+                    ...(rawDiskSignature ? { expectedRawSignature: rawDiskSignature } : {})
                   }
             )
           }

@@ -2,6 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import {
   diskBaselineSignatureLength,
   getDiskBaselineSignature,
+  getRawBytesSignature,
   textByteSizeCanDecodeToLength
 } from '../../../shared/file-write/disk-baseline-signature'
 import {
@@ -94,8 +95,11 @@ export async function checkLocalDiskWritePrecondition(
       return null
     }
     if (!utf8) {
-      // The signature matched, so disk is the unchanged baseline; consent authorizes converting it.
-      return precondition.allowLegacyConversion ? null : 'not-utf8'
+      if (!precondition.allowLegacyConversion) {
+        return 'not-utf8'
+      }
+      // Why: different bytes can share one lossy signature, so only a verified raw digest proves them unchanged.
+      return precondition.expectedRawSignature === getRawBytesSignature(buffer) ? null : 'changed'
     }
     // UTF-16 without a BOM can pass UTF-8 validation while containing NUL bytes.
     return precondition.requireLosslessUtf8 && binary ? 'not-utf8' : null
