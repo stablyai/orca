@@ -10,6 +10,13 @@ import type { OrchestrationEnvironmentCallOptions } from '../runtime/orchestrati
 
 const ROSTER_READ_TIMEOUT_MS = 4_000
 
+const PairedRosterLaunch = lazyZodSchema(() =>
+  z.object({
+    model: z.string().min(1).max(512).optional(),
+    options: z.record(z.string().min(1).max(512), z.string().min(1).max(512)).optional()
+  })
+)
+
 const PairedRosterEntry = lazyZodSchema(() =>
   z.object({
     id: z.string().min(1),
@@ -17,6 +24,7 @@ const PairedRosterEntry = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS),
     paused: z.boolean(),
     specialty: z.string().nullable(),
+    launch: PairedRosterLaunch.optional().catch(undefined),
     linked: z.array(z.string())
   })
 )

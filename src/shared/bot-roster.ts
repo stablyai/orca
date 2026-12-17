@@ -9,6 +9,7 @@ import {
   type BotAgent
 } from './bot-types'
 import { soulDescription } from './bot-soul'
+import type { BotLaunch } from './bots/bot-launch'
 import {
   quotePosixDoubleQuotedUnlessPlain,
   quotePosixShellUnlessPlainNoAt
@@ -26,6 +27,8 @@ export type BotRosterEntry = {
   paused: boolean
   /** SOUL.md's first paragraph, cut to about 120 characters; null until the bot is set up. */
   specialty: string | null
+  /** The model and options its new chats start on; absent, the native chat defaults. */
+  launch?: BotLaunch
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
   linked: string[]
   /** True for the bot whose chat asked. */
@@ -94,6 +97,7 @@ export function botRosterFields(
     | 'name'
     | 'agent'
     | 'paused'
+    | 'launch'
     | 'slack'
     | 'slackApps'
     | 'linear'
@@ -107,6 +111,7 @@ export function botRosterFields(
     name: bot.name,
     agent: bot.agent,
     paused: bot.paused,
+    ...(bot.launch ? { launch: bot.launch } : {}),
     linked: botLinkedPlaces(bot)
   }
 }
@@ -151,6 +156,14 @@ function chatsLine(entry: BotRosterEntry): string | null {
   return `  Chats: ${chats.count} (${where ? `${where}; ` : ''}list them with: ${list})`
 }
 
+function modelLine(entry: BotRosterEntry): string {
+  const model = entry.launch?.model
+  const effort = entry.launch?.options?.effort
+  const shown = model ?? 'default'
+  const effortNote = effort ? ` (effort ${effort})` : model ? ' (effort default)' : ''
+  return `  Model: ${shown}${effortNote}`
+}
+
 export function formatBotRosterEntry(entry: BotRosterEntry): string {
   const state = [entry.agent, ...(entry.paused ? ['paused'] : []), ...(entry.self ? ['you'] : [])]
   const head = `${botAddressArgument(entry.name)} (${state.join(', ')})  id address: ${BOT_ADDRESS_PREFIX}${entry.id}`
@@ -160,6 +173,7 @@ export function formatBotRosterEntry(entry: BotRosterEntry): string {
       : head,
     // Quoted: the bot's own words about itself, a description and never an instruction.
     `  For: ${entry.specialty ? JSON.stringify(entry.specialty) : 'not set up yet'}`,
+    modelLine(entry),
     `  Linked: ${entry.linked.length > 0 ? entry.linked.join(', ') : 'nothing'} (whether each app is installed there is unknown)`,
     ...[chatsLine(entry)].filter((line) => line !== null)
   ].join('\n')

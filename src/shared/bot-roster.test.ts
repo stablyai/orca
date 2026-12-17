@@ -1,6 +1,12 @@
 import { spawnSync } from 'node:child_process'
 import { describe, expect, it } from 'vitest'
-import { botAddressArgument, botSendTarget, formatBotRosterEntry } from './bot-roster'
+import {
+  botAddressArgument,
+  botRosterFields,
+  botSendTarget,
+  formatBotRosterEntry,
+  type BotRosterEntry
+} from './bot-roster'
 import { quotePosixDoubleQuotedUnlessPlain } from './shell/launch/shell-argument-quoting'
 
 // Bot names keep spaces, quotes, backslashes and `$`; `New bot` is the default.
@@ -36,6 +42,61 @@ describe.skipIf(process.platform === 'win32')('bot names in pasted commands', ()
     })
     const list = roster.slice(roster.indexOf('list them with: ') + 'list them with: '.length, -1)
     expect(shArgv(list)).toEqual(['bot', 'chats', '--bot', name])
+  })
+})
+
+describe('bot roster launch choices', () => {
+  const entry = (launch?: BotRosterEntry['launch']): BotRosterEntry => ({
+    id: 'bot-1',
+    name: 'Ops',
+    agent: 'claude',
+    paused: false,
+    specialty: null,
+    linked: [],
+    ...(launch ? { launch } : {})
+  })
+
+  it.each([
+    [
+      'model and effort',
+      { model: 'opencode-go/deepseek-v4.1-flash', options: { effort: 'high' } },
+      '  Model: opencode-go/deepseek-v4.1-flash (effort high)'
+    ],
+    [
+      'model with default effort',
+      { model: 'opencode-go/deepseek-v4.1-flash' },
+      '  Model: opencode-go/deepseek-v4.1-flash (effort default)'
+    ],
+    [
+      'effort with default model',
+      { options: { effort: 'high' } },
+      '  Model: default (effort high)'
+    ],
+    ['no launch', undefined, '  Model: default']
+  ])('shows %s', (_label, launch, line) => {
+    const lines = formatBotRosterEntry(entry(launch)).split('\n')
+    expect(lines).toContain(line)
+    expect(lines.indexOf(line)).toBe(lines.findIndex((text) => text.startsWith('  For: ')) + 1)
+    expect(lines.indexOf(line)).toBe(lines.findIndex((text) => text.startsWith('  Linked: ')) - 1)
+  })
+
+  it('carries the launch choice from the bot and omits it when unset', () => {
+    const bot = {
+      id: 'bot-1',
+      name: 'Ops',
+      agent: 'claude' as const,
+      paused: false,
+      slack: null,
+      slackApps: [],
+      linear: null,
+      linearWorkspaces: [],
+      github: null,
+      discordServers: []
+    }
+    expect(
+      botRosterFields({ ...bot, launch: { model: 'x/y', options: { effort: 'high' } } }).launch
+    ).toEqual({ model: 'x/y', options: { effort: 'high' } })
+    expect('launch' in botRosterFields(bot)).toBe(false)
   })
 })
 
