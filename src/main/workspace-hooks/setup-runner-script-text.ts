@@ -1,4 +1,9 @@
 import {
+  posixDevcontainerSetup,
+  windowsDevcontainerSetup,
+  type DevcontainerSetup
+} from './devcontainer-setup'
+import {
   isShebangLine,
   parseSetupScriptShebang,
   stripLeadingShebangLine
@@ -23,25 +28,32 @@ const UTF8_CODE_PAGE_ENTRY =
   'if defined orca_code_page chcp 65001 >nul\r\n'
 
 // Hooks stop at the first failing line; a precheck runs every line and reports the last one's code, as sh does.
-export function buildWindowsRunnerScript(script: string, failFast = true): string {
+export function buildWindowsRunnerScript(
+  script: string,
+  failFast = true,
+  steps?: DevcontainerSetup
+): string {
   // Inherited delayed expansion would consume literal ! characters in user scripts.
   const header = `@echo off\r\nsetlocal EnableExtensions DisableDelayedExpansion\r\n${WINDOWS_RUNNER_MSYS_PATHCONV_RESTORE}`
-  // cmd /c reports the last command's code, not ERRORLEVEL, when exit /b runs inside a ( ) block.
-  // Running the script as a subroutine makes the top-level exit /b report what the script set.
-  let runnerScript = NON_ASCII_PATTERN.test(script)
+  if (isShebangLine(script.split('\n', 1)[0] ?? '')) {
+    return header + WINDOWS_RUNNER_SHEBANG_REFUSAL
+  }
+  // A top-level exit /b propagates a failure from inside a ( ) block to cmd /c.
+  const start = NON_ASCII_PATTERN.test(script)
     ? `${header}${UTF8_CODE_PAGE_ENTRY}call :orca_setup_script\r\nchcp %orca_code_page% >nul & exit /b %errorlevel%\r\n:orca_setup_script\r\n`
     : `${header}call :orca_setup_script\r\nexit /b %errorlevel%\r\n:orca_setup_script\r\n`
-  let isFirstLine = true
+  const body = (text: string): string => windowsScriptBody(text, failFast)
+  return (
+    start + (steps ? windowsDevcontainerSetup(steps, body, NONZERO_ERRORLEVEL_CHECK) : body(script))
+  )
+}
+
+function windowsScriptBody(script: string, failFast: boolean): string {
+  let runnerScript = ''
   let state: CmdParseState = { blockDepth: 0, inForSet: false }
   let continuedCommand = ''
 
   for (const rawLine of iterateLfScriptLines(script)) {
-    if (isFirstLine) {
-      isFirstLine = false
-      if (isShebangLine(rawLine.trim())) {
-        return `${header}${WINDOWS_RUNNER_SHEBANG_REFUSAL}`
-      }
-    }
     // cmd joins a line ending in ^ with the next one, and that ^ escapes the next line's first
     // character, so the joined line keeps it. A rem line does not continue; a :: line does.
     // A ^ before a trailing blank escapes it and ends the line; the emitted line drops both, as cmd does.
@@ -332,33 +344,16 @@ export function* iterateLfScriptLines(script: string): Generator<string> {
   yield script.slice(lineStart)
 }
 
-export function buildPosixRunnerScript(script: string): string {
+export function buildPosixRunnerScript(script: string, steps?: DevcontainerSetup): string {
   // bash <path> ignores shebang flags; replay them explicitly.
   const shebang = parseSetupScriptShebang(script)
   const declaredOptions = shebang?.shellOptions.length
     ? `set ${shebang.shellOptions.join(' ')}\n`
     : ''
-  const body = shebang ? stripLeadingShebangLine(script) : script
-  return `#!/usr/bin/env bash\nset -e\n${declaredOptions}${normalizeCrlfScriptLineEndings(body)}\n`
-}
-
-function normalizeCrlfScriptLineEndings(script: string): string {
-  let crlfStart = script.indexOf('\r\n')
-  if (crlfStart === -1) {
-    return script
-  }
-
-  let normalized = script.slice(0, crlfStart)
-  let chunkStart = crlfStart + 2
-  normalized += '\n'
-  crlfStart = script.indexOf('\r\n', chunkStart)
-
-  while (crlfStart !== -1) {
-    normalized += script.slice(chunkStart, crlfStart)
-    normalized += '\n'
-    chunkStart = crlfStart + 2
-    crlfStart = script.indexOf('\r\n', chunkStart)
-  }
-
-  return `${normalized}${script.slice(chunkStart)}`
+  const body = steps
+    ? posixDevcontainerSetup(steps)
+    : shebang
+      ? stripLeadingShebangLine(script)
+      : script
+  return `#!/usr/bin/env bash\nset -e\n${declaredOptions}${body.replaceAll('\r\n', '\n')}\n`
 }
