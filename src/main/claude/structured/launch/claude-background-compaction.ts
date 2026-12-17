@@ -57,6 +57,9 @@ export function syncClaudeBackgroundCompaction(input: {
       if (wanted && session.backgroundCompactionOptedOut !== false) {
         return
       }
+      if (session.backgroundCompactionFailedFor !== wanted) {
+        session.backgroundCompactionFailedFor = undefined
+      }
       if (
         session.backgroundCompactionApplied === wanted ||
         session.backgroundCompactionFailedFor === wanted
@@ -82,6 +85,7 @@ export function syncClaudeBackgroundCompaction(input: {
         session.backgroundCompactionApplied = currentWanted
         session.backgroundCompactionFailedFor = undefined
       } catch (error) {
+        session.backgroundCompactionApplied = undefined
         session.backgroundCompactionFailedFor = wanted
         logger?.warn('applying Claude precomputeCompactionEnabled failed', {
           scope: 'claude-background-compaction',
