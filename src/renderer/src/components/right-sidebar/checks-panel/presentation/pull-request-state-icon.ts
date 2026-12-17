@@ -5,7 +5,6 @@ import {
   GitPullRequestDraft,
   type LucideIcon
 } from 'lucide-react'
-import type { CheckPresentationOutcome } from '../../../../../../shared/source-control/checks/provider-check-summary'
 import type {
   HostedReviewProvider,
   HostedReviewState
@@ -31,19 +30,13 @@ export function resolvePullRequestTabIcon(
     | {
         state?: HostedReviewState | null
         provider?: HostedReviewProvider
-        checksStatus?: CheckPresentationOutcome | null
       }
     | null
     | undefined
-): { icon: LucideIcon; iconClassName?: string; statusIndicator: 'pending' | 'failure' | null } {
+): { icon: LucideIcon; iconClassName?: string } {
   if (!review?.state) {
-    return { icon: GitPullRequest, statusIndicator: null }
+    return { icon: GitPullRequest }
   }
   const [icon, iconClassName] = getPullRequestStateIcon(review.state, review.provider)
-  const showsDot = review.state === 'open' || review.state === 'draft'
-  const statusIndicator =
-    showsDot && (review.checksStatus === 'pending' || review.checksStatus === 'failure')
-      ? review.checksStatus
-      : null
-  return { icon, iconClassName, statusIndicator }
+  return { icon, iconClassName }
 }

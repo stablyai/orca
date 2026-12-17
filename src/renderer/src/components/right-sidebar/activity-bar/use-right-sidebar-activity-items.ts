@@ -34,7 +34,6 @@ import { resolvePullRequestTabIcon } from '../checks-panel/presentation/pull-req
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type { ActivityBarItem } from './activity-bar-buttons'
-import { activityItemStatus, type ActivityItemStatus } from './activity-bar-item-names'
 import { useBotForWorkspace, useBotGroupForWorkspace } from '../../bots/bot-workspace'
 import { useFocusedChatWorkers } from '@/lib/focused-chat-workers'
 import { useBotNeedsYouCount, useBotNow } from '../../bots/use-bot-now'
@@ -44,7 +43,6 @@ import { useCanViewTeammates } from '@/runtime/teammate-view/teammate-view-owner
 
 export type RightSidebarActivityItems = {
   visibleItems: ActivityBarItem[]
-  checksStatus: ActivityItemStatus | null
   activeFolderWorkspaceKey: string | null
   pluginSystemEnabled: boolean
   pluginFetchStatus: PluginPanelsFetchStatus
@@ -123,12 +121,11 @@ export function useRightSidebarActivityItems({
     () => collectInstalledPluginTabKeys(installedPlugins),
     [installedPlugins]
   )
-  // Why here: the checks tab announces this status, so a plugin tab's name is judged against it.
+  // The Pull request tab's icon and color follow the active PR's state.
   const pullRequestTab = useAppStore((s) =>
     s.rightSidebarOpen && !creatingWorktree ? getActivePullRequestTabState(s) : null
   )
   const pullRequestIcon = useMemo(() => resolvePullRequestTabIcon(pullRequestTab), [pullRequestTab])
-  const checksStatus = pullRequestIcon.statusIndicator
 
   // A bot's page labels every tab (labeledTab): Home, Connectors, Chats, Files.
   const activityItems = useMemo<ActivityBarItem[]>(() => {
@@ -188,8 +185,7 @@ export function useRightSidebarActivityItems({
           isBot,
           isGroupHome,
           hasChatWorkers
-        }),
-        (item) => activityItemStatus(item, checksStatus)
+        })
       ),
     [
       activityItems,
@@ -199,8 +195,7 @@ export function useRightSidebarActivityItems({
       hasRemoteHost,
       isBot,
       isGroupHome,
-      hasChatWorkers,
-      checksStatus
+      hasChatWorkers
     ]
   )
 
@@ -208,7 +203,6 @@ export function useRightSidebarActivityItems({
 
   return {
     visibleItems,
-    checksStatus,
     activeFolderWorkspaceKey,
     pluginSystemEnabled,
     pluginFetchStatus,
