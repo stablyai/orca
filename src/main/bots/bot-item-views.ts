@@ -53,7 +53,11 @@ export async function botItemViewsFromRows(
         ? { botId: madeBy.botId, name: nameOf(madeBy.botId), chatId: madeBy.chatId }
         : null,
       question: question ? botItemQuestionView(botItemEventId(question.id), question.data) : null,
-      ...(rows.waitingAsks[item.uid] ? { waitingAsk: rows.waitingAsks[item.uid] } : {}),
+      ...(rows.waitingAsksComputed
+        ? { waitingAsk: rows.waitingAsks[item.uid] ?? null }
+        : rows.waitingAsks[item.uid]
+          ? { waitingAsk: rows.waitingAsks[item.uid] }
+          : {}),
       closeNote: summary ? null : item.closeNote,
       wait: wait && waitText !== null ? { text: waitText, at: wait.createdAt } : null,
       links: (rows.links[item.uid] ?? []).map((link) =>
