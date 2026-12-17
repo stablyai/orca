@@ -159,8 +159,23 @@ export function createTelegramTurnUi(p: {
 export async function finishTelegramTurns(
   ui: TelegramTurnUi,
   externalId: string,
-  count: number
+  count: number,
+  deliveryIds?: readonly string[]
 ): Promise<TelegramTurnSlot | undefined> {
+  if (deliveryIds?.length) {
+    const ids = new Set(deliveryIds)
+    const matched = (ui.turns.get(externalId) ?? []).filter((s) =>
+      s.deliveryIds.some((id) => ids.has(id))
+    )
+    if (matched.length > 0) {
+      let first: TelegramTurnSlot | undefined
+      for (const slot of matched) {
+        const finished = await ui.finishSlot(externalId, slot)
+        first ??= finished
+      }
+      return first
+    }
+  }
   const first = await ui.finishSlot(externalId)
   for (let i = 1; i < count; i += 1) {
     await ui.finishSlot(externalId)
@@ -187,9 +202,12 @@ export async function finishAdmittedTelegramTurns(params: {
   }
   const retiredIds = retired.flatMap((s) => s.deliveryIds)
   // Snapshot ack reactions before awaiting deletes so messages arriving meanwhile keep 👀.
-  const clearAcks = kept.length
-    ? ackReactions.clear(botId, retiredIds)
-    : ackReactions.clearConversation(botId, externalId)
+  const clearAcks =
+    retiredIds.length > 0
+      ? ackReactions.clear(botId, retiredIds)
+      : kept.length
+        ? Promise.resolve()
+        : ackReactions.clearConversation(botId, externalId)
   await Promise.all([
     ...retired.map((slot) =>
       client ? ui.retireSlot(slot) : Promise.resolve(ui.stopSlot(slot, true))

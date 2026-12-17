@@ -216,14 +216,14 @@ function setup(send: { outcome: 'accepted'; inTurn?: boolean }) {
 }
 
 describe('LarkBridge status card recall', () => {
-  it("does not recall the next queued turn's live status card when the previous turn's answer drains", async () => {
+  it("does not recall the next turn's live status card when the previous turn's answer drains", async () => {
     const { bridge, routed, owed, sent, deleted, endTurn, close } = setup({ outcome: 'accepted' })
     await bridge.dispatchInbound(routed('om_msg_0001')) // turn 1, status card om_card_1
-    await bridge.dispatchInbound(routed('om_msg_0002')) // turn 2 queued, status card om_card_2
-    expect(deleted).toEqual(['om_card_1']) // turn 1's card is recalled when turn 2 posts its own
-
-    // Turn 1 ends state-only (its answer goes through the outbox), then its answer drains.
+    // Turn 1 ends state-only (its answer goes through the outbox), then turn 2 opens om_card_2.
     endTurn()
+    await bridge.dispatchInbound(routed('om_msg_0002')) // turn 2, status card om_card_2
+    expect(deleted).toEqual(['om_card_1'])
+
     owed.push(answeredRow(1, 'oc_dm'))
     await bridge.drainReplies(APP)
     expect(sent.has('om_msg_0001')).toBe(true)
@@ -272,22 +272,26 @@ describe('LarkBridge status card recall', () => {
     close()
   })
 
-  it("updates the running turn's card in place when a message merged into it is answered", async () => {
-    const { bridge, routed, owed, deleted, raw, close } = setup({
-      outcome: 'accepted',
-      inTurn: true
+  it("reuses the running turn's single status card when a mid-turn follow-up arrives and threads turnId into Stop", async () => {
+    const { bridge, routed, owed, deleted, raw, emitActivity, advanceNow, close } = setup({
+      outcome: 'accepted'
     })
     await bridge.dispatchInbound(routed('om_msg_0001')) // turn 1, status card om_card_1
-    await bridge.dispatchInbound(routed('om_msg_0002')) // merged into turn 1; om_card_2 moves to it
-    expect(deleted).toEqual(['om_card_1'])
+    await bridge.dispatchInbound(routed('om_msg_0002')) // steers into turn 1; reuses om_card_1
+    expect(deleted).toEqual([])
+    expect(raw.sendMessage).toHaveBeenCalledTimes(1)
+
+    advanceNow(10_000)
+    emitActivity('Running tests…')
+    await vi.waitFor(() => expect(raw.patchCardMessage).toHaveBeenCalledTimes(1))
 
     owed.push(answeredRow(2, 'oc_dm'))
     await bridge.drainReplies(APP)
 
-    expect(deleted).toEqual(['om_card_1'])
-    expect(raw.patchCardMessage).toHaveBeenCalledTimes(1)
-    expect(raw.patchCardMessage).toHaveBeenCalledWith(
-      'om_card_2',
+    expect(deleted).toEqual([])
+    expect(raw.patchCardMessage).toHaveBeenCalledTimes(2)
+    expect(raw.patchCardMessage).toHaveBeenLastCalledWith(
+      'om_card_1',
       expect.objectContaining({ schema: '2.0' })
     )
     close()

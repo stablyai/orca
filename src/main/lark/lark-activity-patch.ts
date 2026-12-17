@@ -58,7 +58,8 @@ function syncPendingStatusCardSteps(
 function buildLiveActivityCard(
   turn: LarkTurnActivityState,
   externalId: string,
-  statusText?: string
+  statusText?: string,
+  turnId?: number
 ): LarkCard2 {
   const liveSteps = buildLarkTurnSteps(turn, { done: false })
   const { totalSteps, capped } = describeLarkTurnStepCount(turn, liveSteps)
@@ -68,7 +69,11 @@ function buildLiveActivityCard(
     totalSteps,
     ...(capped ? { totalStepsCapped: true } : {}),
     canStop: true,
-    stopValue: { action: 'stop', externalId }
+    stopValue: {
+      action: 'stop',
+      externalId,
+      ...(turnId !== undefined ? { turnId: String(turnId) } : {})
+    }
   })
 }
 
@@ -118,7 +123,7 @@ export async function dispatchLarkActivityPatch<
       client,
       slot.accountId,
       slot.statusRef,
-      buildLiveActivityCard(turn, externalId, event.text)
+      buildLiveActivityCard(turn, externalId, event.text, slot.turnId)
     )
     return
   }
@@ -142,7 +147,7 @@ export async function dispatchLarkActivityPatch<
       liveClient,
       slot.accountId,
       slot.statusRef,
-      buildLiveActivityCard(turn, externalId)
+      buildLiveActivityCard(turn, externalId, undefined, slot.turnId)
     )
   }, delayMs)
   timer.unref?.()

@@ -1,9 +1,12 @@
-// Builds the in-place status-card updater for a claimed Lark reply slot.
+// Builds the in-place status-card updater and Stop helper for Lark status cards.
+import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
+import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { LarkCard2 } from './lark-cards'
+import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
 import { updateOrRecallStatusCard } from './lark-status-card-patch'
-import type { ClaimedLarkStatusCard } from './lark-status-cards'
+import type { ClaimedLarkStatusCard, LarkTurnUi } from './lark-status-cards'
 
 export function buildLarkStatusCardUpdater(
   client: LarkRestClient,
@@ -25,4 +28,37 @@ export function buildLarkStatusCardUpdater(
           answerDeliveryId,
           releaseClaim: claimed.release
         })
+}
+
+export async function cancelLarkConversation(
+  deps: {
+    seam: () => ExternalConversationSeam | null
+    host: () => ExternalConversationHost
+    stateStore: LarkStateStore
+  },
+  turnUi: LarkTurnUi,
+  appId: string,
+  externalId: string,
+  now: number,
+  openMessageId?: string,
+  cardTurnId?: number
+): Promise<boolean> {
+  const seam = deps.seam()
+  const parsed = parseLarkConversationExternalId(externalId)
+  if (!seam || !parsed || parsed.appId !== appId) {
+    return false
+  }
+  const thread = deps.stateStore.findThread(appId, { rootMessageId: parsed.containerId })
+  const canonical = thread ? larkConversationExternalId(appId, thread.threadId) : externalId
+  const target = turnUi.resolveStopByStatus(appId, canonical, openMessageId)
+  if (!target && cardTurnId === undefined) {
+    return false
+  }
+  const res = await seam.cancel(
+    deps.host(),
+    { source: 'lark', externalId: canonical },
+    `stop_${appId}_${now}`,
+    cardTurnId ?? target?.turnId
+  )
+  return res.outcome === 'accepted'
 }

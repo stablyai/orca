@@ -147,12 +147,14 @@ export async function resolveTelegramCallback(params: {
       await answer('Only the owner or invited people can stop this.', true)
       return
     }
-    await answer('Stopping…')
     const target = resolveStop(cb.token)
-    if (target && seam) {
-      const key = { source: 'telegram' as const, externalId: target.externalId }
-      await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
+    if (!target || !seam) {
+      await answer('No active turn to stop.')
+      return
     }
+    await answer('Stopping…')
+    const key = { source: 'telegram' as const, externalId: target.externalId }
+    await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
     return
   }
   if (!allowed) {

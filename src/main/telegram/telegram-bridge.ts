@@ -97,11 +97,7 @@ export class TelegramBridge {
   clearBot(id?: string): void {
     this.turnUi.clearAccount(id)
     this.ackReactions.forget(id)
-    if (id) {
-      this.sweeping.delete(id)
-    } else {
-      this.sweeping.clear()
-    }
+    void (id ? this.sweeping.delete(id) : this.sweeping.clear())
     this.progress.clearBot(id)
     this.prompts.clear(id ? `telegram:${id}:` : '')
     for (const [botId, timer] of this.retryTimers) {
@@ -147,15 +143,18 @@ export class TelegramBridge {
       .setMessageReaction({ chatId: target.chatId, messageId: msgId, emoji: '👀' })
       .then(() => ({ chatId: target.chatId, messageId: msgId }))
     this.ackReactions.track(telegramBotId, deliveryId, ack, externalId)
-    let slot: Awaited<ReturnType<TelegramTurnUi['open']>> | undefined
-    try {
-      slot = await this.turnUi.open({
+    const existing = this.turnUi.activeSlot(externalId)
+    const openSlot = () =>
+      this.turnUi.open({
         accountId: telegramBotId,
         externalId,
         deliveryId,
         meta: { client, target, replyToMessageId: msgId }
       })
-      if (!slot.active) {
+    let slot: Awaited<ReturnType<TelegramTurnUi['open']>> | undefined
+    try {
+      slot = existing ? undefined : await openSlot()
+      if (slot && !slot.active) {
         await this.ackReactions.clear(telegramBotId, [deliveryId])
       }
       const res = await deliverLocalMessage(
@@ -166,11 +165,16 @@ export class TelegramBridge {
         buildTelegramStartInput(routed, text, images),
         routed.isNewThread
       )
-      if (res.outcome === 'accepted') {
-        slot.meta.admitted = true
-      } else {
-        await this.turnUi.finishSlot(externalId, slot)
+      if (res.outcome !== 'accepted') {
+        if (slot) {
+          await this.turnUi.finishSlot(externalId, slot)
+        }
         await this.ackReactions.clear(telegramBotId, [deliveryId])
+        return
+      }
+      if (!existing || !(await this.turnUi.joinSlot(existing, deliveryId))) {
+        slot ??= await openSlot()
+        slot.meta.admitted = true
       }
     } catch (err) {
       if (slot) {
@@ -238,7 +242,7 @@ export class TelegramBridge {
         telegramBotId: id,
         client,
         getBot: () => this.deps.getBotForTelegramId(id),
-        finishSlot: (extId, count) => finishTelegramTurns(this.turnUi, extId, count),
+        finishSlot: (extId, count, ids) => finishTelegramTurns(this.turnUi, extId, count, ids),
         clearAckReactions: (deliveryIds) => this.ackReactions.clear(id, deliveryIds),
         progress: this.progress,
         onRetryAfter: (delayMs) => this.scheduleDrainRetry(id, delayMs),
@@ -282,13 +286,13 @@ export class TelegramBridge {
     if (event.kind === 'turn-started') {
       this.turnUi.bindTurnId(externalId, event.at, event.deliveryId)
     }
-    const promptHandled =
+    if (
       client &&
       (await this.prompts.handle(event, {
         post: (p) => postTelegramPrompt(client, this.deps.stateStore, target, externalId, p),
         retire: (cards, why) => retireTelegramPrompts(client, cards, why)
       }))
-    if (promptHandled) {
+    ) {
       return
     }
     const shared = { ui: this.turnUi, ackReactions: this.ackReactions, client, externalId }

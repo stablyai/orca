@@ -351,7 +351,7 @@ describe('TelegramBridge', () => {
     bridge.stopWatching()
   })
 
-  it('keeps the next queued message status and Stop button when a turn ends', async () => {
+  it('reuses one status card for mid-turn follow-ups, scopes Stop to turnId, and ignores late Stop taps', async () => {
     const { fake, stateStore, client, bot, router } = await createHarness()
     let watchListener: ((e: ConversationEvent | ConversationSnapshot) => void) | null = null
     const cancelSpy = vi.fn(async () => ({ outcome: 'accepted' as const }))
@@ -397,6 +397,7 @@ describe('TelegramBridge', () => {
       replyJournal: () => journal,
       now: () => FIXED_NOW_MS
     })
+    const extId = 'telegram:100001001:500001:dm'
     for (const [updateId, messageId] of [
       [1, 10],
       [2, 11]
@@ -414,13 +415,23 @@ describe('TelegramBridge', () => {
       if (routed.kind === 'message') {
         await bridge.dispatchInbound(routed)
       }
+      if (messageId === 10) {
+        watchListener!({
+          kind: 'turn-started',
+          conversation: { source: 'telegram', externalId: extId },
+          worktreeId: 'ws-scout',
+          paneKey: 'pane-1',
+          at: 1001,
+          deliveryId: 'tg:100001001:500001:10'
+        })
+      }
     }
     const statuses = fake.recordedCalls.filter(
       (c) => c.method === 'sendMessage' && c.body.text === 'Working on it…'
     )
-    expect(statuses).toHaveLength(2)
+    expect(statuses).toHaveLength(1)
 
-    // A refused third message closes its own status, not the running first one.
+    // A refused third message while turn 1 runs opens no status and leaves turn 1's status intact.
     refuseStart = true
     const refusedMsg = await router.routeUpdate(CRED, {
       update_id: 5,
@@ -436,24 +447,30 @@ describe('TelegramBridge', () => {
       await bridge.dispatchInbound(refusedMsg)
     }
     refuseStart = false
-    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(1)
+    expect(fake.recordedCalls.filter((c) => c.method === 'deleteMessage')).toHaveLength(0)
+    const stopToken = extractFirstCallbackData(statuses[0]!.body.reply_markup)
     const stopFirst = await router.routeUpdate(CRED, {
       update_id: 6,
       callback_query: {
         id: 'cb-stop-first',
         from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        data: extractFirstCallbackData(statuses[0]!.body.reply_markup)
+        data: stopToken
       }
     })
     if (stopFirst.kind === 'callback') {
       await bridge.handleCallback(stopFirst)
     }
     expect(cancelSpy).toHaveBeenCalledTimes(1)
+    expect(cancelSpy).toHaveBeenLastCalledWith(
+      expect.anything(),
+      { source: 'telegram', externalId: extId },
+      'tg-stop:cb-stop-first',
+      1001
+    )
 
-    const extId = 'telegram:100001001:500001:dm'
     owedRows.push({
       account: telegramReplyAccount('100001001'),
-      deliveryId: 'd-first',
+      deliveryId: 'tg:100001001:500001:10',
       conversation: { source: 'telegram', externalId: extId },
       sessionId: 's-1',
       epoch: 'e-1',
@@ -473,7 +490,7 @@ describe('TelegramBridge', () => {
       worktreeId: 'ws-scout',
       paneKey: 'pane-1',
       origin: 'delivery',
-      turnId: 1,
+      turnId: 1001,
       stopReason: 'success',
       at: FIXED_NOW_MS
     })
@@ -481,19 +498,20 @@ describe('TelegramBridge', () => {
       expect(owedRows).toHaveLength(0)
     })
 
-    const stopCb = await router.routeUpdate(CRED, {
+    // A late tap on the finished turn's Stop button never stops a newer turn.
+    const lateStop = await router.routeUpdate(CRED, {
       update_id: 3,
       callback_query: {
-        id: 'cb-stop-queued',
+        id: 'cb-stop-late',
         from: { id: 500001, is_bot: false, first_name: 'Maya' },
-        data: extractFirstCallbackData(statuses[1]!.body.reply_markup)
+        data: stopToken
       }
     })
-    expect(stopCb.kind).toBe('callback')
-    if (stopCb.kind === 'callback') {
-      await bridge.handleCallback(stopCb)
+    expect(lateStop.kind).toBe('callback')
+    if (lateStop.kind === 'callback') {
+      await bridge.handleCallback(lateStop)
     }
-    expect(cancelSpy).toHaveBeenCalledTimes(2)
+    expect(cancelSpy).toHaveBeenCalledTimes(1)
 
     // A repeat of a delivery the seam already recorded gets no reaction and no status message.
     const callsBefore = fake.recordedCalls.length

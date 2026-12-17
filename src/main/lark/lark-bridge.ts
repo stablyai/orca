@@ -21,10 +21,11 @@ import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
 import { patchLiveStatusCard } from './lark-status-card-patch'
+import { cancelLarkConversation } from './lark-status-card-updater'
 import {
   bindStatusCardDrainerCallbacks,
   createLarkTurnUi,
-  openLarkTurn,
+  openLarkMessageTurn,
   releaseLarkTurn,
   toActiveLarkTurnUi,
   type LarkTurnUi
@@ -185,50 +186,53 @@ export class LarkBridge {
       })
     const externalId = larkConversationExternalId(appId, containerId)
     this.ackReactions.setConversation(appId, messageId, externalId)
-    const turn = await openLarkTurn(this.turnUi, this.deps.stateStore, client, {
-      accountId: appId,
-      externalId,
-      deliveryId: messageId,
-      existingStatusRef: statusMessageId,
-      meta: {
-        appId,
-        botName: routed.bot.name,
-        chatId: routed.event.chatId,
-        replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
-        isGroup: routed.isGroup,
-        inboundMessageId: messageId
-      }
-    })
-    let result: Awaited<ReturnType<typeof deliverLarkTopicTurn>>
-    try {
-      result = await deliverLarkTopicTurn({
-        ...this.deps,
+    const existing = statusMessageId ? undefined : this.turnUi.activeSlot(externalId)
+    const openTurn = () =>
+      openLarkMessageTurn(
+        this.turnUi,
+        this.deps.stateStore,
         client,
-        host: this.deps.host(),
-        seam,
-        containerId,
-        externalId,
         routed,
-        text,
-        images,
-        existingThread,
-        timeoutMs: this.deps.topicHistoryTimeoutMs,
-        now: this.now
-      })
-    } catch (error) {
-      await releaseLarkTurn(this.turnUi, externalId, turn, false)
+        externalId,
+        statusMessageId,
+        replyToMessageId
+      )
+    const turn = existing ? undefined : await openTurn()
+    const { delivery, markAccepted } = await deliverLarkTopicTurn({
+      ...this.deps,
+      client,
+      host: this.deps.host(),
+      seam,
+      containerId,
+      externalId,
+      routed,
+      text,
+      images,
+      existingThread,
+      timeoutMs: this.deps.topicHistoryTimeoutMs,
+      now: this.now
+    }).catch(async (error: unknown) => {
+      if (turn) {
+        await releaseLarkTurn(this.turnUi, externalId, turn, false)
+      }
       throw error
-    }
-    const { delivery, markAccepted } = result
+    })
     if (delivery.outcome === 'accepted') {
       markAccepted()
-    }
-    if (delivery.outcome !== 'accepted' || delivery.inTurn) {
-      await releaseLarkTurn(this.turnUi, externalId, turn, delivery.outcome === 'accepted')
-      if (delivery.outcome !== 'accepted') {
-        await this.ackReactions.clear(appId, [messageId])
+      if (existing && (await this.turnUi.joinSlot(existing, messageId))) {
+        return
       }
+      if (!turn) {
+        await openTurn()
+      } else if (delivery.inTurn) {
+        await releaseLarkTurn(this.turnUi, externalId, turn, true)
+      }
+      return
     }
+    if (turn) {
+      await releaseLarkTurn(this.turnUi, externalId, turn, false)
+    }
+    await this.ackReactions.clear(appId, [messageId])
   }
 
   answerPrompt(prompt: LarkPendingPrompt, optionId: string, actorOpenId: string): Promise<boolean> {
@@ -243,26 +247,21 @@ export class LarkBridge {
     })
   }
 
-  async cancelConversation(appId: string, externalId: string, openMessageId?: string) {
-    const seam = this.deps.seam()
-    const parsed = parseLarkConversationExternalId(externalId)
-    if (!seam || !parsed || parsed.appId !== appId) {
-      return false
-    }
-    const thread = this.deps.stateStore.findThread(appId, { rootMessageId: parsed.containerId })
-    const canonical = thread ? larkConversationExternalId(appId, thread.threadId) : externalId
-    const target = this.turnUi.resolveStopByStatus(appId, canonical, openMessageId)
-    if (!target) {
-      return false
-    }
-    const res = await seam.cancel(
-      this.deps.host(),
-      { source: 'lark', externalId: canonical },
-      `stop_${appId}_${this.now()}`,
-      target.turnId
+  cancelConversation = (
+    appId: string,
+    externalId: string,
+    openMessageId?: string,
+    cardTurnId?: number
+  ) =>
+    cancelLarkConversation(
+      this.deps,
+      this.turnUi,
+      appId,
+      externalId,
+      this.now(),
+      openMessageId,
+      cardTurnId
     )
-    return res.outcome === 'accepted'
-  }
 
   private async handleSeamEvent(event: ConversationSnapshot | ConversationEvent): Promise<void> {
     if (event.kind === 'snapshot' || event.conversation.source !== 'lark') {

@@ -11,6 +11,7 @@ import { buildStatusCard, type LarkCardStep } from './lark-cards'
 import { doneLarkTurnStepFields, type LarkTurnActivityState } from './lark-turn-progress'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
+import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
 import {
   acquireStatusCardUpdate,
@@ -58,7 +59,11 @@ export function createLarkTurnUi(p: {
       const card = buildStatusCard({
         statusText: 'Thinking…',
         canStop: true,
-        stopValue: { action: 'stop', externalId: s.externalId }
+        stopValue: {
+          action: 'stop',
+          externalId: s.externalId,
+          ...(s.turnId !== undefined ? { turnId: String(s.turnId) } : {})
+        }
       })
       return client
         ? (
@@ -94,6 +99,33 @@ export function createLarkTurnUi(p: {
       stateStore
         .listPendingStatusCards(appId)
         .map((c) => ({ statusRef: c.messageId, deliveryIds: c.deliveryIds }))
+  })
+}
+
+export function openLarkMessageTurn(
+  turnUi: LarkTurnUi,
+  stateStore: LarkStateStore,
+  client: LarkRestClient,
+  routed: LarkRoutedMessage,
+  externalId: string,
+  statusMessageId?: string,
+  replyToMessageId?: string
+): Promise<LarkTurnSlot> {
+  const { appId } = routed.app
+  const { messageId } = routed.event
+  return openLarkTurn(turnUi, stateStore, client, {
+    accountId: appId,
+    externalId,
+    deliveryId: messageId,
+    existingStatusRef: statusMessageId,
+    meta: {
+      appId,
+      botName: routed.bot.name,
+      chatId: routed.event.chatId,
+      replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
+      isGroup: routed.isGroup,
+      inboundMessageId: messageId
+    }
   })
 }
 

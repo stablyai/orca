@@ -91,6 +91,30 @@ export class LocalTurnUi<M, R = string> {
     return slot
   }
 
+  activeSlot(extId: string): ActiveTurnSlot<M, R> | undefined {
+    const live = this.turns.get(extId)?.at(-1)
+    if (live?.active && live.statusRef !== undefined) {
+      return live
+    }
+    for (const slot of this.opening) {
+      if (slot.externalId === extId && slot.active) {
+        return slot
+      }
+    }
+    return undefined
+  }
+
+  async joinSlot(slot: ActiveTurnSlot<M, R>, deliveryId: string): Promise<boolean> {
+    if (!slot.active || slot.statusRef === undefined) {
+      return false
+    }
+    if (!slot.deliveryIds.includes(deliveryId)) {
+      slot.deliveryIds.push(deliveryId)
+      await this.persist(slot)
+    }
+    return true
+  }
+
   bindTurnId(extId: string, turnId: number, deliveryId?: string): void {
     const q = this.turns.get(extId)
     const s =
