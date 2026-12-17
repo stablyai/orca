@@ -53,6 +53,7 @@ export function mapBitbucketReview(pr: BitbucketPullRequestInfo): HostedReviewIn
     ...(pr.checksSummary ? { checksSummary: pr.checksSummary } : {}),
     updatedAt: pr.updatedAt,
     mergeable: pr.mergeable,
+    ...(pr.bitbucketMergeability ? { bitbucketMergeability: pr.bitbucketMergeability } : {}),
     ...unreportedMergeability(pr.mergeable),
     ...(pr.headSha ? { headSha: pr.headSha } : {})
   }

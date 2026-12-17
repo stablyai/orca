@@ -1,3 +1,4 @@
+import type { BitbucketMergeability } from '../../shared/source-control/hosted-review/hosted-review-contracts'
 import { summarizeProviderChecks } from '../../shared/source-control/checks/provider-check-summary'
 import type {
   CheckStatus,
@@ -34,6 +35,7 @@ export type RawBitbucketPullRequest = {
 }
 
 export type BitbucketPullRequestInfo = {
+  repository?: { workspace: string; repoSlug: string }
   number: number
   title: string
   state: 'open' | 'draft' | 'closed' | 'merged'
@@ -42,6 +44,7 @@ export type BitbucketPullRequestInfo = {
   checksSummary?: ProviderCheckSummary
   updatedAt: string
   mergeable: PRMergeableState
+  bitbucketMergeability?: BitbucketMergeability
   headSha?: string
 }
 

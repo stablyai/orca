@@ -146,6 +146,7 @@ export async function readHostedReviewForBranch(
             ? { localGitExecOptions: providerOptions.localGitExecOptions }
             : {}),
           currentHeadOid: headOid,
+          ...(input.active === true ? { active: true } : {}),
           ...(input.userRefresh === true ? { userRefresh: true } : {}),
           ...reviewLinkForProvider(input, provider.id)
         })

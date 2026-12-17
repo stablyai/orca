@@ -199,6 +199,14 @@ export async function getBitbucketAuthStatus(): Promise<BitbucketAuthStatus> {
   return { configured: false, authenticated: false, account: null }
 }
 
+async function readRepositoryPullRequest(
+  repo: BitbucketRepoRef,
+  raw: RawBitbucketPullRequest
+): Promise<BitbucketPullRequestInfo | null> {
+  const pr = await normalizePullRequest(repo, raw)
+  return pr ? { ...pr, repository: { ...repo } } : null
+}
+
 export async function getBitbucketPullRequest(
   repoPath: string,
   prNumber: number,
@@ -216,7 +224,7 @@ export async function getBitbucketPullRequest(
   const raw = await requestJson<RawBitbucketPullRequest>(
     `/repositories/${encodedRepoPath(repo)}/pullrequests/${encodeURIComponent(String(prNumber))}`
   )
-  return raw ? normalizePullRequest(repo, raw) : null
+  return raw ? readRepositoryPullRequest(repo, raw) : null
 }
 
 export async function getBitbucketPullRequestForBranch(
@@ -246,7 +254,7 @@ export async function getBitbucketPullRequestForBranch(
       true
     )
     if (raw) {
-      return normalizePullRequest(repo, raw)
+      return readRepositoryPullRequest(repo, raw)
     }
   }
 
@@ -287,7 +295,7 @@ export async function getBitbucketPullRequestForBranch(
         localGitOptions
       })
       if (!isMergedImplicitMatch && !hideOnDefaultBranch) {
-        return normalizePullRequest(repo, raw)
+        return readRepositoryPullRequest(repo, raw)
       }
     }
   }

@@ -111,7 +111,19 @@ export function useWorkspaceReferenceDetails(
     result[getWorkspaceAttachmentKey(request.item)] = entry
       ? entry.data
         ? { ...entry.data, stale: entry.stale || hostOff }
-        : undefined
+        : entry.bitbucketReadinessFailure &&
+            matchWorkspaceReferenceReview(request.item, {
+              provider: 'bitbucket',
+              number: entry.bitbucketReadinessFailure.reviewNumber,
+              url: entry.bitbucketReadinessFailure.reviewUrl,
+              title: ''
+            })
+          ? (primary ?? {
+              title: request.item.title ?? '',
+              url: entry.bitbucketReadinessFailure.reviewUrl,
+              stale: true
+            })
+          : undefined
       : primary
   }
   return result

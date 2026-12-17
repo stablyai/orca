@@ -1,3 +1,7 @@
+import {
+  invalidateFailedBitbucketReadiness,
+  retainFailedBitbucketReadiness
+} from './bitbucket-readiness-failure'
 import type { StateCreator } from 'zustand'
 import type {
   CreateHostedReviewResult,
@@ -145,12 +149,17 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     const linkedRefetch = shouldRefetchForLinkedHint(cached, hintKey)
     const scopedResultRefetch = shouldRefetchGitHubScopedResultForNoHint(cached, hintKey)
     const staleMergedHeadRefetch = isStaleMergedGitHubReviewForHead(cached, options?.currentHeadOid)
-    const needsRefetch = linkedRefetch || scopedResultRefetch || staleMergedHeadRefetch
+    const needsMergeability =
+      options?.active &&
+      cached?.data?.provider === 'bitbucket' &&
+      (cached.data.state === 'open' || cached.data.state === 'draft') &&
+      !cached.data.bitbucketMergeability
+    const needsRefetch =
+      linkedRefetch || scopedResultRefetch || staleMergedHeadRefetch || needsMergeability
     if (!options?.userRefresh && !options?.force && !needsRefetch && isFreshHostedReview(cached)) {
       return cached.data
     }
 
-    const currentHeadOid = options?.currentHeadOid ?? null
     const inflightRequest = inflightHostedReviewRequests.get(requestKey)
     const settleForCaller = hostedReviewCallerSettlement(
       () => get().hostedReviewCache[cacheKey],
@@ -178,6 +187,27 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
             { repoPath, ...hostedReviewOwnerIpcArgs(options), ...args },
             options?.background
           )
+          const currentEntry = get().hostedReviewCache[cacheKey]
+          const nextEntry = retainFailedBitbucketReadiness(
+            {
+              data: review,
+              fetchedAt: Date.now(),
+              linkedReviewHintKey: hintKey,
+              // Cache hits, fallbacks and older hosts' bare replies keep the newest one already seen.
+              providerReadGeneration:
+                readOutcome === 'provider' ? generation : currentEntry?.providerReadGeneration,
+              // Why: fallback PR hints come from this branch's PR cache; preserve that provenance separately from request identity.
+              ...(review?.provider === 'github' &&
+              options?.linkedGitHubPR == null &&
+              options?.linkedGitLabMR == null &&
+              options?.linkedBitbucketPR == null &&
+              options?.linkedAzureDevOpsPR == null &&
+              options?.linkedGiteaPR == null
+                ? { branchLookupGitHubPRNumber: review.number }
+                : {})
+            },
+            currentEntry
+          )
           if (requestGenerations.get(cacheKey) === generation) {
             set((state) => {
               if (
@@ -204,32 +234,34 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
                   })
               return {
                 ...(prCache === currentPRCache ? {} : { prCache }),
-                hostedReviewCache: withHostedReviewCacheEntry(state.hostedReviewCache, cacheKey, {
-                  data: review,
-                  fetchedAt: Date.now(),
-                  linkedReviewHintKey: hintKey,
-                  // Cache hits, fallbacks and older hosts' bare replies keep the newest one already seen.
-                  providerReadGeneration:
-                    readOutcome === 'provider'
-                      ? generation
-                      : state.hostedReviewCache[cacheKey]?.providerReadGeneration,
-                  // Why: fallback PR hints come from this branch's PR cache; preserve that provenance separately from request identity.
-                  ...(review?.provider === 'github' &&
-                  options?.linkedGitHubPR == null &&
-                  options?.linkedGitLabMR == null &&
-                  options?.linkedBitbucketPR == null &&
-                  options?.linkedAzureDevOpsPR == null &&
-                  options?.linkedGiteaPR == null
-                    ? { branchLookupGitHubPRNumber: review.number }
-                    : {})
-                })
+                hostedReviewCache: withHostedReviewCacheEntry(
+                  state.hostedReviewCache,
+                  cacheKey,
+                  nextEntry
+                )
               }
             })
           }
-          return review
+          return nextEntry.data
         } catch (error) {
           // Transient timeout/rate-limit/git failures are not definitive misses: preserve last review and retry next visible poll instead of hiding for TTL.
-          // A stopped WSL distro's refusal (E9) also lands here; it is logged too, and the review kept.
+          if (options?.userRefresh) {
+            set((state) => {
+              const entry = invalidateFailedBitbucketReadiness(
+                state.hostedReviewCache[cacheKey],
+                requestStartedEntry
+              )
+              return entry
+                ? {
+                    hostedReviewCache: withHostedReviewCacheEntry(
+                      state.hostedReviewCache,
+                      cacheKey,
+                      entry
+                    )
+                  }
+                : state
+            })
+          }
           console.error('Failed to fetch hosted review:', error)
           throw error
         } finally {
@@ -246,7 +278,7 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
       registerInflightHostedReviewRequest(requestKey, {
         promise: request,
         options,
-        currentHeadOid,
+        currentHeadOid: options?.currentHeadOid ?? null,
         generation,
         startedAt: requestStartedAt
       })
@@ -267,7 +299,17 @@ export const createHostedReviewSlice: StateCreator<AppState, [], [], HostedRevie
     }
 
     if (inflightRequest && canJoinHostedReviewFlight(inflightRequest, options)) {
-      return settleForCaller(inflightRequest.promise)
+      return settleForCaller(
+        inflightRequest.promise.then((review) =>
+          options?.active &&
+          !inflightRequest.active &&
+          review?.provider === 'bitbucket' &&
+          (review.state === 'open' || review.state === 'draft') &&
+          !review.bitbucketMergeability
+            ? get().fetchHostedReviewForBranch(repoPath, branch, options)
+            : review
+        )
+      )
     }
 
     return settleForCaller(startRequest())

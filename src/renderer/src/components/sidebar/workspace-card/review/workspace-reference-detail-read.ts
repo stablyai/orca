@@ -18,7 +18,12 @@ import {
   type WorkspaceReferenceRequest
 } from './workspace-reference-details'
 
-type Entry<T> = { data: T | null; fetchedAt: number; stale?: boolean }
+type Entry<T> = {
+  data: T | null
+  fetchedAt: number
+  stale?: boolean
+  bitbucketReadinessFailure?: { reviewNumber: number; reviewUrl: string }
+}
 const reads = new PrioritySemaphore(3)
 
 export const WORKSPACE_REFERENCE_CACHES = [
@@ -69,6 +74,7 @@ export function getWorkspaceReferenceLookup(request: WorkspaceReferenceRequest, 
           repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           admissionTier: request.admissionTier ?? 'interactive',
           background: request.background,
+          ...(item.provider === 'bitbucket' && !request.background ? { active: true } : {}),
           linkedGitHubPR: item.provider === 'github' ? item.number : null,
           linkedGitLabMR: item.provider === 'gitlab' ? item.number : null,
           linkedBitbucketPR: item.provider === 'bitbucket' ? item.number : null,

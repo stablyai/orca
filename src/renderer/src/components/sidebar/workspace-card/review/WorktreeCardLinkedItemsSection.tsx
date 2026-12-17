@@ -1,3 +1,4 @@
+import { WorktreeCardBitbucketMergeability } from './WorktreeCardBitbucketMergeability'
 import React from 'react'
 import { GitPullRequest, Link2, ListTodo } from 'lucide-react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -186,6 +187,20 @@ export function WorktreeCardLinkedItemsSection({
                             : renderReviewActions?.(row)
                         }
                       />
+                      {item.provider === 'bitbucket' &&
+                      item.type === 'pr' &&
+                      live?.state !== 'merged' &&
+                      live?.state !== 'closed' ? (
+                        <div className="pl-5">
+                          <WorktreeCardBitbucketMergeability
+                            workspace={workspace}
+                            item={row.storedItem ?? item}
+                            cacheSource={row.storedItem ? 'reference' : 'branch'}
+                            review={live}
+                            stale={detail?.stale}
+                          />
+                        </div>
+                      ) : null}
                       {live && 'baseRefName' in live && live.baseRefName ? (
                         <div className="pl-5 text-2xs text-muted-foreground">
                           {t('workspace.links.reviewTarget', 'Target: {{branch}}', {
