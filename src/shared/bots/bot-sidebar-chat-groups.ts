@@ -174,8 +174,9 @@ export function createWorkspaceOriginChatResolver(
 }
 
 /** The sidebar's chats (`botSidebarListedChats`) in the panel's order, each with the bot workspaces its
- *  workers have, live ones first. One no chat has goes under Home Chat; one whose chat is not listed is
- *  left out, unless the viewer's own work in it is live: then it goes under Home Chat too. */
+ *  workers have, live ones first. One no chat has, or whose chat was closed, goes under Home Chat; one
+ *  whose open chat is not listed is left out, unless the viewer's own work in it is live: then it goes
+ *  under Home Chat too. */
 export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   chats: readonly BotChatTreeChat[],
   workspaces: readonly T[],
@@ -203,8 +204,11 @@ export function groupBotWorkspacesByChat<T extends BotSidebarWorkspaceLike>(
   const homeId = chats.find((chat) => chat.origin === 'home' && !chat.closed)?.chatId
   // Only the viewer's own live lines move: a teammate's running worker stays with its chat.
   const home = homeId === undefined ? undefined : byChatId.get(homeId)
+  // A closed chat never lists again, so its workspaces fall back to Home like a deleted chat's.
+  const closed = new Set(chats.filter((chat) => chat.closed).map((chat) => chat.chatId))
   for (const workspace of ranked) {
-    const chatId = resolveOriginChat(workspace) ?? homeId
+    const origin = resolveOriginChat(workspace)
+    const chatId = origin === undefined || closed.has(origin) ? homeId : origin
     const group = chatId === undefined ? undefined : byChatId.get(chatId)
     ;(group ?? (lineLive.has(workspace.id) ? home : undefined))?.workspaces.push(workspace)
   }
