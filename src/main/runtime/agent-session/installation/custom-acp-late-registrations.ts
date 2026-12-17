@@ -6,9 +6,29 @@ import type {
   StructuredAgentAdapterContext,
   StructuredAgentRuntimeAdapter
 } from './structured-agent-runtime-registration-types'
-import { customAcpRuntimeRegistration } from './structured-agent-runtime-registrations'
+import {
+  customAcpRuntimeRegistration,
+  STRUCTURED_AGENT_RUNTIME_REGISTRATIONS
+} from './structured-agent-runtime-registrations'
 
-export function customAcpLateRegistrations(context: StructuredAgentAdapterContext): {
+/** Built-in adapters plus the settings-defined custom ACP ones the host creates on demand. */
+export function createStructuredAgentRuntimeAdapters(context: StructuredAgentAdapterContext) {
+  const registrations = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(
+    ({ definition, createAdapter }) => ({ definition, adapter: createAdapter(context) })
+  )
+  const custom = customAcpLateRegistrations(context)
+  return {
+    registrations,
+    late: custom.late,
+    closing: custom.closing,
+    all: (): StructuredAgentRuntimeAdapter[] => [
+      ...registrations.map((registration) => registration.adapter),
+      ...custom.adapters
+    ]
+  }
+}
+
+function customAcpLateRegistrations(context: StructuredAgentAdapterContext): {
   late: StructuredAgentLateRegistrations
   /** Every adapter built so far, a removed agent's included, so closing the host closes its chats. */
   adapters: readonly StructuredAgentRuntimeAdapter[]

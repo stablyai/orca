@@ -34,12 +34,8 @@ import {
 } from '../ownership/structured-agent-session-owner-probe'
 import { installProviderRelayDurability } from '../../../provider-relay/app-provider-relays'
 import { installProviderRelayRecords } from '../../../provider-relay/provider-relay-placed-records'
-import type {
-  StructuredAgentAdapterContext,
-  StructuredAgentRuntimeAdapter
-} from './structured-agent-runtime-registration-types'
-import { STRUCTURED_AGENT_RUNTIME_REGISTRATIONS } from './structured-agent-runtime-registrations'
-import { customAcpLateRegistrations } from './custom-acp-late-registrations'
+import type { StructuredAgentAdapterContext } from './structured-agent-runtime-registration-types'
+import { createStructuredAgentRuntimeAdapters } from './custom-acp-late-registrations'
 import { createStructuredAgentSessionLifecycleDelivery } from '../lifecycle/structured-agent-session-lifecycle-delivery'
 import { createStructuredAgentSessionDispatchFollowUps } from '../lifecycle/structured-agent-session-dispatch-followups'
 import type { CatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
@@ -62,7 +58,7 @@ export async function installOnJournal(
     // An agent that publishes an observed exit only after its own close work drains it here.
     drainObservedExits: async () => {
       await Promise.all(
-        allAdapters().map((adapter) => adapter.drainObservedExits?.() ?? Promise.resolve())
+        runtimeAdapters.all().map((adapter) => adapter.drainObservedExits?.() ?? Promise.resolve())
       )
     }
   })
@@ -78,18 +74,11 @@ export async function installOnJournal(
     }),
     host: () => host
   }
-  const registrations = STRUCTURED_AGENT_RUNTIME_REGISTRATIONS.map(
-    ({ definition, createAdapter }) => ({ definition, adapter: createAdapter(context) })
-  )
-  const custom = customAcpLateRegistrations(context)
-  const allAdapters = (): StructuredAgentRuntimeAdapter[] => [
-    ...registrations.map((registration) => registration.adapter),
-    ...custom.adapters
-  ]
-  const agents = new StructuredAgentRegistry(registrations, custom.late)
+  const runtimeAdapters = createStructuredAgentRuntimeAdapters(context)
+  const agents = new StructuredAgentRegistry(runtimeAdapters.registrations, runtimeAdapters.late)
   const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
-    custom.closing()
-    await Promise.all(allAdapters().map((adapter) => adapter.closeAll()))
+    runtimeAdapters.closing()
+    await Promise.all(runtimeAdapters.all().map((adapter) => adapter.closeAll()))
   })
   const providerNaming = createStructuredAgentSessionProviderNaming({
     adapter,
@@ -137,6 +126,9 @@ export async function installOnJournal(
     ...(deps.onProviderSwitched ? { onProviderSwitched: deps.onProviderSwitched } : {}),
     ...(deps.resolveDefaultTargetSelection
       ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
+      : {}),
+    ...(deps.configuredPermissionMode
+      ? { configuredPermissionMode: deps.configuredPermissionMode }
       : {}),
     onChildEnded: (sessionId) => {
       const record = store.getRecord(sessionId)
@@ -267,7 +259,7 @@ export async function installOnJournal(
     bindHostChatFileCleanup(installedHost, chatFileCleanup)
     stopChatFileSweep = chatFileCleanup.start()
     stopCommands = bindAtRestCommandContexts(
-      registrations.map(({ adapter }) => adapter.atRestCommands)
+      runtimeAdapters.registrations.map(({ adapter }) => adapter.atRestCommands)
     )
     detachCatalog = catalogOwner.attach({ store, host })
     void host.deps.modelCatalog?.prewarm()
@@ -291,7 +283,7 @@ export async function installOnJournal(
     journalDatabase,
     waitForRecovery: lifecycle.drain,
     drainPendingWrites: createPendingWritesDrainer(
-      registrations.map(({ adapter }) => adapter),
+      runtimeAdapters.registrations.map(({ adapter }) => adapter),
       store,
       deps.logger
     ),

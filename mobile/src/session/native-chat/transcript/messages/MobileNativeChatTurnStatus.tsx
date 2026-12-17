@@ -78,7 +78,7 @@ export function MobileNativeChatTurnStatus({
   // A failed or stopped turn keeps saying so; one that went through says what it did.
   const said =
     summary &&
-    (summary.clauses.length > 0 || summary.failed > 0) &&
+    (summary.clauses.length > 0 || summary.failed > 0 || summary.workers > 0) &&
     workedSeconds != null &&
     !UNFINISHED.has(verdict ?? '')
       ? mobileNativeChatTurnSummaryWords(summary, t)

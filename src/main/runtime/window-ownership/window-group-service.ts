@@ -55,6 +55,8 @@ import { listOtherWindowTabsOf } from './window-hidden-tabs-overview'
 import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
 import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
+import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import { deliverLateHeldPtyInput } from './window-ownership-pty-binding'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
 
@@ -100,6 +102,21 @@ export class WindowGroupOwnership {
       ? ptyTabResolver(this.state, this.read(ws))(ptyId)
       : undefined
     return ownerOfTab(this.state, (key) => this.read(key), ws, tabId)
+  }
+
+  deliverLateHeldInput(
+    ptyId: string,
+    segs: readonly MainHeldPtyInputSegment[],
+    allowed: ReadonlySet<WorkspaceIdentity>
+  ): void {
+    deliverLateHeldPtyInput(
+      this.state,
+      this.ports(),
+      (id) => this.ownerOfPty(id),
+      ptyId,
+      segs,
+      allowed
+    )
   }
 
   /** The window drawing the browser tab that shows a page (R4: the extension's page lookup). */
@@ -177,8 +194,7 @@ export class WindowGroupOwnership {
       workspaceKey: request.workspaceKey,
       tabIds: request.tabIds,
       target: request.target,
-      opts,
-      discardUnsavedBrowserPages: request.discardUnsavedBrowserPages
+      opts
     })
   }
 
@@ -191,14 +207,7 @@ export class WindowGroupOwnership {
     const group = this.ports()
       .layout.readWorkspace?.(ws)
       ?.groups.find((g) => g.id === item.groupId)
-    return executeTabsMove(this.ctx(), {
-      hostId: item.hostId,
-      workspaceKey: item.workspaceKey,
-      tabIds: group?.tabOrder ?? [],
-      target,
-      opts,
-      retryOverride: { kind: 'claim', items: [item], target }
-    })
+    return this.moveTabs({ ...item, tabIds: group?.tabOrder ?? [], target }, opts)
   }
 
   /** §6.2: release one group or every claim of a tab window; runs inside the service's mutation queue. */
@@ -207,8 +216,7 @@ export class WindowGroupOwnership {
     item: WindowClaim | undefined,
     reason: TransferReason,
     skipQuiesce: boolean,
-    beforeCommit?: () => boolean,
-    discardUnsavedBrowserPages?: boolean
+    beforeCommit?: () => boolean
   ): Promise<boolean> {
     if (item && item.kind !== 'group') {
       return false
@@ -218,7 +226,6 @@ export class WindowGroupOwnership {
       item,
       reason,
       skipQuiesce,
-      discardUnsavedBrowserPages,
       beforeCommit
     })
   }
