@@ -1,17 +1,13 @@
 import type { ClaudeManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import {
+  CLAUDE_AUTH_ENV_VARS,
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../shared/agent-accounts/claude/claude-profile-routing'
 import type { ClaudeRuntimeAuthPreparation } from './runtime-auth-types'
 
-export const CLAUDE_AUTH_ENV_VARS = [
-  'ANTHROPIC_API_KEY',
-  'ANTHROPIC_AUTH_TOKEN',
-  'CLAUDE_CODE_OAUTH_TOKEN',
-  'AWS_BEARER_TOKEN_BEDROCK'
-] as const
+export { CLAUDE_AUTH_ENV_VARS }
 
 export type ClaudeEnvPatch = {
   [CLAUDE_PROFILE_POINTER_ENV]?: string

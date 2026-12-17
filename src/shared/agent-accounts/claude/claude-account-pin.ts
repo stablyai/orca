@@ -1,4 +1,5 @@
 import {
+  CLAUDE_AUTH_ENV_VARS,
   CLAUDE_INJECTED_CONFIG_DIR_ENV,
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_USER_CONFIG_DIR_ENV
@@ -69,15 +70,16 @@ export function applyClaudeAccountPinEnv(
   }
   delete rest[CLAUDE_INJECTED_CONFIG_DIR_ENV]
   if (pin.kind === 'config-dir') {
-    // Windows reads env names in any case, so a recorded lowercase token would still log in.
+    // An env login outranks the folder's own; Windows reads env names in any case.
+    const authNames = new Set<string>(CLAUDE_AUTH_ENV_VARS)
     for (const key of Object.keys(rest)) {
-      if (key.toUpperCase() === CLAUDE_OAUTH_TOKEN_ENV) {
+      if (authNames.has(key.toUpperCase())) {
         delete rest[key]
       }
     }
     rest[CLAUDE_CONFIG_DIR_ENV] = pin.configDir
     rest[CLAUDE_PINNED_CONFIG_DIR_ENV] = pin.configDir
-    return { env: rest, envToDelete: [CLAUDE_INJECTED_CONFIG_DIR_ENV, CLAUDE_OAUTH_TOKEN_ENV] }
+    return { env: rest, envToDelete: [CLAUDE_INJECTED_CONFIG_DIR_ENV, ...CLAUDE_AUTH_ENV_VARS] }
   }
   delete rest[CLAUDE_PINNED_CONFIG_DIR_ENV]
   delete rest[CLAUDE_PROFILE_POINTER_ENV]
