@@ -1,4 +1,7 @@
-import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
+import {
+  PACKED_BACKEND_AGENT_SESSION_CHUNK,
+  PACKED_BACKEND_ORCHESTRATION_DB_CHUNK
+} from './main-chunk-classification-rules'
 import {
   classifyMainLazyChunk,
   classifyPackedBackendLazyChunk,
@@ -16,6 +19,7 @@ export type MainChunkGraphSets = {
   mainPluginStartupStaticIds: Set<string>
   mainPluginCatalogStaticIds: Set<string>
   agentSessionStartupRpcIds: Set<string>
+  orchestrationDbIds: Set<string>
   workerCoreIds: Set<string>
   lightweightWorkerIds: Set<string>
   watchdogWorkerIds: Set<string>
@@ -231,8 +235,15 @@ export function classifyMainBuildModule(
     if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
     }
+    // Shared by both isolated chunks: in either one, loading the other would load it too.
+    if (sets.agentSessionStartupRpcIds.has(id) && sets.orchestrationDbIds.has(id)) {
+      return 'packed-backend-deferred'
+    }
     if (sets.agentSessionStartupRpcIds.has(id)) {
       return PACKED_BACKEND_AGENT_SESSION_CHUNK
+    }
+    if (sets.orchestrationDbIds.has(id)) {
+      return PACKED_BACKEND_ORCHESTRATION_DB_CHUNK
     }
     return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
   }
