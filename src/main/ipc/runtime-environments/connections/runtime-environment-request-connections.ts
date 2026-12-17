@@ -35,6 +35,7 @@ import { noteRuntimeEnvironmentSharedControlContact } from '../status/runtime-en
 import { declareWslHostClient } from '../../../wsl/host-lifecycle/wsl-host-client-declaration'
 import { onWslHostIdleStopCleared } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { declarePairedDesktopAccount } from './paired-desktop-account-declaration'
+import { notifyDesktopBrowserBridgeSharedControlReady } from '../../browser/desktop-browser-bridge-reconcile'
 import * as relayLink from './runtime-environment-relay-link'
 import { noteOneLinkHostCapabilities } from './runtime-environment-one-link'
 import { noteRemoteRuntimeConnectionReady } from './runtime-environment-connection-ready'
@@ -199,15 +200,10 @@ export function subscribeRemoteRuntimeSharedControlRequest<TResult>(
     onError: (error: { code: string; message: string }) => void
     onClose?: () => void
   },
-  signal?: AbortSignal
+  ...streamArgs: [signal?: AbortSignal, stream?: { idlePassive: true }]
 ): Promise<RemoteRuntimeSharedSubscription> {
-  return getSharedControlConnection(environmentId, pairedConnection).subscribe(
-    method,
-    params,
-    timeoutMs,
-    callbacks,
-    signal
-  )
+  const connection = getSharedControlConnection(environmentId, pairedConnection)
+  return connection.subscribe(method, params, timeoutMs, callbacks, ...streamArgs)
 }
 
 export function closeRemoteRuntimeSharedControlConnection(environmentId: string): void {
@@ -288,6 +284,7 @@ function getSharedControlConnection(
           const request = (method: string, params: unknown, timeoutMs: number) =>
             connection.request(method, params, timeoutMs)
           declarePairedDesktopAccount(request)
+          notifyDesktopBrowserBridgeSharedControlReady(environmentId)
           noteRemoteRuntimeConnectionReady(environmentId)
           await declareWslHostClient(environmentId, request)
         },

@@ -1,3 +1,16 @@
+import { createHash } from 'node:crypto'
+import { join } from 'node:path'
+import {
+  readGitConfigSnapshot,
+  type GitConfigSnapshot
+} from '../../../../shared/git/commands/git-config-snapshot-runner'
+import { findEnclosingGitDir } from '../resolve-git-dir'
+import { canProveUnchangedByStamp, readHostFilesStamp } from '../input-stamps/worktree-diff-stamp'
+import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import type {
+  EffectiveGitUpstream,
+  GitCommandRunner
+} from '../../../../shared/git/remotes/git-effective-upstream'
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import {
@@ -9,6 +22,7 @@ import { getPublishTargetStatus } from '../../../../shared/git/remotes/git-publi
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { validateGitPushTarget } from '../../remotes/push-target-validation'
 import {
+  hasCurrentCollisionFreeProbe,
   invalidateDivergedUpstreamProbes,
   probeDivergedUpstream,
   toUpstreamGitExecOptions,
@@ -16,7 +30,110 @@ import {
 } from './diverged-upstream-probe'
 import { nativeAndWslGitUpstreamStatusReadOwner } from './git-upstream-status-read-owner'
 
+// Compare effective routing across scopes without retaining credentials in the receipt.
+function configDigest(config: GitConfigSnapshot): string {
+  return createHash('sha256')
+    .update(JSON.stringify([...config]))
+    .digest('hex')
+}
+
+export async function syncFetchConfig(runGit: GitCommandRunner): Promise<string | undefined> {
+  return readGitConfigSnapshot(runGit)
+    .then(configDigest)
+    .catch(() => undefined)
+}
+
+type SyncFetch = { startedAt: number; config: string; checked?: GitUpstreamStatus }
+const syncFetches = new BoundedMap<string, SyncFetch>({ maxEntries: 64 })
+
+function syncKey(path: string, options: UpstreamGitExecOptions): string {
+  return JSON.stringify([options.wslDistro, path])
+}
+
+export function recordSyncFetch(
+  path: string,
+  options: UpstreamGitExecOptions,
+  startedAt: number,
+  config: string
+): void {
+  syncFetches.set(syncKey(path, options), { startedAt, config })
+}
+
+export async function canReuseSyncComparison(
+  path: string,
+  options: UpstreamGitExecOptions,
+  runGit: GitCommandRunner,
+  upstream: EffectiveGitUpstream | null
+): Promise<boolean> {
+  const key = syncKey(path, options)
+  const fetch = syncFetches.get(key)
+  syncFetches.delete(key)
+  const checked = fetch?.checked
+  if (
+    !fetch ||
+    Date.now() - fetch.startedAt > 30_000 ||
+    !checked?.headOid ||
+    !checked.upstreamOid ||
+    !upstream?.isConfiguredUpstream ||
+    !upstream.remoteName ||
+    checked.upstreamName !== upstream.upstreamName
+  ) {
+    return false
+  }
+  // A checkout or config edit during Sync can redirect the implicit fetch.
+  const dirs = await findEnclosingGitDir(path, options)
+  if (!dirs) {
+    return false
+  }
+  const stamp = await readHostFilesStamp([
+    join(dirs.gitDir, 'HEAD'),
+    join(dirs.commonDir, 'config'),
+    join(dirs.gitDir, 'config.worktree')
+  ])
+  if (!stamp || !canProveUnchangedByStamp({ ...stamp, capturedAtMs: fetch.startedAt })) {
+    return false
+  }
+  const { remoteName, branchName } = upstream
+  try {
+    const [config, { stdout }, current] = await Promise.all([
+      readGitConfigSnapshot(runGit),
+      runGit([
+        'rev-parse',
+        'HEAD^{commit}',
+        `refs/remotes/${remoteName}/${branchName}^{commit}`,
+        'FETCH_HEAD^{commit}',
+        '--symbolic-full-name',
+        'HEAD'
+      ]),
+      hasCurrentCollisionFreeProbe(path, options, checked.headOid, checked.upstreamOid)
+    ])
+    if (
+      !current ||
+      fetch.config !== configDigest(config) ||
+      config.has('extensions.worktreeconfig') ||
+      [...config.keys()].some((key) => key === 'include.path' || key.startsWith('includeif.'))
+    ) {
+      return false
+    }
+    const [head, tip, fetchedTip, branch] = stdout.trim().split(/\s+/)
+    const only = (key: string, value: string) =>
+      config.get(key)?.length === 1 && config.get(key)?.[0] === value
+    return (
+      head === checked.headOid &&
+      tip === checked.upstreamOid &&
+      tip === fetchedTip &&
+      branch === `refs/heads/${branchName}` &&
+      only(`branch.${branchName}.remote`, remoteName) &&
+      only(`branch.${branchName}.merge`, `refs/heads/${branchName}`) &&
+      only(`remote.${remoteName}.fetch`, `+refs/heads/*:refs/remotes/${remoteName}/*`)
+    )
+  } catch {
+    return false
+  }
+}
+
 export function invalidateGitUpstreamStatusReads(): void {
+  syncFetches.clear()
   invalidateDivergedUpstreamProbes()
   nativeAndWslGitUpstreamStatusReadOwner.invalidate()
 }
@@ -65,7 +182,21 @@ export function getUpstreamStatus(
     executionIdentity,
     worktreePath,
     pushTarget,
-    () => readUpstreamStatus(worktreePath, pushTarget, options),
+    async () => {
+      const fetch =
+        !pushTarget && options.divergedProbeMode !== 'fast' && syncFetches.size
+          ? syncFetches.get(syncKey(worktreePath, options))
+          : undefined
+      const status = await readUpstreamStatus(worktreePath, pushTarget, options)
+      if (
+        fetch &&
+        status.behindCommitsArePatchEquivalent !== undefined &&
+        !status.hasPatchIdCollision
+      ) {
+        fetch.checked = status
+      }
+      return status
+    },
     options.divergedProbeMode ?? 'exact'
   )
 }

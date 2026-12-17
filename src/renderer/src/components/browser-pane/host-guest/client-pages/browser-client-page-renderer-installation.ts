@@ -1,4 +1,7 @@
-import type { BrowserGuestIdleDiscardToken } from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import type {
+  BrowserClientPageWakeOutcome,
+  BrowserGuestIdleDiscardToken
+} from '../../../../../../shared/browser/guest-lifecycle/browser-guest-discard-protection'
 import type {
   BrowserClientPageRendererOutcome,
   BrowserClientPageRendererRequest,
@@ -28,7 +31,10 @@ type RendererPageRegistry = {
   findAttachedWebview?(browserPageId: string): Electron.WebviewTag | null
   hasAttachedPage?(page: PageKey): boolean
   getMemoryProfile(): BrowserClientPageRendererMemoryProfile
-  mountPage(page: BrowserClientPageRendererRequest['page']): Promise<{ webContentsId: number }>
+  mountPage(
+    page: BrowserClientPageRendererRequest['page'],
+    metadataRevision?: number
+  ): Promise<{ webContentsId: number }>
   rekeyPage(
     previous: BrowserClientPageRendererRequest['page'],
     next: BrowserClientPageRendererRequest['page']
@@ -38,6 +44,10 @@ type RendererPageRegistry = {
 
 let activeRendererPageRegistry: RendererPageRegistry | null = null
 const mountedListeners = new Set<(page: PageKey) => void>()
+const inFlightClientPageDiscards = new Map<
+  string,
+  { webContentsId: number; promise: Promise<boolean> }
+>()
 
 export function attachBrowserClientPageToViewport(
   page: Pick<BrowserClientPageRendererRequest['page'], 'browserPageId' | 'pageHostGeneration'>,
@@ -61,21 +71,37 @@ export async function freeBrowserClientPage(
   if (findBrowserClientPageWebview(browserPageId) !== webview) {
     return false
   }
-  const settle = beginBrowserClientPageDiscard(browserPageId)
-  let freed = false
-  try {
-    freed = await requestBrowserGuestDiscard(browserPageId, webview, webContentsId, policyToken)
-    return freed
-  } finally {
-    settle(freed)
+  const existing = inFlightClientPageDiscards.get(browserPageId)
+  if (existing) {
+    return existing.webContentsId === webContentsId ? existing.promise : false
   }
+  const settle = beginBrowserClientPageDiscard(browserPageId)
+  const entry: { webContentsId: number; promise: Promise<boolean> } = {
+    webContentsId,
+    promise: Promise.resolve(false)
+  }
+  entry.promise = (async (): Promise<boolean> => {
+    let freed = false
+    try {
+      freed = await requestBrowserGuestDiscard(browserPageId, webview, webContentsId, policyToken)
+      return freed
+    } finally {
+      settle(freed)
+      if (inFlightClientPageDiscards.get(browserPageId) === entry) {
+        inFlightClientPageDiscards.delete(browserPageId)
+      }
+    }
+  })()
+  inFlightClientPageDiscards.set(browserPageId, entry)
+  return entry.promise
 }
 
-/** Asks main to remake a page Memory Saver freed and calls back once that guest is mounted again. */
+/** Asks main to remake a freed page or relocate a live one into this window, then calls back once mounted. */
 export function wakeBrowserClientPage(
   page: PageKey,
   onMounted: () => void,
-  onUnavailable: () => void
+  onUnavailable: (outcome: Exclude<BrowserClientPageWakeOutcome, 'woken'>) => void,
+  options?: { force?: boolean }
 ): () => void {
   let active = true
   let wakeSettled = false
@@ -106,19 +132,22 @@ export function wakeBrowserClientPage(
   }
   mountedListeners.add(listener)
   void (
-    window.api?.browser.wakeClientPage?.({ browserPageId: page.browserPageId }) ??
-    Promise.resolve(false)
+    window.api?.browser.wakeClientPage?.({
+      browserPageId: page.browserPageId,
+      pageHostGeneration: page.pageHostGeneration,
+      ...(options?.force ? { force: true } : {})
+    }) ?? Promise.resolve<BrowserClientPageWakeOutcome>('unavailable')
   )
-    .catch(() => false)
-    .then((woken) => {
+    .catch((): BrowserClientPageWakeOutcome => 'unavailable')
+    .then((outcome) => {
       if (!active) {
         return
       }
       wakeSettled = true
       if (activeRendererPageRegistry?.hasAttachedPage?.(page)) {
-        completeMount(woken)
+        completeMount(outcome === 'woken')
       } else {
-        onUnavailable()
+        onUnavailable(outcome === 'protected' ? 'protected' : 'unavailable')
       }
     })
   return stop
@@ -192,7 +221,7 @@ async function handleRequest(
 ): Promise<BrowserClientPageRendererOutcome> {
   try {
     if (request.type === 'mountPage') {
-      const mounted = await registry.mountPage(request.page)
+      const mounted = await registry.mountPage(request.page, request.metadataRevision)
       return { type: 'mounted', webContentsId: mounted.webContentsId }
     }
     if (request.type === 'rekeyPage') {

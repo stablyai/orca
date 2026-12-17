@@ -139,7 +139,7 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
   }
 }
 
-async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promise<void> {
+export async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promise<void> {
   const bot = findBotByWorkspace(readHostBots(ref.hostId), ref.workspaceKey, ref.hostId)
   const claim = bot
     ? ({
@@ -177,38 +177,5 @@ async function handleMoveRemoteFolderToNewWindow(ref: WindowWorkspaceRef): Promi
             reason: 'target_failed'
           })
     )
-  }
-}
-
-/** Listen in any full window for cross-window bot open requests routed by main. */
-export function installBotOpenRoutingListener(unsubs: (() => void)[]): void {
-  if (typeof window === 'undefined') {
-    return
-  }
-  const onBotOpen = window.api?.ownership?.onBotOpen
-  if (onBotOpen) {
-    unsubs.push(
-      onBotOpen((request) => {
-        void applyBotOpenRequest(request)
-      })
-    )
-  }
-  const onMoveRemoteFolder = window.api?.ownership?.onMoveRemoteFolderToNewWindow
-  if (onMoveRemoteFolder) {
-    unsubs.push(
-      onMoveRemoteFolder((ref) => {
-        void handleMoveRemoteFolderToNewWindow(ref)
-      })
-    )
-  }
-  const consumePending = window.api?.ownership?.consumePendingBotOpen
-  if (consumePending) {
-    void consumePending()
-      .then((pending) => {
-        if (pending) {
-          void applyBotOpenRequest(pending)
-        }
-      })
-      .catch(() => {})
   }
 }

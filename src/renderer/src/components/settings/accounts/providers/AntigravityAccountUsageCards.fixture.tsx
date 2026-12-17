@@ -16,8 +16,8 @@ const DAY = 24 * HOUR
 function reading(
   id: string,
   email: string,
-  gemini: number,
-  claude: number,
+  [gemini5h, geminiWeekly]: [number | null, number],
+  [claude5h, claudeWeekly]: [number, number | null],
   updatedAgo: number,
   resetIn = 5 * DAY
 ): ProviderRateLimits {
@@ -29,18 +29,20 @@ function reading(
     resetsAt: NOW + at,
     resetDescription: null
   })
+  const session =
+    gemini5h === null ? null : bucket('Gemini models', gemini5h, 300, Math.min(resetIn, 2 * HOUR))
+  const weekly = bucket('Gemini models', geminiWeekly, 10_080, resetIn)
   return {
     provider: 'antigravity',
-    session: null,
-    weekly: {
-      usedPercent: Math.max(gemini, claude),
-      windowMinutes: 10_080,
-      resetsAt: NOW + resetIn,
-      resetDescription: null
-    },
+    session: session && { ...session },
+    weekly: { ...weekly },
     buckets: [
-      bucket('Gemini models', gemini, 10_080, resetIn),
-      bucket('Claude/GPT models', claude, 10_080, resetIn - 3 * HOUR)
+      weekly,
+      ...(session ? [session] : []),
+      bucket('Claude/GPT models', claude5h, 300, Math.min(resetIn, HOUR)),
+      ...(claudeWeekly === null
+        ? []
+        : [bucket('Claude/GPT models', claudeWeekly, 10_080, resetIn - 3 * HOUR)])
     ],
     updatedAt: NOW - updatedAgo,
     error: null,
@@ -59,7 +61,7 @@ const summary = (id: string) => ({
 })
 
 const state: AntigravityAccountState = {
-  accounts: ['work', 'spent', 'stale', 'failed'].map(summary),
+  accounts: ['work', 'spent', 'personal', 'stale', 'failed'].map(summary),
   activeAccountId: 'work',
   selectedAccountId: 'work',
   currentAccount: {
@@ -70,7 +72,7 @@ const state: AntigravityAccountState = {
   }
 }
 
-const live = reading('work', 'work@example.test', 42, 12, 2 * MINUTE)
+const live = reading('work', 'work@example.test', [24, 99], [0, 0], 2 * MINUTE)
 const accountUsage: AntigravityAccountUsage[] = [
   { accountId: 'work', email: 'work@example.test', active: true, selected: true, rateLimits: live },
   {
@@ -78,14 +80,21 @@ const accountUsage: AntigravityAccountUsage[] = [
     email: 'spent@example.test',
     active: false,
     selected: false,
-    rateLimits: reading('spent', 'spent@example.test', 100, 30, 18 * MINUTE)
+    rateLimits: reading('spent', 'spent@example.test', [100, 36], [30, 12], 18 * MINUTE)
+  },
+  {
+    accountId: 'personal',
+    email: 'personal@example.test',
+    active: false,
+    selected: false,
+    rateLimits: reading('personal', 'personal@example.test', [null, 33], [0, null], 3 * MINUTE)
   },
   {
     accountId: 'stale',
     email: 'stale@example.test',
     active: false,
     selected: false,
-    rateLimits: reading('stale', 'stale@example.test', 64, 20, 9 * DAY, -2 * DAY)
+    rateLimits: reading('stale', 'stale@example.test', [64, 20], [16, null], 9 * DAY, -2 * DAY)
   },
   {
     accountId: 'failed',
@@ -121,4 +130,11 @@ export const savedAccountsWithUsage = defineFixture({
       </SettingsGroup>
     </div>
   )
+})
+
+export const accountUsageDetails = defineFixture({
+  ...savedAccountsWithUsage,
+  interact(frame) {
+    frame.querySelector<HTMLButtonElement>('button[data-account-card-primary]')?.click()
+  }
 })
