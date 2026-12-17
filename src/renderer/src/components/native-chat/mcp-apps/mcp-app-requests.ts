@@ -10,6 +10,7 @@ import { ensureLocalRuntimeCapabilities } from '@/runtime/hosts/capabilities/loc
 import { runtimeEnvironmentCapabilityProof } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import {
   MCP_APP_CONTEXT_INSPECTION_CAPABILITY,
+  MCP_APP_RECEIPT_CAPABILITY,
   MCP_APP_ROW_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -67,8 +68,11 @@ function bindDocument(row: McpAppRow, read: Promise<McpAppSnapshot | null>) {
   })
 }
 
-// Older hosts reject unknown fields. Only inspection and removal require positive proof.
-async function rowAccess(row: McpAppRow, operation: 'app' | 'context' | 'inspect' = 'app') {
+// Older hosts reject unknown fields. Only opt in to delivery acknowledgements on hosts that accept them.
+async function rowAccess(
+  row: McpAppRow,
+  operation: 'app' | 'context' | 'inspect' | 'tool' = 'app'
+) {
   if (pairingChanged(row)) {
     throw new Error('The app host has changed.')
   }
@@ -80,41 +84,42 @@ async function rowAccess(row: McpAppRow, operation: 'app' | 'context' | 'inspect
     }
     return { expectedEnvironmentPairingRevision: pairingRevision(row) }
   }
-  const inspection = operation === 'inspect'
+  const strict = operation === 'inspect' || operation === 'tool'
   const base = rowParams(row)
-  if (!inspection && boundRows.has(row)) {
+  const tool = operation === 'tool'
+  if (!strict && boundRows.has(row)) {
     return { params: { ...base, legacyRow: row.legacyRow }, options, supported: true }
   }
-  if (!inspection && !row.legacyRow) {
+  if (!strict && !row.legacyRow) {
     return { params: base, options, supported: false }
   }
   const id = row.target.kind === 'environment' ? row.target.environmentId.trim() : undefined
-  const capability =
-    operation === 'app' ? MCP_APP_ROW_CAPABILITY : MCP_APP_CONTEXT_INSPECTION_CAPABILITY
+  const capability = tool
+    ? MCP_APP_RECEIPT_CAPABILITY
+    : operation === 'app'
+      ? MCP_APP_ROW_CAPABILITY
+      : MCP_APP_CONTEXT_INSPECTION_CAPABILITY
   try {
     const proof = id === undefined ? null : await runtimeEnvironmentCapabilityProof(id, capability)
     const supported = proof
       ? proof.supported
       : (await ensureLocalRuntimeCapabilities())?.includes(capability)
-    if (inspection && supported === undefined) {
+    if (operation === 'inspect' && supported === undefined) {
       throw new Error('App context capabilities unavailable.')
     }
+    const bound = supported || (tool && boundRows.has(row))
     return {
-      params: { ...base, ...(supported && row.legacyRow ? { legacyRow: row.legacyRow } : {}) },
+      params: bound && row.legacyRow ? { ...base, legacyRow: row.legacyRow } : base,
       options: proof
         ? () => ({ ...options(), expectedEnvironmentRuntimeId: proof.runtimeId })
         : options,
       supported
     }
   } catch (error) {
-    if (inspection || (id !== undefined && (revision === undefined || pairingChanged(row)))) {
+    if (strict || (id !== undefined && (revision === undefined || pairingChanged(row)))) {
       throw error
     }
-    return {
-      params: base,
-      options,
-      supported: false
-    }
+    return { params: base, options, supported: false }
   }
 }
 
@@ -223,7 +228,7 @@ export async function callMcpAppTool(
   signal: AbortSignal
 ): Promise<McpAppToolResult> {
   await pendingAcks.get(row)
-  const access = await rowAccess(row)
+  const access = await rowAccess(row, 'tool')
   const call = (confirmed?: true) => {
     signal.throwIfAborted()
     return callStructuredAgentSession<AgentSessionMcpAppCallToolResult>(
@@ -233,9 +238,10 @@ export async function callMcpAppTool(
         ...access.params,
         name,
         arguments: args,
+        ...(access.supported && { acknowledgesDelivery: true }),
         ...(confirmed ? { confirmed } : {})
       },
-      access.options()
+      { ...access.options(), signal }
     )
   }
   let answer = await call()

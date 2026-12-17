@@ -38,9 +38,11 @@ export const AgentSessionMcpAppCallToolParams = lazyZodSchema(() =>
         ...AppRow(),
         name: z.string().min(1).max(512),
         arguments: z.record(z.string(), z.unknown()),
-        confirmed: z.literal(true).optional()
+        confirmed: z.literal(true).optional(),
+        acknowledgesDelivery: z.literal(true).optional()
       })
       .strict(),
+    z.object({ ...AppRow(), inspectOutcome: z.literal(true) }).strict(),
     z.object({ ...AppRow(), acknowledge: z.string().uuid() }).strict()
   ])
 )

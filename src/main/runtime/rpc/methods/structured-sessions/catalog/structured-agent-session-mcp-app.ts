@@ -24,6 +24,7 @@ import { resolveMcpAppCompletion } from '../../../../../native-chat/mcp-apps/mcp
 import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-snapshot'
 import {
   acknowledgeMcpAppCall,
+  checkMcpAppCall,
   runMcpAppCall,
   McpAppToolOutcomeUnknown
 } from '../../../../../native-chat/mcp-apps/mcp-app-tool-outcome'
@@ -156,13 +157,17 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         // Receipts settle an existing effect even while new provider actions are paused.
         const viewKey = (legacyRow?: string) =>
           JSON.stringify([sessionId, itemId, viewId, legacyRow])
-        if ('acknowledge' in params) {
+        if ('acknowledge' in params || 'inspectOutcome' in params) {
           const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
           requireStructuredSessionHost(ctx, sessionId)
           if (params.legacyRow !== undefined && params.legacyRow !== app.legacyRow) {
             return notAnApp()
           }
-          acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge)
+          if ('inspectOutcome' in params) {
+            checkMcpAppCall(viewKey(app.legacyRow))
+          } else {
+            acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge)
+          }
           return { result: { content: [] }, receipt: undefined }
         }
         using action = guardMcpAppAction(sessionId, itemId, viewId)
@@ -180,20 +185,24 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         if (confirmed && mobile) {
           throw new Error('This tool requires confirmation on a computer.')
         }
-        return await runMcpAppCall(viewKey(legacyRow), name, () =>
-          agent.callTool(
-            sessionId,
-            {
-              server: app.server,
-              tool: name,
-              arguments: args,
-              ...(confirmed ? { confirmed } : {})
-            },
-            () => {
-              action.check()
-              requireStructuredSessionHost(ctx, sessionId)
-            }
-          )
+        return await runMcpAppCall(
+          viewKey(legacyRow),
+          name,
+          () =>
+            agent.callTool(
+              sessionId,
+              {
+                server: app.server,
+                tool: name,
+                arguments: args,
+                ...(confirmed ? { confirmed } : {})
+              },
+              () => {
+                action.check()
+                requireStructuredSessionHost(ctx, sessionId)
+              }
+            ),
+          mobile || params.acknowledgesDelivery === true
         )
       })
       if (!reply.ok) {

@@ -136,7 +136,8 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         if (unsettled) {
           await settle(unsettled, null)
         }
-        const value = encodeDeviceStoreValue({ id: randomV4Uuid(), tool })
+        // The host might refuse this attempt because a different tool needs checking.
+        const value = encodeDeviceStoreValue({ id: randomV4Uuid(), attempted: tool })
         const reply = await store
           ?.write('draft', [{ key, value, expectedValue: null, claim: 'hold' }])
           .catch(() => undefined)
@@ -183,6 +184,32 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         } else if (marker !== null && !pending) {
           publish(readWarning(marker))
         }
+      }),
+    recover: (token: Warning, inspect: () => Promise<Warning | undefined>) =>
+      serialize(async () => {
+        if (active || token.receipt || !(await restore()) || token !== pending || !marker) {
+          return
+        }
+        const expectedValue = marker
+        const notice = await inspect()
+        if (
+          !notice?.receipt ||
+          !(await restore()) ||
+          marker !== expectedValue ||
+          token !== pending
+        ) {
+          return
+        }
+        const value = encodeDeviceStoreValue({ id: randomV4Uuid(), ...notice })
+        const saved = await store
+          ?.write('draft', [{ key, value, expectedValue }])
+          .catch(() => undefined)
+        if (saved?.written) {
+          marker = value
+        } else if (!(await restore()) || marker !== expectedValue) {
+          return
+        }
+        publish(notice)
       }),
     acknowledge: (token: Warning, send: (receipt: string) => Promise<boolean>) =>
       serialize(async () => {

@@ -1,4 +1,4 @@
-import { memo, useSyncExternalStore, useCallback, useMemo, useState } from 'react'
+import { memo, useEffect, useSyncExternalStore, useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
 import { useMobileNativeChatRowPin } from '../transcript/viewport/mobile-native-chat-row-pin'
 import { Maximize2 } from 'lucide-react-native'
@@ -10,7 +10,10 @@ import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { mobileNativeChatMcpAppViewNeedsNetwork } from './mobile-native-chat-mcp-app-view-exchange'
 import { useMcpAppCardHandlers } from './use-mcp-app-card-handlers'
-import { acknowledgeMobileMcpAppCall } from './mobile-native-chat-mcp-app-view-read'
+import {
+  acknowledgeMobileMcpAppCall,
+  inspectMobileMcpAppCall
+} from './mobile-native-chat-mcp-app-view-read'
 import { mobileMcpAppOutcome } from './mobile-native-chat-mcp-app-outcome'
 import type { MobileNativeChatMcpAppViewSource } from './mobile-native-chat-mcp-app-view-source'
 import {
@@ -74,6 +77,13 @@ function ExpandableCard(props: CardProps): React.JSX.Element {
     [source, callId, app.viewId]
   )
   const pending = useSyncExternalStore(uncertain.subscribe, uncertain.snapshot)
+  useEffect(() => {
+    if (pending && !pending.receipt) {
+      void uncertain
+        .recover(pending, () => inspectMobileMcpAppCall(source, callId, app.viewId))
+        .catch(() => {})
+    }
+  }, [uncertain, pending, source, callId, app.viewId])
   const [opened, setOpened] = useState(!props.collapsed)
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)

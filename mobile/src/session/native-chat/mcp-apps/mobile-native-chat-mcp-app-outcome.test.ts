@@ -225,6 +225,33 @@ it('settles the original call after a subscriber observes a missing marker', asy
   expect(await view.begin()).toBe('started')
 })
 
+it('recovers the actual host receipt when the attempted tool never settled on the page', async () => {
+  const rows = new Map<string, string>()
+  const sender = mount(rows)
+  expect(await sender.begin('next')).toBe('started')
+  sender.close()
+  const reopened = mount(rows)
+  expect(await reopened.begin()).toBe('unknown')
+  const token = reopened.snapshot()
+  if (!token) {
+    throw new Error('Missing pending outcome')
+  }
+  expect(token.tool).toBeUndefined()
+  const notice = { tool: 'previous', receipt: 'ebfd0c82-5333-437d-b874-85baac519b43' }
+  await reopened.recover(token, async () => notice)
+  await reopened.acknowledge(token, async () => true)
+  reopened.close()
+  const reader = mount(rows)
+  expect(await reader.begin()).toBe('unknown')
+  const restored = reader.snapshot()
+  expect(restored).toEqual(notice)
+  if (!restored) {
+    throw new Error('Missing recovered outcome')
+  }
+  await reader.acknowledge(restored, async (receipt) => receipt === notice.receipt)
+  expect(rows.size).toBe(0)
+})
+
 it('keeps long tool names and their receipts clearable across a page restart', async () => {
   const rows = new Map<string, string>()
   const sender = mount(rows)

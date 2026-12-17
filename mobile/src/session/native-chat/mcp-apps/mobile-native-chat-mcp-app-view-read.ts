@@ -168,6 +168,23 @@ export async function readMobileNativeChatMcpAppView(
   }
 }
 
+// A page can disappear between receiving an outcome and settling its durable marker.
+export async function inspectMobileMcpAppCall(
+  source: MobileNativeChatMcpAppViewSource,
+  itemId: string,
+  viewId: string | undefined
+) {
+  const response = await viewToolCall.request(
+    source.client,
+    { ...appRow(source, itemId, viewId), inspectOutcome: true },
+    { timeoutMs: 5000, budgetSpansConnect: true }
+  )
+  const reply = viewToolCall.interpret(response)
+  return reply && !reply.ok && reply.unknownOutcome && reply.receipt
+    ? { receipt: reply.receipt, tool: reply.previousTool }
+    : undefined
+}
+
 // A lost acknowledgement can leave a warning on the host. Never replay the tool to clear it.
 export async function acknowledgeMobileMcpAppCall(
   source: MobileNativeChatMcpAppViewSource,
@@ -192,13 +209,23 @@ export async function callMobileNativeChatMcpAppViewTool(
   itemId: string,
   viewId: string | undefined,
   name: string,
-  args: Record<string, unknown>
+  args: Record<string, unknown>,
+  signal: AbortSignal
 ): Promise<MobileNativeChatMcpAppViewCall> {
   try {
+    if (source.client.getState() !== 'connected') {
+      return { ok: false, code: 'failed' }
+    }
     const response = await viewToolCall.request(
       source.client,
       { ...appRow(source, itemId, viewId), name, arguments: args },
-      { timeoutMs: CALL_TIMEOUT_MS, budgetSpansConnect: true }
+      {
+        timeoutMs: CALL_TIMEOUT_MS,
+        budgetSpansConnect: true,
+        failWhenDisconnected: true,
+        // Once sent, keep waiting for the receipt even if the app stops listening.
+        beforeSend: () => signal.throwIfAborted()
+      }
     )
     const reply = viewToolCall.interpret(response)
     if (!reply) {
@@ -224,7 +251,14 @@ export async function callMobileNativeChatMcpAppViewTool(
   } catch (error) {
     return {
       ok: false,
-      code: isRpcDeliveryUnknown(error) || isLogicalClientCutoverError(error) ? 'unknown' : 'failed'
+      code:
+        isRpcDeliveryUnknown(error) ||
+        isLogicalClientCutoverError(error) ||
+        (error instanceof Error &&
+          (('code' in error && error.code === 'reply-too-large') ||
+            error.name === 'BridgeReplyUndeliverableError'))
+          ? 'unknown'
+          : 'failed'
     }
   }
 }

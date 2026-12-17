@@ -1,10 +1,32 @@
-import { expect, it } from 'vitest'
+import { assert, expect, it } from 'vitest'
 import {
   McpAppToolOutcomeUnknown,
   acknowledgeMcpAppCall,
+  checkMcpAppCall,
   invokeMcpAppTool,
   runMcpAppCall
 } from './mcp-app-tool-outcome'
+
+it('releases legacy successes but keeps unknown effects inspectable without replay', async () => {
+  const legacy = () => runMcpAppCall('legacy', 'read', async () => ({ content: [] }), false)
+  expect((await legacy()).receipt).toBeUndefined()
+  expect((await legacy()).receipt).toBeUndefined()
+  await expect(
+    runMcpAppCall(
+      'legacy',
+      'send',
+      async () => {
+        throw new McpAppToolOutcomeUnknown()
+      },
+      false
+    )
+  ).rejects.toMatchObject({ previousTool: 'send' })
+  expect(() => checkMcpAppCall('legacy')).toThrow(McpAppToolOutcomeUnknown)
+  await expect(legacy()).rejects.toMatchObject({
+    previousTool: 'send',
+    receipt: expect.any(String)
+  })
+})
 
 it('blocks a second client after a lost mobile reply until that exact attempt is acknowledged', async () => {
   let effects = 0
@@ -14,7 +36,7 @@ it('blocks a second client after a lost mobile reply until that exact attempt is
       return { content: [] }
     })
   const { receipt } = await call(true)
-  expect(receipt).toEqual(expect.any(String))
+  assert.isDefined(receipt)
   await expect(call(false)).rejects.toMatchObject({ receipt, previousTool: 'send' })
   await expect(call(true)).rejects.toMatchObject({ receipt })
   expect(effects).toBe(1)
@@ -76,6 +98,7 @@ it('requires the same receipt on a phone after an unanswered desktop effect', as
   acknowledgeMcpAppCall('handoff', lost.receipt)
   const { receipt } = await attempt(true)
   expect(effects).toBe(2)
+  assert.isDefined(receipt)
   acknowledgeMcpAppCall('handoff', receipt)
 })
 
@@ -86,16 +109,20 @@ it('serializes desktop and phone effects per view and releases a rejected call',
   await expect(call('busy')).rejects.toThrow(/still running/)
   const other = await call('other')
   expect(other.result).toEqual({ content: [] })
+  assert.isDefined(other.receipt)
   acknowledgeMcpAppCall('other', other.receipt)
   busy.reject(new Error('declined'))
   await expect(first).rejects.toThrow('declined')
   const desktop = await call('busy')
+  assert.isDefined(other.receipt)
   acknowledgeMcpAppCall('busy', other.receipt)
   await expect(call('busy')).rejects.toMatchObject({
     receipt: desktop.receipt,
     previousTool: 'list'
   })
+  assert.isDefined(desktop.receipt)
   acknowledgeMcpAppCall('busy', desktop.receipt)
   const phone = await call('busy')
+  assert.isDefined(phone.receipt)
   acknowledgeMcpAppCall('busy', phone.receipt)
 })

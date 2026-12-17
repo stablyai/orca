@@ -35,7 +35,14 @@ export function useMcpAppCardHandlers(
           await uncertain.finish()
           throw signal.reason
         }
-        const reply = await callMobileNativeChatMcpAppViewTool(source, callId, viewId, name, args)
+        const reply = await callMobileNativeChatMcpAppViewTool(
+          source,
+          callId,
+          viewId,
+          name,
+          args,
+          signal
+        )
         if (reply.ok) {
           const { receipt } = reply
           afterDelivery((received) => {

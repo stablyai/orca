@@ -26,11 +26,7 @@ export function acknowledgeMcpAppCall(key: string, receipt: string) {
   }
 }
 
-export async function runMcpAppCall(
-  key: string,
-  tool: string,
-  invoke: () => Promise<McpAppToolResult>
-): Promise<{ result: McpAppToolResult; receipt: string }> {
+export function checkMcpAppCall(key: string) {
   const now = Date.now()
   const pending = calls.get(key)
   if (pending && pending !== 'running') {
@@ -42,6 +38,15 @@ export async function runMcpAppCall(
   if (pending === 'running') {
     throw new Error('A tool call from this view is still running.')
   }
+}
+export async function runMcpAppCall(
+  key: string,
+  tool: string,
+  invoke: () => Promise<McpAppToolResult>,
+  acknowledgesDelivery = true
+): Promise<{ result: McpAppToolResult; receipt?: string }> {
+  checkMcpAppCall(key)
+  const now = Date.now()
   if (calls.size >= MAX_TRACKED_CALLS) {
     for (const [id, call] of calls) {
       if (call !== 'running' && call.expires <= now) {
@@ -56,6 +61,10 @@ export async function runMcpAppCall(
   calls.set(key, 'running')
   try {
     const result = await invoke()
+    if (!acknowledgesDelivery) {
+      calls.delete(key)
+      return { result }
+    }
     calls.set(key, { receipt, tool, expires: Date.now() + RECEIPT_LIFETIME_MS })
     return { result, receipt }
   } catch (error) {
