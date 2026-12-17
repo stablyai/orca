@@ -1,6 +1,7 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
+  assertKeptClaudeAgentMatchesTarget,
   followsDesktopClaudeSelection,
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
@@ -118,6 +119,7 @@ export function claudeStructuredLaunchPart(
 ): StructuredAgentLaunchPartResolver<ClaudeStructuredLaunch> {
   return async (basis, identity) => {
     const { record } = basis
+    assertKeptClaudeAgentMatchesTarget(record, basis.targetAccountId)
     const keptAccountHome = keptClaudeAgentAccountHome(record)
     const accountHome = keptAccountHome ?? requireLegacyAgentSessionAccountHome(record.accountHome)
     const router = getClaudeProfileRouter()
@@ -240,7 +242,7 @@ export function claudeStructuredLaunchPart(
       sources,
       { runtimeOnPath: false }
     )
-    if (basis.start?.current() === false) {
+    if (basis.targetAccountId !== undefined && basis.start?.current() === false) {
       throw new Error('Claude launch superseded')
     }
     const accountRecipe = await prepareClaudeLaunchAccount(

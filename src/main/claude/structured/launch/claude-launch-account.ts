@@ -1,6 +1,14 @@
 import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeLaunchDestinationHome } from './claude-launch-destination-home'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import {
+  acquiredAgentSessionAccount,
+  type ClaudeAccountRecipe
+} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  keptProviderRelaySpawnToken,
+  keptRunningProviderRelayPid
+} from '../../../provider-relay/app-provider-relays'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
@@ -24,6 +32,29 @@ function stripClaudeProfileRoutingEnv(
     if (upper ? upper.has(existing.toUpperCase()) : keys.includes(existing)) {
       delete env[existing]
     }
+  }
+}
+
+/** Fail closed when a kept Claude relay cannot be proven to run on the explicit target. */
+export function assertKeptClaudeAgentMatchesTarget(
+  record: AgentSessionRecord,
+  targetAccountId: string | null | undefined
+): void {
+  if (targetAccountId === undefined || keptRunningProviderRelayPid(record.sessionId) === null) {
+    return
+  }
+  const receipt = acquiredAgentSessionAccount(record)
+  const token = keptProviderRelaySpawnToken(record.sessionId)
+  const recipe = receipt && (token === null || receipt.spawnToken === token) ? receipt.recipe : null
+  const ok =
+    targetAccountId === null
+      ? recipe?.route === 'system'
+      : recipe?.route === 'managed' && recipe.accountId === targetAccountId
+  if (!ok) {
+    throw new AgentSessionPreSpawnError(
+      new Error('Explicit Claude account target does not match the kept running agent.'),
+      { reason: 'launchPreparationFailed' }
+    )
   }
 }
 

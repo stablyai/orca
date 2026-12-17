@@ -83,6 +83,16 @@ export async function acquireOwner(
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
     }
+    if (
+      input.targetAccountId !== undefined &&
+      record.provider !== 'claude' &&
+      record.provider !== 'codex'
+    ) {
+      throw new AgentSessionPreSpawnError(
+        new Error('Explicit account target is unsupported for this agent.'),
+        { reason: 'launchPreparationFailed' }
+      )
+    }
     const attempt = mintStructuredAgentSessionStartupAttempt({
       record,
       identity: journalIdentityFor(record, input.params),

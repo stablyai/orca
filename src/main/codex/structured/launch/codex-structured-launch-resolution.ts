@@ -199,7 +199,7 @@ export function codexStructuredLaunchPart(
     const codexHome = accountHome.path || environment?.CODEX_HOME || getSystemCodexHomePath()
     const launchAccount = verifyCodexLaunchAccountBinding(preparedAccount, codexHome)
     if (basis.targetAccountId !== undefined) {
-      assertExplicitCodexLaunchAccount(basis.targetAccountId, launchAccount)
+      assertExplicitCodexLaunchAccount(basis.targetAccountId, launchAccount, basis.start?.passive)
     }
     const placed = codexPooledRunOf(record.sessionId)
     const kept =
@@ -215,9 +215,8 @@ export function codexStructuredLaunchPart(
     if (basis.start?.current() === false) {
       throw new Error('Codex launch superseded')
     }
-    const lastLaunched = record.launchedAccount?.accountHome
-    const sourceHome =
-      lastLaunched && isLegacyAgentSessionAccountHome(lastLaunched) ? lastLaunched : recordHome
+    const last = basis.targetAccountId !== undefined ? record.launchedAccount?.accountHome : null
+    const sourceHome = last && isLegacyAgentSessionAccountHome(last) ? last : recordHome
     if (
       !kept &&
       !basis.start?.passive &&

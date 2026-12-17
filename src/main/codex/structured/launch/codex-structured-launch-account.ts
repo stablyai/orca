@@ -109,8 +109,12 @@ export function classifyPreparedCodexLaunchAccount(
 /** Fail closed whenever an explicit Codex target did not resolve to that exact verified route. */
 export function assertExplicitCodexLaunchAccount(
   targetAccountId: string | null,
-  binding: CodexLaunchAccountBinding
+  binding: CodexLaunchAccountBinding,
+  passive?: boolean
 ): void {
+  if (passive) {
+    throw explicitTargetError('Explicit Codex account target cannot use passive relay rebind.')
+  }
   const ok =
     targetAccountId === null
       ? binding.route === 'system' && Boolean(binding.codexHome)
