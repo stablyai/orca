@@ -2,6 +2,7 @@
 import { ORCAD_NODE_RUNTIME_MARKER_FILENAME } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { RELAY_INSTALL_LOCK_NAME } from '../../../shared/remote-runtime/relay/relay-install-lock-name'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { WSL_INHERIT_DIRECTORY_COMMAND } from './orcad-wsl-stage-directories'
 import { ORCAD_LOG_FILENAME } from './orcad-remote-host-support'
 import type { InstallLockOwnerFile } from './remote-install-lock-commands'
 import { INSTALL_LOCK_FENCE_EXIT_CODE } from './remote-install-lock-holder-commands'
@@ -200,12 +201,14 @@ export function promoteStagedRemoteInstallCommand(
     'if [ "$had_complete" = 1 ]; then (: > "$stage/.promoting-complete") || exit 1; else (: > "$stage/.promoting") || exit 1; fi;',
     `rm -f -- "$slot"/${escapedComplete} || exit 1;`,
     // Recurse into existing directories so live dirs (e.g. bin/) remain continuously available while regular files swap via atomic mv -f.
+    ...(payloadDir ? [WSL_INHERIT_DIRECTORY_COMMAND] : []),
     'promote_dir() {',
     '  for e in "$1"/* "$1"/.[!.]* "$1"/..?*; do',
     '    [ -e "$e" ] || [ -L "$e" ] || continue;',
     '    n=${e##*/};',
     `    if [ -z "$3" ]; then case "$n" in ${INTERNAL_STAGE_CASE}) continue;; esac; fi;`,
     '    p=${3:+$3/}$n; dst="$2/$n"; rv;',
+    ...(payloadDir ? ['    inherit_directory "$@";'] : []),
     '    if [ -d "$e" ] && [ ! -L "$e" ] && [ -d "$dst" ] && [ ! -L "$dst" ]; then',
     '      (promote_dir "$e" "$dst" "$p") || exit $?;',
     '    elif [ -f "$e" ] && [ ! -L "$e" ] && [ -f "$dst" ] && [ ! -L "$dst" ]; then',
