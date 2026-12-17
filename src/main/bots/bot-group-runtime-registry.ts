@@ -10,26 +10,38 @@ export const botGroupRuntimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>
 
 /** Null until the bot subsystems load, including during discovery of stored rooms. */
 export function loadedBotGroups(runtime: OrcaRuntimeService): BotGroupRuntime | null {
-  return botGroupRuntimes.get(runtime) ?? loadedBotSubsystems()?.runtimeBotGroups(runtime) ?? null
+  try {
+    return botGroupRuntimes.get(runtime) ?? loadedBotSubsystems()?.runtimeBotGroups(runtime) ?? null
+  } catch (error) {
+    console.warn('[bot-groups] could not initialize room storage', error)
+    return null
+  }
 }
 
 /** Startup and the sidebar share the existing handle. Only a saved room needs recovery. */
 export async function loadStoredBotGroups(
   runtime: OrcaRuntimeService
 ): Promise<BotGroupRuntime | null> {
-  const db = runtime.getExistingOrchestrationDbForReceipts()
-  if (!db || !hasBotGroupRecords(db)) {
+  try {
+    const db = runtime.getExistingOrchestrationDbForReceipts()
+    if (!db || !hasBotGroupRecords(db)) {
+      return null
+    }
+    if (!loadedBotSubsystems()) {
+      await loadBotSubsystems()
+    }
+    if (
+      isHostShuttingDown() ||
+      db.isClosed ||
+      runtime.getExistingOrchestrationDbForReceipts() !== db
+    ) {
+      return null
+    }
+    return loadedBotGroups(runtime)
+  } catch (error) {
+    console.warn('[bot-groups] could not discover stored rooms', error)
     return null
   }
-  const bots = loadedBotSubsystems() ?? (await loadBotSubsystems())
-  if (
-    isHostShuttingDown() ||
-    db.isClosed ||
-    runtime.getExistingOrchestrationDbForReceipts() !== db
-  ) {
-    return null
-  }
-  return bots.runtimeBotGroups(runtime)
 }
 
 /** A group member session with its room's runtime, loading the bot subsystems; null for any other. */

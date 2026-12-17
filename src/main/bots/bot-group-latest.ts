@@ -8,6 +8,7 @@ import {
   isBotGroupMemberSession
 } from '../../shared/bots/bot-group'
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
+import { botWorkAllowed, botWorkAttempt } from '../runtime/construction/bot-work-allowed'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { BotGroupReplyIntent } from '../runtime/orchestration/db/bot-groups/bot-group-reply-intents-db'
 import { isTransientSqliteContention } from '../sqlite/sqlite-read-failure'
@@ -46,19 +47,42 @@ export async function noteBotGroupMemberReply(
     reply: groups.store.reserveReplyOrder(),
     endedAt: Date.now()
   }
+  const db = runtime.getOrchestrationDb()
   const saved = groups.store.reserveReplyIntent(intent)
-  try {
-    await settleReply(groups, saved ?? intent, !!saved, false)
-    if (saved && current(groups)) {
-      groups.store.deleteReplyIntent(saved.reply)
+  // Only mail wakes have durable recovery. Keep the original turn and its place across a veto.
+  const settle = async (retry: boolean): Promise<void> => {
+    const allowed = botWorkAllowed(runtime, () => settle(true))
+    const isCurrent = botWorkAttempt(() => current(groups), allowed)
+    if (!isCurrent() || db.isClosed) {
+      return
     }
-  } catch (error) {
-    const owner = owners.get(groups)
-    if (saved && owner) {
-      void resumeBotGroupReplies(groups, owner, false).catch(console.warn)
+    if (retry) {
+      if (runtime.getExistingOrchestrationDbForReceipts() !== db) {
+        return
+      }
+      const found = groups.store.memberOf(sessionId)
+      if (
+        found?.group.id !== intent.groupId ||
+        found.threadId !== intent.threadId ||
+        found.member.botId !== owner.member.botId
+      ) {
+        return
+      }
     }
-    throw error
+    try {
+      await settleReply(groups, saved ?? intent, !!saved, false, isCurrent)
+      if (saved && isCurrent()) {
+        groups.store.deleteReplyIntent(saved.reply)
+      }
+    } catch (error) {
+      const owner = owners.get(groups)
+      if (saved && owner) {
+        void resumeBotGroupReplies(groups, owner, false).catch(console.warn)
+      }
+      throw error
+    }
   }
+  return settle(false)
 }
 
 export async function resumeBotGroupReplies(
@@ -120,8 +144,9 @@ async function drainReplies(groups: BotGroupRuntime, fromWakes: boolean): Promis
         : candidate
       try {
         if (intent) {
-          await settleReply(groups, intent, true, true)
-          if (current(groups)) {
+          const isCurrent = botWorkAttempt(() => current(groups))
+          await settleReply(groups, intent, true, true, isCurrent)
+          if (isCurrent()) {
             groups.store.deleteReplyIntent(intent.reply)
           }
         }
@@ -139,7 +164,8 @@ async function settleReply(
   groups: BotGroupRuntime,
   intent: BotGroupReplyIntent,
   saved: boolean,
-  restoring: boolean
+  restoring: boolean,
+  isCurrent: () => boolean
 ): Promise<void> {
   const { sessionId, turnId, groupId, threadId, after, reply, endedAt } = intent
   const wakeOperation = endedAt === 0 ? turnId.slice(5) : undefined
@@ -152,12 +178,12 @@ async function settleReply(
     })
   }
   const { snapshot } = await read().catch((error: unknown) => {
-    if (!saved || !current(groups)) {
+    if (!isCurrent() || !saved) {
       throw error
     }
     return read()
   })
-  if (!current(groups)) {
+  if (!isCurrent()) {
     return
   }
   const row = snapshot.items.find(
@@ -207,11 +233,9 @@ async function settleReply(
   const at = Math.max(1, finished?.completedAt ?? row?.observedAt ?? endedAt)
   const anchor =
     finished && message.mailFollowUp
-      ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, () =>
-          current(groups)
-        )
+      ? await groups.store.roomReplies.findBotGroupReplyAnchor(groupId, threadId, at, isCurrent)
       : undefined
-  if (!current(groups)) {
+  if (!isCurrent()) {
     return
   }
   const place =
@@ -266,6 +290,6 @@ async function settleReply(
     groups.changed(groupId)
   }
   if (finished) {
-    await handOffGroupMentions(groups, message, turn, { full: finished.full, saved: finished.text })
+    await handOffGroupMentions(groups, message, turn, finished, isCurrent)
   }
 }

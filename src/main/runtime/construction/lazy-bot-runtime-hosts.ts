@@ -1,38 +1,18 @@
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
-import { isHostShuttingDown, pendingHostQuitVeto } from '../../startup/quit/host-shutdown-state'
+import { botGroupRoomMailAddress } from '../../../shared/bots/bot-group-room-mail'
+import { loadedBotGroups } from '../../bots/bot-group-runtime-registry'
+import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
+import { hasBotGroupTable } from '../orchestration/db/orchestration-state-probe'
 import type { StructuredMailOwner } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
+import { botWorkAllowed } from './bot-work-allowed'
 import {
   loadBotSubsystems,
   loadedBotSubsystems,
   whenBotSubsystemsLoaded,
   type BotSubsystemsModule
 } from './bot-subsystems-slot'
-
-/** Several recovery steps can hit the same quit fence. Resume once, only on a veto. */
-function botWorkAllowed(runtime: OrcaRuntimeService, retry: () => void): () => boolean {
-  let waiting = false
-  return () => {
-    if (waiting || isHostShuttingDown()) {
-      return false
-    }
-    const veto = pendingHostQuitVeto()
-    if (veto) {
-      waiting = true
-      void veto
-        .then(() => {
-          waiting = false
-          retry()
-        })
-        .catch((error: unknown) =>
-          console.warn('[bots] could not resume after canceled quit', error)
-        )
-      return false
-    }
-    return !runtime.windowOwnership.isFrozenForQuit()
-  }
-}
 
 export function botHostInstaller(runtime: OrcaRuntimeService) {
   return (install: (bots: BotSubsystemsModule) => void): void =>
@@ -80,18 +60,24 @@ export function assertBotGroupQueuedMessage(
 /** Only ordinary sessions can take mail before the group owner can verify membership. */
 export function lazyBotMailOwner(runtime: OrcaRuntimeService): StructuredMailOwner {
   let owner: StructuredMailOwner | null = null
-  const current = () => (owner ??= loadedBotSubsystems()?.botMailOwner(runtime) ?? null)
+  const current = (sessionId: string) => {
+    if (isBotGroupMemberSession(sessionId) && !loadedBotGroups(runtime)) {
+      return null
+    }
+    return (owner ??= loadedBotSubsystems()?.botMailOwner(runtime) ?? null)
+  }
   return {
-    mailHeld: (sessionId) => current()?.mailHeld(sessionId) ?? isBotGroupMemberSession(sessionId),
+    mailHeld: (sessionId) =>
+      current(sessionId)?.mailHeld(sessionId) ?? isBotGroupMemberSession(sessionId),
     beforeSend: (input) => {
-      const active = current()
+      const active = current(input.sessionId)
       if (!active && isBotGroupMemberSession(input.sessionId)) {
         throw new Error('This group request can no longer be verified.')
       }
       active?.beforeSend(input)
     },
     narrowBatch: (sessionId, messages) =>
-      current()?.narrowBatch(sessionId, messages) ?? {
+      current(sessionId)?.narrowBatch(sessionId, messages) ?? {
         messages: isBotGroupMemberSession(sessionId) ? [] : messages,
         ended: []
       }
@@ -110,10 +96,26 @@ export function takeBotGroupRoomMail(
     }
     const bots = loadedBotSubsystems()
     if (bots) {
-      bots.remoteRoomMailArrived(bots.runtimeBotGroups(runtime), groupId)
+      const groups = loadedBotGroups(runtime)
+      if (groups) {
+        bots.remoteRoomMailArrived(groups, groupId)
+      }
       return
     }
-    // Keep the address across failed imports. Startup scans only rooms that still exist.
+    try {
+      // A deleted room has no recovery pass after restart, even if an import fails.
+      if (hasBotGroupTable(db) && !db.botGroupExists(groupId)) {
+        const rows = db.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
+        db.markAsRead(
+          rows.map((row) => row.id),
+          { kind: 'orca' }
+        )
+        return
+      }
+    } catch (error) {
+      console.warn('[bot-groups] could not take room mail', error)
+      return
+    }
     whenBotSubsystemsLoaded(take)
     void loadBotSubsystems().catch((error: unknown) =>
       console.warn('[bot-groups] could not take room mail', error)

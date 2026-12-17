@@ -1,6 +1,6 @@
 import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
 import { closeStructuredAgentSessionChild } from '../runtime/agent-session/lifecycle/structured-agent-session-close'
-import { pendingHostQuitVeto } from '../startup/quit/host-shutdown-state'
+import { pendingBotWorkResume } from '../runtime/construction/bot-work-allowed'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { requireStructuredHost } from './bot-chat-session'
 
@@ -19,12 +19,16 @@ export async function migrateBotGroupHomes(
   }
   // Startup runs before the native-chat host is installed; closing without it closes nothing.
   await requireStructuredHost(groups.runtime, { refuseDuringShutdown: true })
-  for (const legacy of legacyGroups) {
+  for (const { id, revision } of legacyGroups) {
     if (!isCurrent()) {
       return
     }
-    await runKeyedSerializedOperation(groups.queues, legacy.id, async () => {
+    await runKeyedSerializedOperation(groups.queues, id, async () => {
       if (!isCurrent()) {
+        return
+      }
+      const legacy = groups.store.legacy().find((room) => room.id === id)
+      if (!legacy || legacy.revision !== revision) {
         return
       }
       const agent =
@@ -33,9 +37,10 @@ export async function migrateBotGroupHomes(
       const { anchorSessionId, ...group } = legacy
       const home = await groups.runtime.bots.createGroupHome(legacy.name, agent)
       // A veto must finish this reserved home before another pass can claim the same room.
-      const veto = pendingHostQuitVeto()
-      if (veto) {
-        await veto
+      let resume = pendingBotWorkResume(groups.runtime)
+      while (resume) {
+        await resume
+        resume = pendingBotWorkResume(groups.runtime)
       }
       if (!isCurrent()) {
         return

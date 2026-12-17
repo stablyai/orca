@@ -38,6 +38,7 @@ async function coldRuntime() {
 afterEach(() => {
   vi.useRealTimers()
   vi.doUnmock('../../bots/bot-subsystems')
+  vi.doUnmock('../../bots/bot-structured-host')
   vi.resetModules()
 })
 
@@ -104,9 +105,14 @@ it('lists a moved room after its last bot leaves without starting bots for an em
   expect(groups.map((group) => group.id)).toEqual(['release'])
 })
 
-it('discovers a legacy room with no workspace so startup can migrate it', async () => {
+it('discovers a legacy room and allocates just one home across overlapping recovery passes', async () => {
+  vi.doMock('../../bots/bot-structured-host', async (load) => ({
+    ...(await load<Record<string, unknown>>()),
+    requireStructuredHost: async () => ({})
+  }))
   const { runtime, db } = await coldRuntime()
   const { loadStoredBotGroups } = await import('../../bots/bot-group-runtime-registry')
+  const { migrateBotGroupHomes } = await import('../../bots/bot-group-home-migration')
   db.ensureBotGroupTables()
   const legacy = {
     ...room,
@@ -115,8 +121,55 @@ it('discovers a legacy room with no workspace so startup can migrate it', async 
     anchorSessionId: 'old'
   }
   db.db.prepare('INSERT INTO bot_groups VALUES (?, ?)').run(room.id, JSON.stringify(legacy))
-  const groups = await loadStoredBotGroups(runtime)
-  expect(groups?.store.legacy().map((group) => group.id)).toEqual(['release'])
+  const groups = (await loadStoredBotGroups(runtime))!
+  const started = Promise.withResolvers<void>()
+  const finish = Promise.withResolvers<void>()
+  let allocated = 0
+  vi.spyOn(runtime.bots, 'createGroupHome').mockImplementation(async () => {
+    const folder = `release-${++allocated}`
+    started.resolve()
+    await finish.promise
+    return { folder, folderWorkspaceId: `folder:${folder}` }
+  })
+  const first = migrateBotGroupHomes(groups, () => true)
+  await started.promise
+  const second = migrateBotGroupHomes(groups, () => true)
+  finish.resolve()
+  await Promise.all([first, second])
+  expect(groups.homeFolderIds()).toEqual(['folder:release-1'])
+  expect(groups.store.get(room.id).folderWorkspaceId).toBe('folder:release-1')
+})
+
+it('keeps broken room storage closed and retries after the old messages table is repaired', async () => {
+  const { runtime, db, hosts } = await coldRuntime()
+  const { loadStoredBotGroups } = await import('../../bots/bot-group-runtime-registry')
+  const { botGroupSessionMembershipCurrent } = await import('../../bots/bot-group-session-access')
+  db.db.exec(`CREATE TABLE bot_groups (id TEXT PRIMARY KEY, record TEXT NOT NULL);
+    CREATE TABLE bot_group_messages (sequence INTEGER PRIMARY KEY AUTOINCREMENT,
+      id TEXT NOT NULL UNIQUE, group_id TEXT NOT NULL, record TEXT NOT NULL);
+    INSERT INTO bot_group_messages(id, group_id, record) VALUES ('old', 'release', '{')`)
+  db.putBotGroup({ ...room, members: [{ botId: 'scout', sessionId }] })
+  await expect(loadStoredBotGroups(runtime)).resolves.toBeNull()
+  expect(botGroupSessionMembershipCurrent(runtime, sessionId)).toBe(false)
+  expect(hosts.lazyBotMailOwner(runtime).mailHeld(sessionId)).toBe(true)
+  db.db.exec("DELETE FROM bot_group_messages WHERE id = 'old'")
+  expect((await loadStoredBotGroups(runtime))?.store.memberOf(sessionId)?.group.id).toBe('release')
+})
+
+it('resumes the first load and room mail when installer staging alone unfreezes ownership', async () => {
+  const { runtime, db, slot, address, mail, unread } = await coldRuntime()
+  db.ensureBotGroupTables()
+  db.putBotGroup(room)
+  runtime.windowOwnership.freezeForQuit()
+  const pending = mail()
+  runtime.notifyMessageArrived(address)
+  await slot.loadBotSubsystems()
+  expect(unread()).toEqual([pending.id])
+  expect(runtime.botChatTreeIndex).toBeNull()
+  runtime.windowOwnership.resumeAfterQuitAborted()
+  await slot.loadBotSubsystems()
+  expect(unread()).toEqual([])
+  expect(runtime.botChatTreeIndex).not.toBeNull()
 })
 
 it('keeps both recovery and live room mail unread during a quit, then resumes on veto', async () => {
@@ -187,11 +240,21 @@ it('preserves a reserved turn if recovery loses its database during native admis
   expect(groups.store.message(post.id)?.turns[0]?.error).toBeUndefined()
 })
 
-it('retires a deleted room’s late reply on the next successful import', async () => {
+it('retires a deleted room’s late reply without depending on a successful import', async () => {
   const { runtime, db, slot, address, mail, unread } = await coldRuntime()
   db.ensureBotGroupTables()
   db.putBotGroup(room)
   db.deleteBotGroup(room.id)
+  mail()
+  runtime.notifyMessageArrived(address)
+  expect(unread()).toEqual([])
+  expect(slot.loadedBotSubsystems()).toBeNull()
+})
+
+it('retains a saved room’s mail across a rejected import', async () => {
+  const { runtime, db, slot, address, mail, unread } = await coldRuntime()
+  db.ensureBotGroupTables()
+  db.putBotGroup(room)
   const late = mail()
   vi.doMock('../../bots/bot-subsystems', () => {
     throw new Error('transient import failure')
