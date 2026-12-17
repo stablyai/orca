@@ -171,7 +171,10 @@ export async function requestClaudeOAuthEndpoint(
     if (failed && failed.until > Date.now()) {
       throw new Error(failed.message)
     }
-    const timeoutMs = isPost ? (options.timeoutMs ?? API_TIMEOUT_MS) : PROXY_ATTEMPT_TIMEOUT_MS
+    const timeoutMs =
+      isPost || options.skipProxyBackoff
+        ? (options.timeoutMs ?? API_TIMEOUT_MS)
+        : PROXY_ATTEMPT_TIMEOUT_MS
     options.onBeforeDispatch?.()
     try {
       const response = await client.fetchThroughProxy(
