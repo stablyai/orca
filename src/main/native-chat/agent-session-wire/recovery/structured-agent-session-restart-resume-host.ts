@@ -58,6 +58,7 @@ export function createStructuredAgentSessionRestartResume(
   startRetryResult: (id: string) => Promise<boolean> | undefined
   cancelStartRetry: (id: string) => void
   dispose: () => void
+  drain: () => Promise<void>
 } {
   const admission = new StructuredAgentSessionResumeAdmission()
   const enqueueRecoveryOperation = createStructuredAgentSessionRestartOperationQueue()
@@ -288,6 +289,7 @@ export function createStructuredAgentSessionRestartResume(
     startRetryResult: retries.result,
     cancelStartRetry: retries.stop,
     dispose: retries.dispose,
+    drain: () => retries.drain().then(() => enqueueRecoveryOperation(async () => {})),
     adoptCrashCuts: witnesses.recordCrashCuts,
     passOverAutomatic: witnesses.passOverAutomatic,
     ...witnesses.cuts,

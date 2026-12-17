@@ -12,6 +12,7 @@ import { createStructuredAgentSessionRestartResume } from './structured-agent-se
 import { structuredAgentSessionRestartResumeSurfaces } from './structured-agent-session-restart-resume-wiring'
 import {
   BASE_TIME,
+  openRestarts,
   openSettlements,
   seedRestartSessions
 } from './structured-agent-session-restart-seed.test-fixture'
@@ -237,6 +238,7 @@ export async function createRestartHarness(
       answerWaitMs: input.answerWaitMs
     }
   )
+  openRestarts.push(restartResume)
 
   return {
     restartResume,

@@ -92,13 +92,14 @@ export function createRestartStartRetries(
     stop(id: string) {
       const ticket = pending.get(id)
       cancel(id)
-      if (ticket && !ticket.admitted) {
-        void ticket.note?.()
+      if (ticket && !ticket.admitted && ticket.note) {
+        void waves.track(ticket.note())
       }
     },
     result: (id: string) => pending.get(id)?.result.promise,
     dispose() {
       disposed = true
+      waves.abort()
       for (const ticket of pending.values()) {
         ticket.restartAccount = undefined
         ticket.withdraw?.()
@@ -183,7 +184,13 @@ export function createRestartStartRetries(
         continued.push(outcome)
         progress.verdict(outcome)
       }
-      const verdictTracker = createRestartVerdictTracker(recordOutcome, answerWaitMs)
+      const waveSignal = options?.startRetry ? waves.stopSignal : undefined
+      const verdictTracker = createRestartVerdictTracker(
+        recordOutcome,
+        answerWaitMs,
+        waveSignal,
+        (id) => cancelled.add(id)
+      )
       return {
         continued,
         cancelled,
@@ -232,6 +239,7 @@ export function createRestartStartRetries(
               {
                 ...verdictTracker,
                 deferRefusedNote: () => !!ticket && retries.defer(marker.sessionId, ticket),
+                ...(waveSignal ? { handoverSignal: waveSignal } : {}),
                 ...(ticket?.restartAccount ? { restartAccount: ticket.restartAccount } : {})
               }
             ),

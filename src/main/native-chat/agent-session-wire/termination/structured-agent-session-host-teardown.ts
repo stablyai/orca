@@ -56,6 +56,7 @@ export function structuredAgentSessionHostTeardownPhases(collaborators: {
   evictOwnedSessions: () => Promise<void>
   /** Begin witnesses now; eviction captures each session immediately before child shutdown. */
   beginResumeMarkers: () => void
+  drainRestartRetries?: () => Promise<void>
   recordResumeMarkers: () => Promise<void>
   logger: StructuredAgentSessionLogger
 }): StructuredAgentSessionTeardownPhase[] {
@@ -84,6 +85,22 @@ export function structuredAgentSessionHostTeardownPhases(collaborators: {
       name: 'evict-owned-sessions',
       run: () => withPhaseTimeout(collaborators.evictOwnedSessions, CHILD_EVICTION_TIMEOUT_MS)
     },
+    ...(collaborators.drainRestartRetries
+      ? [
+          {
+            name: 'drain-restart-retries',
+            run: () =>
+              withPhaseTimeout(
+                collaborators.drainRestartRetries!,
+                RESUME_MARKER_RECORD_TIMEOUT_MS
+              ).catch(() => {
+                collaborators.logger.warn('draining restart retry waves at teardown failed', {
+                  scope: 'teardown-restart-retries'
+                })
+              })
+          }
+        ]
+      : []),
     {
       name: 'record-resume-markers',
       run: () =>
@@ -169,6 +186,7 @@ export async function flushStructuredAgentSessionHost(
           context.trigger
         ),
       beginResumeMarkers: () => context.restartResume.beginTeardown(context.trigger),
+      ...(context.restartResume.drain ? { drainRestartRetries: context.restartResume.drain } : {}),
       recordResumeMarkers: context.restartResume.recordMarkers,
       logger: context.deps.logger
     }),

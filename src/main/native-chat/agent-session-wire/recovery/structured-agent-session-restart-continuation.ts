@@ -71,6 +71,7 @@ export function continuationDeps(
   options?: {
     deferRefusedNote?: () => boolean
     restartAccount?: RestartAccountCheck
+    handoverSignal?: AbortSignal
     answerWaitMs?: number
     boundSettlement?: <T>(task: () => Promise<T>) => Promise<T>
   }
@@ -95,7 +96,7 @@ export function continuationDeps(
       ),
     awaitHandedOver: async (sessionId, clientMessageId) =>
       agentSessionSendSubmission(
-        (await host.awaitSendHandedOver(sessionId, clientMessageId))?.value
+        (await host.awaitSendHandedOver(sessionId, clientMessageId, options?.handoverSignal))?.value
       ),
     awaitDispatched: async (sessionId, clientMessageId, signal, budgetMs) =>
       agentSessionSendSubmission(

@@ -38,6 +38,7 @@ export type StructuredAgentSessionRestartResume = {
   beginTeardown: (trigger: AgentSessionResumeTrigger) => void
   captureBeforeStop: (sessionId: string) => void
   confirmStopped: (sessionId: string) => void
+  drain?: () => Promise<void>
   recordMarkers: () => Promise<void>
   list: (
     audience?: StructuredAgentSessionRestartAudience

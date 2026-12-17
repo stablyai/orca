@@ -27,9 +27,19 @@ export type RestartVerdictTracker = {
 
 export function createRestartVerdictTracker(
   onOutcome: (outcome: StructuredAgentSessionContinuationOutcome) => void,
-  answerWaitMs: number = RESTART_ANSWER_WAIT_MS
+  answerWaitMs: number = RESTART_ANSWER_WAIT_MS,
+  disposeSignal?: AbortSignal,
+  onDisposed?: (sessionId: string) => void
 ): RestartVerdictTracker {
   const controller = new AbortController()
+  const onDispose = (): void => controller.abort()
+  if (disposeSignal) {
+    if (disposeSignal.aborted) {
+      controller.abort()
+    } else {
+      disposeSignal.addEventListener('abort', onDispose, { once: true })
+    }
+  }
   const settleGate = new PrioritySemaphore(STRUCTURED_AGENT_SESSION_RESUME_CONCURRENCY)
   const pending = new Map<string, () => Promise<StructuredAgentSessionContinuationOutcome>>()
   const verdicts: Promise<void>[] = []
@@ -57,7 +67,7 @@ export function createRestartVerdictTracker(
       )
     },
     async settleWithinDeadline() {
-      if (pending.size > 0) {
+      if (pending.size > 0 && !controller.signal.aborted) {
         let timer: ReturnType<typeof setTimeout> | undefined
         try {
           timer = setTimeout(() => {
@@ -73,6 +83,13 @@ export function createRestartVerdictTracker(
       } else {
         await Promise.all(verdicts)
       }
+      if (disposeSignal?.aborted) {
+        for (const sessionId of pending.keys()) {
+          onDisposed?.(sessionId)
+        }
+        pending.clear()
+        return
+      }
       if (pending.size > 0) {
         await forEachWithConcurrency(
           [...pending.values()],
@@ -85,6 +102,7 @@ export function createRestartVerdictTracker(
       }
     },
     abort() {
+      disposeSignal?.removeEventListener('abort', onDispose)
       controller.abort()
     }
   }

@@ -47,7 +47,28 @@ export function createRetryWaves(
   logger: StructuredAgentSessionLogger
 ) {
   let dismissal = Promise.resolve()
+  const running = new Set<Promise<void>>()
+  const stopWaves = new AbortController()
+  const track = (work: Promise<unknown>): Promise<void> => {
+    const done = work.then(
+      () => undefined,
+      () => undefined
+    )
+    running.add(done)
+    void done.finally(() => {
+      running.delete(done)
+    })
+    return done
+  }
   return {
+    stopSignal: stopWaves.signal,
+    abort: () => stopWaves.abort(),
+    track,
+    drain: async () => {
+      while (running.size > 0) {
+        await Promise.allSettled(running)
+      }
+    },
     dismissal: () => dismissal,
     dismissing(write: Promise<RecoveryDismissal>) {
       const settled = write.then((result) => {
@@ -120,13 +141,18 @@ export function createRetryWaves(
       }
     },
     schedule(wave: Map<string, RestartStartRetry>, delay: number) {
+      if (stopWaves.signal.aborted) {
+        return
+      }
       let released: Promise<void> | undefined
       const timer = setTimeout(() => {
-        released = retry(wave).then(
-          () => {},
-          () => {
+        if (stopWaves.signal.aborted) {
+          return
+        }
+        released = track(
+          retry(wave).catch(() => {
             logger.warn('retrying a restart batch failed', { scope: 'restart-start-retry' })
-          }
+          })
         )
       }, delay)
       timer.unref?.()

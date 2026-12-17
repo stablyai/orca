@@ -121,9 +121,8 @@ async function recoveryAction(action: string) {
       expect(pair.byId.get(id)!.entry.restartResume).toBeUndefined()
     } finally {
       await vi.advanceTimersByTimeAsync(120_001)
-      await vi.waitFor(() =>
-        expect(pair.byId.get('chat-other')!.entry.restartResume).toBeUndefined()
-      )
+      await pair.restartResume.drain()
+      expect(pair.byId.get('chat-other')!.entry.restartResume).toBeUndefined()
     }
     return
   }
@@ -166,7 +165,8 @@ async function recoveryAction(action: string) {
     })
     await vi.advanceTimersByTimeAsync(60_000)
     expect(await done).toBe(false)
-    await vi.waitFor(() => expect(byId.get(id)!.entry.restartResume).toBeUndefined())
+    await host.drain()
+    expect(byId.get(id)!.entry.restartResume).toBeUndefined()
     expect(attempts).toEqual([id])
   }
   if (['file', 'stop', 'reserve', 'late-stop'].includes(action)) {
@@ -271,18 +271,16 @@ async function outage() {
   expect(attempts).toEqual([])
   await vi.advanceTimersByTimeAsync(1)
   const worker = byId.get('chat-worker')!
-  await vi.waitFor(() => {
-    expect(attempts).toEqual(['chat-worker'])
-    expect(worker.entry.restartResume).toBeUndefined()
-  })
+  await restartResume.drain()
+  expect(attempts).toEqual(['chat-worker'])
+  expect(worker.entry.restartResume).toBeUndefined()
   await vi.advanceTimersByTimeAsync(75_000)
   behaviors.set('chat-worker', 'accept')
   expect(attempts).toEqual(['chat-worker'])
   await vi.advanceTimersByTimeAsync(105_000)
-  await vi.waitFor(() => {
-    expect(attempts).toEqual(['chat-worker', 'chat-worker'])
-    expect(worker.entry.restartResume).toBeUndefined()
-  })
+  await restartResume.drain()
+  expect(attempts).toEqual(['chat-worker', 'chat-worker'])
+  expect(worker.entry.restartResume).toBeUndefined()
   expect(await result).toBe(true)
   await vi.advanceTimersByTimeAsync(600_000)
   expect(attempts).toEqual(['chat-worker', 'chat-worker'])
@@ -304,10 +302,9 @@ async function exhaustion() {
   const results: boolean[] = []
   const done = restartResume.startRetryResult('chat-worker')?.then((value) => results.push(value))
   await vi.advanceTimersByTimeAsync(60_000)
-  await vi.waitFor(() => {
-    expect(attempts).toHaveLength(2)
-    expect(byId.get('chat-worker')!.entry.restartResume).toBeUndefined()
-  })
+  await restartResume.drain()
+  expect(attempts).toHaveLength(2)
+  expect(byId.get('chat-worker')!.entry.restartResume).toBeUndefined()
   expect(results).toEqual([])
   await vi.advanceTimersByTimeAsync(180_000)
   await done
@@ -400,8 +397,9 @@ it('fences a cold Claude launch if the selection changes after retry admission',
     return result
   })
   await vi.advanceTimersByTimeAsync(60_000)
-  await vi.waitFor(() => expect(attempts).toHaveLength(2))
-  await vi.waitFor(() => expect(byId.get(id)!.entry.restartResume).toBeUndefined())
+  await restartResume.drain()
+  expect(attempts).toHaveLength(2)
+  expect(byId.get(id)!.entry.restartResume).toBeUndefined()
   expect(launchChecked).toBe(true)
   expect(fenced).toBe(true)
 })
@@ -425,8 +423,9 @@ it('does not fence a desktop-managed retry to its founding home without a live s
     return append(input)
   })
   await vi.advanceTimersByTimeAsync(60_000)
-  await vi.waitFor(() => expect(attempts).toHaveLength(2))
-  await vi.waitFor(() => expect(byId.get(id)!.entry.restartResume).toBeUndefined())
+  await restartResume.drain()
+  expect(attempts).toHaveLength(2)
+  expect(byId.get(id)!.entry.restartResume).toBeUndefined()
   expect(fences).toEqual([undefined])
 })
 
