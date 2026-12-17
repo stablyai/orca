@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { quotePosixShell } from '../../../../../shared/shell/launch/shell-argument-quoting'
+import { clearGhRateLimitBlock } from '../../../../git/command-runner/hosted-cli/gh-rate-limit-breaker'
 import { resolveSelectedLocalCommand } from '../../../../ipc/command-path/command-path-resolver'
 import * as preflightCommands from '../../../../ipc/preflight/preflight-command-exec'
 import * as keychain from '../../../../macos-keychain/lock-state'
@@ -109,7 +110,7 @@ it('recovers a missing gh and signed-out glab on a later check on the same serve
 })
 
 it.skipIf(process.platform === 'win32')(
-  'rechecks a carried-forward GitHub login after the Keychain unlocks even when GitLab is ready',
+  'rechecks a carried-forward GitHub login after Keychain unlock and rate-limit recovery',
   async () => {
     const binPath = await mkdtemp(join(tmpdir(), 'orca-preflight-locked-'))
     onTestFinished(() => rm(binPath, { recursive: true, force: true }))
@@ -139,7 +140,18 @@ it.skipIf(process.platform === 'win32')(
       status.mockRestore()
       lock.mockRestore()
     }
+    // The first retry trips the breaker. The next retry sees the hold without invoking gh auth.
+    onTestFinished(() => clearGhRateLimitBlock('core'))
+    await writeFile(
+      join(binPath, 'gh'),
+      '#!/bin/sh\nif [ "$1" = "--version" ]; then exit 0; fi\necho "API rate limit exceeded" >&2\nexit 1\n'
+    )
     vi.setSystemTime(30_000)
+    await expect(runPreflightCheck()).resolves.toMatchObject(ready)
+    await writeCli(binPath, 'gh', false)
+    vi.setSystemTime(60_000)
+    await expect(runPreflightCheck()).resolves.toMatchObject(ready)
+    vi.setSystemTime(360_000)
     await expect(runPreflightCheck()).resolves.toMatchObject({
       gh: { authenticated: false },
       glab: { authenticated: true }

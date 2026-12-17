@@ -133,6 +133,11 @@ export async function isGhAuthenticated(
   previousAuthenticated?: boolean,
   onInconclusive?: () => void
 ): Promise<boolean> {
+  // Neither a rate-limit hold nor a blocked token read confirms a cached login.
+  const inconclusive = (defaultAuthenticated: boolean): boolean => {
+    onInconclusive?.()
+    return previousAuthenticated ?? defaultAuthenticated
+  }
   const ghHost = process.env.GH_HOST?.trim() || 'github.com'
   const wslDistro = probe.wslTarget?.distro
   const scope = probe.wslTarget
@@ -141,7 +146,7 @@ export async function isGhAuthenticated(
       : null
     : ghRateLimitScopeKey('native', ghHost)
   if (scope && getGhRateLimitBlockedUntilMs('core', Date.now(), scope) !== null) {
-    return previousAuthenticated ?? true
+    return inconclusive(true)
   }
   try {
     await (probe.wslTarget
@@ -173,10 +178,7 @@ export async function isGhAuthenticated(
         skip || timeoutMs <= 0
           ? undefined
           : await hasStoredToken(probe.binary ?? 'gh', ['auth', 'token'], { timeoutMs })
-      if (stored === undefined) {
-        onInconclusive?.()
-      }
-      return stored ?? previousAuthenticated ?? false
+      return stored ?? inconclusive(false)
     }
     // Some nonzero auth results retain success markers; preserve compatibility with partial output.
     const stdout = (error as { stdout?: string }).stdout ?? ''
@@ -184,7 +186,7 @@ export async function isGhAuthenticated(
     const output = `${stdout}\n${stderr}`
     if (scope && isGhPrimaryRateLimitStderr(output)) {
       notifyGhPrimaryRateLimit('core', scope)
-      return previousAuthenticated ?? true
+      return inconclusive(true)
     }
     return output.includes('Logged in') || output.includes('Active account: true')
   }
