@@ -12,7 +12,6 @@ import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-t
 import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
-import { dispatchAttachmentWithRetry, hasTelegramAttachments } from './telegram-media'
 import { TelegramClaimCodes } from './telegram-claim-codes'
 import {
   defaultTelegramCredentialStorePath,
@@ -94,7 +93,7 @@ export class TelegramHostService {
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
       onStateChange: () => deps.onStateChanged?.(),
-      onUpdate: async (target, update) => {
+      onUpdate: async (target, update, signal) => {
         const cred = this.botsCache.get(target.telegramBotId)
         if (!cred) {
           return
@@ -102,17 +101,7 @@ export class TelegramHostService {
         try {
           const d = await this.router.routeUpdate(cred, update)
           if (d.kind === 'message') {
-            if (hasTelegramAttachments(d.message)) {
-              // Offload slow downloads so plain-text steering and callbacks never wait behind them.
-              void dispatchAttachmentWithRetry(
-                () => this.bridge.dispatchInbound(d),
-                () => this.clients.has(cred.telegramBotId),
-                this.warnUpdateError,
-                () => this.router.release(cred.telegramBotId, update)
-              )
-              return
-            }
-            await this.bridge.dispatchInbound(d)
+            await this.bridge.dispatchInbound(d, signal)
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
           } else if (d.kind === 'notice') {
@@ -127,8 +116,13 @@ export class TelegramHostService {
               d.unsent?.()
             }
           }
+          if (d.kind !== 'ignore' && signal.aborted) {
+            await this.router.release(cred.telegramBotId, update).catch(() => undefined)
+          }
         } catch (error) {
-          this.warnUpdateError(error)
+          if (!signal.aborted) {
+            this.warnUpdateError(error)
+          }
           // Released and rethrown so the poller's bounded retry sees the update again.
           await this.router.release(cred.telegramBotId, update).catch(() => undefined)
           throw error
@@ -167,13 +161,12 @@ export class TelegramHostService {
   stop(): void {
     this.started = false
     this.bridge.stopWatching()
-    this.poller.stopAll()
+    void this.poller.stopAll().finally(() => void this.stateStore.flush().catch(() => undefined))
     this.clients.clear()
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
       this.router.clearTeammateContext(id)
     }
-    void this.stateStore.flush().catch(() => undefined)
   }
 
   applyDefaultSettings(telegramBotId: string, includePrivateTopics = false): void {
