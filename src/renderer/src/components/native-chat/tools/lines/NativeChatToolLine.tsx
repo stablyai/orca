@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -30,11 +30,6 @@ import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpand
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
 import { NativeChatLiveStepText } from '../../conversation/turns/NativeChatLiveStepClock'
-import { NATIVE_CHAT_LIVE_STEP_WORDS } from '../runs/native-chat-tool-run-label'
-import {
-  createNativeChatLiveStepLabeler,
-  nativeChatLiveStepFacts
-} from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import { nativeChatLiveStepOf } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 
 const TARGET_CLASS =
@@ -80,25 +75,25 @@ function ToolLineDetail({
   )
 }
 
-/** "Running npm test · 2m 14s" for a running call; formats only when its facts change. */
-function ToolLineLiveStep({ call }: { call: NativeChatToolCallBlock }): React.JSX.Element | null {
-  const t = useTranslate()
-  const facts = useMemo(() => {
-    const step = nativeChatLiveStepOf([call])
-    return step ? nativeChatLiveStepFacts(step) : null
-  }, [call])
-  const [labeler] = useState(createNativeChatLiveStepLabeler)
-  if (!facts) {
-    return null
-  }
+/** The call's own words with its clock, e.g. "Running npm test · 2m 14s". */
+function ToolLineLiveStep({
+  call,
+  label,
+  title
+}: {
+  call: NativeChatToolCallBlock
+  label: string
+  title?: string
+}): React.JSX.Element {
+  const startedAt = useMemo(() => nativeChatLiveStepOf([call])?.startedAt ?? null, [call])
   return (
     <NativeChatLiveStepText
-      label={labeler(facts, NATIVE_CHAT_LIVE_STEP_WORDS, t)}
-      startedAt={facts.startedAt}
-      clock={facts.startedAt !== null}
+      label={label}
+      startedAt={startedAt}
+      clock={startedAt !== null}
       joiner="dot"
       className="truncate text-chat-foreground"
-      title={facts.title ?? undefined}
+      title={title}
     />
   )
 }
@@ -143,6 +138,7 @@ export function NativeChatToolLine({
   // A call opens to its output; its arguments are the row's own words, bar a shortened command.
   const fullCommand = label?.commandDetail ?? null
   const commandAlone = label?.command === true && label.verb !== null && label.target.length > 0
+  const liveLabel = [label?.verb ?? name, label?.target].filter(Boolean).join(' ')
 
   return (
     <div>
@@ -171,11 +167,11 @@ export function NativeChatToolLine({
             label?.filePath ? (
               <NativeChatToolFileTarget
                 path={label.filePath}
-                label={<ToolLineLiveStep call={block} />}
+                label={<ToolLineLiveStep call={block} label={liveLabel} />}
                 className="flex min-w-0"
               />
             ) : (
-              <ToolLineLiveStep call={block} />
+              <ToolLineLiveStep call={block} label={liveLabel} title={label?.title} />
             )
           ) : (
             <>
