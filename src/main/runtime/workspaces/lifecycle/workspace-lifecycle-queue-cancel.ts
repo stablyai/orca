@@ -102,6 +102,14 @@ export function canBypassLifecyclePause(
   return command.delete?.force === true || (command.force === true && pausedKind === 'sleep')
 }
 
+/** Forced Sleep admitted after a close/delete fence must refuse, not wait on observation. */
+export function forcedSleepFencedByPause(
+  pausedKind: string | undefined,
+  command: { force?: boolean } | null
+): boolean {
+  return command?.force === true && (pausedKind === 'close' || pausedKind === 'delete')
+}
+
 /** Update pause/settling after a command finishes running at the head. */
 export function applyLifecycleHeadResult(
   queue: PauseSlot,

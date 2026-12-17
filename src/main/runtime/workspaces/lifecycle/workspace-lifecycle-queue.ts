@@ -21,7 +21,8 @@ import {
   blocksForcedHostGoneSleep,
   canBypassLifecyclePause,
   cancelQueuedEntries,
-  enqueueLifecycleEntry
+  enqueueLifecycleEntry,
+  forcedSleepFencedByPause
 } from './workspace-lifecycle-queue-cancel'
 import {
   awaitLifecycleOwner,
@@ -190,6 +191,9 @@ export class WorkspaceLifecycleQueue {
         WORKSPACE_DELETED_ERROR
       )
     } else if (command.kind === 'sleep' && command.force === true) {
+      if (forcedSleepFencedByPause(queue.paused?.kind, command)) {
+        return Promise.reject(new Error('workspace_lifecycle_paused'))
+      }
       queue.entries = cancelQueuedEntries(
         queue.entries,
         blocksForcedHostGoneSleep,
@@ -277,6 +281,17 @@ export class WorkspaceLifecycleQueue {
           continue
         }
         if (queue.paused && !canBypassLifecyclePause(queue.paused.kind, head.command)) {
+          if (head.kind === 'sleep' && forcedSleepFencedByPause(queue.paused.kind, head.command)) {
+            // Late forced Sleeps must refuse so batch peers are not stalled on this fence.
+            queue.entries.splice(queue.entries.indexOf(head), 1)
+            head.settle({
+              outcome: 'settled',
+              error: new Error('workspace_lifecycle_paused'),
+              threw: true
+            })
+            this.revision.bump()
+            continue
+          }
           await this.awaitOwner(queue, queue.paused)
           continue
         }
