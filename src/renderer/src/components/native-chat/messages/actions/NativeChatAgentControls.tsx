@@ -40,7 +40,11 @@ export function NativeChatAgentControls({
     <div
       data-native-chat-find-skip
       data-native-chat-reply-actions
-      className={cn('-ml-1.25 flex h-5 items-center gap-1', className)}
+      className={cn(
+        '-ml-1.25 flex min-h-5 max-w-full flex-wrap items-center gap-x-1 gap-y-1 pl-1.25 [&>button]:-my-0.5 [&>button:first-child]:-ml-1.25',
+        '@max-[19rem]/native-chat-scroll:max-w-[calc(100%+var(--spacing)*1.25)] @max-[19rem]/native-chat-scroll:gap-x-0.5',
+        className
+      )}
     >
       {/* A visual line means nothing pasted outside Orca, so the copy leaves it out. An image-only
           response has nothing to copy, so it has no Copy. */}
@@ -77,7 +81,7 @@ export function NativeChatAgentControls({
           {scrollToTopLabel}
         </TooltipContent>
       </Tooltip>
-      <NativeChatMessageTimestamp timestamp={timestamp} />
+      <NativeChatMessageTimestamp timestamp={timestamp} compactWhenNarrow />
     </div>
   )
 }

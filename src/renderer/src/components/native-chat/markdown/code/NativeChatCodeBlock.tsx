@@ -69,8 +69,10 @@ export function NativeChatCodeBlock({
       {language ? (
         <div
           className={cn(
-            'flex items-center justify-between px-3',
-            htmlDocument ? 'h-8.5 gap-2' : 'h-7.5'
+            'flex flex-wrap items-center px-3 @max-[18rem]/native-chat-scroll:pt-1',
+            htmlDocument
+              ? 'min-h-8.5 gap-x-2 @max-[18rem]/native-chat-scroll:px-1'
+              : 'min-h-7.5 gap-x-1.5 @max-[18rem]/native-chat-scroll:px-1.5'
           )}
         >
           {htmlDocument ? (
@@ -84,12 +86,14 @@ export function NativeChatCodeBlock({
               data-code-language={language}
               // Chrome, not the message's words: Find counts what the message says.
               data-native-chat-find-skip
-              className="min-w-0 font-sans text-xs text-chat-foreground-faint"
+              className="min-w-0 max-w-full truncate font-sans text-xs text-chat-foreground-faint"
             >
-              <span className="truncate">{getCodeFenceLanguageLabel(language)}</span>
+              {getCodeFenceLanguageLabel(language)}
             </span>
           )}
-          {code ? <div className="flex shrink-0 items-center gap-0.5">{actions}</div> : null}
+          {code ? (
+            <div className="ml-auto flex shrink-0 items-center gap-0.5">{actions}</div>
+          ) : null}
         </div>
       ) : null}
       {previewing ? <NativeChatHtmlPreview code={code} /> : null}
@@ -101,7 +105,11 @@ export function NativeChatCodeBlock({
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code text-chat-code-foreground',
           wrapped ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
-          htmlDocument ? 'px-3 pt-0.5 pb-3' : language ? 'px-3.5 pt-0.5 pb-3' : 'mr-17 p-3 pr-1.5'
+          htmlDocument ? 'px-3 pt-0.5 pb-3' : language ? 'px-3.5 pt-0.5 pb-3' : 'mr-17 p-3 pr-1.5',
+          '@max-[18rem]/native-chat-scroll:px-1.5',
+          !language &&
+            code &&
+            '@max-[18rem]/native-chat-scroll:mr-0 @max-[18rem]/native-chat-scroll:pt-8'
         )}
       >
         {highlights && language ? (
@@ -121,7 +129,7 @@ export function NativeChatCodeBlock({
         )}
       </pre>
       {code && !language ? (
-        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-100 transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover/code:pointer-events-auto group-hover/code:opacity-100 [[class~='group/code']:has(:focus-visible)_&]:pointer-events-auto [[class~='group/code']:has(:focus-visible)_&]:opacity-100">
+        <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5 opacity-100 transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover/code:pointer-events-auto group-hover/code:opacity-100 [[class~='group/code']:has(:focus-visible)_&]:pointer-events-auto [[class~='group/code']:has(:focus-visible)_&]:opacity-100 @max-[18rem]/native-chat-scroll:pointer-events-auto! @max-[18rem]/native-chat-scroll:opacity-100!">
           {actions}
         </div>
       ) : null}

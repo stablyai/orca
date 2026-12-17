@@ -24,10 +24,12 @@ export function useNativeChatMessageTimeLabel(timestamp: number | null | undefin
 export function NativeChatMessageTimestamp({
   timestamp,
   focusable = false,
+  compactWhenNarrow = false,
   className
 }: {
   timestamp: number | null
   focusable?: boolean
+  compactWhenNarrow?: boolean
   className?: string
 }): React.JSX.Element | null {
   const intlLocale = useIntlLocale()
@@ -42,6 +44,9 @@ export function NativeChatMessageTimestamp({
   }
   const formatter = getNativeChatMessageTimeFormatter(intlLocale, today)
   const fullLabel = formatter.formatFull(date)
+  const label = formatter.format(date, today.date, (time) =>
+    t('nativeChat.messageTime.yesterday', 'Yesterday {{time}}', { time })
+  )
 
   return (
     <Tooltip>
@@ -53,11 +58,19 @@ export function NativeChatMessageTimestamp({
           tabIndex={focusable ? 0 : undefined}
           className={cn(
             'rounded-md text-xs whitespace-nowrap text-chat-foreground-faint tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            compactWhenNarrow && 'min-w-0 truncate @max-[19rem]/native-chat-scroll:text-2xs',
             className
           )}
         >
-          {formatter.format(date, today.date, (time) =>
-            t('nativeChat.messageTime.yesterday', 'Yesterday {{time}}', { time })
+          {compactWhenNarrow ? (
+            <>
+              <span className="@max-[19rem]/native-chat-scroll:hidden">{label}</span>
+              <span className="hidden @max-[19rem]/native-chat-scroll:inline">
+                {formatter.formatCompact(date, today.date)}
+              </span>
+            </>
+          ) : (
+            label
           )}
         </time>
       </TooltipTrigger>
