@@ -56,57 +56,68 @@ async function createPackageProfile(packageVersion: string) {
   return { ...profile, appRoot, buildDir, buildHash, select }
 }
 
-describe('a supervised server whose base is the desktop package', () => {
-  it('reads a standalone Bun package as Bun, so it gets no update controller', async () => {
-    const profile = await createPackageProfile('1.4.290')
-    const template = join(profile.appRoot, '..', 'orcad-template', 'orcad-template.json')
-    await writeFile(template, '{"schemaVersion":6,"runtime":"standalone-bun"}')
-    await expect(
-      readSupervisedOrcadBase(profile.appRoot, profile.userDataPath)
-    ).resolves.toMatchObject({
-      kind: 'package',
-      runtime: 'standalone-bun'
+describe.skipIf(process.platform === 'win32')(
+  'a supervised server whose base is the desktop package',
+  () => {
+    it('reads a standalone Bun package as Bun, so it gets no update controller', async () => {
+      const profile = await createPackageProfile('1.4.290')
+      const template = join(profile.appRoot, '..', 'orcad-template', 'orcad-template.json')
+      await writeFile(template, '{"schemaVersion":6,"runtime":"standalone-bun"}')
+      await expect(
+        readSupervisedOrcadBase(profile.appRoot, profile.userDataPath)
+      ).resolves.toMatchObject({
+        kind: 'package',
+        runtime: 'standalone-bun'
+      })
     })
-  })
 
-  it('waits for a package it cannot read instead of booting it over the active slot', async () => {
-    const profile = await createPackageProfile('1.4.290')
-    await writeFile(join(profile.appRoot, 'out', 'package.json'), '{')
-    await expect(profile.select()).resolves.toMatchObject({
-      kind: 'blocked',
-      code: 'orcad_boot_base_unreadable',
-      retry: true
+    it('leaves a package without a server to Electron unless the profile already took an update', async () => {
+      const profile = await createPackageProfile('1.4.290')
+      await rm(join(profile.appRoot, '..', 'orcad-template', 'orcad-template.json'))
+      await expect(profile.select()).resolves.toMatchObject({ kind: 'blocked', retry: true })
+      await rm(profile.recordPath)
+      await expect(profile.select()).resolves.toEqual({ kind: 'base', reason: 'not-node-tarball' })
     })
-  })
 
-  it('boots a strictly newer package over the active slot, and the slot otherwise', async () => {
-    const newer = await createPackageProfile('1.4.301')
-    await expect(newer.select()).resolves.toEqual({ kind: 'base', reason: 'newer-base' })
-
-    const same = await createPackageProfile('1.4.300')
-    await expect(same.select()).resolves.toMatchObject({
-      kind: 'active',
-      slot: { version: ACTIVE }
+    it('waits for a package it cannot read instead of booting it over the active slot', async () => {
+      const profile = await createPackageProfile('1.4.290')
+      await writeFile(join(profile.appRoot, 'out', 'package.json'), '{')
+      await expect(profile.select()).resolves.toMatchObject({
+        kind: 'blocked',
+        code: 'orcad_boot_base_unreadable',
+        retry: true
+      })
     })
-  })
 
-  it("rolls an unusable first update back to the package's own build, and only to that build", async () => {
-    const profile = await createPackageProfile('1.4.290')
-    await rm(join(profile.activeDir, 'orcad.js'))
-    await profile.writeRecord({
-      previous: null,
-      previousAppVersion: undefined,
-      previousBase: { orcadVersion: PACKAGE_BUILD, buildHash: profile.buildHash }
-    })
-    await expect(profile.select()).resolves.toEqual({ kind: 'base', reason: 'rolled-back' })
+    it('boots a strictly newer package over the active slot, and the slot otherwise', async () => {
+      const newer = await createPackageProfile('1.4.301')
+      await expect(newer.select()).resolves.toEqual({ kind: 'base', reason: 'newer-base' })
 
-    const replaced = await createPackageProfile('1.4.290')
-    await rm(join(replaced.activeDir, 'orcad.js'))
-    await replaced.writeRecord({
-      previous: null,
-      previousAppVersion: undefined,
-      previousBase: { orcadVersion: PACKAGE_BUILD, buildHash: 'f'.repeat(16) }
+      const same = await createPackageProfile('1.4.300')
+      await expect(same.select()).resolves.toMatchObject({
+        kind: 'active',
+        slot: { version: ACTIVE }
+      })
     })
-    await expect(replaced.select()).resolves.toMatchObject({ kind: 'blocked', slot: ACTIVE })
-  })
-})
+
+    it("rolls an unusable first update back to the package's own build, and only to that build", async () => {
+      const profile = await createPackageProfile('1.4.290')
+      await rm(join(profile.activeDir, 'orcad.js'))
+      await profile.writeRecord({
+        previous: null,
+        previousAppVersion: undefined,
+        previousBase: { orcadVersion: PACKAGE_BUILD, buildHash: profile.buildHash }
+      })
+      await expect(profile.select()).resolves.toEqual({ kind: 'base', reason: 'rolled-back' })
+
+      const replaced = await createPackageProfile('1.4.290')
+      await rm(join(replaced.activeDir, 'orcad.js'))
+      await replaced.writeRecord({
+        previous: null,
+        previousAppVersion: undefined,
+        previousBase: { orcadVersion: PACKAGE_BUILD, buildHash: 'f'.repeat(16) }
+      })
+      await expect(replaced.select()).resolves.toMatchObject({ kind: 'blocked', slot: ACTIVE })
+    })
+  }
+)

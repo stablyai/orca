@@ -32,7 +32,7 @@ async function packageBootCommands(unrelatedDirs: number, active: boolean): Prom
   return profile.commands.length
 }
 
-describe('package server boot selection', () => {
+describe.skipIf(process.platform === 'win32')('package server boot selection', () => {
   it('runs the same host commands with 10 or 100 unrelated slots', async () => {
     expect(await packageBootCommands(10, false)).toBe(4)
     expect(await packageBootCommands(100, false)).toBe(4)

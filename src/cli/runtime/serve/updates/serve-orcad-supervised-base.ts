@@ -2,8 +2,11 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isValidAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import { ORCAD_TEMPLATE_MANIFEST_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_ACTIVATION_FILENAME } from '../../../../main/managed-server/activation/orcad-activation-record'
+import { ORCAD_ACTIVATION_TRANSACTION_DIRNAME } from '../../../../main/managed-server/activation/orcad-activation-transaction'
 import { SERVE_RUNTIME_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
+  ORCAD_REMOTE_DIRNAME,
   parseOrcadServerTarballManifest,
   type OrcadServerTarballManifest
 } from '../../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
@@ -62,18 +65,26 @@ export function readBootBase(
 async function readPackageBase(
   appRoot: string,
   userDataPath: string
-): Promise<SupervisedOrcadBase> {
+): Promise<SupervisedOrcadBase | null> {
   const pkg: unknown = JSON.parse(await readFile(join(appRoot, 'out', 'package.json'), 'utf8'))
   const appVersion = pkg && typeof pkg === 'object' && 'version' in pkg ? pkg.version : null
   if (typeof appVersion !== 'string' || !isValidAppVersion(appVersion)) {
     throw new Error(`the installed Orca package names no valid version (${String(appVersion)}).`)
   }
-  const template: unknown = JSON.parse(
-    await readFile(
-      join(dirname(appRoot), 'orcad-template', ORCAD_TEMPLATE_MANIFEST_FILENAME),
-      'utf8'
-    )
-  )
+  const manifest = await readFile(
+    join(dirname(appRoot), 'orcad-template', ORCAD_TEMPLATE_MANIFEST_FILENAME),
+    'utf8'
+  ).catch(async (error: unknown) => {
+    // Local builds may ship no server, so Electron serves them, unless this profile already took an update.
+    if (isMissing(error) && !(await hasActivationState(userDataPath))) {
+      return null
+    }
+    throw error
+  })
+  if (manifest === null) {
+    return null
+  }
+  const template: unknown = JSON.parse(manifest)
   const named = template && typeof template === 'object' && 'runtime' in template
   return {
     kind: 'package',
@@ -94,4 +105,21 @@ async function readPackageBase(
       return { orcadVersion: selection.version, dir: dirname(selection.entry || selection.runtime) }
     }
   }
+}
+
+const isMissing = (error: unknown): boolean =>
+  typeof error === 'object' && error !== null && 'code' in error && error.code === 'ENOENT'
+
+async function hasActivationState(userDataPath: string): Promise<boolean> {
+  const remote = join(userDataPath, ORCAD_REMOTE_DIRNAME)
+  const markers = [ORCAD_ACTIVATION_FILENAME, ORCAD_ACTIVATION_TRANSACTION_DIRNAME]
+  const found = await Promise.all(
+    markers.map((name) =>
+      stat(join(remote, name)).then(
+        () => true,
+        () => false
+      )
+    )
+  )
+  return found.some(Boolean)
 }
