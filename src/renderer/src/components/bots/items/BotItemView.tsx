@@ -65,6 +65,7 @@ import { botItemChatTarget } from './opening/bot-item-chat-target'
 import { useBotItemLinkHost } from './links/bot-item-link-opened'
 import { useBotItemOffline } from './bot-item-offline-context'
 import { BOT_ITEM_GUTTER as GUTTER } from './bot-item-gutter'
+import { BotItemVisualHostProvider } from './BotItemInlineVisual'
 
 type BotItemViewChrome = {
   /** Whether the item should take focus as it shows (nothing else in the pane holds it). */
@@ -273,156 +274,159 @@ export function BotItemBody(
         <BotItemReadFailed part="item" onRetry={view.retry} />
       ) : null}
       {/* Pasted-text and file pills open their preview from the bot's host; files drop anywhere here. */}
-      <NativeChatMarkdownImageOwnerContext value={imageOwner}>
-        <NativeChatTextAttachmentScope enabled>
-          {/* A size container: the comment box caps its height to a share of this pane's (`cqh`). */}
-          <NativeChatPaneFileDropSurface className="flex min-h-0 flex-1 flex-col [container-type:size]">
-            {/* Links in the text and the header chips find their repo from the bot's folder on its own host. */}
-            <NativeChatLinkPeekProvider
-              fileLinkContext={fileContext?.fileLinkContext ?? null}
-              hostId={bot.hostId}
-            >
-              <NativeChatFileLinkExistenceContext value={fileContext?.existence ?? null}>
-                <NativeChatLinkClickContext value={links.onLinkClick}>
-                  <NativeChatLinkActionRequestContext value={links.linkActionHost}>
-                    <div className="relative flex min-h-0 flex-1 flex-col">
-                      <div
-                        ref={scrollRef}
-                        {...scrollerProps}
-                        data-bot-item-scroll={deleted ? '' : 'comment-box'}
-                        onWheel={(event) =>
-                          !headerRef.current?.querySelector('[data-bot-item-title]:active') &&
-                          scrollerProps.onWheel?.(event)
-                        }
-                        // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
-                        className={cn(
-                          'scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]',
-                          activityLoading && 'flex flex-col'
-                        )}
-                      >
-                        <BotItemHeader
-                          bot={bot}
-                          item={item}
-                          chatTitle={chatTitle}
-                          deleted={deleted}
-                          onStatus={(to) => notes.move([item], to)}
-                          snoozing={snoozing}
-                          headerRef={headerRef}
-                        />
+      <BotItemVisualHostProvider runtimeContext={runtimeContext} item={item}>
+        <NativeChatMarkdownImageOwnerContext value={imageOwner}>
+          <NativeChatTextAttachmentScope enabled>
+            {/* A size container: the comment box caps its height to a share of this pane's (`cqh`). */}
+            <NativeChatPaneFileDropSurface className="flex min-h-0 flex-1 flex-col [container-type:size]">
+              {/* Links in the text and the header chips find their repo from the bot's folder on its own host. */}
+              <NativeChatLinkPeekProvider
+                fileLinkContext={fileContext?.fileLinkContext ?? null}
+                hostId={bot.hostId}
+              >
+                <NativeChatFileLinkExistenceContext value={fileContext?.existence ?? null}>
+                  <NativeChatLinkClickContext value={links.onLinkClick}>
+                    <NativeChatLinkActionRequestContext value={links.linkActionHost}>
+                      <div className="relative flex min-h-0 flex-1 flex-col">
                         <div
-                          ref={contentRef}
+                          ref={scrollRef}
+                          {...scrollerProps}
+                          data-bot-item-scroll={deleted ? '' : 'comment-box'}
+                          onWheel={(event) =>
+                            !headerRef.current?.querySelector('[data-bot-item-title]:active') &&
+                            scrollerProps.onWheel?.(event)
+                          }
+                          // Chromium's selection autoscroll jumps to the top while the sticky title is dragged over.
                           className={cn(
-                            'flex flex-col gap-4 pt-2',
-                            GUTTER,
-                            activityLoading && 'min-h-0 flex-1'
+                            'scrollbar-sleek min-h-0 flex-1 overflow-y-auto scroll-pb-[var(--native-chat-dock-fade)] [overflow-anchor:none] has-[[data-bot-item-title]:active]:overflow-y-hidden has-[[data-bot-item-title]:active]:[scrollbar-gutter:stable]',
+                            activityLoading && 'flex flex-col'
                           )}
                         >
-                          {item.description ? (
-                            <BotItemClampedText
-                              text={item.description}
-                              clampClassName="max-h-[57px]"
-                              // Opening the description above the Activity must not follow it to the end.
-                              onToggle={leaveEnd}
-                            />
-                          ) : null}
-                          {item.status === 'canceled' || item.status === 'done' ? (
-                            <BotItemCloseNote item={item} />
-                          ) : null}
-                          <fieldset disabled={offline} className="contents">
-                            <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
-                              <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
-                              <dt className="leading-6 text-muted-foreground">
-                                {t('bots.items.field.chat', 'Chat')}
-                              </dt>
-                              <dd className="flex h-6 items-center">
-                                <BotItemChatLink
-                                  bot={bot}
-                                  item={item}
-                                  chat={chat}
-                                  title={chatTitle}
-                                />
-                              </dd>
-                              {item.doneMeans ? (
-                                <>
-                                  <dt className="leading-[18px] text-muted-foreground">
-                                    {t('bots.items.field.doneMeans', 'Done means')}
-                                  </dt>
-                                  <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
-                                    {item.doneMeans}
-                                  </dd>
-                                </>
-                              ) : null}
-                            </dl>
-                          </fieldset>
-                          <section
-                            className={cn('pb-6', activityLoading && 'min-h-0 overflow-clip')}
+                          <BotItemHeader
+                            bot={bot}
+                            item={item}
+                            chatTitle={chatTitle}
+                            deleted={deleted}
+                            onStatus={(to) => notes.move([item], to)}
+                            snoozing={snoozing}
+                            headerRef={headerRef}
+                          />
+                          <div
+                            ref={contentRef}
+                            className={cn(
+                              'flex flex-col gap-4 pt-2',
+                              GUTTER,
+                              activityLoading && 'min-h-0 flex-1'
+                            )}
                           >
-                            <h3 className="mb-1.5 text-xs text-muted-foreground">
-                              {t('bots.items.view.activity', 'Activity')}
-                            </h3>
-                            {view.hasEarlier && view.earlierFailed ? (
-                              <BotItemReadFailed part="earlier" onRetry={view.loadEarlier} />
-                            ) : view.hasEarlier ? (
-                              <Button
-                                variant="ghost"
-                                size="xs"
-                                disabled={offline}
-                                onClick={view.loadEarlier}
-                              >
-                                {t('bots.items.view.showEarlier', 'Show earlier')}
-                              </Button>
+                            {item.description ? (
+                              <BotItemClampedText
+                                text={item.description}
+                                clampClassName="max-h-[57px]"
+                                enableVisuals
+                                // Opening the description above the Activity must not follow it to the end.
+                                onToggle={leaveEnd}
+                              />
                             ) : null}
-                            {/* From the list's row, the Activity shows once read: never a false "No comments". */}
-                            {activityReading ? <BotItemActivityLoading /> : null}
-                            {activityShown || early ? (
-                              <BotItemBotNamesContext value={botNames}>
-                                <BotItemActivityList
-                                  bot={bot}
-                                  item={early ? { ...item, links: [] } : item}
-                                  events={events}
-                                  early={early !== null}
-                                  pending={pending}
-                                  quickReplies={quickReplies}
-                                  onWindowDrawn={follow.repinIfFollowing}
-                                />
-                              </BotItemBotNamesContext>
-                            ) : activityFailed ? (
-                              <BotItemReadFailed part="activity" onRetry={view.retry} />
+                            {item.status === 'canceled' || item.status === 'done' ? (
+                              <BotItemCloseNote item={item} />
                             ) : null}
-                          </section>
+                            <fieldset disabled={offline} className="contents">
+                              <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+                                <BotItemAssigneeRow bot={bot} item={item} disabled={deleted} />
+                                <dt className="leading-6 text-muted-foreground">
+                                  {t('bots.items.field.chat', 'Chat')}
+                                </dt>
+                                <dd className="flex h-6 items-center">
+                                  <BotItemChatLink
+                                    bot={bot}
+                                    item={item}
+                                    chat={chat}
+                                    title={chatTitle}
+                                  />
+                                </dd>
+                                {item.doneMeans ? (
+                                  <>
+                                    <dt className="leading-[18px] text-muted-foreground">
+                                      {t('bots.items.field.doneMeans', 'Done means')}
+                                    </dt>
+                                    <dd className="leading-[18px] text-foreground [overflow-wrap:anywhere]">
+                                      {item.doneMeans}
+                                    </dd>
+                                  </>
+                                ) : null}
+                              </dl>
+                            </fieldset>
+                            <section
+                              className={cn('pb-6', activityLoading && 'min-h-0 overflow-clip')}
+                            >
+                              <h3 className="mb-1.5 text-xs text-muted-foreground">
+                                {t('bots.items.view.activity', 'Activity')}
+                              </h3>
+                              {view.hasEarlier && view.earlierFailed ? (
+                                <BotItemReadFailed part="earlier" onRetry={view.loadEarlier} />
+                              ) : view.hasEarlier ? (
+                                <Button
+                                  variant="ghost"
+                                  size="xs"
+                                  disabled={offline}
+                                  onClick={view.loadEarlier}
+                                >
+                                  {t('bots.items.view.showEarlier', 'Show earlier')}
+                                </Button>
+                              ) : null}
+                              {/* From the list's row, the Activity shows once read: never a false "No comments". */}
+                              {activityReading ? <BotItemActivityLoading /> : null}
+                              {activityShown || early ? (
+                                <BotItemBotNamesContext value={botNames}>
+                                  <BotItemActivityList
+                                    bot={bot}
+                                    item={early ? { ...item, links: [] } : item}
+                                    events={events}
+                                    early={early !== null}
+                                    pending={pending}
+                                    quickReplies={quickReplies}
+                                    onWindowDrawn={follow.repinIfFollowing}
+                                  />
+                                </BotItemBotNamesContext>
+                              ) : activityFailed ? (
+                                <BotItemReadFailed part="activity" onRetry={view.retry} />
+                              ) : null}
+                            </section>
+                          </div>
                         </div>
+                        <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
                       </div>
-                      <NativeChatJumpToLatest visible={showJump} onJump={jumpToLatest} />
-                    </div>
-                  </NativeChatLinkActionRequestContext>
-                </NativeChatLinkClickContext>
-              </NativeChatFileLinkExistenceContext>
-            </NativeChatLinkPeekProvider>
-            <LinkActionPopover
-              request={links.linkActionRequest}
-              onClose={links.closeLinkActions}
-              onOpenSettings={links.onOpenSettings}
-            />
-            <NativeChatSelectionQuote rootRef={pane} composerRef={comment} enabled={!deleted} />
-            {deleted ? (
-              nav && <BotItemNavRow nav={nav} />
-            ) : (
-              <BotItemCommentBox
-                ref={comment}
-                bot={viewBot}
-                item={item}
-                attachTo={attachTo}
-                nav={nav}
-                question={waitingOn}
-                replyMark={replyMark}
-                onShowQuestion={questionReveal.show}
-                onHeld={questionReveal.held}
-                onSend={fromBox}
+                    </NativeChatLinkActionRequestContext>
+                  </NativeChatLinkClickContext>
+                </NativeChatFileLinkExistenceContext>
+              </NativeChatLinkPeekProvider>
+              <LinkActionPopover
+                request={links.linkActionRequest}
+                onClose={links.closeLinkActions}
+                onOpenSettings={links.onOpenSettings}
               />
-            )}
-          </NativeChatPaneFileDropSurface>
-        </NativeChatTextAttachmentScope>
-      </NativeChatMarkdownImageOwnerContext>
+              <NativeChatSelectionQuote rootRef={pane} composerRef={comment} enabled={!deleted} />
+              {deleted ? (
+                nav && <BotItemNavRow nav={nav} />
+              ) : (
+                <BotItemCommentBox
+                  ref={comment}
+                  bot={viewBot}
+                  item={item}
+                  attachTo={attachTo}
+                  nav={nav}
+                  question={waitingOn}
+                  replyMark={replyMark}
+                  onShowQuestion={questionReveal.show}
+                  onHeld={questionReveal.held}
+                  onSend={fromBox}
+                />
+              )}
+            </NativeChatPaneFileDropSurface>
+          </NativeChatTextAttachmentScope>
+        </NativeChatMarkdownImageOwnerContext>
+      </BotItemVisualHostProvider>
       {notes.dialog}
       {snoozing.dialog}
     </div>

@@ -18,6 +18,13 @@ describe('botItemQuestionLine', () => {
     expect(botItemQuestionLine('- > Ship it?')).toBe('> Ship it?')
     expect(botItemQuestionLine('> - Remove `__init__`?')).toBe('- Remove __init__?')
   })
+
+  it('replaces a leading visual directive with its title or filename', () => {
+    expect(botItemQuestionLine('::orca-visual{file="chart.html" title="Weekly Latency"}')).toBe(
+      'Weekly Latency'
+    )
+    expect(botItemQuestionLine('::orca-visual{file="chart.html"}')).toBe('chart.html')
+  })
 })
 
 describe('multi-select label codec', () => {

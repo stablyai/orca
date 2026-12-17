@@ -266,7 +266,7 @@ export function MobileBotItemPage({
                 <Text style={styles.title} onLayout={titleScroll.onTitleLayout}>
                   {item.title}
                 </Text>
-                {item.description ? <MobileBotItemDescription text={item.description} /> : null}
+                {item.description ? <MobileBotItemDescription item={item} client={client} /> : null}
               </View>
               {closed && item.closeNote ? (
                 <View style={styles.note}>

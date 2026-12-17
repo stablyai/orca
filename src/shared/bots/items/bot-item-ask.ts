@@ -6,6 +6,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { firstMarkdownPlainLine } from '../../markdown/markdown-plain-line'
+import { withNativeChatVisualDirectiveTitles } from '../../native-chat/visuals/native-chat-visual-directive'
 import { BOT_ITEM_LIMITS } from './bot-items'
 
 export const BOT_ITEM_ASK_LIMITS = {
@@ -90,7 +91,7 @@ function headBlockMarks(line: string): string {
 /** A question's first line with words, as plain words, for a one-line row and as the head of its
  *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
-  return firstMarkdownPlainLine(text, {
+  return firstMarkdownPlainLine(withNativeChatVisualDirectiveTitles(text), {
     inline: headInline,
     codeSpans: headCodeSpans,
     blockMarks: headBlockMarks
