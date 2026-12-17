@@ -18,7 +18,7 @@ vi.mock('node:fs', async (importOriginal) => ({
   watch: watchMock
 }))
 
-import { watchFileAcrossReplacementAsync } from './rebinding-file-watch'
+import { watchFileAcrossReplacement, watchFileAcrossReplacementAsync } from './rebinding-file-watch'
 
 const SNAPSHOT = {
   ino: 11n,
@@ -90,6 +90,22 @@ describe('watchFileAcrossReplacementAsync', () => {
       await vi.waitFor(() => expect(watch.isBound()).toBe(true))
       nativeWatcher.listener?.()
       await vi.waitFor(() => expect(onError).toHaveBeenCalledWith(unreadable), { timeout: 1_000 })
+      expect(watch.isBound()).toBe(false)
+    } finally {
+      await watch.close()
+    }
+  })
+
+  it('keeps recovery notifications scoped to the async watcher', async () => {
+    const unreadable = errorWithCode('permission denied', 'EACCES')
+    statMock.mockRejectedValue(unreadable)
+    const onError = vi.fn()
+    const watch = watchFileAcrossReplacement('/tmp/settings.json', vi.fn(), onError, {
+      deferInitialBind: true
+    })
+    try {
+      await watch.refresh()
+      expect(onError).not.toHaveBeenCalled()
       expect(watch.isBound()).toBe(false)
     } finally {
       await watch.close()

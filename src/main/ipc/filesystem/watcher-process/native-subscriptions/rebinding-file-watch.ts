@@ -62,7 +62,8 @@ function createRebindingFileWatch(
   path: string,
   onChange: (type: RebindingFileChangeType) => void,
   onError: (error: Error) => void,
-  initial: { deferred: boolean; snapshot: FileSnapshot | null }
+  initial: { deferred: boolean; snapshot: FileSnapshot | null },
+  reportUnboundError?: (error: Error) => void
 ): RebindingFileWatch {
   let watcher: FSWatcher | null = null
   let boundIdentity: string | null = null
@@ -140,7 +141,7 @@ function createRebindingFileWatch(
   }
 
   const reportLostBinding = (): void => {
-    onError(new Error(`File disappeared before its watch could be bound: ${path}`))
+    reportUnboundError?.(new Error(`File disappeared before its watch could be bound: ${path}`))
   }
 
   const refreshOnce = async (): Promise<void> => {
@@ -150,7 +151,7 @@ function createRebindingFileWatch(
     }
     if (read.kind === 'unreadable') {
       if (watcher === null) {
-        onError(read.error)
+        reportUnboundError?.(read.error)
       }
       return
     }
@@ -240,5 +241,11 @@ export function watchFileAcrossReplacementAsync(
   onChange: (type: RebindingFileChangeType) => void,
   onError: (error: Error) => void
 ): RebindingFileWatch {
-  return createRebindingFileWatch(path, onChange, onError, { deferred: true, snapshot: null })
+  return createRebindingFileWatch(
+    path,
+    onChange,
+    onError,
+    { deferred: true, snapshot: null },
+    onError
+  )
 }
