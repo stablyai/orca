@@ -1,6 +1,5 @@
-import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shared/automations/automation-runtime-capabilities'
 import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
-import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
+import { mutationOwner } from './automation-mutation-owner'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
 import { SHARE_BY_AUTOMATION, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
 import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
@@ -57,22 +56,6 @@ import {
 import { AUTOMATION_PROMPT_CACHE_STATS_METHOD } from './automation-prompt-cache-stats'
 
 const userDataPath = (): string => getAppEnvironment().getPath('userData')
-
-function mutationOwner(
-  id: string,
-  expectedOwner: AutomationOwnerPrecondition | undefined,
-  context: RpcContext
-): AutomationOwnerPrecondition | undefined {
-  if (
-    expectedOwner ||
-    context.clientCapabilities === undefined ||
-    context.clientCapabilities.includes(AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY)
-  ) {
-    return expectedOwner
-  }
-  // Legacy clients cannot echo owner metadata, so snapshot it at the RPC boundary.
-  return context.runtime.parts.commands.automations.ownerPrecondition(id) ?? undefined
-}
 
 /** The chat Orca verified the call came from, else the one it names. A session id names a chat only on
  *  its own host, so a paired client's claim names none. */
