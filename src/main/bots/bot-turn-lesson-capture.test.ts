@@ -5,6 +5,8 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '../../shared/agent-session/journal/agent-session-journal-item-key'
+import { acpCompanionDiffKey } from '../../shared/native-chat/tools/native-chat-companion-diff'
 import { createBotTurnContext } from './bot-turn-context'
 import { BOT_FAILED_TURN_LESSON_NOTE } from './bot-turn-lesson-capture'
 import { HELD_BOT_RULES, TAKEN } from './bot-turn-rules.test-fixture'
@@ -15,6 +17,27 @@ const OWNER_MESSAGE: AgentJournalMessageItem = {
   role: 'user',
   blocks: [{ type: 'text', text: 'check deploy' }]
 }
+const OWNER_IMAGE_MESSAGE: AgentJournalMessageItem = {
+  kind: 'message',
+  role: 'user',
+  blocks: [
+    { type: 'text', text: 'look at this screenshot' },
+    { type: 'image-ref', path: '/tmp/screenshot.png' }
+  ]
+}
+const companionDiffItemId = (callId: string, path: string): string =>
+  agentJournalItemKey({
+    provider: 'legacy',
+    agent: 'copilot',
+    sessionId: 's1',
+    recordId: `item:p:s1:${encodeURIComponent(acpCompanionDiffKey(callId, path))}`
+  })
+const payload = (head: string) => ({
+  head,
+  byteLength: Buffer.byteLength(head, 'utf8'),
+  digest: `digest:${head.length}`,
+  truncated: false
+})
 const CONNECTOR_MESSAGE: AgentJournalMessageItem = {
   ...OWNER_MESSAGE,
   origin: 'connector'
@@ -50,7 +73,10 @@ const applyPatchSkill = (relativePath: string): AgentJournalItemBody => ({
   state: 'completed'
 })
 
-function harness(memory: string | null = '- 2026-11-01 ships on Fridays\n') {
+function harness(
+  memory: string | null = '- 2026-11-01 ships on Fridays\n',
+  turnEndWaitMs?: number
+) {
   const files = new Map<string, string>([[join(FOLDER, 'SOUL.md'), 'Be brief.']])
   if (memory !== null) {
     files.set(join(FOLDER, 'MEMORY.md'), memory)
@@ -71,7 +97,18 @@ function harness(memory: string | null = '- 2026-11-01 ships on Fridays\n') {
       return true
     }
   }
-  const context = createBotTurnContext(fs)
+  const context = createBotTurnContext(
+    fs,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    undefined,
+    turnEndWaitMs
+  )
   const items: AgentJournalRenderItem[] = []
   let seq = 0
   let turnCounter = 0
@@ -111,8 +148,15 @@ function harness(memory: string | null = '- 2026-11-01 ships on Fridays\n') {
       }
       return plan
     },
+    launchUpdate: async (message = OWNER_IMAGE_MESSAGE, taken = true, held?: string | null) => {
+      const plan = (await context.launchUpdate?.('s1', message, held)) ?? null
+      if (taken && plan) {
+        plan.given(TAKEN)
+      }
+      return plan
+    },
     endTurn: async (
-      bodies: readonly AgentJournalItemBody[],
+      bodies: readonly (AgentJournalItemBody | { itemId: string; body: AgentJournalItemBody })[],
       options?: { gate?: Promise<void> }
     ) => {
       turnCounter += 1
@@ -124,14 +168,15 @@ function harness(memory: string | null = '- 2026-11-01 ships on Fridays\n') {
         requestedAt: turnCounter * 100,
         completedAt: turnCounter * 100 + 10
       }
-      for (const body of [...bodies, turnBody]) {
+      for (const entry of [...bodies, turnBody]) {
         seq += 1
+        const item = 'itemId' in entry ? entry : { itemId: `i-${seq}`, body: entry }
         items.push({
-          itemId: `i-${seq}`,
+          itemId: item.itemId,
           revision: 1,
           sequence: seq,
           observedAt: turnCounter * 100,
-          body,
+          body: item.body,
           turnScope: { kind: 'thread' }
         })
       }
@@ -216,6 +261,96 @@ it('skips the nudge when the turn recorded a lesson in MEMORY.md, memory/, or bo
     completedEdit('/other/project/skills/deploy/SKILL.md')
   ])
   expect((await withOutsideSkill.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // A shell command that merely quotes an apply_patch envelope without applying it does not suppress.
+  const withQuotedPatch = harness()
+  await withQuotedPatch.start()
+  await withQuotedPatch.plan()
+  await withQuotedPatch.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    {
+      kind: 'tool-call',
+      name: 'exec_command',
+      input: {
+        cmd: "printf '%s\\n' '*** Begin Patch\n*** Add File: skills/deploy/SKILL.md\n+# note\n*** End Patch'"
+      },
+      output: payload('*** Begin Patch\n'),
+      state: 'completed'
+    }
+  ])
+  expect((await withQuotedPatch.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // A companion diff from a failed skill edit does not suppress, whereas a completed one does.
+  const skillPath = join(FOLDER, 'skills/deploy/SKILL.md')
+  const withFailedCompanionDiff = harness()
+  await withFailedCompanionDiff.start()
+  await withFailedCompanionDiff.plan()
+  await withFailedCompanionDiff.endTurn([
+    OWNER_MESSAGE,
+    {
+      kind: 'tool-call',
+      callId: 'call-fail',
+      name: 'acp_edit',
+      input: {},
+      state: 'failed'
+    },
+    {
+      itemId: companionDiffItemId('call-fail', skillPath),
+      body: {
+        kind: 'diff',
+        path: skillPath,
+        patch: payload('+# Deploy\n')
+      }
+    }
+  ])
+  expect((await withFailedCompanionDiff.plan())?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  const withCompletedCompanionDiff = harness()
+  await withCompletedCompanionDiff.start()
+  await withCompletedCompanionDiff.plan()
+  await withCompletedCompanionDiff.endTurn([
+    OWNER_MESSAGE,
+    failedTool(),
+    {
+      kind: 'tool-call',
+      callId: 'call-ok',
+      name: 'acp_edit',
+      input: {},
+      state: 'completed'
+    },
+    {
+      itemId: companionDiffItemId('call-ok', skillPath),
+      body: {
+        kind: 'diff',
+        path: skillPath,
+        patch: payload('+# Deploy\n')
+      }
+    }
+  ])
+  expect(await withCompletedCompanionDiff.plan()).toBeNull()
+})
+
+it('delivers the nudge on direct owner image turns via launchUpdate and clears only when taken', async () => {
+  const chat = harness()
+  await chat.start()
+  await chat.plan()
+  await chat.endTurn([OWNER_MESSAGE, failedTool()])
+
+  // Non-owner launchUpdate turns stay excluded and keep pending state.
+  expect(await chat.launchUpdate(CONNECTOR_MESSAGE)).toBeNull()
+  expect(await chat.launchUpdate(AUTOMATION_MESSAGE)).toBeNull()
+  expect(await chat.mail()).toBeNull()
+
+  // Untaken image turn renders the reminder without consuming it.
+  const untaken = await chat.launchUpdate(OWNER_IMAGE_MESSAGE, false)
+  expect(untaken?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+
+  // Taken image turn delivers and consumes the reminder.
+  const taken = await chat.launchUpdate(OWNER_IMAGE_MESSAGE, true)
+  expect(taken?.text).toContain(BOT_FAILED_TURN_LESSON_NOTE)
+  expect(await chat.launchUpdate(OWNER_IMAGE_MESSAGE, true)).toBeNull()
+  expect(await chat.plan(OWNER_MESSAGE, true)).toBeNull()
 })
 
 it('still arms the nudge when MEMORY.md is missing/unreadable', async () => {
@@ -270,6 +405,23 @@ it('clears pending state on compaction, rewind, or /clear, and ignores stale in-
   expect((await rewound.plan(OWNER_MESSAGE, true, null))?.text ?? '').not.toContain(
     BOT_FAILED_TURN_LESSON_NOTE
   )
+
+  // A late turn-end callback from before an in-place rewind cannot re-arm the reminder.
+  const rewoundLate = harness(undefined, 5)
+  await rewoundLate.start()
+  await rewoundLate.plan()
+  let releaseRewind!: () => void
+  const rewindGate = new Promise<void>((resolve) => {
+    releaseRewind = resolve
+  })
+  await rewoundLate.endTurn([OWNER_MESSAGE, failedTool()], { gate: rewindGate })
+  // In-place rewind runs after turnEndWaitMs expires while the old turn-end callback is still in flight.
+  expect((await rewoundLate.plan(OWNER_MESSAGE, true, null))?.text ?? '').not.toContain(
+    BOT_FAILED_TURN_LESSON_NOTE
+  )
+  releaseRewind()
+  await new Promise((resolve) => setTimeout(resolve, 15))
+  expect((await rewoundLate.plan())?.text ?? '').not.toContain(BOT_FAILED_TURN_LESSON_NOTE)
 
   const cleared = harness()
   await cleared.start()

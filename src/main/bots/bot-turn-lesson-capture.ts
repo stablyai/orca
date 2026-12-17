@@ -5,10 +5,9 @@ import type {
   AgentJournalMessageItem,
   AgentJournalRenderItem
 } from '../../shared/agent-session/journal/agent-session-journal-types'
-import {
-  editFilesFromToolPair,
-  isEditToolName
-} from '../../shared/native-chat/tools/native-chat-edit-normalize'
+import { companionDiffCallIdForItemId } from '../../shared/native-chat/tools/native-chat-companion-diff'
+import { editFilesFromToolPair } from '../../shared/native-chat/tools/native-chat-edit-normalize'
+import { editFilesFromPatchText } from '../../shared/native-chat/tools/native-chat-edit-patch-files'
 import { comparableLocalPath } from '../filesystem/comparable-local-path'
 import { carriesBotFirstRunRules } from './bot-turn-first-run'
 
@@ -60,14 +59,33 @@ export function touchedBotOwnSkill(
   folder: string
 ): boolean {
   const hits = (path: string | null): boolean => isBotOwnSkillPath(folder, path)
-  for (const { body } of rows) {
+  // ACP emits companion diff rows before a tool call finishes; require the owning call to complete.
+  const uncompletedCalls = new Set(
+    rows.flatMap(({ body }) =>
+      body.kind === 'tool-call' && body.callId !== undefined && body.state !== 'completed'
+        ? [body.callId]
+        : []
+    )
+  )
+  for (const item of rows) {
+    const { body } = item
     if (body.kind === 'diff') {
+      const owner = companionDiffCallIdForItemId(item.itemId)
+      if (owner !== null && uncompletedCalls.has(owner)) {
+        continue
+      }
       if (body.paths ? body.paths.some(hits) : hits(body.path)) {
         return true
       }
+      if (!body.patch.truncated) {
+        const parsed = editFilesFromPatchText(body.patch.head, body.path, true, body.paths)
+        if (parsed?.some((file) => hits(file.path) || hits(file.oldPath))) {
+          return true
+        }
+      }
       continue
     }
-    if (body.kind !== 'tool-call' || body.state !== 'completed' || !isEditToolName(body.name)) {
+    if (body.kind !== 'tool-call' || body.state !== 'completed') {
       continue
     }
     const files = editFilesFromToolPair({
@@ -76,7 +94,7 @@ export function touchedBotOwnSkill(
       state: body.state,
       ...(body.output ? { result: { output: body.output.head } } : {})
     })
-    if (files?.some((file) => hits(file.path))) {
+    if (files?.some((file) => hits(file.path) || hits(file.oldPath))) {
       return true
     }
     if (

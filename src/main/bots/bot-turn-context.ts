@@ -21,6 +21,7 @@ import { botLaunchedInstructions, withBotRulesUpdate } from './bot-turn-rules-up
 import {
   type BotTurnGiven as Given,
   botTurnHomeUpdate,
+  botTurnStartFields,
   clearedBotTurnFiles,
   createBotTurnEndWait,
   launchedBotTurnGiven,
@@ -173,7 +174,7 @@ export function createBotTurnContext(
         return null
       }
       const gen = compactions.get(sessionId) ?? 0
-      update(sessionId, rewoundBotTurnFiles(stored, held))
+      update(sessionId, rewoundBotTurnFiles(given.get(sessionId) ?? stored, held))
       const recordedIdle = (given.get(sessionId) ?? stored).idleItems
       const receiptVersion = record.version(stored.botId)
       const [entry, files, topics, unanswered] = await Promise.all([
@@ -184,18 +185,19 @@ export function createBotTurnContext(
           () => null
         )
       ])
-      update(sessionId, {
-        memoryAtStart: fingerprint(files.memory),
-        receiptAtStart: { memory: files.memory, topics, version: receiptVersion },
-        topicsAtStart: botMemoryTopicsKey(topics),
-        ...(entry.topics ? {} : { topics })
-      })
+      update(
+        sessionId,
+        botTurnStartFields(entry, files.memory, topics, botMemoryTopicsKey(topics), receiptVersion)
+      )
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, false)
       const rules = carriesBotFirstRunRules(message)
         ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
         : null
+      const lesson = botTurnLessonNote(entry, message)
       const skillsNow = skillsUpdate(entry)
-      const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text].filter(Boolean)
+      const text = [rules, ...home.updates, skillsNow?.text, unanswered?.text, lesson].filter(
+        Boolean
+      )
       const idleKey = unanswered?.idleKey
       const botContextKeys =
         home.contextKeys || idleKey
@@ -208,7 +210,8 @@ export function createBotTurnContext(
         update(sessionId, {
           ...home.given(),
           ...(skillsNow ? { skills: skillsNow.skills } : {}),
-          ...(idleKey ? { idleItems: idleKey } : {})
+          ...(idleKey ? { idleItems: idleKey } : {}),
+          ...(lesson ? { lessonCapturePending: false } : {})
         })
       })
       const plan =
@@ -228,7 +231,7 @@ export function createBotTurnContext(
         return null
       }
       const gen = compactions.get(sessionId) ?? 0
-      update(sessionId, rewoundBotTurnFiles(stored, held))
+      update(sessionId, rewoundBotTurnFiles(given.get(sessionId) ?? stored, held))
       const recordedIdle = (given.get(sessionId) ?? stored).idleItems
       const receiptVersion = record.version(stored.botId)
       const [entry, files, work, topics, recent, unanswered] = await Promise.all([
@@ -245,12 +248,10 @@ export function createBotTurnContext(
           recordedIdle
         ).catch(() => null)
       ])
-      update(sessionId, {
-        memoryAtStart: fingerprint(files.memory),
-        receiptAtStart: { memory: files.memory, topics, version: receiptVersion },
-        topicsAtStart: botMemoryTopicsKey(topics),
-        ...(entry.topics ? {} : { topics })
-      })
+      update(
+        sessionId,
+        botTurnStartFields(entry, files.memory, topics, botMemoryTopicsKey(topics), receiptVersion)
+      )
       const home = botTurnHomeUpdate(entry, files, topics, receiptVersion, true)
       const skillsNow = skillsUpdate(entry)
       const rules = carriesBotFirstRunRules(message)
