@@ -15,6 +15,7 @@ import type {
 } from '../../../../shared/window-ownership/bot-open-request'
 import * as routing from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
+import * as browser from '@/lib/browser/navigation/http-link-routing'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (orig) =>
   (
@@ -39,6 +40,28 @@ vi.mock('@/components/terminal-pane/host-files/terminal-host-workspace-file', ()
 }))
 
 const home = 'folder:fw-cos'
+it('opens a routed web link once in the current home and rejects a stale home', async () => {
+  const open = vi.spyOn(browser, 'openOwnedHttpLink').mockReturnValue('orca-browser')
+  const request: BotOpenRequest = {
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'web', url: 'https://example.org/pull/7', background: false }
+  }
+  await applyBotOpenRequest(request)
+  expect(open).toHaveBeenCalledWith(
+    'https://example.org/pull/7',
+    expect.objectContaining({
+      worktreeId: home,
+      forceInApp: true,
+      sourceOwner: { kind: 'local' }
+    })
+  )
+  expect(toast.error).not.toHaveBeenCalled()
+  await applyBotOpenRequest({ ...request, homeWorkspaceKey: 'folder:stale' })
+  expect(open).toHaveBeenCalledTimes(1)
+  expect(toast.error).toHaveBeenCalledTimes(1)
+})
 const folder = makeFolderWorkspace({
   id: fixtureCos.folderWorkspaceId,
   name: 'Home',
