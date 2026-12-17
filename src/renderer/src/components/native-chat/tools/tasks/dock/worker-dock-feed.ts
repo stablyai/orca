@@ -29,6 +29,7 @@ const EMPTY: State = { snapshot: null, available: true, rows: new Map(), losses:
 
 class WorkerDockFeed {
   state = EMPTY
+  live = false
   private listeners = new Set<() => void>()
   private details = new Set<() => void>()
   private detailed = false
@@ -93,6 +94,7 @@ class WorkerDockFeed {
         }
       }
     }
+    this.live = this.active
     this.state = {
       snapshot: snapshot ?? this.state.snapshot,
       available,
@@ -110,6 +112,7 @@ class WorkerDockFeed {
     clearTimeout(this.retry)
     this.retry = undefined
     this.active = true
+    this.live = false
     const generation = ++this.generation
     const live = () => generation === this.generation && this.listeners.size > 0
     const lose = (error?: unknown) => {
@@ -118,6 +121,7 @@ class WorkerDockFeed {
       }
       ++this.generation
       this.active = false
+      this.live = false
       this.stop?.()
       this.stop = undefined
       this.publish(null, false)
@@ -177,6 +181,7 @@ class WorkerDockFeed {
         if (!this.listeners.size) {
           ++this.generation
           this.active = false
+          this.live = false
           clearTimeout(this.retry)
           clearTimeout(this.aging)
           this.stop?.()
@@ -263,22 +268,18 @@ export function warmWorkerDockFeed(
     return { release: () => {}, answered: null }
   }
   let settle: (() => void) | undefined
-  const answered =
-    feed.read().snapshot !== null ? null : new Promise<void>((resolve) => (settle = resolve))
+  const answered = feed.live ? null : new Promise<void>((resolve) => (settle = resolve))
   const finish = (): void => {
     settle?.()
     settle = undefined
   }
-  const unsubscribe = feed.subscribe(finish, false)
-  let released = false
+  let unsubscribe: (() => void) | undefined = feed.subscribe(finish, false)
   return {
     answered,
     release: () => {
-      if (!released) {
-        released = true
-        finish()
-        unsubscribe()
-      }
+      finish()
+      unsubscribe?.()
+      unsubscribe = undefined
     }
   }
 }

@@ -170,7 +170,15 @@ export function createReadOwnerStaging({
       releaseStaging(true)
     }, delayMs)
   }
-  const maybeArmCurrentRelease = (): void => {
+  const beginStaging = (): void => {
+    stageRun++
+    stagePendingWaits = 0
+    stageCurrentSeen = false
+    stageDeadline = Date.now() + CATCHUP_STAGE_CAP_MS
+    store.beginStaging()
+    armStageTimer(CATCHUP_STAGE_CAP_MS)
+  }
+  const armCurrentRelease = (): void => {
     if (
       store.isStaging() &&
       !stageCurrentSeen &&
@@ -189,13 +197,13 @@ export function createReadOwnerStaging({
       }
     }
   }
-  const beginStaging = (): void => {
-    stageRun++
-    stagePendingWaits = 0
-    stageCurrentSeen = false
-    stageDeadline = Date.now() + CATCHUP_STAGE_CAP_MS
-    store.beginStaging()
-    armStageTimer(CATCHUP_STAGE_CAP_MS)
+  const apply: typeof store.apply = (action) => {
+    store.apply(action)
+    if (store.isStaging() && action.type === 'older-page') {
+      releaseStaging(true)
+      return
+    }
+    armCurrentRelease()
   }
   const waitForStaging = (ready: Promise<void> | null): void => {
     if (!ready || !store.isStaging()) {
@@ -213,20 +221,11 @@ export function createReadOwnerStaging({
       armStageTimer(remainingCap)
     }
     void ready.finally(() => {
-      if (run !== stageRun || !store.isStaging()) {
-        return
+      if (run === stageRun && store.isStaging()) {
+        stagePendingWaits--
+        armCurrentRelease()
       }
-      stagePendingWaits = Math.max(0, stagePendingWaits - 1)
-      maybeArmCurrentRelease()
     })
-  }
-  const apply: typeof store.apply = (action) => {
-    store.apply(action)
-    if (store.isStaging() && action.type === 'older-page') {
-      releaseStaging(true)
-      return
-    }
-    maybeArmCurrentRelease()
   }
   return { beginStaging, releaseStaging, apply, waitForStaging }
 }

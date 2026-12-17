@@ -47,7 +47,7 @@ export function createReadOwner(
     initialSnapshot
   })
   const { getWorkingSnapshot, trimUnusedHistory } = store
-  const staging = createReadOwnerStaging({
+  const { beginStaging, releaseStaging, apply, waitForStaging } = createReadOwnerStaging({
     sessionId,
     store,
     flushPending: () => transport.flushPending()
@@ -57,22 +57,22 @@ export function createReadOwner(
     () => getWorkingSnapshot().state,
     () => deleteIfUnused()
   )
-  const observePRLinks = target
-    ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
-    : () => {}
-  // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
-  const replyTextInterest = createReadOwnerReplyTextInterest(sessionId, activations)
   const commandCredit = createReadOwnerCommandCredit(store.markStale)
   const transport = createReadOwnerTransport(target, sessionId, {
     getSnapshot: getWorkingSnapshot,
-    replyTextInterest,
-    staging,
+    getReplyTextInterest: () => replyTextInterest,
+    apply,
+    waitForStaging,
     setProviderSession: store.setProviderSession,
     commandListeners,
-    observePRLinks,
+    observePRLinks: target
+      ? createStructuredAgentSessionPRLinkObserver(sessionId, target)
+      : () => {},
     commandCredit,
     invalidateOlderPages: store.invalidateOlderPages
   })
+  // Tool-step and prompt readers share the read but draw no reply text, so they take no live text.
+  const replyTextInterest = createReadOwnerReplyTextInterest(sessionId, activations)
 
   let owner: StructuredAgentSessionReadOwner
   let retained = 0
@@ -108,13 +108,13 @@ export function createReadOwner(
     })
   const startTransport = (effects: StructuredAgentSessionReadEffects): void => {
     if (getWorkingSnapshot().state.epoch !== null) {
-      staging.beginStaging()
+      beginStaging()
     }
     transport.start(effects)
   }
   const stopTransport = (): void => {
     transport.stop()
-    staging.releaseStaging(false)
+    releaseStaging(false)
   }
   const clearResources = (): void => {
     parked = false
@@ -131,7 +131,7 @@ export function createReadOwner(
     sessionId,
     getSnapshot: getWorkingSnapshot,
     setSnapshot: store.setSnapshot,
-    apply: staging.apply,
+    apply,
     captureHistoryReadGuard: () => {
       const stopped = transport.captureHistoryReadGuard()
       const generation = getWorkingSnapshot().olderHistoryGeneration
@@ -178,7 +178,7 @@ export function createReadOwner(
         () => ({ issue: () => {}, settle: () => {} }),
         (c) => c.trackSend(id),
         () => {
-          staging.releaseStaging(true)
+          releaseStaging(true)
           return activity.trackSend(id)
         }
       ),
@@ -187,7 +187,7 @@ export function createReadOwner(
         () => Promise.resolve(),
         (c) => c.admit(intent, valid, effect),
         () => {
-          staging.releaseStaging(true)
+          releaseStaging(true)
           return activity.admit(intent, valid, effect)
         }
       ),
@@ -196,7 +196,7 @@ export function createReadOwner(
         (c) => c.publishCreated(page),
         () => {
           if (getWorkingSnapshot().state.epoch === null) {
-            staging.apply({ type: 'history-page', page })
+            apply({ type: 'history-page', page })
           }
         }
       ),
@@ -300,7 +300,7 @@ export function createReadOwner(
         (c) => c.loadOlder(bound),
         () => {
           // Explicit history navigation must publish immediately instead of hiding pages behind catch-up staging.
-          staging.releaseStaging(true)
+          releaseStaging(true)
           return loadOlderLocal(bound)
         }
       ),
