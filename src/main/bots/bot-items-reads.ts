@@ -1,14 +1,7 @@
 // Item reads beyond one row: a bot's list with exact counts, links by what they point at, and the rows
 // item views need in one round trip.
 import type { BotItemActor, BotItemLinkKind, BotItemStatus } from '../../shared/bots/bot-items'
-import {
-  eventRecordOf,
-  itemRecordOf,
-  linkRecordOf,
-  optionalInteger,
-  statusOf,
-  text
-} from './bot-items-rows'
+import { eventRecordOf, linkRecordOf, optionalInteger, statusOf, text } from './bot-items-rows'
 import type { BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import type { BotItemEventRecord, BotItemLinkRecord, BotItemRecord } from './bot-items-schema'
 import { BotItemsTables } from './bot-items-tables'
@@ -23,50 +16,11 @@ import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 import type { BotItemSlackOrigin } from './bot-item-slack-origin'
+import { peopleScope, readBotItemsList, type BotItemListQuery } from './bot-items-list-read'
 
-export type BotItemListQuery = {
-  botId: string
-  statuses: readonly BotItemStatus[]
-  /** Only these chats' items, counts included. */
-  chatIds?: readonly string[]
-  /** Also include Home Chat handoffs originated from `chatIds` (`made_by.chatId`): group panel only. */
-  viaHandoff?: boolean
-  /** Only these people's items (`botItemListScope`): those acting for any of these teammates'
-   *  accounts, or null for the owner's; absent: everyone's. */
-  actsForAccounts?: readonly string[] | null
-  /** Only items linking this: `item list --link`. */
-  link?: { kind: BotItemLinkKind; ref: string }
-  /** Only these items; the counts stay the whole scope's. */
-  uids?: readonly string[]
-  /** Default: newest change first (`desc`); `asc` reads oldest first. */
-  order?: 'desc' | 'asc'
-  /** Only items whose effective activity (last_activity_at and any snooze wake) is at or before this time. */
-  activeAtMost?: number
-  /** Skip the per-status count scan when the caller already has counts for the same scope. */
-  skipCounts?: boolean
-  limit: number
-  /** The last row of the previous page. */
-  cursor?: { at: number; number: number }
-}
+export { peopleScope, type BotItemListQuery }
 
 export type BotItemClose = { actor: BotItemActor; actsFor: readonly BotRequestAsker[] | null }
-
-/** The list's people part: the owner's own (null), any of these teammates', or everyone's (absent). */
-export function peopleScope(query: Pick<BotItemListQuery, 'actsForAccounts'>): {
-  sql: string
-  args: string[]
-} {
-  const accounts = query.actsForAccounts
-  if (accounts === undefined) {
-    return { sql: '', args: [] }
-  }
-  return accounts === null
-    ? { sql: ' AND items.acts_for_accounts IS NULL', args: [] }
-    : {
-        sql: ' AND EXISTS (SELECT 1 FROM json_each(items.acts_for_accounts) WHERE value IN (SELECT value FROM json_each(?)))',
-        args: [JSON.stringify(accounts)]
-      }
-}
 
 export class BotItemsReads extends BotItemsTables {
   /** Links of a kind to any of these refs, across items. */
@@ -164,89 +118,7 @@ export class BotItemsReads extends BotItemsTables {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
   } {
-    const chat = !query.chatIds
-      ? ''
-      : query.viaHandoff
-        ? " AND (chat_id IN (SELECT value FROM json_each(?)) OR (json_extract(source, '$.kind') = 'home' AND json_extract(made_by, '$.chatId') IN (SELECT value FROM json_each(?))))"
-        : ' AND chat_id IN (SELECT value FROM json_each(?))'
-    const link = query.link
-      ? ' AND uid IN (SELECT item_uid FROM item_links WHERE kind = ? AND ref = ?)'
-      : ''
-    const person = peopleScope(query)
-    const scope = `owner_bot_id = ?${chat}${person.sql}${link}`
-    const chatJson = query.chatIds ? JSON.stringify(query.chatIds) : null
-    const scopeArgs = [
-      query.botId,
-      ...(chatJson !== null ? (query.viaHandoff ? [chatJson, chatJson] : [chatJson]) : []),
-      ...person.args,
-      ...(query.link ? [query.link.kind, query.link.ref] : [])
-    ]
-    const counts: Partial<Record<BotItemStatus, number>> = {}
-    if (!query.skipCounts) {
-      for (const row of this.db
-        .prepare(`SELECT status, COUNT(*) AS count FROM items WHERE ${scope} GROUP BY status`)
-        .all(...scopeArgs)) {
-        counts[statusOf(row.status)] = Number(row.count ?? 0)
-      }
-    }
-    // Named items are looked up by uid (CROSS JOIN keeps that order), not found in the bot's scan.
-    const from = query.uids
-      ? 'json_each(?) AS named CROSS JOIN items WHERE items.uid = named.value AND'
-      : 'items WHERE'
-    const single = query.statuses.length === 1 ? query.statuses[0] : undefined
-    const literalStatus = single === 'planned' || single === 'needs_you' ? single : null
-    const statusClause = literalStatus
-      ? ` AND status = '${literalStatus}'`
-      : single
-        ? ' AND status = ?'
-        : ' AND status IN (SELECT value FROM json_each(?))'
-    const activity =
-      query.activeAtMost !== undefined
-        ? 'MAX(last_activity_at, COALESCE(snoozed_until, last_activity_at))'
-        : 'last_activity_at'
-    const activeAtMost = query.activeAtMost !== undefined ? ` AND ${activity} <= ?` : ''
-    const asc = query.order === 'asc'
-    const cmp = asc ? '>' : '<'
-    const dir = asc ? 'ASC' : 'DESC'
-    const baseWhere = `${from} ${scope}${statusClause}`
-    const baseArgs = [
-      ...(query.uids ? [JSON.stringify(query.uids)] : []),
-      ...scopeArgs,
-      ...(literalStatus ? [] : [single ?? JSON.stringify(query.statuses)])
-    ]
-    const activeAtMostArgs = query.activeAtMost !== undefined ? [query.activeAtMost] : []
-    if (!query.cursor) {
-      const items = this.db
-        .prepare(
-          `SELECT ${this.columns.items} FROM ${baseWhere}${activeAtMost}
-           ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
-        )
-        .all(...baseArgs, ...activeAtMostArgs, query.limit)
-        .map(itemRecordOf)
-      return { items, counts }
-    }
-    // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
-    const sameAt =
-      query.activeAtMost === undefined || query.cursor.at <= query.activeAtMost
-        ? this.db
-            .prepare(
-              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} = ? AND number ${cmp} ?
-               ORDER BY number ${dir} LIMIT ?`
-            )
-            .all(...baseArgs, query.cursor.at, query.cursor.number, query.limit)
-        : []
-    const remaining = query.limit - sameAt.length
-    const afterAt =
-      remaining > 0 &&
-      (!asc || query.activeAtMost === undefined || query.cursor.at < query.activeAtMost)
-        ? this.db
-            .prepare(
-              `SELECT ${this.columns.items} FROM ${baseWhere} AND ${activity} ${cmp} ?${activeAtMost}
-               ORDER BY ${activity} ${dir}, number ${dir} LIMIT ?`
-            )
-            .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
-        : []
-    return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
+    return readBotItemsList(this.db, this.columns.items, query)
   }
 
   /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */
