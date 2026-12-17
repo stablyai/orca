@@ -2,14 +2,15 @@ import type { AgentProviderSessionMetadata } from '../../../../../../../shared/a
 import { startStructuredAgentSessionReadTransport } from './structured-agent-session-read-transport'
 import { nativeChatShowsPromptSuggestions } from '../../../../../../../shared/native-chat/settings/native-chat-appearance-settings'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { StructuredAgentSessionAction } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { createReadOwnerCommandCredit } from './structured-agent-session-read-owner-command-credit'
 import { createStructuredAgentSessionReadHydrate } from './structured-agent-session-read-hydrate'
 import type { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
+import { warmWorkerDockFeed } from '../../../tools/tasks/dock/worker-dock-feed'
+import type { createReadOwnerReplyTextInterest } from './structured-agent-session-reply-text-interest'
+import type { createReadOwnerStaging } from './structured-agent-session-read-snapshot-store'
 import type {
   StructuredAgentSessionReadEffects,
-  StructuredAgentSessionReadSnapshot,
-  StructuredAgentSessionReplyTextInterest
+  StructuredAgentSessionReadSnapshot
 } from './structured-agent-session-read-owner-contract'
 
 export function createReadOwnerTransport(
@@ -17,8 +18,8 @@ export function createReadOwnerTransport(
   sessionId: string,
   {
     getSnapshot,
-    getReplyText,
-    apply,
+    replyTextInterest,
+    staging,
     setProviderSession,
     commandListeners,
     observePRLinks,
@@ -26,8 +27,8 @@ export function createReadOwnerTransport(
     invalidateOlderPages
   }: {
     getSnapshot: () => StructuredAgentSessionReadSnapshot
-    getReplyText: () => StructuredAgentSessionReplyTextInterest
-    apply: (action: StructuredAgentSessionAction) => void
+    replyTextInterest: ReturnType<typeof createReadOwnerReplyTextInterest>
+    staging: Pick<ReturnType<typeof createReadOwnerStaging>, 'apply' | 'waitForStaging'>
     setProviderSession: (providerSession: AgentProviderSessionMetadata | undefined) => void
     commandListeners: ReadonlySet<() => void>
     observePRLinks: ReturnType<typeof createStructuredAgentSessionPRLinkObserver>
@@ -37,13 +38,35 @@ export function createReadOwnerTransport(
 ) {
   let stopActiveRun: (() => void) | null = null
   let flushActiveRun: (() => void) | null = null
+  let warmDock: { source: string; release: () => void } | null = null
+  const releaseWarmDock = (): void => {
+    warmDock?.release()
+    warmDock = null
+  }
+  const observeWorkerDock = (): void => {
+    const presence = replyTextInterest.shown()
+      ? getSnapshot().state.backgroundTasks?.workerDock
+      : undefined
+    if (!target || !presence?.open) {
+      releaseWarmDock()
+      return
+    }
+    const source = presence.revision.split(':')[0] ?? ''
+    if (warmDock && warmDock.source === source) {
+      return
+    }
+    releaseWarmDock()
+    const warm = warmWorkerDockFeed(target, sessionId, presence)
+    warmDock = { source, release: warm.release }
+    staging.waitForStaging(warm.answered)
+  }
   const retiredHistoryRead = (): boolean => true
   let captureActiveHistoryReadGuard = (): (() => boolean) => retiredHistoryRead
   const hydrate = createStructuredAgentSessionReadHydrate({
     target,
     sessionId,
     getState: () => getSnapshot().state,
-    apply,
+    apply: staging.apply,
     setProviderSession
   })
 
@@ -52,17 +75,17 @@ export function createReadOwnerTransport(
       return
     }
     if (getSnapshot().state.epoch === null) {
-      apply({ type: 'loading' })
+      staging.apply({ type: 'loading' })
     }
     const transport = startStructuredAgentSessionReadTransport({
       showsPromptSuggestions: nativeChatShowsPromptSuggestions(effects.getState().settings),
-      replyText: getReplyText(),
+      replyText: replyTextInterest.replyText,
       subscribeRetryNow: effects.subscribeRetryNow,
-      applyRequests: apply,
+      applyRequests: staging.apply,
       applyEvent: (event, options) => {
         const lostCommands =
           getSnapshot().state.commands != null && 'commands' in event && event.commands === null
-        apply({ type: 'event', event, ...options })
+        staging.apply({ type: 'event', event, ...options })
         if (
           event.type !== 'end' &&
           (event.commandsChanged || options?.opensSubscription || lostCommands)
@@ -70,13 +93,14 @@ export function createReadOwnerTransport(
           commandListeners.forEach((listener) => listener())
         }
         observePRLinks(event, effects.getState)
+        observeWorkerDock()
       },
       applyError: (message, refusal) => {
         // After loading, transport failures retain history while retrying; host refusals are explicit answers to show.
         if (getSnapshot().state.epoch !== null && refusal === undefined) {
           return
         }
-        apply({ type: 'error', message, refusal })
+        staging.apply({ type: 'error', message, refusal })
       },
       getCursor: () => getSnapshot().state.cursor,
       ...commandCredit.forRun(),
@@ -91,6 +115,7 @@ export function createReadOwnerTransport(
       captureActiveHistoryReadGuard = () => retiredHistoryRead
       flushActiveRun = null
       transport.dispose()
+      releaseWarmDock()
       stopActiveRun = null
       commandCredit.lost()
     }
