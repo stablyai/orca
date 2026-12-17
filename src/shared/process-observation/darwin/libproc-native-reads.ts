@@ -103,17 +103,20 @@ function submitRead(addon: LibprocAddon, query: LibprocQuery, key: string): Nati
   return read
 }
 
-function waitForSlot(timeoutMs: number): Promise<void> {
+function waitForSlot(deadline: number): Promise<boolean> {
   return new Promise((resolve) => {
     const waiter = (): void => {
       clearTimeout(timer)
-      resolve()
+      resolve(true)
     }
     slotWaiters.add(waiter)
-    const timer = setTimeout(() => {
-      slotWaiters.delete(waiter)
-      resolve()
-    }, timeoutMs)
+    const timer = setTimeout(
+      () => {
+        slotWaiters.delete(waiter)
+        resolve(false)
+      },
+      Math.max(0, deadline - monotonicNow())
+    )
   })
 }
 
@@ -136,21 +139,21 @@ export async function readFreshNativeTable(
     } else if (poolStalled) {
       return 'stalled'
     } else {
-      const remaining = deadline - monotonicNow()
-      if (remaining > 0) {
-        await waitForSlot(remaining)
-      }
-      // A completion can wake the queue before an overdue timer runs.
-      const now = monotonicNow()
-      if (now < deadline) {
+      if (await waitForSlot(deadline)) {
+        // A completion can wake an overdue caller before its timer. Spend no more time on either path.
+        if (monotonicNow() >= deadline) {
+          return DEADLINE_PASSED
+        }
         continue
       }
-      if (!hasNativeReadSlot()) {
-        poolStalled = true
-        if (now >= nextStallWarning) {
-          nextStallWarning = now + STALL_WARNING_INTERVAL_MS
-          console.warn('[process-table] native reads at capacity; using ps until a slot opens')
-        }
+      if (hasNativeReadSlot()) {
+        return DEADLINE_PASSED
+      }
+      poolStalled = true
+      const now = monotonicNow()
+      if (now >= nextStallWarning) {
+        nextStallWarning = now + STALL_WARNING_INTERVAL_MS
+        console.warn('[process-table] native reads at capacity; using ps until a slot opens')
       }
       return 'stalled'
     }
