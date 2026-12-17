@@ -1,14 +1,6 @@
 import { useContext, useRef, useState, useSyncExternalStore } from 'react'
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
-import {
-  Copy,
-  GitFork,
-  MessageSquarePlus,
-  Pencil,
-  TextSelect,
-  Trash2,
-  X
-} from 'lucide-react-native'
+import { Alert } from 'react-native'
+import { Copy, GitFork, MessageSquarePlus, Pencil, TextSelect, Trash2 } from 'lucide-react-native'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import {
   ActionSheetContent,
@@ -17,10 +9,6 @@ import {
 import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
 import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
-import { useWindowSafeAreaInsets } from '../../../../layout/side-safe-area'
-import { spacing, typography, pressedStyle } from '../../../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-display-copy'
@@ -32,6 +20,8 @@ import { useMobileMessageTime } from '../messages/use-mobile-message-time'
 import { MobileNativeChatRewindContext } from './mobile-native-chat-rewind-context'
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 
+import { MobileNativeChatSelectTextScreen } from './MobileNativeChatSelectTextScreen'
+
 const NO_SUBSCRIBE = () => () => {}
 
 type Props = {
@@ -39,13 +29,15 @@ type Props = {
   rewindable?: true
   rewindUnavailableMessage?: string
   onClose: () => void
+  onQuote?: (selection: string) => void
 }
 
 export function MobileNativeChatMessageActionsSheet({
   message,
   rewindable,
   rewindUnavailableMessage,
-  onClose
+  onClose,
+  onQuote
 }: Props): React.JSX.Element {
   const t = useMobileTranslation()
   const clipboard = useClipboardWriter()
@@ -213,72 +205,14 @@ export function MobileNativeChatMessageActionsSheet({
           }
         />
       </BottomDrawer>
-      {selecting ? <SelectTextScreen text={text} onClose={onClose} /> : null}
+      {selecting ? (
+        <MobileNativeChatSelectTextScreen
+          text={text}
+          agentReply={message.role === 'assistant'}
+          onClose={onClose}
+          onQuote={onQuote}
+        />
+      ) : null}
     </>
   )
 }
-
-function SelectTextScreen({
-  text,
-  onClose
-}: {
-  text: string
-  onClose: () => void
-}): React.JSX.Element {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const insets = useWindowSafeAreaInsets()
-  return (
-    <Modal visible animationType="slide" onRequestClose={onClose}>
-      <View
-        style={[
-          styles.screen,
-          {
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left
-          }
-        ]}
-      >
-        <View style={styles.header}>
-          <Text style={styles.title}>
-            {t('chat.messageActionsSheet.selectText', 'Select text')}
-          </Text>
-          <Pressable
-            onPress={onClose}
-            hitSlop={12}
-            accessibilityLabel={t('common.close', 'Close')}
-            accessibilityRole="button"
-            style={({ pressed }) => [styles.close, pressed && pressedStyle]}
-          >
-            <X size={20} color={colors.textSecondary} />
-          </Pressable>
-        </View>
-        <ScrollView contentContainerStyle={styles.body}>
-          <Text selectable style={styles.text}>
-            {text}
-          </Text>
-        </ScrollView>
-      </View>
-    </Modal>
-  )
-}
-
-const stylesSheet = themedStyleSheet((colors) => ({
-  screen: { flex: 1, backgroundColor: colors.bgBase },
-  header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  title: { color: colors.textPrimary, fontSize: typography.titleSize, fontWeight: '600' },
-  close: { padding: spacing.xs },
-  body: { padding: spacing.lg },
-  text: { color: colors.textPrimary, fontSize: typography.bodySize, lineHeight: 22 }
-}))

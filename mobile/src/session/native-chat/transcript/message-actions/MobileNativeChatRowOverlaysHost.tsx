@@ -1,4 +1,16 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
+import {
+  appendNativeChatQuote,
+  formatNativeChatQuote
+} from '../../../../../../src/shared/native-chat/input/quotes/native-chat-quote-selection'
 import type { AgentSessionRewindSurface } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
@@ -41,6 +53,7 @@ export function MobileNativeChatRowOverlaysHost({
   linkOpenMode,
   rewind,
   rewindUnavailable = null,
+  setComposerDraft,
   children
 }: {
   conversation: MobileNativeChatConversation
@@ -51,6 +64,7 @@ export function MobileNativeChatRowOverlaysHost({
   /** The chat's "Rewind to here"; absent where it can't rewind. */
   rewind?: AgentSessionRewindSurface
   rewindUnavailable?: MobileNativeChatRewindUnavailable | null
+  setComposerDraft?: Dispatch<SetStateAction<string>>
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -125,11 +139,19 @@ export function MobileNativeChatRowOverlaysHost({
         rewindable={shown.actionsFor.rewindable}
         rewindUnavailableMessage={unavailableLine}
         onClose={close}
+        onQuote={
+          setComposerDraft
+            ? (selection) =>
+                setComposerDraft((draft) =>
+                  appendNativeChatQuote(draft, formatNativeChatQuote(selection))
+                )
+            : undefined
+        }
       />
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine])
+  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine, setComposerDraft])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>
