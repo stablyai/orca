@@ -18,6 +18,7 @@ import {
   marked
 } from 'marked'
 import { ORDERED_LIST_MARKER_PATTERN } from '@tiptap/extension-list'
+import type { Nodes } from 'mdast'
 import remarkCjkFriendly from 'remark-cjk-friendly/parseOnly'
 import remarkParse from 'remark-parse'
 import { unified } from 'unified'
@@ -32,21 +33,22 @@ function cjkEmphasisSpans(source: string) {
     return undefined
   }
   const spans = new Map<number, { type: 'strong' | 'em'; end: number }>()
-  for (const block of emphasisParser.parse(source).children) {
-    if (block.type !== 'paragraph') {
-      continue
-    }
-    for (const node of block.children) {
-      if (node.type !== 'strong' && node.type !== 'emphasis') {
-        continue
-      }
+  // Walk every block: an inline run can start with a list, quote or heading marker
+  // (for example inside italics), and Remark would then nest the emphasis below it.
+  const visit = (node: Nodes) => {
+    if (node.type === 'strong' || node.type === 'emphasis') {
       const start = node.position?.start.offset
       const end = node.position?.end.offset
       if (start !== undefined && end !== undefined && source[start] === '*') {
         spans.set(start, { type: node.type === 'strong' ? 'strong' : 'em', end })
       }
+      return
+    }
+    if ('children' in node) {
+      node.children.forEach(visit)
     }
   }
+  visit(emphasisParser.parse(source))
   return spans
 }
 

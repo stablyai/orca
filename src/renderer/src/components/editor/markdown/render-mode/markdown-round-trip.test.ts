@@ -98,6 +98,18 @@ describe('rich markdown round trip', () => {
     }
   })
 
+  it('keeps CJK bold inside italics that start with a block marker', () => {
+    const editor = createTestEditor('*- **注意：**文字* *> **「甲」**和*')
+    try {
+      expect(editor.getHTML()).toBe(
+        '<p><em>- </em><strong><em>注意：</em></strong><em>文字</em> ' +
+          '<em>&gt; </em><strong><em>「甲」</em></strong><em>和</em></p>'
+      )
+    } finally {
+      editor.destroy()
+    }
+  })
+
   it('preserves an image in a details summary across an edit', () => {
     expect(
       markdownAfterTextReplace(
