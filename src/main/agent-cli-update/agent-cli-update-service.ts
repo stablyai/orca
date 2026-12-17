@@ -38,7 +38,7 @@ import { runAgentCliUpdater, type UpdaterRun } from './agent-cli-updater-process
 import { PrioritySemaphore } from '../../shared/concurrency/priority-semaphore'
 import { manualUpdateResult } from './agent-cli-updater-output'
 import { agentCliUpdateCommand, agentCliUpdaterLaunch } from './agent-cli-updater-environment'
-import { watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
+import { cleanupNpmRunLogs, watchNpmRuns, type NpmRunLogs } from './agent-cli-npm-failure'
 import { AGENT_CLI_UPDATES_AT_ONCE } from '../../shared/agent-launch/installation/agent-cli-update-runs'
 import { notifyAgentCliUpdateFinished } from './agent-cli-update-events'
 
@@ -225,47 +225,51 @@ async function updateAgentCli(
   }
   // Where a manual update's npm runs log, for its failure to read what npm reported.
   const npm: NpmRunLogs = {}
-  let result: UpdaterRun
-  const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
   try {
-    const { auto } = run
-    const valid = () => !auto || (run.auto === auto && auto.valid() && !auto.signal.aborted)
-    if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
-      return { ok: false, output: 'Update deferred' }
+    let result: UpdaterRun
+    const release = await installers.acquire(() => (run.manual ? 0 : 1), run.auto?.signal)
+    try {
+      const { auto } = run
+      const valid = () => !auto || (run.auto === auto && auto.valid() && !auto.signal.aborted)
+      if (auto && (!version || !valid() || !(await auto.admit(cli, version)) || !valid())) {
+        return { ok: false, output: 'Update deferred' }
+      }
+      const launch = await agentCliUpdaterLaunch(agent, cli)
+      result = await runAgentCliUpdater({
+        valid,
+        onStart: () => {
+          run.started = true
+          run.auto?.onStart()
+        },
+        program: launch.program,
+        args: plan.args,
+        cwd: homedir(),
+        env: await watchNpmRuns(auto ? null : npm, agent, launch.env)
+      })
+    } catch (error) {
+      return { ok: false, output: error instanceof Error ? error.message : String(error), command }
+    } finally {
+      release()
+      if (run.started) {
+        agentModelCatalogStore.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
+      }
     }
-    const launch = await agentCliUpdaterLaunch(agent, cli)
-    result = await runAgentCliUpdater({
-      valid,
-      onStart: () => {
-        run.started = true
-        run.auto?.onStart()
-      },
-      program: launch.program,
-      args: plan.args,
-      cwd: homedir(),
-      env: await watchNpmRuns(auto ? null : npm, agent, launch.env)
-    })
-  } catch (error) {
-    return { ok: false, output: error instanceof Error ? error.message : String(error), command }
+    // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
+    const updated = (await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli
+    forgetInstalledVersion(cli)
+    const after = await installedVersion(agent, updated, 'fresh')
+    const target = run.auto?.targetVersion
+    if (target) {
+      if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
+        return { ok: false, output: "Couldn't verify update", command }
+      }
+      return { ok: true }
+    }
+    const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
+    return await manualUpdateResult(agent, updated, after, latest, result, command, npm)
   } finally {
-    release()
-    if (run.started) {
-      agentModelCatalogStore.expireLaunchScopes((catalogAgent) => catalogAgent === agent)
-    }
+    await cleanupNpmRunLogs(npm)
   }
-  // The update may move the binary or leave its launcher untouched, so the CLI a new chat finds is read anew.
-  const updated = (await findOwnAgentCli(agent, settings).catch(() => null)) ?? cli
-  forgetInstalledVersion(cli)
-  const after = await installedVersion(agent, updated, 'fresh')
-  const target = run.auto?.targetVersion
-  if (target) {
-    if (!after || !isValidAppVersion(after) || compareAppVersions(after, target) < 0) {
-      return { ok: false, output: "Couldn't verify update", command }
-    }
-    return { ok: true }
-  }
-  const latest = after ? await latestReleaseFor(agent, updated, after, true) : null
-  return manualUpdateResult(agent, updated, after, latest, result, command, npm)
 }
 
 /** Joins an update of `agent` already running on this host. */

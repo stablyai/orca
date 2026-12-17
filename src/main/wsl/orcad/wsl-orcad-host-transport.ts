@@ -182,6 +182,8 @@ export function createWslOrcadHostTransport(
   // A fence runs before every guest command of a derived transport; the loops stay shared.
   const build = (fence: string | null): WslOrcadHostTransport => {
     const fenced = (command: string): string => (fence ? `${fence} ${command}` : command)
+    const guestSource = (localDir: string): string | null =>
+      options.uploadSource === 'guest-mount' ? wslGuestSourcePath(localDir, target.distro) : null
     const transport: WslOrcadHostTransport = {
       // wrapCommand is SSH-only; WSL starts sh directly without a login shell.
       exec: (command, execOptions) => open(['sh', '-c', fenced(command)], execOptions),
@@ -235,16 +237,15 @@ export function createWslOrcadHostTransport(
       getTarget: () => target,
       writeFile: (remotePath, contents, fileOptions) =>
         writeStringViaExecStdin(transport, remotePath, contents, { signal: fileOptions?.signal }),
+      uploadPrivatePayload: (source, destination, signal) =>
+        uploadDirectoryIntoWsl(transport, source, guestSource(source), destination, {
+          signal,
+          privatePayload: true
+        }),
       uploadDirectory: (localDir, remoteDir, fileOptions) =>
-        uploadDirectoryIntoWsl(
-          transport,
-          localDir,
-          options.uploadSource === 'guest-mount'
-            ? wslGuestSourcePath(localDir, target.distro)
-            : null,
-          remoteDir,
-          { signal: fileOptions?.signal }
-        )
+        uploadDirectoryIntoWsl(transport, localDir, guestSource(localDir), remoteDir, {
+          signal: fileOptions?.signal
+        })
     }
     return transport
   }

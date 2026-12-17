@@ -7,10 +7,12 @@ import {
   REAL_VOLTA_CMD
 } from '../../packages/process-host/src/__fixtures__/windows-cmd-shim-bodies'
 
-const { resolveCliCommandAsync, launchEnv } = vi.hoisted(() => {
+const { fetchMock, resolveCliCommandAsync, launchEnv } = vi.hoisted(() => {
   const launchEnv: Record<string, string> = { PATH: '' }
-  return { resolveCliCommandAsync: vi.fn(), launchEnv }
+  return { fetchMock: vi.fn(), resolveCliCommandAsync: vi.fn(), launchEnv }
 })
+
+vi.mock('../network/http-client', () => ({ getMainHttpClient: () => ({ fetch: fetchMock }) }))
 
 vi.mock('../../shared/shell/command-resolution/node-cli-command-async-resolution', () => ({
   resolveCliCommandAsync
@@ -23,8 +25,12 @@ vi.mock('../orca-profiles/profile-storage-paths', () => ({
 }))
 vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
 // The host's package managers are not part of these cases.
-vi.mock('./agent-cli-system-package', () => ({ systemPackageFor: async () => null }))
+vi.mock('./agent-cli-system-package', () => ({
+  systemPackageFor: async () => null,
+  invalidateSystemPackages: () => {}
+}))
 
+import { invalidateAgentCliReleaseCache } from './agent-cli-latest-release'
 import { findOwnAgentCli, unwritableInstallDirectory } from './agent-cli-own-install'
 import { latestReleaseFor, updatePlan } from './agent-cli-update-plan'
 import { agentCliUpdaterLaunch } from './agent-cli-updater-environment'
@@ -69,6 +75,8 @@ describe('a Windows .cmd on PATH', () => {
 describe('a Volta shim on PATH', () => {
   let home: string
   beforeEach(async () => {
+    fetchMock.mockReset()
+    invalidateAgentCliReleaseCache()
     home = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-volta-')))
     launchEnv.CLAUDE_CONFIG_DIR = home
     await writeFile(join(home, 'settings.json'), '{"autoUpdatesChannel":"stable"}')
@@ -79,6 +87,11 @@ describe('a Volta shim on PATH', () => {
   })
   afterEach(async () => {
     delete launchEnv.CLAUDE_CONFIG_DIR
+    delete launchEnv.VOLTA_HOME
+    delete launchEnv.volta_home
+    delete launchEnv.LOCALAPPDATA
+    delete launchEnv.localappdata
+    delete launchEnv.USERPROFILE
     await rm(home, { recursive: true, force: true })
   })
 
@@ -123,6 +136,121 @@ describe('a Volta shim on PATH', () => {
     await writeFile(join(folder, 'package.json'), '{"version":"0.177.3"}')
     const cli = await findOwnAgentCli('codex', {})
     expect(cli && (await latestReleaseFor('codex', cli, '0.170.0'))).toBeNull()
+  })
+
+  // STA-30003: Windows PATH junction / symlink outside Volta pointing to Volta's bin dir,
+  // plus VOLTA_HOME / LOCALAPPDATA / USERPROFILE fallbacks without misclassifying non-Volta shims.
+  it('detects a Windows Volta .cmd shim reached through a PATH junction or VOLTA_HOME', async () => {
+    const outside = await realpath(await mkdtemp(join(tmpdir(), 'agent-cli-own-install-junction-')))
+    try {
+      const target = await install('codex', '@openai/codex', 'codex.cmd', 'codex.cmd')
+      const junction = join(outside, 'volta-bin')
+      await symlink(join(home, 'bin'), junction, process.platform === 'win32' ? 'junction' : 'dir')
+      resolveCliCommandAsync.mockResolvedValue(join(junction, 'codex.cmd'))
+      const viaJunction = await findOwnAgentCli('codex', {})
+      expect(viaJunction?.realPath).toBe(target)
+      expect(viaJunction && updatePlan('codex', viaJunction, '0.177.3')).toEqual({
+        runnable: false,
+        command: 'volta install @openai/codex@latest'
+      })
+
+      if (process.platform !== 'win32') {
+        const linkDir = join(outside, 'file-link')
+        await mkdir(linkDir, { recursive: true })
+        await symlink(join(home, 'bin', 'codex.cmd'), join(linkDir, 'codex.cmd'))
+        resolveCliCommandAsync.mockResolvedValue(join(linkDir, 'codex.cmd'))
+        expect((await findOwnAgentCli('codex', {}))?.realPath).toBe(target)
+      }
+
+      // Relocated Volta .cmd shim resolves via case-insensitive VOLTA_HOME.
+      launchEnv.volta_home = home
+      await writeFile(join(outside, 'codex.cmd'), REAL_VOLTA_CMD)
+      resolveCliCommandAsync.mockResolvedValue(join(outside, 'codex.cmd'))
+      const viaVoltaHome = await findOwnAgentCli('codex', {})
+      expect(viaVoltaHome?.realPath).toBe(target)
+      expect(viaVoltaHome && updatePlan('codex', viaVoltaHome, '0.177.3')).toEqual({
+        runnable: false,
+        command: 'volta install @openai/codex@latest'
+      })
+
+      // Default Windows %LOCALAPPDATA%\Volta and %USERPROFILE%\AppData\Local\Volta resolve when VOLTA_HOME is unset.
+      delete launchEnv.volta_home
+      const userProfile = join(outside, 'user-profile')
+      const localAppData = join(userProfile, 'AppData', 'Local')
+      const defaultVolta = join(localAppData, 'Volta')
+      await mkdir(join(defaultVolta, 'tools/user/bins'), { recursive: true })
+      await writeFile(
+        join(defaultVolta, 'tools/user/bins/codex.json'),
+        JSON.stringify({
+          name: 'codex',
+          package: '@openai/codex',
+          version: '1.0.0',
+          manager: 'Npm'
+        })
+      )
+      const defaultTarget = join(defaultVolta, 'tools/image/packages/@openai/codex/codex.cmd')
+      await mkdir(dirname(defaultTarget), { recursive: true })
+      await writeFile(defaultTarget, '')
+
+      launchEnv.localappdata = localAppData
+      resolveCliCommandAsync.mockResolvedValue(join(outside, 'codex.cmd'))
+      expect((await findOwnAgentCli('codex', {}))?.realPath).toBe(defaultTarget)
+
+      delete launchEnv.localappdata
+      launchEnv.USERPROFILE = userProfile
+      expect((await findOwnAgentCli('codex', {}))?.realPath).toBe(defaultTarget)
+
+      // Non-Volta .cmd (even in Volta's own bin/ beside codex.json) and native .exe never match Volta.
+      delete launchEnv.USERPROFILE
+      launchEnv.VOLTA_HOME = home
+      await writeFile(join(home, 'bin', 'codex.cmd'), REAL_CODEX_CMD)
+      resolveCliCommandAsync.mockResolvedValue(join(home, 'bin', 'codex.cmd'))
+      const npmInVoltaBin = await findOwnAgentCli('codex', {})
+      expect(npmInVoltaBin?.managedPackage).toBeUndefined()
+      expect(npmInVoltaBin && updatePlan('codex', npmInVoltaBin, '0.177.3')).toEqual({
+        runnable: true,
+        args: ['update']
+      })
+
+      await writeFile(join(home, 'bin', 'codex.exe'), '')
+      resolveCliCommandAsync.mockResolvedValue(join(home, 'bin', 'codex.exe'))
+      expect((await findOwnAgentCli('codex', {}))?.managedPackage).toBeUndefined()
+    } finally {
+      await rm(outside, { recursive: true, force: true })
+    }
+  })
+
+  // STA-30004: Private/custom packages installed with Volta must never query registry.npmjs.org
+  // and must stay Volta-owned even for agents whose non-Volta plan skips writesInstall.
+  it('never queries the public npm registry for private or mismatched Volta packages', async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ version: '9.9.9' }), { status: 200 }))
+    const privateCases = [
+      ['codex', 'codex', '@corp/codex', '1.0.0'],
+      ['codex', 'codex', 'corp-codex', '1.0.0'],
+      ['claude', 'claude', '@openai/codex', '1.0.0'],
+      ['copilot', 'copilot', '@corp/copilot', '1.0.0'],
+      ['kimi', 'kimi', '@corp/kimi', '1.0.0'],
+      ['qwen-code', 'qwen', '@corp/qwen-code', '0.25.0']
+    ] as const
+    for (const [agent, bin, pkg, version] of privateCases) {
+      await install(bin, pkg, `${bin}.cmd`, `${bin}.cmd`)
+      const cli = await findOwnAgentCli(agent, {})
+      expect(cli && updatePlan(agent, cli, version)).toEqual({
+        runnable: false,
+        command: `volta install ${pkg}@latest`
+      })
+      expect(cli && (await latestReleaseFor(agent, cli, version))).toBeNull()
+    }
+    expect(fetchMock).not.toHaveBeenCalled()
+
+    // Official public npm packages installed with Volta still check the public registry.
+    await install('codex', '@openai/codex', 'codex.cmd', 'codex.cmd')
+    const official = await findOwnAgentCli('codex', {})
+    expect(official && (await latestReleaseFor('codex', official, '0.170.0'))).toBe('9.9.9')
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://registry.npmjs.org/@openai%2fcodex/latest',
+      expect.anything()
+    )
   })
 })
 
