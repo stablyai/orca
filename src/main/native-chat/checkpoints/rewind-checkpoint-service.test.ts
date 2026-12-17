@@ -210,33 +210,45 @@ describe('RewindCheckpointService', () => {
     expect(await git(repo, ['branch', '--show-current'])).toBe('main')
   })
 
-  it('bounds a turn diff by the checkpoint before it and the one before the next turn', async () => {
+  it('bounds a turn diff by the checkpoints around it, and only for files its session directory holds', async () => {
     const repo = await createRepo()
     const { db, storage } = createSqliteStorage()
     seedTurnOpeners(db, ['orca:send:m1', 'orca:send:m2'])
     const service = new RewindCheckpointService(storage, silentLogger)
+    // The chat runs in a subfolder, so its checkpoints stage only what lies under it.
+    const session = path.join(repo, 'sub')
+    await mkdir(session, { recursive: true })
+    await writeFile(path.join(session, 'inside.txt'), 'v1\n', 'utf8')
+    await writeFile(path.join(repo, '.gitignore'), 'ignored.tmp\n', 'utf8')
+    await writeFile(path.join(repo, 'outside.txt'), 'v1\n', 'utf8')
+    await git(repo, ['add', '.'])
+    await git(repo, ['commit', '-qm', 'layout'])
     const baseline = (itemId: string) =>
-      service.captureTurnBaseline({ sessionId: 'sess-1', itemId, cwd: repo, wslDistro: null })
+      service.captureTurnBaseline({ sessionId: 'sess-1', itemId, cwd: session, wslDistro: null })
     const bounds = (itemId: string, filePath: string) =>
       service.turnDiffBounds({ sessionId: 'sess-1', itemId, filePath })
-    await writeFile(path.join(repo, '.gitignore'), 'ignored.tmp\n', 'utf8')
 
     await baseline('orca:send:m1')
-    await writeFile(path.join(repo, 'tracked.txt'), 'v2-agent\n', 'utf8')
+    await writeFile(path.join(session, 'inside.txt'), 'v2-agent\n', 'utf8')
+    await writeFile(path.join(repo, 'outside.txt'), 'v2-agent\n', 'utf8')
     await baseline('orca:send:m2')
-    await writeFile(path.join(repo, 'tracked.txt'), 'v3-agent\n', 'utf8')
-    await writeFile(path.join(repo, 'ignored.tmp'), 'ignored edit\n', 'utf8')
+    await writeFile(path.join(session, 'inside.txt'), 'v3-agent\n', 'utf8')
+    await writeFile(path.join(session, 'ignored.tmp'), 'ignored\n', 'utf8')
+    await writeFile(path.join(session, 'staged-new.txt'), 'staged\n', 'utf8')
+    await git(session, ['add', 'staged-new.txt'])
 
-    const first = await bounds('orca:send:m1', 'tracked.txt')
-    expect(await git(repo, ['show', `${first?.beforeOid}:tracked.txt`])).toBe('v1')
-    expect(await git(repo, ['show', `${first?.afterOid}:tracked.txt`])).toBe('v2-agent')
-
+    const first = await bounds('orca:send:m1', 'sub/inside.txt')
+    expect(await git(repo, ['show', `${first?.beforeOid}:sub/inside.txt`])).toBe('v1')
+    expect(await git(repo, ['show', `${first?.afterOid}:sub/inside.txt`])).toBe('v2-agent')
     // The turn a session ended on has no later baseline, so the working tree is where it ended.
-    const last = await bounds('orca:send:m2', 'tracked.txt')
-    expect(await git(repo, ['show', `${last?.beforeOid}:tracked.txt`])).toBe('v2-agent')
+    const last = await bounds('orca:send:m2', 'sub/inside.txt')
+    expect(await git(repo, ['show', `${last?.beforeOid}:sub/inside.txt`])).toBe('v2-agent')
     expect(last?.afterOid).toBeNull()
-    // Checkpoint staging never adds an ignored file, so its edits are not the checkpoints' to compare.
-    expect(await bounds('orca:send:m2', 'ignored.tmp')).toBeNull()
+    // A file the turn already staged is as new as an untracked one.
+    expect((await bounds('orca:send:m2', 'sub/staged-new.txt'))?.beforeOid).toBe(last?.beforeOid)
+    // Outside the session directory both checkpoints keep the same bytes; an ignored file never enters one.
+    expect(await bounds('orca:send:m1', 'outside.txt')).toBeNull()
+    expect(await bounds('orca:send:m2', 'sub/ignored.tmp')).toBeNull()
   })
 
   it('leaves a turn unbounded while a later turn has no checkpoint of its own, or its own is gone', async () => {

@@ -22,11 +22,13 @@ export function useNativeChatChangedFileOpen(
   const t = useTranslate()
   const opener = useNativeChatFileOpen()
   const [pending, setPending] = useState(false)
-  const feedbackTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  // Each click owns one timer, and the row stays pending until its last click settles.
+  const feedbackTimers = useRef(new Set<ReturnType<typeof setTimeout>>())
+  const pendingClicks = useRef(0)
   useEffect(
     () => () => {
-      if (feedbackTimer.current !== null) {
-        clearTimeout(feedbackTimer.current)
+      for (const timer of feedbackTimers.current) {
+        clearTimeout(timer)
       }
     },
     []
@@ -58,20 +60,29 @@ export function useNativeChatChangedFileOpen(
       label: t('components.native-chat.turnDiff.openTurnDiff', 'Open turn diff'),
       tooltip: t(
         'components.native-chat.turnDiff.openTurnDiffCopy',
-        'Diff from the start of this turn, or the current version if it is unavailable'
+        "This turn's diff, or the current version when that diff is unavailable"
       ),
       pending,
       onOpen: () => {
         // The newest click owns the open; an older row's late bounds must not open over it.
         const isCurrentRequest = beginLinkOpenRequest()
-        feedbackTimer.current = setTimeout(() => setPending(true), OPEN_FEEDBACK_DELAY_MS)
+        pendingClicks.current += 1
+        const timer = setTimeout(() => {
+          feedbackTimers.current.delete(timer)
+          if (pendingClicks.current > 0) {
+            setPending(true)
+          }
+        }, OPEN_FEEDBACK_DELAY_MS)
+        feedbackTimers.current.add(timer)
         // A host without the file's checkpoints leaves the row opening what it always did.
         const bounds = turnDiffBounds(turnKey, relativePath).catch(() => null)
         void bounds.then((turnDiff) => {
-          if (feedbackTimer.current !== null) {
-            clearTimeout(feedbackTimer.current)
+          clearTimeout(timer)
+          feedbackTimers.current.delete(timer)
+          pendingClicks.current -= 1
+          if (pendingClicks.current === 0) {
+            setPending(false)
           }
-          setPending(false)
           if (!isCurrentRequest()) {
             return
           }

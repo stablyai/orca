@@ -23202,7 +23202,7 @@
         "deleted": "Eliminado",
         "showDiff": "Mostrar diff: {{path}}",
         "openTurnDiff": "Abrir diff del turno",
-        "openTurnDiffCopy": "Diff desde el inicio de este turno, o la versión actual si no está disponible"
+        "openTurnDiffCopy": "El diff de este turno, o la versión actual si ese diff no está disponible"
       },
       "notices": {
         "contextCleared": "Contexto borrado",

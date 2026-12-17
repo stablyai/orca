@@ -11,6 +11,7 @@ import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/file
 import type { AgentSessionTurnDiffBounds } from '../../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
+import { withinTurnDiffBoundsDeadline } from '@/runtime/native-chat/requests/structured-agent-session-request-timeouts'
 import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-html-file-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import type { AppState } from '@/store/types'
@@ -92,10 +93,12 @@ function createNativeChatExplicitFileOpener(
       openNativeChatFileHref(href, context, { explicitDestination: destination }),
     ...(turnDiff && {
       turnDiffBounds: (itemId, filePath) =>
-        callStructuredAgentSession<AgentSessionTurnDiffBounds | null>(
-          turnDiff.target,
-          'agentSession.turnDiffBounds',
-          { sessionId: turnDiff.sessionId, itemId, filePath }
+        withinTurnDiffBoundsDeadline(
+          callStructuredAgentSession<AgentSessionTurnDiffBounds | null>(
+            turnDiff.target,
+            'agentSession.turnDiffBounds',
+            { sessionId: turnDiff.sessionId, itemId, filePath }
+          )
         ),
       openTurnDiff: (href, bounds) =>
         openNativeChatFileHref(href, context, {

@@ -7,31 +7,44 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitReportedPath } from '../git-pathspec'
 import { readAttributeFilesStamp } from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
-import type { WorktreeDiffStamp } from '../input-stamps/worktree-diff-stamp'
+import {
+  readWorktreeHeadAndIndexStamp,
+  type WorktreeDiffStamp
+} from '../input-stamps/worktree-diff-stamp'
 
-const MAX_REMEMBERED_DRIVERS = 1024
+const MAX_REMEMBERED_DECISIONS = 1024
 const CONFIG_CONVERSION_KEYS = '^(core\\.(autocrlf|eol)|filter\\..*\\.(smudge|process))$'
-// Asked per path only where the host cannot stamp the config and attribute files.
-const PROBED_ATTRS = ['filter', 'text', 'crlf', 'eol', 'ident', 'working-tree-encoding'] as const
+// Git is asked for every path, so an attribute file that lives only in the index counts too.
+const CHECKOUT_ATTRS = ['filter', 'ident', 'eol', 'text', 'crlf', 'working-tree-encoding'] as const
 
 export type CheckoutConversion = {
   /** Git may rewrite the path's bytes on checkout, so its stored side is read through `--filters`. */
   applies: boolean
   /** A configured filter command shapes the bytes, which no stamp can cover. */
   external: boolean
-  /** The attribute files that can select a conversion; null where the host cannot stamp them. */
+  /** The inputs that decided `applies`; null where the host cannot stamp them. */
   stamp: WorktreeDiffStamp | null
 }
 
+type ConversionConfig = {
+  /** Filter driver names with a non-empty smudge or process command. */
+  drivers: ReadonlySet<string>
+  /** The effective values: the last one Git lists wins. */
+  autocrlf: string | undefined
+  eol: string | undefined
+}
+
+type Decision = { driver: string | undefined; builtIn: boolean }
+
 // Convert without caching: the safe answer whenever the inputs cannot be read.
 const UNPROVEN: CheckoutConversion = { applies: true, external: true, stamp: null }
-const rememberedDrivers = new BoundedMap<string, { stamp: string; driver: string | undefined }>({
-  maxEntries: MAX_REMEMBERED_DRIVERS
+const rememberedDecisions = new BoundedMap<string, { stamp: string; decision: Decision }>({
+  maxEntries: MAX_REMEMBERED_DECISIONS
 })
 
 /**
- * Whether checkout rewrites a path: a filter driver, or a built-in conversion that config or attributes
- * enable. Git is left to decide whenever an input may exist; this only rules out repositories without any.
+ * Whether checkout rewrites a path. Git reports the path's effective attributes; this only adds what
+ * cannot be asked of `check-attr`, the configured filter commands and `core.autocrlf`.
  */
 export async function readCheckoutConversion(
   worktreePath: string,
@@ -42,43 +55,47 @@ export async function readCheckoutConversion(
     return { applies: false, external: false, stamp: null }
   }
   try {
-    const config = await readStampedGitConfig(worktreePath, options)
-    if (!config) {
-      return await conversionFromGit(worktreePath, filePath, options)
-    }
+    const stamped = await readStampedGitConfig(worktreePath, options)
+    const [config, attributes, headIndex] = await Promise.all([
+      stamped ? configOf(stamped) : configFromGit(worktreePath, options),
+      readAttributeFilesStamp(worktreePath, [filePath], stamped?.attributeFiles ?? [], options),
+      readWorktreeHeadAndIndexStamp(worktreePath, options)
+    ])
     // A bare repository reads its attributes from a tree that no file stamp covers.
-    if (config.values.has('attr.tree')) {
-      return UNPROVEN
-    }
-    const attributes = await readAttributeFilesStamp(
-      worktreePath,
-      [filePath],
-      config.attributeFiles,
-      options
-    )
-    if (!attributes) {
-      return UNPROVEN
-    }
-    if (attributes.newestTimestampMs === Number.NEGATIVE_INFINITY) {
-      // No attribute file exists, so no path can select a driver and only config can convert.
-      return {
-        applies: convertsLineEndings(
-          config.values.get('core.autocrlf'),
-          config.values.has('core.eol')
-        ),
-        external: false,
-        stamp: attributes
+    const provable =
+      stamped !== null &&
+      !stamped.values.has('attr.tree') &&
+      attributes !== null &&
+      headIndex !== null
+    const inputs = JSON.stringify([
+      headIndex?.value ?? null,
+      attributes?.value ?? null,
+      [...config.drivers].sort(),
+      config.autocrlf ?? null,
+      config.eol ?? null
+    ])
+    const gitPath = gitReportedPath(filePath, worktreePath, options)
+    const key = `${worktreePath}\0${gitPath}`
+    const remembered = rememberedDecisions.get(key)
+    let decision = provable && remembered?.stamp === inputs ? remembered.decision : undefined
+    if (!decision) {
+      decision = await askGitCheckoutAttrs(worktreePath, gitPath, options)
+      if (provable) {
+        rememberedDecisions.set(key, { stamp: inputs, decision })
       }
     }
-    // Attribute files exist, so Git decides; only a selected driver runs a command no stamp can cover.
-    const driver =
-      config.checkoutFilterDrivers.size > 0
-        ? await selectedFilterDriver(worktreePath, filePath, options, attributes)
-        : undefined
+    const external = decision.driver !== undefined && config.drivers.has(decision.driver)
     return {
-      applies: true,
-      external: driver !== undefined && config.checkoutFilterDrivers.has(driver),
-      stamp: attributes
+      applies: external || convertsLineEndings(config) || decision.builtIn,
+      external,
+      // HEAD and the index are stamped because attributes can come from the index.
+      stamp: provable
+        ? {
+            value: inputs,
+            newestTimestampMs: Math.max(attributes.newestTimestampMs, headIndex.newestTimestampMs),
+            capturedAtMs: Math.min(attributes.capturedAtMs, headIndex.capturedAtMs)
+          }
+        : null
     }
   } catch {
     // A failed lookup must not let raw bytes be cached as final.
@@ -86,85 +103,80 @@ export async function readCheckoutConversion(
   }
 }
 
-async function selectedFilterDriver(
+async function askGitCheckoutAttrs(
   worktreePath: string,
-  filePath: string,
-  options: GitRuntimeOptions,
-  attributes: WorktreeDiffStamp
-): Promise<string | undefined> {
-  const gitPath = gitReportedPath(filePath, worktreePath, options)
-  const key = `${worktreePath}\0${gitPath}`
-  const remembered = rememberedDrivers.get(key)
-  // The same attribute files select the same driver.
-  if (remembered?.stamp === attributes.value) {
-    return remembered.driver
-  }
+  gitPath: string,
+  options: GitRuntimeOptions
+): Promise<Decision> {
   const { stdout } = await gitExecFileAsync(
-    ['check-attr', '-z', 'filter', '--', gitPath],
+    ['check-attr', '-z', ...CHECKOUT_ATTRS, '--', gitPath],
     gitReadOptionsForWorktree(worktreePath, options)
   )
-  const driver = attributeValue(stdout, 'filter')
-  rememberedDrivers.set(key, { stamp: attributes.value, driver })
-  return driver
-}
-
-// WSL Git reads the distro's files, so the host cannot stamp them; Git answers for the path instead.
-async function conversionFromGit(
-  worktreePath: string,
-  filePath: string,
-  options: GitRuntimeOptions
-): Promise<CheckoutConversion> {
-  const readOptions = gitReadOptionsForWorktree(worktreePath, options)
-  const [config, attrs] = await Promise.all([
-    gitExecFileAsync(['config', '--get-regexp', '-z', CONFIG_CONVERSION_KEYS], readOptions).catch(
-      (error: unknown) => {
-        if (exitCodeOf(error) === 1) {
-          return null
-        }
-        throw error
-      }
-    ),
-    gitExecFileAsync(
-      ['check-attr', '-z', ...PROBED_ATTRS, '--', gitReportedPath(filePath, worktreePath, options)],
-      readOptions
-    )
-  ])
-  const entries = config ? configEntries(config.stdout) : []
-  const drivers = new Set(
-    entries
-      .filter(([, value]) => value.trim() !== '')
-      .map(([key]) => key.slice('filter.'.length, key.lastIndexOf('.')))
-  )
-  const driver = attributeValue(attrs.stdout, 'filter')
+  const attrs = checkoutAttributes(stdout)
   return {
-    applies:
-      convertsLineEndings(
-        entries.find(([key]) => key === 'core.autocrlf')?.[1],
-        entries.some(([key]) => key === 'core.eol')
-      ) || PROBED_ATTRS.some((name) => isActive(attributeValue(attrs.stdout, name))),
-    external: driver !== undefined && drivers.has(driver),
-    stamp: null
+    driver: attrs.get('filter'),
+    builtIn: CHECKOUT_ATTRS.some((name) => name !== 'filter' && isActive(attrs.get(name)))
   }
 }
 
-/** `core.autocrlf=input` only normalizes on add, but treating every setting as converting stays safe. */
-function convertsLineEndings(autocrlf: string | undefined, hasEol: boolean): boolean {
-  return hasEol || (autocrlf !== undefined && !/^(?:false|no|off|0)$/i.test(autocrlf.trim()))
+/** Every attribute of the one path, from `git check-attr -z` output (`<path>\0<attr>\0<value>\0`). */
+function checkoutAttributes(stdout: string): Map<string, string> {
+  const attrs = new Map<string, string>()
+  const fields = stdout.split('\0')
+  for (let index = 0; index + 2 < fields.length; index += 3) {
+    attrs.set(fields[index + 1]!, fields[index + 2]!)
+  }
+  return attrs
 }
 
 function isActive(value: string | undefined): boolean {
   return value !== undefined && value !== 'unspecified' && value !== 'unset'
 }
 
-/** One value from `git check-attr -z` output, which repeats `<path>\0<attr>\0<value>\0` per attribute. */
-function attributeValue(stdout: string, name: string): string | undefined {
-  const fields = stdout.split('\0')
-  for (let index = 0; index + 2 < fields.length; index += 3) {
-    if (fields[index + 1] === name) {
-      return fields[index + 2]
-    }
+function configOf(
+  stamped: NonNullable<Awaited<ReturnType<typeof readStampedGitConfig>>>
+): ConversionConfig {
+  return {
+    drivers: stamped.checkoutFilterDrivers,
+    autocrlf: stamped.values.get('core.autocrlf'),
+    eol: stamped.values.get('core.eol')
   }
-  return undefined
+}
+
+// WSL Git reads the distro's files, so the host cannot stamp them; Git answers instead.
+async function configFromGit(
+  worktreePath: string,
+  options: GitRuntimeOptions
+): Promise<ConversionConfig> {
+  const readOptions = gitReadOptionsForWorktree(worktreePath, options)
+  const { stdout } = await gitExecFileAsync(
+    ['config', '--get-regexp', '-z', CONFIG_CONVERSION_KEYS],
+    readOptions
+  ).catch((error: unknown) => {
+    if (exitCodeOf(error) === 1) {
+      return { stdout: '' }
+    }
+    throw error
+  })
+  const entries = configEntries(stdout)
+  const last = (key: string) => entries.findLast(([name]) => name === key)?.[1]
+  return {
+    drivers: new Set(
+      entries
+        .filter(([key, value]) => value.trim() !== '' && key.startsWith('filter.'))
+        .map(([key]) => key.slice('filter.'.length, key.lastIndexOf('.')))
+    ),
+    autocrlf: last('core.autocrlf'),
+    eol: last('core.eol')
+  }
+}
+
+/** `core.autocrlf=input` only normalizes on add, but treating every setting as converting stays safe. */
+function convertsLineEndings(config: ConversionConfig): boolean {
+  return (
+    config.eol !== undefined ||
+    (config.autocrlf !== undefined && !/^(?:false|no|off|0)$/i.test(config.autocrlf.trim()))
+  )
 }
 
 /** Entries of `git config --get-regexp -z` output (`<key>\n<value>\0`). */

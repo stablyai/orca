@@ -23306,7 +23306,7 @@
         "deleted": "Silindi",
         "showDiff": "Diff'i göster: {{path}}",
         "openTurnDiff": "Tur diff'ini aç",
-        "openTurnDiffCopy": "Bu turun başlangıcından itibaren diff; kullanılamıyorsa geçerli sürüm"
+        "openTurnDiffCopy": "Bu turun diff'i; bu diff kullanılamıyorsa geçerli sürüm açılır"
       },
       "receipt": {
         "unavailable": "Seçilen yanıt kullanılamıyor",

@@ -68,8 +68,9 @@ export async function readTurnDiffBounds(
 }
 
 /**
- * Whether the checkpoints hold `filePath`. Staging is `git add -A -- .` from the session's directory, so an
- * ignored file, a nested repository's file, or one outside that directory never enters a checkpoint.
+ * Whether a checkpoint comparison can show this file's turn. Staging is `git add -A -- .` from the
+ * session's directory, so a file outside it never changes between checkpoints, and an ignored file or a
+ * nested repository's file never enters one.
  */
 async function checkpointHoldsPath(
   target: CheckpointGitTarget,
@@ -77,29 +78,59 @@ async function checkpointHoldsPath(
   afterRef: string | null,
   filePath: string
 ): Promise<boolean> {
-  const present = async (ref: string) =>
+  const [repository, inBefore] = await Promise.all([
+    resolveCaptureRepository(target),
+    pathInTree(target, beforeRef, filePath)
+  ])
+  if (!repository.topLevel || !filePath.startsWith(repository.prefix)) {
+    return false
+  }
+  if (inBefore || (afterRef && (await pathInTree(target, afterRef, filePath)))) {
+    return true
+  }
+  // No checkpoint holds the file yet, so it must be one the next staging would add.
+  if (await isWorkspaceIgnored(target, repository.prefix)) {
+    return false
+  }
+  return pathWouldBeStaged(target, filePath, filePath.slice(repository.prefix.length))
+}
+
+async function pathInTree(
+  target: CheckpointGitTarget,
+  ref: string,
+  filePath: string
+): Promise<boolean> {
+  return (
     (
       await runCheckpointGit(target, ['cat-file', '-e', `${ref}^{commit}:${filePath}`], {
         allowNonZeroExit: true
       })
     ).exitCode === 0
-  if (await present(beforeRef)) {
+  )
+}
+
+/** Tracked, or untracked without being ignored or inside an embedded repository. */
+async function pathWouldBeStaged(
+  target: CheckpointGitTarget,
+  repoPath: string,
+  relativePath: string
+): Promise<boolean> {
+  const git = (args: string[]) =>
+    runCheckpointGit(target, ['--literal-pathspecs', ...args], { allowNonZeroExit: true })
+  const [tracked, status] = await Promise.all([
+    git(['ls-files', '--error-unmatch', '--', relativePath]),
+    git([
+      'status',
+      '--porcelain=v1',
+      '--untracked-files=all',
+      '--ignored=matching',
+      '--',
+      relativePath
+    ])
+  ])
+  if (tracked.exitCode === 0) {
     return true
   }
-  if (afterRef) {
-    return present(afterRef)
-  }
-  const { topLevel, prefix } = await resolveCaptureRepository(target)
-  if (!topLevel || !filePath.startsWith(prefix)) {
-    return false
-  }
-  if (await isWorkspaceIgnored(target, prefix)) {
-    return false
-  }
-  const added = await runCheckpointGit(
-    target,
-    ['--literal-pathspecs', 'add', '--dry-run', '-A', '--', filePath.slice(prefix.length)],
-    { allowNonZeroExit: true }
-  )
-  return added.exitCode === 0 && added.stdout.trim() !== ''
+  // Status names paths from the repository root, and an embedded repository only as its folder.
+  return status.stdout.split('\n').some((line) => line === `?? ${repoPath}`)
 }

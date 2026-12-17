@@ -22718,7 +22718,7 @@
         "deleted": "削除済み",
         "showDiff": "差分を表示: {{path}}",
         "openTurnDiff": "ターンの差分を開く",
-        "openTurnDiffCopy": "このターンの開始時点からの差分。利用できない場合は現在のバージョンを開きます",
+        "openTurnDiffCopy": "このターンの差分。この差分を利用できない場合は現在のバージョンを開きます",
         "changedFiles_one": "{{count}} 個のファイルが変更"
       },
       "receipt": {

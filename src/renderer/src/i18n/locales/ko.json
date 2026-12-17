@@ -22734,7 +22734,7 @@
         "deleted": "삭제됨",
         "showDiff": "diff 보기: {{path}}",
         "openTurnDiff": "턴 차이점 열기",
-        "openTurnDiffCopy": "이 턴의 시작부터의 차이점이며, 사용할 수 없으면 현재 버전을 엽니다"
+        "openTurnDiffCopy": "이 턴의 차이점이며, 이 차이점을 사용할 수 없으면 현재 버전을 엽니다"
       },
       "receipt": {
         "unavailable": "선택한 답변을 확인할 수 없음",

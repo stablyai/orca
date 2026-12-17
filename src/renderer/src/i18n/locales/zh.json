@@ -22613,7 +22613,7 @@
         "deleted": "已删除",
         "showDiff": "显示差异：{{path}}",
         "openTurnDiff": "打开本轮差异",
-        "openTurnDiffCopy": "从本轮开始处的差异；不可用时打开当前版本",
+        "openTurnDiffCopy": "本轮的差异；该差异不可用时打开当前版本",
         "changedFiles_one": "{{count}} 个已更改的文件"
       },
       "receipt": {

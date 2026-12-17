@@ -23603,7 +23603,7 @@
         "deleted": "Supprimé",
         "showDiff": "Afficher les différences : {{path}}",
         "openTurnDiff": "Ouvrir le diff du tour",
-        "openTurnDiffCopy": "Diff depuis le début de ce tour, ou la version actuelle si elle est indisponible"
+        "openTurnDiffCopy": "Le diff de ce tour, ou la version actuelle si ce diff est indisponible"
       },
       "receipt": {
         "unavailable": "Réponse sélectionnée indisponible",

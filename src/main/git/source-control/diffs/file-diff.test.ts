@@ -136,6 +136,37 @@ it.skipIf(process.platform === 'win32')(
     expect(
       await getCommitDiff(dir, { commitOid: null, parentOid: head, filePath: 'conv.txt' })
     ).toMatchObject({ kind: 'text', originalContent: 'ABC\n', modifiedContent: 'ABC\nDEF' })
+
+    await writeFile(join(dir, 'conv.txt'), 'abc\n\ndef\n')
+    await git(['add', '.'])
+    await commitFixture(git)
+    const spaced = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    // A blank context line survives a setting that makes Git print it empty.
+    await git(['config', 'diff.suppressBlankEmpty', 'true'])
+    await writeFile(join(dir, 'conv.txt'), 'abc\n\nDEF more\n')
+    expect(
+      await getCommitDiff(dir, { commitOid: null, parentOid: spaced, filePath: 'conv.txt' })
+    ).toMatchObject({
+      kind: 'text',
+      originalContent: 'ABC\n\nDEF\n',
+      modifiedContent: 'ABC\n\nDEF MORE\n'
+    })
+
+    // A file the parent lacks, tracked or not, is converted too.
+    await writeFile(join(dir, 'new.txt'), 'hello\n')
+    expect(
+      await getCommitDiff(dir, { commitOid: null, parentOid: spaced, filePath: 'new.txt' })
+    ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: 'HELLO\n' })
+
+    // A failing driver leaves the stored bytes, as the textconv reader always has.
+    await git(['config', 'diff.upper.textconv', 'definitely-missing-command <'])
+    expect(
+      await getCommitDiff(dir, { commitOid: null, parentOid: spaced, filePath: 'conv.txt' })
+    ).toMatchObject({
+      kind: 'text',
+      originalContent: 'abc\n\ndef\n',
+      modifiedContent: 'abc\n\nDEF more\n'
+    })
   }
 )
 

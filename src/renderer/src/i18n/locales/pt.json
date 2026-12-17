@@ -24304,7 +24304,7 @@
         "deleted": "Excluído",
         "showDiff": "Mostrar diff: {{path}}",
         "openTurnDiff": "Abrir diff do turno",
-        "openTurnDiffCopy": "Diff desde o início deste turno, ou a versão atual se ela estiver indisponível"
+        "openTurnDiffCopy": "O diff deste turno, ou a versão atual se esse diff estiver indisponível"
       },
       "receipt": {
         "unavailable": "Resposta selecionada indisponível",

@@ -23313,7 +23313,7 @@
         "deleted": "Gelöscht",
         "showDiff": "Diff anzeigen: {{path}}",
         "openTurnDiff": "Diff des Durchgangs öffnen",
-        "openTurnDiffCopy": "Diff ab dem Beginn dieses Durchgangs, oder die aktuelle Version, falls er nicht verfügbar ist"
+        "openTurnDiffCopy": "Der Diff dieses Durchgangs, oder die aktuelle Version, wenn dieser Diff nicht verfügbar ist"
       },
       "receipt": {
         "unavailable": "Ausgewählte Antwort nicht verfügbar",

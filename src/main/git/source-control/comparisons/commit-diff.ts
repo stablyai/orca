@@ -56,11 +56,11 @@ async function loadCommitDiff(
 ): Promise<GitDiffResult> {
   const leftPath = args.oldPath ?? args.filePath
   const againstWorkingTree = args.commitOid === null
-  if (againstWorkingTree && args.parentOid && !args.oldPath) {
+  if (againstWorkingTree && !args.oldPath) {
     // `git diff <commit>` shows a textconv driver's text on both sides; the reader below shows raw bytes.
     const textconv = await readTextconvWorkingTreeDiff(
       worktreePath,
-      args.parentOid,
+      args.parentOid ?? null,
       args.filePath,
       options
     )
@@ -105,7 +105,8 @@ async function loadCommitDiff(
       : readComparedBlobAtOidPath(worktreePath, args.commitOid, args.filePath, options, conversion)
   ])
   // Why: a submodule keeps its files in its own checkpoints, so the enclosing tree holds none to compare.
-  if (submodule && submodule !== gitPath && !leftBlob.exists) {
+  // Between two commits the trees alone decide what a path was, whatever the checkout holds now.
+  if (againstWorkingTree && submodule && submodule !== gitPath && !leftBlob.exists) {
     throw new Error(`${args.filePath} is inside the submodule ${submodule}`)
   }
   // Why: a working file Git cannot read is a failed diff, never a deletion.
@@ -140,12 +141,12 @@ async function readWorkingTreeCommitSide(
 }
 
 /**
- * Both sides of a textconv path as `git diff <parentOid> -- <path>` prints them, or null where the path
- * has no textconv driver or Git gave no text to read back.
+ * Both sides of a textconv path as Git prints them for a comparison with the working tree, or null
+ * where the path has no textconv driver or the driver gave no text to read back.
  */
 async function readTextconvWorkingTreeDiff(
   worktreePath: string,
-  parentOid: string,
+  parentOid: string | null,
   filePath: string,
   options: GitDiffReadOptions
 ): Promise<{ original: string; modified: string } | null> {
@@ -153,45 +154,63 @@ async function readTextconvWorkingTreeDiff(
   if (!(await conversion.hasDriver)) {
     return null
   }
-  const left = await readComparedBlobAtOidPath(
-    worktreePath,
-    parentOid,
-    filePath,
-    options,
-    conversion
-  )
-  if (!left.exists) {
+  const reportedPath = gitReportedPath(filePath, worktreePath, options)
+  // The output is read back, so every setting that could change its shape is pinned.
+  const pinned = [
+    '-c',
+    'diff.suppressBlankEmpty=false',
+    'diff',
+    '--no-color',
+    '--no-ext-diff',
+    '--textconv'
+  ]
+  let left: GitBlobReadResult = { content: '', isBinary: false, exists: false }
+  let stdout: Buffer | null
+  if (parentOid) {
+    left = await readComparedBlobAtOidPath(worktreePath, parentOid, filePath, options, conversion)
+  }
+  const added = !(parentOid && left.exists)
+  // A file the parent lacks has no tree to compare with. `--no-index` names files, not pathspecs.
+  stdout = added
+    ? await runTextconvDiff(
+        [...pinned, '--no-index', '--', '/dev/null', reportedPath],
+        worktreePath,
+        options,
+        1
+      )
+    : await runTextconvDiff(
+        [
+          ...pinned,
+          '--no-renames',
+          '--submodule=short',
+          '--ignore-submodules=none',
+          `--unified=${WHOLE_FILE_CONTEXT_LINES}`,
+          parentOid,
+          '--',
+          literalPathspec(reportedPath, worktreePath, options)
+        ],
+        worktreePath,
+        options
+      )
+  if (stdout === null) {
     return null
   }
-  const { stdout } = await gitExecFileAsyncBuffer(
-    [
-      'diff',
-      '--no-color',
-      '--no-ext-diff',
-      '--textconv',
-      '--no-renames',
-      '--submodule=short',
-      '--ignore-submodules=none',
-      `--unified=${WHOLE_FILE_CONTEXT_LINES}`,
-      parentOid,
-      '--',
-      literalPathspec(gitReportedPath(filePath, worktreePath, options), worktreePath, options)
-    ],
-    { ...gitReadOptionsForWorktree(worktreePath, options), maxBuffer: MAX_GIT_SHOW_BYTES }
-  )
   const lines = stdout.toString('utf8').split('\n')
   const hunk = lines.findIndex((line) => line.startsWith('@@'))
   if (hunk === -1) {
-    // No hunk means Git saw no text difference, unless it reported a binary one.
-    return lines.every((line) => line === '')
+    // No hunk: an unchanged file, or something Git would not show as text. A missing or empty
+    // new file also prints none, and the checkout reader shows that better.
+    return !added && lines.every((line) => line === '')
       ? { original: left.content, modified: left.content }
       : null
   }
   let original = ''
   let modified = ''
   let previous = ' '
-  for (const line of lines.slice(hunk + 1)) {
-    if (line === '') {
+  const body = lines.slice(hunk + 1)
+  for (const [index, line] of body.entries()) {
+    // Only the split's trailing artifact is empty: a blank context line keeps its leading space.
+    if (line === '' && index === body.length - 1) {
       continue
     }
     if (line.startsWith('\\')) {
@@ -214,4 +233,48 @@ async function readTextconvWorkingTreeDiff(
     previous = marker
   }
   return { original, modified }
+}
+
+/**
+ * A `git diff` whose text is parsed. `--no-index` reports a difference with exit 1, as a plain `diff`
+ * does. Any other failure, a failing driver included, leaves the stored bytes to the checkout reader;
+ * only a cancelled read still rejects.
+ */
+async function runTextconvDiff(
+  args: string[],
+  worktreePath: string,
+  options: GitDiffReadOptions,
+  differenceExitCode = 0
+): Promise<Buffer | null> {
+  try {
+    return (
+      await gitExecFileAsyncBuffer(args, {
+        ...gitReadOptionsForWorktree(worktreePath, options),
+        maxBuffer: MAX_GIT_SHOW_BYTES
+      })
+    ).stdout
+  } catch (error) {
+    if (options.signal?.aborted) {
+      throw error
+    }
+    // The failed command's output travels on its error.
+    return typeof error === 'object' &&
+      error !== null &&
+      'code' in error &&
+      error.code === differenceExitCode
+      ? capturedOutput(error)
+      : null
+  }
+}
+
+function capturedOutput(error: object): Buffer | null {
+  if (!('stdout' in error)) {
+    return null
+  }
+  const output = error.stdout
+  return Buffer.isBuffer(output)
+    ? output
+    : typeof output === 'string'
+      ? Buffer.from(output, 'utf8')
+      : null
 }
