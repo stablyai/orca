@@ -75,7 +75,7 @@ async function executeOwnerWindowAgentLaunch(
           providesInitialSurface: true
         }
         void openRunChat(worktreeId, payload.sessionId, payload.environmentId, (id) =>
-          activateAndRevealWorkspace(id, options)
+          Boolean(activateAndRevealWorkspace(id, options))
         )
       }
       return { ok: true }
