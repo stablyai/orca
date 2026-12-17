@@ -159,7 +159,9 @@ export function botTurnHomeUpdate(
   const memory = fingerprint(files.memory)
   const memoryNow =
     memory !== entry.memory ? botMemoryUpdateText(entry.memoryText, files.memory) : null
-  const topicsNow = entry.topics ? botMemoryTopicsUpdateText(entry.topics, topics) : null
+  const topicsNow = entry.topics
+    ? botMemoryTopicsUpdateText(entry.topics, topics, entry.orcaRules.agent)
+    : null
   const soulNow = soul !== entry.soul ? botSoulUpdateText(files.soul, personTurn) : null
   // The row names only a file that differs from what the chat last had, not a resume's resend.
   const hadSoul = entry.soul ?? entry.lastHad.soul

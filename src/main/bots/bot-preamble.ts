@@ -256,7 +256,7 @@ export async function readBotHomeFiles(
 }
 
 export type BotPreambleFilesystem = Pick<BotHomeFilesystem, 'readText'> &
-  Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile'>>
+  Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'readContainedText'>>
 
 /** Read when a conversation's agent starts; a running chat hears of later edits from its turn context. */
 export async function readBotPreamble(

@@ -1,5 +1,16 @@
 // A bot's home folder: what it is (SOUL.md), what it remembers (MEMORY.md, memory/) and the files that point its agent at both.
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import {
+  lstat,
+  mkdir,
+  open,
+  readdir,
+  readFile,
+  realpath,
+  rm,
+  stat,
+  writeFile
+} from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -13,6 +24,7 @@ import type { ProjectGroup } from '../../shared/project/groups/project-group-typ
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
+import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { profileStateRoot, type ProfileStatePaths } from './profile-state-root'
 
@@ -26,6 +38,12 @@ export type BotHomeFilesystem = {
   listNames(path: string): Promise<string[]>
   /** A file's size and last change; null when it is missing or unreadable. */
   statFile(path: string): Promise<{ size: number; mtimeMs: number } | null>
+  /** Reads a regular file strictly inside `root` without following symlinks in any segment. */
+  readContainedText?(
+    root: string,
+    segments: readonly string[],
+    maxBytes: number
+  ): Promise<{ text: string } | { size: number; mtimeMs: number; text: null } | null>
   /** True only when the file is known not to exist (`isDefinitiveAbsence`), not merely unreadable. */
   fileMissing(path: string): Promise<boolean>
   writeBytes(path: string, bytes: Uint8Array): Promise<void>
@@ -50,6 +68,47 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
       ({ size, mtimeMs }) => ({ size, mtimeMs }),
       () => null
     ),
+  readContainedText: async (root, segments, maxBytes) => {
+    const fileName = segments.at(-1)
+    if (!fileName || fileName === '.' || fileName === '..' || /[/\\]/.test(fileName)) {
+      return null
+    }
+    const realRoot = await realpath(root).catch(() => null)
+    if (!realRoot) {
+      return null
+    }
+    if ((await realFolderUnderRoot(root, realRoot, segments.slice(0, -1))) !== 'real') {
+      return null
+    }
+    const path = join(root, ...segments)
+    const info = await lstat(path).catch(() => null)
+    if (
+      !info?.isFile() ||
+      (await realpath(path).catch(() => null)) !== join(realRoot, ...segments)
+    ) {
+      return null
+    }
+    const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)).catch(
+      () => null
+    )
+    if (!handle) {
+      return null
+    }
+    try {
+      const fstat = await handle.stat()
+      if (!fstat.isFile()) {
+        return null
+      }
+      if (fstat.size > maxBytes) {
+        return { size: fstat.size, mtimeMs: fstat.mtimeMs, text: null }
+      }
+      return { text: await handle.readFile('utf8') }
+    } catch {
+      return null
+    } finally {
+      await handle.close().catch(() => {})
+    }
+  },
   fileMissing: (path) => stat(path).then(() => false, isDefinitiveAbsence),
   writeBytes: (path, bytes) => writeFile(path, bytes),
   replaceBytes: (path, bytes) => writeFileDurable(durableWriteTempPath(path), path, bytes),

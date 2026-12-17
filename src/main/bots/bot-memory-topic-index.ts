@@ -40,7 +40,7 @@ const sha256 = (text: string): string => createHash('sha256').update(text).diges
 export async function readBotMemoryTopics(
   /** Without a listing, there are no topic files; without sizes, each is read. */
   fs: Pick<BotHomeFilesystem, 'readText'> &
-    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile'>>,
+    Partial<Pick<BotHomeFilesystem, 'listNames' | 'statFile' | 'readContainedText'>>,
   folder: string
 ): Promise<BotMemoryTopics> {
   const dir = join(folder, 'memory')
@@ -50,6 +50,19 @@ export async function readBotMemoryTopics(
     .slice(0, BOT_MEMORY_TOPICS.files)
   const read = await Promise.all(
     names.map(async (name): Promise<[string, BotMemoryTopic] | null> => {
+      if (fs.readContainedText) {
+        const contained = await fs.readContainedText(
+          folder,
+          ['memory', name],
+          BOT_MEMORY_TOPICS.keptBytes
+        )
+        if (!contained) {
+          return null
+        }
+        return contained.text === null
+          ? [name, { fingerprint: `${contained.size}:${contained.mtimeMs}`, text: null }]
+          : [name, { fingerprint: sha256(contained.text), text: contained.text }]
+      }
       const path = join(dir, name)
       const stat = await fs.statFile?.(path)
       if (stat && stat.size > BOT_MEMORY_TOPICS.keptBytes) {
@@ -61,6 +74,14 @@ export async function readBotMemoryTopics(
   )
   return new Map(read.filter((entry) => entry !== null))
 }
+
+/** Codex treats any `$name` as a skill reference, even inside quoted text. */
+export const escapeTopicForAgent = (text: string, agent?: BotAgent): string =>
+  agent === 'codex' ? text.replaceAll('$', '\\u0024') : text
+
+/** Topic path rendered into agent prompts, escaped for Codex skill tokens. */
+export const botMemoryTopicDisplayPath = (name: string, agent?: BotAgent): string =>
+  escapeTopicForAgent(`memory/${name}`, agent)
 
 /** One-line summary from a topic file's first non-empty line, sanitized for prompt inclusion. */
 export function botMemoryTopicSummary(
@@ -79,11 +100,7 @@ export function botMemoryTopicSummary(
   }
   const body = first.replace(/^#{1,6}\s+/, '').trim()
   const clean = inlineUntrusted(body, BOT_MEMORY_TOPIC_INDEX.titleChars)
-  if (!clean) {
-    return null
-  }
-  // Codex treats any `$name` as a skill reference, even inside quoted text.
-  return agent === 'codex' ? clean.replaceAll('$', '\\u0024') : clean
+  return clean ? escapeTopicForAgent(clean, agent) : null
 }
 
 /** A fenced directory of active memory/<topic>.md files (excluding archive.md); null when none. */
@@ -100,33 +117,30 @@ export function botMemoryTopicsIndexSection(
   }
   const more = (count: number): string =>
     `(${count} more ${count === 1 ? 'file' : 'files'} in memory/; list memory/ to see them)`
-  const room = BOT_MEMORY_TOPIC_INDEX.maxChars - more(active.length).length - 1
+  const render = (bodyLines: readonly string[], omitted: number): string => {
+    const all = omitted > 0 ? [...bodyLines, more(omitted)] : bodyLines
+    return `${INDEX_LABEL}\n${fenceQuotedText(all.join('\n'))}`
+  }
   const lines: string[] = []
-  let size = 0
-  let included = 0
   for (const [name, topic] of active) {
-    if (included >= BOT_MEMORY_TOPIC_INDEX.maxFiles) {
+    if (lines.length >= BOT_MEMORY_TOPIC_INDEX.maxFiles) {
       break
     }
+    const path = botMemoryTopicDisplayPath(name, agent)
     const summary = botMemoryTopicSummary(topic.text, agent)
-    const full = summary ? `- memory/${name} — ${summary}` : `- memory/${name}`
-    const fallback = `- memory/${name}`
+    const full = summary ? `- ${path} — ${summary}` : `- ${path}`
+    const fallback = `- ${path}`
+    const omittedAfter = active.length - (lines.length + 1)
     const line = [full, fallback].find(
-      (entry) => size + (lines.length > 0 ? 1 : 0) + entry.length <= room
+      (entry) => render([...lines, entry], omittedAfter).length <= BOT_MEMORY_TOPIC_INDEX.maxChars
     )
     if (!line) {
       break
     }
-    size += (lines.length > 0 ? 1 : 0) + line.length
     lines.push(line)
-    included += 1
   }
   if (lines.length === 0) {
     return null
   }
-  const remaining = active.length - included
-  if (remaining > 0) {
-    lines.push(more(remaining))
-  }
-  return `${INDEX_LABEL}\n${fenceQuotedText(lines.join('\n'))}`
+  return render(lines, active.length - lines.length)
 }

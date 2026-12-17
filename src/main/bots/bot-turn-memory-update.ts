@@ -2,6 +2,7 @@
 // lines (the whole file when that is shorter), and which memory/<topic>.md files are new, gone or changed.
 
 import { createHash } from 'node:crypto'
+import type { BotAgent } from '../../shared/bot-types'
 import {
   type BotMemoryChange,
   botMemoryChange,
@@ -17,6 +18,7 @@ import {
   BOT_MEMORY_TOPICS,
   type BotMemoryTopic,
   type BotMemoryTopics,
+  botMemoryTopicDisplayPath,
   botMemoryTopicSummary,
   readBotMemoryTopics
 } from './bot-memory-topic-index'
@@ -124,16 +126,17 @@ export function botMemoryTopicsKey(topics: BotMemoryTopics): string {
  *  lines, a long one by name; past the size bound, the rest are counted. */
 export function botMemoryTopicsUpdateText(
   had: BotMemoryTopics,
-  now: BotMemoryTopics
+  now: BotMemoryTopics,
+  agent?: BotAgent
 ): string | null {
-  const path = (name: string): string => `memory/${name}`
+  const path = (name: string): string => botMemoryTopicDisplayPath(name, agent)
   /** Each entry in full, and by name alone for when the full one doesn't fit. */
   const entries: [string, string][] = []
   for (const [name, topic] of now) {
     const before = had.get(name)
     if (!before) {
       const named = `New: ${path(name)}, ${COPY.readIt}`
-      const summary = botMemoryTopicSummary(topic.text)
+      const summary = botMemoryTopicSummary(topic.text, agent)
       entries.push([summary ? `${named}\n${fenceQuotedText(summary)}` : named, named])
     } else if (before.fingerprint !== topic.fingerprint) {
       const named = `Changed: ${path(name)}, ${COPY.readIt}`
