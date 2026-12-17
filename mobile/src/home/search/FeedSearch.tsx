@@ -160,7 +160,8 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       onCoveredHeightChange={onBarHeightChange}
     />
   ) : null
-  const sheet = hasBots ? (
+  // Kept mounted after the last bot goes, so a pick still runs once Start finishes closing.
+  const sheet = (
     <HomeFeedStartSheet
       visible={startOpen}
       onClose={() => setStartOpen(false)}
@@ -169,7 +170,7 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       onNewBot={props.onNewBot}
       onStartSideChat={startSideChat}
     />
-  ) : null
+  )
   return (
     <>
       <View style={panel ? { display: 'none' } : { flex: 1 }}>{props.children}</View>

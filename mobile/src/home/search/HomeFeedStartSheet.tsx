@@ -1,7 +1,8 @@
 import { feedStartActions } from './feed-start-actions'
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { BottomDrawer, PushLevels } from '../../components/bottom-drawer/BottomDrawer'
+import { useBottomDrawerFollowUp } from '../../components/bottom-drawer/use-bottom-drawer-follow-up'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -29,21 +30,13 @@ export function HomeFeedStartSheet(props: {
   const colors = useMobileColors()
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const [allBots, setAllBots] = useState(false)
-  const close = () => {
-    props.onClose()
+  // Every close resets the page, including Feed closing it when the last bot goes.
+  if (!props.visible && allBots) {
     setAllBots(false)
   }
+  const followUp = useBottomDrawerFollowUp(props.onClose)
   // Runs once Start's Modal is gone: iOS won't present New bot's over one still closing.
-  const afterClose = useRef<(() => void) | null>(null)
-  const pick = (action: () => void) => () => {
-    afterClose.current = action
-    close()
-  }
-  const runAfterClose = () => {
-    const action = afterClose.current
-    afterClose.current = null
-    action?.()
-  }
+  const pick = (action: () => void) => () => followUp.closeThen(action)
   const startByKey = (picked: { key: string }) => {
     const row = props.bots.find((bot) => bot.key === picked.key)
     if (row) {
@@ -55,7 +48,7 @@ export function HomeFeedStartSheet(props: {
   const starts = feedStartActions(t, props)
   const sideChatWith = t('home.start.sideChatWith', 'Side chat with')
   return (
-    <BottomDrawer visible={props.visible} onClose={close} onAfterClose={runAfterClose}>
+    <BottomDrawer visible={props.visible} {...followUp.drawerProps}>
       <PushLevels level={allBots ? 'all' : 'start'} depth={allBots ? 1 : 0}>
         {allBots ? (
           <>
