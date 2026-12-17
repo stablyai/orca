@@ -27,7 +27,11 @@ export function resolveTabInsertion(
   if (!event.over || !isTabDragData(activeData) || !isTabDragData(overData)) {
     return null
   }
-  if (activeData.unifiedTabId === overData.unifiedTabId) {
+  // Home keeps first place in its own strip; it only leaves for another split.
+  if (
+    activeData.unifiedTabId === overData.unifiedTabId ||
+    (activeData.fixedFirst && activeData.groupId === overData.groupId)
+  ) {
     return null
   }
   const center = getDragCenter(event)
