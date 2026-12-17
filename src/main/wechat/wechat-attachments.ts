@@ -32,11 +32,18 @@ export class WechatAttachmentAdapter implements PlatformAttachmentAdapter<void> 
     }))
   }
 
-  async downloadAttachment(item: InboundAttachmentItem): Promise<Buffer> {
-    const media = this.media[Number(item.key)]?.media
-    if (!media) {
+  async downloadAttachment(
+    item: InboundAttachmentItem,
+    opts: { maxBytes: number; signal: AbortSignal }
+  ): Promise<Buffer> {
+    const entry = this.media[Number(item.key)]
+    if (!entry?.media) {
       throw new Error(`wechat media missing for attachment ${item.key}`)
     }
-    return this.client.downloadMedia(media)
+    return this.client.downloadMedia(entry.media, {
+      ...(entry.aesKey ? { key: entry.aesKey } : {}),
+      signal: opts.signal,
+      maxBytes: opts.maxBytes
+    })
   }
 }

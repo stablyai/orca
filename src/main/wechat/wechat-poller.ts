@@ -18,6 +18,8 @@ const STALE_SESSION_PAUSE_MS = 60 * 60 * 1000
 export type WechatInboundMediaItem = {
   kind: 'image' | 'audio' | 'file'
   name?: string
+  /** The image form's own AES key, when media carries none. */
+  aesKey?: string
   media: WechatInboundMedia
 }
 
@@ -98,7 +100,9 @@ export class WechatPoller {
         }
         // The cursor moves only after the batch is admitted; a failure above retries the whole
         // batch, and a message marked seen is one that reached the conversation.
-        if (resp.get_updates_buf) {
+        // A stopped poller (a replacement took over) must not commit its older cursor over the
+        // newer one.
+        if (resp.get_updates_buf && !this.stopped) {
           this.deps.stateStore.setGetUpdatesBuf(this.deps.wechatBotId, resp.get_updates_buf)
         }
       } catch (error) {
@@ -131,7 +135,7 @@ export class WechatPoller {
     item_list?: {
       type?: number
       text_item?: { text?: string }
-      image_item?: { media?: WechatInboundMedia }
+      image_item?: { media?: WechatInboundMedia; aeskey?: string }
       voice_item?: { media?: WechatInboundMedia }
       file_item?: { file_name?: string; media?: WechatInboundMedia }
     }[]
@@ -184,8 +188,11 @@ export class WechatPoller {
       ...(media.length ? { media } : {}),
       ...(message.context_token ? { contextToken: message.context_token } : {})
     })
-    // Seen only after the message is admitted; a failure above leaves it retryable.
-    this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
+    // Seen only after the message is admitted; a failure above leaves it retryable. A stopped
+    // poller commits nothing, so a replacement's newer state stands.
+    if (!this.stopped) {
+      this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
+    }
   }
 
   private extractMedia(
@@ -193,7 +200,7 @@ export class WechatPoller {
       | {
           type?: number
           text_item?: { text?: string }
-          image_item?: { media?: WechatInboundMedia }
+          image_item?: { media?: WechatInboundMedia; aeskey?: string }
           voice_item?: { media?: WechatInboundMedia }
           file_item?: { file_name?: string; media?: WechatInboundMedia }
         }[]
@@ -202,7 +209,11 @@ export class WechatPoller {
     const out: WechatInboundMediaItem[] = []
     for (const item of itemList ?? []) {
       if (item.image_item?.media) {
-        out.push({ kind: 'image', media: item.image_item.media })
+        out.push({
+          kind: 'image',
+          media: item.image_item.media,
+          ...(item.image_item.aeskey ? { aesKey: item.image_item.aeskey } : {})
+        })
       } else if (item.voice_item?.media) {
         out.push({ kind: 'audio', media: item.voice_item.media })
       } else if (item.file_item?.media) {

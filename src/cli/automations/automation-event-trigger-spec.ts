@@ -104,18 +104,24 @@ function parseWechatTrigger(
   entries: readonly [key: string, value: string, written: string][]
 ): AutomationWechatTrigger {
   const from: string[] = []
+  let sawFrom = false
   for (const [key, value] of entries) {
     if (key !== 'from') {
       throw invalid(
         `--on "${spec}" does not take a ${key}= filter; wechat.message takes from= only.`
       )
     }
+    sawFrom = true
     for (const who of value.split(',')) {
       const trimmed = who.trim()
       if (trimmed) {
         from.push(trimmed)
       }
     }
+  }
+  // An explicitly empty from= would silently widen the rule to everyone; say so instead.
+  if (sawFrom && from.length === 0) {
+    throw invalid(`--on "${spec}" needs at least one sender for from=.`)
   }
   const rule: Omit<AutomationWechatTrigger, 'id'> = {
     source: 'wechat' as const,

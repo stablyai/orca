@@ -148,7 +148,12 @@ export class WechatStateStore {
   private ensure(wechatBotId: string): WechatBotState {
     let entry = this.state.bots[wechatBotId]
     if (!entry) {
-      entry = { ...EMPTY_BOT_STATE, seenMessageIds: [], contextTokens: {} }
+      entry = {
+        ...EMPTY_BOT_STATE,
+        seenMessageIds: [],
+        contextTokens: {},
+        messageContextTokens: {}
+      }
       this.state.bots[wechatBotId] = entry
     }
     return entry

@@ -174,6 +174,8 @@ async function connectConfirmed(
       botId: pending.botId,
       token: status.botToken,
       ownerUserId: status.ilinkUserId,
+      // A cancel during the connect probe stops the link before the credential is written.
+      signal: pending.controller.signal,
       // The confirmed bind names the host the account lives on; store it so later polling and
       // replies use it. Absent falls back to the default gateway inside connectWechatBot.
       ...(status.baseurl ? { baseUrl: status.baseurl } : {})

@@ -42,16 +42,25 @@ describe('WechatPoller checkpointing', () => {
     const poller = new WechatPoller({
       wechatBotId: WECHAT_BOT_ID,
       client: {
-        getUpdates: vi.fn(async () => ({ msgs: [DM], get_updates_buf: 'b1' }))
+        getUpdates: vi.fn(async () => {
+          // Yield a macrotask so the scheduled stop can run; the poll loop is microtask-only.
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          return { msgs: [DM], get_updates_buf: 'b1' }
+        })
       } as unknown as WechatApiClient,
       stateStore: store,
       onInbound: async (message) => {
         seen.push(message)
-        poller.stop()
+      },
+      // The loop otherwise spins on empty microtasks; stop it once it is connected.
+      onStateChanged: (state) => {
+        if (state === 'connected') {
+          setTimeout(() => poller.stop(), 0)
+        }
       }
     })
     poller.start()
-    // onInbound stops the poller; the batch still commits its cursor before the loop exits.
+    // The batch commits its cursor and seen id before the stopped loop exits.
     await vi.waitFor(() => expect(store.getUpdatesBuf(WECHAT_BOT_ID)).toBe('b1'))
     expect(seen).toHaveLength(1)
     expect(store.isSeen(WECHAT_BOT_ID, 'm1')).toBe(true)

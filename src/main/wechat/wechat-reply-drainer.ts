@@ -160,8 +160,9 @@ export class WechatReplyDrainer {
     if (!peerUserId) {
       return
     }
-    // The token of the message this row answers, stored when the message was admitted; a row
-    // whose message carried none sends without one, never with a later message's token.
+    // The token of the message this row answers. Admission keeps the inbound WeChat id as the
+    // delivery identity (row.messageId), and the poller stores each message's token under it; a
+    // row whose message carried none sends without one, never with a later message's token.
     const contextToken = this.deps.stateStore.messageContextToken(wechatBotId, row.messageId)
     // sendTextMessage checks errcode through sendItems, so a rejected answer stays owed.
     await client.sendTextMessage({ toUserId: peerUserId, text: markdown, contextToken })

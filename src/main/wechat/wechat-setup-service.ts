@@ -27,6 +27,8 @@ export type WechatConnectParams = {
   replaceWechatBotId?: string
   /** The host a confirmed QR bind returned; absent falls back to the default gateway. */
   baseUrl?: string
+  /** Set when a QR session can still be cancelled: checked before the first credential write. */
+  signal?: AbortSignal
 }
 
 /** The credential a connect writes, so a recovery can start the host from it alone. */
@@ -101,6 +103,11 @@ export async function connectWechatBot(
   }
   // Cancellation is checked before the credential write; once it is stored, finish linking so
   // the credentials cannot be left orphaned.
+  // A cancel that landed while the probe ran stops the link before any credential is written;
+  // once written, the link finishes so the credential is never orphaned.
+  if (params.signal?.aborted) {
+    return { status: 'failed', error: 'cancelled' }
+  }
   const host = initialHost ?? (await recovery!.overwriteAndStart(credInput))
   const saved = await host.credentialStore.saveBot(credInput)
 

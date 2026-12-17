@@ -60,7 +60,9 @@ const FileItemSchema = lazyZodSchema(() =>
 )
 const ImageItemSchema = lazyZodSchema(() =>
   z.object({
-    media: InboundMediaSchema.optional()
+    media: InboundMediaSchema.optional(),
+    /** The image form's own key, when it carries none inside media. */
+    aeskey: z.string().optional()
   })
 )
 const MessageItemSchema = lazyZodSchema(() =>
@@ -213,26 +215,53 @@ export class WechatApiClient {
    * Fetch one inbound media item's ciphertext from the CDN and undo its AES-128-ECB seal, the
    * mirror of the upload pipeline. The key arrives hex, as the upload writes it.
    */
-  async downloadMedia(media: WechatInboundMedia): Promise<Buffer> {
-    const base = media.full_url?.trim()
-    if (!base) {
-      throw new WechatApiError('downloadMedia: media carries no full_url')
-    }
-    const url = new URL(base)
+  async downloadMedia(
+    media: WechatInboundMedia,
+    options: { signal?: AbortSignal; maxBytes?: number; key?: string } = {}
+  ): Promise<Buffer> {
     const param = media.encrypt_query_param?.trim()
-    if (param) {
+    const base = media.full_url?.trim()
+    // The protocol allows a locator with only the encrypted param: build the CDN download URL.
+    const url = new URL(
+      base ||
+        `${WECHAT_CDN_BASE_URL}/download${param ? `?encrypted_query_param=${encodeURIComponent(param)}` : ''}`
+    )
+    if (base && param) {
       url.searchParams.set('encrypt_query_param', param)
     }
-    const res = await this.fetchFn(url.toString(), { method: 'GET' })
+    const res = await this.fetchFn(url.toString(), {
+      method: 'GET',
+      ...(options.signal ? { signal: options.signal } : {})
+    })
     if (!res.ok) {
       throw new WechatApiError(`downloadMedia HTTP ${res.status}`, { httpStatus: res.status })
     }
-    const ciphertext = Buffer.from(await res.arrayBuffer())
-    const keyHex = media.aes_key?.trim()
-    if (!keyHex) {
+    // Bound the read before buffering: the resolver's limit, plus AES padding headroom.
+    const cap = (options.maxBytes ?? Infinity) + 32
+    const chunks: Buffer[] = []
+    let size = 0
+    const body = res.body as AsyncIterable<Uint8Array> | null | undefined
+    if (body) {
+      for await (const chunk of body) {
+        size += chunk.byteLength
+        if (size > cap) {
+          throw new WechatApiError(`downloadMedia: over the ${options.maxBytes}-byte limit`)
+        }
+        chunks.push(Buffer.from(chunk))
+      }
+    } else {
+      const whole = Buffer.from(await res.arrayBuffer())
+      if (whole.byteLength > cap) {
+        throw new WechatApiError(`downloadMedia: over the ${options.maxBytes}-byte limit`)
+      }
+      chunks.push(whole)
+    }
+    const ciphertext = Buffer.concat(chunks)
+    const keyRaw = (options.key ?? media.aes_key)?.trim()
+    if (!keyRaw) {
       return ciphertext
     }
-    const decipher = createDecipheriv('aes-128-ecb', Buffer.from(keyHex, 'hex'), null)
+    const decipher = createDecipheriv('aes-128-ecb', decodeWechatMediaKey(keyRaw), null)
     return Buffer.concat([decipher.update(ciphertext), decipher.final()])
   }
 
@@ -534,6 +563,15 @@ export class WechatApiClient {
 
 function randomWechatUin(): string {
   return Buffer.from(String(randomBytes(4).readUInt32BE(0)), 'utf-8').toString('base64')
+}
+
+/** The protocol's key is base64 of 16 raw bytes or a 32-char hex key; normalize both to 16 bytes. */
+function decodeWechatMediaKey(raw: string): Buffer {
+  const key = /^[0-9a-fA-F]{32}$/.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64')
+  if (key.length !== 16) {
+    throw new WechatApiError(`downloadMedia: invalid AES key length ${key.length}`)
+  }
+  return key
 }
 
 let cachedChannelVersion: string | null = null
