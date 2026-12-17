@@ -1,18 +1,9 @@
-import { useState } from 'react'
-import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getCachedHasAnyWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import {
-  useAppStoreFields,
-  useAppStoreFieldsWhen,
-  useAppStoreKey
-} from '@/store/use-app-store-keys'
-import {
-  selectWorktreesByRepo,
-  selectFolderWorkspaces,
-  selectDetectedWorktreesByRepo
-} from '@/store/workspaces/catalog/workspace-record-fields'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSourceControlWatchConsumers } from '../components/editor/external-changes/watching/source-control-watch-consumers'
+import { useWebSessionTabsSync } from '../runtime/web-session-tabs-sync/use-web-session-tabs-sync'
 import { useVisibleReviewRefreshReporting } from '../store/slices/hosted-review/refresh/use-visible-review-refresh-reporting'
 import { useRemoteHostPRAutoRefreshCadence } from '../store/github/refresh/use-remote-host-pr-auto-refresh-cadence'
 import { useBotPanelMemory } from '../components/bots/use-bot-panel-memory'
@@ -29,57 +20,8 @@ const EditorExternalWatch = lazy(() =>
   }))
 )
 
-const WebSessionTabsSync = lazy(
-  () =>
-    import('../runtime/web-session-tabs-sync/use-web-session-tabs-sync').then(
-      ({ useWebSessionTabsSync }) => ({
-        default: function WebSessionTabsSync(): null {
-          useWebSessionTabsSync()
-          return null
-        }
-      })
-    ),
-  { reloadKey: 'web-session-tabs-sync', canRecover: () => false }
-)
-
-function WebSessionTabsSyncGate(): React.JSX.Element | null {
-  // A host can publish a global inventory before selection. Once started, retain warm streams across deselection.
-  const [started, setStarted] = useState(false)
-  const sharedHosts = useSharedBotHosts()
-  const needed = useAppStoreFieldsWhen(
-    !started,
-    [
-      'activeWorktreeId',
-      'repos',
-      'folderWorkspaces',
-      'projectGroups',
-      'worktreesByRepo',
-      'detectedWorktreesByRepo',
-      'restoredRuntimeHostIdByWorkspaceSessionKey',
-      'runtimeEnvironments'
-    ],
-    (state) =>
-      state.activeWorktreeId !== null ||
-      state.repos.length > 0 ||
-      state.projectGroups.length > 0 ||
-      selectFolderWorkspaces(state).length > 0 ||
-      state.runtimeEnvironments.length > 0 ||
-      getCachedHasAnyWorktrees(selectWorktreesByRepo(state)) ||
-      Object.keys(selectDetectedWorktreesByRepo(state)).length > 0 ||
-      Object.keys(state.restoredRuntimeHostIdByWorkspaceSessionKey).length > 0,
-    false
-  )
-  if (!started && (needed || sharedHosts.length > 0)) {
-    setStarted(true)
-  }
-  return started ? (
-    <LazyBackgroundService boundaryId="app.background.web-session-tabs-sync">
-      <WebSessionTabsSync />
-    </LazyBackgroundService>
-  ) : null
-}
-
 function ActiveWorkspaceSessionSync(): null {
+  useWebSessionTabsSync()
   // Learn each paired host's PR auto-refresh setting before the schedulers below plan with it.
   useRemoteHostPRAutoRefreshCadence()
   useVisibleReviewRefreshReporting()
@@ -108,7 +50,6 @@ export function ActiveWorkspaceSyncGate(): React.JSX.Element {
   const hasSourceControlSections = useSourceControlWatchConsumers().length > 0
   return (
     <>
-      <WebSessionTabsSyncGate />
       <ActiveWorkspaceSessionSync />
       {/* Poll above the removable sidebar to keep rebase/merge badges fresh; wait for session readiness to protect first paint. */}
       {workspaceSessionReady && hasPollableWorktree ? (

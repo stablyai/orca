@@ -213,14 +213,17 @@ export function installGlobalSessionTabsSubscriptions({
   })
   // Why: a remote agent's finish reaches this window only through these streams, so a hidden window
   // that parked them would hold the notification until it is shown again (#70636).
-  const unregisterAttentionWaker = registerSessionMirrorAttentionWaker((environmentId) => {
-    const specIndexes = environmentIdBySpec.flatMap((id, index) =>
-      id === environmentId ? [index] : []
-    )
-    if (specIndexes.length > 0) {
-      dispose.wakeWhileHidden(specIndexes, SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS)
+  const unregisterAttentionWaker = registerSessionMirrorAttentionWaker(
+    (environmentId, hiddenSince) => {
+      const specIndexes = environmentIdBySpec.flatMap((id, index) =>
+        id === environmentId ? [index] : []
+      )
+      if (specIndexes.length > 0) {
+        dispose.wakeWhileHidden(specIndexes, SESSION_MIRROR_ATTENTION_WAKE_HOLD_MS, hiddenSince)
+      }
+      return specIndexes.length > 0
     }
-  })
+  )
   return Object.assign(
     () => {
       unregisterAttentionWaker()

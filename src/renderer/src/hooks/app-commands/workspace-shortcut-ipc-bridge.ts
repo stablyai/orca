@@ -3,7 +3,10 @@ import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-boa
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
-import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
+import {
+  invalidateWorkspaceNavigation,
+  navigateWithActivation
+} from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
@@ -53,7 +56,7 @@ export function openTasksFromShortcut(): void {
   runBuiltInOrReplacement('view.tasks', () => store.openTaskPage())
 }
 
-export function jumpToWorktreeIndexFromShortcut(index: number): void {
+export function jumpToWorktreeIndexFromShortcut(index: number, signal?: AbortSignal): void {
   const store = useAppStore.getState()
   // Route Cmd+J digits to palette recents because main already prevented their native input.
   if (store.activeModal === 'worktree-palette') {
@@ -67,17 +70,18 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
   const target = visibleTargets[index]
   if (target) {
     if (target.focusWindowKey) {
+      invalidateWorkspaceNavigation()
       void focusWindowByKey(target.focusWindowKey)
       return
     }
-    withWorktreeActivation(({ activateAndRevealWorkspace }) => {
+    navigateWithActivation(({ activateAndRevealWorkspace }) => {
       activateAndRevealWorkspace(target.id, {
         navigationIntent: 'user-open',
         // Why: the digit addresses a workspace-list row, so show the list it acted on.
         showWorkspaceList: true,
         ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
       })
-    })
+    }, signal)
   }
 }
 
@@ -121,7 +125,13 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
     unsubs.push(window.api.ui.onToggleAgentDashboard(toggleAgentDashboardFromWindowShortcut))
   }
   unsubs.push(window.api.ui.onOpenTasks(openTasksFromShortcut))
-  unsubs.push(window.api.ui.onJumpToWorktreeIndex(jumpToWorktreeIndexFromShortcut))
+  const controller = new AbortController()
+  unsubs.push(
+    () => controller.abort(),
+    window.api.ui.onJumpToWorktreeIndex((index) =>
+      jumpToWorktreeIndexFromShortcut(index, controller.signal)
+    )
+  )
   unsubs.push(window.api.ui.onJumpToTabIndex(jumpToTabIndexFromShortcut))
   unsubs.push(window.api.ui.onWorktreeHistoryNavigate(navigateWorktreeHistoryFromShortcut))
 

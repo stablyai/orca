@@ -28,13 +28,9 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { getTabIdsAwaitingHostHydrationRemount } from '@/components/terminal-pane/mounting/parked-terminal-host-hydration'
 import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
-import { createBackgroundSleepingAgentWakeDispatcher } from '@/lib/agent-session/resume/wake-sleeping-agents-in-background'
+import { createLazySleepingAgentWakeDispatcher } from './mobile-driver/lazy-sleeping-agent-wake'
 import { remoteRuntimeTerminalColorPush } from '@/runtime/hosted-terminals/streams/remote-runtime-terminal-color-push'
-import { registerLoadedAgentHookObserver } from '@/runtime/web-session-tabs-sync/snapshots/notify-agent-hook-completions'
-import {
-  observeAgentHookCompletionForNotification,
-  resetAgentHookCompletionNotificationCoordinators
-} from '../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
+import { resetAgentHookCompletionNotificationCoordinators } from '../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '../../store/index'
 import { registerAgentStatusIpcBridge } from './agent-status/agent-status-ipc-bridge'
 import { registerBackgroundWorktreeRemovalBridge } from './workspace-catalog/background-worktree-removal-bridge'
@@ -89,8 +85,6 @@ import { registerWslAccountNoticeIpcBridge } from '../../runtime/hosts/wsl/wsl-a
 import { registerWslHostIpcBridge } from '../../runtime/hosts/wsl/wsl-host-ipc-bridge'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
 
-registerLoadedAgentHookObserver(observeAgentHookCompletionForNotification)
-
 function isRuntimeEnvironmentActive(): boolean {
   return Boolean(useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim())
 }
@@ -111,7 +105,7 @@ export function installAppLifetimeIpcEvents(): () => void {
     // Changes sent while no listener was attached were lost; start from the whole set.
     window.api.ui.requestSleepingMailSnapshot?.()
   }
-  const backgroundWakeDispatcher = createBackgroundSleepingAgentWakeDispatcher()
+  const backgroundWakeDispatcher = createLazySleepingAgentWakeDispatcher()
   unsubs.push(backgroundWakeDispatcher.dispose)
   unsubs.push(
     window.api.automations.onChanged((payload) => emitAutomationsChangedWindowEvent(payload))

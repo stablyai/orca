@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { trackSessionMirrorVisibility } from './subscriptions/session-mirror-attention-wake'
 import {
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
@@ -31,6 +32,7 @@ const selectConnectionGeneration = (entry: RuntimeStatusEntry): number =>
 const selectHostContactEpoch = (entry: RuntimeStatusEntry): number => entry?.hostContactEpoch ?? 0
 
 export function useWebSessionTabsSync(): void {
+  useLayoutEffect(trackSessionMirrorVisibility, [])
   const activeRuntimeEnvironmentIdRef = useRef<string | null>(null)
   const activeRuntimeWorktreeKeyRef = useRef<string | null>(null)
   const visibilityResumeOmissionsRef = useRef<

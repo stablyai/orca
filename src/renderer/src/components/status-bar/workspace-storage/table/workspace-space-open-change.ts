@@ -35,7 +35,8 @@ export function openWorkspaceSpaceChange(
 export async function revealWorkspaceSpaceChange(
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined,
-  change: WorkspaceSpaceChange
+  change: WorkspaceSpaceChange,
+  isCurrent: () => boolean = () => true
 ): Promise<void> {
   try {
     const state = useAppStore.getState()
@@ -62,6 +63,9 @@ export async function revealWorkspaceSpaceChange(
       },
       { includeLineStats: false }
     )
+    if (!isCurrent()) {
+      return
+    }
     const entry = status.entries.find(
       (entry) => entry.path === change.path && entry.area === change.area
     )
@@ -86,6 +90,9 @@ export async function revealWorkspaceSpaceChange(
       runtimeEnvironmentId: target.kind === 'environment' ? target.environmentId : null
     })
   } catch (error) {
+    if (!isCurrent()) {
+      return
+    }
     toast.error(translate('workspaceSpace.changes.openFailed', 'Could not open changes'), {
       description: readGitCommandFailureMessage(error) ?? String(error)
     })

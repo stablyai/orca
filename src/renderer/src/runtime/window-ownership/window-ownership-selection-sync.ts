@@ -1,4 +1,4 @@
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { createOwnershipActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   isWorkspaceOwnedByThisWindow,
@@ -88,6 +88,7 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
  * - source windows switch to an owned successor (else empty) when their active workspace moves out.
  */
 export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): void {
+  const activateAndRevealWorkspace = createOwnershipActivation(unsubs, () => reconcileSelection())
   let syncing = false
   const reconcileSelection = (): void => {
     if (syncing) {

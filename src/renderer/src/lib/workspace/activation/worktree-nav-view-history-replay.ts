@@ -1,19 +1,24 @@
-import { useAppStore } from '@/store/index'
+import type { StoreApi } from 'zustand'
+import type { AppState } from '@/store/types'
 import type { WorktreeNavHistoryViewEntry } from '@/store/slices/ui/workspace-navigation-history'
 
 // Replay via setActiveView: open*Page would mutate previousViewBefore* or duplicate history (navigateToIndex).
-export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): void {
+export function applyWorktreeNavViewEntry(
+  entry: WorktreeNavHistoryViewEntry,
+  get: StoreApi<AppState>['getState'],
+  set: StoreApi<AppState>['setState']
+): void {
   if (entry === 'automations' || entry === 'artifacts' || entry === 'skills') {
     if (entry === 'automations') {
       // Why: Back/Forward is a user navigation; the page focuses its title once it settles.
-      useAppStore.setState({ automationsPageFocusTitleOnOpen: true })
+      set({ automationsPageFocusTitleOnOpen: true })
     }
-    useAppStore.getState().setActiveView(entry)
+    get().setActiveView(entry)
     return
   }
   if (typeof entry === 'object' && entry.kind === 'automations-page') {
     // Why: the page owns its sub-page state; it applies this request and clears it.
-    useAppStore.setState({
+    set({
       activeView: 'automations',
       automationsPageLocationRequest: entry.location,
       automationsPageFocusTitleOnOpen: true
@@ -21,7 +26,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry === 'tasks') {
-    useAppStore.setState((state) => ({
+    set((state) => ({
       activeView: 'tasks',
       githubTaskDrawerWorkItem: null,
       taskPageData: {
@@ -40,7 +45,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry.source === 'github') {
-    useAppStore.setState((state) => ({
+    set((state) => ({
       activeView: 'tasks',
       taskPageData: {
         ...state.taskPageData,
@@ -60,7 +65,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry.source === 'gitlab') {
-    useAppStore.setState((state) => ({
+    set((state) => ({
       activeView: 'tasks',
       githubTaskDrawerWorkItem: null,
       taskPageData: {
@@ -81,7 +86,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     return
   }
   if (entry.source === 'jira') {
-    useAppStore.setState((state) => ({
+    set((state) => ({
       activeView: 'tasks',
       githubTaskDrawerWorkItem: null,
       taskPageData: {
@@ -100,7 +105,7 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     }))
     return
   }
-  useAppStore.setState((state) => ({
+  set((state) => ({
     activeView: 'tasks',
     githubTaskDrawerWorkItem: null,
     taskPageData: {

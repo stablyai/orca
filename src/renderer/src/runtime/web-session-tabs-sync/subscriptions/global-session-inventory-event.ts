@@ -1,6 +1,6 @@
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { recheckUnconfirmedStructuredAgentLaunches } from '../../../lib/agent-session/launch/structured-agent-session-launch-unconfirmed-recheck'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
 import { recoverMirroredTerminalOrphansBeforeApply } from '../terminal-handles/mirror-terminal-orphan-recovery'
 import { queueAcceptedWebSessionTerminalSnapshot } from '../terminal-handles/web-session-terminal-handle-events'
@@ -189,5 +189,16 @@ export function handleGlobalSessionInventoryEvent({
       }
     })
   // Each subscription opens with one census: recheck launches now that the host is reachable.
-  recheckUnconfirmedStructuredAgentLaunches(toRuntimeExecutionHostId(environmentId))
+  void loadChunkWithRetry(
+    () => import('@/lib/agent-session/launch/structured-agent-session-launch-unconfirmed-recheck'),
+    { reloadKey: 'session-launch-recheck', canRecover: isCurrent }
+  )
+    .then(({ recheckUnconfirmedStructuredAgentLaunches }) => {
+      if (isCurrent()) {
+        recheckUnconfirmedStructuredAgentLaunches(toRuntimeExecutionHostId(environmentId))
+      }
+    })
+    .catch((error: unknown) =>
+      console.warn('[web-session-tabs-sync] launch recheck failed:', error)
+    )
 }

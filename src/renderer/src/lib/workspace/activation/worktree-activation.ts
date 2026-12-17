@@ -8,14 +8,12 @@ import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
 import { useAppStore } from '@/store/index'
 import { activateWebRuntimeSessionWorktree } from '@/runtime/web-session-tabs-sync/actions/web-runtime-worktree-activation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
-import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-activation-nav-registration'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
 import { shouldAutoCreateInitialTerminal } from '@/lib/workspace/activation/initial-surface/initial-terminal'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { ensureWorktreeHasInitialTerminal } from '@/lib/workspace/activation/initial-surface/worktree-initial-terminal-seeding'
 import { ensureWebRuntimeWorktreeTerminalAfterWake } from '@/runtime/hosted-terminals/restoration/web-runtime-worktree-terminal-after-wake'
-import { applyWorktreeNavViewEntry } from '@/lib/workspace/activation/worktree-nav-view-history-replay'
 import {
   activationProvidesInitialSurface,
   activationSeedsUserDefaultSurface,
@@ -249,8 +247,6 @@ export async function activateWorktreeFromSidebar(
   await resumeEphemeralVmWorkspace(worktreeId)
 }
 
-// Register here to avoid the @/store nav-history → activation import cycle.
-registerWorktreeActivation(activateAndRevealWorkspace, applyWorktreeNavViewEntry)
 registerLoadedWorktreeActivation({
   activateAndRevealWorkspace,
   activateAndRevealWorktree,

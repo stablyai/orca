@@ -6,7 +6,7 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 export const recentlyRenamedWorktreeIdExpiry = new Map<string, number>()
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { createNotifiedWorktreeActivator } from './notified-worktree-activation'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AppState } from '../../../store/types'
 import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
@@ -57,6 +57,7 @@ type WorktreeEventActivationOptions = {
   allowRuntimeEnvironment: boolean
   executionHostId?: ExecutionHostId
   isCurrent?: () => boolean
+  onActivated?: () => void
   fromOwnerRouting?: boolean
 }
 
@@ -271,54 +272,9 @@ export function createWorktreeEventRuntime(
   }
   unsubs.push(worktreeChangeRefreshQueue.dispose)
 
-  const activateNotifiedWorktree = async (
-    {
-      repoId,
-      worktreeId,
-      setup,
-      startup,
-      defaultTabs,
-      providesInitialSurface
-    }: Extract<RuntimeClientEvent, { type: 'activateWorktree' }>,
-    options: WorktreeEventActivationOptions
-  ): Promise<void> => {
-    if (options.isCurrent?.() === false) {
-      return
-    }
-    if (!options.allowRuntimeEnvironment && isRuntimeEnvironmentActive()) {
-      // Local CLI IDs activate locally; remote stream activation follows its separate host route.
-      return
-    }
-    const existedBeforeFetch = Boolean(
-      useAppStore.getState().getKnownWorktreeById(worktreeId, options.executionHostId)
-    )
-    // Why: fetch first so activation can resolve the CLI-created worktree; it arrived from main, not yet in renderer state.
-    await (options.executionHostId
-      ? useAppStore.getState().fetchWorktrees(repoId, { executionHostId: options.executionHostId })
-      : useAppStore.getState().fetchWorktrees(repoId))
-    // A connection or bridge replacement during discovery revokes this navigation.
-    if (options.isCurrent?.() === false) {
-      return
-    }
-    const existsAfterFetch = Boolean(
-      useAppStore.getState().getKnownWorktreeById(worktreeId, options.executionHostId)
-    )
-    if (options.executionHostId && !existsAfterFetch) {
-      return
-    }
-    // Canonical activation records CLI switches in back/forward history.
-    activateAndRevealWorktree(worktreeId, {
-      ...(setup ? { setup } : {}),
-      ...(startup ? { startup } : {}),
-      ...(defaultTabs ? { defaultTabs } : {}),
-      ...(providesInitialSurface ? { providesInitialSurface } : {}),
-      ...(!existedBeforeFetch && existsAfterFetch ? { sidebarRevealBehavior: 'auto' } : {}),
-      // Do not echo runtime-stream activation back to its host or selection can loop.
-      notifyHostRuntime: false,
-      ...(options.executionHostId ? { executionHostId: options.executionHostId } : {}),
-      ...(options.fromOwnerRouting ? { fromOwnerRouting: true } : {})
-    })
-  }
-
+  const activateNotifiedWorktree = createNotifiedWorktreeActivator(
+    isRuntimeEnvironmentActive,
+    () => disposed
+  )
   return { worktreeChangeRefreshQueue, activateNotifiedWorktree }
 }

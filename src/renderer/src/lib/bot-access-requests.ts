@@ -10,7 +10,8 @@ import {
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { openBotSettings } from '@/components/bots/bot-settings-open'
+import { beginWorkspaceNavigation } from './workspace/activation/deferred-workspace-navigation'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type {
   BotAccessDecision,
   ConnectorAccessRequest
@@ -21,7 +22,8 @@ import {
 } from '../../../shared/connector-bot-slack-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { BOT_ACCESS_COPY } from '../../../shared/bots/bot-access-copy'
-import { readBots, readBotsEnabled, refreshBotHost } from './bot-catalog'
+import { readBots, readBotsEnabled } from './bot-catalog-read'
+import { refreshBotHost } from './bot-host-refresh'
 import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
@@ -43,7 +45,17 @@ const decided = new Set<string>()
 const seenByHost = new Map<ExecutionHostId, Set<string>>()
 
 function openBotWhoCanAsk(botId: string): void {
-  openBotSettings(botId, 'who-can-ask')
+  const isCurrent = beginWorkspaceNavigation()
+  void loadChunkWithRetry(() => import('@/components/bots/bot-settings-open'), {
+    reloadKey: 'bot-settings-open',
+    canRecover: isCurrent
+  })
+    .then(({ openBotSettings }) => {
+      if (isCurrent()) {
+        openBotSettings(botId, 'who-can-ask')
+      }
+    })
+    .catch((error: unknown) => console.error('Failed to open bot settings', error))
 }
 
 function sameRequest(a: HostAccessRequest, b: HostAccessRequest): boolean {

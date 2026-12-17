@@ -1,5 +1,9 @@
 import { useAppStore } from '@/store'
-import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
+import {
+  invalidateWorkspaceNavigation,
+  pendingWorkspaceCursor,
+  queueWorkspaceStep
+} from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import {
@@ -37,13 +41,28 @@ export type SidebarStepTarget = {
  * step in Projects, as arrows in the focused list do.
  */
 export function stepSidebarWorkspace(
-  args: CycleArgs & { withBots: boolean; onFocusProjectWindow?: () => void }
+  args: CycleArgs & {
+    withBots: boolean
+    usePendingCursor?: boolean
+    onFocusProjectWindow?: () => void
+  }
 ): SidebarStepTarget | null {
-  const stop = resolveSidebarStop(args, new Set())
+  const pending = args.usePendingCursor === false ? undefined : pendingWorkspaceCursor()
+  const stop = resolveSidebarStop(
+    pending
+      ? {
+          ...args,
+          activeWorktreeId: pending.worktreeId,
+          activeWorkspaceExecutionHostId: pending.executionHostId
+        }
+      : args,
+    new Set()
+  )
   if (!stop) {
     return null
   }
   if (stop.section === 'project-window') {
+    invalidateWorkspaceNavigation()
     args.onFocusProjectWindow?.()
     void focusWindowByKey(stop.windowKey)
     return null
@@ -85,12 +104,15 @@ function toTarget(
       row,
       reveal,
       activate: () =>
-        withWorktreeActivation(({ activateWorktreeFromSidebar }) => {
-          void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
-            revealInSidebar: false
-          })
-          reveal()
-        })
+        queueWorkspaceStep(
+          { worktreeId: row.worktree.id, executionHostId },
+          ({ activateWorktreeFromSidebar }) => {
+            void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
+              revealInSidebar: false
+            })
+            reveal()
+          }
+        )
     }
   }
   const { entry } = stop
@@ -117,6 +139,7 @@ function toTarget(
       )
       if (next) {
         if (next.section === 'project-window') {
+          invalidateWorkspaceNavigation()
           args.onFocusProjectWindow?.()
           void focusWindowByKey(next.windowKey)
           return

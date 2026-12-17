@@ -1,7 +1,10 @@
 import { useEffect } from 'react'
 import { sanitizeDesktopWorkspaceSpaceAnalysis } from '@/store/slices/workspace-cleanup/workspace-space-scope'
 import { useAppStore } from '@/store/index'
-import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
+import {
+  beginWorkspaceNavigation,
+  navigateWithActivation
+} from '@/lib/workspace/activation/deferred-workspace-navigation'
 import {
   pickSpaceWindowState,
   spaceWindowStateChanged,
@@ -14,11 +17,15 @@ import type { WorkspaceSpaceChange } from '../../../../shared/workspace-disk-spa
 async function revealWorkspaceSpaceChangeLazy(
   worktreeId: string,
   executionHostId: ExecutionHostId | undefined,
-  change: WorkspaceSpaceChange
+  change: WorkspaceSpaceChange,
+  signal: AbortSignal
 ): Promise<void> {
+  const isCurrent = beginWorkspaceNavigation(signal)
   const { revealWorkspaceSpaceChange } =
     await import('../status-bar/workspace-storage/table/workspace-space-open-change')
-  await revealWorkspaceSpaceChange(worktreeId, executionHostId, change)
+  if (isCurrent()) {
+    await revealWorkspaceSpaceChange(worktreeId, executionHostId, change, isCurrent)
+  }
 }
 
 async function refreshLinkedIssueForWorktreeLazy(
@@ -83,14 +90,15 @@ export function SpaceWindowStatePublisher(): null {
         timer = null
       }
     })
+    const controller = new AbortController()
     const offReveal = api.onRevealWorktree?.((worktreeId, executionHostId, change) => {
       if (change) {
-        void revealWorkspaceSpaceChangeLazy(worktreeId, executionHostId, change)
+        void revealWorkspaceSpaceChangeLazy(worktreeId, executionHostId, change, controller.signal)
         return
       }
-      withWorktreeActivation(({ activateAndRevealWorktree }) => {
+      navigateWithActivation(({ activateAndRevealWorktree }) => {
         activateAndRevealWorktree(worktreeId, { navigationIntent: 'user-open', executionHostId })
-      })
+      }, controller.signal)
     })
     const offRefresh = api.onWorktreeRefreshRequested?.(() => {
       void useAppStore.getState().fetchAllWorktrees()
@@ -107,6 +115,7 @@ export function SpaceWindowStatePublisher(): null {
       }
     })
     return () => {
+      controller.abort()
       if (timer !== null) {
         clearTimeout(timer)
       }

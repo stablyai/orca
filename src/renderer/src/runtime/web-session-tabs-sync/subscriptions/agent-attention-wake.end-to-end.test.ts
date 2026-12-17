@@ -2,6 +2,7 @@
 // terminalAgentAttention client event wakes that host's parked session mirror, and the woken
 // inventory carries the edge to the notifier (#70636).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { trackSessionMirrorVisibility } from './session-mirror-attention-wake'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
 import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
@@ -144,7 +145,6 @@ async function minimizedAfter(
   await vi.advanceTimersByTimeAsync(0)
   inventory(mirrorStreams()[0]!, 1, surface(row))
   await vi.advanceTimersByTimeAsync(0)
-  await vi.dynamicImportSettled()
   setVisible(false)
   await vi.advanceTimersByTimeAsync(500)
   expect(mirrorStreams()[0]!.closed).toBe(true)
@@ -181,6 +181,31 @@ describe('agent attention while the window is minimized', () => {
     vi.useRealTimers()
   })
 
+  it('drains an attention event received before the hidden host mirror is installed', async () => {
+    const stop = trackSessionMirrorVisibility()
+    setVisible(false)
+    await vi.advanceTimersByTimeAsync(200)
+    await hostRaisesAttention()
+    await vi.advanceTimersByTimeAsync(500)
+    const dispose = installMirror()
+    try {
+      await vi.advanceTimersByTimeAsync(0)
+      expect(mirrorStreams().map(({ args }) => args)).toMatchObject([
+        { selector: ENV_ID, method: 'session.tabs.subscribeAll', background: true }
+      ])
+      inventory(
+        mirrorStreams()[0]!,
+        1,
+        surface({ state: 'waiting', updatedAt: NOW + 100, stateStartedAt: NOW + 100 })
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      expect(observe.mock.calls[0]?.[0]).toMatchObject({ hostAttestedEdge: true })
+    } finally {
+      dispose()
+      stop()
+    }
+  })
+
   it.each([
     ['done', { state: 'done', lastAssistantMessage: 'Built it.' }],
     ['waiting', { state: 'waiting', toolName: 'AskUserQuestion' }],
@@ -194,7 +219,6 @@ describe('agent attention while the window is minimized', () => {
     expect(woken!.args).toMatchObject({ selector: ENV_ID, background: true })
     inventory(woken!, 2, surface({ ...row, updatedAt: NOW + 1_000, stateStartedAt: NOW + 1_000 }))
     await vi.advanceTimersByTimeAsync(0)
-    await vi.dynamicImportSettled()
 
     expect(observe).toHaveBeenCalledTimes(1)
     expect(observe.mock.calls[0]![0]).toMatchObject({ paneKey: PANE_KEY, payload: { state } })
@@ -246,7 +270,6 @@ describe('agent attention while the window is minimized', () => {
       _meta: { runtimeId: RUNTIME_ID }
     })
     await vi.advanceTimersByTimeAsync(0)
-    await vi.dynamicImportSettled()
     expect(observe).not.toHaveBeenCalled()
     dispose()
   })

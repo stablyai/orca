@@ -1,4 +1,5 @@
-import { revealTerminalPane } from '@/lib/workspace/activation/reveal-terminal-pane'
+import { beginWorkspaceNavigation } from '@/lib/workspace/activation/deferred-workspace-navigation'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { useAppStore } from '../../../store/index'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -23,11 +24,20 @@ function toWindowTabId(target: TerminalPaneRevealTarget): string {
 }
 
 export function registerTerminalPaneRevealIpcBridge(unsubs: (() => void)[]): void {
+  const controller = new AbortController()
   unsubs.push(
-    window.api.ui.onRevealTerminalPane(({ requestId, ...target }) => {
+    () => controller.abort(),
+    window.api.ui.onRevealTerminalPane(async ({ requestId, ...target }) => {
+      const isCurrent = beginWorkspaceNavigation(controller.signal)
       let revealed = false
       try {
-        revealed = revealTerminalPane({ ...target, tabId: toWindowTabId(target) })
+        const { revealTerminalPane } = await loadChunkWithRetry(
+          () => import('@/lib/workspace/activation/reveal-terminal-pane'),
+          { reloadKey: 'reveal-terminal-pane', canRecover: isCurrent }
+        )
+        if (isCurrent()) {
+          revealed = revealTerminalPane({ ...target, tabId: toWindowTabId(target) })
+        }
       } catch (error) {
         console.error('Failed to reveal terminal pane:', error)
       } finally {

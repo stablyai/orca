@@ -1,4 +1,4 @@
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { createOwnershipActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
 import {
   currentWindowBotClaims,
@@ -11,8 +11,12 @@ import {
   releaseWindowItem,
   subscribeWindowOwnershipSnapshot
 } from '@/lib/workspace/ownership/window-ownership-client'
-import { readHostBots, subscribeToBotChanges } from '@/lib/bot-catalog'
-import { readBotHostListed, readBotHostState } from '@/lib/bot-catalog-snapshot'
+import {
+  readHostBots,
+  subscribeToBotChanges,
+  readBotHostListed,
+  readBotHostState
+} from '@/lib/bot-catalog-snapshot'
 import { isBotHostDown } from '@/lib/bot-host-views'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -79,6 +83,7 @@ export function installSetWindowSelectionSync(unsubs: (() => void)[]): void {
   }
   const botWindow = isBotWindow()
   const workspaceWindow = isWorkspaceWindow()
+  const activateAndRevealWorkspace = createOwnershipActivation(unsubs, () => reconcile())
   let syncing = false
   const releasedMissingBotKeys = new Set<string>()
   const requestedHomeFetchKeys = new Set<string>()

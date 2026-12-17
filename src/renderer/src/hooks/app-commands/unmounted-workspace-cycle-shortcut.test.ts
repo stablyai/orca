@@ -10,38 +10,19 @@ import {
 import type * as VisibleWorktreesModule from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { installAppKeyboardRouter } from '@/lib/keyboard/app-keyboard-router'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import type * as WindowOwnershipClient from '@/lib/workspace/ownership/window-ownership-client'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { useAppStore } from '@/store/index'
 import type { HostSectionRow } from '../../../../shared/sidebar-list/hosts/host-section-rows'
-import type { Worktree } from '../../../../shared/worktree/types'
+import { loadWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 
-const { activateSpy, focusWindowSpy, unmountedRows } = vi.hoisted(() => {
-  const rows: HostSectionRow[] = []
-  return {
-    activateSpy: vi.fn(),
-    focusWindowSpy: vi.fn(),
-    unmountedRows: rows
-  }
-})
+const unmountedRows = vi.hoisted((): HostSectionRow[] => [])
 
 vi.mock('@/components/sidebar/worktree-list/listing/visible-worktrees', async (importOriginal) => {
   const actual = await importOriginal<typeof VisibleWorktreesModule>()
   return {
     ...actual,
     computeUnmountedSidebarRows: () => unmountedRows
-  }
-})
-
-vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
-  activateAndRevealWorkspace: activateSpy
-}))
-
-vi.mock('@/lib/workspace/ownership/window-ownership-client', async (importOriginal) => {
-  const actual = await importOriginal<typeof WindowOwnershipClient>()
-  return {
-    ...actual,
-    focusWindowByKey: focusWindowSpy
   }
 })
 
@@ -65,12 +46,15 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
   let stopListener = (): void => {}
 
   beforeEach(() => {
-    activateSpy.mockReset()
-    focusWindowSpy.mockReset()
     unmountedRows.length = 0
     useAppStore.setState({
       settings: getDefaultSettings('/fixture'),
       activeModal: 'none',
+      worktreesByRepo: {
+        repo: ['repo::/w-working', 'repo::/w-idle'].map((id) =>
+          makeWorktree({ id, repoId: 'repo', hostId: 'local' })
+        )
+      },
       activeView: 'terminal',
       activeWorkspaceKey: folderWorkspaceKey('fw-ada'),
       activeWorktreeId: null,
@@ -84,10 +68,11 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
 
   afterEach(() => {
     stopListener()
+    useAppStore.setState(useAppStore.getInitialState(), true)
     setVisibleWorktreeShortcutTargets(null)
   })
 
-  it('cycles published bot-window shortcut targets when no worktree viewport handler is mounted', () => {
+  it('advances through both published bot workers while activation is pending', async () => {
     const homeKey = folderWorkspaceKey('fw-ada')
     setVisibleWorktreeShortcutTargets([
       { id: homeKey, executionHostId: LOCAL_EXECUTION_HOST_ID },
@@ -95,25 +80,14 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
       { id: 'repo::/w-idle', executionHostId: LOCAL_EXECUTION_HOST_ID }
     ])
 
-    const downEvent = dispatchCycleKey('down')
-    expect(downEvent.defaultPrevented).toBe(true)
-    expect(activateSpy).toHaveBeenLastCalledWith('repo::/w-working', {
-      navigationIntent: 'user-open',
-      revealInSidebar: false,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
-
-    // Wrap upward from the home workspace to the last published worker target.
-    const upEvent = dispatchCycleKey('up')
-    expect(upEvent.defaultPrevented).toBe(true)
-    expect(activateSpy).toHaveBeenLastCalledWith('repo::/w-idle', {
-      navigationIntent: 'user-open',
-      revealInSidebar: false,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
+    dispatchCycleKey('down')
+    dispatchCycleKey('down')
+    await loadWorktreeActivation()
+    expect(useAppStore.getState().activeWorktreeId).toBe('repo::/w-idle')
+    expect(useAppStore.getState().worktreeNavHistory).toEqual(['repo::/w-working', 'repo::/w-idle'])
   })
 
-  it('yields when a worktree viewport keyboard handler is mounted', () => {
+  it('leaves the sequence to the viewport when both listeners are installed', async () => {
     const homeKey = folderWorkspaceKey('fw-ada')
     setVisibleWorktreeShortcutTargets([
       { id: homeKey, executionHostId: LOCAL_EXECUTION_HOST_ID },
@@ -121,39 +95,22 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
     ])
     const unregister = registerWorktreeViewportKeyboardHandler()
     try {
-      const event = dispatchCycleKey('down')
-      expect(event.defaultPrevented).toBe(false)
-      expect(activateSpy).not.toHaveBeenCalled()
+      dispatchCycleKey('down')
+      await loadWorktreeActivation()
+      expect(useAppStore.getState().activeWorktreeId).toBeNull()
     } finally {
       unregister()
     }
   })
 
-  it('preserves activeWorktreeId anchor on non-bot closed-sidebar navigation while on Tasks/Activity', () => {
-    const makeRow = (id: string): HostSectionRow => {
-      const worktree: Worktree = {
-        id,
-        repoId: 'repo-a',
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        path: id.split('::')[1] ?? '/work',
-        head: 'abc',
-        branch: 'refs/heads/main',
-        isBare: false,
-        isMainWorktree: false,
-        displayName: id,
-        comment: '',
-        linkedIssue: null,
-        linkedLinearIssue: null,
-        linkedPR: null,
-        isArchived: false,
-        isUnread: false,
-        isPinned: false,
-        sortOrder: 0,
-        lastActivityAt: 0
-      }
-      return {
+  it('preserves the active anchor when cycling from Tasks with a closed sidebar', async () => {
+    const worktrees = ['repo-a::/w1', 'repo-a::/w2', 'repo-a::/w3'].map((id) =>
+      makeWorktree({ id, repoId: 'repo-a', hostId: 'local' })
+    )
+    for (const worktree of worktrees) {
+      unmountedRows.push({
         type: 'item',
-        rowKey: id,
+        rowKey: worktree.id,
         sectionKey: 'repo-a',
         worktree,
         repo: undefined,
@@ -161,25 +118,18 @@ describe('unmounted-workspace-cycle-shortcut (renderer#4)', () => {
         groupDepth: 0,
         isLastLineageChild: false,
         lineageChildCount: 0
-      }
+      })
     }
-    unmountedRows.push(makeRow('repo-a::/w1'), makeRow('repo-a::/w2'), makeRow('repo-a::/w3'))
     setVisibleWorktreeShortcutTargets(null)
     useAppStore.setState({
       activeView: 'tasks',
       activeWorkspaceKey: null,
       activeWorktreeId: 'repo-a::/w2',
-      activeWorkspaceExecutionHostId: LOCAL_EXECUTION_HOST_ID,
-      worktreeNavHistory: [],
-      worktreeNavHistoryIndex: -1
+      worktreesByRepo: { 'repo-a': worktrees }
     })
 
-    const downEvent = dispatchCycleKey('down')
-    expect(downEvent.defaultPrevented).toBe(true)
-    expect(activateSpy).toHaveBeenLastCalledWith('repo-a::/w3', {
-      navigationIntent: 'user-open',
-      revealInSidebar: false,
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
+    dispatchCycleKey('down')
+    await loadWorktreeActivation()
+    expect(useAppStore.getState().activeWorktreeId).toBe('repo-a::/w3')
   })
 })

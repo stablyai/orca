@@ -42,6 +42,7 @@ import {
   runWorktreeContextMenuDeleteIntent,
   type WorktreeContextMenuDeleteIntent
 } from '../../workspace-actions/context-menu/worktree-context-menu-delete-intent'
+import { cancelSidebarSteps } from '@/lib/workspace/activation/deferred-workspace-navigation'
 import { focusProjects } from './focus-workspace-surface'
 
 export { withKeyboardPreview } from './worktree-keyboard-cycle'
@@ -155,7 +156,13 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       preview.target.activate()
     }
   }, [dropPreview])
-  useLayoutEffect(() => dropPreview, [dropPreview])
+  useLayoutEffect(
+    () => () => {
+      cancelSidebarSteps()
+      dropPreview()
+    },
+    [dropPreview]
+  )
 
   const navigateWorktree = useCallback(
     (direction: 'up' | 'down', isRepeat: boolean, selectInList = false) => {
@@ -171,6 +178,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
       // The shortcut also crosses into the Bots section's rows; arrows in the focused list stay in it.
       const next = stepSidebarWorkspace({
         withBots: !selectInList,
+        usePendingCursor: !preview && !focused,
         onFocusProjectWindow: dropPreview,
         rows: viewport?.rows ?? (onPendingFocus ? computeUnmountedSidebarRows() : []),
         pinnedDisplayPolicy:
@@ -241,6 +249,7 @@ export function useWorktreeListKeyboardNavigation(onPendingFocus?: () => void) {
 
     // Why every press: a click on a row or agent row hands keys back to the workspace; modifier selection reclaims them on click.
     const cancelNavigation = () => {
+      cancelSidebarSteps()
       endListNavigation()
       viewportRef.current?.resetDeleteGesture()
       dropPreview()
