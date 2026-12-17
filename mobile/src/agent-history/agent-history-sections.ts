@@ -2,6 +2,7 @@ import {
   filterAiVaultSessions,
   groupAiVaultSessions
 } from '../../../src/shared/ai-vault/session-display/ai-vault-session-filters'
+import type { AiVaultWorkspaceScopeOwner } from '../../../src/shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import type {
   AiVaultAgent,
   AiVaultScope,
@@ -31,6 +32,7 @@ export function buildMobileAgentHistorySections(
     sort: AiVaultSort
     scope: AiVaultScope
     scopeFilterPaths: readonly string[]
+    activeWorktreeOwner?: AiVaultWorkspaceScopeOwner | null
     activeWorktreePath: string | null
     now: number
   },
@@ -44,6 +46,7 @@ export function buildMobileAgentHistorySections(
     scope: narrowByPath ? 'workspace' : 'all',
     sort: options.sort,
     activeWorktreePaths: narrowByPath ? options.scopeFilterPaths : [],
+    activeWorktreeOwner: options.scope === 'workspace' ? options.activeWorktreeOwner : null,
     hideEmptySessions: true
   })
 

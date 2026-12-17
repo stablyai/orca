@@ -3,8 +3,10 @@ import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import {
   assertLegacyAiVaultResumeCommandAllowed,
   OPENS_EVERY_STRUCTURED_CHAT,
-  projectStructuredAiVaultSessions
+  projectStructuredAiVaultSessions,
+  searchWithStructuredOwners
 } from './structured-session-ownership'
+import { filterProjectedAiVaultSessionsByWorkspaceOwner } from './workspace-scope-ownership'
 import {
   codexChatHolding,
   historySession,
@@ -105,4 +107,79 @@ it('lists a chat that holds a rewound-away conversation once, as its head', () =
   ])
   // Show more still sees a full scan.
   expect(result.hiddenRowCount).toBe(1)
+})
+
+it('filters projected Workspace-scope lists and search results by workspace ownership on shared folder paths', async () => {
+  const folderPath = '/path/to/P'
+  const idP = `repo-folder::${folderPath}`
+  const idB = `${idP}::workspace:11111111-2222-4333-8444-555555555555`
+  const threadP = '019fd532-7c11-7a90-b6de-4e1a2c3d5f71'
+  const threadB = '019fd532-7c11-7a90-b6de-4e1a2c3d5f72'
+  const external = '019fd532-7c11-7a90-b6de-4e1a2c3d5f73'
+  const chatP = {
+    ...codexChatHolding('chat-p', [threadP]),
+    location: { ...codexChatHolding('chat-p', [threadP]).location, workspaceId: idP },
+    conversationName: 'Workspace alpha feature'
+  }
+  const chatB = {
+    ...codexChatHolding('chat-b', [threadB]),
+    location: { ...codexChatHolding('chat-b', [threadB]).location, workspaceId: idB },
+    conversationName: 'Workspace alpha bug'
+  }
+  installChats([chatP, chatB])
+
+  const row = (sessionId: string) =>
+    historySession({
+      id: `local:codex:${sessionId}`,
+      sessionId,
+      cwd: folderPath,
+      filePath: `/sessions/rollout-${sessionId}.jsonl`
+    })
+
+  const projected = projectStructuredAiVaultSessions(
+    { ...listResult(), sessions: [row(threadP), row(threadB), row(external)] },
+    OPENS_EVERY_STRUCTURED_CHAT
+  )
+  const ownerB = { worktreeId: idB, sharesPath: true as const }
+  const filtered = filterProjectedAiVaultSessionsByWorkspaceOwner(projected, ownerB, [folderPath])
+  expect(filtered.sessions.map((s) => s.sessionId)).toEqual([threadB])
+  expect(filtered.hiddenRowCount).toBe(2)
+
+  let seenNamed: string[] = []
+  const searchResponse = await searchWithStructuredOwners(
+    async (chatNamed) => {
+      seenNamed = chatNamed.map((c) => c.sessionId)
+      return {
+        kind: 'results',
+        hits: [threadP, threadB, external].map((sessionId) => ({
+          agent: 'codex' as const,
+          sessionId,
+          title: 'Workspace alpha',
+          cwd: folderPath,
+          branch: null,
+          model: null,
+          score: 1,
+          updatedAt: '2026-08-11T00:00:00.000Z',
+          modifiedAt: '2026-08-11T00:00:00.000Z',
+          messageCount: 1,
+          source: { presence: 'present' as const, filePath: `/sessions/${sessionId}.jsonl` },
+          evidence: { snippet: 'alpha', role: 'user' as const, timestamp: null }
+        })),
+        page: { cursor: null, hasMore: false },
+        generation: 1,
+        truncated: { candidates: false, snippets: 0, query: false, freshness: false },
+        durationMs: 1
+      }
+    },
+    {
+      query: 'alpha',
+      opensChat: OPENS_EVERY_STRUCTURED_CHAT,
+      workspaceOwner: ownerB
+    }
+  )
+
+  expect(seenNamed).toEqual([threadB, 'chat-b'])
+  expect(
+    searchResponse.kind === 'results' ? searchResponse.hits.map((h) => h.sessionId) : []
+  ).toEqual([threadB])
 })

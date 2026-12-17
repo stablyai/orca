@@ -9,6 +9,10 @@ import {
   createAiVaultSessionWorktreeResolver,
   type AiVaultSessionWorktreeInfo
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-worktree'
+import {
+  deriveAiVaultWorkspaceScopeOwner,
+  type AiVaultWorkspaceScopeOwner
+} from '../../../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 
 import './ai-vault-session-worktree-affordances'
 
@@ -29,6 +33,18 @@ export function useAiVaultSessionOwnerWorkspaces(
   return useMemo(
     () => aiVaultSessionOwnerWorkspaces(worktrees, folderWorkspaces),
     [folderWorkspaces, worktrees]
+  )
+}
+
+export function useAiVaultWorkspaceScopeOwner(
+  activeWorktree: Worktree | null,
+  worktrees: readonly Worktree[],
+  folderWorkspaces: readonly FolderWorkspace[]
+): AiVaultWorkspaceScopeOwner | null {
+  const ownerWorkspaces = useAiVaultSessionOwnerWorkspaces(worktrees, { folderWorkspaces })
+  return useMemo(
+    () => deriveAiVaultWorkspaceScopeOwner(activeWorktree, ownerWorkspaces),
+    [activeWorktree, ownerWorkspaces]
   )
 }
 

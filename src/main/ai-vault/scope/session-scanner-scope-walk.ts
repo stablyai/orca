@@ -85,6 +85,16 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
   const candidates: SessionFileCandidate[] = []
   const scopeOnly = scopeOnlyScan(args.options)
   const inScope = scopeOnly ? createAiVaultScopeCwdMatcher(scopePaths) : null
+  const ownedSessionKeys =
+    scopeOnly && args.options.scopeWorkspaceSharesPath && args.options.scopeOwnedSessionKeys
+      ? new Set(args.options.scopeOwnedSessionKeys)
+      : null
+  const admitBucketSession =
+    inScope || ownedSessionKeys
+      ? (session: AiVaultSession): boolean =>
+          (!inScope || aiVaultSessionInScope(inScope, session)) &&
+          (!ownedSessionKeys || ownedSessionKeys.has(`${session.agent}\0${session.sessionId}`))
+      : undefined
   const workload = aiVaultScanWorkload(args.options.signal)
   for (const inventory of args.prepared.buckets) {
     const files = await selectCwdBucketFiles(inventory, {
@@ -130,19 +140,22 @@ export async function scanInScopeSessions(args: ScopeScanArgs): Promise<AiVaultS
           signal: args.options.signal,
           settled: (candidate, parsed) => workload?.settle(candidate, 'bucket', parsed),
           // Unverified bucket files are placed by their parsed cwd.
-          admitSession: inScope ? (session) => aiVaultSessionInScope(inScope, session) : undefined,
+          admitSession: admitBucketSession,
           onSessionFound: args.onSessionFound
         })
-  const walked = await walkInScopeSessions({ ...args, alreadyParsedFilePaths }, scopePaths).finally(
-    () => clearSessionScopeCwdKnowledge({ clearReadCache: true })
-  )
+  const walked = await walkInScopeSessions(
+    { ...args, alreadyParsedFilePaths },
+    scopePaths,
+    ownedSessionKeys
+  ).finally(() => clearSessionScopeCwdKnowledge({ clearReadCache: true }))
   return bucketed.length === 0 ? walked : [...bucketed, ...walked]
 }
 
 /** Walk non-bucket agents newest first in bounded batches, skipping known out-of-scope versions before parsing. */
 async function walkInScopeSessions(
   args: ScopeScanArgs,
-  scopePaths: readonly string[]
+  scopePaths: readonly string[],
+  ownedSessionKeys: ReadonlySet<string> | null
 ): Promise<AiVaultSession[]> {
   const signal = args.options.signal
   const inScope = createAiVaultScopeCwdMatcher(scopePaths)
@@ -171,7 +184,9 @@ async function walkInScopeSessions(
       listed: false,
       settled: (choice, parsed) => settleWalkChoice(workload, choice, parsed),
       selectCandidate: (candidate) => mayBeInScope(candidate, inScope, args.platform, signal),
-      admitSession: (session) => inScope(session.cwd, session.filePath),
+      admitSession: (session) =>
+        (!ownedSessionKeys || ownedSessionKeys.has(`${session.agent}\0${session.sessionId}`)) &&
+        inScope(session.cwd, session.filePath),
       onSessionFound: args.onSessionFound
     })
     clearSessionScopeCwdKnowledge({ clearReadCache: true })

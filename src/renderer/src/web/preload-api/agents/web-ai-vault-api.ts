@@ -82,6 +82,15 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
           : {}),
         scopePaths: args?.scopePaths,
         ...(args?.scopeOnly === true ? { scopeOnly: true } : {}),
+        ...(args?.scopeOnly === true && args.scopeWorkspaceId
+          ? {
+              scopeWorkspaceId: args.scopeWorkspaceId,
+              ...(args.scopeWorkspacePriorIds?.length
+                ? { scopeWorkspacePriorIds: args.scopeWorkspacePriorIds }
+                : {}),
+              ...(args.scopeWorkspaceSharesPath ? { scopeWorkspaceSharesPath: true } : {})
+            }
+          : {}),
         executionHostId
       }).then((result) =>
         // Fence later host mutations on these rows to the pairing that listed them.

@@ -22,7 +22,6 @@ import {
 import type { AiVaultDeleteSessionArgs } from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 
 import {
-  AI_VAULT_SCOPE_PATHS_MAX_COUNT,
   AI_VAULT_SINGLE_HOST_LIST_TIMEOUT_MS,
   isAiVaultScanCancelledError,
   type AiVaultFirstUserPromptArgs,
@@ -48,6 +47,7 @@ import {
   type RuntimeAiVaultScanner
 } from '../../ai-vault/runtime-hosts/ai-vault-runtime-scan'
 import {
+  buildAiVaultListCacheKey,
   createAiVaultListScanCoordinator,
   invalidateAiVaultHostLegCache,
   resetAiVaultHostLegCacheForTests,
@@ -66,6 +66,10 @@ import {
   OPENS_EVERY_STRUCTURED_CHAT,
   projectStructuredAiVaultSessions
 } from '../../ai-vault/structured-sessions/structured-session-ownership'
+import {
+  filterProjectedAiVaultSessionsByWorkspaceOwner,
+  workspaceScopeOwnerFromListArgs
+} from '../../ai-vault/structured-sessions/workspace-scope-ownership'
 import { allHostsRuntimeScanTimeoutMs } from './ai-vault-all-host-timeouts'
 import { registerAiVaultScanProgressBroadcast } from './ai-vault-scan-progress-broadcast'
 import { englishTranslate } from '../../../shared/i18n/english-translate'
@@ -119,17 +123,8 @@ async function listAiVaultSessions(
         : [],
     handlerOptions.getUserDataPath
   )
-  // Canonicalize bounded workspace sets so equivalent scopes share a scan.
   const scopePaths = args?.scopePaths ?? []
-  const key = JSON.stringify({
-    scopePaths:
-      scopePaths.length <= AI_VAULT_SCOPE_PATHS_MAX_COUNT
-        ? [...new Set(scopePaths)].sort()
-        : scopePaths,
-    executionHostScope,
-    includeAntigravityIdeSessions: args?.includeAntigravityIdeSessions === true,
-    ...(args?.scopeOnly === true ? { scopeOnly: true } : {})
-  })
+  const key = buildAiVaultListCacheKey(args, executionHostScope)
   const depth = requestedAiVaultSessionDepth(args)
   const afterFingerprint = parsedHost?.kind === 'runtime' ? args?.afterFingerprint : undefined
   const poll = args?.background === true ? true : args?.wake === true ? 'wake' : undefined
@@ -264,7 +259,11 @@ export function registerAiVaultHandlers(
     try {
       await handlerOptions.ensureStructuredSessionOwnership?.()
       const result = await listAiVaultSessions(args, { signal: controller?.signal })
-      return projectStructuredAiVaultSessions(result, OPENS_EVERY_STRUCTURED_CHAT)
+      return filterProjectedAiVaultSessionsByWorkspaceOwner(
+        projectStructuredAiVaultSessions(result, OPENS_EVERY_STRUCTURED_CHAT),
+        workspaceScopeOwnerFromListArgs(args),
+        args?.scopePaths
+      )
     } catch (error) {
       // Expected cancellation is a result so Electron does not log rejected IPC as an error.
       if (!isAiVaultScanCancelledError(error)) {

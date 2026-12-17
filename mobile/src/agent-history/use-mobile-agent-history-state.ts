@@ -18,9 +18,11 @@ import { defineHostQuery, readHostQueryLive, useHostQuery } from '../query/host-
 import { hostScreenState } from '../query/host-query-screen-state'
 import {
   deriveMobileAiVaultScopePaths,
+  deriveMobileAiVaultWorkspaceOwner,
   mobileAiVaultScanScopeArgs,
   type MobileAiVaultProjectSetup
 } from './agent-history-scope-paths'
+import type { AiVaultWorkspaceScopeOwner } from '../../../src/shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import {
   agentHistoryCapabilityRead,
   agentHistorySessionScan
@@ -61,12 +63,17 @@ type AgentHistoryRead =
       sessions: AiVaultSession[]
       issues: AiVaultScanIssue[]
       scopeFilterPaths: string[]
+      activeWorktreeOwner: AiVaultWorkspaceScopeOwner | null
       activeWorktreePath: string | null
       // The status feed's association revision when the scan started; a later one makes these rows stale.
       associationRevision: number
     }
 
-type ScanScope = { scopeFilterPaths: string[]; activeWorktreePath: string | null }
+type ScanScope = {
+  scopeFilterPaths: string[]
+  activeWorktreeOwner: AiVaultWorkspaceScopeOwner | null
+  activeWorktreePath: string | null
+}
 
 async function readAgentHistory(
   client: RpcClient,
@@ -90,7 +97,7 @@ async function readAgentHistory(
     includeAntigravityIdeSessions: true,
     force,
     // From the query's own scope key, so rows cached under Workspace are always Workspace-only ones.
-    ...mobileAiVaultScanScopeArgs(scope, scan.scopeFilterPaths)
+    ...mobileAiVaultScanScopeArgs(scope, scan.scopeFilterPaths, scan.activeWorktreeOwner)
   })
   const result = interpretOrThrowRefusalMessage(
     () => agentHistorySessionScan.interpret(reply),
@@ -156,6 +163,8 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
         worktrees,
         projectSetups
       ),
+      activeWorktreeOwner:
+        scope === 'workspace' ? deriveMobileAiVaultWorkspaceOwner(activeWorktree, worktrees) : null,
       activeWorktreePath: activeWorktree?.path ?? null
     }),
     [scope, activeWorktree, worktrees, projectSetups]
@@ -303,6 +312,7 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
     // Shown rows are being re-read in the background; feeds the header's refresh line.
     revalidating: isRefetching && !refreshing,
     activeWorktreePath: shownScan.activeWorktreePath,
+    activeWorktreeOwner: shownScan.activeWorktreeOwner,
     scopeFilterPaths: shownScan.scopeFilterPaths,
     onSelectScope,
     onRefresh,

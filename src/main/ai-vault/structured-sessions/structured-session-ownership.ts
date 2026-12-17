@@ -21,6 +21,8 @@ import { historyRowFallsBackToChatLabel } from '../../../shared/agent-session/vi
 import type { AiVaultSearchResponse } from '../../../shared/ai-vault/search/ai-vault-search-types'
 import type { AiVaultSearchNamedSession } from '../../../shared/ai-vault/search/ai-vault-search-title-match'
 import { historyRowsOfChatsNamed } from './structured-chat-name-search'
+import { filterProjectedSearchHitsByWorkspaceOwner } from './workspace-scope-ownership'
+import type { AiVaultWorkspaceScopeOwner } from '../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import {
   redactForTransport,
   type SessionSearchTransport
@@ -182,6 +184,7 @@ export async function searchWithStructuredOwners(
     ensureHost?: (() => Promise<unknown>) | undefined
     opensChat: StructuredChatOpener
     transport?: SessionSearchTransport
+    workspaceOwner?: AiVaultWorkspaceScopeOwner | null
   }
 ): Promise<AiVaultSearchResponse> {
   const { ensureHost } = options
@@ -196,10 +199,13 @@ export async function searchWithStructuredOwners(
       )
     : true
   const response = await search(
-    hostReady && options.query ? historyRowsOfChatsNamed(options.query) : []
+    hostReady && options.query ? historyRowsOfChatsNamed(options.query, options.workspaceOwner) : []
   )
   return hostReady
-    ? projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport)
+    ? filterProjectedSearchHitsByWorkspaceOwner(
+        projectStructuredAiVaultSearchResponse(response, options.opensChat, options.transport),
+        options.workspaceOwner
+      )
     : finalizeUnprojectedSearchResponse(response, options.transport)
 }
 

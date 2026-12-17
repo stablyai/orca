@@ -5,6 +5,11 @@ import {
   aiVaultSessionDepthCovers,
   truncateAiVaultListResult
 } from '../../../../../../shared/ai-vault/scanning/ai-vault-session-depth'
+import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/ai-vault-local-scan-key'
+import {
+  aiVaultWorkspaceScopeListArgs,
+  type AiVaultWorkspaceScopeOwner
+} from '../../../../../../shared/ai-vault/session-display/ai-vault-workspace-scope-filter'
 import type { AiVaultSessionLimit } from '../session-list/ai-vault-session-limit'
 import {
   forgetSavedAiVaultSession,
@@ -27,14 +32,61 @@ const cachedSessionResults = new Map<string, CachedSessionResult>()
 export function aiVaultSessionResultCacheKey(
   executionHostScope: ExecutionHostScope,
   scopePaths: readonly string[],
-  scopeOnly = false
+  scopeOnly = false,
+  scopeWorkspaceOwner: AiVaultWorkspaceScopeOwner | null = null
 ): string {
+  const workspaceOwnerKey =
+    scopeOnly && scopeWorkspaceOwner?.worktreeId
+      ? [
+          {
+            worktreeId: scopeWorkspaceOwner.worktreeId,
+            ...(scopeWorkspaceOwner.priorWorktreeIds?.length
+              ? { priorWorktreeIds: [...new Set(scopeWorkspaceOwner.priorWorktreeIds)].sort() }
+              : {}),
+            ...(scopeWorkspaceOwner.sharesPath ? { sharesPath: true } : {})
+          }
+        ]
+      : []
   // JSON keeps the parts unambiguous: a path may legally contain any separator.
   return JSON.stringify([
     executionHostScope,
     ...(scopeOnly ? [{ scopeOnly }] : []),
+    ...workspaceOwnerKey,
     ...[...new Set(scopePaths)].sort()
   ])
+}
+
+export function aiVaultSessionRefreshScopeKey(request: {
+  executionHostScope: ExecutionHostScope
+  scopePaths: readonly string[]
+  scopeOnly?: boolean
+  scopeWorkspaceOwner?: AiVaultWorkspaceScopeOwner | null
+  sessionLimit: AiVaultSessionLimit
+}): string {
+  return `${aiVaultSessionResultCacheKey(
+    request.executionHostScope,
+    request.scopePaths,
+    request.scopeOnly,
+    request.scopeWorkspaceOwner
+  )}\n${request.sessionLimit}`
+}
+
+export function aiVaultSessionRefreshLocalScanKey(request: {
+  scopePaths: readonly string[]
+  scopeOnly?: boolean
+  scopeWorkspaceOwner?: AiVaultWorkspaceScopeOwner | null
+  sessionLimit: AiVaultSessionLimit
+}): string {
+  return aiVaultLocalScanKey({
+    scopePaths: request.scopePaths,
+    scopeOnly: request.scopeOnly === true,
+    ...(request.scopeOnly === true
+      ? aiVaultWorkspaceScopeListArgs(request.scopeWorkspaceOwner)
+      : {}),
+    includeAntigravityIdeSessions: true,
+    limit: request.sessionLimit === 'unlimited' ? undefined : request.sessionLimit,
+    unlimited: request.sessionLimit === 'unlimited'
+  })
 }
 
 export function readCachedAiVaultSessionResult(args: {

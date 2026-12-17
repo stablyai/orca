@@ -4,6 +4,7 @@ import { composeWorktreeId } from '../../../shared/worktree/id'
 import type { SessionSearchScopeCatalog } from './session-search-scope-catalog'
 import { resolveSessionSearchScope } from './session-search-scope-resolution'
 import { sessionSearchScopeCatalogFromStore } from './session-search-store-scope-catalog'
+import { resolveWorkspaceSearchOwner } from './workspace-search-owner-resolution'
 
 const worktreeId = composeWorktreeId('repo-1', '/work/task/repo')
 
@@ -72,5 +73,38 @@ describe('resolveSessionSearchScope folder workspaces', () => {
       kind: 'resolved',
       paths: ['/work/mono']
     })
+  })
+
+  it('marks sharesPath when multiple workspaces share one folder path', () => {
+    const folderB = 'folder-p::/path/to/P::workspace:11111111-2222-4333-8444-555555555555'
+    const sharedFolderCatalog: SessionSearchScopeCatalog = {
+      ...catalog,
+      repos: [{ id: 'folder-p', path: '/path/to/P', kind: 'folder' }],
+      readFolderHostState: () => ({
+        folderWorkspaces: [
+          { id: 'fw-1', projectGroupId: 'g-shared', folderPath: '/work/shared' },
+          { id: 'fw-2', projectGroupId: 'g-shared', folderPath: '/work/shared' },
+          { id: 'fw-unique', projectGroupId: 'g-shared', folderPath: '/work/unique' }
+        ],
+        projectGroups: [{ id: 'g-shared' }],
+        repos: []
+      }),
+      worktreeMeta: { [folderB]: {} }
+    }
+    expect(
+      resolveWorkspaceSearchOwner({ kind: 'workspace', worktreeId: folderB }, sharedFolderCatalog)
+    ).toEqual({ worktreeId: folderB, sharesPath: true })
+    expect(
+      resolveWorkspaceSearchOwner(
+        { kind: 'workspace', worktreeId: 'folder:fw-1' },
+        sharedFolderCatalog
+      )
+    ).toEqual({ worktreeId: 'folder:fw-1', sharesPath: true })
+    expect(
+      resolveWorkspaceSearchOwner(
+        { kind: 'workspace', worktreeId: 'folder:fw-unique' },
+        sharedFolderCatalog
+      )
+    ).toEqual({ worktreeId: 'folder:fw-unique' })
   })
 })

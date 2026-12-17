@@ -11,6 +11,7 @@ export type OrcaJournalDiscoveryRow = {
   sessionId: string
   nativeId: string | null
   agent: AiVaultAgent
+  workspaceId: string | null
   cwd: string | null
   mtimeMs: number
   lastSequence: number

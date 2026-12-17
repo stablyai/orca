@@ -244,6 +244,10 @@ export type AiVaultListArgs = {
   scopePaths?: readonly string[]
   /** Return only scopePaths sessions, without the global recency pass. Older hosts ignore it; clients still filter. */
   scopeOnly?: boolean
+  /** Selected workspace identity for owner-aware Workspace-scope filtering when multiple workspaces share one directory. */
+  scopeWorkspaceId?: string
+  scopeWorkspacePriorIds?: readonly string[]
+  scopeWorkspaceSharesPath?: boolean
   executionHostScope?: ExecutionHostScope
   requestToken?: string
   /** An automatic refresh (focus, a new session), not the user: it is no use of an idle host and
