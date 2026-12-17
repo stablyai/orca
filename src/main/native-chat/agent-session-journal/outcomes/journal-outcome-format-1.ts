@@ -74,7 +74,6 @@ const card = lazyZodSchema(() =>
     returnedRejection: storedFailureFact.nullable(),
     consumedAs: z.string().nullable(),
     queuedAt: cursor.nullable(),
-    enqueuedAt: z.number().int().nonnegative().optional(),
     options: AgentSessionExecutionOptionsSchema.optional(),
     optionsAgent: z.string().optional(),
     targetSelection: z
@@ -278,7 +277,7 @@ type StoredIn<F> = F extends 'items'
         string,
         Omit<
           Cards extends JournalKeyedMap<string, infer V> ? V : never,
-          'recovers' | 'deliveryMode' | 'unattended' | 'steerIntoTurnItemId'
+          'recovers' | 'deliveryMode' | 'unattended' | 'steerIntoTurnItemId' | 'enqueuedAt'
         >
       ]
     : F extends keyof State
