@@ -51,7 +51,6 @@ function makeBot(overrides: Partial<PhoneBot> & { id: string; name: string }): P
 
 function makeWorktree(overrides: Partial<Worktree> & { worktreeId: string }): Worktree {
   return {
-    worktreeId: overrides.worktreeId,
     repoId: overrides.repoId ?? 'repo-1',
     repo: overrides.repo ?? 'orca',
     branch: overrides.branch ?? 'main',
@@ -145,7 +144,9 @@ describe('back-switcher-model', () => {
 
       expect(sections[1]?.id).toBe('threads')
       // Bot home worktree and archived worktree are excluded from Active Threads.
-      expect(sections[1]?.items.map((item) => item.worktreeId)).toEqual(['wt-active'])
+      expect(
+        sections[1]?.items.map((item) => (item.kind === 'thread' ? item.worktreeId : null))
+      ).toEqual(['wt-active'])
     })
   })
 
