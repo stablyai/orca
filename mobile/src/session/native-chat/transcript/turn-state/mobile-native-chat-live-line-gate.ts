@@ -4,6 +4,7 @@ import {
 } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-live-line'
 import {
   isBackgroundTaskBlock,
+  isToolCallBlock,
   type NativeChatBackgroundTaskBlock,
   type NativeChatMessage
 } from '../../../../../../src/shared/native-chat/native-chat-types'
@@ -68,6 +69,14 @@ export function mobileNativeChatWaitingOnTasks(
   }
   const last = listMessages.at(-1)
   if (last?.role !== 'assistant' || !deriveNativeChatRowContent(last.blocks).hasText) {
+    return null
+  }
+  // A step of the agent's own still running in this turn means it isn't only waiting.
+  const turnStart = listMessages.findLastIndex((row) => row.role === 'user') + 1
+  const stepRuns = listMessages
+    .slice(turnStart)
+    .some((row) => row.blocks.some((block) => isToolCallBlock(block) && block.state === 'running'))
+  if (stepRuns) {
     return null
   }
   // A task's newest record is its state.

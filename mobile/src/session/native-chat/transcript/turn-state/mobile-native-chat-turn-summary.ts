@@ -19,7 +19,7 @@ import { buildEditSummaries } from '../../../../../../src/shared/native-chat/too
 import { pairToolBlocks } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-pairs'
 import { nativeChatToolRunOutcome } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-run-outcome'
 import { agentJournalToolCallLifecycle } from '../../../../../../src/shared/agent-session/journal/agent-journal-tool-call-lifecycle'
-import { isSettledBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
+import { normalizeBackgroundTaskState } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 import { normalizeSubagentState } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-summary'
 import { isNativeChatOrcaCard } from '../../../../../../src/shared/native-chat/native-chat-orca-card'
 import { isStoppedBeforeStartBlock } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-stopped-before-start'
@@ -28,7 +28,6 @@ import {
   type NativeChatToolCategory
 } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-icon'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { backgroundTaskFailed } from './mobile-native-chat-told-by-steps'
 
 export type MobileNativeChatTurnSummary = {
   /** Kinds of step and their counts: edits first, then in the order the turn first used them. */
@@ -40,7 +39,9 @@ export type MobileNativeChatTurnSummary = {
 function finishedFine(block: NativeChatBlock): boolean {
   // Stopped is as finished as done: only work still running, or failed, has news after the turn.
   if (isBackgroundTaskBlock(block)) {
-    return isSettledBackgroundTaskState(block.state) && !backgroundTaskFailed(block)
+    // Status unavailable is lost contact, not an outcome: it stays out where it can be seen.
+    const state = normalizeBackgroundTaskState(block.state)
+    return state === 'done' || state === 'idle'
   }
   return (
     isSubagentGroupBlock(block) &&

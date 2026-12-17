@@ -11,7 +11,7 @@ import {
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 
 /** The durable record settles a failed task as blocked. */
-export function backgroundTaskFailed(block: NativeChatBlock): boolean {
+function backgroundTaskFailed(block: NativeChatBlock): boolean {
   return isBackgroundTaskBlock(block) && normalizeBackgroundTaskState(block.state) === 'blocked'
 }
 

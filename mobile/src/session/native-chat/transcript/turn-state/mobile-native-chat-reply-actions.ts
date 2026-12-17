@@ -49,7 +49,15 @@ export function mobileNativeChatSettledReplyActions(
 ): ReadonlySet<number> {
   const indices = mobileNativeChatReplyActionIndices(rows, turnKeys, inLiveWorkingTurn)
   const newest = Math.max(-1, ...indices)
-  if (!isWorking || newest < 0 || rows.slice(newest + 1).some((row) => row.role === 'user')) {
+  // A person's message or a newer reply after it means the live reply is past it, and keeps it settled.
+  const passed = rows
+    .slice(newest + 1)
+    .some(
+      (row) =>
+        row.role === 'user' ||
+        (row.role === 'assistant' && deriveNativeChatRowContent(row.blocks).hasText)
+    )
+  if (!isWorking || newest < 0 || passed) {
     return indices
   }
   const settled = new Set(indices)

@@ -239,7 +239,7 @@ export function MobileNativeChatToolLine({
     ? 'failed'
     : lifecycle === 'running' || task?.running
       ? 'running'
-      : lifecycle === 'interrupted'
+      : lifecycle === 'interrupted' || task?.stopped
         ? 'stopped'
         : body || lifecycle === 'completed'
           ? 'done'
