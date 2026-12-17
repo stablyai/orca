@@ -1,3 +1,7 @@
+import {
+  reportPreservedEdits,
+  reportUncertainOutcome
+} from '@/components/skills/freshness/skill-update-backup-warnings'
 import { bundledSkillSetupAttentionMessage } from '@/components/skills/setup/bundled-skill-setup-result-copy'
 import {
   bundledSkillSetupChanges,
@@ -114,6 +118,8 @@ export function useBundledSkillInstall(
       const pending: InstallAttempt = { registration, request, state: { kind: 'installing' } }
       runningRef.current.set(targetKey, pending)
       setAttempts((all) => new Map(all).set(targetKey, pending))
+      const backupHost = skillBackupHost(target)
+      let submittedHome: string | undefined
       let next: BundledSkillInstallState
       try {
         const planned = await planBundledSkillsOnTarget(target, request)
@@ -138,14 +144,17 @@ export function useBundledSkillInstall(
           const result = await executeBundledSkillsOnTarget(
             target,
             planned.plan.planDigest,
-            request
+            request,
+            () => {
+              submittedHome = planned.plan.homeDirectory
+            }
           )
           next = {
             kind: 'done',
             result,
             summary: summarizeBundledSkillOutcomes(result),
             changes: bundledSkillSetupChanges(planned.plan, result),
-            backupHost: skillBackupHost(target)
+            backupHost
           }
         }
       } catch (error) {
@@ -156,6 +165,15 @@ export function useBundledSkillInstall(
         }
       }
       if (bundledSkillRegistration(target) !== registration) {
+        // An already submitted write can move edits even though the card now belongs to another host.
+        if (submittedHome !== undefined && backupHost.kind === 'remote') {
+          notifyInstalledAgentSkillsChanged()
+          if (next.kind === 'done') {
+            reportPreservedEdits(next.result, backupHost.name)
+          } else {
+            reportUncertainOutcome(backupHost.name, submittedHome)
+          }
+        }
         return null
       }
       if (mountedRef.current) {

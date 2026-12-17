@@ -86,12 +86,14 @@ export async function planBundledSkillsOnTarget(
 export async function executeBundledSkillsOnTarget(
   target: BundledSkillTarget,
   planDigest: string,
-  request: BundledSkillPlanRequest
+  request: BundledSkillPlanRequest,
+  beforeSend?: () => void
 ): Promise<BundledSkillInstallResult> {
   if (target.kind === 'ssh') {
     throw new Error('skill-install-ssh-host-not-served')
   }
   if (target.kind !== 'environment') {
+    beforeSend?.()
     return window.api.skills.bundledExecute({
       planDigest,
       request: localPlanRequest(target, request)
@@ -105,7 +107,7 @@ export async function executeBundledSkillsOnTarget(
     pairing.target,
     'skills.executeBundledOrca',
     { planDigest, request },
-    { timeoutMs: BUNDLED_SKILL_EXECUTE_TIMEOUT_MS }
+    { timeoutMs: BUNDLED_SKILL_EXECUTE_TIMEOUT_MS, beforeSend }
   )
 }
 
