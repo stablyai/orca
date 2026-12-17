@@ -160,9 +160,10 @@ export function attachMcpAppDocumentLink(
             synchronousClick = id
             break
           case 'resume':
+            // A timer cannot run inside a later click's synchronous handlers.
+            synchronousClick = undefined
             deferredClick = id
             break
-          case 'pause':
           case 'end':
             if (synchronousClick === id) {
               synchronousClick = undefined
