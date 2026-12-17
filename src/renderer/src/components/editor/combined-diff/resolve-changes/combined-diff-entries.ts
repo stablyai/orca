@@ -84,6 +84,18 @@ export function resolveCombinedUncommittedSnapshotEntries(
   return resolvedEntries
 }
 
+export function appendMissingUncommittedEntries(
+  entries: GitStatusEntry[],
+  required: readonly GitStatusEntry[]
+): GitStatusEntry[] {
+  if (required.length === 0) {
+    return entries
+  }
+  const keys = new Set(entries.map(getUncommittedAreaPathKey))
+  const missing = required.filter((entry) => !keys.has(getUncommittedAreaPathKey(entry)))
+  return missing.length > 0 ? [...entries, ...missing] : entries
+}
+
 function getGitStatusEntriesByPath(
   entries: readonly GitStatusEntry[]
 ): Map<string, GitStatusEntry[]> {

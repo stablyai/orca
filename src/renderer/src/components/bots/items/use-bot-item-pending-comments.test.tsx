@@ -35,6 +35,7 @@ import {
   readBotItemOtherDrafts,
   writeBotItemOtherDrafts
 } from './bot-item-other-drafts'
+import { botItemSkippedLinesScope, writeBotItemSkippedLines } from './use-bot-item-skipped-lines'
 import { useBotItemPendingComments } from './use-bot-item-pending-comments'
 import { useBotItemView } from './use-bot-item-view'
 
@@ -212,6 +213,29 @@ it('drops the Other… words of a line once the host has the comment that answer
       'after review'
     ])
   )
+})
+
+it('clears persisted skipped lines once the host has the delivered send', async () => {
+  const uid = 'skipped-lines-delivered'
+  const ask = {
+    questions: ['Region?', 'Rollout?', 'Ship now?'].map((prompt) => ({
+      prompt,
+      options: [{ label: 'Yes' }, { label: 'No' }]
+    }))
+  }
+  const shape = botItemQuestionShape({ text: botItemAskText(ask), ask })
+  const skippedScope = botItemSkippedLinesScope(bot, uid, 'e2')
+  writeNativeChatDraftCache(skippedScope, writeBotItemSkippedLines(shape, [false, true, false]))
+  host.commentOnBotItem.mockResolvedValue({ eventId: 'e3' })
+  const hook = renderHook(() => useBotItemPendingComments(bot, uid, []))
+  act(() =>
+    hook.result.current.send('Region? → Yes\nShip now? → No', [], 'e2', 'e2', false, [], [1], {
+      askId: 'e2',
+      shape,
+      answers: ['Yes', null, 'No']
+    })
+  )
+  await waitFor(() => expect(readNativeChatDraftCache(skippedScope)).toBe(''))
 })
 
 it('reads the later ask into the view open now when a reply sent from a closed one is refused', async () => {

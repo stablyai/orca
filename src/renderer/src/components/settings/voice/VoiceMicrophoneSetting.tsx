@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import { Mic } from 'lucide-react'
 import type { SpeechModelManifest, VoiceSettings } from '../../../../../shared/speech/speech-types'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useVoiceMicrophoneTest } from './use-voice-microphone-test'
 import { VoiceMicrophoneTestPanel } from './VoiceMicrophoneTestPanel'
 import { Button } from '../../ui/button'
@@ -78,7 +78,10 @@ export function VoiceMicrophoneSetting({
   const t = useTranslate()
   const test = useVoiceMicrophoneTest(voiceSettings, readyModel)
   // Keeps the test's model load and microphone from competing with a live dictation.
-  const dictationActive = useAppStore((s) => s.dictationState !== 'idle')
+  const dictationActive = useAppStoreKey(
+    'dictationState',
+    (dictationState) => dictationState !== 'idle'
+  )
   const languageRevision = useUiLanguageRevision()
   // Rescan when dictation enables because permission and real device labels may arrive with that toggle.
   const { devices, devicesKnown, refreshDevices } = useVoiceMicrophoneDevices(voiceSettings.enabled)

@@ -72,6 +72,10 @@ export type HomeBotRow =
       line: BotRowLine | null
       /** `preview` lists what waits on the owner. */
       asking: boolean
+      /** Its items in Needs you, as its computer counts them; absent on a kept row. */
+      itemsNeedingYou?: number
+      /** The people asking it for access; absent on a kept row. */
+      accessRequests?: readonly ConnectorAccessRequest[]
     })
   | HomeSharedAgentRow
   | (HomeRowBase & {
@@ -179,7 +183,9 @@ export function botRow(
   },
   t: Translate
 ): HomeBotRow {
-  const access = asks.access.filter((request) => request.botId === bot.id).length
+  const accessRequests = asks.access.filter(
+    (request) => request.botId === bot.id && request.expiresAt > now
+  )
   const othersWork = asks.own?.others
   const facts = {
     paused: bot.paused,
@@ -191,7 +197,7 @@ export function botRow(
       ...(asks.own?.chats ? { chats: asks.own.chats } : {}),
       waits: answer.waits[bot.id] ?? [],
       ...(asks.workers ? { workers: asks.workers } : {}),
-      itemsNeedingYou: (answer.needsYou[bot.id] ?? 0) + access
+      itemsNeedingYou: (answer.needsYou[bot.id] ?? 0) + accessRequests.length
     }
   }
   const rows = readersRows(
@@ -220,11 +226,13 @@ export function botRow(
     ),
     line,
     asking,
+    itemsNeedingYou: answer.needsYou[bot.id] ?? 0,
+    accessRequests,
     preview: asking
       ? waitsLine(
           {
             asks: needsYou - (asks.workers?.permission ?? 0) - facts.line.itemsNeedingYou,
-            access,
+            access: accessRequests.length,
             workers: asks.workers?.permission ?? 0,
             items: answer.needsYou[bot.id] ?? 0
           },
@@ -252,7 +260,7 @@ export function groupRow(
   const faces = botGroupMemberBots(group, bots).map((bot) => ({
     id: bot.id,
     name: bot.name,
-    avatar: mobileBotAvatarSource(bot)
+    avatar: mobileBotAvatarSource(bot, place.computerKey)
   }))
   const line = mobileBotGroupLine(group, faces.length + (group.remoteMembers?.length ?? 0), t)
   return {
@@ -324,7 +332,7 @@ export function keptRows(
       faces: botGroupMemberBots(group, botsById ?? bots).map((bot) => ({
         id: bot.id,
         name: bot.name,
-        avatar: mobileBotAvatarSource(bot)
+        avatar: mobileBotAvatarSource(bot, place.computerKey)
       })),
       dot: null
     }))
