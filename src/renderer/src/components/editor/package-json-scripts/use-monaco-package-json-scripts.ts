@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect } from 'react'
 import type { editor } from 'monaco-editor'
 import { monaco } from '@/lib/editor/monaco/monaco-setup'
 import { useTranslate } from '@/i18n/use-translate'
@@ -23,8 +23,6 @@ export function useMonacoPackageJsonScripts(
   enabled: boolean
 ): void {
   const t = useTranslate()
-  const tRef = useRef(t)
-  tRef.current = t
 
   useEffect(() => {
     const ed = mountedEditor
@@ -60,13 +58,9 @@ export function useMonacoPackageJsonScripts(
           options: {
             glyphMarginClassName: RUN_GLYPH_CLASS,
             glyphMarginHoverMessage: {
-              value: tRef.current(
-                'auto.components.editor.MonacoEditor.5b155e6ce8',
-                'Run {{value0}}',
-                {
-                  value0: command
-                }
-              )
+              value: t('auto.components.editor.MonacoEditor.5b155e6ce8', 'Run {{value0}}', {
+                value0: command
+              })
             },
             stickiness: monaco.editor.TrackedRangeStickiness.NeverGrowsWhenTypingAtEdges
           }
@@ -133,5 +127,5 @@ export function useMonacoPackageJsonScripts(
       glyphs.clear()
       ed.updateOptions({ glyphMargin: false })
     }
-  }, [mountedEditor, filePath, enabled])
+  }, [mountedEditor, filePath, enabled, t])
 }

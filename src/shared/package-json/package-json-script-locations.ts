@@ -25,13 +25,14 @@ export function findPackageJsonScriptLocations(text: string): PackageJsonScriptL
     if (key?.type !== 'string' || value?.type !== 'string') {
       continue
     }
-    const name = key.value as string
-    if (name.length === 0) {
+    const name: unknown = key.value
+    const command: unknown = value.value
+    if (typeof name !== 'string' || name.length === 0 || typeof command !== 'string') {
       continue
     }
     locations.push({
       name,
-      command: value.value as string,
+      command,
       line: lineAtOffset(lineStarts, key.offset)
     })
   }
