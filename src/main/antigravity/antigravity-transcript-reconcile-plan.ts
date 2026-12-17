@@ -67,6 +67,7 @@ export async function planAntigravityReconcileBatches(input: {
   baseline: AntigravityJournalView
   transcriptTurns: readonly AntigravityTranscriptTurn[]
   matchedPrefix: number
+  preservedTurnItemIds?: ReadonlySet<string>
   history: StructuredAgentSessionHistoryJournal
   signal: AbortSignal
   check: () => void
@@ -96,9 +97,6 @@ export async function planAntigravityReconcileBatches(input: {
         matchedPrefix > 0
           ? journalTurns[matchedPrefix - 1]!.endPosition
           : baseline.conversationFloorPosition
-      const keptTurnItemIds = new Set(
-        journalTurns.slice(0, matchedPrefix).flatMap((turn) => [...turn.turnItemIds])
-      )
       const rewoundTurnIndexByTurnItemId = new Map<string, number>()
       const rewoundUserItemIds = new Set<string>()
       const rewoundTurnStarts: {
@@ -115,13 +113,13 @@ export async function planAntigravityReconcileBatches(input: {
           rewoundTurnIndexByTurnItemId.set(turnItemId, index)
         }
       }
+      const keptTurnItemIds = new Set([
+        ...journalTurns.slice(0, matchedPrefix).flatMap((turn) => [...turn.turnItemIds]),
+        ...[...(input.preservedTurnItemIds ?? [])].filter(
+          (id) => !rewoundTurnIndexByTurnItemId.has(id)
+        )
+      ])
       rewoundTurnStarts.sort((a, b) => compareAgentJournalItems(a.startPosition, b.startPosition))
-      const turnGroupFor = (
-        item: { sequence: number; sequenceIndex: number },
-        scopedTurnId?: string
-      ): number =>
-        (scopedTurnId ? rewoundTurnIndexByTurnItemId.get(scopedTurnId) : undefined) ??
-        findRewoundTurnGroup(rewoundTurnStarts, item, matchedPrefix)
 
       const toTombstone: TombstoneTarget[] = []
       let visited = 0
@@ -152,8 +150,9 @@ export async function planAntigravityReconcileBatches(input: {
                 // Never delete a row scoped to a kept turn unless it is a rewound turn's user opener.
                 if (
                   !rewoundUserItemIds.has(item.itemId) &&
-                  scopedTurnId !== undefined &&
-                  keptTurnItemIds.has(scopedTurnId)
+                  !rewoundTurnIndexByTurnItemId.has(item.itemId) &&
+                  ((scopedTurnId !== undefined && keptTurnItemIds.has(scopedTurnId)) ||
+                    keptTurnItemIds.has(item.itemId))
                 ) {
                   return
                 }
@@ -172,10 +171,14 @@ export async function planAntigravityReconcileBatches(input: {
                     sequenceIndex: item.sequenceIndex ?? 0,
                     turnGroup: orphanDivider
                       ? matchedPrefix - 1
-                      : turnGroupFor(
+                      : ((scopedTurnId
+                          ? rewoundTurnIndexByTurnItemId.get(scopedTurnId)
+                          : undefined) ??
+                        findRewoundTurnGroup(
+                          rewoundTurnStarts,
                           { sequence: item.sequence, sequenceIndex: item.sequenceIndex ?? 0 },
-                          scopedTurnId
-                        )
+                          matchedPrefix
+                        ))
                   })
                 }
               }
@@ -259,13 +262,13 @@ export async function planAntigravityReconcileBatches(input: {
           !needsDeletion &&
           matchedPrefix > 0 &&
           journalTurns[matchedPrefix - 1]?.importedOnly === true
-        const legacyId = (sessionId: string, recordId: string) =>
-          ({ provider: 'legacy', agent: 'antigravity', sessionId, recordId }) as const
         if (hasKeptRows && !alreadyInExternalHistory) {
-          const dividerIdentity = legacyId(
-            input.sessionId,
-            continuedOutsideRecordId(entriesToInsert[0]!.mutation.identity.recordId)
-          )
+          const dividerIdentity = {
+            provider: 'legacy',
+            agent: 'antigravity',
+            sessionId: input.sessionId,
+            recordId: continuedOutsideRecordId(entriesToInsert[0]!.mutation.identity.recordId)
+          } as const
           const dividerKey = agentJournalItemKey(dividerIdentity)
           if (tombstonedKeys.has(dividerKey) || !(await history.reads.item(dividerKey))) {
             insertBatches.push({

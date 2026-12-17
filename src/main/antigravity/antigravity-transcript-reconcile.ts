@@ -247,6 +247,7 @@ async function runReconcile(
           baseline: { ...baseline, journalTurns },
           transcriptTurns: read.turns,
           matchedPrefix,
+          preservedTurnItemIds: matched.preservedTurnItemIds,
           history,
           signal,
           check
