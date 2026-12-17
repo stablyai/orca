@@ -1,9 +1,6 @@
 import type { McpAppToolResult } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import type { StructuredMessageSteeringInputs } from '../../../../shared/agent-session/options/codex-message-compiler'
-import type {
-  AgentSessionMcpOperation,
-  AgentSessionMcpResult
-} from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
+import type * as McpOpt from '../../../../shared/agent-session/options/protocol/agent-session-mcp'
 import type { PrepareStructuredRewind } from './structured-agent-session-rewind-contract'
 import type { ProviderProcessCloseOptions } from '../../../provider-process/provider-process-close'
 import type { NativeCopyCoverage } from '../../agent-session-journal/context-epochs/journal-history-origin'
@@ -35,6 +32,7 @@ import type { AgentSessionThreadGoalChange } from '../../../../shared/agent-sess
 import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionCloseObserver } from './structured-agent-session-adapter-stop'
 import type { StructuredAgentSessionGoneRun } from '../host/structured-agent-session-conversation-open'
+import type * as pendingRepair from '../delivery/structured-agent-session-pending-gone-run-commit'
 /** `unknown` (no timely, correlated answer) skips this idle stop and asks again later. */
 export type AgentSessionIdleConfirmation = 'idle' | 'busy' | 'unknown'
 
@@ -87,11 +85,7 @@ export type StructuredAgentSessionCommandRun = {
   idle?: true
 }
 
-export type {
-  AgentSessionCommandAdmission,
-  AgentSessionDispatchOutcome,
-  AgentSessionRanOptionsEvidence
-} from './structured-agent-session-dispatch-outcome'
+export type * from './structured-agent-session-dispatch-outcome'
 
 export type StructuredAgentSessionEndedEvent = {
   type: 'ended'
@@ -185,8 +179,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** The `/mcp` panel's read or action on the chat's MCP servers; never enters the mutation queue. */
   manageMcp?(
     record: AgentSessionRecord,
-    operation: AgentSessionMcpOperation
-  ): Promise<AgentSessionMcpResult>
+    operation: McpOpt.AgentSessionMcpOperation
+  ): Promise<McpOpt.AgentSessionMcpResult>
   /** An MCP App's requests, answered by the running agent that ran its tool; never starts one. */
   mcpApps?: StructuredAgentSessionMcpApps
   /** Records the person's approval of one action the agent's automatic review denied; the retry is
@@ -350,6 +344,10 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   ): Promise<AiVaultConversationCopy & { resumeCursor?: string; coverage?: NativeCopyCoverage }>
   /** Before a gone run is settled: import its agent's own history (no child), ending a turn it finished. */
   catchUpGoneRun?(input: StructuredAgentSessionGoneRun): Promise<'incomplete' | void>
+  /** Read-only exact-turn usage-limit proof for a foreground root settled during a transient outage. */
+  proveGoneRunUsageLimit?(
+    input: pendingRepair.StructuredAgentSessionPendingGoneRunProofInput
+  ): Promise<pendingRepair.GoneRunUsageLimitProof>
   /** Give the agent's own conversation the user's chat name, as the agent's own rename would:
    *  through the live child holding that conversation, otherwise at rest. Best effort. */
   renameProviderSession?(input: {

@@ -15,6 +15,9 @@ export class WslOrcadLaunchDeferredError extends Error {
 
 /** A no-boot reconnect found the distro not confirmed running, so nothing was started. */
 export class WslDistroNotRunningError extends Error {
+  /** A stop fence threw it: that transport starts nothing more (see isRemoteTransportRefusal). */
+  readonly transportRefused = true
+
   constructor(distro: string) {
     super(
       `The WSL distro ${distro} isn’t running, so Orca didn’t start it for a background request.`

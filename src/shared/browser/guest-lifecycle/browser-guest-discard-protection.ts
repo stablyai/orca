@@ -58,6 +58,10 @@ type BrowserPageAttachFailedEvent = {
   reason?: BrowserPageAttachFailureReason
 }
 
+export const BROWSER_CLIENT_PAGE_RELOCATION_PROTECTED = 'browser_client_page_relocation_protected'
+
+export type BrowserClientPageWakeOutcome = 'woken' | 'protected' | 'unavailable'
+
 export type BrowserGuestDiscardApi = {
   reportGuestVisibility: (report: BrowserGuestVisibilityReport) => void
   onGuestIdleDiscardDue: (callback: (request: BrowserGuestIdleDiscardRequest) => void) => () => void
@@ -80,8 +84,12 @@ export type BrowserGuestDiscardApi = {
     webContentsId: number
     policyToken?: BrowserGuestIdleDiscardToken
   }) => Promise<boolean>
-  /** Remakes a This-device page Memory Saver freed; false when it was not freed. */
-  wakeClientPage: (args: { browserPageId: string; pageHostGeneration?: number }) => Promise<boolean>
+  /** Remakes a freed This-device page or relocates a live one into this window; 'protected' keeps unsaved state in the original window unless force is true. */
+  wakeClientPage: (args: {
+    browserPageId: string
+    pageHostGeneration?: number
+    force?: boolean
+  }) => Promise<BrowserClientPageWakeOutcome>
   acknowledgeGuestRemoval: (args: {
     browserPageId: string
     webContentsId: number

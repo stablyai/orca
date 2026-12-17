@@ -957,7 +957,7 @@
       "explanation": "계속하면 에이전트가 먼저 마지막 단계가 완료되었는지 확인합니다."
     },
     "restartNote": {
-      "continued": "Orca가 재시작 후 이 에이전트에게 계속하도록 요청했습니다. 직접 입력한 프롬프트는 다시 전송되지 않았습니다.",
+      "continued": "Orca가 재시작 후 에이전트에게 계속하도록 요청했습니다.",
       "refused": "Orca가 재시작 후 이 채팅을 계속하지 못했습니다. 메시지를 보내 계속하세요.",
       "unconfirmed": "Orca가 재시작 후 이 에이전트에게 계속하도록 요청했지만 실제로 계속했는지 확인할 수 없습니다. 다른 메시지를 보내기 전에 최신 응답을 확인하세요.",
       "notConnected": "Orca가 재시작 후 이 채팅에 다시 연결할 수 없어 에이전트에게 계속하도록 요청하지 않았습니다."
@@ -4919,6 +4919,11 @@
         "heading": "사용량 백분율",
         "description": "홈과 계정의 사용량 막대에 각 한도의 사용량 또는 남은 양이 표시됩니다. 이 설정은 이 휴대폰에 저장됩니다."
       },
+      "files": {
+        "compactFolders": "폴더 압축 표시",
+        "heading": "파일",
+        "compactFoldersDescription": "중첩된 폴더를 src/main/kotlin처럼 한 줄로 표시합니다."
+      },
       "theme": {
         "dark": "다크",
         "description": "시스템을 선택하면 이 기기의 라이트 또는 다크 모드 설정을 따릅니다.",
@@ -5107,7 +5112,7 @@
         "owner": "나(설정에서)",
         "secret": "{{author}} · 실행 취소할 수 없음: 비밀 정보 포함",
         "tidied_other": "{{count}}줄 정리",
-        "tidied_one": "{{count}}줄 정리됨",
+        "tidied_one": "{{count}}줄 정리",
         "tidyUp": "정리 · 실행 취소하면 MEMORY.md 변경 사항을 모두 되돌립니다",
         "undo": "실행 취소"
       },
@@ -7231,10 +7236,16 @@
     "list": {
       "updateOrcaOn": "{{host}}의 Orca 업데이트",
       "cantReach": "{{host}}에 연결할 수 없습니다. 다시 연결되면 봇이 표시됩니다.",
+      "waitingFor": "{{host}} 연결 대기 중…",
+      "notConnected": "{{host}}이(가) 연결되어 있지 않습니다. 컴퓨터에서 확인하세요.",
+      "checkOnComputer": "컴퓨터에서 {{host}}을(를) 확인하세요.",
+      "wslStopped": "{{host}}이(가) 중지되었습니다. 컴퓨터에서 시작하세요.",
+      "wslUnavailable": "{{host}}이(가) 연결되어 있지 않습니다. 컴퓨터에서 여세요.",
+      "discoveryFailed": "서버를 확인하지 못했습니다. 당겨서 다시 시도하세요.",
       "noBotsYet": "아직 봇이 없습니다.",
       "offline": "오프라인",
       "offEnd": "{{host}}에서 봇이 꺼져 있습니다.",
-      "readFailed": "{{host}}의 봇을 불러오지 못했습니다.",
+      "readFailed": "{{host}}의 봇을 불러오지 못했습니다. 당겨서 다시 시도하세요.",
       "updateToSee": "봇을 보려면 {{host}}의 Orca를 업데이트하세요.",
       "showMore": "{{count}}개 더 보기",
       "showMoreBots_one": "봇 {{count}}개 더 보기",
@@ -7865,6 +7876,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, 봇 {{total}}개, 확인 필요 {{attention}}개, 읽지 않음 {{unread}}개, 작업 중 {{working}}개",
+      "loadingStatus": "봇 불러오는 중…",
+      "loadingShort": "불러오는 중…",
       "newBot": "새 봇",
       "reorderTitle": "봇 순서 변경",
       "reorder": "순서 변경…"
@@ -9344,7 +9357,8 @@
       "needsYouCount": "확인 필요 {{count}}개",
       "open": "열기",
       "delete": "채팅 삭제",
-      "noMessages": "아직 메시지가 없습니다"
+      "noMessages": "아직 메시지가 없습니다",
+      "kindConnector": "{{source}} 채팅"
     },
     "panel": {
       "needYou_one": "확인 필요 {{count}}개",
