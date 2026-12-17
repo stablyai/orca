@@ -305,6 +305,7 @@ describe.runIf(process.platform === 'linux')('MOUNT_KEEPALIVE_SCRIPT', () => {
     )
     spawned.push(watcher)
     const exited = new Promise<void>((resolve) => watcher.once('exit', () => resolve()))
+    // ast-grep-ignore: test-no-real-time-wait -- proving the watcher outlasts a live main needs elapsed time.
     await new Promise((resolve) => setTimeout(resolve, 300))
     expect(watcher.exitCode).toBeNull()
 
@@ -323,10 +324,9 @@ describe.runIf(process.platform === 'linux')('MOUNT_KEEPALIVE_SCRIPT', () => {
     let output = ''
     launcher.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()))
     await new Promise((resolve) => launcher.once('close', resolve))
-    const started = Date.now()
-    expect(runWatcher(50, String(launcher.pid), NO_HANDLER)).toBe(true)
+    // A zombie would hold the group to the 10 s deadline, past the 3 s timeout.
+    expect(runWatcher(100, String(launcher.pid), NO_HANDLER, 3_000)).toBe(true)
     expect(isLive(Number(output.trim()))).toBe(false)
-    expect(Date.now() - started).toBeLessThan(3_000)
   })
 
   it('waits for a Crashpad handler outside the group to finish its dump', () => {
