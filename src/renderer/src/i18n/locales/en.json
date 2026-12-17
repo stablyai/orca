@@ -29528,12 +29528,19 @@
     },
     "install": {
       "title": "Add {{name}}?",
-      "profileDescription": "It runs in tabs that use the {{profile}} profile.",
-      "description": "It runs in Orca browser tabs.",
-      "noAccess": "It does not ask to read or change data on websites.",
-      "canHeading": "It can:",
       "cancel": "Cancel",
-      "confirm": "Add extension"
+      "noAccessSummary": "No access to website data",
+      "allSitesSummary": "Full access to all websites",
+      "hideDetails": "Hide",
+      "moreDetails": "{{count}} more",
+      "details": "Details",
+      "batchTitle_one": "Add {{count}} extension?",
+      "batchTitle_other": "Add {{count}} extensions?",
+      "accessLabel": "Access",
+      "extensionsLabel": "Extensions",
+      "profileLabel": "Profile",
+      "unsupportedLabel": "Not in Orca yet",
+      "add": "Add"
     },
     "uninstall": {
       "title": "Remove {{name}}?",

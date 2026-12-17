@@ -29596,12 +29596,19 @@
     },
     "install": {
       "title": "{{name}}을(를) 추가하시겠습니까?",
-      "profileDescription": "{{profile}} 프로필을 사용하는 탭에서 실행됩니다.",
-      "description": "Orca 브라우저 탭에서 실행됩니다.",
-      "noAccess": "웹사이트의 데이터를 읽거나 변경할 권한을 요청하지 않습니다.",
-      "canHeading": "다음 작업을 할 수 있습니다:",
       "cancel": "취소",
-      "confirm": "확장 프로그램 추가"
+      "noAccessSummary": "웹사이트 데이터에 접근하지 않음",
+      "allSitesSummary": "모든 웹사이트에 대한 전체 액세스",
+      "hideDetails": "숨기기",
+      "moreDetails": "{{count}}개 더 보기",
+      "details": "자세히",
+      "batchTitle_one": "확장 프로그램 {{count}}개를 추가할까요?",
+      "batchTitle_other": "확장 프로그램 {{count}}개를 추가할까요?",
+      "accessLabel": "액세스",
+      "extensionsLabel": "확장 프로그램",
+      "profileLabel": "프로필",
+      "unsupportedLabel": "Orca에서 아직 지원 안 함",
+      "add": "추가"
     },
     "uninstall": {
       "title": "{{name}}을(를) 제거하시겠습니까?",

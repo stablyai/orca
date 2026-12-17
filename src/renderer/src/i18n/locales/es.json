@@ -30124,12 +30124,20 @@
     },
     "install": {
       "title": "¿Agregar {{name}}?",
-      "profileDescription": "Se ejecuta en las pestañas que usan el perfil {{profile}}.",
-      "description": "Se ejecuta en las pestañas del navegador de Orca.",
-      "noAccess": "No solicita leer ni cambiar datos en sitios web.",
-      "canHeading": "Puede:",
       "cancel": "Cancelar",
-      "confirm": "Agregar extensión"
+      "noAccessSummary": "Sin acceso a datos de sitios web",
+      "allSitesSummary": "Acceso total a todos los sitios web",
+      "hideDetails": "Ocultar",
+      "moreDetails": "{{count}} más",
+      "details": "Detalles",
+      "batchTitle_one": "¿Añadir {{count}} extensión?",
+      "batchTitle_many": "¿Añadir {{count}} extensiones?",
+      "batchTitle_other": "¿Añadir {{count}} extensiones?",
+      "accessLabel": "Acceso",
+      "extensionsLabel": "Extensiones",
+      "profileLabel": "Perfil",
+      "unsupportedLabel": "Aún no disponible en Orca",
+      "add": "Añadir"
     },
     "uninstall": {
       "title": "¿Eliminar {{name}}?",
