@@ -48,10 +48,7 @@ function getStoredNotificationSettings(): NotificationSettings {
     SETTINGS_STORAGE_KEY,
     {}
   )
-  return {
-    ...defaults,
-    ...stored.notifications
-  }
+  return { ...defaults, ...stored.notifications }
 }
 
 function isValidDispatchRequest(value: unknown): value is NotificationDispatchRequest {
@@ -245,6 +242,7 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
             return true
           }
           return (
+            entry.request.structuredOrigin === undefined &&
             entry.paneKey !== undefined &&
             acknowledgement.reads.some((read) => read.paneKey === entry.paneKey)
           )
@@ -257,18 +255,36 @@ export function createNotificationsApi(): NonNullable<Partial<PreloadApi>['notif
       reads?: StructuredNotificationRead[]
     ): Promise<NotificationDismissResult> => {
       const idSet = new Set(Array.isArray(ids) ? ids.filter((id) => typeof id === 'string') : [])
+      const structuredReads = (Array.isArray(reads) ? reads : []).filter(
+        (read): read is StructuredNotificationRead => typeof read?.paneKey === 'string'
+      )
       const paneKeySet = new Set<string>(
         [
           ...(Array.isArray(paneKeys) ? paneKeys : []),
-          ...(Array.isArray(reads) ? reads.map((read) => read.paneKey) : [])
+          ...structuredReads.map((read) => read.paneKey)
         ].filter((paneKey): paneKey is string => typeof paneKey === 'string')
       )
       return Promise.resolve(
-        dismissMatching(
-          (entry) =>
-            (entry.id !== undefined && idSet.has(entry.id)) ||
-            (entry.paneKey !== undefined && paneKeySet.has(entry.paneKey))
-        )
+        dismissMatching((entry) => {
+          if (entry.id !== undefined && idSet.has(entry.id)) {
+            return true
+          }
+          if (entry.paneKey === undefined || !paneKeySet.has(entry.paneKey)) {
+            return false
+          }
+          if (entry.request.structuredOrigin === undefined) {
+            return true
+          }
+          return structuredReads.some(
+            (read) =>
+              read.paneKey === entry.paneKey &&
+              notificationWasAcknowledged(
+                { ...entry.request, origin: entry.request.structuredOrigin },
+                { reads: [read] },
+                read.executionHost
+              )
+          )
+        })
       )
     },
     // The browser client relays nothing to phones, so there is nothing to settle.

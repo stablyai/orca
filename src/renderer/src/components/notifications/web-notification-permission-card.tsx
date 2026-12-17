@@ -37,7 +37,11 @@ async function runPermissionRequest(
   }
 }
 
-export function WebNotificationPermissionCard(): React.JSX.Element | null {
+export function WebNotificationPermissionCard({
+  notificationsEnabled = true
+}: {
+  notificationsEnabled?: boolean
+}): React.JSX.Element | null {
   const t = useTranslate()
   const [state, setState] = useState<WebNotificationPermissionState>(
     resolveWebNotificationPermissionState
@@ -112,6 +116,9 @@ export function WebNotificationPermissionCard(): React.JSX.Element | null {
   }
 
   if (state === 'granted') {
+    if (!notificationsEnabled) {
+      return null
+    }
     return (
       <section className="flex items-start gap-3 rounded-lg border border-border px-4 py-3.5">
         <Check className="mt-0.5 size-4 shrink-0 text-foreground" />

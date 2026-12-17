@@ -121,7 +121,7 @@ export function NotificationsPane({
   return (
     <>
       {isWebClient ? (
-        <WebNotificationPermissionCard />
+        <WebNotificationPermissionCard notificationsEnabled={notificationSettings.enabled} />
       ) : macPermissionState !== null ? (
         <MacNotificationPermissionCard state={macPermissionState} />
       ) : null}

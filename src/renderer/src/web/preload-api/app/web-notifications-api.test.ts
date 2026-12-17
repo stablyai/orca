@@ -467,6 +467,17 @@ describe('web notification clicks and lifecycle', () => {
         }
       })
     ).resolves.toEqual({ delivered: true })
+    const staleRead = {
+      paneKey,
+      sessionId: 'session-3',
+      scope,
+      observedCursor: { epoch: 'e1', sequence: 4 }
+    }
+    await expect(api.acknowledgeAttention({ reads: [staleRead] })).resolves.toEqual({
+      dismissed: 0
+    })
+    await expect(api.dismiss([], [paneKey], [staleRead])).resolves.toEqual({ dismissed: 0 })
+    expect(StubNotification.instances[2]!.close).not.toHaveBeenCalled()
     await expect(
       api.acknowledgeAttention({
         reads: [
@@ -483,6 +494,38 @@ describe('web notification clicks and lifecycle', () => {
 
     await expect(
       api.dispatch({
+        source: 'agent-task-complete',
+        surface: 'agent-session',
+        notificationId: 'chat-2',
+        worktreeId: 'ws-3b',
+        paneKey,
+        agentState: 'blocked',
+        structuredOrigin: {
+          scope,
+          sessionId: 'session-3',
+          cause: { kind: 'prompt', promptId: 'prompt-2' },
+          journalCursor: { epoch: 'e1', sequence: 5 }
+        }
+      })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      api.dismiss(
+        [],
+        [paneKey],
+        [
+          {
+            paneKey,
+            sessionId: 'session-3',
+            scope,
+            observedCursor: { epoch: 'e1', sequence: 6 }
+          }
+        ]
+      )
+    ).resolves.toEqual({ dismissed: 1 })
+    expect(StubNotification.instances[3]!.close).toHaveBeenCalledOnce()
+
+    await expect(
+      api.dispatch({
         source: 'terminal-bell',
         notificationId: 'id-4',
         worktreeId: 'ws-4',
@@ -490,7 +533,7 @@ describe('web notification clicks and lifecycle', () => {
         terminalTitle: 'four'
       })
     ).resolves.toEqual({ delivered: true })
-    const fourth = StubNotification.instances[3]!
+    const fourth = StubNotification.instances[4]!
     fourth.onerror?.()
     await expect(api.dismiss(['id-4'])).resolves.toEqual({ dismissed: 0 })
     expect(fourth.close).not.toHaveBeenCalled()
