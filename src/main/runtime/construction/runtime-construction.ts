@@ -293,6 +293,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.onTerminalAgentStatus = deps?.onTerminalAgentStatus ?? null
     this.onTerminalProgramStatusFacet = deps?.onTerminalProgramStatusFacet ?? null
     this.onClaudeTerminalEvidence = deps?.onClaudeTerminalEvidence ?? null
+    this.onLumoInputWaitChange = deps?.onLumoInputWaitChange ?? null
     this.buildAgentHookPtyEnv = deps?.buildAgentHookPtyEnv ?? null
     this.getDesktopWindowStatusFn = deps?.getDesktopWindowStatus ?? (() => 'openable')
     this.headlessTerminalScrollbackRows =

@@ -69,6 +69,30 @@ export abstract class AgentHookServerStatusInference extends AgentHookServerQues
     this.claudeTerminalInterrupts.observe(paneKey, evidence)
   }
 
+  observeLumoInputWaitChange(paneKey: string, state: 'waiting' | 'working'): void {
+    const row = this.state.lastStatusByPaneKey.get(paneKey)
+    if (
+      row?.payload.agentType !== 'lumo' ||
+      row.providerSessionOnly ||
+      row.restoredUnconfirmed ||
+      row.agentPresence?.ended ||
+      row.payload.state !== (state === 'waiting' ? 'working' : 'waiting')
+    ) {
+      return
+    }
+    this.applyRestatedStatus({
+      paneKey,
+      tabId: row.tabId,
+      worktreeId: row.worktreeId,
+      connectionId: row.connectionId,
+      providerSession: row.providerSession,
+      launchToken: row.launchToken,
+      hostTurnRevision: row.hostTurnRevision,
+      source: row.source,
+      payload: { ...row.payload, state }
+    })
+  }
+
   inferInterrupt(request: AgentInterruptInferenceRequest): boolean {
     return this.applyInterruptInference(request, false)
   }

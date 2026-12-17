@@ -13,6 +13,7 @@ import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contrac
 
 export abstract class RuntimeAgentStatusSources extends OrcaRuntimeWithTerminalDrivers {
   protected getPaneAgentIdentityFn: HostBindings['getPaneAgentIdentity'] | null = null
+  protected onLumoInputWaitChange: HostBindings['onLumoInputWaitChange'] | null = null
 
   readPaneAgentIdentity(
     paneKey: string,

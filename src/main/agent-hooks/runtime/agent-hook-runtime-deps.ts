@@ -16,6 +16,7 @@ export function agentHookRuntimeDeps(
     onTerminalProgramStatusFacet: (event) => server.ingestProgramStatusFacet(event),
     onClaudeTerminalEvidence: (paneKey, evidence) =>
       server.observeClaudeTerminalEvidence(paneKey, evidence),
+    onLumoInputWaitChange: (paneKey, state) => server.observeLumoInputWaitChange(paneKey, state),
     getPaneAgentIdentity: (paneKey, savedRecord) => server.paneAgentIdentity(paneKey, savedRecord),
     getAgentStatusSnapshot: () =>
       server.getStatusSnapshot().flatMap((row) => {

@@ -39,6 +39,7 @@ export type RuntimeConstructionDependencies = {
   onTerminalProgramStatusFacet?: (event: RuntimeTerminalProgramStatusFacetEvent) => void
   onTerminalSideEffects?: (batch: TerminalSideEffectBatch) => void
   onClaudeTerminalEvidence?: (paneKey: string, evidence: ClaudeTerminalEvidence) => void
+  onLumoInputWaitChange?: (paneKey: string, state: 'waiting' | 'working') => void
   /** `savedRecord` null: the caller already read it and found none. */
   getPaneAgentIdentity?: (
     paneKey: string,
