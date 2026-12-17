@@ -4,7 +4,7 @@
 use crate::protocol::{NdjsonEmitter, WatcherEvent, WatcherToHostMessage};
 use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -59,11 +59,10 @@ fn snapshot(meta: &std::fs::Metadata) -> Snapshot {
 }
 
 fn is_missing(err: &io::Error) -> bool {
-    #[cfg(unix)]
-    if err.raw_os_error() == Some(libc::ENOTDIR) {
-        return true;
-    }
-    err.kind() == io::ErrorKind::NotFound
+    matches!(
+        err.kind(),
+        io::ErrorKind::NotFound | io::ErrorKind::NotADirectory
+    )
 }
 
 /// `Ok(None)` when the path is gone or no longer a regular file.
@@ -110,7 +109,6 @@ struct Counts {
 }
 
 pub(crate) struct FileWatch {
-    stop: Arc<AtomicBool>,
     waker: os::Waker,
     thread: Option<JoinHandle<()>>,
     #[cfg(test)]
@@ -119,7 +117,6 @@ pub(crate) struct FileWatch {
 
 impl FileWatch {
     pub fn stop(mut self) -> bool {
-        self.stop.store(true, Ordering::Release);
         self.waker.wake();
         self.thread.take().is_none_or(|t| t.join().is_ok())
     }
@@ -130,7 +127,6 @@ pub(crate) fn start_file_watch(
     gen_id: u64,
     path: PathBuf,
     emitter: NdjsonEmitter,
-    stop: Arc<AtomicBool>,
 ) -> Result<FileWatch, String> {
     let logical = path.to_string_lossy().into_owned();
     let event = move |kind| WatcherToHostMessage::Events {
@@ -141,7 +137,7 @@ pub(crate) fn start_file_watch(
             is_directory: None,
         }],
     };
-    spawn_watch(path, stop, move |report| {
+    spawn_watch(path, move |report| {
         let (kind, message) = match report {
             Report::Update => (Some("update"), None),
             Report::Deleted => (Some("delete"), Some(ROOT_DELETED.to_string())),
@@ -158,28 +154,45 @@ pub(crate) fn start_file_watch(
 
 fn spawn_watch(
     path: PathBuf,
-    stop: Arc<AtomicBool>,
     report: impl FnMut(Report) + Send + 'static,
 ) -> Result<FileWatch, String> {
-    let (mut watcher, waker) = os::Watcher::new().map_err(|e| e.to_string())?;
-    let last = match arm(&mut watcher, &path) {
-        Ok(Some(snap)) => snap,
-        Ok(None) => return Err(format!("Watch file does not exist: {}", path.display())),
-        Err(err) => return Err(format!("Failed to watch {}: {err}", path.display())),
-    };
     let counts = Arc::new(Counts::default());
-    let (thread_stop, thread_counts) = (stop.clone(), counts.clone());
+    let thread_counts = counts.clone();
+    let (ready_tx, ready_rx) = std::sync::mpsc::sync_channel(1);
+    // Arm on the watch thread: Windows cancels a pending folder read when its issuing thread exits.
     let thread = thread::Builder::new()
         .name("orca-file-watch".into())
-        .spawn(move || run_watch(watcher, &path, last, &thread_stop, &thread_counts, report))
+        .spawn(move || {
+            let armed = os::Watcher::new().and_then(|(mut watcher, waker)| {
+                Ok(arm(&mut watcher, &path)?.map(|last| (watcher, waker, last)))
+            });
+            let failure = match armed {
+                Ok(Some((watcher, waker, last))) => {
+                    if ready_tx.send(Ok(waker)).is_ok() {
+                        run_watch(watcher, &path, last, &thread_counts, report);
+                    }
+                    return;
+                }
+                Ok(None) => format!("Watch file does not exist: {}", path.display()),
+                Err(err) => format!("Failed to watch {}: {err}", path.display()),
+            };
+            let _ = ready_tx.send(Err(failure));
+        })
         .map_err(|e| e.to_string())?;
-    Ok(FileWatch {
-        stop,
-        waker,
-        thread: Some(thread),
-        #[cfg(test)]
-        counts,
-    })
+    let failure = match ready_rx.recv() {
+        Ok(Ok(waker)) => {
+            return Ok(FileWatch {
+                waker,
+                thread: Some(thread),
+                #[cfg(test)]
+                counts,
+            })
+        }
+        Ok(Err(failure)) => failure,
+        Err(_) => "File watch thread exited".to_string(),
+    };
+    let _ = thread.join();
+    Err(failure)
 }
 
 /// Blocks with no timeout. The first wake opens a fixed window, so a file written non-stop
@@ -188,7 +201,6 @@ fn run_watch(
     mut watcher: os::Watcher,
     path: &Path,
     mut last: Snapshot,
-    stop: &AtomicBool,
     counts: &Counts,
     mut report: impl FnMut(Report),
 ) {
@@ -219,9 +231,6 @@ fn run_watch(
                 }
                 Wake::Failed(message) => return report(Report::Failed(message)),
             }
-        }
-        if stop.load(Ordering::Acquire) {
-            return;
         }
         last_settle = Some(Instant::now());
         counts.stats.fetch_add(1, Ordering::Relaxed);
@@ -623,8 +632,7 @@ mod os {
             Ok(true)
         }
 
-        /// Returns `Some(removed)` when a record could concern the file: its name in any case,
-        /// or a possible 8.3 short name (contains `~`), which the settle stat then checks.
+        /// `Some(removed)` if a record could be the file: its name in any case, or an 8.3 short name.
         fn scan(&self, len: usize) -> Option<bool> {
             let buf = &self.buffer[..len.min(self.buffer.len())];
             let word =
@@ -726,7 +734,7 @@ mod tests {
         let file = dist.join("watched.txt");
         std::fs::write(&file, "v1").unwrap();
         let (tx, rx) = mpsc::channel();
-        let watch = spawn_watch(file.clone(), Arc::new(AtomicBool::new(false)), move |r| {
+        let watch = spawn_watch(file.clone(), move |r| {
             let _ = tx.send(r);
         })
         .unwrap();
