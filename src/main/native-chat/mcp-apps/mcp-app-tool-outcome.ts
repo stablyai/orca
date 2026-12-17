@@ -1,3 +1,4 @@
+import { mcpAppCallRecord, type PendingCall } from './mcp-app-call-record'
 import { randomUUID } from 'node:crypto'
 import {
   readMcpAppToolResult,
@@ -15,13 +16,8 @@ export class McpAppToolOutcomeUnknown extends Error {
   }
 }
 
-// Keep the view locked through RPC delivery and dispatch to the requesting document.
-const RECEIPT_LIFETIME_MS = 24 * 60 * 60 * 1000
 const MAX_TRACKED_CALLS = 4096
-const calls = new Map<
-  string,
-  'running' | { receipt: string; tool: string; attemptId?: string; expires: number }
->()
+const running = new Set<string>()
 
 // Legacy callers may omit the row generation. Hold the logical view before resolving that alias.
 const validating = new Set<string>()
@@ -45,33 +41,36 @@ export function reserveMcpAppAdmission(view: string) {
   }
 }
 
-export function acknowledgeMcpAppCall(key: string, receipt: string) {
-  const call = calls.get(key)
-  if (call && call !== 'running' && call.receipt === receipt) {
-    calls.delete(key)
-  }
-  // A retry is safe only when no other receipt or call remains.
-  checkMcpAppCall(key)
-}
-
-export function checkMcpAppCall(key: string) {
-  const now = Date.now()
-  const pending = calls.get(key)
-  if (pending && pending !== 'running') {
-    if (pending.expires > now) {
-      throw new McpAppToolOutcomeUnknown(
-        undefined,
-        pending.receipt,
-        pending.tool,
-        pending.attemptId
-      )
-    }
-    calls.delete(key)
-  }
-  if (pending === 'running') {
+function requireSettled(key: string) {
+  if (running.has(key)) {
     throw new Error('A tool call from this view is still running.')
   }
 }
+
+function unknown(call: PendingCall, cause?: unknown) {
+  return new McpAppToolOutcomeUnknown(cause, call.receipt, call.tool, call.attemptId)
+}
+
+export async function acknowledgeMcpAppCall(key: string, receipt: string) {
+  requireSettled(key)
+  const record = mcpAppCallRecord(key)
+  const call = await record.read()
+  if (call) {
+    if (call.receipt !== receipt) {
+      throw unknown(call)
+    }
+    await record.release(call)
+  }
+}
+
+export async function checkMcpAppCall(key: string) {
+  requireSettled(key)
+  const call = await mcpAppCallRecord(key).read()
+  if (call) {
+    throw unknown(call)
+  }
+}
+
 export async function runMcpAppCall(
   key: string,
   tool: string,
@@ -79,50 +78,44 @@ export async function runMcpAppCall(
   acknowledgesDelivery = true,
   attemptId?: string
 ): Promise<{ result: McpAppToolResult; receipt?: string }> {
-  checkMcpAppCall(key)
-  const now = Date.now()
-  if (calls.size >= MAX_TRACKED_CALLS) {
-    for (const [id, call] of calls) {
-      if (call !== 'running' && call.expires <= now) {
-        calls.delete(id)
-      }
-    }
-  }
-  if (calls.size >= MAX_TRACKED_CALLS) {
-    throw new Error('Too many unconfirmed tool calls. Check their results first.')
-  }
-  const receipt = randomUUID()
-  calls.set(key, 'running')
+  requireSettled(key)
+  const record = mcpAppCallRecord(key)
+  running.add(key)
   try {
-    const result = await invoke()
+    const prior = await record.read()
+    if (prior) {
+      throw unknown(prior)
+    }
+    const call = { receipt: randomUUID(), tool, attemptId }
+    await record.hold(call)
+    let result: McpAppToolResult
+    try {
+      result = await invoke()
+    } catch (error) {
+      if (error instanceof McpAppToolOutcomeUnknown) {
+        throw unknown(call, error)
+      }
+      await record.release(call)
+      throw error
+    }
     if (!acknowledgesDelivery) {
-      calls.delete(key)
+      await record.release(call).catch((error: unknown) => {
+        throw unknown(call, error)
+      })
       return { result }
     }
-    calls.set(key, { receipt, tool, attemptId, expires: Date.now() + RECEIPT_LIFETIME_MS })
-    return { result, receipt }
-  } catch (error) {
-    if (error instanceof McpAppToolOutcomeUnknown) {
-      calls.set(key, { receipt, tool, attemptId, expires: Date.now() + RECEIPT_LIFETIME_MS })
-      throw new McpAppToolOutcomeUnknown(error, receipt, tool, attemptId)
-    }
-    calls.delete(key)
-    throw error
+    return { result, receipt: call.receipt }
+  } finally {
+    running.delete(key)
   }
 }
 
 // Only wrap the invocation. Discovery and permission failures precede any side effect.
-export async function invokeMcpAppTool(
-  invoke: () => Promise<unknown>,
-  unanswered: (error: unknown) => boolean
-): Promise<McpAppToolResult> {
+export async function invokeMcpAppTool(invoke: () => Promise<unknown>): Promise<McpAppToolResult> {
   let reply: unknown
   try {
     reply = await invoke()
   } catch (error) {
-    if (!unanswered(error)) {
-      throw error
-    }
     throw new McpAppToolOutcomeUnknown(error)
   }
   const result = readMcpAppToolResult(reply)

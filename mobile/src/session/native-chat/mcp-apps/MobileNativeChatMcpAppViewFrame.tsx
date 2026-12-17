@@ -125,10 +125,7 @@ export function MobileNativeChatMcpAppViewFrame(
       surface: () => ({
         theme: mobileNativeChatVisualTheme(latest.current.colorScheme),
         displayMode: latest.current.props.displayMode,
-        container:
-          latest.current.props.displayMode === 'fullscreen'
-            ? { width: window.innerWidth, height: frameRef.current?.clientHeight }
-            : {}
+        container: { width: frame.clientWidth, height: frame.clientHeight }
       }),
       hostVersion: '0.0.0',
       // The parent also inherits activation from a fullscreen button. Require a newer guest gesture.
@@ -150,7 +147,11 @@ export function MobileNativeChatMcpAppViewFrame(
         openLink: (url) => latest.current.props.handlers.openLink(url),
         requestDisplayMode: (mode) => latest.current.props.handlers.requestDisplayMode(mode),
         sizeChanged: ({ height }) => {
-          if (height !== undefined) {
+          if (
+            latest.current.props.displayMode === 'inline' &&
+            height !== undefined &&
+            Number.isFinite(height)
+          ) {
             latest.current.props.onInlineHeight?.(
               Math.min(
                 MOBILE_NATIVE_CHAT_MCP_APP_VIEW_MAX_HEIGHT,
@@ -162,6 +163,17 @@ export function MobileNativeChatMcpAppViewFrame(
       }
     })
     exchangeRef.current = exchange
+    const resize = () => {
+      if (exchangeRef.current === exchange) {
+        exchange.bridge.updateHostContext()
+      }
+    }
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(resize)
+    if (observer) {
+      observer.observe(frame)
+    } else {
+      window.addEventListener('resize', resize)
+    }
     window.addEventListener('pointerdown', onOutsidePress, true)
     window.addEventListener('touchstart', onOutsidePress, true)
     window.addEventListener('keydown', onOutsidePress, true)
@@ -169,6 +181,8 @@ export function MobileNativeChatMcpAppViewFrame(
       window.removeEventListener('pointerdown', onOutsidePress, true)
       window.removeEventListener('touchstart', onOutsidePress, true)
       window.removeEventListener('keydown', onOutsidePress, true)
+      observer?.disconnect()
+      window.removeEventListener('resize', resize)
       exchange.dispose()
       exchangeRef.current = null
     }

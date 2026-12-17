@@ -87,10 +87,7 @@ export function useMcpAppCardHandlers(
         )
         return true
       },
-      openLink: (url) => {
-        openLink(url)
-        return true
-      },
+      openLink: async (url) => (await openLink(url)) !== false,
       requestDisplayMode: onDisplayMode
     }),
     [callId, viewId, uncertain, onCallOutcome, onDisplayMode, openLink, source]

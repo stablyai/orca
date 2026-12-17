@@ -5,7 +5,12 @@ import type {
   GenerationFileSystem
 } from '../mobile-web-shell/generations/generation-store-file-system'
 import { deriveHostCacheKey } from '../mobile-web-shell/generations/host-cache-key'
-import { DEVICE_STORE_BUCKETS, DRAFT_TMP_SUFFIX, promoteLoneDraftTmp } from './device-store-files'
+import {
+  DEVICE_STORE_BUCKETS,
+  DRAFT_TMP_SUFFIX,
+  RETAINED_DRAFT_SUFFIX,
+  promoteLoneDraftTmp
+} from './device-store-files'
 import type { DeviceStoreTable } from './device-store-seal'
 
 const MIB = 1024 * 1024
@@ -259,6 +264,7 @@ async function seedFile(
   // A .tmp beside the target is a newer edit; only the reader, which can check its tag, settles that pair.
   if (
     seed.table === 'draft' &&
+    !file.name.endsWith(RETAINED_DRAFT_SUFFIX) &&
     !names.has(file.name + DRAFT_TMP_SUFFIX) &&
     file.modificationTime !== null &&
     seed.now - file.modificationTime > DRAFT_TTL_MS

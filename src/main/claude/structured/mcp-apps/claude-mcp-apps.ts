@@ -1,4 +1,3 @@
-import { claudeLeftUnanswered } from '../../sdk-transport/claude-agent-sdk-control-requests'
 import { invokeMcpAppTool } from '../../../native-chat/mcp-apps/mcp-app-tool-outcome'
 import { McpAppPreviews } from '../../../native-chat/mcp-apps/mcp-app-previews'
 import {
@@ -186,7 +185,7 @@ export function createClaudeMcpApps(
         throw new Error(`The app cannot call ${call.tool}.`)
       }
       check()
-      return invokeMcpAppTool(() => mcp.callTool(qualified, call.arguments), claudeLeftUnanswered)
+      return invokeMcpAppTool(() => mcp.callTool(qualified, call.arguments))
     },
     readResource: (sessionId, read) =>
       liveMcp(sessions, sessionId).mcp.readResource(read.server, read.uri)

@@ -15,7 +15,7 @@ export const MOBILE_NATIVE_CHAT_MCP_APP_VIEW_MIN_HEIGHT = 80
 export const MOBILE_NATIVE_CHAT_MCP_APP_VIEW_MAX_HEIGHT = 480
 
 export type McpAppHostHandlers = Pick<McpAppHostOptions, 'callTool' | 'readResource'> & {
-  openLink: (url: string) => boolean
+  openLink: (url: string) => Promise<boolean>
   message: (text: string) => boolean
   requestDisplayMode: (mode: McpAppDisplayMode) => McpAppDisplayMode
   sizeChanged?: (size: { height: number }) => void
@@ -84,7 +84,7 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
           /^https?:\/\//i.test(data.reader) &&
           options.pressed()
         ) {
-          handlers.openLink(data.reader)
+          void handlers.openLink(data.reader).catch(() => {})
         }
         return
       }
@@ -124,8 +124,11 @@ export function startMobileNativeChatMcpAppViewExchange(options: {
     callTool: handlers.callTool,
     readResource: handlers.readResource,
     openLink: async (url) => {
-      if (!options.pressed() || !handlers.openLink(url)) {
+      if (!options.pressed()) {
         throw new Error('Tap a link to open it.')
+      }
+      if (!(await handlers.openLink(url))) {
+        throw new Error('The link could not be opened.')
       }
     },
     extras: {

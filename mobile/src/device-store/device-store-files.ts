@@ -14,9 +14,13 @@ import {
 export type DeviceStoreRoots = Readonly<Record<DeviceStoreTable, string>>
 
 export const DEVICE_STORE_TABLES: readonly DeviceStoreTable[] = ['cache', 'draft']
+export const RETAINED_DRAFT_SUFFIX = '.held'
 export const DRAFT_TMP_SUFFIX = '.tmp'
 
-export type DeviceStoreRow = DeviceStoreValueBinding & { readonly uri: string }
+export type DeviceStoreRow = DeviceStoreValueBinding & {
+  readonly uri: string
+  readonly legacyUri?: string
+}
 
 // Disk shows only hashes: no host id, worktree or key ever lands in a path.
 export function hostDirectoryUri(
@@ -44,7 +48,11 @@ export function deviceStoreRows(
   const hostUri = hostDirectoryUri(roots, table, hostId)
   return keys.map((key) => {
     const name = bytesToHex(sha256(key))
-    return { hostId, table, key, uri: joinUri(hostUri, name.slice(0, BUCKET_HEX_CHARS), name) }
+    const uri = joinUri(hostUri, name.slice(0, BUCKET_HEX_CHARS), name)
+    // The sweep cannot recover a key from its hash. Mark retention without exposing the key.
+    return table === 'draft' && key.startsWith('draft:mcp-outcome:')
+      ? { hostId, table, key, uri: uri + RETAINED_DRAFT_SUFFIX, legacyUri: uri }
+      : { hostId, table, key, uri }
   })
 }
 
@@ -70,6 +78,14 @@ export async function readDeviceStoreRow(
   }
   const bytes = await fs.readBytes(row.uri)
   if (!bytes) {
+    if (row.legacyUri) {
+      const { legacyUri, ...binding } = row
+      const prior = await readDeviceStoreRow(fs, cryptoKey, { ...binding, uri: legacyUri })
+      if (prior) {
+        await fs.moveFile(legacyUri, row.uri)
+      }
+      return prior
+    }
     return null
   }
   const value = await openDeviceStoreValue(cryptoKey, row, bytes)

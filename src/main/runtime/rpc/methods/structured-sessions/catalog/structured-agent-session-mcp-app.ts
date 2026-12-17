@@ -29,7 +29,6 @@ import { readMcpAppSnapshot } from '../../../../../native-chat/mcp-apps/mcp-app-
 import {
   acknowledgeMcpAppCall,
   checkMcpAppCall,
-  checkMcpAppAdmission,
   reserveMcpAppAdmission,
   runMcpAppCall,
   McpAppToolOutcomeUnknown
@@ -174,12 +173,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           if (params.legacyRow !== undefined && params.legacyRow !== app.legacyRow) {
             return notAnApp()
           }
-          checkMcpAppAdmission(viewKey())
-          if ('inspectOutcome' in params) {
-            checkMcpAppCall(viewKey(app.legacyRow))
-          } else {
-            acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge)
-          }
+          using _inspection = reserveMcpAppAdmission(viewKey())
+          await ('inspectOutcome' in params
+            ? checkMcpAppCall(viewKey(app.legacyRow))
+            : acknowledgeMcpAppCall(viewKey(app.legacyRow), params.acknowledge))
           return { result: { content: [] }, receipt: undefined }
         }
         using _admission = reserveMcpAppAdmission(viewKey())

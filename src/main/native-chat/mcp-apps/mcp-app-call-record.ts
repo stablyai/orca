@@ -1,0 +1,119 @@
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, readdir, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { z } from 'zod'
+import { getAgentSessionAttachmentStore } from '../agent-session-attachments/agent-session-attachment-store-registry'
+
+const pendingCall = z.object({
+  receipt: z.string().uuid(),
+  tool: z.string().min(1).max(512),
+  attemptId: z.string().uuid().optional()
+})
+export type PendingCall = z.infer<typeof pendingCall>
+
+const unavailable = () => new Error('Cannot verify stored tool calls. Check the host storage.')
+const MAX_PENDING = 4096
+
+// Serialize only disk admission, never the provider work, so concurrent views respect the cap.
+let writing = Promise.resolve()
+
+async function files(directory: string): Promise<string[]> {
+  try {
+    return await readdir(directory)
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return []
+    }
+    throw unavailable()
+  }
+}
+
+export function mcpAppCallRecord(key: string) {
+  const store = getAgentSessionAttachmentStore()
+  if (!store) {
+    throw unavailable()
+  }
+  // Non-upload directories are outside the attachment sweep. No call arguments or results on disk.
+  const root = join(store.rootDir, 'mcp-app-outcomes')
+  const id = createHash('sha256').update(key).digest('hex')
+  const directory = join(root, id)
+
+  async function read(): Promise<PendingCall | null> {
+    const entries = await files(directory)
+    const name = entries[0]
+    if (!name) {
+      return null
+    }
+    if (entries.length !== 1 || !z.string().uuid().safeParse(name).success) {
+      throw unavailable()
+    }
+    try {
+      const saved = pendingCall.parse(JSON.parse(await readFile(join(directory, name), 'utf8')))
+      if (saved.receipt === name) {
+        return saved
+      }
+    } catch {
+      throw unavailable()
+    }
+    throw unavailable()
+  }
+
+  async function persist(call: PendingCall) {
+    // A crash after unlink may leave an empty directory. Windows cannot rename over it.
+    const entries = (await files(root)).filter((name) => !name.startsWith('.'))
+    if (entries.includes(id)) {
+      await rmdir(directory).catch(() => {
+        throw unavailable()
+      })
+      entries.splice(entries.indexOf(id), 1)
+    }
+    if (entries.length >= MAX_PENDING) {
+      let count = entries.length
+      for (const name of entries) {
+        if ((await files(join(root, name))).length === 0) {
+          await rmdir(join(root, name)).catch(() => {})
+          count--
+          if (count < MAX_PENDING) {
+            break
+          }
+        }
+      }
+      if (count >= MAX_PENDING) {
+        throw new Error('Too many unconfirmed tool calls. Check their results first.')
+      }
+    }
+    // Publish a complete receipt before dispatch. Rename cannot replace a non-empty directory.
+    const stage = join(root, `.${call.receipt}`)
+    const file = join(stage, call.receipt)
+    try {
+      await mkdir(root, { recursive: true, mode: 0o700 })
+      await mkdir(stage, { mode: 0o700 })
+      try {
+        await writeFile(file, JSON.stringify(call), { mode: 0o600, flush: true, flag: 'wx' })
+        await rename(stage, directory)
+      } catch (error) {
+        await unlink(file).catch(() => {})
+        await rmdir(stage).catch(() => {})
+        throw error
+      }
+    } catch {
+      throw unavailable()
+    }
+  }
+
+  return {
+    read,
+    hold(call: PendingCall) {
+      const next = writing.then(() => persist(pendingCall.parse(call)))
+      writing = next.catch(() => {})
+      return next
+    },
+    async release(call: PendingCall) {
+      // A late acknowledgement can only remove its own file.
+      await unlink(join(directory, call.receipt)).catch(() => {
+        throw unavailable()
+      })
+      await rmdir(directory).catch(() => {})
+    }
+  }
+}

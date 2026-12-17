@@ -35,7 +35,7 @@ export type MobileNativeChatRowOverlays = {
   /** Reads host image paths the phone cannot load itself. */
   imageSource?: MobileNativeChatImageSource
   /** Opens a tapped link by the chat's link setting; `ask` shows the choices where the caller can. */
-  routeLink?: (url: string, ask: (url: string) => void) => void
+  routeLink?: (url: string, ask: (url: string) => void) => void | Promise<boolean>
   /** Absent where the host can't open a browser tab for this chat. */
   openLinkInOrca?: (url: string) => void
 }

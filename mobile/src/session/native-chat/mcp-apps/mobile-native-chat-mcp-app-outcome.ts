@@ -221,18 +221,29 @@ function createOutcome(store: PageDeviceStore | null, key: string) {
         } else {
           await restore().catch(() => false)
         }
+        // When the bridge never received the settlement, the original claim is still held.
+        if (notice && marker === expectedValue && (await settle(expectedValue, value))) {
+          marker = value
+        }
         if (!notice && marker === expectedValue) {
           await clearConfirmed(expectedValue, 1)
           return
         }
         if (notice && (marker === null || marker === expectedValue || marker === value)) {
           lostReply = true
-          if (marker === null && value) {
+          if (marker !== value && value) {
+            // A failed settlement may release the claim but leave its original hold on disk.
             const saved = await store
-              ?.write('draft', [{ key, value, expectedValue: null }])
+              ?.write('draft', [{ key, value, expectedValue: marker }])
               .catch(() => undefined)
             if (saved?.written) {
               marker = value
+              unsettled = null
+            } else {
+              await restore().catch(() => false)
+              if (marker !== null && marker !== expectedValue && marker !== value) {
+                return
+              }
             }
           }
           publish(notice)

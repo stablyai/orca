@@ -11,7 +11,7 @@ export function openMobileWebLink(
   mode: MobileLinkOpenMode,
   openInOrca: ((url: string) => void) | undefined,
   ask: (url: string) => void
-): void {
+): void | Promise<boolean> {
   // Why: a loopback URL names the host that printed it; the phone's own browser would load the phone.
   if (openInOrca && isLoopbackHttpUrl(url)) {
     openInOrca(url)
@@ -20,6 +20,6 @@ export function openMobileWebLink(
   } else if (mode === 'orca-browser' && openInOrca) {
     openInOrca(url)
   } else {
-    openExternalLink(url)
+    return openExternalLink(url)
   }
 }

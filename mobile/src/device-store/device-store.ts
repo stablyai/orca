@@ -159,6 +159,9 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
         const byKey = new Map<string, string | null>()
         rows.forEach((row, at) => {
           const read = reads[at]
+          if (row.legacyUri) {
+            forgetIndexedFile(index, row.legacyUri)
+          }
           if (read) {
             recordIndexedFile(index, row.uri, read.bytes, Date.now())
           } else {
@@ -195,7 +198,14 @@ export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
             if (ops.length !== 1) {
               return UNAVAILABLE
             }
-            const current = await readDeviceStoreRow(fs, cryptoKey, rows[0]!)
+            const row = rows[0]!
+            const current = await readDeviceStoreRow(fs, cryptoKey, row)
+            if (row.legacyUri) {
+              forgetIndexedFile(index, row.legacyUri)
+              if (current) {
+                recordIndexedFile(index, row.uri, current.bytes, Date.now())
+              }
+            }
             if ((current?.value ?? null) !== ops[0]!.expectedValue) {
               return UNAVAILABLE
             }

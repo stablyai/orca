@@ -1,9 +1,12 @@
 import { afterEach, expect, it } from 'vitest'
 import {
+  seedRootIndex,
   createRootIndex,
   recordIndexedFile,
   wouldExceedCap
 } from '../../../device-store/device-store-eviction'
+import { deviceStoreRows } from '../../../device-store/device-store-files'
+import { createFakeGenerationFileSystem } from '../../../mobile-web-shell/generations/generation-file-system-fake'
 import type { DeviceStore } from '../../../device-store/device-store-contract'
 import {
   createDeviceStorePage,
@@ -23,13 +26,18 @@ function mount(
   writable = true,
   loseDeleteReply = false,
   loseHoldAndCleanup = false,
-  blockedDeletes = 0
+  blockedDeletes = 0,
+  failSettlement?: 'before' | 'after'
 ) {
   const page = createDeviceStorePage()
   const store: PageDeviceStore = {
     available: () => true,
     read: (table, keys) => device.read('host', table, keys),
     write: async (table, ops) => {
+      if (failSettlement === 'before' && ops[0]?.claim === 'settle') {
+        failSettlement = undefined
+        throw new Error('Settlement never reached the shell')
+      }
       if (loseHoldAndCleanup && ops[0]?.claim === 'settle') {
         loseHoldAndCleanup = false
         throw new Error('Cleanup never reached the shell')
@@ -59,6 +67,10 @@ function mount(
     }),
     write: async (_host, _table, ops) => {
       for (const { key, value, expectedValue } of ops) {
+        if (failSettlement === 'after' && value !== null && expectedValue) {
+          failSettlement = undefined
+          return { written: false, refusal: 'unavailable' }
+        }
         if (value === null && blockedDeletes > 0) {
           blockedDeletes--
           return { written: false, refusal: 'unavailable' }
@@ -82,6 +94,39 @@ function mount(
 }
 
 afterEach(() => publishPageDeviceStore(null))
+
+it('expires ordinary drafts while preserving unchecked results through launch maintenance', async () => {
+  const fs = createFakeGenerationFileSystem()
+  const rootUri = fs.rootUri + '/drafts'
+  const rows = new Map<string, string>()
+  const view = mount(rows)
+  expect(await view.begin('send')).toBe('started')
+  view.close()
+  const [held, draft] = deviceStoreRows({ cache: fs.rootUri, draft: rootUri }, 'host', 'draft', [
+    ...rows.keys(),
+    'draft:ordinary'
+  ])
+  for (const row of [held!, draft!]) {
+    await fs.writeBytes(row.uri, new Uint8Array([1]))
+  }
+  const index = createRootIndex()
+  await seedRootIndex({
+    fs,
+    rootUri,
+    index,
+    table: 'draft',
+    now: Date.now() + 31 * 86400000,
+    exact: true,
+    loadPairedHostIds: async () => ['host'],
+    runSlice: async (run) => {
+      await run()
+      return true
+    }
+  })
+  expect(await fs.fileExists(draft!.uri)).toBe(false)
+  expect(await fs.fileExists(held!.uri)).toBe(true)
+  expect(index.entries.has(held!.uri)).toBe(true)
+})
 
 it('blocks a repeat after process loss before the first reply, even with another RPC client', async () => {
   const rows = new Map<string, string>()
@@ -322,6 +367,25 @@ it('queues a follow-up behind delivery and blocks it if the receipt is lost', as
   expect(await reopened.begin('send')).toBe('unknown')
   expect(reopened.snapshot()).toEqual(warning)
 })
+
+it.each(['before', 'after'] as const)(
+  'retains the receipt when settlement fails %s releasing the claim',
+  async (failure) => {
+    const rows = new Map<string, string>()
+    const view = mount(rows, true, false, false, 0, failure)
+    expect(await view.begin('send')).toBe('started')
+    const notice = {
+      tool: 'send',
+      delivered: true,
+      receipt: '78a41aa2-a414-4d17-8663-be88b50813b4'
+    }
+    await view.finish(notice, async () => false)
+    view.close()
+    const restored = mount(rows)
+    expect(await restored.begin()).toBe('unknown')
+    expect(restored.snapshot()).toEqual(notice)
+  }
+)
 
 it('preserves the delivered action through a lost acknowledgement and a page restart', async () => {
   const rows = new Map<string, string>()
