@@ -1,5 +1,7 @@
 import { it, expect, vi } from 'vitest'
 import { MetadataLineageOperations } from '../persistence/loading-store/workspace-lineage/metadata-lineage-operations'
+import { composeWorktreeHostIdentity } from '../../shared/worktree/host-qualified-identity'
+import { hasWorktreeConversationLinks } from '../persistence/loading-store/worktree-metadata/worktree-host-meta-projection'
 import { profileUsesBotSubsystems } from './bot-subsystems-demand'
 
 const auth = vi.hoisted(() => ({ signedIn: false }))
@@ -22,6 +24,7 @@ function stub<T>(value: unknown): T {
 it('bounds startup metadata reads independently of host count', async () => {
   for (const hosts of [1, 20]) {
     let reads = 0
+    let dense = false
     let linkAt = -1
     let hostId = 'local'
     const worktreeMeta = {}
@@ -30,7 +33,7 @@ it('bounds startup metadata reads independently of host count', async () => {
         enumerable: true,
         get() {
           reads++
-          return i === linkAt ? { hostId, externalConversations: [{}] } : {}
+          return dense || i === linkAt ? { hostId, externalConversations: [{}] } : {}
         }
       })
     }
@@ -59,8 +62,30 @@ it('bounds startup metadata reads independently of host count', async () => {
       hostId = 'ssh:18'
       await demand(hosts === 20, 500)
     }
+    dense = true
+    hostId = 'local'
+    await demand(true, 1)
+    hostId = 'ssh:18'
+    await demand(hosts === 20, hosts === 20 ? 1 : 500)
+    dense = false
     linkAt = -1
     Object.assign(store, { getBots: () => [{}] })
     await demand(true, 0)
   }
+})
+
+it('respects alias winners without hiding a hostless link on other hosts', () => {
+  const linked = { externalConversations: [{}] }
+  const alias = composeWorktreeHostIdentity('local', 'workspace')
+  const state = {
+    worktreeMeta: { workspace: linked },
+    worktreeIdentityAliases: { [alias]: ['older', 'newer'] },
+    worktreeMetaByIdentity: { older: linked, newer: { lastActivityAt: 10 } }
+  }
+  expect(hasWorktreeConversationLinks(stub(state), () => new Set(['local']))).toBe(false)
+  expect(hasWorktreeConversationLinks(stub(state), () => new Set(['local', 'ssh:18']))).toBe(true)
+  state.worktreeIdentityAliases[alias] = ['older']
+  expect(
+    hasWorktreeConversationLinks(stub({ ...state, worktreeMeta: {} }), () => new Set(['local']))
+  ).toBe(true)
 })
