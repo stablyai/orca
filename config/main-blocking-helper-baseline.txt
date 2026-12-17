@@ -1295,7 +1295,7 @@
 1 src/main/stats/collector.ts
 1 src/main/text-generation/agent-generation-request.ts
 1 src/main/text-generation/commit-message-text-generation.ts
-3 src/main/text-generation/execution/commit-message-agent-environment.ts
+1 src/main/text-generation/execution/commit-message-agent-environment.ts
 3 src/main/text-generation/execution/source-control-agent-launch.ts
 1 src/main/text-generation/execution/source-control-local-generation.ts
 2 src/main/text-generation/execution/source-control-local-process.ts

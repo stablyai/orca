@@ -1,4 +1,5 @@
 import { useRef, useState, type RefObject } from 'react'
+import type { NativeChatComposerInput } from '../../../composer/editor/native-chat-composer-input'
 import { NativeChatThreadGoalBanner } from '../../../session/goals/NativeChatThreadGoalBanner'
 import { NativeChatFindBar } from '../../../viewport/find/NativeChatFindBar'
 import { NativeChatBackgroundTasksStatus } from '../NativeChatBackgroundTasksStatus'
@@ -137,13 +138,15 @@ const noop = () => {}
 const ime = { isComposing: () => false, ownsKeyDown: () => false, reset: noop, setComposing: noop }
 
 /** The real message box, so row edges are measured against what a chat draws. */
-export function RealComposer() {
+export function RealComposer({ initialDraft = '' }: { initialDraft?: string }) {
+  const [draft, setDraft] = useState(initialDraft)
+  const input = useRef<NativeChatComposerInput>(null)
   return (
     <div data-native-chat-composer-scope="fixture:dock-alignment">
       <NativeChatComposerField
         draftScopeKey="fixture:dock-alignment"
-        textareaRef={{ current: null }}
-        draft=""
+        textareaRef={input}
+        draft={draft}
         disabled={false}
         hasPty
         canSend
@@ -154,13 +157,13 @@ export function RealComposer() {
         imageAttachments={[]}
         sendButtonDisabled={false}
         isWorking={false}
-        hasDraft={false}
+        hasDraft={draft.length > 0}
         attachDisabled={false}
         dictationDisabled={false}
         isDictating={false}
         isDictationHoldMode={false}
         imeEnterGesture={ime}
-        onDraftChange={noop}
+        onDraftChange={setDraft}
         onTextareaSelect={noop}
         onKeyDown={noop}
         onImeSettled={noop}

@@ -1,4 +1,8 @@
 import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
+import type {
+  PromptRewriteRequest,
+  PromptRewriteResult
+} from '../../../shared/native-chat/input/composer/prompt-rewrite'
 import type { NativeChatVisualTheme } from '../../../shared/native-chat/visuals/native-chat-visual-shell'
 import type {
   NativeChatMessage,
@@ -68,6 +72,8 @@ export type NativeChatReadSessionOptions = {
 }
 
 export type NativeChatApi = {
+  rewritePrompt?: (request: PromptRewriteRequest) => Promise<PromptRewriteResult>
+  cancelRewrite?: (id: string) => Promise<void>
   /** A PNG of what the window shows inside `rect` (CSS pixels), within the notes-image limits:
    *  a paused video's frame, and the PNG's size.
    *  Desktop only; absent where the window can't be captured. */

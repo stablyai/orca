@@ -240,7 +240,7 @@ export async function registerCoreHandlers(
       getFolderWorkspacePathsById: () => folderWorkspacePathsFromList(store.getFolderWorkspaces()),
       prepareSessionResume: lifecycleOptions.prepareAiVaultSessionResume
     })
-    registerLazyNativeChatHandlers()
+    registerLazyNativeChatHandlers(store, commitMessageAgentEnv)
     registerLazyNativeChatFrameCaptureHandler()
     registerLazyClipboardHandlers((path) => resolveDesktopAuthorizedPath(path, store), {
       localChatAttachmentStore: async () => {

@@ -44,6 +44,7 @@ export const TEXT_GENERATION_FAILURE_COPY = {
   commandTemplateEmptyPullRequest: 'Command template is empty for pull request details.',
   commandTemplateEmptyBranchName: 'Command template is empty for branch names.',
   commandTemplateEmptyChatName: 'Command template is empty for chat names.',
+  promptRewriteSetup: 'Check the agent and template under Settings → Chat → Enhance prompt.',
   commandTemplateEmptyDictationCleanup: 'Command template is empty for dictation cleanup.',
   claudeCliCannotRunToolFree: 'Claude Code needs an update.',
   sourceControlAgentUnsupported:

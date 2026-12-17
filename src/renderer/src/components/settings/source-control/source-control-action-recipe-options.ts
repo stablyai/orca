@@ -15,6 +15,7 @@ import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/age
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
+import { promptRewriteDescription } from '../chat/prompt-rewrite-search'
 
 export const AI_TEXT_ACTION_ID_SET = new Set<string>(AI_TEXT_ACTION_IDS)
 export const SOURCE_CONTROL_TEXT_ACTION_ID_SET = new Set<string>(SOURCE_CONTROL_TEXT_ACTION_IDS)
@@ -52,6 +53,7 @@ function textGenerationAgentIds(actionId: AiTextActionId): Set<string> {
 }
 
 export const getActionDescriptions = createLocalizedCatalog((): Record<AiActionId, string> => ({
+  promptRewrite: promptRewriteDescription(),
   conversationName: translate(
     'settings.chat.names.recipeDescription',
     'Generate a short name from the first message in a new chat.'

@@ -36,6 +36,7 @@ import {
 } from './source-control-action-recipe-options'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { promptRewriteDescription } from '../chat/prompt-rewrite-search'
 import { SourceControlActionOptionField } from '../../agent/launch-settings/AgentChoiceOptionField'
 
 const DEFAULT_AGENT_VALUE = '__default_agent__'
@@ -85,6 +86,9 @@ type SourceControlActionRecipeRowProps<ActionId extends AiActionId> = {
 }
 
 function getActionLabel(actionId: AiActionId, t: Translate = translate): string {
+  if (actionId === 'promptRewrite') {
+    return t('settings.chat.rewrite.agent', 'Writing agent')
+  }
   if (actionId === 'conversationName') {
     return t('settings.chat.names.recipe', 'Chat name')
   }
@@ -144,7 +148,11 @@ export function SourceControlActionRecipeRow<ActionId extends AiActionId>({
       <div className="flex flex-col gap-3 @min-[480px]/recipe:flex-row @min-[480px]/recipe:items-start @min-[480px]/recipe:justify-between">
         <div className="min-w-0 space-y-0.5">
           <p className="text-xs font-medium text-foreground">{getActionLabel(actionId, t)}</p>
-          <p className="text-[11px] text-muted-foreground">{getActionDescriptions()[actionId]}</p>
+          <p className="text-[11px] text-muted-foreground">
+            {actionId === 'promptRewrite'
+              ? promptRewriteDescription(t)
+              : getActionDescriptions()[actionId]}
+          </p>
           {actionId === 'commitMessage' ? (
             // The global Commit message model is also the other text actions' fallback.
             <p className="text-[11px] text-muted-foreground">

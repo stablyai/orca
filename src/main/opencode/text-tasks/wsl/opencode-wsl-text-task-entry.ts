@@ -28,6 +28,7 @@ const request = lazyZodSchema(() =>
         'branch-name',
         'jira-issue-summary',
         'conversation-name',
+        'prompt-rewrite',
         'dictation-cleanup'
       ])
       .optional(),

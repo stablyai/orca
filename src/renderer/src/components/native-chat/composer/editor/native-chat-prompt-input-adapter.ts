@@ -123,6 +123,22 @@ export function createNativeChatPromptInput({
     return insertion
   }
   return {
+    capturePlainTextRange: (from, to) => {
+      const { doc } = editor.state
+      let plain = true
+      doc.nodesBetween(
+        promptTextPosition(doc, from, 'before'),
+        promptTextPosition(doc, to, 'after'),
+        (node) => {
+          if (node.isInline && !node.isText && node.type.name !== 'hardBreak') {
+            plain = false
+          }
+        }
+      )
+      return plain
+        ? () => !isNativeChatComposerEditorDisposed(editor) && editor.state.doc === doc
+        : null
+    },
     captureInsertion: () =>
       isNativeChatComposerEditorDisposed(editor) ? undefined : capture(editor.state.selection.from),
     trackTextPosition: (offset, changed) =>

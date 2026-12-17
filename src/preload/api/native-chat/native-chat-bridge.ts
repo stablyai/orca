@@ -23,6 +23,8 @@ function dispatchNativeChatAppended(
 }
 
 export const nativeChatApi = {
+  rewritePrompt: (request) => ipcRenderer.invoke('nativeChat:rewritePrompt', request),
+  cancelRewrite: (id) => ipcRenderer.invoke('nativeChat:cancelRewrite', id),
   // Acknowledge the in-memory snapshot before guest creation can start its preload.
   publishVisualGuestTheme: (theme: NativeChatVisualTheme): void => {
     ipcRenderer.sendSync(NATIVE_CHAT_VISUAL_GUEST_THEME_PUBLISH, theme)

@@ -287,7 +287,12 @@ const TextActionPicker = memo(
       }
     }
     const resolvedAgent = resolveCommitMessageAgentChoice(props.agent, defaultAgent, disabledAgents)
-    const activeAgent = resolvedAgent && !isCustomAgentId(resolvedAgent) ? resolvedAgent : null
+    const activeAgent =
+      operation === 'promptRewrite' && props.agent === null
+        ? null
+        : resolvedAgent && !isCustomAgentId(resolvedAgent)
+          ? resolvedAgent
+          : null
     const active = entries.find((entry) => entry.agent === activeAgent)
     const effective = active
       ? agentPickerEffectiveChoices(active, draftForEntry(active))
