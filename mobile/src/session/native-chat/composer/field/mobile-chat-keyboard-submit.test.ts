@@ -1,8 +1,10 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   submitMobileChatHardwareReturn,
   submitMobileChatKeyboardEvent
 } from './mobile-chat-keyboard-submit'
+
+vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
 function press(
   overrides: Partial<Parameters<typeof submitMobileChatKeyboardEvent>[0]> = {},
