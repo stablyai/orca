@@ -1,5 +1,5 @@
-import { Platform, Pressable, StyleSheet, Text, View } from 'react-native'
-import { useEffect, useState } from 'react'
+import { Platform, Pressable, StyleSheet, Text, View, type HostInstance } from 'react-native'
+import { useEffect, useState, type ReactNode, type Ref } from 'react'
 import Animated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -10,6 +10,7 @@ import { pressFeedbackStyle } from '../../components/controls/press-feedback'
 import { NavBarBadge } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { useSoftKeyboard } from '../../platform/keyboard/keyboard-occlusion'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
@@ -27,6 +28,8 @@ export function MobileHomeTabBar(props: {
   /** Bots' Needs you items; shown on Bots. */
   botsBadge: number
   onSelect: (tab: HomeTabId) => void
+  /** Rendered after the tabs, in the bar's last slot. */
+  trailing?: ReactNode
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -58,16 +61,20 @@ export function MobileHomeTabBar(props: {
           onPress={() => props.onSelect(tab)}
         />
       ))}
+      {props.trailing}
     </View>
   )
 }
 
-function TabButton(props: {
+export function TabButton(props: {
   icon: (props: HomeTabIconProps) => React.JSX.Element
   label: string
   selected: boolean
   badge: number
   onPress: () => void
+  /** Set when the tab opens a menu rather than a page. */
+  expanded?: boolean
+  ref?: Ref<HostInstance>
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -75,9 +82,13 @@ function TabButton(props: {
   const tint = props.selected ? colors.textPrimary : colors.textMuted
   return (
     <Pressable
+      ref={props.ref}
       accessibilityRole="tab"
       accessibilityLabel={props.badge > 0 ? `${props.label}, ${props.badge}` : props.label}
-      accessibilityState={{ selected: props.selected }}
+      accessibilityState={{
+        selected: props.selected,
+        ...(props.expanded !== undefined && { expanded: props.expanded })
+      }}
       onPress={props.onPress}
       // A tab is a button, so it dims while held; it never scales.
       style={({ pressed }) => [
@@ -94,6 +105,14 @@ function TabButton(props: {
       </Text>
     </Pressable>
   )
+}
+
+// The keyboard covers the tab bar, so it steps out and a tab's bottom search bar sits right on the keyboard.
+export function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode }) {
+  const styles = useThemedStyles(stylesSheet)
+  const keyboardUp = useSoftKeyboard().visible
+  // Hidden, not unmounted, so its badges don't replay their entrance; a keyboard above Home leaves it be.
+  return <View style={props.focused && keyboardUp && styles.hidden}>{props.children}</View>
 }
 
 const BADGE_IN_MS = 150
@@ -170,5 +189,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     right: -36,
     alignItems: 'flex-start'
   },
-  badge: { position: 'relative', top: 0, right: 0 }
+  badge: { position: 'relative', top: 0, right: 0 },
+  hidden: { display: 'none' }
 }))

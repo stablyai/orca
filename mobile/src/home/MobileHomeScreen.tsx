@@ -10,7 +10,6 @@ import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { getHostListActionSheetActions } from '../host-list-action-sheet-actions'
 import { triggerError, triggerMediumImpact } from '../platform/haptics/haptics'
-import { useSoftKeyboard } from '../platform/keyboard/keyboard-occlusion'
 import { useMobileDictationClearance } from '../dictation/mobile-dictation-host-context'
 import { useAgentListRowActions } from '../agents/use-agent-list-row-actions'
 import { AgentSpinnerActiveContext } from '../agents/presentation/agent-spinner-visibility'
@@ -34,7 +33,7 @@ import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-
 import { handOffPastedPairingCode } from '../pairing/pasted-pairing-code'
 import { useMobileHomeData } from './use-mobile-home-data'
 import { useHomeSparePage } from './use-home-spare-page'
-import { HOME_TABS, type HomeTabId } from './tabs/home-tabs'
+import { HOME_BAR_TABS, HOME_TABS, type HomeTabId } from './tabs/home-tabs'
 import { MobileHomeAgentsTab } from './tabs/MobileHomeAgentsTab'
 import { MobileHomeAutomationsTab } from './tabs/MobileHomeAutomationsTab'
 import { MobileHomeBotsTab } from './tabs/MobileHomeBotsTab'
@@ -44,7 +43,8 @@ import { botGroupRouteHref } from '../bots/bot-group-room-host'
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
-import { MobileHomeTabBar } from './tabs/MobileHomeTabBar'
+import { MobileHomeMoreTab } from './tabs/MobileHomeMoreTab'
+import { HomeTabBarUnderKeyboard, MobileHomeTabBar } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
@@ -313,12 +313,19 @@ export function MobileHomeScreen() {
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
           <HomeTabBarUnderKeyboard focused={focused}>
             <MobileHomeTabBar
-              tabs={HOME_TABS}
+              tabs={HOME_BAR_TABS}
               active={tab}
               bottomInset={insets.bottom}
               agentsBadge={data.agentsNeedingYou.length}
               botsBadge={data.bots.needsYou}
               onSelect={selectTab}
+              trailing={
+                <MobileHomeMoreTab
+                  selected={!HOME_BAR_TABS.includes(tab)}
+                  connectedHosts={data.connectedHosts}
+                  onOpenAutomations={() => selectTab('automations')}
+                />
+              }
             />
           </HomeTabBarUnderKeyboard>
         </View>
@@ -407,14 +414,6 @@ function HomeTabPane(props: { visible: boolean; spinnerActive: boolean; children
       </AgentSpinnerActiveContext>
     </View>
   )
-}
-
-// The keyboard covers the tab bar, so it steps out and a tab's bottom search bar sits right on the keyboard.
-function HomeTabBarUnderKeyboard(props: { focused: boolean; children: ReactNode }) {
-  const styles = useThemedStyles(stylesSheet)
-  const keyboardUp = useSoftKeyboard().visible
-  // Hidden, not unmounted, so its badges don't replay their entrance; a keyboard above Home leaves it be.
-  return <View style={props.focused && keyboardUp && styles.hidden}>{props.children}</View>
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({

@@ -1009,7 +1009,8 @@
       "usage": "Usage",
       "agents": "Agents",
       "bots": "Bots",
-      "chooseComputer": "{{desktop}}, choose another computer"
+      "chooseComputer": "{{desktop}}, choose another computer",
+      "more": "More"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -1078,6 +1079,10 @@
       "title": "Start",
       "sideChatWith": "Side chat with",
       "allBots": "All bots"
+    },
+    "more": {
+      "tasksNeedsComputer": "Connect a computer to see its tasks",
+      "settings": "Settings"
     }
   },
   "hooks": {
