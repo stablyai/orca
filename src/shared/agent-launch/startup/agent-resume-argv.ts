@@ -6,7 +6,7 @@ import type { TuiAgent } from '../catalog/tui-agent'
 import { ompTranscriptProfileArgs } from './omp-profile'
 import { hermesStateDbProfileArgs } from './hermes-profile'
 
-const LUMO_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+export const LUMO_SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /** Launch choices that the resume command must retain instead of the current picker defaults. */
 export function getAgentResumeLaunchModelArgs(

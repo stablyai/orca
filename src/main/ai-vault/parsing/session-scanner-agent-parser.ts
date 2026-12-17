@@ -8,6 +8,7 @@ import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault
 import { parseDevinSessionFile } from '../scanners/devin/session-scanner-devin-parser'
 import { parseAntigravitySessionFile } from '../scanners/antigravity/session-scanner-antigravity-parser'
 import { parseDroidSessionFile } from '../scanners/droid/session-scanner-droid-parser'
+import { parseLumoSessionFile } from '../scanners/lumo/session-scanner-lumo-parser'
 import { parseClineSessionFile } from '../scanners/cline/session-scanner-cline-parser'
 import { parseGrokSessionFile } from '../scanners/grok/session-scanner-grok-parser'
 import { parseGrokAgentHostSessionFile } from '../scanners/grok/session-scanner-grok-agent-host-parser'
@@ -164,6 +165,8 @@ export async function parseAgentSessionFile(
       return parseMessageGraphSessionFile('prime-agent', candidate.file, platform, messages)
     case 'droid':
       return parseDroidSessionFile(candidate.file, platform, messages)
+    case 'lumo':
+      return parseLumoSessionFile(candidate.file, platform, messages, signal, onSkippedRecords)
     case 'cline':
       return parseClineSessionFile(candidate.file, platform, messages, signal)
     case 'devin': {

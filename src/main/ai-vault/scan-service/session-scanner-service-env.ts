@@ -40,6 +40,7 @@ const AGENT_ROOT_ENV_ALLOWLIST = [
   'HERMES_HOME',
   'KIMI_CODE_HOME',
   'KIRO_HOME',
+  'LUMO_HOME',
   // Hermes' Windows installs live in %LOCALAPPDATA%\hermes.
   'LOCALAPPDATA',
   'OMP_CODING_AGENT_DIR',
@@ -103,7 +104,14 @@ export function buildRelayAiVaultServiceEnv(
   platform: NodeJS.Platform = process.platform
 ): NodeJS.ProcessEnv {
   return pickAllowedEnv(
-    [...RUNTIME_ENV_ALLOWLIST, 'XDG_DATA_HOME', 'OPENCODE_DB', 'KIRO_HOME', 'DEVIN_HOME'],
+    [
+      ...RUNTIME_ENV_ALLOWLIST,
+      'XDG_DATA_HOME',
+      'OPENCODE_DB',
+      'KIRO_HOME',
+      'DEVIN_HOME',
+      'LUMO_HOME'
+    ],
     baseEnv,
     platform
   )

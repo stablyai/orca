@@ -44,8 +44,7 @@ function parseLumoModelListing(stdout: string): AgentSessionModelOption[] {
 }
 
 const LUMO_SESSION_HISTORY: StructuredAgentSessionHistory = {
-  rowAgents: [],
-  resumeAgents: ['lumo'],
+  rowAgents: ['lumo'],
   rowSessionId: (link) => link.handle.nativeId,
   parseResumeArgs: (args) => {
     if (args.includes('--fork-session')) {
