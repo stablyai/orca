@@ -18,7 +18,7 @@ import {
 type LoadedAccounts = {
   choices: MobileClaudeAccountChoice[]
   current: string | undefined
-  sessionId: string | null
+  sessionId: string
 }
 
 /** A move the host refused because Claude is mid-turn; the picker has already closed. */
@@ -27,7 +27,7 @@ type StopRequest = {
   move: MobileTerminalClaudeAccountMove
   choice: MobileClaudeAccountChoice
   /** The conversation the picker opened on, so Stop and move leaves a newer one alone. */
-  sessionId: string | null
+  sessionId: string
 }
 
 /** Lists the paired computer's Claude accounts with the one its host says the terminal runs on
@@ -64,7 +64,14 @@ export function MobileClaudeAccountMoveSheet({
       readMobileClaudeSessionAccount(client, move)
     ]).then(
       ([claude, session]) => {
-        if (live) {
+        if (!live) {
+          return
+        }
+        // A move binds to one conversation; reopening the menu reads the terminal's anew.
+        if (session.sessionId === null) {
+          showToast(mobileClaudeAccountMoveRefusalText(t, 'no_session'), 4000)
+          onClose()
+        } else {
           setLoaded({
             choices: mobileClaudeAccountChoices(claude, session, t),
             current: mobileClaudeAccountChoiceOf(session.folder),

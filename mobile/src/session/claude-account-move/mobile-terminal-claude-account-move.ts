@@ -206,7 +206,7 @@ export async function moveMobileTerminalClaudeAccount(
   move: MobileTerminalClaudeAccountMove,
   choice: string,
   stopWork: boolean,
-  sessionId: string | null
+  sessionId: string
 ): Promise<ClaudeSessionMoveResult> {
   return claudeSessionMove.interpret(
     await claudeSessionMove.request(
@@ -215,7 +215,7 @@ export async function moveMobileTerminalClaudeAccount(
         paneKey: move.paneKey,
         accountId: choice === CLAUDE_SYSTEM_DEFAULT_CHOICE ? null : choice,
         ...(stopWork ? { stopWork: true as const } : {}),
-        ...(sessionId ? { sessionId } : {})
+        sessionId
       },
       { timeoutMs: MOVE_TIMEOUT_MS }
     )
