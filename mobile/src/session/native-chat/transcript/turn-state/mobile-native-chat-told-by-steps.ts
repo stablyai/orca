@@ -10,13 +10,18 @@ import {
   withoutBackgroundTaskRows
 } from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-background-task-row'
 
-/** The durable record settles a failed task as blocked. */
-function backgroundTaskFailed(block: NativeChatBlock): boolean {
-  return isBackgroundTaskBlock(block) && normalizeBackgroundTaskState(block.state) === 'blocked'
+/** A failed task (the durable record settles it as blocked) or one whose status was lost keeps its
+ *  own row: both have news its step's row doesn't tell. */
+function backgroundTaskKeepsRow(block: NativeChatBlock): boolean {
+  if (!isBackgroundTaskBlock(block)) {
+    return false
+  }
+  const state = normalizeBackgroundTaskState(block.state)
+  return state === 'blocked' || state === 'unverifiable'
 }
 
 /** A row of background tasks whose starting steps are all drawn says nothing those steps don't: each
- *  step's row carries its task's state. A failed task keeps its row, which shows the error. */
+ *  step's row carries its task's state. A failed or unavailable task keeps its row. */
 export function mobileNativeChatTasksToldBySteps(
   message: NativeChatMessage,
   stepDrawn: (callId: string) => boolean
@@ -26,7 +31,7 @@ export function mobileNativeChatTasksToldBySteps(
     tasks.length > 0 &&
     tasks.every(
       (task) =>
-        task.parentToolUseId && stepDrawn(task.parentToolUseId) && !backgroundTaskFailed(task)
+        task.parentToolUseId && stepDrawn(task.parentToolUseId) && !backgroundTaskKeepsRow(task)
     ) &&
     withoutBackgroundTaskRows(message.blocks).every(isBackgroundTaskBlock)
   )
