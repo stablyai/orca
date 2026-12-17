@@ -23,6 +23,7 @@ import {
   larkAppDisplayName,
   larkAppSettingsUrl,
   larkOpenAppUrl,
+  type LarkSetupError,
   type LarkSetupEvent,
   type LarkSetupStep
 } from './lark-setup-step'
@@ -106,7 +107,7 @@ export function LarkConnectedStep(
   p: LarkStepCommon & {
     app: ConnectorLarkAppStatus
     region: LarkRegion
-    error: string | null
+    error: LarkSetupError | null
     isLocal: boolean
   }
 ): React.JSX.Element {
