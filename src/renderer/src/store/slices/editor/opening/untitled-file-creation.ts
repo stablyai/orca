@@ -10,26 +10,14 @@ import {
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import {
   createUntitledMarkdownFile,
+  type UntitledFileCreationContext,
   type UntitledMarkdownFileInfo
 } from '@/lib/editor/file-operations/create-untitled-markdown'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 
-export type UntitledFileCreationContext = {
-  worktreePath: string
-  worktreeId: string
-  connectionId: string | undefined
-  target: RuntimeClientTarget
-  /** Absent for the floating workspace, whose files no host owns. */
-  operationProvenance?: EditorFileOperationProvenance
-  expectedSshConnectionGeneration?: number
-  expectedSshTargetId?: string
-  expectedExecutionHostId?: 'local' | `ssh:${string}`
-  assertOperationCurrent?: () => void
-}
+const pendingPaths = new Set<string>()
 
 /** Creates an untitled file at the owning workspace's root on its own host (local, SSH or a
  *  runtime) and opens it; null from `create` means the user cancelled. */
@@ -49,6 +37,7 @@ export async function createUntitledFileInActiveWorkspace(
   if (!worktreeId || !worktree) {
     return false
   }
+  const reserved: string[] = []
   try {
     const operationProvenance = captureEditorFileOperationProvenance(
       state,
@@ -62,26 +51,38 @@ export async function createUntitledFileInActiveWorkspace(
       worktree.path
     )
     const fileInfo = await create({
+      ...operationContext,
       worktreePath: worktree.path,
-      worktreeId,
-      connectionId: operationContext.connectionId,
       // The plugin template can outlive the WSL parent's registration.
       target: captureRuntimeTargetPairing(operationContext.target).target,
       operationProvenance,
-      expectedSshConnectionGeneration: operationContext.expectedSshConnectionGeneration,
-      expectedSshTargetId: operationContext.expectedSshTargetId,
-      expectedExecutionHostId: operationContext.expectedExecutionHostId,
+      reservePath: (path) => {
+        const key = JSON.stringify([worktreeId, path])
+        if (
+          pendingPaths.has(key) ||
+          get().openFiles.some((file) => file.worktreeId === worktreeId && file.filePath === path)
+        ) {
+          return false
+        }
+        pendingPaths.add(key)
+        reserved.push(key)
+        return true
+      },
       assertOperationCurrent: () =>
         assertEditorFileOperationCurrent(get(), worktreeId, operationProvenance)
     })
     if (!fileInfo) {
       return false
     }
-    get().openFile(fileInfo, { preview: false, targetGroupId: groupId, focusEditor: true })
+    await get().openFile(fileInfo, { preview: false, targetGroupId: groupId, focusEditor: true })
     return true
   } catch (err) {
     toast.error(extractIpcErrorMessage(err, failureMessage))
     return false
+  } finally {
+    for (const key of reserved) {
+      pendingPaths.delete(key)
+    }
   }
 }
 
@@ -129,21 +130,11 @@ async function openSeededUntitledFile(
   return createUntitledFileInActiveWorkspace(
     get,
     groupId,
-    async (context) =>
-      createUntitledMarkdownFile(
-        context.worktreePath,
-        context.worktreeId,
-        context.connectionId,
-        context.target,
-        {
-          newFile: { extension, content: await readContent() },
-          operationProvenance: context.operationProvenance,
-          expectedSshTargetId: context.expectedSshTargetId,
-          expectedSshConnectionGeneration: context.expectedSshConnectionGeneration,
-          expectedExecutionHostId: context.expectedExecutionHostId,
-          assertOperationCurrent: context.assertOperationCurrent
-        }
-      ),
+    async ({ worktreePath, worktreeId, connectionId, target, ...options }) =>
+      createUntitledMarkdownFile(worktreePath, worktreeId, connectionId, target, {
+        ...options,
+        newFile: { extension, content: await readContent() }
+      }),
     translate('auto.store.pluginNewFile.failed', "Couldn't create the file.")
   )
 }

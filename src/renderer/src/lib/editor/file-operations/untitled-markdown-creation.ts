@@ -1,14 +1,13 @@
-import {
-  createRuntimePath,
-  writeRuntimeFile
-} from '@/runtime/files/mutations/runtime-file-mutation-client'
+import { createUntitledFileOnDisk } from './create-untitled-file-on-disk'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import type {
   CreateUntitledMarkdownOptions,
   UntitledMarkdownFileInfo
 } from './create-untitled-markdown'
+import { initialContentForNewFile } from '../../../../../shared/editor/notebooks/new-ipynb-content'
+import { isWslUncPath } from '../../../../../shared/file-access/wsl-paths'
+import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
 import { runtimePathExists } from '../../../runtime/files/metadata/runtime-file-metadata-client'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import {
@@ -19,7 +18,6 @@ import {
 } from '../markdown/documents/markdown-document-templates'
 import { requestMarkdownTemplateSelection } from '../markdown/documents/markdown-template-picker-request'
 import { basename, joinPath } from '../../path'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
 
 type CreationContext = RuntimeFileOperationArgs & { worktreePath: string; worktreeId: string }
 
@@ -51,32 +49,49 @@ export async function createUntitledFile(
     ? await readMarkdownDocumentTemplateContent(context, options.template, assertCurrent)
     : null
 
-  // Existence is only a hint: createFile uses wx, so retry EEXIST races with the next name. Probe via the same runtime/SSH-aware files API, never the local shell.
+  // Only local Trash can recover a placeholder filled by another writer during close.
+  const defer =
+    !recovered &&
+    templateContent === null &&
+    !newFile?.content &&
+    !initialContentForNewFile(fileNameFor(1)) &&
+    (context.target.kind === 'environment' ||
+      context.connectionId ||
+      context.expectedSshTargetId ||
+      context.expectedExecutionHostId?.startsWith('ssh:') ||
+      isWslUncPath(worktreePath))
+  let occupied: Set<string> | undefined
+  let skipNumbered = false
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
-    // Remote placeholders cannot be safely deleted on close. Keep exclusive creation beyond the numbered names.
+    if (skipNumbered && attempt <= MAX_NUMBERED_NAMES) {
+      continue
+    }
     const fileName = fileNameFor(
       attempt <= MAX_NUMBERED_NAMES ? attempt : createNonSecureContextUuid()
     )
     const filePath = joinPath(worktreePath, fileName)
 
     assertCurrent()
+    if (occupied?.has(fileName) || options.reservePath?.(filePath) === false) {
+      continue
+    }
     if (await runtimePathExists(context, filePath)) {
+      if (!occupied && attempt <= MAX_NUMBERED_NAMES) {
+        assertCurrent()
+        try {
+          const entries = await readRuntimeDirectory(context, worktreePath)
+          occupied = new Set(entries.map((entry) => entry.name))
+        } catch {
+          // Some hosts allow file creation but not directory listings.
+          skipNumbered = true
+        }
+      } else {
+        skipNumbered = true
+      }
       continue
     }
 
     assertCurrent()
-    try {
-      await createRuntimePath(context, filePath, 'file')
-    } catch (error) {
-      if (
-        error instanceof Error &&
-        /EEXIST|already exists/i.test(error.message) &&
-        attempt < MAX_ATTEMPTS
-      ) {
-        continue
-      }
-      throw error
-    }
     const content =
       recovered?.content ??
       (newFile ? newFile.content || null : null) ??
@@ -87,25 +102,8 @@ export async function createUntitledFile(
             filename: fileName,
             now: options.now
           }))
-    if (content !== null) {
-      try {
-        assertCurrent()
-        const written = await writeRuntimeFile(context, filePath, content, undefined, {
-          expectedSignature: getDiskBaselineSignature('')
-        })
-        if (!written.ok) {
-          continue
-        }
-      } catch (cause) {
-        // Another writer may already own the path, so leave it intact.
-        const reason = displayIpcErrorMessage(
-          cause instanceof Error ? cause.message : String(cause)
-        )
-        throw new Error(
-          `${reason ?? 'Write failed.'}\nAn empty file may remain at “${filePath}”.`,
-          { cause }
-        )
-      }
+    if (!defer && !(await createUntitledFileOnDisk(context, filePath, content, assertCurrent)).ok) {
+      continue
     }
 
     assertCurrent()
@@ -115,10 +113,7 @@ export async function createUntitledFile(
       worktreeId,
       language: detectLanguage(fileName),
       isUntitled: true,
-      deleteUntouchedOnClose:
-        recovered?.content !== undefined || templateContent !== null || newFile?.content
-          ? false
-          : undefined,
+      deleteUntouchedOnClose: defer ? true : content === null ? undefined : false,
       operationProvenance: options.operationProvenance,
       mode: 'edit'
     }

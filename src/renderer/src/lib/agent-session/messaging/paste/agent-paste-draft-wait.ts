@@ -3,22 +3,25 @@ import { isAgentForegroundProcess } from '../../../../../../shared/agent-status/
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
-import { captureRemotePtyOwner } from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
+import {
+  captureRemotePtyOwner,
+  type RemotePtyOwner
+} from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
 import { waitForAgentDraftInputReady } from './agent-draft-readiness'
 
 const SEAM_PTY_IDS_FIELDS = ['ptyIdsByTabId'] as const
+
+type DraftPty = { ptyId: string; ready: boolean; owner: RemotePtyOwner | undefined } | null
 
 export async function waitForDraftPty(
   ptyId: string,
   timeoutMs: number,
   readySignal: Parameters<typeof waitForAgentDraftInputReady>[2]
-) {
+): Promise<DraftPty> {
   const owner = captureRemotePtyOwner(ptyId)
   const ready = await waitForAgentDraftInputReady(ptyId, timeoutMs, readySignal, owner)
   return ready === null ? null : { ptyId, ready, owner }
 }
-
-type DraftPty = Awaited<ReturnType<typeof waitForDraftPty>>
 
 export function waitForAgentDraftInputReadyOnTab(args: {
   tabId: string

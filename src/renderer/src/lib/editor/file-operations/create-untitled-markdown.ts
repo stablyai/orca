@@ -27,6 +27,14 @@ export type CreateUntitledMarkdownOptions = {
   expectedSshConnectionGeneration?: number
   expectedExecutionHostId?: 'local' | `ssh:${string}`
   assertOperationCurrent?: () => void
+  reservePath?: (path: string) => boolean
+}
+
+export type UntitledFileCreationContext = CreateUntitledMarkdownOptions & {
+  worktreePath: string
+  worktreeId: string
+  connectionId?: string
+  target: RuntimeClientTarget
 }
 
 async function loadUntitledFileCreation(
@@ -80,24 +88,13 @@ export async function createUntitledMarkdownFile(
   return creation.createUntitledFile(context, options, assertCurrent)
 }
 
-export async function createUntitledMarkdownFileWithTemplateSelection(
-  worktreePath: string,
-  worktreeId: string,
-  connectionId: string | undefined,
-  target: RuntimeClientTarget,
-  operationProvenance?: EditorFileOperationProvenance,
-  expectedSshConnectionGeneration?: number,
-  expectedSshTargetId?: string,
-  expectedExecutionHostId?: 'local' | `ssh:${string}`,
-  assertOperationCurrent?: () => void
-): Promise<UntitledMarkdownFileInfo | null> {
-  const options = {
-    operationProvenance,
-    expectedSshTargetId,
-    expectedSshConnectionGeneration,
-    expectedExecutionHostId,
-    assertOperationCurrent
-  }
+export async function createUntitledMarkdownFileWithTemplateSelection({
+  worktreePath,
+  worktreeId,
+  connectionId,
+  target,
+  ...options
+}: UntitledFileCreationContext): Promise<UntitledMarkdownFileInfo | null> {
   const { creation, context, assertCurrent } = await loadUntitledFileCreation(
     worktreePath,
     worktreeId,

@@ -1,7 +1,11 @@
+import { isDeferredUntitledFile } from '@/lib/editor/file-operations/deferred-untitled-file'
 import { useAppStore } from '@/store/index'
 import { renameRuntimePath } from '@/runtime/files/mutations/runtime-file-mutation-client'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import { requestEditorSaveQuiesce } from '@/components/editor/autosave/editor-autosave'
+import {
+  requestEditorFileSave,
+  requestEditorSaveQuiesce
+} from '@/components/editor/autosave/editor-autosave'
 import {
   beginEditorPathMove,
   settleEditorPathMove
@@ -81,6 +85,17 @@ export async function executeOpenEditorPathMove(args: {
   await Promise.all(affected.map((f) => requestEditorSaveQuiesce({ fileId: f.id })))
 
   try {
+    const deferred = useAppStore
+      .getState()
+      .openFiles.find(
+        (file) =>
+          file.filePath === fromPath &&
+          isDeferredUntitledFile(file) &&
+          affected.some((item) => item.id === file.id)
+      )
+    if (deferred) {
+      await requestEditorFileSave({ fileId: deferred.id, fallbackContent: '' })
+    }
     await renameRuntimePath(
       context,
       fromPath,

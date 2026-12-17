@@ -1,3 +1,5 @@
+import { isDeferredUntitledFile } from '@/lib/editor/file-operations/deferred-untitled-file'
+import { isConfirmedFileNotFoundError } from '../../../../../shared/file-write/file-write-disk-precondition'
 import type { AppState } from '@/store/types'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
@@ -32,6 +34,17 @@ export function applyEditorFileLoadFailure(args: {
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>
 }): void {
   const tab = args.tabs.find((file) => file.id === args.fileId)
+  const source = tab?.markdownPreviewSourceFileId
+    ? args.tabs.find((file) => file.id === tab.markdownPreviewSourceFileId)
+    : tab
+  if (
+    isDeferredUntitledFile(source) &&
+    (isConfirmedFileNotFoundError(args.error) ||
+      isPathSpecificMissingFileError(args.error, args.filePath))
+  ) {
+    args.setFileContents((prev) => ({ ...prev, [args.fileId]: { content: '', isBinary: false } }))
+    return
+  }
   if (
     !tab ||
     tab.mode !== 'edit' ||

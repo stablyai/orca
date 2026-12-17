@@ -1,5 +1,6 @@
 import { getEventListeners } from 'node:events'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createTerminalStreamFixtures } from '@/components/terminal-pane/pty-transport/remote/remote-runtime-pty-transport-stream-fixtures'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import {
   decodeTerminalStreamFrame,
@@ -134,3 +135,38 @@ it('detaches only the aborted observer while a sibling still awaits Ready', asyn
   transport.callbacks().onClose?.()
   expect(closed).toEqual(['kept'])
 })
+
+it.each(['end', 'error', 'close'])(
+  'refuses a live tail lost to %s in the SnapshotEnd turn',
+  async (type) => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+    const sendBinary = vi.fn()
+    const transport = recordRuntimeSubscription({ sendBinary })
+    const frames = createTerminalStreamFixtures({ getCallbacks: transport.callbacks, sendBinary })
+    stubRuntimeEnvironmentBridge({
+      subscribe: (...args: Parameters<typeof transport.subscribe>) => {
+        const handle = transport.subscribe(...args)
+        frames.emitMultiplexReady()
+        return handle
+      }
+    })
+    sendBinary.mockImplementationOnce(() => {
+      frames.emitSnapshot(1, '')
+      if (type === 'close') {
+        transport.callbacks().onClose?.()
+      } else {
+        transport.respond({ ok: true, result: { type, streamId: 1, message: 'lost output' } })
+      }
+    })
+    await expect(
+      subscribeToRuntimeTerminalData(
+        toRemoteRuntimePtyId('term_123', 'server'),
+        'observer',
+        () => {},
+        {
+          startAtLiveTail: true
+        }
+      )
+    ).rejects.toThrow(/ended|closed|lost output/)
+  }
+)

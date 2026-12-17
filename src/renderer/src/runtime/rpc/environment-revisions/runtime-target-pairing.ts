@@ -9,9 +9,16 @@ import {
 // The guard stays in the renderer, even if the target is serialized.
 export const runtimeRequestGuard = Symbol('runtimeRequestGuard')
 
+export type RuntimeRequestGuard = { revision: number | undefined; assertCurrent: () => void }
+
 /** Scoped to one operation so nested requests, including fallback and paged reads, share its guard. */
 export type RuntimeRpcTarget = RuntimeClientTarget & {
-  readonly [runtimeRequestGuard]?: { revision?: number; assertCurrent: () => void }
+  readonly [runtimeRequestGuard]?: RuntimeRequestGuard
+}
+
+export type RuntimeTargetPairing<T extends RuntimeRpcTarget> = RuntimeRequestGuard & {
+  target: T & { readonly [runtimeRequestGuard]: RuntimeRequestGuard }
+  isCurrent: () => boolean
 }
 
 /** A removed and re-added host may reuse a revision. Only its original registration can answer. */
@@ -19,7 +26,7 @@ export function captureRuntimeTargetPairing<T extends RuntimeRpcTarget>(
   target: T,
   expectedRevision?: number,
   assertOperationCurrent?: () => void
-) {
+): RuntimeTargetPairing<T> {
   const id =
     target.kind === 'environment' ? runtimeEnvironmentPairingId(target.environmentId) : null
   const registration = id === null ? undefined : getRuntimeEnvironmentRegistration(id)

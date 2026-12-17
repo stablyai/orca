@@ -69,6 +69,7 @@ function subscribeToClaudeModelSwitchData(args: {
   ptyId: string
   owner?: RemotePtyOwner
   signal: AbortSignal
+  unavailable: () => void
   subscribeToData?: SubscribeToData
   watcher: (data: string) => void
 }): Promise<() => void> | (() => void) {
@@ -80,7 +81,14 @@ function subscribeToClaudeModelSwitchData(args: {
       args.ptyId,
       `desktop:native-chat-model-switch:${args.ptyId}`,
       args.watcher,
-      { owner: args.owner, startAtLiveTail: true, signal: args.signal }
+      {
+        owner: args.owner,
+        startAtLiveTail: true,
+        signal: args.signal,
+        onEnd: args.unavailable,
+        onError: args.unavailable,
+        onTransportClose: args.unavailable
+      }
     )
   }
   return subscribeToPtyData(args.ptyId, args.watcher)
@@ -89,6 +97,7 @@ function subscribeToClaudeModelSwitchData(args: {
 export function createClaudeModelSwitchConfirmationObserver(args: {
   ptyId: string
   owner?: RemotePtyOwner
+  onUnavailable?: () => void
   expectedModelLabel: string | null
   subscribeToData?: SubscribeToData
   submitConfirmation?: () => boolean | void
@@ -167,6 +176,12 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
         owner,
         signal: controller.signal,
         subscribeToData: args.subscribeToData,
+        unavailable: () => {
+          if (!settled) {
+            args.onUnavailable?.()
+            finish('unknown')
+          }
+        },
         watcher: observeData
       })
       if (settled) {

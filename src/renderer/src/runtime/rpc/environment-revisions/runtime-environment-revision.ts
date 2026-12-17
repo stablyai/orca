@@ -1,3 +1,4 @@
+import { pairingEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 import { sharedBotHostFor } from '../../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
 export type RuntimeEnvironmentRegistration = Readonly<{ revision: number }>
@@ -104,7 +105,7 @@ const SHARED_BOT_HOST_REVISION = 0
 
 export function getRuntimeEnvironmentRevision(environmentId: string): number | undefined {
   return (
-    registrations.get(environmentId)?.revision ??
+    getRuntimeEnvironmentRegistration(environmentId)?.revision ??
     (sharedBotHostFor({ kind: 'environment', environmentId })
       ? SHARED_BOT_HOST_REVISION
       : undefined)
@@ -129,7 +130,8 @@ export function listedRuntimeEnvironmentRevision(
 export function getRuntimeEnvironmentRegistration(
   environmentId: string
 ): RuntimeEnvironmentRegistration | undefined {
-  return registrations.get(environmentId)
+  // A relayed WSL host is reached under its parent’s credentials and has no catalog row of its own.
+  return registrations.get(pairingEnvironmentId(environmentId))
 }
 
 /**
@@ -141,7 +143,7 @@ export function snapshotRuntimeEnvironmentRegistrations(
 ): ReadonlyMap<string, RuntimeEnvironmentRegistration> {
   return new Map(
     environmentIds.flatMap((id) => {
-      const registration = registrations.get(id)
+      const registration = getRuntimeEnvironmentRegistration(id)
       return registration ? [[id, registration] as const] : []
     })
   )
@@ -151,7 +153,7 @@ export function snapshotRuntimeEnvironmentRegistrations(
 export function runtimeEnvironmentContinuityStamp(environmentId: string): string {
   return JSON.stringify([
     getRuntimeEnvironmentRevision(environmentId),
-    pendingContinuationByEnvironmentId.get(environmentId)
+    pendingContinuationByEnvironmentId.get(pairingEnvironmentId(environmentId))
   ])
 }
 
@@ -166,7 +168,7 @@ export function resolveContinuedRuntimeEnvironmentRevision(
   if (revision === undefined) {
     return getRuntimeEnvironmentRevision(environmentId)
   }
-  const continued = continuedRevisionsByEnvironmentId.get(environmentId)
+  const continued = continuedRevisionsByEnvironmentId.get(pairingEnvironmentId(environmentId))
   let current = revision
   const seen = new Set<number>()
   while (continued?.has(current) && !seen.has(current)) {
@@ -182,7 +184,8 @@ export function isRuntimeEnvironmentContinuationPending(
   revision: number | undefined
 ): boolean {
   return (
-    revision !== undefined && pendingContinuationByEnvironmentId.get(environmentId) === revision
+    revision !== undefined &&
+    pendingContinuationByEnvironmentId.get(pairingEnvironmentId(environmentId)) === revision
   )
 }
 

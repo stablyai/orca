@@ -169,7 +169,9 @@ it('reports the surviving placeholder when the initial write runs out of space',
     disk = ''
   })
   fsWriteFile.mockRejectedValue(
-    new Error("Error invoking remote method 'fs:writeFile': Error: ENOSPC")
+    new Error(
+      "Error invoking remote method 'fs:writeFile': Error: Error invoking remote method 'fs:writeFile': Error: ENOSPC"
+    )
   )
   fsDeletePath.mockImplementation(() => {
     disk = undefined
@@ -183,7 +185,7 @@ it('reports the surviving placeholder when the initial write runs out of space',
       newFile: { extension: '.md', content: 'template' }
     }
   ).catch((error: unknown) => extractIpcErrorMessage(error, ''))
-  expect(message).toMatch(/ENOSPC.*[/]repo[/]untitled[.]md/s)
+  expect(message).toMatch(/[/]repo[/]untitled[.]md.*ENOSPC/)
   expect(disk).toBe('')
 })
 

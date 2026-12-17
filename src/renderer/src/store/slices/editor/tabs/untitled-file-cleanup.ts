@@ -1,3 +1,4 @@
+import { isDeferredUntitledFile } from '@/lib/editor/file-operations/deferred-untitled-file'
 import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../types/open-file'
@@ -10,6 +11,9 @@ import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 
 export function deleteUntouchedUntitledFile(getState: () => AppState, file: OpenFile): void {
+  if (file.deleteUntouchedOnClose === true) {
+    return
+  }
   void cleanup().catch(() => {
     // Closing the tab never depends on best-effort placeholder cleanup.
   })
@@ -50,12 +54,20 @@ export function shouldDeleteUntouchedUntitledFile(
   file: OpenFile | undefined,
   hasDraft: boolean
 ): boolean {
+  if (!file?.isUntitled || file.isDirty || hasDraft) {
+    return false
+  }
+  if (file.deleteUntouchedOnClose !== undefined) {
+    return isDeferredUntitledFile(file)
+  }
+  // Legacy placeholders retained outside local Trash must stay in Reopen.
+  const generation = file.operationProvenance?.generation
+  const host = generation?.authority?.at ?? generation?.route.executionHostId
   return (
-    file?.isUntitled === true &&
-    !file.isDirty &&
-    !hasDraft &&
-    file.deleteUntouchedOnClose !== false &&
-    // Saved/reloaded content makes real notes; disk size also catches writes this window missed.
+    !file.runtimeEnvironmentId?.trim() &&
+    !file.externalSshTargetId &&
+    (!host || host === 'local') &&
+    !isWslUncPath(file.filePath) &&
     (file.lastKnownDiskSignature === undefined ||
       file.lastKnownDiskSignature === EMPTY_DISK_SIGNATURE)
   )

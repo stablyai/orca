@@ -56,18 +56,7 @@ export function createMarkdownPreviewActions(
       const created = await createUntitledFileInActiveWorkspace(
         get,
         groupId,
-        (context) =>
-          createUntitledMarkdownFileWithTemplateSelection(
-            context.worktreePath,
-            context.worktreeId,
-            context.connectionId,
-            context.target,
-            context.operationProvenance,
-            context.expectedSshConnectionGeneration,
-            context.expectedSshTargetId,
-            context.expectedExecutionHostId,
-            context.assertOperationCurrent
-          ),
+        createUntitledMarkdownFileWithTemplateSelection,
         'Failed to create untitled markdown file.'
       )
       if (created) {
@@ -124,13 +113,12 @@ export function createMarkdownPreviewActions(
       let previewRelativePath = file.relativePath
       set((s) => {
         const existing = s.openFiles.find((openFile) => openFile.id === id)
-        // Why: with the source tab closed, a retarget keeps the authority the preview already reads with.
+        const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
+        // With the source tab closed, keep the preview's read authority.
         const { externalSshTargetId, terminalArtifactGrantId, readOnly } = inheritFileReadAuthority(
           file,
-          s.openFiles.find((openFile) => openFile.id === sourceFileId) ??
-            s.openFiles.find((openFile) => openFile.id === id)
+          source ?? existing
         )
-        const source = s.openFiles.find((openFile) => openFile.id === sourceFileId)
         const operationProvenance =
           file.externalSshTargetId !== undefined
             ? (file.operationProvenance ?? source?.operationProvenance)

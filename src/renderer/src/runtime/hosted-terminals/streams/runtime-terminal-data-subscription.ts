@@ -3,21 +3,35 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../../shared/concurrency/abort-signal-reason'
-import { captureRuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
+import {
+  captureRuntimeTargetPairing,
+  type RuntimeTargetPairing
+} from '../../rpc/environment-revisions/runtime-target-pairing'
 import type { RemoteTerminalTransportCloseEvent } from './remote-terminal-stream-contracts'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 
 const LIVE_TAIL_SUBSCRIPTION_TIMEOUT_MS = 10_000
 
-/** Keep the same registration from the first observation through the last input byte. */
-export function captureRemotePtyOwner(ptyId: string) {
-  const owner = getRemoteRuntimePtyOwner(ptyId)
-  return owner
-    ? { terminal: owner.terminal, ...captureRuntimeTargetPairing(owner.target) }
-    : undefined
+export type RemotePtyOwner = RuntimeTargetPairing<{
+  kind: 'environment'
+  environmentId: string
+}> & {
+  terminal: string
 }
 
-export type RemotePtyOwner = NonNullable<ReturnType<typeof captureRemotePtyOwner>>
+/** Keep the same registration from the first observation through the last input byte. */
+export function captureRemotePtyOwner(
+  ptyId: string,
+  assertOperationCurrent?: () => void
+): RemotePtyOwner | undefined {
+  const owner = getRemoteRuntimePtyOwner(ptyId)
+  return owner
+    ? {
+        terminal: owner.terminal,
+        ...captureRuntimeTargetPairing(owner.target, undefined, assertOperationCurrent)
+      }
+    : undefined
+}
 
 export type RuntimeTerminalDataSubscriptionOptions = {
   owner?: RemotePtyOwner
@@ -55,14 +69,16 @@ export async function subscribeToRuntimeTerminalData(
   assertCurrent()
 
   // A close can arrive before subscribeTerminal returns the stream to await.
-  let settleLiveTail: ((error?: Error) => void) | undefined
+  let settleLiveTail: (() => void) | undefined
   const liveTailReady = options?.startAtLiveTail
-    ? new Promise<Error | undefined>((resolve) => {
+    ? new Promise<void>((resolve) => {
         settleLiveTail = resolve
       })
     : null
+  let liveTailFailure: Error | undefined
   const rejectPendingLiveTail = (message: string): void => {
-    settleLiveTail?.(new Error(message))
+    liveTailFailure ??= new Error(message)
+    settleLiveTail?.()
   }
   let ended = false
   function detachAbort(): void {
@@ -128,9 +144,10 @@ export async function subscribeToRuntimeTerminalData(
       )
       try {
         // Arm outcome observers before commands and exclude historical snapshots, including SSH.
-        const error = await waitForPromiseWithSignal(liveTailReady, signal)
-        if (error) {
-          throw error
+        await waitForPromiseWithSignal(liveTailReady, signal)
+        // SnapshotEnd and disconnect can arrive in the same turn.
+        if (liveTailFailure) {
+          throw liveTailFailure
         }
       } finally {
         clearTimeout(timeout)
