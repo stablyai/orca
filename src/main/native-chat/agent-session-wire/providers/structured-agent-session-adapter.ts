@@ -85,11 +85,7 @@ export type StructuredAgentSessionCommandRun = {
   idle?: true
 }
 
-export type {
-  AgentSessionCommandAdmission,
-  AgentSessionDispatchOutcome,
-  AgentSessionRanOptionsEvidence
-} from './structured-agent-session-dispatch-outcome'
+export type * from './structured-agent-session-dispatch-outcome'
 
 export type StructuredAgentSessionEndedEvent = {
   type: 'ended'
