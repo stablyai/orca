@@ -192,20 +192,25 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       // Last before the stop: the same conversation, outside Agent Teams, the pin still signed in
       // and inside its organization after the awaits, and a new turn only with consent.
       (current) => {
-        const currentHandle = this.handleByPtyId.get(current.ptyId)
-        if (
-          !runsSession(current) ||
-          (currentHandle !== undefined && this.claudeAgentTeams.holdsHandle(currentHandle))
-        ) {
-          return false
-        }
-        const host = this.freshClaudeHostFolders()
-        if (claudePinLostSignIn(choice, host, checkedEmail)) {
-          refusal = 'needs_sign_in'
-        } else if (claudeMoveCrossesOrganization(folder, choice.accountId, host)) {
-          refusal = 'other_organization'
-        } else {
-          refusal = args.stopWork !== true && isWorking() ? 'working' : undefined
+        try {
+          const currentHandle = this.handleByPtyId.get(current.ptyId)
+          if (
+            !runsSession(current) ||
+            (currentHandle !== undefined && this.claudeAgentTeams.holdsHandle(currentHandle))
+          ) {
+            return false
+          }
+          const host = this.freshClaudeHostFolders()
+          if (claudePinLostSignIn(choice, host, checkedEmail)) {
+            refusal = 'needs_sign_in'
+          } else if (claudeMoveCrossesOrganization(folder, choice.accountId, host)) {
+            refusal = 'other_organization'
+          } else {
+            refusal = args.stopWork !== true && isWorking() ? 'working' : undefined
+          }
+        } catch {
+          // A throw here would read as a failed stop, though nothing stopped.
+          refusal = 'busy'
         }
         return refusal === undefined
       }

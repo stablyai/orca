@@ -27,8 +27,8 @@ export type ClaudeSessionMoveRefusal =
   /** Another restart holds the pane, another terminal runs the conversation, or the saved layout
    *  gives the pane to another terminal. */
   | 'busy'
-  /** The stop went out, but no new terminal took the pane: the old Claude may be gone, and the
-   *  pane resumes the conversation when it is started again. */
+  /** No new terminal took the pane, and the stop may have gone out: the old Claude may be gone,
+   *  and the pane resumes the conversation when it is started again. */
   | 'restart_failed'
 
 export type ClaudeSessionMoveResult = { ok: true } | { ok: false; reason: ClaudeSessionMoveRefusal }
