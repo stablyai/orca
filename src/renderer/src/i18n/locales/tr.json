@@ -10600,8 +10600,7 @@
           "bd16d363ed": "Codex Hesapları",
           "4d274a02f0": "OpenCode Go Oturum Çerezi",
           "4d41177f74": "MiniMax Oturum Çerezi",
-          "109431f707": "OpenCode Go çalışma alanı kimliği",
-          "340d6f7a85": "Her hesabın oturumu ayrı tutulur ve bu cihazda kalır."
+          "109431f707": "OpenCode Go çalışma alanı kimliği"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Yeniden başlat",
@@ -28439,7 +28438,6 @@
       "busy": "Hesap güncellemesinin tamamlanmasını bekleyin.",
       "checkWsl": "WSL kullanılabilirliği denetleniyor…",
       "codexSessions": "Yalnızca yeni Codex oturumları seçili hesabı kullanır.",
-      "copyClaude": "Claude oturum açma bağlantısını kopyala",
       "details": "Ayrıntılar",
       "done": "Bitti",
       "include": "Otomatik geçişe dahil et",

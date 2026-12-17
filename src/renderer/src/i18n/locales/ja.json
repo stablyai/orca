@@ -9512,8 +9512,7 @@
           "bd16d363ed": "Codex アカウント",
           "4d274a02f0": "OpenCode Go セッション Cookie",
           "4d41177f74": "MiniMax セッション Cookie",
-          "109431f707": "OpenCode Go ワークスペース ID",
-          "340d6f7a85": "各アカウントのログイン情報は分離され、このデバイス内に保存されます。"
+          "109431f707": "OpenCode Go ワークスペース ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "再起動",
@@ -28216,7 +28215,6 @@
       "busy": "アカウントの更新が完了するまでお待ちください。",
       "checkWsl": "WSL の利用可否を確認しています…",
       "codexSessions": "選択したアカウントを使うのは、新規 Codex セッションのみです。",
-      "copyClaude": "Claude サインインリンクをコピー",
       "details": "詳細",
       "done": "完了",
       "include": "自動切替の対象に含める",

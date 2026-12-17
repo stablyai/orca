@@ -10594,8 +10594,7 @@
           "bd16d363ed": "Codex-Konten",
           "4d274a02f0": "Sitzungs-Cookie für OpenCode Go",
           "4d41177f74": "MiniMax-Sitzungs-Cookie",
-          "109431f707": "Arbeitsbereichs-ID für OpenCode Go",
-          "340d6f7a85": "Die Anmeldung jedes Kontos bleibt getrennt und auf diesem Gerät."
+          "109431f707": "Arbeitsbereichs-ID für OpenCode Go"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Neu starten",
@@ -28455,7 +28454,6 @@
       "busy": "Warte, bis die Kontoaktualisierung abgeschlossen ist.",
       "checkWsl": "WSL-Verfügbarkeit wird geprüft…",
       "codexSessions": "Nur neue Codex-Sitzungen verwenden das ausgewählte Konto.",
-      "copyClaude": "Claude-Anmeldelink kopieren",
       "details": "Details",
       "done": "Fertig",
       "include": "In automatischen Wechsel einbeziehen",

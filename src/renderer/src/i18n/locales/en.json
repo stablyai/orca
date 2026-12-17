@@ -10612,8 +10612,7 @@
           "bd16d363ed": "Codex accounts",
           "4d274a02f0": "OpenCode Go session cookie",
           "4d41177f74": "MiniMax session cookie",
-          "109431f707": "OpenCode Go workspace ID",
-          "340d6f7a85": "Each account’s sign-in stays separate and on this device."
+          "109431f707": "OpenCode Go workspace ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Restart",
@@ -28141,7 +28140,6 @@
       "restartAgy": "Busy sessions stop their work and restart. Sessions without a saved chat start a new one.",
       "multiple": "{{value0}} active",
       "usageOnly": "Usage only",
-      "copyClaude": "Copy Claude sign-in link",
       "search": "Search all providers and accounts",
       "refresh": "Refresh Claude and Codex usage",
       "more": "More providers",

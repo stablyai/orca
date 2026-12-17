@@ -9744,8 +9744,7 @@
           "bd16d363ed": "Cuentas de Codex",
           "4d274a02f0": "Cookie de sesión de OpenCode Go",
           "4d41177f74": "Cookie de sesión de MiniMax",
-          "109431f707": "ID del espacio de trabajo de OpenCode Go",
-          "340d6f7a85": "El inicio de sesión de cada cuenta se mantiene separado y en este dispositivo."
+          "109431f707": "ID del espacio de trabajo de OpenCode Go"
         },
         "AdvancedPane": {
           "40b29e0bf3": "Reiniciar",
@@ -27814,7 +27813,6 @@
       "busy": "Espera a que termine la actualización de la cuenta.",
       "checkWsl": "Comprobando disponibilidad de WSL…",
       "codexSessions": "Solo las sesiones nuevas de Codex usan la cuenta seleccionada.",
-      "copyClaude": "Copiar enlace de inicio de sesión de Claude",
       "details": "Detalles",
       "done": "Listo",
       "include": "Incluir en el cambio automático",

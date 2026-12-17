@@ -9512,8 +9512,7 @@
           "bd16d363ed": "Codex 계정",
           "4d274a02f0": "OpenCode Go 세션 쿠키",
           "4d41177f74": "MiniMax 세션 쿠키",
-          "109431f707": "OpenCode Go 워크스페이스 ID",
-          "340d6f7a85": "각 계정의 로그인은 분리되어 이 기기에만 유지됩니다."
+          "109431f707": "OpenCode Go 워크스페이스 ID"
         },
         "AdvancedPane": {
           "40b29e0bf3": "다시 시작",
@@ -28235,7 +28234,6 @@
       "busy": "계정 업데이트가 완료될 때까지 기다려 주세요.",
       "checkWsl": "WSL 사용 가능 여부를 확인하는 중…",
       "codexSessions": "새 Codex 세션에만 선택한 계정이 사용됩니다.",
-      "copyClaude": "Claude 로그인 링크 복사",
       "details": "세부 정보",
       "done": "완료",
       "include": "자동 전환에 포함",
