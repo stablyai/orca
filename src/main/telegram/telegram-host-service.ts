@@ -12,7 +12,7 @@ import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-t
 import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
-import { dispatchAttachmentWithRetry, hasTelegramAttachments } from './telegram-media'
+import { hasTelegramAttachments } from './telegram-media'
 import { TelegramClaimCodes } from './telegram-claim-codes'
 import {
   defaultTelegramCredentialStorePath,
@@ -94,24 +94,17 @@ export class TelegramHostService {
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
       onStateChange: () => deps.onStateChanged?.(),
-      onUpdate: async (target, update) => {
+      onUpdate: async (target, update, signal) => {
         const cred = this.botsCache.get(target.telegramBotId)
         if (!cred) {
           return
         }
+        // A concurrent flush must not suppress replay of an unfinished download.
+        const deferred: string[] | undefined =
+          update.message && hasTelegramAttachments(update.message) ? [] : undefined
         try {
-          const d = await this.router.routeUpdate(cred, update)
+          const d = await this.router.routeUpdate(cred, update, deferred)
           if (d.kind === 'message') {
-            if (hasTelegramAttachments(d.message)) {
-              // Offload slow downloads so plain-text steering and callbacks never wait behind them.
-              void dispatchAttachmentWithRetry(
-                () => this.bridge.dispatchInbound(d),
-                () => this.clients.has(cred.telegramBotId),
-                this.warnUpdateError,
-                () => this.router.release(cred.telegramBotId, update)
-              )
-              return
-            }
             await this.bridge.dispatchInbound(d)
           } else if (d.kind === 'callback') {
             await this.bridge.handleCallback(d)
@@ -127,10 +120,17 @@ export class TelegramHostService {
               d.unsent?.()
             }
           }
+          if (deferred && !signal.aborted) {
+            for (const key of deferred) {
+              await this.stateStore.claimMessage(cred.telegramBotId, key, deps.now?.())
+            }
+          }
         } catch (error) {
           this.warnUpdateError(error)
           // Released and rethrown so the poller's bounded retry sees the update again.
-          await this.router.release(cred.telegramBotId, update).catch(() => undefined)
+          if (!deferred) {
+            await this.router.release(cred.telegramBotId, update).catch(() => undefined)
+          }
           throw error
         }
       }

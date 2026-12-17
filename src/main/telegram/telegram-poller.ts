@@ -6,6 +6,8 @@ import {
   type TelegramUpdate
 } from './telegram-api-types'
 import { TelegramBotApiClient } from './telegram-bot-api'
+import { processTelegramBatch, abortableDelay } from './telegram-update-batch'
+import { hasTelegramAttachments } from './telegram-media'
 import type { TelegramStateStore } from './telegram-state-store'
 import { telegramConnectorOn } from './telegram-switch'
 
@@ -50,7 +52,6 @@ type ActivePoller = {
   controller: AbortController
   state: TelegramPollState
   running: boolean
-  failed?: { id: number; count: number }
   lastError?: string
   transitions: TelegramStateTransition[]
   apiErrors: TelegramSanitizedApiError[]
@@ -59,7 +60,11 @@ type ActivePoller = {
 
 export type TelegramPollerManagerOptions = {
   stateStore: TelegramStateStore
-  onUpdate: (target: TelegramPollerTarget, update: TelegramUpdate) => Promise<void>
+  onUpdate: (
+    target: TelegramPollerTarget,
+    update: TelegramUpdate,
+    signal: AbortSignal
+  ) => Promise<void>
   onStateChange?: (telegramBotId: string, state: TelegramPollState, lastError?: string) => void
   pollTimeoutSec?: number
   baseBackoffMs?: number
@@ -161,6 +166,30 @@ export class TelegramPollerManager {
     }
   }
 
+  private async handleUpdate(entry: ActivePoller, update: TelegramUpdate): Promise<void> {
+    const { signal } = entry.controller
+    for (let count = 1; !signal.aborted; count++) {
+      try {
+        await this.onUpdate(entry.target, update, signal)
+        return
+      } catch (error) {
+        entry.lastError = redactTelegramTokenFromText(
+          error instanceof Error ? error.message : String(error)
+        )
+        if (count >= MAX_HANDLER_ATTEMPTS) {
+          console.warn(`[telegram-poller] skipped update after ${count} failed attempts`)
+          return
+        }
+        await abortableDelay(
+          update.message && hasTelegramAttachments(update.message)
+            ? 100 * count
+            : this.baseBackoffMs,
+          signal
+        )
+      }
+    }
+  }
+
   private async runLoop(entry: ActivePoller): Promise<void> {
     let attempt = 0
     let consecutiveFailures = 0
@@ -187,31 +216,12 @@ export class TelegramPollerManager {
           if (entry.state !== 'connected') {
             this.transition(entry, 'connected', 'poll_ok')
           }
-          let retry = false
-          for (const update of updates) {
-            if (entry.controller.signal.aborted) {
-              break
-            }
-            try {
-              await this.onUpdate(entry.target, update)
-            } catch (handlerError) {
-              entry.lastError = redactTelegramTokenFromText(
-                handlerError instanceof Error ? handlerError.message : String(handlerError)
-              )
-              const count = entry.failed?.id === update.update_id ? entry.failed.count + 1 : 1
-              entry.failed = { id: update.update_id, count }
-              // Retried a few times, then skipped so one bad update cannot stall the bot.
-              if (count < MAX_HANDLER_ATTEMPTS) {
-                retry = true
-                break
-              }
-              console.warn(`[telegram-poller] skipped update after ${count} failed attempts`)
-            }
-            await this.stateStore.setOffset(entry.target.telegramBotId, update.update_id + 1)
-          }
-          if (retry) {
-            await abortableDelay(this.baseBackoffMs, entry.controller.signal)
-          }
+          await processTelegramBatch(
+            updates,
+            entry.controller.signal,
+            (update) => this.handleUpdate(entry, update),
+            (offset) => this.stateStore.setOffset(entry.target.telegramBotId, offset)
+          )
         } catch (error) {
           if (entry.controller.signal.aborted) {
             break
@@ -305,21 +315,4 @@ export class TelegramPollerManager {
       entry.apiErrors.splice(0, entry.apiErrors.length - MAX_DIAGNOSTIC_HISTORY)
     }
   }
-}
-
-function abortableDelay(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return Promise.resolve()
-  }
-  return new Promise<void>((resolve) => {
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort)
-      resolve()
-    }, ms)
-    const onAbort = () => {
-      clearTimeout(timer)
-      resolve()
-    }
-    signal.addEventListener('abort', onAbort, { once: true })
-  })
 }

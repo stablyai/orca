@@ -24,6 +24,7 @@ import {
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { hasTelegramAttachments } from './telegram-media'
 import type { TelegramRecentContext } from './telegram-recent-context'
+import { updateClaim } from './telegram-update-batch'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const DM_MAX_AGE_SEC = 86_400
@@ -54,14 +55,16 @@ export class TelegramRouter {
 
   async routeUpdate(
     cred: TelegramBotCredential,
-    update: TelegramUpdate
+    update: TelegramUpdate,
+    deferredClaims?: string[]
   ): Promise<TelegramRouteDecision> {
     const now = this.deps.now?.() ?? Date.now()
+    const claim = updateClaim(this.deps.stateStore, cred.telegramBotId, now, deferredClaims)
     const bot = this.deps.getBot(cred.botId)
     if (
       !bot ||
       (bot.paused && (!update.message || !cred.ownerUserId)) ||
-      !(await this.deps.stateStore.claimMessage(cred.telegramBotId, `u:${update.update_id}`, now))
+      !(await claim(`u:${update.update_id}`))
     ) {
       return IGNORE
     }
@@ -82,7 +85,7 @@ export class TelegramRouter {
     }
     return update.channel_post || !update.message
       ? IGNORE
-      : this.routeMessage(botRef, bot, update.message, now)
+      : this.routeMessage(botRef, bot, update.message, now, claim)
   }
 
   /** Undoes this update's claims after its handler failed, so the poller's retry is not ignored. */
@@ -96,7 +99,8 @@ export class TelegramRouter {
     botRef: TelegramBotRef,
     bot: Bot,
     msg: TelegramMessage,
-    now: number
+    now: number,
+    claim: (key: string) => Promise<boolean>
   ): Promise<TelegramRouteDecision> {
     const botId = botRef.telegramBotId
     if (msg.migrate_to_chat_id !== undefined) {
@@ -114,10 +118,8 @@ export class TelegramRouter {
       return IGNORE
     }
     const author = { id: String(from.id), name: displayNameOf(from), fromBot: from.is_bot }
-    if (
-      this.admission.isIgnoredSender(author, botId) ||
-      !(await this.deps.stateStore.claimMessage(botId, `m:${msg.chat.id}:${msg.message_id}`, now))
-    ) {
+    const key = `m:${msg.chat.id}:${msg.message_id}`
+    if (this.admission.isIgnoredSender(author, botId) || !(await claim(key))) {
       return IGNORE
     }
     await this.deps.stateStore.recordPerson(
@@ -300,15 +302,14 @@ export class TelegramRouter {
     bot: Bot,
     msg: TelegramMessage | undefined
   ): Promise<TelegramRouteDecision> {
-    const from = msg?.from
-    if (!msg || msg.chat.type !== 'private' || !from || from.is_bot || !msg.text) {
+    if (msg?.chat.type !== 'private' || !msg.from || msg.from.is_bot || !msg.text) {
       return IGNORE
     }
-    if (!(await this.deps.claimOwner?.(botRef.telegramBotId, from, msg.text))) {
+    if (!(await this.deps.claimOwner?.(botRef.telegramBotId, msg.from, msg.text))) {
       return IGNORE
     }
     const threadId =
       msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
-    return telegramGreetingNotice(botRef, msg.chat.id, displayNameOf(from), bot.name, threadId)
+    return telegramGreetingNotice(botRef, msg.chat.id, displayNameOf(msg.from), bot.name, threadId)
   }
 }

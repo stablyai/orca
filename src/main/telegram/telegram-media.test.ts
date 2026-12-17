@@ -2,6 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { makeTestBot } from '../bots/bot.test-fixture'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
@@ -84,102 +86,171 @@ describe('telegram media', () => {
     expect(caption.slice(0, -footer.length)).toMatch(/^(?:&amp;)+a*…$/)
   })
 
-  it('retries an offloaded photo message on transient delivery failure and releases the claim on exhaustion', async () => {
-    const fake = new FakeTelegramServer()
-    const baseUrl = await fake.start()
-    const dir = mkdtempSync(join(tmpdir(), 'telegram-media-retry-'))
-    const botId = '800303'
-    const token = [botId, `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
-    fake.registerBot(token, {
-      id: Number(botId),
-      is_bot: true,
-      first_name: 'Scout',
-      username: 'scout_retry_bot'
-    })
-    fake.addDownloadableFile(token, 'photo-1', 'photos/1.png', Buffer.from([137, 80, 78, 71]))
-    let failCount = 1
-    let attempts = 0
-    const delivered: string[] = []
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double for seam delivery retry
-    const seam = {
-      receipts: { known: () => false },
-      watch: () => () => {},
-      linkedChat: () => null,
-      start: async (_h: unknown, _k: unknown, _id: string, input: { prompt: string }) => {
-        attempts += 1
-        if (failCount > 0) {
-          failCount -= 1
-          throw new Error('transient host hiccup')
-        }
-        delivered.push(input.prompt)
-        return { initial: { outcome: 'accepted' } }
-      }
-    } as unknown as ExternalConversationSeam
-    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
-    const stateStore = new TelegramStateStore(join(dir, 'state.json'))
-    const host = new TelegramHostService({
-      userDataPath: dir,
-      getBots: () => [bot],
-      seam: () => seam,
-      host: () => ({}),
-      credentialStore: new TelegramCredentialStore(join(dir, 'bots.enc')),
-      stateStore,
-      apiBaseUrl: baseUrl,
-      now: () => 1_700_000_000_000,
-      isEnabled: () => true
-    })
-    const releaseSpy = vi.spyOn(host.router, 'release')
-    try {
-      await host.start()
-      await host.attachBot({
-        telegramBotId: botId,
-        botToken: token,
-        botUsername: 'scout_retry_bot',
-        botName: 'Scout',
-        botId: bot.id,
-        ownerUserId: '5001',
-        ownerName: 'Maya',
-        canReadAllGroupMessages: true,
-        updatedAt: '2026-01-01T00:00:00.000Z'
+  it.each(['retry', 'order', 'restart'])(
+    'keeps inbound photo delivery recoverable through %s',
+    async (scenario) => {
+      const fake = new FakeTelegramServer()
+      const baseUrl = await fake.start()
+      const dir = mkdtempSync(join(tmpdir(), 'telegram-media-retry-'))
+      const botId = '800303'
+      const token = [botId, `TEST_ONLY_scout_${'a'.repeat(20)}`].join(':')
+      fake.registerBot(token, {
+        id: Number(botId),
+        is_bot: true,
+        first_name: 'Scout',
+        username: 'scout_retry_bot'
       })
-      fake.pushUpdate(token, {
-        update_id: 1,
-        message: {
-          message_id: 21,
-          date: 1_700_000_000,
-          chat: { id: 5001, type: 'private' },
-          from: { id: 5001, is_bot: false, first_name: 'Maya' },
-          caption: 'check this photo',
-          photo: [{ file_id: 'photo-1', file_unique_id: 'u1', width: 10, height: 10, file_size: 4 }]
+      fake.addDownloadableFile(
+        token,
+        'photo-1',
+        'photos/1.png',
+        Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
+      )
+      setAgentSessionAttachmentStore(
+        new AgentSessionAttachmentStore(dir, { hasSession: () => true })
+      )
+      const gate = Promise.withResolvers<void>()
+      const downloading = Promise.withResolvers<void>()
+      let failCount = scenario === 'retry' ? 1 : 0
+      let attempts = 0
+      const delivered: string[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double for seam delivery retry
+      const seam = {
+        receipts: { known: () => false },
+        watch: () => () => {},
+        linkedChat: () => null,
+        start: async (_h: unknown, _k: unknown, _id: string, input: { prompt: string }) => {
+          attempts += 1
+          if (failCount > 0) {
+            failCount -= 1
+            throw new Error('transient host hiccup')
+          }
+          delivered.push(input.prompt)
+          return { initial: { outcome: 'accepted' } }
         }
-      })
-      await vi.waitFor(() => expect(delivered).toHaveLength(1), { timeout: 3_000 })
-      expect(attempts).toBe(2)
-      expect(releaseSpy).toHaveBeenCalledTimes(1)
-      expect(delivered[0]).toContain('check this photo')
+      } as unknown as ExternalConversationSeam
+      const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
+      let stateStore = new TelegramStateStore(join(dir, 'state.json'))
+      const createHost = () =>
+        new TelegramHostService({
+          fetchFn: async (url, init) => {
+            if (scenario !== 'retry' && String(url).includes('/file/')) {
+              downloading.resolve()
+              await gate.promise
+            }
+            return fetch(url, init)
+          },
+          userDataPath: dir,
+          getBots: () => [bot],
+          seam: () => seam,
+          host: () => ({}),
+          credentialStore: new TelegramCredentialStore(join(dir, 'bots.enc')),
+          stateStore,
+          apiBaseUrl: baseUrl,
+          now: () => 1_700_000_000_000,
+          isEnabled: () => true
+        })
+      let host = createHost()
+      try {
+        await host.start()
+        fake.pushUpdate(token, {
+          update_id: 1,
+          message: {
+            message_id: 21,
+            date: 1_700_000_000,
+            chat: { id: 5001, type: 'private' },
+            from: { id: 5001, is_bot: false, first_name: 'Maya' },
+            caption: 'check this photo',
+            photo: [
+              { file_id: 'photo-1', file_unique_id: 'u1', width: 10, height: 10, file_size: 4 }
+            ]
+          }
+        })
+        if (scenario !== 'retry') {
+          for (const id of [2, 3, 4]) {
+            fake.pushUpdate(token, {
+              update_id: id,
+              message: {
+                message_id: id === 4 ? 22 : 20 + id,
+                date: 1700000001,
+                chat: { id: id === 3 ? 5002 : 5001, type: 'private' },
+                from: { id: 5001, is_bot: false, first_name: 'Maya' },
+                text: id === 3 ? 'other chat' : 'review this'
+              }
+            })
+          }
+        }
+        await host.attachBot({
+          telegramBotId: botId,
+          botToken: token,
+          botUsername: 'scout_retry_bot',
+          botName: 'Scout',
+          botId: bot.id,
+          ownerUserId: '5001',
+          ownerName: 'Maya',
+          canReadAllGroupMessages: true,
+          updatedAt: '2026-01-01T00:00:00.000Z'
+        })
+        if (scenario !== 'retry') {
+          await downloading.promise
+          await vi.waitFor(() => expect(delivered.some((t) => t.includes('other chat'))).toBe(true))
+          await stateStore.flush()
+          const disk = new TelegramStateStore(join(dir, 'state.json'))
+          await disk.load()
+          const before = [...delivered]
+          const offset = disk.getOffset(botId)
+          if (scenario === 'restart') {
+            host.stop()
+          }
+          gate.resolve()
+          if (scenario === 'restart') {
+            await host.poller.stopAll()
+            stateStore = new TelegramStateStore(join(dir, 'state.json'))
+            host = createHost()
+            await host.start()
+          }
+          await vi.waitFor(() => expect(stateStore.getOffset(botId)).toBe(5))
+          expect(offset).toBe(0)
+          expect(before).toEqual([expect.stringContaining('other chat')])
+          expect(delivered).toEqual([
+            expect.stringContaining('other chat'),
+            expect.stringContaining('saved at '),
+            expect.stringContaining('review this')
+          ])
+          return
+        }
+        await vi.waitFor(() => expect(delivered).toHaveLength(1), { timeout: 3_000 })
+        expect(attempts).toBe(2)
+        expect(delivered[0]).toContain('check this photo')
 
-      // Exhausting all 3 attempts stops retrying and leaves the claim released.
-      attempts = 0
-      failCount = 10
-      fake.pushUpdate(token, {
-        update_id: 2,
-        message: {
-          message_id: 22,
-          date: 1_700_000_001,
-          chat: { id: 5001, type: 'private' },
-          from: { id: 5001, is_bot: false, first_name: 'Maya' },
-          caption: 'always failing photo',
-          photo: [{ file_id: 'photo-1', file_unique_id: 'u1', width: 10, height: 10, file_size: 4 }]
-        }
-      })
-      await vi.waitFor(() => expect(attempts).toBe(3), { timeout: 3_000 })
-      await vi.waitFor(() => expect(releaseSpy).toHaveBeenCalledTimes(4), { timeout: 3_000 })
-    } finally {
-      host.stop()
-      await host.poller.stopAll()
-      await stateStore.flush().catch(() => undefined)
-      await fake.close()
-      rmSync(dir, { recursive: true, force: true })
+        // Exhausting all 3 attempts stops retrying and leaves the claim released.
+        attempts = 0
+        failCount = 10
+        fake.pushUpdate(token, {
+          update_id: 2,
+          message: {
+            message_id: 22,
+            date: 1_700_000_001,
+            chat: { id: 5001, type: 'private' },
+            from: { id: 5001, is_bot: false, first_name: 'Maya' },
+            caption: 'always failing photo',
+            photo: [
+              { file_id: 'photo-1', file_unique_id: 'u1', width: 10, height: 10, file_size: 4 }
+            ]
+          }
+        })
+        await vi.waitFor(() => expect(stateStore.getOffset(botId)).toBe(3), { timeout: 3_000 })
+        expect(attempts).toBe(3)
+        expect(await stateStore.hasSeenMessage(botId, 'm:5001:22', 1700000000000)).toBe(false)
+      } finally {
+        gate.resolve()
+        host.stop()
+        await host.poller.stopAll()
+        await stateStore.flush().catch(() => undefined)
+        setAgentSessionAttachmentStore(null)
+        await fake.close()
+        rmSync(dir, { recursive: true, force: true })
+      }
     }
-  })
+  )
 })

@@ -8,6 +8,7 @@ import {
   migrateBotThreads,
   parsePersistedTelegramState,
   pruneSeenMessages,
+  TELEGRAM_SEEN_MESSAGE_TTL_MS,
   recordSentAnswerProgress,
   removePendingStatusMessage,
   upsertPendingStatusMessage,
@@ -102,6 +103,12 @@ export class TelegramStateStore {
     }
     bot.updateOffset = nextOffset
     this.schedulePersist()
+  }
+
+  async hasSeenMessage(botId: string, key: string, now: number): Promise<boolean> {
+    await this.load()
+    const seen = this.state.bots[botId]?.seenMessages[key]
+    return seen !== undefined && seen >= now - TELEGRAM_SEEN_MESSAGE_TTL_MS
   }
 
   async claimMessage(telegramBotId: string, dedupKey: string, now = Date.now()): Promise<boolean> {
