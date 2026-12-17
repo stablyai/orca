@@ -86,7 +86,7 @@ function stubWindowIdentity(windowKey: string, windowKind: 'workspace' | 'tab' |
   })
 }
 
-describe('window selection preservation across local workspace migration', () => {
+describe('window selection across ownership changes', () => {
   const unsubs: (() => void)[] = []
 
   beforeEach(() => {
@@ -101,6 +101,49 @@ describe('window selection preservation across local workspace migration', () =>
     useAppStore.setState(initialStoreState, true)
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
     vi.unstubAllGlobals()
+  })
+
+  it('clears a departed main selection in Tasks and selects an owned sibling on return', async () => {
+    stubWindowIdentity('main', 'main')
+    const hostId = LOCAL_EXECUTION_HOST_ID
+    const moved = 'repo::/projects/moved'
+    const sibling = 'repo::/projects/sibling'
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'terminal',
+      activeWorktreeId: moved,
+      activeWorkspaceKey: worktreeWorkspaceKey(moved),
+      activeWorkspaceExecutionHostId: hostId,
+      worktreesByRepo: { repo: [makeWorktree(moved, 'repo'), makeWorktree(sibling, 'repo')] }
+    })
+    setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: true })
+    installWindowOwnershipSelectionSync(unsubs)
+    const selection = () => {
+      const state = useAppStore.getState()
+      return [
+        state.activeView,
+        state.activeWorktreeId,
+        state.activeWorkspaceKey,
+        state.activeWorkspaceExecutionHostId
+      ]
+    }
+    useAppStore.getState().setActiveView('tasks')
+    setWindowOwnershipSnapshot(
+      {
+        claims: [
+          { windowKey: 'other', claims: [{ kind: 'workspace', hostId, workspaceKey: moved }] }
+        ],
+        ownerByWorkspace: { [workspaceIdentityOf(hostId, moved)]: 'other' }
+      },
+      { hydrated: true }
+    )
+    const onPage = selection()
+    useAppStore.getState().closeTaskPage()
+    await Promise.resolve()
+    expect([onPage, selection()]).toEqual([
+      ['tasks', null, null, null],
+      ['terminal', sibling, worktreeWorkspaceKey(sibling), hostId]
+    ])
   })
 
   it('keeps active selection on the upgraded workspace (not null and not a second claimed sibling) while catalog refresh is still pending behind a held profile flush', () => {

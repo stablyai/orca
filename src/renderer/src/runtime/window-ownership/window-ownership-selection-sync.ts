@@ -19,6 +19,7 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { isWorktreeRetiredByRemoval } from '../../../../shared/worktree/removal/removal-visibility'
 import type { Worktree } from '../../../../shared/worktree/types'
 import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { rekeyActiveSelectionForMigratedLocalWorktrees } from './rekey-migrated-local-selection'
 
@@ -89,6 +90,7 @@ function pickOwnedSuccessorWorkspace(state: AppState, departedId: string): Owned
  */
 export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): void {
   let syncing = false
+  let deferred: { id: string; hostId: ExecutionHostId } | null = null
   const reconcileSelection = (): void => {
     if (syncing) {
       return
@@ -125,20 +127,39 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
         return
       }
       const activeId = state.activeWorktreeId
+      const hostId = state.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID
+      if (activeId && isWorkspaceOwnedByThisWindow(activeId, hostId)) {
+        return
+      }
+      const departed = activeId ? { id: activeId, hostId } : deferred
       if (
         state.activeView === 'terminal' &&
-        activeId !== null &&
-        !isWorkspaceOwnedByThisWindow(activeId, state.activeWorkspaceExecutionHostId)
+        departed !== null &&
+        state.activePendingCreationId === null
       ) {
-        const successor = pickOwnedSuccessorWorkspace(state, activeId)
+        deferred = null
+        const successor =
+          !activeId &&
+          isWorkspaceOwnedByThisWindow(departed.id, departed.hostId) &&
+          state.getKnownWorktreeById(departed.id, departed.hostId)
+            ? departed
+            : pickOwnedSuccessorWorkspace(state, departed.id)
         if (successor) {
           activateAndRevealWorkspace(successor.id, {
             ...(successor.hostId ? { executionHostId: successor.hostId } : {}),
             revealInSidebar: false
           })
-        } else {
-          state.setActiveWorktree(null)
         }
+      } else if (!state.activePendingCreationId) {
+        deferred = departed
+      }
+      const { activeWorktreeId: id, activeWorkspaceExecutionHostId: host } = useAppStore.getState()
+      if (activeId && id === activeId && host === state.activeWorkspaceExecutionHostId) {
+        useAppStore.setState({
+          activeWorktreeId: null,
+          activeWorkspaceKey: null,
+          activeWorkspaceExecutionHostId: null
+        })
       }
     } finally {
       syncing = false
@@ -147,6 +168,12 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
 
   const unsubscribeSnapshot = subscribeWindowOwnershipSnapshot(reconcileSelection)
   const unsubscribeStore = useAppStore.subscribe((next, prev) => {
+    if (!next.workspaceSessionReady || next.activeWorktreeId || next.activePendingCreationId) {
+      deferred = null
+    } else if (deferred && next.activeView === 'terminal' && prev.activeView !== 'terminal') {
+      // Switching between pages can briefly pass through terminal.
+      queueMicrotask(() => deferred && reconcileSelection())
+    }
     if (
       next.workspaceSessionReady &&
       (!prev.workspaceSessionReady ||
@@ -162,4 +189,7 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
 
   reconcileSelection()
   unsubs.push(unsubscribeSnapshot, unsubscribeStore)
+  unsubs.push(() => {
+    deferred = null
+  })
 }
