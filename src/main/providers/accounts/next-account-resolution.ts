@@ -22,6 +22,7 @@ import { memoizeStringResult } from '../../../shared/collections/string-result-c
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
+import { accountCooldownStands } from '../../../shared/settings/account-fallback-cooldowns'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   canonicalPath,
@@ -45,6 +46,7 @@ export type AccountCandidateSettings = Partial<
     | 'providerAccountOrder'
     | 'pausedAccounts'
     | 'managedAccountDisplayNames'
+    | 'accountFallbackCooldowns'
   >
 >
 
@@ -274,11 +276,18 @@ export async function resolveNextHostAccount(input: {
     ) {
       continue
     }
-    if ((cooldowns?.[candidateKey] ?? 0) > now) {
+    const latest = latestAccountReading(observations, login.covered ? null : account.id)
+    if (
+      accountCooldownStands(
+        cooldowns?.[candidateKey],
+        settings.accountFallbackCooldowns?.[provider]?.[candidateKey],
+        latest,
+        now
+      )
+    ) {
       skip(account, 'coolingDown')
       continue
     }
-    const latest = latestAccountReading(observations, login.covered ? null : account.id)
     const usage = classifyAccountUsage(latest, account, modelWindow, now)
     if (usage === 'spent') {
       skip(account, 'coolingDown')

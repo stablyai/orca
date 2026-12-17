@@ -23,19 +23,20 @@ import { deliverPendingPullRequestEvents } from '../../../github/pr-watch/pr-eve
 import { writeOwedProviderSwitchDivider } from '../operations/structured-agent-session-provider-handoff'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import '../termination/structured-agent-session-dead-generation-settlement'
-import { settleStaleStructuredAgentSessionState } from '../termination/structured-agent-session-stale-state-settlement'
+import * as pendingRepair from '../delivery/structured-agent-session-pending-gone-run-commit'
 import { repairRunningUsageLimitTurn } from '../recovery/structured-agent-session-usage-limit-chain'
-import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from './structured-agent-session-host-types'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
+import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
   session: StructuredAgentSessionHostSession
   incomplete?: boolean
+  pendingGoneRunRepair?: pendingRepair.PendingGoneRunRepairEvidence
 }
 
 export type StructuredAgentSessionConversationOpenDeps = {
@@ -53,6 +54,8 @@ export type StructuredAgentSessionConversationOpenDeps = {
 export type StructuredAgentSessionGoneRun = {
   record: AgentSessionConversationView
   journal: AgentSessionJournal
+  /** Present when the host admits a running root for gone-run catch-up. */
+  runningItem?: AgentJournalRenderItem
   logger: StructuredAgentSessionHostDeps['logger']
   assertCurrent?: () => void
   /** Aborted when the chat closes or the host stops. */
@@ -158,9 +161,9 @@ export async function openStructuredAgentSessionConversationJournal(
   })
   options.onJournalOpened?.(journal)
   // No local child writes unopened journals; settle the gone generation before readers/new children.
-  let incomplete = false
+  let settled: Omit<OpenedStructuredAgentSessionConversation, 'session'> = {}
   if (!options.acquisition && !kept) {
-    incomplete = await settleGoneGeneration(deps, record, journal, {
+    settled = await settleGoneGeneration(deps, record, journal, {
       ...options,
       readHistory: true
     }).catch(async (error: unknown) => {
@@ -196,7 +199,7 @@ export async function openStructuredAgentSessionConversationJournal(
       })
     }
   }
-  return { session: { journal, params, child: null }, ...(incomplete ? { incomplete: true } : {}) }
+  return { session: { journal, params, child: null }, ...settled }
 }
 
 /** New released-owner death proof can refine prior unverifiable work; no-op after revision. */
@@ -216,11 +219,12 @@ export async function settleGoneStructuredAgentSessionGeneration(
   deps: StructuredAgentSessionConversationOpenDeps,
   sessionId: string,
   session: StructuredAgentSessionHostSession
-): Promise<void> {
-  const record = deps.store.getConversation(sessionId)
-  if (record) {
-    await settleGoneGeneration(deps, record, session.journal, { readHistory: !session.child })
-  }
+): Promise<pendingRepair.PendingGoneRunRepairEvidence | undefined> {
+  const r = deps.store.getConversation(sessionId)
+  return r
+    ? (await settleGoneGeneration(deps, r, session.journal, { readHistory: !session.child }))
+        .pendingGoneRunRepair
+    : undefined
 }
 
 async function settleGoneGeneration(
@@ -228,41 +232,55 @@ async function settleGoneGeneration(
     Partial<Pick<StructuredAgentSessionConversationOpenDeps, 'store'>>,
   record: AgentSessionConversationView,
   journal: AgentSessionJournal,
-  /** Only where no agent of this app writes the chat. */
   options?: StructuredAgentSessionConversationOpenOptions & { readHistory: boolean }
-): Promise<boolean> {
-  if (options?.readHistory) {
-    const incomplete = await catchUpGoneRun(deps, record, journal, options.assertGoneRunCurrent)
-    if (incomplete && options.skipStaleOnIncomplete) {
-      return true
-    }
-  }
-  options?.assertGoneRunCurrent?.()
+): Promise<Omit<OpenedStructuredAgentSessionConversation, 'session'>> {
+  const assertCurrent = options?.assertGoneRunCurrent
+  const fg = Boolean(options?.readHistory && !options.skipStaleOnIncomplete && !assertCurrent)
   try {
-    await repairRunningUsageLimitTurn(journal, record.currentFence)
-    options?.assertGoneRunCurrent?.()
-    await settleStaleStructuredAgentSessionState({
-      journal,
-      sessionId: record.sessionId,
-      fence: record.currentFence,
-      acquisitionGeneration: null,
-      deathEvidence: record.ownerObservation.deathEvidence ?? null,
-      replaced: deps.store?.replacedRuntime(record.sessionId),
-      failureTextContext: structuredAgentSessionFailureWordsContext(record)
+    let transient = false
+    let running = await journal.reads.runningTurn({ root: true }).catch((error: unknown) => {
+      if (!fg || isPermanentJournalFailure(error)) {
+        throw error
+      }
+      const fields = { scope: 'open-gone-run-history', sessionId: record.sessionId, error }
+      deps.logger.warn("reading a gone agent's running turn on open failed", fields)
+      return undefined
     })
+    assertCurrent?.()
+    let repaired =
+      running === undefined &&
+      (await repairRunningUsageLimitTurn(journal, record.currentFence, undefined, (r) => {
+        running = r
+      }))
+    assertCurrent?.()
+    if (options?.readHistory && !repaired && running && isRootAgentJournalItem(running.item)) {
+      const incomplete = await catchUpGoneRun(deps, record, journal, assertCurrent, running.item)
+      assertCurrent?.()
+      if (incomplete && options.skipStaleOnIncomplete) {
+        return { incomplete: true }
+      }
+      transient = incomplete
+      running = await journal.reads.runningTurn({ root: true })
+      assertCurrent?.()
+    }
+    if (!repaired && running) {
+      repaired = await repairRunningUsageLimitTurn(journal, record.currentFence, running)
+      assertCurrent?.()
+    }
+    const prove = deps.agents?.registration(record.provider)?.adapter.proveGoneRunUsageLimit
+    const cap = fg && transient && !repaired && prove ? running?.item : undefined
+    const rep = deps.store?.replacedRuntime(record.sessionId)
+    const p = await pendingRepair.settleStaleAndCapturePendingRepair(record, journal, rep, cap)
+    return p ? { pendingGoneRunRepair: p } : {}
   } catch (error) {
-    if (options?.assertGoneRunCurrent && isPermanentJournalFailure(error)) {
+    assertCurrent?.()
+    if (assertCurrent && isPermanentJournalFailure(error)) {
       throw error
     }
-    // Best effort; next open/acquisition retries.
-    deps.logger.warn("settling a gone agent's work on open failed", {
-      scope: 'open-dead-generation',
-      sessionId: record.sessionId,
-      error
-    })
-    return true
+    const fields = { scope: 'open-dead-generation', sessionId: record.sessionId, error }
+    deps.logger.warn("settling a gone agent's work on open failed", fields)
+    return { incomplete: true }
   }
-  return false
 }
 
 /** A turn the gone run left running may have finished in the agent's own history; read that first. */
@@ -270,66 +288,46 @@ async function catchUpGoneRun(
   deps: Pick<StructuredAgentSessionConversationOpenDeps, 'logger' | 'agents'>,
   record: AgentSessionConversationView,
   journal: AgentSessionJournal,
-  assertCurrent?: () => void
+  assertCurrent?: () => void,
+  runningItem?: AgentJournalRenderItem
 ): Promise<boolean> {
   const adapter = deps.agents?.registration(record.provider)?.adapter
   if (!adapter?.catchUpGoneRun) {
     return false
   }
   try {
-    const running = await journal.reads.runningTurn()
-    assertCurrent?.()
-    if (running && isRootAgentJournalItem(running.item)) {
-      return (
-        (await adapter.catchUpGoneRun({ record, journal, logger: deps.logger, assertCurrent })) ===
-        'incomplete'
-      )
-    }
+    const input = { record, journal, runningItem, logger: deps.logger, assertCurrent }
+    return (await adapter.catchUpGoneRun(input)) === 'incomplete'
   } catch (error) {
     assertCurrent?.()
     if (assertCurrent && isPermanentJournalFailure(error)) {
       throw error
     }
     // Settlement goes on as it would without the history.
-    deps.logger.warn("reading a gone agent's history on open failed", {
-      scope: 'open-gone-run-history',
-      sessionId: record.sessionId,
-      error
-    })
+    const fields = { scope: 'open-gone-run-history', sessionId: record.sessionId, error }
+    deps.logger.warn("reading a gone agent's history on open failed", fields)
     return true
   }
-  return false
 }
 
 export function attachParamsForRecord(
   record: Pick<AgentSessionConversationView, 'sessionId' | 'location' | 'provider' | 'accountHome'>,
-  input: {
-    clientOperationId: string
-    expectedRuntimeFence: number
-  }
+  input: { clientOperationId: string; expectedRuntimeFence: number }
 ): AgentSessionAttachParams {
+  const { sessionId, location, provider, accountHome } = record
   const params: AgentSessionAttachParams = {
-    envelope: {
-      sessionId: record.sessionId,
-      clientOperationId: input.clientOperationId,
-      expectedRuntimeFence: input.expectedRuntimeFence,
-      payloadFingerprint: ''
-    },
-    location: record.location,
-    provider: record.provider,
-    agent: record.provider,
-    accountHome: record.accountHome,
+    envelope: { ...input, sessionId, payloadFingerprint: '' },
+    location,
+    provider,
+    agent: provider,
+    accountHome,
     runtimeKind: 'native'
   }
-  return {
-    ...params,
-    envelope: {
-      ...params.envelope,
-      payloadFingerprint: computeAgentSessionPayloadFingerprint({
-        method: 'agentSession.attach',
-        sessionId: record.sessionId,
-        fields: attachFingerprintFields(params)
-      })
-    }
-  }
+  const fields = attachFingerprintFields(params)
+  const payloadFingerprint = computeAgentSessionPayloadFingerprint({
+    method: 'agentSession.attach',
+    sessionId,
+    fields
+  })
+  return { ...params, envelope: { ...params.envelope, payloadFingerprint } }
 }

@@ -59,6 +59,7 @@ export function sameAgentCliUpdates(
         other.installedVersion === update.installedVersion &&
         other.latestVersion === update.latestVersion &&
         other.command === update.command &&
+        other.message === update.message &&
         other.runnable === update.runnable &&
         JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
       )

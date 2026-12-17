@@ -1,5 +1,6 @@
 import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import type { PooledRelayRun } from '../../../provider-relay/provider-relay-pooled-runs'
 import type { CodexLaunchAccountBinding } from '../codex-app-server-connection-types'
@@ -24,6 +25,15 @@ export function sameCodexRun(left: PooledRelayRun | null, right: PooledRelayRun 
     left?.workload === right?.workload &&
     left?.daemon.instance === right?.daemon.instance
   )
+}
+
+export class CodexKeptWorkActiveError extends KeptProviderRelayUnreachableError {
+  constructor(
+    sessionId: string,
+    readonly run: PooledRelayRun
+  ) {
+    super(sessionId, 'held-by-other')
+  }
 }
 
 export type CodexAccountTarget = Pick<CodexSharedServerSpec, 'launchAccount'> & {
