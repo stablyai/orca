@@ -9,7 +9,7 @@ import {
 
 type FloorSettings = Pick<
   AutomaticAccountSwitchSettings,
-  'automaticAccountSwitchFloors' | 'accountCooldowns'
+  'automaticAccountSwitchFloors' | 'accountCooldowns' | 'accountFallbackCooldowns'
 >
 type HostSelectionSettings = Partial<
   Pick<
@@ -92,18 +92,25 @@ export class HostAccountMutationQueue {
   private pickedAccountMarkCleared(
     settings: FloorSettings,
     picked: string | null
-  ): Pick<FloorSettings, 'accountCooldowns'> | null {
+  ): Pick<FloorSettings, 'accountCooldowns' | 'accountFallbackCooldowns'> | null {
     try {
       const key =
         picked === null || this.coveredBySystemDefault(picked)
           ? HOST_SYSTEM_DEFAULT_USAGE_IDS[this.provider]
           : picked
-      const marks = settings.accountCooldowns?.[this.provider]
-      if (!marks || !Object.hasOwn(marks, key)) {
+      const drop = (m: FloorSettings['accountCooldowns']) => {
+        const e = m?.[this.provider]
+        if (!e || !Object.hasOwn(e, key)) {
+          return undefined
+        }
+        const { [key]: _, ...rest } = e
+        return { ...m, [this.provider]: rest }
+      }
+      const [cd, fb] = [drop(settings.accountCooldowns), drop(settings.accountFallbackCooldowns)]
+      if (!cd && !fb) {
         return null
       }
-      const { [key]: _cleared, ...rest } = marks
-      return { accountCooldowns: { ...settings.accountCooldowns, [this.provider]: rest } }
+      return { ...(cd && { accountCooldowns: cd }), ...(fb && { accountFallbackCooldowns: fb }) }
     } catch (error) {
       // The pick already committed; a failed login read must not replace its result.
       console.warn('[accounts] Could not clear the picked account limit mark:', error)

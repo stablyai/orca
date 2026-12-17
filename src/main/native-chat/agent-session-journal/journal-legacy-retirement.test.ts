@@ -15,7 +15,7 @@ import {
 import { JournalLegacyIneligibleError } from './journal-legacy-retention-error'
 import { setLegacyJournalRetirementHost } from './journal-legacy-retirement-outcome'
 import { readLegacyProofSessions } from './journal-legacy-content-proof'
-import { removeLeftoverLegacyCompanions } from './journal-legacy-retirement-files'
+import * as held from './journal-legacy-retirement-held'
 
 function rename(filename: string, sessionId: string, name: string) {
   const db = new Database(filename)
@@ -44,15 +44,14 @@ function tabsAndRecords(db: Database.Database) {
   }
 }
 
-it('retires the converted original and clears leftover WAL and SHM on a later launch', async () => {
+it('retires the converted original and preserves the converted chats on a later launch', async () => {
   const { root, filename, db, launch, errors } = await profile()
-  writeFileSync(`${filename}-shm`, '')
   expect(journalDomainImportState(db, 'unopened').state).toBe('converting')
 
   await launch().run()
 
   expect(errors).toEqual([])
-  expect(companions(filename)).toEqual([])
+  expect(existsSync(filename)).toBe(false)
   expect(journalDomainImportState(db, 'unopened').state).toBe('ready')
   expect(
     db.prepare('SELECT COUNT(*) AS n FROM journal_items WHERE session_id=?').get('unopened')!.n
@@ -60,12 +59,6 @@ it('retires the converted original and clears leftover WAL and SHM on a later la
   const before = tabsAndRecords(db)
   // The next launch's older-Orca pass sees no original: no rescan, no tab or record change.
   await initializeJournalDomainDatabase(root)
-  expect(tabsAndRecords(db)).toEqual(before)
-  writeFileSync(`${filename}-wal`, '')
-  writeFileSync(`${filename}-shm`, 'index')
-  await launch().run()
-  expect(errors).toEqual([])
-  expect(companions(filename)).toEqual([])
   expect(tabsAndRecords(db)).toEqual(before)
 })
 
@@ -117,7 +110,7 @@ it('keeps the original whenever the store cannot prove it holds all of it', asyn
   await initializeJournalDomainDatabase(unrecorded.root)
   await unrecorded.launch().run()
   expect(companions(unrecorded.filename)).toContain(unrecorded.filename)
-  expect(String(unrecorded.errors.at(-1))).toContain('history this store lacks')
+  expect(unrecorded.errors.at(-1)).toMatchObject({ reason: 'source-history' })
 })
 
 it('after a downgrade to an older Orca, the re-upgrade takes its new chat and then retires that journal too', async () => {
@@ -133,7 +126,7 @@ it('after a downgrade to an older Orca, the re-upgrade takes its new chat and th
 
   // Once the reconcile took that chat, the store holds everything the new journal has.
   await launch('1.0.2').run()
-  expect(companions(filename)).toEqual([])
+  expect(existsSync(filename)).toBe(false)
   expect(journalDomainImportState(db, 'made-after-downgrade').state).toBe('ready')
 })
 
@@ -143,7 +136,7 @@ it('retires a store from its content, keeping chats deleted here deleted', async
   deleted.db.exec("DELETE FROM agent_session_records WHERE session_id='unopened'")
   deleted.db.exec("DELETE FROM journal_chat_state WHERE session_id='unopened'")
   await deleted.launch().run()
-  expect(companions(deleted.filename)).toEqual([])
+  expect(existsSync(deleted.filename)).toBe(false)
   expect(
     deleted.db.prepare("SELECT 1 FROM journal_chat_state WHERE session_id='unopened'").get()
   ).toBeUndefined()
@@ -155,7 +148,7 @@ it('retires a store from its content, keeping chats deleted here deleted', async
   })
   claimed.db.exec('DELETE FROM agent_session_attachment_claims')
   await claimed.launch().run()
-  expect(companions(claimed.filename)).toEqual([])
+  expect(existsSync(claimed.filename)).toBe(false)
   expect(
     claimed.db.prepare('SELECT upload_id,session_id FROM agent_session_attachment_claims').all()
   ).toEqual([{ upload_id: 'upload-1', session_id: 'unopened' }])
@@ -169,7 +162,7 @@ it('retires a store from its content, keeping chats deleted here deleted', async
     )
     .run()
   await renamedHere.launch().run()
-  expect(companions(renamedHere.filename)).toEqual([])
+  expect(existsSync(renamedHere.filename)).toBe(false)
 })
 
 it('accepts finished per-chat import markers earlier builds left behind', async () => {
@@ -178,7 +171,7 @@ it('accepts finished per-chat import markers earlier builds left behind', async 
   })
   await launch().run()
   expect(errors).toEqual([])
-  expect(companions(filename)).toEqual([])
+  expect(existsSync(filename)).toBe(false)
 })
 
 it('reopens the source to conversions when the lock helper fails', async () => {
@@ -208,7 +201,7 @@ it('keeps the original version of what both sides changed, then retires, with no
   await initializeJournalDomainDatabase(renamed.root)
   await renamed.launch().run()
   expect(renamed.errors).toEqual([])
-  expect(companions(renamed.filename)).toEqual([])
+  expect(existsSync(renamed.filename)).toBe(false)
   expect(original(renamed.db, 'unopened').record).toContain('Renamed in the older Orca')
 
   // Text an older Orca queued after the copy, on a converted chat this store doesn't hold.
@@ -217,7 +210,7 @@ it('keeps the original version of what both sides changed, then retires, with no
   queue(queued.filename, 'unopened', 'queued in the older Orca')
   await initializeJournalDomainDatabase(queued.root)
   await queued.launch().run()
-  expect(companions(queued.filename)).toEqual([])
+  expect(existsSync(queued.filename)).toBe(false)
   expect(JSON.stringify(original(queued.db, 'unopened').queued)).toContain(
     'queued in the older Orca'
   )
@@ -232,7 +225,7 @@ it('keeps the original version of what both sides changed, then retires, with no
   rename(deletedQueued.filename, 'unopened', 'Renamed after the chat was deleted here')
   await initializeJournalDomainDatabase(deletedQueued.root)
   await deletedQueued.launch().run()
-  expect(companions(deletedQueued.filename)).toEqual([])
+  expect(existsSync(deletedQueued.filename)).toBe(false)
   expect(JSON.stringify(original(deletedQueued.db, 'unopened').queued)).toContain(
     'queued after the chat was deleted here'
   )
@@ -256,7 +249,7 @@ it('keeps the original version of what both sides changed, then retires, with no
   expect(after.value).not.toBe(kept.value)
   expect(after.identity).toBe(kept.identity)
 
-  // Text an older Orca queued in a converted chat it no longer records is kept the same way.
+  // Text an older Orca queued in a converted chat it no longer records stays in the original.
   const unrecordedQueued = await profile()
   await unrecordedQueued.convert('unopened')
   const legacy = new Database(unrecordedQueued.filename)
@@ -265,17 +258,20 @@ it('keeps the original version of what both sides changed, then retires, with no
   queue(unrecordedQueued.filename, 'unopened', 'queued in an unrecorded chat')
   await initializeJournalDomainDatabase(unrecordedQueued.root)
   await unrecordedQueued.launch().run()
-  expect(companions(unrecordedQueued.filename)).toEqual([])
-  expect(JSON.stringify(original(unrecordedQueued.db, 'unopened').queued)).toContain(
-    'queued in an unrecorded chat'
-  )
+  expect(companions(unrecordedQueued.filename)).toContain(unrecordedQueued.filename)
+  expect(
+    unrecordedQueued
+      .source()
+      .prepare("SELECT body_json FROM queued_messages WHERE session_id='unopened'")
+      .get()?.body_json
+  ).toContain('queued in an unrecorded chat')
 
   // A later retirement of a restored original keeps its own version beside the first one.
   olderOrcaChat(queued.filename, 'unopened')
   queue(queued.filename, 'unopened', 'queued in a restored original')
   await initializeJournalDomainDatabase(queued.root)
   await queued.launch('1.0.2').run()
-  expect(companions(queued.filename)).toEqual([])
+  expect(existsSync(queued.filename)).toBe(false)
   expect(JSON.stringify(originals(queued.db, 'unopened').map((kept) => kept.queued))).toMatch(
     /queued in the older Orca.*queued in a restored original|queued in a restored original.*queued in the older Orca/
   )
@@ -283,7 +279,7 @@ it('keeps the original version of what both sides changed, then retires, with no
   // Where both sides already agree, nothing extra is kept.
   const same = await profile()
   await same.launch().run()
-  expect(companions(same.filename)).toEqual([])
+  expect(existsSync(same.filename)).toBe(false)
   expect(original(same.db, 'unopened')).toBeNull()
 })
 
@@ -293,47 +289,22 @@ it('accepts an import marker for an epoch a /clear replaced', async () => {
   })
   await launch().run()
   expect(errors).toEqual([])
-  expect(companions(filename)).toEqual([])
+  expect(existsSync(filename)).toBe(false)
 })
 
-it('finishes removing the absorbed WAL a removal left behind its main file, and no other', async () => {
-  const { filename, db, launch } = await profile()
-  await launch().run()
-  writeFileSync(`${filename}-wal`, 'absorbed frames')
-  const wal = statSync(`${filename}-wal`, { bigint: true })
-  const retiring = (ino: bigint) =>
-    JSON.stringify({
-      version: 2,
-      phase: 'retiring',
-      store: 'store',
-      proof: JSON.stringify({
-        wal: {
-          kind: 'nonempty',
-          size: String(wal.size),
-          ino: String(ino),
-          mtimeNs: String(wal.mtimeNs)
-        }
-      })
-    })
-  const save = (value: string) =>
-    db
-      .prepare(
-        "UPDATE agent_session_store_meta SET value=? WHERE key='journal.legacy-retirement.v2'"
-      )
-      .run(value)
-  save(retiring(wal.ino + 1n))
-  await launch().run()
-  expect(existsSync(`${filename}-wal`)).toBe(true)
-  save(retiring(wal.ino))
-  // Finishing the removal deletes too, so a build that keeps the file keeps these, and says so.
+it('reports companions after retiring the main and keeps them across launches', async () => {
+  const { filename, launch, errors } = await profile()
   const deferred: string[] = []
   setLegacyJournalRetirementHost({ report: async (event) => deferred.push(event.defer) > 0 })
   cleanup.push(() => setLegacyJournalRetirementHost(undefined))
-  await launch('1.0.1', true, undefined, undefined, false).run()
-  expect(existsSync(`${filename}-wal`)).toBe(true)
-  expect(deferred).toEqual(['leftover_files'])
+  writeFileSync(`${filename}-wal`, '')
+  writeFileSync(`${filename}-shm`, '')
   await launch().run()
-  expect(existsSync(`${filename}-wal`)).toBe(false)
+  expect(errors).toEqual([])
+  expect(deferred).toEqual(['leftover_files'])
+  expect(companions(filename)).toEqual([`${filename}-wal`, `${filename}-shm`])
+  await launch().run()
+  expect(companions(filename)).toEqual([`${filename}-wal`, `${filename}-shm`])
 })
 
 it('checks unsupported storage once per launch, not on every retry', async () => {
@@ -379,7 +350,7 @@ it('weighs drafts and queued text from content, keeping only what only the origi
   queue(unopened.filename, 'unopened', 'queued before the copy')
   await initializeJournalDomainDatabase(unopened.root)
   await unopened.launch().run()
-  expect(companions(unopened.filename)).toEqual([])
+  expect(existsSync(unopened.filename)).toBe(false)
 
   // A draft (record, no history) an older Orca renamed after the copy is kept the same way.
   const draft = await profile({
@@ -391,7 +362,7 @@ it('weighs drafts and queued text from content, keeping only what only the origi
   rename(draft.filename, 'draft', 'Draft renamed in the older Orca')
   await initializeJournalDomainDatabase(draft.root)
   await draft.launch().run()
-  expect(companions(draft.filename)).toEqual([])
+  expect(existsSync(draft.filename)).toBe(false)
   expect(original(draft.db, 'draft').record).toContain('Draft renamed in the older Orca')
 })
 
@@ -440,7 +411,7 @@ it('converts the copies the reconcile keeps, and keeps the original while a chat
   expect(journalDomainImportState(continued.db, copy).state).toBe('converting')
   await continued.launch().run()
   expect(continued.errors).toEqual([])
-  expect(companions(continued.filename)).toEqual([])
+  expect(existsSync(continued.filename)).toBe(false)
   expect(journalDomainImportState(continued.db, copy).state).toBe('ready')
 
   // A chat the reconcile recorded as failed took its revision without its content.
@@ -469,7 +440,7 @@ it('converts the copies the reconcile keeps, and keeps the original while a chat
   vi.advanceTimersByTime(60_000)
   await retirement.run()
   vi.useRealTimers()
-  expect(companions(comparing.filename)).toEqual([])
+  expect(existsSync(comparing.filename)).toBe(false)
 
   // A copy whose conversion failed is left for an open to retry; the proof only refuses.
   const failedCopy = await profile()
@@ -505,7 +476,7 @@ it('converts the copies the reconcile keeps, and keeps the original while a chat
   await initializeJournalDomainDatabase(goneCopy.root)
   await goneCopy.launch().run()
   expect(goneCopy.errors).toEqual([])
-  expect(companions(goneCopy.filename)).toEqual([])
+  expect(existsSync(goneCopy.filename)).toBe(false)
 
   // A chat too large for one reply fails the same way at every retry: refused once, not reconverted.
   const oversized = await profile({
@@ -550,7 +521,7 @@ it('converts the copies the reconcile keeps, and keeps the original while a chat
   vi.advanceTimersByTime(60_000)
   await twoCopiesRetirement.run()
   vi.useRealTimers()
-  expect(companions(twoCopies.filename)).toEqual([])
+  expect(existsSync(twoCopies.filename)).toBe(false)
   for (const copy of copies) {
     expect(journalDomainImportState(twoCopies.db, copy).state).toBe('ready')
   }
@@ -575,7 +546,7 @@ it('converts the copies the reconcile keeps, and keeps the original while a chat
     VALUES('journal.legacy-compare:deleted-in-older-orca','["epoch",9,null,null]')`)
   await stale.launch().run()
   expect(stale.errors).toEqual([])
-  expect(companions(stale.filename)).toEqual([])
+  expect(existsSync(stale.filename)).toBe(false)
 })
 
 it('resumes the proof where an earlier launch stopped, not from the first chat', async () => {
@@ -608,7 +579,7 @@ it('resumes the proof where an earlier launch stopped, not from the first chat',
   expect(cursors[0]).toMatchObject({ table: 0, check: true })
   expect(cursors[0]!.after).not.toBeNull()
   expect(many.errors.at(-1)).toMatchObject({ message: 'Orca quit' })
-  expect(companions(many.filename)).toEqual([])
+  expect(existsSync(many.filename)).toBe(false)
 })
 
 it('resumes after a deletion that did not go through, and checks what an older Orca pass added since', async () => {
@@ -631,7 +602,7 @@ it('resumes after a deletion that did not go through, and checks what an older O
   failDelete = false
   await retried.launch('1.0.1', true, flaky).run()
   expect(cursors[0]).toMatchObject({ table: 7, after: null, check: true })
-  expect(companions(retried.filename)).toEqual([])
+  expect(existsSync(retried.filename)).toBe(false)
 
   // A failure the reconcile records between launches refuses a resumed proof too.
   const failedSince = await profile()
@@ -666,7 +637,7 @@ it('keeps a chat deleted here from a journal written before some queue columns e
   older.db.exec("DELETE FROM journal_chat_state WHERE session_id='unopened'")
   await older.launch().run()
   expect(older.errors).toEqual([])
-  expect(companions(older.filename)).toEqual([])
+  expect(existsSync(older.filename)).toBe(false)
   expect(JSON.stringify(original(older.db, 'unopened').queued)).toContain(
     'queued in an older journal'
   )
@@ -700,9 +671,9 @@ it('converts nothing for the proof or its copies below the disk floor, and both 
     expect(journalDomainImportState(chat.db, 'unopened').state).toBe(
       converted ? 'ready' : 'converting'
     )
-    expect(companions(chat.filename).length > 0).toBe(!converted)
+    expect(existsSync(chat.filename)).toBe(!converted)
     expect(copy.state).toBe(converted ? 'ready' : 'converting')
-    expect(companions(copy.filename).length > 0).toBe(!converted)
+    expect(existsSync(copy.filename)).toBe(!converted)
     expect(String(copy.errors.at(-1) ?? '')).toContain(converted ? '' : 'deferred for storage')
   }
 })
@@ -721,19 +692,26 @@ it('a kill switch that lands after the lock is taken keeps the original', async 
   expect(existsSync(filename)).toBe(true)
 })
 
-it('a kill switch that lands after companion lstat keeps the leftover WAL and SHM', async () => {
-  const { filename } = await profile()
-  unlinkSync(filename)
-  writeFileSync(`${filename}-wal`, '')
-  writeFileSync(`${filename}-shm`, 'index')
-  let admitted = true
-
-  await removeLeftoverLegacyCompanions(filename, undefined, () => {
-    admitted = false
-    return admitted
-  })
-
-  expect(companions(filename)).toEqual([`${filename}-wal`, `${filename}-shm`])
+it('keeps the original if the owner changes during the final identity read', async () => {
+  const { filename, launch, errors } = await profile()
+  let owns = true
+  const unchanged = held.legacySourceUnchanged
+  const lock = async (name: string) => {
+    vi.spyOn(held, 'legacySourceUnchanged').mockImplementationOnce(async (...args) => {
+      const same = await unchanged(...args)
+      owns = false
+      return same
+    })
+    return fakeLease(name)
+  }
+  try {
+    await launch('1.0.1', () => owns, lock).run()
+    expect(errors).toEqual([])
+    expect(owns).toBe(false)
+    expect(existsSync(filename)).toBe(true)
+  } finally {
+    vi.restoreAllMocks()
+  }
 })
 
 it('a launch whose cohort kept the original deletes it once the rollout block admits it', async () => {
@@ -776,7 +754,7 @@ it('a launch admitted mid-run waits for an idle boundary before deleting a kept 
   expect(existsSync(filename)).toBe(true)
 })
 
-it('a launch that deferred leftover companions while deletion was off removes them once admitted', async () => {
+it('a launch that deferred leftover companions while deletion was off keeps them once admitted', async () => {
   const { filename, launch, errors } = await profile()
   unlinkSync(filename)
   writeFileSync(`${filename}-wal`, '')
@@ -790,5 +768,5 @@ it('a launch that deferred leftover companions while deletion was off removes th
   admitted = true
   await retirement.run()
   expect(errors).toEqual([])
-  expect(companions(filename)).toEqual([])
+  expect(companions(filename)).toEqual([`${filename}-wal`, `${filename}-shm`])
 })

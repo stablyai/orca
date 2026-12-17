@@ -4,9 +4,11 @@ import {
   type AgentCliUpdateAgent
 } from '../../shared/agent-launch/installation/agent-cli-update'
 import { agentCliUpdateDefinition, agentCliUpdaterLimits } from './agent-cli-update-agents'
+import { updatePlan } from './agent-cli-update-plan'
+import type { OwnAgentCli } from './agent-cli-own-install'
 import { SILENT_DOWNLOAD_UPDATER_MAX_MS, UPDATER_MAX_MS } from './agent-cli-updater-process'
 
-const SELF_UPDATE = { runnable: true, args: ['update'] }
+const SELF_UPDATE = { runnable: true, args: ['update'] } as const
 const claude = agentCliUpdateDefinition('claude')
 const STABLE_CASK = '/opt/homebrew/Caskroom/claude-code/2.1.326/claude'
 const platform = process.platform
@@ -51,6 +53,72 @@ describe('claude release source', () => {
     ]
   ])('%s', (realPath, source) => {
     expect(claude.latest('2.1.332', realPath)).toEqual(source)
+  })
+})
+
+describe('codex release source', () => {
+  const CODEX_CASK = { kind: 'homebrew-cask', cask: 'codex' }
+  const CODEX_GITHUB = { kind: 'github', repo: 'openai/codex', tagPrefix: 'rust-v' }
+
+  it.each([
+    // `codex update` runs `brew upgrade --cask codex`, which installs the cask's version.
+    ['/opt/homebrew/Caskroom/codex/0.177.4/codex-aarch64-apple-darwin', CODEX_CASK],
+    ['/usr/local/Caskroom/codex/0.177.4/codex-x86_64-apple-darwin', CODEX_CASK],
+    ['/usr/local/lib/node_modules/@openai/codex/bin/codex.js', CODEX_GITHUB],
+    ['/Users/a/.codex/packages/standalone/releases/0.177.4/codex', CODEX_GITHUB],
+    // Another manager's keg is not Codex's cask.
+    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', CODEX_GITHUB]
+  ])('%s', (realPath, source) => {
+    expect(agentCliUpdateDefinition('codex').latest('0.177.4', realPath)).toEqual(source)
+  })
+})
+
+// An install in the agent's own keg is compared with Homebrew; its own update runs only where it drives brew.
+describe('Homebrew-owned installs', () => {
+  const BREW = '/home/linuxbrew/.linuxbrew'
+  const cask = (name: string) => ({ kind: 'homebrew-cask', cask: name })
+  const formula = (name: string) => ({ kind: 'homebrew-formula', formula: name })
+  const npm = (name: string) => ({ kind: 'npm', package: name })
+  const brew = (keg: string) => ({ runnable: false, command: `brew upgrade ${keg}` })
+  const UPGRADE = { runnable: true, args: ['upgrade'] }
+  const CODEX_CASK = 'Caskroom/codex/0.177.4/bin/codex'
+  const KIMI =
+    'Cellar/kimi-code/2.10.0/libexec/lib/node_modules/@moonshot-ai/kimi-code/dist/main.mjs'
+
+  it.each([
+    ['codex', 'darwin', '0.177.4', `/opt/homebrew/${CODEX_CASK}`, cask('codex'), SELF_UPDATE],
+    [
+      'codex',
+      'darwin',
+      '0.177.4',
+      `/Users/a/brew/${CODEX_CASK}`,
+      cask('codex'),
+      brew('--cask codex')
+    ],
+    ['codex', 'linux', '0.177.4', `${BREW}/${CODEX_CASK}`, cask('codex'), brew('--cask codex')],
+    [
+      'opencode',
+      'linux',
+      '2.5.0',
+      `${BREW}/Cellar/opencode/2.5.0/bin/opencode`,
+      formula('opencode'),
+      UPGRADE
+    ],
+    // The tap's OpenCode 1 shares the keg name and never moves to Homebrew Core's 2.x.
+    [
+      'opencode',
+      'darwin',
+      '1.19.5',
+      '/opt/homebrew/Cellar/opencode/1.19.5/bin/opencode',
+      npm('opencode-ai'),
+      UPGRADE
+    ],
+    ['kimi', 'linux', '2.10.0', `${BREW}/${KIMI}`, formula('kimi-code'), brew('kimi-code')]
+  ] as const)('%s on %s, %s at %s', (agent, os, installed, realPath, source, plan) => {
+    Object.defineProperty(process, 'platform', { configurable: true, value: os })
+    const definition = agentCliUpdateDefinition(agent)
+    expect(definition.latest(installed, realPath)).toEqual(source)
+    expect(definition.plan(installed, realPath)).toEqual(plan)
   })
 })
 
@@ -109,17 +177,40 @@ describe('manual updates clients read from host plans', () => {
   })
 })
 
-describe('mimo-code update plan', () => {
-  const mimo = agentCliUpdateDefinition('mimo-code')
+// Volta runs the package it installed, which neither the CLI's own update nor npm replaces.
+describe('Volta-owned installs', () => {
+  const VOLTA = 'C:\\Users\\a\\AppData\\Local\\Volta'
+  const volta = (pkg: string) => ({ runnable: false, command: `volta install ${pkg}@latest` })
 
   it.each([
+    ['codex', '0.177.3', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
+    ['codex', '0.120.0', `${VOLTA}\\bin\\codex.cmd`, volta('@openai/codex')],
+    ['codex', '0.177.3', '/Users/a/.volta/bin/volta-shim', volta('@openai/codex')],
+    ['codex', '0.177.3', '/opt/homebrew/Cellar/volta/2.0.2/bin/volta-shim', volta('@openai/codex')],
+    ['opencode2', '2.4.2', `${VOLTA}\\bin\\opencode2.cmd`, volta('@opencode/cli')],
+    ['opencode', '2.4.2', `${VOLTA}\\bin\\opencode.cmd`, volta('@opencode/cli')],
+    ['opencode', '1.19.6', `${VOLTA}\\bin\\opencode.cmd`, volta('opencode-ai')],
+    // npm globals under a Volta Node are ordinary npm installs.
     [
-      '/opt/homebrew/Cellar/mimo-code/0.1.18/bin/mimo',
-      { runnable: false, command: 'brew upgrade mimo-code' }
+      'codex',
+      '0.177.3',
+      `${VOLTA}\\tools\\image\\node\\22.23.4\\node_modules\\@openai\\codex\\bin\\codex.js`,
+      SELF_UPDATE
     ],
-    ['/opt/homebrew/Cellar/mise/2026.11.0/bin/mise', { runnable: true, args: ['upgrade'] }]
-  ])('%s', (realPath, plan) => {
-    expect(mimo.plan('0.1.15', realPath)).toEqual(plan)
+    [
+      'codex',
+      '0.177.3',
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@openai\\codex\\bin\\codex.js',
+      SELF_UPDATE
+    ],
+    [
+      'opencode2',
+      '2.4.2',
+      'C:\\Users\\a\\AppData\\Roaming\\npm\\node_modules\\@opencode\\cli\\bin\\opencode2.exe',
+      { runnable: true, args: ['upgrade'] }
+    ]
+  ] as const)('%s %s at %s', (agent, installed, realPath, plan) => {
+    expect(agentCliUpdateDefinition(agent).plan(installed, realPath)).toEqual(plan)
   })
 })
 
@@ -193,6 +284,39 @@ describe('cursor and grok unified CLI release sources', () => {
     expect(parse('2026.12.04-3564be9')).toBe('2026.12.04')
     expect(parse('grok 2.0.15 (f5c6f2a85b5a, public 1.0.106) [unified]')).toBe('2.0.15')
     expect(parse('grok 2.0.18-alpha.1 (abc123, public 1.0.106) [unified]')).toBe('2.0.18-alpha.1')
+  })
+})
+
+// An install this account can't write is explained, not offered; another tool's command still applies.
+describe('installs this account cannot write', () => {
+  const found = (realPath: string, command = 'cli'): OwnAgentCli => ({
+    program: '/usr/bin/cli',
+    realPath,
+    env: {},
+    command,
+    version: { prefixArgs: [], env: {} },
+    unwritableDirectory: '/usr/lib/cli'
+  })
+  const EXPLAINED = { runnable: false, message: expect.stringContaining('/usr/lib/cli') }
+
+  it.each([
+    ['codex', '/usr/bin/codex', EXPLAINED],
+    // npm, and the CLI's own command run by hand, can't write there either.
+    ['aug', '/usr/lib/node_modules/@augmentcode/auggie/augment.mjs', EXPLAINED],
+    ['devin', '/usr/bin/devin', EXPLAINED],
+    // Copilot runs the newest copy its updater writes to the user's cache.
+    ['copilot', '/usr/bin/copilot', SELF_UPDATE],
+    // A launcher that runs a copy kept in the user's home needs no write access to its own folder.
+    ['qwen-code', '/usr/local/bin/qwen', SELF_UPDATE],
+    ['hermes', '/usr/local/bin/hermes', { runnable: false, command: 'hermes update' }],
+    // A Volta-owned copy updates through Volta, wherever its shim lives.
+    [
+      'codex',
+      '/usr/lib/volta/volta-shim',
+      { runnable: false, command: 'volta install @openai/codex@latest' }
+    ]
+  ] as const)('%s at %s', (agent, realPath, plan) => {
+    expect(updatePlan(agent, found(realPath, agent), '1.0.0')).toMatchObject(plan)
   })
 })
 

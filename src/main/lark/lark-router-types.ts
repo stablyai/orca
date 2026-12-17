@@ -14,6 +14,7 @@ export type LarkRoutedMessage = {
   role: 'owner' | 'member'
   senderName?: string
   isGroup: boolean
+  mentionedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
@@ -26,7 +27,6 @@ export type LarkPendingPrompt = {
   kind: 'approval' | 'question'
   title: string
   openMessageId: string
-  ownerOnly: boolean
   options?: readonly { id: string; label: string }[]
 }
 
@@ -38,9 +38,9 @@ export type LarkRouterDeps = {
   sendNotice: (
     app: LarkAppCredential,
     event: LarkInboundMessageEvent,
-    text: string,
-    kind?: 'unauthorized' | 'unsupported'
-  ) => Promise<void>
+    text: string
+  ) => Promise<boolean | void>
+  sendNote?: (app: LarkAppCredential, event: LarkInboundMessageEvent, text: string) => Promise<void>
   onOwnerPaired?: (app: LarkAppCredential, ownerOpenId: string, chatId: string) => Promise<void>
   onPromptAnswer?: (
     prompt: LarkPendingPrompt,

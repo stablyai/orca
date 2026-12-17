@@ -1,6 +1,7 @@
 // The newest release of each agent CLI users install themselves, looked up at most hourly.
 
 import { z } from 'zod'
+import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { getMainHttpClient } from '../network/http-client'
 import {
@@ -32,6 +33,7 @@ export type AgentCliReleaseSource =
   | { kind: 'claude-npm' }
   | { kind: 'npm'; package: string }
   | { kind: 'homebrew-cask'; cask: string }
+  | { kind: 'homebrew-formula'; formula: string }
   | { kind: 'github'; repo: string; tagPrefix: string }
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
@@ -52,6 +54,9 @@ export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 const versionFieldSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
+const formulaSchema = lazyZodSchema(() =>
+  z.object({ versions: z.object({ stable: z.string().regex(VERSION) }) })
+)
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
@@ -102,10 +107,15 @@ async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
   return versionFieldSchema.parse(await fetchJson(url)).version
 }
 
-// The version `brew upgrade` installs, which can trail the release the cask follows.
+// The version `brew upgrade` installs, which can trail the release the cask or formula follows.
 async function homebrewCaskVersion(cask: string): Promise<string> {
   const url = `https://formulae.brew.sh/api/cask/${encodeURIComponent(cask)}.json`
   return versionFieldSchema.parse(await fetchJson(url)).version
+}
+
+async function homebrewFormulaVersion(formula: string): Promise<string> {
+  const url = `https://formulae.brew.sh/api/formula/${encodeURIComponent(formula)}.json`
+  return formulaSchema.parse(await fetchJson(url)).versions.stable
 }
 
 async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
@@ -168,12 +178,19 @@ const refreshClaude = createAgentCliCachedLookup('Claude release', async () => {
   if (!CLAUDE_MANAGED_RUNTIME.refreshPin) {
     return false
   }
-  await CLAUDE_MANAGED_RUNTIME.refreshPin(AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS))
+  await CLAUDE_MANAGED_RUNTIME.refreshPin()
   return true
 })
 
 async function refreshClaudeLatest(): Promise<AgentCliLookupResult<string>> {
-  const refresh = await refreshClaude.withFreshness({ onDemandTtlMs: 0 })
+  // Leave a slow shared lookup running so the next check can use its cached answer.
+  const refresh = await waitForPromiseWithSignal(
+    refreshClaude.withFreshness({ onDemandTtlMs: 0 }),
+    AbortSignal.timeout(RELEASE_LOOKUP_TIMEOUT_MS)
+  ).catch((error: unknown) => {
+    console.warn('[agent-cli-update] Claude release lookup failed:', error)
+    return { value: false, fresh: false }
+  })
   const pin = CLAUDE_MANAGED_RUNTIME.pinWithFreshness?.()
   return {
     value: (pin ? pin.value : CLAUDE_MANAGED_RUNTIME.pin())?.version ?? null,
@@ -201,6 +218,10 @@ export async function latestAgentCliReleaseWithFreshness(
       return lookUpVersion(`npm ${source.package}`, () => npmDistTagVersion(source.package))
     case 'homebrew-cask':
       return lookUpVersion(`Homebrew ${source.cask}`, () => homebrewCaskVersion(source.cask))
+    case 'homebrew-formula':
+      return lookUpVersion(`Homebrew formula ${source.formula}`, () =>
+        homebrewFormulaVersion(source.formula)
+      )
     case 'github':
       return lookUpVersion(`GitHub ${source.repo}`, () =>
         githubLatest(source.repo, source.tagPrefix)

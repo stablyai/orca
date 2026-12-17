@@ -9,11 +9,14 @@ import {
   showWindowWithoutStealingFocus
 } from './activation/foreground-activation-policy'
 import { installPrivilegedWindowNavigationPolicy } from './security/privileged-window-navigation'
+import { attachWindowActivityRelay } from './main-window/main-window-activity'
 import { installMainWindowWebviewSecurity } from './security/main-window-webview-security'
+import { installWebviewHtmlFullscreenEscape } from './presentation/webview-html-fullscreen-escape'
+import { installBrowserClientPageRendererLifecycle } from '../browser/client-pages/renderer/browser-client-page-renderer-runtime'
 import type { KeybindingOverrides } from '../../shared/keybindings/types'
 import { installCompanionWindowZoom } from './companion-window-zoom'
 import {
-  installSecondaryFullWindowZoomRouting,
+  installSecondaryFullWindowInputRouting,
   resolveMainWindowZoomLevel
 } from './secondary-window-zoom'
 import { sharedPreloadWindowArguments } from './shared-preload-window-arguments'
@@ -31,6 +34,7 @@ import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overl
 import { applyAsyncWindowIcon } from './desktop-integration/async-window-icon'
 import {
   clampUIZoomLevel,
+  setUIZoomLevelIfChanged,
   uiZoomFactorFromLevel
 } from '../../shared/app-lifecycle/windows/ui-zoom-level'
 import { ensureAppWindowChromeIpcInstalled } from './app-window-chrome-ipc'
@@ -54,6 +58,7 @@ import {
   restorableWindowBounds
 } from './presentation/remembered-window-bounds'
 import type { WindowRect } from './presentation/window-bounds-validation'
+import { trackSecondaryWindowUnresponsive } from './renderer-recovery/unresponsive-transition-trace'
 
 export type OpenAppWindowOptions = {
   kind: AppWindowKind
@@ -129,13 +134,14 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   const hasNativeTitleBarOverlay =
     !companion && usesNativeTitleBarOverlay(process.platform, linuxTilingWindowMode)
 
+  const initiallyShown = false
   const window = new BrowserWindow({
     width: savedBounds?.width ?? size.width,
     height: savedBounds?.height ?? size.height,
     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
     ...minimum,
     title: options.title(),
-    show: false,
+    show: initiallyShown,
     autoHideMenuBar: true,
     ...(companion
       ? {
@@ -179,6 +185,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     }
     window.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
     window.webContents.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
+    attachWindowActivityRelay(window, initiallyShown)
   }
 
   registerAppWindow(window, {
@@ -186,6 +193,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
     restore: options.restore,
     windowKey: resolvedWindowKey
   })
+  trackSecondaryWindowUnresponsive(window, kind)
   installPrivilegedWindowNavigationPolicy(window.webContents)
   if (companion) {
     // Isolated sessions do not inherit the main session's deny-by-default permission policy.
@@ -196,6 +204,8 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
   } else {
     applyAsyncWindowIcon(window, settings?.appIcon)
     installMainWindowWebviewSecurity(window)
+    installWebviewHtmlFullscreenEscape(window)
+    installBrowserClientPageRendererLifecycle(window.webContents, { primary: false })
     if (pumpHiddenFrames) {
       stopHiddenWindowFramePumpOnShow(window)
     }
@@ -211,7 +221,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       const level = clampUIZoomLevel(
         options.getInitialZoomLevel?.() ?? resolveMainWindowZoomLevel(nativeSettings)
       )
-      window.webContents.setZoomLevel(level)
+      setUIZoomLevelIfChanged(window.webContents, level)
       if (!companion) {
         syncWindowChrome(window, uiZoomFactorFromLevel(level))
       }
@@ -249,11 +259,11 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
       }
     })
   }
-  let disposeZoomRouting: (() => void) | null = null
+  let disposeInputRouting: (() => void) | null = null
   if (companion) {
     installCompanionWindowZoom(window, options.getKeybindings)
   } else {
-    disposeZoomRouting = installSecondaryFullWindowZoomRouting(window, {
+    disposeInputRouting = installSecondaryFullWindowInputRouting(window, {
       nativeSettings,
       getKeybindings: options.getKeybindings
     })
@@ -286,7 +296,7 @@ export function openAppWindow(options: OpenAppWindowOptions): BrowserWindow {
 
   window.on('closed', () => {
     mainI18n.off('languageChanged', updateTitle)
-    disposeZoomRouting?.()
+    disposeInputRouting?.()
     options.onClosed?.(window)
   })
 

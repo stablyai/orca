@@ -21,7 +21,7 @@ export function botDiscordErrorMessage(code: string, hostName: string | null): s
     case 'discord_capacity_reached':
       return translate(
         'bots.discord.errors.capacityReached',
-        'Discord beta is at capacity right now. We’ll let you know when more spots open.'
+        "Orca can't be added to more Discord servers right now. Try again later."
       )
     case 'not_linked':
       return translate(

@@ -1,5 +1,5 @@
 import React from 'react'
-import { useTranslation } from 'react-i18next'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   Code,
   Eye,
@@ -124,7 +124,7 @@ export default function EditorViewToggle({
   customEditorTitles
 }: EditorViewToggleProps): React.JSX.Element {
   // Metadata uses getters; subscribe here so language changes repaint labels.
-  useTranslation()
+  useUiLanguageRevision()
   return (
     <TooltipProvider>
       <ToggleGroup
