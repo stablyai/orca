@@ -3,7 +3,6 @@ import { clipboardFormatSnapshot } from './clipboard-formats'
 import { readClipboardPlainText } from './clipboard-plain-text-read'
 import { readClipboardCopiedFilePaths } from './clipboard-copied-file-paths'
 import { readClipboardImageSource } from './clipboard-image-source'
-import { clipboardFormatsIncludeImage } from '../../../shared/clipboard/clipboard-image'
 import { clipboardHtmlMayHaveLinks } from '../../../shared/clipboard/clipboard-link-html'
 import { assertClipboardTextWithinLimitWithYield } from '../../../shared/clipboard/clipboard-text'
 import {
@@ -41,13 +40,6 @@ export async function readClipboardPasteContent(
     return { text, filePaths, linkHtml, hasImage }
   } catch (error) {
     const imageProbeError = error instanceof Error ? error.message : String(error)
-    // Prefer MIME membership over "no image" when the source reader fails: CSV paste
-    // must not clear a selection just because the probe threw on an image-only board.
-    try {
-      const hasImage = clipboardFormatsIncludeImage(await reader.availableFormats())
-      return { text, filePaths, linkHtml, hasImage, imageProbeError }
-    } catch {
-      return { text, filePaths, linkHtml, hasImage: false, imageProbeError }
-    }
+    return { text, filePaths, linkHtml, hasImage: false, imageProbeError }
   }
 }
