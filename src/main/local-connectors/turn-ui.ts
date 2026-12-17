@@ -91,6 +91,41 @@ export class LocalTurnUi<M, R = string> {
     return slot
   }
 
+  activeSlot(extId: string): ActiveTurnSlot<M, R> | undefined {
+    const live = this.turns.get(extId)?.at(-1)
+    if (live?.active && live.statusRef !== undefined) {
+      return live
+    }
+    for (const slot of this.opening) {
+      if (slot.externalId === extId && slot.active) {
+        return slot
+      }
+    }
+    return undefined
+  }
+
+  async joinSlot(slot: ActiveTurnSlot<M, R>, deliveryId: string): Promise<boolean> {
+    if (!slot.active || slot.statusRef === undefined) {
+      return false
+    }
+    if (!slot.deliveryIds.includes(deliveryId)) {
+      slot.deliveryIds.push(deliveryId)
+      await this.persist(slot)
+    }
+    return true
+  }
+
+  trimSlotDeliveries(slot: ActiveTurnSlot<M, R>, answered: ReadonlySet<string>): boolean {
+    const remaining = slot.deliveryIds.filter((id) => !answered.has(id))
+    if (remaining.length === 0) {
+      return false
+    }
+    if (remaining.length < slot.deliveryIds.length) {
+      slot.deliveryIds.splice(0, slot.deliveryIds.length, ...remaining)
+    }
+    return true
+  }
+
   bindTurnId(extId: string, turnId: number, deliveryId?: string): void {
     const q = this.turns.get(extId)
     const s =
@@ -173,8 +208,8 @@ export class LocalTurnUi<M, R = string> {
     return slot
   }
 
-  shiftTurn(extId: string): ActiveTurnSlot<M, R> | undefined {
-    const ended = this.pop(extId)
+  shiftTurn(extId: string, only?: ActiveTurnSlot<M, R>): ActiveTurnSlot<M, R> | undefined {
+    const ended = this.pop(extId, only)
     if (ended) {
       this.stopSlot(ended, true)
     }

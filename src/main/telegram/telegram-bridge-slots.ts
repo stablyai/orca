@@ -5,9 +5,8 @@ import type { ConnectorAckReactions } from '../external-conversations/connector-
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
-import type { ConnectorStartInput } from '../external-conversations/external-conversation-types'
 import { LocalTurnUi, type ActiveTurnSlot } from '../local-connectors/turn-ui'
-import type { TelegramConversationTarget, TelegramRoutedMessage } from './telegram-addressing'
+import type { TelegramConversationTarget } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { buildStopKeyboard, telegramReplyAccount } from './telegram-bridge-delivery'
@@ -15,6 +14,7 @@ import { handleTelegramTurnEndReply } from './telegram-reply-drain'
 import type { TelegramStateStore } from './telegram-state-store'
 
 const TYPING_REFRESH_MS = 4_500
+const MAX_UNBOUND_SLOT_TTL_MS = 10 * 60_000
 
 export const telegramDeliveryId = (botId: string, chatId: number, msgId: number): string =>
   `tg:${botId}:${chatId}:${msgId}`
@@ -81,7 +81,10 @@ export function createTelegramTurnUi(p: {
           if (!slot.active) {
             return
           }
-          if (isTurnGone(slot.externalId, slot)) {
+          if (
+            isTurnGone(slot.externalId, slot) ||
+            (slot.turnId === undefined && now() - slot.startedAt >= MAX_UNBOUND_SLOT_TTL_MS)
+          ) {
             void ui.finishSlot(slot.externalId, slot).then(() => onGone?.(slot))
             return
           }
@@ -159,8 +162,28 @@ export function createTelegramTurnUi(p: {
 export async function finishTelegramTurns(
   ui: TelegramTurnUi,
   externalId: string,
-  count: number
+  count: number,
+  deliveryIds?: readonly string[]
 ): Promise<TelegramTurnSlot | undefined> {
+  if (deliveryIds?.length) {
+    const ids = new Set(deliveryIds)
+    const matched = (ui.turns.get(externalId) ?? []).filter((s) =>
+      s.deliveryIds.some((id) => ids.has(id))
+    )
+    if (matched.length > 0) {
+      let first: TelegramTurnSlot | undefined
+      for (const slot of matched) {
+        if (ui.trimSlotDeliveries(slot, ids)) {
+          await ui.persist(slot)
+          first ??= slot
+        } else {
+          const finished = await ui.finishSlot(externalId, slot)
+          first ??= finished
+        }
+      }
+      return first
+    }
+  }
   const first = await ui.finishSlot(externalId)
   for (let i = 1; i < count; i += 1) {
     await ui.finishSlot(externalId)
@@ -233,31 +256,6 @@ export async function sweepTelegramOrphanStatuses(params: {
   }
 }
 
-export function buildTelegramStartInput(
-  routed: TelegramRoutedMessage,
-  text: string,
-  images: string[]
-): ConnectorStartInput {
-  return {
-    agent: routed.bot.agent,
-    target: { kind: 'bot', botId: routed.bot.id },
-    prompt: text,
-    asker: {
-      userId: routed.senderId,
-      name: routed.senderName,
-      role: routed.role,
-      place: {
-        kind: routed.isDm ? 'direct_message' : 'group_message',
-        id: routed.message.chat.title ?? `@${routed.botRef.botUsername}`
-      },
-      text,
-      context: routed.context
-    },
-    reply: { account: telegramReplyAccount(routed.target.telegramBotId) },
-    ...(images.length > 0 ? { images } : {})
-  }
-}
-
 /** Handles turn-ended fallback delivery, drain, and slot/ack cleanup for one Telegram conversation. */
 export async function settleTelegramTurnEnd(params: {
   ui: TelegramTurnUi
@@ -286,14 +284,32 @@ export async function settleTelegramTurnEnd(params: {
         : ackReactions.clearConversation(botId, extId, true)
   })
   const head = ui.turns.get(externalId)?.[0]
+  const headIdsBefore = head ? [...head.deliveryIds] : []
   await params.drainReplies(telegramBotId)
   // Same head means the drain answered nothing here; otherwise the head is the next queued message.
   // While a retry waits, the reply may still be owed, and its retry closes this slot itself.
-  if (head && ui.turns.get(externalId)?.[0] === head && !retryTimers.has(telegramBotId)) {
+  const drainTrimmed = Boolean(head && headIdsBefore.some((id) => !head.deliveryIds.includes(id)))
+  if (
+    head &&
+    ui.turns.get(externalId)?.[0] === head &&
+    !drainTrimmed &&
+    !retryTimers.has(telegramBotId)
+  ) {
     const clearAck = !fallbackDelivered && !(event.stateOnly && params.hasJournal)
-    await ui.finishSlot(externalId)
-    if (clearAck) {
-      await ackReactions.clear(telegramBotId, head.deliveryIds)
+    const endedId =
+      event.answerDeliveryId && head.deliveryIds.includes(event.answerDeliveryId)
+        ? event.answerDeliveryId
+        : undefined
+    if (endedId && ui.trimSlotDeliveries(head, new Set([endedId]))) {
+      await ui.persist(head)
+      if (clearAck) {
+        void ackReactions.clear(telegramBotId, [endedId]).catch(() => undefined)
+      }
+    } else {
+      await ui.finishSlot(externalId)
+      if (clearAck) {
+        void ackReactions.clear(telegramBotId, head.deliveryIds).catch(() => undefined)
+      }
     }
   }
 }

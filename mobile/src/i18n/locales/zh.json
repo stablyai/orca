@@ -3056,6 +3056,21 @@
       "workspaceCount_one": "{{count}} 个工作区",
       "workspaceCount_other": "{{count}} 个工作区",
       "workspaceListUnavailable": "无法获取工作区列表"
+    },
+    "search": {
+      "placeholder": "搜索或新建",
+      "start": "新建",
+      "newWorkspace": "新建工作区",
+      "newBot": "新建 Bot",
+      "workspaces": "工作区",
+      "agents": "智能体",
+      "noResults": "没有与“{{query}}”匹配的 Bot、工作区或智能体。",
+      "hint": "搜索所有电脑上的 Bot、工作区和智能体。"
+    },
+    "start": {
+      "title": "新建",
+      "sideChatWith": "发起支线聊天",
+      "allBots": "所有 Bot"
     }
   },
   "hooks": {

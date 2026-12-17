@@ -27,7 +27,8 @@ export type ConnectorMachine = {
   ownerName?: () => string
   seam: () => ExternalConversationSeam | null
   conversationHost: () => ExternalConversationHost
-  bots: (read?: 'cached') => ConnectorBot[]
+  bots: () => ConnectorBot[]
+  previewBots?: () => (account: string | null) => ConnectorBot[]
   /** A bounded wait, never rejecting, for what `bots` reads asynchronously: the first hello is whole. */
   beforeFirstHello?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
@@ -70,6 +71,8 @@ export type ConnectorMachine = {
   itemAnswer?: (
     delivery: Extract<ConnectorDelivery, { kind: 'item_answer' }>
   ) => Promise<ConnectorDeliveryResult>
+  /** Whether this host opted into Slack item-question cards (`experimentalSlackQuestionCards`). */
+  itemAskCardsEnabled?: () => boolean
   /** The cloud took a hello: what it takes now, and the hooks deleted while this machine was away. */
   helloAnswered?: (answer: { webhookTombstones?: string[] }) => void
   /** Signed out or switched account: drop what the linked conversations' cloud was last shown. */

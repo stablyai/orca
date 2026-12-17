@@ -11,7 +11,14 @@ import type { ConversationBots } from './external-conversation-bots'
 import type { AskerImages } from './connector-asker-images'
 import type { ConversationChat, ConversationChatHost } from './external-conversation-chat'
 import type { ConversationEvent, ConversationEventsDeps } from './external-conversation-events'
+import type { ConversationKey } from './external-conversation-types'
 import type { ConversationWorkersHost } from './external-conversation-workers'
+
+export type UnlinkedConversation = {
+  source: ConversationKey['source']
+  externalId: string
+  botId?: string
+}
 
 export type ExternalConversationHost = {
   /** Absent where chats are never linked. */
@@ -45,6 +52,8 @@ export type ExternalConversationSeamDeps = {
   onAgentPaneChange: (listener: (change: AgentPaneChange) => void) => () => void
   /** A conversation was linked to a chat, e.g. so a bot's Activity shows the thread. */
   onLinked?: () => void
+  /** A conversation link was removed, reassigned, or its chat was deleted. */
+  onUnlinked?: (dropped: UnlinkedConversation) => void
   /** Reads the native-chat host so admitted connector switches sync durably across restarts. */
   chatHost?: () => ConversationChat | null
   /** Resolves a conversation's place name asynchronously (Slack/Discord channels, Feishu/Lark groups & DMs). */

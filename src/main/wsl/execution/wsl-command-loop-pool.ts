@@ -33,6 +33,12 @@ export type WslCommandLoopPoolOptions = {
    * caller's own start meets the same refusal, so it neither counts as a failed self-test nor sticks.
    */
   spawnRefused?: (error: unknown) => boolean
+  /**
+   * A loop's wsl.exe ended unasked, during its self-test or after (see onUnrequestedExit): the
+   * distro may have stopped under it. Runs before the pool hands back the failure or starts a
+   * replacement, so a stop fence refuses the next wsl.exe even before any other note of the stop.
+   */
+  onUnrequestedLoopExit?: () => void
 }
 
 /** A cold first boot can outlast the self-test; later uses retry it at most twice, spaced out. */
@@ -118,6 +124,7 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
     const marker = wslCommandLoopMarker()
     const loop = startWslCommandLoop(options.spawnLoop(marker), marker)
     loops.add(loop)
+    loop.onUnrequestedExit(() => options.onUnrequestedLoopExit?.())
     loop.onIdle(() => {
       if (disposed) {
         retire(loop)

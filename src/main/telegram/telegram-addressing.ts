@@ -6,6 +6,8 @@ import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 
+export const telegramReplyAccount = (id: string): string => `telegram:${id}`
+
 export type TelegramBotRef = Pick<
   TelegramBotCredential,
   'telegramBotId' | 'botId' | 'botUsername' | 'ownerUserId'
