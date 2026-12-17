@@ -8,7 +8,6 @@ import type { SshConnection } from '../../ssh/connection/ssh-connection'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { OrcadManagedServing } from './orcad-managed-serving'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
-import type { getSshTargetRegistryStore } from '../../ssh/targets/ssh-target-registry'
 import {
   dropActiveOrcadTunnel,
   managedTunnelAccess,
@@ -16,7 +15,7 @@ import {
   type ActiveOrcadTunnel
 } from './orcad-managed-tunnel-active'
 import {
-  recoverStaleOrcadForward,
+  OrcadManagedStaleForwardRecovery,
   type OrcadManagedTunnelProbe,
   type ResolveTunnelEnvironment,
   type StaleForwardRecoveryDependencies
@@ -48,8 +47,6 @@ export type OrcadManagedTunnelResumeOptions = {
 }
 
 type ResumeRecoveryDependencies = StaleForwardRecoveryDependencies & {
-  getConnectionManager: () => SshConnectionManager | null
-  getTargetStore: () => ReturnType<typeof getSshTargetRegistryStore>
   probeTunnel?: OrcadManagedTunnelProbe
   targeting: OrcadManagedTunnelTargeting
   /** Drop moved-port forwards for the next ensure; never rebuild recursively. */
@@ -63,10 +60,12 @@ type ResolvedManagedTunnelEnvironment = {
 
 export class OrcadManagedTunnelResumeRecovery {
   private readonly probeTunnel: OrcadManagedTunnelProbe
+  readonly staleForward: OrcadManagedStaleForwardRecovery
   private resumeInFlight: Promise<void> | null = null
 
   constructor(private readonly dependencies: ResumeRecoveryDependencies) {
     this.probeTunnel = dependencies.probeTunnel ?? probeManagedOrcadTunnel
+    this.staleForward = new OrcadManagedStaleForwardRecovery(dependencies)
   }
 
   dispose(): void {
@@ -100,7 +99,7 @@ export class OrcadManagedTunnelResumeRecovery {
   }
 
   recoverStaleForward(environment: KnownRuntimeEnvironment, resolve: ResolveTunnelEnvironment) {
-    return recoverStaleOrcadForward(this.dependencies, this.probeTunnel, environment, resolve)
+    return this.staleForward.recover(this.probeTunnel, environment, resolve)
   }
 
   private async recoverActive(

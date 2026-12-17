@@ -4,7 +4,6 @@ import {
 } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
 import type { SshConnection } from '../../ssh/connection/ssh-connection'
-import { isAuthError } from '../../ssh/connection/reconnect/ssh-reconnect-error-classification'
 import type { SshConnectionManager } from '../../ssh/connection/ssh-connection-manager'
 import { SshPortForwardManager } from '../../ssh/port-forwarding/ssh-port-forward'
 import { OrcadManagedTunnelTransportProvider } from './orcad-managed-tunnel-transport'
@@ -95,11 +94,10 @@ export class OrcadManagedTunnelManager {
     }
     const pending = this.inFlight.get(environment.id)
     if (pending) {
-      // Retry joined runs cancelled by another caller; authentication failures remain authoritative.
-      return pending.catch((error: unknown) =>
-        retryJoined && !(error instanceof Error && isAuthError(error))
-          ? this.ensure(environment, resolveCurrent, false)
-          : Promise.reject(error)
+      return this.resumeRecovery.staleForward.joinBuild(
+        pending,
+        () => this.ensure(environment, resolveCurrent, false),
+        retryJoined
       )
     }
     const operation = this.ensureManagedTunnel(environment, resolveCurrent).finally(() => {
