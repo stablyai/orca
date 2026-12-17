@@ -49,10 +49,14 @@ export type BotTurnGiven = BotTurnSkills & {
   scannedThrough: number | null
   /** Monotonic counter bumped on launch, handover/plan, and turnEnded entry so stale ends never mark idle. */
   turnEpoch: number
+  /** Monotonic counter bumped when a fresh conversation or rewind replaces the prior context. */
+  conversationEpoch: number
   /** Highest completedAt observed across settled turns; null until a turn with a finite completedAt settles. */
   lastTurnCompletedAt: number | null
   /** True while a turn may be in flight (from launch/handover/plan/turnEnded entry until endBotTurnMemory settles). */
   turnActive: boolean
+  /** True after a turn had an unrecorded tool failure; nudges the next direct owner turn once. */
+  lessonCapturePending: boolean
   /** Orca's Tools and Rules: the host's now, and what the agent holds. */
   orcaRules: BotTurnRules
 }
@@ -110,8 +114,10 @@ export function launchedBotTurnGiven(launch: {
     receiptAtStart: null,
     scannedThrough: null,
     turnEpoch: (prior?.turnEpoch ?? 0) + 1,
+    conversationEpoch: kept ? kept.conversationEpoch : (prior?.conversationEpoch ?? 0) + 1,
     lastTurnCompletedAt: resumed ? (prior?.lastTurnCompletedAt ?? null) : null,
     turnActive: true,
+    lessonCapturePending: kept?.lessonCapturePending ?? false,
     skillsNow: null,
     skills: fingerprint(null),
     skillProjects: launch.skillProjects,
@@ -128,6 +134,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memoryText: null,
     recentChats: null,
     idleItems: null,
+    lessonCapturePending: false,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory

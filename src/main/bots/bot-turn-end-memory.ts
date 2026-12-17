@@ -34,6 +34,7 @@ import {
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, tagBotMemoryFile } from './bot-memory-record'
 import { readdGuard, turnEndKeepOut } from './bot-memory-readd-guard'
+import { lessonCaptureUpdate } from './bot-turn-lesson-capture'
 import { writeBotTurnMemoryReceipt } from './bot-turn-memory-receipt'
 
 export type BotTurnEndMemory = {
@@ -172,10 +173,11 @@ export function endBotTurnMemory(
         // memory/ by the MEMORY.md rule, with no record: the turn's own when it ran alone, from
         // the files the agent had at its start.
         const hadTopics = given.get(sessionId)?.topics
-        if (edited && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
-          if (botMemoryTopicsKey(topics) !== topicsAtStart && (await alone())) {
-            update(sessionId, { topics })
-          }
+        const topicsChanged =
+          edited && topicsAtStart !== null && botMemoryTopicsKey(topics) !== topicsAtStart
+        const ownTopics = topicsChanged && (await alone())
+        if (ownTopics && hadTopics && botMemoryTopicsKey(hadTopics) === topicsAtStart) {
+          update(sessionId, { topics })
         }
         // Not known yet: everything in the file is new.
         const before = recorded ?? ''
@@ -198,7 +200,11 @@ export function endBotTurnMemory(
           alone,
           writeNote
         )
+        const sameConv = () =>
+          compactionGeneration(sessionId) === compactionGen &&
+          given.get(sessionId)?.conversationEpoch === entry.conversationEpoch
         if (!tagged) {
+          update(sessionId, lessonCaptureUpdate(sameConv(), ended, entry.folder, false, ownTopics))
           return undefined
         }
         // Before the record knew the file, nothing it holds is this turn's; an empty change
@@ -281,6 +287,7 @@ export function endBotTurnMemory(
             : null
         update(sessionId, {
           scannedThrough: scanned,
+          ...lessonCaptureUpdate(sameConv(), ended, entry.folder, knownWrite, ownTopics),
           ...(settledAt !== null ? { lastTurnCompletedAt: settledAt, turnActive: false } : {}),
           ...(ownSoul !== null ? { soul: ownSoul } : {}),
           ...(ownMemory

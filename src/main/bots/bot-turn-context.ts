@@ -30,6 +30,7 @@ import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
 import { endBotTurnMemory } from './bot-turn-end-memory'
 import { botRulesBlock, readBotHomeFiles } from './bot-preamble'
 import { botTurnFirstRunRules, carriesBotFirstRunRules } from './bot-turn-first-run'
+import { botTurnLessonNote } from './bot-turn-lesson-capture'
 import type { BotHomeFilesystem } from './bot-home'
 import { type BotMemoryRecord, createBotMemoryRecord } from './bot-memory-record'
 
@@ -255,6 +256,7 @@ export function createBotTurnContext(
       const rules = carriesBotFirstRunRules(message)
         ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul)
         : null
+      const lesson = botTurnLessonNote(entry, message)
       const recentKey = recent ? fingerprint(recent.key) : null
       const others = recent && recentKey !== entry.recentChats ? recent.text : null
       const nextRecent =
@@ -264,7 +266,7 @@ export function createBotTurnContext(
         home.contextKeys || nextRecent || idleKey
           ? { ...home.contextKeys, ...nextRecent, ...(idleKey ? { idleItems: idleKey } : {}) }
           : undefined
-      const workNotes = [work, unanswered?.text].filter(Boolean)
+      const workNotes = [work, unanswered?.text, lesson].filter(Boolean)
       const updates = [...home.updates, skillsNow?.text, others].filter(Boolean)
       if (updates.length === 0 && !rules && workNotes.length === 0 && !unanswered) {
         return withOrcaRules(sessionId, entry, held, null)
@@ -281,7 +283,8 @@ export function createBotTurnContext(
             ...home.given(),
             ...(recentKey ? { recentChats: recentKey } : {}),
             ...(skillsNow ? { skills: skillsNow.skills } : {}),
-            ...(idleKey ? { idleItems: idleKey } : {})
+            ...(idleKey ? { idleItems: idleKey } : {}),
+            ...(lesson ? { lessonCapturePending: false } : {})
           })
         })
       })
