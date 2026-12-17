@@ -47,3 +47,14 @@ it('cancels the body of a non-OK profile response', async () => {
   await claudeProfilePlanLookupsForTest()
   expect(cancel).toHaveBeenCalled()
 })
+
+it('skips an unsettled proxy without a retry pause and never prepares the proxy', async () => {
+  request.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'ProxyNotSettledError' }))
+  readClaudeProfilePlanType('token-e')
+  await claudeProfilePlanLookupsForTest()
+  request.mockImplementation(async () => profile('claude_pro', 'default_claude_ai'))
+  readClaudeProfilePlanType('token-e')
+  await claudeProfilePlanLookupsForTest()
+  expect(readClaudeProfilePlanType('token-e')).toBe('pro')
+  expect(request.mock.calls[0][2]).toMatchObject({ requireSettledProxy: true })
+})

@@ -31,14 +31,14 @@ function planFromProfile(data: unknown): string | undefined {
 async function lookupProfilePlan(
   token: string,
   account: ClaudeUsageAccount | undefined
-): Promise<string | undefined> {
+): Promise<string | 'skip' | undefined> {
   const deadline = new AbortController()
   const timer = setTimeout(() => deadline.abort(), PROFILE_TIMEOUT_MS)
   try {
     const request = requestClaudeOAuthEndpoint(
       OAUTH_PROFILE_URL,
       token,
-      { timeoutMs: PROFILE_TIMEOUT_MS, skipProxyBackoff: true },
+      { timeoutMs: PROFILE_TIMEOUT_MS, skipProxyBackoff: true, requireSettledProxy: true },
       deadline.signal,
       account
     ).then(async (response) => {
@@ -53,14 +53,18 @@ async function lookupProfilePlan(
       deadline.signal.addEventListener('abort', () => resolve(undefined))
     )
     return await Promise.race([request, expired])
-  } catch {
-    return undefined
+  } catch (error) {
+    // Not an error: the proxy policy was not settled, so this poll skips the lookup and a later one retries.
+    return error instanceof Error && error.name === 'ProxyNotSettledError' ? 'skip' : undefined
   } finally {
     clearTimeout(timer)
   }
 }
 
-function rememberPlan(digest: string, planType: string | undefined, now: number): void {
+function rememberPlan(digest: string, planType: string | 'skip' | undefined, now: number): void {
+  if (planType === 'skip') {
+    return
+  }
   if (planType) {
     if (planByTokenDigest.size >= MAX_CACHED_PROFILES) {
       for (const key of planByTokenDigest.keys()) {

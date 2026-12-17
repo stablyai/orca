@@ -3,6 +3,7 @@ import type {
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
+import { isProxySessionApplicationReady } from '../../../network/proxy-settings'
 import { getMainHttpClient } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'
 import {
@@ -21,6 +22,7 @@ import {
   type ClaudeOAuthSpend
 } from './claude-usage-credits'
 
+export const PROXY_NOT_SETTLED = 'ProxyNotSettledError'
 const OAUTH_USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
 const API_TIMEOUT_MS = 10_000
 
@@ -76,6 +78,8 @@ type ClaudeOAuthRequestOptions = {
   userAgent?: string
   /** Keeps an optional side lookup's failure from blocking the account's usage requests. */
   skipProxyBackoff?: boolean
+  /** Optional lookups never start proxy preparation: they throw PROXY_NOT_SETTLED unless the app-wide policy is already settled. */
+  requireSettledProxy?: boolean
   shouldAbortBeforeSend?: () => boolean
   onBeforeDispatch?: () => void
 }
@@ -184,7 +188,14 @@ export async function requestClaudeOAuthEndpoint(
       throw error
     }
   }
-  await ensureProxyFromEnvironment(url)
+  if (options.requireSettledProxy) {
+    const session = client.proxySession()
+    if (session && !isProxySessionApplicationReady(session)) {
+      throw Object.assign(new Error('Proxy policy is not settled'), { name: PROXY_NOT_SETTLED })
+    }
+  } else {
+    await ensureProxyFromEnvironment(url)
+  }
   if (signal?.aborted || options.shouldAbortBeforeSend?.()) {
     throw new DOMException('Request aborted before send', 'AbortError')
   }
