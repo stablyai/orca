@@ -35156,6 +35156,7 @@
     "readsVersion": "Orca reads {{agent}} {{version}} from {{location}}.",
     "readsBehindLatest": "Orca reads {{agent}} {{version}} from {{location}}; the latest release is {{latest}}.",
     "unwritableInstall": "Orca can't update {{agent}}: it's installed in {{directory}}, which this account can't write to. Update it with the tool that installed it.",
+    "npmReleaseTooNew": "Your npm config sets {{settings}}, which keeps npm from installing releases that are too new, and the latest {{agent}} release is. To update now, change that setting.",
     "openInstructions": "Open update instructions",
     "open": "Open",
     "updateInstructions": "Update instructions:",
