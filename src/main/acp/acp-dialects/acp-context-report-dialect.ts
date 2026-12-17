@@ -1,4 +1,5 @@
 import type { AgentSessionContextReport } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AcpModelCommand } from './acp-model-command-dialect'
 
 export type AcpContextReport = Pick<
   AgentSessionContextReport,
@@ -12,4 +13,11 @@ export type AcpContextReportCommand = {
   name: string
   /** Null when the reply is not a report. */
   read(reply: string): AcpContextReport | null
+}
+
+/** Commands Orca sends for itself, whose replies the chat does not show. */
+export type AcpHiddenCommands = {
+  /** The agent's own model command resolves selections its model option cannot name. */
+  modelCommand?: AcpModelCommand
+  contextReport?: AcpContextReportCommand
 }

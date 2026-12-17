@@ -778,6 +778,9 @@
           "allPermissions_one": "{{count}} permission",
           "allPermissions_other": "All {{count}} permissions"
         },
+        "PluginManager": {
+          "shownOf": "{{value0}} of {{value1}}"
+        },
         "PluginMarketplaceBrowser": {
           "addSource": "Add catalog",
           "empty": "The configured catalogs do not list any plugins.",
@@ -823,13 +826,6 @@
           "terminalWarning_one": "{{count}} open terminal in this project will be closed.",
           "terminalWarning_other": "{{count}} open terminals in this project will be closed."
         },
-        "Settings": {
-          "084d8fac5b": "Privacy & Security",
-          "23931df7e8": "Remote Hosts",
-          "23c6874fdf": "AI Capabilities",
-          "9abb9be3bc": "Set Up",
-          "e1578cd4bc": "Workflows"
-        },
         "SshPane": {
           "syncedServerPlural": "Synced {{count}} servers",
           "syncedServerSingular": "Synced {{count}} server"
@@ -847,18 +843,18 @@
           "import_theme_other": "Import {{value0}} Themes"
         },
         "agent-awake-copy": {
-          "modeDescriptionDefault": "Choose On, Agent, or Off. Agent mode stays awake while agents are working. Orca also asks this device to stay awake when the lid is closed, subject to its power policy.",
-          "modeDescriptionMac": "Choose On, Agent, or Off. Agent mode prevents idle sleep while agents work, so long runs finish with the lid open. Closing the lid still puts this Mac to sleep.",
-          "modeDescriptionWindows": "Choose On, Agent, or Off. Agent mode stays awake while agents are working; lid-close behavior follows this device's power settings.",
+          "modeDescriptionDefault": "Agent mode prevents sleep while agents work, even with the lid closed if power settings allow.",
+          "modeDescriptionMac": "Agent mode prevents idle sleep while agents work. Keep the lid open.",
+          "modeDescriptionWindows": "Agent mode prevents sleep while agents work. Power settings control what happens when you close the lid.",
           "modeTitle": "Keep computer awake"
         },
         "agent-generated-tab-title-copy": {
-          "19ad21615a": "Auto-generate tab titles",
-          "b036c7a409": "Derive short stable tab names from the first known agent prompt. Manual renames always win."
+          "19ad21615a": "Name tabs automatically",
+          "b036c7a409": "Titles come from the first agent prompt unless you rename the tab."
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent status hooks",
-          "a68a642835": "Shows working, waiting, and done states in Orca. Turn off to remove Orca-managed hooks and stop reinstalling them."
+          "a68a642835": "Show when agents are working, waiting or done. Turning this off removes Orca’s hooks."
         },
         "computerUseSummary": {
           "permissionsRequired_one": "{{value0}} permission required before agents can operate app windows.",
@@ -1637,13 +1633,18 @@
       "confirm": "Give access",
       "confirmApproveMany": "They can approve its prompts",
       "confirmApproveOne": "{{person}} can approve its prompts",
+      "confirmApproveOnlyInvited": "Only you and invited people can approve its prompts",
+      "confirmApproveOnlyOne": "Only you and {{person}} can approve its prompts",
+      "confirmApproveOwnerOnly": "Only you can approve its prompts",
       "confirmComputer": "Run commands and change files",
       "confirmGitHub": "Comment and push on GitHub as you",
       "confirmGoogle": "Use your Google account",
+      "confirmGroupScopeMany": "Everyone in {{groups}} can ask by @mentioning {{name}} in those groups, not in DMs.",
+      "confirmGroupScopeOne": "Everyone in {{groups}} can ask by @mentioning {{name}} in that group, not in DMs.",
       "confirmLinear": "Update Linear issues as you",
       "confirmMaySkipApprovals": "May act without asking first",
       "confirmNoApprovals": "Acts without asking first",
-      "confirmRoleWarning": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}} and use its tools. Approvals still require you.",
+      "confirmRoleScope": "Anyone with {{roles}} in {{server}} — including people added later — can ask {{name}}.",
       "confirmWarning": "They’ll act as you on {{computer}}.",
       "controlBrief": "They can act as you here.",
       "controlBriefIfAdded": "Anyone you add can act as you here.",
@@ -1671,6 +1672,8 @@
       "fixOnlyMeFailed": "Couldn’t remove {{names}}. Try again.",
       "here": "here",
       "newBot": "New bot…",
+      "onlyYouApprove": "If it asks, only you can approve.",
+      "peopleOrOwnerApprove": "If it asks, only you and invited people can approve.",
       "permissionFellBack": "{{agent}} has no {{mode}} mode, so {{name}} uses Ask for approval.",
       "place": "{{connector}} ({{workspace}})",
       "reachComputer": "Your files, commands and accounts on {{computer}}",
@@ -1700,6 +1703,9 @@
       "thisComputer": "this computer",
       "thisServer": "this server",
       "titleMany": "Give {{count}} people access to {{name}}?",
+      "titleManyGroups": "Give {{count}} groups access to {{name}}?",
+      "titleManyRoles": "Give {{count}} roles access to {{name}}?",
+      "titleMixed": "Give access to {{name}}?",
       "titleOne": "Give {{person}} access to {{name}}?",
       "trust": "Add only people you’d trust at your keyboard.",
       "undo": "Undo",
@@ -1827,6 +1833,7 @@
       "groupNeedsLocalBot": "This group needs at least one bot on this computer.",
       "groupPeerTooOld": "Update Orca on {{host}} to add its bots to a group.",
       "groupPostFromHost": "To post in a group with bots on other computers, use {{host}}.",
+      "groupRelayedWslHost": "Bots on another computer's WSL host can only be in a group with bots on that same host.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
       "groupReplierGone": "Choose a current member in Room replies.",
@@ -2220,12 +2227,15 @@
         "commentBodyRequired": "Comment body is required",
         "discussionIdRequired": "Discussion id is required",
         "issuePermissionDenied": "You don't have permission to edit this issue. Check your GitLab token scopes.",
+        "issueSearchUpdateRequired": "Searching issues requires a newer Orca server. Update the server and try again.",
         "jobLogFailed": "Failed to load the job log: {{detail}}",
         "jobLogPermissionDenied": "You don't have permission to read this job's log. Check your GitLab token scopes.",
         "jobProjectNotFound": "Could not find this job's GitLab project.",
         "mergeRequestTitleUnreadable": "Could not read the current merge request title",
+        "mrInvolvementUpdateRequired": "Filtering merge requests by you requires a newer Orca server. Update the server and try again.",
         "projectUnresolved": "Could not resolve GitLab project for this repository",
         "rateLimited": "GitLab rate limit hit. Try again in a few minutes.",
+        "readyForReviewUpdateRequired": "Marking a merge request ready requires a newer Orca server. Update the server and try again.",
         "readyTitleConflict": "Cannot update the title while marking a merge request ready",
         "unexpectedResponse": "Unexpected response from GitLab"
       },
@@ -2304,9 +2314,7 @@
         "cleared": "Arrived before the chat was cleared. It won't go to {{name}}.",
         "notRead": "{{name}} hasn't read this yet. It goes with your next message.",
         "openRun": "Open run",
-        "read": "{{name}} read this with your next message.",
-        "sentWithMany": "Sent with {{count}} automation results",
-        "sentWithOne": "Sent with 1 automation result"
+        "read": "{{name}} read this with your next message."
       },
       "automationRun": {
         "accessibleName": "Automation run. {{label}}: {{name}}. {{reason}}.",
@@ -2713,7 +2721,8 @@
         "pauseUnconfirmed": "Codex stopped running, but its goal pause was not confirmed. Check the goal before continuing.",
         "settingsRejected": "Codex could not apply the selected model and effort. This goal change was not sent. Check the selection and try again.",
         "settingsUnconfirmed": "Codex did not confirm the selected model and effort. This goal change was not sent. Check the chat and try again.",
-        "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing."
+        "stopUnconfirmed": "Codex could not confirm Stop. Check the chat before continuing.",
+        "workloadUnconfirmed": "Codex accepted Stop. Orca could not verify that all background work ended. Check for running commands before continuing."
       },
       "lookAround": {
         "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -2777,9 +2786,9 @@
         "permissionNextMessage": "{{mode}} applies from your next message. Stop this reply to apply it now.",
         "permissionOwnNextMessage": "{{agent}} settings apply from your next message. Stop this reply to apply them now.",
         "plan": "Plan",
+        "restartContinued": "Orca asked the agent to continue after the restart.",
         "restartContinueRefused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
         "restartContinueUnconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
-        "restartContinued": "Orca asked this agent to continue after a restart. Your own prompt was not re-sent.",
         "restartNotConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
         "stoppedBeforeStart": "Stopped manually"
       },
@@ -2988,6 +2997,10 @@
         "changedFiles_one": "{{count}} changed file",
         "changedFiles_other": "{{count}} changed files"
       },
+      "visualImageNotAnImage": "Not an image file",
+      "visualImageNotFound": "Image not found",
+      "visualImageTooLarge": "Image too large",
+      "visualImageUnavailable": "Image unavailable",
       "workerDock": {
         "backgroundCommandCount_one": "{{count}} background command",
         "backgroundCommandCount_other": "{{count}} background commands",
@@ -3373,6 +3386,7 @@
     "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
     "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
     "noMergeInProgress": "There is no merge in progress.",
+    "orcaAccountCertificateFailed": "Orca couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
     "piDialogTooLarge": "Pi requested a dialog that was too large or exceeded the open dialog limit, so Orca cancelled it.",
@@ -3725,9 +3739,6 @@
         "staleTerminals_other": "{{count}} agent terminals use an older MCP setup"
       }
     },
-    "navigation": {
-      "preferences": "Preferences"
-    },
     "network": {
       "proxyUrlErrors": {
         "invalid": "Enter a valid proxy URL.",
@@ -3735,6 +3746,35 @@
         "tooLong": "Proxy URL is too long.",
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL."
       }
+    },
+    "pages": {
+      "agents": "Agents",
+      "appearance": "Appearance",
+      "automations": "Automations",
+      "bots": "Bots",
+      "browserComputerUse": "Browser & computer use",
+      "chatVoice": "Chat & voice",
+      "general": "General",
+      "gitReview": "Git & review",
+      "groups": {
+        "agents": "Agents",
+        "app": "App",
+        "connections": "Connections",
+        "workspace": "Workspace"
+      },
+      "integrations": "Integrations",
+      "keyboardShortcuts": "Keyboard shortcuts",
+      "mobile": "Mobile",
+      "notifications": "Notifications",
+      "orchestration": "Orchestration",
+      "plugins": "Plugins",
+      "privacySecurity": "Privacy & security",
+      "remoteHosts": "Remote hosts",
+      "sharing": "Sharing",
+      "skillsMcp": "Skills & MCP",
+      "terminal": "Terminal",
+      "usageAccounts": "Usage & accounts",
+      "workspacesInput": "Workspaces & input"
     },
     "project": {
       "header": {

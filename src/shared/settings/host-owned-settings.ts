@@ -34,6 +34,8 @@ export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitch
 export type AutomaticAccountSwitchSettings = {
   automaticAccountSwitching?: AutomaticAccountSwitching
   accountCooldowns?: AccountCooldowns
+  // The cooldowns Orca guessed because the limit named no reset, each as the value it wrote.
+  accountFallbackCooldowns?: AccountCooldowns
   automaticAccountSwitchHandledCuts?: AutomaticAccountSwitchHandledCuts
   // When a person last picked the host account or turned switching off; earlier quota stops never switch.
   automaticAccountSwitchFloors?: AutomaticAccountSwitchFloors
@@ -42,7 +44,7 @@ export type AutomaticAccountSwitchSettings = {
     Record<AutomaticAccountSwitchProvider, { through?: unknown }>
   >
 }
-export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
+export { DEFAULT_ACCOUNT_COOLDOWN_MS, cutCooldownResetAt } from './account-fallback-cooldowns'
 
 export function automaticAccountSwitchAfter(
   settings: AutomaticAccountSwitchSettings,
@@ -79,14 +81,6 @@ export function dismissAutomaticAccountSwitchCuts(
     }
   }
   return { automaticAccountSwitchFloors: floors }
-}
-export function cutCooldownResetAt(
-  cut: { resetsAt?: number; turnEndedAt: number },
-  now: number
-): number {
-  return cut.resetsAt !== undefined
-    ? cut.resetsAt
-    : Math.min(cut.turnEndedAt, now) + DEFAULT_ACCOUNT_COOLDOWN_MS
 }
 export function readAutomaticAccountSwitchHandledCuts(
   settings: Pick<AutomaticAccountSwitchSettings, 'automaticAccountSwitchHandledCuts'>,

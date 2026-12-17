@@ -303,6 +303,7 @@ export async function initializeReadyRuntimeServices(): Promise<void> {
       isPackaged: app.isPackaged
     },
     native: desktopCoreNative(store),
+    awaitLocalPtyProviderStartup: () => state.localPtyProviderStartupReady,
     registerCleanup: (cleanup) => app.once('will-quit', cleanup)
   })
   // Start Bun AOT boot telemetry, pruning, update pre-staging, and self-heal on both desktop and serve.

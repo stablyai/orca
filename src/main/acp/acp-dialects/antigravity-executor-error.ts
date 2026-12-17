@@ -34,9 +34,27 @@ const EXECUTOR_OR_REQUEST_ERROR =
 // agy's last words after its retries on a dropped stream run out; it ends the turn normally.
 const NETWORK_ISSUE_NOTICE =
   '\u26a0 There was a network issue connecting to the server, please try again.'
+// agy resolves the media of every message in its own history for each request and refuses it past
+// a budget: "... resolving message[52] media: mediaresolve: request inline media budget exceeded:
+// request media exceeds limit 25165824". That earlier message fails every later turn, /compact,
+// a reload and a fork alike (agy 1.5.31), so only a new session continues the chat.
+const MEDIA_BUDGET_EXCEEDED =
+  /^\u26a0 agent executor error: [^\n]*?\bmediaresolve: request inline media budget exceeded\b/
+const MEDIA_BUDGET_LIMIT = /\bexceeds limit (\d{1,15})$/
+const MIB = 1024 * 1024
 
 export const ANTIGRAVITY_LOST_MODELS_MESSAGE =
   'Antigravity lost track of its models. Send your message again to restart it and continue this chat.'
+
+/** Names agy's limit, rounded to a tenth of a MiB, only when it gave one of at least 1 MiB. */
+function antigravityMediaBudgetMessage(limitBytes?: number): string {
+  const mib = limitBytes && limitBytes >= MIB ? Math.round((limitBytes / MIB) * 10) / 10 : undefined
+  const limit = mib === undefined ? 'limit' : `${mib} MiB limit`
+  return `Images or videos already in this chat are over Antigravity's ${limit} for one request. Send your message again to continue in a new conversation that has the earlier messages but not those attachments.`
+}
+
+export const isAntigravityMediaBudgetError = (text: string | undefined): boolean =>
+  text !== undefined && text.length <= MAX_PARSED_LENGTH && MEDIA_BUDGET_EXCEEDED.test(text)
 
 export const isAntigravityPlaceholderModel = (value: string): boolean =>
   PLACEHOLDER_MODEL_ENUM.test(value.trim())
@@ -175,6 +193,13 @@ export function antigravityExecutorErrorWords(
   // keeps its raw words.
   if (notice.length > MAX_PARSED_LENGTH) {
     return undefined
+  }
+  if (MEDIA_BUDGET_EXCEEDED.test(notice)) {
+    const limit = MEDIA_BUDGET_LIMIT.exec(notice)?.[1]
+    return {
+      failureDetail: antigravityMediaBudgetMessage(limit === undefined ? undefined : Number(limit)),
+      failureFrame: notice
+    }
   }
   const match = EXECUTOR_API_ERROR.exec(notice)
   if (!match) {

@@ -44,7 +44,7 @@ export class AcpStructuredTurns {
   private readonly compaction = new AcpSideChannelCompaction()
 
   constructor(private readonly deps: AcpStructuredTurnsDeps) {
-    this.steersMail = deps.steeringSessionId !== undefined || deps.dialect?.promptSteers === true
+    this.steersMail = deps.steering !== undefined || deps.dialect?.promptSteers === true
     this.steerCancel = new AcpSteerCancel(
       deps,
       () => this.holdsSteers,
@@ -69,7 +69,10 @@ export class AcpStructuredTurns {
               ACP_PROMPT_REQUIRED_GRACE_MS
             )
           : 0,
-      onSettled: () => this.notifyIdle()
+      onSettled: () => {
+        this.flight.queueBoundary.sync()
+        this.notifyIdle()
+      }
     })
     this.flight = new AcpTurnFlight({
       deps,
@@ -90,10 +93,10 @@ export class AcpStructuredTurns {
       notifyIdle: (promptsDone) => this.notifyIdle(promptsDone)
     })
     if (deps.dialect?.promptSteers) {
-      deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update)
+      deps.lane.translator.beforeUpdate = (update) => this.flight.observe(update, false)
       deps.lane.translator.beforeRequest = (request) => this.flight.observe(request)
     }
-    if (deps.steeringSessionId !== undefined) {
+    if (deps.steering !== undefined) {
       deps.lane.onTurnOpened(() => {
         if (this.steers.held && joinableTurn()) {
           this.steers.advance()
@@ -168,6 +171,13 @@ export class AcpStructuredTurns {
   get takesPromptSteer(): boolean {
     return !this.steers.held && this.flight.canPromptSteer()
   }
+  /** Queue-boundary state for queued follow-ups while `session/prompt` waits on background work. */
+  get queueBoundaryState(): 'drain' | 'hold' | undefined {
+    return this.flight.queueBoundary.state
+  }
+  syncQueueBoundary(): void {
+    this.flight.queueBoundary.sync()
+  }
   get holdsSteers(): boolean {
     return this.flight.steering.length > 0 || this.steers.held || this.preparingSteers > 0
   }
@@ -184,6 +194,7 @@ export class AcpStructuredTurns {
 
   /** A Stop covers the running prompt or the agent's own open turn; later work may ask again. */
   stop(at: number, reason: Exclude<AcpPromptCancel, 'steer'> = 'stop'): boolean {
+    this.flight.queueBoundary.clear()
     this.compaction.abort()
     const agentTurn = this.running ? null : this.deps.lane.openTurnId
     if (this.running || agentTurn !== null) {
@@ -235,6 +246,7 @@ export class AcpStructuredTurns {
       this.preparingSteers -= 1
       if (!this.ended && !this.steerCancel.is('recycling')) {
         this.steers.advance()
+        this.flight.queueBoundary.sync()
       }
       this.notifyIdle()
     }
@@ -291,6 +303,7 @@ export class AcpStructuredTurns {
   /** Teardown rejects held steers; unconfirmed in-flight sends remain unknown. */
   end(reason: string, cause?: Error): void {
     this.ended = true
+    this.flight.queueBoundary.clear()
     this.compaction.abort()
     this.flight.cancelPromoted = null
     this.steers.end(reason, this.steerCancel.end())
