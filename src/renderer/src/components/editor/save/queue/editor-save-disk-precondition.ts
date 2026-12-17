@@ -23,7 +23,13 @@ import { grantRestoredHostFile } from '../../file-ownership/restored-host-file-g
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 
 /** Only overwrite grants disk-conflict consent; convert grants non-UTF-8 conversion consent. Other explicit saves remain guarded. */
-export type EditorSaveTrigger = 'autosave' | 'user' | 'convert' | 'restart' | 'overwrite'
+export type EditorSaveTrigger =
+  | 'autosave'
+  | 'user'
+  | 'convert'
+  | 'restart'
+  | 'overwrite'
+  | 'overwrite-convert'
 
 /** Only written counts as saved; refusals return a reason and write errors reject. */
 export type EditorSaveResult = 'written' | 'blocked-stale' | 'not-utf8' | 'failed'
@@ -120,9 +126,11 @@ export function editorSavePrecondition(
   trigger: EditorSaveTrigger
 ): EditorSavePrecondition {
   const allowLegacyConversion =
-    trigger === 'convert' ? ({ allowLegacyConversion: true } as const) : {}
+    trigger === 'convert' || trigger === 'overwrite-convert'
+      ? ({ allowLegacyConversion: true } as const)
+      : {}
   // Only banner Overwrite grants consent to replace a known disk change.
-  if (trigger === 'overwrite') {
+  if (trigger === 'overwrite' || trigger === 'overwrite-convert') {
     return { kind: 'explicit-overwrite', ...allowLegacyConversion }
   }
   const baseline = file.lastKnownDiskSignature

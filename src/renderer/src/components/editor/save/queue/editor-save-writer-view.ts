@@ -60,7 +60,12 @@ export function editorSaveWriterView(
   trigger: EditorSaveTrigger
 ): OpenFile | null {
   const asked = state.openFiles.find((openFile) => openFile.id === fileId) ?? null
-  if (trigger === 'user' || trigger === 'convert' || trigger === 'overwrite') {
+  if (
+    trigger === 'user' ||
+    trigger === 'convert' ||
+    trigger === 'overwrite' ||
+    trigger === 'overwrite-convert'
+  ) {
     return asked
   }
   const writer = firstEditorSaveWriter(state, editorBufferSiblingViewIds(state, fileId), trigger)

@@ -36,7 +36,8 @@ const TRIGGER_RANK: Record<EditorSaveTrigger, number> = {
   user: 1,
   restart: 1,
   convert: 2,
-  overwrite: 3
+  overwrite: 3,
+  'overwrite-convert': 4
 }
 
 const ignore = (): void => undefined

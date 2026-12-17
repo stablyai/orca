@@ -65,7 +65,8 @@ export async function writeTerminalArtifactFile(
         await handle.close()
       }
       if (legacyText && allowLegacyConversion !== true) {
-        return { ok: false, diskConflict: 'not-utf8' }
+        // Why: a refusal envelope is the only signal older phones recognize as not-saved.
+        throw new Error('not_utf8')
       }
       const tempPath = join(
         dirname(grant.absolutePath),

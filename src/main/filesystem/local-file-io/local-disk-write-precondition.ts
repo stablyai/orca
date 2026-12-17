@@ -94,7 +94,8 @@ export async function checkLocalDiskWritePrecondition(
       return null
     }
     if (!utf8) {
-      return precondition.allowLegacyConversion ? 'changed' : 'not-utf8'
+      // The signature matched, so disk is the unchanged baseline; consent authorizes converting it.
+      return precondition.allowLegacyConversion ? null : 'not-utf8'
     }
     // UTF-16 without a BOM can pass UTF-8 validation while containing NUL bytes.
     return precondition.requireLosslessUtf8 && binary ? 'not-utf8' : null

@@ -113,7 +113,12 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     }
     // Earlier saves or reloads can leave a queued dirty request with nothing to write.
     const isDirty = store.getState().openFiles.find((file) => file.id === fileId)?.isDirty === true
-    if (!isDirty && request.requestedDirty && trigger !== 'overwrite') {
+    if (
+      !isDirty &&
+      request.requestedDirty &&
+      trigger !== 'overwrite' &&
+      trigger !== 'overwrite-convert'
+    ) {
       return nothingToWrite
     }
     const buffered = store.getState().editorDrafts[fileId] ?? request.fallbackContent
@@ -205,7 +210,10 @@ export function createEditorSaveQueue(store: AppStoreApi): EditorSaveQueue {
     if (!writeResult.ok) {
       clearSelfWrite(liveFile.filePath, liveFile.runtimeEnvironmentId)
       // Explicit saves request conversion rather than suspending autosave.
-      if (writeResult.diskConflict === 'not-utf8' && trigger === 'user') {
+      if (
+        writeResult.diskConflict === 'not-utf8' &&
+        (trigger === 'user' || trigger === 'overwrite')
+      ) {
         return 'not-utf8'
       }
       const current = store.getState()

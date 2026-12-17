@@ -37,7 +37,7 @@ it('requires explicit conversion consent before replacing legacy bytes with UTF-
 
   await expect(
     writeTerminalArtifactFile(grants, 'id:wt', grant.id, filePath, '// 中文\n')
-  ).resolves.toEqual({ ok: false, diskConflict: 'not-utf8' })
+  ).rejects.toThrow('not_utf8')
   const unchanged = await readFile(filePath)
   expect(unchanged.length).toBe(original.length)
   expect(unchanged.equals(original)).toBe(true)

@@ -247,7 +247,7 @@ export async function saveEditorBytesDraft(
       file.filePath,
       draft.bytes,
       editorTabFileAccess(getState(), file),
-      trigger === 'overwrite'
+      trigger === 'overwrite' || trigger === 'overwrite-convert'
         ? {}
         : { expectedSha256: document.savedSha256, allowMissing: trigger !== 'autosave' },
       () => {

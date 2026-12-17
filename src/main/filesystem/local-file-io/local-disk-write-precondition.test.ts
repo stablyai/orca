@@ -66,3 +66,33 @@ it('guards a legacy-decoded file by its decoded baseline and requires conversion
   ).resolves.toEqual({ ok: true })
   expect(await readFile(path, 'utf8')).toBe('// 编辑\n')
 })
+
+it('converts a legacy file guarded by its lossy UTF-8 baseline only with consent', async () => {
+  const path = await scratchFile()
+  const original = Buffer.from('2f2f20b2e2cad4d6d0cec40a', 'hex')
+  await writeFile(path, original)
+  // A viewer that fell back to lossy UTF-8 (and diff tabs) sign the lossy text, not the decoded text.
+  const baseline = { expectedSignature: getDiskBaselineSignature(original.toString('utf8')) }
+
+  await expect(
+    writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', baseline)
+  ).resolves.toEqual({ ok: false, diskConflict: 'not-utf8' })
+  expect((await readFile(path)).equals(original)).toBe(true)
+
+  await writeFile(path, Buffer.from('2f2f20bcd70a', 'hex'))
+  await expect(
+    writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', {
+      ...baseline,
+      allowLegacyConversion: true
+    })
+  ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
+
+  await writeFile(path, original)
+  await expect(
+    writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', {
+      ...baseline,
+      allowLegacyConversion: true
+    })
+  ).resolves.toEqual({ ok: true })
+  expect(await readFile(path, 'utf8')).toBe('// 编辑\n')
+})

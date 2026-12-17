@@ -189,8 +189,11 @@ async function readFileOnEnvironment(
     throw new Error('invalid_runtime_response')
   }
   const cut = utf8ByteLength(read.content)
+  // byteLength is raw disk size; legacy decoding can expand it past the UTF-8 length.
   const reportedSize =
-    typeof read.byteLength === 'number' && read.byteLength >= cut ? read.byteLength : cut
+    typeof read.byteLength === 'number' && Number.isFinite(read.byteLength) && read.byteLength >= 0
+      ? read.byteLength
+      : cut
   const decodedLegacy = read.decodedLegacy === true ? { decodedLegacy: true as const } : {}
   if (read.truncated !== true) {
     return {
@@ -205,7 +208,7 @@ async function readFileOnEnvironment(
   const size = isRecord(stat) && typeof stat.size === 'number' ? stat.size : 0
   return {
     content: read.content,
-    byteLength: Math.max(size, reportedSize, cut + 1),
+    byteLength: size > 0 ? size : Math.max(reportedSize, cut + 1),
     complete: false
   }
 }

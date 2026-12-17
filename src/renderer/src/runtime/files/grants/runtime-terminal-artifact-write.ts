@@ -156,6 +156,10 @@ export async function writeRuntimeTerminalArtifactFile(
         sent = true
       })
     } catch (error) {
+      // Why: the host refuses legacy bytes by error code; map it back to the conflict the editor prompts on.
+      if (error instanceof RuntimeRpcCallError && error.message === 'not_utf8') {
+        return { ok: false, diskConflict: 'not-utf8' }
+      }
       // Why: only a sent write that lost its connection may have committed; a host refusal wrote nothing.
       if (!sent || !isLostReply(error) || !(await hostHoldsContent(args, grantId))) {
         throw error

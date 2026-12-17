@@ -91,3 +91,57 @@ it.each([
     expect(writes).toEqual(expected)
   }
 )
+
+// Why: 100k GBK chars are 200k raw bytes but 300k decoded UTF-8 bytes; only the raw size may size the read.
+it('keeps the raw size of a complete legacy remote read', async () => {
+  const host = createMarkdownTabDiskHost({
+    requireStore: () => {
+      throw new Error('local disk is not used')
+    },
+    getWorkspaceSessionForWorktree: () => ({
+      activeRepoId: null,
+      activeWorktreeId: null,
+      activeTabId: null,
+      tabsByWorktree: {},
+      terminalLayoutsByTabId: {},
+      openFilesByWorktree: {
+        wt: [
+          {
+            filePath: '/r/notes.md',
+            relativePath: 'notes.md',
+            language: 'markdown',
+            worktreeId: 'wt'
+          }
+        ]
+      }
+    }),
+    resolveRuntimeFileTarget: async () => ({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime routes use only the host id.
+      worktree: { id: 'wt' } as ResolvedRuntimeFileWorktree,
+      executionHostId: toRuntimeExecutionHostId('env')
+    }),
+    callEnvironment: async (_environmentId, method) => {
+      if (method === 'status.get') {
+        return { capabilities: [OWNERSHIP] }
+      }
+      if (method === 'files.read') {
+        return { content: '中'.repeat(100_000), byteLength: 200_000, decodedLegacy: true }
+      }
+      throw new Error(`unexpected ${method}`)
+    },
+    environmentPairingRevision: () => 1
+  })
+  const tab: ListedMarkdownTab = {
+    id: 'tab',
+    mode: 'edit',
+    filePath: '/r/notes.md',
+    sourceFilePath: '/r/notes.md',
+    sourceRelativePath: 'notes.md',
+    isDirty: false
+  }
+
+  const read = await readMarkdownTabFromDisk(host, 'wt', tab)
+
+  expect(read.readOnlyReason).toBe('not_utf8')
+  expect(read.editable).toBe(false)
+})
