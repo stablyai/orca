@@ -497,4 +497,88 @@ describe('host-agent-cli-updates state machine', () => {
     })
     expect(state.updates).toEqual([newer])
   })
+
+  it('restores the newer offer when a reply-first refresh fails after the finish', async () => {
+    const state = await checkOffer(async ({ finish, answer, holdFailure }) => {
+      const fail = holdFailure()
+      await answer()
+      await finish()
+      fail()
+    })
+    expect(state.updates).toEqual([newer])
+    expect(state.updated?.claude).toBeUndefined()
+  })
+
+  it('keeps the confirmed install when timeout recovery and its retry both fail', async () => {
+    const state = await checkOffer(async ({ finish, answer, holdFailure, failNext }) => {
+      await finish()
+      const fail = holdFailure()
+      failNext()
+      await vi.advanceTimersByTimeAsync(AGENT_CLI_UPDATE_RUN_TIMEOUT_MS + 1)
+      fail()
+      await flushMicrotasks()
+      await answer()
+    })
+    expect(state.updates).toEqual([])
+    expect(state.updated?.claude).toBe(true)
+  })
+
+  it('applies a distinct same-agent finish after recovering the first offer', async () => {
+    const remaining = cliOffer('codex')
+    const observer = createFakeAgentCliHost()
+    const reader = mountStoreReader('observer')
+    const stop = subscribeHostAgentCliUpdateEvents('observer', observer.client)
+    try {
+      observer.setCheckReply({ updates: [newer], current: [] })
+      const state = await checkOffer(async ({ finish, answer, holdFailure, reportCurrent }) => {
+        const fail = holdFailure()
+        await finish()
+        observer.emit({ type: 'agentCliUpdateFinished', agent: 'claude' })
+        await answer()
+        fail()
+        await flushMicrotasks()
+        reportCurrent()
+        observer.setCheckReply({ updates: [remaining], current: ['claude'] })
+        await finish()
+        observer.emit({ type: 'agentCliUpdateFinished', agent: 'claude' })
+      })
+      expect(state.updates).toEqual([])
+      expect(state.updated?.claude).toBeUndefined()
+      expect(reader.read().updates).toEqual([remaining])
+    } finally {
+      stop()
+      reader.unmount()
+      forgetHostAgentCliUpdates('observer')
+    }
+  })
+
+  it('clears a lost reply on recovery without claiming a successful install', async () => {
+    const hostId = 'lost-after-finish'
+    const host = createFakeAgentCliHost()
+    const reader = mountStoreReader(hostId)
+    const stop = subscribeHostAgentCliUpdateEvents(hostId, host.client)
+    try {
+      await act(async () => {
+        host.setCheckReply({ updates: [cliOffer('claude')], current: [] })
+        await checkHostAgentCliUpdates(hostId, host.client)
+        const run = runHostAgentCliUpdate(hostId, host.client, 'claude')
+        await flushMicrotasks()
+        host.emit({ type: 'agentCliUpdateFinished', agent: 'claude' })
+        await flushMicrotasks()
+        host.failNextCheck()
+        host.setCheckReply({ updates: [], current: ['claude'] })
+        host.rejectRun('claude')
+        await run
+        await flushMicrotasks()
+      })
+      expect(reader.read().runs.claude).toBeUndefined()
+      expect(reader.read().updates).toEqual([])
+      expect(reader.read().done.claude).toBeUndefined()
+      expect(reader.read().updated?.claude).toBeUndefined()
+    } finally {
+      stop()
+      reader.unmount()
+      forgetHostAgentCliUpdates(hostId)
+    }
+  })
 })
