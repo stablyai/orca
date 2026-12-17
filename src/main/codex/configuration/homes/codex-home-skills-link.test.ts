@@ -88,7 +88,7 @@ it('keeps a skills folder holding anything besides .system, including OS junk', 
   expect(readdirSync(join(finderTouched, 'skills')).sort()).toEqual(['.DS_Store', '.system'])
 })
 
-it('leaves skills links to other folders alone even when they hold only .system', () => {
+it('replaces a skills link to another folder without touching its target, but keeps a real folder with a linked .system', () => {
   const elsewhere = managedHomeWithSkills('elsewhere', ['.system'])
   const linkedHome = join(root, 'linked-home')
   mkdirSync(linkedHome)
@@ -104,7 +104,9 @@ it('leaves skills links to other folders alone even when they hold only .system'
   syncSystemCodexResourcesIntoManagedHome(linkedHome)
   syncSystemCodexResourcesIntoManagedHome(linkedSystem)
 
-  expect(realpathSync(join(linkedHome, 'skills'))).toBe(realpathSync(join(elsewhere, 'skills')))
+  expect(realpathSync(join(linkedHome, 'skills'))).toBe(
+    realpathSync(join(root, 'user', '.codex', 'skills'))
+  )
   expect(lstatSync(join(linkedSystem, 'skills')).isSymbolicLink()).toBe(false)
   expect(readlinkSync(join(linkedSystem, 'skills', '.system'))).toContain('elsewhere')
   expect(readdirSync(join(elsewhere, 'skills', '.system'))).toEqual(['.codex-system-skills.marker'])

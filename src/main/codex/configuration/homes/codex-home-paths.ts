@@ -1,4 +1,5 @@
 import {
+  cpSync,
   lstatSync,
   mkdirSync,
   readdirSync,
@@ -14,8 +15,8 @@ import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import {
   clearCopiedResourceMarker,
-  copySystemCodexResourceAsOwnedFallback,
-  recoverResourceCopy,
+  isOwnedFallbackCopyForSource,
+  markCopiedResource,
   targetIsOwnedFallbackCopy
 } from './codex-managed-home-resource-copy-marker'
 import { syncSystemCodexRulesIntoManagedHome } from './codex-managed-home-rules'
@@ -30,7 +31,7 @@ export const CODEX_BUNDLED_MARKETPLACE_NAMES = ['openai-bundled', 'openai-bundle
 const CODEX_SKILLS_ENTRY = 'skills'
 const CODEX_SYSTEM_SKILLS_DIR = '.system'
 
-export const CODEX_SYSTEM_RESOURCE_ENTRIES = [
+const CODEX_SYSTEM_RESOURCE_ENTRIES = [
   CODEX_SKILLS_ENTRY,
   'hooks',
   'plugins',
@@ -94,9 +95,11 @@ export function getOrcaUserDataPath(): string {
   return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
 }
 
-export function syncSystemCodexResourcesIntoManagedHome(managedHomePath?: string): void {
+export function syncSystemCodexResourcesIntoManagedHome(
+  managedHomePath?: string,
+  systemHomePath: string = getSystemCodexHomePath()
+): void {
   const targetHome = managedHomePath ?? getOrcaManagedCodexHomePath()
-  const systemHomePath = getSystemCodexHomePath()
   for (const entryName of CODEX_SYSTEM_RESOURCE_ENTRIES) {
     linkSystemCodexResource(systemHomePath, targetHome, entryName)
   }
@@ -121,53 +124,49 @@ export function linkSystemCodexResource(
   systemHomePath: string,
   managedHomePath: string,
   entryName: string,
-  { preferCopy = false, transition = false }: { preferCopy?: boolean; transition?: boolean } = {}
+  { preferCopy = false }: { preferCopy?: boolean } = {}
 ): void {
   const sourcePath = join(systemHomePath, entryName)
   const targetPath = join(managedHomePath, entryName)
   // Distinguish unreadable sources from absent ones before deleting a managed copy.
   const sourceObservation = observeResolvedPathEntry(sourcePath)
   if (sourceObservation.kind === 'indeterminate') {
-    if (transition) {
-      throw sourceObservation.error
-    }
     return
   }
   if (sourceObservation.kind === 'absent') {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
+    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName)
     return
   }
   if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY && !sourceObservation.value.isFile()) {
-    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName, sourcePath)
+    removeCopiedResourceIfOwned(targetPath, managedHomePath, entryName)
     console.warn('[codex-home] Ignoring non-file system Codex resource:', entryName)
     return
   }
 
-  if (targetAlreadyPointsToSource(targetPath, sourcePath)) {
-    clearCopiedResourceMarker(managedHomePath, entryName)
-    if (!preferCopy || !removeSymlinkEntry(targetPath)) {
-      return
-    }
-  }
   // Unreadable targets must not enter the copier's removal path.
   const targetObservation = observe(() => lstatSync(targetPath))
   if (targetObservation.kind === 'indeterminate') {
-    if (transition) {
-      throw targetObservation.error
-    }
     return
   }
-  if (targetObservation.kind === 'present') {
-    const isOwnedFallbackCopy = targetIsOwnedFallbackCopy(
-      targetPath,
-      managedHomePath,
-      entryName,
-      sourcePath
-    )
+  if (targetObservation.kind === 'present' && targetObservation.value.isSymbolicLink()) {
+    const currentTarget = observe(() => readlinkSync(targetPath))
+    if (
+      currentTarget.kind === 'present' &&
+      linkTargetsMatch(currentTarget.value, sourcePath) &&
+      !preferCopy
+    ) {
+      clearCopiedResourceMarker(managedHomePath, entryName)
+      return
+    }
+    if (!removeSymlinkEntry(targetPath)) {
+      return
+    }
+    clearCopiedResourceMarker(managedHomePath, entryName)
+  } else if (targetObservation.kind === 'present') {
+    const isOwnedFallbackCopy = targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName)
     const isReplaceable =
       isOwnedFallbackCopy ||
-      (!transition &&
-        entryName === CODEX_SKILLS_ENTRY &&
+      (entryName === CODEX_SKILLS_ENTRY &&
         targetObservation.value.isDirectory() &&
         holdsOnlyCodexSystemSkills(targetPath))
     if (!isReplaceable) {
@@ -176,9 +175,18 @@ export function linkSystemCodexResource(
     // Avoid rewriting unchanged instructions across UNC on every WSL launch.
     if (entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
       const contentsMatch = copiedFileContentsMatch(sourcePath, targetPath)
-      if (contentsMatch === 'match' || contentsMatch === 'indeterminate') {
+      if (contentsMatch === 'indeterminate') {
         // Failed comparisons must preserve the potentially only readable copy.
         return
+      }
+      if (contentsMatch === 'match') {
+        if (isOwnedFallbackCopyForSource(managedHomePath, entryName, sourcePath)) {
+          return
+        }
+        if (preferCopy) {
+          markCopiedResource(managedHomePath, entryName, sourcePath)
+          return
+        }
       }
     }
     try {
@@ -193,9 +201,6 @@ export function linkSystemCodexResource(
     }
   }
 
-  if (!transition && targetObservation.kind === 'absent') {
-    recoverResourceCopy(managedHomePath, entryName)
-  }
   mkdirSync(dirname(targetPath), { recursive: true })
   if (preferCopy) {
     copySystemCodexResourceAsOwnedFallback(sourcePath, targetPath, managedHomePath, entryName)
@@ -233,6 +238,42 @@ function holdsOnlyCodexSystemSkills(skillsPath: string): boolean {
   return entry.name === CODEX_SYSTEM_SKILLS_DIR && entry.isDirectory()
 }
 
+function copySystemCodexResourceAsOwnedFallback(
+  sourcePath: string,
+  targetPath: string,
+  managedHomePath: string,
+  entryName: string,
+  symlinkError?: unknown
+): void {
+  try {
+    rmSync(targetPath, { recursive: true, force: true })
+    cpSync(sourcePath, targetPath, {
+      recursive: true,
+      force: false,
+      errorOnExist: true,
+      // Materialize symlinked instructions: WSL cannot use a copied host-side link.
+      dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+    })
+    markCopiedResource(managedHomePath, entryName, sourcePath)
+  } catch (copyError) {
+    // Roll back unmarked copies; later sync cannot safely refresh or remove them.
+    try {
+      rmSync(targetPath, { recursive: true, force: true })
+    } catch (cleanupError) {
+      console.warn(
+        '[codex-home] Failed to remove incomplete resource copy:',
+        entryName,
+        cleanupError
+      )
+    }
+    console.warn(
+      '[codex-home] Failed to mirror system Codex resource:',
+      entryName,
+      symlinkError ?? copyError
+    )
+  }
+}
+
 function copiedFileContentsMatch(
   sourcePath: string,
   targetPath: string
@@ -248,57 +289,33 @@ function copiedFileContentsMatch(
   }
 }
 
-function targetAlreadyPointsToSource(targetPath: string, sourcePath: string): boolean {
-  try {
-    return (
-      lstatSync(targetPath).isSymbolicLink() &&
-      linkTargetsMatch(readlinkSync(targetPath), sourcePath)
-    )
-  } catch {
-    return false
-  }
-}
-
-export function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
+function linkTargetsMatch(actualTarget: string, expectedTarget: string): boolean {
   if (process.platform !== 'win32') {
     return actualTarget === expectedTarget
   }
-  return normalizeWindowsLinkTarget(actualTarget) === normalizeWindowsLinkTarget(expectedTarget)
+  return (
+    actualTarget.replace(/^\\\\\?\\/, '').toLowerCase() ===
+    expectedTarget.replace(/^\\\\\?\\/, '').toLowerCase()
+  )
 }
 
-function normalizeWindowsLinkTarget(linkTarget: string): string {
-  return linkTarget.replace(/^\\\\\?\\/, '').toLowerCase()
-}
-
-export function removeCopiedResourceIfOwned(
+function removeCopiedResourceIfOwned(
   targetPath: string,
   managedHomePath: string,
-  entryName: string,
-  sourcePath: string
+  entryName: string
 ): void {
-  if (removeSymlinkedResourceIfOwned(targetPath, sourcePath)) {
-    clearCopiedResourceMarker(managedHomePath, entryName)
+  const existing = observe(() => lstatSync(targetPath))
+  if (existing.kind === 'present' && existing.value.isSymbolicLink()) {
+    if (removeSymlinkEntry(targetPath)) {
+      clearCopiedResourceMarker(managedHomePath, entryName)
+    }
     return
   }
-  if (!targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName, sourcePath)) {
+  if (!targetIsOwnedFallbackCopy(targetPath, managedHomePath, entryName)) {
     return
   }
   rmSync(targetPath, { recursive: true, force: true })
   clearCopiedResourceMarker(managedHomePath, entryName)
-}
-
-export function removeSymlinkedResourceIfOwned(targetPath: string, sourcePath: string): boolean {
-  try {
-    if (!lstatSync(targetPath).isSymbolicLink()) {
-      return false
-    }
-    if (!linkTargetsMatch(readlinkSync(targetPath), sourcePath)) {
-      return false
-    }
-    return removeSymlinkEntry(targetPath)
-  } catch {
-    return false
-  }
 }
 
 function removeSymlinkEntry(targetPath: string): boolean {

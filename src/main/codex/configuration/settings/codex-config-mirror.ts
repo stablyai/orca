@@ -218,15 +218,15 @@ type CodexConfigMirrorResult =
       mirroredMcpServerRoot: boolean
     }
 
-export function syncSystemConfigIntoManagedCodexHomeUnsafe(
+function syncSystemConfigIntoManagedCodexHomeUnsafe(
   homes: CodexSettingsPromotionHomes,
-  promotionPlan: CodexSettingsPromotionPlan,
-  transitionConfig?: string
+  promotionPlan: CodexSettingsPromotionPlan
 ): CodexConfigMirrorResult {
   const { runtimeHomePath, systemHomePath, guestHome } = homes
+  const systemConfigPath = join(systemHomePath, 'config.toml')
   const runtimeConfigPath = join(runtimeHomePath, 'config.toml')
   // Distinguish unavailable paths from absent ones to avoid replacing an unreadable runtime as fresh.
-  const systemConfigObservation = observeAgentStateFile(join(systemHomePath, 'config.toml'))
+  const systemConfigObservation = observeAgentStateFile(systemConfigPath)
   if (systemConfigObservation.kind === 'indeterminate') {
     return { status: 'refused-indeterminate', error: systemConfigObservation.error }
   }
@@ -236,18 +236,17 @@ export function syncSystemConfigIntoManagedCodexHomeUnsafe(
   }
   const runtimeConfig =
     runtimeConfigObservation.kind === 'present' ? runtimeConfigObservation.value : null
-  const rawSystemConfig =
-    systemConfigObservation.kind === 'present' ? systemConfigObservation.value : ''
   // Refuse to mirror over a runtime save that landed after promotion read it; the next pass promotes it first.
   if (
-    (transitionConfig !== undefined && transitionConfig !== rawSystemConfig) ||
-    (promotionPlan.observedRuntimeConfig !== undefined &&
-      runtimeConfig !== promotionPlan.observedRuntimeConfig)
+    promotionPlan.observedRuntimeConfig !== undefined &&
+    runtimeConfig !== promotionPlan.observedRuntimeConfig
   ) {
     return { status: 'superseded' }
   }
+  const rawSystemConfig =
+    systemConfigObservation.kind === 'present' ? systemConfigObservation.value : ''
   // Missing/blank cloud-synced configs may be unhydrated; preserve existing runtime settings.
-  if (transitionConfig === undefined && rawSystemConfig.trim() === '') {
+  if (rawSystemConfig.trim() === '') {
     if (!writeDaemonSocketGuard(runtimeHomePath, runtimeConfig)) {
       return { status: 'superseded' }
     }

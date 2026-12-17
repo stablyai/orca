@@ -1,10 +1,11 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, realpathSync } from 'node:fs'
 import {
   observedExistsSync as existsSync,
   readObservedFileSync as readFileSync
 } from '../../../filesystem/file-content-observation'
-import { dirname, join } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
+import { normalizeRuntimePathForLocalPlatform } from '../../../../shared/file-access/cross-platform-path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { resolveHooksJsonWritePath } from '../../../agent-hooks/installation/configuration/hook-config-write-path'
@@ -12,7 +13,10 @@ import {
   isPlainObject,
   readHooksJsonWithRaw
 } from '../../../agent-hooks/installation/configuration/hooks-json-read'
-import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
+import {
+  getImplicitCodexHomePath,
+  getSystemCodexHomePath
+} from '../../configuration/homes/codex-home-paths'
 import '../../trust/toml/config-toml-trust'
 import {
   getExplicitHomeCodexHookSourcePath as getCodexExplicitHomeHookSourcePath,
@@ -76,18 +80,30 @@ export function assertHooksJsonGeneration(
   }
 }
 
+function canonicalHomeKey(homePath: string): string {
+  let resolved = resolve(homePath)
+  try {
+    resolved = realpathSync.native(resolved)
+  } catch {
+    // Non-existent home: fall back to lexical resolution.
+  }
+  return normalizeRuntimePathForLocalPlatform(resolved, process.platform)
+}
+
 export function backupRealHomeHooksJsonOnce(
   userDataPath: string,
   previousRaw: string | null,
-  sourceIdentity?: string
+  homePath?: string
 ): void {
   if (previousRaw === null) {
     return
   }
   const backupDir = getRealHomeHookStateDir(userDataPath)
+  const homeKey = homePath ? canonicalHomeKey(homePath) : null
+  const isNonDefault = homeKey !== null && homeKey !== canonicalHomeKey(getImplicitCodexHomePath())
   const backupPath = join(
     backupDir,
-    sourceIdentity ? createHash('sha256').update(sourceIdentity).digest('hex') : '',
+    isNonDefault ? createHash('sha256').update(homeKey).digest('hex') : '',
     'hooks.json.pre-orca'
   )
   if (existsSync(backupPath)) {

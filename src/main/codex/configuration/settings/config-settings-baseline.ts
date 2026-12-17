@@ -1,7 +1,7 @@
 import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 import { JsonTextStructureCapacityError } from '../../../../shared/json-stream/json-text-structure-limit'
 import { NodeFileReadTooLargeError } from '../../../../shared/file-content/node-bounded-file-reader'
-import { isAbsolute, join } from 'node:path'
+import { join } from 'node:path'
 import { readAgentStateFileSync, readAgentStateJsonFileSync } from '../agent-state-file-reader'
 import {
   writeFileAtomically,
@@ -42,14 +42,7 @@ export type CodexSettingsConflict = {
   system: string | null
 }
 
-export type CodexSource = { path: string; identity: string }
-export type CodexSourceOwnership = {
-  source?: CodexSource
-  excludedLinks?: string[]
-  pending?: { pendingSources: CodexSource[]; mcpServers: string[] }
-}
-
-export type CodexSettingsBaseline = CodexSourceOwnership & {
+export type CodexSettingsBaseline = {
   settings: ReadonlyMap<string, string | null>
   conflicts: ReadonlyMap<string, CodexSettingsConflict>
   /** Absent registrations were never mirrored, so runtime-only tables count as additions. */
@@ -70,7 +63,7 @@ type StoredGuestCarryForward = {
   registrations?: CodexGuestCarriedRegistration[]
 }
 
-type StoredSettingsBaseline = CodexSourceOwnership & {
+type StoredSettingsBaseline = {
   version: 1 | 2 | 3
   settings: Record<string, string | null>
   conflicts?: Record<string, CodexSettingsConflict>
@@ -109,13 +102,6 @@ function readParsedCodexSettingsBaseline(
 ): CodexSettingsBaseline | null | 'unreadable' {
   try {
     const parsed: unknown = readAgentStateJsonFileSync(baselinePath)
-    if (
-      isRecord(parsed) &&
-      ('pending' in parsed || 'source' in parsed || 'excludedLinks' in parsed) &&
-      (!isStoredSettingsBaseline(parsed) || !validOwnership(parsed))
-    ) {
-      return 'unreadable'
-    }
     if (!isStoredSettingsBaseline(parsed)) {
       return null
     }
@@ -135,7 +121,6 @@ function readParsedCodexSettingsBaseline(
       }
     }
     return {
-      ...ownership(parsed),
       settings,
       conflicts,
       registrations: readStoredRegistrations(parsed.registrations),
@@ -229,11 +214,9 @@ function isRebuildableBaselineError(error: unknown): boolean {
 
 export function writeCodexSettingsBaseline(
   runtimeHomePath: string,
-  baseline: CodexSettingsBaseline,
-  expected?: string
+  baseline: CodexSettingsBaseline
 ): void {
   const file: StoredSettingsBaseline = {
-    ...ownership(baseline),
     version: 3,
     settings: Object.fromEntries(baseline.settings),
     mcpServers: [...baseline.mcpServers]
@@ -254,12 +237,6 @@ export function writeCodexSettingsBaseline(
   }
   const baselinePath = getCodexSettingsBaselinePath(runtimeHomePath)
   const serialized = `${JSON.stringify(file, null, 2)}\n`
-  if (expected !== undefined) {
-    if (!writeFileAtomicallyIfUnchanged(baselinePath, expected, serialized, { mode: 0o600 })) {
-      throw new Error('Codex source transition changed')
-    }
-    return
-  }
   let existing: string | null = null
   try {
     existing = readAgentStateFileSync(baselinePath)
@@ -268,13 +245,6 @@ export function writeCodexSettingsBaseline(
     if (!isDefinitiveAbsence(error) && !isRebuildableBaselineError(error)) {
       throw error
     }
-  }
-  if (
-    existing &&
-    existing.includes('"pending"') &&
-    readCodexSettingsBaseline(runtimeHomePath)?.pending
-  ) {
-    throw new Error('Codex source transition in progress')
   }
   // Avoid disk metadata churn during repeated launch preparation.
   if (existing === serialized) {
@@ -316,29 +286,5 @@ function isStoredSettingsBaseline(value: unknown): value is StoredSettingsBaseli
     !!candidate.settings &&
     typeof candidate.settings === 'object' &&
     !Array.isArray(candidate.settings)
-  )
-}
-
-function ownership({ source, excludedLinks, pending }: CodexSourceOwnership): CodexSourceOwnership {
-  return { source, excludedLinks, pending }
-}
-
-function validOwnership({ source, excludedLinks, pending }: CodexSourceOwnership): boolean {
-  const validSource = (s: CodexSource) =>
-    s &&
-    typeof s.path === 'string' &&
-    isAbsolute(s.path) &&
-    typeof s.identity === 'string' &&
-    isAbsolute(s.identity)
-  const names = (a: string[]) => Array.isArray(a) && a.every((x) => typeof x === 'string')
-  return (
-    (source === undefined || validSource(source)) &&
-    (excludedLinks === undefined || names(excludedLinks)) &&
-    (pending === undefined ||
-      (!!pending &&
-        Array.isArray(pending.pendingSources) &&
-        pending.pendingSources.length > 0 &&
-        pending.pendingSources.every(validSource) &&
-        names(pending.mcpServers)))
   )
 }
