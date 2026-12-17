@@ -2,7 +2,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem
@@ -456,36 +456,4 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   expect(next).toContain('Your SOUL.md was updated')
   expect(next).toContain(SOUL_V2.trim())
   expect(next).toContain('Your MEMORY.md changed')
-})
-
-it('retries a failed compaction clear immediately and reconciles persistent failures on next resume', async () => {
-  const chat = await setupWiredBotChat()
-  await chat.sendAndComplete(textMsg('Initial'))
-
-  // Transient single failure recovers on immediate retry.
-  const baseUpdate = rig!.store.updateRecord.bind(rig!.store)
-  let remainingFailures = 1
-  const spy = vi.spyOn(rig!.store, 'updateRecord').mockImplementation(async (id, command) => {
-    if (command.kind === 'clear-bot-context-keys' && remainingFailures > 0) {
-      remainingFailures -= 1
-      throw new Error('transient sqlite busy')
-    }
-    return baseUpdate(id, command)
-  })
-  await chat.emitCompaction()
-  await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
-
-  // Re-populate keys, then fail both immediate attempts so pending clear reconciles on next resume.
-  await chat.sendAndComplete(textMsg('Refill'))
-  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeDefined()
-  remainingFailures = 2
-  await chat.emitCompaction()
-  await eventually(() => expect(remainingFailures).toBe(0))
-  expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeDefined()
-
-  spy.mockRestore()
-  await chat.idleEvict()
-  const resumed = await chat.sendAndComplete(textMsg('Resume reconciles clear'))
-  expect(resumed).toContain('Your SOUL.md was updated')
-  expect(resumed).toContain('Your MEMORY.md changed')
 })

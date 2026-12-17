@@ -1,7 +1,3 @@
-import {
-  clearCompactedBotContextKeys,
-  reconcilePendingCompactionClear
-} from '../journal-ingress/structured-agent-session-dispatch'
 import { providerRelayRebinding } from '../../../provider-relay/provider-relay-kept-rebind'
 import { withAttachAbort } from './structured-agent-session-acquisition'
 import { readAttachTelemetryCaller } from './structured-agent-session-attach-telemetry'
@@ -132,7 +128,6 @@ async function runAttachUnderAbort(
   lock: StructuredAgentSessionAttachLock
 ): Promise<AgentSessionMutationResult<AgentSessionAttachResult>> {
   const sessionId = params.envelope.sessionId
-  await reconcilePendingCompactionClear(context.deps.store, sessionId)
   const passiveRelayRebind =
     options.lock !== undefined &&
     options.startedFor === undefined &&
@@ -269,7 +264,15 @@ async function runAttachUnderAbort(
             context.sessions.observeSettledTurns(sessionId, journal, listener),
           onCompacted: () => {
             context.deps.turnContext?.compacted?.(sessionId)
-            void clearCompactedBotContextKeys(context.deps.store, sessionId, fence)
+            void context.deps.store
+              .updateRecord(sessionId, { kind: 'clear-bot-context-keys', fence })
+              .catch((error) =>
+                context.deps.logger.warn('failed to clear bot context keys after compaction', {
+                  scope: 'compaction-clear',
+                  sessionId,
+                  error
+                })
+              )
           }
         })
         const bound = { acquisitionGeneration, owner, fence, journal, current, eventSink }
