@@ -55,7 +55,7 @@ export function AppRailMoreMenuContent({
           yieldCloseFocusRef.current = false
           event.preventDefault()
         } else {
-          refocusTriggerIfFocusLost(triggerRef.current)
+          refocusTriggerIfFocusLost(event, triggerRef.current)
         }
       }}
     >

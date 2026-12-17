@@ -46,7 +46,10 @@ export function useMenuHeldInPlace(
  * Radix leaves focus where an outside click put it, which is the body when the click lands on blank space; hand it back
  * to the menu's trigger then. Checked a frame later, after the dismissing click's own focus change.
  */
-export function refocusTriggerIfFocusLost(trigger: HTMLElement | null): void {
+export function refocusTriggerIfFocusLost(event: Event, trigger: HTMLElement | null): void {
+  if (event.defaultPrevented) {
+    return
+  }
   requestAnimationFrame(() => {
     const active = document.activeElement
     if ((!active || active === document.body || !active.isConnected) && trigger?.isConnected) {

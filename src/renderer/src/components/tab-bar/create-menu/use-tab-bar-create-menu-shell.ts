@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { useAppStore } from '../../../store/index'
 import { useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
 
 const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
 const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
+
+export type NewTabMenuFocus = (options: { signal: AbortSignal; shouldFocus: () => boolean }) => void
+
+type PendingFocus = { focus: NewTabMenuFocus; synchronous?: true }
 
 export type TabBarCreateMenuShell = {
   newTabMenuOpen: boolean
@@ -13,7 +18,7 @@ export type TabBarCreateMenuShell = {
   clearPendingNewTabMenuFocusOnUnmount: (node: HTMLDivElement | null) => void
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
   queueTerminalTabFocusAfterNewTabMenuClose: (tabId: string) => void
-  queueFocusAfterNewTabMenuClose: (focus: () => void, synchronous?: true) => void
+  queueFocusAfterNewTabMenuClose: (focus: NewTabMenuFocus, synchronous?: true) => void
 }
 
 /** Lightweight open/focus shell owned by TabBar; picker/row hooks mount only while the menu is open. */
@@ -22,61 +27,64 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
   const [newTabMenuOpen, setNewTabMenuOpen] = useState(false)
   useTabCreateMenuOpenBodyFlag(newTabMenuOpen)
 
-  const pendingNewTabMenuFocusRef = useRef<{ focus: () => void; synchronous?: true } | null>(null)
-  const pendingNewTabMenuFocusAnimationRef = useRef<number | null>(null)
-  const pendingNewTabMenuFocusRetryRef = useRef<number | null>(null)
+  const pendingFocusRef = useRef<PendingFocus | null>(null)
+  const activeRequest = useRef<AbortController | null>(null)
 
-  const clearPendingNewTabMenuFocusAnimation = useCallback((): void => {
-    if (pendingNewTabMenuFocusAnimationRef.current !== null) {
-      cancelAnimationFrame(pendingNewTabMenuFocusAnimationRef.current)
-      pendingNewTabMenuFocusAnimationRef.current = null
-    }
-  }, [])
-
-  const clearPendingNewTabMenuFocusRetry = useCallback((): void => {
-    if (pendingNewTabMenuFocusRetryRef.current !== null) {
-      window.clearTimeout(pendingNewTabMenuFocusRetryRef.current)
-      pendingNewTabMenuFocusRetryRef.current = null
-    }
+  const cancelFocus = useCallback(() => {
+    pendingFocusRef.current = null
+    activeRequest.current?.abort()
+    activeRequest.current = null
   }, [])
 
   const queueFocusAfterNewTabMenuClose = useCallback(
-    (focus: () => void, synchronous?: true): void => {
-      clearPendingNewTabMenuFocusAnimation()
-      clearPendingNewTabMenuFocusRetry()
-      pendingNewTabMenuFocusRef.current = { focus, synchronous }
+    (focus: NewTabMenuFocus, synchronous?: true): void => {
+      cancelFocus()
+      pendingFocusRef.current = { focus, synchronous }
     },
-    [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry]
+    [cancelFocus]
   )
 
   const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback((): void => {
     const previousActiveTabId = useAppStore.getState().activeTabId
-    const focusWhenReady = (expiresAt: number, now: number): void => {
-      const state = useAppStore.getState()
-      if (
-        (state.activeTabType === 'terminal' || state.activeTabType === 'simulator') &&
-        state.activeTabId &&
-        state.activeTabId !== previousActiveTabId
-      ) {
-        focusTerminalTabSurface(state.activeTabId)
+    queueFocusAfterNewTabMenuClose((options) => {
+      // Paired web/SSH tab creation waits for a new terminal in the host snapshot.
+      const expiresAt = Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS
+      let retry: number | undefined
+      const clearRetry = (): void => window.clearTimeout(retry)
+      const focusWhenReady = (): void => {
+        if (options.signal.aborted) {
+          return
+        }
+        const state = useAppStore.getState()
+        if (
+          (state.activeTabType === 'terminal' || state.activeTabType === 'simulator') &&
+          state.activeTabId &&
+          state.activeTabId !== previousActiveTabId
+        ) {
+          document.removeEventListener('focusin', cancelFocus, true)
+          options.signal.removeEventListener('abort', clearRetry)
+          focusTerminalTabSurface(state.activeTabId, undefined, options)
+        } else if (Date.now() < expiresAt) {
+          retry = window.setTimeout(focusWhenReady, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
+        } else {
+          cancelFocus()
+        }
+      }
+      // Watch for claims while waiting instead of scanning the entire document on every retry.
+      if (!options.shouldFocus()) {
         return
       }
-      if (now >= expiresAt) {
-        return
-      }
-      pendingNewTabMenuFocusRetryRef.current = window.setTimeout(() => {
-        pendingNewTabMenuFocusRetryRef.current = null
-        focusWhenReady(expiresAt, Date.now())
-      }, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
-    }
-    queueFocusAfterNewTabMenuClose(() => {
-      // Why: paired web/SSH tab creation is async; await the host snapshot's new terminal instead of the pre-existing active tab.
-      focusWhenReady(Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS, Date.now())
+      document.addEventListener('focusin', cancelFocus, { capture: true, signal: options.signal })
+      options.signal.addEventListener('abort', clearRetry, { once: true })
+      focusWhenReady()
     })
-  }, [queueFocusAfterNewTabMenuClose])
+  }, [cancelFocus, queueFocusAfterNewTabMenuClose])
 
   const queueTerminalTabFocusAfterNewTabMenuClose = useCallback(
-    (tabId: string): void => queueFocusAfterNewTabMenuClose(() => focusTerminalTabSurface(tabId)),
+    (tabId: string): void =>
+      queueFocusAfterNewTabMenuClose((options) =>
+        focusTerminalTabSurface(tabId, undefined, options)
+      ),
     [queueFocusAfterNewTabMenuClose]
   )
 
@@ -87,36 +95,49 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
       if (!dismissedByEscape) {
         event.preventDefault()
       }
-      const pendingFocus = pendingNewTabMenuFocusRef.current
-      pendingNewTabMenuFocusRef.current = null
-      clearPendingNewTabMenuFocusAnimation()
-      clearPendingNewTabMenuFocusRetry()
-      if (canceled) {
+      const pending = pendingFocusRef.current
+      cancelFocus()
+      if (canceled || !pending) {
         return
       }
-      if (pendingFocus?.synchronous) {
-        pendingFocus.focus()
-      } else if (pendingFocus) {
-        pendingNewTabMenuFocusAnimationRef.current = requestAnimationFrame(() => {
-          pendingNewTabMenuFocusAnimationRef.current = null
-          pendingFocus.focus()
-        })
+      const request = new AbortController()
+      activeRequest.current = request
+      const { signal } = request
+      const shouldFocus = (): boolean => {
+        const active = document.activeElement
+        return (
+          !signal.aborted &&
+          (!active?.isConnected ||
+            active === document.body ||
+            active === document.documentElement) &&
+          getOverlayFocusOwners().length === 0
+        )
       }
+      if (pending.synchronous) {
+        pending.focus({ signal, shouldFocus })
+        return
+      }
+      document.addEventListener('focusin', cancelFocus, { capture: true, signal })
+      const cancelFrame = (): void => cancelAnimationFrame(frame)
+      const frame = requestAnimationFrame(() => {
+        signal.removeEventListener('abort', cancelFrame)
+        if (!signal.aborted) {
+          document.removeEventListener('focusin', cancelFocus, true)
+          pending.focus({ signal, shouldFocus })
+        }
+      })
+      signal.addEventListener('abort', cancelFrame, { once: true })
     },
-    [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry]
+    [cancelFocus]
   )
 
   const clearPendingNewTabMenuFocusOnUnmount = useCallback(
     (node: HTMLDivElement | null): void => {
-      if (node !== null) {
-        return
+      if (node === null) {
+        cancelFocus()
       }
-      // Why: cancel the delayed focus handoff via this root ref cleanup, avoiding an otherwise cleanup-only React Effect.
-      pendingNewTabMenuFocusRef.current = null
-      clearPendingNewTabMenuFocusAnimation()
-      clearPendingNewTabMenuFocusRetry()
     },
-    [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry]
+    [cancelFocus]
   )
 
   useEffect(() => {

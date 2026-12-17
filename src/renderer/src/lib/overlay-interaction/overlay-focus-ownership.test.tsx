@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { refocusTriggerIfFocusLost } from '@/components/app-rail/app-rail-menu-focus'
+import { useReduceVisualEffects } from '@/hooks/theme/use-reduce-visual-effects'
 import { useNewBotFocusReturn } from '@/components/bots/NewBotDialogShell'
 import {
   nominateNativeChatMediaViewerReplacement,
@@ -17,6 +19,7 @@ import { markOverlayExitInterrupted, restoreFocusOnClose } from './overlay-focus
 afterEach(() => {
   document.documentElement.classList.remove('window-hidden')
   cleanup()
+  vi.restoreAllMocks()
   vi.useRealTimers()
 })
 
@@ -48,11 +51,14 @@ it.each([
   { close: 'during exit animation', claimed: false, expected: 'trigger' },
   { close: 'while hidden', claimed: true, expected: 'input' },
   { close: 'while hidden', claimed: false, expected: 'trigger' },
+  { close: 'before hide and restore', claimed: true, expected: 'input' },
+  { close: 'before hide and restore', claimed: false, expected: 'trigger' },
   { close: 'while visible', claimed: true, expected: 'trigger' }
 ])(
   'returns focus to the $expected after closing $close (claimed=$claimed)',
   ({ close, claimed, expected }) => {
     vi.useFakeTimers()
+    renderHook(() => useReduceVisualEffects(false))
     const { getByRole, rerender } = render(<DialogWithTrigger open={false} />)
     const trigger = getByRole('button')
     const input = getByRole('textbox')
@@ -64,6 +70,12 @@ it.each([
       document.documentElement.classList.add('window-hidden')
     }
     rerender(<DialogWithTrigger open={false} />)
+    if (close === 'before hide and restore') {
+      const hidden = vi.spyOn(document, 'hidden', 'get').mockReturnValue(true)
+      document.dispatchEvent(new Event('visibilitychange'))
+      hidden.mockReturnValue(false)
+      document.dispatchEvent(new Event('visibilitychange'))
+    }
     document.documentElement.classList.remove('window-hidden')
     if (claimed) {
       input.focus()
@@ -154,4 +166,42 @@ it('releases the media opener and its replacement even on a canceled close', () 
   expect(document.activeElement).toBe(newer)
   result.current.onCloseAutoFocus(new Event('close', { cancelable: true }))
   expect(document.activeElement).toBe(newer)
+})
+
+it('does not replay a canceled app rail fallback when the newer owner blurs', () => {
+  vi.useFakeTimers()
+  const { getByRole } = render(<DialogWithTrigger open={false} />)
+  const trigger = getByRole('button')
+  const input = getByRole('textbox')
+  input.focus()
+  const canceled = new Event('close', { cancelable: true })
+  canceled.preventDefault()
+  refocusTriggerIfFocusLost(canceled, trigger)
+  input.blur()
+  vi.advanceTimersToNextFrame()
+  expect(document.activeElement).toBe(document.body)
+  refocusTriggerIfFocusLost(new Event('close'), trigger)
+  vi.advanceTimersToNextFrame()
+  expect(document.activeElement).toBe(trigger)
+})
+
+it('consumes a pointer opener once even if the media return is canceled', () => {
+  const tile = document.body.appendChild(document.createElement('button'))
+  tile.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  const open = () => {
+    const hook = renderHook(() => {
+      const session = useNativeChatMediaViewerFocusSession()
+      return { session, ...useNativeChatMediaViewerFocus(session, () => {}) }
+    })
+    hook.result.current.onOpenAutoFocus(new Event('open', { cancelable: true }))
+    return hook
+  }
+  const first = open()
+  expect(first.result.current.session.current.opener).toBe(tile)
+  first.unmount()
+  tile.remove()
+  const canceled = new Event('close', { cancelable: true })
+  canceled.preventDefault()
+  first.result.current.onCloseAutoFocus(canceled)
+  expect(open().result.current.session.current.opener).toBeNull()
 })

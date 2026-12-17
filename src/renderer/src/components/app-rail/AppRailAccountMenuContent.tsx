@@ -63,18 +63,14 @@ export function AppRailAccountMenuContent({
       sideOffset={8}
       className="w-52"
       onCloseAutoFocus={(event) => {
-        // Why: Settings and Keyboard Shortcuts open the settings page, which focuses its search (or the deep-linked
-        // pane). Radix refocuses the trigger in a timeout after closing, which could land after the page's own
-        // focus; yielding lets the page keep it.
+        // A settings deep link can leave focus on body even when we suppress Radix's own return.
+        refocusTriggerIfFocusLost(event, triggerRef.current)
         if (
           useAppStore.getState().activeView === 'settings' &&
           viewAtOpenRef.current !== 'settings'
         ) {
           event.preventDefault()
         }
-        // If nothing took focus a frame later, hand it back to the button: a deep link (Keyboard Shortcuts) turns
-        // off the page's search autofocus and its pane takes none, and a click on blank space leaves the body.
-        refocusTriggerIfFocusLost(triggerRef.current)
       }}
     >
       {account ? (

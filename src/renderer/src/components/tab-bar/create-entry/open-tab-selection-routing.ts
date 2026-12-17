@@ -1,5 +1,6 @@
 // Route switch rows through palette activation and return focus handoff for after the menu closes.
 
+import type { NewTabMenuFocus } from '../create-menu/use-tab-bar-create-menu-shell'
 import { requestBrowserFocus } from '@/components/browser-pane/host-guest/input/browser-focus'
 import { translate } from '@/i18n/i18n'
 import {
@@ -13,7 +14,7 @@ import { useAppStore } from '@/store/index'
 import type { OpenTabSearchResult } from './open-tab-search'
 
 export type OpenTabSelectionOutcome =
-  | { status: 'activated'; focus: (() => void) | null }
+  | { status: 'activated'; focus: NewTabMenuFocus | null }
   | { status: 'blocked' }
   | { status: 'failed'; message: string }
 
@@ -108,10 +109,11 @@ export function activateOpenTabSearchResult(result: OpenTabSearchResult): OpenTa
     status: 'activated',
     focus:
       result.contentType === 'terminal'
-        ? () =>
+        ? (options) =>
             focusTerminalTabSurface(
               result.entityId,
-              useAppStore.getState().terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null
+              useAppStore.getState().terminalLayoutsByTabId[result.entityId]?.activeLeafId ?? null,
+              options
             )
         : null
   }

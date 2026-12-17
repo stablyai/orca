@@ -60,7 +60,7 @@ export function AppRailCustomizeMenuContent({
       align="start"
       sideOffset={8}
       {...heldInPlace}
-      onCloseAutoFocus={() => refocusTriggerIfFocusLost(triggerRef.current)}
+      onCloseAutoFocus={(event) => refocusTriggerIfFocusLost(event, triggerRef.current)}
     >
       <AppRailCustomizeRows rows={rows} />
     </DropdownMenuContent>

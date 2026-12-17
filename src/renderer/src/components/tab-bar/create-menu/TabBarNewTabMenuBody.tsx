@@ -1,3 +1,4 @@
+import type { NewTabMenuFocus } from './use-tab-bar-create-menu-shell'
 import React from 'react'
 import { DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { ProjectedAgentMenuItems } from '../../agent/launch-menu/AgentMenuItems'
@@ -33,7 +34,7 @@ type TabBarNewTabMenuBodyProps = {
   setNewTabMenuOpen: (open: boolean) => void
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
   queueTerminalTabFocusAfterNewTabMenuClose: (tabId: string) => void
-  queueFocusAfterNewTabMenuClose: (focus: () => void, synchronous?: true) => void
+  queueFocusAfterNewTabMenuClose: (focus: NewTabMenuFocus, synchronous?: true) => void
   mobileEmulatorEnabled: boolean
   managedBrowserCreationEnabled: boolean
   mobileEmulatorCreationEnabled: boolean

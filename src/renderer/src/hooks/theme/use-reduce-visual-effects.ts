@@ -1,5 +1,8 @@
 import { useEffect, useLayoutEffect } from 'react'
-import { markOverlayExitInterrupted } from '@/lib/overlay-interaction/overlay-focus-ownership'
+import {
+  markOverlayExitInterrupted,
+  markOverlayWindowHidden
+} from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   isWindowAnimationSuppressed,
   subscribeWindowParkVisibility
@@ -24,6 +27,7 @@ export function useReduceVisualEffects(enabled: boolean | undefined): boolean {
         return
       }
       if (hidden) {
+        markOverlayWindowHidden()
         settlePendingExits()
       }
       root.classList.toggle('window-hidden', hidden)

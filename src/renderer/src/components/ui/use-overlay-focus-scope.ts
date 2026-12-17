@@ -11,6 +11,7 @@ import {
 import { useComposedRefs } from 'radix-ui/internal'
 import {
   markOverlayExitInterrupted,
+  recordOverlayFocusScopeCleanup,
   registerOverlayFocusOwner
 } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import { isWindowAnimationSuppressed } from '@/lib/window-activity/window-park-visibility'
@@ -49,6 +50,8 @@ export function useOverlayFocusScope(forwardedRef?: Ref<HTMLDivElement>): {
           owner.ownerDocument.documentElement.classList.contains('window-hidden')
         ) {
           markOverlayExitInterrupted(owner)
+        } else {
+          recordOverlayFocusScopeCleanup(owner)
         }
         activityOwner?.(owner, false)
       }
