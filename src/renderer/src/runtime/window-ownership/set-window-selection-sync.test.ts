@@ -14,6 +14,7 @@ import {
   worktreeWorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../shared/worktree/types'
+import { webviewRegistry } from '@/components/browser-pane/host-guest/webview-registry'
 import { setWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { installSetWindowSelectionSync } from './set-window-selection-sync'
@@ -101,6 +102,39 @@ describe('window selection across ownership changes', () => {
     useAppStore.setState(initialStoreState, true)
     setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} }, { hydrated: false })
     vi.unstubAllGlobals()
+  })
+
+  it('blurs the focused guest before clearing the last owned workspace', () => {
+    vi.stubGlobal('api', { ownership: { windowKey: 'main', windowKind: 'main' } })
+    const hostId = LOCAL_EXECUTION_HOST_ID
+    const moved = 'repo::/projects/moved'
+    useAppStore.setState({
+      workspaceSessionReady: true,
+      activeView: 'terminal',
+      activeWorktreeId: moved,
+      activeWorkspaceKey: worktreeWorkspaceKey(moved),
+      activeWorkspaceExecutionHostId: hostId,
+      worktreesByRepo: { repo: [makeWorktree(moved, 'repo')] }
+    })
+    installWindowOwnershipSelectionSync(unsubs)
+    const guest = document.createElement('webview') as Electron.WebviewTag
+    guest.tabIndex = 0
+    document.body.append(guest)
+    webviewRegistry.set('moved', guest)
+    unsubs.push(() => {
+      webviewRegistry.delete('moved')
+      guest.remove()
+    })
+    guest.focus()
+    let selectionAtBlur: string | null = null
+    guest.addEventListener('blur', () => {
+      selectionAtBlur = useAppStore.getState().activeWorktreeId
+    })
+    setWindowOwnershipSnapshot(
+      { claims: [], ownerByWorkspace: { [workspaceIdentityOf(hostId, moved)]: 'other' } },
+      { hydrated: true }
+    )
+    expect([selectionAtBlur, useAppStore.getState().activeWorktreeId]).toEqual([moved, null])
   })
 
   it.each(['away', 'retired'])('skips the %s checkout after Tasks', async (status) => {

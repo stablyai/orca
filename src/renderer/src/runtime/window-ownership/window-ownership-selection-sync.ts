@@ -167,8 +167,13 @@ export function installWindowOwnershipSelectionSync(unsubs: (() => void)[]): voi
       } else if (!state.activePendingCreationId) {
         deferred = departed
       }
-      const { activeWorktreeId: id, activeWorkspaceExecutionHostId: host } = useAppStore.getState()
+      const live = useAppStore.getState()
+      const { activeWorktreeId: id, activeWorkspaceExecutionHostId: host } = live
       if (activeId && id === activeId && host === state.activeWorkspaceExecutionHostId) {
+        if (!live.activePendingCreationId) {
+          live.setActiveWorktree(null)
+          return
+        }
         useAppStore.setState({
           activeWorktreeId: null,
           activeWorkspaceKey: null,
