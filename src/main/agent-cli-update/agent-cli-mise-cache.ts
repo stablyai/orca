@@ -1,6 +1,7 @@
 // Stamping, normalized path lookup, and stamped cache entries for mise discovery.
 
-import { lstat, realpath, stat } from 'node:fs/promises'
+import type { Dirent, Stats } from 'node:fs'
+import { lstat, readdir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { normalizeRuntimePathForComparison } from '../../shared/file-access/cross-platform-path'
@@ -8,6 +9,11 @@ import { createAgentCliCachedLookup, type AgentCliCachedLookup } from './agent-c
 
 const TOOL_VERSIONS_DIR = /^(.*[/\\](?:installs[/\\][^/\\]+|http-tarballs))[/\\]/
 const EXTRA_ENV_KEYS = ['XDG_CONFIG_HOME', 'XDG_DATA_HOME', 'HOME', 'USERPROFILE'] as const
+const MAX_CONF_D_FILES = 64
+const MAX_CONF_D_DIRS = 32
+const MAX_CONF_D_DEPTH = 2
+const TOML_FILE = /\.toml$/i
+const inFlightConfigStamps = new Map<string, Promise<string>>()
 
 export type StampedLookupEntry<T, Extra = undefined> = {
   stamp: string
@@ -74,15 +80,154 @@ export function miseEnvKey(env: Record<string, string>): string {
   ].join('\0')
 }
 
-export async function statStamp(path: string, useLstat = false): Promise<string> {
-  const info = await (useLstat ? lstat(path) : stat(path)).catch(() => null)
+function formatStatStamp(info: Pick<Stats, 'mtimeMs' | 'size' | 'ino' | 'nlink'> | null): string {
   return info ? `${info.mtimeMs}:${info.size}:${info.ino}:${info.nlink}` : ''
 }
 
-export async function miseConfigStamp(env: Record<string, string>): Promise<string> {
-  const home = env.HOME ?? env.USERPROFILE ?? homedir()
+export async function statStamp(path: string, useLstat = false): Promise<string> {
+  return formatStatStamp(await (useLstat ? lstat(path) : stat(path)).catch(() => null))
+}
+
+function compareNames(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0
+}
+
+function mayBeDirectory(entry: Dirent): boolean {
+  return (
+    entry.isDirectory() ||
+    entry.isSymbolicLink() ||
+    (!entry.isFile() &&
+      !entry.isFIFO() &&
+      !entry.isSocket() &&
+      !entry.isBlockDevice() &&
+      !entry.isCharacterDevice())
+  )
+}
+
+// Stamps conf.d and its *.toml entries (following symlinks, bounded BFS) so in-place edits invalidate cache.
+async function confDirStamp(dir: string): Promise<string> {
+  const topEntries = await readdir(dir, { withFileTypes: true }).catch(() => null)
+  if (!topEntries) {
+    return '0'
+  }
+  const parts: string[] = []
+  let fileBudget = MAX_CONF_D_FILES
+  let dirBudget = MAX_CONF_D_DIRS
+  let visitedDirs: Set<string> | null = null
+
+  type QueueItem = {
+    currentDir: string
+    prefix: string
+    depth: number
+    entries: Dirent[]
+    rootDirStamp?: Promise<string>
+  }
+
+  const queue: QueueItem[] = [
+    { currentDir: dir, prefix: '', depth: 0, entries: topEntries, rootDirStamp: statStamp(dir) }
+  ]
+
+  for (let head = 0; head < queue.length; head += 1) {
+    const { currentDir, prefix, depth, entries, rootDirStamp } = queue[head]
+    entries.sort((a, b) => compareNames(a.name, b.name))
+    const files: { rel: string; fullPath: string }[] = []
+    const subdirs: { rel: string; fullPath: string }[] = []
+
+    for (const entry of entries) {
+      const { name } = entry
+      if (name.startsWith('.')) {
+        continue
+      }
+      const fullPath = join(currentDir, name)
+      const rel = prefix ? `${prefix}/${name}` : name
+      if (TOML_FILE.test(name)) {
+        if (fileBudget > 0) {
+          fileBudget -= 1
+          files.push({ rel, fullPath })
+        }
+      } else if (depth < MAX_CONF_D_DEPTH && mayBeDirectory(entry)) {
+        subdirs.push({ rel, fullPath })
+      }
+    }
+
+    const [dirStamp, fileStamps] = await Promise.all([
+      rootDirStamp ?? Promise.resolve(null),
+      files.length > 0 ? Promise.all(files.map(({ fullPath }) => statStamp(fullPath))) : []
+    ])
+    if (rootDirStamp) {
+      if (!dirStamp) {
+        return '0'
+      }
+      parts.push(dirStamp)
+    }
+    for (let i = 0; i < files.length; i += 1) {
+      parts.push(files[i].rel, fileStamps[i])
+    }
+
+    if (subdirs.length === 0 || fileBudget <= 0 || dirBudget <= 0) {
+      continue
+    }
+
+    if (!visitedDirs) {
+      visitedDirs = new Set()
+      const rootReal = await realpath(dir).catch(() => null)
+      if (rootReal) {
+        visitedDirs.add(normalizeRuntimePathForComparison(rootReal))
+      }
+    }
+
+    const probeCount = Math.min(subdirs.length, dirBudget)
+    dirBudget -= probeCount
+    const probed = await Promise.all(
+      subdirs.slice(0, probeCount).map(async (subdir) => {
+        const [info, subReal] = await Promise.all([
+          stat(subdir.fullPath).catch(() => null),
+          realpath(subdir.fullPath).catch(() => null)
+        ])
+        if (!info?.isDirectory() || !subReal) {
+          return null
+        }
+        return { subdir, info, normSubReal: normalizeRuntimePathForComparison(subReal) }
+      })
+    )
+
+    const nextDirs: { subdir: { rel: string; fullPath: string }; info: Stats }[] = []
+    for (const item of probed) {
+      if (!item || visitedDirs.has(item.normSubReal)) {
+        continue
+      }
+      visitedDirs.add(item.normSubReal)
+      nextDirs.push({ subdir: item.subdir, info: item.info })
+    }
+
+    const childLists = await Promise.all(
+      nextDirs.map(({ subdir }) =>
+        readdir(subdir.fullPath, { withFileTypes: true }).catch(() => null)
+      )
+    )
+    for (let i = 0; i < nextDirs.length; i += 1) {
+      const childEntries = childLists[i]
+      if (!childEntries) {
+        continue
+      }
+      const { subdir, info } = nextDirs[i]
+      parts.push(`${subdir.rel}/`, formatStatStamp(info))
+      queue.push({
+        currentDir: subdir.fullPath,
+        prefix: subdir.rel,
+        depth: depth + 1,
+        entries: childEntries
+      })
+    }
+  }
+
+  return `${parts.length}\0${parts.join('\0')}`
+}
+
+async function computeMiseConfigStamp(env: Record<string, string>): Promise<string> {
+  const home = env.HOME || env.USERPROFILE || homedir()
   const configDir =
-    env.MISE_CONFIG_DIR ?? join(env.XDG_CONFIG_HOME ?? join(home, '.config'), 'mise')
+    env.MISE_CONFIG_DIR || join(env.XDG_CONFIG_HOME || join(home, '.config'), 'mise')
   const envNames = (env.MISE_ENV ?? '')
     .split(',')
     .map((name) => name.trim())
@@ -91,14 +236,48 @@ export async function miseConfigStamp(env: Record<string, string>): Promise<stri
     env.MISE_GLOBAL_CONFIG_FILE,
     join(configDir, 'config.toml'),
     join(configDir, 'config.local.toml'),
-    join(configDir, 'conf.d'),
     ...envNames.map((name) => join(configDir, `config.${name}.toml`)),
     join(home, 'mise.toml'),
     join(home, 'mise.local.toml'),
     join(home, '.mise.toml'),
     join(home, '.tool-versions')
   ].filter((p): p is string => Boolean(p))
-  return (await Promise.all(paths.map((p) => statStamp(p)))).join('\0')
+  const confDirs: string[] = []
+  const seenConfDirs = new Set<string>()
+  for (const candidate of [
+    join(configDir, 'conf.d'),
+    join(home, '.config', 'mise', 'conf.d'),
+    join(home, '.mise', 'conf.d'),
+    join(home, 'mise', 'conf.d')
+  ]) {
+    const norm = normalizeRuntimePathForComparison(candidate)
+    if (!seenConfDirs.has(norm)) {
+      seenConfDirs.add(norm)
+      confDirs.push(candidate)
+    }
+  }
+  const [fileStamps, confDStamps] = await Promise.all([
+    Promise.all(paths.map((p) => statStamp(p))),
+    Promise.all(confDirs.map((d) => confDirStamp(d)))
+  ])
+  return [...fileStamps, ...confDStamps].join('\0')
+}
+
+export function miseConfigStamp(
+  env: Record<string, string>,
+  envKey = miseEnvKey(env)
+): Promise<string> {
+  const existing = inFlightConfigStamps.get(envKey)
+  if (existing) {
+    return existing
+  }
+  const pending = computeMiseConfigStamp(env).finally(() => {
+    if (inFlightConfigStamps.get(envKey) === pending) {
+      inFlightConfigStamps.delete(envKey)
+    }
+  })
+  inFlightConfigStamps.set(envKey, pending)
+  return pending
 }
 
 // Tracks target existence, symlink target, and its tool versions folder (sibling version dirs on upgrade).
