@@ -10,7 +10,7 @@ import {
 import { flushSync } from 'react-dom'
 import { Minimize2 } from 'lucide-react'
 import { hasCustomTitleBar, hasMacTrafficLights } from '@/app-shell/chrome/app-window-chrome'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useTranslate } from '@/i18n/use-translate'
@@ -76,7 +76,7 @@ export function NativeChatMcpAppFrame({
   const t = useTranslate()
   const confirmDialog = useContext(ConfirmationDialogContext)
   const chat = useContext(NativeChatMcpAppChatContext)
-  const windowFullScreen = useAppStore((s) => s.isFullScreen)
+  const windowFullScreen = useAppStoreKey('isFullScreen')
   const theme = useNativeChatVisualTheme(themeScope)
   const dragPassthrough = useWebviewDragPassthroughActive()
   const boxRef = useRef<HTMLDivElement | null>(null)

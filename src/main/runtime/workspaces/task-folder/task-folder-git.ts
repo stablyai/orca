@@ -69,7 +69,8 @@ export async function isTaskFolderGitDirty(checkoutPath: string): Promise<boolea
   const status = await runTaskFolderGit(checkoutPath, [
     'status',
     '--porcelain',
-    '--untracked-files=normal'
+    '--untracked-files=normal',
+    '--no-renames'
   ])
   return status.length > 0
 }

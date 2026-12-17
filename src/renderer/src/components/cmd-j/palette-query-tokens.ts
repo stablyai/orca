@@ -54,7 +54,7 @@ export function uniqueNormalizedCmdJPaletteKeywords(values: readonly string[]): 
 const CMD_J_PALETTE_WORD_RE = /[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu
 
 export function tokenizeCmdJPaletteQuery(value: string): string[] {
-  return normalizeCmdJPaletteQuery(value).match(CMD_J_PALETTE_WORD_RE) ?? []
+  return normalizePaletteText(value).normalized.match(CMD_J_PALETTE_WORD_RE) ?? []
 }
 
 // Reverse containment serves unsegmented Han/Kana/Hangul; Latin substring coincidences such as database/base must not score.
@@ -123,7 +123,12 @@ export function cmdJPaletteTokenScore(
   queryTokens: readonly string[],
   values: readonly string[]
 ): number {
-  const candidateTokens = values.flatMap(tokenizeCmdJPaletteQuery)
+  // Fold each value separately, then let one word scan handle all whitespace and separators.
+  const candidateTokens =
+    values
+      .map((value) => normalizePaletteText(value).normalized)
+      .join(' ')
+      .match(CMD_J_PALETTE_WORD_RE) ?? []
   if (candidateTokens.length === 0) {
     return 0
   }
@@ -135,7 +140,8 @@ export function cmdJPaletteTokenScore(
     let best = 0
     for (const candidateToken of candidateTokens) {
       if (candidateToken === queryToken) {
-        best = Math.max(best, 3)
+        best = 3
+        break
       } else if (candidateToken.startsWith(queryToken)) {
         best = Math.max(best, 2)
       } else if (candidateToken.includes(queryToken)) {

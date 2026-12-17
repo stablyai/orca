@@ -321,6 +321,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
             online={online}
             hostName={hostName}
             hostId={hostId}
+            executionHost={executionHost}
             worktreeId={worktreeId}
             hostKey={hostKey}
             listNeedsYou={routeBot.needsYou}
@@ -350,6 +351,7 @@ export function MobileSessionBotItemsHost({ controller }: { controller: MobileSe
     routeBot,
     itemsOnPhone,
     hostId,
+    executionHost,
     connectTrips,
     client,
     online,
