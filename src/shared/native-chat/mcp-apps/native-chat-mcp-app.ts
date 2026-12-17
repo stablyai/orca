@@ -80,6 +80,11 @@ export function journalMcpApp<T extends { viewId?: string }>(body: {
 /** On a tool-call block: the row to ask the chat's host about; its storage stays on the host. */
 export type NativeChatMcpAppRef = Omit<AgentJournalMcpApp, 'snapshotPath' | 'documentPath'> & {
   itemId: string
+  legacyRow?: string
+}
+
+export function mcpAppLegacyRow(item: { sequence: number; revision: number }): string {
+  return JSON.stringify([item.sequence, item.revision])
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>

@@ -1,6 +1,7 @@
 // An MCP App's document and requests; its server comes from the journal row the host captured, never the client.
 
 import {
+  mcpAppLegacyRow,
   journalMcpApp,
   type AgentJournalMcpApp
 } from '../../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
@@ -45,7 +46,7 @@ async function capturedApp(ctx: RpcContext, sessionId: string, itemId: string) {
   return (
     app && {
       ...app,
-      legacyRow: app.viewId ? undefined : JSON.stringify([item.sequence, item.revision])
+      legacyRow: app.viewId ? undefined : mcpAppLegacyRow(item)
     }
   )
 }
@@ -198,13 +199,28 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AgentSessionMcpAppModelContextParams,
-    handler: ({ sessionId, itemId, viewId, content, structuredContent, inspect, removeIf }, ctx) =>
+    handler: (
+      {
+        sessionId,
+        itemId,
+        viewId,
+        legacyRow: displayedRow,
+        content,
+        structuredContent,
+        inspect,
+        removeIf
+      },
+      ctx
+    ) =>
       answer(async () => {
         using action = guardMcpAppAction(sessionId, itemId, viewId)
         if (inspect || removeIf !== undefined) {
           const app = (await appOfRow(ctx, sessionId, itemId, viewId)) ?? notAnApp()
           action.check()
           requireStructuredSessionHost(ctx, sessionId)
+          if (displayedRow !== app.legacyRow) {
+            throw new Error('This app view has changed.')
+          }
           return inspectMcpAppModelContext(sessionId, itemId, removeIf, app.viewId, app.legacyRow)
         }
         const text = [
@@ -218,6 +234,10 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
         const { app, legacyRow } = await actionableApp(ctx, sessionId, itemId, viewId)
         action.check()
         requireStructuredSessionHost(ctx, sessionId)
+        // Pre-inspection clients can only write and do not send a row generation.
+        if (displayedRow !== undefined && displayedRow !== legacyRow) {
+          throw new Error('This app view has changed.')
+        }
         setMcpAppModelContext(sessionId, {
           itemId,
           viewId: app.viewId,
