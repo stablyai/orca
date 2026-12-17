@@ -1648,6 +1648,15 @@
     "keepAwake": {
       "teamDisabled": "「コンピュータをスリープさせない」はチームによってオフにされています。"
     },
+    "keepScreenOn": {
+      "title": "画面をオンのままにする",
+      "description": "Orca がこのコンピュータをスリープさせない間、画面をオンのままにします。この設定がオフの場合、画面はオフになり、ロックされることがあります。",
+      "descriptionRequired": "このコンピュータは画面がオフになるとスリープすることがあるため、スリープさせない間は Orca が画面をオンのままにします。",
+      "menuDescription": "画面がオフにならないようにします",
+      "menuRequired": "スリープを防ぐにはオンが必要です",
+      "keywordScreen": "画面",
+      "keywordLock": "ロック"
+    },
     "artifacts": {
       "teamDisabled": "アーティファクトの共有はチームによってオフにされています。",
       "hostReadFailed": "{{host}} からアーティファクトの公開設定を読み込めませんでした。",
@@ -15508,7 +15517,7 @@
           "uncompared": "Orca はこのバージョンを承認済みのバージョンと比較できませんでした。更新する前にアクセス内容を確認してください。",
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
-          "history": "GitHub で変更を見る"
+          "history": "{{value0}} で変更を見る"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -23049,7 +23058,6 @@
         "fromSender": "送信元:",
         "pausedSendFailedWaiting": "送信できませんでした。Agent の処理が終わったら「送信」を押して再試行してください。",
         "save": "保存",
-        "editingMessage": "メッセージを編集中",
         "editChanged": "編集中にこのメッセージが変更されました。編集したテキストはチャット入力欄にあります。",
         "editChangedPrompt": "編集中にこのメッセージが変更されました。Agent に回答すると、編集したテキストがチャット入力欄に表示されます。",
         "editChangedNotSaved": "編集中にこのメッセージが変更されました。編集内容は保存されていません。",
@@ -27536,8 +27544,6 @@
       "recover": "{{branch}} に切り替え",
       "copy": "ブランチ名をコピー",
       "create": "{{branch}} からブランチ {{name}} を作成",
-      "open": "ワークスペースを開く",
-      "occupied": "{{path}} でチェックアウト済み",
       "remote": "リモート",
       "statusFailed": "このチェックアウトの変更を読み取れませんでした。切り替える前にソース管理を更新してください。",
       "statusUnknown": "切り替える前に、このチェックアウトの変更を読み取ってください。",
