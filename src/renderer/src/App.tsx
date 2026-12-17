@@ -8,7 +8,6 @@ import { BrowserWebAuthnAccountDialog } from './components/browser-pane/page-pro
 import { BrowserExtensionInstallDialog } from './components/browser-pane/page-prompts/browser-extension-install-dialog'
 import { BrowserPagePrompts } from './components/browser-pane/page-prompts/browser-page-prompts'
 import { LinkRoutingPreferenceDialogProvider } from './components/link-actions/link-routing-preference-dialog'
-import { SkillFreshnessNudge } from './components/skills/freshness/SkillFreshnessNudge'
 import PinnedTabCloseDialog from './components/terminal-pane/layout/close/PinnedTabCloseDialog'
 import RunningTerminalCloseDialog from './components/terminal-pane/layout/close/RunningTerminalCloseDialog'
 import BotFollowUpsChangeDialog from './components/bots/BotFollowUpsChangeDialog'
@@ -59,9 +58,19 @@ import { ManagedSignInGateHost } from './components/orca-profiles/ManagedSignInG
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { setRuntimeFileWriteGuard } from './runtime/files/mutations/runtime-file-mutation-client'
 import { checkoutPerforceFileBeforeWrite } from './lib/perforce-checkout-before-write'
+import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
+import { LazyBackgroundService } from './app-shell/LazyBackgroundService'
 
 // Both the desktop and the web entry load App, so every save in either one passes this guard.
 setRuntimeFileWriteGuard(checkoutPerforceFileBeforeWrite)
+
+const AppShellDeferredServices = lazy(() => import('./app-shell/AppShellDeferredServices'))
+// Headless toast driver: its skill-freshness reads need not ship in the boot graph.
+const SkillFreshnessNudge = lazy(() =>
+  import('./components/skills/freshness/SkillFreshnessNudge').then((module) => ({
+    default: module.SkillFreshnessNudge
+  }))
+)
 
 // Local browser pages and the Space window have no event source on paired web clients.
 const desktop = !isWebClientLocation()
@@ -158,6 +167,9 @@ function App(): React.JSX.Element {
       style={layoutStyle}
     >
       <PersistedUIWriter />
+      <LazyBackgroundService boundaryId="app.background.shell-deferred-services">
+        <AppShellDeferredServices />
+      </LazyBackgroundService>
       <TooltipProvider>
         {managedAuthBlocked ? (
           <ManagedSignInGateHost />
@@ -200,7 +212,9 @@ function App(): React.JSX.Element {
       </TooltipProvider>
       {!managedAuthBlocked && (
         <>
-          <SkillFreshnessNudge />
+          <LazyBackgroundService boundaryId="app.background.skill-freshness-nudge">
+            <SkillFreshnessNudge />
+          </LazyBackgroundService>
           {/* One account-link confirm at a time, over whatever screen the owner is on. */}
           <WorktreeBaseFallbackDialog />
           <BotFollowUpsChangeDialog />

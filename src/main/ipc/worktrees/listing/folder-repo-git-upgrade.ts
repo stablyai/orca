@@ -8,7 +8,7 @@ import { inspectFolderToGitConversion } from '../../../workspaces/catalog/folder
 import { prepareLocalWorktreeRootForRepo } from '../../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../removal/registered-worktree-roots-cache'
 import { notifyReposChanged } from '../../repos/repos-changed-notification'
-import { notifyWorktreesChanged } from '../worktree-remote'
+import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import { setFolderRepoGitUpgradeWakeListener } from './folder-repo-git-upgrade-wake'
 import {
   isFolderRepoGitUpgradeCandidate,

@@ -158,10 +158,15 @@ export type UISliceContextual = {
   markOrcaHookScriptConfirmed: (
     repoId: string,
     kind: OrcaHookTrustKind,
-    contentHash: string
+    contentHash: string,
+    hostId?: ExecutionHostId
   ) => void
-  markOrcaHookRepoAlwaysTrusted: (repoId: string) => void
-  clearOrcaHookTrustForRepo: (repoId: string) => void
+  markOrcaHookRepoAlwaysTrusted: (repoId: string, hostId?: ExecutionHostId) => void
+  clearOrcaHookTrustForRepo: (
+    repoId: string,
+    hostId?: ExecutionHostId,
+    options?: { silent?: boolean }
+  ) => void
   setupScriptPromptDismissedRepoIds: readonly string[]
   dismissSetupScriptPrompt: (repoHostIdentity: string) => void
   setupGuideSidebarDismissed: boolean

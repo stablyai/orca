@@ -8,6 +8,7 @@ import {
 } from '../../../../../../shared/execution-host/execution-host'
 import { adoptFromEndpoint } from '../../../host-catalog/endpoint-catalog-adoption'
 import type { WorktreeSlice } from '../worktree-slice-contract'
+import type { AppState } from '../../../types'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
 import {
   CLIENT_WORKTREE_CREATE_MAX_ATTEMPTS,
@@ -38,12 +39,19 @@ import {
   resolveWorktreeCreateParent
 } from './worktree-create-parent-pick'
 
+/** The create body; `callState` is the store as it was when the caller invoked createWorktree. */
+export type CreateWorktreeBody = (
+  callState: AppState,
+  ...args: Parameters<WorktreeSlice['createWorktree']>
+) => ReturnType<WorktreeSlice['createWorktree']>
+
 export function createCreateWorktree(
   set: WorktreeSliceSet,
   get: WorktreeSliceGet,
   readStatuses: () => RuntimeStatuses
-): WorktreeSlice['createWorktree'] {
+): CreateWorktreeBody {
   return async (
+    callState,
     repoId,
     name,
     baseBranch,
@@ -99,9 +107,11 @@ export function createCreateWorktree(
       compareBaseRef,
       options
     }
+    // Reads before the first await use the call-time store, as when this body was eager.
+    let parentState = callState
     try {
       // Why: manual sort is user-authored order; stamp new workspaces at the top rather than relying on sortOrder fallback.
-      const manualOrder = get().sortBy === 'manual' ? Date.now() : undefined
+      const manualOrder = callState.sortBy === 'manual' ? Date.now() : undefined
       if (isUnresolvedOwnerHostId(options?.executionHostId)) {
         // Why: the direct-SSH fallback below would otherwise create it on this machine.
         throw new Error('The workspace host is unresolved. Choose a host and retry.')
@@ -109,14 +119,14 @@ export function createCreateWorktree(
       // Direct SSH still uses desktop IPC; paired runtimes use their captured environment.
       const target = options?.executionHostId
         ? (runtimeRpcTargetForAuthorityKey(options.executionHostId) ?? { kind: 'local' as const })
-        : runtimeTargetForRepoOwner(get(), repoId)
+        : runtimeTargetForRepoOwner(callState, repoId)
       if (!target) {
         throw new Error('The project host is unresolved. Choose a host and retry.')
       }
       const creationHostId = adoptFromEndpoint(target, {
         kind: 'createdWorktree',
         requestedHostId: options?.executionHostId,
-        resolveOwnHostId: () => repoHostId(get(), repoId)
+        resolveOwnHostId: () => repoHostId(callState, repoId)
       })
       if (options?.branchIntent === 'create-exact') {
         if (options.provisionedRoot) {
@@ -137,9 +147,14 @@ export function createCreateWorktree(
           )
         }
         request.branchIntent = options.branchIntent
+        parentState = get()
       }
       // Why outside the retry loop: a branch-name conflict retry must not re-warn about the same dropped pick.
-      const parent = resolveWorktreeCreateParent(get(), options?.parentWorktreeId, creationHostId)
+      const parent = resolveWorktreeCreateParent(
+        parentState,
+        options?.parentWorktreeId,
+        creationHostId
+      )
       let warnedParentDropped = false
       const warnParentDroppedOnce = (): void => {
         if (warnedParentDropped) {

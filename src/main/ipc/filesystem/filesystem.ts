@@ -52,11 +52,9 @@ const FILESYSTEM_GIT_STATUS_CHANNELS = [
   'git:appendGitignore',
   'git:conflictOperation',
   'git:mutationInFlight',
-  'git:diff',
-  'git:refs',
-  'git:history',
-  'git:blame'
+  'git:diff'
 ] as const
+const FILESYSTEM_GIT_HISTORY_CHANNELS = ['git:refs', 'git:history', 'git:blame'] as const
 const FILESYSTEM_GIT_AT_RISK_CHANNELS = [
   'git:atRiskLocalFiles',
   'git:cancelAtRiskLocalFiles'
@@ -129,7 +127,13 @@ export function registerFilesystemHandlers(
   registerLazyIpcHandleGroup(FILESYSTEM_GIT_STATUS_CHANNELS, async (ipc) => {
     const { registerFilesystemGitStatusHandlers } =
       await import('./source-control/filesystem-git-status-handlers')
-    await registerFilesystemGitStatusHandlers(context, ipc)
+    registerFilesystemGitStatusHandlers(context, ipc)
+  })
+  clearChannels(FILESYSTEM_GIT_HISTORY_CHANNELS)
+  registerLazyIpcHandleGroup(FILESYSTEM_GIT_HISTORY_CHANNELS, async (ipc) => {
+    const { registerFilesystemGitHistoryHandlers } =
+      await import('./source-control/filesystem-git-history-handlers')
+    registerFilesystemGitHistoryHandlers(context, ipc)
   })
   clearChannels(FILESYSTEM_GIT_AT_RISK_CHANNELS)
   registerLazyIpcHandleGroup(FILESYSTEM_GIT_AT_RISK_CHANNELS, async (ipc) => {
