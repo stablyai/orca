@@ -175,6 +175,29 @@ export function structuredWorkerOwesWork(
   )
 }
 
+/** Whether this chat currently has an open (pending or dispatched) orchestration task assigned to it, owned or reused. */
+export function structuredChatHasActiveDispatch(
+  db: OrchestrationDb | null,
+  sessionId: string
+): boolean {
+  if (!db || db.isClosed) {
+    return false
+  }
+  const rootSessionId = isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  try {
+    return (
+      db.db
+        .prepare(
+          `SELECT 1 FROM dispatch_contexts
+            WHERE assignee_orca_session_id = ? AND status IN ('pending', 'dispatched') LIMIT 1`
+        )
+        .get(rootSessionId) !== undefined
+    )
+  } catch {
+    return false
+  }
+}
+
 /** The first task this worker still owes, which names its chat. */
 export function structuredWorkerOpenTaskTitle(
   db: OrchestrationDb | null,
