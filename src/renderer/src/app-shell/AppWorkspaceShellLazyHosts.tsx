@@ -106,8 +106,8 @@ export function RightSidebarLoadingFallback({
 }): React.JSX.Element {
   const t = useTranslate()
   const savedWidth = useAppStoreKey('rightSidebarWidth')
-  const items = useRightSidebarActivityItems({ rightSidebarOpen: true })
   const bot = useRightSidebarActivityBot(true)
+  const items = useRightSidebarActivityItems({ rightSidebarOpen: true, bot })
   const { effectiveTab } = useRightSidebarTabSelection(items)
   const pendingBot = useSharedBotPendingBot()
   const creatingWorktree = useAppStoreFields(
