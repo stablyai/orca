@@ -61,10 +61,32 @@ async function recheckHolds(runtime: OrcaRuntimeService, db: OrchestrationDb): P
       if (!groups || groups.db !== db) {
         continue
       }
+      if (!groups.runtime.bots.enabled()) {
+        break
+      }
       for (const group of groups.store.list()) {
         releaseVerifiedGroupMail(groups, group, (error) =>
           console.warn('[bot-groups] could not release verified mail', error)
         )
+      }
+      const held = heldGroupMail.get(db)
+      if (held?.size) {
+        const knownMembers = new Set<string>()
+        for (const group of groups.store.list({ strict: true })) {
+          for (const member of botGroupRoomMembers(group).flat()) {
+            knownMembers.add(member.sessionId)
+          }
+        }
+        for (const group of groups.store.legacy()) {
+          for (const member of botGroupRoomMembers(group).flat()) {
+            knownMembers.add(member.sessionId)
+          }
+        }
+        for (const sessionId of held.keys()) {
+          if (!knownMembers.has(sessionId)) {
+            held.delete(sessionId)
+          }
+        }
       }
     } catch (error) {
       console.warn('[bot-groups] could not recheck held mail', error)

@@ -9,7 +9,8 @@ import { agentSessionSendBodyFingerprint } from '../../shared/agent-session/requ
 import * as attachments from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { hasAttachmentStoreReference } from './bot-attachment-images'
 import { admitBotGroupMessageAttachments, botGroupMessageSummary } from './bot-group-attachments'
-import { retryBotGroupWrite } from './bot-group-write-retry'
+import { isGroupStorageBusy, retryBotGroupWrite } from './bot-group-write-retry'
+import { UnreadableBotGroupError } from '../runtime/orchestration/db/bot-groups/bot-group-store-db'
 import { botWorkAttempt, pendingBotWorkResume } from '../runtime/construction/bot-work-allowed'
 import { AutomationLaunchWithdrawnError } from '../automations/launch/automation-launch-gate'
 import { isHostShuttingDown } from '../startup/quit/host-shutdown-state'
@@ -19,7 +20,7 @@ import { requireGroupBots } from './bot-group-membership'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { settleDeadGroupMailTurns } from './bot-group-dead-mail-turns'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
-import { assertTurnActive, isGroupTurnReadFailure, recordTurnError } from './bot-group-stopped-turn'
+import { assertTurnActive, recordTurnError } from './bot-group-stopped-turn'
 import { botGroupTurnBody } from './bot-group-turn-body'
 import { sendGroupTurnInMode } from './bot-group-follow-up-delivery'
 import { deliverRemoteAsks } from './bot-group-remote'
@@ -210,24 +211,23 @@ export async function deliverTurn(
         return !resume && (owns?.() ?? true)
       })
       const attempt = { runtime: groups.runtime, ownsDatabase: isCurrent }
-      const result = await retryBotGroupWrite(
-        attempt,
-        async () => {
-          const context = groups.store.pendingContext(turn.operationId)
-          if (context === null) {
+      const result = await retryBotGroupWrite(attempt, async () => {
+        const context = groups.store.pendingContext(turn.operationId)
+        if (context === null) {
+          return
+        }
+        try {
+          return { fingerprint: await submit(context, isCurrent) }
+        } catch (error) {
+          if (error instanceof UnreadableBotGroupError) {
             return
           }
-          try {
-            return { fingerprint: await submit(context, isCurrent) }
-          } catch (error) {
-            if (isGroupTurnReadFailure(error)) {
-              throw error
-            }
-            return { error }
+          if (isGroupStorageBusy(error)) {
+            throw error
           }
-        },
-        isGroupTurnReadFailure
-      )
+          return { error }
+        }
+      })
       const fingerprint = result?.fingerprint
       if (result) {
         await retryBotGroupWrite(attempt, () => {

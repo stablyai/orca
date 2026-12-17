@@ -1,5 +1,7 @@
 import { isBotGroupMemberSession } from '../../../shared/bots/bot-group'
 import { holdUnverifiedGroupMail, loadedBotGroups } from '../../bots/bot-group-runtime-registry'
+import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
+import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { OrchestrationDb } from '../orchestration/db/orchestration-db'
 import type { StructuredMailOwner } from '../orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
@@ -44,7 +46,12 @@ export function assertBotGroupQueuedMessage(
   if (bots) {
     bots.assertBotGroupQueuedMessageAllowed(runtime, sessionId, messageId)
   } else if (isBotGroupMemberSession(sessionId)) {
-    throw new Error(UNVERIFIED_GROUP_REQUEST)
+    if (!isHostShuttingDown()) {
+      void loadBotSubsystems().catch((error: unknown) =>
+        console.warn('[bot-groups] could not load bot subsystems for queued message', error)
+      )
+    }
+    throw new QueuedMessageAdmissionUnavailableError(new Error(UNVERIFIED_GROUP_REQUEST))
   }
 }
 
