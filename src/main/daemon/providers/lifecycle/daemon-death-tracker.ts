@@ -10,6 +10,7 @@ import {
   dropIncarnationFromQueues,
   incarnationFromIdentity,
   incarnationFromOwner,
+  markKeyProvenStopped,
   markKeyRetired,
   pickNewerCandidate,
   recordUncertainPredecessor,
@@ -35,6 +36,7 @@ export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
       uncertainPredecessors: [],
       pendingRestartStops: [],
       retiredKeys: new Set<string>(),
+      provenStoppedKeys: new Set<string>(),
       lastObservedLive: null,
       observedDuringRecovery: null,
       tail: Promise.resolve(),
@@ -54,6 +56,7 @@ export function reviveObservedIncarnation(
 ): void {
   if (incarnation?.key) {
     tracker.retiredKeys.delete(incarnation.key)
+    tracker.provenStoppedKeys.delete(incarnation.key)
   }
   if (incarnation) {
     tracker.lastObservedLive = incarnation
@@ -111,6 +114,7 @@ export function retireProvenIncarnation(
 ): void {
   const retired = incarnationFromOwner(identity)
   markKeyRetired(tracker, retired.key)
+  markKeyProvenStopped(tracker, retired.key)
   for (const item of tracker.pending) {
     if (sameObservedIncarnation(item, retired)) {
       retireNonPendingKeys(tracker, item.supersededKeys)

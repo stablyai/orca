@@ -89,21 +89,35 @@ export async function killStaleDaemon(
       safeCallback(options?.onOwnerConfirmedAbsent)
     }
   }
-  const notifyOwnerAbsentIfExited = (pid: number): void => {
-    if (options?.onOwnerConfirmedAbsent && !ownerAbsenceNotified && isPidExited(pid)) {
+  const notifyOwnerAbsentIfExited = (pid: number | undefined): void => {
+    if (
+      pid !== undefined &&
+      options?.onOwnerConfirmedAbsent &&
+      !ownerAbsenceNotified &&
+      isPidExited(pid)
+    ) {
       notifyOwnerAbsent()
     }
   }
   const expected = options?.expectedOwner
   const mustPreserveMissingOrTorn = (forceGuard: boolean, tornRecord: boolean): boolean => {
-    const exited = expected ? isPidExited(expected.pid) : false
+    const exited =
+      expected !== null &&
+      expected !== undefined &&
+      (isPidExited(expected.pid) ||
+        peekDaemonExitRecord({
+          pid: expected.pid,
+          launchNonce: expected.launchNonce ?? null,
+          startedAtMs: expected.startedAtMs
+        }) !== null)
     if (exited) {
       notifyOwnerAbsent()
     }
-    if (forceGuard || (expected && !exited)) {
-      return true
-    }
-    return options?.requiredLaunchNonce !== undefined && (tornRecord || !expected)
+    return (
+      forceGuard ||
+      Boolean(expected && !exited) ||
+      (options?.requiredLaunchNonce !== undefined && (tornRecord || !expected))
+    )
   }
   const inspectOwner = (owner: NonNullable<ReturnType<typeof parseDaemonPidOwner>>) =>
     inspectDaemonProcessIdentity(
@@ -137,9 +151,7 @@ export async function killStaleDaemon(
         expected !== undefined &&
         (!expected || !sameEndpointIdentity(expected, parsedPid))
       ) {
-        if (expected) {
-          notifyOwnerAbsentIfExited(expected.pid)
-        }
+        notifyOwnerAbsentIfExited(expected?.pid)
         return { killed: false, liveOwnerSurvived: true }
       }
       malformedRecord = parsedPid === null
@@ -151,12 +163,8 @@ export async function killStaleDaemon(
         notifyOwnerAbsent()
       }
       if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
-        if (parsedPid && identity === 'mismatch' && isPidExited(parsedPid.pid)) {
-          confirmedAbsent = true
-        } else {
-          if (parsedPid) {
-            notifyOwnerAbsentIfExited(parsedPid.pid)
-          }
+        if (!parsedPid || identity !== 'mismatch' || !isPidExited(parsedPid.pid)) {
+          notifyOwnerAbsentIfExited(parsedPid?.pid)
           return { killed: false, liveOwnerSurvived: true }
         }
       }
@@ -274,11 +282,7 @@ export async function killStaleDaemon(
         if (causedBySignal) {
           // Let any already-reaped local child 'exit' callback run so zombie crashes aren't mistaken for kills.
           await new Promise<void>((resolve) => setImmediate(resolve))
-          const exitMatch = {
-            pid,
-            launchNonce: parsedPid.launchNonce ?? null,
-            startedAtMs
-          }
+          const exitMatch = { pid, launchNonce: parsedPid.launchNonce ?? null, startedAtMs }
           const watchedExit = peekDaemonExitRecord(exitMatch)
           if (watchedExit) {
             causedBySignal = exitCausedByDeliveredSignal(
@@ -297,9 +301,7 @@ export async function killStaleDaemon(
       }
     } catch {
       // Any unexpected error after reading a PID record must preserve the PID claim.
-      if (expected) {
-        notifyOwnerAbsentIfExited(expected.pid)
-      }
+      notifyOwnerAbsentIfExited(expected?.pid)
       return { killed: false, liveOwnerSurvived: true }
     }
   }

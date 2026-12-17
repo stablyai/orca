@@ -32,6 +32,8 @@ export type DaemonDeathTracker = {
   pendingRestartStops: PendingRestartStop[]
   /** Incarnation keys already reported dead or superseded; touched on access so pinned auth never evicts. */
   retiredKeys: Set<string>
+  /** Incarnation keys proven stopped/retired (never set by unproven died_respawn telemetry). */
+  provenStoppedKeys: Set<string>
   /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
   lastObservedLive: ObservedIncarnation | null
   /** Identities authenticated via direct reconnect during an in-flight serialized recovery. */
@@ -122,6 +124,37 @@ export function ownerFromIncarnation(inc: ObservedIncarnation | null): DaemonPid
     startedAtMs: inc.startedAtMs,
     launchNonce: inc.nonce ?? null
   }
+}
+
+export function markKeyProvenStopped(tracker: DaemonDeathTracker, key: string | null): void {
+  if (!key) {
+    return
+  }
+  tracker.provenStoppedKeys.delete(key)
+  tracker.provenStoppedKeys.add(key)
+  while (tracker.provenStoppedKeys.size > 64) {
+    const oldest = tracker.provenStoppedKeys.values().next().value
+    if (oldest === undefined) {
+      break
+    }
+    tracker.provenStoppedKeys.delete(oldest)
+  }
+}
+
+/** Pick the newest known-live owner independently of telemetry retirement, skipping only proven-stopped incarnations. */
+export function selectGuardOwner(
+  handleInc: ObservedIncarnation | null,
+  authInc: ObservedIncarnation | null,
+  tracker: DaemonDeathTracker
+): DaemonPidOwner | null {
+  const candidates = [handleInc, tracker.lastObservedLive, authInc].filter(
+    (item): item is ObservedIncarnation =>
+      item !== null && item.pid !== null && (!item.key || !tracker.provenStoppedKeys.has(item.key))
+  )
+  if (candidates.length === 0) {
+    return null
+  }
+  return ownerFromIncarnation(candidates.reduce((acc, next) => pickNewerCandidate(acc, next)))
 }
 
 export function sameObservedIncarnation(a: ObservedIncarnation, b: ObservedIncarnation): boolean {

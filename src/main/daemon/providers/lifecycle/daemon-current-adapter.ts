@@ -4,7 +4,10 @@ import {
   pendingHostQuitVeto,
   pendingHostUninstallValidation
 } from '../../../startup/quit/host-shutdown-state'
-import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
+import {
+  DaemonEndpointOwnershipError,
+  takeDaemonAdoptionLeaseRelease
+} from '../../launch/daemon-endpoint-adoption'
 import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import {
   getDaemonPidPath,
@@ -31,9 +34,9 @@ import {
   incarnationFromIdentity,
   incarnationFromOwner,
   isLaunchCancellationError,
-  ownerFromIncarnation,
   runSerializedQueue,
   sameObservedIncarnation,
+  selectGuardOwner,
   type ObservedIncarnation
 } from './daemon-incarnation-match'
 import {
@@ -110,30 +113,26 @@ function flushOrDeferEligibleTelemetry(
   tracker: DaemonDeathTracker,
   options?: { ignoreRestartFence?: boolean }
 ): void {
-  const ignoreRestartFence = options?.ignoreRestartFence === true
-  if (!isTelemetryDeferred(ignoreRestartFence)) {
+  const ignore = options?.ignoreRestartFence === true
+  if (!isTelemetryDeferred(ignore)) {
     emitEligibleTelemetry(tracker)
-    return
+  } else {
+    scheduleVetoFlush(tracker, ignore)
   }
-  scheduleVetoFlush(tracker, ignoreRestartFence)
 }
 
 /** Mark an incarnation retired once a user-initiated restart proves it stopped the daemon. */
-export function noteDaemonIncarnationRetiredByRestart(
+export const noteDaemonIncarnationRetiredByRestart = (
   spawner: DaemonSpawner,
   identity: DaemonPidOwner,
   options?: { matchOnly?: boolean }
-): void {
-  retireProvenIncarnation(getDeathTracker(spawner), identity, options)
-}
+): void => retireProvenIncarnation(getDeathTracker(spawner), identity, options)
 
 /** Revive a daemon observed live on direct authenticated reconnect so future exits are never suppressed. */
-export function noteDaemonIncarnationObservedLive(
+export const noteDaemonIncarnationObservedLive = (
   spawner: DaemonSpawner,
   identity: DaemonEndpointIdentity
-): void {
-  observeDirectAuthenticatedLive(getDeathTracker(spawner), identity)
-}
+): void => observeDirectAuthenticatedLive(getDeathTracker(spawner), identity)
 
 /** Flush any pre-existing already-dead throttled or crashed target incarnation once manual restart commits recovery. */
 export function reconcilePendingDeathsOnRestartCommit(
@@ -225,6 +224,7 @@ export function createCurrentDaemonRespawnHandler(
         promoteConfirmedUncertainPredecessors(tracker)
         const pendingBefore = [...tracker.pending]
         const activeBefore = selectActiveIncarnation(currentHandleInc, authInc, tracker)
+        const knownOwner = selectGuardOwner(currentHandleInc, authInc, tracker)
         recordPendingDeath(tracker, activeBefore)
         spawner.resetHandle()
 
@@ -240,7 +240,7 @@ export function createCurrentDaemonRespawnHandler(
                 retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
               }
             },
-            knownOwner: ownerFromIncarnation(activeBefore)
+            knownOwner
           })
         } catch (error) {
           if (tracker.observedDuringRecovery === observedDuringCall) {
@@ -258,7 +258,8 @@ export function createCurrentDaemonRespawnHandler(
             null,
             { eligibleForFlush: isNormalFailure, retainSuperseded: true }
           )
-          if (isNormalFailure) {
+          // Ownership refusal means an incumbent could not be confirmed stopped; only proven abnormal exits may flush.
+          if (isNormalFailure && !(error instanceof DaemonEndpointOwnershipError)) {
             markPendingEligibleForFlush(tracker)
           }
           if (spawner.getShutdownGeneration() === entryShutdownGen) {

@@ -301,34 +301,53 @@ describe('killStaleDaemon signal errors', () => {
     ensureDaemonSocketDir(socketPath)
     const ownerA = { pid: daemonPid, startedAtMs: 1, launchNonce: 'owned-A' }
     writeFileSync(tokenPath, 'test-token', { mode: 0o600 })
+    const serverSockets = new WeakMap<Server, Set<Socket>>()
+    const trackServer = (srv: Server): Server => {
+      const sockets = new Set<Socket>()
+      serverSockets.set(srv, sockets)
+      srv.on('connection', (s) => {
+        sockets.add(s)
+        s.once('close', () => sockets.delete(s))
+      })
+      return srv
+    }
+    const closeServerNow = (srv: Server): Promise<void> =>
+      new Promise<void>((r) => {
+        srv.close(() => r())
+        serverSockets.get(srv)?.forEach((s) => s.destroy())
+      })
     const createControlServer = (
       onShutdown: (sock: Socket, id: string, server: Server) => void,
       onConnect?: (sock: Socket, server: Server) => boolean
     ) => {
-      const server = createServer((sock) => {
-        if (onConnect?.(sock, server)) {
-          return
-        }
-        let buf = ''
-        sock.on('data', (chunk) => {
-          buf += chunk.toString('utf8')
-          for (;;) {
-            const nl = buf.indexOf('\n')
-            if (nl === -1) {
-              break
-            }
-            const msg = JSON.parse(buf.slice(0, nl))
-            buf = buf.slice(nl + 1)
-            if (msg.type === 'hello') {
-              sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
-            } else if (msg.type === 'listSessions') {
-              sock.write(`${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`)
-            } else if (msg.type === 'shutdown') {
-              onShutdown(sock, msg.id, server)
-            }
+      const server = trackServer(
+        createServer((sock) => {
+          if (onConnect?.(sock, server)) {
+            return
           }
+          let buf = ''
+          sock.on('data', (chunk) => {
+            buf += chunk.toString('utf8')
+            for (;;) {
+              const nl = buf.indexOf('\n')
+              if (nl === -1) {
+                break
+              }
+              const msg = JSON.parse(buf.slice(0, nl))
+              buf = buf.slice(nl + 1)
+              if (msg.type === 'hello') {
+                sock.write(`${JSON.stringify({ ok: true, daemonIdentity: ownerA })}\n`)
+              } else if (msg.type === 'listSessions') {
+                sock.write(
+                  `${JSON.stringify({ id: msg.id, ok: true, payload: { sessions: [] } })}\n`
+                )
+              } else if (msg.type === 'shutdown') {
+                onShutdown(sock, msg.id, server)
+              }
+            }
+          })
         })
-      })
+      )
       return server
     }
 
@@ -447,7 +466,7 @@ describe('killStaleDaemon signal errors', () => {
       expect(m1Stopped).toBe(0)
     } finally {
       m1KillSpy.mockRestore()
-      await new Promise<void>((resolve) => liveServerA.close(() => resolve()))
+      await closeServerNow(liveServerA)
       rmSync(socketPath, { force: true })
     }
 
@@ -722,9 +741,7 @@ describe('killStaleDaemon signal errors', () => {
     publishDaemonPidFile(pidPath, ownerA)
     let aAlive = true
     const ownerB = { pid: daemonPid + 1, startedAtMs: 2, launchNonce: 'successor-B' }
-    const takeoverServerB = createServer((sock) => {
-      sock.resume()
-    })
+    const takeoverServerB = trackServer(createServer((s) => s.resume()))
     const takeoverServerA = createControlServer((sock, id, srv) => {
       aAlive = false
       srv.close()
@@ -760,7 +777,7 @@ describe('killStaleDaemon signal errors', () => {
     } finally {
       takeoverKillSpy.mockRestore()
       takeoverServerA.close()
-      await new Promise<void>((resolve) => takeoverServerB.close(() => resolve()))
+      await closeServerNow(takeoverServerB)
       rmSync(socketPath, { force: true })
     }
 
@@ -769,15 +786,13 @@ describe('killStaleDaemon signal errors', () => {
     rmSync(socketPath, { force: true })
     rmSync(pidPath, { force: true })
     publishDaemonPidFile(pidPath, ownerA)
-    const hungServer = createServer((sock) => {
-      sock.resume()
-    })
+    const hungServer = trackServer(createServer((s) => s.resume()))
     await new Promise<void>((resolve) => hungServer.listen(socketPath, resolve))
     vi.mocked(inspectDaemonProcessIdentity).mockResolvedValue('match')
     const esrchEnsureSpy = vi
       .spyOn(DaemonClient.prototype, 'ensureConnected')
       .mockImplementation(async () => {
-        await new Promise<void>((resolve) => hungServer.close(() => resolve()))
+        await closeServerNow(hungServer)
         rmSync(socketPath, { force: true })
         throw new DaemonHelloTimeoutError('hello timed out')
       })
@@ -811,9 +826,7 @@ describe('killStaleDaemon signal errors', () => {
     rmSync(socketPath, { force: true })
     rmSync(pidPath, { force: true })
     publishDaemonPidFile(pidPath, ownerA)
-    const successorServer = createServer((sock) => {
-      sock.resume()
-    })
+    const successorServer = trackServer(createServer((s) => s.resume()))
     await new Promise<void>((resolve) => successorServer.listen(socketPath, resolve))
     vi.mocked(inspectDaemonProcessIdentity).mockResolvedValue('match')
     const ensureSpy = vi
@@ -844,7 +857,7 @@ describe('killStaleDaemon signal errors', () => {
     } finally {
       ensureSpy.mockRestore()
       killSpy.mockRestore()
-      await new Promise<void>((resolve) => successorServer.close(() => resolve()))
+      await closeServerNow(successorServer)
       rmSync(socketPath, { force: true })
     }
   })

@@ -25,10 +25,10 @@ import {
   incarnationFromIdentity,
   incarnationFromOwner,
   isLaunchCancellationError,
-  ownerFromIncarnation,
   pickNewerCandidate,
   recordUncertainPredecessor,
   sameObservedIncarnation,
+  selectGuardOwner,
   type ObservedIncarnation
 } from './daemon-incarnation-match'
 import {
@@ -128,13 +128,14 @@ export async function runIntentionalDaemonReplacement(params: {
     }
   }
   tracker.observedDuringRecovery = observedDuringCall
+  const knownOwner = selectGuardOwner(handleBefore, authBefore, tracker)
   try {
     // Preserve the live handle if throttled so a subsequent death is still observed.
     await spawner.ensureRunning(undefined, undefined, undefined, {
       clearHandleOnAdmit: true,
       replaceReason: reason,
       onIncumbentReplaced,
-      knownOwner: ownerFromIncarnation(activeBefore)
+      knownOwner
     })
   } catch (error) {
     clearObserved()

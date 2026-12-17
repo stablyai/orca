@@ -756,25 +756,43 @@ describe('daemon restart', () => {
         connectedRelay = lazyRelayClient
         sessions.clear()
         stoppedRelayHosts.length = 0
+        const l1StoppedFlags: (boolean | undefined)[] = []
         const l1Spawner = new DaemonSpawner({
           runtimeDir: dir,
-          launcher: async (_s, _t, _p, launchNonce) => ({
-            launchNonce: launchNonce ?? 'l1-fresh',
-            observedIdentity: {
-              pid: 788,
-              startedAtMs: 10_000,
-              launchNonce: launchNonce ?? 'l1-fresh'
-            },
-            shutdown: async () => {}
-          })
+          launcher: async (
+            _s,
+            _t,
+            _p,
+            launchNonce,
+            _sig,
+            _owner,
+            _c,
+            _r,
+            _cb,
+            _k,
+            restartOwnerStopped
+          ) => {
+            l1StoppedFlags.push(restartOwnerStopped)
+            return {
+              launchNonce: launchNonce ?? 'l1-fresh',
+              observedIdentity: {
+                pid: 788,
+                startedAtMs: 10_000,
+                launchNonce: launchNonce ?? 'l1-fresh'
+              },
+              shutdown: async () => {}
+            }
+          }
         })
         activeSpawner = l1Spawner
+        let primaryWaitForExit: boolean | undefined
         cleanupDaemonForProtocol.mockImplementation(
           async (
             targetDir: string,
             _p: number,
             _o: unknown,
             opts?: {
+              waitForProcessExit?: boolean
               onShutdownAccepted?: () => void
               onTargetStopped?: (info?: { killedRelayCount?: number }) => void
             }
@@ -783,6 +801,7 @@ describe('daemon restart', () => {
               opts?.onTargetStopped?.({ killedRelayCount: 2 })
               throw new DaemonEndpointOwnershipError('relay successor took over')
             }
+            primaryWaitForExit = opts?.waitForProcessExit
             opts?.onShutdownAccepted?.()
             opts?.onTargetStopped?.({ killedRelayCount: 0 })
             return { cleaned: true, killedCount: 0, killedRelayCount: 0 }
@@ -792,6 +811,8 @@ describe('daemon restart', () => {
           throw new Error('broken stderr')
         })
         expect(await restartDaemon(confirmed)).toEqual({ status: 'stale', killedCount: 2 })
+        expect(primaryWaitForExit).toBe(true)
+        expect(l1StoppedFlags).toEqual([true])
         expect(connectedRelay).toBeNull()
         expect(stoppedRelayHosts).toContain(lazyRelayClient)
 

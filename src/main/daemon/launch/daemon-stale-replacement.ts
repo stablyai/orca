@@ -1,11 +1,15 @@
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
-import type { DaemonPidOwner } from '../endpoint/identity/daemon-endpoint-incarnation'
+import {
+  sameEndpointIdentity,
+  type DaemonPidOwner
+} from '../endpoint/identity/daemon-endpoint-incarnation'
 import { inspectProcessLiveness } from '../endpoint/identity/daemon-process-inspection'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
+import { isTargetDaemonProcessExited } from './daemon-endpoint-exit-wait'
 import type { LiveHandoverAttemptResult } from './daemon-live-handover'
 import type { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import type { DaemonProcessHandle } from './daemon-spawner'
@@ -132,7 +136,7 @@ export async function replaceStaleOrMismatchedDaemon(
 /** Process-level recovery for an unresponsive incumbent, separating kill attribution from confirmed absence. */
 export async function recoverUnresponsivePreflightIncumbent(params: {
   incumbent: DaemonPidOwner | null
-  guardOwner?: DaemonPidOwner | null
+  callerGuardOwner?: DaemonPidOwner | null
   attributedReason: DaemonReplaceReason | null
   signal?: AbortSignal
   mayReplace: () => boolean
@@ -147,7 +151,9 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 }): Promise<DaemonProcessHandle | null> {
   const { incumbent, attributedReason, mayReplace, ownershipError } = params
-  const guardOwner = params.guardOwner ?? incumbent
+  const callerGuard = params.callerGuardOwner ?? null
+  const callerDiffers =
+    callerGuard !== null && (!incumbent || !sameEndpointIdentity(callerGuard, incumbent))
   const prevBootReclaimed =
     !mayReplace() && incumbent ? await params.reclaimPreviousBoot(incumbent) : false
   if (
@@ -159,27 +165,38 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     throw ownershipError('Terminal daemon recovery requires a new confirmation')
   }
   let ownerAbsent = prevBootReclaimed
-  // Carry a known owner as a launch guard when pidPath vanished/tore, never as signal authorization.
-  const maySignal = incumbent ? mayReplace : () => false
-  const killOutcome = await params.killStale(
-    prevBootReclaimed ? null : guardOwner,
-    maySignal,
-    () => {
-      ownerAbsent = true
-    }
-  )
+  // Carry a known owner as a launch guard when pidPath vanished/tore or held a different dead record, never as signal authorization.
+  const killExpected = prevBootReclaimed
+    ? callerDiffers
+      ? callerGuard
+      : null
+    : (incumbent ?? callerGuard)
+  const maySignal = incumbent && !prevBootReclaimed ? mayReplace : () => false
+  const killOutcome = await params.killStale(killExpected, maySignal, () => {
+    ownerAbsent = true
+  })
+  const absentTarget = killExpected ?? incumbent
   if (killOutcome.killed) {
     trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
     if (incumbent) {
       params.onIncumbentReplaced?.(incumbent)
     }
   } else if (
-    guardOwner &&
-    (ownerAbsent || inspectProcessLiveness(guardOwner.pid).status === 'exited')
+    absentTarget &&
+    (ownerAbsent || isTargetDaemonProcessExited(absentTarget.pid, absentTarget))
   ) {
-    params.onIncumbentReplaced?.(guardOwner, { confirmedAbsentOnly: true })
+    params.onIncumbentReplaced?.(absentTarget, { confirmedAbsentOnly: true })
   }
-  if (killOutcome.liveOwnerSurvived) {
+  const callerStillUnproven =
+    callerDiffers && !isTargetDaemonProcessExited(callerGuard.pid, callerGuard)
+  if (
+    callerDiffers &&
+    !callerStillUnproven &&
+    (!absentTarget || !sameEndpointIdentity(callerGuard, absentTarget))
+  ) {
+    params.onIncumbentReplaced?.(callerGuard, { confirmedAbsentOnly: true })
+  }
+  if (killOutcome.liveOwnerSurvived || callerStillUnproven) {
     try {
       return await params.reprobeOwner()
     } catch {

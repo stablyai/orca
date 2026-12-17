@@ -92,6 +92,9 @@ export async function prepareDaemonReplacement(
       blockedByRestart ||= blocked
       return !blocked
     }
+    if (options.restartOwnerStopped) {
+      return false
+    }
     return (
       !!options.restartOwner && !!incumbent && sameEndpointIdentity(options.restartOwner, incumbent)
     )
@@ -277,10 +280,12 @@ export async function prepareDaemonReplacement(
   // Only an unresponsive or rejecting incumbent can need process-level recovery.
   releaseAdoptionClient()
   options.signal?.throwIfAborted()
-  const guardOwner = incumbent ?? options.restartOwner ?? options.knownOwner ?? null
+  const callerGuardOwner = options.restartOwnerStopped
+    ? null
+    : (options.restartOwner ?? options.knownOwner ?? null)
   return await recoverUnresponsivePreflightIncumbent({
     incumbent,
-    guardOwner,
+    callerGuardOwner,
     attributedReason,
     signal: options.signal,
     mayReplace,

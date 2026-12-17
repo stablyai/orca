@@ -162,17 +162,18 @@ export async function inspectDaemonProcessIdentity(
   requiredLaunchNonce?: string,
   expectedLaunchNonce?: string
 ): Promise<DaemonProcessIdentity> {
-  const probeUnknownOrExited = (): DaemonProcessIdentity => {
+  const probeSignalZero = (): 'alive' | 'exited' | 'denied' => {
     try {
       process.kill(pid, 0)
-      return 'unknown'
+      return 'alive'
     } catch (error) {
-      // Only ESRCH proves absence; EPERM must not authorize ownership cleanup.
-      return isNoSuchProcessError(error) ? 'mismatch' : 'unknown'
+      return isNoSuchProcessError(error) ? 'exited' : 'denied'
     }
   }
-  if (probeUnknownOrExited() === 'mismatch') {
-    return 'mismatch'
+  const initialLiveness = probeSignalZero()
+  if (initialLiveness !== 'alive') {
+    // Only ESRCH proves absence; EPERM must immediately refuse ownership cleanup.
+    return initialLiveness === 'exited' ? 'mismatch' : 'unknown'
   }
 
   const requireStart = requiredLaunchNonce !== undefined
@@ -204,7 +205,7 @@ export async function inspectDaemonProcessIdentity(
   if (process.platform === 'win32') {
     const identity = await queryWindowsProcessIdentity(pid)
     if (identity === null) {
-      return probeUnknownOrExited()
+      return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
     // Image names alone cannot distinguish a recycled PID from this protocol endpoint.
     return verdict(
@@ -220,7 +221,7 @@ export async function inspectDaemonProcessIdentity(
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
     if (!identity) {
-      return probeUnknownOrExited()
+      return probeSignalZero() === 'exited' ? 'mismatch' : 'unknown'
     }
     return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
   }

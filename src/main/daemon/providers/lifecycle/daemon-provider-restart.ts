@@ -210,6 +210,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
       {
         isCanceled: isRestartCanceled,
         ownedLaunchNonce: recoveryNonce,
+        waitForProcessExit: true,
         ...lifecycle.createRestartCleanupHooks(currentSpawner, expectedOwner, endPrimaryStoppedHost)
       }
     )
@@ -230,6 +231,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     await assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
     currentSpawner.resetHandle()
     const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled, {
+      restartOwnerStopped: primaryCleanup.cleaned,
       onIncumbentReplaced: createRestartIncumbentReplacedHandler({
         expectedOwner,
         retireIncarnation: (id, opts) =>

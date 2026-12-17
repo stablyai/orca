@@ -54,10 +54,10 @@ export function createOutOfProcessLauncher(
     isRestartCanceled,
     replaceReason,
     onIncumbentReplaced,
-    knownOwner
-  ) => {
-    const attributedReason = replaceReason ?? null
-    return runHostDaemonLaunch(async (signal) => {
+    knownOwner,
+    restartOwnerStopped
+  ) =>
+    runHostDaemonLaunch(async (signal) => {
       signal.throwIfAborted()
       const entryPath = getDaemonEntryPath(policy.entryFileName)
       // Adoption and preflight share one absolute recovery budget.
@@ -230,10 +230,11 @@ export function createOutOfProcessLauncher(
             extractedGeneration?.identityPath ??
             (appImage ? appImageDaemonIdentityPath(appImage) : entryPath),
           recoveryDeadlineMs,
-          attributedReason,
+          attributedReason: replaceReason ?? null,
           initialOwner,
           knownOwner,
           restartOwner,
+          restartOwnerStopped,
           isRestartCanceled,
           isRestartInFlight: policy.isRestartInFlight,
           adoptionIdentity,
@@ -307,5 +308,4 @@ export function createOutOfProcessLauncher(
         throw error
       }
     }, callerSignal)
-  }
 }
