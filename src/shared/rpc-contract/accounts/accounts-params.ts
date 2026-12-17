@@ -61,7 +61,9 @@ export const MoveClaudeSessionParams = lazyZodSchema(() =>
     paneKey: z.string().min(1, 'Missing paneKey').max(1024),
     accountId: z.union([z.string().min(1, 'Missing accountId'), z.null()]),
     // The caller confirmed that moving a mid-turn Claude stops its work.
-    stopWork: z.literal(true).optional()
+    stopWork: z.literal(true).optional(),
+    // The conversation the caller chose to move; another one in the pane is left as it is.
+    sessionId: z.string().min(1).max(1024).optional()
   })
 )
 

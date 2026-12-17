@@ -3,6 +3,7 @@ import { resolveHostClaudePaneFolder } from './claude-host-account-switch'
 import { isBusyAgentStatusRow } from './mcp-stale-terminal-pane-state'
 import { canReadClaudeTranscript } from './claude-transcript-access'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { readClaudeSystemDefaultSignInIssue } from '../../../claude-accounts/selection/claude-system-default-sign-in'
 import {
   claudeMoveCrossesOrganization,
   isClaudePaneOnAccount,
@@ -40,15 +41,25 @@ const refused = (reason: ClaudeSessionMoveRefusal): ClaudeSessionMoveResult => (
   reason
 })
 
+/** A missing or expired System default login; one Orca cannot read is not refused. */
+async function claudeSystemDefaultNeedsSignIn(
+  home: string | undefined,
+  email: string | undefined
+): Promise<boolean> {
+  return !!home && !!(await readClaudeSystemDefaultSignInIssue(home, email).catch(() => undefined))
+}
+
 /** Moves one Claude terminal to another account without touching the host's selection. */
 export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntimeWithClaudeRunningPaneAccountMove {
   /** accounts.moveClaudeSession: restarts the terminal in `paneKey` and resumes its conversation
    *  pinned to `accountId` (null: System default), so later launches there stay on it too. Every
-   *  other terminal and the selection stay as they are. A mid-turn Claude moves only with `stopWork`. */
+   *  other terminal and the selection stay as they are. A mid-turn Claude moves only with `stopWork`,
+   *  and with `sessionId` only while the pane still runs that conversation. */
   async moveClaudeSessionToAccount(args: {
     paneKey: string
     accountId: string | null
     stopWork?: boolean
+    sessionId?: string
   }): Promise<ClaudeSessionMoveResult> {
     const pty = this.getPtyRecordForPaneKey(args.paneKey)
     if (!pty?.connected) {
@@ -63,13 +74,16 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
     if (!session) {
       return refused('no_session')
     }
+    if (args.sessionId !== undefined && session.id !== args.sessionId) {
+      return refused('session_changed')
+    }
     const isWorking = (): boolean =>
       this.getAgentStatusRowsForPane(args.paneKey).some(isBusyAgentStatusRow)
     const working = isWorking()
     if (working && !args.stopWork) {
       return refused('working')
     }
-    const host = this.accounts.getClaudeAccountsSnapshot()
+    const host = this.freshClaudeHostFolders()
     const folder = this.claudeSessionFolder(pty.ptyId, session.transcriptPath, host)
     if (folder && isClaudePaneOnAccount(folder, args.accountId, host)) {
       return refused('already_there')
@@ -91,11 +105,21 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
       choice.pin.kind === 'config-dir'
         ? choice.pin.configDir
         : (host.systemDefaultHome ?? getClaudeProfileRouter()?.systemDefaultHome())
-    if (!targetDir || !(await canReadClaudeTranscript(session, targetDir))) {
+    if (!targetDir) {
+      return refused('history_unreachable')
+    }
+    if (
+      choice.pin.kind === 'system-default' &&
+      (await claudeSystemDefaultNeedsSignIn(targetDir, host.systemDefaultEmail))
+    ) {
+      return refused('needs_sign_in')
+    }
+    if (!(await canReadClaudeTranscript(session, targetDir))) {
       return refused('history_unreachable')
     }
     // A turn that starts while the folder is prepared asks for consent, as one before it does.
     let turnStarted = false
+    let crossedOrganization = false
     const result = await this.restartAgentPaneInPlace(
       pty.ptyId,
       {
@@ -108,7 +132,8 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         const current = this.ptysById.get(pty.ptyId)
         return Boolean(current?.connected && this.claudePaneOf(current)?.session?.id === session.id)
       },
-      // Last before the stop: the same conversation, outside Agent Teams, and a new turn only with consent.
+      // Last before the stop: the same conversation, outside Agent Teams, still inside its organization
+      // after any sign-in during the awaits, and a new turn only with consent.
       (current) => {
         const currentHandle = this.handleByPtyId.get(current.ptyId)
         if (
@@ -117,12 +142,26 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
         ) {
           return false
         }
+        crossedOrganization = claudeMoveCrossesOrganization(
+          folder,
+          args.accountId,
+          this.freshClaudeHostFolders()
+        )
+        if (crossedOrganization) {
+          return false
+        }
         turnStarted = args.stopWork !== true && isWorking()
         return !turnStarted
       }
     )
     if (!result.ok) {
-      return refused(turnStarted ? 'working' : RESTART_REFUSALS[result.reason])
+      return refused(
+        crossedOrganization
+          ? 'other_organization'
+          : turnStarted
+            ? 'working'
+            : RESTART_REFUSALS[result.reason]
+      )
     }
     // Its launch-seeded row still names the old folder until a hook names the pinned one.
     this.restartedClaudePanes.set(result.ptyId, { session, accountId: choice.accountId })
@@ -131,19 +170,45 @@ export abstract class OrcaRuntimeWithClaudeSessionAccountMove extends OrcaRuntim
 
   /** accounts.claudeSessionAccount: the account the conversation in `paneKey` runs on, a move
    *  included before its restarted Claude names the new folder, and the accounts it cannot move to. */
-  describeClaudeSessionAccount(paneKey: string): ClaudeSessionAccount {
+  async describeClaudeSessionAccount(paneKey: string): Promise<ClaudeSessionAccount> {
     const pty = this.getPtyRecordForPaneKey(paneKey)
     const session = pty?.connected ? this.claudePaneOf(pty)?.session : null
     if (!pty || !session) {
-      return { folder: null, otherOrganization: [] }
+      return {
+        folder: null,
+        sessionId: null,
+        otherOrganization: [],
+        systemDefaultNeedsSignIn: false
+      }
     }
     const host = this.accounts.getClaudeAccountsSnapshot()
     const folder = this.claudeSessionFolder(pty.ptyId, session.transcriptPath, host)
     return {
       folder: folder ?? null,
+      sessionId: session.id,
       otherOrganization: [null, ...host.accounts.map((account) => account.id)].filter((accountId) =>
         claudeMoveCrossesOrganization(folder, accountId, host)
+      ),
+      systemDefaultNeedsSignIn: await claudeSystemDefaultNeedsSignIn(
+        host.systemDefaultHome ?? getClaudeProfileRouter()?.systemDefaultHome(),
+        host.systemDefaultEmail
       )
+    }
+  }
+
+  /** The host's folders with System default's login read now; the snapshot keeps it five seconds. */
+  private freshClaudeHostFolders(): ClaudeHostFolders {
+    const host = this.accounts.getClaudeAccountsSnapshot()
+    const router = getClaudeProfileRouter()
+    if (!router) {
+      return host
+    }
+    const login = router.systemDefaultLogin()
+    return {
+      accounts: host.accounts,
+      systemDefaultHome: host.systemDefaultHome,
+      systemDefaultEmail: login?.email,
+      systemDefaultOrganizationUuid: login?.organizationUuid ?? undefined
     }
   }
 
