@@ -150,14 +150,24 @@ export function hostOpensGrantedFilesInPlace(environmentId: string): Promise<boo
 }
 
 /**
- * Whether a grant can stand in for the workspace holding its file: it saves only small text in one
- * request, while the holder stages large saves and writes bytes editors' edits.
+ * Whether a grant can show its file without switching to the workspace holding it. Text past the
+ * grant's save limit opens read-only; a binary goes to the holder, which writes bytes editors' edits.
+ * Rejects when the host doesn't answer, so a lost connection never switches workspaces.
  */
-export function grantServesInPlace(grant: { byteLength?: number; binary?: true }): boolean {
+export async function grantServesInPlace(
+  environmentId: string,
+  grant: { byteLength?: number; binary?: true }
+): Promise<boolean> {
+  if (grant.byteLength === undefined || grant.binary) {
+    return false
+  }
   return (
-    grant.byteLength !== undefined &&
-    grant.byteLength <= TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES &&
-    !grant.binary
+    grant.byteLength <= TERMINAL_ARTIFACT_IN_PLACE_MAX_BYTES ||
+    runtimeEnvironmentSupportsCapability(
+      environmentId,
+      TERMINAL_ARTIFACT_CHUNK_RUNTIME_CAPABILITY,
+      15_000
+    )
   )
 }
 

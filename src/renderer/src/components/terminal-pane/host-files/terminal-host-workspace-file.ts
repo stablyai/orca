@@ -119,7 +119,8 @@ async function statClientLocalFile(
  */
 async function resolveInClickedWorkspace(
   resolveOnHost: (crossWorkspace: boolean) => Promise<RuntimeTerminalPathResolution>,
-  clickedWorktreeId: string
+  clickedWorktreeId: string,
+  environmentId: string
 ): Promise<RuntimeTerminalPathResolution> {
   const holder = await resolveOnHost(true)
   if (
@@ -140,7 +141,8 @@ async function resolveInClickedWorkspace(
     }
     throw error
   }
-  return inPlace.openTarget?.kind === 'absolute-file' && grantServesInPlace(inPlace.openTarget)
+  return inPlace.openTarget?.kind === 'absolute-file' &&
+    (await grantServesInPlace(environmentId, inPlace.openTarget))
     ? inPlace
     : holder
 }
@@ -214,7 +216,7 @@ export async function resolveHostWorkspaceFile(
     !source.openWithSystemDefault &&
     !isHtmlFilePath(absolutePath) &&
     (await opensInPlace(environmentId))
-      ? await resolveInClickedWorkspace(resolveOnHost, context.worktreeId)
+      ? await resolveInClickedWorkspace(resolveOnHost, context.worktreeId, environmentId)
       : await resolveOnHost(true)
   const relativePath = resolved.relativePath
   if (relativePath === null || !resolved.absolutePath) {
