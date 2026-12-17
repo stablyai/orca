@@ -1,3 +1,5 @@
+import { basename } from 'node:path'
+import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 import { hashWorktreeId } from './terminal-history-id'
 import { listWslHistoryRootsAsync, readTombstoneNames } from './terminal-history-paths'
 import type {
@@ -17,6 +19,7 @@ export type LoadOwners = (options?: { catalogOnly: boolean }) => Promise<History
 export type GcScan = {
   liveWorktreeIds: Set<string>
   sessionFolders: SessionFolderGcScan | null
+  wslOwners?: WslHistoryOwners
   refresh?: () => Promise<void>
 }
 
@@ -43,12 +46,16 @@ export function createHistoryGcScan(
           return
         }
         scan.liveWorktreeIds = new Set([...liveWorktreeIds, ...fresh.liveWorktreeIds])
+        scan.wslOwners = createWslHistoryOwners(scan.liveWorktreeIds, owners)
         if (fresh.liveSessionIds) {
           install({ ...fresh, liveSessionIds: fresh.liveSessionIds })
         }
       }))
-  } else if (owners) {
-    install(owners)
+  } else {
+    scan.wslOwners = createWslHistoryOwners(liveWorktreeIds)
+    if (owners) {
+      install(owners)
+    }
   }
   return scan
 }
@@ -75,8 +82,19 @@ export async function resolveHistoryGcOwners(
         const snapshot = await getOwners()
         return {
           liveWorktreeIds: snapshot.liveWorktreeIds,
-          owners: (options) =>
-            options?.catalogOnly ? getOwners(options) : Promise.resolve(snapshot)
+          owners: async (options) => {
+            if (options?.catalogOnly) {
+              return getOwners(options)
+            }
+            if (snapshot.liveWorktreeIds.size === 0) {
+              return snapshot
+            }
+            const active = await getWindowsPreview()
+            return {
+              ...snapshot,
+              liveWorktreeIds: new Set([...snapshot.liveWorktreeIds, ...active])
+            }
+          }
         }
       }
     }
@@ -87,10 +105,12 @@ export async function resolveHistoryGcOwners(
 }
 
 // A stopped distro can resume long after a different worktree has reclaimed its fish file.
-export function createWslHistoryOwners(hashes: ReadonlySet<string>, load?: LoadOwners) {
-  let live = hashes
+export function createWslHistoryOwners(worktrees: ReadonlySet<string>, load?: LoadOwners) {
+  const initial = new Set([...worktrees].map(hashWorktreeId))
+  let live = initial
   let pending: Promise<void> | undefined
   return {
+    hashes: () => initial,
     unknown: () => live.size === 0,
     protects: (name: string) => live.size === 0 || live.has(name.split('.')[0]),
     async refresh() {
@@ -116,5 +136,29 @@ export type WslHistoryOwners = ReturnType<typeof createWslHistoryOwners>
 
 export async function refreshedFishHashes(scan: GcScan): Promise<Set<string>> {
   await scan.refresh?.()
-  return new Set([...scan.liveWorktreeIds].map(hashWorktreeId))
+  return scan.wslOwners?.hashes() ?? new Set<string>()
+}
+
+export function deferWslHistoryRetry(
+  distro: string,
+  dir: string,
+  getOwners: () => WslHistoryOwners | undefined,
+  waiting: Set<string>,
+  finish: (remove: boolean) => void
+): void {
+  const key = `history-tombstone:${dir}`
+  const resume = async (): Promise<void> => {
+    const checked = getOwners()
+    await checked?.refresh()
+    if (!waiting.has(dir)) {
+      return
+    }
+    if (checked !== getOwners() || checked?.unknown()) {
+      deferUntilWslDistroRunning(distro, key, resume)
+      return
+    }
+    waiting.delete(dir)
+    finish(!checked?.protects(basename(dir)))
+  }
+  deferUntilWslDistroRunning(distro, key, resume)
 }

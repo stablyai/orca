@@ -1,4 +1,4 @@
-import type { WslHistoryOwners } from './terminal-history-gc-owners'
+import { deferWslHistoryRetry, type WslHistoryOwners } from './terminal-history-gc-owners'
 import { basename, join } from 'node:path'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
@@ -15,7 +15,6 @@ import {
 } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
 import { deleteWslFishHistoryFile } from '../../wsl/history/wsl-fish-history-cleanup'
-import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
 
 const pendingHistoryTreeRemovals = new Map<string, Promise<void>>()
 export const MAX_PENDING_HISTORY_TREE_REMOVALS = 64
@@ -212,25 +211,18 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
       }
       if (awaitingDistro && cleanupDistro) {
         tombstonesAwaitingWslDistro.add(dir)
-        const key = `history-tombstone:${dir}`
-        const resume = async (): Promise<void> => {
-          const queue = historyRemovalQueueFor(historyRootForTombstone(dir))
-          const checked = queue.owners
-          await checked?.refresh()
-          if (!tombstonesAwaitingWslDistro.has(dir)) {
-            return
+        deferWslHistoryRetry(
+          cleanupDistro,
+          dir,
+          () => historyRemovalQueueFor(historyRootForTombstone(dir)).owners,
+          tombstonesAwaitingWslDistro,
+          (remove) => {
+            wslDistroByTombstone.delete(dir)
+            if (remove) {
+              scheduleHistoryTreeRemoval(dir, cleanupDistro)
+            }
           }
-          if (checked !== queue.owners || checked?.unknown()) {
-            deferUntilWslDistroRunning(cleanupDistro, key, resume)
-            return
-          }
-          tombstonesAwaitingWslDistro.delete(dir)
-          wslDistroByTombstone.delete(dir)
-          if (!checked?.protects(basename(dir))) {
-            scheduleHistoryTreeRemoval(dir, cleanupDistro)
-          }
-        }
-        deferUntilWslDistroRunning(cleanupDistro, key, resume)
+        )
       }
       if (removalSucceeded || awaitingDistro) {
         replenishHistoryTreeRemovals(historyRootForTombstone(dir))
@@ -240,7 +232,11 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
 }
 
 /** Returns false if tombstoning fails; leave the live tree for a later GC pass. */
-export function scheduleWorktreeHistoryTreeDeletion(dir: string, historyRoot: string): boolean {
+export function scheduleWorktreeHistoryTreeDeletion(
+  dir: string,
+  historyRoot: string,
+  owners?: WslHistoryOwners
+): boolean {
   // Read metadata before renaming; fish stores its history outside this tree.
   const meta = readHistoryMeta(dir)
   const wslDistro = wslDistroForHistoryRoot(historyRoot)
@@ -254,6 +250,9 @@ export function scheduleWorktreeHistoryTreeDeletion(dir: string, historyRoot: st
   const tombstone = tombstoneHistoryTree(dir, historyRoot)
   if (!tombstone) {
     return false
+  }
+  if (wslDistro && owners) {
+    historyRemovalQueueFor(historyRoot).owners = owners
   }
   scheduleHistoryTreeRemoval(tombstone, wslDistro)
   return true
