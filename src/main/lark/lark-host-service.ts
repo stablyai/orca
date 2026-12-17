@@ -1,11 +1,16 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { listLarkAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { LarkBridge } from './lark-bridge'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
-import { completeLarkOwnerPairing, resolveLarkActorName } from './lark-identity-lookup'
+import {
+  completeLarkOwnerPairing,
+  createLarkPlaceNamer,
+  resolveLarkActorName
+} from './lark-identity-lookup'
 import {
   defaultLarkCredentialStorePath,
   LarkCredentialStore,
@@ -28,6 +33,7 @@ export class LarkHostService {
   readonly wsManager: LarkWsManager
   readonly router: LarkRouter
   readonly bridge: LarkBridge
+  readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
   private readonly deps: LarkHostServiceDeps
   private readonly isEnabled: () => boolean
   private readonly appsCache = new Map<string, LarkAppCredential>()
@@ -47,6 +53,7 @@ export class LarkHostService {
       new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new LarkStateStore(join(deps.userDataPath, 'lark-state.json'))
+    this.placeNames = createLarkPlaceNamer(this.appsCache, this.clients, this.stateStore, deps)
     this.bridge = new LarkBridge({
       seam: deps.seam,
       host: deps.host,
@@ -56,6 +63,13 @@ export class LarkHostService {
       getBotNameForApp: (appId) => {
         const app = this.appsCache.get(appId)
         return this.deps.getBots().find((b) => b.id === app?.botId)?.name ?? app?.botName ?? 'Orca'
+      },
+      resolveLocalBotName: (appId) => {
+        const app = this.appsCache.get(appId)
+        if (!app) {
+          return undefined
+        }
+        return this.deps.getBots().find((b) => b.id === app.botId)?.name ?? app.botName
       },
       resolveActorName: (appId, openId) =>
         resolveLarkActorName(appId, openId, {
@@ -68,7 +82,8 @@ export class LarkHostService {
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
       now: deps.now,
-      outboxRetryBaseMs: deps.outboxRetryBaseMs
+      outboxRetryBaseMs: deps.outboxRetryBaseMs,
+      topicHistoryTimeoutMs: deps.topicHistoryTimeoutMs
     })
     this.router = new LarkRouter({
       stateStore: this.stateStore,
@@ -187,7 +202,7 @@ export class LarkHostService {
       appId,
       new LarkRestClient({ appId, appSecret, region, ...(baseUrl ? { baseUrl } : {}) })
     )
-    this.bridge.startWatching()
+    this.bridge.startWatching(true)
     const started = await this.wsManager.connectApp({
       appId,
       appSecret,
@@ -247,25 +262,8 @@ export class LarkHostService {
     return updated
   }
 
-  async listAppStates(botId?: string): Promise<LarkAppRuntimeState[]> {
-    const stored = botId
-      ? await this.credentialStore.getAppsForBot(botId)
-      : await this.credentialStore.listApps()
-    return stored.map(({ appSecret: _s, updatedAt: _u, installationId: _i, ...meta }) => {
-      const last = this.stateStore.getLastInboundMessageAt(meta.appId)
-      const wsState = this.wsManager.getConnectionState(meta.appId)
-      const wsFailureReason =
-        wsState === 'failed' ? this.wsManager.getFailureReason(meta.appId) : undefined
-      return {
-        ...meta,
-        wsState,
-        ...(wsFailureReason ? { wsFailureReason } : {}),
-        wsHistory: this.wsManager.getConnectionHistory(meta.appId),
-        apiErrors: this.clients.get(meta.appId)?.lastErrors() ?? [],
-        ...(!meta.ownerOpenId ? { pairingCode: this.router.ensurePairingCode(meta.appId) } : {}),
-        ...(last !== undefined ? { lastInboundMessageAt: last } : {})
-      }
-    })
+  listAppStates(botId?: string): Promise<LarkAppRuntimeState[]> {
+    return listLarkAppStates(this, this.clients, botId)
   }
 
   private clearRetryTimer(appId: string): void {
@@ -280,6 +278,7 @@ export class LarkHostService {
     this.wsManager.disconnectApp(appId)
     this.appsCache.delete(appId)
     this.clients.delete(appId)
+    this.placeNames.clearApp(appId)
     this.router.clearAppMemory(appId)
     this.bridge.clearApp(appId)
   }
@@ -308,5 +307,6 @@ export class LarkHostService {
     this.bridge.stopWatching()
     this.appsCache.clear()
     this.clients.clear()
+    this.placeNames.clear()
   }
 }

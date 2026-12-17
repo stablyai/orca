@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 
 export const emulatorApi = {
@@ -17,8 +18,7 @@ export const emulatorApi = {
       _event: Electron.IpcRendererEvent,
       data: { streamId: string; bytes: ArrayBuffer }
     ) => callback(data)
-    ipcRenderer.on('emulator:frameStreamFrame', listener)
-    return () => ipcRenderer.removeListener('emulator:frameStreamFrame', listener)
+    return subscribeToIpc('emulator:frameStreamFrame', listener)
   },
   onFrameStreamError: (
     callback: (data: { streamId: string; message: string }) => void
@@ -27,8 +27,7 @@ export const emulatorApi = {
       _event: Electron.IpcRendererEvent,
       data: { streamId: string; message: string }
     ) => callback(data)
-    ipcRenderer.on('emulator:frameStreamError', listener)
-    return () => ipcRenderer.removeListener('emulator:frameStreamError', listener)
+    return subscribeToIpc('emulator:frameStreamError', listener)
   },
   startVideoStream: (args: {
     deviceId: string
@@ -52,8 +51,7 @@ export const emulatorApi = {
         meta: { codecId: string; width: number; height: number }
       }
     ) => callback(data)
-    ipcRenderer.on('emulator:videoStreamMeta', listener)
-    return () => ipcRenderer.removeListener('emulator:videoStreamMeta', listener)
+    return subscribeToIpc('emulator:videoStreamMeta', listener)
   },
   sendScrcpyTouch: (touch: {
     deviceId: string
@@ -85,14 +83,12 @@ export const emulatorApi = {
         bytes: ArrayBuffer
       }
     ) => callback(data)
-    ipcRenderer.on('emulator:videoStreamFrame', listener)
-    return () => ipcRenderer.removeListener('emulator:videoStreamFrame', listener)
+    return subscribeToIpc('emulator:videoStreamFrame', listener)
   },
   onPaneFocus: (callback: (data: { worktreeId: string }) => void): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { worktreeId: string }) =>
       callback(data)
-    ipcRenderer.on('emulator:pane-focus', listener)
-    return () => ipcRenderer.removeListener('emulator:pane-focus', listener)
+    return subscribeToIpc('emulator:pane-focus', listener)
   },
   onAutoAttach: (
     callback: (data: {
@@ -109,8 +105,7 @@ export const emulatorApi = {
         openTab?: boolean
       }
     ) => callback(data)
-    ipcRenderer.on('ui:emulatorAutoAttach', listener)
-    return () => ipcRenderer.removeListener('ui:emulatorAutoAttach', listener)
+    return subscribeToIpc('ui:emulatorAutoAttach', listener)
   },
   onSessionEnded: (
     callback: (data: { worktreeId: string; deviceUdid: string; deviceStopped: boolean }) => void
@@ -119,7 +114,6 @@ export const emulatorApi = {
       _event: Electron.IpcRendererEvent,
       data: { worktreeId: string; deviceUdid: string; deviceStopped: boolean }
     ) => callback(data)
-    ipcRenderer.on('emulator:session-ended', listener)
-    return () => ipcRenderer.removeListener('emulator:session-ended', listener)
+    return subscribeToIpc('emulator:session-ended', listener)
   }
 } satisfies PreloadApi['emulator']

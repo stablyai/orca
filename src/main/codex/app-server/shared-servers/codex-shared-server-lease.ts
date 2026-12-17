@@ -85,6 +85,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     return this.keptWorkload !== null
   }
 
+  get launchAccount() {
+    return this.host.spec?.launchAccount
+  }
+
   /** What the chat sees of the daemon running its server; absent when its run ends with this app. */
   get relay(): CodexAppServerConnection['relay'] {
     return codexSharedLeaseRelayView(this)
@@ -288,7 +292,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.noteWaiting()
     return this.host
       .release(this)
-      .catch((): CodexLeaseRelease => ({ writerStopped: true, workloadGone: false }))
+      .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
       .then(({ writerStopped, workloadGone }) => {
         this.releasing = false
         this.noteWaiting()
