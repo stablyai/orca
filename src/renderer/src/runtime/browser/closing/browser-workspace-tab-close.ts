@@ -122,7 +122,7 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
     const serverCloses = await Promise.all(
       outcomes.map(({ environmentId }) => {
         if (!environmentId) {
-          return Promise.resolve({ refused: false, redraw: () => {} })
+          return Promise.resolve({ refused: false, redraw: () => {}, stillOnServer: () => false })
         }
         const route = serverLayoutApplyRoute(environmentId, args.worktreeId)
         const serverTabId =
@@ -132,29 +132,35 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
             ?.tabs.find((tab) => tab.kind === 'browser' && tab.entityId === args.workspaceId)?.id ??
           null
         if (!route || !serverTabId) {
-          return Promise.resolve({ refused: false, redraw: () => {} })
+          return Promise.resolve({ refused: false, redraw: () => {}, stillOnServer: () => false })
         }
-        return new Promise<{ refused: boolean; redraw: () => void }>((resolve) => {
-          sendToServerMain(
-            environmentId,
-            args.worktreeId,
-            { type: 'closeTabs', tabIds: [serverTabId] },
-            (reply) => {
-              const refused = !reply?.ok || Boolean(reply.result.refused?.length)
-              resolve({ refused, redraw: route.redraw })
-            }
-          )
-        })
+        return new Promise<{ refused: boolean; redraw: () => void; stillOnServer: () => boolean }>(
+          (resolve) => {
+            sendToServerMain(
+              environmentId,
+              args.worktreeId,
+              { type: 'closeTabs', tabIds: [serverTabId] },
+              (reply) => {
+                const refused = !reply?.ok || Boolean(reply.result.refused?.length)
+                resolve({
+                  refused,
+                  redraw: route.redraw,
+                  stillOnServer: () =>
+                    Boolean(
+                      route
+                        .serverLayout?.()
+                        ?.tabs.some(
+                          (tab) => tab.kind === 'browser' && tab.entityId === args.workspaceId
+                        )
+                    )
+                })
+              }
+            )
+          }
+        )
       })
     )
-    const blocked = serverCloses.filter((entry) => entry.refused)
-    if (blocked.length > 0) {
-      for (const entry of blocked) {
-        entry.redraw()
-      }
-      return
-    }
-    if (!tearDownBrowserWorkspaceTabLocally(args.worktreeId, args.workspaceId)) {
+    const retireCapturedRemotePages = (): void => {
       for (const remotePage of remotePagesBeforeClose) {
         closeRemoteBrowserPageInOwningEnvironment(
           remotePage.worktreeId,
@@ -162,6 +168,24 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
           args.recordCloseIntents
         )
       }
+    }
+    const blocked = serverCloses.filter((entry) => entry.refused)
+    if (blocked.length > 0) {
+      for (const entry of blocked) {
+        entry.redraw()
+      }
+      // Wait for redraw()'s queued flush microtask before checking whether the server still holds the tab.
+      await Promise.resolve()
+      const stillPresent = (
+        useAppStore.getState().browserTabsByWorktree[args.worktreeId] ?? []
+      ).some((tab) => tab.id === args.workspaceId)
+      if (!stillPresent && !blocked.some((entry) => entry.stillOnServer())) {
+        retireCapturedRemotePages()
+      }
+      return
+    }
+    if (!tearDownBrowserWorkspaceTabLocally(args.worktreeId, args.workspaceId)) {
+      retireCapturedRemotePages()
     }
   }
 }
