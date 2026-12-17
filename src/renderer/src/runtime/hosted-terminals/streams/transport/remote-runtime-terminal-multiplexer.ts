@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '../../../../../../shared/concurrency/abort-signal-reason'
 import {
   TerminalStreamOpcode,
   encodeTerminalStreamJson
@@ -19,6 +20,7 @@ import { translate } from '@/i18n/i18n'
 export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinaryController {
   async subscribeTerminal(args: {
     terminal: string
+    signal?: AbortSignal
     client: { id: string; type: 'desktop' | 'mobile' }
     viewport?: { cols: number; rows: number }
     /** Stable across this pane's reattaches so the host can dedupe replayed input. */
@@ -146,6 +148,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
 
     try {
       await this.ensureConnected()
+      throwIfSignalAborted(args.signal)
       if (this.streams.get(streamId) !== state) {
         return stream
       }

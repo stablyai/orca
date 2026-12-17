@@ -65,6 +65,7 @@ function subscribeToClaudeModelSwitchData(args: {
   ptyId: string
   subscribeToData?: SubscribeToData
   watcher: (data: string) => void
+  signal: AbortSignal
 }): Promise<() => void> | (() => void) {
   if (args.subscribeToData) {
     return args.subscribeToData(args.watcher)
@@ -74,7 +75,7 @@ function subscribeToClaudeModelSwitchData(args: {
       args.ptyId,
       `desktop:native-chat-model-switch:${args.ptyId}`,
       args.watcher,
-      { startAtLiveTail: true }
+      { startAtLiveTail: true, signal: args.signal }
     )
   }
   return subscribeToPtyData(args.ptyId, args.watcher)
@@ -155,7 +156,10 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
   }
 
   try {
+    const controller = new AbortController()
+    unsubscribe = () => controller.abort()
     const subscription = subscribeToClaudeModelSwitchData({
+      signal: controller.signal,
       ptyId: args.ptyId,
       subscribeToData: args.subscribeToData,
       watcher: observeData

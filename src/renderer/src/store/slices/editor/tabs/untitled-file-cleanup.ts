@@ -4,10 +4,14 @@ import { mayShareEditorBackingFile } from '../file-ids/editor-file-ids'
 import { findFirstIndexedWorktree } from '../../../../lib/workspace/ownership/worktree-runtime-owner-index'
 import { getEditorFileOperationContext } from '@/lib/editor/file-operations/editor-file-operation-owner'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { captureRuntimeTargetPairing } from '@/runtime/rpc/environment-revisions/runtime-target-pairing'
 import { statRuntimePath } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
 
-export function deleteUntouchedUntitledFile(getState: () => AppState, file: OpenFile): void {
+export async function deleteUntouchedUntitledFile(
+  getState: () => AppState,
+  file: OpenFile
+): Promise<void> {
   const hasRetainedView = () =>
     getState().openFiles.some((candidate) => mayShareEditorBackingFile(candidate, file))
   if (hasRetainedView()) {
@@ -15,30 +19,35 @@ export function deleteUntouchedUntitledFile(getState: () => AppState, file: Open
   }
   const state = getState()
   const worktree = findFirstIndexedWorktree(selectWorktreesByRepo(state), file.worktreeId)
-  const owningRuntimeEnvironmentId = file.runtimeEnvironmentId?.trim()
-  let context: ReturnType<typeof getEditorFileOperationContext>
   try {
-    context = getEditorFileOperationContext(state, file, worktree?.path ?? null)
-  } catch {
-    return
-  }
-  // Delete only still-empty placeholders; agents/external editors/paired clients may write unseen content.
-  void statRuntimePath(context, file.filePath)
-    .then(async (stat) => {
-      if (stat.size !== 0 || hasRetainedView()) {
-        return
-      }
-      const { deleteRuntimePath, deleteRuntimeRelativePath } =
-        await import('@/runtime/files/mutations/runtime-file-mutation-client')
+    const owner = getEditorFileOperationContext(state, file, worktree?.path ?? null)
+    const pairing = captureRuntimeTargetPairing(owner.target)
+    const context = { ...owner, expectedEnvironmentPairingRevision: pairing.revision }
+    const assertCurrent = (): void => {
+      pairing.assertCurrent()
       if (hasRetainedView()) {
-        return
+        throw new Error('Untitled file reopened during cleanup')
       }
-      const deletedRemotely = await deleteRuntimeRelativePath(context, file.relativePath)
-      if (!deletedRemotely && !owningRuntimeEnvironmentId && !hasRetainedView()) {
-        await deleteRuntimePath(context, file.filePath)
-      }
+    }
+    const { deleteRuntimePath, deleteRuntimeRelativePath } =
+      await import('@/runtime/files/mutations/runtime-file-mutation-client')
+    assertCurrent()
+    // An external writer can fill the placeholder while the mutation client loads.
+    const stat = await statRuntimePath(context, file.filePath, undefined, {
+      beforeSend: assertCurrent
     })
-    .catch(() => {})
+    if (stat.size !== 0) {
+      return
+    }
+    assertCurrent()
+    if (context.target.kind === 'environment') {
+      await deleteRuntimeRelativePath(context, file.relativePath, undefined, assertCurrent)
+    } else if (!file.runtimeEnvironmentId?.trim()) {
+      await deleteRuntimePath(context, file.filePath)
+    }
+  } catch {
+    // Closing the tab never depends on best-effort placeholder cleanup.
+  }
 }
 
 const EMPTY_DISK_SIGNATURE = getDiskBaselineSignature('')

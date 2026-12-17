@@ -1,13 +1,16 @@
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
+import {
+  throwIfSignalAborted,
+  waitForPromiseWithSignal
+} from '../../../../../shared/concurrency/abort-signal-reason'
+import { captureRuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
 import type { RemoteTerminalTransportCloseEvent } from './remote-terminal-stream-contracts'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 
 const LIVE_TAIL_SUBSCRIPTION_TIMEOUT_MS = 10_000
 
-// Remote-only transport stays out of the boot bundle; local PTYs never load it.
-const loadMultiplexerRegistry = () =>
-  import('./registry/remote-runtime-terminal-multiplexer-registry')
-
 export type RuntimeTerminalDataSubscriptionOptions = {
+  signal?: AbortSignal
   startAtLiveTail?: boolean
   onSnapshot?: (data: string, meta?: { pendingEscapeTailAnsi?: string }) => void
   onEnd?: () => void
@@ -27,38 +30,51 @@ export async function subscribeToRuntimeTerminalData(
   }
   const { target, terminal } = owner
 
-  let resolveLiveTail: (() => void) | null = null
-  let rejectLiveTail: ((error: Error) => void) | null = null
+  const signal = options?.signal
+  throwIfSignalAborted(signal)
+  const pairing = captureRuntimeTargetPairing(target)
+  const { getRemoteRuntimeTerminalMultiplexer } = await loadChunkWithRetry(
+    () => import('./registry/remote-runtime-terminal-multiplexer-registry'),
+    {
+      reloadKey: 'remote-terminal-observer',
+      canRecover: () => !signal?.aborted && pairing.isCurrent()
+    }
+  )
+  throwIfSignalAborted(signal)
+  pairing.assertCurrent()
+
+  // A close can arrive before subscribeTerminal returns the stream to await.
+  let settleLiveTail: ((error?: Error) => void) | undefined
   const liveTailReady = options?.startAtLiveTail
-    ? new Promise<void>((resolve, reject) => {
-        resolveLiveTail = resolve
-        rejectLiveTail = reject
+    ? new Promise<Error | undefined>((resolve) => {
+        settleLiveTail = resolve
       })
     : null
   const rejectPendingLiveTail = (message: string): void => {
-    rejectLiveTail?.(new Error(message))
-    resolveLiveTail = null
-    rejectLiveTail = null
+    settleLiveTail?.(new Error(message))
   }
 
-  const { getRemoteRuntimeTerminalMultiplexer } = await loadMultiplexerRegistry()
   const stream = await getRemoteRuntimeTerminalMultiplexer(target.environmentId).subscribeTerminal({
     terminal,
+    signal,
     client: { id: clientId, type: 'desktop' },
     callbacks: {
-      onData: (data) => watcher(data),
+      onData: (data) => {
+        if (!signal?.aborted) {
+          watcher(data)
+        }
+      },
       onSnapshot: (data, meta) => {
+        if (signal?.aborted) {
+          return
+        }
         options?.onSnapshot?.(data, meta)
-        if (!options?.startAtLiveTail) {
-          if (!options?.onSnapshot) {
-            watcher(data)
-          }
+        if (!options?.startAtLiveTail && !options?.onSnapshot) {
+          watcher(data)
         }
       },
       onSubscribed: () => {
-        resolveLiveTail?.()
-        resolveLiveTail = null
-        rejectLiveTail = null
+        settleLiveTail?.()
       },
       onEnd: () => {
         rejectPendingLiveTail('Remote terminal ended before live output was ready.')
@@ -76,21 +92,21 @@ export async function subscribeToRuntimeTerminalData(
   })
 
   if (liveTailReady) {
-    let timeout: ReturnType<typeof setTimeout> | null = setTimeout(
+    const timeout = setTimeout(
       () => rejectPendingLiveTail('Timed out waiting for remote terminal live output.'),
       LIVE_TAIL_SUBSCRIPTION_TIMEOUT_MS
     )
     try {
       // Arm outcome observers before commands and exclude historical snapshots, including SSH.
-      await liveTailReady
+      const error = await waitForPromiseWithSignal(liveTailReady, signal)
+      if (error) {
+        throw error
+      }
     } catch (error) {
       stream.close()
       throw error
     } finally {
-      if (timeout !== null) {
-        clearTimeout(timeout)
-        timeout = null
-      }
+      clearTimeout(timeout)
     }
   }
 

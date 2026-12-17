@@ -59,6 +59,7 @@ export function readWorktreeFileContent(
     relativePath: getRelativePathInsideWorktree(context.worktreePath, filePath) ?? undefined,
     worktreeId: context.worktreeId ?? undefined,
     connectionId: context.connectionId,
+    expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
     expectedExternalSshTargetId: context.expectedExternalSshTargetId
   })
 }
@@ -113,7 +114,12 @@ async function readRuntimeFileContentAsStored({
   }
 
   return readRemoteFileContent(
-    { target, worktree: address.worktreeSelector, relativePath: address.relativePath },
+    {
+      target,
+      worktree: address.worktreeSelector,
+      relativePath: address.relativePath,
+      expectedEnvironmentPairingRevision
+    },
     { pageOversizedBinary: pageOversizedBinary === true }
   )
 }

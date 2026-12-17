@@ -250,7 +250,8 @@ export async function deleteRuntimePath(
 export async function deleteRuntimeRelativePath(
   context: RuntimeFileOperationArgs,
   relativePath: string,
-  recursive?: boolean
+  recursive?: boolean,
+  beforeSend?: () => void
 ): Promise<boolean> {
   const target = context.target
   if (
@@ -268,7 +269,9 @@ export async function deleteRuntimeRelativePath(
       relativePath: normalizeRelativePath(relativePath),
       recursive
     }),
-    15_000
+    15_000,
+    context.expectedEnvironmentPairingRevision,
+    beforeSend
   )
   return true
 }

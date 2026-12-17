@@ -34,7 +34,7 @@ export async function statRuntimePath(
   absolutePath: string,
   access?: LocalFileAccess,
   /** A user act; may start a stopped WSL distro. Local stats only. */
-  options: { wakeWslDistro?: boolean } = {}
+  options: { wakeWslDistro?: boolean; beforeSend?: () => void } = {}
 ): Promise<PathStat> {
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
@@ -50,7 +50,11 @@ export async function statRuntimePath(
     remoteArgs.target,
     'files.stat',
     { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
-    { timeoutMs: 15_000 }
+    {
+      timeoutMs: 15_000,
+      expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
+      beforeSend: options.beforeSend
+    }
   )
 }
 

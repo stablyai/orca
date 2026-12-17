@@ -1,18 +1,13 @@
+import type * as SentinelModule from './terminal-render-desync-sentinel'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { forEachLivePaneForDesyncSentinel } from '@/lib/pane-manager/pane-manager-registry'
-import {
-  captureRenderDesyncNow,
-  startRenderDesyncSampleBurst,
-  stopRenderDesyncSampleBurst
-} from './terminal-render-desync-sentinel'
-import {
-  RENDER_DESYNC_SENTINEL_FLAG,
-  readRenderDesyncSentinelFlag
-} from './terminal-render-desync-flag'
 
-type SentinelPane = {
-  terminal: unknown
-}
+/** Opt-in Cmd/Ctrl+click samples divergence for 10s; add Shift for immediate capture without detection/recovery. Enable through localStorage or the live hidden-experimental toggle. */
+export const RENDER_DESYNC_SENTINEL_FLAG = 'orca:render-desync-sentinel'
 
+type Sentinel = typeof SentinelModule
+
+let sentinel: Sentinel | undefined
 let clickListener: ((event: MouseEvent) => void) | null = null
 let sessionArmedOverride: boolean | null = null
 
@@ -27,7 +22,7 @@ function installClickListener(): void {
   if (clickListener != null) {
     return
   }
-  clickListener = (event) => {
+  const listener = (event: MouseEvent): void => {
     const isMac = navigator.userAgent.includes('Mac')
     if (event.button !== 0 || (isMac ? !event.metaKey : !event.ctrlKey)) {
       return
@@ -36,33 +31,83 @@ function installClickListener(): void {
     if (!(target instanceof Node)) {
       return
     }
-    let clickedPaneKey: string | null = null
-    let clickedPane: unknown = null
+    const manual = event.shiftKey
     forEachLivePaneForDesyncSentinel((paneKey, pane) => {
-      const terminal = (pane as SentinelPane).terminal as { element?: HTMLElement }
-      if (terminal.element?.contains(target)) {
-        clickedPaneKey = paneKey
-        clickedPane = pane
+      const { terminal } = pane
+      if (
+        typeof terminal !== 'object' ||
+        terminal === null ||
+        !('element' in terminal) ||
+        !(terminal.element instanceof Node) ||
+        !terminal.element.contains(target)
+      ) {
+        return
+      }
+      const capture = (implementation: Sentinel): void => {
+        if (manual) {
+          implementation.captureRenderDesyncNow(paneKey, pane)
+        } else {
+          implementation.startRenderDesyncSampleBurst(terminal)
+        }
+      }
+      if (sentinel) {
+        capture(sentinel)
+      } else {
+        void captureWhenLoaded(listener, paneKey, terminal, capture).catch(warnLoadFailed)
       }
     })
-    if (!clickedPane || clickedPaneKey == null) {
-      return
-    }
-    if (event.shiftKey) {
-      captureRenderDesyncNow(clickedPaneKey, clickedPane)
-      return
-    }
-    startRenderDesyncSampleBurst((clickedPane as SentinelPane).terminal)
   }
-  document.addEventListener('mouseup', clickListener, true)
+  clickListener = listener
+  document.addEventListener('mouseup', listener, true)
+  void loadSentinel().catch(warnLoadFailed)
   console.warn('[terminal] render-desync sentinel armed (10s post-link bursts + ⇧-capture)')
+}
+
+// A cold first click belongs only to this arming and this live terminal.
+async function captureWhenLoaded(
+  listener: (event: MouseEvent) => void,
+  paneKey: string,
+  terminal: unknown,
+  capture: (implementation: Sentinel) => void
+): Promise<void> {
+  const stillLive = (): boolean => {
+    let found = false
+    if (clickListener === listener) {
+      forEachLivePaneForDesyncSentinel((key, pane) => {
+        if (key === paneKey && pane.terminal === terminal) {
+          found = true
+        }
+      })
+    }
+    return found
+  }
+  const implementation = await loadChunkWithRetry(loadSentinel, {
+    reloadKey: 'terminal-render-desync',
+    canRecover: stillLive
+  })
+  if (stillLive()) {
+    capture(implementation)
+  }
+}
+
+async function loadSentinel(): Promise<Sentinel> {
+  sentinel = await import('./terminal-render-desync-sentinel')
+  return sentinel
+}
+
+function warnLoadFailed(error: unknown): void {
+  console.warn('[terminal] render-desync sentinel failed to load', error)
 }
 
 export function isTerminalRenderDesyncSentinelArmed(): boolean {
   if (sessionArmedOverride != null) {
     return sessionArmedOverride
   }
-  return readRenderDesyncSentinelFlag()
+  try {
+    return globalThis.localStorage?.getItem(RENDER_DESYNC_SENTINEL_FLAG) === '1'
+  } catch {
+    return false
+  }
 }
 
 /** Persist and toggle capture gestures live; content-free weight/reveal probes remain always on independently. */
@@ -85,7 +130,7 @@ export function setTerminalRenderDesyncSentinelArmed(armed: boolean): void {
     installClickListener()
   } else {
     removeClickListener()
-    stopRenderDesyncSampleBurst()
+    sentinel?.stopRenderDesyncSampleBurst()
   }
 }
 
@@ -100,6 +145,6 @@ if (import.meta !== undefined && import.meta.hot) {
   // Dispose stale gesture closures on Vite replacement without requiring a full reload.
   import.meta.hot.dispose(() => {
     removeClickListener()
-    stopRenderDesyncSampleBurst()
+    sentinel?.stopRenderDesyncSampleBurst()
   })
 }

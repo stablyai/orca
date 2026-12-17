@@ -64,7 +64,11 @@ export function waitForAgentDraftInputReady(
     }
 
     if (isRemoteRuntimePtyId(ptyId)) {
-      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData)
+      const controller = new AbortController()
+      unsubscribe = () => controller.abort()
+      void subscribeToRuntimeTerminalData(ptyId, `desktop:paste-ready:${ptyId}`, observeData, {
+        signal: controller.signal
+      })
         .then((remoteUnsubscribe) => {
           if (settled) {
             remoteUnsubscribe()

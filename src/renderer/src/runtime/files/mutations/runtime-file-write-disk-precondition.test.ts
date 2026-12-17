@@ -1,0 +1,60 @@
+import { afterEach, expect, it, vi } from 'vitest'
+import type * as ReadClient from '../reads/runtime-file-read-client'
+import { replaceRuntimeEnvironmentRevisions } from '../../rpc/environment-revisions/runtime-environment-revision'
+import {
+  installRuntimeFileClientEnvironment,
+  runtimeEnvironmentCall
+} from '../runtime-file-client-test-harness'
+import { writeRemoteFileIfUnchanged } from './runtime-file-write-disk-precondition'
+
+installRuntimeFileClientEnvironment()
+
+const host = { id: 'server', createdAt: 1 }
+
+function save() {
+  return writeRemoteFileIfUnchanged(
+    {
+      target: { kind: 'environment', environmentId: 'server' },
+      worktreeId: 'wt-1',
+      worktreePath: '/repo'
+    },
+    '/repo/note.md',
+    'draft',
+    {
+      worktree: 'id:wt-1',
+      relativePath: 'note.md',
+      content: 'draft',
+      expectedExecutionHostId: 'local'
+    },
+    { expectedSignature: 'old' }
+  )
+}
+
+afterEach(() => {
+  vi.doUnmock('../reads/runtime-file-read-client')
+  replaceRuntimeEnvironmentRevisions([])
+  vi.unstubAllGlobals()
+})
+
+it('rejects matching text from a host substituted while the read client loads', async () => {
+  replaceRuntimeEnvironmentRevisions([host])
+  vi.doMock('../reads/runtime-file-read-client', async (importOriginal) => {
+    const client = await importOriginal<typeof ReadClient>()
+    replaceRuntimeEnvironmentRevisions([host], { retired: ['server'], sameHost: [] })
+    return client
+  })
+  runtimeEnvironmentCall.mockResolvedValue({ ok: true, result: { content: 'draft' } })
+
+  await expect(save()).rejects.toThrow(/pairing changed/)
+})
+
+it('discards a matching read that outlives the pairing that issued it', async () => {
+  replaceRuntimeEnvironmentRevisions([host])
+  runtimeEnvironmentCall.mockImplementation(() => {
+    replaceRuntimeEnvironmentRevisions([{ ...host, pairingRevision: 2 }])
+    return { ok: true, result: { content: 'draft' } }
+  })
+
+  await expect(save()).rejects.toThrow(/pairing changed/)
+  await expect(save()).resolves.toEqual({ ok: true, unchanged: true })
+})

@@ -2,6 +2,7 @@ import type { DirEntry } from '../../../../../../shared/file-listing/directory-e
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { readRuntimeDirectory } from '@/runtime/files/reads/runtime-directory-read'
+import { readRuntimeFileContent } from '@/runtime/files/reads/runtime-file-read-client'
 import { runtimePathExists } from '@/runtime/files/metadata/runtime-file-metadata-client'
 import { basename, joinPath } from '../../../path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
@@ -130,7 +131,8 @@ export function applyMarkdownTemplatePlaceholders(
 
 export async function listMarkdownDocumentTemplates(
   context: RuntimeFileOperationArgs,
-  worktreePath: string
+  worktreePath: string,
+  assertCurrent: () => void
 ): Promise<MarkdownDocumentTemplate[]> {
   const templates: MarkdownDocumentTemplate[] = []
   const rootPath = joinPath(worktreePath, MARKDOWN_TEMPLATE_ROOT)
@@ -149,6 +151,7 @@ export async function listMarkdownDocumentTemplates(
       return
     }
 
+    assertCurrent()
     let entries: DirEntry[]
     try {
       entries = await readRuntimeDirectory(context, dirPath)
@@ -210,12 +213,13 @@ export async function readMarkdownDocumentTemplateContent(
     target: RuntimeClientTarget
     worktreeId: string
     connectionId?: string
+    expectedEnvironmentPairingRevision?: number
   },
   template: MarkdownDocumentTemplate
 ): Promise<string> {
-  const { readRuntimeFileContent } = await import('@/runtime/files/reads/runtime-file-read-client')
   const result = await readRuntimeFileContent({
     target: context.target,
+    expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
     filePath: template.filePath,
     relativePath: template.relativePath,
     worktreeId: context.worktreeId,
