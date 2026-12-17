@@ -97,6 +97,10 @@ export type ConnectorLarkResult<T> =
 
 export type LarkWsFailureReason = 'auth_error' | 'other'
 
+export type ConnectorLarkStreamingState =
+  | { mode: 'cards' }
+  | { mode: 'fallback'; reason: 'permission' | 'card-refused'; missing?: string[] }
+
 export type ConnectorLarkAppStatus = {
   appId: string
   region: LarkRegion
@@ -113,6 +117,9 @@ export type ConnectorLarkAppStatus = {
   wsFailureReason?: LarkWsFailureReason
   pairingCode?: string
   lastInboundMessageAt?: number
+  chatSessionId?: string
+  review?: { count: number; retryable: number }
+  streaming?: ConnectorLarkStreamingState
 }
 
 export type ConnectorLarkState = {
@@ -156,3 +163,5 @@ export type ConnectorLarkPeopleResult = {
   complete?: boolean
 }
 export type ConnectorLarkDiagnosticsResult = { json: string }
+export type ConnectorLarkRetryReviewResult = { retried: number }
+export type ConnectorLarkDismissReviewResult = { dismissed: number }

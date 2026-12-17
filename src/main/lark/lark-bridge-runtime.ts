@@ -19,6 +19,7 @@ export function createLarkBridgeRuntime(
     getClient: deps.getClient,
     getBotNameForApp: deps.getBotNameForApp,
     ...(deps.journal ? { journal: deps.journal } : {}),
+    ...(deps.onStreamingChanged ? { onStreamingChanged: deps.onStreamingChanged } : {}),
     ...(deps.now ? { now: deps.now } : {})
   })
   const drainer = new LarkReplyDrainer({

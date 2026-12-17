@@ -23908,6 +23908,10 @@
         "waiting": "等待中",
         "waitsFor": "等待条件"
       },
+      "larkDm": {
+        "only": "仅在 Orca 中",
+        "tooltip": "你的 Lark 私聊会收到你在那边发送的消息的回复。你在这里输入的内容只会留在 Orca 中。"
+      },
       "slackMirror": {
         "ownDm": "同时发布到你与 {{bot}} 的私信",
         "theirDm": "同时发布到 {{name}} 与 {{bot}} 的私信",
@@ -34688,7 +34692,21 @@
         "appNotEnabledDetail": "{{org}} 的管理员需要先启用 {{name}}，私聊或 <code>@{{name}}</code> 提及才能生效。",
         "cantSendReplies": "无法发送回复",
         "cantSendRepliesDetail": "启用“以应用的身份发消息”（Send messages as an app）权限并发布应用后，{{name}} 才能在 {{service}} 中回复。",
-        "openPermissions": "打开 {{service}} 权限设置"
+        "openPermissions": "打开 {{service}} 权限设置",
+        "openConversation": "打开会话"
+      },
+      "review": {
+        "retryable": "{{count}} 条飞书/Lark 消息未送达会话。重试会再次发送；忽略会丢弃它们。",
+        "retryable_one": "一条飞书/Lark 消息未送达会话。重试会再次发送；忽略会丢弃它。",
+        "unknown": "{{count}} 条飞书/Lark 消息可能未得到答复。请检查私聊和会话，然后忽略。",
+        "unknown_one": "一条飞书/Lark 消息可能未得到答复。请检查私聊和会话，然后忽略。",
+        "retry": "重试",
+        "dismiss": "忽略"
+      },
+      "streaming": {
+        "cards": "回复会在同一张{{service}}卡片中显示 Orca 的步骤和回答。",
+        "missing": "实时回复已关闭：应用缺少 {{scopes}}。{{service}}会收到一条提示，然后是最终回答。请授予权限并发布新版本。",
+        "denied": "实时回复已关闭：{{service}}拒绝了实时卡片编辑。{{service}}会以普通回复发送最终回答。"
       }
     },
     "toolOauth": {

@@ -4,10 +4,12 @@ import type {
   ConnectorLarkAppStatus,
   ConnectorLarkCheckApprovalResult,
   ConnectorLarkDiagnosticsResult,
+  ConnectorLarkDismissReviewResult,
   ConnectorLarkManualConnectResult,
   ConnectorLarkPeopleResult,
   ConnectorLarkQrPollResult,
   ConnectorLarkQrStartResult,
+  ConnectorLarkRetryReviewResult,
   ConnectorLarkState,
   LarkRegion
 } from '../../../shared/connector-bot-lark-contract'
@@ -41,6 +43,10 @@ export function botLarkCalls(hostId: ExecutionHostId) {
     disconnect: (args: { botId: string; appId: string }) =>
       call<undefined>(hostId, 'bots.lark.disconnect', args),
     exportDiagnostics: (args: { appId: string }) =>
-      call<ConnectorLarkDiagnosticsResult>(hostId, 'bots.lark.exportDiagnostics', args)
+      call<ConnectorLarkDiagnosticsResult>(hostId, 'bots.lark.exportDiagnostics', args),
+    retryReview: (args: { appId: string }) =>
+      call<ConnectorLarkRetryReviewResult>(hostId, 'bots.lark.retryReview', args),
+    dismissReview: (args: { appId: string }) =>
+      call<ConnectorLarkDismissReviewResult>(hostId, 'bots.lark.dismissReview', args)
   }
 }

@@ -158,3 +158,11 @@ export function mergeLarkProcessWorkSummary(
     ...(thinking ? { thinking } : {})
   }
 }
+
+/** The card of a follow-up whose message joined another message's turn. */
+export function buildLarkJoinedCard(headExcerpt?: string): LarkCard2 {
+  const into = headExcerpt ? `“${headExcerpt}”` : 'your earlier message'
+  return card('Answered together in Orca', [
+    plain(`Orca read this together with ${into} and answers both in the reply to it.`, true)
+  ])
+}

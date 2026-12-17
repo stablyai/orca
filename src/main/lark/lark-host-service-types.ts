@@ -1,6 +1,9 @@
 // Dependencies the Feishu/Lark host service takes from its installer.
 import type { Bot } from '../../shared/bot-types'
-import type { LarkWsFailureReason } from '../../shared/connector-bot-lark-contract'
+import type {
+  ConnectorLarkStreamingState,
+  LarkWsFailureReason
+} from '../../shared/connector-bot-lark-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -19,6 +22,9 @@ export type LarkAppRuntimeState = Omit<
   apiErrors: LarkApiErrorRecord[]
   pairingCode?: string
   lastInboundMessageAt?: number
+  chatSessionId?: string
+  review?: { count: number; retryable: number }
+  streaming?: ConnectorLarkStreamingState
 }
 
 export type LarkOwnerPairedMetadata = {

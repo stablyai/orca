@@ -8,6 +8,10 @@ import {
 } from '../im-stream/im-stream-delivery-turn'
 import { ImLiveStream } from '../im-stream/im-stream-live'
 import { larkReplyAccount } from './lark-message-text'
+import { replyLarkText } from './lark-bridge-delivery'
+import { LarkApiError } from './lark-http-transport'
+import { isLarkSendPermissionError } from './lark-send-permission'
+import type { ConnectorLarkStreamingState } from '../../shared/connector-bot-lark-contract'
 import type { LarkCard2 } from './lark-cards'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
@@ -23,6 +27,42 @@ export type LarkStreamDeps = {
   getBotNameForApp: (appId: string) => string
   journal?: () => ImStreamJournal | undefined
   now?: () => number
+  onStreamingChanged?: (appId: string, state: ConnectorLarkStreamingState | null) => void
+}
+
+const CARD_REFUSED_CODES = new Set([230001, 230025, 230031, 230099])
+
+function missingScopesOf(message: string): string[] {
+  const scopes = new Set<string>()
+  for (const match of message.matchAll(/\[([^\]]+)\]/g)) {
+    for (const token of (match[1] ?? '').split(/[\s,]+/)) {
+      if (/^[a-z][a-z0-9_.:-]+$/i.test(token)) {
+        scopes.add(token)
+      }
+    }
+  }
+  return [...scopes]
+}
+
+function classifyCardError(
+  error: unknown
+): { reason: 'permission' | 'card-refused'; missing?: string[] } | null {
+  if (!(error instanceof LarkApiError)) {
+    return null
+  }
+  if (
+    isLarkSendPermissionError(error) ||
+    error.code === 99991672 ||
+    error.code === 99991679 ||
+    error.code === 230027
+  ) {
+    const missing = missingScopesOf(error.apiMessage)
+    return { reason: 'permission', ...(missing.length > 0 ? { missing } : {}) }
+  }
+  if (error.code !== null && CARD_REFUSED_CODES.has(error.code)) {
+    return { reason: 'card-refused' }
+  }
+  return null
 }
 
 const cardKey = (appId: string, messageId: string): string => `${appId}\0${messageId}`
@@ -32,6 +72,8 @@ export class LarkStream {
   private readonly lives = new Map<string, { appId: string; live: ImLiveStream }>()
   private readonly watched = new Map<string, { appId: string; release: () => void }>()
   private readonly closing = new Set<string>()
+  private readonly appStates = new Map<string, ConnectorLarkStreamingState>()
+  private readonly missingScopes = new Map<string, string[]>()
   private readonly now: () => number
 
   constructor(private readonly deps: LarkStreamDeps) {
@@ -58,6 +100,19 @@ export class LarkStream {
     return this.lives.has(cardKey(appId, messageId))
   }
 
+  private setAppStreaming(appId: string, state: ConnectorLarkStreamingState | null): void {
+    const current = this.appStates.get(appId) ?? null
+    if (JSON.stringify(current) === JSON.stringify(state)) {
+      return
+    }
+    if (state) {
+      this.appStates.set(appId, state)
+    } else {
+      this.appStates.delete(appId)
+    }
+    this.deps.onStreamingChanged?.(appId, state)
+  }
+
   /** Stops live edits for these deliveries and waits out the one in flight, so the final write is last. */
   async finish(appId: string, deliveryIds: readonly string[]): Promise<void> {
     if (deliveryIds.length === 0) {
@@ -74,10 +129,15 @@ export class LarkStream {
       entry.release()
     }
     this.watched.clear()
+    for (const appId of this.appStates.keys()) {
+      this.setAppStreaming(appId, null)
+    }
     void Promise.all([...this.lives.keys()].map((key) => this.closeCard(key)))
   }
 
   clearApp(appId: string): void {
+    this.setAppStreaming(appId, null)
+    this.missingScopes.delete(appId)
     for (const [key, entry] of this.watched) {
       if (entry.appId === appId) {
         entry.release()
@@ -121,6 +181,7 @@ export class LarkStream {
     if (!entry) {
       const cardId = card.messageId
       const externalId = card.externalId
+      const deliveryId = card.deliveryIds[0]
       const live = new ImLiveStream({
         write: async (text) => {
           // The card was replaced or claimed while this frame was waiting.
@@ -132,8 +193,21 @@ export class LarkStream {
           await patchLiveStatusCard(client, this.deps.stateStore, appId, cardId, content, {
             throwOnError: true
           })
+          this.setAppStreaming(appId, { mode: 'cards' })
         },
-        classify: () => null,
+        classify: (error) => {
+          const verdict = classifyCardError(error)
+          if (!verdict) {
+            return null
+          }
+          if (verdict.reason === 'permission') {
+            if (verdict.missing?.length) {
+              this.missingScopes.set(appId, verdict.missing)
+            }
+            return 'permission'
+          }
+          return 'card_refused'
+        },
         render: (view) =>
           JSON.stringify(
             buildLarkLiveCard({
@@ -144,9 +218,24 @@ export class LarkStream {
             })
           ),
         deadline: this.now() + EDITABLE_MS,
-        onDegraded: () => {
+        onDegraded: (reason) => {
           if (this.lives.get(key)?.live === live) {
             this.lives.delete(key)
+          }
+          if (reason === 'permission' || reason === 'card_refused') {
+            const missing = this.missingScopes.get(appId)
+            this.setAppStreaming(appId, {
+              mode: 'fallback',
+              reason: reason === 'permission' ? 'permission' : 'card-refused',
+              ...(missing && missing.length > 0 ? { missing } : {})
+            })
+            if (reason === 'permission' && deliveryId) {
+              void replyLarkText(
+                client,
+                deliveryId,
+                'Received in Orca. I’m working on this.'
+              ).catch(() => undefined)
+            }
           }
         },
         now: this.now

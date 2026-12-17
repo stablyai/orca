@@ -9,6 +9,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { describeClipboardWriteFailure } from '@/lib/clipboard/clipboard-write-failure'
 import { refreshBotHost } from '@/lib/bot-catalog'
+import { openBotSession } from '../bot-session-open'
+import { LarkReviewPanel } from './LarkReviewPanel'
+import { LarkStreamingLine } from './LarkStreamingLine'
+import { useLarkLinkedChat } from './use-lark-linked-chat'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { refreshBotLark, useBotLark } from '@/lib/bot-lark-state'
 import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
@@ -189,6 +193,7 @@ export function BotLarkCard(p: {
     </Button>
   )
   const pairingCode = face.kind === 'pairing-needed' ? face.live?.pairingCode : undefined
+  const chatSessionId = useLarkLinkedChat(bot, app)
   const lead =
     face.kind === 'credentials-unreadable' ? (
       <LarkCardCallout
@@ -346,6 +351,15 @@ export function BotLarkCard(p: {
       }}
       body={
         <>
+          <LarkStreamingLine streaming={face.live?.streaming} service={service} />
+          {face.live?.review ? (
+            <LarkReviewPanel bot={bot} app={app} review={face.live.review} />
+          ) : null}
+          {chatSessionId ? (
+            <Button size="sm" className="mb-3" onClick={() => openBotSession(bot, chatSessionId)}>
+              {t('bots.lark.connection.openConversation', 'Open conversation')}
+            </Button>
+          ) : null}
           <BotConnectorSection title={t('bots.connector.howToAsk', 'How to ask')}>
             <div className="mb-3 space-y-1.5 text-xs leading-5 text-muted-foreground">
               <p>

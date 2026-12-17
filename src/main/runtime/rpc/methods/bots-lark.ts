@@ -1,6 +1,5 @@
 // Host RPC methods for local Feishu/Lark setup, approval checks, people lookup, and disconnect.
 import {
-  BOT_LARK_OFF,
   LARK_APP_ID_PATTERN,
   type ConnectorLarkAppStatus,
   type ConnectorLarkCheckApprovalResult,
@@ -20,16 +19,9 @@ import {
   BotLarkQrSession,
   BotLarkStartQr
 } from '../../../../shared/rpc-contract/bots-connector-setup-params'
-import { createLocalConnectorRpc } from '../../../connector-cloud/local-connector-host-rpc'
-import { larkConnectorOn } from '../../../lark/lark-switch'
-import {
-  LarkCredentialStore,
-  type LarkAppCredentialInput
-} from '../../../lark/lark-credential-store'
 import { buildLarkDiagnosticsBundle } from '../../../lark/lark-diagnostics'
 import { reportLarkConnectError } from '../../../lark/lark-probe-error'
 import { LarkRestClient } from '../../../lark/lark-rest-client'
-import type { LarkHostService } from '../../../lark/lark-host-service'
 import { listLarkCandidatePeople } from '../../../lark/lark-people-directory'
 import { botLarkApps } from '../../../../shared/bot-types'
 import {
@@ -39,18 +31,12 @@ import {
   startLarkQrSession,
   toLarkAppStatus
 } from '../../../lark/lark-setup-service'
-import { defineMethod, type RpcContext } from '../core'
+import { defineMethod } from '../core'
+import { larkHostRpc as larkRpc } from './lark-host-rpc'
+import { LARK_REVIEW_METHODS } from './bots-lark-review'
 
 const ok = <T>(value: T): ConnectorLarkResult<T> => ({ ok: true, value })
 const fail = <T>(error: string): ConnectorLarkResult<T> => ({ ok: false, error })
-
-const larkRpc = createLocalConnectorRpc<RpcContext, LarkHostService, LarkAppCredentialInput>({
-  offError: BOT_LARK_OFF,
-  isEnabled: larkConnectorOn,
-  getHost: (ctx) => ctx.runtime.larkHost,
-  getLifecycle: (ctx) => ctx.runtime.larkHostLifecycle,
-  overwriteCredentials: (filePath, cred) => new LarkCredentialStore(filePath).overwriteWithApp(cred)
-})
 
 export const BOT_LARK_METHODS = [
   defineMethod({
@@ -303,5 +289,6 @@ export const BOT_LARK_METHODS = [
           )
         })
       })
-  })
+  }),
+  ...LARK_REVIEW_METHODS
 ]

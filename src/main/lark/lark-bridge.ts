@@ -52,6 +52,8 @@ export type LarkBridgeDeps = {
   getRouter: () => LarkRouter
   replyJournal?: () => ConnectorReplyJournal | null
   journal?: () => ImStreamJournal | undefined
+  onStreamingChanged?: (appId: string, state: ConnectorLarkStreamingState | null) => void
+  onReviewChanged?: () => void
   onSendOutcome?: (appId: string, outcome: LarkSendOutcome) => void
   now?: () => number
   patchThrottleMs?: number
@@ -144,6 +146,8 @@ export class LarkBridge {
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
     return this.dispatch(routed).catch(async (error: unknown) => {
+      recordLarkReviewIfAbsent(this.deps.stateStore, routed, 'uncertain', this.now())
+      this.deps.onReviewChanged?.()
       const { appId } = routed.app
       if (isLarkSendPermissionError(error)) {
         this.deps.onSendOutcome?.(appId, 'missing_permission')
@@ -223,6 +227,13 @@ export class LarkBridge {
       }
       throw error
     })
+    recordLarkDeliveryOutcome(
+      this.deps.stateStore,
+      routed,
+      delivery,
+      this.now(),
+      this.deps.onReviewChanged
+    )
     if (delivery.outcome === 'accepted') {
       markAccepted()
       followLarkStream(this.deps.seam(), this.stream, appId, externalId)

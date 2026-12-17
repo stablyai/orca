@@ -4,7 +4,7 @@ import { ImStreamThrottle, type ImStreamTimer } from './im-stream-throttle'
 import { maskImText, type ImStep } from './im-stream-step'
 import type { ImTurnView } from './im-stream-turn-view'
 
-export type ImStreamDegrade = 'permission' | 'rate_limited' | 'expired' | 'failed'
+export type ImStreamDegrade = 'permission' | 'rate_limited' | 'expired' | 'failed' | 'card_refused'
 
 export const IM_THINKING_CHARS = 280
 export const IM_SHOWN_STEPS = 6

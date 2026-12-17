@@ -1,12 +1,13 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { join } from 'node:path'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { listLarkAppStates } from './lark-app-runtime-states'
+import { listLarkHostAppStates } from './lark-app-runtime-states'
 import { recheckLarkApproval } from './lark-approval-recheck'
 import { recordLarkSendOutcome } from './lark-send-permission'
 import { LarkBridge } from './lark-bridge'
 import { larkStreamJournal } from './lark-stream-journal'
 import type { LarkAppRuntimeState, LarkHostServiceDeps } from './lark-host-service-types'
+import { createLarkStreamingStates } from './lark-streaming-state'
 import { replyLarkNote, replyLarkText } from './lark-bridge-delivery'
 import {
   completeLarkOwnerPairing,
@@ -38,13 +39,15 @@ export class LarkHostService {
   readonly router: LarkRouter
   readonly bridge: LarkBridge
   readonly placeNames: ReturnType<typeof createLarkPlaceNamer>
-  private readonly deps: LarkHostServiceDeps
+  readonly domainOverride: string | undefined
+  readonly deps: LarkHostServiceDeps
   private readonly isEnabled: () => boolean
   private readonly appsCache = new Map<string, LarkAppCredential>()
-  private readonly clients = new Map<string, LarkRestClient>()
+  readonly clients = new Map<string, LarkRestClient>()
   private readonly connectRetryTimers = new Map<string, ReturnType<typeof setTimeout>>()
   private readonly connectAttempts = new Map<string, number>()
   private readonly approvalRecheckAt = new Map<string, number>()
+  private readonly streaming = createLarkStreamingStates(() => this.deps.onStateChanged?.())
   private stateLoaded = false
   private started = false
   private closed = false
@@ -52,6 +55,7 @@ export class LarkHostService {
   constructor(deps: LarkHostServiceDeps) {
     this.deps = deps
     this.isEnabled = deps.isEnabled ?? larkConnectorOn
+    this.domainOverride = deps.domainOverride
     this.credentialStore =
       deps.credentialStore ??
       new LarkCredentialStore(defaultLarkCredentialStorePath(deps.userDataPath))
@@ -86,6 +90,8 @@ export class LarkHostService {
         deps.replyJournal ??
         (() => getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null),
       journal: larkStreamJournal,
+      onStreamingChanged: this.streaming.changed,
+      onReviewChanged: () => this.deps.onStateChanged?.(),
       onSendOutcome: (appId, outcome) =>
         recordLarkSendOutcome(
           this.updateAppMetadata.bind(this),
@@ -155,7 +161,7 @@ export class LarkHostService {
   }
 
   /** Wakes the outbox drainer after the shared journal fills Lark reply rows. */
-  repliesFilled(): void {
+  repliesFilled = (): void => {
     if (this.isEnabled()) {
       void this.bridge.drainReplies()
     }
@@ -250,9 +256,6 @@ export class LarkHostService {
     return [...new Set([...activeIds, ...storedIds])]
   }
 
-  get domainOverride(): string | undefined {
-    return this.deps.domainOverride
-  }
   getRestClient = (appId: string): LarkRestClient | null => this.clients.get(appId) ?? null
 
   async updateAppMetadata(
@@ -272,7 +275,7 @@ export class LarkHostService {
   }
 
   listAppStates(botId?: string): Promise<LarkAppRuntimeState[]> {
-    return listLarkAppStates(this, this.clients, botId)
+    return listLarkHostAppStates(this, this.clients, this.deps.seam(), this.streaming.states, botId)
   }
 
   private recheck(app: LarkAppCredential): void {

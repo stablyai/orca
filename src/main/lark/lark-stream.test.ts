@@ -18,6 +18,7 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import { buildLarkLiveCard, mergeLarkProcessWorkSummary } from './lark-stream-cards'
 import { buildAnswerCard } from './lark-cards'
 import { EMPTY_IM_TURN_VIEW, readImTurnView } from '../im-stream/im-stream-turn-view'
+import { LarkApiError } from './lark-http-transport'
 
 const APP = 'cli_a1b2c3d4e5f60001'
 const DELIVERY = 'om_msg_0001'
@@ -158,6 +159,56 @@ describe('LarkStream live card', () => {
 
     await stream.finish(APP, [DELIVERY])
     expect(stream.isStreaming(APP, CARD)).toBe(false)
+    stream.stop()
+    store.close()
+  })
+
+  it('reports a fallback when card edits are refused or lack permission', async () => {
+    const store = new LarkStateStore(':memory:')
+    store.upsertPendingStatusCard({
+      appId: APP,
+      externalId: EXTERNAL,
+      messageId: CARD,
+      deliveryIds: [DELIVERY],
+      createdAt: 1
+    })
+    const patch = vi.fn(async () => {
+      throw new LarkApiError({
+        httpStatus: 400,
+        code: 99991672,
+        apiMessage: 'Access denied. One of the following scopes is required: [im:message:update].',
+        path: '/open-apis/im/v1/messages/om_card_1'
+      })
+    })
+    const reply = vi.fn(async () => ({ messageId: 'om_notice' }))
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test double calling only card and reply methods
+    const client = { patchCardMessage: patch, replyMessage: reply } as unknown as LarkRestClient
+    const { journal } = fakeJournal()
+    const onStreamingChanged = vi.fn()
+    const stream = new LarkStream({
+      stateStore: store,
+      getClient: () => client,
+      getBotNameForApp: () => 'Scout',
+      journal: () => journal,
+      onStreamingChanged
+    })
+
+    stream.watch('sess-1', APP)
+    await vi.waitFor(
+      () =>
+        expect(onStreamingChanged).toHaveBeenLastCalledWith(
+          APP,
+          expect.objectContaining({
+            mode: 'fallback',
+            reason: 'permission',
+            missing: ['im:message:update']
+          })
+        ),
+      { timeout: 4000 }
+    )
+    expect(reply).toHaveBeenCalledWith(
+      expect.objectContaining({ messageId: DELIVERY, msgType: 'text' })
+    )
     stream.stop()
     store.close()
   })
