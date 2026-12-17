@@ -191,7 +191,10 @@ function QueuedMessageCardContents({
             card.switchesTo && card.hold !== 'paused' && isTuiAgent(card.switchesTo) ? (
               <View style={styles.metaLine}>
                 <MobileAgentIcon agentId={card.switchesTo} size={12} />
-                <Text style={styles.caption} numberOfLines={2}>
+                <Text
+                  style={styles.caption}
+                  numberOfLines={card.waitsForBackgroundTasks ? undefined : 2}
+                >
                   {card.caption}
                 </Text>
               </View>

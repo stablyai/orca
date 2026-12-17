@@ -527,6 +527,9 @@ importers:
       katex:
         specifier: 0.18.10
         version: 0.18.10
+      lightningcss:
+        specifier: 1.33.0
+        version: 1.33.0
       lint-staged:
         specifier: ^16.4.0
         version: 16.4.0(patch_hash=b3b398fa76585526ea579cbb07949ce69c2456afb5ab0b49e10de2de4ea76f6d)
@@ -536,6 +539,12 @@ importers:
       marked:
         specifier: ^17.0.1
         version: 17.0.6(patch_hash=9758c95fa4f1279066cd64484e81668d79021b6d18fdec15703ea82e109d266d)
+      mdast-util-gfm:
+        specifier: ^3.1.0
+        version: 3.1.0(supports-color@7.2.0)
+      micromark-extension-gfm:
+        specifier: ^3.0.0
+        version: 3.0.0
       mime-types:
         specifier: 3.0.2
         version: 3.0.2
@@ -699,6 +708,9 @@ importers:
       '@orca/windows-notifications':
         specifier: workspace:*
         version: link:native/windows-notifications
+      '@orca/windows-power':
+        specifier: workspace:*
+        version: link:native/windows-power
       '@orca/windows-registry':
         specifier: workspace:*
         version: link:native/windows-registry
@@ -728,6 +740,12 @@ importers:
         version: 0.6.0
 
   native/windows-notifications:
+    dependencies:
+      node-addon-api:
+        specifier: ^8.9.2
+        version: 8.9.2
+
+  native/windows-power:
     dependencies:
       node-addon-api:
         specifier: ^8.9.2

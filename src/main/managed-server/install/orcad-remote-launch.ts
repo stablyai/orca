@@ -42,6 +42,7 @@ import {
   recordsOrcadLaunchSshSession,
   writeOrcadLaunchSshSessionCommand
 } from './orcad-launch-ssh-session'
+import { orcadLaunchSshAuthSockParts, type PreparedLaunchSshAuthSock } from './orcad-ssh-auth-sock'
 import {
   ORCAD_E2E_IDLE_TIMEOUT_ENV,
   readOrcadE2EIdleTimeoutMs
@@ -85,9 +86,11 @@ export function orcadLaunchCommand(
   host: RemoteHostPlatform,
   spec: OrcadLaunchSpec,
   detach: OrcadLaunchDetach = 'nohup',
-  hostEnv: readonly OrcadLaunchEnvEntry[] = []
+  hostEnv: readonly OrcadLaunchEnvEntry[] = [],
+  options: { preparedSshAuthSock?: PreparedLaunchSshAuthSock | null } = {}
 ): string {
   assertPosixHost(host)
+  const authSock = orcadLaunchSshAuthSockParts(options.preparedSshAuthSock)
   // Relative artifact paths + single shell variables ($orcad_sd/$orcad_ud) keep long paths O(1) inside WSL command budgets.
   const dir = '"$orcad_sd"'
   const readiness = quotePosixShell(ORCAD_READINESS_FILENAME)
@@ -128,6 +131,7 @@ export function orcadLaunchCommand(
     // Record the launching machine right before spawning; absent boot_id on macOS leaves it empty.
     `{ ${ORCAD_LAUNCH_MACHINE_COMMAND};}>"$orcad_pid${ORCAD_PID_MACHINE_FILENAME.slice(ORCAD_PID_FILENAME.length)}" 2>/dev/null;`,
     ...(recordSession ? [captureOrcadLaunchSshSessionCommand()] : []),
+    ...authSock.sync,
     // A failed write must not leave the previous run's PID to be judged instead (#51014). Not in the
     // && chain: nohup backgrounds that whole chain, where this would race the PID write below.
     `rm -f ${pidFile};`,
@@ -136,6 +140,7 @@ export function orcadLaunchCommand(
       : [
           // Open redirects under 077 before restoring daemon login umask; child clears pre:flock while holding FD 9, then closes FD 9 before exec.
           `{ trap - EXIT INT TERM && orcad_fin_boot && exec 9>&- && umask "$orcad_login_umask" && ${PRESERVE_STRIPPED_BUN_CA_POLICY_SH} && unset BUN_BE_BUN BUN_OPTIONS &&`,
+          ...authSock.exportEnv,
           ...launchEnv,
           // exec keeps $! equal to runtime PID; in-place launcher loading also preserves older clients’ argv checks.
           'exec nohup "$orcad_runtime" $orcad_runtime_flags $orcad_launch_v8_flags ${orcad_launch_entry:+"$orcad_launch_entry"}',

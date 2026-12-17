@@ -294,7 +294,7 @@ export class ExternalConversationSeam {
     }
     const place = asker?.place ?? slackChannelPlaceOf(key, chat.slackPlace)
     if (place && chat.bot) {
-      void nameLinkedPlace(this.deps, key, chat.bot.botId, place, this.abort.signal)
+      void nameLinkedPlace(this.deps, key, chat.bot.botId, place, this.abort.signal, asker)
     }
   }
 
