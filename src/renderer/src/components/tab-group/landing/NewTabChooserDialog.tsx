@@ -23,11 +23,11 @@ export default function NewTabChooserDialog(): React.JSX.Element {
   )
   // Each open makes its own modalData, so a dismissed or replaced chooser stops being current.
   const isCurrent = (): boolean => useAppStore.getState().modalData === target
-  const landedTargetRef = useRef<typeof target>(null)
-  // Any landed tab closes the chooser, so that close must not drop a file still being opened.
+  const landedRef = useRef<{ target: typeof target; modalData: unknown } | null>(null)
+  // A landed tab closes the chooser without dropping its pending file; any later modal drops it.
   const isFilePickCurrent = (): boolean =>
-    isCurrent() ||
-    (landedTargetRef.current === target && useAppStore.getState().activeModal === 'none')
+    useAppStore.getState().modalData ===
+    (landedRef.current?.target === target ? landedRef.current.modalData : target)
 
   return (
     <Dialog open={visible} onOpenChange={(open) => !open && appStoreActions.closeModal()}>
@@ -53,9 +53,9 @@ export default function NewTabChooserDialog(): React.JSX.Element {
               if (!isCurrent()) {
                 return
               }
-              landedTargetRef.current = target
               skipReturnFocus()
               appStoreActions.closeModal()
+              landedRef.current = { target, modalData: useAppStore.getState().modalData }
               if (mountedEditorTabId) {
                 focusFirstMatchingSurface(mountedEditorSelectors(mountedEditorTabId))
               }

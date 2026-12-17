@@ -22,6 +22,7 @@ import {
   captureFileExplorerOperationGuard,
   getFileExplorerOperationOwner
 } from '../../right-sidebar/file-explorer/navigation/file-explorer-operation-owner'
+import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { translate } from '@/i18n/i18n'
 
 export async function openQuickOpenFile(
@@ -181,18 +182,22 @@ export async function openQuickOpenFile(
     if (detectLanguage(filePath) === 'markdown') {
       useAppStore.getState().setMarkdownViewMode(fileId, 'source')
     }
-    scheduleEditorLineReveal(
-      useAppStore.getState,
-      filePath,
-      navigation.line,
-      navigation.column,
-      fileId,
-      {
-        viewStateId: targetGroupId
-          ? store.findTabForEntityInGroup(worktreeId, targetGroupId, fileId, 'editor')?.id
-          : undefined
+    const { line, column } = navigation
+    const reveal = (viewStateId?: string): void =>
+      scheduleEditorLineReveal(useAppStore.getState, filePath, line, column, fileId, {
+        viewStateId
+      })
+    if (!targetGroupId) {
+      reveal()
+      return fileId
+    }
+    // Why: until main draws the tab, another pane showing this file would take the reveal.
+    afterPendingEntityTabs(worktreeId, fileId, () => {
+      const tab = store.findTabForEntityInGroup(worktreeId, targetGroupId, fileId, 'editor')
+      if (tab) {
+        reveal(tab.id)
       }
-    )
+    })
     return fileId
   }
   return targetGroupId ? opened : undefined

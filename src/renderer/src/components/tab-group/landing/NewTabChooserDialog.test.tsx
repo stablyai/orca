@@ -6,12 +6,13 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { setLocalRuntimeCapabilitiesForTests } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
+import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import NewTabChooserDialog from './NewTabChooserDialog'
 import { SplitPaneLanding } from './SplitPaneLanding'
 
 vi.mock('@/runtime/workspace-layout/commands/layout-apply-send', () => ({
-  sendLayoutApply: () => false
+  sendLayoutApply: vi.fn(() => false)
 }))
 vi.mock('@/runtime/files/search/runtime-file-search-client', () => ({
   listRuntimeFiles: async () => ['math.ts', 'caf\u00e9.ts'],
@@ -218,6 +219,19 @@ it('keeps a pending file pick when an unrelated tab lands first', async () => {
   expect(state().getActiveTab(worktreeId)).toMatchObject({ groupId, contentType: 'editor' })
 })
 
+it('drops a pending file pick for good once a newer chooser opened', async () => {
+  const { user, groupId, open } = launch()
+  const stat = Promise.withResolvers<Awaited<ReturnType<typeof statUserOpenedPath>>>()
+  vi.mocked(statUserOpenedPath).mockReturnValueOnce(stat.promise)
+  await user.type(screen.getByRole('combobox'), 'math')
+  await user.click(await screen.findByText('math.ts'))
+  act(() => void state().createUnifiedTab(worktreeId, 'terminal', { targetGroupId: groupId }))
+  open()
+  act(() => state().closeModal())
+  await act(async () => stat.resolve({ isDirectory: false, escapesWorktree: false }))
+  expect(state().openFiles).toEqual([])
+})
+
 it('reveals a line only in the chooser group when another pane shows the file', async () => {
   const groupId = state().ensureWorktreeRootGroup(worktreeId)
   const terminal = state().createUnifiedTab(worktreeId, 'terminal', { targetGroupId: groupId })
@@ -231,6 +245,41 @@ it('reveals a line only in the chooser group when another pane shows the file', 
   const active = state().getActiveTab(worktreeId)
   expect(active?.groupId).toBe(groupId)
   expect(state().pendingEditorReveal?.viewStateId).toBe(active?.id)
+})
+
+it('holds a line reveal until main draws the tab in the chooser group', async () => {
+  const groupId = state().ensureWorktreeRootGroup(worktreeId)
+  const terminal = state().createUnifiedTab(worktreeId, 'terminal', { targetGroupId: groupId })
+  const otherGroupId = state().createEmptySplitGroup(worktreeId, groupId, 'right')!
+  await state().openFile(file, { targetGroupId: otherGroupId })
+  state().activateTab(terminal.id)
+  const { user } = launch()
+  let drawTab = (): void => {}
+  vi.mocked(sendLayoutApply).mockImplementationOnce((_state, _worktreeId, _command, handlers) => {
+    drawTab = handlers.asToday
+    return true
+  })
+  const reveals: unknown[] = []
+  const stop = useAppStore.subscribe(({ pendingEditorReveal }) => {
+    if (pendingEditorReveal) {
+      reveals.push(pendingEditorReveal.viewStateId)
+    }
+  })
+  await user.type(screen.getByRole('combobox'), 'math:7')
+  await user.click(await screen.findByText('math.ts'))
+  await waitFor(() => expect(sendLayoutApply).toHaveReturnedWith(true))
+  await act(async () => {
+    for (let frame = 0; frame < 4; frame += 1) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+  })
+  expect(reveals).toEqual([])
+  act(() => drawTab())
+  await waitFor(() => expect(state().pendingEditorReveal).toMatchObject({ line: 7 }))
+  stop()
+  const active = state().getActiveTab(worktreeId)
+  expect(active?.groupId).toBe(groupId)
+  expect(new Set(reveals)).toEqual(new Set([active?.id]))
 })
 
 /** An open file whose other Unicode spelling makes the store check file identity before opening. */
