@@ -1,18 +1,7 @@
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
-import {
-  overageCarriesTurns,
-  rateLimitShowsRoom,
-  spentLimitWindowsUntil
-} from '../agent-usage/rate-limits/rate-limit-spent-windows'
+import * as rlW from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import type { AutomaticAccountSwitchProvider as P } from '../settings/host-owned-settings'
-import {
-  hostCooldownPayer,
-  matchCooldownUntil,
-  type CooldownBucket,
-  type CooldownMap,
-  type CooldownPayer,
-  type ProviderCooldownIndex
-} from './account-cooldown-codec'
+import * as cc from './account-cooldown-codec'
 
 /** Candidates after `currentId` in saved order, wrapping around to earlier accounts. */
 export function accountsAfterInOrder<T extends { id: string }>(
@@ -35,7 +24,7 @@ export function subscriptionSpentUntil(
   if (reading?.status !== 'ok') {
     return undefined
   }
-  return spentLimitWindowsUntil(
+  return rlW.spentLimitWindowsUntil(
     [reading.session, reading.weekly, reading.monthly, modelWindow && reading[modelWindow]],
     Number.POSITIVE_INFINITY,
     now
@@ -45,9 +34,9 @@ export function subscriptionSpentUntil(
 const FABLE_RE = /^(?:(?:[a-z]+\.)?anthropic[/.])?(?:claude-)?fable(?=$|[-\s\d[])/i
 const GEM_RE = /^(?:google\/)?(?:gemini|gemma)-|^tab_/i
 const TP_RE = /^(?:anthropic\/|openai\/)?(?:claude-|gpt-|o[134](?:-|$))/i
-type Payers = readonly (CooldownPayer | undefined)[]
-type CD = CooldownMap | ProviderCooldownIndex | undefined
-type CM = CooldownMap | undefined
+type Payers = readonly (cc.CooldownPayer | undefined)[]
+type CD = cc.CooldownMap | cc.ProviderCooldownIndex | undefined
+type CM = cc.CooldownMap | undefined
 type Reading = ProviderRateLimits | null | undefined
 type Scope = 'fable' | 'ordinary' | 'gemini' | '3p' | 'all' | 'unknown'
 export type AccountQuotaDemand = { provider: P; scope: Scope; integration?: string }
@@ -73,7 +62,7 @@ type DemandIn = { provider: P; model?: string; group?: string; integration?: str
 export const isFableModel = (m: string | undefined) => FABLE_RE.test(m?.trim() ?? '')
 export function deriveAccountQuotaDemand(i: DemandIn): Demand {
   const [p, ig, m, g] = [i.provider, i.integration?.trim(), i.model?.trim(), i.group?.trim()]
-  let scope: Demand['scope'] = g === 'unknown' ? 'unknown' : 'all'
+  let scope: Scope = g === 'unknown' ? 'unknown' : 'all'
   if (p === 'claude') {
     const f = g === 'fable' || isFableModel(m || g)
     scope = g === 'unknown' || g === 'all' ? g : f ? 'fable' : 'ordinary'
@@ -84,13 +73,13 @@ export function deriveAccountQuotaDemand(i: DemandIn): Demand {
   }
   return { provider: p, scope, ...(ig ? { integration: ig } : {}) }
 }
+const dOf = deriveAccountQuotaDemand
 export const combineAccountQuotaDemands = (p: P, ds: readonly Demand[]): Demand => {
   const same = ds.every((d) => d.scope === ds[0].scope && d.integration === ds[0].integration)
-  const unk = p === 'antigravity' || ds.some((d) => d.scope === 'unknown')
-  const fb: Demand = { provider: p, scope: unk ? 'unknown' : 'all' }
-  return !ds.length ? deriveAccountQuotaDemand({ provider: p }) : same ? ds[0] : fb
+  const scope = p === 'antigravity' || ds.some((d) => d.scope === 'unknown') ? 'unknown' : 'all'
+  return !ds.length ? dOf({ provider: p }) : same ? ds[0] : { provider: p, scope }
 }
-export const bucketAppliesToDemand = (p: P, b: CooldownBucket, d: Demand) => {
+export const bucketAppliesToDemand = (p: P, b: cc.CooldownBucket, d: Demand) => {
   if (b === 'all') {
     return true
   }
@@ -103,21 +92,18 @@ export const bucketAppliesToDemand = (p: P, b: CooldownBucket, d: Demand) => {
   return g === 'all' || d.scope === 'all' || d.scope === 'unknown' || g === d.scope
 }
 export const payerCooldownUntil = (p: P, ps: Payers, d: Demand, cd: CD, now: number) => {
-  const act = ps.filter((x): x is CooldownPayer => x !== undefined)
-  const ok = (b: CooldownBucket) => bucketAppliesToDemand(p, b, d)
-  const u = cd && act.length ? matchCooldownUntil(p, act, cd, now, ok) : 0
+  const act = ps.filter((x): x is cc.CooldownPayer => x !== undefined)
+  const ok = (b: cc.CooldownBucket) => bucketAppliesToDemand(p, b, d)
+  const u = cd && act.length ? cc.matchCooldownUntil(p, act, cd, now, ok) : 0
   return u > now ? u : undefined
 }
-export const isHostAccountCoolingDown = (p: P, id: Id, cd: CM, now: number, m?: string) => {
-  const d = deriveAccountQuotaDemand({ provider: p, model: m })
-  return payerCooldownUntil(p, [hostCooldownPayer(p, id)], d, cd, now) !== undefined
-}
-const agyHit = (b: { id?: string; group?: string }, s: Demand['scope']) =>
+export const isHostAccountCoolingDown = (p: P, id: Id, cd: CM, now: number, m?: string) =>
+  payerCooldownUntil(p, [cc.hostCooldownPayer(p, id)], dOf({ provider: p, model: m }), cd, now) !==
+  undefined
+const agyHit = ({ id, group: g }: { id?: string; group?: string }, s: Scope) =>
   s === 'all' ||
   s === 'unknown' ||
-  (b.id
-    ? b.id.startsWith(`${s}-`)
-    : Boolean(b.group) && /^gemini\b/i.test(b.group ?? '') === (s === 'gemini'))
+  (id ? id.startsWith(`${s}-`) : Boolean(g) && /^gemini\b/i.test(g!) === (s === 'gemini'))
 const demandWins = (r: ProviderRateLimits, d?: Demand) => {
   const fw = d?.provider === 'claude' && d.scope !== 'ordinary' ? r.fableWeekly : null
   return d?.provider === 'antigravity'
@@ -127,19 +113,16 @@ const demandWins = (r: ProviderRateLimits, d?: Demand) => {
 const hasRoom = (r: ProviderRateLimits, d?: Demand) =>
   d?.provider === 'antigravity'
     ? demandWins(r, d).some((b) => b != null && b.usedPercent < 100)
-    : rateLimitShowsRoom(r) ||
+    : rlW.rateLimitShowsRoom(r) ||
       (d?.provider === 'claude' && d.scope === 'fable' && (r.fableWeekly?.usedPercent ?? 100) < 100)
 export const demandReadingSpentUntil = (r: Reading, d?: Demand, at = Infinity) =>
-  !r || r.status !== 'ok' || overageCarriesTurns(r.extraUsage)
+  !r || r.status !== 'ok' || rlW.overageCarriesTurns(r.extraUsage)
     ? undefined
-    : spentLimitWindowsUntil(demandWins(r, d), at)
-const spentOf = demandReadingSpentUntil
+    : rlW.spentLimitWindowsUntil(demandWins(r, d), at)
+const sOf = demandReadingSpentUntil
 export const demandReadingShowsRoom = (r?: Reading, d?: Demand) =>
-  Boolean(
-    r?.status === 'ok' && d?.scope !== 'unknown' && spentOf(r, d) === undefined && hasRoom(r, d)
-  )
-const fin = (n: number | null | undefined): n is number =>
-  typeof n === 'number' && Number.isFinite(n)
+  r?.status === 'ok' && d?.scope !== 'unknown' && sOf(r, d) === undefined && hasRoom(r, d)
+const fin = (n?: number | null): n is number => typeof n === 'number' && Number.isFinite(n)
 export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts): Verdict {
   const p = d.provider
   const cdU = o.payers ? payerCooldownUntil(p, o.payers, d, o.cd, now) : undefined
@@ -147,10 +130,8 @@ export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts)
   const fresh = ok && now - ok.updatedAt <= o.staleMs ? ok : null
   const sameGen = !o.auth || !ok || ok.updatedAt >= o.auth.lastAuthenticatedAt
   const act = fresh ?? (o.retainStale !== false && ok && sameGen ? ok : null)
-  const over = Boolean(
-    (o.allowOverage && act && overageCarriesTurns(act.extraUsage)) ||
-    (p === 'antigravity' && act?.extraUsage?.enabled)
-  )
+  const ov = o.allowOverage && act && rlW.overageCarriesTurns(act.extraUsage)
+  const over = Boolean(ov || (p === 'antigravity' && act?.extraUsage?.enabled))
   let [unk, rK] = [false, 0]
   for (const w of act && !over ? demandWins(act, d) : []) {
     if (w && w.usedPercent >= 100) {
@@ -168,7 +149,7 @@ export function evaluatePayerDemand(d: Demand, r: Reading, now: number, o: Opts)
   const room = Boolean(fresh && d.scope !== 'unknown' && hasRoom(fresh, d))
   return { status: room ? 'room' : 'unknown', ...(room && fU ? { freshUntil: fU } : {}) }
 }
-export const earliestViablePayerResetAt = (vs: readonly PayerDemandVerdict[], now: number) => {
+export const earliestViablePayerResetAt = (vs: readonly Verdict[], now: number) => {
   const ok = vs.length > 0 && vs.every((v) => v.status === 'spent')
   const t = ok ? vs.flatMap((v) => (fin(v.freesAt) && v.freesAt > now ? [v.freesAt] : [])) : []
   return t.length ? Math.min(...t) : undefined

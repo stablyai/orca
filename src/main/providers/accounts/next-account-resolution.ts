@@ -77,38 +77,26 @@ type AccountAuthentication = { lastAuthenticatedAt: number }
 
 export const isFableModel = order.isFableModel
 
-const recoveryDemand = (p: OrderedAccountProvider, chats: readonly RecoveryHistorySubject[]) =>
-  order.combineAccountQuotaDemands(
+const recoveryDemand = (p: OrderedAccountProvider, chats: readonly RecoveryHistorySubject[]) => {
+  const m = (e: RecoveryHistorySubject) =>
+    e.record?.options?.model ?? ('model' in e ? e.model : undefined)
+  return order.combineAccountQuotaDemands(
     p,
-    chats.map((e) =>
-      order.deriveAccountQuotaDemand({
-        provider: p,
-        model: e.record?.options?.model ?? ('model' in e ? e.model : undefined)
-      })
-    )
+    chats.map((e) => order.deriveAccountQuotaDemand({ provider: p, model: m(e) }))
   )
-
-const evalClaude = (
-  r: AccountReading,
-  auth: AccountAuthentication,
-  w: 'fableWeekly' | undefined,
-  now: number,
-  staleMs: number
-) =>
-  order.evaluatePayerDemand({ provider: 'claude', scope: w ? 'fable' : 'ordinary' }, r, now, {
-    auth,
-    staleMs
-  })
+}
+type AR = AccountReading
+type AA = AccountAuthentication
+type MW = 'fableWeekly' | undefined
+const evalClaude = (r: AR, auth: AA, w: MW, now: number, staleMs: number) => {
+  const d = { provider: 'claude' as const, scope: w ? ('fable' as const) : ('ordinary' as const) }
+  return order.evaluatePayerDemand(d, r, now, { auth, staleMs })
+}
 
 /** Usage only falls at a reset, so an older reading still vetoes while any spent window's known
  *  reset is ahead, even beside a spent window with no reset, unless the account signed in again. */
-type MW = 'fableWeekly' | undefined
-export const spentUntilKnownReset = (
-  r: AccountReading,
-  a: AccountAuthentication,
-  w: MW,
-  n: number
-) => evalClaude(r, a, w, n, 0).knownResetAt
+export const spentUntilKnownReset = (r: AR, a: AA, w: MW, n: number) =>
+  evalClaude(r, a, w, n, 0).knownResetAt
 
 // A confirmed sign-out holds until the account signs in again; a renewable access token does not.
 export function usageRejectsLogin(latest: AccountReading, account: AccountAuthentication): boolean {
@@ -116,12 +104,8 @@ export function usageRejectsLogin(latest: AccountReading, account: AccountAuthen
   return signedOutAt !== undefined && account.lastAuthenticatedAt <= signedOutAt
 }
 
-export const classifyAccountUsage = (
-  r: AccountReading,
-  a: AccountAuthentication,
-  w: MW,
-  n: number
-) => evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
+export const classifyAccountUsage = (r: AR, a: AA, w: MW, n: number) =>
+  evalClaude(r, a, w, n, STALE_THRESHOLD_MS).status
 
 export type NextHostAccountResolution =
   | { candidate: AccountCandidate }

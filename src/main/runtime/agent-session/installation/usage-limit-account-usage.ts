@@ -215,11 +215,8 @@ export function earliestOtherCoolingDownAccountResetAt(
   const demand = demandEval.deriveAccountQuotaDemand({ provider: p, model })
   const obs = p === 'antigravity' ? undefined : rl?.cachedAccountUsage(p, true)
   const cd = cdCodec.indexProviderCooldowns(p, effectiveProviderCooldowns(s, p, obs, now))
-  const check = (
-    id: string,
-    r: Parameters<typeof demandEval.evaluatePayerDemand>[1],
-    auth?: { lastAuthenticatedAt: number }
-  ) => {
+  type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
+  const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
     const payers = [cdCodec.hostCooldownPayer(p, id)]
     const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, retainStale: p !== 'antigravity', auth }
     const v = demandEval.evaluatePayerDemand(demand, r, now, o)
@@ -234,12 +231,8 @@ export function earliestOtherCoolingDownAccountResetAt(
     const sc = typeof sourceId === 'string' ? c(sourceId) : sourceId
     const isSrc = (a: (typeof agy)[number]) =>
       sourceId !== undefined ? c(a.accountId) === sc : Boolean(a.selected ?? a.active)
-    const vs =
-      agy.length < 2
-        ? []
-        : agy.flatMap((a) =>
-            isSrc(a) || paused.has(a.accountId) ? [] : [check(a.accountId, a.rateLimits)]
-          )
+    const ok = (a: (typeof agy)[number]) => !isSrc(a) && !paused.has(a.accountId)
+    const vs = agy.length > 1 ? agy.filter(ok).map((a) => check(a.accountId, a.rateLimits)) : []
     return demandEval.earliestViablePayerResetAt(vs, now)
   }
   const activeId = sourceId !== undefined ? sourceId : hostSelectionId(p, s)
@@ -277,9 +270,7 @@ export function usageLimitAutoContinueSwitchDeps(
       }
     },
     earliestSwitchResetAt: (
-      rec: {
-        provider: string
-        options?: { model?: string }
+      rec: { provider: string; options?: { model?: string } } & {
         location?: { executionHostId?: string; wslDistro?: string | null }
         launchedAccount?: { accountId?: string | null }
       },
@@ -287,17 +278,14 @@ export function usageLimitAutoContinueSwitchDeps(
       at?: number
     ) => {
       const [s, p] = [settings(), rec.provider]
-      if (
-        s.automaticAccountSwitching !== true ||
-        !isSwitchProvider(p) ||
-        (at !== undefined && at <= automaticAccountSwitchAfter(s, p))
-      ) {
+      if (s.automaticAccountSwitching !== true || !isSwitchProvider(p)) {
         return undefined
       }
-      const rl = rateLimits()
+      if (at !== undefined && at <= automaticAccountSwitchAfter(s, p)) {
+        return undefined
+      }
+      const [rl, m, srcId] = [rateLimits(), rec.options?.model, rec.launchedAccount?.accountId]
       const rev = rl?.cachedUsageRevision() ?? 0
-      const m = rec.options?.model
-      const srcId = rec.launchedAccount?.accountId
       const rawSrc = srcId ?? (p === 'antigravity' ? '' : (hostSelectionId(p, s) ?? ''))
       const src = rawSrc ? cdCodec.canonicalCooldownPayerId(p, rawSrc) : ''
       const d = demandEval.deriveAccountQuotaDemand({ provider: p, model: m })

@@ -5,7 +5,7 @@ import { switchTargetHold } from '../../runtime/agent-session/installation/switc
 import { usageLimitAutoContinueSwitchDeps } from '../../runtime/agent-session/installation/usage-limit-account-usage'
 import type { ClaudeManagedAccount as A } from '../../../shared/agent-accounts/managed-account-types'
 import type { AccountSwitchSettings as S } from './automatic-account-switch'
-// Perf contract (Item 1760 B2): cooldown/AGY/targetHold/earliestSwitchResetAt scale O(N).
+// Perf contract (PR #71670): cooldown/AGY/targetHold/earliestSwitchResetAt scale O(N).
 const NOW = 1_800_000_000_000
 const track = (cd: Record<string, number>, c = { ownKeys: 0, gets: 0 }) => ({
   c,
@@ -14,7 +14,7 @@ const track = (cd: Record<string, number>, c = { ownKeys: 0, gets: 0 }) => ({
     get: (t, p, r) => ((c.gets += 1), Reflect.get(t, p, r))
   })
 })
-describe('B2 scale contract (N=10 vs 10N=100)', () => {
+describe('cooldown scale contract (N=10 vs 10N=100)', () => {
   it('runs 0 reads OFF, 0 roster walks warm, and O(N) lookups on AGY & targetHold sweeps', () => {
     const [id0, ord] = ['acct-0', { provider: 'claude' as const, scope: 'ordinary' as const }]
     const [o, la, r] = [{ model: 'claude-sonnet-4-6' }, { accountId: id0 }, { host: id0, wsl: {} }]

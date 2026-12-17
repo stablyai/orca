@@ -231,7 +231,7 @@ export class UsageLimitAccountHolds {
     cut: T
   ) => accountSwitchReset(id, cut, this.movedSince, this.relaunched)
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
-    accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now)
+    accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
   verdict(
     id: string,
     limited: { turnItemId: string; resetsAt: number; turnEndedAt?: number } & SwitchReset,
@@ -266,8 +266,8 @@ export class UsageLimitAccountHolds {
       hold,
       demand: this.demands.get(id),
       now,
-      roomAt: (account, reading) =>
-        this.relaunched.roomAt(id, switchFreeIdentity(limited), account, reading, now)
+      roomAt: (account, reading, demand) =>
+        this.relaunched.roomAt(id, switchFreeIdentity(limited), account, reading, now, demand)
     })
     return {
       ...verdict,

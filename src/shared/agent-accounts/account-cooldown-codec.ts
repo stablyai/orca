@@ -2,17 +2,16 @@ import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from './host-system-default-usage'
 import type { AgentSessionUsageLimit as UsageLimit } from '../agent-session/failures/agent-session-usage-limit'
 import type { AutomaticAccountSwitchProvider as P } from './automatic-switch-providers'
 const SYS_ID: Partial<Record<P, string>> = HOST_SYSTEM_DEFAULT_USAGE_IDS
-const DAY_FALLBACK_MS = 5 * 60 * 60 * 1000
-const CLAUDE_B = new Set('c.5h c.7d c.fableWeekly c.ordinaryWeekly c.credits'.split(' '))
+const [DAY_MS, CODEX_W] = [5 * 60 * 60 * 1000, /^x\.w\.([1-9]\d{0,6})$/]
+const CL_B = new Set('c.5h c.7d c.fableWeekly c.ordinaryWeekly c.credits'.split(' '))
 const FIXED: Partial<Record<P, readonly string[]>> = {
-  claude: ['all', ...CLAUDE_B],
+  claude: ['all', ...CL_B],
   codex: 'all x.credits x.w.300 x.w.10080 x.w.43200'.split(' '),
   antigravity: 'all a.all a.gemini a.gemini.5h a.gemini.weekly a.3p a.3p.5h a.3p.weekly'.split(' ')
 }
-const CODEX_W = /^x\.w\.([1-9]\d{0,6})$/
 const AGY_B =
   /^a\.(?:all|gemini|3p|(?:gemini|3p)\.(?:5h|weekly)|id\.(?:all|gemini|3p)\.[A-Za-z0-9._-]{1,64})$/
-const AGY_LEG = ['gemini', '3p', 'all'] as const
+const [AGY_LEG, AGY_PFX] = [['gemini', '3p', 'all'] as const, 'auth:oauth-business:']
 type Dyn = WeakMap<object, ProviderCooldownIndex>
 const DYN: Partial<Record<P, Dyn>> = { codex: new WeakMap(), antigravity: new WeakMap() }
 type Cut = Pick<UsageLimit, 'resetsAt' | 'blockers'> & { turnEndedAt: number }
@@ -29,7 +28,6 @@ type Applies = (b: CooldownBucket) => boolean
 const fin = (v: number | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 const SYS: CooldownPayer = { kind: 'system' }
 const agySuf = (s: string) => AGY_LEG.find((x) => s.endsWith(`:${x}`) && s.length > x.length + 1)
-const AGY_PFX = 'auth:oauth-business:'
 export const canonicalCooldownPayerId = (p: P, id: string) =>
   p === 'antigravity' ? id.replace(/^auth:oauth-business:(?!boot:)/, '') : id
 export const cooldownPayerMapKey = (x: CooldownPayer) => (x.kind === 'system' ? 's' : `m:${x.id}`)
@@ -49,13 +47,10 @@ function safePart(v: string, dec: boolean): string | undefined {
     return undefined
   }
 }
-const validB = (p: P, t: string) =>
-  t === 'all' ||
-  (p === 'claude'
-    ? CLAUDE_B.has(t)
-    : p === 'antigravity'
-      ? AGY_B.test(t)
-      : t === 'x.credits' || ((m) => m > 0 && m <= 525_600)(Number(CODEX_W.exec(t)?.[1] ?? 0)))
+const validB = (p: P, t: string) => {
+  const cx = t === 'x.credits' || ((m) => m > 0 && m <= 525_600)(Number(CODEX_W.exec(t)?.[1] ?? 0))
+  return t === 'all' || (p === 'claude' ? CL_B.has(t) : p === 'antigravity' ? AGY_B.test(t) : cx)
+}
 export const encodeAccountCooldownKey = (p: P, x: Payer, b = 'all') => {
   const id = x.kind === 'managed' ? safePart(canon(p, x.id), false) : undefined
   const sys = p === 'antigravity' ? undefined : `v1:s:${b}`
@@ -63,10 +58,10 @@ export const encodeAccountCooldownKey = (p: P, x: Payer, b = 'all') => {
 }
 const encKey = encodeAccountCooldownKey
 export function decodeAccountCooldownKey(p: P, raw: string) {
-  if (!raw || raw.length > 3200) {
-    return undefined
-  }
   const agy = p === 'antigravity'
+  if (!raw || raw.length > 3200 || raw === SYS_ID[p]) {
+    return raw && raw === SYS_ID[p] ? { payer: SYS, bucket: 'all', legacy: true } : undefined
+  }
   if (raw.startsWith('v1:')) {
     const pts = raw.split(':')
     const [, k, a, b] = pts
@@ -76,17 +71,13 @@ export function decodeAccountCooldownKey(p: P, raw: string) {
       k === 's' ? (agy ? undefined : SYS) : id ? { kind: 'managed', id: canon(p, id) } : undefined
     return tok && validB(p, tok) && payer ? { payer, bucket: tok, legacy: false } : undefined
   }
-  if (raw === SYS_ID[p]) {
-    return { payer: SYS, bucket: 'all', legacy: true }
-  }
   const g = agy ? agySuf(raw) : undefined
   const id = canon(p, g ? raw.slice(0, -(g.length + 1)) : raw)
-  const payer = id ? ({ kind: 'managed', id } as const) : undefined
-  return payer ? { payer, bucket: g ? `a.${g}` : 'all', legacy: true } : undefined
+  const b = g ? `a.${g}` : 'all'
+  return id ? { payer: { kind: 'managed' as const, id }, bucket: b, legacy: true } : undefined
 }
-export const effectiveCutCooldownResetAt = (cut: Cut, now: number) => {
-  const at = (r?: number) => (fin(r) ? r : Math.min(cut.turnEndedAt, now) + DAY_FALLBACK_MS)
-  const bs = cut.blockers
+export const effectiveCutCooldownResetAt = (cut: Cut, now: number, bs = cut.blockers) => {
+  const at = (r?: number) => (fin(r) ? r : Math.min(cut.turnEndedAt, now) + DAY_MS)
   return bs?.length ? Math.max(...bs.map((b) => at(b.resetsAt))) : at(cut.resetsAt)
 }
 export const mergeCooldownUpdates = (dst: Updates, src: Updates) =>
@@ -94,13 +85,11 @@ export const mergeCooldownUpdates = (dst: Updates, src: Updates) =>
     Object.entries(src[f]).forEach(([k, u]) => (dst[f][k] = Math.max(dst[f][k] ?? 0, u)))
   )
 export function cooldownUpdatesFromCut(p: P, x: CooldownPayer, cut: Cut, now: number, fbB = 'all') {
-  const fb = Math.min(cut.turnEndedAt, now) + DAY_FALLBACK_MS
+  const fb = Math.min(cut.turnEndedAt, now) + DAY_MS
   const out: Updates = { explicit: {}, guessed: {} }
   const put = (has: boolean, k: string | undefined, u: number) => {
-    if (k && u > now) {
-      const m = has ? out.explicit : out.guessed
-      m[k] = Math.max(m[k] ?? 0, u)
-    }
+    const m = has ? out.explicit : out.guessed
+    return k && u > now ? (m[k] = Math.max(m[k] ?? 0, u)) : 0
   }
   const mapped = cut.blockers?.map((b) => {
     const cx =
@@ -110,12 +99,10 @@ export function cooldownUpdatesFromCut(p: P, x: CooldownPayer, cut: Cut, now: nu
     return [t ? encKey(p, x, t) : undefined, u, has] as const
   })
   if (mapped?.length && mapped.every(([k]) => k !== undefined)) {
-    mapped.forEach(([k, u, has]) => put(has, k, u))
-    return out
+    return (mapped.forEach(([k, u, has]) => put(has, k, u)), out)
   }
   const has = cut.blockers?.length ? cut.blockers.every((b) => fin(b.resetsAt)) : fin(cut.resetsAt)
-  put(has, encKey(p, x, fbB), effectiveCutCooldownResetAt(cut, now))
-  return out
+  return (put(has, encKey(p, x, fbB), effectiveCutCooldownResetAt(cut, now)), out)
 }
 export function indexProviderCooldowns(p: P, cd?: CooldownMap, only?: string) {
   const idx = new Map<string, CooldownMark[]>()
@@ -139,15 +126,13 @@ export function matchCooldownUntil(p: P, ps: readonly Payer[], cd: CD, now: numb
     }
     return latest
   }
-  const [agy, cache, sysId] = [p === 'antigravity', DYN[p], SYS_ID[p] ?? '']
+  const [agy, c, sysId] = [p === 'antigravity', DYN[p], SYS_ID[p] ?? '']
   const hit = (k: string | undefined, b: CooldownBucket) => {
     const u = k && Object.hasOwn(cd, k) && ok(b) ? cd[k] : undefined
     latest = fin(u) && u > now ? Math.max(latest, u) : latest
   }
-  let dyn = cache?.get(cd)
-  if (cache && !dyn) {
-    cache.set(cd, (dyn = indexProviderCooldowns(p, cd, agy ? ':a.id.' : ':x.w.')))
-  }
+  const idxOf = indexProviderCooldowns
+  const dyn = c && (c.get(cd) ?? c.set(cd, idxOf(p, cd, agy ? ':a.id.' : ':x.w.')).get(cd))
   for (const x of ps) {
     ;(FIXED[p] ?? ['all']).forEach((b) => hit(encKey(p, x, b), b))
     const [isSys, id] = [x.kind === 'system', x.kind === 'system' ? '' : canon(p, x.id)]

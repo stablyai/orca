@@ -102,14 +102,16 @@ export function accountSwitchRoom(
   providers: ReadonlyMap<string, string>,
   scopes: ReadonlyMap<string, UsageLimitAccountScope | undefined>,
   relaunched: UsageLimitRelaunchedCuts,
-  now: number
+  now: number,
+  demands?: ReadonlyMap<string, AccountQuotaDemand>
 ): void {
   relaunched.askForRoom({
     id,
     cut,
     provider: providers.get(id),
     scope: scopes.get(id),
-    now
+    now,
+    demand: demands?.get(id)
   })
 }
 

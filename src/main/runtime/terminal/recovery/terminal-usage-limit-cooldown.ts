@@ -5,7 +5,6 @@ import {
   applyManagedCooldownUpdates,
   DEFAULT_ACCOUNT_COOLDOWN_MS
 } from '../../../../shared/settings/account-fallback-cooldowns'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type {
   AutomaticSwitchAdapter,
   AutomaticSwitchTerminalAdapter,
@@ -37,9 +36,8 @@ export function offHostLimitRecorder(
     const raw = codec.cooldownUpdatesFromCut(provider, payer, cut, now, fb)
     const [ex, gu] = agy ? [{ ...raw.guessed, ...raw.explicit }, {}] : [raw.explicit, raw.guessed]
     if (!agy && hasRecoveredAfter) {
-      const hk = hostCooldownAccountKey(provider, accountId)
       for (const [k, u] of Object.entries(gu)) {
-        if (hasRecoveredAfter(hk, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
+        if (hasRecoveredAfter(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS)) {
           delete gu[k]
         }
       }

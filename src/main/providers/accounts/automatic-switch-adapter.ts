@@ -81,8 +81,8 @@ export function provenManagedSwitchCooldown(
   const resetSource = proven.length > 0 ? proven : affected
   const hasEx = (e: AutomaticAccountSwitchCut) =>
     e.cut.resetsAt !== undefined || Boolean(e.cut.blockers?.some((b) => b.resetsAt !== undefined))
-  const explicitCuts = resetSource.filter(hasEx)
-  const deadlineSource = explicitCuts.length > 0 ? explicitCuts : resetSource
+  const ex = resetSource.filter(hasEx)
+  const ds = ex.length > 0 ? ex : resetSource
   const acc: Record<'explicit' | 'guessed', Record<string, number>> = { explicit: {}, guessed: {} }
   const fallback = proven.length ? sourcePayer() : undefined
   for (const entry of proven) {
@@ -91,18 +91,13 @@ export function provenManagedSwitchCooldown(
       codec.mergeCooldownUpdates(acc, codec.cooldownUpdatesFromCut(provider, payer, entry.cut, now))
     }
   }
-  const guessedEntries = recovery ? Object.entries(acc.guessed) : []
-  if (guessedEntries.length > 0 && recovery) {
+  const ge = recovery ? Object.entries(acc.guessed) : []
+  if (ge.length > 0 && recovery) {
     const obs = recovery.rateLimits?.cachedAccountUsage(provider, true)
     const rec = createProviderRecoveryCheck(provider, obs, recovery.hasRecoveredAfter)
-    guessedEntries.forEach(
-      ([k, u]) => rec(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS) && delete acc.guessed[k]
-    )
+    ge.forEach(([k, u]) => rec(k, u - DEFAULT_ACCOUNT_COOLDOWN_MS) && delete acc.guessed[k])
   }
-  const resetAt = Math.max(
-    0,
-    ...deadlineSource.map((e) => codec.effectiveCutCooldownResetAt(e.cut, now))
-  )
+  const resetAt = Math.max(0, ...ds.map((e) => codec.effectiveCutCooldownResetAt(e.cut, now)))
   return { ...acc, resetAt }
 }
 

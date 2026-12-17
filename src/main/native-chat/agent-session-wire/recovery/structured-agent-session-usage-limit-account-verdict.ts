@@ -7,14 +7,12 @@ import type {
   UsageLimitAccountVerdict
 } from './structured-agent-session-usage-limit-account-types'
 
-export const recordQuotaDemand = (
-  r: { provider: string; options?: { model?: string } } | null | undefined,
-  group?: string
-) => {
-  const p = r?.provider
-  const ok = p === 'claude' || p === 'codex' || p === 'antigravity'
-  const i = ok ? { provider: p, model: r?.options?.model, group: group || undefined } : undefined
-  return i && demandEval.deriveAccountQuotaDemand(i)
+type QRec = { provider: string; options?: { model?: string } } | null | undefined
+export const recordQuotaDemand = (r: QRec, group?: string) => {
+  const [p, model] = [r?.provider, r?.options?.model]
+  return p === 'claude' || p === 'codex' || p === 'antigravity'
+    ? demandEval.deriveAccountQuotaDemand({ provider: p, model, group: group || undefined })
+    : undefined
 }
 
 export type UsageLimitAccountHold = {
@@ -54,7 +52,8 @@ export function accountHoldVerdict({
   now: number
   roomAt: (
     account: string | undefined,
-    reading: ProviderRateLimits | null | undefined
+    reading: ProviderRateLimits | null | undefined,
+    demand?: demandEval.AccountQuotaDemand
   ) => number | undefined
 }): UsageLimitAccountVerdict {
   const dk = demand ? `${demand.provider}:${demand.scope}:${demand.integration ?? ''}` : undefined
@@ -130,7 +129,7 @@ export function accountHoldVerdict({
     now - reading.updatedAt <= NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS &&
     demandEval.demandReadingShowsRoom(reading, demand)
       ? reading.updatedAt
-      : roomAt(account?.key, reading)
+      : roomAt(account?.key, reading, demand)
   // Room read since a relaunch outranks any earlier spending, as it does for a resetless cut.
   if (relaunched && room !== undefined) {
     hold.unknownReset = false

@@ -2,7 +2,7 @@ import type {
   ProviderRateLimits,
   AntigravityAccountUsage
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
+import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
 import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
 import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
@@ -34,28 +34,18 @@ export function switchTargetHold(
       }
     | undefined
   type CM = codec.CooldownMap
+  type Grp = string | dE.AccountQuotaDemand | undefined
   let eff: { raw?: CM; fb?: CM; obs?: unknown; cd?: CM } | undefined
-  return (
-    account: string | null | undefined,
-    group: string | demandEval.AccountQuotaDemand | undefined,
-    now: number
-  ) => {
-    const [service, state] = [rateLimits(), settings()]
-    const [raw, fb] = [
-      state.accountCooldowns?.[provider],
-      state.accountFallbackCooldowns?.[provider]
-    ]
+  return (account: string | null | undefined, group: Grp, now: number) => {
+    const [service, s] = [rateLimits(), settings()]
+    const [raw, fb] = [s.accountCooldowns?.[provider], s.accountFallbackCooldowns?.[provider]]
+    const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
     const demand =
-      typeof group === 'object'
-        ? group
-        : demandEval.deriveAccountQuotaDemand({
-            provider,
-            ...(provider === 'antigravity' ? { group } : { model: group || undefined })
-          })
+      typeof group === 'object' ? group : dE.deriveAccountQuotaDemand({ provider, ...dIn(group) })
     const evalHold = (selected: string | null, reading: ProviderRateLimits | null, cd = raw) => {
       const payers = [codec.hostCooldownPayer(provider, selected)]
       const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, allowOverage: true, retainStale: false }
-      const v = demandEval.evaluatePayerDemand(demand, reading, now, o)
+      const v = dE.evaluatePayerDemand(demand, reading, now, o)
       return v.status === 'spent' ? v.freesAt : undefined
     }
     if (provider === 'antigravity') {
@@ -85,7 +75,7 @@ export function switchTargetHold(
     }
     const obs = service ? cached?.observations : undefined
     if (!eff || eff.raw !== raw || eff.fb !== fb || eff.obs !== obs) {
-      const cd = obs ? effectiveProviderCooldowns(state, provider, obs, -Infinity) : raw
+      const cd = obs ? effectiveProviderCooldowns(s, provider, obs, -Infinity) : raw
       eff = { raw, fb, obs, cd }
     }
     return evalHold(selected, reading, eff.cd)

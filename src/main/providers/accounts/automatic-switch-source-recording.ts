@@ -241,10 +241,8 @@ export function pruneProviderCooldownMarks(
     provider === 'claude' || provider === 'codex'
       ? HOST_SYSTEM_DEFAULT_USAGE_IDS[provider]
       : undefined
-  const payers = [...removedIds].map((id) =>
-    id !== systemKey ? codec.hostCooldownPayer(provider, id) : undefined
-  )
-  return codec.prunePayerCooldowns(provider, cooldowns, payers)
+  const pOf = (id: string) => (id !== systemKey ? codec.hostCooldownPayer(provider, id) : undefined)
+  return codec.prunePayerCooldowns(provider, cooldowns, [...removedIds].map(pOf))
 }
 
 /** Deletes the three exact cooldown keys for a removed host Antigravity account. */
