@@ -19,16 +19,14 @@ import {
   type SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
+  isResetlessUnnamedAgyRootInHome,
   sameAccountHome,
   UsageLimitRelaunchedCuts,
   usageLimitCutLaunch,
   usageLimitAttributionBindingHolds,
   type UsageLimitAttributionBinding
 } from './structured-agent-session-usage-limit-relaunch'
-import {
-  UsageLimitSavedAccountResets,
-  type UsageLimitSavedAccountMove
-} from './structured-agent-session-usage-limit-saved-accounts'
+import { UsageLimitSavedAccountResets } from './structured-agent-session-usage-limit-saved-accounts'
 import {
   isFreeMove,
   isMoveSchedulable,
@@ -105,7 +103,7 @@ export class UsageLimitAccountHolds {
     let scope: UsageLimitAccountScope | undefined
     let selected: string | undefined
     let movedTo: AgentSessionAccountHome | null = null
-    let savedMove: UsageLimitSavedAccountMove | null = null
+    let savedMove: ReturnType<UsageLimitSavedAccountResets['move']> = null
     let relaunchedOn: AgentSessionAccountHome | null = null
     const hitAccountId =
       record && hit.accountId !== undefined
@@ -152,7 +150,9 @@ export class UsageLimitAccountHolds {
           movedTo = null
           savedMove = null
         }
-        relaunchedOn = hit.relaunched ? home : null
+        const movedFromUnnamed =
+          savedMove && isResetlessUnnamedAgyRootInHome(record.provider, limited, home)
+        relaunchedOn = hit.relaunched && !movedFromUnnamed ? home : null
         const path = agentSessionAccountHomePath(home)
         if (auto?.accountUsage && home && path) {
           const key = JSON.stringify([binding.witness, record.provider, path])

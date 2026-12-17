@@ -14,7 +14,11 @@ import { normalizeRuntimePathForComparison } from '../../../../shared/file-acces
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { UsageLimitAccountScope } from './structured-agent-session-usage-limit-account-types'
-import { switchFreeIdentity, type SwitchReset } from './structured-agent-session-usage-limit-chain'
+import {
+  switchFreeIdentity,
+  type HostUsageLimitCut,
+  type SwitchReset
+} from './structured-agent-session-usage-limit-chain'
 import type { NativeChatUsageLimitCut } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 
 export function sameAccountHome(
@@ -59,6 +63,22 @@ export function usageLimitCutLaunch(
     ...(own?.accountId ? { accountId: own.accountId } : {}),
     ...(route ? { route } : {})
   }
+}
+
+/** A verified same-home move off agy's unnamed login supplies its own reset without a room reading. */
+export function isResetlessUnnamedAgyRootInHome(
+  provider: string,
+  cut: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
+  home: AgentSessionAccountHome
+): boolean {
+  return (
+    !cut.signedOut &&
+    !cut.switchOnly &&
+    (cut.resetsAt === undefined || cut.resetFromSwitch === true) &&
+    cut.launchAccount !== undefined &&
+    isUnnamedAgyLogin(provider, cut.launchAccount.accountId) &&
+    sameAccountHome(cut.launchAccount.accountHome, home)
+  )
 }
 
 /** What a chat's attribution was computed under: the sources' witness and the launch the record

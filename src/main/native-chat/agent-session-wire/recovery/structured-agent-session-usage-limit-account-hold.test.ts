@@ -7,6 +7,7 @@ import {
   type NativeChatUsageLimitCut
 } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
+import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import { cancelsCut } from './structured-agent-session-usage-limit-disposition'
 import { isOptionalUsageLimitContinueCancel } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 
@@ -59,6 +60,42 @@ it('continues an unknown-reset cut once the chat moved to an account with room',
   expect(cut.resetsAt).toBe(SWITCHED)
   expect(holds.schedulable('chat', cut, SWITCHED + 20_000)).toBe(true)
   expect(holds.ready('chat', { ...cut, resetsAt: SWITCHED }, SWITCHED + 20_000)).toBe(true)
+})
+
+it('releases a resetless unnamed agy root after relaunch only once a same-home move is known', async () => {
+  const accountHome = { variable: 'GEMINI_HOME', path: '/homes/agy' }
+  const root = {
+    ...CUT,
+    chain: 0,
+    launchAccount: { fence: CUT.fence, accountHome, accountId: '?', route: 'managed' as const }
+  }
+  const record = agentSessionRecordFixture({
+    sessionId: 'chat',
+    provider: 'antigravity',
+    accountHome,
+    launchedAccount: { fence: 4, accountHome, accountId: 'b', route: 'managed' }
+  })
+  let selected: string | undefined
+  const host = {
+    store: { getRecord: () => record },
+    usageLimitAutoContinue: {
+      isEnabled: () => true,
+      subscribe: () => () => {},
+      isWorkspaceAsleep: () => false,
+      launchAccountId: () => selected
+    }
+  }
+  const holds = new UsageLimitAccountHolds()
+  await holds.attribute('chat', host, root, ENDED)
+  expect(holds.movedAndDue('chat', root, ENDED)).toBe(false)
+
+  selected = 'b'
+  holds.beginPass(SWITCHED)
+  await holds.attribute('chat', host, root, SWITCHED)
+  const cut = holds.withSwitchReset('chat', root)
+  expect(cut.resetsAt).toBe(SWITCHED)
+  const now = SWITCHED + 20_000
+  expect(holds.schedulable('chat', cut, now) && holds.ready('chat', cut, now)).toBe(true)
 })
 
 it('holds it while the account it moved to is spent too', async () => {
