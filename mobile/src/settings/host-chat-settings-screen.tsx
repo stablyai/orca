@@ -118,6 +118,11 @@ export default function HostChatSettingsScreen({
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
   const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | null>(null)
+  // Resends a refused change: after a reread shows it applied, the control can only reverse it.
+  const [retryWrite, setRetryWrite] = useState<{
+    key: HostChatSettingKey
+    value: HostChatSettings[HostChatSettingKey]
+  } | null>(null)
   const [pendingWrites, setPendingWrites] = useState(0)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
   const writesStarted = useRef(0)
@@ -160,6 +165,7 @@ export default function HostChatSettingsScreen({
   function mutate(run: () => Promise<void>): Promise<void> {
     setPendingWrites((count) => count + 1)
     setWriteNotice(null)
+    setRetryWrite(null)
     writeQueue.current = writeQueue.current
       .then(run)
       .catch(() => {})
@@ -197,6 +203,7 @@ export default function HostChatSettingsScreen({
         // Revert only this key, then reread: this write may have discarded a pending read.
         showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
         setWriteNotice('failed')
+        setRetryWrite({ key, value })
         setReadAttempt((attempt) => attempt + 1)
       }
     })
@@ -343,13 +350,18 @@ export default function HostChatSettingsScreen({
             </SettingsSection>
           ) : null}
           {workspace.sections}
-          {writeNotice === 'failed' ? (
-            <SettingsNote error>
-              {t(
-                'settings.hostChatSettings.writeFailed',
-                'This computer didn’t save the change. Try again.'
-              )}
-            </SettingsNote>
+          {writeNotice === 'failed' && retryWrite ? (
+            <SettingsSection footer={<WriteFailedNote t={t} />}>
+              <ListRow
+                title={t('common.retry', 'Retry')}
+                accent
+                disabled={saving}
+                onPress={() => void write(retryWrite.key, retryWrite.value)}
+                testID="host-chat-settings-write-retry"
+              />
+            </SettingsSection>
+          ) : writeNotice === 'failed' ? (
+            <WriteFailedNote t={t} />
           ) : writeNotice === 'unconfirmed' ? (
             <SettingsNote error>
               {readFailed
@@ -366,5 +378,16 @@ export default function HostChatSettingsScreen({
         </>
       )}
     </SettingsScreen>
+  )
+}
+
+function WriteFailedNote({ t }: { t: Translate }) {
+  return (
+    <SettingsNote error>
+      {t(
+        'settings.hostChatSettings.writeFailed',
+        'This computer didn’t save the change. Try again.'
+      )}
+    </SettingsNote>
   )
 }
