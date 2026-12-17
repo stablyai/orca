@@ -1,3 +1,5 @@
+import type { SshImportRequester } from '../application/ssh-application-requests'
+import { runSshImportStep } from './ssh-import-step'
 import {
   sshConfigTargetUpdate,
   trackQueuedSshEdits,
@@ -169,7 +171,7 @@ export class SshConnectionStore {
    */
   importFromSshConfig(
     options?: { reAdopt?: boolean },
-    requesterAlive?: () => boolean
+    requester?: SshImportRequester
   ): Promise<SshConfigImportResult> {
     // A removal while queued or reading must win, even after a re-add of the same alias.
     const restoredAliases = new Set(
@@ -183,17 +185,14 @@ export class SshConnectionStore {
       const originalTargets = captureBaseline(this.listTargets())
       let config: ReturnType<typeof loadUserSshConfigWithText>
       let snapshot: SshRouteSnapshot
-      const checkRequester = () => {
-        if (requesterAlive && !requesterAlive()) {
-          throw new Error('SSH import cancelled because the requesting document closed.')
-        }
-      }
       try {
-        checkRequester()
-        config = await readSshConfigForImport()
-        checkRequester()
-        snapshot = await this.buildSshRouteSnapshot(config)
-        checkRequester()
+        config = await runSshImportStep(requester, () => readSshConfigForImport(requester?.signal))
+        snapshot = await runSshImportStep(requester, () =>
+          this.buildSshRouteSnapshot(config, requester?.signal)
+        )
+        if (requester && (!requester.isCurrent() || requester.signal.aborted)) {
+          throw new Error('SSH import cancelled')
+        }
       } finally {
         untrack?.()
       }
@@ -262,7 +261,8 @@ export class SshConnectionStore {
   }
 
   private async buildSshRouteSnapshot(
-    config: ReturnType<typeof loadUserSshConfigWithText>
+    config: ReturnType<typeof loadUserSshConfigWithText>,
+    signal?: AbortSignal
   ): Promise<SshRouteSnapshot> {
     const fingerprint = this.routeSnapshotFingerprint(config.text)
     const latest = this.latestRouteSnapshot
@@ -279,6 +279,7 @@ export class SshConnectionStore {
       this.listTargets(),
       this.routeResolvers
     )
+    signal?.throwIfAborted()
     this.latestRouteSnapshot = {
       fingerprint,
       configHosts: config.hosts,

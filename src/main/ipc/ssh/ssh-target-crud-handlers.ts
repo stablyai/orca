@@ -1,4 +1,7 @@
-import type { RegisterSshRequest } from '../../ssh/application/ssh-application-requests'
+import type {
+  RegisterSshRequest,
+  SshImportRequester
+} from '../../ssh/application/ssh-application-requests'
 import type {
   SshConfigHostListArgs,
   SshRepoReadoption,
@@ -236,9 +239,9 @@ export function registerSshTargetCrudHandlers(handle: RegisterSshRequest): void 
 
   handle(
     'ssh:importConfig',
-    async (args?: { reAdopt?: boolean }, requesterAlive?: () => boolean) => {
+    async (args?: { reAdopt?: boolean }, requester?: SshImportRequester) => {
       const { targets, repoReadoptions, skippedConflicts } =
-        await getSshTargetRegistryStore()!.importFromSshConfig(args, requesterAlive)
+        await getSshTargetRegistryStore()!.importFromSshConfig(args, requester)
       return { targets, skippedConflicts, repoReadoptions: publishRepoReadoptions(repoReadoptions) }
     }
   )

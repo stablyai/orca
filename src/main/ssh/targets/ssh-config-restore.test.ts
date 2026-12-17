@@ -328,16 +328,18 @@ it('leaves a restore for the next requester when its window closes during the re
   const registry = new SshConnectionStore(store)
   store.addDeletedSshConfigAlias('alpha')
   const held = holdFirstRead('Host alpha', 'Host alpha')
-  let alive = true
-  const pending = registry.importFromSshConfig({ reAdopt: true }, () => alive)
+  const controller = new AbortController()
+  const pending = registry.importFromSshConfig(
+    { reAdopt: true },
+    { isCurrent: () => true, signal: controller.signal }
+  )
   await held.started
-  alive = false
-  held.resume()
+  controller.abort()
   await expect(pending).rejects.toThrow('cancelled')
   expect(registry.listTargets()).toEqual([])
   expect(registry.listSuppressedSshConfigAliases()).toEqual(['alpha'])
   const next = new SshConnectionStore(store)
-  expect(await next.importFromSshConfig({ reAdopt: true }, () => true)).toMatchObject({
+  expect(await next.importFromSshConfig({ reAdopt: true })).toMatchObject({
     targets: [{ configHost: 'alpha' }]
   })
   await next.refreshSshRouteSnapshot()

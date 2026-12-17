@@ -1,3 +1,4 @@
+import { electronDocumentEndpoint } from '../../backend-desktop/electron-document-endpoint'
 import { awaitSshStartupReady } from './ssh-startup-ready'
 import { ipcMain, type BrowserWindow } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
@@ -57,22 +58,12 @@ export async function registerSshHandlers(
         if (channel !== 'ssh:importConfig') {
           return operation(args)
         }
-        const { sender, senderFrame } = event
-        // A reload can reuse an attached frame but replace the document awaiting the reply.
-        let replaced = false
-        const invalidate = () => {
-          replaced = true
-        }
-        sender.once('did-navigate', invalidate)
-        sender.once('render-process-gone', invalidate)
+        const document = electronDocumentEndpoint(event)
+        const lifetime = document.watchRetirement()
         try {
-          return await operation(
-            args,
-            () => !replaced && !sender.isDestroyed() && senderFrame?.detached === false
-          )
+          return await operation(args, { isCurrent: document.isCurrent, signal: lifetime.signal })
         } finally {
-          sender.off('did-navigate', invalidate)
-          sender.off('render-process-gone', invalidate)
+          lifetime.dispose()
         }
       }),
     beforeReady: () => {

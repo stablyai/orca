@@ -32,14 +32,14 @@ const requests = new WorkerThreadRequestQueue<{ id: number }, { id: number; conf
   onUnavailable: (error) => console.warn('[ssh] Config worker unavailable', error)
 })
 
-export async function readSshConfigForImport(): Promise<Config> {
+export async function readSshConfigForImport(signal?: AbortSignal): Promise<Config> {
   // Avoid starting a worker for absent or small standalone configs. Keep Include expansion off main.
   const configPath = join(homedir(), '.ssh', 'config')
   try {
     const path = await realpath(configPath)
     const info = await stat(path)
     if (info.isFile() && info.size <= MAX_INLINE_CONFIG_BYTES) {
-      const raw = await readFile(path, 'utf8')
+      const raw = await readFile(path, { encoding: 'utf8', signal })
       if (raw.length <= MAX_INLINE_CONFIG_BYTES && !/^\s*include[=\s]/im.test(raw)) {
         const text = raw.replaceAll('\r\n', '\n')
         return { hosts: parseSshConfig(text), text }
@@ -51,6 +51,11 @@ export async function readSshConfigForImport(): Promise<Config> {
     }
     // Defer other errors to the normal loader so it retains its warning and recovery behavior.
   }
-  const response = await requests.dispatch((id) => ({ id }), 30_000)
-  return response.config
+  try {
+    const response = await requests.dispatch((id) => ({ id }), 30_000, signal)
+    return response.config
+  } catch (cause) {
+    signal?.throwIfAborted()
+    throw new Error('Could not read SSH config. Try syncing again.', { cause })
+  }
 }
