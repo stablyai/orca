@@ -39,8 +39,14 @@ vi.mock('./opencode-cli-version', () => ({ probeOpenCodeCliVersion }))
 vi.mock('../../managed-data-accounts/launch-environment', () => ({
   applyManagedDataAccountEnvironment: () => {}
 }))
+vi.mock('./opencode-launch-model-context', () => ({
+  probeOpenCodeLaunchModelContext: async () => ({ primaryAgent: 'build' })
+}))
 
-import { resolveOpenCodeModelLaunchRoute } from './opencode-model-startup-plan'
+import {
+  prepareOpenCodeModelStartupInputs,
+  resolveOpenCodeModelLaunchRoute
+} from './opencode-model-startup-plan'
 
 const createOptions = (settings = {}, platform: NodeJS.Platform = process.platform) => ({
   inputs: resolveAgentStartupPlanInputs({
@@ -150,6 +156,26 @@ describe('resolveOpenCodeModelLaunchRoute', () => {
 
     await expect(resolveOpenCodeModelLaunchRoute(options)).rejects.toMatchObject({
       message: OPENCODE_MODEL_VERSION_REFUSAL
+    })
+  })
+})
+
+describe('prepareOpenCodeModelStartupInputs', () => {
+  const originalPath = process.env.PATH
+
+  afterEach(() => {
+    process.env.PATH = originalPath
+    vi.clearAllMocks()
+  })
+
+  it('names the model it configured for the TUI to wait on', async () => {
+    process.env.PATH = LOGIN_SHELL_BIN
+    probeOpenCodeCliVersion.mockResolvedValue(getOpenCodeCliCapabilities('opencode v2.5.1'))
+
+    const prepared = await prepareOpenCodeModelStartupInputs(options)
+
+    expect(prepared.inputs.agentEnv).toMatchObject({
+      ORCA_OPENCODE_LAUNCH_MODEL: 'opencode-go/deepseek-v4.1-flash'
     })
   })
 })
