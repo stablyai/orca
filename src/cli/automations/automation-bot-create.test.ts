@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeClient } from '../runtime/client'
 import type { Automation } from '#shared/automations/automation-definition'
-import { editedBotTarget, getBotAgentSetupEdit, getBotTargetEditFlags, getBotTargetFlags } from './automation-bot-create'
+import {
+  createBotAutomation,
+  editedBotTarget,
+  getBotAgentSetupEdit,
+  getBotTargetEditFlags,
+  getBotTargetFlags
+} from './automation-bot-create'
 
 describe('--let-bot-react', () => {
   it('sets it on create and edit, keeps the saved choice when omitted, and refuses on where it does nothing', async () => {
@@ -14,12 +20,23 @@ describe('--let-bot-react', () => {
     const create = (extra: [string, string][]) =>
       getBotTargetFlags(new Map([['bot', 'ops-bot'], ...extra]), client, undefined, { dtstart: 0 })
 
-    expect((await create([['let-bot-react', 'on']]))?.target).toEqual({
+    const reacting = await create([['let-bot-react', 'on']])
+    expect(reacting?.target).toEqual({
       botId: 'bot-1',
       runsIn: 'new',
       resultsTo: 'chat',
       letBotReact: true
     })
+    // Without --runs-in the host would move it into the calling chat, where it can't react.
+    const flags = new Map([
+      ['name', 'n'],
+      ['prompt', 'p']
+    ])
+    await createBotAutomation(client, flags, reacting!, { rrule: 'FREQ=DAILY', dtstart: 1 }, [])
+    expect(call).toHaveBeenLastCalledWith(
+      'automation.create',
+      expect.not.objectContaining({ runsInDefault: true })
+    )
     await expect(
       create([
         ['runs-in', 'chat'],
