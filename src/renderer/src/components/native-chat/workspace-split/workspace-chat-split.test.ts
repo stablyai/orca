@@ -3,7 +3,11 @@ import { useAppStore } from '@/store'
 import { workspaceIdentityOf } from '../../../../../shared/window-ownership/window-claims'
 import type { AppState } from '@/store/types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { createWorkspaceChatSplitSelector, type WorkspaceChatSplit } from './workspace-chat-split'
+import {
+  createWorkspaceChatSplitSelector,
+  selectedWorkspaceChat,
+  type WorkspaceChatSplit
+} from './workspace-chat-split'
 
 const split: WorkspaceChatSplit = {
   layout: 'horizontal',
@@ -70,6 +74,13 @@ describe('workspace chat split ownership', () => {
         ownerByWorkspace: { [key]: 'secondary' }
       })(state)
     ).toBeNull()
+  })
+
+  it('rejects a chat from another host only for the active workspace', () => {
+    const state = makeState()
+    state.activeWorkspaceExecutionHostId = 'runtime:other'
+    expect(selectedWorkspaceChat(state, 'first')).toBeNull()
+    expect(selectedWorkspaceChat(state, 'folder:second')).toEqual(split.panes[1])
   })
 
   it('never replaces a pinned chat with a newly selected tab or a different host', () => {
