@@ -1,6 +1,9 @@
 import type { StateCreator } from 'zustand'
+import { toast } from 'sonner'
+import { translate } from '@/i18n/i18n'
+import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import type { AppState } from '../types'
-import type { RepoSlice } from './repo-state'
+import { ERROR_TOAST_DURATION, type RepoSlice } from './repo-state'
 import { createRepoCatalogActions } from './repo-catalog-actions'
 import { createRuntimeRepoCatalogActions } from './runtime-repo-catalog-actions'
 import { createAllHostRepoCatalogActions } from './all-host-repo-catalog-actions'
@@ -29,10 +32,7 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
       createDeferredRepoActions(set, get)
     )
   )
-  const removeProjectBody = deferred(
-    (actions) => actions.removeProject,
-    (error) => console.error('Failed to remove repo:', error)
-  )
+  const removeProjectBody = deferred((actions) => actions.removeProject)
   const folderWorkspaceMutations = createLazyFolderWorkspaceMutations(set, get)
   const repoOrdering = createRepoOrderingActions(set, get)
   return {
@@ -93,7 +93,22 @@ export const createRepoSlice: StateCreator<AppState, [], [], RepoSlice> = (set, 
     removeProject: (projectId, options) =>
       runEnclosingWorktreeRemoval(
         options.automaticCleanup ? null : { hostId: options.hostId, repoId: projectId },
-        () => removeProjectBody(projectId, options)
+        () =>
+          removeProjectBody(projectId, options).catch((error: unknown) => {
+            console.error('Failed to remove repo:', error)
+            if (options.errorFeedback === 'toast') {
+              toast.error(
+                translate(
+                  'auto.store.slices.repos.removeProjectFailed',
+                  'Failed to remove project'
+                ),
+                {
+                  description: readIpcErrorMessage(error) ?? String(error),
+                  duration: ERROR_TOAST_DURATION
+                }
+              )
+            }
+          })
       ),
     updateProject: deferred((actions) => actions.updateProject),
     updateRepo: deferred((actions) => actions.updateRepo),

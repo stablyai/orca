@@ -45,9 +45,15 @@ function formatAuthStatusError(err: unknown): string {
   )
 }
 
-// Auth actions never reject; a chunk that fails to load settles to their failure result.
+// Auth actions never reject; a chunk that fails to load settles to their failure result with feedback.
 function authActionLoadFailure(error: unknown): null {
   console.error('Failed to load Orca profile auth actions:', error)
+  toast.error(
+    translate('auto.store.slices.orca.profiles.33290e88ed', 'Failed to connect profile'),
+    {
+      description: readIpcErrorDetail(error) ?? String(error)
+    }
+  )
   return null
 }
 
