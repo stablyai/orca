@@ -24185,6 +24185,8 @@
         "paused": "Paused",
         "resume": "Resume",
         "fromSender": "From",
+        "automationSender": "Automation",
+        "couldNotSendRetryAfterTurn": "Couldn't send · retry after this turn",
         "pausedSendFailedWaiting": "Couldn't send — press Send to retry once the agent finishes.",
         "save": "Save",
         "editingMessage": "Editing message",

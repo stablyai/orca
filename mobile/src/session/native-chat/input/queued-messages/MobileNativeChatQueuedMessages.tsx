@@ -345,7 +345,7 @@ export function MobileNativeChatQueuedMessages({
         visible={menuCard !== undefined}
         title={menuCard?.line}
         actions={[
-          ...(menuCard && !menuCard.waitsForAgent
+          ...(menuCard && !menuCard.waitsForAgent && !(agentWorking && menuCard.automationRun)
             ? [
                 {
                   id: 'sendNow',
