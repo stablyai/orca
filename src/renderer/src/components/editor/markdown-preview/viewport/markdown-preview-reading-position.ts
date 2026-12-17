@@ -6,6 +6,8 @@ type ReadingPassage = {
   offset: number
   index: number
   blockCount: number
+  twoBefore: string | undefined
+  twoAfter: string | undefined
 }
 
 export type MarkdownReadingPosition = {
@@ -137,7 +139,14 @@ function recordPassage<T>(
   ) {
     return null
   }
-  return { signatures, index, offset: center - start, blockCount: rows.length }
+  return {
+    signatures,
+    index,
+    offset: center - start,
+    blockCount: rows.length,
+    twoBefore: keys[center - 2],
+    twoAfter: keys[center + 2]
+  }
 }
 
 function findPassage<T>(
@@ -156,11 +165,21 @@ function findPassage<T>(
   if (start === undefined || start < 0 || unique.get(last) !== start + signatures.length - 1) {
     return null
   }
-  // Don't chase a matching passage across the document when the edits cannot explain that shift.
-  const shift = start + offset - index
+  const candidate = start + offset
+  const shift = candidate - index
   const delta = rows.length - blockCount
+  // Edits on opposite sides can cancel out. Require two intact neighbors on each side then.
   if (shift < Math.min(0, delta) || shift > Math.max(0, delta)) {
-    return null
+    if (
+      candidate < 2 ||
+      candidate + 2 >= rows.length ||
+      !passage.twoBefore ||
+      !passage.twoAfter ||
+      signatureOf(rows[candidate - 2]) !== passage.twoBefore ||
+      signatureOf(rows[candidate + 2]) !== passage.twoAfter
+    ) {
+      return null
+    }
   }
-  return signatures.every((key, i) => signatureOf(rows[start + i]) === key) ? start + offset : null
+  return signatures.every((key, i) => signatureOf(rows[start + i]) === key) ? candidate : null
 }
