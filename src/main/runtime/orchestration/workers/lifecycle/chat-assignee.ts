@@ -31,7 +31,8 @@ export type ChatAssigneeObservation =
   /** `session` is the conversation's live session: its `/clear` successor, if it has one. */
   | { status: 'live'; session: AgentSessionConversationView }
   | { status: 'exited'; reason: string }
-  | { status: 'unverifiable'; reason: string }
+  /** `workspaceGone`: its agent may still run, but the chat can never be restarted. */
+  | { status: 'unverifiable'; reason: string; workspaceGone?: true }
 
 /** A person deleted this chat here: its tombstone, in a writable store that no longer has it. */
 export function chatDeletedHere(sessionId: string): boolean {
@@ -80,7 +81,8 @@ export function observeChatAssignee(
         case 'workspace-gone':
           return {
             status: 'unverifiable',
-            reason: 'Its workspace was removed; its agent may still run.'
+            reason: 'Its workspace was removed; its agent may still run.',
+            workspaceGone: true
           }
         case 'worker-identity-lost':
           // Chats currently have no worker incarnation; unexpected observation still cannot prove exit.

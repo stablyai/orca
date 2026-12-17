@@ -13,7 +13,9 @@ import { RuntimeStructuredAgentHost } from '../../../agent-session/installation/
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
-import { settleEndedChats } from '../lifecycle/ended-chat'
+import { settleEndedChat, settleEndedChats, type EndedChatSkips } from '../lifecycle/ended-chat'
+import type { OrchestrationDb } from '../../db/orchestration-db'
+import { collectMigratedFolderWorktreePairs } from '../../../session-tabs/chat/migrated-folder-workspace-rekey'
 import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
@@ -106,43 +108,74 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
   /** A chat worker a person closed mid-work fails its Dispatch and tells the Run, as a closed terminal does. */
   onStructuredUserClosedProviderForMail(closed: { sessionId: string; fence: number }): void {
     reportChatWorkerClosedByUser(closed, this.getRuntimeId(), this.workerTurnStopReportDeps)
-    this.settleEndedChats([createChatOrcaSessionIdResolver()(closed.sessionId)])
+    this.settleEndedChat(closed.sessionId)
   }
 
   private endedChatsReadable = false
+  private endedChatsPass: { db: OrchestrationDb; done: Promise<void> } | null = null
 
   /** The chat host is installed with its saved chats read: what ended before this start settles,
-   *  ahead of any restored mail. */
-  settleEndedChatsAtStart(): void {
+   *  then restored mail may be offered. */
+  async settleEndedChatsAtStart(): Promise<void> {
     this.endedChatsReadable = true
     try {
       // One not open yet settles as it opens; one opened only for receipts starts its services first.
-      if (this._orchestrationDb && this.getExistingOrchestrationDb()) {
-        this.settleEndedChats()
+      if (this._orchestrationDb) {
+        this.getExistingOrchestrationDb()
+      }
+      // A database replaced meanwhile has its own pass.
+      for (let pass = this.settleEndedChats(); pass;) {
+        await pass
+        const next = this.settleEndedChats()
+        pass = next === pass ? null : next
       }
     } catch (error) {
       console.warn('[orchestration] ended chats were not settled at start', error)
     }
   }
 
-  /** Chats that ended holding work; `only` names those a live hint is about. A pass at start
-   *  reports quietly: its mail is offered as restored mail, which starts no agent. */
-  protected settleEndedChats(only?: readonly string[]): void {
+  /** The quiet pass, once per database once its chats are readable; null when none runs. */
+  protected settleEndedChats(): Promise<void> | null {
     const db = this._orchestrationDb
-    if (!this.endedChatsReadable || !db || isHostShuttingDown()) {
-      return
+    const skip = this.endedChatsReadable && db && !isHostShuttingDown() && this.endedChatSkips()
+    if (!db || !skip) {
+      return null
     }
-    const bots = this.store?.getBots?.() ?? []
-    const deliverRestored = (handle: string) =>
-      void this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
-    settleEndedChats(
-      db,
-      this.getRuntimeId(),
-      only
-        ? this.workerTurnStopReportDeps
-        : { ...this.workerTurnStopReportDeps, notify: deliverRestored },
-      (workspaceId) => botOfHomeWorkspace(bots, workspaceId) !== null,
-      only
-    )
+    if (this.endedChatsPass?.db !== db) {
+      const current = () => this._orchestrationDb === db && !db.isClosed && !isHostShuttingDown()
+      const deliverRestored = (mailbox: string) =>
+        void this.orchestrationMailboxNotifications.deliverRestoredForHandle(mailbox)
+      const deps = this.workerTurnStopReportDeps
+      const done = settleEndedChats(db, this.getRuntimeId(), deps, skip, current, deliverRestored)
+      this.endedChatsPass = {
+        db,
+        done: done.catch((error) => console.warn('[orchestration] ended chats not settled', error))
+      }
+    }
+    return this.endedChatsPass.done
+  }
+
+  /** A chat a hint says ended, settled now. */
+  protected settleEndedChat(sessionId: string): void {
+    const db = this._orchestrationDb
+    const skip = this.endedChatsReadable && db && !isHostShuttingDown() && this.endedChatSkips()
+    if (db && skip) {
+      const root = createChatOrcaSessionIdResolver()(sessionId)
+      settleEndedChat(db, this.getRuntimeId(), root, this.workerTurnStopReportDeps, skip)
+    }
+  }
+
+  /** Null while the bot list can't be read: a bot's chat is never settled as a plain one. */
+  private endedChatSkips(): EndedChatSkips | null {
+    const store = this.store
+    const bots = store?.getBots?.()
+    if (!store || !bots) {
+      return null
+    }
+    const renamed = new Set(collectMigratedFolderWorktreePairs(store).map(([prior]) => prior))
+    return {
+      botHome: (workspaceId) => botOfHomeWorkspace(bots, workspaceId) !== null,
+      renamed: (workspaceId) => renamed.has(workspaceId)
+    }
   }
 }

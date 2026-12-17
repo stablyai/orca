@@ -5,6 +5,7 @@ import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { encodeFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import { quietlyDroppedAsks } from '../../../../orchestration/db/questions/readerless-run-questions'
 import { currentRunCoordinatorSessionAddressSql } from '../../../../orchestration/db/runs/run-coordinator-orca-session'
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
 
@@ -93,7 +94,9 @@ export function workerAskNotices(
       runId: question.run_id
     })
     // After the write commits: a waiting `ask` takes it, else it's mail that wakes the worker.
-    queueMicrotask(() => deliverQuestionAnswer(runtime, question))
+    if (!quietlyDroppedAsks.delete(messageId)) {
+      queueMicrotask(() => deliverQuestionAnswer(runtime, question))
+    }
     return 'told'
   }
 }

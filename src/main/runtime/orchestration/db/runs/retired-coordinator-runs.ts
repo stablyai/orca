@@ -5,31 +5,39 @@
 import type { OrchestrationDb } from '../orchestration-db'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationCoordinatorKey } from '../../addressing/orchestration-caller-identity'
+import type { RunRow } from '../orchestration-records'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
 
+/** The mailboxes whose mail moved or whose Run lost its coordinator. */
 function retireCoordinatorRuns(
   db: OrchestrationDb,
-  coordinator: OrchestrationCoordinatorKey
-): void {
+  coordinator: OrchestrationCoordinatorKey,
+  eligible?: (run: RunRow) => boolean
+): string[] {
   const changed = runLifecycleWriteTransaction(db.db, 'retire_coordinator_runs', () =>
-    db.unbindOtherRunsForCoordinator(coordinator, '')
+    db.unbindOtherRunsForCoordinator(coordinator, '', eligible)
   )
-  publishRetiredRuns(db, changed)
-}
-
-export function publishRetiredRuns(db: OrchestrationDb, changed: string[]): void {
   if (changed.length > 0) {
     db.crewChanges.notify(
       Object.assign(new Set(['topology'] as const), { trafficAddresses: new Set(changed) })
     )
   }
+  return changed
 }
 
-export function retireCoordinatorChatRuns(db: OrchestrationDb, sessionId: string): void {
-  if (isOrcaSessionId(sessionId)) {
-    retireCoordinatorRuns(db, { orcaSessionId: sessionId, paneKey: null, terminalHandle: null })
-  }
+export function retireCoordinatorChatRuns(
+  db: OrchestrationDb,
+  sessionId: string,
+  eligible?: (run: RunRow) => boolean
+): string[] {
+  return isOrcaSessionId(sessionId)
+    ? retireCoordinatorRuns(
+        db,
+        { orcaSessionId: sessionId, paneKey: null, terminalHandle: null },
+        eligible
+      )
+    : []
 }
 
 /** The Runs coordinated from a pane whose terminal ended with no successor in that pane. */

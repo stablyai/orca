@@ -7,13 +7,19 @@ import { holdsOnlyAgentMail } from '../../../../native-chat/agent-session-wire/h
 import type { AgentSessionJournal } from '../../../../native-chat/agent-session-journal/journal-store'
 
 const restoredMailboxes = new Set<string>()
+/** Holding only what a repair at this start wrote: no idle-evicted chat resumes for it. */
+const repairedMailboxes = new Set<string>()
 
-export function offerRestoredMailOnlyToRunningAgent(mailboxHandle: string): void {
+export function offerRestoredMailOnlyToRunningAgent(mailboxHandle: string, repaired = false): void {
   restoredMailboxes.add(mailboxHandle)
+  if (repaired) {
+    repairedMailboxes.add(mailboxHandle)
+  }
 }
 
 export function offerMailToAnyAgent(mailboxHandle: string): void {
   restoredMailboxes.delete(mailboxHandle)
+  repairedMailboxes.delete(mailboxHandle)
 }
 
 export function restoredMailNeedsRunningAgent(mailboxHandle: string): boolean {
@@ -52,7 +58,10 @@ export function canResumeEvictedIdleChat(
   sessionId: string,
   mailboxHandle: string | undefined
 ): boolean {
-  if (!mailboxHandle?.startsWith('dispatch:') && !mailboxHandle?.startsWith('run:')) {
+  if (
+    (!mailboxHandle?.startsWith('dispatch:') && !mailboxHandle?.startsWith('run:')) ||
+    repairedMailboxes.has(mailboxHandle)
+  ) {
     return false
   }
   return releasedOpenAwakeRecord(host, sessionId)?.lease.deathEvidence?.evictedIdle === true

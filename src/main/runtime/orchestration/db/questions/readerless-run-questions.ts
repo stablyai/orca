@@ -4,6 +4,9 @@ import { stampQuestionTakes } from '../messages/mail-taker'
 import { noteRunQuestionTakers } from './run-question-takers'
 import { runCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 
+/** Asks a repair at start dropped: their workers learn of it when they next run, never woken for it. */
+export const quietlyDroppedAsks = new Set<string>()
+
 /** A Run no one reads mail for: no coordinator, or one that is the chat `retiredChat` names. */
 function readerless(run: RunRow, retiredChat?: string): boolean {
   const key = runCoordinatorKey(run)

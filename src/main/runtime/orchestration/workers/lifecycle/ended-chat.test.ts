@@ -19,6 +19,7 @@ const deleted = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a23')
 const open = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a24')
 const terminalAgent = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a25')
 const botChat = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a26')
+const renamed = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0a27')
 
 const record = (sessionId: string, workspaceId: string) => ({
   sessionId,
@@ -32,7 +33,8 @@ const records = new Map(
     record(closed, 'repo::/a'),
     record(removed, 'repo::/gone'),
     record(open, 'repo::/a'),
-    record(botChat, 'bot-home')
+    record(botChat, 'bot-home'),
+    record(renamed, 'folder:old')
   ].map((r) => [r.sessionId, r])
 )
 const tabless = new Set<string>([closed, botChat])
@@ -60,7 +62,7 @@ function installHost() {
         latestClearedFrom: () => null,
         deletedChats: { hasSession: (id: string) => id === deleted }
       },
-      isWorkspaceGone: (workspaceId: string) => workspaceId === 'repo::/gone'
+      isWorkspaceGone: (workspaceId: string) => ['repo::/gone', 'folder:old'].includes(workspaceId)
     },
     reads: { agentStarting: () => false },
     hasSession: () => false,
@@ -74,7 +76,7 @@ function snapshot(db: OrchestrationDb) {
   )
 }
 
-it('settles each ended chat once from saved rows and leaves every other holder alone', () => {
+it('settles each ended chat once from saved rows and leaves every other holder alone', async () => {
   installHost()
   const file = join(dir, 'orchestration.db')
   let db = new OrchestrationDb(file)
@@ -93,27 +95,52 @@ it('settles each ended chat once from saved rows and leaves every other holder a
       creator: { kind: 'system' },
       maxDepth: 5
     })
-  const worker = assign(closed)
-  const kept = [assign(open), assign(terminalAgent), assign(botChat)]
-  const ended = [run(removed), run(deleted)]
-  const untouched = [run(terminalAgent), run(botChat)]
+  const ended = [assign(closed), assign(removed), assign(deleted)]
+  const kept = [assign(open), assign(terminalAgent), assign(botChat), assign(renamed)]
+  const unbound = [run(closed), run(removed), run(deleted)]
+  const untouched = [run(terminalAgent), run(botChat), run(renamed)]
 
-  const notified: string[] = []
-  const deps = {
-    getDb: () => db,
-    isWaitingForMail: () => false,
-    notify: (h: string) => notified.push(h)
+  const delivered: string[] = []
+  const deps = { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
+  const skip = {
+    botHome: (w: string) => w === 'bot-home',
+    renamed: (w: string) => w === 'folder:old'
   }
-  const settle = () => settleEndedChats(db, 'epoch', deps, (w) => w === 'bot-home')
-  settle()
+  const settle = () =>
+    settleEndedChats(
+      db,
+      'epoch',
+      deps,
+      skip,
+      () => true,
+      (mailbox) => delivered.push(mailbox)
+    )
+  await settle()
 
-  expect(db.getDispatchContextById(worker.id)?.status).toBe('failed')
-  expect(readWorkerPresence(db, worker.id)?.presence).toBe('gone')
-  expect(db.getTask(worker.task_id)?.status).toBe('ready')
+  expect(ended.map((d) => db.getDispatchContextById(d.id)?.status)).toEqual([
+    'failed',
+    'failed',
+    'failed'
+  ])
+  for (const dispatch of ended) {
+    expect(readWorkerPresence(db, dispatch.id)?.presence).toBe('gone')
+  }
+  // An abandoned assignment holds its Task for a person, as abandon does.
+  expect(ended.map((d) => db.getTask(d.task_id)?.status)).toEqual(['ready', 'blocked', 'ready'])
+  // One lost report per ended worker, offered only as restored mail.
+  const reports = db.db
+    .prepare('SELECT COUNT(*) AS n FROM messages WHERE to_handle = ?')
+    .get(`run:${coordinator.id}`)
+  expect(reports?.n).toBe(3)
+  expect(delivered).toEqual([
+    `run:${coordinator.id}`,
+    `run:${coordinator.id}`,
+    `run:${coordinator.id}`
+  ])
   for (const dispatch of kept) {
     expect(db.getDispatchContextById(dispatch.id)?.status).toBe(dispatch.status)
   }
-  for (const r of ended) {
+  for (const r of unbound) {
     expect(db.getRunRaw(r.id)?.coordinator_orca_session_id).toBeNull()
   }
   for (const r of [coordinator, ...untouched]) {
@@ -124,9 +151,9 @@ it('settles each ended chat once from saved rows and leaves every other holder a
   db.close()
   db = new OrchestrationDb(file)
   const before = snapshot(db)
-  notified.length = 0
-  settle()
+  delivered.length = 0
+  await settle()
   expect(snapshot(db)).toEqual(before)
-  expect(notified).toEqual([])
+  expect(delivered).toEqual([])
   db.close()
 })

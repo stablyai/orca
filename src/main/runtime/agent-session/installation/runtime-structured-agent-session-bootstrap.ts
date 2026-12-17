@@ -111,7 +111,7 @@ export type RuntimeStructuredAgentSessionHostBootstrapContext = {
   /** Piggybacked on the existing idle-sweep tick; runs at most once per day. */
   onIdleSweepTick?: (now: number) => Promise<void> | void
   /** Chats that ended holding work, settled once their saved state is readable; before restored mail. */
-  settleEndedChatsAtStart: () => void
+  settleEndedChatsAtStart: () => Promise<void>
   /** Mail restored before chats could be resolved; run once per install. */
   redriveRestoredStructuredMail: () => void
 }
@@ -247,8 +247,8 @@ export async function ensureRuntimeStructuredAgentSessionHost(
   }, request).then(async () => {
     await context.backfillBotBackgroundChats()
     if (installs) {
-      context.settleEndedChatsAtStart()
-      context.redriveRestoredStructuredMail()
+      // Restored mail waits for ended chats to settle; the install does not.
+      void context.settleEndedChatsAtStart().then(() => context.redriveRestoredStructuredMail())
       context.closeFinishedBotChatsOnStart?.()
     }
   })
