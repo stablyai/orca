@@ -52,7 +52,8 @@ export const FILE_WRITE_UNCHANGED: FileWriteResult = { ok: true, unchanged: true
 export function compareDiskWritePrecondition(
   precondition: FileWriteDiskPrecondition,
   current: string | null | undefined,
-  content: string
+  content: string,
+  currentDecodedLegacy?: boolean
 ): FileWriteDiskComparison {
   if (current === null) {
     return precondition.allowMissing === true ? null : 'missing'
@@ -62,13 +63,15 @@ export function compareDiskWritePrecondition(
   }
   // Why: U+FFFD may stand for bytes a decode dropped, so decoded equality proves nothing.
   if (current === content && !current.includes('\uFFFD')) {
-    return 'identical'
+    return currentDecodedLegacy && precondition.requireLosslessUtf8 !== true ? null : 'identical'
   }
   if (getDiskBaselineSignature(current) !== precondition.expectedSignature) {
     return 'changed'
   }
   // Why: decoded text can't tell a real U+FFFD from replaced bytes, so a reader of text stays conservative.
-  return precondition.requireLosslessUtf8 && current.includes('\uFFFD') ? 'not-utf8' : null
+  return precondition.requireLosslessUtf8 && (currentDecodedLegacy || current.includes('\uFFFD'))
+    ? 'not-utf8'
+    : null
 }
 
 /** Why: old hosts answer `{ ok: true }` or nothing; only an explicit `ok: false` is a refusal. */

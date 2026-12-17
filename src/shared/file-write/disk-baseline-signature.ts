@@ -46,7 +46,7 @@ export function getWrittenContentDiskSignature(content: string): string {
   return getDiskBaselineSignature(content.replace(LONE_SURROGATE, '�'))
 }
 
-/** Why sound: every UTF-8-decoded unit, U+FFFD for a malformed run included, consumes 1–3 bytes. */
-export function utf8ByteSizeCanDecodeToLength(byteSize: number, utf16Length: number): boolean {
-  return byteSize >= utf16Length && byteSize <= utf16Length * 3
+/** Why sound: each UTF-16 unit takes 1-3 UTF-8 bytes, or up to 4 for a GB18030 legacy read. */
+export function textByteSizeCanDecodeToLength(byteSize: number, utf16Length: number): boolean {
+  return byteSize >= utf16Length && byteSize <= utf16Length * 4
 }

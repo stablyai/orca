@@ -64,5 +64,9 @@ export async function readRemoteFileContent(
         : `Remote file is too large to open in the editor (${paged.size} bytes)`
     )
   }
-  return { content: result.content, isBinary: false }
+  return {
+    content: result.content,
+    isBinary: false,
+    ...(result.decodedLegacy ? { decodedLegacy: true as const } : {})
+  }
 }

@@ -1,5 +1,3 @@
-import { setImmediate } from 'node:timers/promises'
-
 const DECODE_CHUNK_BYTES = 256 * 1024
 
 // Single-byte DOS/KOI codepages not included in WHATWG TextDecoder (0x80..0xFF mappings).
@@ -44,7 +42,8 @@ function decodeChunk(bytes: Uint8Array, start: number, end: number, table: strin
 
 export async function decodeLegacySingleByteCodepage(
   bytes: Uint8Array,
-  encoding: string
+  encoding: string,
+  yieldToEventLoop: () => Promise<void> = async () => {}
 ): Promise<string | undefined> {
   const table = SINGLE_BYTE_HIGH_TABLES[encoding]
   if (!table) {
@@ -55,7 +54,7 @@ export async function decodeLegacySingleByteCodepage(
   }
   const chunks: string[] = []
   for (let offset = 0; offset < bytes.length; offset += DECODE_CHUNK_BYTES) {
-    await setImmediate()
+    await yieldToEventLoop()
     const chunk = decodeChunk(
       bytes,
       offset,

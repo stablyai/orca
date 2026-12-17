@@ -14,6 +14,8 @@ export type RuntimeReadableFileContent = {
   terminalArtifactGrantId?: string
   /** This copy can't be saved where it was read from, such as a file larger than its grant saves. */
   readOnly?: true
+  /** True when legacy text was auto-detected; saves still need conversion consent. */
+  decodedLegacy?: true
 }
 
 export type RuntimeFileReadArgs = {

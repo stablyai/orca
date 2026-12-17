@@ -150,7 +150,7 @@ async function checkDiskPreconditionFromClient(
   precondition: FileWriteDiskPrecondition,
   content: string
 ): Promise<FileWriteDiskComparison> {
-  let current: { content: string; isBinary: boolean }
+  let current: { content: string; isBinary: boolean; decodedLegacy?: true }
   try {
     current = await readWorktreeFileContent(context, filePath)
   } catch (error) {
@@ -159,6 +159,7 @@ async function checkDiskPreconditionFromClient(
   return compareDiskWritePrecondition(
     precondition,
     current.isBinary ? undefined : current.content,
-    content
+    content,
+    current.decodedLegacy
   )
 }

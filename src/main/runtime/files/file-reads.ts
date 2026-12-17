@@ -24,6 +24,10 @@ import {
 } from './file-preview-budget'
 import { readLocalFileRange } from '../../filesystem/local-file-io/local-file-range-read'
 import {
+  decodeTextFileForViewer,
+  type DecodedTextFileContent
+} from '../../filesystem/local-file-io/legacy-text-file-decoding'
+import {
   openLocalRegularFile,
   readLocalFilePrefix
 } from '../../filesystem/local-file-io/local-regular-file-read'
@@ -75,15 +79,16 @@ export class RuntimeFileReads {
     }
 
     const filePath = joinWorktreeRelativePath(worktree.path, relativePath)
-    const content = await readLocalMobileFile(filePath, store, options)
-    const truncated = truncateMobileFilePreview(content)
+    const decoded = await readLocalMobileFile(filePath, store, options)
+    const truncated = truncateMobileFilePreview(decoded.content)
 
     return {
       worktree: worktree.id,
       relativePath,
       content: truncated.content,
       truncated: truncated.truncated,
-      byteLength: truncated.byteLength
+      byteLength: truncated.byteLength,
+      ...(!truncated.truncated && decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
     }
   }
 
@@ -112,7 +117,7 @@ export class RuntimeFileReads {
       return assertPreviewWithinTransportBudget({ content: '', isBinary: true }, maxContentBytes)
     }
     return assertPreviewWithinTransportBudget(
-      { content: buffer.toString('utf-8'), isBinary: false },
+      { ...(await decodeTextFileForViewer(buffer)), isBinary: false },
       maxContentBytes
     )
   }
@@ -287,7 +292,7 @@ async function readLocalMobileFile(
   filePath: string,
   store: RuntimeStore,
   options: { allowProjectFolderLinks?: boolean }
-): Promise<string> {
+): Promise<DecodedTextFileContent> {
   // Bound preview reads so large files cannot block the WebSocket.
   const { bytes } = await readLocalRuntimeFilePrefix(
     filePath,
@@ -299,7 +304,7 @@ async function readLocalMobileFile(
   if (isBinaryBuffer(bytes)) {
     throw new Error('binary_file')
   }
-  return bytes.toString('utf8')
+  return decodeTextFileForViewer(bytes)
 }
 
 export async function readLocalRuntimeFilePrefix(

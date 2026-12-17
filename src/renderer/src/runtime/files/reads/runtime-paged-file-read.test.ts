@@ -156,4 +156,21 @@ describe('remote reads larger than one RPC reply', () => {
       'Remote file read returned an invalid chunk'
     )
   })
+
+  it('decodes a paged GBK host file and marks it as legacy', async () => {
+    const line = '// 测试中文\n'
+    const lineBytes = Buffer.from('2f2f20b2e2cad4d6d0cec40a', 'hex')
+    const repeats = Math.ceil(READ_CAP / lineBytes.length) + 1
+    serveRemoteFile('legacy.c', {
+      bytes: Buffer.concat(Array.from({ length: repeats }, () => lineBytes))
+    })
+
+    const result = await readRuntimeFileContent(remote('legacy.c'))
+
+    expect(result).toMatchObject({
+      content: line.repeat(repeats),
+      isBinary: false,
+      decodedLegacy: true
+    })
+  })
 })

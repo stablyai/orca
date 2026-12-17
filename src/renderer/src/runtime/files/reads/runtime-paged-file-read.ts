@@ -28,6 +28,7 @@ import {
   isRenewableGrantError,
   renewTerminalArtifactGrant
 } from '../grants/runtime-terminal-artifact-grant'
+import { decodeTextFileBytesSync } from '../../../../../shared/text/legacy-text-decoding'
 
 // Why: under files.readChunk's 512 KiB cap, and a multiple of 3 so its base64 has no padding.
 const PAGED_READ_CHUNK_BYTES = 384 * 1024
@@ -265,7 +266,12 @@ export function pagedTextFileResult(bytes: Uint8Array): RuntimeFilePreviewResult
     return { content: '', isBinary: true }
   }
   // Why: keep a BOM like the host's Buffer decode, or a save would silently drop it.
-  return { content: new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes), isBinary: false }
+  const decoded = decodeTextFileBytesSync(bytes)
+  return {
+    content: decoded.content,
+    isBinary: false,
+    ...(decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
+  }
 }
 
 /** The image/PDF previews the host's `files.readPreview` sends whole; one table for both sides. */

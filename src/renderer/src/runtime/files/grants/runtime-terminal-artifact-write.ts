@@ -25,11 +25,13 @@ import {
 
 type GrantTarget = TerminalArtifactGrantTarget
 
+type GrantedText = { content: string; decodedLegacy?: true }
+
 /** The decoded text on the host, null when missing, undefined when not comparable text. */
 async function readGrantedText(
   args: GrantTarget,
   grantId: string
-): Promise<string | null | undefined> {
+): Promise<GrantedText | null | undefined> {
   try {
     const result = await callRuntimeRpc<RuntimeFileReadResult>(
       args.target,
@@ -44,7 +46,12 @@ async function readGrantedText(
         expectedEnvironmentPairingRevision: args.expectedEnvironmentPairingRevision
       }
     )
-    return result.truncated ? undefined : result.content
+    return result.truncated
+      ? undefined
+      : {
+          content: result.content,
+          ...(result.decodedLegacy ? { decodedLegacy: true as const } : {})
+        }
   } catch (error) {
     if (isRenewableGrantError(error)) {
       throw error
@@ -75,8 +82,8 @@ async function hostHoldsContent(
   grantId: string
 ): Promise<boolean> {
   // Why: decoded text with U+FFFD can't prove which bytes are on disk.
-  const holds = (text: string | null | undefined): boolean =>
-    text === args.content && !text.includes('\uFFFD')
+  const holds = (text: GrantedText | null | undefined): boolean =>
+    text != null && text.content === args.content && !text.content.includes('\uFFFD')
   try {
     return holds(await readGrantedText(args, grantId))
   } catch (error) {
@@ -119,7 +126,12 @@ export async function writeRuntimeTerminalArtifactFile(
     if (current === null && args.precondition.allowMissing === true) {
       throw new Error(`${args.absolutePath} was deleted on its host; Orca can't recreate it there.`)
     }
-    const comparison = compareDiskWritePrecondition(args.precondition, current, args.content)
+    const comparison = compareDiskWritePrecondition(
+      args.precondition,
+      current === undefined ? undefined : (current?.content ?? null),
+      args.content,
+      current?.decodedLegacy
+    )
     if (comparison === 'identical') {
       return FILE_WRITE_UNCHANGED
     }

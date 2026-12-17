@@ -87,22 +87,23 @@ export class RuntimeTerminalArtifacts {
     if (isMobileBinaryPath(basename(grant.absolutePath))) {
       throw new Error('binary_file')
     }
-    let content: string
+    let decoded: Awaited<ReturnType<typeof readLocalTerminalArtifactFileFromHandle>>
     const handle = await openLocalTerminalArtifactGrant(grant, constants.O_RDONLY)
     try {
-      content = await readLocalTerminalArtifactFileFromHandle(handle, grant)
+      decoded = await readLocalTerminalArtifactFileFromHandle(handle, grant)
     } finally {
       await handle.close()
     }
     this.grants.refreshTerminalFileGrant(grant)
-    const truncated = truncateMobileFilePreview(content)
+    const truncated = truncateMobileFilePreview(decoded.content)
 
     return {
       worktree: target.worktree.id,
       relativePath: grant.absolutePath,
       content: truncated.content,
       truncated: truncated.truncated,
-      byteLength: truncated.byteLength
+      byteLength: truncated.byteLength,
+      ...(!truncated.truncated && decoded.decodedLegacy ? { decodedLegacy: true as const } : {})
     }
   }
 

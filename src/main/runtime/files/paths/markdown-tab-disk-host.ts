@@ -19,6 +19,7 @@ import { RemoteRuntimeClientError } from '../../../../shared/remote-runtime/remo
 import { assertFileMutationOwnershipCapability } from '../../../../shared/file-write/file-mutation-ownership'
 import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { readLocalRuntimeFilePrefix } from '../file-reads'
+import { decodeTextFileForViewer } from '../../../filesystem/local-file-io/legacy-text-file-decoding'
 import {
   requireLocalRuntimeFileRoute,
   requireRuntimeFileProvider,
@@ -94,7 +95,8 @@ export function createMarkdownTabDiskHost(runtime: MarkdownTabDiskRuntime): Mark
       if (isBinaryBuffer(bytes)) {
         throw new Error('binary_file')
       }
-      return { content: bytes.toString('utf8'), byteLength: size }
+      const decoded = await decodeTextFileForViewer(bytes)
+      return { content: decoded.content, byteLength: size }
     },
     writeFileIfUnchanged: async (worktreeId, file, content, precondition) => {
       const route = await routeFor(worktreeId, file)
@@ -255,5 +257,10 @@ async function diskConflictOnServer(
   if (!isRecord(read) || typeof read.content !== 'string' || read.truncated === true) {
     return compareDiskWritePrecondition(precondition, undefined, write.content)
   }
-  return compareDiskWritePrecondition(precondition, read.content, write.content)
+  return compareDiskWritePrecondition(
+    precondition,
+    read.content,
+    write.content,
+    read.decodedLegacy === true
+  )
 }

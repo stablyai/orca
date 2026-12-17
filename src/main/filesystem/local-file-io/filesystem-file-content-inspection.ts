@@ -12,6 +12,7 @@ import {
   readLocalFileBounded,
   readLocalFilePrefix
 } from './local-regular-file-read'
+import { decodeTextFileForViewer } from './legacy-text-file-decoding'
 
 // Monaco degrades features on large files; a 5MB cap would reject ordinary logs and JSON.
 export const MAX_TEXT_FILE_SIZE = 50 * 1024 * 1024
@@ -26,6 +27,8 @@ export type LocalFileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
+  /** True when legacy text was auto-detected; saves still need conversion consent. */
+  decodedLegacy?: true
 }
 
 /** One open, one handle: the size check, binary probe and read all see the same regular file. */
@@ -71,7 +74,7 @@ export async function readLocalFileContent(
     if (isBinaryBuffer(buffer)) {
       return { content: '', isBinary: true }
     }
-    return { content: buffer.toString('utf-8'), isBinary: false }
+    return { ...(await decodeTextFileForViewer(buffer)), isBinary: false }
   } finally {
     await handle.close()
   }

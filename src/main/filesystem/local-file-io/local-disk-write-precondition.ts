@@ -1,7 +1,8 @@
 import { isUtf8 } from 'node:buffer'
 import {
   diskBaselineSignatureLength,
-  utf8ByteSizeCanDecodeToLength
+  getDiskBaselineSignature,
+  textByteSizeCanDecodeToLength
 } from '../../../shared/file-write/disk-baseline-signature'
 import {
   compareDiskWritePrecondition,
@@ -24,6 +25,7 @@ import {
 } from './local-regular-file-read'
 import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { diskSignatureOfUtf8 } from './utf8-disk-signature'
+import { decodeTextFileForViewer } from './legacy-text-file-decoding'
 
 /** Reads the file the writer is about to replace and reports why it no longer matches the baseline. */
 export async function checkLocalDiskWritePrecondition(
@@ -47,7 +49,7 @@ export async function checkLocalDiskWritePrecondition(
     const expectedLength = diskBaselineSignatureLength(precondition.expectedSignature)
     // Impossible decoded lengths reject before reading large files.
     const baselineFits =
-      expectedLength !== null && utf8ByteSizeCanDecodeToLength(stats.size, expectedLength)
+      expectedLength !== null && textByteSizeCanDecodeToLength(stats.size, expectedLength)
     if (!baselineFits && stats.size !== written.length) {
       return 'changed'
     }
@@ -55,7 +57,7 @@ export async function checkLocalDiskWritePrecondition(
     try {
       buffer = await readLocalFileBounded(
         handle,
-        Math.max(baselineFits ? expectedLength * 3 : 0, written.length),
+        Math.max(baselineFits ? expectedLength * 4 : 0, written.length),
         stats.size
       )
     } catch (error) {
@@ -68,13 +70,32 @@ export async function checkLocalDiskWritePrecondition(
     if (buffer.equals(written)) {
       return 'identical'
     }
-    if (!baselineFits || (await diskSignatureOfUtf8(buffer)) !== precondition.expectedSignature) {
+    if (!baselineFits) {
       return 'changed'
     }
+    const binary = isBinaryBuffer(buffer)
+    if ((await diskSignatureOfUtf8(buffer)) !== precondition.expectedSignature) {
+      if (isUtf8(buffer) || binary) {
+        return 'changed'
+      }
+      const decoded = await decodeTextFileForViewer(buffer)
+      if (
+        decoded.decodedLegacy !== true ||
+        getDiskBaselineSignature(decoded.content) !== precondition.expectedSignature
+      ) {
+        return 'changed'
+      }
+      if (
+        decoded.content === content &&
+        !decoded.content.includes('\uFFFD') &&
+        precondition.requireLosslessUtf8
+      ) {
+        return 'identical'
+      }
+      return precondition.requireLosslessUtf8 ? 'not-utf8' : null
+    }
     // UTF-16 without a BOM can pass UTF-8 validation while containing NUL bytes.
-    return precondition.requireLosslessUtf8 && (!isUtf8(buffer) || isBinaryBuffer(buffer))
-      ? 'not-utf8'
-      : null
+    return precondition.requireLosslessUtf8 && (!isUtf8(buffer) || binary) ? 'not-utf8' : null
   } finally {
     await handle.close()
   }

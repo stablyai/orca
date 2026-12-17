@@ -54,6 +54,8 @@ export type FileContent = {
   isStale?: boolean
   /** How the loader reached the file, so a binary custom editor can page its bytes from the same host. */
   byteSource?: RuntimeFileReadArgs
+  /** True when legacy text was auto-detected; saves still need conversion consent. */
+  decodedLegacy?: true
 }
 
 export type DiffContent = GitDiffResult & {

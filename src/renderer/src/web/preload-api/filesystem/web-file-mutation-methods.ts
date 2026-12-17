@@ -124,7 +124,7 @@ function parseFileChunk(value: unknown): RuntimeFileReadChunkResult {
 async function readWholeTextFile(
   session: WebFileMutationSession,
   file: ResolvedWebRuntimeFile
-): Promise<string | undefined> {
+): Promise<{ content: string; decodedLegacy?: true } | undefined> {
   const address = {
     worktree: toRuntimeWorktreeSelector(file.worktree.id),
     relativePath: file.relativePath
@@ -140,7 +140,12 @@ async function readWholeTextFile(
     return undefined
   }
   const text = pagedTextFileResult(paged.bytes)
-  return text.isBinary ? undefined : text.content
+  return text.isBinary
+    ? undefined
+    : {
+        content: text.content,
+        ...(text.decodedLegacy ? { decodedLegacy: true as const } : {})
+      }
 }
 
 /** Paired servers may predate the precondition; read through the same preview the editor loaded from, then compare. */
@@ -161,7 +166,7 @@ async function checkWebDiskPreconditionFromClient(
     if (error instanceof Error && error.message === 'file_too_large') {
       // Why undefined on failure: a host that can't page it keeps the earlier answer, 'changed'.
       const text = await readWholeTextFile(session, file).catch(() => undefined)
-      return compareDiskWritePrecondition(precondition, text, content)
+      return compareDiskWritePrecondition(precondition, text?.content, content, text?.decodedLegacy)
     }
     return diskConflictFromReadFailure(precondition, error)
   }
@@ -173,7 +178,12 @@ async function checkWebDiskPreconditionFromClient(
     typeof preview.content === 'string'
       ? preview.content
       : undefined
-  return compareDiskWritePrecondition(precondition, text, content)
+  const decodedLegacy =
+    typeof preview === 'object' &&
+    preview !== null &&
+    'decodedLegacy' in preview &&
+    preview.decodedLegacy === true
+  return compareDiskWritePrecondition(precondition, text, content, decodedLegacy)
 }
 
 export function createWebFileMutationMethods(
