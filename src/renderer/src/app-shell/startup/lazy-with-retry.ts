@@ -1,3 +1,4 @@
+import { createLazyMount, type LazyMount } from './lazy-mount'
 import {
   createElement,
   lazy,
@@ -165,10 +166,11 @@ async function recoverWithRestartWhenReloadExhausted(
   return bundleReplaced
 }
 
-export async function loadLazyWithRetry<T extends AnyComponent>(
-  factory: LazyFactory<T>,
+/** Retry and reload recovery for any chunk, such as a module of IPC handlers rather than a component. */
+export async function loadChunkWithRetry<T>(
+  factory: () => Promise<T>,
   options: LazyWithRetryOptions = {}
-): Promise<{ default: T }> {
+): Promise<T> {
   const retries = options.retries ?? DEFAULT_RETRIES
   const baseDelayMs = options.baseDelayMs ?? DEFAULT_BASE_DELAY_MS
 
@@ -244,7 +246,7 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
       // need: a landed reload replaces this document, and a withdrawn one leaves this failure its own try.
       const settled = await waitForInFlightRecovery(pendingReload)
       if (settled === 'recovery-withdrawn' && options.canRecover?.() !== false) {
-        return loadLazyWithRetry(factory, options)
+        return loadChunkWithRetry(factory, options)
       }
       if (settled === 'wait-expired') {
         recordReloadBreadcrumb('lazy_chunk_reload_vetoed', reloadKey, failureMessage, settled)
@@ -273,7 +275,7 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
       options.canRecover
     )
     if (recovery === 'retry') {
-      return loadLazyWithRetry(factory, options)
+      return loadChunkWithRetry(factory, options)
     }
     throw containedChunkFailure(lastError, reloadKey, recovery)
   }
@@ -281,6 +283,10 @@ export async function loadLazyWithRetry<T extends AnyComponent>(
   // Without window/storage, no recovery was attempted; retain normal error reporting.
   throw lastError
 }
+
+export const loadLazyWithRetry: <T extends AnyComponent>(
+  ...args: Parameters<typeof loadChunkWithRetry<{ default: T }>>
+) => Promise<{ default: T }> = loadChunkWithRetry
 
 export function lazyWithRetry<T extends AnyComponent>(
   factory: LazyFactory<T>,
@@ -294,8 +300,13 @@ export type PreloadableLazyComponent<T extends AnyComponent> = ComponentType<Com
   preload: () => void
   /** Returns true synchronously once the module has resolved into this loader's cache. */
   isLoaded: () => boolean
+  /** Owns Suspense and releases reload recovery when this consumer goes away. */
+  WithFallback: LazyMount<T>
   /** Shares the in-flight module load; rejects on failure so callers never confuse failure with readiness. */
-  load: () => Promise<T>
+  load: {
+    (canRecover: () => boolean): Promise<T>
+    (): Promise<T>
+  }
 }
 
 /** Preload resolved modules directly so first render avoids React.lazy’s new Suspense reveal delay (up to 300ms). */
@@ -329,8 +340,14 @@ export function lazyWithPreload<T extends AnyComponent>(
     return createElement(Component, props)
   }
   PreloadableComponent.isLoaded = (): boolean => loaded !== null
-  PreloadableComponent.load = (): Promise<T> =>
-    loadLazyWithRetry(loadModule, options).then((module) => module.default)
+  const load = (canRecover?: () => boolean): Promise<{ default: T }> =>
+    loadLazyWithRetry(loadModule, {
+      ...options,
+      canRecover: () => canRecover?.() !== false && options?.canRecover?.() !== false
+    })
+  PreloadableComponent.WithFallback = createLazyMount(() => loaded, load)
+  PreloadableComponent.load = (canRecover?: () => boolean): Promise<T> =>
+    load(canRecover).then((module) => module.default)
   PreloadableComponent.preload = (): void => {
     if (loaded) {
       return

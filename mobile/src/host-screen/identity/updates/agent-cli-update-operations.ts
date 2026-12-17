@@ -16,6 +16,7 @@ const UpdateSchema = z.looseObject({
   installedVersion: z.string(),
   latestVersion: z.string(),
   command: z.string(),
+  message: z.string().optional().catch(undefined),
   runnable: z.boolean(),
   models: z
     .array(z.looseObject({ id: z.string(), name: z.string(), minVersion: z.string() }))
@@ -75,13 +76,14 @@ function readUpdate(raw: unknown): AgentCliUpdate[] {
   if (!parsed.success || !isAgentCliUpdateAgent(parsed.data.agent)) {
     return []
   }
-  const { agent, installedVersion, latestVersion, command, runnable, models } = parsed.data
+  const { agent, installedVersion, latestVersion, command, message, runnable, models } = parsed.data
   return [
     {
       agent,
       installedVersion,
       latestVersion,
       command,
+      ...(message ? { message } : {}),
       runnable,
       ...(models ? { models } : {})
     }

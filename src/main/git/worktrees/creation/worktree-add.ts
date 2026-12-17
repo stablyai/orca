@@ -6,11 +6,6 @@ import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitConfigWrite } from './worktree-config-write'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
-import {
-  fastForwardCheckedOutLocalBaseAfterCreate,
-  getLocalBaseRefUpdateSuggestionForWorktreeCreate,
-  refreshLocalBaseRefForWorktreeCreate
-} from './worktree-base-refresh'
 import { parseRemoteTrackingLocalBaseRef } from './remote-tracking-local-base-ref'
 import { formatWorktreeStartPoint, resolveEffectiveWorktreeBase } from './worktree-base-ref-probe'
 import type {
@@ -55,24 +50,31 @@ export async function resolveWorktreeAddBaseContext(
     parseRemoteTrackingLocalBaseRef(baseBranch, effectiveBase, options.remoteTrackingBase)
       ?.localBranch === createdBranch
   const verifiedOid = effectiveBaseOid ?? undefined
+  const refreshesLocalBase = refreshLocalBaseRef && !createsLocalBaseBranch
+  const suggestsLocalBaseUpdate = !refreshLocalBaseRef && options.suggestLocalBaseRefUpdate
+  // Base-ref refresh/suggestion only runs on opted-in creates; keep it out of eager main.
+  const baseRefresh =
+    refreshesLocalBase || suggestsLocalBaseUpdate ? await import('./worktree-base-refresh') : null
   const pendingLocalBaseRefRefresh =
-    refreshLocalBaseRef && !createsLocalBaseBranch
-      ? refreshLocalBaseRefForWorktreeCreate(
-          repoPath,
-          baseBranch,
-          effectiveBase,
-          options.remoteTrackingBase,
-          options,
-          verifiedOid
-        ).catch((error: unknown) => {
-          // An advisory refresh must not fail a checkout that may already have succeeded.
-          console.warn('addWorktree: local base ref refresh failed unexpectedly', error)
-          return undefined
-        })
+    refreshesLocalBase && baseRefresh
+      ? baseRefresh
+          .refreshLocalBaseRefForWorktreeCreate(
+            repoPath,
+            baseBranch,
+            effectiveBase,
+            options.remoteTrackingBase,
+            options,
+            verifiedOid
+          )
+          .catch((error: unknown) => {
+            // An advisory refresh must not fail a checkout that may already have succeeded.
+            console.warn('addWorktree: local base ref refresh failed unexpectedly', error)
+            return undefined
+          })
       : undefined
   const localBaseRefUpdateSuggestion =
-    !refreshLocalBaseRef && options.suggestLocalBaseRefUpdate
-      ? await getLocalBaseRefUpdateSuggestionForWorktreeCreate(
+    suggestsLocalBaseUpdate && baseRefresh
+      ? await baseRefresh.getLocalBaseRefUpdateSuggestionForWorktreeCreate(
           repoPath,
           baseBranch,
           effectiveBase,
@@ -85,11 +87,11 @@ export async function resolveWorktreeAddBaseContext(
     effectiveBase,
     // Share the verified commit OID across checkout, prepared finalization, and local base refresh.
     ...(verifiedOid ? { effectiveBaseOid: verifiedOid } : {}),
-    ...(pendingLocalBaseRefRefresh
+    ...(pendingLocalBaseRefRefresh && baseRefresh
       ? {
           pendingLocalBaseRefRefresh,
           updateCheckedOutLocalBase: () =>
-            fastForwardCheckedOutLocalBaseAfterCreate(
+            baseRefresh.fastForwardCheckedOutLocalBaseAfterCreate(
               repoPath,
               baseBranch,
               effectiveBase,

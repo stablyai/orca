@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   canStopWorkspacePort,
   killWorkspacePortForTarget,
@@ -100,7 +100,13 @@ function PortAction({
   )
 }
 
-function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
+function WorktreePortRow({
+  port,
+  runtimeTarget
+}: {
+  port: WorkspacePort
+  runtimeTarget: RuntimeClientTarget
+}): React.JSX.Element {
   const t = useTranslate()
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
 
@@ -109,9 +115,6 @@ function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
   const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
   const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const runtimeTarget = useWorktreeRuntimeTarget(
-    port.kind === 'workspace' ? port.owner.worktreeId : null
-  )
   const processLabel =
     port.processName ??
     (port.pid
@@ -285,10 +288,13 @@ function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
 }
 
 export function WorktreeCardPortsDetails({
-  ports
-}: WorktreeCardPortsProps): React.JSX.Element | null {
+  ports,
+  runtimeTarget
+}: WorktreeCardPortsProps & {
+  runtimeTarget: RuntimeClientTarget | null
+}): React.JSX.Element | null {
   const t = useTranslate()
-  if (ports.length === 0) {
+  if (!runtimeTarget || ports.length === 0) {
     return null
   }
 
@@ -305,7 +311,7 @@ export function WorktreeCardPortsDetails({
       </div>
       <WorktreeCardDetailSectionContent className="space-y-0.5">
         {ports.map((port) => (
-          <WorktreePortRow key={port.id} port={port} />
+          <WorktreePortRow key={port.id} port={port} runtimeTarget={runtimeTarget} />
         ))}
       </WorktreeCardDetailSectionContent>
     </WorktreeCardDetailSection>

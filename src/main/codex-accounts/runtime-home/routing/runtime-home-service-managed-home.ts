@@ -22,7 +22,7 @@ import {
   toSelfContainedManagedHomeResolution
 } from './self-contained-managed-home-resolution'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
-import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill'
+import { resolveCodexSessionBackfillPaths } from '../../../codex/history/backfill/codex-session-backfill-paths'
 import {
   hasCompletedCodexSessionBackfillMarker,
   markCodexSessionBackfillMarkerNeedsFullScan
