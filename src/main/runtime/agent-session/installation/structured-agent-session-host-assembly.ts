@@ -128,6 +128,9 @@ export async function installOnJournal(
     ...(deps.resolveDefaultTargetSelection
       ? { resolveDefaultTargetSelection: deps.resolveDefaultTargetSelection }
       : {}),
+    ...(deps.configuredPermissionMode
+      ? { configuredPermissionMode: deps.configuredPermissionMode }
+      : {}),
     ...(deps.commitDefaultProviderSwitch
       ? { commitDefaultProviderSwitch: deps.commitDefaultProviderSwitch }
       : {}),
