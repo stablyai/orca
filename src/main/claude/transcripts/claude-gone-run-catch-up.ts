@@ -25,10 +25,8 @@ import { supportsClaudeStructuredLocation } from '../structured/launch/claude-st
 import { isPermanentJournalFailure } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-recovery-retry'
 import type * as pending from '../../native-chat/agent-session-wire/delivery/structured-agent-session-pending-gone-run-commit'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
-import {
-  scanClaudeUsageLimitProof,
-  type ClaudeTranscriptTurnEnd
-} from './claude-transcript-turn-end'
+import { scanClaudeUsageLimitProof } from './claude-usage-limit-proof'
+import type { ClaudeTranscriptTurnEnd } from './claude-transcript-turn-end'
 import { isStructuredAgentSessionCommandTurnId } from '../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
 import { claudeTranscriptPromptUuids } from './claude-transcript-item-reader'
 import { readClaudeTranscriptTail } from './claude-transcript-tail'
