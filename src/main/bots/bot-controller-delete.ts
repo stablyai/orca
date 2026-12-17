@@ -7,6 +7,7 @@ import {
   requireBotStore,
   requireStoredBot
 } from './bot-controller-store'
+import { suspendBotOwnSkillsSync } from './bot-own-skills-suspend'
 import { assertBotOwnsHome, botHomeFolder } from './bot-home'
 
 export async function deleteStoredBot(
@@ -33,11 +34,13 @@ export async function deleteStoredBot(
     // Stops the workspace's processes, which could otherwise hold the folder open.
     await deps.deleteFolderWorkspace(workspace.id)
   }
-  if (deleteFolder) {
-    // Before the record goes, so a failed removal can be retried.
-    await deps.filesystem.removeTree(folderPath)
-  }
-  store.removeBot(bot)
+  await suspendBotOwnSkillsSync(botId, folderPath, async () => {
+    if (deleteFolder) {
+      // Before the record goes, so a failed removal can be retried.
+      await deps.filesystem.removeTree(folderPath)
+    }
+    store.removeBot(bot)
+  })
   try {
     await persistBotStore(store)
   } catch (error) {

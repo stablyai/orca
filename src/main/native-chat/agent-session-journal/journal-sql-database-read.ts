@@ -1,3 +1,6 @@
+import { journalChatEpoch } from './journal-sql-read-transaction'
+import { JournalSqlScope } from './journal-sql-scope'
+import { readJournalDomainTurnRanSince } from './journal-domain-send-and-prompt-reads'
 import type Database from '../../sqlite/sync-database'
 import { readPRWatchStorage } from '../../github/pr-watch/pr-watch-storage'
 import { readRewindCheckpointStorage } from '../checkpoints/rewind-checkpoint-sqlite'
@@ -14,12 +17,7 @@ import { JOURNAL_LEGACY_SOURCE_RECEIPT } from './database/journal-legacy-source-
 import { JOURNAL_LEGACY_REVISIONS_KEPT } from './database/journal-legacy-reconcile'
 import { readMeta } from './database/journal-legacy-reconcile-marks'
 import { readDeletedChats } from './journal-deleted-chats'
-import {
-  hasUnsentJournalConnectorReply,
-  readConnectorAnswerIndex,
-  readJournalConnectorReplies,
-  readOwedJournalConnectorReplies
-} from './connector-replies/journal-connector-replies-read'
+import * as replies from './connector-replies/journal-connector-replies-read'
 import { prepareOversizedStoredOutputRow } from './journal-stored-output-oversized'
 import {
   readJournalSqlRunningRootChats,
@@ -92,7 +90,7 @@ function read(
     case 'connector-replies':
       return {
         kind: 'connector-replies',
-        rows: readJournalConnectorReplies(
+        rows: replies.readJournalConnectorReplies(
           db,
           operation.sessionId,
           operation.keys !== undefined || operation.unfilledOnly
@@ -106,7 +104,7 @@ function read(
     case 'connector-reply-unsent':
       return {
         kind: 'connector-reply-unsent',
-        unsent: hasUnsentJournalConnectorReply(
+        unsent: replies.hasUnsentJournalConnectorReply(
           db,
           operation.sessionId,
           operation.conversation,
@@ -114,28 +112,28 @@ function read(
         )
       }
     case 'connector-answer-index':
-      return { kind: operation.kind, rows: readConnectorAnswerIndex(db, operation.account) }
+      return { kind: operation.kind, rows: replies.readConnectorAnswerIndex(db, operation.account) }
     case 'connector-replies-owed':
       return {
         kind: 'connector-replies',
-        rows: readOwedJournalConnectorReplies(
+        rows: replies.readOwedJournalConnectorReplies(
           db,
           operation.account,
           operation.after,
           operation.limit
         )
       }
+    case 'turn-overlaps': {
+      const ran = operation.chats.map(({ sessionId, openedAt }) => {
+        const epoch = journalChatEpoch(db, sessionId)
+        return epoch === null
+          ? null
+          : readJournalDomainTurnRanSince(new JournalSqlScope(db, sessionId, epoch), openedAt)
+      })
+      return { kind: operation.kind, ran }
+    }
     case 'epoch':
-      return {
-        kind: 'epoch',
-        epoch:
-          db
-            .prepare(
-              'SELECT epoch FROM journal_chat_state WHERE session_id=? AND epoch IS NOT NULL'
-            )
-            .get(operation.sessionId)
-            ?.epoch?.toString() ?? null
-      }
+      return { kind: 'epoch', epoch: journalChatEpoch(db, operation.sessionId) }
     case 'legacy-compares':
       return {
         kind: 'legacy-compares',
@@ -153,14 +151,20 @@ function read(
         operation.after === null
           ? db
               .prepare(
-                `SELECT session_id FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
+                `SELECT session_id,epoch FROM journal_chat_state c WHERE ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`
               )
               .all()
           : db
-              .prepare(`SELECT session_id FROM journal_chat_state c
+              .prepare(`SELECT session_id,epoch FROM journal_chat_state c
                 WHERE session_id>? AND ${UNFAILED_COPY} ORDER BY session_id LIMIT 32`)
               .all(operation.after)
-      return { kind: 'sessions', sessionIds: rows.map((row) => String(row.session_id)) }
+      return {
+        kind: 'sessions',
+        sessions: rows.map((row) => ({
+          sessionId: String(row.session_id),
+          epoch: row.epoch == null ? null : String(row.epoch)
+        }))
+      }
     }
     case 'retired-heads': {
       // A pass ends at the highest key pending when it began, so later arrivals can't extend it.

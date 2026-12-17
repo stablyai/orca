@@ -32,7 +32,7 @@ import type {
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { useStatusBarMenuFocusHandoff } from '../usage/ProviderDetailsMenu'
+import { useStatusBarMenuFocusHandoff } from '../usage/status-bar-menu-handoff'
 import { AccountSwitchRowItem } from './AccountSwitchRowItem'
 import { providerChatAccountControl, type ChatAccountAction } from './ProviderAccountChatButton'
 

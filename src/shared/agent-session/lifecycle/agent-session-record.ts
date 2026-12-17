@@ -172,8 +172,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   forkedFrom?: AgentSessionForkedFrom
   /** Key of the host-owned instructions this provider context was confirmed to hold; absent: unknown. */
   instructionsKey?: string
-  /** Keys of home files and recent-chats digest this provider context was confirmed to hold. */
-  botContextKeys?: { soul?: string; memory?: string; recentChats?: string }
+  /** Keys of home files, recent-chats digest, and idle-item notes this provider context holds. */
+  botContextKeys?: { soul?: string; memory?: string; recentChats?: string; idleItems?: string }
   lease: AgentSessionLease
   createdAt: number
   updatedAt: number

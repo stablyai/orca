@@ -155,6 +155,24 @@ describe('an In progress item nothing runs for', () => {
     expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
   })
 
+  it('keeps the full in-memory memo when 12 stuck items exceed the 128-char persisted key', () => {
+    const memo = new Map<string, Map<number, string>>()
+    const stuck = Array.from({ length: 12 }, (_, i) => ({
+      number: 101 + i,
+      key: `e${4000 + i}`,
+      chatId: 'chat'
+    }))
+    const sessionForChat = (id: string) => id
+    const first = botIdleItemsNote(memo, 'chat', stuck, sessionForChat)
+    expect(first?.text).toContain('Items 101, 102')
+    expect(first?.idleKey?.length).toBeLessThanOrEqual(128)
+    first?.given()
+
+    for (let turn = 2; turn <= 6; turn += 1) {
+      expect(botIdleItemsNote(memo, 'chat', stuck, sessionForChat, first?.idleKey)).toBeNull()
+    }
+  })
+
   it('points to worker-start --terminal --item when a terminal agent is already doing the work', () => {
     const sessionForChat = (id: string) => id
     const single = botIdleItemsNote(
