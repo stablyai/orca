@@ -6,7 +6,7 @@ import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
 import { buildResolvedPromptCard } from './lark-cards'
 import type { LarkAppCredential } from './lark-credential-store'
-import { asLarkString } from './lark-http-transport'
+import { asLarkNumber, asLarkString } from './lark-http-transport'
 import { extractLarkMessageText, parseLarkConversationExternalId } from './lark-message-text'
 import { LarkPairingCodeBook } from './lark-pairing-codes'
 import type { LarkPendingPrompt, LarkRouterDeps } from './lark-router-types'
@@ -185,7 +185,17 @@ export class LarkRouter {
       if (!externalId || !parsed || parsed.appId !== app.appId) {
         return toast('warning', 'This stop button does not belong to this bot.')
       }
-      const stopped = await this.deps.onStopRequested?.(app.appId, externalId, event.openMessageId)
+      const rawTurnId = asLarkString(event.actionValue.turnId)
+      const turnId =
+        rawTurnId !== undefined && /^\d+$/.test(rawTurnId)
+          ? Number(rawTurnId)
+          : asLarkNumber(event.actionValue.turnId)
+      const stopped = await this.deps.onStopRequested?.(
+        app.appId,
+        externalId,
+        event.openMessageId,
+        turnId
+      )
       return stopped ? toast('info', 'Stopping…') : toast('info', 'No active turn to stop.')
     }
     if (action !== 'answer') {

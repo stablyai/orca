@@ -11,6 +11,7 @@ import { buildStatusCard, type LarkCardStep } from './lark-cards'
 import { doneLarkTurnStepFields, type LarkTurnActivityState } from './lark-turn-progress'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
+import type { LarkRoutedMessage } from './lark-router-types'
 import type { LarkStateStore } from './lark-state-store'
 import {
   acquireStatusCardUpdate,
@@ -58,7 +59,11 @@ export function createLarkTurnUi(p: {
       const card = buildStatusCard({
         statusText: 'Thinking…',
         canStop: true,
-        stopValue: { action: 'stop', externalId: s.externalId }
+        stopValue: {
+          action: 'stop',
+          externalId: s.externalId,
+          ...(s.turnId !== undefined ? { turnId: String(s.turnId) } : {})
+        }
       })
       return client
         ? (
@@ -94,6 +99,33 @@ export function createLarkTurnUi(p: {
       stateStore
         .listPendingStatusCards(appId)
         .map((c) => ({ statusRef: c.messageId, deliveryIds: c.deliveryIds }))
+  })
+}
+
+export function openLarkMessageTurn(
+  turnUi: LarkTurnUi,
+  stateStore: LarkStateStore,
+  client: LarkRestClient,
+  routed: LarkRoutedMessage,
+  externalId: string,
+  statusMessageId?: string,
+  replyToMessageId?: string
+): Promise<LarkTurnSlot> {
+  const { appId } = routed.app
+  const { messageId } = routed.event
+  return openLarkTurn(turnUi, stateStore, client, {
+    accountId: appId,
+    externalId,
+    deliveryId: messageId,
+    existingStatusRef: statusMessageId,
+    meta: {
+      appId,
+      botName: routed.bot.name,
+      chatId: routed.event.chatId,
+      replyToMessageId: routed.isGroup ? replyToMessageId : undefined,
+      isGroup: routed.isGroup,
+      inboundMessageId: messageId
+    }
   })
 }
 
@@ -167,50 +199,60 @@ function collectAnswered(
   const answered = new Set(deliveryIds)
   const byId = new Map<string, CollectedStatusCard>()
   const parsed = parseLarkConversationExternalId(externalId)
-  if (parsed && stateStore) {
-    for (const card of stateStore.listPendingStatusCards(parsed.appId, externalId)) {
-      if (
-        card.deliveryIds.some((id) => answered.has(id)) &&
-        (!card.patchedAnswerDeliveryId || card.patchedAnswerDeliveryId === answerId)
-      ) {
-        byId.set(card.messageId, {
-          appId: card.appId,
-          messageId: card.messageId,
-          alreadyPatched: Boolean(
-            card.patchConfirmed && answerId && card.patchedAnswerDeliveryId === answerId
-          ),
-          createdAt: card.createdAt,
-          ...(card.steps?.length ? { steps: card.steps } : {}),
-          ...(card.stepCount !== undefined ? { stepCount: card.stepCount } : {}),
-          ...(card.stepCountCapped ? { stepCountCapped: true } : {})
-        })
-      }
-    }
-  }
-  // Clear in-memory statusRef synchronously before any await so live activity or turn-ended won't race it.
+  // Handle live slots first so trimmed deliveryIds update stateStore synchronously before reading it.
   for (const s of Array.from(turnUi.turns.get(externalId) ?? [])) {
     const cardId = s.statusRef
     if (!cardId || !s.deliveryIds.some((id) => answered.has(id))) {
       continue
     }
-    turnUi.detachStatusStop(s.accountId, cardId, s.turnId, true)
-    s.statusRef = undefined
-    clearTrailingPatchTimer(s.meta)
-    const live = doneLarkTurnStepFields(s.meta)
-    const existing = byId.get(cardId)
-    if (existing) {
-      if (live.steps) {
-        Object.assign(existing, live)
-      }
+    if (turnUi.trimSlotDeliveries(s, answered)) {
+      void turnUi.persist(s)
       continue
     }
+    turnUi.shiftTurn(externalId, s)
+    s.statusRef = undefined
     byId.set(cardId, {
       appId: parsed?.appId ?? s.accountId,
       messageId: cardId,
       alreadyPatched: false,
       createdAt: s.startedAt,
-      ...live
+      ...doneLarkTurnStepFields(s.meta)
     })
+  }
+  if (parsed && stateStore) {
+    for (const card of stateStore.listPendingStatusCards(parsed.appId, externalId)) {
+      if (!card.deliveryIds.some((id) => answered.has(id))) {
+        continue
+      }
+      const remaining = card.deliveryIds.filter((id) => !answered.has(id))
+      if (remaining.length > 0) {
+        stateStore.upsertPendingStatusCard({ ...card, deliveryIds: remaining })
+        continue
+      }
+      if (card.patchedAnswerDeliveryId && card.patchedAnswerDeliveryId !== answerId) {
+        byId.delete(card.messageId)
+        continue
+      }
+      const live = byId.get(card.messageId)
+      byId.set(card.messageId, {
+        appId: card.appId,
+        messageId: card.messageId,
+        alreadyPatched: Boolean(
+          card.patchConfirmed && answerId && card.patchedAnswerDeliveryId === answerId
+        ),
+        createdAt: card.createdAt,
+        ...(card.steps?.length ? { steps: card.steps } : {}),
+        ...(card.stepCount !== undefined ? { stepCount: card.stepCount } : {}),
+        ...(card.stepCountCapped ? { stepCountCapped: true } : {}),
+        ...(live?.steps
+          ? {
+              steps: live.steps,
+              ...(live.stepCount !== undefined ? { stepCount: live.stepCount } : {}),
+              ...(live.stepCountCapped ? { stepCountCapped: true } : {})
+            }
+          : {})
+      })
+    }
   }
   return [...byId.values()]
 }
