@@ -5,7 +5,7 @@ import type {
 import { memo, useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { shallow, useShallow } from '@/store/shallow'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { useAppStore } from '@/store/index'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getIndexedReposById } from '@/store/repos/repository-catalog-index'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -79,7 +79,8 @@ const TextActionPicker = memo(
   function TextActionPicker(props: TextActionPickerProps) {
     const t = useTranslate()
     useUiLanguageRevision()
-    const settings = useAppStore(
+    const settings = useAppStoreFields(
+      ['settings'],
       useShallow(
         (state) =>
           state.settings && {
@@ -92,8 +93,8 @@ const TextActionPicker = memo(
     )
     const repoId = props.repoId
     // The cached index keeps store publications from rescanning every repository per card.
-    const repo = useAppStore((state) =>
-      repoId ? getIndexedReposById(state.repos, repoId)[0] : undefined
+    const repo = useAppStoreKey('repos', (repos) =>
+      repoId ? getIndexedReposById(repos, repoId)[0] : undefined
     )
     const operation = AI_TEXT_ACTION_IDS.find((id) => id === props.actionId)
     if (!operation) {

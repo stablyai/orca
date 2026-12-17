@@ -1,5 +1,4 @@
 import { createContext } from 'react'
-import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
@@ -34,27 +33,7 @@ const DELETE_POSITION_RESTORE_STABLE_FRAMES = 6
 // Keep the closing picker mounted through its PopoverContent exit animation.
 export const PARENT_PICKER_EXIT_ANIMATION_MS = 200
 
-// Closed menus reuse empty identities so teardown map churn cannot wake their subscriptions.
-export const EMPTY_TABS_BY_WORKTREE: AppState['tabsByWorktree'] = {}
-export const EMPTY_PTY_IDS_BY_TAB_ID: AppState['ptyIdsByTabId'] = {}
-export const EMPTY_BROWSER_TABS_BY_WORKTREE: AppState['browserTabsByWorktree'] = {}
-export const EMPTY_UNIFIED_TABS_BY_WORKTREE: AppState['unifiedTabsByWorktree'] = {}
-export const EMPTY_AGENT_STATUS_BY_PANE_KEY: AppState['agentStatusByPaneKey'] =
-  acceptedAgentStatuses()
-export const EMPTY_STRUCTURED_CHAT_SLEPT_AT: AppState['structuredChatSleptAtByPaneKey'] = {}
-export const EMPTY_DELETE_STATE_BY_WORKTREE_ID: AppState['deleteStateByWorktreeId'] = {}
-export const EMPTY_WORKTREE_LINEAGE_BY_ID: AppState['worktreeLineageById'] = {}
-export const EMPTY_WORKSPACE_LINEAGE_BY_CHILD_KEY: AppState['workspaceLineageByChildKey'] = {}
-export const EMPTY_CROSS_STORE_LINEAGE_BY_STORE_KEY: AppState['crossStoreLineageByStoreKey'] = {}
 export const EMPTY_CYCLIC_LINEAGE_IDS: ReadonlySet<string> = new Set()
-export const EMPTY_WORKTREES: readonly Worktree[] = []
-export const EMPTY_WORKTREE_MAP: ReadonlyMap<string, Worktree> = new Map()
-export const EMPTY_REPO_MAP: ReadonlyMap<string, Repo> = new Map()
-
-// Return the shared empty reference while closed; open menus read current maps.
-export function selectMenuScopedMap<T>(menuOpen: boolean, live: T, empty: T): T {
-  return menuOpen ? live : empty
-}
 
 // Reveal Developer on Option/Alt at right-click; altKey works across macOS, Windows and Linux.
 export function shouldRevealWorktreeDeveloperMenu(args: {

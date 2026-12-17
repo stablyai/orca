@@ -161,7 +161,7 @@ const senderSchema = lazyZodSchema(() =>
     agent: salvagedOptional('agent', z.string().min(1).max(AGENT_TYPE_MAX_LENGTH)),
     relation: salvagedOptional('relation', z.enum(['worker', 'coordinator', 'none'])),
     toConversation: salvagedOptional('toConversation', z.literal(true)),
-    answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1).max(128)),
+    answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1)),
     bot: salvagedOptional('bot', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),

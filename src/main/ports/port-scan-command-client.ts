@@ -70,13 +70,18 @@ export class PortScanCommandClient {
     command: string,
     args: string[],
     darwinOperation?: DarwinPortScanOperation,
-    linuxSocketInodes?: number[]
+    linuxSocketInodes?: number[],
+    deadline?: number
   ): Promise<PortScanCommandResult> {
+    if (deadline !== undefined && performance.now() >= deadline) {
+      throw new Error('Port ownership verification timed out.')
+    }
     const response = await this.requests.dispatch(
       (id) => ({
         id,
         command,
         args,
+        deadline,
         ...(darwinOperation ? { darwinOperation } : {}),
         ...(linuxSocketInodes ? { linuxSocketInodes } : {})
       }),
@@ -118,8 +123,9 @@ export function runPortScanCommand(
   command: string,
   args: string[],
   darwinOperation?: DarwinPortScanOperation,
-  linuxSocketInodes?: number[]
+  linuxSocketInodes?: number[],
+  deadline?: number
 ): Promise<PortScanCommandResult> {
   sharedClient ??= new PortScanCommandClient({ workerFactory: defaultWorkerFactory })
-  return sharedClient.run(command, args, darwinOperation, linuxSocketInodes)
+  return sharedClient.run(command, args, darwinOperation, linuxSocketInodes, deadline)
 }

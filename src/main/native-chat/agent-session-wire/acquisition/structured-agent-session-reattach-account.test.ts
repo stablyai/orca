@@ -29,9 +29,20 @@ it.each([true, false])('opens a kept child with only its proved home (known=%s)'
         return {
           ...(await adapter.acquire(input)),
           ...(kept
-            ? { reattached: true as const, accountHome: selected, accountKey: 'b' }
+            ? {
+                launchAccount: { kind: 'kept' as const },
+                accountHome: selected,
+                accountKey: 'b'
+              }
             : known
-              ? { accountHome: first }
+              ? {
+                  launchAccount: {
+                    kind: 'fresh' as const,
+                    route: 'system' as const,
+                    accountHome: first
+                  },
+                  accountHome: first
+                }
               : {})
         }
       },

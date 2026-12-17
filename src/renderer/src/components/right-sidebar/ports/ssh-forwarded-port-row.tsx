@@ -9,6 +9,7 @@ import {
 } from '@/lib/workspace-ports/workspace-port-urls'
 import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { copyPortText } from './copy-port-text'
 import { removePortForward, type PortForwardOwner } from './port-forward-owner'
 
 export function SshForwardedPortRow({
@@ -38,7 +39,7 @@ export function SshForwardedPortRow({
   }, [entry.id, mountedRef, owner])
 
   const handleCopy = useCallback(() => {
-    void window.api.ui.writeClipboardText(forwardedAddress)
+    void copyPortText(forwardedAddress)
   }, [forwardedAddress])
 
   const handleOpenBrowser = useCallback(
