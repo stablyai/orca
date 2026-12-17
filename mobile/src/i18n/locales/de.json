@@ -613,7 +613,7 @@
       "explanation": "Beim Fortfahren prüft der Agent zuerst, ob sein letzter Schritt abgeschlossen wurde."
     },
     "restartNote": {
-      "continued": "Orca hat diesen Agenten nach einem Neustart zum Fortfahren aufgefordert. Dein eigener Prompt wurde nicht erneut gesendet.",
+      "continued": "Orca hat den Agenten nach dem Neustart gebeten fortzufahren.",
       "refused": "Orca konnte diesen Chat nach dem Neustart nicht fortsetzen. Eine Nachricht senden, um ihn fortzusetzen.",
       "unconfirmed": "Orca hat diesen Agenten nach dem Neustart zum Fortfahren aufgefordert, konnte aber nicht bestätigen, dass er es getan hat. Vor einer weiteren Nachricht seine letzte Antwort prüfen.",
       "notConnected": "Orca konnte diesen Chat nach dem Neustart nicht wiederverbinden und hat den Agenten daher nicht zum Fortfahren aufgefordert."
@@ -4917,6 +4917,11 @@
         "heading": "NUTZUNG IN PROZENT",
         "description": "Nutzungsbalken auf der Startseite und unter „Konten“ zeigen, wie viel von jedem Limit verbraucht oder übrig ist. Wird auf diesem Smartphone gespeichert."
       },
+      "files": {
+        "compactFolders": "Kompakte Ordner",
+        "heading": "Dateien",
+        "compactFoldersDescription": "Verschachtelte Ordner in einer Zeile anzeigen, z. B. src/main/kotlin."
+      },
       "theme": {
         "dark": "Dunkel",
         "description": "„System“ übernimmt den hellen oder dunklen Modus des Geräts.",
@@ -5100,13 +5105,13 @@
         "forgot": "Vergessen: {{fact}}",
         "forgotMany": "{{count}} Zeilen vergessen",
         "kept": "Orca · {{chat}} hat es überschrieben",
-        "keptMany": "{{count}} Zeilen behalten, die andere Chats überschrieben haben",
+        "keptMany": "{{count}} Zeilen behalten, die von anderen Chats überschrieben wurden",
         "keptOne": "Eine Zeile behalten, die ein anderer Chat überschrieben hat",
         "owner": "Du, in den Einstellungen",
         "secret": "{{author}} · Kann nicht rückgängig gemacht werden: Die Änderung enthielt vertrauliche Daten",
         "tidied_one": "{{count}} Zeile aufgeräumt",
         "tidied_other": "{{count}} Zeilen aufgeräumt",
-        "tidyUp": "Aufräumen · „Rückgängig“ stellt den vorherigen Zustand von MEMORY.md wieder her",
+        "tidyUp": "Aufräumen · „Rückgängig“ macht alle zugehörigen Änderungen an MEMORY.md rückgängig",
         "undo": "Rückgängig gemacht"
       },
       "githubStatus": {
@@ -8830,7 +8835,8 @@
       "needsYouCount": "{{count}} mit Rückfrage",
       "open": "Öffnen",
       "delete": "Chat löschen",
-      "noMessages": "Noch keine Nachrichten"
+      "noMessages": "Noch keine Nachrichten",
+      "kindConnector": "{{source}}-Chat"
     },
     "panel": {
       "needYou_one": "{{count}} braucht dich",
@@ -9766,10 +9772,16 @@
     "list": {
       "updateOrcaOn": "Orca auf {{host}} aktualisieren",
       "cantReach": "{{host}} ist nicht erreichbar. Seine Bots erscheinen, sobald der Host wieder erreichbar ist.",
+      "waitingFor": "Warten auf {{host}}…",
+      "notConnected": "{{host}} ist nicht verbunden. Auf dem Computer prüfen.",
+      "checkOnComputer": "{{host}} auf dem Computer prüfen.",
+      "wslStopped": "{{host}} ist gestoppt. Auf dem Computer starten.",
+      "wslUnavailable": "{{host}} ist nicht verbunden. Auf dem Computer öffnen.",
+      "discoveryFailed": "Server konnten nicht geprüft werden. Zum Wiederholen nach unten ziehen.",
       "noBotsYet": "Noch keine Bots.",
       "offline": "Offline",
       "offEnd": "Bots sind auf {{host}} ausgeschaltet.",
-      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
+      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden. Zum Wiederholen nach unten ziehen.",
       "updateToSee": "Aktualisiere Orca auf {{host}}, um seine Bots zu sehen.",
       "showMore": "{{count}} weitere anzeigen",
       "showMoreBots_one": "{{count}} weiteren Bot anzeigen",
@@ -9785,6 +9797,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
+      "loadingStatus": "Bots werden geladen…",
+      "loadingShort": "Wird geladen…",
       "newBot": "Neuer Bot",
       "reorderTitle": "Bots neu anordnen",
       "reorder": "Neu anordnen…"
@@ -10082,5 +10096,27 @@
     "claudeUnrenderableContent": "Claude hat Inhalte gesendet, die Orca noch nicht anzeigen kann",
     "commandNotStarted": "Der Befehl wurde noch nicht gestartet.",
     "piDialogTooLarge": "Pi hat einen Dialog angefordert, der zu groß war oder das Limit für offene Dialoge überschritten hat, daher hat Orca ihn abgebrochen."
+  },
+  "workspaceRepos": {
+    "defaults": "Projektstandards",
+    "load": "Repos konnten nicht geladen werden. Beim Erstellen werden die Projektstandards verwendet.",
+    "retry": "Erneut versuchen",
+    "title": "Repos",
+    "baseLabel": "Basis",
+    "base": "Basis-Branch für {{repo}}",
+    "default": "Standard-Branch"
+  },
+  "taskReview": {
+    "repos": "Repos",
+    "conflict": "Konflikt",
+    "new": "Nicht versioniert",
+    "both": "Vorgemerkt + nicht vorgemerkt",
+    "staged": "Vorgemerkt",
+    "modified": "Nicht vorgemerkt",
+    "noDiff": "Keine Textvorschau verfügbar",
+    "retry": "Erneut versuchen",
+    "summary": "Repos {{repos}} · Änderungen {{files}}",
+    "unavailable": "Keine Checkouts verfügbar",
+    "clean": "Keine Änderungen"
   }
 }
