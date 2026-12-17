@@ -4,13 +4,21 @@ import {
 } from '../../../../../src/shared/markdown/markdown-code-span-runs'
 import {
   decodeMarkdownEntities,
+  entityStartBefore,
   escapeAttr,
   escapeHtml,
   escapeLiteralHtml
 } from './markdown-escaping'
 import { routeMarkdownHref } from '../../markdown/links/markdown-href-routing'
 import { flanking, isSpaceAt } from './markdown-emphasis-boundaries'
-import { scanUrl, scanImg, scanLink, type SearchCursor } from './markdown-inline-scanners'
+import {
+  bareUrlLinkEnd,
+  createParenCloseLookup,
+  scanUrl,
+  scanImg,
+  scanLink,
+  type SearchCursor
+} from './markdown-inline-scanners'
 import { UNDERSCORE_DELIMITER_ATTRIBUTE } from './markdown-emphasis-emit'
 import { getDelimStream, type InlineDelimiterStream } from './markdown-inline-delimiters'
 
@@ -20,11 +28,20 @@ export const WORKSPACE_IMAGE_PATH_ATTRIBUTE = 'data-workspace-path'
 /** Holds the URL a bare-URL link was rendered from. */
 export const BARE_URL_LINK_ATTRIBUTE = 'data-bare-url'
 
+/** Holds the punctuation the source had right after a bare URL, which the reader took as that URL's end rather than as markup. */
+export const BARE_URL_TAIL_ATTRIBUTE = 'data-bare-url-tail'
+
 /** Marks a list item's line break that came from the source, with the wrapped lines' indent measured from the marker's content column. */
 export const WRAP_INDENT_ATTRIBUTE = 'data-wrap-indent'
 
 /** Marks a list item's `<br>` tag written in the source, which is never the browser's caret placeholder. */
 export const SOURCE_BREAK_ATTRIBUTE = 'data-source-break'
+
+/** Marks a list item whose source held a fence or a block after a blank line, so it saves block by block rather than as one line. */
+export const ITEM_BLOCKS_ATTRIBUTE = 'data-item-blocks'
+
+/** Marks a nested list item with a blank line above it in the source, so its list stays loose when saved. */
+export const BLANK_BEFORE_ATTRIBUTE = 'data-blank-before'
 
 export { UNDERSCORE_DELIMITER_ATTRIBUTE }
 
@@ -34,6 +51,23 @@ function imageSourceAttribute(href: string): string {
       ? WORKSPACE_IMAGE_PATH_ATTRIBUTE
       : 'src'
   return `${name}="${escapeAttr(href)}"`
+}
+
+function opensAngleBefore(text: string, index: number): boolean {
+  if (text.charCodeAt(index - 1) === 60 /* < */) {
+    return true
+  }
+  const reference = entityStartBefore(text, index)
+  return reference !== -1 && decodeMarkdownEntities(text.slice(reference, index)) === '<'
+}
+
+/** A bare URL's link and the punctuation left after it, as the page holds them. */
+export function bareUrlHtml(url: string, tail: string): string {
+  const link = escapeLiteralHtml(url)
+  const href = link.replace(/\r\n?|\n/g, ' ')
+  const text = escapeLiteralHtml(tail)
+  const tailAttribute = text ? ` ${BARE_URL_TAIL_ATTRIBUTE}="${text}"` : ''
+  return `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}"${tailAttribute}>${link}</a>${text}`
 }
 
 function linkTarget(target: string): [string, string] {
@@ -52,7 +86,7 @@ function formatCodeSpan(rawCode: string): string {
 const CLEAR_REGEXP_INPUT = /^/
 const LARGE_INPUT_THRESHOLD = 4096
 
-// Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and O(n)-total image/link/URL scans.
+// Single-pass O(n) inline tokenizer with online CommonMark emphasis resolution and linear-bounded image/link/URL scans.
 export function renderInline(text: string, allowLineBreaks = false, insideLink = false): string {
   const pattern = /\\[\\*_[](?:\\[\\*_[])*|`+|https?:\/\/|<[bB][rR][ \t]*\/?>|\*+|_+|~~+|!\[|\[/g
   const firstMatch = pattern.exec(text)
@@ -67,7 +101,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
   let failedCodeSpans: Set<number> | null = null
   let stream: InlineDelimiterStream | null = null
   const bracketCursor: SearchCursor = [-2, text.length]
-  const parenCursor: SearchCursor = [-2, text.length]
+  const closeParenFor = createParenCloseLookup(text)
   let output = ''
   let lineId = 0
   let underscoreId = 0
@@ -136,7 +170,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       lastWasBreak = false
       pattern.lastIndex = lastIndex = spanEnd
     } else if (code0 === 33 /* ! */) {
-      const img = scanImg(text, start, bracketCursor, parenCursor)
+      const img = scanImg(text, start, bracketCursor, closeParenFor)
       if (!img) {
         continue
       }
@@ -148,7 +182,7 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       if (insideLink) {
         continue
       }
-      const [link, crossed] = scanLink(text, start, getCodeSpans, parenCursor, failedCodeSpans)
+      const [link, crossed] = scanLink(text, start, getCodeSpans, closeParenFor, failedCodeSpans)
       if (!link) {
         if (crossed) {
           failedCodeSpans ??= new Set()
@@ -171,10 +205,13 @@ export function renderInline(text: string, allowLineBreaks = false, insideLink =
       )
       const rawUrl = text.slice(start, urlEnd)
       if (!insideLink && urlEnd > end) {
-        const href = escapeAttr(rawUrl)
-        appendChunk(
-          `<a href="${href}" ${BARE_URL_LINK_ATTRIBUTE}="${href}">${escapeHtml(rawUrl)}</a>`
-        )
+        // Split as shown, so a character reference is never cut in half.
+        const url = decodeMarkdownEntities(rawUrl)
+        // `<url>` gives the address exactly, however its `<` is spelled.
+        const exact = text.charCodeAt(urlEnd) === 62 && opensAngleBefore(text, start)
+        const linkEnd = exact ? url.length : bareUrlLinkEnd(url)
+        // The tail stays literal text, never delimiters: the rest of the line reads as it did with the tail in the link.
+        appendChunk(bareUrlHtml(url.slice(0, linkEnd), url.slice(linkEnd)))
       } else {
         appendChunk(escapeHtml(rawUrl))
       }

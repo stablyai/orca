@@ -1,20 +1,16 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { appendReturnedDraftText } from '../../../../../../src/shared/native-chat/input/drafts/returned-draft-text'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import type { MobileNativeChatInputLockReason } from '../../MobileNativeChatView'
 import { useSettledMobileNativeChatInputLock } from '../field/use-mobile-native-chat-input-lease'
 import {
   mobileNativeChatDraftDestination,
   readMobileNativeChatDraftInputs,
-  returnMobileNativeChatDraftAttachments,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
 import {
   readMobileNativeChatPickedSkills,
   readMobileNativeChatSkillOrigin,
-  recordMobileNativeChatSkillPick,
-  restoreMobileNativeChatPickedSkills,
   setMobileNativeChatDraftText
 } from '../drafts/mobile-native-chat-draft-store'
 import { recordTerminalInputHistory } from '../../../../terminal/history/terminal-input-history'
@@ -29,6 +25,7 @@ import {
   useMobileNativeChatOfflineSends,
   type MobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
+import { useMobileOfflineQueuedEdit } from './use-mobile-offline-queued-edit'
 
 type Send = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 
@@ -47,8 +44,8 @@ export type MobileNativeChatOfflineQueue = {
   sendNow: (id: string) => Promise<boolean>
   remove: (ids: string[]) => Promise<boolean>
   resume: () => Promise<boolean>
-  /** Takes a queued message back into the composer. */
-  edit: (id: string) => Promise<boolean>
+  edit: ReturnType<typeof useMobileOfflineQueuedEdit>['begin']
+  editor: ReturnType<typeof useMobileOfflineQueuedEdit>['editor']
 }
 
 /** Sends typed while the desktop is out wait here, in order, and go once the chat can send again. */
@@ -68,6 +65,7 @@ export function useMobileNativeChatOfflineQueue(args: {
   // Wait out the settle too, so a connection that blinks back doesn't send into a stale chat.
   const ready = inputLockReason === null && lockReason === null && !held
   const sends = useMobileNativeChatOfflineSends(scope)
+  const { begin: edit, editor } = useMobileOfflineQueuedEdit(scope, sends)
   const sendRef = useRef(send)
   useLayoutEffect(() => {
     sendRef.current = send
@@ -76,8 +74,9 @@ export function useMobileNativeChatOfflineQueue(args: {
   const drainingRef = useRef(false)
 
   const dispatch = useCallback(
-    async (target: string, queued: MobileNativeChatOfflineSend): Promise<boolean> => {
-      if (!beginMobileNativeChatOfflineSend(target, queued.id)) {
+    async (target: string, id: string, manual = false): Promise<boolean> => {
+      const queued = beginMobileNativeChatOfflineSend(target, id, manual)
+      if (!queued) {
         return false
       }
       drainingRef.current = true
@@ -113,8 +112,8 @@ export function useMobileNativeChatOfflineQueue(args: {
 
   const head = sends[0]
   useEffect(() => {
-    if (ready && scope && !draining && head && !head.paused && !head.sending) {
-      void dispatch(scope, head)
+    if (ready && scope && !draining && head && !head.paused && !head.sending && !head.editKey) {
+      void dispatch(scope, head.id)
     }
   }, [dispatch, draining, head, ready, scope])
 
@@ -170,11 +169,10 @@ export function useMobileNativeChatOfflineQueue(args: {
 
   const sendNow = useCallback(
     async (id: string) => {
-      const queued = readMobileNativeChatOfflineSends(scope).find((entry) => entry.id === id)
-      if (!scope || !queued || !ready || drainingRef.current) {
+      if (!scope || !ready || drainingRef.current) {
         return false
       }
-      return dispatch(scope, queued)
+      return dispatch(scope, id, true)
     },
     [dispatch, ready, scope]
   )
@@ -196,35 +194,6 @@ export function useMobileNativeChatOfflineQueue(args: {
     return true
   }, [scope])
 
-  const edit = useCallback(
-    async (id: string) => {
-      const queued = readMobileNativeChatOfflineSends(scope).find((entry) => entry.id === id)
-      if (!scope || !queued) {
-        return false
-      }
-      removeMobileNativeChatOfflineSends(scope, [id])
-      let restored = ''
-      setMobileNativeChatDraftText(scope, (current) => {
-        restored = appendReturnedDraftText(current, queued.text)
-        return restored
-      })
-      returnMobileNativeChatDraftAttachments(
-        mobileNativeChatDraftDestination(scope),
-        queued.images,
-        queued.files
-      )
-      restoreMobileNativeChatPickedSkills(scope, queued.skills)
-      // A picked skill leading the text still reads as chat, as it did when queued.
-      const origin = queued.skillOrigin
-      if (origin && restored.split(/\s/, 1)[0] === origin) {
-        const path = queued.skills.find((skill) => skill.name === origin.slice(1))?.path
-        recordMobileNativeChatSkillPick(scope, { token: origin, ...(path ? { path } : {}) })
-      }
-      return true
-    },
-    [scope]
-  )
-
   return {
     sends,
     ready,
@@ -238,6 +207,7 @@ export function useMobileNativeChatOfflineQueue(args: {
     sendNow,
     remove,
     resume,
-    edit
+    edit,
+    editor
   }
 }

@@ -75,10 +75,13 @@ export async function structuredAgentSessionStartParams(
             'The session lease is not one this host may resume.'
           )
   }
-  const submission = startedFor
+  const startedSubmission = startedFor
     ? await context.sessions.get(sessionId)?.journal.reads.submission(startedFor)
     : undefined
-  const startupOptions = submission && effectiveHandoverExecutionOptions(record, submission)
+  // Pre-switch options captured on a targetless send belong to the outgoing harness, not the switched startup.
+  const startupOptions = startedSubmission
+    ? effectiveHandoverExecutionOptions(record, startedSubmission)
+    : undefined
   return { ok: true, params, ...(startupOptions ? { startupOptions } : {}) }
 }
 

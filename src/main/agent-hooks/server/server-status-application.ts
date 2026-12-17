@@ -135,7 +135,9 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
   protected attachStatusTiming(
     payload: AgentHookEventPayload,
     now = Date.now(),
-    observedAt?: number
+    observedAt?: number,
+    /** The stored row is an ended agent's: its timing is not this run's. */
+    freshRun = false
   ): EnrichedAgentHookEventPayload {
     // Only live submissions open a new turn; cached starts restate historical context.
     if (
@@ -146,9 +148,11 @@ export abstract class AgentHookServerStatusApplication extends AgentHookServerSt
     ) {
       this.activeHookTurnCompletedAtByPaneKey.delete(payload.paneKey)
     }
-    const previous = this.state.lastStatusByPaneKey.get(payload.paneKey) as
-      | EnrichedAgentHookEventPayload
-      | undefined
+    const previous = freshRun
+      ? undefined
+      : (this.state.lastStatusByPaneKey.get(payload.paneKey) as
+          | EnrichedAgentHookEventPayload
+          | undefined)
     const previousTurn = previousCodexTurnContext(previous, payload)
     const commandCodeNewTurn =
       previous !== undefined &&
