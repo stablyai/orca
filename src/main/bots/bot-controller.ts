@@ -17,7 +17,7 @@ import {
 // The bots on this computer, each homed in a folder workspace of the hidden Bots project group.
 import { BOT_IMPORT_REPLY_FILE } from '../../shared/bots/bot-import'
 import { join } from 'node:path'
-import { BOT_AVATAR_FILE, type BotPictureRevision, isUploadAvatar } from '../../shared/bot-avatar'
+import type { BotPictureRevision } from '../../shared/bot-avatar'
 import type { Bot } from '../../shared/bot-types'
 import { botFolderName } from '../../shared/bots/bot-folder-name'
 import { assertBotNameFree, freeBotName } from './bot-free-name'
@@ -37,6 +37,7 @@ import { stampBotLinkOwners } from '../../shared/bot-link-owners'
 import {
   botForManualPicture,
   knownBotPicture,
+  readBotAvatarUpload,
   readBotHomePicture,
   writeBotAvatarImage
 } from './bot-avatar-revision'
@@ -279,15 +280,16 @@ export class BotController {
     })
   }
 
-  /** The uploaded picture's PNG; null when the bot shows a mascot, an emoji or its initial. */
-  async readAvatarImage(botId: string): Promise<Buffer | null> {
-    const bot = requireStoredBot(requireBotStore(this.deps.getStore()), botId)
-    if (!isUploadAvatar(bot.avatar)) {
-      return null
-    }
-    return this.deps.filesystem.readBytes(
-      join(botHomeFolder(bot, this.deps.botsRoot()), BOT_AVATAR_FILE)
+  /** The uploaded picture's PNG and stored avatar label, read together inside the controller queue. */
+  readAvatarUpload(botId: string): Promise<{ png: Buffer | null; avatar: string | null }> {
+    return this.serialize(() =>
+      readBotAvatarUpload(this.deps, requireStoredBot(requireBotStore(this.deps.getStore()), botId))
     )
+  }
+
+  /** The uploaded picture's PNG; null when the bot shows a mascot, an emoji or its initial. */
+  readAvatarImage(botId: string): Promise<Buffer | null> {
+    return this.readAvatarUpload(botId).then((upload) => upload.png)
   }
 
   /** Not a user edit: the Chat module names that person's Home Chat and its agent. Throws

@@ -5,6 +5,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   BOT_AVATAR_FILE,
   isBotAvatarImage,
+  isUploadAvatar,
   parseBotAvatar,
   uploadAvatar
 } from '../../shared/bot-avatar'
@@ -170,4 +171,17 @@ export async function writeBotAvatarImage(
   await homes.filesystem.writeBytes(join(folder, BOT_AVATAR_FILE), png)
   await writeBotHome(homes.filesystem, folder, next)
   return next
+}
+
+export async function readBotAvatarUpload(
+  homes: RevisionHomes,
+  bot: Bot
+): Promise<{ png: Buffer | null; avatar: string | null }> {
+  if (!isUploadAvatar(bot.avatar)) {
+    return { png: null, avatar: null }
+  }
+  const png = await homes.filesystem.readBytes(
+    join(botHomeFolder(bot, homes.botsRoot()), BOT_AVATAR_FILE)
+  )
+  return { png, avatar: bot.avatar }
 }

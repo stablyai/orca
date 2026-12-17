@@ -14,16 +14,17 @@ type AvatarReads = {
   reads: string[]
   // What the paired server answers; null while it is away, so the read fails.
   answer: (() => string | null) | null
+  verified: boolean
 }
-const avatars = vi.hoisted((): AvatarReads => ({ reads: [], answer: null }))
+const avatars = vi.hoisted((): AvatarReads => ({ reads: [], answer: null, verified: true }))
 
 vi.mock('@/lib/bot-catalog', () => ({
-  readBotAvatarPng: async (bot: { id: string }) => {
+  readBotAvatarUpload: async (bot: { id: string }) => {
     avatars.reads.push(bot.id)
     if (!avatars.answer) {
       throw new Error('runtime_unavailable')
     }
-    return avatars.answer()
+    return { png: avatars.answer(), verified: avatars.verified }
   }
 }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
@@ -68,6 +69,7 @@ function mountAvatar(avatar = 'upload:v1', id = `bot-${++nextBot}`) {
 beforeEach(() => {
   avatars.reads = []
   avatars.answer = null
+  avatars.verified = true
   setBotHostListing({ hosts: [{ hostId: 'local', state: 'live' }], updateNeeded: [] })
 })
 
@@ -236,5 +238,24 @@ describe('useBotAvatarLook on a paired server', () => {
     expect(hook.result.current).toMatchObject({ src: 'data:image/png;base64,QQ==', held: false })
     await flush()
     expect(avatars.reads.filter((read) => read === id)).toHaveLength(2)
+  })
+
+  it('renders an unverified older-host picture immediately without permanently poisoning v1 on a v1 -> v2 -> v1 swap', async () => {
+    avatars.verified = false
+    avatars.answer = () => 'VjI='
+    hostIs(CONNECTED)
+    const { id, hook } = mountSwitchingAvatar('upload:v1')
+    await flush()
+    expect(hook.result.current).toMatchObject({ src: 'data:image/png;base64,VjI=', held: false })
+
+    hook.rerender({ avatar: 'upload:v2' })
+    await flush()
+    expect(hook.result.current).toMatchObject({ src: 'data:image/png;base64,VjI=', held: false })
+
+    avatars.answer = () => 'VjE='
+    hook.rerender({ avatar: 'upload:v1' })
+    await flush()
+    expect(hook.result.current).toMatchObject({ src: 'data:image/png;base64,VjE=', held: false })
+    expect(avatars.reads.filter((read) => read === id)).toHaveLength(3)
   })
 })
