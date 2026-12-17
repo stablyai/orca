@@ -25386,6 +25386,12 @@
         "seconds": "{{seconds}}s",
         "minutesSeconds": "{{minutes}}m {{seconds}}s",
         "hoursMinutesSeconds": "{{hours}}h {{minutes}}m {{seconds}}s"
+      },
+      "transcriptAttachments": {
+        "failed": "Couldn't attach that chat's transcript. Try again once the message box is ready.",
+        "label": "Add chat transcripts",
+        "chipLabel": "Attach transcript of {{title}}",
+        "more": "+{{count}} more"
       }
     },
     "tab": {
@@ -25821,7 +25827,12 @@
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "rich text"
+        "composerMarkdownSearchRichText": "rich text",
+        "transcriptAttachmentsTitle": "Offer earlier chats in new chats",
+        "transcriptAttachmentsCopy": "A new chat lists this workspace's earlier chats. Click one to attach its transcript to your first message, so the agent can pick up where it left off.",
+        "transcriptAttachmentsSearchTranscript": "transcript",
+        "transcriptAttachmentsSearchContext": "context",
+        "transcriptAttachmentsSearchHistory": "chat history"
       },
       "voice": {
         "dictationLanguage": {

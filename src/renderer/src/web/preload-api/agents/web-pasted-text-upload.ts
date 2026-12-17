@@ -1,5 +1,5 @@
 import {
-  agentSessionPastedTextName,
+  agentSessionTextAttachmentName,
   type AgentSessionAttachmentClipboardTarget
 } from '../../../../../shared/agent-session/agent-session-attachments'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
@@ -11,19 +11,17 @@ import { saveClipboardImageAsWebAgentSessionAttachment } from './web-agent-sessi
  *  a browser has no local paste folder. */
 export async function savePastedTextAsWebAgentSessionAttachment(args: {
   text: string
+  title?: string
   runtimeEnvironmentId?: string | null
   agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
 }): Promise<string> {
+  const name = agentSessionTextAttachmentName(args.title, Date.now(), createBrowserUuid())
   if (!args.agentSessionAttachment || !args.runtimeEnvironmentId) {
-    return holdBrowserAttachmentFiles([
-      new File([args.text], agentSessionPastedTextName(Date.now(), createBrowserUuid()), {
-        type: 'text/plain'
-      })
-    ])[0]
+    return holdBrowserAttachmentFiles([new File([args.text], name, { type: 'text/plain' })])[0]
   }
   return saveClipboardImageAsWebAgentSessionAttachment(
     await blobToBase64(new Blob([args.text], { type: 'text/plain' })),
     { ...args.agentSessionAttachment, environmentId: args.runtimeEnvironmentId },
-    agentSessionPastedTextName(Date.now(), createBrowserUuid())
+    name
   )
 }

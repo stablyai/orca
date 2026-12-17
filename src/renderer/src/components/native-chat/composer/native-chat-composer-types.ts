@@ -123,6 +123,9 @@ export type NativeChatComposerHandle = {
   /** Dictated text is spaced from the text around the caret. */
   insertTypedText: (text: string, options?: { dictated?: boolean }) => boolean
   insertPastedText?: (text: string) => boolean
+  /** Attaches text still being prepared as a file pill named `title`, e.g. an earlier chat's transcript.
+   *  The pill goes in now and a send waits for it. False when this composer can't hold one. */
+  attachPendingText?: (title: string, load: Promise<string | null>) => boolean
   /** Whether the input is there and enabled, so text given to it lands. */
   acceptsText: () => boolean
   /** Append text after a blank line and place the caret at its end; repeated additions stay separate; `glow` flashes the box once. */

@@ -73,6 +73,7 @@ export function ChatBehaviorSetting({
     entries.composerSpellcheck,
     entries.composerMarkdown,
     entries.composerDetails,
+    entries.transcriptAttachments,
     entries.continueInTerminalButton,
     entries.promptSuggestions,
     entries.shellEnvironment
@@ -88,6 +89,7 @@ export function ChatBehaviorSetting({
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
+  const transcriptAttachments = settings.nativeChatTranscriptAttachments === true
   const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton !== false
   const promptSuggestions = nativeChatShowsPromptSuggestions(settings)
   return (
@@ -298,6 +300,22 @@ export function ChatBehaviorSetting({
           label={entries.composerDetails.title}
           checked={composerDetailsShown}
           onChange={() => updateSettings({ nativeChatComposerDetails: !composerDetailsShown })}
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.transcriptAttachments}
+        id={entries.transcriptAttachments.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.transcriptAttachments.title}
+          description={entries.transcriptAttachments.description}
+          checked={transcriptAttachments}
+          ariaLabel={entries.transcriptAttachments.title}
+          onChange={() =>
+            updateSettings({ nativeChatTranscriptAttachments: !transcriptAttachments })
+          }
         />
       </SearchableSetting>
       <SearchableSetting

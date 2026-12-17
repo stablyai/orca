@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import {
-  agentSessionPastedTextName,
+  agentSessionTextAttachmentName,
   type AgentSessionAttachmentClipboardTarget
 } from '../../../shared/agent-session/agent-session-attachments'
 import { assertClipboardTextWithinLimit } from '../../../shared/clipboard/clipboard-text'
@@ -12,6 +12,8 @@ import type { AgentSessionAttachmentStore } from '../../native-chat/agent-sessio
 
 export type SavePastedTextAsFileArgs = {
   text: string
+  /** Names the file after this, e.g. an attached chat's title; absent saves it as pasted text. */
+  title?: string
   /** With `agentSessionAttachment`: the paired server whose chat stores the file. */
   runtimeEnvironmentId?: string | null
   agentSessionAttachment?: AgentSessionAttachmentClipboardTarget
@@ -26,7 +28,7 @@ export async function savePastedTextAsFile(
   }
   assertClipboardTextWithinLimit(args.text)
   const buffer = Buffer.from(args.text, 'utf8')
-  const name = agentSessionPastedTextName(Date.now(), randomUUID())
+  const name = agentSessionTextAttachmentName(args.title, Date.now(), randomUUID())
   const runtimeEnvironmentId = args.runtimeEnvironmentId?.trim()
   if (runtimeEnvironmentId && args.agentSessionAttachment) {
     return uploadPasteToAgentSessionAttachments(
