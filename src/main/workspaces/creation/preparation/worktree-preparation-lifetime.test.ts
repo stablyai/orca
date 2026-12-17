@@ -3,6 +3,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { addWorktree } from '../../../git/worktrees/creation/worktree-add'
+import {
+  PreparedWorktreeBranchConfigError,
+  finalizePreparedWorktree
+} from '../../../git/worktrees/creation/worktree-create-preparation'
 import { WorktreePreparationOperation } from '../../../git/worktrees/creation/worktree-preparation-operation'
 import { listPreparations, startPreparation } from './worktree-create-preparation-pool'
 import {
@@ -113,6 +118,102 @@ it('gives a checkout its full ready lifetime after slow preparation and then rec
   const checkout = await preparedCheckout()
   await vi.advanceTimersByTimeAsync(5 * 60_000)
   await expectRemoved(checkout)
+})
+
+it('checks out matching branches fresh under includeIf.onbranch while still reusing prepared checkouts for non-matching branches', async () => {
+  await writeFile(
+    join(repoPath, '.gitattributes'),
+    'version.txt text\nartifact.sample filter=demo\n'
+  )
+  await writeFile(join(repoPath, 'artifact.sample'), 'fixture token\n')
+  await git(repoPath, 'add', '.gitattributes', 'artifact.sample')
+  await git(repoPath, 'commit', '--quiet', '-m', 'Add attributes and filtered fixture')
+  await writeFile(
+    join(repoPath, '.git', 'checkout-rules.conf'),
+    '[includeIf "onbranch:feature/**"]\n\tpath = feature.conf\n'
+  )
+  await writeFile(
+    join(repoPath, '.git', 'feature.conf'),
+    [
+      '[core]',
+      '\tautocrlf = false',
+      '\teol = crlf',
+      '[filter "demo"]',
+      '\tsmudge = sed s/token/expanded/',
+      '\tclean = sed s/expanded/token/',
+      '\trequired = true',
+      ''
+    ].join('\n')
+  )
+  await git(repoPath, 'config', 'core.eol', 'lf')
+  await git(repoPath, 'config', 'include.path', 'checkout-rules.conf')
+  originalWorktrees = await git(repoPath, 'worktree', 'list', '--porcelain')
+
+  await prepare()
+  const checkout = await preparedCheckout()
+  expect(await readFile(join(checkout.preparedPath, 'version.txt'), 'utf8')).toBe(
+    'prepared contents\n'
+  )
+  expect(await readFile(join(checkout.preparedPath, 'artifact.sample'), 'utf8')).toBe(
+    'fixture token\n'
+  )
+
+  const matchingBranch = 'feature/prepared'
+  const matchingWorktreePath = join(root, 'feature-prepared')
+  const matchingResult = await consumePreparedWorktreeCreate({
+    repoPath,
+    workspaceRoot: root,
+    baseBranch: 'main',
+    worktreePath: matchingWorktreePath,
+    branch: matchingBranch
+  })
+  expect(matchingResult).toEqual({ status: 'miss', reason: 'branch_checkout_config' })
+  // Matching branch skips before claiming, so the healthy prepared checkout stays ready for others.
+  expect(listPreparations()).toHaveLength(1)
+
+  await addWorktree(repoPath, matchingWorktreePath, matchingBranch, 'main')
+  expect(await readFile(join(matchingWorktreePath, 'version.txt'), 'utf8')).toBe(
+    'prepared contents\r\n'
+  )
+  expect(await readFile(join(matchingWorktreePath, 'artifact.sample'), 'utf8')).toBe(
+    'fixture expanded\n'
+  )
+
+  // Non-matching branch reuses that exact preserved prepared checkout without re-preparing.
+  const nonMatchingWorktreePath = join(root, 'fix-unrelated')
+  const nonMatchingResult = await consumePreparedWorktreeCreate({
+    repoPath,
+    workspaceRoot: root,
+    baseBranch: 'main',
+    worktreePath: nonMatchingWorktreePath,
+    branch: 'fix/unrelated'
+  })
+  expect(nonMatchingResult).toMatchObject({ status: 'hit', reset: 'none' })
+  nonMatchingResult.rearm?.()
+  expect(await readFile(join(nonMatchingWorktreePath, 'version.txt'), 'utf8')).toBe(
+    'prepared contents\n'
+  )
+  expect(await readFile(join(nonMatchingWorktreePath, 'artifact.sample'), 'utf8')).toBe(
+    'fixture token\n'
+  )
+
+  // Direct finalization also refuses matching branches at the owning boundary.
+  await prepare()
+  const [directEntry] = listPreparations()
+  await expect(
+    finalizePreparedWorktree(
+      repoPath,
+      directEntry.preparedPath,
+      join(root, 'feature-direct'),
+      'feature/direct',
+      'main',
+      false,
+      {},
+      directEntry.lockReason,
+      directEntry.operation,
+      directEntry.lockPath
+    )
+  ).rejects.toBeInstanceOf(PreparedWorktreeBranchConfigError)
 })
 
 it('rejects a claim at the ready deadline before the expiration timer runs', async () => {

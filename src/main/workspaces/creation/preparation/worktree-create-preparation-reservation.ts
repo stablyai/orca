@@ -2,6 +2,10 @@ import type { PreparedCheckoutMissReason } from '../../../../shared/worktree/cre
 import type { AddWorktreeOptions } from '../../../git/worktrees/worktree-operation-options'
 import { measureRetargetDivergence } from '../../../git/worktrees/creation/worktree-base-divergence'
 import { resolveLocalWorktreeBaseRef } from '../../../git/worktrees/creation/worktree-base-ref-probe'
+import {
+  checkWorktreeCheckoutReuseForBranch,
+  type WorktreeCheckoutReuseVerdict
+} from '../../../git/worktrees/creation/worktree-checkout-reuse-config'
 import { preparationPathKey, selectPreparationForCreate } from './worktree-create-preparation-claim'
 import {
   listPreparations,
@@ -28,8 +32,20 @@ export type ReservedPreparation = {
   canonicalBase: string
 }
 
+function branchConfigMissReason(
+  verdict: Exclude<WorktreeCheckoutReuseVerdict, 'allow'>
+): PreparedCheckoutMissReason {
+  if (verdict === 'unverified') {
+    console.warn(
+      '[worktree-create] could not verify branch checkout config; skipping prepared checkout'
+    )
+    return 'branch_checkout_config_unverified'
+  }
+  return 'branch_checkout_config'
+}
+
 export async function reservePreparation(
-  request: { repoPath: string; workspaceRoot: string; baseBranch: string },
+  request: { repoPath: string; workspaceRoot: string; baseBranch: string; branch: string },
   options: AddWorktreeOptions
 ): Promise<
   | ({ status: 'reserved' } & ReservedPreparation)
@@ -53,32 +69,57 @@ export async function reservePreparation(
       reason: selection.kind === 'miss' ? selection.reason : 'base_mismatch'
     }
   }
+  const probeOptions = {
+    ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
+    ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
+    ...(options.signal ? { signal: options.signal } : {})
+  }
+  // Check branch-conditional includes before claiming so a matching branch leaves the prepared checkout intact.
+  const branchConfigPromise = checkWorktreeCheckoutReuseForBranch(
+    request.repoPath,
+    request.branch,
+    probeOptions
+  )
+  const candidate = selection.candidate
+  const { canonicalBase } = selection
   if (selection.kind === 'retarget') {
-    const candidate = selection.candidate
-    const { canonicalBase } = selection
-    const divergence = await measureRetargetDivergence(
-      request.repoPath,
-      candidate.canonicalBase,
-      canonicalBase,
-      {
-        ...(options.wslDistro ? { wslDistro: options.wslDistro } : {}),
-        ...(options.admissionTier ? { admissionTier: options.admissionTier } : {}),
-        ...(options.signal ? { signal: options.signal } : {})
-      }
-    )
+    const [divergence, branchConfigVerdict] = await Promise.all([
+      measureRetargetDivergence(
+        request.repoPath,
+        candidate.canonicalBase,
+        canonicalBase,
+        probeOptions
+      ),
+      branchConfigPromise
+    ])
+    if (branchConfigVerdict !== 'allow') {
+      return { status: 'miss', reason: branchConfigMissReason(branchConfigVerdict) }
+    }
     if (divergence !== 'within') {
       return {
         status: 'miss',
         reason: divergence === 'exceeded' ? 'retarget_too_divergent' : 'retarget_unverifiable'
       }
     }
-    // Recheck after the walk; a different retarget candidate has not passed divergence validation.
+    // Recheck after yielding; a different retarget candidate has not passed divergence validation.
     selection = selectPreparationForCreate(listPreparations(), { ...key, canonicalBase })
     if (selection.kind === 'miss' || selection.kind === 'needs-canonical-base') {
       return { status: 'miss', reason: 'base_mismatch' }
     }
     if (selection.kind === 'retarget' && selection.candidate !== candidate) {
       return { status: 'miss', reason: 'base_mismatch' }
+    }
+  } else {
+    const branchConfigVerdict = await branchConfigPromise
+    if (branchConfigVerdict !== 'allow') {
+      return { status: 'miss', reason: branchConfigMissReason(branchConfigVerdict) }
+    }
+    selection = selectPreparationForCreate(listPreparations(), { ...key, canonicalBase })
+    if (selection.kind !== 'exact') {
+      return {
+        status: 'miss',
+        reason: selection.kind === 'miss' ? selection.reason : 'base_mismatch'
+      }
     }
   }
   const entry = selection.candidate

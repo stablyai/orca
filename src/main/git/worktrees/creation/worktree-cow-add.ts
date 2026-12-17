@@ -98,6 +98,7 @@ export async function addWorktreeWithCowTemplate(args: {
         gitFileContent,
         dstGitDir,
         targetHead,
+        branch,
         resetToTargetHead: false,
         options
       })
@@ -194,6 +195,7 @@ export async function seedPreparedCheckoutFromCowTemplate(args: {
     gitFileContent,
     dstGitDir,
     targetHead,
+    branch: null,
     resetToTargetHead: true,
     options
   })

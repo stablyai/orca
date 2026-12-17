@@ -14,6 +14,10 @@ import { bumpWorktreeScanGeneration as notifyPreparedWorktreeMutation } from '..
 import type { WorktreePreparationOperation } from './worktree-preparation-operation'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { supportsGitHookRun } from './git-hook-run-support'
+import {
+  PreparedWorktreeBranchConfigError,
+  checkWorktreeCheckoutReuseForBranch
+} from './worktree-checkout-reuse-config'
 import { runWithGitReadCacheInvalidation } from '../../source-control/git-read-cache-invalidation'
 import { invalidateWslLinkedWorktreeGitRouting } from '../../command-runner/host-routing/wsl-linked-worktree-git-routing'
 import {
@@ -115,7 +119,8 @@ export async function performPreparedWorktreeFinalization(
   expectedLockReason: string,
   operation: WorktreePreparationOperation,
   captured: { lockPath?: string; targetWriter: boolean },
-  knownLockPath?: string
+  knownLockPath?: string,
+  branchCheckoutConfigChecked = false
 ): Promise<FinalizedPreparedWorktree> {
   const finalizeGitOptions: AddWorktreeOptions = {
     ...options,
@@ -149,36 +154,40 @@ export async function performPreparedWorktreeFinalization(
       captured.lockPath = lockPath
       const verifyOwnership = (): Promise<void> =>
         verifyWorktreePreparationLockAtPath(lockPath, expectedLockReason, finalizeGitOptions.signal)
-      const [targetResult, preparedResult, hookRunResult] = await Promise.allSettled([
-        (async () => {
-          const baseContext = await resolveWorktreeAddBaseContext(
-            repoPath,
-            baseBranch,
-            refreshLocalBaseRef,
-            finalizeGitOptions,
-            branch
-          )
-          if (baseContext.pendingLocalBaseRefRefresh) {
-            operation.trackWriter(baseContext.pendingLocalBaseRefRefresh)
-          }
-          const targetHead =
-            baseContext.effectiveBaseOid ??
-            (await resolveWorktreeBaseCommitOid(
+      const [targetResult, preparedResult, hookRunResult, branchReuseResult] =
+        await Promise.allSettled([
+          (async () => {
+            const baseContext = await resolveWorktreeAddBaseContext(
               repoPath,
-              baseContext.effectiveBase,
-              finalizeGitOptions
-            ))
-          if (!targetHead) {
-            throw new Error(
-              `Base ref "${baseContext.effectiveBase}" could not be resolved to a commit.`
+              baseBranch,
+              refreshLocalBaseRef,
+              finalizeGitOptions,
+              branch
             )
-          }
-          return { baseContext, targetHead }
-        })(),
-        readDetachedPreparedHeadOid(preparedPath, lockPath, finalizeGitOptions),
-        supportsGitHookRun(preparedPath, finalizeGitOptions)
-      ])
-      // Settle both reads before failure cleanup can remove the prepared checkout.
+            if (baseContext.pendingLocalBaseRefRefresh) {
+              operation.trackWriter(baseContext.pendingLocalBaseRefRefresh)
+            }
+            const targetHead =
+              baseContext.effectiveBaseOid ??
+              (await resolveWorktreeBaseCommitOid(
+                repoPath,
+                baseContext.effectiveBase,
+                finalizeGitOptions
+              ))
+            if (!targetHead) {
+              throw new Error(
+                `Base ref "${baseContext.effectiveBase}" could not be resolved to a commit.`
+              )
+            }
+            return { baseContext, targetHead }
+          })(),
+          readDetachedPreparedHeadOid(preparedPath, lockPath, finalizeGitOptions),
+          supportsGitHookRun(preparedPath, finalizeGitOptions),
+          branchCheckoutConfigChecked
+            ? Promise.resolve('allow' as const)
+            : checkWorktreeCheckoutReuseForBranch(preparedPath, branch, finalizeGitOptions)
+        ])
+      // Settle all reads before failure cleanup can remove the prepared checkout.
       if (targetResult.status === 'rejected') {
         throw targetResult.reason
       }
@@ -186,6 +195,14 @@ export async function performPreparedWorktreeFinalization(
       if (preparedResult.status === 'rejected') {
         await baseContext.pendingLocalBaseRefRefresh
         throw preparedResult.reason
+      }
+      if (branchReuseResult.status === 'rejected') {
+        await baseContext.pendingLocalBaseRefRefresh
+        throw branchReuseResult.reason
+      }
+      if (branchReuseResult.value !== 'allow') {
+        await baseContext.pendingLocalBaseRefRefresh
+        throw new PreparedWorktreeBranchConfigError(branch, branchReuseResult.value)
       }
       const canUseGitHookRun = hookRunResult.status === 'fulfilled' && hookRunResult.value
       const preparedHeadReset = preparedResult.value !== targetHead

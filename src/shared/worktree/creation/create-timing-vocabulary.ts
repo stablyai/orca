@@ -34,6 +34,8 @@ export const PREPARED_CHECKOUT_MISS_REASONS = [
   'wsl_distro_mismatch',
   'prepare_failed',
   'finalize_failed',
+  'branch_checkout_config',
+  'branch_checkout_config_unverified',
   'checkout_existing_branch',
   'sparse_checkout'
 ] as const

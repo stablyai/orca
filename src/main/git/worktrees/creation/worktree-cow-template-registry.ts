@@ -6,7 +6,8 @@ import { WorktreePreparationLockOwnershipError } from './worktree-preparation-lo
 export {
   hashMachineIdentityTag,
   readCowTemplateMachineIdentity,
-  readEffectiveCheckoutConfigFingerprint
+  readEffectiveCheckoutConfigFingerprint,
+  readEffectiveCheckoutConfigState
 } from './worktree-cow-config-fingerprint'
 
 const MAX_COW_TEMPLATES = 4

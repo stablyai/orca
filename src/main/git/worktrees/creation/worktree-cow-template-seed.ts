@@ -9,6 +9,7 @@ import {
 } from '../worktree-operation-options'
 import { checkoutWorkersGitArgs } from './checkout-workers-git-args'
 import { measureRetargetDivergence } from './worktree-base-divergence'
+import { hasMatchingOnBranchIncludeInNulConfig } from './worktree-checkout-reuse-config'
 import {
   cloneWorktreeWithCowHelper,
   isCowHelperSupportedPlatform
@@ -19,7 +20,7 @@ import {
   discardCowTemplateEntry,
   getReadyCowTemplate,
   markCowTemplateIneligible,
-  readEffectiveCheckoutConfigFingerprint,
+  readEffectiveCheckoutConfigState,
   releaseCowTemplateCloner
 } from './worktree-cow-template-registry'
 import {
@@ -76,6 +77,8 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
   gitFileContent: string
   dstGitDir: string
   targetHead: string
+  /** Target branch attached to `dstGitDir`, or null for detached prepared checkouts. */
+  branch: string | null
   /** True only for detached prepared worktrees whose HEAD may still lag behind `targetHead`. */
   resetToTargetHead?: boolean
   options: GitWorktreeExecOptions
@@ -87,6 +90,7 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
     gitFileContent,
     dstGitDir,
     targetHead,
+    branch,
     resetToTargetHead = false,
     options
   } = args
@@ -114,15 +118,21 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
       return 'fallback'
     }
     const headMatches = entry.headOid === targetHead
+    if (!entry.commonDir || entry.configFingerprint === null) {
+      void discardCowTemplateEntry(entry)
+      return 'fallback'
+    }
     const lockPromise = verifyWorktreePreparationLockAtPath(
       entry.lockPath,
       entry.lockReason,
       options.signal
     )
-    const configPromise =
-      entry.commonDir && entry.configFingerprint !== null
-        ? readEffectiveCheckoutConfigFingerprint(repoPath, entry.commonDir, options)
-        : Promise.resolve(entry.configFingerprint)
+    const configPromise = readEffectiveCheckoutConfigState(
+      repoPath,
+      entry.commonDir,
+      options,
+      dstGitDir
+    )
     // Observe rejection at creation so an abort during lockPromise never triggers unhandledRejection.
     void configPromise.catch(() => {})
 
@@ -139,13 +149,22 @@ export async function trySeedWorktreeFromReadyCowTemplate(args: {
       return 'fallback'
     }
 
-    if (entry.commonDir && entry.configFingerprint !== null) {
-      // Retire the template if effective local/global/included checkout or filter config changed.
-      const currentFingerprint = await configPromise
-      if (currentFingerprint === null || currentFingerprint !== entry.configFingerprint) {
-        void discardCowTemplateEntry(entry)
-        return 'fallback'
-      }
+    const currentConfig = await configPromise
+    if (currentConfig === null) {
+      // Destination config read failed; fall back without discarding a template other creates can still use.
+      return 'fallback'
+    }
+    if (
+      branch !== null &&
+      hasMatchingOnBranchIncludeInNulConfig(currentConfig.configText, branch)
+    ) {
+      // Branch-conditional includes apply only to matching branches; keep the detached template for others.
+      return 'fallback'
+    }
+    // Retire the template if effective local/global/included checkout or filter config changed.
+    if (currentConfig.fingerprint !== entry.configFingerprint) {
+      void discardCowTemplateEntry(entry)
+      return 'fallback'
     }
 
     if (!headMatches) {

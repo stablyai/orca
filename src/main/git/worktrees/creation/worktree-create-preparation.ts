@@ -128,6 +128,7 @@ export async function prepareWorktreeCreateCheckout(
 }
 
 export { discardPreparedWorktree } from './worktree-preparation-discard'
+export { PreparedWorktreeBranchConfigError } from './worktree-checkout-reuse-config'
 
 export async function unlockPreparedWorktree(
   repoPath: string,
@@ -169,7 +170,8 @@ export async function finalizePreparedWorktree(
   options: AddWorktreeOptions = {},
   expectedLockReason: string,
   operation?: WorktreePreparationOperation,
-  knownLockPath?: string
+  knownLockPath?: string,
+  branchCheckoutConfigChecked = false
 ): Promise<FinalizedPreparedWorktree> {
   const owner = operation ?? new WorktreePreparationOperation(options)
   let pendingTarget = false
@@ -192,7 +194,8 @@ export async function finalizePreparedWorktree(
         expectedLockReason,
         owner,
         captured,
-        knownLockPath
+        knownLockPath,
+        branchCheckoutConfigChecked
       )
     )
     await owner.physicalSettlement()

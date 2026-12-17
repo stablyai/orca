@@ -8,10 +8,14 @@ import {
   seedProfileStateAccessMachineIdentity
 } from '../../../persistence/profile-state/access/profile-state-access-identity'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitExecOptions, type GitWorktreeExecOptions } from '../worktree-operation-options'
+import {
+  getErrorCode,
+  gitExecOptions,
+  type GitWorktreeExecOptions
+} from '../worktree-operation-options'
 
 const CHECKOUT_CONFIG_REGEXP =
-  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
+  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required)|includeif\\.onbranch:.*\\.path)$'
 const CONFIG_FINGERPRINT_TIMEOUT_MS = 5_000
 
 let machineIdentityInFlight: Promise<string | null> | null = null
@@ -112,28 +116,39 @@ function extractLastConfigValue(nulOutput: string, targetKey: string): string | 
   return value
 }
 
-/** Fingerprint effective checkout/filter config across local, global, system, includes, and external attributes. */
-export async function readEffectiveCheckoutConfigFingerprint(
+export type EffectiveCheckoutConfigState = {
+  fingerprint: string
+  configText: string
+}
+
+/** Read effective checkout/filter config and attributes fingerprint for a repo or linked worktree gitdir. */
+export async function readEffectiveCheckoutConfigState(
   repoPath: string,
   commonDir: string,
-  options: GitWorktreeExecOptions = {}
-): Promise<string | null> {
+  options: GitWorktreeExecOptions = {},
+  gitDir?: string
+): Promise<EffectiveCheckoutConfigState | null> {
   let configText = ''
   try {
-    const result = await gitExecFileAsync(
-      ['config', '--get-regexp', '--null', CHECKOUT_CONFIG_REGEXP],
-      {
-        ...gitExecOptions(repoPath, options),
-        timeout: CONFIG_FINGERPRINT_TIMEOUT_MS
-      }
-    )
+    const configArgs = [
+      ...(gitDir ? ['--git-dir', gitDir] : []),
+      'config',
+      '--includes',
+      '--get-regexp',
+      '--null',
+      CHECKOUT_CONFIG_REGEXP
+    ]
+    const result = await gitExecFileAsync(configArgs, {
+      ...gitExecOptions(repoPath, options),
+      timeout: CONFIG_FINGERPRINT_TIMEOUT_MS
+    })
     configText = result.stdout
   } catch (error) {
     if (options.signal?.aborted) {
       throw error
     }
     // Exit 1 means no matching keys; any other failure fails closed so stale templates are not trusted.
-    if ((error as { code?: unknown }).code !== 1) {
+    if (getErrorCode(error) !== '1') {
       return null
     }
   }
@@ -148,5 +163,21 @@ export async function readEffectiveCheckoutConfigFingerprint(
     statToken(join(commonDir, 'info', 'attributes')),
     globalAttributesPath ? statToken(globalAttributesPath) : Promise.resolve('disabled')
   ])
-  return `${configText}\0repo-info-attr=${repoInfoAttrToken}\0global-attr=${globalAttrToken}`
+  return {
+    fingerprint: `${configText}\0repo-info-attr=${repoInfoAttrToken}\0global-attr=${globalAttrToken}`,
+    configText
+  }
+}
+
+/** Fingerprint effective checkout/filter config across local, global, system, includes, and external attributes. */
+export async function readEffectiveCheckoutConfigFingerprint(
+  repoPath: string,
+  commonDir: string,
+  options: GitWorktreeExecOptions = {},
+  gitDir?: string
+): Promise<string | null> {
+  return (
+    (await readEffectiveCheckoutConfigState(repoPath, commonDir, options, gitDir))?.fingerprint ??
+    null
+  )
 }

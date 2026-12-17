@@ -282,7 +282,8 @@ async function attemptPreparedWorktreeCreate(
           options,
           entry.lockReason,
           entry.operation,
-          entry.lockPath
+          entry.lockPath,
+          true
         )
       }
     )
@@ -299,23 +300,20 @@ async function attemptPreparedWorktreeCreate(
     }
   } catch (error) {
     trackPreparationDiscard(worktreePreparationGit.run(() => discardPreparationEntry(entry)))
+    const rearm = releaseClaimAfterCreate(reservation)
     if (options.signal?.aborted) {
-      releaseClaimAfterCreate(reservation)()
+      rearm()
       options.signal.throwIfAborted()
     }
     if (error instanceof PreparedWorktreeFinalizationPendingError) {
-      releaseClaimAfterCreate(reservation)()
+      rearm()
       throw error.originalError
     }
     console.warn(
       '[worktree-create] prepared checkout could not be finalized; using normal add',
       error
     )
-    return {
-      status: 'miss',
-      reason: 'finalize_failed',
-      rearm: releaseClaimAfterCreate(reservation)
-    }
+    return { status: 'miss', reason: 'finalize_failed', rearm }
   }
 }
 

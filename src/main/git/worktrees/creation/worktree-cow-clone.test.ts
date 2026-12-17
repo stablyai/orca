@@ -316,4 +316,73 @@ describeCow('worktree CoW clone helper and template engine', () => {
       expect(getReadyCowTemplate(cfgRepo, cfgWts)).toBeNull()
     }
   })
+
+  it('bypasses CoW only for branches matching includeIf.onbranch without retiring the detached template', async () => {
+    expect(await resolveWorktreeCowHelperPath()).not.toBeNull()
+    if ((await probeCowSupport(root, root)) === null) {
+      return
+    }
+
+    // Even if the main repo itself sits on a matching branch, the detached template must stay valid
+    // for non-matching branches while matching new and existing branches fall back to native reset.
+    const branchRepo = join(root, 'onbranch-repo')
+    const branchWts = join(root, 'onbranch-wts')
+    await mkdir(branchWts, { recursive: true })
+    await initRepo(branchRepo)
+    await git(branchRepo, 'config', 'core.autocrlf', 'false')
+    await git(branchRepo, 'config', 'core.eol', 'lf')
+    await writeFile(
+      join(branchRepo, '.gitattributes'),
+      'README.md text\nartifact.sample filter=demo\n'
+    )
+    await writeFile(join(branchRepo, 'artifact.sample'), 'fixture token\n')
+    await git(branchRepo, 'add', '.gitattributes', 'artifact.sample')
+    await git(branchRepo, 'commit', '-m', 'add filter attributes')
+    await writeFile(
+      join(branchRepo, '.git', 'feature.conf'),
+      [
+        '[core]',
+        '\tautocrlf = false',
+        '\teol = crlf',
+        '[filter "demo"]',
+        '\tsmudge = sed s/token/expanded/',
+        '\tclean = sed s/expanded/token/',
+        '\trequired = true',
+        ''
+      ].join('\n')
+    )
+    await git(
+      branchRepo,
+      'config',
+      'includeIf.onbranch:feature/**.path',
+      join(branchRepo, '.git', 'feature.conf')
+    )
+    await git(branchRepo, 'checkout', '-b', 'feature/main-work')
+    await git(branchRepo, 'branch', 'feature/existing', 'main')
+
+    expect(await ensureCowTemplateForRepo(branchRepo, branchWts, 'main')).toBe(true)
+
+    const branchMatchWt = join(branchWts, 'wt-feature-new')
+    await addWorktree(branchRepo, branchMatchWt, 'feature/new', 'main')
+    expect(await readFile(join(branchMatchWt, 'README.md'), 'utf8')).toBe('v2\r\n')
+    expect(await readFile(join(branchMatchWt, 'artifact.sample'), 'utf8')).toBe(
+      'fixture expanded\n'
+    )
+    expect(getReadyCowTemplate(branchRepo, branchWts)).not.toBeNull()
+
+    const branchExistingWt = join(branchWts, 'wt-feature-existing')
+    await addWorktree(branchRepo, branchExistingWt, 'feature/existing', undefined, false, false, {
+      checkoutExistingBranch: true
+    })
+    expect(await readFile(join(branchExistingWt, 'README.md'), 'utf8')).toBe('v2\r\n')
+    expect(await readFile(join(branchExistingWt, 'artifact.sample'), 'utf8')).toBe(
+      'fixture expanded\n'
+    )
+
+    const branchOtherWt = join(branchWts, 'wt-fix-other')
+    await addWorktree(branchRepo, branchOtherWt, 'fix/other', 'main')
+    expect(await readFile(join(branchOtherWt, 'README.md'), 'utf8')).toBe('v2\n')
+    expect(await readFile(join(branchOtherWt, 'artifact.sample'), 'utf8')).toBe('fixture token\n')
+    expect(getReadyCowTemplate(branchRepo, branchWts)).not.toBeNull()
+  })
 })
