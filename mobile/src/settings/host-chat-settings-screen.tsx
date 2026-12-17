@@ -115,7 +115,9 @@ export default function HostChatSettingsScreen({
   const [settings, setSettings] = useState<HostChatSettings | null>(null)
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
-  const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | null>(null)
+  const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | 'unreadable' | null>(
+    null
+  )
   const [pendingWrites, setPendingWrites] = useState(0)
   const writeQueue = useRef<Promise<void>>(Promise.resolve())
   const writesStarted = useRef(0)
@@ -300,8 +302,9 @@ export default function HostChatSettingsScreen({
                     disabled={saving}
                     onValueChange={(next) =>
                       void mutate(async () => {
-                        if (!(await queueFollowUps.write(next))) {
-                          setWriteNotice('failed')
+                        const outcome = await queueFollowUps.write(next)
+                        if (outcome !== 'saved') {
+                          setWriteNotice(outcome)
                         }
                       })
                     }
@@ -336,9 +339,9 @@ export default function HostChatSettingsScreen({
                 'This computer didn’t save the change. Try again.'
               )}
             </SettingsNote>
-          ) : writeNotice === 'unconfirmed' ? (
+          ) : writeNotice === 'unconfirmed' || writeNotice === 'unreadable' ? (
             <SettingsNote error>
-              {readFailed
+              {readFailed || writeNotice === 'unreadable'
                 ? t(
                     'settings.hostChatSettings.writeUnconfirmedStale',
                     'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
