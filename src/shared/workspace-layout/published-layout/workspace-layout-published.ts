@@ -8,7 +8,7 @@ import {
 } from '../../workspace-session/teammate-homes-session-partition'
 import type { AiVaultSessionTitle } from '../../ai-vault/contracts/ai-vault-session-title'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
-import type { TabContentType, TabGroupLayoutNode } from '../tab-groups/tab-types'
+import type { TabContentType, TabFolder, TabGroupLayoutNode } from '../tab-groups/tab-types'
 import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 import { pickStoredFields } from '../persistence/stored-record-fields'
 import {
@@ -116,7 +116,7 @@ export type PublishedBrowserTab = Omit<LayoutBrowserTab, 'createdAt'> & { create
 export type PublishedWorkspaceLayout = {
   worktreeId: string
   /** In canonical tab order. */
-  groups: { id: string; tabIds: string[] }[]
+  groups: { id: string; tabIds: string[]; folders?: TabFolder[] }[]
   groupLayout?: TabGroupLayoutNode
   /** In canonical tab order. */
   tabs: PublishedTab[]
@@ -247,7 +247,11 @@ export function publishWorkspaceLayout(
   const hostId = executionHostOfPartition(partition)
   return {
     worktreeId: workspace.worktreeId,
-    groups: workspace.groups.map((group) => ({ id: group.id, tabIds: [...group.tabOrder] })),
+    groups: workspace.groups.map((group) => ({
+      id: group.id,
+      tabIds: [...group.tabOrder],
+      ...(group.folders ? { folders: group.folders } : {})
+    })),
     ...(workspace.groupLayout ? { groupLayout: workspace.groupLayout } : {}),
     tabs: tabsInOrder(workspace).map((tab) => publishTab(tab, workspace, hostId)),
     editorFiles: (workspace.editorFiles ?? []).map(publishEditorFile),

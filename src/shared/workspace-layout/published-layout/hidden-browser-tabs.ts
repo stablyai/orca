@@ -1,4 +1,5 @@
 import { pruneGroupLayout } from '../../workspace-session/workspace-session-terminal-tab-close'
+import { withShownTabIds } from '../tab-groups/tab-folders'
 import type { PublishedWorkspaceLayout } from './workspace-layout-published'
 
 function omitHiddenRecord<T>(
@@ -39,7 +40,7 @@ export function withoutHiddenBrowserTabs(
   // A group these tabs alone filled goes too, or this desktop draws an empty pane for it.
   const groups = layout.groups.flatMap((group) => {
     const kept = group.tabIds.filter((id) => !tabIds.has(id))
-    return kept.length === 0 && group.tabIds.length > 0 ? [] : [{ ...group, tabIds: kept }]
+    return kept.length === 0 && group.tabIds.length > 0 ? [] : [withShownTabIds(group, kept)]
   })
   const { groupLayout, browserTabStates, browserPagesByWorkspace, ...rest } = layout
   const tree =
