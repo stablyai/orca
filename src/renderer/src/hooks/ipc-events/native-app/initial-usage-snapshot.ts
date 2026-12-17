@@ -1,24 +1,118 @@
-import type { RateLimitState } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { hostSystemDefaultUsageId } from '../../../../../shared/agent-accounts/host-system-default-usage'
+import { isSameUsageSlot } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import type {
+  ProviderRateLimits,
+  RateLimitState
+} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import {
+  accountUsageUpdateKey,
   applyAccountUsageUpdates,
-  setAccountUsageUpdate,
   type AccountUsageUpdate
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+
+function usageSlot(reading: ProviderRateLimits | null | undefined) {
+  const meta = reading?.usageMetadata
+  return meta?.readingAccount ?? meta?.attemptedAccount ?? meta?.authFailureAccount
+}
+
+function newerThanSnapshot(state: RateLimitState, update: AccountUsageUpdate): boolean {
+  const { provider, accountId, rateLimits } = update
+  const target = provider === 'claude' ? state.claudeTarget : state.codexTarget
+  const rows = provider === 'claude' ? state.inactiveClaudeAccounts : state.inactiveCodexAccounts
+  const selected = state[provider]
+  const row = accountId === null ? undefined : rows.find((item) => item.accountId === accountId)
+  const current = accountId === null ? selected : row?.rateLimits
+  const slot = usageSlot(rateLimits)
+  if (current && rateLimits.updatedAt <= Math.max(current.updatedAt, row?.updatedAt ?? 0)) {
+    return false
+  }
+  const previous = usageSlot(current)
+  // Older hosts omit attribution. Never replace an attributed reading with an anonymous one.
+  if (!slot) {
+    return !previous
+  }
+  if (previous && !isSameUsageSlot(previous, slot)) {
+    return false
+  }
+  if (!isSameUsageSlot(slot, { ...target, accountId: slot.accountId })) {
+    return false
+  }
+  const id = slot.accountId ?? hostSystemDefaultUsageId(provider, target)
+  return accountId === null
+    ? !rows.some((item) => item.accountId === id)
+    : accountId === id && !isSameUsageSlot(slot, usageSlot(selected))
+}
+
+function rememberNewest(
+  buffer: Map<string, AccountUsageUpdate>,
+  key: string,
+  update: AccountUsageUpdate
+): void {
+  const previous = buffer.get(key)
+  if (!previous || update.rateLimits.updatedAt >= previous.rateLimits.updatedAt) {
+    buffer.set(key, update)
+  }
+}
+
+const FIRST_RETRY_MS = 500
+const MAX_RETRY_MS = 30_000
 
 export function createInitialUsageSnapshot(
   fetchSnapshot: () => Promise<RateLimitState>,
   publish: (snapshot: RateLimitState) => void,
   stopWatching: () => void
 ) {
-  let status: 'waiting' | 'reading' | 'done' = 'waiting'
+  let done = false
+  let demanded = false
+  let reading = false
+  let activation = 0
+  let delay = FIRST_RETRY_MS
+  let retry: ReturnType<typeof setTimeout> | undefined
   const updates = new Map<string, AccountUsageUpdate>()
+
   function finish(): void {
-    if (status !== 'done') {
-      status = 'done'
+    if (!done) {
+      done = true
+      clearTimeout(retry)
       updates.clear()
       stopWatching()
     }
   }
+
+  async function read(): Promise<void> {
+    if (done || !demanded || reading) {
+      return
+    }
+    reading = true
+    const started = activation
+    let state: RateLimitState
+    try {
+      state = await fetchSnapshot()
+    } catch {
+      reading = false
+      if (done || !demanded) {
+        return
+      }
+      if (activation !== started) {
+        return read()
+      }
+      retry = setTimeout(() => void read(), delay)
+      delay = Math.min(delay * 2, MAX_RETRY_MS)
+      return
+    }
+    reading = false
+    if (!done && demanded) {
+      const newer = new Map<string, AccountUsageUpdate>()
+      for (const delta of updates.values()) {
+        if (newerThanSnapshot(state, delta)) {
+          rememberNewest(newer, accountUsageUpdateKey(delta), delta)
+        }
+      }
+      finish()
+      publish(applyAccountUsageUpdates(state, [...newer.values()]))
+    }
+  }
+
   return {
     finish,
     push(state: RateLimitState) {
@@ -26,32 +120,34 @@ export function createInitialUsageSnapshot(
       publish(state)
     },
     remember(deltas: readonly AccountUsageUpdate[]) {
-      if (status !== 'done') {
-        for (const delta of deltas) {
-          setAccountUsageUpdate(updates, delta)
-        }
-      }
-    },
-    read() {
-      if (status !== 'waiting') {
+      if (done) {
         return
       }
-      status = 'reading'
-      return fetchSnapshot().then(
-        (state) => {
-          // A full push owns the base. Until then keep deltas across failed reads.
-          if (status === 'reading') {
-            const snapshot = applyAccountUsageUpdates(state, [...updates.values()])
-            finish()
-            publish(snapshot)
-          }
-        },
-        () => {
-          if (status === 'reading') {
-            status = 'waiting'
-          }
-        }
-      )
+      for (const delta of deltas) {
+        // The selected slot can change owners between attempts.
+        const slot = usageSlot(delta.rateLimits)
+        const key = JSON.stringify([
+          delta.provider,
+          delta.accountId,
+          slot?.accountId,
+          slot?.runtime,
+          slot?.wslDistro?.toLowerCase()
+        ])
+        rememberNewest(updates, key, delta)
+      }
+    },
+    setDemand(active: boolean): Promise<void> | undefined {
+      if (done || demanded === active) {
+        return
+      }
+      demanded = active
+      if (!active) {
+        clearTimeout(retry)
+        delay = FIRST_RETRY_MS
+        return
+      }
+      activation++
+      return read()
     }
   }
 }

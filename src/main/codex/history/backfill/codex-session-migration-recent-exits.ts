@@ -24,11 +24,10 @@ export function evictStaleLeaseEntries<T extends { recordedAt: number }>(
 export class CodexSessionMigrationRecentExits {
   private readonly exits = new Map<string, RecentPtyExit>()
 
-  record(leaseId: string, sequence: number): void {
-    const now = Date.now()
+  record(leaseId: string, sequence: number, recordedAt = Date.now()): void {
     this.exits.delete(leaseId)
-    this.exits.set(leaseId, { sequence, recordedAt: now })
-    evictStaleLeaseEntries(this.exits, now)
+    this.exits.set(leaseId, { sequence, recordedAt })
+    evictStaleLeaseEntries(this.exits, Date.now())
   }
 
   consumeAfter(leaseId: string, startedSequence: number | undefined): RecentPtyExit | null {

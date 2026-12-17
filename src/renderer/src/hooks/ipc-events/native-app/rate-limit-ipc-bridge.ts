@@ -31,19 +31,17 @@ export function registerRateLimitIpcBridge(unsubs: (() => void)[]): void {
       statusBarItems,
       settings
     } = useAppStore.getState()
-    if (
-      !isPairedWebClientWindow() &&
-      activeView !== 'settings' &&
-      !settings?.claudeManagedAccounts?.length &&
-      !settings?.codexManagedAccounts?.length &&
-      (!persistedUIReady ||
-        contextualToursOnboardingVisible ||
-        !statusBarVisible ||
-        !statusBarItems.some(isStatusBarUsageProvider))
-    ) {
-      return
-    }
-    void initial.read()
+    void initial.setDemand(
+      isPairedWebClientWindow() ||
+        activeView === 'settings' ||
+        Boolean(
+          settings?.claudeManagedAccounts?.length || settings?.codexManagedAccounts?.length
+        ) ||
+        (persistedUIReady &&
+          !contextualToursOnboardingVisible &&
+          statusBarVisible &&
+          statusBarItems.some(isStatusBarUsageProvider))
+    )
   }
   const stopWatching = subscribeAppStoreKeys(
     [

@@ -2,14 +2,27 @@ import { mkdir, mkdtemp, readFile } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
-import { withClaudeProfileTerminalEnv } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
+import { createClaudeStructuredLaunchResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition.test-support'
+import { ClaudeRuntimeAuthService } from '../../claude-accounts/runtime-auth-service'
+import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
+import {
+  installClaudeProfileRouter,
+  installClaudeWslProfileRouter,
+  withClaudeProfileTerminalEnv
+} from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeProfileTranscriptDirs } from '../../claude-usage/transcript-file-discovery'
 import { createCodexSessionMigrationScheduler } from '../../codex/history/backfill/codex-session-migration-scheduler'
 import { Store } from '../../persistence/loading-store/store'
 import { createDesktopProviderAccounts } from './desktop-provider-accounts'
 
+vi.mock('../shell-environment/login-shell-environment', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  resolveLoginShellEnvironment: () => shell.promise
+}))
 vi.mock('../pty-startup/main-process-pty-startup', () => ({
   loadCodexPtyRecorder: async () => undefined
 }))
@@ -17,14 +30,20 @@ vi.mock('../../claude/agent-view/agent-view-service', () => ({
   getClaudeAgentViewService: () => ({ reconcile() {}, prepareProfile() {} })
 }))
 vi.mock('../../providers/accounts/desktop-provider-account-services', () => ({
-  createDesktopProviderAccountServices: () => ({ migration, stopUsagePolicySync() {} })
+  createDesktopProviderAccountServices: (store: Store) => ({
+    migration,
+    claudeRuntimeAuth: new ClaudeRuntimeAuthService(store),
+    stopUsagePolicySync() {}
+  })
 }))
 
 let migration: ReturnType<typeof createCodexSessionMigrationScheduler>
+let shell: PromiseWithResolvers<NodeJS.ProcessEnv>
 let root: string
 let quitting = false
 let accounts: ReturnType<typeof createDesktopProviderAccounts>
 beforeEach(async () => {
+  shell = Promise.withResolvers()
   root = await mkdtemp(join(getAppEnvironment().getPath('userData'), 'profile-'))
   vi.stubEnv('HOME', root)
   vi.stubEnv('USERPROFILE', root)
@@ -48,9 +67,93 @@ beforeEach(async () => {
   await accounts.initialize(root)
 })
 afterEach(() => {
+  shell.resolve({})
   accounts.dispose()
+  installClaudeProfileRouter(undefined)
+  installClaudeWslProfileRouter(undefined)
   vi.useRealTimers()
   vi.unstubAllEnvs()
+})
+
+it('discovers login-shell and newly created profile history without starting account services', async () => {
+  const login = join(root, 'login')
+  const projects = join(login, 'projects')
+  const transcripts = join(login, 'transcripts')
+  const added = join(root, 'claude-profiles', 'later', 'home', 'projects')
+  await mkdir(projects, { recursive: true })
+  await mkdir(transcripts, { recursive: true })
+  shell.resolve({ CLAUDE_CONFIG_DIR: login })
+  await shell.promise
+  expect(claudeProfileTranscriptDirs()).toEqual(expect.arrayContaining([projects, transcripts]))
+  await mkdir(added, { recursive: true })
+  expect(claudeProfileTranscriptDirs()).toContain(added)
+  expect(accounts.current).toBeUndefined()
+})
+
+it('refuses a restored leaf whose transcript exists only under the previous login', async () => {
+  const former = join(root, 'previous')
+  const current = join(root, 'current')
+  let transcriptHome = former
+  const handle = claudeProviderHandle('saved', 'last-message')
+  const record = agentSessionRecordFixture({
+    sessionId: 'chat',
+    accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: former },
+    providerHandleChain: [
+      { linkId: 'link', handle, origin: 'created', mintedAtFence: 1, observedAt: 1 }
+    ]
+  })
+  const launch = createClaudeStructuredLaunchResolver({
+    store: { getRecord: () => record, pinLaunchDirectory: async () => record },
+    resolveWorkspacePath: async () => root,
+    resolveInheritedEnv: async () => ({}),
+    resolveLaunchArgs: () => [],
+    resolveCommand: () => ({ command: 'claude', prefixArgs: [] }),
+    resolveAuthPolicy: () => ({ account: 'system' }),
+    hasTranscript: async ({ claudeConfigDir }) => claudeConfigDir === transcriptHome
+  })
+  const identity = {
+    sessionId: record.sessionId,
+    workspaceId: record.location.workspaceId,
+    hostId: record.location.executionHostId,
+    agent: 'claude' as const,
+    providerHandle: handle
+  }
+  shell.resolve({ CLAUDE_CONFIG_DIR: current })
+  expect(accounts.current).toBeUndefined()
+  await expect(launch({ identity })).rejects.toMatchObject({ reason: 'historyInOtherAccount' })
+  transcriptHome = current
+  await expect(launch({ identity })).resolves.toMatchObject({
+    claudeConfigDir: current,
+    resumesTranscript: true
+  })
+})
+
+it('attributes receipts posted before and after host login capture to the same custom home', async () => {
+  const { claudeRuntimeAuth } = await accounts.load()
+  const limits = new RateLimitService()
+  limits.setClaudeOAuthUsageEnabledResolver(() => true)
+  limits.setClaudeAuthPreparationResolver((target) =>
+    claudeRuntimeAuth.prepareForRateLimitFetch(target)
+  )
+  limits.start({ fetchImmediately: false })
+  const configDir = join(root, 'login')
+  const post = (percent: number) =>
+    limits.ingestLiveClaudeRateLimits({
+      configDir,
+      fiveHour: { used_percentage: percent },
+      sevenDay: null
+    })
+  try {
+    post(34)
+    expect((await limits.getState()).claude).toBeNull()
+    shell.resolve({ CLAUDE_CONFIG_DIR: configDir })
+    await claudeRuntimeAuth.prepareForRateLimitFetch({ runtime: 'host' })
+    expect((await limits.getState()).claude?.session?.usedPercent).toBe(34)
+    post(38)
+    expect((await limits.getState()).claude?.session?.usedPercent).toBe(38)
+  } finally {
+    limits.stop()
+  }
 })
 
 it('discovers custom Claude history and routes the first plain terminal through later selections', async () => {
@@ -91,9 +194,14 @@ it('discovers custom Claude history and routes the first plain terminal through 
   expect(await readFile(pointer, 'utf8')).toBe(join(root, 'claude-profiles', 'new', 'home'))
 })
 
-it.each(['loaded', 'loading'])(
-  'releases a retained PTY lease through a vetoed quit while services are %s',
-  async (phase) => {
+it.each([
+  { phase: 'cold', start: 1, retained: false },
+  { phase: 'cold', start: 3, retained: true },
+  { phase: 'loading', start: 1, retained: false },
+  { phase: 'loaded', start: 1, retained: false }
+])(
+  'reconciles retained launches with exits by sequence ($phase, start $start)',
+  async ({ phase, start, retained }) => {
     vi.useFakeTimers()
     const scan = Promise.withResolvers<boolean | undefined>()
     migration = createCodexSessionMigrationScheduler({
@@ -103,16 +211,24 @@ it.each(['loaded', 'loading'])(
       startBackfill: async ({ retainPendingScanDates }) => scan.resolve(retainPendingScanDates),
       startIndexHeal: async () => {}
     })
-    accounts.whenLoaded(({ migration }) => migration.beginLaunch('retained', false, new Date(), 1))
-    const loading = accounts.load()
-    if (phase === 'loaded') {
+    accounts.whenLoaded(({ migration }) =>
+      migration.beginLaunch('retained', false, new Date(), start)
+    )
+    if (phase === 'cold') {
+      accounts.onPtyExit('retained', 2)
+      expect(accounts.current).toBeUndefined()
+      await accounts.load()
+    } else {
+      const loading = accounts.load()
+      if (phase === 'loaded') {
+        await loading
+      }
+      quitting = true
+      accounts.onPtyExit('retained', 2)
+      quitting = false
       await loading
     }
-    quitting = true
-    accounts.onPtyExit('retained', 2)
-    quitting = false
-    await loading
     migration.requestRun()
-    expect(await scan.promise).toBe(false)
+    expect(await scan.promise).toBe(retained)
   }
 )

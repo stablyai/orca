@@ -22,8 +22,8 @@ export class ClaudeProfileEnvironment {
   protected readonly homesCache: ClaudeProfileHomesCache
   private readonly guestPointer: string
   private env: NodeJS.ProcessEnv
-  protected readonly envReady: Promise<void>
-  protected envResolved: boolean
+  readonly envReady: Promise<void>
+  private resolved: boolean
 
   constructor(args: { dataRoot: string; userHome?: string; env?: NodeJS.ProcessEnv }) {
     this.homesCache = new ClaudeProfileHomesCache(args.dataRoot)
@@ -32,17 +32,21 @@ export class ClaudeProfileEnvironment {
     this.userHome = args.userHome ?? homedir()
     this.env = args.env ?? process.env
     // Dock launches lack CLAUDE_CONFIG_DIR exported by shell startup files.
-    this.envResolved = Boolean(args.env)
+    this.resolved = Boolean(args.env)
     this.envReady = args.env
       ? Promise.resolve()
       : resolveLoginShellEnvironment().then((env) => {
           this.env = env
-          this.envResolved = true
+          this.resolved = true
         })
   }
 
-  userConfigDir(): string | undefined {
-    return readUserClaudeConfigDir(this.env)
+  get envResolved(): boolean {
+    return this.resolved
+  }
+
+  userConfigDir(env = this.env): string | undefined {
+    return readUserClaudeConfigDir(env)
   }
 
   systemDefaultHome(): string {

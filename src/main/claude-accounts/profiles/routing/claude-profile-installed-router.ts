@@ -9,9 +9,25 @@ import type { ClaudeObservedConfigDirs } from './claude-observed-config-dirs'
 
 let installed: ClaudeProfileRouter | undefined
 let environment: ClaudeProfileEnvironment | undefined
+let loadRouter: (() => Promise<ClaudeProfileRouter>) | undefined
 
-export function installClaudeProfileEnvironment(value: typeof environment): void {
+export function installClaudeProfileEnvironment(
+  value: typeof environment,
+  load?: typeof loadRouter
+): void {
   environment = value
+  loadRouter = load
+}
+
+export function getClaudeProfileEnvironment(): ClaudeProfileEnvironment | undefined {
+  return installed ?? environment
+}
+
+/** Restored sessions and restarts can launch before any account RPC. */
+export async function claudeProfileRouterForLaunch(): Promise<ClaudeProfileRouter | undefined> {
+  const router = installed ?? (await loadRouter?.())
+  await router?.envReady
+  return router
 }
 
 /** Installed only in the desktop process. */
@@ -47,17 +63,17 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string> 
   env: Env,
   target: ClaudeAccountSelectionTarget
 ): Env | Record<string, string> {
-  const profileEnv = (installed ?? environment)?.terminalEnv(target)
+  const profileEnv = getClaudeProfileEnvironment()?.terminalEnv(target)
   return profileEnv ? { ...env, ...profileEnv } : env
 }
 
 /** The user's CLAUDE_CONFIG_DIR from the login shell, folders Orca saw Claude use, and account homes. */
 export function claudeProfileHistoryDirs(surface: 'projects' | 'transcripts'): string[] {
   const homes = [
-    (installed ?? environment)?.userConfigDir(),
+    getClaudeProfileEnvironment()?.userConfigDir(),
+    environment?.userConfigDir(process.env),
     ...(installedObserved?.list() ?? []),
-    ...(installed?.accountHomes() ?? [])
+    ...(installed?.accountHomes() ?? installedObserved?.accountHomes() ?? [])
   ].filter((home): home is string => Boolean(home))
-  const dirs = homes.map((home) => join(home, surface)).filter(isDirectory)
-  return dirs.filter((dir, index) => dirs.indexOf(dir) === index)
+  return [...new Set(homes.map((home) => join(home, surface)))].filter(isDirectory)
 }

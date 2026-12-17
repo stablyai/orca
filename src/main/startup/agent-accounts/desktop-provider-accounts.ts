@@ -1,4 +1,4 @@
-import { join } from 'node:path'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { DEFAULT_STATUS_BAR_ITEMS } from '../../../shared/status-bar/status-bar-defaults'
 import { isStatusBarUsageProvider } from '../../../shared/status-bar/status-bar-usage-format'
@@ -41,6 +41,7 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
   let pending: Promise<Services> | undefined
   let disposed = false
   const stopped = () => disposed || isQuitting()
+  const earlyExits = new BoundedMap<string, { sequence: number; at: number }>({ maxEntries: 256 })
   const listeners = new Set<Listener>()
   const statusBar = createDesktopStatusBarVisibilitySource()
   const setStatusLine = (
@@ -63,6 +64,10 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
           ...createDesktopProviderAccountServices(store, stopped, statusBar, setStatusLine),
           recordSpawn
         }
+        for (const [id, exit] of earlyExits.entries()) {
+          services.migration.finishLaunch(id, exit.sequence, exit.at)
+        }
+        earlyExits.clear()
         stopUI()
         stopWindows()
         for (const listener of listeners) {
@@ -186,11 +191,9 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       // A quit confirmation can be vetoed. Always release an existing migration lease.
       if (services) {
         services.migration.finishLaunch(id, sequence)
-      } else {
-        void pending?.then(
-          (loaded) => loaded.migration.finishLaunch(id, sequence),
-          () => {}
-        )
+      } else if (!disposed) {
+        // Materialized adoption may still be waiting for PTY startup before its first load.
+        earlyExits.set(id, { sequence, at: Date.now() })
       }
     },
     whenLoaded,
@@ -199,12 +202,11 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
     },
     async initialize(userData: string) {
       installClaudeProfileEnvironment(
-        new ClaudeProfileEnvironment({ dataRoot: userData, env: process.env })
+        new ClaudeProfileEnvironment({ dataRoot: userData }),
+        async () => (await loadProviderAccountServices()).claudeRuntimeAuth.router
       )
       installClaudeObservedConfigDirs(
-        new ClaudeObservedConfigDirs(join(userData, 'claude-observed-config-dirs.json'), () =>
-          store.getSettings()
-        )
+        new ClaudeObservedConfigDirs(userData, () => store.getSettings())
       )
       const settings = store.getSettings()
       if (
@@ -244,6 +246,7 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
     },
     dispose() {
       disposed = true
+      earlyExits.clear()
       stopSettings()
       installClaudeProfileEnvironment(undefined)
       installClaudeObservedConfigDirs(undefined)

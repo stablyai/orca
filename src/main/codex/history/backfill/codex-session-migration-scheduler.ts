@@ -15,7 +15,7 @@ export type CodexSessionMigrationScheduler = {
     startedSequence?: number
   ): void
   ignoreLaunch(leaseId: string, startedSequence: number): void
-  finishLaunch(leaseId: string, exitSequence?: number): void
+  finishLaunch(leaseId: string, exitSequence?: number, exitedAt?: number): void
   scheduleInitialRun(): void
   scheduleRun(fullScanRequired?: boolean): void
   requestRun(): void
@@ -192,17 +192,17 @@ export function createCodexSessionMigrationScheduler(args: {
       }
       ignoredLaunches.add(leaseId)
     },
-    finishLaunch(leaseId, exitSequence): void {
+    finishLaunch(leaseId, exitSequence, exitedAt): void {
       if (ignoredLaunches.delete(leaseId)) {
         if (exitSequence !== undefined) {
-          ignoredPtyExits.record(leaseId, exitSequence)
+          ignoredPtyExits.record(leaseId, exitSequence, exitedAt)
         }
         return
       }
       const startedAt = activeLaunches.get(leaseId)
       if (!startedAt) {
         if (exitSequence !== undefined) {
-          earlyPtyExits.record(leaseId, exitSequence)
+          earlyPtyExits.record(leaseId, exitSequence, exitedAt)
         }
         return
       }

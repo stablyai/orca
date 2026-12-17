@@ -33,9 +33,7 @@ export class ClaudeRuntimeAuthService {
     this.router = new ClaudeProfileRouter(args)
     installClaudeProfileRouter(this.router)
     installClaudeObservedConfigDirs(
-      new ClaudeObservedConfigDirs(join(this.dataRoot, 'claude-observed-config-dirs.json'), () =>
-        store.getSettings()
-      )
+      new ClaudeObservedConfigDirs(this.dataRoot, () => store.getSettings())
     )
     this.wslRouter = process.platform === 'win32' ? new ClaudeWslProfileRouter(args) : undefined
     installClaudeWslProfileRouter(this.wslRouter)
@@ -65,7 +63,11 @@ export class ClaudeRuntimeAuthService {
       }
     }
     try {
-      return await (wsl ? wsl.router.preparation(wsl.distro) : this.router.preparation())
+      if (wsl) {
+        return await wsl.router.preparation(wsl.distro)
+      }
+      await this.router.envReady
+      return this.router.preparation()
     } catch (error) {
       // An unavailable account must not interrupt polling other providers.
       return {

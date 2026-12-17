@@ -1,7 +1,10 @@
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import {
+  getClaudeProfileEnvironment,
+  getClaudeProfileRouter
+} from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeRoutedHomeAsync } from '../../../claude-accounts/profiles/routing/claude-profile-routed-home'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
 import {
@@ -28,6 +31,8 @@ export async function resolveStructuredClaudeAccountHomePath(
   deps: StructuredClaudeAccountHomeDeps
 ): Promise<string> {
   // Why only an account: System default keeps the launch-env and configured homes below.
+  const profile = deps.wslDistro ? undefined : getClaudeProfileEnvironment()
+  await profile?.envReady
   const router = deps.wslDistro ? undefined : getClaudeProfileRouter()
   const accountHome = router
     ? await claudeRoutedHomeAsync(router, deps.purpose === 'identity' ? 'identity' : 'checked')
@@ -42,6 +47,7 @@ export async function resolveStructuredClaudeAccountHomePath(
         deps.wslDistro ? { runtime: 'wsl', wslDistro: deps.wslDistro } : { runtime: 'host' }
       )
       ?.trim() ||
+    profile?.systemDefaultHome() ||
     join(homedir(), '.claude')
   )
 }
