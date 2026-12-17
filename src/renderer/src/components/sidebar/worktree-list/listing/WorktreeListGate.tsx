@@ -161,7 +161,7 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
       ) {
         const button = document.querySelector<HTMLButtonElement>(EMPTY_BUTTON_SELECTOR)
         if (button) {
-          pendingFocus.current = null
+          pendingFocus.current = 'startup'
           focusProjects(() => button)
         }
       }
