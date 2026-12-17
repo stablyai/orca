@@ -103,15 +103,19 @@ function offsetFromTop(
   return (top - scrollerRect.top) / scale + scrollTop
 }
 
-/** Returns the held anchor if still connected, otherwise its enclosing slot fallback. */
+function isRendered(node: Element): boolean {
+  return node.isConnected && node.getClientRects().length > 0
+}
+
+/** Returns the held anchor if still rendered, otherwise its enclosing slot fallback. */
 function liveAnchor(held: Anchor | null): AnchorPoint | null {
   if (!held) {
     return null
   }
-  if (held.node.isConnected) {
+  if (isRendered(held.node)) {
     return held
   }
-  return held.fallback?.node.isConnected ? held.fallback : null
+  return held.fallback && isRendered(held.fallback.node) ? held.fallback : null
 }
 
 /** Where a node sits in the scroller's content: a scroll leaves it, a layout change above moves it. */
