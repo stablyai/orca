@@ -71,7 +71,6 @@ async function tuiReportsPaneLifecycle() {
 }
 
 async function setupOpenCode2Status(ctx) {
-  const noop = async () => {};
   // Shell tools inherit managed-account XDG; restore host roots even when status reporting is skipped.
   const shellRegistration = await registerManagedDataAccountShellXdgHook(ctx?.shell);
   const disposeShell = async () => {
@@ -122,17 +121,13 @@ async function setupOpenCode2Status(ctx) {
           try {
             await consuming;
           } finally {
-            try {
-              await hooks.dispose?.();
-            } finally {
-              await disposeShell();
-            }
+            await hooks.dispose?.();
           }
         }
       } catch {
         // Cleanup failures must not fail plugin unload.
-        await disposeShell();
       }
+      await disposeShell();
     };
   } catch {
     // Keep shell XDG restore even when status reporting setup fails.

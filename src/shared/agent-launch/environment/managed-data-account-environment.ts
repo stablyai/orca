@@ -43,21 +43,12 @@ function parseOriginalEnvironment(value: unknown): OriginalManagedDataAccountEnv
     ...(ref !== undefined ? { inlineAuthReference: ref } : {})
   }
 }
-export const MANAGED_DATA_ACCOUNT_ORIGINAL_ENV = 'ORCA_DATA_ACCOUNT_ORIGINAL_ENV'
-const ORIGINAL_ENV = MANAGED_DATA_ACCOUNT_ORIGINAL_ENV
+const ORIGINAL_ENV = 'ORCA_DATA_ACCOUNT_ORIGINAL_ENV'
 export const MANAGED_DATA_ACCOUNT_BASELINE_ENV_KEYS = [
   'XDG_DATA_HOME',
   'XDG_STATE_HOME',
   'OPENCODE_AUTH_CONTENT',
   'OPENCODE_DB'
-] as const
-
-/** Markers OpenCode shell tools need so they can restore host XDG without losing account isolation. */
-export const MANAGED_DATA_ACCOUNT_TOOL_RESTORE_ENV_KEYS = [
-  MANAGED_DATA_ACCOUNT_ORIGINAL_ENV,
-  'ORCA_DATA_ACCOUNT_DATA_HOME',
-  'ORCA_DATA_ACCOUNT_STATE_HOME',
-  'ORCA_DATA_ACCOUNT_PROVIDER'
 ] as const
 
 export function captureManagedDataAccountOriginalEnvironment(
@@ -71,82 +62,6 @@ export function captureManagedDataAccountOriginalEnvironment(
     OPENCODE_AUTH_CONTENT: environment.OPENCODE_AUTH_CONTENT === '' ? '' : null,
     ...(inlineAuthReference ? { inlineAuthReference } : {})
   })
-}
-
-/**
- * Keep OpenCode on its managed-account XDG roots, but put host XDG back for shell/tool children.
- * OpenCode already resolved its data roots at process start; tools like rootless podman must not
- * inherit the private `$XDG_DATA_HOME` or they diverge from `DOCKER_HOST` / the host store.
- */
-export function restoreManagedDataAccountHostXdgInEnv(
-  environment: Record<string, string | undefined>
-): void {
-  const dataHome = environment.ORCA_DATA_ACCOUNT_DATA_HOME
-  const stateHome = environment.ORCA_DATA_ACCOUNT_STATE_HOME
-  if (!dataHome || environment.XDG_DATA_HOME !== dataHome) {
-    return
-  }
-  let original: OriginalManagedDataAccountEnv | undefined
-  try {
-    original = parseOriginalEnvironment(JSON.parse(environment[ORIGINAL_ENV] ?? 'null'))
-  } catch {
-    // Older launches have no baseline; fall through and unset owned XDG.
-  }
-  restoreHostXdgKey(environment, 'XDG_DATA_HOME', dataHome, original?.XDG_DATA_HOME)
-  if (stateHome !== undefined && environment.XDG_STATE_HOME === stateHome) {
-    restoreHostXdgKey(environment, 'XDG_STATE_HOME', stateHome, original?.XDG_STATE_HOME)
-  }
-}
-
-/**
- * OpenCode v1 `shell.env` starts from `{ env: {} }` and later does `{ ...process.env, ...overlay }`.
- * Read managed markers from the merged view; write only restored XDG into the overlay.
- * Use `undefined` so the merged child env omits a host-unset key (Node spawn skips undefined).
- */
-export function applyManagedDataAccountHostXdgShellEnvOverlay(
-  overlay: Record<string, string | undefined>,
-  base: NodeJS.ProcessEnv | Record<string, string | undefined>
-): void {
-  const merged: Record<string, string | undefined> = { ...base, ...overlay }
-  const dataHome = merged.ORCA_DATA_ACCOUNT_DATA_HOME
-  const stateHome = merged.ORCA_DATA_ACCOUNT_STATE_HOME
-  if (!dataHome || merged.XDG_DATA_HOME !== dataHome) {
-    return
-  }
-  let original: OriginalManagedDataAccountEnv | undefined
-  try {
-    original = parseOriginalEnvironment(JSON.parse(merged[ORIGINAL_ENV] ?? 'null'))
-  } catch {
-    // Older launches have no baseline; fall through and unset owned XDG.
-  }
-  writeHostXdgOverlayKey(overlay, 'XDG_DATA_HOME', original?.XDG_DATA_HOME)
-  if (stateHome !== undefined && merged.XDG_STATE_HOME === stateHome) {
-    writeHostXdgOverlayKey(overlay, 'XDG_STATE_HOME', original?.XDG_STATE_HOME)
-  }
-}
-
-function restoreHostXdgKey(
-  environment: Record<string, string | undefined>,
-  key: 'XDG_DATA_HOME' | 'XDG_STATE_HOME',
-  ownedValue: string,
-  original: string | null | undefined
-): void {
-  if (environment[key] !== ownedValue) {
-    return
-  }
-  if (typeof original === 'string') {
-    environment[key] = original
-  } else {
-    delete environment[key]
-  }
-}
-
-function writeHostXdgOverlayKey(
-  overlay: Record<string, string | undefined>,
-  key: 'XDG_DATA_HOME' | 'XDG_STATE_HOME',
-  original: string | null | undefined
-): void {
-  overlay[key] = typeof original === 'string' ? original : undefined
 }
 
 export function restoreManagedDataAccountEnvironment(
