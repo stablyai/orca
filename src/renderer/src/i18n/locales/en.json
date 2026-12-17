@@ -3337,6 +3337,17 @@
           "performance": "performance",
           "startup": "startup"
         }
+      },
+      "slackQuestionCards": {
+        "title": "Slack question cards for Bots",
+        "description": "Bots ask in Slack with a card when an item needs your answer.",
+        "kw": {
+          "slack": "slack",
+          "question": "question",
+          "cards": "cards",
+          "bots": "bots",
+          "items": "items"
+        }
       }
     },
     "recoverServer": {
