@@ -121,12 +121,14 @@ function ImageAttachmentContent({
   }, [hostReadFailed, imageSource])
   const uri = renderable ?? read?.uri ?? null
   const label = block.alt?.trim() || t('chat.nativeChatProse.attachedImage', 'Attached image')
-  const source = renderable ?? hostPath
+  // Keyed by the block, not the URI drawn, so a preview falling back to the host keeps an open viewer's place.
+  const source = renderable || hostPath || failedDirect ? (block.path ?? direct ?? null) : null
+  const failed = hostReadFailed || (failedDirect !== null && !hostPath)
   const row = useContext(MobileNativeChatImageRowContext)
   const slot = useMemo(() => (source ? { row, source } : null), [source, row])
   const viewed = useMemo<MobileNativeChatViewedImage | null>(
-    () => (slot ? { uri, label, slot, ...(hostReadFailed ? { failed: true } : {}) } : null),
-    [slot, uri, label, hostReadFailed]
+    () => (slot ? { uri, label, slot, ...(failed ? { failed: true } : {}) } : null),
+    [slot, uri, label, failed]
   )
   // Joins before it loads, so the viewer can step to it and show it once it arrives.
   useEffect(
