@@ -1,17 +1,19 @@
 // @vitest-environment happy-dom
 
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, renderHook, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatMessageList } from './NativeChatMessageList'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatUserMessageRow } from './messages/rows/NativeChatUserMessageRow'
 import type { NativeChatLiveSession } from './session/terminal/read/native-chat-live-session-contract'
 import type { NativeChatMessage } from '../../../../shared/native-chat/native-chat-types'
+import type { NativeChatLiveLine } from '../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
 import type { NativeChatDeliveryNotice } from './messages/rows/NativeChatMessageRow'
 import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { structuredAgentSessionDeliveryNotices } from './session/structured/delivery/structured-agent-session-delivery-notices'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { useNativeChatShownLiveLine } from './conversation/slots/use-native-chat-shown-live-line'
 
 // The window is active: these checks cover Waiting, not the New divider's away state.
 vi.mock('@/lib/window-activity/use-window-active', () => ({
@@ -289,18 +291,12 @@ it('names the target agent while sending and waiting during a cross-agent switch
   expectThinkingOnceStill()
 })
 
-const call = (id: string, command: string, state?: 'running' | 'completed'): NativeChatMessage => ({
-  ...row(id, 'assistant', ''),
-  blocks: [
-    {
-      type: 'tool-call',
-      name: 'Bash',
-      input: { command },
-      ...(state ? { callId: id, state } : {})
-    },
-    ...(state === 'completed' ? [{ type: 'tool-result' as const, output: 'ok', callId: id }] : [])
-  ]
-})
+function call(id: string, command: string, state?: 'running' | 'completed'): NativeChatMessage {
+  const tc = { type: 'tool-call' as const, name: 'Bash', input: { command } }
+  const head = state ? { ...tc, callId: id, state } : tc
+  const res = { type: 'tool-result' as const, output: 'ok', callId: id }
+  return { ...row(id, 'assistant', ''), blocks: state === 'completed' ? [head, res] : [head] }
+}
 
 it('keeps the generic line off while a terminal-backed run names its running command', () => {
   render(list('claude', [sent, call('run', 'npm test')], true))
@@ -321,19 +317,16 @@ it('says Thinking in a quiet run header (done mark before Thinking), yields to n
   tick()
   expect([runHeaders(), activity()]).toEqual([['npm test · Thinking'], null])
   expect(screen.getByRole('button', { name: 'npm test' })).toBeTruthy()
-  const header = document.querySelector('[data-native-chat-tool-run-state]')!
-  const span = (t: string) => [...header.querySelectorAll('span')].find((s) => s.textContent === t)!
-  const check = header.querySelector('svg.lucide-check')!
-  const after = (a: Node, b: Node) =>
-    a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING
-  expect([after(span('npm test'), check), after(check, span('Thinking'))]).toEqual([4, 4])
-
+  const hdr = document.querySelector('[data-native-chat-tool-run-state]')!
+  const item = (e: Element) => (e.matches('svg') ? '✓' : (e.textContent ?? ''))
+  const tags = [...hdr.querySelectorAll('span,svg.lucide-check')].map(item)
+  const order = tags.filter((t) => /^(npm test|✓|Thinking)$/.test(t))
+  expect(order).toEqual(['npm test', '✓', 'Thinking'])
   const rows = () => document.querySelectorAll('[data-native-chat-row-key]').length
   const before = rows()
   view.rerender(list('claude', [...ran, call('c2', 'npm run lint', 'running')], true))
   expect([rows(), activity()]).toEqual([before, null])
   expect(runHeaders()).toEqual([expect.stringMatching(/^Running(?!.*Thinking)/)])
-
   const doneBoth = [...ran, call('c2', 'npm run lint', 'completed')]
   view.rerender(list('claude', doneBoth, true))
   tick()
@@ -342,4 +335,68 @@ it('says Thinking in a quiet run header (done mark before Thinking), yields to n
   expect(document.querySelector('[data-native-chat-message-id="done"]')).not.toBeNull()
   expect(runHeaders()[0]).not.toContain('Thinking')
   expect(activity()).toBeNull()
+})
+
+const L0: NativeChatLiveLine = {
+  thinking: false,
+  stopping: false,
+  activityText: null,
+  waitingFor: null,
+  reasoning: null
+}
+type SArgs = [NativeChatLiveLine | null, NativeChatMessage[], ('step' | 'gap' | null)?, string?]
+const renderShown = (...initialProps: SArgs) =>
+  renderHook((a: SArgs) => useNativeChatShownLiveLine(a[0], a[2] ?? null, a[1], a[3] ?? 'a'), {
+    initialProps
+  })
+
+it('holds shown live line across gap calls, reasoning and specific handoffs; drops on reply above queued send, chat switch or image tail', () => {
+  const ran = call('c1', 'c1', 'completed')
+  const r = (state: 'running' | 'completed') => ({ ...row('r1', 'reasoning', 'W.'), state })
+  const gap = renderShown(L0, [sent, ran], 'gap')
+  const cur = () => gap.result.current
+  tick()
+  expect(cur()).toEqual({ line: null, runThinking: true })
+  const fast = [sent, ran, call('c2', 'c2', 'completed')]
+  gap.rerender([L0, fast, 'gap'])
+  expect(cur()).toEqual({ line: null, runThinking: true })
+  gap.rerender([{ ...L0, thinking: true }, [...fast, r('running')], 'gap'])
+  expect([cur().line?.thinking, cur().runThinking]).toEqual([true, false])
+  gap.rerender([L0, [...fast, r('completed')]])
+  expect(cur().line).not.toBeNull()
+  gap.rerender([L0, [...fast, r('completed'), r('running')]])
+  expect(cur().line).not.toBeNull()
+  gap.unmount()
+  for (const first of [{ ...L0, waitingFor: 'Claude' }, null]) {
+    const view = renderShown(first, [sent])
+    expect(view.result.current.line !== null).toBe(first !== null)
+    view.rerender([{ ...L0, thinking: true }, [sent]])
+    view.rerender([L0, [sent]])
+    expect(view.result.current.line).not.toBeNull()
+    view.unmount()
+  }
+  const reply = row('reply', 'assistant', 'Done.')
+  const queued: NativeChatMessage = { ...sent, id: 'next', queued: true, pendingSend: 'queued' }
+  const tail = renderShown(L0, [sent, ran])
+  const on = () => tail.result.current.line !== null
+  const step = (m: NativeChatMessage[], chat = 'a') => {
+    tail.rerender([L0, m, null, chat])
+    return on()
+  }
+  tick()
+  expect([on(), step([sent, ran, queued]), step([row('ask2', 'user', 'Go.')], 'b')]).toEqual([
+    true,
+    true,
+    false
+  ])
+  tick()
+  expect([on(), step([sent, ran, reply, queued], 'b'), step([sent, ran], 'c')]).toEqual([
+    true,
+    false,
+    false
+  ])
+  tick()
+  const img = { type: 'image-ref' as const, url: 'x.png' }
+  const pictured = { ...reply, blocks: [...reply.blocks, img] }
+  expect([on(), step([sent, ran, pictured], 'c')]).toEqual([true, false])
 })

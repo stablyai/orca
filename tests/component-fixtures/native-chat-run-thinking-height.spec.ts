@@ -1,13 +1,11 @@
 import { expect, test, type Page } from '@playwright/test'
 
-// A run header is one line in every state and at every width: a quiet run adds " · Thinking" and
-// drops it when the next content arrives without moving the transcript below it.
+// A run header stays one line in every state and width, including quiet " · Thinking".
 const HEADER = '[data-native-chat-tool-run-state]'
+const FIX = '/fixtures.html?id=native-chat/tools/runs/NativeChatToolRunThinking'
 const TIMEOUT = { timeout: 30_000 }
 const open = async (page: Page, state: string, theme: string) => {
-  await page.goto(
-    `/fixtures.html?id=native-chat/tools/runs/NativeChatToolRunThinking:${state}&theme=${theme}`
-  )
+  await page.goto(`${FIX}:${state}&theme=${theme}`)
   await expect(page.locator('html')).toHaveAttribute('data-fixture-state', 'ready', TIMEOUT)
   await expect(page.locator(HEADER)).toBeVisible(TIMEOUT)
 }
@@ -15,19 +13,15 @@ const open = async (page: Page, state: string, theme: string) => {
 for (const theme of ['dark', 'light'] as const) {
   test(`a run header stays one line with Thinking at every width (${theme})`, async ({ page }) => {
     await open(page, 'quiet', theme)
-    const { oneLine, fits, rows } = await page.evaluate(async (selector) => {
+    const { oneLine, fits, rows } = await page.evaluate(async (sel) => {
       const run = document.querySelector<HTMLElement>('[data-fixture-run]')!
-      const header = () => document.querySelector<HTMLElement>(selector)!
+      const header = () => document.querySelector<HTMLElement>(sel)!
       const sentence = () => header().querySelector<HTMLElement>('[aria-live]')!
       const box = (el: Element) => el.getBoundingClientRect()
       const raf = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
       const truncated = () => sentence().scrollWidth > sentence().clientWidth
-      const setThinking = (v: boolean) => {
-        const fn: unknown = Reflect.get(window, '__setRunThinking')
-        if (typeof fn === 'function') {
-          fn(v)
-        }
-      }
+      const toggle: unknown = Reflect.get(window, '__setRunThinking')
+      const set = (v: boolean) => typeof toggle === 'function' && toggle(v)
       run.style.width = '2000px'
       await raf()
       const oneLine = box(header()).height
@@ -42,46 +36,40 @@ for (const theme of ['dark', 'light'] as const) {
         run.style.width = `${width}px`
         await raf()
         const before = box(header()).height
-        setThinking(true)
+        set(true)
         await raf()
-        const spans = [...header().querySelectorAll('span')]
-        const suffix = spans.find((s) => s.textContent === 'Thinking')
+        const suf = [...header().querySelectorAll('span')].find((s) => s.textContent === 'Thinking')
         const check = header().querySelector('svg.lucide-check')
-        const [s, c, t] = [box(sentence()), check ? box(check) : null, suffix ? box(suffix) : null]
-        const shown = !!c && !!t && t.right <= box(run).right && c.right <= box(run).right
-        const ordered = shown && s.right <= c.left && c.right <= t.left
+        const [s, c, t] = [box(sentence()), check ? box(check) : null, suf ? box(suf) : null]
+        const inRun = !!c && !!t && t.right <= box(run).right && c.right <= box(run).right
+        const ok = inRun && s.right <= c.left && c.right <= t.left
         const gap = c ? Math.round(c.left - s.right) : null
         const [cut, during] = [truncated(), box(header()).height]
-        setThinking(false)
+        set(false)
         await raf()
-        rows.push([before, during, box(header()).height, shown, ordered, gap, cut])
+        rows.push([before, during, box(header()).height, ok, gap, cut])
       }
       return { oneLine, fits, rows }
     }, HEADER)
-
     expect(fits).toBeGreaterThan(348)
-    const gap = rows[0]![5]
     expect(rows).toEqual(
-      [false, true, true, true].map((cut) => [oneLine, oneLine, oneLine, true, true, gap, cut])
+      [false, true, true, true].map((cut) => [oneLine, oneLine, oneLine, true, rows[0]![4], cut])
     )
-
-    const widths = [720, fits + 30, fits, 348]
+    const ws = [720, fits + 30, fits, 348]
     for (const state of ['settled', 'running']) {
       await open(page, state, theme)
-      const heights = await page.evaluate(
-        async ({ sel, ws }) => {
-          const run = document.querySelector<HTMLElement>('[data-fixture-run]')!
-          const out: number[] = []
-          for (const w of ws) {
-            run.style.width = `${w}px`
-            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
-            out.push(document.querySelector(sel)!.getBoundingClientRect().height)
-          }
-          return out
-        },
-        { sel: HEADER, ws: widths }
-      )
-      expect({ state, heights }).toEqual({ state, heights: widths.map(() => oneLine) })
+      const heights = await page.evaluate(async (widths) => {
+        const run = document.querySelector<HTMLElement>('[data-fixture-run]')!
+        const out: number[] = []
+        for (const w of widths) {
+          run.style.width = `${w}px`
+          await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+          const h = document.querySelector('[data-native-chat-tool-run-state]')!
+          out.push(h.getBoundingClientRect().height)
+        }
+        return out
+      }, ws)
+      expect({ state, heights }).toEqual({ state, heights: ws.map(() => oneLine) })
     }
   })
 }
