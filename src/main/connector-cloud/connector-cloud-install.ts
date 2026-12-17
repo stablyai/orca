@@ -144,6 +144,23 @@ export function createConnectorCloud({
     }).unref?.()
   }
   const muteDeps = threadMuteDeps(runtime, store)
+  function botInventory() {
+    const bots = store.getBots?.() ?? []
+    const enabled = runtime.bots.enabled()
+    const features = runtime.getConnectorCloud()?.cloudFeatures() ?? null
+    return {
+      github: bots.some((bot) => bot.github),
+      project: (ids: readonly string[]) =>
+        connectorBots(
+          { getBots: () => bots },
+          enabled,
+          ids,
+          features,
+          (botId) => purposes.of(botId),
+          (botId) => google.works(botId)
+        )
+    }
+  }
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -162,16 +179,18 @@ export function createConnectorCloud({
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
       conversationHost: () => runtimeConversationHost(runtime),
-      bots: (read) =>
-        connectorBots(
-          store,
-          runtime.bots.enabled(),
-          // Asks the cloud only for an account with a bot on GitHub.
-          (store.getBots?.() ?? []).some((bot) => bot.github) ? gitHubInstallations.ids(read) : [],
-          runtime.getConnectorCloud()?.cloudFeatures() ?? null,
-          (botId) => purposes.of(botId),
-          (botId) => google.works(botId)
-        ),
+      bots: () => {
+        const { project, github } = botInventory()
+        return project(github ? gitHubInstallations.ids() : [])
+      },
+      previewBots: () => {
+        const { project, github } = botInventory()
+        if (github) {
+          return gitHubInstallations.snapshot(project)
+        }
+        const bots = project([])
+        return () => bots
+      },
       beforeFirstHello: async () => {
         await Promise.all([
           runtime.machineNameReady(),
