@@ -1,3 +1,7 @@
+import {
+  endOrcadLaunchBlockStreaksOn,
+  orcadRecoveryRefusalError
+} from '../../managed-server/activation/orcad-launch-blocked'
 import type { WslHostDeferredUpdate } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadLaunch, WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
 /** D1/D2b/D8 reuse SSH installation, activation journals/fences and admission over wsl.exe. C5 pairs through the reported loopback port. */
@@ -101,7 +105,7 @@ async function launchOverTransport(
   const recovery = await recoverInterruptedOrcadActivation(slot, connectState ?? undefined)
   if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
     // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
-    throw (recovery.outcome === 'refused' && recovery.launchBlocked) || new Error(recovery.reason)
+    throw orcadRecoveryRefusalError(recovery)
   }
   if (recovery.outcome === 'recovered') {
     context = { ...context, activationRecord: await readOrcadActivationRecord(slot) }
@@ -288,6 +292,8 @@ async function launchOverTransport(
     fullVersion: string
     readiness: ServeReadiness
   }): Promise<Extract<WslOrcadLaunch, { outcome: 'ready' }>> {
+    // Every ready connect ends here, adopted or already serving included: the host serves.
+    endOrcadLaunchBlockStreaksOn(transport)
     // The serving probe already read it; an admission that serves an incumbent did not.
     const pid =
       probed?.fullVersion === serving.fullVersion

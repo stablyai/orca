@@ -4,6 +4,8 @@ import type * as ExecModule from '../../ssh/remote-exec/remote-exec-command'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadHostTransport } from './orcad-host-transport'
 import { launchOrcadAndAwaitReadiness } from './orcad-remote-runtime-control'
+import { orcadLivenessProbeCommand } from './orcad-remote-launch'
+import { probeActiveOrcadReadiness } from '../activation/orcad-active-readiness'
 import { readyLine } from '../activation/orcad-activation-host-test-harness'
 import { recoverInterruptedOrcadActivation } from '../activation/orcad-activation-recovery'
 import { orcadActivationTransactionRoot } from '../activation/orcad-activation-transaction'
@@ -13,12 +15,18 @@ import {
   orcadLaunchBlockStreakKey
 } from '../activation/orcad-launch-blocked'
 
-const host = vi.hoisted((): { blocked: string | null } => ({ blocked: null }))
+const host = vi.hoisted((): { blocked: string | null; liveness: string | null } => ({
+  blocked: null,
+  liveness: null
+}))
 vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => {
   const actual = await original<typeof ExecModule>()
   return {
     ...actual,
     execCommand: async (_conn: unknown, command: string) => {
+      if (host.liveness !== null && command === host.liveness) {
+        return 'LIVE\n'
+      }
       if (command.includes('ORCAD_LAUNCH_SPAWNED')) {
         if (host.blocked !== null) {
           throw actual.sshCommandExitError(
@@ -47,6 +55,7 @@ const conn = target as unknown as OrcadHostTransport
 
 afterEach(() => {
   host.blocked = null
+  host.liveness = null
   endOrcadLaunchBlockStreak(orcadLaunchBlockStreakKey(conn, ACTIVATION_ROOT))
 })
 
@@ -113,6 +122,18 @@ describe('a launch the slot guard refuses, outside any activation recovery', () 
       retries.push((await refusal('M1')).retry)
     }
     expect(retries).toEqual([true, true, false, false])
+  })
+
+  it('starts counting again after a connect that found the active server live and ready', async () => {
+    expect((await refusal('M1')).retry).toBe(true)
+    expect((await refusal('M1')).retry).toBe(true)
+    const installDir = '/home/u/.orca-remote/orcad-0.1.0+aa01'
+    host.liveness = orcadLivenessProbeCommand(getRemoteHostPlatform('linux-x64'), installDir)
+    await probeActiveOrcadReadiness(
+      { conn, host: getRemoteHostPlatform('linux-x64'), remoteInstallDir: installDir },
+      { fullVersion: '0.1.0+aa01', buildHash: 'abc123def4567890' }
+    )
+    expect((await refusal('M1')).retry).toBe(true)
   })
 
   it('starts counting again after a launch that became ready', async () => {

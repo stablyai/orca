@@ -1,4 +1,5 @@
 // Target claims preserve environment identity so interrupted deploys resume the same registration.
+import { orcadRecoveryRefusalError } from '../activation/orcad-launch-blocked'
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { randomUUID } from 'node:crypto'
 import { assertRuntimeEnvironmentNotReconciling } from '../../../shared/remote-runtime/host-catalog/runtime-environment-reconciliation-record'
@@ -103,9 +104,7 @@ export async function createManagedOrcadEnvironment(
       const recovery = await recoverInterruptedOrcadActivation(slot)
       if (recovery.outcome === 'pending' || recovery.outcome === 'refused') {
         // A guard refusal keeps its verdict, so a lasting one ends the retry ladder.
-        throw (
-          (recovery.outcome === 'refused' && recovery.launchBlocked) || new Error(recovery.reason)
-        )
+        throw orcadRecoveryRefusalError(recovery)
       }
       if (recovery.outcome === 'recovered') {
         context = { ...context, activationRecord: await readOrcadActivationRecord(slot) }

@@ -50,7 +50,9 @@ export function orcadLaunchBlockClearsItself(reason: string): boolean {
     reason === 'P1' ||
     reason === 'S1' ||
     probe === 'UNKNOWN' ||
-    probe === 'BUSY'
+    probe === 'BUSY' ||
+    // Both BAD_META checks pass by themselves once orcad.lock is old enough and its holder is dead.
+    probe === 'BAD_META'
   )
 }
 
@@ -107,6 +109,33 @@ export function retryOrcadLaunchBlock(hostKey: string, reason: string): boolean 
 /** Only a settled start ends that host's streak: a ready launch, or a recovery that relaunched and finished. */
 export function endOrcadLaunchBlockStreak(hostKey: string): void {
   streaks.delete(hostKey)
+}
+
+/**
+ * A server proven live on this host (already running, adopted, or woken) is a settled start too:
+ * a connect that launches nothing must not leave an old count behind for a later refusal.
+ */
+export function endOrcadLaunchBlockStreaksOn(
+  conn: Parameters<typeof orcadLaunchBlockStreakKey>[0]
+): void {
+  const prefix = orcadLaunchBlockStreakKey(conn, '')
+  // An unnamed host's streaks are keyed only by activation root; leave them to its own launches.
+  if (prefix.startsWith('unnamed\0')) {
+    return
+  }
+  for (const key of streaks.keys()) {
+    if (key.startsWith(prefix)) {
+      streaks.delete(key)
+    }
+  }
+}
+
+/** A recovery refusal as the error to throw: the slot guard's typed refusal keeps its retry verdict. */
+export function orcadRecoveryRefusalError(refusal: {
+  reason: string
+  launchBlocked?: OrcadLaunchBlockedError
+}): Error {
+  return refusal.launchBlocked ?? new Error(refusal.reason)
 }
 
 /** Where the refused launch ran: inside an interrupted activation's recovery, or any other start. */

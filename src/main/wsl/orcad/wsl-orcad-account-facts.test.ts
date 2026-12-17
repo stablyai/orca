@@ -61,6 +61,7 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
     const orcad = '/srv/.orca-remote/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768'
     const lines = [
       `    0 su nobody -s /bin/sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
+      `    0 /usr/bin/su nobody -s /bin/sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
       `    0 sh -c /srv/.orca-remote/1.4.274/node ${orcad}`,
       `65534 /srv/.orca-remote/1.4.274/node --max-old-space-size=4096 ${orcad}`
     ]
@@ -88,6 +89,29 @@ describe.skipIf(process.platform === 'win32')('WSL account facts probe', () => {
       encoding: 'utf8'
     }).split('\n')
     expect(readWslAccountFacts(userLine, keyLine, peerLine)?.otherServerAccount?.uid).toBe('65534')
+  })
+
+  // The guard also accepts its own exact runtime path. A peer's runtime path is unknown here, so an
+  // executable path directly before the entry stands in for it; a missing unknown name doesn't.
+  it.each([
+    ['an executable runtime path such as node-22', true],
+    ['a missing path with an unknown name', false]
+  ])('names a server run by %s: %s', (_label, executable) => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-wsl-facts-'))
+    dirs.push(dir)
+    const runtime = join(dir, 'runtime', 'node-22')
+    if (executable) {
+      mkdirSync(join(dir, 'runtime'))
+      writeFileSync(runtime, '#!/bin/sh\n', { mode: 0o755 })
+    }
+    const orcad = `${dir}/1.4.274/orcad.js --json --bind 127.0.0.1 --port 6768`
+    const lines = [
+      `    0 su nobody -s /bin/sh -c ${runtime} ${orcad}`,
+      `65534 ${runtime} --max-old-space-size=4096 ${orcad}`
+    ]
+    writeFileSync(join(dir, 'ps'), `${lines.join('\n')}\n`)
+    const facts = run(wslAccountFactsCommand({ processes: `cat '${join(dir, 'ps')}'` }))
+    expect(facts?.otherServerAccount?.uid).toBe(executable ? '65534' : undefined)
   })
 
   // #65477: stock Fedora WSL has no awk and no procps; the scan reads /proc there instead.

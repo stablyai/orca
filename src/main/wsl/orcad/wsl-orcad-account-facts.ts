@@ -13,7 +13,7 @@ const KEY_MARKER = '__ORCA_WSL_KEY__ '
 const PEER_MARKER = '__ORCA_WSL_PEER__ '
 // Every managed orcad's argv names its entry this way; the probe's own argv runs as this account.
 const ORCAD_ARGV = '/orcad.js --json --bind '
-// The runtimes the slot guard accepts as a server's argv0. A wrapper such as `su nobody -c "node …"`
+// The runtime names the slot guard accepts for a server. A wrapper such as `su nobody -c "node …"`
 // carries the same entry in its argv under its own (often root) uid, so only the runtime names the owner.
 const ORCAD_RUNTIMES = `node | node[0-9.]* | nodejs | bun | bun[0-9.]* | ${ORCAD_BUN_RUNTIME_FILENAME} | electron`
 
@@ -46,11 +46,16 @@ export function wslAccountFactsCommand(sources: Partial<FactsSources> = {}): str
     `_orca_peer=$(${sources.processes ?? PROCESSES} | while read -r _orca_uid _orca_args; do`,
     `[ "$_orca_uid" != "$_orca_me" ] || continue;`,
     `case "$_orca_args" in (*${quotePosixShell(ORCAD_ARGV)}*) ;; (*) continue;; esac;`,
-    // argv0 runs up to the next flag or absolute path, so a runtime under a home with spaces keeps its name.
-    `_orca_a0=\${_orca_args%% *}; _orca_rest=\${_orca_args#"$_orca_a0"};`,
-    `while :; do case "$_orca_rest" in (" "[!/-]*) _orca_w=\${_orca_rest# }; _orca_w=\${_orca_w%% *};`,
-    `_orca_a0="$_orca_a0 $_orca_w"; _orca_rest=\${_orca_rest#" $_orca_w"};; (*) break;; esac; done;`,
-    `case "\${_orca_a0##*/}" in (${ORCAD_RUNTIMES}) printf %s "$_orca_uid"; break;; esac; done);`,
+    // As the slot guard reads a server's argv: the runtime is everything before the entry's
+    // absolute path, less trailing runtime --flags. A wrapper (`su … -c`, `sh -c`) is no runtime.
+    `_orca_rt=\${_orca_args%%${quotePosixShell(ORCAD_ARGV)}*}; _orca_rt=\${_orca_rt% /*};`,
+    'while :; do case "$_orca_rt" in (*" --"*) _orca_t=${_orca_rt##* };',
+    'case "$_orca_t" in (--*/*) break;; (--*) _orca_rt=${_orca_rt%" $_orca_t"};; (*) break;; esac;; (*) break;; esac; done;',
+    'case "$_orca_rt" in ("" | *" -"* | *" /"*) continue;; (/*) ;; (*" "*) continue;; esac;',
+    // The guard also accepts its own exact runtime path; a peer's is unknown here, so an
+    // executable runtime path (such as node-22) stands in for it.
+    `case "\${_orca_rt##*/}" in (${ORCAD_RUNTIMES}) ;; (*) case "$_orca_rt" in (/*) [ -x "$_orca_rt" ] || continue;; (*) continue;; esac;; esac;`,
+    'printf %s "$_orca_uid"; break; done);',
     `printf '${PEER_MARKER}%s %s\\n' "$_orca_peer" "$([ -n "$_orca_peer" ] && getent passwd "$_orca_peer" | cut -d: -f1)"`
   ].join(' ')
 }

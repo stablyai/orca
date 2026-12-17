@@ -10,6 +10,7 @@ import type { OrcadHostTransport } from '../install/orcad-host-transport'
 import { posixSlotLaunchGuardCommands } from '../install/orcad-remote-pid-marker'
 import { FakeOrcadHost, NEW, OLD } from './orcad-activation-host-test-harness'
 import { recoverInterruptedOrcadActivation } from './orcad-activation-recovery'
+import { wakeStoppedManagedOrcad } from '../lifecycle/orcad-managed-wake'
 import {
   orcadActivationTransactionRoot,
   serializeOrcadActivationTransaction
@@ -25,7 +26,8 @@ import {
   endOrcadLaunchBlockStreak,
   orcadLaunchBlockClearsItself,
   orcadLaunchBlockedReason,
-  OrcadLaunchBlockedError
+  OrcadLaunchBlockedError,
+  orcadRecoveryRefusalError
 } from './orcad-launch-blocked'
 import { orcadLaunchCommand } from '../install/orcad-remote-launch'
 
@@ -118,10 +120,10 @@ function interruptedHost(launchBlocked: string | null): FakeOrcadHost {
 
 describe('recovery whose relaunch the slot guard refuses', () => {
   it('names the refusing check instead of an unverifiable retry, and finishes once it clears', async () => {
-    const host = interruptedHost('F:BAD_META:11')
+    const host = interruptedHost('F:REFUSED:11')
     const refused = await recoverInterruptedOrcadActivation(slot)
     expect(refused).toMatchObject({ outcome: 'refused', code: 'orcad_recovery_launch_blocked' })
-    expect('reason' in refused ? refused.reason : '').toContain('launch check F:BAD_META:11')
+    expect('reason' in refused ? refused.reason : '').toContain('launch check F:REFUSED:11')
     // Nothing was started, so the journal and an ownerless fence stay for the next connect.
     expect(host.journal).not.toBeNull()
     expect(host.alive.size).toBe(0)
@@ -135,7 +137,20 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     expect(host.alive).toEqual(new Set([OLD]))
   })
 
-  it.each(['M1', 'M2', 'M3', 'P1', 'S1', 'F:UNKNOWN:11', 'F:BUSY:11', 'U:UNKNOWN', 'U:BUSY'])(
+  // BAD_META passes by itself once orcad.lock is old enough and its holder is dead.
+  it.each([
+    'M1',
+    'M2',
+    'M3',
+    'P1',
+    'S1',
+    'F:UNKNOWN:11',
+    'F:BUSY:11',
+    'F:BAD_META:11',
+    'U:UNKNOWN',
+    'U:BUSY',
+    'U:BAD_META'
+  ])(
     'keeps %s, which can clear by itself, a retried refusal that says to connect again',
     async (code) => {
       interruptedHost(code)
@@ -189,6 +204,37 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     expect(again).not.toBe(host)
     expect(await attempt('M1')).toBe(retried)
     expect(await attempt('M2')).toBe(retried)
+  })
+
+  it('starts counting again after a connect that finds the server already live', async () => {
+    const named = { ...slot, conn: wslConn('wsl:Ubuntu') }
+    const attempt = async (): Promise<string> => {
+      const result = await recoverInterruptedOrcadActivation(named)
+      return 'code' in result ? result.code : result.outcome
+    }
+    interruptedHost('M1')
+    expect(await attempt()).toBe('orcad_recovery_unverifiable')
+    expect(await attempt()).toBe('orcad_recovery_unverifiable')
+    // A connect that launches nothing: the active server is already running.
+    const live = FakeOrcadHost.deployedOld()
+    live.record = JSON.stringify(
+      withActivatedVersion(emptyOrcadActivationRecord(), OLD, null, new Date(0))
+    )
+    transport.host = live
+    transport.launchBlocked = null
+    await expect(wakeStoppedManagedOrcad(named)).resolves.toMatchObject({ outcome: 'serving' })
+    interruptedHost('M1')
+    expect(await attempt()).toBe('orcad_recovery_unverifiable')
+  })
+
+  it('hands a lasting refusal met by a wake to its caller typed, so its ladder stops', async () => {
+    interruptedHost('S2')
+    const wake = await wakeStoppedManagedOrcad({ ...slot, conn: wslConn('wsl:Ubuntu') })
+    expect(wake.outcome).toBe('recovery-refused')
+    const launchBlocked = wake.outcome === 'recovery-refused' ? wake.launchBlocked : undefined
+    expect(launchBlocked).toMatchObject({ reason: 'S2', retry: false })
+    expect(orcadRecoveryRefusalError({ reason: 'x', launchBlocked })).toBe(launchBlocked)
+    expect(orcadRecoveryRefusalError({ reason: 'x' })).toEqual(new Error('x'))
   })
 
   it.each(['P2', 'S2', 'U1', 'U2', 'U:REFUSED', 'F:MISSING_SOCK:11', 'F:OTHER:11'])(
