@@ -109,12 +109,16 @@ function closeBody(session: NativeChatMediaViewerFocusSession, event: Event): vo
   const around = session.around
   session.opener = null
   session.around = []
-  const replacedBy = replacement
+  const replacementId = replacement
+  replacement = null
+  if (event.defaultPrevented) {
+    return
+  }
+  const replacedBy = replacementId
     ? document.querySelector<HTMLElement>(
-        `[data-native-chat-attachment-id="${CSS.escape(replacement)}"]`
+        `[data-native-chat-attachment-id="${CSS.escape(replacementId)}"]`
       )
     : null
-  replacement = null
   const target =
     previous instanceof HTMLElement && previous.isConnected
       ? previous

@@ -1,6 +1,12 @@
 // @vitest-environment happy-dom
 import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
+import { useNewBotFocusReturn } from '@/components/bots/NewBotDialogShell'
+import {
+  nominateNativeChatMediaViewerReplacement,
+  useNativeChatMediaViewerFocus,
+  useNativeChatMediaViewerFocusSession
+} from '@/components/native-chat/media/notes/use-native-chat-media-viewer-focus'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import {
   RuntimeServersPageProvider,
@@ -112,4 +118,40 @@ it('skips custom focus returns only when the incoming close was canceled', () =>
   restoreFocusOnClose(ordinary, restore)
   expect(document.activeElement).toBe(input)
   expect(ordinary.defaultPrevented).toBe(true)
+})
+
+it('consumes creation state without restoring a canceled New Bot opener', () => {
+  const { getByRole } = render(<DialogWithTrigger open={false} />)
+  const opener = getByRole('button')
+  const newer = getByRole('textbox')
+  const { result } = renderHook(() => useNewBotFocusReturn({ current: opener }))
+  const canceled = new Event('close', { cancelable: true })
+  canceled.preventDefault()
+  newer.focus()
+  result.current.onCloseAutoFocus(canceled)
+  expect(document.activeElement).toBe(newer)
+  result.current.markCreated()
+  result.current.onCloseAutoFocus(canceled)
+  result.current.onCloseAutoFocus(new Event('close', { cancelable: true }))
+  expect(document.activeElement).toBe(opener)
+})
+
+it('releases the media opener and its replacement even on a canceled close', () => {
+  const { getByRole } = render(<DialogWithTrigger open={false} />)
+  const opener = getByRole('button')
+  const newer = getByRole('textbox')
+  opener.dataset.nativeChatAttachmentId = 'replacement'
+  opener.focus()
+  const { result, unmount } = renderHook(() =>
+    useNativeChatMediaViewerFocus(useNativeChatMediaViewerFocusSession(), () => newer.focus())
+  )
+  result.current.onOpenAutoFocus(new Event('open', { cancelable: true }))
+  nominateNativeChatMediaViewerReplacement('replacement')
+  unmount()
+  const canceled = new Event('close', { cancelable: true })
+  canceled.preventDefault()
+  result.current.onCloseAutoFocus(canceled)
+  expect(document.activeElement).toBe(newer)
+  result.current.onCloseAutoFocus(new Event('close', { cancelable: true }))
+  expect(document.activeElement).toBe(newer)
 })

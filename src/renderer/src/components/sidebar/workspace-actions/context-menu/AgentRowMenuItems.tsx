@@ -39,7 +39,11 @@ export function AgentRowAwareMenuContent({
         }
       }}
       onCloseAutoFocus={(event) => {
+        const canceled = event.defaultPrevented
         props.onCloseAutoFocus?.(event)
+        if (canceled) {
+          return
+        }
         const active = document.activeElement
         const row = agentRow?.element
         if (openedFromKeyboard && row?.isConnected && (!active || active.contains(row))) {

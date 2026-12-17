@@ -9,7 +9,7 @@ const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
 export type TabBarCreateMenuShell = {
   newTabMenuOpen: boolean
   setNewTabMenuOpen: (open: boolean) => void
-  runPendingNewTabMenuFocusAfterClose: () => void
+  handleNewTabMenuCloseAutoFocus: (event: Event, dismissedByEscape: boolean) => void
   clearPendingNewTabMenuFocusOnUnmount: (node: HTMLDivElement | null) => void
   queueNewActiveTerminalFocusAfterNewTabMenuClose: () => void
   queueTerminalTabFocusAfterNewTabMenuClose: (tabId: string) => void
@@ -80,20 +80,31 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
     [queueFocusAfterNewTabMenuClose]
   )
 
-  const runPendingNewTabMenuFocusAfterClose = useCallback((): void => {
-    const pendingFocus = pendingNewTabMenuFocusRef.current
-    pendingNewTabMenuFocusRef.current = null
-    clearPendingNewTabMenuFocusAnimation()
-    clearPendingNewTabMenuFocusRetry()
-    if (pendingFocus?.synchronous) {
-      pendingFocus.focus()
-    } else if (pendingFocus) {
-      pendingNewTabMenuFocusAnimationRef.current = requestAnimationFrame(() => {
-        pendingNewTabMenuFocusAnimationRef.current = null
+  const handleNewTabMenuCloseAutoFocus = useCallback(
+    (event: Event, dismissedByEscape: boolean): void => {
+      const canceled = event.defaultPrevented
+      // Escape can restore the trigger. Creating a tab hands focus to its new surface.
+      if (!dismissedByEscape) {
+        event.preventDefault()
+      }
+      const pendingFocus = pendingNewTabMenuFocusRef.current
+      pendingNewTabMenuFocusRef.current = null
+      clearPendingNewTabMenuFocusAnimation()
+      clearPendingNewTabMenuFocusRetry()
+      if (canceled) {
+        return
+      }
+      if (pendingFocus?.synchronous) {
         pendingFocus.focus()
-      })
-    }
-  }, [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry])
+      } else if (pendingFocus) {
+        pendingNewTabMenuFocusAnimationRef.current = requestAnimationFrame(() => {
+          pendingNewTabMenuFocusAnimationRef.current = null
+          pendingFocus.focus()
+        })
+      }
+    },
+    [clearPendingNewTabMenuFocusAnimation, clearPendingNewTabMenuFocusRetry]
+  )
 
   const clearPendingNewTabMenuFocusOnUnmount = useCallback(
     (node: HTMLDivElement | null): void => {
@@ -121,7 +132,7 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
     () => ({
       newTabMenuOpen,
       setNewTabMenuOpen,
-      runPendingNewTabMenuFocusAfterClose,
+      handleNewTabMenuCloseAutoFocus,
       clearPendingNewTabMenuFocusOnUnmount,
       queueNewActiveTerminalFocusAfterNewTabMenuClose,
       queueTerminalTabFocusAfterNewTabMenuClose,
@@ -133,7 +144,7 @@ export function useTabBarCreateMenuShell(): TabBarCreateMenuShell {
       queueFocusAfterNewTabMenuClose,
       queueNewActiveTerminalFocusAfterNewTabMenuClose,
       queueTerminalTabFocusAfterNewTabMenuClose,
-      runPendingNewTabMenuFocusAfterClose
+      handleNewTabMenuCloseAutoFocus
     ]
   )
 }
