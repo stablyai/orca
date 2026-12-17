@@ -163,46 +163,68 @@ function isRetiredOrPinnedStale(
   return tracker.pending.some((item) => item.supersededKeys?.includes(candidate.key!) === true)
 }
 
+function pickNewerCandidate(
+  left: ObservedIncarnation,
+  right: ObservedIncarnation
+): ObservedIncarnation {
+  if (sameObservedIncarnation(left, right)) {
+    const supersededKeys = [
+      ...new Set([...(left.supersededKeys ?? []), ...(right.supersededKeys ?? [])])
+    ]
+    return {
+      key: left.key ?? right.key,
+      nonce: left.nonce ?? right.nonce,
+      pid: left.pid ?? right.pid,
+      startedAtMs: left.startedAtMs ?? right.startedAtMs,
+      identity: left.identity ?? right.identity,
+      adopted: left.adopted && right.adopted,
+      ...(supersededKeys.length > 0 ? { supersededKeys } : {})
+    }
+  }
+  const preferRight =
+    left.startedAtMs !== null && right.startedAtMs !== null
+      ? right.startedAtMs >= left.startedAtMs
+      : left.startedAtMs === null && (left.adopted || !left.nonce)
+  const [newer, older] = preferRight ? [right, left] : [left, right]
+  const supersededKeys = [
+    ...new Set([
+      ...(newer.supersededKeys ?? []),
+      ...(older.supersededKeys ?? []),
+      ...(older.key ? [older.key] : [])
+    ])
+  ]
+  return { ...newer, ...(supersededKeys.length > 0 ? { supersededKeys } : {}) }
+}
+
 export function selectActiveIncarnation(
   handleInc: ObservedIncarnation | null,
   authInc: ObservedIncarnation | null,
   tracker: DaemonDeathTracker
 ): ObservedIncarnation | null {
-  const effectiveHandle = handleInc ?? tracker.lastObservedLive
-  const liveHandle =
-    effectiveHandle && !isRetiredOrPinnedStale(tracker, effectiveHandle) ? effectiveHandle : null
+  const liveHandle = handleInc && !isRetiredOrPinnedStale(tracker, handleInc) ? handleInc : null
+  const liveObserved =
+    tracker.lastObservedLive && !isRetiredOrPinnedStale(tracker, tracker.lastObservedLive)
+      ? tracker.lastObservedLive
+      : null
   const liveAuth = authInc && !isRetiredOrPinnedStale(tracker, authInc) ? authInc : null
-  if (!liveHandle) {
-    if (
-      liveAuth?.startedAtMs !== null &&
-      liveAuth !== null &&
-      tracker.pending.some(
-        (item) => item.startedAtMs !== null && liveAuth.startedAtMs! < item.startedAtMs
-      )
-    ) {
-      return null
-    }
-    return liveAuth
+  const candidates = [liveHandle, liveObserved, liveAuth].filter(
+    (item): item is ObservedIncarnation => item !== null
+  )
+  if (candidates.length === 0) {
+    return null
   }
-  if (!liveAuth) {
-    return liveHandle
+  const chosen = candidates.reduce((acc, next) => pickNewerCandidate(acc, next))
+  if (
+    !liveHandle &&
+    !liveObserved &&
+    chosen.startedAtMs !== null &&
+    tracker.pending.some(
+      (item) => item.startedAtMs !== null && chosen.startedAtMs! < item.startedAtMs
+    )
+  ) {
+    return null
   }
-  if (sameObservedIncarnation(liveHandle, liveAuth)) {
-    return {
-      key: liveHandle.key ?? liveAuth.key,
-      nonce: liveHandle.nonce ?? liveAuth.nonce,
-      pid: liveHandle.pid ?? liveAuth.pid,
-      startedAtMs: liveHandle.startedAtMs ?? liveAuth.startedAtMs,
-      identity: liveHandle.identity ?? liveAuth.identity,
-      adopted: liveHandle.adopted
-    }
-  }
-  const preferAuth =
-    liveHandle.startedAtMs !== null && liveAuth.startedAtMs !== null
-      ? liveAuth.startedAtMs >= liveHandle.startedAtMs
-      : liveHandle.startedAtMs === null && (liveHandle.adopted || !liveHandle.nonce)
-  const [newer, older] = preferAuth ? [liveAuth, liveHandle] : [liveHandle, liveAuth]
-  return { ...newer, supersededKeys: older.key ? [older.key] : undefined }
+  return chosen
 }
 
 export function recordPendingDeath(

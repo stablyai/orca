@@ -296,9 +296,12 @@ export async function prepareDaemonReplacement(
     maySignal: mayReplace,
     expectedOwner: incumbent
   })
-  if (killOutcome.killed && incumbent) {
-    // Notify proven stop BEFORE reprobe so adopting a fresh concurrent owner never emits died_respawn for incumbent.
-    options.onIncumbentReplaced?.(incumbent)
+  if (killOutcome.killed) {
+    // Record proven replacement BEFORE reprobe so concurrent adoption still emits replaced and never died_respawn.
+    trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
+    if (incumbent) {
+      options.onIncumbentReplaced?.(incumbent)
+    }
   }
   if (killOutcome.liveOwnerSurvived) {
     try {
@@ -310,11 +313,9 @@ export async function prepareDaemonReplacement(
       )
     }
   }
-  if (attributedReason || killOutcome.killed) {
-    trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
-    if (!killOutcome.killed) {
-      options.onIncumbentReplaced?.(null)
-    }
+  if (!killOutcome.killed && attributedReason) {
+    trackDaemonReplaced(attributedReason, 0)
+    options.onIncumbentReplaced?.(null)
   }
   return null
 }

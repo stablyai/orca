@@ -195,10 +195,11 @@ describe('daemon death tracker recovery edge cases', () => {
     const pidPath = join(dir, 'daemon.pid')
     const idA = id(8201, 1_000, 'rev-A')
     const idB = id(8202, 2_000, 'rev-B')
+    const idC = id(8203, 3_000, 'rev-C')
     const leaseB = vi.fn()
     const gate = Promise.withResolvers<void>()
     let launchCalls = 0
-    let step: 'A' | 'fail' | 'B-gated' | 'preserve-A' = 'A'
+    let step: 'A' | 'fail' | 'B-gated' | 'C' | 'preserve-A' = 'A'
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const spawner = new DaemonSpawner({
@@ -221,7 +222,8 @@ describe('daemon death tracker recovery edge cases', () => {
               shutdown: async () => {}
             }
           }
-          return { launchNonce: idA.launchNonce, observedIdentity: idA, shutdown: async () => {} }
+          const cur = step === 'C' ? idC : idA
+          return { launchNonce: cur.launchNonce, observedIdentity: cur, shutdown: async () => {} }
         }
       })
       const info = await spawner.ensureRunning()
@@ -241,16 +243,24 @@ describe('daemon death tracker recovery edge cases', () => {
       childA.emit('exit', 11, null)
       warnSpy.mockClear()
 
-      // Two concurrent reports for A's real death: Call 1 launches B (1 launch), Call 2 arrives right after B is published
-      // (closing the publication-to-completedRecoverySeq window) and STILL coalesces without resetting B!
+      // Gate Call 2 on ACTUAL spawner handle publication of B (BEFORE Call 1 increments completedRecoverySeq):
+      // Call 2 sees spawner.getHandle() === B yet MUST still coalesce without resetting B!
       const launchesBefore = launchCalls
       step = 'B-gated'
-      const first = respawn('daemon_died')
       let second!: Promise<(() => void) | undefined>
+      const origEnsure = spawner.ensureRunning.bind(spawner)
+      const ensureSpy = vi.spyOn(spawner, 'ensureRunning').mockImplementation((...args) => {
+        const p = origEnsure(...args)
+        void p.then(() => {
+          expect(spawner.getHandle()?.observedIdentity).toEqual(idB)
+          second = respawn('daemon_died')
+        })
+        return p
+      })
+      const first = respawn('daemon_died')
       gate.resolve()
-      await Promise.resolve()
-      second = respawn('daemon_died')
       expect(await first).toBe(leaseB)
+      ensureSpy.mockRestore()
       expect(await second).toBeUndefined()
       expect(launchCalls - launchesBefore).toBe(1)
       expect(spawner.getHandle()?.observedIdentity).toEqual(idB)
@@ -259,7 +269,8 @@ describe('daemon death tracker recovery edge cases', () => {
         '[daemon] Daemon process died (pid 8201, code 11) — respawning'
       )
 
-      // Observed death during queue yield when manual restart starts is carried into restart commit.
+      // Restart commits fresh successor C: already-dead B emits once, while a late timeout observing healthy C
+      // before restart commit must NOT emit or retire healthy C (so C's later real death still emits!).
       trackMock.mockClear()
       const childB = new EventEmitter()
       watchLaunchedDaemonExit(childB, idB)
@@ -267,12 +278,66 @@ describe('daemon death tracker recovery edge cases', () => {
       warnSpy.mockClear()
       await runCoalescedDaemonRestart({}, async () => {
         await expect(respawn('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
+        // Install healthy successor C before commit, then simulate a late old-adapter timeout seeing C.
+        spawner.resetHandle()
+        step = 'C'
+        await spawner.ensureRunning()
+        await expect(respawn('daemon_died')).rejects.toBeInstanceOf(LocalPtyProviderChangedError)
         reconcilePendingDeathsOnRestartCommit(spawner)
         return { status: 'restarted', killedCount: 0 }
       })
       expect(trackMock).toHaveBeenCalledTimes(1)
       expect(warnSpy).toHaveBeenCalledWith(
         '[daemon] Daemon process died (pid 8202, code 13) — respawning'
+      )
+      // Healthy C was NOT retired by the late timeout — its subsequent real exit emits and consumes C's exit record.
+      trackMock.mockClear()
+      const childC = new EventEmitter()
+      watchLaunchedDaemonExit(childC, idC)
+      childC.emit('exit', 14, null)
+      warnSpy.mockClear()
+      step = 'fail'
+      await expect(respawn('daemon_died')).rejects.toThrow('transient hello timeout')
+      expect(trackMock).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8203, code 14) — respawning'
+      )
+
+      // Stale cached handle A + raw client-connect newer B (lastObservedLive): B's death must attribute to B once, not A+B!
+      trackMock.mockClear()
+      const idOld = id(8301, 1_000, 'raw-old-A')
+      const idNew = id(8302, 2_000, 'raw-new-B')
+      let rawFail = false
+      const rawSpawner = new DaemonSpawner({
+        runtimeDir: dir,
+        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
+        launcher: async () => {
+          if (rawFail) {
+            throw new Error('raw down')
+          }
+          return {
+            launchNonce: idOld.launchNonce,
+            observedIdentity: idOld,
+            shutdown: async () => {}
+          }
+        }
+      })
+      const rawInfo = await rawSpawner.ensureRunning()
+      const rawAdapter = createCurrentDaemonAdapter(rawSpawner, rawInfo, dir, join(dir, 'history'))
+      vi.spyOn(rawAdapter['client'], 'getDaemonIdentity').mockReturnValue(idNew)
+      rawAdapter['client'].connectedListeners.eachIsolated((listener) => listener())
+      rawAdapter.dispose()
+      const childNew = new EventEmitter()
+      watchLaunchedDaemonExit(childNew, idNew)
+      childNew.emit('exit', 15, null)
+      warnSpy.mockClear()
+      rawFail = true
+      const rawRespawn = createCurrentDaemonRespawnHandler(rawSpawner, () => null)
+      await expect(rawRespawn('daemon_died')).rejects.toThrow('raw down')
+      await expect(rawRespawn('daemon_died')).rejects.toThrow('raw down')
+      expect(trackMock).toHaveBeenCalledTimes(1)
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8302, code 15) — respawning'
       )
 
       // Queued recovery and in-flight shutdown rejection must BOTH emit 0 died_respawn with no host fence active.

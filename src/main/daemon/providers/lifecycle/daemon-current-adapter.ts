@@ -88,9 +88,13 @@ export function noteDaemonIncarnationObservedLive(
 export function reconcilePendingDeathsOnRestartCommit(spawner: DaemonSpawner): void {
   const tracker = getDeathTracker(spawner)
   const nextInc = incarnationFromHandle(spawner.getHandle())
-  reviveObservedIncarnation(tracker, nextInc)
+  if (nextInc) {
+    // A late timeout from the outgoing adapter must never emit or retire the newly committed successor.
+    tracker.pending = tracker.pending.filter((item) => !sameObservedIncarnation(item, nextInc))
+  }
   markPendingEligibleForFlush(tracker)
   flushOrDeferEligibleDeaths(tracker)
+  reviveObservedIncarnation(tracker, nextInc)
 }
 
 export function createCurrentDaemonRespawnHandler(
@@ -117,8 +121,13 @@ export function createCurrentDaemonRespawnHandler(
         throw new Error('Daemon respawn canceled during shutdown')
       }
       if (isDaemonRestartInFlight()) {
-        // Carry an observed death into restart reconciliation so already-dead A still emits on commit.
-        if (reason === 'daemon_died' && observedAtCall) {
+        // Carry a still-unretired observed death into restart reconciliation unless an earlier call already recovered it.
+        if (
+          reason === 'daemon_died' &&
+          tracker.completedRecoverySeq === entryRecoverySeq &&
+          observedAtCall &&
+          (!observedAtCall.key || !tracker.retiredKeys.has(observedAtCall.key))
+        ) {
           recordPendingDeath(tracker, observedAtCall)
         }
         throw new LocalPtyProviderChangedError()
