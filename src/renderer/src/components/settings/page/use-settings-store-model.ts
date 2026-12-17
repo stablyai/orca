@@ -16,19 +16,8 @@ import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
 import { isMacUserAgent, isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import {
-  COMPUTER_USE_SKILL_NAME,
-  LINEAR_AGENT_SKILL_NAMES,
-  ORCHESTRATION_SKILL_NAME
-} from '@/lib/skills/installation/agent-feature-skill-names'
-import {
-  GLOBAL_AGENT_SKILL_SOURCE_KINDS,
-  useInstalledAgentSkill,
-  useInstalledAgentSkillNames
-} from '@/hooks/skills/discovery/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
 import { useLinearProviderConnected } from '@/lib/work-items/linear/useLinearProviderConnected'
-import { useSkillFreshness } from '@/hooks/skills/freshness/useSkillFreshness'
+import { useSettingsCapabilitySkills } from './use-settings-capability-skills'
 import {
   getFallbackTerminalFonts,
   mergeFontSuggestions,
@@ -127,23 +116,6 @@ export function useSettingsStoreModel() {
   const showDesktopOnlySettings = !isWebClient
   // Match navigation’s gate so the Linear entry and pane appear together.
   const linearConnected = useLinearProviderConnected()
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const orchestrationSkill = useInstalledAgentSkill(ORCHESTRATION_SKILL_NAME, {
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
-    sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
-  })
-  const linearSkill = useInstalledAgentSkillNames(LINEAR_AGENT_SKILL_NAMES, {
-    enabled: linearConnected,
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
-    sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
-  })
-  const computerUseSkill = useInstalledAgentSkill(COMPUTER_USE_SKILL_NAME, {
-    enabled: showDesktopOnlySettings,
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
-    sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
-  })
-  const skillFreshnessApplies = activeSkillRuntime.bundledSkillTarget !== null
-  const { plan: skillPlan } = useSkillFreshness(activeSkillRuntime.bundledSkillTarget)
   const [voiceModelStatesLoading, setVoiceModelStatesLoading] = useState(showDesktopOnlySettings)
   const [scrollbackMode, setScrollbackMode] = useState<'preset' | 'custom'>('preset')
   const [prevScrollbackRows, setPrevScrollbackRows] = useState(settings?.terminalScrollbackRows)
@@ -214,6 +186,11 @@ export function useSettingsStoreModel() {
       settingsHostChoice
     ]
   )
+  const capabilitySkills = useSettingsCapabilitySkills({
+    hostScope: settingsHostScope,
+    linearConnected,
+    showDesktopOnlySettings
+  })
 
   return {
     hookSettingsGroups,
@@ -257,11 +234,7 @@ export function useSettingsStoreModel() {
     isWebClient,
     showDesktopOnlySettings,
     linearConnected,
-    orchestrationSkill,
-    linearSkill,
-    computerUseSkill,
-    skillFreshnessApplies,
-    skillPlan,
+    ...capabilitySkills,
     voiceModelStatesLoading,
     setVoiceModelStatesLoading,
     scrollbackMode,

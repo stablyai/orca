@@ -11504,7 +11504,7 @@
           "1e8f8d8fae": "Ready",
           "checking": "Checking installed agents and skill paths…",
           "noAgents": "No agent CLIs detected on PATH. Install agents in Settings → Agents, then re-check.",
-          "fullCoverage_one": "All 1 detected agent has the skill.",
+          "fullCoverage_one": "The detected agent has the skill.",
           "fullCoverage_other": "All {{value0}} detected agents have the skill.",
           "noCoverage": "Install the skill above, then re-check.",
           "partialCoverage": "{{value0}} of {{value1}} detected agents have the skill."

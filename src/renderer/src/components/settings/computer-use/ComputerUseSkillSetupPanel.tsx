@@ -1,27 +1,20 @@
 import { MonitorCog } from 'lucide-react'
 import { COMPUTER_USE_SKILL_NAME } from '@/lib/skills/installation/agent-feature-skill-names'
-import {
-  GLOBAL_AGENT_SKILL_SOURCE_KINDS,
-  useInstalledAgentSkill
-} from '@/hooks/skills/discovery/useInstalledAgentSkills'
-import { useActiveProjectSkillRuntime } from '@/hooks/skills/runtime/useActiveProjectSkillRuntime'
+import type { SettingsHostSkill } from '../page/use-settings-capability-skills'
 import { useAppStore } from '@/store/index'
 import { AgentSkillSetupPanel } from '../../skills/setup/AgentSkillSetupPanel'
 import { useTranslate } from '@/i18n/use-translate'
+import { SettingsHostScopeUnavailableNotice } from '../host-scope/SettingsHostScopePicker'
 
-export function ComputerUseSkillSetupPanel(): React.JSX.Element {
+export function ComputerUseSkillSetupPanel({
+  skill
+}: {
+  skill: SettingsHostSkill
+}): React.JSX.Element {
   const t = useTranslate()
-  const activeSkillRuntime = useActiveProjectSkillRuntime()
-  const {
-    installed: computerUseSkillDetected,
-    loading: computerUseSkillLoading,
-    error: computerUseSkillError,
-    refresh: refreshComputerUseSkill
-  } = useInstalledAgentSkill(COMPUTER_USE_SKILL_NAME, {
-    discoveryTarget: activeSkillRuntime.discoveryTarget,
-    sourceKinds: GLOBAL_AGENT_SKILL_SOURCE_KINDS
-  })
-
+  if (!skill.scope.available) {
+    return <SettingsHostScopeUnavailableNotice />
+  }
   return (
     <AgentSkillSetupPanel
       variant="inline"
@@ -31,18 +24,18 @@ export function ComputerUseSkillSetupPanel(): React.JSX.Element {
         'Enables agents to inspect and operate local desktop apps.'
       )}
       skillNames={[COMPUTER_USE_SKILL_NAME]}
-      installed={computerUseSkillDetected}
-      loading={computerUseSkillLoading}
-      error={activeSkillRuntime.installDisabledReason ?? computerUseSkillError}
-      installDisabled={Boolean(activeSkillRuntime.installDisabledReason)}
+      target={skill.runtime.bundledSkillTarget}
+      terminalRuntime={skill.runtime.agentRuntime}
+      installed={skill.installed}
+      loading={skill.loading}
+      error={skill.runtime.installDisabledReason ?? skill.error}
+      installDisabled={Boolean(skill.runtime.installDisabledReason)}
       icon={<MonitorCog className="size-5" />}
       onBeforeInstall={() => {
         useAppStore.getState().recordFeatureInteraction('computer-use-setup')
       }}
-      onRecheck={refreshComputerUseSkill}
-      freshnessSkillName={
-        activeSkillRuntime.canUseSkillFreshness ? COMPUTER_USE_SKILL_NAME : undefined
-      }
+      onRecheck={skill.refresh}
+      freshnessSkillName={skill.runtime.canUseSkillFreshness ? COMPUTER_USE_SKILL_NAME : undefined}
     />
   )
 }

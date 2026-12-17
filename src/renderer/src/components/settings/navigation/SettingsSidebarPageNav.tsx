@@ -45,7 +45,7 @@ export function SettingsInstallStatusBadge({
     return null
   }
   return (
-    <span className="ml-auto shrink-0 rounded-full border border-status-warning-border bg-status-warning-background px-1.5 py-0.5 text-3xs font-medium leading-none text-status-warning-foreground">
+    <span className="max-w-full wrap-anywhere rounded-full border border-status-warning-border bg-status-warning-background px-1.5 py-0.5 text-3xs font-medium leading-none text-status-warning-foreground">
       {status === 'update-available'
         ? t('auto.components.skills.SkillFreshnessStatusPill.updateAvailable', 'Update available')
         : t('auto.components.skills.SkillFreshnessStatusPill.needsAttention', 'Review skill')}
@@ -63,18 +63,27 @@ function SettingsSidebarRowContent({
   trailing?: React.ReactNode
 }): React.JSX.Element {
   const Icon = item.icon
+  const showStatus = isVisibleInstallStatus(item.installStatus)
   return (
     <>
       <Icon className={cn('size-4 shrink-0', !isActive && 'text-worktree-sidebar-foreground/65')} />
-      <span className="min-w-0 wrap-anywhere">{item.title}</span>
-      {trailing}
-      {isVisibleInstallStatus(item.installStatus) ? (
-        <SettingsInstallStatusBadge status={item.installStatus} />
-      ) : item.badge ? (
-        <span className="ml-auto shrink-0 rounded-md bg-worktree-sidebar-foreground/5 px-1.5 text-3xs font-medium leading-4 text-worktree-sidebar-foreground/70">
-          {item.badge}
-        </span>
-      ) : null}
+      <span
+        className={
+          showStatus
+            ? 'flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2 gap-y-0.5'
+            : 'contents'
+        }
+      >
+        <span className="min-w-0 wrap-anywhere">{item.title}</span>
+        {trailing}
+        {showStatus ? (
+          <SettingsInstallStatusBadge status={item.installStatus} />
+        ) : item.badge ? (
+          <span className="ml-auto shrink-0 rounded-md bg-worktree-sidebar-foreground/5 px-1.5 text-3xs font-medium leading-4 text-worktree-sidebar-foreground/70">
+            {item.badge}
+          </span>
+        ) : null}
+      </span>
     </>
   )
 }
