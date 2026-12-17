@@ -117,7 +117,12 @@ describe('window selection across ownership changes', () => {
       worktreesByRepo: { repo: [makeWorktree(moved, 'repo')] }
     })
     installWindowOwnershipSelectionSync(unsubs)
-    const guest = document.createElement('webview') as Electron.WebviewTag
+    const guest = document.createElement('webview')
+    const isWebview = (element: HTMLElement): element is Electron.WebviewTag =>
+      element.localName === 'webview'
+    if (!isWebview(guest)) {
+      throw new Error('Expected a webview guest')
+    }
     guest.tabIndex = 0
     document.body.append(guest)
     webviewRegistry.set('moved', guest)
