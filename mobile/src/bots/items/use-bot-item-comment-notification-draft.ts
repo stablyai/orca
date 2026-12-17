@@ -1,6 +1,7 @@
 import { useCallback } from 'react'
 import { useNotificationReplyDrafts } from '../../notifications/reply/use-notification-reply-drafts'
 import {
+  botItemCommentDraftKey,
   loadBotItemCommentDraft,
   persistBotItemCommentDraft,
   returnBotItemCommentDraft
@@ -18,4 +19,10 @@ export function useBotItemCommentNotificationDraft(key: string): void {
     [key]
   )
   useNotificationReplyDrafts(key, restore)
+}
+
+export function useBotItemCommentDraftKey(hostId: string, uid: string): string {
+  const key = botItemCommentDraftKey(hostId, uid)
+  useBotItemCommentNotificationDraft(key)
+  return key
 }
