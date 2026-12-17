@@ -9,8 +9,17 @@ import {
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_SURFACE_PERMISSION_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import {
+  installAgentPolicy,
+  managedAgentPolicy
+} from '../../../../../shared/orca-profiles/managed-device-policy'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
-import { startWorker } from '../../../rpc/methods/orchestration/worker/worker-start-method'
+import { eraseRpcMethods } from '../../../rpc/core'
+import {
+  ORCHESTRATION_WORKER_START_METHODS,
+  startWorker
+} from '../../../rpc/methods/orchestration/worker/worker-start-method'
+import { routeRemoteOwnedCall } from './remote-owned-route'
 import {
   createWorkerReleaseFixture,
   type WorkerReleaseFixture
@@ -93,6 +102,36 @@ describe('explicit worker launch choices', () => {
     )
     return sent
   }
+
+  it('refuses managed --on starts before server discovery, probes or database writes', async () => {
+    const { runtime, db } = home
+    connect([ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY])
+    const input = WorkerStartParams.parse(start)
+    const method = eraseRpcMethods(ORCHESTRATION_WORKER_START_METHODS)[0]!
+    const request = { id: 'r1', authToken: '', method: method.name, params: input }
+    const changes = db.db.prepare('SELECT total_changes() AS n')
+    const before = changes.get()
+    const previous = managedAgentPolicy
+    installAgentPolicy({
+      allowedAgents: ['claude'],
+      allowedPermissionModes: ['ask'],
+      defaultPermissionMode: 'ask'
+    })
+    try {
+      const refusal = { code: 'invalid_argument', data: { effectsApplied: false } }
+      await expect(
+        startRemoteOwnedWorker(runtime, input, { runtime }, mutation.requestId)
+      ).rejects.toMatchObject(refusal)
+      await expect(
+        routeRemoteOwnedCall(runtime, method, request, input, { runtime })
+      ).rejects.toMatchObject(refusal)
+      expect(runtime.resolveOrchestrationWorkerServer).not.toHaveBeenCalled()
+      expect(runtime.callOrchestrationWorkerServer).not.toHaveBeenCalled()
+      expect(changes.get()).toEqual(before)
+    } finally {
+      installAgentPolicy(previous)
+    }
+  })
 
   it.each(['remote-owned', 'legacy'])(
     'rejects unsupported %s choices before reserving or sending work',

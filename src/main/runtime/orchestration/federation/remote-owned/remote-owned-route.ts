@@ -5,6 +5,7 @@ import {
   checkDeclaredOrchestrationAccess,
   type OrchestrationMethodAccessDeclaration
 } from '../../../rpc/methods/orchestration/access/orchestration-method-access'
+import { workerStartParent } from '../../../rpc/methods/orchestration/worker/start/worker-chat-permission'
 import { emptyWorkerListPage } from '../../../rpc/methods/orchestration/worker/worker-list-method'
 import { ORCHESTRATION_FLEET_PAGE_MAX } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
 import { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -159,26 +160,25 @@ async function routeServerCall(
     return LOCAL
   }
   checkDeclaredOrchestrationAccess(access, values, ctx)
+  const start =
+    request.method === 'orchestration.workerStart' ? WorkerStartParams.parse(values) : undefined
+  if (start) {
+    workerStartParent(start, ctx, false)
+  }
   const server = await runtime.resolveOrchestrationWorkerServer(on)
   const db = runtime.getOrchestrationDb()
-  if (request.method === 'orchestration.workerStart') {
+  if (start) {
+    const requestId = request.orchestrationRequestId
     if (
-      holdsLocalReceipt(db, ctx, request.orchestrationRequestId) ||
+      holdsLocalReceipt(db, ctx, requestId) ||
       !(await serverOwnsPlacedWorkers(runtime, server))
     ) {
       // An older server: today's remote attachment, the one legacy branch for new work.
       return LOCAL
     }
     refuseReplayOnly(request)
-    return {
-      handled: true,
-      result: await startRemoteOwnedWorker(
-        runtime,
-        WorkerStartParams.parse(values),
-        ctx,
-        request.orchestrationRequestId
-      )
-    }
+    const result = await startRemoteOwnedWorker(runtime, start, ctx, requestId)
+    return { handled: true, result }
   }
   if (request.method === 'orchestration.workerList') {
     const runId = stringField(values, 'run')

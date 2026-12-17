@@ -10,6 +10,7 @@ import {
   ORCHESTRATION_WORKER_SURFACE_PERMISSION_RUNTIME_CAPABILITY as SURFACE_PERMISSION
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
+import { workerStartParent } from '../../../rpc/methods/orchestration/worker/start/worker-chat-permission'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { refuseWorkerSurfaceSelection } from '../../../rpc/methods/orchestration/worker/start/launch/worker-start-validation'
 import { prepareWorkerStart } from '../../../rpc/methods/orchestration/worker/worker-start-method'
@@ -114,6 +115,7 @@ export async function startRemoteOwnedWorker(
       { effectsApplied: false }
     )
   }
+  workerStartParent(startParams, ctx, false)
   const server = await runtime.resolveOrchestrationWorkerServer(startParams.on!)
   if (
     (startParams.surface || startParams.permissionMode) &&
