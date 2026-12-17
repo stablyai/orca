@@ -60,8 +60,8 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
   const { model, coldChecks } = p
   const t = useTranslate()
   const listId = useId()
-  // A toggle holds until the review changes (this row is keyed per review); otherwise the default follows live state.
-  const [userOpen, setUserOpen] = useState<boolean | null>(null)
+  // Closed until clicked, whatever the check states; resets per review (this row is keyed per review).
+  const [open, setOpen] = useState(false)
   const [showAll, setShowAll] = useState(false)
   const [rerunning, setRerunning] = useState(false)
   const err = model.manualRefreshError ? null : model.checksError
@@ -189,7 +189,6 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
             { count: neutral }
           )
         : t('pullRequestSidebar.noChecks', 'No checks')
-  const open = userOpen ?? (failed > 0 || pending > 0)
   const shown = showAll
     ? allRows
     : allRows.filter((row, index) => index < VISIBLE_ROWS || row.rank <= 1)
@@ -206,7 +205,7 @@ export function ChecksPropertyRow(p: { model: Model; coldChecks: boolean }) {
         className={cn(GHOST_TRIGGER, 'max-w-[calc(100%+0.75rem)]')}
         aria-expanded={open}
         aria-controls={open ? listId : undefined}
-        onClick={() => setUserOpen(!open)}
+        onClick={() => setOpen(!open)}
       >
         <span className="truncate">
           {lead ? (

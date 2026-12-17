@@ -263,12 +263,12 @@ export function PullRequestActivitySection(
     (filter === 'comments' && p.commentsRead === false)
   return (
     <div className="flex min-w-0 flex-col gap-2.5 px-4">
-      <div className="flex min-h-6 items-center gap-2">
+      <div className="flex min-h-6 flex-wrap items-center justify-between gap-x-2 gap-y-1.5">
         <span className="text-xs font-medium text-muted-foreground">
           {t('auto.components.GitHubItemDialog.timeline.activity', 'Activity')}
         </span>
         <div
-          className="ml-auto inline-flex items-center gap-0.5"
+          className="inline-flex min-w-0 flex-wrap items-center gap-0.5"
           role="group"
           aria-label={t('pullRequestSidebar.activityFilter', 'Activity filter')}
         >
