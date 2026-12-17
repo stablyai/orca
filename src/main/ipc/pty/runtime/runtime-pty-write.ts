@@ -20,7 +20,7 @@ export function writePtyFromRuntimeController(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind
-): boolean
+): boolean | Promise<boolean>
 export function writePtyFromRuntimeController(
   deps: RuntimeWriteDeps,
   ptyId: string,
@@ -34,7 +34,7 @@ export function writePtyFromRuntimeController(
   data: string,
   inputKind: TerminalInputKind,
   options?: { waitForSettlement: true }
-): boolean | WriteSettlement | Promise<WriteSettlement> {
+): boolean | Promise<boolean> | WriteSettlement | Promise<WriteSettlement> {
   const provider = tryGetProviderForPty(ptyId)
   if (!provider) {
     return options?.waitForSettlement ? writeRefused('provider_unavailable') : false
@@ -81,7 +81,5 @@ export function writePtyFromRuntimeController(
   if (options?.waitForSettlement) {
     return deps.inputQueue.run(ptyId, executeSettled, () => writeRefused('provider_unavailable'))
   }
-  const accepted = deps.inputQueue.run(ptyId, executeFireAndForget, () => false)
-  // Fire-and-forget acknowledges queue admission. Settlement callers wait for the provider above.
-  return typeof accepted === 'boolean' ? accepted : true
+  return deps.inputQueue.run(ptyId, executeFireAndForget, () => false)
 }

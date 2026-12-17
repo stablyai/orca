@@ -32,8 +32,7 @@ export type InstallTerminalCliShim = typeof ensureLinuxTerminalOrcaCliShimDir
 
 export function installPtyBootstrap(
   args: InstallPtyIpcArgs,
-  installCliShim: InstallTerminalCliShim,
-  pendingDispatch?: () => Promise<unknown> | undefined
+  installCliShim: InstallTerminalCliShim
 ) {
   if (process.platform === 'linux') {
     const appEnvironment = getAppEnvironment()
@@ -48,7 +47,6 @@ export function installPtyBootstrap(
   installTerminalViewAttributesIpc(args)
   installPowerSignalBreadcrumbs()
   installPtyInspectIpcHandlers({
-    pendingDispatch,
     getLocalPtyProviderStartupPromise: startupPromises.getLocalPtyProviderStartupPromise,
     ptyRecordOf: (ptyId) => args.runtime?.ptyRecordOf(ptyId)
   })

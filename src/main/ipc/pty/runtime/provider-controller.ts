@@ -139,7 +139,9 @@ export function installPtyProviderController(
       waitForRendererSerializerFromRuntimeController(ptyId, afterGeneration, timeoutMs, signal),
     getSize: (ptyId) => getSizeFromRuntimeController(ptyId),
     resize: (ptyId, cols, rows) => {
-      onActivity?.()
+      if (onActivity?.() === false) {
+        return false
+      }
       return resizePtyFromRuntimeController(deps, ptyId, cols, rows)
     },
     requestRepaint: (ptyId) => requestRepaintFromRuntimeController(deps, ptyId)

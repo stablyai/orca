@@ -18,7 +18,7 @@ import {
   tryGetProviderForPty,
   type ResolvedPtyHost
 } from '../provider/registry'
-import { ptyIdOfKillTarget } from '../../../memory/teammate-resource-usage'
+import { captureKillAuthority } from './kill-authority'
 import { finishPtyShutdown, isPtyAlreadyGoneError } from '../provider/liveness'
 import { publishSyntheticExit, stopLegacyRelayBridgedPty } from '../runtime/kill'
 import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
@@ -45,21 +45,13 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle(
     'pty:kill',
     async (event, args: { id: string; keepHistory?: boolean; replaced?: boolean }) => {
-      // The Resource Manager ends a teammate's terminal by the opaque id its sample gave it.
-      const resolvedArgs =
-        typeof args?.id === 'string' ? { ...args, id: ptyIdOfKillTarget(args.id) } : args
-      const holders = deps.ptyWindowHolders
-      const mayStop = () =>
-        !holders ||
-        (holders.resolveSlotForSender(event.sender) !== null &&
-          (typeof resolvedArgs?.id !== 'string' ||
-            !resolvedArgs.id ||
-            holders.isHoldingOrUnheldFullWindowEvent(event, resolvedArgs.id)))
-      if (!mayStop()) {
+      const authority = captureKillAuthority(deps.ptyWindowHolders, event, args?.id, 'pty:kill')
+      if (typeof authority === 'string') {
         return
       }
-      return stopRendererOwnedPty(deps, resolvedArgs, () => {
-        if (!mayStop()) {
+      const resolved = authority.target ? { ...args, id: authority.target } : args
+      return stopRendererOwnedPty(deps, resolved, () => {
+        if (!authority.valid()) {
           throw new Error('terminal_pane_owner_changed')
         }
       })
@@ -68,19 +60,16 @@ export function installPtyKillIpcHandler(deps: PtyKillIpcDeps): void {
   getPtyIpc().handle(
     'pty:killFenced',
     async (event, args: PtyFencedTerminationRequest | undefined) => {
-      if (deps.ptyWindowHolders) {
-        if (deps.ptyWindowHolders.resolveSlotForSender(event.sender) === null) {
-          return { outcome: 'refused', reason: 'unsupported' } satisfies PtyFencedTerminationOutcome
-        }
-        if (
-          typeof args?.id === 'string' &&
-          args.id &&
-          !deps.ptyWindowHolders.isHoldingOrUnheldFullWindowEvent(event, args.id)
-        ) {
-          return { outcome: 'refused', reason: 'attached' } satisfies PtyFencedTerminationOutcome
-        }
+      const authority = captureKillAuthority(
+        deps.ptyWindowHolders,
+        event,
+        args?.id,
+        'pty:killFenced'
+      )
+      if (typeof authority === 'string') {
+        return { outcome: 'refused', reason: authority } satisfies PtyFencedTerminationOutcome
       }
-      return stopFencedRendererPty(deps, args)
+      return stopFencedRendererPty(deps, args, authority.valid)
     }
   )
   // Agent Sleep asks before capturing anything; the kill itself still enforces it.
@@ -170,7 +159,12 @@ async function stopRendererOwnedPtyProcess(
   const { store, runtime, getLocalPtyProviderStartupPromise, shutdownProviderAndDetectExit } = deps
   runtime?.markPtyStopRequested?.(args.id)
   const connectionId = getPtySshConnectionId(args.id)
-  const bridgedStop = stopLegacyRelayBridgedPty(args.id, connectionId, args.keepHistory === true)
+  const bridgedStop = stopLegacyRelayBridgedPty(
+    args.id,
+    connectionId,
+    args.keepHistory === true,
+    validateOwner
+  )
   if (bridgedStop) {
     await bridgedStop
     return
@@ -179,8 +173,8 @@ async function stopRendererOwnedPtyProcess(
   const startupPromise = getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(args.id))
   if (startupPromise) {
     await startupPromise
-    validateOwner?.()
   }
+  validateOwner?.()
   const provider = tryGetProviderForPty(args.id)
   if (!provider && connectionId) {
     // Detached/unhydrated SSH ownership must be tombstoned, never routed to local fallback.
@@ -217,7 +211,8 @@ async function stopRendererOwnedPtyProcess(
 
 async function stopFencedRendererPty(
   deps: PtyKillIpcDeps,
-  args: PtyFencedTerminationRequest | undefined
+  args: PtyFencedTerminationRequest | undefined,
+  valid: () => boolean
 ): Promise<PtyFencedTerminationOutcome> {
   if (
     !args ||
@@ -235,6 +230,9 @@ async function stopFencedRendererPty(
   }
   try {
     await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+    if (!valid()) {
+      return { outcome: 'refused', reason: 'unverifiable' }
+    }
     const provider = tryGetProviderForPty(args.id)
     if (!provider?.killFenced) {
       return { outcome: 'refused', reason: 'unsupported' }

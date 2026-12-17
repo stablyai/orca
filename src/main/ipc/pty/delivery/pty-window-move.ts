@@ -8,11 +8,9 @@ import {
   invalidatePendingPtyDrainClassification
 } from './flush'
 import { detachPtyHiddenGateStateForWindowMove } from './pty-hidden-delivery-gate'
-import { writeHeldInputAfterMove } from './pty-held-input-drain'
 import {
   isPtyRendererWindowLive,
   isPtyWindowSlotLive,
-  type MovePtyToWindowOptions,
   type PtyWindowDeliverySlot
 } from './pty-window-holder'
 import {
@@ -126,9 +124,8 @@ export function completePtyWindowMove(
   session: PtyIpcSession,
   id: string,
   previous: PtyWindowDeliverySlot | null,
-  next: PtyWindowDeliverySlot | null,
-  options?: MovePtyToWindowOptions
-): void | Promise<void> {
+  next: PtyWindowDeliverySlot | null
+): void {
   if (previous !== next) {
     const released = detachPtyFromSlot(session, id, previous, 'window-move', next !== null)
     if (released > 0) {
@@ -141,15 +138,5 @@ export function completePtyWindowMove(
     session.pendingOverflowMarkedPtys.delete(id)
     session.rendererDeliveryRestoreNeededPtys.delete(id)
     clearFlushTimerIfIdle(session)
-  }
-  if (options?.heldInput?.length) {
-    return writeHeldInputAfterMove(
-      session,
-      id,
-      options.heldInput,
-      previous,
-      next,
-      options.onHeldInputRefused
-    )
   }
 }

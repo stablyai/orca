@@ -1,8 +1,9 @@
 import { types } from 'node:util'
+import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
 import { ptyIncarnationById, ptyOwnership } from './provider/ownership-state'
 import { tryGetProviderForPty } from './provider/registry'
 
-export function capturePtyInputTarget(id: string): () => boolean {
+export function capturePtyTarget(id: string): () => boolean {
   const incarnation = ptyIncarnationById.get(id)
   const owner = ptyOwnership.get(id)
   const provider = tryGetProviderForPty(id)
@@ -10,6 +11,11 @@ export function capturePtyInputTarget(id: string): () => boolean {
     incarnation === ptyIncarnationById.get(id) &&
     owner === ptyOwnership.get(id) &&
     provider === tryGetProviderForPty(id)
+}
+
+export function capturePtyInputTarget(id: string): () => boolean {
+  const isCurrent = capturePtyTarget(id)
+  return () => !isHostShuttingDown() && isCurrent()
 }
 
 // Initial dispatch shares IPC's import promise. Only asynchronous input blocks the next write to this PTY.
@@ -24,6 +30,9 @@ export class PtyInputQueue {
     refuse: () => T,
     claim?: Promise<boolean>
   ): T | Promise<T> {
+    if (isHostShuttingDown()) {
+      return refuse()
+    }
     const ready = this.start?.()
     if (!ready && !claim && !this.tails.has(id)) {
       return this.track(id, write())

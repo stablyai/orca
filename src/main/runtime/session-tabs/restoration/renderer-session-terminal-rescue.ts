@@ -116,7 +116,10 @@ export abstract class OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobile
   }
 
   // A stalled create may leave an agent tab bound to a plain shell (#7587, STA-3214), bypassing pending recovery; absent recorded startup proves it never ran, so deliver it now.
-  protected deliverPendingStartupCommandToBareRendererPty(worktreeId: string, tabId: string): void {
+  protected async deliverPendingStartupCommandToBareRendererPty(
+    worktreeId: string,
+    tabId: string
+  ): Promise<void> {
     const pending = this.pendingMobileTerminalCreatesByKey.get(`${worktreeId}::${tabId}`)
     const command = pending?.startupCommand
     if (!command) {
@@ -126,9 +129,18 @@ export abstract class OrcaRuntimeWithRestoreLivePairedRendererSessionOwnedMobile
     if (!pty || this.terminalSpawnCommandsByPtyId.has(pty.ptyId)) {
       return
     }
-    if (this.ptyController?.write(pty.ptyId, command, 'launch')) {
-      // Write Enter separately so long commands cannot swallow it.
-      this.ptyController.write(pty.ptyId, '\r', 'launch')
+    const controller = this.ptyController
+    if (!controller) {
+      return
+    }
+    const current = () => this.findLiveRegisteredPtyForRendererTab(worktreeId, tabId) === pty
+    const written = controller.write(pty.ptyId, command, 'launch')
+    if (!(typeof written === 'boolean' ? written : await written) || !current()) {
+      return
+    }
+    // Write Enter separately so long commands cannot swallow it.
+    const submitted = controller.write(pty.ptyId, '\r', 'launch')
+    if ((typeof submitted === 'boolean' ? submitted : await submitted) && current()) {
       this.noteTerminalSpawnCommand(pty.ptyId, command)
     }
   }

@@ -60,7 +60,7 @@ import {
 import { bindTerminalPaneStatusLifecycle } from './pane/terminal-pane-status-lifecycle'
 
 export { createPtyProviderListeners } from './provider/bind-listeners'
-export { completePtyWindowMove } from './delivery/pty-window-move'
+export { writeHeldInputAfterMove } from './delivery/pty-held-input-drain'
 export type { InstallPtyIpcArgs } from './pty-bootstrap'
 
 let installedPtySession: PtyIpcSession | null = null
@@ -205,7 +205,7 @@ export function installPtySession(
     stopReplacedPty: (id, options) => stopReplacedPanePty(killDeps, id, options)
   })
   installPtyWriteIpcHandlers(session)
-  installPtyResizeVisibilityIpc(session)
+  installPtyResizeVisibilityIpc(session, !!desktop)
   installPtyCodexSharedServerIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeOldTerminalIpcHandler({ getLocalPtyProviderStartupPromise })
   installPtyClaudeDiffPanelNoticeIpcHandler({ getLocalPtyProviderStartupPromise })

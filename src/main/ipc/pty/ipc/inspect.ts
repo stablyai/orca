@@ -25,7 +25,6 @@ import { installPtyPaneSerializerIpc } from './pane-serializer'
 
 export function installPtyInspectIpcHandlers(deps: {
   getLocalPtyProviderStartupPromise: (hostId?: ResolvedPtyHost) => Promise<void> | undefined
-  pendingDispatch?: () => Promise<unknown> | undefined
   ptyRecordOf?: (ptyId: string) => { worktreeId: string } | undefined
 }): void {
   const ipcMain = getPtyIpc()
@@ -249,10 +248,7 @@ export function installPtyInspectIpcHandlers(deps: {
   ipcMain.handle(
     'pty:getSize',
     async (_event, args: { id: string }): Promise<{ cols: number; rows: number } | null> => {
-      const pending = deps.pendingDispatch?.()
-      if (pending) {
-        await pending.catch(() => undefined)
-      }
+      const requested = ptySizes.get(args?.id) ?? null
       const provider = tryGetProviderForPty(args?.id)
       try {
         if (provider?.getAppliedSize) {
@@ -262,7 +258,7 @@ export function installPtyInspectIpcHandlers(deps: {
       } catch {
         // Provider failure must not escape IPC; retain requested size as a fallback.
       }
-      return ptySizes.get(args?.id) ?? null
+      return requested
     }
   )
 }

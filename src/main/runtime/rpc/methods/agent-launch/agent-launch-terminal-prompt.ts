@@ -77,7 +77,7 @@ async function waitThroughBlockingPrompts(
 export async function writePrePastePrefix(args: {
   beforePaste?: (ptyId: string) => Promise<string | undefined>
   ptyId: string | null
-  write: (ptyId: string, data: string) => void
+  write: (ptyId: string, data: string) => boolean | Promise<boolean> | void
   beforeWrite: (ptyId: string) => Promise<void> | void
   clock?: ReadinessClock
   signal?: AbortSignal
@@ -93,7 +93,9 @@ export async function writePrePastePrefix(args: {
   }
   assertAgentPromptRequestActive(signal)
   await args.beforeWrite(ptyId)
-  args.write(ptyId, prefix)
+  if ((await args.write(ptyId, prefix)) === false) {
+    throw new Error('terminal_not_writable')
+  }
   await (args.clock ?? REAL_CLOCK).sleep(PRE_PASTE_KEY_SETTLE_MS)
   assertAgentPromptRequestActive(signal)
 }
@@ -114,7 +116,7 @@ export async function deliverTerminalAgentLaunchPrompt(args: {
   /** Aborting ends the readiness wait and refuses the paste; text already handed over stays so. */
   signal?: AbortSignal
   beforePaste?: (ptyId: string) => Promise<string | undefined>
-  writeBeforePaste?: (ptyId: string, data: string) => void
+  writeBeforePaste?: (ptyId: string, data: string) => boolean | Promise<boolean> | void
   assertBeforePromptWrite?: () => void
 }): Promise<boolean> {
   if (args.text.trim().length === 0) {

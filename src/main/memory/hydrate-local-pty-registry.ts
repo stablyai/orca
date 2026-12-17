@@ -17,10 +17,7 @@ import {
   isPersonWorkspaceKey
 } from '../../shared/workspace/identity/person-workspace-key'
 import { getDaemonProvider } from '../daemon/providers/lifecycle/daemon-provider-state'
-import {
-  getAllDaemonAdapters,
-  type DaemonProvider
-} from '../daemon/providers/lifecycle/daemon-provider-routing'
+import { collectSessionInfos } from './local-pty-boot-inventory'
 import type { SessionInfo } from '../daemon/protocol/daemon-session-info'
 import { isFolderWorkspaceIdForRepo } from '../ipc/worktrees/folder-workspace-model'
 import type { Store } from '../persistence/loading-store/store'
@@ -30,11 +27,6 @@ import { listLocalRepoWorktreeGraphStrict } from '../workspaces/catalog/repo-wor
 import { listRegisteredPtys, registerPty } from './pty-registry'
 import { getVerifiedLocalFolderWorkspaceKeys } from './verified-local-folder-workspaces'
 import { errorMessage } from '../../shared/errors/error-message'
-
-type DaemonInventory = {
-  complete: boolean
-  sessions: SessionInfo[]
-}
 
 type LocalRepoCatalog = {
   byId: Map<string, Repo>
@@ -104,7 +96,7 @@ async function hydrateLocalPtyRegistry(
   const verifiedFolderWorktreeIds = getVerifiedFolderWorktreeIds(store, repoCatalog)
   const liveGitWorktreeIdsByKey = new Map<string, string | null>()
   const resolvedRepoIds = new Set<string>()
-  let inventory = await collectSessionInfos(provider, signal, onLiveSessions)
+  let inventory = await collectSessionInfos(provider, signal, registerVerified, onLiveSessions)
   let complete = inventory.complete
   let alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
 
@@ -171,50 +163,59 @@ async function hydrateLocalPtyRegistry(
       }
     }
 
-    inventory = await collectSessionInfos(provider, signal)
+    inventory = await collectSessionInfos(provider, signal, registerVerified)
     complete = complete && inventory.complete
     alreadyRegistered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
   }
 
-  throwIfSignalAborted(signal)
-  const verifiedLocalFolderKeys = getVerifiedLocalFolderWorkspaceKeys({
-    folderWorkspaces: store.getFolderWorkspaces(),
-    projectGroups: store.getProjectGroups(),
-    repos: store.getRepos()
-  })
-  for (const info of inventory.sessions) {
-    throwIfSignalAborted(signal)
-    if (alreadyRegistered.has(info.sessionId)) {
-      continue
-    }
-    const { worktreeId } = parsePtySessionId(info.sessionId)
-    if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
-      continue
-    }
-    onHydratedPty?.(info.sessionId, worktreeId)
-    registerPty({
-      ptyId: info.sessionId,
-      worktreeId,
-      sessionId: info.sessionId,
-      // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
-      paneKey: null,
-      // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
-      ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
-      pid:
-        typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0 ? info.pid : null
-    })
-  }
-  return complete
+  return complete && provider === getDaemonProvider()
 
-  function isVerifiedLocalWorktree(worktreeId: string): boolean {
-    if (isPersonWorkspaceKey(worktreeId)) {
-      const home = homeOfPersonWorkspace(worktreeId)
-      return home !== null && verifiedLocalFolderKeys.has(home)
+  function registerVerified(sessions: SessionInfo[]): void {
+    throwIfSignalAborted(signal)
+    if (provider !== getDaemonProvider()) {
+      return
     }
-    if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
-      return true
+    const registered = new Set(listRegisteredPtys().map((pty) => pty.ptyId))
+    const verifiedLocalFolderKeys = getVerifiedLocalFolderWorkspaceKeys({
+      folderWorkspaces: store.getFolderWorkspaces(),
+      projectGroups: store.getProjectGroups(),
+      repos: store.getRepos()
+    })
+    for (const info of sessions) {
+      throwIfSignalAborted(signal)
+      if (registered.has(info.sessionId)) {
+        continue
+      }
+      const { worktreeId } = parsePtySessionId(info.sessionId)
+      if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
+        continue
+      }
+      registered.add(info.sessionId)
+      onHydratedPty?.(info.sessionId, worktreeId)
+      registerPty({
+        ptyId: info.sessionId,
+        worktreeId,
+        sessionId: info.sessionId,
+        // Unmounted, so no pane owns it yet: pane-matching consumers keep seeing null.
+        paneKey: null,
+        // Lets the Resource Manager name the row by its tab and classify it before the pane mounts.
+        ...(info.paneKey && parsePaneKey(info.paneKey) ? { restoredPaneKey: info.paneKey } : {}),
+        pid:
+          typeof info.pid === 'number' && Number.isFinite(info.pid) && info.pid > 0
+            ? info.pid
+            : null
+      })
     }
-    return typeof liveGitWorktreeIdsByKey.get(worktreeIdentityKey(worktreeId)) === 'string'
+    function isVerifiedLocalWorktree(worktreeId: string): boolean {
+      if (isPersonWorkspaceKey(worktreeId)) {
+        const home = homeOfPersonWorkspace(worktreeId)
+        return home !== null && verifiedLocalFolderKeys.has(home)
+      }
+      if (verifiedLocalFolderKeys.has(worktreeId) || verifiedFolderWorktreeIds.has(worktreeId)) {
+        return true
+      }
+      return typeof liveGitWorktreeIdsByKey.get(worktreeIdentityKey(worktreeId)) === 'string'
+    }
   }
 }
 
@@ -258,39 +259,4 @@ function getVerifiedFolderWorktreeIds(store: Store, repoCatalog: LocalRepoCatalo
     }
   }
   return verified
-}
-
-async function collectSessionInfos(
-  provider: DaemonProvider,
-  signal: AbortSignal,
-  onLiveSessions?: () => void
-): Promise<DaemonInventory> {
-  const results = await Promise.all(
-    getAllDaemonAdapters(provider).map(async (adapter) => {
-      try {
-        throwIfSignalAborted(signal)
-        const sessions = await waitForPromiseWithSignal<SessionInfo[]>(
-          adapter.listSessions(),
-          signal
-        )
-        throwIfSignalAborted(signal)
-        if (sessions.length && onLiveSessions) {
-          onLiveSessions()
-          onLiveSessions = undefined
-        }
-        return { complete: true, sessions }
-      } catch (error) {
-        throwIfSignalAborted(signal)
-        console.warn(
-          '[memory] listSessions failed for one adapter during hydration:',
-          errorMessage(error)
-        )
-        return { complete: false, sessions: [] }
-      }
-    })
-  )
-  return {
-    complete: results.length > 0 && results.every((result) => result.complete),
-    sessions: results.flatMap((result) => result.sessions)
-  }
 }

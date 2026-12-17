@@ -42,8 +42,6 @@ export const PTY_IPC_HANDLE_CHANNELS = [
 
 export const PTY_IPC_ON_CHANNELS = [
   'pty:noteUserInput',
-  'pty:resize',
-  'pty:reportGeometry',
   'pty:setActiveRendererPty',
   'pty:setRendererPtyVisible',
   'pty:setHiddenRendererPty',
@@ -63,7 +61,13 @@ export function clearPtyIpcChannels(ipcMain: PtyIpcSurface): void {
   for (const channel of [...PTY_BOOTSTRAP_HANDLES, ...PTY_IPC_HANDLE_CHANNELS]) {
     ipcMain.removeHandler(channel)
   }
-  for (const channel of [...PTY_IPC_ON_CHANNELS, 'pty:claimViewport', 'pty:write']) {
+  for (const channel of [
+    ...PTY_IPC_ON_CHANNELS,
+    'pty:resize',
+    'pty:reportGeometry',
+    'pty:claimViewport',
+    'pty:write'
+  ]) {
     ipcMain.removeAllListeners(channel)
   }
 }

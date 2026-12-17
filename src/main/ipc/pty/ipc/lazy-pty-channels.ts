@@ -1,3 +1,5 @@
+import { capturePtyTarget } from '../input-queue'
+import { captureKillAuthority } from './kill-authority'
 import { getDaemonProvider } from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import type { installIdlePtyWindows } from '../delivery/idle-pty-windows'
 import {
@@ -49,11 +51,24 @@ export function createLazyPtyChannels(
       if (published) {
         return handles.get(channel)!(event, ...args)
       }
-      // Before the first session no renderer has delivery debt, pending data or a local screen.
-      if (!isLoading()) {
-        if (channel === 'pty:reportRendererDeliveryState') {
-          return { inFlightTotalChars: 0, inFlightPtyCount: 0, msSinceLastAck: null }
+      if (channel === 'pty:kill' || channel === 'pty:killFenced') {
+        const fenced = channel === 'pty:killFenced'
+        const authority = captureKillAuthority(windows.holders, event, args[0]?.id, channel)
+        if (typeof authority === 'string') {
+          return fenced ? { outcome: 'refused', reason: authority } : undefined
         }
+        return load().then(() => {
+          if (!authority.valid()) {
+            return fenced ? { outcome: 'refused', reason: 'unverifiable' } : undefined
+          }
+          return handles.get(channel)!(event, ...args)
+        })
+      }
+      // Before the first session no renderer has delivery debt, pending data or a local screen.
+      if (channel === 'pty:reportRendererDeliveryState') {
+        return { inFlightTotalChars: 0, inFlightPtyCount: 0, msSinceLastAck: null }
+      }
+      if (!isLoading()) {
         if (channel === 'pty:getRendererDeliveryDebugSnapshot') {
           return getPtyRendererDeliveryDebugSnapshot()
         }
@@ -91,10 +106,27 @@ export function createLazyPtyChannels(
         windows.markReady(event.sender)
         return
       }
+      const slot = windows.holders.resolveSlotForSender(event.sender)
+      const id = args[0]?.id
+      if (!slot || (typeof id === 'string' && !windows.holders.isHoldingWindowEvent(event, id))) {
+        return
+      }
+      const generation = slot.documentGeneration
+      const current =
+        typeof id === 'string' &&
+        (channel === 'pty:signal' ||
+          channel === 'pty:clearBuffer' ||
+          channel === 'pty:resetInputModes')
+          ? capturePtyTarget(id)
+          : undefined
       // Register reactions on the same promise in receive order. Never await a spawn's result
       // before dispatching the next message: its serializer or cancellation may be that message.
       void load()
-        .then(() => listeners.get(channel)!(event, ...args))
+        .then(() => {
+          if (slot.documentGeneration === generation && (!current || current())) {
+            listeners.get(channel)!(event, ...args)
+          }
+        })
         .catch(reportError)
     })
   }

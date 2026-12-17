@@ -14,14 +14,10 @@ import {
 } from './pty-window-holder'
 import type { PtyIpcSession, PtyRendererDelivery } from '../session'
 import type { PtyInputQueue } from '../input-queue'
-import { createPtyWindowMoveHandler, type CompletePtyWindowMove } from './commit-pty-window-move'
+import { createPtyWindowMoveHandler, type DrainHeldInput } from './commit-pty-window-move'
 
 // Window identity, readiness and ownership exist even when there is no terminal to deliver to.
-export function installIdlePtyWindows(
-  inputQueue: PtyInputQueue,
-  isIdle: () => boolean,
-  complete: CompletePtyWindowMove
-) {
+export function installIdlePtyWindows(inputQueue: PtyInputQueue, drain: DrainHeldInput) {
   const holders = new PtyWindowHolderRegistry()
   const counters = { rendererLifecycleResetCount: 0, rendererDispatcherReadyForcedCount: 0 }
   let session: PtyIpcSession | undefined
@@ -69,7 +65,7 @@ export function installIdlePtyWindows(
     clearHolder: (id) => holders.clearHolder(id),
     setDefaultWindow,
     dispose: () => holders.dispose(),
-    movePtyToWindow: createPtyWindowMoveHandler(holders, inputQueue, watch, complete, isIdle)
+    movePtyToWindow: createPtyWindowMoveHandler(holders, inputQueue, watch, drain)
   })
 
   return {
@@ -79,6 +75,7 @@ export function installIdlePtyWindows(
       const slot = holders.resolveSlotForSender(sender)
       if (slot) {
         if (slot.dispatcherReady) {
+          slot.documentGeneration++
           recordReset()
         }
         clearDispatcherReadyWatchdogForSlot(slot)

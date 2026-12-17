@@ -1,4 +1,5 @@
 import { PtyInputQueue } from './input-queue'
+import { installPtyRendererGeometry } from './ipc/renderer-geometry'
 import { installPtyRendererInput } from './ipc/renderer-input'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import { installIdlePtyWindows } from './delivery/idle-pty-windows'
@@ -7,6 +8,7 @@ import { createLazyPtyChannels } from './ipc/lazy-pty-channels'
 import { setRebindProviderListeners } from './provider/listener-lifecycle'
 import { finishPtyShutdown } from './provider/liveness'
 import { shutdownProviderAndDetectExit } from './provider/shutdown-detect'
+import { deferProviderEvents } from './provider/deferred-events'
 import { subscribeToPtyProvider, type PtyProviderListeners } from './provider/subscribe'
 import {
   installPtyBootstrap,
@@ -26,14 +28,14 @@ async function loadHandlers() {
     attachMainPtyWindow,
     detachMainPtyWindow,
     createPtyProviderListeners,
-    completePtyWindowMove
+    writeHeldInputAfterMove
   } = await import('./register-handlers')
   return {
     installPtySession,
     attachMainPtyWindow,
     detachMainPtyWindow,
     createPtyProviderListeners,
-    completePtyWindowMove
+    writeHeldInputAfterMove
   }
 }
 
@@ -54,19 +56,15 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
   let loading: Promise<Loaded> | undefined
   let failed = false
   const inputQueue = new PtyInputQueue(() => (loaded ? undefined : load()))
-  const windows = installIdlePtyWindows(
-    inputQueue,
-    () => !loading,
-    (...params) => loaded!.handlers.completePtyWindowMove(loaded!.session, ...params)
+  const windows = installIdlePtyWindows(inputQueue, (...params) =>
+    loaded!.handlers.writeHeldInputAfterMove(loaded!.session, ...params)
   )
   const { holders } = windows
-  const startup = installPtyBootstrap(args, installCliShim, () =>
-    loaded || failed ? undefined : loading
-  )
-  installPtyRendererInput(
-    { runtime: args.runtime, ptyWindowHolders: holders, inputQueue },
-    () => loaded!.session
-  )
+  const startup = installPtyBootstrap(args, installCliShim)
+  const renderer = { runtime: args.runtime, ptyWindowHolders: holders, inputQueue }
+  installPtyRendererInput(renderer, () => loaded!.session)
+  let invalidateTail: PtyRuntimeControllerDeps['invalidateHiddenRendererPtyTail']
+  installPtyRendererGeometry(renderer, (id) => invalidateTail?.(id))
   const channels = createLazyPtyChannels(windows, args, load, () => !!loading, reportError)
 
   function load(): Promise<Loaded> {
@@ -77,6 +75,7 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
       failed = false
       // Only import failures are retryable. Installation can already have bound process-wide listeners.
       loading = loadHandlers().then(install, (error) => {
+        events.resetBudget()
         loading = undefined
         throw error
       })
@@ -102,6 +101,7 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
           retiredRejectedPtyIds: providerDeps.retiredRejectedPtyIds
         },
         publish(deps, methods) {
+          invalidateTail = deps.invalidateHiddenRendererPtyTail
           dependencies = deps
           controller = methods
         }
@@ -122,6 +122,7 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
     Object.assign(providerDeps, dependencies)
     Object.assign(runtimeController, controller)
     loaded = live
+    events.replay(live.listeners)
     return live
   }
 
@@ -167,13 +168,9 @@ function installDesktopPtyIpc(args: InstallPtyIpcArgs, installCliShim: InstallTe
   )
 
   // A retained daemon can publish exit or output before the inventory or renderer reaches us.
+  const events = deferProviderEvents(load, reportError)
   function bind(): void {
-    subscribeToPtyProvider({
-      data: (event) => dispatch(({ listeners }) => listeners.data(event)),
-      exit: (event) => dispatch(({ listeners }) => listeners.exit(event)),
-      background: (event) => dispatch(({ listeners }) => listeners.background(event)),
-      unavailable: (event) => dispatch(({ listeners }) => listeners.unavailable(event))
-    })
+    subscribeToPtyProvider(events.listeners)
   }
   setRebindProviderListeners(bind)
   bind()
@@ -214,9 +211,15 @@ export function createDesktopPtyIpc(installCliShim: InstallTerminalCliShim) {
     args: InstallPtyIpcArgs,
     serve = false
   ): Promise<() => void> {
+    if (isHostShuttingDown()) {
+      return () => {}
+    }
     if (serve) {
       // Serve already installed a session for headless clients before the first window.
       const handlers = await loadHandlers()
+      if (isHostShuttingDown()) {
+        return () => {}
+      }
       handlers.attachMainPtyWindow(window, args.options)
       return () => handlers.detachMainPtyWindow(window)
     }

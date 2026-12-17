@@ -2,27 +2,32 @@ import type { PtyInputQueue } from '../input-queue'
 import type { PtyIpcSession } from '../session'
 import {
   settleHeldPtyInput,
-  type MovePtyToWindowOptions,
+  type MainHeldPtyInputSegment,
+  type HeldInputRefusedNotice,
   type PtyWindowDeliverySlot,
   type PtyWindowHolderRegistry
 } from './pty-window-holder'
 
-export type CompletePtyWindowMove = (
+export type DrainHeldInput = (
   id: string,
+  held: readonly MainHeldPtyInputSegment[],
   previous: PtyWindowDeliverySlot | null,
   next: PtyWindowDeliverySlot | null,
-  options?: MovePtyToWindowOptions
+  refused?: (notice: HeldInputRefusedNotice) => void
 ) => void | Promise<void>
 
 export function createPtyWindowMoveHandler(
   holders: PtyWindowHolderRegistry,
   inputQueue: PtyInputQueue,
   watch: (slot: PtyWindowDeliverySlot) => void,
-  complete: CompletePtyWindowMove,
-  isIdle?: () => boolean
+  drain: DrainHeldInput,
+  detach?: (
+    id: string,
+    previous: PtyWindowDeliverySlot | null,
+    next: PtyWindowDeliverySlot | null
+  ) => void
 ): PtyIpcSession['movePtyToWindow'] {
   return (id, window, options) => {
-    // Ownership commits synchronously for rollback and sender checks. Detach and input follow earlier writes.
     const previous = holders.resolveSlot(id)
     const moved = holders.movePty(id, window, (_id, _previous, next) => {
       if (!next.dispatcherReady && !next.dispatcherReadyWatchdogTimer) {
@@ -35,12 +40,14 @@ export function createPtyWindowMoveHandler(
       }
       holders.clearHolder(id)
     }
-    if (options?.heldInput?.length || !isIdle?.()) {
-      const next = holders.resolveLiveSlot(id)
+    const next = holders.resolveLiveSlot(id)
+    detach?.(id, previous, next)
+    const held = options?.heldInput
+    if (held?.length) {
       void inputQueue.run(
         id,
-        () => complete(id, previous, next, options),
-        () => settleHeldPtyInput(options?.heldInput, false)
+        () => drain(id, held, previous, next, options?.onHeldInputRefused),
+        () => settleHeldPtyInput(held, false)
       )
     }
     return true

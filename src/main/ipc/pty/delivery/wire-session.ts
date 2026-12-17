@@ -57,6 +57,7 @@ import {
   resetWindowDeliveryGateState
 } from './lifecycle-reset'
 import { completePtyWindowMove, setDefaultPtyWindow } from './pty-window-move'
+import { writeHeldInputAfterMove } from './pty-held-input-drain'
 import { createPtyWindowMoveHandler } from './commit-pty-window-move'
 import { setActivePtyWindowHolderBridges } from './pty-window-holder'
 import type { PtyIpcSession } from '../session'
@@ -118,6 +119,7 @@ export function wirePtyIpcSession(session: PtyIpcSession): void {
     session.ptyWindowHolders,
     session.inputQueue,
     session.armDispatcherReadyWatchdog,
+    (...args) => writeHeldInputAfterMove(session, ...args),
     (...args) => completePtyWindowMove(session, ...args)
   )
   session.setDefaultWindow = (window) => setDefaultPtyWindow(session, window)

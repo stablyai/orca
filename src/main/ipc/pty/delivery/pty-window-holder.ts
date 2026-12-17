@@ -180,10 +180,7 @@ export class PtyWindowHolderRegistry {
     this.holderByPtyId.delete(ptyId)
   }
 
-  /**
-   * Attach-before-detach move: validates and attaches the target window first, atomically
-   * switches the PTY's sole holder, and only then detaches the previous holder.
-   */
+  /** Validate the new target before releasing the previous holder. */
   movePty(
     ptyId: string,
     targetWindow: PtyRendererDelivery | null,
@@ -200,19 +197,16 @@ export class PtyWindowHolderRegistry {
     if (!isPtyRendererWindowLive(nextWindow)) {
       return false
     }
-    // 1. Attach target slot first so we never detach if the target is unusable.
     const nextSlot = this.registerWindow(nextWindow)
     const previousSlot = this.resolveSlot(ptyId)
     if (previousSlot === nextSlot) {
       return true
     }
-    // 2. Atomically switch the sole holder before detaching the previous window.
     if (nextSlot === this.defaultSlot) {
       this.holderByPtyId.delete(ptyId)
     } else {
       this.holderByPtyId.set(ptyId, nextSlot)
     }
-    // 3. Detach previous holder state after the new holder is live and bound.
     onDetachedFromPrevious(ptyId, previousSlot, nextSlot)
     return true
   }
@@ -243,6 +237,7 @@ export class PtyWindowHolderRegistry {
   }
 
   private teardownSlot(slot: PtyWindowDeliverySlot): void {
+    slot.documentGeneration++
     clearSlotTimers(slot)
     slot.lifecycleTeardown?.()
     slot.lifecycleTeardown = null
@@ -260,12 +255,14 @@ export class PtyWindowHolderRegistry {
       if (!details.isMainFrame || details.isSameDocument) {
         return
       }
+      slot.documentGeneration++
       callbacks.onLifecycleReset(slot)
     }
     const onFinishLoad = (): void => {
       callbacks.onGateReset(slot)
     }
     const onGone = (): void => {
+      slot.documentGeneration++
       callbacks.onLifecycleReset(slot)
       callbacks.onGateReset(slot)
     }

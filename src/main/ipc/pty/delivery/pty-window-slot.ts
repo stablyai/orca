@@ -7,6 +7,7 @@ export type PtyWindowDeliverySlot = {
   readonly webContents: PtyRendererDelivery['webContents']
   deliveryAccountingByPty: Map<string, RendererPtyDeliveryAccounting>
   inFlightTotalChars: number
+  documentGeneration: number
   dispatcherReady: boolean
   dispatcherReadyWatchdogTimer: ReturnType<typeof setTimeout> | null
   deliveryResyncOutstandingRequestId: number | null
@@ -64,6 +65,7 @@ export function createPtyWindowSlot(window: PtyRendererDelivery): PtyWindowDeliv
     webContents,
     deliveryAccountingByPty: new Map(),
     inFlightTotalChars: 0,
+    documentGeneration: 0,
     dispatcherReady: false,
     dispatcherReadyWatchdogTimer: null,
     deliveryResyncOutstandingRequestId: null,

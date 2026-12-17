@@ -33,7 +33,11 @@ export type RuntimeTerminalWriteOptions = {
 
 export class RuntimeTerminalWriter {
   constructor(
-    private readonly write: (ptyId: string, data: string, inputKind: TerminalInputKind) => boolean,
+    private readonly write: (
+      ptyId: string,
+      data: string,
+      inputKind: TerminalInputKind
+    ) => boolean | Promise<boolean>,
     private readonly getWriteHostPlatform: (ptyId: string) => NodeJS.Platform = () =>
       process.platform,
     private readonly getAgent: (ptyId: string) => TerminalAgent | null = () => null,
@@ -176,7 +180,8 @@ export class RuntimeTerminalWriter {
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
     if (!options.requireWriteSettlement) {
-      if (!this.write(ptyId, data, options.inputKind)) {
+      const accepted = this.write(ptyId, data, options.inputKind)
+      if (!(typeof accepted === 'boolean' ? accepted : await accepted)) {
         throw new Error(options.suffixFailureError ?? 'terminal_not_writable')
       }
       return undefined

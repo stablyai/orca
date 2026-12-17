@@ -10,6 +10,7 @@ import { printServeReady } from '../serve-launch/main-process-serve'
 import { handleCodexHomePtySpawned, handlePtyExit } from '../pty-startup/main-process-pty-startup'
 import { prepareCodexRuntimeHomeForLaunch } from '../agent-accounts/codex-launch-preparation'
 import { prepareCodexSessionResumeForLaunch } from '../agent-accounts/codex-session-resume-launch'
+import { isHostShuttingDown } from '../quit/host-shutdown-state'
 import { installServeQuitHandling } from '../serve-launch/serve-quit-handling'
 import { registerHeadlessServeSshHandlers } from '../serve-launch/headless-serve-ssh-registration'
 import { registerCliForHeadlessServe } from '../serve-launch/serve-cli-registration'
@@ -52,7 +53,13 @@ export async function launchServeMode(
   // Headless PTYs must not use fallback before desktop activation swaps providers.
   await state.localPtyStartupReady
   await state.localPtyProviderStartupReady
+  if (isHostShuttingDown()) {
+    return
+  }
   const { registerHeadlessPtyRuntime } = await import('../../ipc/pty/register-headless-runtime')
+  if (isHostShuttingDown()) {
+    return
+  }
   await registerHeadlessPtyRuntime(
     runtime,
     prepareCodexRuntimeHomeForLaunch,
@@ -62,6 +69,9 @@ export async function launchServeMode(
     prepareCodexSessionResumeForLaunch,
     { onCodexHomePtySpawned: handleCodexHomePtySpawned, onPtyExit: handlePtyExit }
   )
+  if (isHostShuttingDown()) {
+    return
+  }
   await runtime.refreshRestoredOrchestrationAuthority()
   await runtime.reconcileLegacyWorkerTerminals()
   runtime.startupWorkerAuthority.finish()

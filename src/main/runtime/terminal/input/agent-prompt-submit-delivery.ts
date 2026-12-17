@@ -45,8 +45,8 @@ export async function deliverPastedAgentPromptSubmit(args: {
     screen: RuntimeVisibleTerminalState | null
   ) => 'empty' | 'stale' | 'ready'
   rearmRenderGate: () => { wait(): Promise<RuntimeTerminalPromptSubmit['renderWait']> } | null
-  writePaste: () => boolean
-  writeSubmit: (bytes: string) => boolean
+  writePaste: () => boolean | Promise<boolean>
+  writeSubmit: (bytes: string) => boolean | Promise<boolean>
   onSubmitWritten?: () => void
 }): Promise<{
   baseline: AgentPromptActivity
@@ -121,7 +121,8 @@ export async function deliverPastedAgentPromptSubmit(args: {
           continue
         }
         renderGate = args.rearmRenderGate()
-        if (!args.writePaste()) {
+        const pasted = args.writePaste()
+        if (!(typeof pasted === 'boolean' ? pasted : await pasted)) {
           throw new Error('terminal_not_writable')
         }
         pasteAttempt += 1
@@ -132,7 +133,8 @@ export async function deliverPastedAgentPromptSubmit(args: {
         continue
       }
     }
-    if (!args.writeSubmit(AGENT_PROMPT_SUBMIT)) {
+    const submitted = args.writeSubmit(AGENT_PROMPT_SUBMIT)
+    if (!(typeof submitted === 'boolean' ? submitted : await submitted)) {
       throw new Error(args.suffixFailureError ?? 'terminal_not_writable')
     }
     const enteredAt = Date.now()

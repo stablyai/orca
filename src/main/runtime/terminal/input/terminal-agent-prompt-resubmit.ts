@@ -6,10 +6,7 @@ import {
   openCodeCollapsesPaste
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
 import type { AgentPromptActivity } from './agent-prompt-submission-verification'
-import {
-  isAgentPromptStalledError,
-  verifyAgentPromptSubmission
-} from './agent-prompt-submission-verification'
+import { agentPromptSettledWithin, type HeldAgentPrompt } from './held-agent-prompt'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import {
@@ -25,15 +22,6 @@ const HELD_PROMPT_RECHECK_MS = 1000
 const DSH_LAUNCHPAD_SUBMIT_EXTENSION_MS = 4 * 60_000
 /** Once past the normal submit budget, sample activity at 2 s cadence instead of 50 ms so main-thread tail reads stay bounded. */
 const DSH_LAUNCHPAD_EXTENDED_POLL_MS = 2_000
-
-type HeldAgentPrompt = {
-  baseline: AgentPromptActivity
-  readActivity: () => AgentPromptActivity
-  /** Synchronous writability recheck run after the last await, immediately before retry Enter. */
-  assertWritable?: () => void
-  prompt: string | undefined
-  heldBudgetMs: number
-}
 
 /** Whether an OpenCode send keeps retrying past its resolution: OpenCode inserts a paste it
  *  collapses into `[Pasted ~N lines]` asynchronously, so an Enter that beats it leaves the prompt
@@ -240,7 +228,7 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
           return resubmits
         }
         held.assertWritable?.()
-        if (!this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind)) {
+        if (!(await this.ptyController?.write(ptyId, AGENT_PROMPT_SUBMIT, options.inputKind))) {
           return resubmits
         }
         resubmits += 1
@@ -307,27 +295,5 @@ export abstract class OrcaRuntimeWithResubmitHeldAgentPrompt extends OrcaRuntime
       agent,
       agent === 'antigravity' || this.isAntigravityMailGuardTarget(ptyId)
     )
-  }
-}
-
-/** True once a turn started, or a permission prompt or new process makes another Enter unsafe. */
-async function agentPromptSettledWithin(
-  held: HeldAgentPrompt,
-  timeoutMs: number,
-  signal: AbortSignal | undefined,
-  pollMs?: number
-): Promise<boolean> {
-  try {
-    await verifyAgentPromptSubmission({
-      baseline: held.baseline,
-      readActivity: held.readActivity,
-      allowOutputEvidence: false,
-      timeoutMs,
-      pollMs,
-      signal
-    })
-    return true
-  } catch (error) {
-    return !isAgentPromptStalledError(error)
   }
 }

@@ -12,13 +12,11 @@ import type {
   RuntimeTerminalPromptSubmit,
   RuntimeTerminalPromptSubmitHold
 } from '../../../../shared/terminal/runtime/runtime-terminal-send-contract'
-
 import {
   AGENT_PROMPT_SUBMIT,
   agentPromptSubmitJoinsPasteFrame,
   getAgentPromptHeldSubmitBudgetMs
 } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
-
 import {
   type AgentPromptActivity,
   type AgentPromptWaitTextCache,
@@ -63,17 +61,14 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       admissionSignal,
       options.onPermission
     )
-    const permissionBaseline = permission.baseline
     const writeHostPlatform = this.getPtyWriteHostPlatform(ptyId)
     const pty = this.ptysById.get(ptyId)
     // OMP needs paste and submit in one write; the foreground consumer wins, with launchAgent only a startup fallback.
-    const submitWithPaste = agentPromptSubmitJoinsPasteFrame(
-      pty?.foregroundAgent ?? pty?.launchAgent
-    )
+    const foreground = pty?.foregroundAgent ?? pty?.launchAgent
+    const submitWithPaste = agentPromptSubmitJoinsPasteFrame(foreground)
     const waitTextCache: AgentPromptWaitTextCache = {}
-    const preSubmitBaseline = submitWithPaste
-      ? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
-      : undefined
+    const readActivity = () => this.getAgentPromptActivity(handle, ptyId, waitTextCache)
+    const preSubmitBaseline = submitWithPaste ? readActivity() : undefined
     const { assertWritable, beforeWrite } = this.createAgentPromptWritabilityGuard(
       handle,
       ptyId,
@@ -89,9 +84,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     let withheldFor: RuntimeTerminalPromptSubmitHold | null = null
     let activeWrite: ResolvedTerminalAgentPromptWrite
     let stagedFilePath: string | null = null
-    let renderGate: ReturnType<
-      OrcaRuntimeWithCreateAgentPromptRenderGate['createAgentPromptRenderGate']
-    > = null
+    let renderGate: ReturnType<typeof this.createAgentPromptRenderGate> = null
     const ensurePermissionSafe = (): Promise<void> | null => {
       assertWritable(admissionSignal)
       const catchUp = permission.checkSafe()
@@ -133,13 +126,15 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
       if (pasteSafe) {
         await pasteSafe
       }
-      // Build renderGate after prompt rewrite so it waits on the actual written bytes and prompt text.
       renderGate = createArmedRenderGate()
+      const write = (data: string) =>
+        this.ptyController?.write(ptyId, data, options.inputKind) ?? false
       const initialWrite = submitWithPaste
         ? activeWrite.pastePayload + AGENT_PROMPT_SUBMIT
         : activeWrite.pastePayload
       assertTerminalInputAdmitted(this, ptyId, options.inputSource)
-      if (!this.ptyController?.write(ptyId, initialWrite, options.inputKind)) {
+      const written = write(initialWrite)
+      if (!(typeof written === 'boolean' ? written : await written)) {
         throw new Error('terminal_not_writable')
       }
       pastedAt = Date.now()
@@ -149,7 +144,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
         enteredAt = pastedAt
         options.onSubmitWritten?.()
         assertWritable(deliverySignal)
-        baseline = preSubmitBaseline ?? this.getAgentPromptActivity(handle, ptyId, waitTextCache)
+        baseline = preSubmitBaseline ?? readActivity()
       } else {
         const lastWrite = (): Promise<void> =>
           beforeWrite(deliverySignal).catch((error: unknown) => {
@@ -175,14 +170,14 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
                 ptyId,
                 { ...options, promptForSchedule: activeWrite.prompt },
                 {
-                  permissionBaseline,
+                  permissionBaseline: permission.baseline,
                   pastedAt: currentPastedAt,
                   signal: deliverySignal,
                   beforeWrite: lastWrite
                 }
               ),
             assertWritable: () => assertWritable(deliverySignal),
-            readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+            readActivity,
             catchUpPermissionIfLagging: (current) =>
               permission.catchUpIfLagging(current, deliverySignal, waitTextCache),
             assertSubmitSafe: (current) => permission.assertSubmitSafe(current),
@@ -190,7 +185,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
               this.classifyAntigravityComposerBeforeSubmit(
                 ptyId,
                 options,
-                permissionBaseline,
+                permission.baseline,
                 current,
                 screen
               ),
@@ -200,12 +195,9 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             },
             writePaste: () => {
               assertTerminalInputAdmitted(this, ptyId, options.inputSource)
-              return Boolean(
-                this.ptyController?.write(ptyId, activeWrite.pastePayload, options.inputKind)
-              )
+              return write(activeWrite.pastePayload)
             },
-            writeSubmit: (bytes) =>
-              Boolean(this.ptyController?.write(ptyId, bytes, options.inputKind)),
+            writeSubmit: write,
             onSubmitWritten: options.onSubmitWritten
           }))
       }
@@ -235,7 +227,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
             },
             {
               baseline,
-              readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+              readActivity,
               assertWritable: () => assertWritable(admissionSignal),
               prompt: activeWrite.prompt,
               heldBudgetMs: getAgentPromptHeldSubmitBudgetMs(
@@ -250,7 +242,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     if (!options.acceptQueued || !options.requestId) {
       await verifyAgentPromptSubmission({
         baseline,
-        readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+        readActivity,
         timeoutMs: effectTimeoutMs,
         signal: observationSignal
       })
@@ -288,7 +280,7 @@ export abstract class OrcaRuntimeWithWriteTerminalAgentPrompt extends OrcaRuntim
     const prompt = await settleAcceptedAgentPromptDelivery({
       inputAccepted,
       baseline,
-      readActivity: () => this.getAgentPromptActivity(handle, ptyId, waitTextCache),
+      readActivity,
       acceptTurnStart: (evidence) =>
         this.acceptAgentPromptTurnStart(
           ptyId,

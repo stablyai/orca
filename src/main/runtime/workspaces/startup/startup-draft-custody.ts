@@ -164,11 +164,17 @@ export function pasteStartupDraftInCustody(
       // As the window's own draft paste: neutralised ESC, CR line endings, written in chunks.
       if (finalText.length > 0) {
         for (const chunk of iterateAgentDraftPasteContentChunks(finalText)) {
-          host.readiness.write(target.ptyId, chunk, 'launch')
+          const written = host.readiness.write(target.ptyId, chunk, 'launch')
+          if (written === false || (written instanceof Promise && !(await written))) {
+            throw new Error('terminal_not_writable')
+          }
+          assertOriginal()
         }
       }
       if (shouldSubmit) {
-        host.readiness.write(target.ptyId, '\r', 'launch')
+        if ((await host.readiness.write(target.ptyId, '\r', 'launch')) === false) {
+          throw new Error('terminal_not_writable')
+        }
       }
     }
   ).catch((error) => {

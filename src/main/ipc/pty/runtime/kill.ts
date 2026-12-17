@@ -45,14 +45,18 @@ export type PtyRuntimeKillDeps = Pick<
 export function stopLegacyRelayBridgedPty(
   ptyId: string,
   connectionId: string | null,
-  reversible = false
+  reversible = false,
+  validateOwner?: () => void
 ): Promise<unknown> | null {
   if (!connectionId || !isLegacyRelayBridgedPty(ptyId)) {
     return null
   }
   return reversible
     ? Promise.reject(new Error('legacy_relay_bridged_pty_cannot_sleep'))
-    : loadLegacyRelayBridge().then((bridge) => bridge.closeLegacyRelayPane(ptyId))
+    : loadLegacyRelayBridge().then((bridge) => {
+        validateOwner?.()
+        return bridge.closeLegacyRelayPane(ptyId)
+      })
 }
 
 export function killPtyFromRuntimeController(deps: PtyRuntimeKillDeps, ptyId: string): boolean {

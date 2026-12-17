@@ -44,7 +44,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
   protected abstract deliverPendingStartupCommandToBareRendererPty(
     worktreeId: string,
     tabId: string
-  ): void
+  ): Promise<void>
 
   protected abstract findMobileTerminalSurface(
     worktreeId: string,
@@ -138,6 +138,24 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         }
       )
     }
+    const launchOptions = {
+      wslUserAct: true as const,
+      command: startupCommand.command,
+      ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
+      cwd,
+      env: startupCommand.env,
+      envToDelete: startupCommand.envToDelete,
+      startupCommandDelivery: startupCommand.startupCommandDelivery,
+      launchAgent: startupCommand.launchAgent,
+      ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
+      viewMode: opts.viewMode,
+      targetGroupId: opts.targetGroupId,
+      supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
+      launchConfig: startupCommand.launchConfig,
+      appliedSessionOptions: startupCommand.sessionOptions,
+      launchRuntime: startupCommand.launchRuntime,
+      signal: opts.signal
+    }
     const windowId = windowOwns(list) ? this.getAvailableAuthoritativeWindowId() : null
     if (windowId === null) {
       return await this.createRuntimeOwnedMobileSessionTerminal(
@@ -145,26 +163,11 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         opts.activate !== false,
         afterTabId,
         {
-          wslUserAct: true,
-          command: startupCommand.command,
-          ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
-          cwd,
-          env: startupCommand.env,
-          envToDelete: startupCommand.envToDelete,
-          startupCommandDelivery: startupCommand.startupCommandDelivery,
-          launchAgent: startupCommand.launchAgent,
-          ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
-          viewMode: opts.viewMode,
-          targetGroupId: opts.targetGroupId,
+          ...launchOptions,
           ...mainPlacedAfter(
             () => this.mainLayoutTabOfRow(list, requestedAfterTabId),
             afterDesktopTabId
-          ),
-          supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
-          launchConfig: startupCommand.launchConfig,
-          appliedSessionOptions: startupCommand.sessionOptions,
-          launchRuntime: startupCommand.launchRuntime,
-          signal: opts.signal
+          )
         }
       )
     }
@@ -235,19 +238,16 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           timeoutMs: MOBILE_TERMINAL_SURFACE_TIMEOUT_MS,
           signal: opts.signal
         })
-        if (this.isReadyMobileTerminalSurface(surface)) {
-          this.deliverPendingStartupCommandToBareRendererPty(worktreeId, reply.tabId)
-          // The window spawned it outside this RPC, so the runtime's spawn point never saw the caller.
-          noteCallerOpenedTerminal(surface.tab.terminal)
-          return surface
-        }
-        const readySurface = await this.waitForMobileTerminalSurface(worktreeId, reply.tabId, {
-          timeoutMs: MOBILE_TERMINAL_READY_FALLBACK_MS,
-          requireReady: true,
-          signal: opts.signal
-        }).catch(() => null)
+        const readySurface = this.isReadyMobileTerminalSurface(surface)
+          ? surface
+          : await this.waitForMobileTerminalSurface(worktreeId, reply.tabId, {
+              timeoutMs: MOBILE_TERMINAL_READY_FALLBACK_MS,
+              requireReady: true,
+              signal: opts.signal
+            }).catch(() => null)
         if (readySurface) {
-          this.deliverPendingStartupCommandToBareRendererPty(worktreeId, reply.tabId)
+          await this.deliverPendingStartupCommandToBareRendererPty(worktreeId, reply.tabId)
+          // The window spawned it outside this RPC, so the runtime's spawn point never saw the caller.
           noteCallerOpenedTerminal(readySurface.tab.terminal)
           return readySurface
         }
@@ -265,23 +265,8 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
           opts.activate !== false,
           afterTabId,
           {
-            wslUserAct: true,
-            command: startupCommand.command,
-            ...(opts.shellOverride ? { shellOverride: opts.shellOverride } : {}),
-            cwd,
-            env: startupCommand.env,
-            envToDelete: startupCommand.envToDelete,
-            startupCommandDelivery: startupCommand.startupCommandDelivery,
-            identity: { tabId: pendingSurface.tab.parentTabId, leafId: pendingSurface.tab.leafId },
-            launchAgent: startupCommand.launchAgent,
-            ...(opts.trustWorktreeId ? { trustWorktreeId: opts.trustWorktreeId } : {}),
-            viewMode: opts.viewMode,
-            targetGroupId: opts.targetGroupId,
-            supportsSplitGroupPlacement: opts.supportsSplitGroupPlacement,
-            launchConfig: startupCommand.launchConfig,
-            appliedSessionOptions: startupCommand.sessionOptions,
-            launchRuntime: startupCommand.launchRuntime,
-            signal: opts.signal
+            ...launchOptions,
+            identity: { tabId: pendingSurface.tab.parentTabId, leafId: pendingSurface.tab.leafId }
           }
         )
       } catch (error) {
@@ -289,7 +274,7 @@ export abstract class OrcaRuntimeWithRunCreateMobileSessionTerminal extends Orca
         if (this.findLiveRegisteredPtyForRendererTab(worktreeId, reply.tabId)) {
           const rescued = this.ensurePtyBackedMobileSurfaceForRendererTab(worktreeId, reply.tabId)
           if (rescued) {
-            this.deliverPendingStartupCommandToBareRendererPty(worktreeId, reply.tabId)
+            await this.deliverPendingStartupCommandToBareRendererPty(worktreeId, reply.tabId)
             return rescued
           }
         }
