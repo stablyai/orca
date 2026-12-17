@@ -31,6 +31,24 @@ async function identityRequiresSystemSsh(keyPath: string): Promise<boolean> {
   return publicIdentity !== null && isOpenSshSecurityKeyPublicKey(publicIdentity)
 }
 
+function batchRequiresSystemSsh(paths: string[]): Promise<boolean> {
+  if (paths.length === 0) {
+    return Promise.resolve(false)
+  }
+  // A slow unrelated identity must not delay a match. Only a negative result needs every read.
+  return new Promise((resolve, reject) => {
+    let remaining = paths.length
+    for (const path of paths) {
+      identityRequiresSystemSsh(path).then((matches) => {
+        remaining -= 1
+        if (matches || remaining === 0) {
+          resolve(matches)
+        }
+      }, reject)
+    }
+  })
+}
+
 export function shouldUseSystemSshTransport(
   target: SshTarget,
   resolved: TransportResolvedConfig | null
@@ -66,8 +84,7 @@ export async function requiresSystemSshForSecurityKey(
   // Bound concurrent reads while overlapping filesystem latency on network homes.
   for (let i = 0; i < identityPaths.length; i += IDENTITY_BATCH_SIZE) {
     const batch = identityPaths.slice(i, i + IDENTITY_BATCH_SIZE)
-    const matches = await Promise.all(batch.map(identityRequiresSystemSsh))
-    if (matches.includes(true)) {
+    if (await batchRequiresSystemSsh(batch)) {
       // Inspect all keys, but without system ssh leave agent/password auth available through ssh2.
       return findSystemSsh() !== null
     }
