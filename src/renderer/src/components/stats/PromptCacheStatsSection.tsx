@@ -20,7 +20,7 @@ import {
   formatPromptCacheRate,
   formatPromptCacheSaved
 } from './prompt-cache-format'
-import { promptCacheProviderViews } from './prompt-cache-stats-model'
+import { promptCacheProviderViews, promptCacheUnmeasuredRuns } from './prompt-cache-stats-model'
 import { PromptCacheItemsTable } from './PromptCacheItemsTable'
 import { formatAutomationTokens } from '../automations/runs/automation-usage-model'
 
@@ -154,6 +154,7 @@ export function PromptCacheStatsTable({
   const intlLocale = useIntlLocale()
   const providers = promptCacheProviderViews(breakdown.rows)
   const total = mergePromptCacheSummaries(providers.map((provider) => provider.total))
+  const unmeasuredRuns = promptCacheUnmeasuredRuns(breakdown.rows)
   return (
     <div className="rounded-lg border border-border/50 bg-card/60 px-3 py-2">
       <table className="w-full text-xs">
@@ -223,6 +224,18 @@ export function PromptCacheStatsTable({
               count: total.short.runs,
               rate: formatPromptCacheRate(total.short),
               defaultValue_one: '{{count}} short run: {{rate}} from cache, left out above.'
+            }
+          )}
+        </p>
+      ) : null}
+      {unmeasuredRuns > 0 ? (
+        <p className="mt-2 text-xs text-muted-foreground">
+          {t(
+            'auto.components.stats.promptCache.unmeasuredDetail',
+            '{{count}} runs from agents without usage data are not shown.',
+            {
+              count: unmeasuredRuns,
+              defaultValue_one: '{{count}} run from an agent without usage data is not shown.'
             }
           )}
         </p>
