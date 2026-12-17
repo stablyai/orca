@@ -29,6 +29,17 @@ afterEach(() => {
 })
 
 describe('Task/Dispatch invariant transactions', () => {
+  it('finds the Dispatch that created a structured worker session', () => {
+    const { db } = createDatabase()
+    const task = db.createTask({ runId: 'run_legacy_local', spec: 'worker identity' })
+    const dispatch = createRootDispatch(db, task.id, 'term_worker')
+    sqliteFor(db)
+      .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+      .run('worker-session', dispatch.id)
+
+    expect(db.getDispatchContextForAssigneeSession('worker-session')?.id).toBe(dispatch.id)
+  })
+
   it.each(['failed', 'completed', 'blocked'] as const)(
     'allows a dependency-blocked pending Task to become %s',
     (status) => {

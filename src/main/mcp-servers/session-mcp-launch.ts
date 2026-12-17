@@ -90,6 +90,8 @@ export async function sessionMcpLaunchTools(
     relays?: boolean
     /** The launch attempt the tools are for; its front pin is its own. */
     spawnToken?: string
+    /** The bot's home folder, where its own tools live even when this chat runs elsewhere. */
+    botFolder?: string
     /** Live check for whether the bot is still opted in to host MCP right before granting. */
     isHostMcpEnabled?: () => boolean
     /** Optional override workspace key (e.g., bound Project primary repo ID for project-bound bots). */
@@ -111,7 +113,8 @@ export async function sessionMcpLaunchTools(
   const defaultKey = mcpServerWorkspaceKeyOf(record.location.workspaceId)
   if (bot) {
     const hostGen = relay.hostRevocationGeneration?.(bot.id)
-    const own = await readBotLaunchServers(launchDirectory)
+    const botToolsFolder = deps.botFolder ?? launchDirectory
+    const own = await readBotLaunchServers(botToolsFolder)
     const botWorkspace: HostWorkspace = {
       key: deps.workspaceKey !== undefined ? deps.workspaceKey : defaultKey
     }
@@ -128,7 +131,7 @@ export async function sessionMcpLaunchTools(
     const tools = await SessionMcpTools.for(
       relay,
       {
-        bot: { botId: bot.id, folder: launchDirectory },
+        bot: { botId: bot.id, folder: botToolsFolder },
         agent: record.provider,
         ...keep,
         ...(hostGen === undefined ? {} : { hostRevocationGeneration: hostGen })
