@@ -6,7 +6,10 @@ import type { useSharedBotPendingBot } from '@/lib/shared-bot-pending-open'
 import { RightSidebarPendingBotChats } from '../RightSidebarPendingBotChats'
 import type { ActivityBarItem } from '../activity-bar/activity-bar-buttons'
 import { RightSidebarPanelContent } from '../right-sidebar-panel-content'
-import { RetainedPluginPanels } from '../plugin-panels/RetainedPluginPanels'
+import {
+  RetainedPluginPanelHost,
+  useRetainedPluginPanelHosts
+} from '../plugin-panels/RetainedPluginPanels'
 import { RightSidebarGutterResizeProvider } from './right-sidebar-gutter-resize'
 import { RightSidebarSecondaryHeader } from './right-sidebar-secondary-header'
 import { RightSidebarSplitResizeHandle } from './right-sidebar-split-resize-handle'
@@ -64,6 +67,10 @@ export function RightSidebarSplitBody({
 }): React.JSX.Element {
   const t = useTranslate()
   const splitContainerRef = useRef<HTMLDivElement | null>(null)
+  const pluginHosts = useRetainedPluginPanelHosts({
+    primaryShownTabKey: shownPluginPanel,
+    secondaryShownTabKey: shownSecondaryPluginPanel
+  })
   const primaryContent = rightSidebarOpen ? (
     <div className="flex flex-col flex-1 min-h-0 overflow-hidden scrollbar-sleek-parent">
       {pendingBot ? (
@@ -117,10 +124,7 @@ export function RightSidebarSplitBody({
         style={isSplit ? { flex: `${splitRatio} 1 0%` } : { flex: '1 1 0%' }}
       >
         {shownPluginPanel ? null : primaryContent}
-        <RetainedPluginPanels
-          shownTabKey={shownPluginPanel}
-          excludeTabKey={shownSecondaryPluginPanel}
-        />
+        <RetainedPluginPanelHost host={pluginHosts.primary} />
       </div>
 
       {isSplit && secondaryEffectiveTab !== null ? (
@@ -157,10 +161,7 @@ export function RightSidebarSplitBody({
             {secondaryPanelContent}
           </>
         ) : null}
-        <RetainedPluginPanels
-          shownTabKey={shownSecondaryPluginPanel}
-          excludeTabKey={shownPluginPanel}
-        />
+        <RetainedPluginPanelHost host={pluginHosts.secondary} />
       </div>
 
       <RightSidebarSplitDropZones

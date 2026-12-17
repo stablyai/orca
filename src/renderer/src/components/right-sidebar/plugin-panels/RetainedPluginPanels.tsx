@@ -16,10 +16,11 @@ import {
 import {
   evictHiddenPluginPanel,
   nextPluginPanelRetentionExpiry,
-  NO_RETAINED_PLUGIN_PANELS,
+  NO_SPLIT_RETAINED_PLUGIN_PANELS,
   PLUGIN_PANEL_RETAIN_LIMIT,
-  reconcilePluginPanelRetention,
-  type PluginPanelRetention
+  reconcileSplitPluginPanelRetention,
+  type PluginPanelHostSlot,
+  type SplitPluginPanelRetention
 } from './plugin-panel-retention'
 
 const PluginPanel = lazy(() => import('./PluginPanel'))
@@ -80,23 +81,49 @@ function PluginPanelSlot({ tabKey, visible, onEvict }: PluginPanelSlotProps): Re
   )
 }
 
+export type RetainedPluginPanelHostState = {
+  slots: readonly string[]
+  shownTabKey: string | null
+  onEvict: (tabKey: string) => void
+}
+
+function buildSlotKeys(
+  retention: SplitPluginPanelRetention,
+  slot: PluginPanelHostSlot,
+  shownTabKey: string | null,
+  otherShownTabKey: string | null,
+  retainable: (tabKey: string) => boolean
+): string[] {
+  // Until the layout effect reconciles: drop panels that may not stay or moved slots, and append the shown one last.
+  const slots = retention
+    .filter((entry) => entry.slot === slot)
+    .map((entry) => entry.tabKey)
+    .filter(
+      (tabKey) => tabKey === shownTabKey || (tabKey !== otherShownTabKey && retainable(tabKey))
+    )
+  if (shownTabKey !== null && !slots.includes(shownTabKey)) {
+    slots.push(shownTabKey)
+  }
+  return slots
+}
+
 /**
- * The shown plugin panel, plus hidden ones whose manifest set `whenHidden: "keep"`, each in its own
- * slot keyed by tab so one plugin's frame never serves another. Mounted outside the sidebar's
- * open/closed switch so closing the sidebar hides a kept panel instead of unmounting it.
+ * Shares one window-wide hidden-panel retention budget and expiry timer across both split hosts so
+ * closing a split sidebar never retains more than `PLUGIN_PANEL_RETAIN_LIMIT` hidden frames.
  */
-export function RetainedPluginPanels({
-  shownTabKey,
-  excludeTabKey = null,
+export function useRetainedPluginPanelHosts({
+  primaryShownTabKey,
+  secondaryShownTabKey,
   now = monotonicNow
 }: {
-  /** The plugin panel tab to show, or null while none is shown. */
-  shownTabKey: string | null
-  /** Plugin tab actively owned by the sibling split slot, evicted here so one binding never runs twice in a window. */
-  excludeTabKey?: string | null
+  primaryShownTabKey: string | null
+  secondaryShownTabKey: string | null
   /** Monotonic milliseconds; injectable for tests. */
   now?: () => number
-}): React.JSX.Element | null {
+}): {
+  primary: RetainedPluginPanelHostState
+  secondary: RetainedPluginPanelHostState
+} {
   const panels = usePluginPanels()
   const retainable = useMemo(() => {
     const keys = new Set<string>(
@@ -104,18 +131,30 @@ export function RetainedPluginPanels({
         ? panels.filter((panel) => panel.retainWhenHidden === true).map((panel) => panel.tabKey)
         : []
     )
-    return (tabKey: string): boolean => tabKey !== excludeTabKey && keys.has(tabKey)
-  }, [excludeTabKey, panels])
-  const [retention, setRetention] = useState<PluginPanelRetention>(NO_RETAINED_PLUGIN_PANELS)
+    return (tabKey: string): boolean => keys.has(tabKey)
+  }, [panels])
+  const effectiveSecondaryShown =
+    secondaryShownTabKey !== null && secondaryShownTabKey !== primaryShownTabKey
+      ? secondaryShownTabKey
+      : null
+  const [retention, setRetention] = useState<SplitPluginPanelRetention>(
+    NO_SPLIT_RETAINED_PLUGIN_PANELS
+  )
   // Bumped each time the expiry timer fires, so the timer always rearms for whatever is left.
   const [expiryChecks, setExpiryChecks] = useState(0)
 
-  // Why layout: a newly hidden panel must be stamped (and the cap applied) before paint.
+  // Why layout: a newly hidden panel must be stamped via now() (and the shared cap applied) before paint.
   useLayoutEffect(() => {
+    // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- stamping hiddenAt via monotonic now() cannot run during render
     setRetention((previous) =>
-      reconcilePluginPanelRetention(previous, { shown: shownTabKey, retainable, now: now() })
+      reconcileSplitPluginPanelRetention(previous, {
+        primaryShown: primaryShownTabKey,
+        secondaryShown: effectiveSecondaryShown,
+        retainable,
+        now: now()
+      })
     )
-  }, [now, retainable, shownTabKey])
+  }, [effectiveSecondaryShown, now, primaryShownTabKey, retainable])
 
   useEffect(() => {
     const expiresAt = nextPluginPanelRetentionExpiry(retention)
@@ -125,7 +164,12 @@ export function RetainedPluginPanels({
     const timer = setTimeout(
       () => {
         setRetention((previous) =>
-          reconcilePluginPanelRetention(previous, { shown: shownTabKey, retainable, now: now() })
+          reconcileSplitPluginPanelRetention(previous, {
+            primaryShown: primaryShownTabKey,
+            secondaryShown: effectiveSecondaryShown,
+            retainable,
+            now: now()
+          })
         )
         // A timer can fire before the clock reaches the deadline, leaving the state unchanged.
         setExpiryChecks((checks) => checks + 1)
@@ -133,34 +177,79 @@ export function RetainedPluginPanels({
       Math.max(0, expiresAt - now())
     )
     return () => clearTimeout(timer)
-  }, [expiryChecks, now, retainable, retention, shownTabKey])
+  }, [effectiveSecondaryShown, expiryChecks, now, primaryShownTabKey, retainable, retention])
 
   const onEvict = useCallback(
     (tabKey: string) => setRetention((previous) => evictHiddenPluginPanel(previous, tabKey)),
     []
   )
 
-  // Until the layout effect reconciles: drop panels that may not stay, and add the shown one last
-  // (appending never moves a mounted slot).
-  const slots = retention
-    .map((entry) => entry.tabKey)
-    .filter((tabKey) => tabKey === shownTabKey || retainable(tabKey))
-  if (shownTabKey !== null && !slots.includes(shownTabKey)) {
-    slots.push(shownTabKey)
+  return {
+    primary: {
+      slots: buildSlotKeys(
+        retention,
+        'primary',
+        primaryShownTabKey,
+        effectiveSecondaryShown,
+        retainable
+      ),
+      shownTabKey: primaryShownTabKey,
+      onEvict
+    },
+    secondary: {
+      slots: buildSlotKeys(
+        retention,
+        'secondary',
+        effectiveSecondaryShown,
+        primaryShownTabKey,
+        retainable
+      ),
+      shownTabKey: effectiveSecondaryShown,
+      onEvict
+    }
   }
-  if (slots.length === 0) {
+}
+
+export function RetainedPluginPanelHost({
+  host
+}: {
+  host: RetainedPluginPanelHostState
+}): React.JSX.Element | null {
+  if (host.slots.length === 0) {
     return null
   }
   return (
     <>
-      {slots.map((tabKey) => (
+      {host.slots.map((tabKey) => (
         <PluginPanelSlot
           key={tabKey}
           tabKey={tabKey}
-          visible={tabKey === shownTabKey}
-          onEvict={onEvict}
+          visible={tabKey === host.shownTabKey}
+          onEvict={host.onEvict}
         />
       ))}
     </>
   )
+}
+
+/**
+ * The shown plugin panel, plus hidden ones whose manifest set `whenHidden: "keep"`, each in its own
+ * slot keyed by tab so one plugin's frame never serves another. Mounted outside the sidebar's
+ * open/closed switch so closing the sidebar hides a kept panel instead of unmounting it.
+ */
+export function RetainedPluginPanels({
+  shownTabKey,
+  now = monotonicNow
+}: {
+  /** The plugin panel tab to show, or null while none is shown. */
+  shownTabKey: string | null
+  /** Monotonic milliseconds; injectable for tests. */
+  now?: () => number
+}): React.JSX.Element | null {
+  const { primary } = useRetainedPluginPanelHosts({
+    primaryShownTabKey: shownTabKey,
+    secondaryShownTabKey: null,
+    now
+  })
+  return <RetainedPluginPanelHost host={primary} />
 }
