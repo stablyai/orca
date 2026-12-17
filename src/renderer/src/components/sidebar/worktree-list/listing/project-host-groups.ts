@@ -4,6 +4,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '../../../../../../shared/sidebar-list/hosts/folder-workspace-host-id'
+import { getFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
 import { scopeHostSectionCollapse } from '../../../../../../shared/sidebar-list/hosts/host-section-collapse'
 import {
   addHostSectionRows,
@@ -35,7 +36,7 @@ function getWorkspaceRowHostId(
 }
 
 function getWorkspaceRowSectionKey(row: WorkspaceItemRow): string {
-  return row.type === 'item' ? row.sectionKey : `folder-group:${row.projectGroup.id}`
+  return row.type === 'item' ? row.sectionKey : getFolderLaneSectionKey(row.projectGroup.id)
 }
 
 function isGroupableProjectWorkspace(row: HostSectionRow | undefined): row is WorkspaceItemRow {

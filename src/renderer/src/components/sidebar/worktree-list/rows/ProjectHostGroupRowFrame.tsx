@@ -10,6 +10,7 @@ export function ProjectHostGroupRowFrame({
   before,
   closing,
   after,
+  hasLineageGuides = false,
   children
 }: {
   meta: ProjectHostGroupMeta
@@ -17,14 +18,15 @@ export function ProjectHostGroupRowFrame({
   before: number
   closing: number
   after: number
+  hasLineageGuides?: boolean
   children: React.ReactNode
 }): React.JSX.Element {
   return (
     <div
       className="relative"
       style={{
-        paddingTop: meta.isFirst ? Math.max(4, before) : before,
-        paddingBottom: meta.isLast ? Math.max(8, closing + after) : 0
+        paddingTop: meta.isFirst ? Math.max(4, before) : 0,
+        paddingBottom: meta.isLast ? Math.max(8, after) : 0
       }}
     >
       <div
@@ -35,7 +37,7 @@ export function ProjectHostGroupRowFrame({
         className={cn(
           'relative border-x border-worktree-sidebar-divider/70 bg-worktree-sidebar-accent/25 pr-1',
           meta.isFirst && 'rounded-t-xl border-t pt-1',
-          meta.isLast ? 'rounded-b-xl border-b pb-1' : 'pb-0.5'
+          meta.isLast && 'rounded-b-xl border-b'
         )}
         style={{ marginLeft: boxLeft, marginRight: 6 }}
       >
@@ -53,7 +55,16 @@ export function ProjectHostGroupRowFrame({
             <span className="truncate">{meta.hostLabel}</span>
           </div>
         ) : null}
-        {children}
+        <div
+          className="relative"
+          data-worktree-lineage-row={hasLineageGuides ? '' : undefined}
+          style={{
+            paddingTop: meta.isFirst ? 0 : before,
+            paddingBottom: meta.isLast ? Math.max(4, closing) : Math.max(2, closing)
+          }}
+        >
+          {children}
+        </div>
       </div>
     </div>
   )
