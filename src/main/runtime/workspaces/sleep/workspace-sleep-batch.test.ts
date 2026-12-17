@@ -46,7 +46,9 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
     suspendVm: async (worktreeId) => {
       if (opts.ownsVm) {
         log.push(`suspend ${worktreeId}`)
+        return true
       }
+      return false
     },
     acceptWake: () => ({ sshHeld: false, sshUserDisconnects: 0 }),
     resumeVm: async () => null

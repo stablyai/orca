@@ -132,9 +132,9 @@ export class WorkspaceSleepCoordinator {
       return { worktreeId }
     }
     const [slept] = await sleeping
-    // An unproven stop is never reported as asleep.
+    // An unproven stop is never reported as asleep; keep unverifiable for web Sleep anyway.
     if (slept?.failure) {
-      throw new Error(slept.failure)
+      throw Object.assign(new Error(slept.failure), { unverifiable: slept.unverifiable === true })
     }
     return slept ?? { worktreeId }
   }
@@ -214,18 +214,17 @@ export class WorkspaceSleepCoordinator {
   /** The user's Suspend VM on a workspace with nothing open to sleep: queued like a sleep's
    *  suspend, so it never runs beside a wake of the same VM, and skipped if the workspace is
    *  opened before its turn. */
-  suspendVm(worktreeId: string): Promise<void> {
+  suspendVm(worktreeId: string): Promise<boolean> {
     const platform = this.runtime.workspaceSleepPlatform
     if (!platform?.ownsVm(worktreeId)) {
-      return Promise.resolve()
+      return Promise.resolve(false)
     }
-    // A second Suspend VM while one is queued or running would rerun the recipe's suspend on a
-    // VM already going to sleep.
+    // A second Suspend VM while one is queued/running would re-suspend a VM already sleeping.
     const pending = (this.pendingVmOperations.get(worktreeId) ?? []).at(-1)
     if (pending?.kind === 'suspend') {
-      return Promise.resolve()
+      return Promise.resolve(false)
     }
-    // Opening the workspace while this waits its turn keeps the VM up, as it does for a Sleep.
+    // Opening the workspace while this waits its turn keeps the VM up, as for Sleep.
     const at = this.reopenings.get(worktreeId) ?? 0
     return this.queueVmSuspend(
       platform,
@@ -238,16 +237,17 @@ export class WorkspaceSleepCoordinator {
     platform: WorkspaceSleepPlatform,
     worktreeId: string,
     wanted: () => boolean
-  ): Promise<void> {
+  ): Promise<boolean> {
     const operation: VmOperation = { kind: 'suspend', suspending: false }
     return this.trackVmOperation(
       worktreeId,
       operation,
       this.afterVmOperations(worktreeId, async () => {
-        if (wanted()) {
-          operation.suspending = true
-          await platform.suspendVm(worktreeId)
+        if (!wanted()) {
+          return false
         }
+        operation.suspending = true
+        return platform.suspendVm(worktreeId)
       })
     )
   }

@@ -16,7 +16,7 @@ function deps(overrides: Partial<WorkspaceSleepDeps> = {}): WorkspaceSleepDeps {
     callEnvironment: vi.fn(),
     stopOwnChats: vi.fn(),
     vmWakeSettled: vi.fn(async () => {}),
-    suspendVm: vi.fn(async () => {}),
+    suspendVm: vi.fn(async () => true),
     ownRecords: vi.fn(() => []),
     watchReopen: vi.fn(() => () => false),
     ...overrides
@@ -32,7 +32,7 @@ function batch() {
 
 describe('sleepWorkspace hostGone', () => {
   it('keeps the workspace open and skips suspend when the terminal host is unreachable', async () => {
-    const suspendVm = vi.fn(async () => {})
+    const suspendVm = vi.fn(async () => true)
     const notices: { phase: string; slept?: boolean }[] = []
     const result = await sleepWorkspace(
       deps({
@@ -58,7 +58,7 @@ describe('sleepWorkspace hostGone', () => {
   })
 
   it('with hostGone, suspends the VM and settles asleep after an unverifiable terminal stop', async () => {
-    const suspendVm = vi.fn(async () => {})
+    const suspendVm = vi.fn(async () => true)
     const notices: { phase: string; slept?: boolean }[] = []
     const result = await sleepWorkspace(
       deps({
@@ -86,8 +86,30 @@ describe('sleepWorkspace hostGone', () => {
     expect(notices).toEqual([{ phase: 'ended', slept: true }])
   })
 
+  it('treats paired-host runtime_timeout as lost contact so hostGone can proceed', async () => {
+    const suspendVm = vi.fn(async () => true)
+    const result = await sleepWorkspace(
+      deps({
+        callEnvironment: () => async () => {
+          throw Object.assign(new Error('Pairing timed out.'), { code: 'runtime_timeout' })
+        },
+        suspendVm
+      }),
+      target(),
+      true,
+      batch(),
+      () => false,
+      undefined,
+      undefined,
+      true
+    )
+    expect(result.failure).toBeUndefined()
+    expect(result.unverifiable).toBe(true)
+    expect(suspendVm).toHaveBeenCalledTimes(1)
+  })
+
   it('with hostGone, still refuses when the host proves terminals are still live', async () => {
-    const suspendVm = vi.fn(async () => {})
+    const suspendVm = vi.fn(async () => true)
     const result = await sleepWorkspace(
       deps({
         callEnvironment: () => async () => {
@@ -106,5 +128,76 @@ describe('sleepWorkspace hostGone', () => {
     expect(result.failure).toBe('terminal_worktree_sleep_still_live')
     expect(result.unverifiable).toBe(false)
     expect(suspendVm).not.toHaveBeenCalled()
+  })
+
+  it('with hostGone, refuses legacy peers that kept reporting live terminals', async () => {
+    const suspendVm = vi.fn(async () => true)
+    const result = await sleepWorkspace(
+      deps({
+        callEnvironment: () => async () => {
+          throw new Error('terminal_worktree_sleep_legacy_unverified')
+        },
+        suspendVm
+      }),
+      target(),
+      true,
+      batch(),
+      () => false,
+      undefined,
+      undefined,
+      true
+    )
+    expect(result.failure).toBe('terminal_worktree_sleep_legacy_unverified')
+    expect(result.unverifiable).toBe(false)
+    expect(suspendVm).not.toHaveBeenCalled()
+  })
+
+  it('with hostGone, keeps the workspace open when suspension is skipped', async () => {
+    const suspendVm = vi.fn(async () => false)
+    const notices: { phase: string; slept?: boolean }[] = []
+    const result = await sleepWorkspace(
+      deps({
+        callEnvironment: () => async () => {
+          throw new Error('connection timed out')
+        },
+        suspendVm,
+        notify: (notice) => {
+          if (notice.phase === 'ended') {
+            notices.push({ phase: notice.phase, slept: notice.slept })
+          }
+        }
+      }),
+      target(),
+      true,
+      batch(),
+      () => false,
+      undefined,
+      undefined,
+      true
+    )
+    expect(result.failure).toBe('connection timed out')
+    expect(result.unverifiable).toBe(true)
+    expect(suspendVm).toHaveBeenCalledTimes(1)
+    expect(notices).toEqual([{ phase: 'ended', slept: false }])
+  })
+
+  it('with hostGone, keeps the workspace open when there is no suspend path', async () => {
+    const result = await sleepWorkspace(
+      deps({
+        callEnvironment: () => async () => {
+          throw new Error('connection timed out')
+        },
+        suspendVm: null
+      }),
+      target(),
+      true,
+      batch(),
+      () => false,
+      undefined,
+      undefined,
+      true
+    )
+    expect(result.failure).toBe('connection timed out')
+    expect(result.unverifiable).toBe(true)
   })
 })
