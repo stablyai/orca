@@ -259,7 +259,7 @@ function ViewerBody({
     }
   }, [resumeClose, editor])
 
-  const finishAnnotating = useCallback((): void => {
+  const leaveAnnotationMode = (): void => {
     if (editor.hasUnadded) {
       setPanelHidden(false)
       editor.setConfirm({ reason: 'done' })
@@ -267,7 +267,9 @@ function ViewerBody({
     }
     editor.closeEditor()
     setAnnotating(false)
-  }, [editor])
+  }
+  const finishAnnotating =
+    !isVideo && (editor.notes.length || editor.hasUnadded) ? close : leaveAnnotationMode
   const place: typeof editor.place = (mark, time) => {
     setPanelHidden(false)
     return editor.place(mark, time)
@@ -298,7 +300,7 @@ function ViewerBody({
           canAnnotate,
           step,
           startAnnotating: startAnnotatingNow,
-          finishAnnotating,
+          finishAnnotating: leaveAnnotationMode,
           togglePanel: () => setPanelHidden((hidden) => !hidden),
           togglePlay: video.togglePlay
         })
@@ -358,10 +360,7 @@ function ViewerBody({
           )}
         >
           <NativeChatMediaViewerPicture
-            kind={kind}
-            src={src}
-            title={title}
-            broken={broken}
+            {...{ kind, src, title, broken }}
             view={loaded && viewOffset ? { size: loaded.size, scale, offset: viewOffset } : null}
             className={cn(
               imageCursor && cursor && MEDIA_VIEWER_CURSOR_CLASS[cursor],
@@ -400,7 +399,7 @@ function ViewerBody({
           frozenTop={frozenDockTop}
           onFreezeTop={onFreezeDockTop}
           onAnnotate={() => (annotating ? finishAnnotating() : startAnnotatingNow())}
-          onShowNotes={() => setPanelHidden(false)}
+          onShowNotes={showPanel}
           onOpenInEditor={onOpenInEditor ? () => void close(onOpenInEditor) : undefined}
           zoomLockedReason={still.zoomLockedReason}
           transport={isVideo && loaded ? <NativeChatVideoTransport video={video} /> : null}

@@ -19,7 +19,7 @@ export type NativeChatNotesStatus =
   | { kind: 'frame-limit' }
   /** `discard`: Close's way out when the notes can't go to the message box (closes without them);
    *  `copy` takes their text to the clipboard first, so Discard need not lose them. */
-  | { kind: 'error'; message: string; discard?: () => void; copy?: () => void }
+  | { kind: 'error'; message: string; discard?: () => void; copy?: (close?: boolean) => void }
 
 /** Undo steps kept per viewer. */
 const HISTORY_MAX = 50
