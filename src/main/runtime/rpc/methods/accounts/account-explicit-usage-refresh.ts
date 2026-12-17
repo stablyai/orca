@@ -1,7 +1,5 @@
 import type { RateLimitService } from '../../../../rate-limits/service/rate-limit-service'
-import type {
-  ExplicitUsageRefreshProvider
-} from '../../../../../shared/rpc-contract/accounts/accounts-params'
+import type { ExplicitUsageRefreshProvider } from '../../../../../shared/rpc-contract/accounts/accounts-params'
 
 export type ExplicitUsageRefresher = () => Promise<unknown>
 
