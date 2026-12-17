@@ -24549,7 +24549,8 @@
         "copyOrcaSessionId": "Orca セッション ID をコピー",
         "orcaSessionIdTooltip": "この Agent に対する Orca の ID です。Agent CLI 独自のセッション ID とは別のものです。Agent は Orca を通じて互いを指すときにこれを使います。",
         "orcaSessionIdCopied": "Orca セッション ID をコピーしました",
-        "orcaSessionIdCopyFailed": "Orca セッション ID をコピーできませんでした"
+        "orcaSessionIdCopyFailed": "Orca セッション ID をコピーできませんでした",
+        "movePaneToNewTab": "ペインを新しいタブに移動"
       },
       "hostFile": {
         "updateHostForOutsideFiles": "ワークスペース外のファイルを開くには、{{value0}} の Orca を更新してください"

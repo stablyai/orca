@@ -46,6 +46,7 @@ type TerminalMenuState = {
   onCopyAgentSessionContext: () => Promise<void>
   onQuickCommand: (command: TerminalQuickCommand, historyId: string) => void
   onToggleExpand: () => void
+  onMovePaneToNewTab: () => void
   onSetTitle: () => void
   onClearPaneTitle: () => void
   runForPane: <Result>(paneId: number, action: () => Result) => Result
@@ -61,6 +62,7 @@ export function useTerminalPaneContextMenu({
   groupId,
   fallbackCwd,
   toggleExpandPane,
+  onMovePaneToNewTab,
   expandedPaneIdRef,
   onRequestClosePane,
   onClearPaneScrollback,
@@ -181,6 +183,13 @@ export function useTerminalPaneContextMenu({
     }
   }
 
+  const handleMovePaneToNewTab = (): void => {
+    const pane = resolveMenuPane()
+    if (pane) {
+      onMovePaneToNewTab(pane.id)
+    }
+  }
+
   const { handleSetTitle, handleClearPaneTitle } = createTerminalPaneMenuTitleActions({
     onSetTitle,
     onClearPaneTitle,
@@ -233,6 +242,7 @@ export function useTerminalPaneContextMenu({
     onCopyAgentSessionContext,
     onQuickCommand,
     onToggleExpand,
+    onMovePaneToNewTab: handleMovePaneToNewTab,
     onSetTitle: handleSetTitle,
     onClearPaneTitle: handleClearPaneTitle,
     runForPane

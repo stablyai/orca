@@ -25627,7 +25627,8 @@
         "copyOrcaSessionId": "Copier l'ID de session Orca",
         "orcaSessionIdTooltip": "L'ID qu'Orca attribue à cet agent, distinct de l'ID de session propre au CLI de l'agent. Les agents l'utilisent pour se désigner entre eux via Orca.",
         "orcaSessionIdCopied": "ID de session Orca copié",
-        "orcaSessionIdCopyFailed": "Impossible de copier l'ID de session Orca"
+        "orcaSessionIdCopyFailed": "Impossible de copier l'ID de session Orca",
+        "movePaneToNewTab": "Déplacer le volet vers un nouvel onglet"
       },
       "hostFile": {
         "updateHostForOutsideFiles": "Mettez à jour Orca sur {{value0}} pour ouvrir des fichiers en dehors de ses espaces de travail"

@@ -36,6 +36,7 @@ import { findEditablePrimarySelectionPasteTarget } from '@/lib/clipboard/primary
 import { NativeChatCopyOrcaSessionIdMenuItem } from './NativeChatCopyOrcaSessionIdMenuItem'
 import { NativeChatSelectionQuote } from '../../selection-quotes/NativeChatSelectionQuote'
 import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
+import type { NativeChatContextMenuActions } from './native-chat-context-menu-actions'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
 import type { NativeChatComposerHandle } from '../../composer/native-chat-composer-types'
 import { AgentSessionContinuationMenuItem } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
@@ -92,51 +93,6 @@ export type NativeChatContextMenuTargetArgs = {
   fileLinkContext?: NativeChatFileLinkContext | null | NativeChatLinkContextResolver
   rewind?: NativeChatRewindSurface
   onFind?: (returnFocusTo: Element | null) => void
-}
-
-export type NativeChatContextMenuActions = {
-  onPaste: () => void
-  onSplitRight: () => void
-  onSplitDown: () => void
-  canEqualizePaneSizes: boolean
-  onEqualizePaneSizes: () => void
-  canExpandPane: boolean
-  isPaneExpanded: boolean
-  onToggleExpand: () => void
-  canContinueAgentSessionInNewSession: boolean
-  onContinueAgentSessionInNewSession: () => void
-  onCopyAgentSessionContext: () => void
-  onSetTitle: () => void
-  canClearPaneTitle: boolean
-  onClearPaneTitle: () => void
-  onCopyTerminalId: () => void
-  onCopyPaneId: () => void
-  canCopyAgentSessionId: boolean
-  onCopyAgentSessionId: () => void
-  canClosePane: boolean
-  onClosePane: () => void
-}
-
-export const emptyNativeChatContextMenuActions: Omit<NativeChatContextMenuActions, 'onPaste'> = {
-  onSplitRight: () => {},
-  onSplitDown: () => {},
-  canEqualizePaneSizes: false,
-  onEqualizePaneSizes: () => {},
-  canExpandPane: false,
-  isPaneExpanded: false,
-  onToggleExpand: () => {},
-  canContinueAgentSessionInNewSession: false,
-  onContinueAgentSessionInNewSession: () => {},
-  onCopyAgentSessionContext: () => {},
-  onSetTitle: () => {},
-  canClearPaneTitle: false,
-  onClearPaneTitle: () => {},
-  onCopyTerminalId: () => {},
-  onCopyPaneId: () => {},
-  canCopyAgentSessionId: false,
-  onCopyAgentSessionId: () => {},
-  canClosePane: false,
-  onClosePane: () => {}
 }
 
 export function useNativeChatContextMenu({

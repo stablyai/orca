@@ -8,7 +8,7 @@ import {
   type TextShortcutInput
 } from '../../../../../../shared/keybindings/text-input-shortcut-policy'
 import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
-import type { NativeChatContextMenuActions } from '../actions/use-native-chat-context-menu'
+import type { NativeChatContextMenuActions } from '../actions/native-chat-context-menu-actions'
 
 export type NativeChatSplitDirection = 'right' | 'down'
 export type NativeChatPaneShortcut = NativeChatSplitDirection | 'equalize'

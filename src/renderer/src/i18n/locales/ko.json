@@ -24566,7 +24566,8 @@
         "copyOrcaSessionId": "Orca 세션 ID 복사",
         "orcaSessionIdTooltip": "이 에이전트의 Orca ID입니다. 에이전트 CLI 자체의 세션 ID와는 별개입니다. 에이전트는 Orca를 통해 서로를 가리킬 때 이 ID를 사용합니다.",
         "orcaSessionIdCopied": "Orca 세션 ID를 복사했습니다",
-        "orcaSessionIdCopyFailed": "Orca 세션 ID를 복사하지 못했습니다"
+        "orcaSessionIdCopyFailed": "Orca 세션 ID를 복사하지 못했습니다",
+        "movePaneToNewTab": "창을 새 탭으로 이동"
       },
       "hostFile": {
         "updateHostForOutsideFiles": "워크스페이스 밖의 파일을 열려면 {{value0}}의 Orca를 업데이트하세요"
