@@ -7,10 +7,12 @@ import { expect, it, vi } from 'vitest'
 import * as systemBoot from '../../../system/system-boot'
 import * as pidIdentity from '../../endpoint/identity/daemon-pid-identity'
 import * as processIdentityQuery from '../../endpoint/identity/daemon-process-identity-query'
+import * as endpointProbe from '../../endpoint/publication/daemon-endpoint-probe'
 import {
   SHORT_DAEMON_SOCKET_DIR_PREFIX,
   shortDaemonSocketDir
 } from '../../endpoint/publication/daemon-socket-endpoint-path'
+import { probePreConnectCleanupResult } from '../../launch/daemon-cleanup-probes'
 import { DaemonEndpointOwnershipError } from '../../launch/daemon-endpoint-adoption'
 import {
   clearDaemonExitRecords,
@@ -130,7 +132,8 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       clearDaemonExitRecords()
     }
 
-    // M3: live approved A is NOT forgotten when adoption reads and reclaims a different previous-boot dead record X.
+    // Round 36 M3 + Round 37 H1: live approved A is NOT forgotten AND NOT reported absent when adoption
+    // reads and reclaims a different previous-boot dead record X.
     const liveApprovedA = { pid: 9_230, startedAtMs: 2_000, launchNonce: 'r36-m3-live-A' }
     const deadPrevX = {
       pid: 9_231,
@@ -142,6 +145,7 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
     publishDaemonPidFile(pidPath, deadPrevX)
     const bootSpy = vi.spyOn(systemBoot, 'readSystemBootId').mockResolvedValue('current-boot')
     const killM3Live = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    const h1ReplacedCalls: unknown[] = []
     try {
       await expect(
         prepareDaemonReplacement({
@@ -159,9 +163,13 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
           preserveDaemon: async () => {
             throw new Error('reprobe failed')
           },
-          launchNonce: 'next-nonce'
+          launchNonce: 'next-nonce',
+          onIncumbentReplaced: (id, details) => {
+            h1ReplacedCalls.push({ id, details })
+          }
         })
       ).rejects.toThrow('could not be confirmed stopped')
+      expect(h1ReplacedCalls).toEqual([])
     } finally {
       bootSpy.mockRestore()
       killM3Live.mockRestore()
@@ -244,6 +252,173 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       warnH2.mockRestore()
       trackH2.mockRestore()
       clearDaemonExitRecords()
+    }
+
+    // Round 37 H2 + M2:
+    // - H2: fresh handle A (failed first hello while authInc is still older X) stays the guard owner across
+    //   consecutive refusals (never falls back to X or null) and preserves torn pidPath.
+    // - M2: verified exit 139 on A flushes & consumes on an ordinary second DaemonEndpointOwnershipError.
+    const oldX = { pid: 9_250, startedAtMs: 1_000, launchNonce: 'r37-old-X' }
+    const freshA = { pid: 9_251, startedAtMs: 2_000, launchNonce: 'r37-fresh-A' }
+    const childA37 = new EventEmitter()
+    watchLaunchedDaemonExit(childA37, freshA)
+    await rm(pidPath, { force: true })
+    await writeFile(pidPath, '')
+    let a37Dead = false
+    const kill37 = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === oldX.pid || (pid === freshA.pid && a37Dead)) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+    })
+    const warn37 = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const track37 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
+      .mockImplementation(() => {})
+    const seenGuards: unknown[] = []
+    let r37LaunchStep = 0
+    const spawner37 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        r37LaunchStep++
+        if (r37LaunchStep === 1) {
+          return {
+            launchNonce: freshA.launchNonce,
+            observedIdentity: freshA,
+            shutdown: async () => {}
+          }
+        }
+        seenGuards.push(knownOwner)
+        if (a37Dead) {
+          throw new DaemonEndpointOwnershipError('B took over endpoint')
+        }
+        await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: null,
+          knownOwner,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw new Error('reprobe failed')
+          },
+          launchNonce: 'r37-next',
+          onIncumbentReplaced
+        })
+        throw new Error('unexpected spawn reached')
+      }
+    })
+    try {
+      await spawner37.ensureRunning()
+      // authInc stays oldX (freshA failed its first adapter hello).
+      const respawn37 = createCurrentDaemonRespawnHandler(spawner37, () => oldX)
+      await expect(respawn37('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      await expect(respawn37('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(seenGuards).toEqual([freshA, freshA])
+      expect(track37).not.toHaveBeenCalled()
+      expect(existsSync(pidPath)).toBe(true)
+
+      // M2: freshA now crashes with code 139, and the next call ALSO rejects with ordinary ownership error ->
+      // verified code 139 MUST flush & consume immediately.
+      a37Dead = true
+      childA37.emit('exit', 139, null)
+      await expect(respawn37('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(track37.mock.calls).toEqual([['died_respawn']])
+      expect(takeLastDaemonExit(undefined, freshA)).toBeNull()
+    } finally {
+      kill37.mockRestore()
+      warn37.mockRestore()
+      track37.mockRestore()
+      clearDaemonExitRecords()
+    }
+
+    // Round 37 H3 + M1(a) + M1(b):
+    // H3: non-idle waitForProcessExit with 'unknown' socket probe rejects with DaemonEndpointOwnershipError.
+    const probeUnknown = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('unknown')
+    try {
+      await expect(
+        probePreConnectCleanupResult({
+          socketPath,
+          pidPath,
+          idleOnly: false,
+          idleErrorExitWaitMs: 50,
+          expectedOwner: freshA,
+          expectedOwnerPid: freshA.pid,
+          observedPid: freshA.pid,
+          preProbeLegacyPid: null,
+          options: { waitForProcessExit: true }
+        })
+      ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+    } finally {
+      probeUnknown.mockRestore()
+    }
+
+    // M1(a): non-idle waitForProcessExit with dead socket + live B in pidPath + ESRCH dead A notifies onTargetStopped.
+    const liveB37 = { pid: 9_260, startedAtMs: 3_000, launchNonce: 'r37-live-B' }
+    const deadA37 = { pid: 9_261, startedAtMs: 1_000, launchNonce: 'r37-dead-A' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, liveB37)
+    const killM1 = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === deadA37.pid) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    const probeMissing = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('missing')
+    let m1aStopped = 0
+    try {
+      const preRes = await probePreConnectCleanupResult({
+        socketPath,
+        pidPath,
+        idleOnly: false,
+        idleErrorExitWaitMs: 50,
+        expectedOwner: deadA37,
+        expectedOwnerPid: deadA37.pid,
+        observedPid: deadA37.pid,
+        preProbeLegacyPid: null,
+        options: {
+          waitForProcessExit: true,
+          onTargetStopped: () => {
+            m1aStopped++
+          }
+        }
+      })
+      expect(preRes?.cleaned).toBe(false)
+      expect(m1aStopped).toBe(1)
+
+      // M1(b): preflight with live B incumbent and ESRCH dead restartOwner A notifies A absent before throwing.
+      const m1bCalls: { id: unknown; confirmedAbsentOnly?: boolean }[] = []
+      await expect(
+        prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: liveB37,
+          restartOwner: deadA37,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw new Error('reprobe failed')
+          },
+          launchNonce: 'next-nonce',
+          onIncumbentReplaced: (id, details) => {
+            m1bCalls.push({ id, confirmedAbsentOnly: details?.confirmedAbsentOnly })
+          }
+        })
+      ).rejects.toThrow('requires a new confirmation')
+      expect(m1bCalls).toEqual([{ id: deadA37, confirmedAbsentOnly: true }])
+    } finally {
+      killM1.mockRestore()
+      probeMissing.mockRestore()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

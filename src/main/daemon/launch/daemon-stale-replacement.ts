@@ -162,9 +162,12 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     !prevBootReclaimed &&
     inspectProcessLiveness(incumbent.pid).status !== 'exited'
   ) {
+    if (callerDiffers && isTargetDaemonProcessExited(callerGuard.pid, callerGuard)) {
+      params.onIncumbentReplaced?.(callerGuard, { confirmedAbsentOnly: true })
+    }
     throw ownershipError('Terminal daemon recovery requires a new confirmation')
   }
-  let ownerAbsent = prevBootReclaimed
+  let killTargetAbsent = false
   // Carry a known owner as a launch guard when pidPath vanished/tore or held a different dead record, never as signal authorization.
   const killExpected = prevBootReclaimed
     ? callerDiffers
@@ -173,18 +176,19 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     : (incumbent ?? callerGuard)
   const maySignal = incumbent && !prevBootReclaimed ? mayReplace : () => false
   const killOutcome = await params.killStale(killExpected, maySignal, () => {
-    ownerAbsent = true
+    killTargetAbsent = true
   })
-  const absentTarget = killExpected ?? incumbent
+  // Bind absence proof to the exact target: reclaiming previous-boot X never proves live callerGuard A absent.
+  const absentTarget = killExpected ?? (prevBootReclaimed ? incumbent : null)
+  const targetConfirmedAbsent = killExpected
+    ? killTargetAbsent || isTargetDaemonProcessExited(killExpected.pid, killExpected)
+    : prevBootReclaimed
   if (killOutcome.killed) {
     trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
     if (incumbent) {
       params.onIncumbentReplaced?.(incumbent)
     }
-  } else if (
-    absentTarget &&
-    (ownerAbsent || isTargetDaemonProcessExited(absentTarget.pid, absentTarget))
-  ) {
+  } else if (absentTarget && targetConfirmedAbsent) {
     params.onIncumbentReplaced?.(absentTarget, { confirmedAbsentOnly: true })
   }
   const callerStillUnproven =

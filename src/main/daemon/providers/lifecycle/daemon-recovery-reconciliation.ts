@@ -277,7 +277,9 @@ export function recheckAbnormalIncarnations(
     }
     const kind = getDaemonExitClassification(exitMatchForIncarnation(candidate))
     if (kind === 'abnormal') {
-      recordPendingDeath(tracker, candidate)
+      recordPendingDeath(tracker, candidate, {
+        eligibleForFlush: options?.eligibleForFlush === true
+      })
     } else if (kind === 'unknown' && (survivor !== null || options?.retainSuperseded === true)) {
       // Retain any unconfirmed candidate superseded by a survivor or from a failed lease for late exit evidence.
       recordUncertainPredecessor(tracker, candidate, {

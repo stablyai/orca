@@ -7,6 +7,7 @@ import type { DaemonProcessHandle, DaemonSpawner } from '../../launch/daemon-spa
 import { trackDaemonRetired } from '../../observability/daemon-lifecycle-event'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import {
+  createDeathTracker,
   dropIncarnationFromQueues,
   incarnationFromIdentity,
   incarnationFromOwner,
@@ -30,20 +31,7 @@ const spawnerDeathTrackers = new WeakMap<DaemonSpawner, DaemonDeathTracker>()
 export function getDeathTracker(spawner: DaemonSpawner): DaemonDeathTracker {
   let tracker = spawnerDeathTrackers.get(spawner)
   if (!tracker) {
-    tracker = {
-      pending: [],
-      pendingReplacements: [],
-      uncertainPredecessors: [],
-      pendingRestartStops: [],
-      retiredKeys: new Set<string>(),
-      provenStoppedKeys: new Set<string>(),
-      lastObservedLive: null,
-      observedDuringRecovery: null,
-      tail: Promise.resolve(),
-      recoveryInFlight: false,
-      completedRecoverySeq: 0,
-      vetoFlushScheduled: false
-    }
+    tracker = createDeathTracker()
     spawnerDeathTrackers.set(spawner, tracker)
   }
   return tracker
@@ -60,6 +48,9 @@ export function reviveObservedIncarnation(
   }
   if (incarnation) {
     tracker.lastObservedLive = incarnation
+    if (incarnation.pid !== null) {
+      tracker.lastUnprovenGuard = incarnation
+    }
   }
 }
 
@@ -91,9 +82,8 @@ export function observeDirectAuthenticatedLive(
   }
 }
 
-function isPendingKey(tracker: DaemonDeathTracker, key: string): boolean {
-  return tracker.pending.some((item) => item.key === key)
-}
+const isPendingKey = (tracker: DaemonDeathTracker, key: string): boolean =>
+  tracker.pending.some((item) => item.key === key)
 
 function retireNonPendingKeys(tracker: DaemonDeathTracker, keys?: readonly string[]): void {
   for (const key of keys ?? []) {
@@ -115,6 +105,9 @@ export function retireProvenIncarnation(
   const retired = incarnationFromOwner(identity)
   markKeyRetired(tracker, retired.key)
   markKeyProvenStopped(tracker, retired.key)
+  if (tracker.lastUnprovenGuard && sameObservedIncarnation(tracker.lastUnprovenGuard, retired)) {
+    tracker.lastUnprovenGuard = null
+  }
   for (const item of tracker.pending) {
     if (sameObservedIncarnation(item, retired)) {
       retireNonPendingKeys(tracker, item.supersededKeys)

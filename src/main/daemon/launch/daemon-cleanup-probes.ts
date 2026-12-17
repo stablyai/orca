@@ -182,12 +182,18 @@ export async function probePreConnectCleanupResult(params: {
         params.observedPid,
         params.idleOnly ? params.idleErrorExitWaitMs : DAEMON_SELF_SHUTDOWN_WAIT_MS
       )
-      if (waitStatus === 'exited') {
+      const target = typeof params.expectedOwner === 'object' ? params.expectedOwner : null
+      if (
+        waitStatus === 'exited' ||
+        (!params.idleOnly && isTargetDaemonProcessExited(params.observedPid, target))
+      ) {
         safeCallback(params.options?.onTargetStopped)
       }
       return toUnackedExitResult(waitStatus)
     }
-    return probe !== 'connected' ? { cleaned: false, killedCount: 0 } : null
+    if (params.idleOnly) {
+      return probe !== 'connected' ? { cleaned: false, killedCount: 0 } : null
+    }
   }
   if (probe === 'connected') {
     return null

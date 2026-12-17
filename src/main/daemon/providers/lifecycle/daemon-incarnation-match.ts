@@ -36,6 +36,8 @@ export type DaemonDeathTracker = {
   provenStoppedKeys: Set<string>
   /** Most recent known-live incarnation preserved if an intentional replacement fails before stopping it. */
   lastObservedLive: ObservedIncarnation | null
+  /** Newest unproven live owner retained across failed/throttled retries independently of telemetry. */
+  lastUnprovenGuard: ObservedIncarnation | null
   /** Identities authenticated via direct reconnect during an in-flight serialized recovery. */
   observedDuringRecovery: ObservedIncarnation[] | null
   /** Per-spawner serialization tail from handle snapshot through lease transfer and tracker update. */
@@ -126,20 +128,26 @@ export function ownerFromIncarnation(inc: ObservedIncarnation | null): DaemonPid
   }
 }
 
-export function markKeyProvenStopped(tracker: DaemonDeathTracker, key: string | null): void {
-  if (!key) {
-    return
-  }
-  tracker.provenStoppedKeys.delete(key)
-  tracker.provenStoppedKeys.add(key)
-  while (tracker.provenStoppedKeys.size > 64) {
-    const oldest = tracker.provenStoppedKeys.values().next().value
-    if (oldest === undefined) {
-      break
-    }
-    tracker.provenStoppedKeys.delete(oldest)
+export function createDeathTracker(): DaemonDeathTracker {
+  return {
+    pending: [],
+    pendingReplacements: [],
+    uncertainPredecessors: [],
+    pendingRestartStops: [],
+    retiredKeys: new Set<string>(),
+    provenStoppedKeys: new Set<string>(),
+    lastObservedLive: null,
+    lastUnprovenGuard: null,
+    observedDuringRecovery: null,
+    tail: Promise.resolve(),
+    recoveryInFlight: false,
+    completedRecoverySeq: 0,
+    vetoFlushScheduled: false
   }
 }
+
+export const markKeyProvenStopped = (tracker: DaemonDeathTracker, key: string | null): void =>
+  addCappedKey(tracker.provenStoppedKeys, key)
 
 /** Pick the newest known-live owner independently of telemetry retirement, skipping only proven-stopped incarnations. */
 export function selectGuardOwner(
@@ -147,14 +155,23 @@ export function selectGuardOwner(
   authInc: ObservedIncarnation | null,
   tracker: DaemonDeathTracker
 ): DaemonPidOwner | null {
-  const candidates = [handleInc, tracker.lastObservedLive, authInc].filter(
+  const candidates = [
+    handleInc,
+    tracker.lastObservedLive,
+    tracker.lastUnprovenGuard,
+    authInc,
+    ...tracker.pending,
+    ...tracker.uncertainPredecessors
+  ].filter(
     (item): item is ObservedIncarnation =>
       item !== null && item.pid !== null && (!item.key || !tracker.provenStoppedKeys.has(item.key))
   )
   if (candidates.length === 0) {
     return null
   }
-  return ownerFromIncarnation(candidates.reduce((acc, next) => pickNewerCandidate(acc, next)))
+  const chosen = candidates.reduce((acc, next) => pickNewerCandidate(acc, next))
+  tracker.lastUnprovenGuard = chosen
+  return ownerFromIncarnation(chosen)
 }
 
 export function sameObservedIncarnation(a: ObservedIncarnation, b: ObservedIncarnation): boolean {
@@ -202,26 +219,21 @@ export function pickNewerCandidate(
 
 /** Distinguish real abort/cleanup/handover/restart cancellations from unrelated ordinary launch failures. */
 export function isLaunchCancellationError(error: unknown, launchSignal: AbortSignal): boolean {
-  if (error instanceof DaemonOperationCanceledError) {
+  if (
+    error instanceof DaemonOperationCanceledError ||
+    (error instanceof DaemonEndpointOwnershipError && error.canceled === true) ||
+    (error instanceof Error && error.name === 'AbortError')
+  ) {
     return true
   }
-  if (error instanceof DaemonEndpointOwnershipError && error.canceled === true) {
+  if (
+    launchSignal.aborted &&
+    (error === launchSignal.reason ||
+      (error instanceof Error &&
+        launchSignal.reason instanceof Error &&
+        error.message === launchSignal.reason.message))
+  ) {
     return true
-  }
-  if (error instanceof Error && error.name === 'AbortError') {
-    return true
-  }
-  if (launchSignal.aborted) {
-    if (error === launchSignal.reason) {
-      return true
-    }
-    if (
-      error instanceof Error &&
-      launchSignal.reason instanceof Error &&
-      error.message === launchSignal.reason.message
-    ) {
-      return true
-    }
   }
   return error instanceof Error && error.message === 'Provider startup canceled during uninstall'
 }
@@ -236,19 +248,22 @@ export function exitMatchForIncarnation(incarnation: ObservedIncarnation) {
 
 const MAX_RETIRED_INCARNATIONS = 64
 
-export function markKeyRetired(tracker: DaemonDeathTracker, key: string | null): void {
+function addCappedKey(keys: Set<string>, key: string | null): void {
   if (!key) {
     return
   }
-  tracker.retiredKeys.delete(key)
-  tracker.retiredKeys.add(key)
-  while (tracker.retiredKeys.size > MAX_RETIRED_INCARNATIONS) {
-    const oldest = tracker.retiredKeys.values().next().value
+  keys.delete(key)
+  keys.add(key)
+  while (keys.size > MAX_RETIRED_INCARNATIONS) {
+    const oldest = keys.values().next().value
     if (oldest !== undefined) {
-      tracker.retiredKeys.delete(oldest)
+      keys.delete(oldest)
     }
   }
 }
+
+export const markKeyRetired = (tracker: DaemonDeathTracker, key: string | null): void =>
+  addCappedKey(tracker.retiredKeys, key)
 
 export function dropIncarnationFromQueues(
   tracker: DaemonDeathTracker,
