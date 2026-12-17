@@ -13,6 +13,7 @@ export type WorktreeActivationSurfaceSelection = {
   agent?: TuiAgent | null
   /** A navigation caller is about to open its own editor, diff, or other non-terminal surface. */
   providesInitialSurface?: boolean
+  suppressResumeNavigation?: boolean
   navigationIntent?: 'user-open' | 'focus-only'
 }
 

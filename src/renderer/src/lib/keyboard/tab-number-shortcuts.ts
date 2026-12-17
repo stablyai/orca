@@ -2,6 +2,7 @@ import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import { activateWorkspaceForTerminalTab } from '@/lib/workspace/activation/worktree-activation'
 import { dedupeTabOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import { activateWebRuntimeSessionTab } from '@/runtime/web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
@@ -70,6 +71,9 @@ export function activateTabNumberShortcut(index: number, workspaceId?: string): 
   cancelPendingBotThreadOpen()
   cancelPendingChatOpen()
   const worktreeId = target.worktreeId
+  if (target.contentType === 'terminal' && !activateWorkspaceForTerminalTab(worktreeId)) {
+    return false
+  }
   const runtimeEnvironmentId = runtimeEnvironmentIdOrLocalUnlessTwin(store, worktreeId)
   store.focusGroup(worktreeId, target.groupId)
   selectTabNumberTarget(store, target, worktreeId, runtimeEnvironmentId)

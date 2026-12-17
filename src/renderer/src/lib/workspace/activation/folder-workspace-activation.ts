@@ -118,6 +118,7 @@ export function activateAndRevealFolderWorkspaceWithOutcome(
   } else {
     gateAndReseedEmptyWorkspace(workspaceKey, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
+      suppressResumeNavigation: opts?.suppressResumeNavigation,
       seedUserDefaultSurface,
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
     })

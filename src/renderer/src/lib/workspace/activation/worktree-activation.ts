@@ -126,6 +126,7 @@ export function activateAndRevealWorktreeWithOutcome(
   } else {
     gateAndReseedEmptyWorkspace(worktreeId, {
       callerProvidesSurface: opts?.providesInitialSurface === true,
+      suppressResumeNavigation: opts?.suppressResumeNavigation,
       seedUserDefaultSurface,
       ...(opts?.initialCwd ? { initialCwd: opts.initialCwd } : {}),
       ...(opts?.executionHostId ? { executionHostId: opts.executionHostId } : {})
@@ -221,6 +222,23 @@ export function activateAndRevealWorkspace(
   ...args: Parameters<typeof activateAndRevealWorkspaceWithOutcome>
 ) {
   return workspaceActivationResult(activateAndRevealWorkspaceWithOutcome(...args))
+}
+
+export function activateWorkspaceForTerminalTab(worktreeId: string | null): boolean {
+  const { activeWorktreeId, focusOnlyWorktreeId, activeWorkspaceExecutionHostId } =
+    useAppStore.getState()
+  if (!worktreeId || worktreeId !== activeWorktreeId || worktreeId !== focusOnlyWorktreeId) {
+    return true
+  }
+  return (
+    activateAndRevealWorkspace(worktreeId, {
+      executionHostId: activeWorkspaceExecutionHostId ?? undefined,
+      navigationIntent: 'user-open',
+      providesInitialSurface: true,
+      suppressResumeNavigation: true,
+      revealInSidebar: false
+    }) !== false
+  )
 }
 
 // Register here to avoid the @/store nav-history → activation import cycle.

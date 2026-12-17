@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { clearClientHostedBrowserRowSelection } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { noteUserWorkspaceSwitch } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { activateWorkspaceForTerminalTab } from '@/lib/workspace/activation/worktree-activation'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { useAppStore } from '@/store/index'
@@ -66,16 +67,27 @@ export function useTabBarItemActions(source: TabBarItemActionSource): TabBarItem
   })
   return useMemo(() => {
     // Clear client-hosted selection for every real-tab activation, including re-clicks that leave activeTabId unchanged.
-    function activateRealTab(activate: () => void): void {
+    function activateRealTab(activate: () => void, terminalWorkspaceId?: string): void {
       cancelPendingBotThreadOpen()
       cancelPendingChatOpen()
       clearClientHostedBrowserRowSelection()
       // Picking a tab is the user acting on its workspace: its restore may start a stopped distro.
-      noteUserWorkspaceSwitch(useAppStore.getState().activeWorktreeId)
+      const state = useAppStore.getState()
+      if (terminalWorkspaceId && terminalWorkspaceId === state.focusOnlyWorktreeId) {
+        if (!activateWorkspaceForTerminalTab(terminalWorkspaceId)) {
+          return
+        }
+      } else {
+        noteUserWorkspaceSwitch(state.activeWorktreeId)
+      }
       activate()
     }
     const actions: TabBarItemActions = {
-      activateTerminal: (tabId) => activateRealTab(() => latest.current.props.onActivate(tabId)),
+      activateTerminal: (tabId) =>
+        activateRealTab(
+          () => latest.current.props.onActivate(tabId),
+          latest.current.props.worktreeId
+        ),
       activateFile: (fileId) =>
         activateRealTab(() => latest.current.props.onActivateFile?.(fileId)),
       activateBrowserTab: (tabId) =>

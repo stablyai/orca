@@ -10,6 +10,7 @@ import {
   type TypeCyclableTab
 } from '@/lib/workspace/tabs/tab-type-cycle'
 import { activateCycledTabOnOwner } from '@/lib/workspace/tabs/cycled-tab-owner-activation'
+import { activateWorkspaceForTerminalTab } from '@/lib/workspace/activation/worktree-activation'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 
@@ -52,6 +53,9 @@ export function activateCyclableTab(store: AppStoreState, next: TypeCyclableTab)
   cancelPendingChatOpen()
   const worktreeId = store.activeWorktreeId
   if (next.type === 'terminal') {
+    if (!activateWorkspaceForTerminalTab(worktreeId)) {
+      return
+    }
     store.setActiveTab(next.id)
     // Legacy terminal entity activation can choose another split copy; finish with exact unified ID.
     if (next.tabId) {
