@@ -28,7 +28,7 @@ function observationContext() {
     fence: 7,
     phase: 'ready'
   }
-  const record = agentSessionRecordFixture()
+  let record = agentSessionRecordFixture()
   const context: Context = {
     deps: {
       store: fixture<Context['deps']['store']>({
@@ -38,6 +38,7 @@ function observationContext() {
           command: C
         ): Promise<AgentSessionRecordCommandResult<C>> => {
           const applied = applyAgentSessionRecordCommand(record, command)
+          record = applied.record
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reducer returns the discriminated result for C.
           return applied.result as AgentSessionRecordCommandResult<C>
         }
@@ -48,7 +49,7 @@ function observationContext() {
     sessions: new Map([[record.sessionId, fixture<StructuredAgentSessionHostSession>({ child })]]),
     now: () => 32_000
   }
-  return { context, child, sessionId: record.sessionId }
+  return { context, child, sessionId: record.sessionId, readRecord: () => record }
 }
 
 it('clears applied identity when the next executed handover names no model', async () => {
@@ -107,4 +108,33 @@ it('clears applied identity when a later handover has no execution evidence', as
     })
     expect(readStructuredAgentSessionExecutionIdentity(child)?.applied).toBeNull()
   }
+})
+
+it('recovers saved choice from a delayed report without inventing an applied observation', async () => {
+  const { context, child, sessionId, readRecord } = observationContext()
+  await recordStructuredAgentSessionRanOptions(context, sessionId, 7, {
+    clientMessageId: 'input-awaiting-report',
+    executed: {}
+  })
+  context.now = () => 33_000
+  await noteStructuredAgentSessionReportedOptions(context, sessionId, 7, {
+    model: 'reported-model',
+    confirmed: ['model']
+  })
+  expect(readRecord().options?.model).toBe('reported-model')
+  expect(readStructuredAgentSessionExecutionIdentity(child)).toEqual({
+    fence: 7,
+    applied: null,
+    reported: { model: 'reported-model', observedAt: 33_000, confirmed: true }
+  })
+  context.now = () => 34_000
+  await recordStructuredAgentSessionRanOptions(context, sessionId, 7, {
+    clientMessageId: 'input-with-execution',
+    executed: { model: 'executed-model' }
+  })
+  expect(readStructuredAgentSessionExecutionIdentity(child)?.applied).toEqual({
+    model: 'executed-model',
+    observedAt: 34_000,
+    inputId: 'input-with-execution'
+  })
 })

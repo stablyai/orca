@@ -26,6 +26,7 @@ type RanOptions = Partial<Record<'model' | 'effort', string>>
 export type StructuredAgentSessionHandedOptions = {
   clientMessageId?: string
   queuedMessageId?: string
+  reportBackfill?: true
   message?: AgentSessionExecutionOptions
   executed?: Readonly<Record<string, string>>
   observeWorker?: ReturnType<NonNullable<StructuredAgentSessionHostDeps['bindWorkerRuntime']>>
@@ -151,7 +152,8 @@ export async function noteStructuredAgentSessionReportedOptions(
     const owed = runs.owed
     await recordStructuredAgentSessionRanOptions(context, sessionId, fence, {
       ...owed,
-      executed: { ...owed.executed, model: ran.model }
+      executed: { ...owed.executed, model: ran.model },
+      reportBackfill: true
     })
   }
 }
@@ -270,7 +272,7 @@ export async function recordStructuredAgentSessionRanOptions(
   ) {
     return
   }
-  if (executed?.model) {
+  if (executed?.model && !handed.reportBackfill) {
     childRuns.set(child, {
       ...childRuns.get(child),
       identityApplied: {

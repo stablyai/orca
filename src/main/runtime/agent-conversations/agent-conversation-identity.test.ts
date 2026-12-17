@@ -1,10 +1,22 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { projectAgentIdentity } from './agent-identity-projection'
+
+import type { RpcContext } from '../rpc/core'
+import { readAgentIdentity } from './agent-conversation-identity'
+import {
+  getStructuredAgentSessionHost,
+  setStructuredAgentSessionHost
+} from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY } from '../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import {
+  PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
+} from '../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 
 const NOW = 40_000
 
@@ -140,3 +152,62 @@ describe('public identity evidence boundaries', () => {
     expect(JSON.stringify(result)).not.toContain('/home/user/.claude')
   })
 })
+
+describe('cold-host identity audience admission', () => {
+  afterEach(() => setStructuredAgentSessionHost(null))
+
+  it('refuses a Pi read without Pi audience support before exposing stored identity', async () => {
+    const { ctx, sessionId } = coldPiContext()
+    await expect(readAgentIdentity(ctx, sessionId)).rejects.toMatchObject({
+      refusal: {
+        code: 'structured_agent_session_unsupported',
+        details: { reason: 'clientCapabilityMissing' }
+      }
+    })
+    expect(getStructuredAgentSessionHost()).toBeNull()
+  })
+
+  it('admits a capable cold-host reader without inventing execution evidence or installing a host', async () => {
+    const { ctx, sessionId } = coldPiContext()
+    ctx.clientCapabilities = [
+      ...(ctx.clientCapabilities ?? []),
+      PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY
+    ]
+    const result = await readAgentIdentity(ctx, sessionId)
+    expect(result.engine).toBe('pi')
+    expect(result.model.selected.value).toBe('saved-pi-model')
+    expect(result.model.applied.state).toBe('unknown')
+    expect(getStructuredAgentSessionHost()).toBeNull()
+  })
+})
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Cold-read fixtures supply each accessed reader; omitted host and mutation collaborators are never accessed.
+const coldReadFixture = <T>(value: Partial<T>): T => value as T
+
+function coldPiContext() {
+  setStructuredAgentSessionHost(null)
+  const sessionId = '11111111-1111-4111-8111-111111111111'
+  const stored = agentSessionRecordFixture(agentSessionLeaseFixture({ sessionId }))
+  stored.provider = 'pi'
+  stored.providerHandleChain = []
+  stored.options = { model: 'saved-pi-model' }
+  const view = agentSessionConversationView(stored)
+  const runtime = coldReadFixture<RpcContext['runtime']>({
+    openAgentSessionRecordStore: async () =>
+      coldReadFixture<Awaited<ReturnType<RpcContext['runtime']['openAgentSessionRecordStore']>>>({
+        getConversation: (id: string) => (id === sessionId ? view : null),
+        listConversations: () => [view],
+        getVisibleSessionTabIndex: () => ({ present: false, sessionIds: [] })
+      }),
+    getRuntimeId: () => 'runtime-current'
+  })
+  const ctx: RpcContext = {
+    runtime,
+    clientKind: 'runtime',
+    clientCapabilities: [
+      STRUCTURED_AGENT_SESSION_RUNTIME_CAPABILITY,
+      STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
+    ]
+  }
+  return { ctx, sessionId }
+}

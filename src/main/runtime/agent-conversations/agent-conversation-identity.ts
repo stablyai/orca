@@ -4,7 +4,10 @@ import type { RpcContext } from '../rpc/core'
 import { resolveAgentConversation } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 import { resolveLineageRunningSession } from '../orchestration/addressing/session-lineage/structured-session-lineage'
-import { installedStructuredSessionHost } from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
+import {
+  installedStructuredSessionHost,
+  requireStructuredAgentAudience
+} from '../rpc/methods/structured-sessions/creation/structured-agent-session-gate'
 import { projectAgentIdentity } from './agent-identity-projection'
 
 export async function readAgentIdentity(ctx: RpcContext, id: string): Promise<AgentIdentityResult> {
@@ -22,6 +25,7 @@ export async function readAgentIdentity(ctx: RpcContext, id: string): Promise<Ag
       'This host cannot prove the current conversation. Query its execution host.'
     )
   }
+  requireStructuredAgentAudience(ctx, running.record.provider)
   const host = installedStructuredSessionHost(ctx, running.sessionId)
   const execution = host?.readExecutionIdentity(running.sessionId) ?? null
   const latest = resolveLineageRunningSession(resolved.store, resolved.record.sessionId)
