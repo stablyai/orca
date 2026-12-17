@@ -146,7 +146,7 @@ export class SshConnectionStore {
             ...(clearsIdentityFileNone ? { identityFileNone: undefined } : {})
           }
         : updates
-    rememberSshEdit(this.store, id, existing)
+    rememberSshEdit(this.store, id, existing, nextUpdates)
     const updated = this.store.updateSshTarget(id, nextUpdates)
     if (updated) {
       // Explicit edits also reclaim tombstoned aliases.

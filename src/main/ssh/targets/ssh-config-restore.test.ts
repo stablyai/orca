@@ -256,3 +256,29 @@ it('protects a saved edit from an import waiting behind another registry', async
   })
   await rebound.refreshSshRouteSnapshot()
 })
+
+it('allows queued imports to advance a route through a passphrase hint update', async () => {
+  const store = createProfile()
+  const old = new SshConnectionStore(store)
+  const initial = old.addTarget({
+    label: 'alpha',
+    configHost: 'alpha',
+    host: '127.0.0.1',
+    port: 22,
+    username: 'fixture',
+    source: 'ssh-config'
+  })
+  const held = holdFirstRead('Host alpha\n HostName 127.0.0.2', 'Host alpha\n HostName 127.0.0.3')
+  const active = old.importFromSshConfig()
+  await held.started
+  const rebound = new SshConnectionStore(store)
+  const pending = rebound.importFromSshConfig()
+  old.updateTarget(initial.id, { lastRequiredPassphrase: true })
+  held.resume()
+  await active
+  expect(await pending).toMatchObject({
+    targets: [{ host: '127.0.0.3', lastRequiredPassphrase: true }],
+    skippedConflicts: 0
+  })
+  await rebound.refreshSshRouteSnapshot()
+})
