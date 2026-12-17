@@ -84,7 +84,8 @@ export const PLUGIN_CAPABILITY_DESCRIPTIONS: Record<PluginCapabilityKind, string
   'workspace:write':
     'Open and rename your workspaces, hide projects from the sidebar or show them again, focus their terminals, open their files in Orca, and run its built-in commands',
   'agent:read': 'Get notified when agent status changes',
-  'queue:read': 'Read queued text and timestamps in your open chats on this host',
+  'queue:read':
+    'Read queued messages and their timestamps in your open chats on this host. See which queue changes and when, even for hidden items.',
   'agent:launch': 'Start and resume agents in your workspaces, local and SSH',
   'terminal:send':
     'Open terminals, close the ones it opened or that are in your focused workspace, and type and run commands in your terminals, local and SSH',

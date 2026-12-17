@@ -117,7 +117,7 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'workspace.changed':
     'The focused workspace changed, or its terminals were opened, closed or renamed; `context` is what `workspace.readContext` now answers, its `workspaceId` included. Each new subscriber first gets the current context.',
   'chat.queue.changed':
-    "A local chat's queue may have changed. Read `chat.queue.list` with this address for the latest order and text. Multiple changes can share one event.",
+    'A queue in an open local chat changed. The event carries only the chat ID, even when the changed item is hidden from `chat.queue.list`. Several changes can share one event. Read the queue again to get the current list.',
   'editor.typography.changed':
     "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
 }

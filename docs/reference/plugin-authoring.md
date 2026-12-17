@@ -190,16 +190,29 @@ const { agents } = await orca.host.call('agents.list', { workspaceId, includeQue
 const counts = new Map<string, number>()
 for (const { orcaSessionId } of agents) {
   if (!orcaSessionId) continue
-  const { totalCount } = await orca.host.call('chat.queue.list', { orcaSessionId })
-  counts.set(orcaSessionId, totalCount)
+  try {
+    const { totalCount } = await orca.host.call('chat.queue.list', { orcaSessionId })
+    counts.set(orcaSessionId, totalCount)
+  } catch (error) {
+    if (error && typeof error === 'object' && 'code' in error && error.code === 'unavailable') {
+      counts.delete(orcaSessionId)
+      continue
+    }
+    throw error
+  }
 }
 ```
 
-Only eligible rows include `orcaSessionId`. The ID stays the same across `/clear`. To follow
-changes, declare `{ "on": "chat.queue.changed" }` in `contributes.events`. Subscribe before the
-first read and refresh that chat when the event arrives. The event carries only the ID.
-Several changes can share one event. If a chat closes before the read completes, discard
-its cached queue on `unavailable`. Keep message text out of logs.
+Only eligible rows include `orcaSessionId`. The ID stays the same across `/clear`. If a chat
+closes before the read completes, discard its cached queue on `unavailable` and keep reading
+the other chats. Keep message text out of logs.
+
+To follow changes, declare `{ "on": "chat.queue.changed" }` in `contributes.events` and subscribe
+before the first read. The event carries only `orcaSessionId`. Refresh that chat's queue when it
+arrives. Several changes can share one event.
+
+With `queue:read`, a worker can tell which eligible chat had queue activity and when. It can
+receive an event even when only hidden items change and the visible list stays the same.
 
 A worker command can take over one of Orca's own actions with `"replaces": "<action>"` in
 `contributes.commands` (the same actions a declarative `action` may name; `engines.orca`
