@@ -94,8 +94,26 @@ export function isAgentBrowserUseDisabledBySetting(): boolean {
   return agentBrowserUseEnabledResolver !== null && !agentBrowserUseEnabledResolver()
 }
 
+const AGENT_COOKIE_RPC_METHODS = new Set([
+  'browser.cookie.get',
+  'browser.cookie.set',
+  'browser.cookie.delete'
+])
+
 export function isTeamBrowserUseBlocked(): boolean {
   return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserUse)
+}
+
+export function isTeamBrowserCookieImportBlocked(): boolean {
+  return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserCookieImport)
+}
+
+export function isTeamBrowserPasswordImportBlocked(): boolean {
+  return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserPasswordImport)
+}
+
+export function isTeamBrowserAgentCookieAccessBlocked(): boolean {
+  return isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserAgentCookieAccess)
 }
 
 export function assertTeamAllowsBrowserUse(): void {
@@ -116,6 +134,22 @@ export function assertTeamAllowsBrowserRpc(
 ): void {
   if (!method.startsWith('browser.')) {
     return
+  }
+  if (method === 'browser.profileImportFromBrowser' && isTeamBrowserCookieImportBlocked()) {
+    throw new BrowserError(
+      'browser_cookie_import_disabled',
+      'Cookie import is turned off by your team.'
+    )
+  }
+  if (
+    AGENT_COOKIE_RPC_METHODS.has(method) &&
+    isAgentRpcCaller(caller) &&
+    isTeamBrowserAgentCookieAccessBlocked()
+  ) {
+    throw new BrowserError(
+      'browser_cookie_access_disabled',
+      'Agent cookie access is turned off by your team.'
+    )
   }
   const blockedByTeam = isTeamBrowserUseBlocked()
   const blockedBySetting = !blockedByTeam && isAgentBrowserUseDisabledBySetting()
