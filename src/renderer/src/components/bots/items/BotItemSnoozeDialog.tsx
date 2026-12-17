@@ -1,5 +1,5 @@
 // The Snooze until dialog: presets first, then a month grid and a quarter-hour time for a custom wake.
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import { CalendarDays, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -35,17 +35,27 @@ import { formatBotItemSnoozeTime } from './bot-item-snooze-time'
 const rowClass =
   'flex h-8 w-full cursor-pointer items-center gap-2 rounded-md px-2 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50'
 
-function tomorrow(now: number): Date {
-  const day = new Date(now)
-  return new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)
+export type SnoozePicker = { picking: boolean; day: Date; minutes: number }
+
+export function initialSnoozePicker(): SnoozePicker {
+  const now = new Date()
+  return {
+    picking: false,
+    day: new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1),
+    minutes: BOT_ITEM_SNOOZE_DEFAULT_MINUTES
+  }
 }
 
 export function BotItemSnoozeDialog({
   open,
+  picker,
+  onChange,
   onSnooze,
   onClose
 }: {
   open: boolean
+  picker: SnoozePicker
+  onChange: (picker: SnoozePicker) => void
   onSnooze: (until: number) => void
   onClose: () => void
 }): React.JSX.Element {
@@ -53,19 +63,7 @@ export function BotItemSnoozeDialog({
   const now = useNow(30_000, open)
   const timeLabel = useId()
   const summary = useId()
-  const [opened, setOpened] = useState(open)
-  const [picking, setPicking] = useState(false)
-  const [day, setDay] = useState(() => tomorrow(now))
-  const [minutes, setMinutes] = useState(BOT_ITEM_SNOOZE_DEFAULT_MINUTES)
-  // Each opening starts on the presets, with the picker on tomorrow at 9 AM.
-  if (open !== opened) {
-    setOpened(open)
-    if (open) {
-      setPicking(false)
-      setDay(tomorrow(now))
-      setMinutes(BOT_ITEM_SNOOZE_DEFAULT_MINUTES)
-    }
-  }
+  const { picking, day, minutes } = picker
   const range = botItemSnoozeDayRange(now)
   const pickedDay = day < range.first ? range.first : day > range.last ? range.last : day
   // A time that has passed on the chosen day rolls forward to the next open slot.
@@ -100,7 +98,7 @@ export function BotItemSnoozeDialog({
             <MonthCalendar
               autoFocus
               selected={pickedDay}
-              onSelect={setDay}
+              onSelect={(day) => onChange({ ...picker, day })}
               today={new Date(now)}
               min={range.first}
               max={range.last}
@@ -111,7 +109,7 @@ export function BotItemSnoozeDialog({
               </span>
               <Select
                 value={slot === null ? undefined : String(slot)}
-                onValueChange={(value) => setMinutes(Number(value))}
+                onValueChange={(value) => onChange({ ...picker, minutes: Number(value) })}
               >
                 <SelectTrigger size="sm" className="w-32" aria-labelledby={timeLabel}>
                   <SelectValue />
@@ -134,7 +132,12 @@ export function BotItemSnoozeDialog({
                 )
               }
             >
-              <Button type="button" variant="outline" size="sm" onClick={() => setPicking(false)}>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onChange({ ...picker, picking: false })}
+              >
                 {t('bots.items.snooze.back', 'Back')}
               </Button>
               <Button
@@ -164,7 +167,11 @@ export function BotItemSnoozeDialog({
               </button>
             ))}
             <Separator className="my-1" />
-            <button type="button" className={rowClass} onClick={() => setPicking(true)}>
+            <button
+              type="button"
+              className={rowClass}
+              onClick={() => onChange({ ...picker, picking: true })}
+            >
               <CalendarDays className="size-4 text-muted-foreground" />
               <span className="flex-1">{t('bots.items.snooze.pickCustom', 'Custom time')}</span>
               <ChevronRight className="size-4 text-muted-foreground" />

@@ -150,3 +150,21 @@ it('a closing connection is not replaced, even after its input broke', async () 
     rejection: { kind: 'writeFailed' }
   })
 })
+
+it('refuses a live batch before arming Claude when its turn has ended', async () => {
+  const { agent, adapter } = await openChat()
+  agent.connection.send = async (_message, authorize) => {
+    await authorize?.()
+  }
+  await expect(
+    adapter.dispatch({
+      sessionId: 'chat-1',
+      fence: 1,
+      clientMessageId: 'batch',
+      liveTurnId: 'ended',
+      body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'batch' }] }
+    })
+  ).rejects.toMatchObject({
+    outcome: { state: 'rejected', rejection: { neverReachedAgent: true } }
+  })
+})

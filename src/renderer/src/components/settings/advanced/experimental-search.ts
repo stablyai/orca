@@ -186,6 +186,30 @@ export const getExperimentalSearchEntry = createLocalizedCatalog(
           ),
           ...translateSearchKeyword('settings.experimental.bunAotRuntime.kw.startup', 'startup')
         ]
+      },
+      slackQuestionCards: {
+        title: translate(
+          'settings.experimental.slackQuestionCards.title',
+          'Slack question cards for Bots'
+        ),
+        description: translate(
+          'settings.experimental.slackQuestionCards.description',
+          'Bots ask in Slack with a card when an item needs your answer.'
+        ),
+        keywords: [
+          ...translateSearchKeyword(
+            'auto.components.settings.experimental.search.0d24759f14',
+            'experimental'
+          ),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.slack', 'slack'),
+          ...translateSearchKeyword(
+            'settings.experimental.slackQuestionCards.kw.question',
+            'question'
+          ),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.cards', 'cards'),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.bots', 'bots'),
+          ...translateSearchKeyword('settings.experimental.slackQuestionCards.kw.items', 'items')
+        ]
       }
     }) satisfies Record<string, SettingsSearchEntry>
 )

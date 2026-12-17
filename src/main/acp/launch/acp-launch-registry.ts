@@ -14,7 +14,6 @@ import {
   parseOpenCodeModelListing
 } from '../../opencode/model-launch/opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
-import { readOpenCodeConfigModelEfforts } from '../../opencode/model-launch/opencode-config-model-efforts'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
@@ -113,7 +112,11 @@ function openCodeLaunchSpec(
     onAuthObserved: (signedIn, launch) => noteProfileSignIn(row.agent, launch.env, signedIn),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,
-    modelConfigEfforts: readOpenCodeConfigModelEfforts,
+    // Its parser stays off the boot registry until a catalog reads config efforts.
+    modelConfigEfforts: async (input) =>
+      (
+        await import('../../opencode/model-launch/opencode-config-model-efforts')
+      ).readOpenCodeConfigModelEfforts(input),
     skillRoots: loadOpenCodeSkillRoots,
     instructions: deliverOpenCodeInstructions,
     compaction: true,

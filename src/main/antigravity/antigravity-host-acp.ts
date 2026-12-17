@@ -23,7 +23,6 @@ import {
 } from '../filesystem/local-file-io/local-regular-file-read'
 import { parseJsonWithoutByteOrderMark } from '../../shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from './antigravity-cli-settings'
-import { initializeAntigravityAcp } from './antigravity-acp-runtime-probe'
 import {
   AntigravityOAuthNetworkError,
   readAntigravityOAuthNetworkError
@@ -192,74 +191,79 @@ export async function checkAntigravityHostAcp(
     invocationKey,
     identity,
     retryAt: Date.now() + RECHECK_MS,
-    answer: initializeAntigravityAcp(
-      { command, env, envToDelete, args: [...prefixArgs, 'acp', AGY_SKIP_PERMISSIONS_FLAG] },
-      PROBE_TIMEOUT_MS,
-      {
-        stateDirectory,
-        sourceHome: sessions ? join(homePath, AGY_HOME_FOLDER) : undefined,
-        includeUserGatewayConfig
-      },
-      async (connection, initialized, folder, launchContext) => {
-        answered = true
-        if (!isCompatibleAntigravityHostAcp(initialized)) {
-          throw new IncompatibleHostAcp()
-        }
-        // A present keychain item does not prove agy can sign in silently; session requests
-        // answer "Authentication required" until it has. Unlike session/new, listing writes no
-        // conversation into agy's history.
-        if (sessions) {
-          await listAntigravityProbeSessionsWithStartupRetry(
-            connection,
-            folder,
-            async () => {
-              if (!launchContext) {
-                return null
-              }
-              const network = await readAntigravityOAuthNetworkError({
-                args: launchContext.args,
-                cwd: folder,
-                env: childEnv!,
-                pid: connection.pid,
-                launchedAtMs: launchContext.launchedAtMs
-              })
-              return network ? new AntigravityOAuthNetworkError(network.detail) : null
-            },
-            launchContext?.signal
-          )
-        }
-      }
-    ).then(
-      (initialized): AntigravityHostAcpAnswer => {
-        if (sessions) {
-          check.version = initialized.agentInfo?.version
-        } else if (!mayWrap) {
-          // Compatibility changes only with the binary, whose identity keys this check.
-          check.retryAt = undefined
-        }
-        return 'ready'
-      },
-      (error: unknown): AntigravityHostAcpAnswer => {
-        if (error instanceof AntigravityOAuthNetworkError) {
-          check.retryAt = Date.now() + NETWORK_ERROR_RECHECK_MS
-          return 'unanswered'
-        }
-        if (error instanceof AcpAgentError && error.code === ACP_AUTH_REQUIRED_CODE) {
-          return 'signedOut'
-        }
-        // An exit before initialize answers is a binary rejecting the launch flag, not a lapse.
-        if (
-          error instanceof IncompatibleHostAcp ||
-          (!answered && error instanceof AcpConnectionClosedError)
-        ) {
-          if (!mayWrap) {
+    // The probe's ACP client loads on first check, off the eager main bundle.
+    answer: import('./antigravity-acp-runtime-probe')
+      .then(({ initializeAntigravityAcp }) =>
+        initializeAntigravityAcp(
+          { command, env, envToDelete, args: [...prefixArgs, 'acp', AGY_SKIP_PERMISSIONS_FLAG] },
+          PROBE_TIMEOUT_MS,
+          {
+            stateDirectory,
+            sourceHome: sessions ? join(homePath, AGY_HOME_FOLDER) : undefined,
+            includeUserGatewayConfig
+          },
+          async (connection, initialized, folder, launchContext) => {
+            answered = true
+            if (!isCompatibleAntigravityHostAcp(initialized)) {
+              throw new IncompatibleHostAcp()
+            }
+            // A present keychain item does not prove agy can sign in silently; session requests
+            // answer "Authentication required" until it has. Unlike session/new, listing writes no
+            // conversation into agy's history.
+            if (sessions) {
+              await listAntigravityProbeSessionsWithStartupRetry(
+                connection,
+                folder,
+                async () => {
+                  if (!launchContext) {
+                    return null
+                  }
+                  const network = await readAntigravityOAuthNetworkError({
+                    args: launchContext.args,
+                    cwd: folder,
+                    env: childEnv!,
+                    pid: connection.pid,
+                    launchedAtMs: launchContext.launchedAtMs
+                  })
+                  return network ? new AntigravityOAuthNetworkError(network.detail) : null
+                },
+                launchContext?.signal
+              )
+            }
+          }
+        )
+      )
+      .then(
+        (initialized): AntigravityHostAcpAnswer => {
+          if (sessions) {
+            check.version = initialized.agentInfo?.version
+          } else if (!mayWrap) {
+            // Compatibility changes only with the binary, whose identity keys this check.
             check.retryAt = undefined
           }
-          return 'incompatible'
+          return 'ready'
+        },
+        (error: unknown): AntigravityHostAcpAnswer => {
+          if (error instanceof AntigravityOAuthNetworkError) {
+            check.retryAt = Date.now() + NETWORK_ERROR_RECHECK_MS
+            return 'unanswered'
+          }
+          if (error instanceof AcpAgentError && error.code === ACP_AUTH_REQUIRED_CODE) {
+            return 'signedOut'
+          }
+          // An exit before initialize answers is a binary rejecting the launch flag, not a lapse.
+          if (
+            error instanceof IncompatibleHostAcp ||
+            (!answered && error instanceof AcpConnectionClosedError)
+          ) {
+            if (!mayWrap) {
+              check.retryAt = undefined
+            }
+            return 'incompatible'
+          }
+          return 'unanswered'
         }
-        return 'unanswered'
-      }
-    )
+      )
   }
   if (sessions && !checks.has(key) && checks.size >= MAX_LOGIN_CHECKS) {
     const oldest = checks.keys().next().value

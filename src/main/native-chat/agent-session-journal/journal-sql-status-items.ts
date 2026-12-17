@@ -44,6 +44,10 @@ export function* sqlJournalStatusItems(
       break
     case 'boundary':
       predicates.push('turn_marker=1')
+      // The visible-position index scans every tool and text update after the last marker.
+      indexedBy = raw
+        ? 'INDEXED BY journal_items_raw_turn_marker'
+        : 'INDEXED BY journal_items_turn_marker'
       single = true
       break
     case 'next-execution-turn':
@@ -96,8 +100,6 @@ export function* sqlJournalStatusItems(
             selection.after.ordinal
           )
           ascending = true
-          // The walk usually stops at the first row, so its pages start small.
-          limit = 1
         }
         if (selection.before) {
           predicates.push('(sequence,sequence_index,ordinal)<(?,?,?)')
@@ -215,8 +217,13 @@ export function* sqlJournalStatusItems(
   if (maxRows === 0) {
     return
   }
-  if (maxRows !== undefined) {
-    limit = Math.min(1, maxRows)
+  // Status usually takes only the newest candidate. Grow pages when it walks further back.
+  if (
+    selection.kind === 'turns' ||
+    selection.kind === 'users' ||
+    selection.kind === 'assistant-prose'
+  ) {
+    limit = 1
   }
   const columns =
     selection.kind === 'reply-boundaries'
