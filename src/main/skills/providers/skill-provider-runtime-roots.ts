@@ -1,5 +1,6 @@
 import { homedir } from 'node:os'
 import path, { isAbsolute, join, posix, resolve } from 'node:path'
+import type { AgentType } from '../../../shared/agent-status/contracts/agent-status-types'
 import { SKILL_INSTALL_PROVIDERS } from '../../../shared/skills/installation/skill-install-providers'
 import { buildWslCapturedLoginShellCommand } from '../../../shared/shell/wsl/wsl-login-shell-command'
 import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
@@ -73,6 +74,30 @@ export function resolveEnvironmentHomeSkillsRoot(
 ): string | null {
   const agentHome = normalizedRoot(env[variable])
   return agentHome ? join(agentHome, 'skills') : null
+}
+
+const HOME_SKILL_ENV_OVERRIDES: Readonly<
+  Partial<Record<AgentType, { variable: string; subSegments: readonly string[] }>>
+> = {
+  copilot: { variable: 'COPILOT_HOME', subSegments: ['skills'] },
+  droid: { variable: 'FACTORY_HOME_OVERRIDE', subSegments: ['.factory', 'skills'] },
+  dsh: { variable: 'DSH_HOME', subSegments: ['skills'] },
+  pi: { variable: 'PI_CODING_AGENT_DIR', subSegments: ['skills'] },
+  'prime-agent': { variable: 'PRIME_AGENT_CODING_AGENT_DIR', subSegments: ['skills'] }
+}
+
+/** Resolve an agent's own home skill folder, honoring its host env override when valid. */
+export function resolveHomeSkillFolderRoot(
+  owner: AgentType,
+  homeDir: string,
+  defaultSegments: readonly string[],
+  env: NodeJS.ProcessEnv = process.env
+): string {
+  const override = HOME_SKILL_ENV_OVERRIDES[owner]
+  const relocated = override ? normalizedRoot(env[override.variable]) : null
+  return relocated && override
+    ? join(relocated, ...override.subSegments)
+    : join(homeDir, ...defaultSegments)
 }
 
 export function resolveDefaultHermesSkillsRoot(input: DefaultHermesHomeInput): string {
