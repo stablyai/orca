@@ -42,9 +42,12 @@ export async function withCliAgentLaunchRecovery<T>(
     const retryArgs: string[] = []
     for (let index = 0; index < (args?.length ?? 0); index++) {
       const arg = args?.[index]
+      if (arg === undefined) {
+        continue
+      }
       if (arg === '--retry-launch') {
         index++
-      } else if (arg && !arg.startsWith('--retry-launch=')) {
+      } else if (!arg.startsWith('--retry-launch=')) {
         retryArgs.push(arg)
       }
     }
