@@ -56,8 +56,9 @@ import {
   noteBackgroundSpawnDiedUnasked,
   noteUserConnectRunning
 } from './wsl-orcad-background-stop-fences'
-import { openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import { openWslConnectStopFence, whileBackgroundFenced } from './wsl-orcad-connect-stop-fence'
 import {
+  WslDistroConfirmedStoppedError,
   WslDistroNotRunningError,
   WslDistroUnverifiableConnectError
 } from './wsl-orcad-connection-errors'
@@ -229,6 +230,64 @@ describe('an unasked death mark', () => {
       now.mockRestore()
       fence.dispose()
     }
+  })
+
+  it("stays at the death's time on a guest shell's own exit (a closed terminal)", async () => {
+    reset(['running', 'running'])
+    let clock = 1_000
+    const now = vi.spyOn(performance, 'now').mockImplementation(() => clock)
+    const { gated, fence } = gatedDials('ShellDistro')
+    try {
+      ;(await gated.exec('bridge')).emit('exit', 1, null)
+      clock = 2_000
+      noteWslDistroMayHaveStopped('ShellDistro', { shellExit: true })
+      fence.dispose()
+      const next = gatedDials('ShellDistro')
+      try {
+        await next.gated.exec('bridge')
+        expect(reads.startedAfter).toEqual([1_000, 1_000 + WSL_STOP_CONFIRM_MS])
+      } finally {
+        next.fence.dispose()
+      }
+    } finally {
+      now.mockRestore()
+      fence.dispose()
+    }
+  })
+
+  it('keeps an unverifiable death on the backoff when a stop note moves it', async () => {
+    reset(['unverifiable', 'unverifiable'])
+    const { gated, fence } = gatedDials('MovedMuteDistro')
+    try {
+      ;(await gated.exec('bridge')).emit('exit', 1, null)
+      await expect(gated.exec('bridge')).rejects.toBeInstanceOf(WslDistroUnverifiableConnectError)
+      // The same death, moved by a note heard in another sequence: no second bypass.
+      fence.dispose()
+      noteWslDistroMayHaveStopped('MovedMuteDistro')
+      const next = gatedDials('MovedMuteDistro')
+      try {
+        await expect(next.gated.exec('bridge')).rejects.toBeInstanceOf(
+          WslDistroUnverifiableConnectError
+        )
+        expect(reads.retries).toEqual([true, false])
+      } finally {
+        next.fence.dispose()
+      }
+    } finally {
+      fence.dispose()
+    }
+  })
+
+  it('refuses after a closed terminal under a held fence, but proves no stop', async () => {
+    reset([])
+    await whileBackgroundFenced('ClosedTerminalDistro', async () => {
+      noteWslDistroMayHaveStopped('ClosedTerminalDistro', { shellExit: true })
+      const refusal = await assertBackgroundStillRunning('ClosedTerminalDistro').catch(
+        (error: unknown) => error
+      )
+      expect(refusal).toBeInstanceOf(WslDistroNotRunningError)
+      expect(refusal).not.toBeInstanceOf(WslDistroConfirmedStoppedError)
+    })
   })
 
   it('bypasses the failure backoff only on its first unverifiable confirm', async () => {

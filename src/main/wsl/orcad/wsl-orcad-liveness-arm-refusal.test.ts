@@ -2,7 +2,11 @@
 // with a refused or failed arm.
 import { describe, expect, it, vi } from 'vitest'
 import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
-import { WslDistroUnverifiableConnectError } from './wsl-orcad-connection-errors'
+import {
+  WslDistroConfirmedStoppedError,
+  WslDistroUnverifiableConnectError
+} from './wsl-orcad-connection-errors'
+import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslOrcadConnection } from './wsl-orcad-connection-types'
 import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
 
@@ -28,6 +32,9 @@ function supervisedWithRechecks(distro: string, ensureError?: Error) {
   let runningReads = 0
   let ensures = 0
   let identityError: Error | null = null
+  let retires = 0
+  const published: WslOrcadConnectionStatus['state'][] = []
+  const deferred: (() => unknown)[] = []
   const supervisor = new WslOrcadLivenessSupervisor({
     manager: {
       // Only the first connect deploys when `ensureError` is set; later ones fail with it.
@@ -39,9 +46,11 @@ function supervisedWithRechecks(distro: string, ensureError?: Error) {
         return connection
       },
       get: () => connection,
-      publish: () => {},
+      publish: (_distro, status) => published.push(status.state),
       close: async () => {},
-      retireListener: async () => {}
+      retireListener: async () => {
+        retires += 1
+      }
     },
     readRunning: async () => {
       runningReads += 1
@@ -76,7 +85,10 @@ function supervisedWithRechecks(distro: string, ensureError?: Error) {
     },
     collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
     hasUserVisibleWork: () => true,
-    deferUntilRunning: () => {},
+    deferUntilRunning: (_distro, _key, verify) => {
+      deferred.push(verify)
+      return () => {}
+    },
     monotonicNow: () => clock,
     schedule: (delayMs, task) => {
       let cancelled = false
@@ -94,6 +106,9 @@ function supervisedWithRechecks(distro: string, ensureError?: Error) {
   })
   return {
     supervisor,
+    published,
+    deferred,
+    retires: () => retires,
     watches,
     rechecks,
     runningReads: () => runningReads,
@@ -140,6 +155,8 @@ describe("a background arm's refused recheck", () => {
     // The refused arm dropped its watch, and liveness verifies rather than leave orcad unwatched.
     expect(run.watches[0].closes).toBe(1)
     await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(reads))
+    // The refused arm never reported ready: the verify that finds orcad live is what does.
+    await vi.waitFor(() => expect(run.published).toContain('ready'))
     await run.supervisor.dispose()
   })
 
@@ -186,6 +203,59 @@ describe("a background arm's refused recheck", () => {
       run.supervisor.connect('BrokenArmDistro', { requireRunning: async () => true })
     ).rejects.toBe(transportError)
     await vi.waitFor(() => expect(run.runningReads()).toBeGreaterThan(reads))
+    await run.supervisor.dispose()
+  })
+
+  it("leaves a newer user connect's entry alone when a stale arm's refusal settles", async () => {
+    const run = supervisedWithRechecks('StaleStopDistro')
+    const background = run.supervisor.connect('StaleStopDistro', {
+      requireRunning: async () => true
+    })
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
+    run.rechecks[0].resolve()
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(2))
+    await run.supervisor.connect('StaleStopDistro')
+    const userWatch = run.watches.at(-1)
+    const reads = run.runningReads()
+    // Even a proven stop read by the superseded arm is the newer connect's to judge.
+    run.rechecks[1].reject(new WslDistroConfirmedStoppedError('StaleStopDistro'))
+    await expect(background).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+    expect(run.published).not.toContain('distro-stopped')
+    expect(run.retires()).toBe(0)
+    expect(run.runningReads()).toBe(reads)
+    expect(userWatch?.closes).toBe(0)
+    await run.supervisor.dispose()
+  })
+
+  it('verifies, rather than retire, when a no-boot connect is refused before its deploy', async () => {
+    const refusal = new WslDistroConfirmedStoppedError('PreDeployDistro')
+    const run = supervisedWithRechecks('PreDeployDistro', refusal)
+    await run.supervisor.connect('PreDeployDistro')
+    const reads = run.runningReads()
+    await expect(
+      run.supervisor.connect('PreDeployDistro', { requireRunning: async () => true })
+    ).rejects.toBe(refusal)
+    expect(run.runningReads()).toBeGreaterThan(reads)
+    expect(run.published).not.toContain('distro-stopped')
+    expect(run.retires()).toBe(0)
+    await run.supervisor.dispose()
+  })
+
+  it("drops a proven stop's deferred verify once a newer connect took over", async () => {
+    const run = supervisedWithRechecks('DeferredDistro')
+    const background = run.supervisor.connect('DeferredDistro', {
+      requireRunning: async () => true
+    })
+    await vi.waitFor(() => expect(run.rechecks).toHaveLength(1))
+    run.rechecks[0].reject(new WslDistroConfirmedStoppedError('DeferredDistro'))
+    await expect(background).rejects.toBeInstanceOf(WslDistroConfirmedStoppedError)
+    expect(run.published).toContain('distro-stopped')
+    expect(run.deferred).toHaveLength(1)
+    await run.supervisor.connect('DeferredDistro')
+    const reads = run.runningReads()
+    // The running edge arrives after the user's connect: its verify belongs to the stop it outlived.
+    run.deferred[0]()
+    expect(run.runningReads()).toBe(reads)
     await run.supervisor.dispose()
   })
 })

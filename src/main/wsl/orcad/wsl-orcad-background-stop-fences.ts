@@ -38,11 +38,19 @@ let unsubscribeStopNotes: (() => void) | null = null
 
 function refreshDeathsOnStopNotes(): void {
   unsubscribeStopNotes ??= onWslDistroGateNote((note) => {
-    // A stop note (a guest shell's own exit too) is no proof the distro runs: a running list must
-    // still start a confirm window after it, so the mark moves forward, never away.
+    // A may-have-stopped note is no proof the distro runs: a running list must still start a
+    // confirm window after it, so the mark moves forward, never away. A guest shell's own exit
+    // (a closed terminal) says nothing of a stop, so it moves nothing.
     const key = wslDistroHolderKey(note.distro)
-    if (note.kind === 'stopped' && unaskedDeaths.has(key)) {
-      unaskedDeaths.set(key, performance.now())
+    const diedAt = unaskedDeaths.get(key)
+    if (note.kind !== 'stopped' || note.shellExit || diedAt === undefined) {
+      return
+    }
+    const notedAt = performance.now()
+    unaskedDeaths.set(key, notedAt)
+    // The same death, moved: it earns no second bypass of the list's failure backoff.
+    if (unverifiedDeaths.get(key) === diedAt) {
+      unverifiedDeaths.set(key, notedAt)
     }
   })
 }
