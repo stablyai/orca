@@ -396,7 +396,7 @@ describe('shared-host teammate view isolation in renderer', () => {
     const bridgeUnsubs: (() => void)[] = []
     const stopBridge = registerRuntimeClientIpcBridge(bridgeUnsubs, {
       worktreeChangeRefreshQueue: { enqueue: vi.fn(), dispose: vi.fn() },
-      activateNotifiedWorktree: vi.fn(async () => {})
+      activateNotifiedWorktree: vi.fn(async () => null)
     })
     unsubs.push(() => {
       stopBridge()

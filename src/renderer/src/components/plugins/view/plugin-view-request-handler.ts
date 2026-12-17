@@ -37,8 +37,10 @@ import { planEditorShotCleanup, runEditorShotCleanup } from './plugin-view-edito
 import { captureChrome } from './plugin-view-chrome-capture'
 import { pickWorkspaceToShow } from './plugin-view-workspace-pick'
 import {
+  openBotHomeFromRequest,
   openFolderWorkspace,
   openWorkspaceFile,
+  openWorkspaceOnHost,
   runBuiltInAction
 } from './plugin-view-host-actions'
 
@@ -243,6 +245,18 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
+      case 'open-workspace': {
+        const confirmRequest = window.api.plugins.confirmViewRequest
+        return await openWorkspaceOnHost(request, confirmRequest ? { confirmRequest } : undefined)
+      }
+      case 'open-bot': {
+        // Why main: it knows whether it still waits, and whether the plugin kept its approval.
+        const confirmRequest = window.api.plugins.confirmViewRequest
+        return await openBotHomeFromRequest(
+          request,
+          confirmRequest ? { confirmRequest } : undefined
+        )
+      }
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)

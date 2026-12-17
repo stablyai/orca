@@ -6,7 +6,8 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 export const recentlyRenamedWorktreeIdExpiry = new Map<string, number>()
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorktreeWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import type { WorkspaceActivationOutcome } from '@/lib/workspace/activation/worktree-activation-outcome'
 import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
 import type { AppState } from '../../../store/types'
 import { hostWorktreeTarget } from '../../../../../shared/worktree/host-qualified-identity'
@@ -65,7 +66,7 @@ export type WorktreeEventRuntime = {
   activateNotifiedWorktree: (
     event: Extract<RuntimeClientEvent, { type: 'activateWorktree' }>,
     options: WorktreeEventActivationOptions
-  ) => Promise<void>
+  ) => Promise<WorkspaceActivationOutcome | null>
 }
 
 export function createWorktreeEventRuntime(
@@ -281,13 +282,13 @@ export function createWorktreeEventRuntime(
       providesInitialSurface
     }: Extract<RuntimeClientEvent, { type: 'activateWorktree' }>,
     options: WorktreeEventActivationOptions
-  ): Promise<void> => {
+  ): Promise<WorkspaceActivationOutcome | null> => {
     if (options.isCurrent?.() === false) {
-      return
+      return null
     }
     if (!options.allowRuntimeEnvironment && isRuntimeEnvironmentActive()) {
       // Local CLI IDs activate locally; remote stream activation follows its separate host route.
-      return
+      return null
     }
     const existedBeforeFetch = Boolean(
       useAppStore.getState().getKnownWorktreeById(worktreeId, options.executionHostId)
@@ -298,16 +299,16 @@ export function createWorktreeEventRuntime(
       : useAppStore.getState().fetchWorktrees(repoId))
     // A connection or bridge replacement during discovery revokes this navigation.
     if (options.isCurrent?.() === false) {
-      return
+      return null
     }
     const existsAfterFetch = Boolean(
       useAppStore.getState().getKnownWorktreeById(worktreeId, options.executionHostId)
     )
     if (options.executionHostId && !existsAfterFetch) {
-      return
+      return { refused: { reason: 'workspace-missing', failureNotified: false } }
     }
     // Canonical activation records CLI switches in back/forward history.
-    activateAndRevealWorktree(worktreeId, {
+    return activateAndRevealWorktreeWithOutcome(worktreeId, {
       ...(setup ? { setup } : {}),
       ...(startup ? { startup } : {}),
       ...(defaultTabs ? { defaultTabs } : {}),

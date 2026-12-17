@@ -64,8 +64,15 @@ export const PLUGIN_WORKSPACE_ACTION_HANDLERS = {
   'project.list': bind(api['project.list'], async (_params, { services }) =>
     listPluginProjects(rpc(services))
   ),
-  'workspace.open': bind(api['workspace.open'], async ({ workspaceId }, ctx) => {
+  'workspace.open': bind(api['workspace.open'], async ({ workspaceId, hostId }, ctx) => {
     const scope = parseWorkspaceKey(workspaceId)
+    if (hostId !== undefined) {
+      // Every explicit host is resolved by Orca's window, which holds that host's catalog; a
+      // selector alone would activate the same id on another host, so `hostId` is never dropped.
+      ctx.scope.assertActive()
+      await renderer(ctx.services).openWorkspace(workspaceId, hostId, ctx.scope)
+      return { opened: true as const }
+    }
     if (scope?.type === 'folder') {
       // The runtime activates Git worktrees only; Orca's window shows a folder workspace.
       ctx.scope.assertActive()

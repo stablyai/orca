@@ -63,7 +63,7 @@ afterEach(() => vi.unstubAllGlobals())
 const register = (): void => {
   registerRuntimeClientIpcBridge([], {
     worktreeChangeRefreshQueue: { dispose: vi.fn(), enqueue: vi.fn() },
-    activateNotifiedWorktree: vi.fn(async () => {})
+    activateNotifiedWorktree: vi.fn(async () => null)
   })
 }
 

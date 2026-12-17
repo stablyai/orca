@@ -146,6 +146,9 @@ export async function openBotWorkspace(
 export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Promise<boolean> {
   // A shared agent its host hasn't listed yet has no home to open: it opens once listed.
   if (isSharedBotPlaceholder(bot)) {
+    if (options?.deferSharedPlaceholder === false) {
+      return false
+    }
     return rememberSharedBotOpen(bot, (listed, current) =>
       openBotHomeTab(listed, { ...options, current })
     )
@@ -159,10 +162,34 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       console.error('Failed to open the bot chat:', error)
       return null
     })
+  // Why async too: the owner route resolves the chat before it applies `current`, so a passed
+  // deadline or a revoked approval must stop `bots.chat.open` here, and stop the routing itself.
+  const routeStillWanted = async (): Promise<boolean> => {
+    if (options?.current?.() === false) {
+      return false
+    }
+    if (options?.beforeEffect && !(await options.beforeEffect())) {
+      return false
+    }
+    return options?.current?.() !== false
+  }
   if (!isBotHomeTabOwnedLocally(bot)) {
-    const routed = await routeBotHomeTabToOwner(bot, readChatSessionId, options?.current, {
-      draft: options?.draft
-    })
+    let superseded = false
+    const routed = await routeBotHomeTabToOwner(
+      bot,
+      async () => {
+        if (!(await routeStillWanted())) {
+          superseded = true
+          return null
+        }
+        return readChatSessionId()
+      },
+      () => !superseded && options?.current?.() !== false,
+      {
+        draft: options?.draft,
+        beforeRoute: routeStillWanted
+      }
+    )
     if (routed !== null) {
       return routed
     }
@@ -204,12 +231,25 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
   const pickFence = watchChatOpenPickFence({ worktreeId })
   const stillWanted = (sessionId?: string | null): boolean =>
     callerCurrent() && !intent.moved() && pickFence.stillWanted(sessionId)
+  // Why async too: a caller may need to recheck something `current` cannot, like a plugin approval.
+  const effectStillWanted = async (sessionId?: string | null): Promise<boolean> => {
+    if (!stillWanted(sessionId)) {
+      return false
+    }
+    if (options?.beforeEffect && !(await options.beforeEffect())) {
+      return false
+    }
+    return stillWanted(sessionId)
+  }
   // Home exists before the page opens, so the page lands on it rather than on a new terminal. The
   // host decides whose: a shared agent's opens this account's own Home there.
   try {
+    if (!(await effectStillWanted())) {
+      return false
+    }
     const chatSessionId = await readChatSessionId()
     pickFence.setSessionId(chatSessionId)
-    if (!stillWanted(chatSessionId)) {
+    if (!(await effectStillWanted(chatSessionId))) {
       return false
     }
     if (!homeOpened) {
@@ -217,7 +257,7 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
       await useAppStore.getState().fetchFolderWorkspaces({
         runtimeEnvironmentId: runtimeTargetEnvironmentId(botHostTarget(bot.hostId))
       })
-      if (!stillWanted(chatSessionId) || !openHomeNow()) {
+      if (!(await effectStillWanted(chatSessionId)) || !openHomeNow()) {
         return false
       }
     }
@@ -234,21 +274,26 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
         )
         if (
           !(await openSharedBotChat(bot, worktreeId, chatSessionId, {
-            current: callerCurrent
+            current: callerCurrent,
+            ...(options?.beforeEffect ? { beforeEffect: options.beforeEffect } : {})
           }))
         ) {
           return false
         }
-      } else if (
-        chatSessionId !== activatedSessionId &&
-        !intent.navigate(() =>
-          activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })
-        )
-      ) {
-        pickFence.resetBaseline()
-        await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
-        if (!stillWanted(chatSessionId)) {
-          return false
+      } else if (chatSessionId !== activatedSessionId) {
+        if (
+          !intent.navigate(() =>
+            activateStructuredAgentSessionById({ worktreeId, sessionId: chatSessionId })
+          )
+        ) {
+          pickFence.resetBaseline()
+          if (!(await effectStillWanted(chatSessionId))) {
+            return false
+          }
+          await activateStructuredAgentSessionTabOnOwner(worktreeId, chatSessionId)
+          if (!stillWanted(chatSessionId)) {
+            return false
+          }
         }
       }
       if (options?.draft) {
@@ -271,11 +316,24 @@ export async function openBotHomeTab(bot: Bot, options?: BotHomeOpenOptions): Pr
 }
 
 /** Reads the host's list first when nothing has loaded it yet. False for no such bot. */
-export async function openBotHomeTabById(ref: BotRef): Promise<boolean> {
+export async function openBotHomeTabById(
+  ref: BotRef,
+  options?: BotHomeOpenOptions
+): Promise<boolean> {
   const find = (): Bot | undefined => readHostBots(ref.hostId).find((bot) => bot.id === ref.id)
   if (!find()) {
     await refreshBotHost(ref.hostId)
+    // Why here: the read can outlast the caller's deadline or the plugin's approval; never navigate then.
+    if (options?.current?.() === false) {
+      return false
+    }
+    if (options?.beforeEffect && !(await options.beforeEffect())) {
+      return false
+    }
+    if (options?.current?.() === false) {
+      return false
+    }
   }
   const bot = find()
-  return bot ? openBotHomeTab(bot) : false
+  return bot ? openBotHomeTab(bot, options) : false
 }

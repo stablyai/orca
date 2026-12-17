@@ -1,4 +1,5 @@
 import type { BotOpenRequest } from '../../../shared/window-ownership/bot-open-request'
+import type { OwnershipSelectResult } from '../../../shared/window-ownership/workspace-activation-result'
 import type {
   WindowOwnershipSnapshot,
   WindowWorkspaceRef
@@ -30,7 +31,7 @@ export type WindowOwnershipApi = {
   select: (
     workspace: WindowWorkspaceRef,
     options?: { focus?: boolean; tabId?: string }
-  ) => Promise<{ ok: boolean }>
+  ) => Promise<OwnershipSelectResult>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void
   consumePendingBotOpen?: () => Promise<BotOpenRequest | null>

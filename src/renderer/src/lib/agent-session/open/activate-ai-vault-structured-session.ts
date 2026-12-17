@@ -27,7 +27,7 @@ import {
 } from './remote-paired-server-redirect'
 import { openingSessionId } from './structured-session-restore'
 import { cancelPendingBotThreadOpen } from './bot-thread-open-lifecycle'
-import { historyChatOpenKey, watchChatOpenIntent } from './chat-open-intent'
+import { historyChatOpenKey, watchChatOpenIntent, type ChatOpenIntent } from './chat-open-intent'
 import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import {
   openBotGroupMemberRoom,
@@ -122,7 +122,7 @@ export async function activateAiVaultStructuredSession(
     const result = await openDesktopStructuredSessionWhileCurrent(
       source,
       { target: owner, deps: options?.deps, feedback: options?.feedback, retry },
-      current
+      intent
     )
     if (result.kind === 'superseded') {
       options?.onSuperseded?.()
@@ -155,16 +155,15 @@ export async function openDesktopStructuredSession(
   const intent = watchChatOpenIntent(
     options.deps?.signal ? undefined : historyChatOpenKey(source, host)
   )
-  return openDesktopStructuredSessionWhileCurrent(source, options, () => !intent.moved()).finally(
-    intent.stop
-  )
+  return openDesktopStructuredSessionWhileCurrent(source, options, intent).finally(intent.stop)
 }
 
 async function openDesktopStructuredSessionWhileCurrent(
   source: StructuredSessionOpenSource,
   options: DesktopStructuredSessionOpenOptions,
-  current: () => boolean
+  intent: ChatOpenIntent
 ): Promise<StructuredSessionOpenResult> {
+  const current = () => !intent.moved()
   const { target, deps, locate, feedback, retry, allowPairedRedirect = true } = options
   const agent = source.kind === 'sender' ? source.displayName : source.agent
   const base = feedback ?? deps ?? structuredSessionOpenFeedback
@@ -176,7 +175,7 @@ async function openDesktopStructuredSessionWhileCurrent(
   const result = await openDesktopStructuredSessionInteraction(source, {
     target,
     deps,
-    current,
+    intent,
     locate,
     onGroupMember: (found) => {
       groupMember = found
@@ -220,7 +219,7 @@ async function openDesktopStructuredSessionWhileCurrent(
     agent,
     base,
     (host, onHost) =>
-      openDesktopStructuredSessionWhileCurrent(source, redirectOptions(host, onHost), current),
+      openDesktopStructuredSessionWhileCurrent(source, redirectOptions(host, onHost), intent),
     { current: () => current() && deps?.current?.() !== false, signal: deps?.signal }
   )
 }

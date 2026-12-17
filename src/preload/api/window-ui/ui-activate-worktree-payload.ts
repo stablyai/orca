@@ -6,6 +6,7 @@ import type {
 } from '../../../shared/worktree/creation/launch-types'
 
 export type UiActivateWorktreePayload = {
+  requestId?: string
   repoId?: string
   worktreeId: string
   executionHostId?: ExecutionHostId

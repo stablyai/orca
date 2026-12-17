@@ -18,6 +18,8 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import { installSharedBotHostCatalog } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { publishBots, readHostBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
+import { openBotHomeTab } from '@/lib/bot-catalog'
+import { openSharedBotChat } from '@/lib/agent-session/open/shared-bot-chat-open'
 import { installBotHostListing } from '@/lib/bot-host-listing'
 import { endSharedBotPendingOpen, readSharedBotPendingOpen } from '@/lib/shared-bot-pending-open'
 
@@ -410,6 +412,55 @@ describe('connecting shared bot placeholder hand-off', () => {
     await expect(opening).resolves.toBe(false)
 
     expect(mocks.openSharedBotChat).not.toHaveBeenCalled()
+    expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY] ?? []).toHaveLength(0)
+  })
+
+  it('stops shared chat activation when approval is revoked before it activates', async () => {
+    mockSharedBotRpc()
+    publishHosts({ hosts: [acceptedShare], sharing: true, requests: [] })
+    publishHosts({
+      hosts: [{ ...acceptedShare, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    publishBots([hostSharedBot], LIST_META, SHARED_HOST)
+    let calls = 0
+    const beforeEffect = vi.fn(async () => {
+      calls += 1
+      return calls < 3
+    })
+
+    const opened = await openBotHomeTab(hostSharedBot, {
+      current: () => true,
+      beforeEffect
+    })
+
+    expect(opened).toBe(false)
+    expect(beforeEffect).toHaveBeenCalledTimes(3)
+    expect(mocks.rpc).not.toHaveBeenCalledWith(
+      expect.anything(),
+      'agentSession.reveal',
+      expect.anything()
+    )
+    expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY] ?? []).toHaveLength(0)
+  })
+
+  it('stops shared chat activation when the caller is no longer current', async () => {
+    mockSharedBotRpc()
+    publishHosts({ hosts: [acceptedShare], sharing: true, requests: [] })
+    publishHosts({
+      hosts: [{ ...acceptedShare, link: 'live', accepting: false }],
+      sharing: true,
+      requests: []
+    })
+    publishBots([hostSharedBot], LIST_META, SHARED_HOST)
+
+    const opened = await openSharedBotChat(hostSharedBot, SHARED_HOME_KEY, SHARED_SESSION_ID, {
+      current: () => false
+    })
+
+    expect(opened).toBe(false)
+    expect(mocks.rpc).not.toHaveBeenCalled()
     expect(useAppStore.getState().unifiedTabsByWorktree[SHARED_HOME_KEY] ?? []).toHaveLength(0)
   })
 })

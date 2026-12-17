@@ -16,6 +16,8 @@ import { isBackgroundLaunch } from '../activation/foreground-activation-policy'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { appWindowByKey, isAppWindowRendererCrashed } from '../app-window-registry'
 import { ownerOfTab } from '../app-window-routing'
+import { requestWorkspaceActivationReply } from './workspace-activation-reply-router'
+import type { WorkspaceActivationReply } from '../../../shared/window-ownership/workspace-activation-result'
 
 export type SelectWorkspaceMainWindowOpener = {
   canOpen: () => boolean
@@ -24,6 +26,8 @@ export type SelectWorkspaceMainWindowOpener = {
 
 export type SelectWorkspaceOptions = {
   focus?: boolean
+  /** Wait for the owner renderer to report whether it actually activated the workspace. */
+  awaitActivation?: boolean
   /** Optional tab id to reveal inside the window that owns that tab (may be a tab window). */
   tabId?: string
   /** Route to the window that owns this tab without asking it to reveal the tab; when that tab
@@ -111,10 +115,10 @@ async function resolveOrCreateOwnerWindow(ownerKey: string): Promise<{
 }
 
 /** Resolve a workspace's owner window, recreate main if needed, focus when requested, and select the workspace there. */
-export async function selectWorkspace(
+export async function selectWorkspaceWithResult(
   ws: WorkspaceIdentity,
   options: SelectWorkspaceOptions = {}
-): Promise<boolean> {
+): Promise<WorkspaceActivationReply> {
   const ownerKey = ownerOfTab(ws, options.tabId ?? options.ownerTabId)
   let resolved = await resolveOrCreateOwnerWindow(ownerKey)
   if (!resolved && options.ownerTabId) {
@@ -123,7 +127,7 @@ export async function selectWorkspace(
     resolved = workspaceKey === ownerKey ? null : await resolveOrCreateOwnerWindow(workspaceKey)
   }
   if (!resolved) {
-    return false
+    return { ok: false, reason: 'unavailable' }
   }
   const { window, created } = resolved
   if (options.focus) {
@@ -154,10 +158,10 @@ export async function selectWorkspace(
     }
   }
   if (created && !(await waitForMainFrameLoaded(window))) {
-    return false
+    return { ok: false, reason: 'unavailable' }
   }
   if (window.isDestroyed() || window.webContents.isDestroyed()) {
-    return false
+    return { ok: false, reason: 'unavailable' }
   }
   if (options.deliver) {
     options.deliver(window)
@@ -172,7 +176,7 @@ export async function selectWorkspace(
         ? getRepoIdFromWorktreeId(worktreeId)
         : undefined)
     if (repoId !== undefined || isFolder || isFloating) {
-      window.webContents.send('ui:activateWorktree', {
+      const payload = {
         ...(repoId !== undefined ? { repoId } : {}),
         worktreeId,
         ...(executionHostId ? { executionHostId } : {}),
@@ -181,11 +185,28 @@ export async function selectWorkspace(
         ...(options.startup ? { startup: options.startup } : {}),
         ...(options.defaultTabs ? { defaultTabs: options.defaultTabs } : {}),
         ...(options.providesInitialSurface ? { providesInitialSurface: true } : {})
-      })
+      }
+      if (options.awaitActivation) {
+        const reply = await requestWorkspaceActivationReply(window, (requestId) => {
+          window.webContents.send('ui:activateWorktree', { ...payload, requestId })
+        })
+        if (!reply.ok) {
+          return reply
+        }
+      } else {
+        window.webContents.send('ui:activateWorktree', payload)
+      }
     } else if (!options.afterSelect) {
-      return false
+      return { ok: false, reason: 'workspace-missing' }
     }
   }
   options.afterSelect?.(window)
-  return true
+  return { ok: true }
+}
+
+export async function selectWorkspace(
+  ws: WorkspaceIdentity,
+  options: SelectWorkspaceOptions = {}
+): Promise<boolean> {
+  return (await selectWorkspaceWithResult(ws, options)).ok
 }
