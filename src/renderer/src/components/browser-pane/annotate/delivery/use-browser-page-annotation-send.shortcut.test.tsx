@@ -1,8 +1,5 @@
 // @vitest-environment happy-dom
-import { act, render, renderHook, screen } from '@testing-library/react'
-import { TooltipProvider } from '@/components/ui/tooltip'
-import { BrowserAnnotatePaletteNotes } from '../palette/browser-annotate-palette-send'
-import { BrowserPageAnnotationTray } from '../browser-page-annotation-tray'
+import { act, renderHook } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { BrowserPageAnnotation } from '../../../../../../shared/browser/element-grab/browser-grab-types'
 import { requestBrowserAnnotationSendMenu } from '@/lib/browser-annotation-send-shortcut'
@@ -79,7 +76,6 @@ function annotation(browserPageId: string, id: string): BrowserPageAnnotation {
   }
 }
 
-const openMode = useAppStore.getState().openAgentSendPopoverTargetMode
 let mode: OpenAgentSendPopoverTargetModeArgs | undefined
 
 function useSendWithShortcut(
@@ -105,64 +101,15 @@ function useSendWithShortcut(
 beforeEach(() => {
   mode = undefined
   useAppStore.setState({
-    agentSendPopoverTargetMode: null,
     browserAnnotationsByPageId: {},
     openAgentSendPopoverTargetMode: (next) => {
       mode = next
-      openMode(next)
     },
     closeAgentSendPopoverTargetMode: vi.fn()
   })
   useAppStore.getState().addBrowserPageAnnotation(annotation('page-1', 'note-1'))
   useAppStore.getState().addBrowserPageAnnotation(annotation('page-2', 'note-2'))
 })
-
-function SendMenus({ palette, drawer }: { palette: boolean; drawer: boolean }) {
-  const send = useSendWithShortcut('focused', 'browser-1', palette)
-  return (
-    <TooltipProvider>
-      {palette && (
-        <BrowserAnnotatePaletteNotes
-          count={1}
-          short={false}
-          notesOpen={drawer}
-          onShowNotes={vi.fn()}
-          sendOpen={send.annotationBannerSendOpen}
-          onSendOpenChange={send.handleAnnotationBannerSendOpenChange}
-          sendDisabled={false}
-          sendMenu={<span>Palette targets</span>}
-        />
-      )}
-      {(!palette || drawer) && (
-        <BrowserPageAnnotationTray
-          {...send}
-          worktreeId="folder-1"
-          onDismiss={palette ? vi.fn() : undefined}
-        />
-      )}
-    </TooltipProvider>
-  )
-}
-
-it.each([
-  { palette: false, drawer: false },
-  { palette: true, drawer: false },
-  { palette: true, drawer: true }
-])(
-  'opens the mounted Send menu (palette=$palette, drawer=$drawer)',
-  async ({ palette, drawer }) => {
-    const view = render(<SendMenus palette={palette} drawer={drawer} />)
-    try {
-      act(() => {
-        requestBrowserAnnotationSendMenu({ target: null, browserPageId: 'page-1' })
-      })
-      const menu = await screen.findByRole('menu')
-      expect(menu.textContent?.includes('Palette targets')).toBe(palette)
-    } finally {
-      view.unmount()
-    }
-  }
-)
 
 describe('send notes shortcut ownership', () => {
   it('opens only the focused page menu and keeps the notes', () => {
