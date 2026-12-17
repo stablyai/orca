@@ -90,6 +90,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
   submitConfirmation?: () => boolean | void
   timeoutMs?: number
 }): ClaudeModelSwitchConfirmationObserver {
+  const controller = new AbortController()
   let armed = false
   let settled = false
   let confirmationSubmitted = false
@@ -107,6 +108,7 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
       return
     }
     settled = true
+    controller.abort()
     if (timeout !== null) {
       clearTimeout(timeout)
       timeout = null
@@ -146,7 +148,13 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
         // The picker already authorizes switching; this exact warning defaults to Yes and needs one Enter.
         const accepted = args.submitConfirmation
           ? args.submitConfirmation() !== false
-          : sendRuntimePtyInput(args.ptyId, NATIVE_CHAT_SUBMIT, 'driving', pairing)
+          : sendRuntimePtyInput(
+              args.ptyId,
+              NATIVE_CHAT_SUBMIT,
+              'driving',
+              pairing,
+              controller.signal
+            )
         if (!accepted) {
           finish('unknown')
           return
@@ -159,8 +167,6 @@ export function createClaudeModelSwitchConfirmationObserver(args: {
   }
 
   const subscribe = async (): Promise<void> => {
-    const controller = new AbortController()
-    unsubscribe = () => controller.abort()
     try {
       const dispose = await subscribeToClaudeModelSwitchData({
         signal: controller.signal,

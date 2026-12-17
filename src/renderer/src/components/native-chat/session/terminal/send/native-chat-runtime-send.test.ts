@@ -10,6 +10,8 @@ import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-re
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { sendNativeChatMessageWithImageAttachments } from './native-chat-runtime-image-send'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { waitForNativeChatPtyIdle } from './native-chat-pty-send-queue'
 import { sendNativeChatMessage, sendNativeChatTypedCommand } from './native-chat-runtime-send'
 
 installRuntimeFileClientEnvironment()
@@ -50,7 +52,11 @@ it.each(['clear', 'body'])(
   }
 )
 
-it('leaves the next prompt intact when cancelled while Enter awaits acknowledgment', async () => {
+it.each([
+  ['accepted', 'submitted'],
+  ['refused', 'not-submitted'],
+  ['lost', 'uncertain']
+])('keeps the PTY until a cancelled Enter settles (%s)', async (receipt, outcome) => {
   replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
   const ptyId = toRemoteRuntimePtyId('term_123', 'server')
   const enter = Promise.withResolvers<void>()
@@ -61,9 +67,15 @@ it('leaves the next prompt intact when cancelled while Enter awaits acknowledgme
       throw new Error('Unexpected terminal request')
     }
     if (params.text === '\r') {
-      line = 'new draft'
       enter.resolve()
       await acknowledge.promise
+      if (receipt === 'refused') {
+        return { ok: true, result: { send: { accepted: false, bytesWritten: 0 } } }
+      }
+      line = 'new draft'
+      if (receipt === 'lost') {
+        throw new Error('connection lost')
+      }
     } else if (String(params.text).includes('\x15')) {
       line = ''
     } else {
@@ -75,10 +87,14 @@ it('leaves the next prompt intact when cancelled while Enter awaits acknowledgme
   const send = sendNativeChatMessage(ptyId, 'first')
   await enter.promise
   send.cancel()
+  const next = waitForNativeChatPtyIdle(ptyId).then(() =>
+    sendRuntimePtyInputVerified(ptyId, '!', 'driving')
+  )
+  await new Promise<void>((resolve) => setTimeout(resolve, 0))
   acknowledge.resolve()
-  await expect(send.outcome).resolves.toBe('uncertain')
-  await sendRuntimePtyInputVerified(ptyId, '!', 'driving')
-  expect(line).toBe('new draft!')
+  await expect(send.outcome).resolves.toBe(outcome)
+  await next
+  expect(line).toBe(receipt === 'refused' ? 'first!' : 'new draft!')
 })
 
 it.each(['clear', 'typed submit'])(
@@ -146,3 +162,68 @@ it.each([{ paths: [] }, { paths: ['/a.png'] }])(
     expect(accepted.at(-1)).toBe('caption')
   }
 )
+
+it.each(['refused', 'lost'])(
+  'stops a sequential paste at an unconfirmed image (%s)',
+  async (receipt) => {
+    replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+    const ptyId = toRemoteRuntimePtyId('term_123', 'server')
+    const input: string[] = []
+    runtimeEnvironmentCall.mockImplementation(({ params }) => {
+      if (params && typeof params === 'object' && 'text' in params) {
+        input.push(String(params.text))
+      }
+      if (receipt === 'lost') {
+        throw new Error('connection lost')
+      }
+      return {
+        ok: false,
+        error: { code: 'terminal_not_writable', message: 'terminal_not_writable' }
+      }
+    })
+    const send = sendNativeChatMessageWithImageAttachments(
+      'codex',
+      ptyId,
+      'caption',
+      ['/a.png', '/b.png'],
+      { clearInput: '' }
+    )
+    await expect(send.outcome).resolves.toBe(receipt === 'lost' ? 'uncertain' : 'not-submitted')
+    expect(input).toEqual(['\x1b[200~/a.png\x1b[201~'])
+  }
+)
+
+it('never replays a refused ordered paste onto a replacement WSL runtime', async () => {
+  replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1 }])
+  const ptyId = toRemoteRuntimePtyId('term_123', 'relayed-wsl:server:wsl%3AUbuntu')
+  const input: unknown[] = []
+  let moved = false
+  runtimeEnvironmentTransportCall.mockImplementation(
+    ({ method, params, expectedEnvironmentRuntimeId }) => {
+      if (method === 'status.get') {
+        const status = createCompatibleRuntimeStatusResponse(moved ? 'replacement' : 'original')
+        if (moved) {
+          status.result.capabilities = []
+        }
+        return status
+      }
+      if (params && typeof params === 'object' && 'text' in params) {
+        input.push([expectedEnvironmentRuntimeId, params.text, 'chatWrite' in params])
+      }
+      if (!moved) {
+        moved = true
+        return {
+          ok: false,
+          error: {
+            code: 'runtime_environment_changed',
+            message: 'Runtime environment identity changed'
+          }
+        }
+      }
+      return { ok: true, result: { send: { accepted: true } } }
+    }
+  )
+  const send = sendNativeChatMessage(ptyId, 'private', { clearInput: '' })
+  await expect(send.outcome).resolves.toBe('not-submitted')
+  expect(input).toEqual([['original', 'private', true]])
+})

@@ -4,7 +4,10 @@ import {
   enqueueNativeChatPtySend,
   waitForNativeChatPtyIdle
 } from './native-chat-pty-send-queue'
-import { sendNativeChatObservedWrites } from './native-chat-observed-send'
+import {
+  sendNativeChatObservedWrites,
+  type NativeChatObservedWrite
+} from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
 import { captureRuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
@@ -46,55 +49,64 @@ export type NativeChatSendHandle = {
 export function sendNativeChatMessage(
   ptyId: string,
   text: string,
-  options?: NativeChatSendOptions
+  options?: NativeChatSendOptions,
+  images?: { writes: readonly string[]; mentions: string; captionDelayMs: number | null }
 ): NativeChatSendHandle {
   const pairing = options?.pairing ?? captureRuntimePtyPairing(ptyId)
+  const captionDelay = images?.captionDelayMs ?? 0
+  const includeText = images?.captionDelayMs !== null
+  const expected = (images?.mentions ?? '') + text
   if (options?.observeWrites || options?.onDeliverySettled || pairing) {
-    return sendNativeChatObservedWrites(
-      ptyId,
-      [
-        { data: buildNativeChatPasteBytes(text), delayBeforeMs: 0 },
-        {
-          data: NATIVE_CHAT_SUBMIT,
-          delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
-          afterPasteOf: text
-        }
-      ],
-      { ...options, pairing }
-    )
+    const writes: NativeChatObservedWrite[] =
+      images?.writes.map((data) => ({ data, delayBeforeMs: 0 })) ?? []
+    if (includeText) {
+      writes.push({ data: buildNativeChatPasteBytes(text), delayBeforeMs: captionDelay })
+    }
+    writes.push({
+      data: NATIVE_CHAT_SUBMIT,
+      delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
+      afterPasteOf: expected
+    })
+    return sendNativeChatObservedWrites(ptyId, writes, { ...options, pairing })
   }
   return enqueueNativeChatPtySend(
     ptyId,
-    NATIVE_CHAT_SUBMIT_DELAY_MS + clearConfirmDurationMs(options),
-    ({ isCancelled, beforeSend, delay, markSubmitted, markWriteStarted }) => {
-      if (isCancelled()) {
-        return
-      }
+    captionDelay + NATIVE_CHAT_SUBMIT_DELAY_MS + clearConfirmDurationMs(options),
+    (ctx) => {
+      const { delay, markSubmitted, markWriteStarted } = ctx
       clearThenWrite(
         ptyId,
         options,
-        delay,
-        beforeSend,
+        ctx,
         () => {
-          if (isCancelled()) {
-            return
-          }
           markWriteStarted()
           const lineWasEmpty = readNativeChatInputLine(options?.readInputLine) === ''
-          sendRuntimePtyInput(ptyId, buildNativeChatPasteBytes(text), 'driving')
-          // Measure the Enter delay from the actual body write so renderer stalls cannot collapse the gap.
-          delay(NATIVE_CHAT_SUBMIT_DELAY_MS, () =>
-            afterNativeChatPasteLands({
-              readInputLine: options?.readInputLine,
-              lineWasEmpty,
-              text,
-              delay,
-              submit: () => {
-                sendRuntimePtyInput(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
-                markSubmitted()
-              }
-            })
-          )
+          for (const data of images?.writes ?? []) {
+            sendRuntimePtyInput(ptyId, data, 'driving')
+          }
+          const writeText = (): void => {
+            if (includeText) {
+              sendRuntimePtyInput(ptyId, buildNativeChatPasteBytes(text), 'driving')
+            }
+            // Measure from the actual paste so renderer stalls cannot collapse the gap.
+            delay(NATIVE_CHAT_SUBMIT_DELAY_MS, () =>
+              afterNativeChatPasteLands({
+                readInputLine: options?.readInputLine,
+                lineWasEmpty,
+                text: expected,
+                delay,
+                submit: () => {
+                  sendRuntimePtyInput(ptyId, NATIVE_CHAT_SUBMIT, 'driving')
+                  markSubmitted()
+                }
+              })
+            )
+          }
+          if (captionDelay) {
+            delay(captionDelay, writeText)
+          } else {
+            writeText()
+          }
         },
         () => markSubmitted('not-submitted')
       )
@@ -132,16 +144,23 @@ export function sendNativeChatTypedCommand(
   /** A seeded draft's clear, confirmed like a message send's; the command's own Ctrl+U reaches one line. */
   options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine'>
 ): NativeChatSendHandle {
-  const controller = new AbortController()
   const pairing = captureRuntimePtyPairing(ptyId)
   return enqueueNativeChatPtySend(
     ptyId,
     (command.length + 1) * AGENT_TUI_COMMAND_KEY_INTERVAL_MS + clearConfirmDurationMs(options),
-    ({ isCancelled, beforeSend, delay, markSubmitted, markWriteStarted, markSubmitDispatched }) => {
+    (ctx) => {
+      const {
+        beforeSend,
+        markSubmitted,
+        markWriteStarted,
+        markSubmitDispatched,
+        trackWrite,
+        signal
+      } = ctx
       let submitDispatched = false
-      const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
-        if (!isCancelled() && outcome !== 'accepted' && !submitDispatched) {
-          clearUnsubmittedAgentInput(ptyId, { pairing }, beforeSend)
+      const finish = async (outcome: 'accepted' | 'rejected' | 'unknown'): Promise<void> => {
+        if (!signal.aborted && outcome !== 'accepted' && !submitDispatched) {
+          await clearUnsubmittedAgentInput(ptyId, { pairing }, beforeSend)
         }
         markSubmitted(
           outcome === 'accepted'
@@ -151,14 +170,20 @@ export function sendNativeChatTypedCommand(
               : 'not-submitted'
         )
       }
+      const write = (data: string, check: () => void) =>
+        sendRuntimePtyInputVerified(
+          ptyId,
+          data,
+          'driving',
+          { admissionSignal: signal },
+          pairing,
+          check
+        )
       const typeCommand = (): void => {
-        void typeAgentTuiCommand({
+        const typing = typeAgentTuiCommand({
           command,
-          signal: controller.signal,
+          signal,
           write: async (key) => {
-            if (isCancelled()) {
-              return 'rejected'
-            }
             const dispatch = (): void => {
               beforeSend()
               markWriteStarted()
@@ -168,24 +193,16 @@ export function sendNativeChatTypedCommand(
               }
             }
             try {
-              return (await sendRuntimePtyInputVerified(
-                ptyId,
-                key,
-                'driving',
-                undefined,
-                pairing,
-                dispatch
-              ))
-                ? 'accepted'
-                : 'rejected'
+              return (await write(key, dispatch)) ? 'accepted' : 'rejected'
             } catch {
               return submitDispatched ? 'unknown' : 'rejected'
             }
           }
-        }).then(finish, () => finish('rejected'))
+        })
+        void trackWrite(typing.then(finish, () => finish('rejected')))
       }
       if (options?.clearInput !== undefined && options.clearInput !== '') {
-        clearThenWrite(ptyId, { ...options, pairing }, delay, beforeSend, typeCommand, () =>
+        clearThenWrite(ptyId, { ...options, pairing, writeClear: write }, ctx, typeCommand, () =>
           markSubmitted('not-submitted')
         )
       } else {
@@ -193,10 +210,8 @@ export function sendNativeChatTypedCommand(
       }
     },
     {
-      onCancelUnsubmitted: (beforeClear) => {
-        controller.abort()
+      onCancelUnsubmitted: (beforeClear) =>
         clearUnsubmittedAgentInput(ptyId, { pairing }, beforeClear)
-      }
     }
   )
 }
@@ -223,7 +238,6 @@ export function sendNativeChatAskAnswer(
     {
       pairing: captureRuntimePtyPairing(ptyId),
       clearInput: '',
-      stopOnUnconfirmed: !!onSettled,
       settleDelayMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
       onDeliverySettled: onSettled
     }

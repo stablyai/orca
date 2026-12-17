@@ -1,4 +1,4 @@
-export type AutomaticRestart = (register: () => void) => Promise<void>
+export type AutomaticRestart = (register: () => void, assertActive: () => void) => Promise<void>
 
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>
@@ -29,7 +29,7 @@ export function createInstalledBundleRestartGate(
 ): InstalledBundleRestartGate {
   let checking = false
   let relaunchRegistered = false
-  let quitting = false
+  let quitting: symbol | undefined
   // Only a confirmed replacement holds back reloads; a slow or negative check must not strand the window.
   let reloadSuppressed = false
   const releaseListeners = new Set<() => void>()
@@ -58,17 +58,28 @@ export function createInstalledBundleRestartGate(
       }
       return
     }
-    quitting = true
+    const attempt = Symbol()
+    quitting = attempt
     try {
       // Automatic recovery may lose its requester or acquire a hold during cleanup.
       if (automatic) {
-        await automatic(register)
+        const assertActive = (): void => {
+          if (quitting !== attempt || deps.isQuitting()) {
+            throw new Error('Automatic restart superseded')
+          }
+        }
+        await automatic(() => {
+          assertActive()
+          register()
+        }, assertActive)
       } else {
         register()
         await deps.quitForRelaunch()
       }
     } catch (error) {
-      quitting = false
+      if (quitting === attempt) {
+        quitting = undefined
+      }
       throw error
     }
   }
@@ -102,7 +113,7 @@ export function createInstalledBundleRestartGate(
     },
     requestRestart,
     onQuitAborted: () => {
-      quitting = false
+      quitting = undefined
       releaseReloadHold()
     },
     onReloadHoldReleased: (listener) => {

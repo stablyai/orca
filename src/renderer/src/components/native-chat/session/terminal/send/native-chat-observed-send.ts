@@ -1,9 +1,14 @@
+import {
+  TERMINAL_CHAT_WRITE_CAPABILITY,
+  type TerminalChatWrite
+} from '../../../../../../../shared/terminal/input/terminal-ordered-input'
+import type { RuntimeStatus } from '../../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { runtimeEnvironmentPairingChangedError } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { createNonSecureContextUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import type { RuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { enqueueNativeChatPtySend } from './native-chat-pty-send-queue'
 import {
-  canSkipNativeChatClear,
   clearConfirmDurationMs,
   clearThenWrite,
   clearUnsubmittedAgentInput,
@@ -25,7 +30,6 @@ export function sendNativeChatObservedWrites(
   writes: readonly NativeChatObservedWrite[],
   options: NativeChatSendOptions & {
     pairing: RuntimePtyPairing
-    stopOnUnconfirmed?: boolean
     settleDelayMs?: number
   }
 ) {
@@ -35,29 +39,65 @@ export function sendNativeChatObservedWrites(
     : undefined
   const remotePaste = options.pairing && writes.at(-1)?.afterPasteOf !== undefined
   const canOrder = !!remotePaste && !options.observeWrites && !options.onDeliverySettled
+  let host: { runtimeId: string | undefined; ordered: boolean } | undefined
+  const select = (phase?: TerminalChatWrite) => (status: RuntimeStatus | null) => {
+    const runtimeId = status?.runtimeId
+    const ordered =
+      canOrder &&
+      !!runtimeId &&
+      status.capabilities?.includes(TERMINAL_CHAT_WRITE_CAPABILITY) === true
+    // A relayed WSL retry must not downgrade a phase or move it to another runtime.
+    host ??= { runtimeId, ordered }
+    if (host.runtimeId !== runtimeId || host.ordered !== ordered) {
+      throw runtimeEnvironmentPairingChangedError()
+    }
+    return ordered ? phase : undefined
+  }
+  const clear = (
+    bytes: string,
+    check: () => void,
+    phase?: TerminalChatWrite,
+    admissionSignal?: AbortSignal
+  ) =>
+    sendRuntimePtyInputVerified(
+      ptyId,
+      bytes,
+      'driving',
+      { chatWriteForStatus: select(phase), admissionSignal },
+      options.pairing,
+      check
+    )
+
   return enqueueNativeChatPtySend(
     ptyId,
     writes.reduce((total, write) => total + write.delayBeforeMs, 0) +
       clearConfirmDurationMs(options) +
       (options.settleDelayMs ?? 0),
-    ({
-      isCancelled,
-      beforeSend,
-      after,
-      delay,
-      markSubmitted,
-      markWriteStarted,
-      markSubmitDispatched
-    }) => {
-      let acknowledged = true
-      let lineWasEmpty = false
-      const finish = (): void => {
-        options.onDeliverySettled?.(acknowledged)
-        markSubmitted(acknowledged ? 'submitted' : 'uncertain')
+    (ctx) => {
+      const {
+        signal,
+        beforeSend,
+        trackWrite,
+        after,
+        delay,
+        markSubmitted,
+        markWriteStarted,
+        markSubmitDispatched
+      } = ctx
+      if (after) {
+        host = { runtimeId: after.runtimeId, ordered: true }
       }
-      let refused = false
-      const writeAt = async (index: number, previous?: string): Promise<void> => {
-        if (isCancelled()) {
+      let previous = after?.id
+      let lineWasEmpty = false
+      let failed: 'refused' | 'unknown' | undefined
+      const finish = (): void => {
+        if (!signal.aborted) {
+          options.onDeliverySettled?.(true)
+        }
+        markSubmitted()
+      }
+      const writeAt = async (index: number): Promise<void> => {
+        if (signal.aborted) {
           return
         }
         const current = writes[index]
@@ -67,43 +107,59 @@ export function sendNativeChatObservedWrites(
           : undefined
         let dispatchedAt: number | undefined
         const dispatched = order && !submit ? Promise.withResolvers<'ordered'>() : undefined
-        const reply = sendRuntimePtyInputVerified(
-          ptyId,
-          current.data,
-          'driving',
-          order ? { chatWrite: order } : writeOptions,
-          options.pairing,
-          (ordered) => {
-            beforeSend()
-            if (refused) {
-              throw new Error('Previous chat write refused')
+        const reply = trackWrite(
+          sendRuntimePtyInputVerified(
+            ptyId,
+            current.data,
+            'driving',
+            options.pairing
+              ? { ...writeOptions, chatWriteForStatus: select(order), admissionSignal: signal }
+              : writeOptions,
+            options.pairing,
+            () => {
+              beforeSend()
+              if (failed) {
+                throw new Error('Previous chat write unconfirmed')
+              }
+              markWriteStarted()
+              dispatchedAt = Date.now()
+              if (host?.ordered && host.runtimeId && order) {
+                previous = order.id
+                if (submit) {
+                  markSubmitDispatched({ id: order.id, runtimeId: host.runtimeId })
+                } else {
+                  dispatched?.resolve('ordered')
+                }
+              } else if (submit) {
+                markSubmitDispatched()
+              }
             }
-            markWriteStarted()
-            dispatchedAt = Date.now()
-            if (submit) {
-              markSubmitDispatched(ordered ? order?.id : undefined)
-            } else if (ordered) {
-              dispatched?.resolve('ordered')
-            }
-          }
+          )
         ).then<WriteResult, WriteResult>(
           (accepted) => {
-            refused ||= !accepted && dispatchedAt !== undefined
-            return accepted ? 'accepted' : 'refused'
+            if (accepted) {
+              return 'accepted'
+            }
+            failed = 'refused'
+            return failed
           },
-          () => (dispatchedAt === undefined ? 'refused' : 'unknown')
+          () => {
+            failed ??= dispatchedAt === undefined ? 'refused' : 'unknown'
+            return failed
+          }
         )
         // An ordered Enter receipt covers every predecessor. Legacy hosts require each receipt.
         const result = await (dispatched ? Promise.race([dispatched.promise, reply]) : reply)
-        if (isCancelled()) {
+        if (signal.aborted && (!submit || dispatchedAt === undefined)) {
           return
         }
-        acknowledged &&= result !== 'unknown'
-        if (result === 'refused' || (!acknowledged && options.stopOnUnconfirmed)) {
-          options.onDeliverySettled?.(false)
+        if (result === 'refused' || result === 'unknown') {
+          if (!signal.aborted) {
+            options.onDeliverySettled?.(false)
+          }
           const definite =
             result === 'refused' &&
-            (index === 0 || (remotePaste && refused) || (submit && dispatchedAt !== undefined))
+            (index === 0 || dispatchedAt !== undefined || previous !== undefined)
           markSubmitted(definite ? 'not-submitted' : 'uncertain')
           return
         }
@@ -116,8 +172,7 @@ export function sendNativeChatObservedWrites(
           }
           return
         }
-        const send = (): void =>
-          void writeAt(index + 1, result === 'ordered' ? order?.id : undefined)
+        const send = (): void => void writeAt(index + 1)
         const whenReady = (): void =>
           write.afterPasteOf !== undefined
             ? afterNativeChatPasteLands({
@@ -139,19 +194,30 @@ export function sendNativeChatObservedWrites(
       }
       clearThenWrite(
         ptyId,
-        after ? { ...options, clearInput: '' } : options,
-        delay,
-        beforeSend,
+        {
+          ...options,
+          writeClear: (bytes, check) => {
+            const phase = previous
+              ? { id: createNonSecureContextUuid(), after: previous, delayMs: 0 }
+              : undefined
+            if (phase) {
+              previous = phase.id
+            }
+            return clear(bytes, check, phase, signal)
+          }
+        },
+        ctx,
         () => {
           lineWasEmpty = readNativeChatInputLine(options.readInputLine) === ''
-          void writeAt(0, after)
+          void writeAt(0)
         },
         () => markSubmitted('not-submitted')
       )
     },
     {
-      canStartOrdered: canOrder ? () => canSkipNativeChatClear(options) : undefined,
-      onCancelUnsubmitted: (beforeClear) => clearUnsubmittedAgentInput(ptyId, options, beforeClear)
+      ordered: canOrder,
+      onCancelUnsubmitted: (beforeClear) =>
+        clearUnsubmittedAgentInput(ptyId, { ...options, writeClear: clear }, beforeClear)
     }
   )
 }

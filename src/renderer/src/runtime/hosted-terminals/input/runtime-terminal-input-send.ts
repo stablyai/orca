@@ -13,7 +13,8 @@ export function sendRuntimePtyInput(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  pairing = captureRuntimePtyPairing(ptyId)
+  pairing = captureRuntimePtyPairing(ptyId),
+  admissionSignal?: AbortSignal
 ): boolean {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (tooLarge === true) {
@@ -28,13 +29,13 @@ export function sendRuntimePtyInput(
     void tooLarge
       .then((resolvedTooLarge) => {
         if (!resolvedTooLarge) {
-          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, pairing)
+          sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, pairing, admissionSignal)
         }
       })
       .catch(() => {})
     return true
   }
-  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, pairing)
+  return sendRuntimePtyInputWithinLimit(ptyId, data, inputKind, pairing, admissionSignal)
 }
 
 // Only local writes accept launch kind; terminal.send’s query-reply kind is mobile-only, so host classifies desktop remote writes by bytes.
@@ -42,7 +43,8 @@ function sendRuntimePtyInputWithinLimit(
   ptyId: string,
   data: string,
   inputKind: TerminalInputKind,
-  pairing: RuntimePtyPairing
+  pairing: RuntimePtyPairing,
+  admissionSignal?: AbortSignal
 ): boolean {
   if (!pairing) {
     if (!captureOwnershipHeldInput(ptyId, data, inputKind)) {
@@ -59,6 +61,7 @@ function sendRuntimePtyInputWithinLimit(
     {
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: pairing.revision,
+      admissionSignal,
       beforeSend: pairing.assertCurrent
     }
   )

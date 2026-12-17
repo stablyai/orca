@@ -76,8 +76,8 @@ export function registerAppRestartHandlers(store: Store, options: AppRestartOpti
       if (!requester || !isOrcaAppWindowRenderer(requester)) {
         throw new Error('Automatic chunk recovery withdrawn')
       }
-      await installedBundleRestart.requestRestart((register) =>
-        automaticRestart.restart(register, { sender, requester, id })
+      await installedBundleRestart.requestRestart((register, assertActive) =>
+        automaticRestart.restart(register, assertActive, { sender, requester, id })
       )
     } else {
       relaunchApp('admin-restart')

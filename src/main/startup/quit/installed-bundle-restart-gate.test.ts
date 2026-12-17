@@ -108,3 +108,17 @@ it('keeps a vetoed chunk relaunch registered across a subsequent renderer exit',
   await gate.onRendererExit()
   expect(counts).toEqual({ relaunches: 1, quits: 0, resumes: 0 })
 })
+
+it('withdraws a pending automatic registration when another quit takes ownership', async () => {
+  let quitting = false
+  const { gate, counts } = setup({ quitting: () => quitting })
+  const cleanup = Promise.withResolvers<void>()
+  const recovery = gate.requestRestart(async (register) => {
+    await cleanup.promise
+    register()
+  })
+  quitting = true
+  cleanup.resolve()
+  await expect(recovery).rejects.toThrow()
+  expect(counts.relaunches).toBe(0)
+})

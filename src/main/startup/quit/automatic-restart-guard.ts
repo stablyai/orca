@@ -1,6 +1,4 @@
 import type { WebContents, WebFrameMain } from 'electron'
-import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { clearRuntimeRestartMarker } from '../../runtime/rpc/server/runtime-restart-marker-file'
 import { announceRuntimeRelaunch, runRegisteredRelaunchCleanup } from './app-relaunch'
 import { quitProcess } from './process-quit-request'
 import { appWindows, isAppWindowRendererCrashed } from '../../window/app-window-registry'
@@ -38,11 +36,13 @@ function createAutomaticRestartGuard() {
 
   async function restart(
     register: () => void,
+    assertActive: () => void,
     request?: { sender: WebContents; requester: WebContents; id: string }
   ): Promise<void> {
     const frame = request?.sender.mainFrame
     const origin = request?.requester.mainFrame
     const assertCurrent = (): void => {
+      assertActive()
       assertAvailable()
       if (request && (!current(request.sender, frame) || !current(request.requester, origin))) {
         throw new Error('Automatic chunk recovery withdrawn')
@@ -52,8 +52,9 @@ function createAutomaticRestartGuard() {
     await runRegisteredRelaunchCleanup()
     await new Promise<void>((resolve) => setTimeout(resolve, 150))
     assertCurrent()
-    await announceRuntimeRelaunch()
+    const withdrawMarker = await announceRuntimeRelaunch()
     try {
+      assertCurrent()
       if (origin && request && !(await confirmRecovery(origin, request.id))) {
         throw new Error('Automatic chunk recovery withdrawn')
       }
@@ -61,12 +62,13 @@ function createAutomaticRestartGuard() {
       assertCurrent()
       register()
     } catch (error) {
-      await clearRuntimeRestartMarker(getCanonicalUserDataPath())
+      await withdrawMarker?.()
       throw error
     }
     const unregister = quitAttemptCoordinator.registerParticipant({
       onQuitAttemptAborted() {
         unregister()
+        void withdrawMarker?.()
         signalAutomaticQuit(false)
         if (request && frame && current(request.sender, frame)) {
           frame.send('window:unload-prevented')
@@ -79,6 +81,7 @@ function createAutomaticRestartGuard() {
     } catch (error) {
       unregister()
       signalAutomaticQuit(false)
+      await withdrawMarker?.()
       throw error
     }
   }

@@ -23,7 +23,7 @@ export const installedBundleRestart = createInstalledBundleRestartGate({
   isInstalledBundleReplaced: () => isInstalledBundleReplaced(),
   isQuitting: isQuittingOrUpdating,
   registerRelaunch: () => relaunchApp('installed-bundle-replaced'),
-  restartAfterExit: (register) => automaticRestart.restart(register),
+  restartAfterExit: (register, assertActive) => automaticRestart.restart(register, assertActive),
   // Late-bound so modules that only import the quit path do not read app-relaunch at load.
   quitForRelaunch: () => quitForRegisteredRelaunch(),
   recordRendererExitBreadcrumb: () =>

@@ -1,7 +1,6 @@
-import {
-  TERMINAL_CHAT_WRITE_CAPABILITY,
-  type TerminalChatWrite
-} from '../../../../../shared/terminal/input/terminal-ordered-input'
+import type { TerminalChatWrite } from '../../../../../shared/terminal/input/terminal-ordered-input'
+import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import type { RuntimeTerminalSend } from '../../../../../shared/terminal/runtime/runtime-terminal-send-contract'
 import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
@@ -32,10 +31,11 @@ export async function sendRuntimePtyInputVerified(
   options?: {
     requireWriteSettlement?: true
     requireStartupDialog?: string
-    chatWrite?: TerminalChatWrite
+    admissionSignal?: AbortSignal
+    chatWriteForStatus?: (status: RuntimeStatus | null) => TerminalChatWrite | undefined
   },
   pairing = captureRuntimePtyPairing(ptyId),
-  beforeSend?: (ordered: boolean) => void
+  beforeSend?: () => void
 ): Promise<boolean> {
   const tooLarge = isTerminalInputTooLargeWithDeferredMeasurement(data)
   if (typeof tooLarge === 'boolean' ? tooLarge : await tooLarge) {
@@ -46,7 +46,7 @@ export async function sendRuntimePtyInputVerified(
     noteTerminalWebglAtlasTyping()
   }
   if (!pairing) {
-    beforeSend?.(false)
+    beforeSend?.()
     if (!options?.requireWriteSettlement && isOwnershipReleaseHeld(ptyId)) {
       const accepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
       if (accepted) {
@@ -71,7 +71,7 @@ export async function sendRuntimePtyInputVerified(
       if (isPtyDetachedFromWindow(ptyId)) {
         return false
       }
-      beforeSend?.(false)
+      beforeSend?.()
       if (isOwnershipReleaseHeld(ptyId)) {
         const heldAccepted = await writeAcceptedPtyOrHoldDuringRelease(ptyId, data, inputKind)
         if (heldAccepted) {
@@ -99,27 +99,24 @@ export async function sendRuntimePtyInputVerified(
         ? { requireStartupDialog: options.requireStartupDialog }
         : {})
     }
-    const order = options?.chatWrite
-    let ordered = false
+    const select = options?.chatWriteForStatus
     const result = await callRuntimeRpc<{ send: RuntimeTerminalSend }>(
       target,
       'terminal.send',
       params,
       {
-        paramsForStatus: order
+        admissionSignal: options?.admissionSignal,
+        paramsForStatus: select
           ? (status) => {
-              ordered = status?.capabilities?.includes(TERMINAL_CHAT_WRITE_CAPABILITY) === true
-              if (order.after && !ordered) {
-                throw new Error('Host no longer supports ordered chat writes')
-              }
-              return ordered ? { ...params, chatWrite: order } : params
+              const chatWrite = select(status)
+              return chatWrite ? { ...params, chatWrite } : params
             }
           : undefined,
         timeoutMs: 15_000,
         expectedEnvironmentPairingRevision: pairing.revision,
         beforeSend: () => {
           pairing.assertCurrent()
-          beforeSend?.(ordered)
+          beforeSend?.()
         }
       }
     )
@@ -136,6 +133,7 @@ export async function sendRuntimePtyInputVerified(
     return acknowledgment === 'accepted'
   } catch (error) {
     if (
+      (error instanceof RuntimeRpcCallError && error.code === 'terminal_not_writable') ||
       isRuntimeEnvironmentPairingChangedError(error) ||
       classifyTerminalProcessInspectionFailure(error) === 'terminal_gone'
     ) {
