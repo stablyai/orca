@@ -194,14 +194,11 @@ class BrowserSessionRegistry {
     if (getBrowserExtensionSessionForProfile(profileId)) {
       return true
     }
-    const sess = attachBrowserExtensionsToProfileSession(
-      profile,
-      this.getEnabledExtensionIds(profileId)
-    )
+    const enabled = this.getEnabledExtensionIds(profileId)
+    const sess = attachBrowserExtensionsToProfileSession(profile, enabled)
     if (sess) {
-      trackAttachedBrowserExtensionSessionIdle(profileId, sess, () =>
-        this.attachExtensions(profileId)
-      )
+      const reattach = () => this.attachExtensions(profileId)
+      trackAttachedBrowserExtensionSessionIdle(profileId, sess, reattach)
     }
     return !!sess
   }
@@ -213,21 +210,25 @@ class BrowserSessionRegistry {
     return cached ?? this.loadPersistedMeta()[list][profileId] ?? []
   }
 
-  getEnabledExtensionIds = (pageProfileId: string): string[] =>
-    this.extensionIds(pageProfileId, 'enabledExtensionIdsByProfileId')
+  getEnabledExtensionIds(pageProfileId: string): string[] {
+    return this.extensionIds(pageProfileId, 'enabledExtensionIdsByProfileId')
+  }
 
-  updateEnabledExtensionIds = (update: ExtensionIdListUpdate): void =>
+  updateEnabledExtensionIds(update: ExtensionIdListUpdate): void {
     this.persistMeta((meta) => ({
       enabledExtensionIdsByProfileId: update(meta.enabledExtensionIdsByProfileId)
     }))
+  }
 
-  getPinnedExtensionIds = (pageProfileId: string): string[] =>
-    this.extensionIds(pageProfileId, 'pinnedExtensionIdsByProfileId')
+  getPinnedExtensionIds(pageProfileId: string): string[] {
+    return this.extensionIds(pageProfileId, 'pinnedExtensionIdsByProfileId')
+  }
 
-  updatePinnedExtensionIds = (update: ExtensionIdListUpdate): void =>
+  updatePinnedExtensionIds(update: ExtensionIdListUpdate): void {
     this.persistMeta((meta) => ({
       pinnedExtensionIdsByProfileId: update(meta.pinnedExtensionIdsByProfileId)
     }))
+  }
 
   private syncDefaultProfileId(candidate: string | null): void {
     this.defaultProfileId =

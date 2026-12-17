@@ -77,7 +77,7 @@ export const BROWSER_PROFILE_HANDLERS: Record<string, CommandHandler> = {
     printResult(
       result,
       json,
-      (value) => `Default browser profile set to ${value.profileLabel} (${value.profileId})`
+      (v) => `Default browser profile set to ${v.profileLabel} (${v.profileId})`
     )
   },
   'tab profile set': async ({ flags, client, cwd, json }) => {

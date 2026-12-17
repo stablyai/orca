@@ -11,7 +11,7 @@ import {
   getBrowserProfileHostId,
   getBrowserSettingsHostId,
   getDefaultBrowserProfileEpoch,
-  markDefaultBrowserProfileSynced,
+  setDefaultBrowserProfileSynced,
   updateDefaultBrowserProfileForHost
 } from './browser-host-state'
 import {
@@ -24,29 +24,31 @@ export async function persistDefaultBrowserProfileOnHost(
   profileId: string | null
 ): Promise<'persisted' | 'unsupported' | 'invalid_profile' | 'failed'> {
   const normalized = !profileId || profileId === 'default' ? null : profileId
-  const parsedHostId = parseExecutionHostId(hostId)
-  if (parsedHostId?.kind === 'runtime') {
+  const parsed = parseExecutionHostId(hostId)
+  if (parsed?.kind === 'runtime') {
     try {
       await callRuntimeRpc<BrowserProfileSetDefaultResult>(
-        { kind: 'environment', environmentId: parsedHostId.environmentId },
+        { kind: 'environment', environmentId: parsed.environmentId },
         'browser.profileSetDefault',
         { profileId: normalized },
         { timeoutMs: 15_000 }
       )
       return 'persisted'
     } catch (error) {
-      if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
-        return 'unsupported'
-      }
-      return hasRuntimeRpcErrorCode(error, 'invalid_argument') ? 'invalid_profile' : 'failed'
+      return hasRuntimeRpcErrorCode(error, 'method_not_found')
+        ? 'unsupported'
+        : hasRuntimeRpcErrorCode(error, 'invalid_argument')
+          ? 'invalid_profile'
+          : 'failed'
     }
   }
   if (typeof window.api.browser?.sessionSetDefaultProfile !== 'function') {
     return 'unsupported'
   }
   try {
-    const updated = await window.api.browser.sessionSetDefaultProfile({ profileId: normalized })
-    return updated ? 'persisted' : 'invalid_profile'
+    return (await window.api.browser.sessionSetDefaultProfile({ profileId: normalized }))
+      ? 'persisted'
+      : 'invalid_profile'
   } catch {
     return 'failed'
   }
@@ -107,15 +109,13 @@ export function createBrowserHostActions(
       const normalized = !profileId || profileId === 'default' ? null : profileId
       const epoch = bumpDefaultBrowserProfileEpoch(hostId)
       const outcome = await persistDefaultBrowserProfileOnHost(hostId, normalized)
-      if (outcome === 'persisted') {
-        markDefaultBrowserProfileSynced(hostId)
-      }
       if (
         (outcome !== 'persisted' && outcome !== 'unsupported') ||
         getDefaultBrowserProfileEpoch(hostId) !== epoch
       ) {
         return
       }
+      setDefaultBrowserProfileSynced(hostId, outcome === 'persisted')
       await updateDefaultBrowserProfileForHost(get, hostId, () => normalized)
     }
   }

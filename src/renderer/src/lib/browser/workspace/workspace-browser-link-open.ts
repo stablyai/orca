@@ -70,7 +70,7 @@ export function workspaceBrowserLinkDestination(
   const capabilities = runtimeId
     ? runtimeHostStatusEntry(statuses!, runtimeId)?.status?.capabilities
     : undefined
-  const clientHostedDefaultOnly =
+  const defaultOnly =
     runtimeId !== null &&
     Boolean(capabilities) &&
     !capabilities!.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) &&
@@ -81,8 +81,8 @@ export function workspaceBrowserLinkDestination(
     executionHostId,
     browserRuntimeEnvironmentId: runtimeId,
     profileHostId: sessionHostId,
-    sessionProfileId: clientHostedDefaultOnly ? null : session.sessionProfileId,
-    sessionPartition: clientHostedDefaultOnly ? null : session.sessionPartition,
+    sessionProfileId: defaultOnly ? null : session.sessionProfileId,
+    sessionPartition: defaultOnly ? null : session.sessionPartition,
     resource: { kind: 'website', url: request.url }
   }
 }
@@ -96,12 +96,11 @@ export function resolveRuntimeBrowserLinkProfileId(
     return undefined
   }
   const repoProfileId = getRepoBrowserProfileId(state, worktreeId, destination.profileHostId)
-  if (repoProfileId !== undefined) {
-    return repoProfileId ?? 'default'
-  }
-  return hasSyncedDefaultBrowserProfile(destination.profileHostId)
-    ? undefined
-    : destination.sessionProfileId
+  return repoProfileId !== undefined
+    ? (repoProfileId ?? 'default')
+    : hasSyncedDefaultBrowserProfile(destination.profileHostId)
+      ? undefined
+      : destination.sessionProfileId
 }
 
 export async function openClientWorkspaceBrowserLink(

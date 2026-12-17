@@ -17,6 +17,7 @@ import type {
   RemoteBrowserPageHandle
 } from '../browser-slice-contract'
 import { parseRelayedWslHostEnvironmentId } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 
 /** Seed restored handles only for client-hosted pages, without dead lease placement generations. Server-hosted pages may vanish during runtime restart; leaving their handle absent recreates the saved URL instead of adopting a missing page and deleting the row. First snapshot supplies live placement. */
@@ -192,55 +193,63 @@ const SYNCED_DEFAULT_PROFILE_HOSTS_KEY = 'orca.browserDefaultProfileSyncedHosts'
 let defaultProfileWrites: Promise<void> = Promise.resolve()
 let syncedDefaultProfileHosts: Set<ExecutionHostId> | null = null
 const defaultProfileEpochByHost = new Map<ExecutionHostId, number>()
-
-function syncedHosts(): Set<ExecutionHostId> {
-  if (!syncedDefaultProfileHosts) {
-    syncedDefaultProfileHosts = new Set()
-    try {
-      const raw = JSON.parse(window.localStorage?.getItem(SYNCED_DEFAULT_PROFILE_HOSTS_KEY) ?? '[]')
-      for (const entry of Array.isArray(raw) ? raw : []) {
-        const host = typeof entry === 'string' ? parseExecutionHostId(entry) : null
-        if (host) {
-          syncedDefaultProfileHosts.add(host.id)
-        }
-      }
-    } catch {}
-  }
-  return syncedDefaultProfileHosts
-}
-
 const saveSyncedHosts = (hosts: Set<ExecutionHostId>): void => {
   try {
     window.localStorage?.setItem(SYNCED_DEFAULT_PROFILE_HOSTS_KEY, JSON.stringify([...hosts]))
   } catch {}
 }
-
+function syncedHosts(): Set<ExecutionHostId> {
+  if (syncedDefaultProfileHosts) {
+    return syncedDefaultProfileHosts
+  }
+  syncedDefaultProfileHosts = new Set()
+  try {
+    const raw = JSON.parse(window.localStorage?.getItem(SYNCED_DEFAULT_PROFILE_HOSTS_KEY) ?? '[]')
+    for (const entry of Array.isArray(raw) ? raw : []) {
+      const id = typeof entry === 'string' ? parseExecutionHostId(entry)?.id : undefined
+      if (id) {
+        syncedDefaultProfileHosts.add(id)
+      }
+    }
+  } catch {}
+  return syncedDefaultProfileHosts
+}
 export const hasSyncedDefaultBrowserProfile = (hostId: ExecutionHostId): boolean =>
   syncedHosts().has(hostId)
-
-export const markDefaultBrowserProfileSynced = (hostId: ExecutionHostId): void => {
+export const setDefaultBrowserProfileSynced = (hostId: ExecutionHostId, synced: boolean): void => {
   const hosts = syncedHosts()
-  if (!hosts.has(hostId)) {
-    hosts.add(hostId)
+  if (synced ? !hosts.has(hostId) && Boolean(hosts.add(hostId)) : hosts.delete(hostId)) {
     saveSyncedHosts(hosts)
   }
 }
-
 export const getDefaultBrowserProfileEpoch = (hostId: ExecutionHostId): number =>
   defaultProfileEpochByHost.get(hostId) ?? 0
-
 export const bumpDefaultBrowserProfileEpoch = (hostId: ExecutionHostId): number => {
   const next = getDefaultBrowserProfileEpoch(hostId) + 1
   defaultProfileEpochByHost.set(hostId, next)
   return next
 }
-
-export const forgetDefaultBrowserProfileHost = (hostId: ExecutionHostId): void => {
+export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<string>): void => {
+  if (removed.size === 0) {
+    return
+  }
   const hosts = syncedHosts()
-  if (hosts.delete(hostId)) {
+  const drop = (map: {
+    keys(): Iterable<ExecutionHostId>
+    delete(k: ExecutionHostId): boolean
+  }) => {
+    let changed = false
+    for (const hostId of map.keys()) {
+      if (isRemovedRuntimeHostId(hostId, removed)) {
+        changed = map.delete(hostId) || changed
+      }
+    }
+    return changed
+  }
+  if (drop(hosts)) {
     saveSyncedHosts(hosts)
   }
-  defaultProfileEpochByHost.delete(hostId)
+  drop(defaultProfileEpochByHost)
 }
 
 /** Rewrites one host's default pick (null = Default) from the latest saved map. */

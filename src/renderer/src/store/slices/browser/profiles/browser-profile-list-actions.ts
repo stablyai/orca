@@ -13,7 +13,6 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
-  forgetDefaultBrowserProfileHost,
   getBrowserProfileHostId,
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
@@ -21,8 +20,8 @@ import {
   getDefaultBrowserProfileEpoch,
   getDefaultBrowserProfileForHost,
   hasSyncedDefaultBrowserProfile,
-  markDefaultBrowserProfileSynced,
   profileListByHostUpdate,
+  setDefaultBrowserProfileSynced,
   updateDefaultBrowserProfileForHost
 } from '../hosts/browser-host-state'
 import { persistDefaultBrowserProfileOnHost } from '../hosts/browser-host-actions'
@@ -61,19 +60,19 @@ export function createBrowserProfileListActions(
       return
     }
     const profileHostId = getBrowserProfileHostId(hostId)
+    const hasProfile = (id: string): boolean => profiles.some((p) => p.id === id)
     if (hostDefaultProfileId === undefined) {
-      await forgetDefaultProfileUnless(profileHostId, (id) =>
-        profiles.some((profile) => profile.id === id)
-      )
+      if (getDefaultBrowserProfileEpoch(profileHostId) === defaultProfileEpoch) {
+        setDefaultBrowserProfileSynced(profileHostId, false)
+      }
+      await forgetDefaultProfileUnless(profileHostId, hasProfile)
       return
     }
     if (getDefaultBrowserProfileEpoch(profileHostId) !== defaultProfileEpoch) {
       return
     }
-    const normalizedHostDefault =
-      hostDefaultProfileId &&
-      hostDefaultProfileId !== 'default' &&
-      profiles.some((profile) => profile.id === hostDefaultProfileId)
+    const hostDefault =
+      hostDefaultProfileId && hostDefaultProfileId !== 'default' && hasProfile(hostDefaultProfileId)
         ? hostDefaultProfileId
         : null
     const saved = getDefaultBrowserProfileForHost(get(), profileHostId)
@@ -84,24 +83,23 @@ export function createBrowserProfileListActions(
         )
       }
     }
-    if (normalizedHostDefault !== null) {
-      markDefaultBrowserProfileSynced(profileHostId)
-      await syncSaved(normalizedHostDefault)
-      return
-    }
-    const canMigrate =
+    if (
+      hostDefault === null &&
       !hasSyncedDefaultBrowserProfile(profileHostId) &&
-      saved !== null &&
-      profiles.some((profile) => profile.id === saved)
-    if (canMigrate) {
+      saved &&
+      hasProfile(saved)
+    ) {
       if (migratingDefaultProfileHosts.has(profileHostId)) {
         return
       }
       migratingDefaultProfileHosts.add(profileHostId)
       try {
         const outcome = await persistDefaultBrowserProfileOnHost(profileHostId, saved)
-        if (outcome === 'persisted' || outcome === 'invalid_profile') {
-          markDefaultBrowserProfileSynced(profileHostId)
+        if (
+          (outcome === 'persisted' || outcome === 'invalid_profile') &&
+          !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
+        ) {
+          setDefaultBrowserProfileSynced(profileHostId, true)
           if (
             outcome === 'invalid_profile' &&
             getDefaultBrowserProfileEpoch(profileHostId) === defaultProfileEpoch
@@ -115,8 +113,8 @@ export function createBrowserProfileListActions(
       }
       return
     }
-    markDefaultBrowserProfileSynced(profileHostId)
-    await syncSaved(null)
+    setDefaultBrowserProfileSynced(profileHostId, true)
+    await syncSaved(hostDefault)
   }
   const dropDeletedProfile = async (hostId: ExecutionHostId, profileId: string): Promise<void> => {
     set((s) =>
@@ -157,7 +155,7 @@ export function createBrowserProfileListActions(
               ? { ...profile, source: clientImportSources[profile.id] }
               : profile
           )
-          if (isLatest()) {
+          if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
             await landListing(hostId, profiles, result.defaultProfileId, defaultProfileEpoch)
           }
           return {
@@ -169,9 +167,7 @@ export function createBrowserProfileListActions(
           }
         } catch {
           // A host removed while its listing was out keeps no empty list behind.
-          if (isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
-            forgetDefaultBrowserProfileHost(profileHostId)
-          } else if (isLatest()) {
+          if (isLatest() && !isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)) {
             set((s) => profileListByHostUpdate(s, [], hostId))
           }
         }

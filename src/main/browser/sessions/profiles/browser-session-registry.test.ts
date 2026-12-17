@@ -124,24 +124,20 @@ it('clears both pending import references even if staging missed the metadata', 
 it('persists defaultProfileId across reload, rejects unknown ids, and resets when deleted', async () => {
   const profileDirectory = mkdtempSync(join(tmpdir(), 'orca-default-profile-'))
   const path = join(profileDirectory, BROWSER_SESSION_META_FILE_NAME)
-  const orcaProfileId = DEFAULT_LOCAL_ORCA_PROFILE_ID
+  const opts = { orcaProfileId: DEFAULT_LOCAL_ORCA_PROFILE_ID, profileDirectory }
   try {
-    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    browserSessionRegistry.configureForOrcaProfile(opts)
     const created = await browserSessionRegistry.createProfile('isolated', 'Agent')
     expect(created).not.toBeNull()
-
     expect(browserSessionRegistry.setDefaultProfile('missing')).toBeNull()
     expect(browserSessionRegistry.getDefaultProfileId()).toBeNull()
     expect(browserSessionRegistry.getDefaultNewTabProfile().id).toBe('default')
-
     expect(browserSessionRegistry.setDefaultProfile(created!.id)?.id).toBe(created!.id)
     expect(JSON.parse(readFileSync(path, 'utf8')).defaultProfileId).toBe(created!.id)
-
-    browserSessionRegistry.configureForOrcaProfile({ orcaProfileId, profileDirectory })
+    browserSessionRegistry.configureForOrcaProfile(opts)
     expect(await browserSessionRegistry.initializeBrowserSessionsFromPersistedState()).toBe(true)
     expect(browserSessionRegistry.getDefaultProfileId()).toBe(created!.id)
     expect(browserSessionRegistry.getDefaultNewTabProfile().id).toBe(created!.id)
-
     expect(await browserSessionRegistry.deleteProfile(created!.id)).toBe(true)
     expect(browserSessionRegistry.getDefaultProfileId()).toBeNull()
     expect(browserSessionRegistry.getDefaultNewTabProfile().id).toBe('default')

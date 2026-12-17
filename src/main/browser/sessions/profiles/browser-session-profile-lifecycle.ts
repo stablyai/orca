@@ -73,14 +73,8 @@ export function setDefaultBrowserSessionProfile(
 ): BrowserSessionProfile | null {
   const normalized = !profileId || profileId === 'default' ? null : profileId
   ctx.hydrateProfiles()
-  const target =
-    normalized === null
-      ? (ctx.profiles.get('default') ?? null)
-      : (ctx.profiles.get(normalized) ?? null)
-  if (!target) {
-    return null
-  }
-  if (ctx.getDefaultProfileId() === normalized) {
+  const target = ctx.profiles.get(normalized ?? 'default') ?? null
+  if (!target || ctx.getDefaultProfileId() === normalized) {
     return target
   }
   try {
@@ -227,11 +221,11 @@ export async function clearBrowserProfileCookies(
   }
 }
 
-export async function clearProfilePendingCookieImport(
+export const clearProfilePendingCookieImport = async (
   metadataPath: string,
   defaultPartition: string,
   partition: string
-): Promise<void> {
-  const staging = await import('../../cookies/staging/browser-session-cookie-staging')
-  await staging.clearPendingBrowserCookieImport({ metadataPath, defaultPartition, partition })
+): Promise<void> => {
+  const s = await import('../../cookies/staging/browser-session-cookie-staging')
+  await s.clearPendingBrowserCookieImport({ metadataPath, defaultPartition, partition })
 }
