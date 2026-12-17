@@ -29,6 +29,7 @@ export type BotItemListView = {
   botId: string
   botName: string
   items: BotItem[]
+  stale?: true
   counts: Partial<Record<BotItemStatus, number>>
   nextCursor?: string
 }
@@ -147,7 +148,7 @@ export function formatBotItemRow(item: BotItem, now: number): string {
 export function formatBotItemList(view: BotItemListView, now: number): string {
   const rows =
     view.items.length === 0
-      ? [`${view.botName} has no items here.`]
+      ? [`${view.botName} has no ${view.stale ? 'stale ' : ''}items here.`]
       : view.items.map((item) => formatBotItemRow(item, now))
   return [...rows, ...(view.nextCursor ? [`More: --cursor ${view.nextCursor}`] : [])].join('\n')
 }
