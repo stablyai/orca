@@ -359,6 +359,8 @@ Refs such as `@e3` come from `snapshot`. Re-snapshot after navigation, tab switc
 
 `snapshot --interactive` lists only controls and links, `--delta` returns only what changed since the last `--delta` snapshot, and `--selector <css>` or `--depth <n>` narrow the tree. `screenshot`, `full-screenshot` and `pdf` save the file where the CLI runs and print its path; `screenshot` is in CSS pixels in Orca's desktop browser.
 
+`record start` and `record stop` save a `.webm` or `.mp4` video of the tab on the Orca host, which needs ffmpeg on its PATH.
+
 Tab and capture commands:
 
 ```bash
@@ -368,6 +370,8 @@ orca tab switch --index 1 --worktree active --json
 orca capture start --worktree active --json
 orca console --limit 50 --worktree active --json
 orca network --limit 50 --worktree active --json
+orca record start --path ./smoke.webm --worktree active --json
+orca record stop --worktree active --json
 orca full-screenshot --worktree active --json
 orca pdf --worktree active --json
 ```
