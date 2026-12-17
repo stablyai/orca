@@ -97,6 +97,8 @@ export type ProgramStatusPayload = {
   payload: ParsedAgentStatusPayload
   offset: number
   removesRow?: true
+  /** Projected when the program ended (prompt start, reset), not from a report it wrote. */
+  atProgramEnd?: true
 }
 
 /** Children report only changes, so a hold none refreshed within `lapseAfterMs` settles to the lead's verdict; its stamp keeps that quiet. */
@@ -316,14 +318,16 @@ export function createProgramStatusProjector(now: () => number = Date.now): Prog
           lastFacet = programStatusFacetsEqual(lastFacet, facet) ? lastFacet : facet
           const payload = project()
           // A removal is news even when the last projection was already an at-rest boundary.
+          const atProgramEnd = ended ? { atProgramEnd: true as const } : {}
           if (root === undefined && records.descendants().length === 0) {
             payloads.push({
               payload: payload ?? { state: 'done', prompt: '', sessionBoundary: true },
               offset: event.offset,
-              removesRow: true
+              removesRow: true,
+              ...atProgramEnd
             })
           } else if (payload) {
-            payloads.push({ payload, offset: event.offset })
+            payloads.push({ payload, offset: event.offset, ...atProgramEnd })
           }
         }
         // After the ending event's own projection, so only the next report opens a new invocation.

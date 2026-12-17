@@ -26,7 +26,10 @@ import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
 import { installClaudeArtifactServices } from '../../artifacts/claude/claude-artifact-host-services'
-import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  daemonOwnsFreshPersistentPtys,
+  getDaemonProvider
+} from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
 import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
@@ -56,6 +59,7 @@ export type DesktopRuntimeServiceDeps = {
   isPackaged: boolean
   servedTopoProfileId: string | undefined
   desktopHost: RuntimeDesktopHostPorts
+  awaitLocalPtyProviderStartup?: () => Promise<void>
   registerCleanup: (cleanup: () => void) => void
 }
 
@@ -84,7 +88,11 @@ export function initializeMainProcessRuntime(
     desktopHost: deps.desktopHost,
     ptyHost: {
       onPtyStopped: clearProviderPtyState,
-      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null
+      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
+      areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
+      ...(deps.awaitLocalPtyProviderStartup
+        ? { awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup }
+        : {})
     },
     pairedEnvironments: {
       // Resolve per call: the RPC server/device registry is constructed later with this runtime.

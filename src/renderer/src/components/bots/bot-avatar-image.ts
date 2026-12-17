@@ -192,11 +192,13 @@ function useBotHostAway(hostId: ExecutionHostId): boolean {
 
 type AvatarBot = Pick<Bot, 'id' | 'avatar' | 'avatarColor' | 'avatarOutfit'> & BotOnHost
 
-/** The picture with its outfit's art as a second image over it, for a tile that can stack the two. */
+/** The picture with its outfit's art as a second image over it, for a tile that can stack the two.
+ *  `held` marks an earlier upload's picture still shown while the requested version loads: fine to
+ *  show, never this version's bytes. */
 export function useBotAvatarLook(
   bot: AvatarBot,
   size: BotPictureSize = 'small'
-): { src: string | null; outfit: BotOutfitArt | null } {
+): { src: string | null; outfit: BotOutfitArt | null; held: boolean } {
   const parsed = parseBotAvatar(bot.avatar)
   const mascot = useBotMascotLayers(
     parsed?.kind === 'mascot' ? parsed.id : null,
@@ -205,36 +207,63 @@ export function useBotAvatarLook(
     size
   )
   const upload = useUploadSrc(bot)
-  return mascot ?? { src: upload, outfit: null }
+  return mascot ? { ...mascot, held: false } : { ...upload, outfit: null }
 }
 
-function useUploadSrc(bot: AvatarBot): string | null {
+type ShownUpload = {
+  botKey: string
+  version: string
+  src: string | null
+  /** Still shown while another version of this bot loads; asking for no upload, or that version's
+   *  read failing, ends that. */
+  holds: boolean
+}
+
+function useUploadSrc(bot: AvatarBot): { src: string | null; held: boolean } {
   const parsed = parseBotAvatar(bot.avatar)
   const { hostId, id } = bot
-  // The picture shown is bound to this host, bot and version.
-  const uploadKey =
-    parsed?.kind === 'upload' ? `${botRefKey({ hostId, id })}|${parsed.version}` : null
   const version = parsed?.kind === 'upload' ? parsed.version : null
-  const [upload, setUpload] = useState<{ key: string; src: string | null } | null>(null)
+  // The last picture this row read, with the bot and version it belongs to.
+  const [upload, setUpload] = useState<ShownUpload | null>(null)
+  const own = version && upload?.botKey === botRefKey({ hostId, id }) ? upload : null
+  const exact = own?.version === version
+  // A mascot or another bot in between ends the hold, so the next upload starts from its initial;
+  // asking for the shown version again lets it hold for the next one.
+  const holds = exact || Boolean(own?.holds)
+  if (upload && upload.holds !== holds) {
+    setUpload({ ...upload, holds })
+  }
   const away = useBotHostAway(hostId)
   // A paired server's picture read while it was away (as at launch, from its kept list) failed;
   // its coming back reads it again, so the row never stays on the initial.
   const generation = useBotHostGeneration(hostId)
   // A version names the bytes: once this mounted row holds it, reconnecting never re-downloads even if evicted from cache.
-  const alreadyLoaded = Boolean(uploadKey && upload?.key === uploadKey && upload.src)
+  const alreadyLoaded = Boolean(exact && own?.src)
   useEffect(() => {
-    if (!uploadKey || !version || alreadyLoaded) {
+    if (!version || alreadyLoaded) {
       return
     }
     const ref = { hostId, id }
+    const key = botRefKey(ref)
     let live = true
-    // A version names the bytes, so a picture shown for it stays: an empty answer for the same version
-    // never hides it, whatever the shared cache holds by then (another view may have put an older
-    // version of this bot there).
+    // A version names the bytes, so a picture shown for it stays: an empty or failed answer for the
+    // same version never hides it, whatever the shared cache holds by then (another view may have put
+    // an older version of this bot there). An empty answer replaces another version's held picture.
     const show = (src: string | null): void => {
       if (live) {
         setUpload((shown) =>
-          src === null && shown?.key === uploadKey && shown.src ? shown : { key: uploadKey, src }
+          src === null && (!shown || (shown.botKey === key && shown.version === version))
+            ? shown
+            : { botKey: key, version, src, holds: true }
+        )
+      }
+    }
+    // A failed read says nothing about this version: it only ends the hold, so asking for the held
+    // version again still shows its picture at once.
+    const release = (): void => {
+      if (live) {
+        setUpload((shown) =>
+          shown && shown.version !== version ? { ...shown, holds: false } : shown
         )
       }
     }
@@ -247,7 +276,6 @@ function useUploadSrc(bot: AvatarBot): string | null {
       }
       return Boolean(loaded)
     }
-    const key = botRefKey(ref)
     const stopLoads = subscribeToBotUploadLoads((loadedKey) => {
       if (loadedKey === key) {
         showLoaded()
@@ -255,8 +283,13 @@ function useUploadSrc(bot: AvatarBot): string | null {
     })
     // An away server can't answer, but a picture already loaded from it still shows.
     const pending = away ? loadedUploadRead(ref, version) : uploadRead(ref, version, generation)
+    if (!pending) {
+      release()
+    }
     void pending?.then((read) => {
-      if (read !== 'failed' && (read.src || !showLoaded())) {
+      if (read === 'failed') {
+        release()
+      } else if (read.src || !showLoaded()) {
         show(read.src)
       }
     })
@@ -264,6 +297,7 @@ function useUploadSrc(bot: AvatarBot): string | null {
       live = false
       stopLoads()
     }
-  }, [hostId, id, uploadKey, version, away, generation, alreadyLoaded])
-  return uploadKey && upload?.key === uploadKey ? upload.src : null
+  }, [hostId, id, version, away, generation, alreadyLoaded])
+  const src = own && holds ? own.src : null
+  return { src, held: src !== null && !exact }
 }

@@ -1,10 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { createWorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
-import {
-  hasPendingCmdJRowIndexJump,
-  peekPendingCmdJEarlyGestures
-} from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { PALETTE_CLOSE_LINGER_MS } from './worktree-jump-palette-model'
 import { WorktreeJumpPaletteSurface } from './worktree-jump-palette-surface'
 import { useWorktreeJumpPaletteController } from './use-worktree-jump-palette-controller'
@@ -45,10 +41,7 @@ function WorktreeJumpPaletteContent({
   lingering: boolean
   createLookupGuard: ReturnType<typeof createWorktreePaletteRequestGuard>
 }): React.JSX.Element {
-  const { resultsReady, revealResultsNow } = useResultsReadyAfterOpeningPaint(
-    visible,
-    peekPendingCmdJEarlyGestures().length > 0 || hasPendingCmdJRowIndexJump()
-  )
+  const { resultsReady, revealResultsNow } = useResultsReadyAfterOpeningPaint(visible)
   const controller = useWorktreeJumpPaletteController({
     visible,
     lingering,

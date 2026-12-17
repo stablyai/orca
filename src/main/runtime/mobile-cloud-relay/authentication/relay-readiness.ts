@@ -142,6 +142,10 @@ export type RelayRecoveryWait = 'expedite' | 'wait' | 'none'
 export class RelayReadinessWaiters {
   private readonly releases = new Set<() => void>()
 
+  hasWaiters(): boolean {
+    return this.releases.size > 0
+  }
+
   /** True when work settles first; false on deadline or release. */
   async until(
     work: Promise<unknown> | ((signal: AbortSignal) => Promise<unknown>),
@@ -184,6 +188,47 @@ export class RelayReadinessWaiters {
       return false
     }
     return await this.until((signal) => recovery.recoveryAttemptSettled(signal), deadline)
+  }
+
+  async waitForReady(
+    waitMs: number,
+    throughRecovery: boolean,
+    state: {
+      isDone: () => boolean
+      latestReconcile: () => Promise<void>
+      controlRecovery: () => RelayControlRecovery | null | undefined
+      retryAt: () => number | null
+      retrySettled: () => Promise<void>
+    }
+  ): Promise<void> {
+    const deadline = Date.now() + waitMs
+    // Pull a backed-off reconnect forward once per wait, never into a loop against the director.
+    let recoveryWait: RelayRecoveryWait = throughRecovery ? 'expedite' : 'none'
+    while (!state.isDone()) {
+      const pending = state.latestReconcile()
+      if (!(await this.until(pending, deadline))) {
+        break
+      }
+      if (pending !== state.latestReconcile()) {
+        continue
+      }
+      const recovery = state.controlRecovery()
+      if (recovery?.isRecovering()) {
+        if (!(await this.untilAttempt(recovery, deadline, recoveryWait))) {
+          break
+        }
+        recoveryWait = 'wait'
+        continue
+      }
+      const retryAt = state.retryAt()
+      if (state.isDone() || retryAt === null || retryAt > deadline) {
+        break
+      }
+      const retried = await this.until(state.retrySettled(), deadline)
+      if (!retried || pending === state.latestReconcile()) {
+        break
+      }
+    }
   }
 
   releaseAll(): void {

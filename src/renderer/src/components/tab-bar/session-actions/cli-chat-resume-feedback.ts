@@ -43,16 +43,20 @@ export function reportCliChatResumeTerminalChanged(source: CliChatResumeSource):
   )
 }
 
-/** After the terminal closed, open the chat that holds the conversation in place of the failed one. */
+/** After the terminal closed, open the chat that holds the conversation in place of the failed one.
+ *  The failed chat stays until the holder opened: closing it first can empty the workspace, which
+ *  cancels the holder's open and leaves nothing. */
 export async function reportCliChatResumeFailureInChat(
   error: unknown,
   target: RuntimeClientTarget,
   dropChat: () => void
 ): Promise<void> {
   const owner = structuredLaunchConversationOwner(error)
-  if (owner) {
+  if (
+    owner &&
+    (await activateAiVaultStructuredSession({ structuredSession: owner }, undefined, target))
+  ) {
     dropChat()
-    await activateAiVaultStructuredSession({ structuredSession: owner }, undefined, target)
   }
 }
 

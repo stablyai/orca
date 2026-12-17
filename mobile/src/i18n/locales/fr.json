@@ -9013,7 +9013,10 @@
         "moved": "Ce lien a été mis à jour ailleurs. Rouvrez « Partager le bot » pour le voir.",
         "unavailable": "Topo Cloud n’accepte pas encore les partages de bots.",
         "avatarRefused": "Topo Cloud a refusé l’image du bot. Choisissez une autre image, puis réessayez.",
-        "tooLarge": "Ce bot est trop volumineux pour être partagé. Excluez une partie de la mémoire ou des skills, puis réessayez."
+        "tooLarge": "Ce bot est trop volumineux pour être partagé. Excluez une partie de la mémoire ou des skills, puis réessayez.",
+        "unreachable": "Impossible de joindre Topo Cloud. Vérifiez votre connexion et réessayez.",
+        "newerSchema": "Mettez à jour Topo pour ouvrir ce bot partagé.",
+        "packageInvalid": "Impossible d’ouvrir ce bot partagé. Demandez un nouveau lien à la personne qui l’a partagé."
       },
       "reconnect": "Reconnectez-vous à Topo pour partager.",
       "flag": {

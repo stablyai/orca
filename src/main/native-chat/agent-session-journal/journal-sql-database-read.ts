@@ -20,7 +20,10 @@ import {
   readOwedJournalConnectorReplies
 } from './connector-replies/journal-connector-replies-read'
 import { prepareOversizedStoredOutputRow } from './journal-stored-output-oversized'
-import { readJournalSqlUsageLimitChats } from './journal-sql-usage-limit-lookup'
+import {
+  readJournalSqlRunningRootChats,
+  readJournalSqlUsageLimitChats
+} from './journal-sql-usage-limit-lookup'
 import { journalRowSizeExpression } from './journal-domain-import-discard'
 import { JOURNAL_EPOCH_TABLES } from './journal-domain-maintenance'
 import type {
@@ -236,6 +239,11 @@ function read(
       return {
         kind: 'usage-limit-chats',
         sessionIds: readJournalSqlUsageLimitChats(db, operation.sessionIds)
+      }
+    case 'running-root-chats':
+      return {
+        kind: 'running-root-chats',
+        sessionIds: readJournalSqlRunningRootChats(db, operation.sessionIds)
       }
   }
 }

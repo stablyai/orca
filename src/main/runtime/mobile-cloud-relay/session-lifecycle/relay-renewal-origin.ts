@@ -1,5 +1,6 @@
+import { isBackgroundRefreshSuspended } from '../../../power/system-power-lifecycle'
 import { mainSessionFetch } from '../../../network/main-session-fetch'
-import type { RelayAuthorization } from '../director/relay-http-client'
+import { RelayHttpError, type RelayAuthorization } from '../director/relay-http-client'
 import { authorizeRelay } from '../relay-host-key-authorization'
 import type { RelayHostCloseReason } from '../../../../shared/remote-runtime/relay/relay-host-close-reason'
 import { StaleRelayBrokerError } from './relay-session-broker-contract'
@@ -44,6 +45,7 @@ export class RelayRenewalOrigin {
 export type RelayRenewal =
   | { kind: 'renewed'; authorization: RelayAuthorization }
   | { kind: 'refused'; hostCloseReason?: RelayHostCloseReason }
+  | { kind: 'deferred' }
 
 export async function renewRelayAuthorization(
   options: Pick<
@@ -52,6 +54,9 @@ export async function renewRelayAuthorization(
   >,
   authOrigin: string | undefined
 ): Promise<RelayRenewal> {
+  if (isBackgroundRefreshSuspended()) {
+    return { kind: 'deferred' }
+  }
   const refresh = await options.refreshAccessToken()
   if (refresh.accessToken === null) {
     return { kind: 'refused', hostCloseReason: refresh.hostCloseReason }
@@ -85,4 +90,22 @@ export async function renewRelayAuthorization(
   } catch (error) {
     throw unanswered ? new RelayTokenUnansweredError(error) : error
   }
+}
+
+/** Delay before retrying a failed relay renewal, or null to give up (preserving Retry-After across sleep). */
+export function relayRenewalRetryDelayMs(
+  expiry: number,
+  options: Pick<RelaySessionBrokerOptions, 'now' | 'random'>,
+  error?: unknown
+): number | null {
+  const retrySource = error instanceof RelayTokenUnansweredError ? error.cause : error
+  const retryAfterMs = retrySource instanceof RelayHttpError ? (retrySource.retryAfterMs ?? 0) : 0
+  if (isBackgroundRefreshSuspended()) {
+    return retryAfterMs
+  }
+  const now = (options.now ?? Date.now)()
+  const random = options.random ?? Math.random
+  return now <= expiry + 60_000
+    ? Math.max(5_000 + Math.floor(random() * 10_001), retryAfterMs)
+    : null
 }

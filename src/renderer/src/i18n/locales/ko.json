@@ -3613,7 +3613,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Topo에서 Linear가 작동하는 방식, 설정 체크리스트, 에이전트 스킬, 프롬프트 예시입니다.",
         "pluginsTitle": "플러그인",
-        "pluginsDescription": "Topo 플러그인을 설치하고 관리합니다(알파).",
+        "pluginsDescription": "Topo 플러그인을 설치하고 관리합니다.",
         "tasksDescription": "공급자를 연결하고 Linear 스킬을 설치한 다음 작업에 표시할 항목을 선택하세요.",
         "automationsTitle": "자동화",
         "automationsDescription": "에이전트 작업을 예약하고 사이드바에 자동화 표시 여부를 선택합니다.",
@@ -4660,6 +4660,8 @@
         "linearModeHasWorktree": "워크스페이스 있음",
         "linearModeHasWorktreeTooltip": "Topo 워크스페이스에 연결된 Linear 티켓",
         "linearEmptyHasWorktree": "아직 Topo 워크스페이스에 연결된 Linear 티켓이 없습니다. Linear 이슈에서 작업을 시작하면 여기에 표시됩니다.",
+        "linearDueDate": "마감일 {{date}}",
+        "linearOverdue": "기한 초과 · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}}에 연결된 워크스페이스 열기",
         "linearWorktreesColumn": "워크스페이스",
         "jiraSortAscending": "오름차순",
@@ -13859,7 +13861,6 @@
           "settingsUpdateFailed": "플러그인 설정을 저장할 수 없습니다.",
           "install": "플러그인 설치",
           "title": "플러그인",
-          "alpha": "알파",
           "description": "테마, 언어, 명령 등.",
           "logsFailed": "플러그인 로그를 로드할 수 없습니다.",
           "rollbackFailed": "이 플러그인을 롤백할 수 없습니다.",
@@ -13964,7 +13965,7 @@
         "plugins": {
           "search": {
             "title": "플러그인",
-            "description": "Topo 플러그인을 설치하고 관리합니다(알파).",
+            "description": "Topo 플러그인을 설치하고 관리합니다.",
             "install": "플러그인 설치",
             "permissions": "플러그인 권한",
             "logs": "플러그인 로그",
@@ -15157,9 +15158,6 @@
           "inUse": "사용 중",
           "useName": "{{value0}} 사용",
           "use": "사용"
-        },
-        "PluginsAlphaNotice": {
-          "body": "플러그인 인터페이스는 변경될 수 있습니다. 세부 동작이 달라질 수 있습니다."
         },
         "PluginStatus": {
           "needsReview": "검토 필요",
@@ -20925,6 +20923,7 @@
         "streamConnectionUnreachable": "원격 서버에 연결할 수 없습니다.",
         "streamRestartFailed": "원격 브라우저 스트림을 다시 시작하지 못했습니다.",
         "streamCapabilityUnsupported": "선택한 런타임은 원격 브라우저 스트리밍을 지원하지 않습니다.",
+        "streamBrowserConnectionLost": "원격 브라우저와의 연결이 끊어졌습니다.",
         "streamBrowserUnavailable": "원격 브라우저를 사용할 수 없습니다. 서버에서 설정을 확인하세요."
       },
       "native": {
@@ -22838,8 +22837,6 @@
         "openRun": "실행 열기",
         "notRead": "{{name}}이(가) 아직 이 내용을 읽지 않았습니다. 다음 메시지와 함께 전달됩니다.",
         "read": "{{name}}이(가) 다음 메시지와 함께 이 내용을 읽었습니다.",
-        "sentWithOne": "자동화 결과 1개와 함께 전송됨",
-        "sentWithMany": "자동화 결과 {{count}}개와 함께 전송됨",
         "cleared": "채팅을 지우기 전에 도착했습니다. {{name}}에게는 전달되지 않습니다."
       },
       "slashCommandDescriptions": {
@@ -23091,9 +23088,7 @@
         "copyFailed": "복사하지 못했습니다",
         "copyIdentity": "{{value0}} 복사",
         "detachedCommit": "커밋 {{head}} (브랜치 아님)",
-        "mainCheckout": "기본 체크아웃",
-        "turnWorking": "이 채팅 턴이 끝날 때까지 기다리세요.",
-        "worktree": "워크트리"
+        "turnWorking": "이 채팅 턴이 끝날 때까지 기다리세요."
       },
       "creationChatNotOpened": "워크트리는 준비되었지만 채팅을 열지 못했습니다. 다시 시도하면 입력한 메시지와 함께 채팅이 열립니다.",
       "explicitChatWindows": "이 에이전트의 채팅은 아직 Windows에서 사용할 수 없습니다. 대신 터미널에서 여세요.",
@@ -23178,12 +23173,12 @@
         "recover": "생성 상태 확인"
       },
       "usage": {
-        "description": "이 채팅의 Codex 계정 사용량 표시",
-        "loading": "Codex 사용량을 불러오는 중…",
-        "failed": "Codex 사용량을 불러오지 못했습니다. 다시 시도하세요.",
+        "description": "이 채팅의 계정 및 사용량 보기",
+        "loading": "{{provider}} 사용량 불러오는 중…",
+        "failed": "{{provider}} 사용량을 불러올 수 없습니다.",
         "codexVersion": "이 Codex 버전은 사용량을 보고하지 않습니다. Codex를 업데이트하세요.",
         "apiKeyAuth": "API 키로는 Codex 사용량을 볼 수 없습니다. 사용량을 보려면 ChatGPT 계정으로 Codex에 로그인하세요.",
-        "title": "Codex 사용량",
+        "title": "{{provider}} 사용량",
         "account": "이 채팅이 사용하는 계정",
         "retry": "다시 시도",
         "resetFailed": "Codex 한도를 초기화하지 못했습니다. 다시 시도하세요.",
@@ -23194,7 +23189,14 @@
           "nothingToReset": "지금은 초기화할 항목이 없습니다.",
           "noCredit": "이 계정에 남은 Codex 초기화 크레딧이 없습니다.",
           "alreadyRedeemed": "해당 초기화 크레딧은 이미 사용되었습니다."
-        }
+        },
+        "noQuota": "이 계정의 할당량을 확인할 수 없습니다.",
+        "claudeAccount": "Claude 계정",
+        "googleAccount": "저장된 Google 계정",
+        "customAuth": "API 키 또는 사용자 지정 엔드포인트",
+        "geminiKey": "Gemini API 키",
+        "signedOut": "로그인하지 않음",
+        "unknown": "계정을 확인할 수 없음"
       },
       "cardKindHidden": {
         "description": "다음에서 언제든 변경할 수 있습니다:",
@@ -23851,7 +23853,8 @@
         "notHeld": "다시 보낼 수 없음"
       },
       "needsYou": {
-        "tag": "확인 필요"
+        "tag": "확인 필요",
+        "answered": "답변함"
       },
       "botFold": {
         "count": "업데이트 {{count}}개",
@@ -27335,7 +27338,6 @@
       "switched": "{{account}}(으)로 전환됨",
       "switchedDescription": "새 채팅은 지금부터 이 계정을 사용합니다. 턴이 실행 중인 채팅은 다음 메시지부터 전환됩니다.",
       "switchFailedToast": "Antigravity 계정을 업데이트하지 못했습니다.",
-      "authMethod": "로그인 방법",
       "personal": "Google 계정",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud 프로젝트",
@@ -27390,8 +27392,6 @@
       "description": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "descriptionWindows": "채팅과 터미널의 agy는 agy의 Google 계정을 함께 사용합니다. 전환은 호스트의 기본 agy 자격 증명에 적용됩니다. 채팅은 대신 Gemini API 키나 gcloud로 로그인할 수 있습니다.",
       "signInGoogle": "Google로 로그인",
-      "addAccount": "계정 추가",
-      "addAccountInApp": "다른 Google 계정으로 로그인합니다. 두 계정 모두 여기에 저장되어 서로 전환할 수 있습니다.",
       "chatCancelSignIn": "로그인 취소",
       "chatCopied": "복사됨",
       "chatCopySignInLink": "로그인 링크 복사",
@@ -33139,7 +33139,10 @@
         "moved": "이 링크가 다른 곳에서 업데이트되었습니다. 확인하려면 봇 공유를 다시 여세요.",
         "unavailable": "Topo Cloud는 아직 봇 공유를 지원하지 않습니다.",
         "avatarRefused": "Topo Cloud가 봇 사진을 거부했습니다. 다른 사진을 선택한 다음 다시 시도하세요.",
-        "tooLarge": "이 봇은 너무 커서 공유할 수 없습니다. 메모리나 스킬 일부를 제외한 다음 다시 시도하세요."
+        "tooLarge": "이 봇은 너무 커서 공유할 수 없습니다. 메모리나 스킬 일부를 제외한 다음 다시 시도하세요.",
+        "unreachable": "Topo Cloud에 연결할 수 없습니다. 연결 상태를 확인한 후 다시 시도하세요.",
+        "newerSchema": "이 공유된 봇을 열려면 Topo를 업데이트하세요.",
+        "packageInvalid": "이 공유된 봇을 열 수 없습니다. 공유한 사람에게 새 링크를 요청하세요."
       },
       "duplicateSkill": "같은 이름, {{folder}}에 있음 · 공유되지 않음",
       "invite": {

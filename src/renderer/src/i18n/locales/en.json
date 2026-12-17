@@ -5098,7 +5098,7 @@
         "linearTitle": "Linear",
         "linearDescription": "How Linear works in Topo, setup checklist, agent skill, and example prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Install and manage Topo plugins (Alpha).",
+        "pluginsDescription": "Install and manage Topo plugins.",
         "tasksDescription": "Connect providers, install the Linear skill, and choose what appears in Tasks.",
         "artifactsTitle": "Artifacts",
         "artifactsDescription": "Share HTML and Markdown files with your team and manage their public links.",
@@ -6144,6 +6144,9 @@
         "closeAsCompleted": "Close as completed",
         "closeAsNotPlanned": "Close as not planned",
         "closeAsDuplicate": "Close as duplicate",
+        "issueStateCompleted": "Completed",
+        "issueStateNotPlanned": "Not planned",
+        "issueStateDuplicate": "Duplicate",
         "duplicateIssueMissing": "Enter an issue number in this repository.",
         "duplicateIssueNotInteger": "Use a whole issue number.",
         "duplicateIssueNotPositive": "Use a positive issue number.",
@@ -6180,6 +6183,8 @@
         "linearModeHasWorktree": "Has Workspace",
         "linearModeHasWorktreeTooltip": "Linear tickets linked to a Topo workspace",
         "linearEmptyHasWorktree": "No Linear tickets are linked to a Topo workspace yet. Start work from a Linear issue to see it here.",
+        "linearDueDate": "Due {{date}}",
+        "linearOverdue": "Overdue · {{date}}",
         "linearOpenAttachedWorkspace": "Open workspace attached to {{value0}}",
         "linearWorktreesColumn": "Workspaces",
         "jiraBoardEmptyColumn": "No issues",
@@ -7497,7 +7502,9 @@
                   "097a982ee0": "Loading files...",
                   "90eb94dc48": "Enter an http:// or https:// URL.",
                   "queryTooLarge": "Search text is too large.",
-                  "absolutePathRemoteBlocked": "Absolute paths require a local workspace."
+                  "absolutePathRemoteBlocked": "Absolute paths require a local workspace.",
+                  "checkingDomain": "Checking domain...",
+                  "domainLookupFailed": "Could not verify domain. Enter an http:// or https:// URL."
                 }
               },
               "menu": {
@@ -15562,7 +15569,6 @@
           "settingsUpdateFailed": "Could not save plugin settings.",
           "install": "Install plugin",
           "title": "Plugins",
-          "alpha": "Alpha",
           "description": "Themes, languages, commands, and more.",
           "logsFailed": "Could not load plugin logs.",
           "rollbackFailed": "Couldn't roll back this plugin.",
@@ -15608,7 +15614,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Install and manage Topo plugins (Alpha).",
+            "description": "Install and manage Topo plugins.",
             "install": "install plugin",
             "permissions": "plugin permissions",
             "logs": "plugin logs",
@@ -16921,9 +16927,6 @@
           "useName": "Use {{value0}}",
           "use": "Use"
         },
-        "PluginsAlphaNotice": {
-          "body": "The plugin interface may change. Expect nuances."
-        },
         "PluginStatus": {
           "needsReview": "Needs review",
           "restarting": "Restarting",
@@ -18191,7 +18194,14 @@
             "aiVaultSessionHistory": "Agents",
             "folderWorkspaces": "Attached worktrees",
             "parentPrChecks": "PR Checks",
-            "creatingWorkspace": "Available when the workspace is ready"
+            "creatingWorkspace": "Available when the workspace is ready",
+            "explorer": "Explorer",
+            "sourceControl": "Source Control",
+            "checks": "Checks",
+            "ports": "Ports",
+            "vault": "AI Vault",
+            "workspaces": "Workspaces",
+            "prChecks": "PR Checks"
           },
           "right": {
             "panel": {
@@ -20981,7 +20991,10 @@
           },
           "diffCommentZoneCard": {
             "noteAlreadySent": "Note already sent"
-          }
+          },
+          "displacedFailedSubmit": "Failed to save comment on line {{line}}",
+          "restoreDraft": "Restore",
+          "discardDraft": "Discard"
         }
       },
       "dictation": {
@@ -22641,6 +22654,7 @@
       "BrowserPane": {
         "streamConnectionLost": "Lost connection to the remote server.",
         "streamConnectionUnreachable": "Cannot reach the remote server.",
+        "streamBrowserConnectionLost": "Lost connection to the remote browser.",
         "streamBrowserUnavailable": "The remote browser is unavailable. Check its setup on the server.",
         "streamRestartFailed": "Failed to restart remote browser stream.",
         "streamCapabilityUnsupported": "The selected runtime does not support remote browser streaming."
@@ -24810,8 +24824,6 @@
         "openRun": "Open run",
         "notRead": "{{name}} hasn't read this yet. It goes with your next message.",
         "read": "{{name}} read this with your next message.",
-        "sentWithOne": "Sent with 1 automation result",
-        "sentWithMany": "Sent with {{count}} automation results",
         "cleared": "Arrived before the chat was cleared. It won't go to {{name}}."
       },
       "slashCommandDescriptions": {
@@ -25110,9 +25122,7 @@
         "copyFailed": "Failed to copy",
         "copyIdentity": "Copy {{value0}}",
         "detachedCommit": "Commit {{head}} (not a branch)",
-        "mainCheckout": "Main checkout",
-        "turnWorking": "Wait for this chat's turn to finish.",
-        "worktree": "Worktree"
+        "turnWorking": "Wait for this chat's turn to finish."
       },
       "creationChatNotOpened": "Your worktree is ready, but the chat could not open. Retry to open it with your message.",
       "fork": {
@@ -25196,14 +25206,14 @@
         "recover": "Check creation"
       },
       "usage": {
-        "description": "Show usage for this chat’s Codex account",
-        "loading": "Loading Codex usage…",
-        "failed": "Codex usage couldn’t be loaded. Try again.",
+        "description": "Show account and usage for this chat",
+        "loading": "Loading {{provider}} usage…",
+        "failed": "{{provider}} usage couldn't be loaded.",
         "codexVersion": "This Codex version doesn’t report usage. Update Codex.",
         "apiKeyAuth": "Codex usage isn’t available with an API key. Sign in to Codex with a ChatGPT account to view usage.",
-        "title": "Codex usage",
+        "title": "{{provider}} usage",
         "account": "Account used by this chat",
-        "retry": "Retry",
+        "retry": "Try again",
         "resetFailed": "Codex limits couldn’t be reset. Try again.",
         "confirmReset": "This uses one Codex rate-limit reset credit for {{account}} and resets its current usage limit immediately.",
         "sharedAccount": "Current shared account",
@@ -25218,7 +25228,8 @@
         "customAuth": "API key or custom endpoint",
         "geminiKey": "Gemini API key",
         "signedOut": "Not signed in",
-        "unknown": "Account unavailable"
+        "unknown": "Account unavailable",
+        "noQuota": "Quota isn't available for this account."
       },
       "mcpApp": {
         "closed": "The {{server}} app was closed",
@@ -25759,7 +25770,8 @@
         "preview": "Preview attachment"
       },
       "needsYou": {
-        "tag": "Needs you"
+        "tag": "Needs you",
+        "answered": "Answered"
       },
       "botFold": {
         "count": "{{count}} updates",
@@ -28884,7 +28896,6 @@
       "switched": "Switched to {{account}}",
       "switchedDescription": "New chats use it now. Chats running a turn switch at their next message.",
       "switchFailedToast": "Antigravity account update failed.",
-      "authMethod": "Sign in with",
       "personal": "Google account",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud project",
@@ -28939,8 +28950,6 @@
       "description": "Chats and agy in the terminal share agy's Google accounts. Chats can sign in with a Gemini API key or gcloud instead.",
       "descriptionWindows": "Chats and agy in the terminal share agy's Google accounts. Switching applies to the host default agy credential. Chats can sign in with a Gemini API key or gcloud instead.",
       "signInGoogle": "Sign in with Google",
-      "addAccount": "Add account",
-      "addAccountInApp": "Sign in to another Google account. Both stay saved here to switch between.",
       "chatCancelSignIn": "Cancel sign-in",
       "chatCopied": "Copied",
       "chatCopySignInLink": "Copy the sign-in link",
@@ -28991,7 +29000,6 @@
       "terminalAccountFallbackDescription": "Couldn't use {{selected}}: {{reason}}",
       "errors": {
         "accountsLoadFailed": "Antigravity accounts could not be loaded.",
-        "incompleteAuthConfig": "Antigravity account settings are incomplete. Choose an account type and enter a Google Cloud project and location for Gemini Enterprise.",
         "missingGcpFields": "Enter a Google Cloud project and location."
       },
       "chatBillingDetail": "pay per use",
@@ -29001,7 +29009,14 @@
       "addAdc": "This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.",
       "addInstall": "Install the agy CLI on this host to add an account.",
       "addExpired": "Sign in again to the expired account first.",
-      "addCheck": "Checking Antigravity sign-in availability…"
+      "addCheck": "Checking Antigravity sign-in availability…",
+      "replaceKeyMenu": "Replace key…",
+      "editSettingsMenu": "Edit settings…",
+      "useGoogleInstead": "Use Google account instead",
+      "chatsUseKey": "New chats use this key",
+      "chatsUseLogin": "New chats use this login",
+      "terminalUses": "agy in the terminal uses this account",
+      "chatsUseActive": "New chats use the active account"
     },
     "claude": {
       "added": "Account added. Select it to use it for the next Claude you start.",
@@ -31761,6 +31776,7 @@
       "purposeLabel": "Identity",
       "purposePlaceholder": "Who it is and what it does",
       "upload": "Upload",
+      "usePicture": "Use",
       "pasteHint": "Paste an image with {{shortcut}}",
       "changePicture": "Change picture",
       "validation": {
@@ -32024,7 +32040,8 @@
       },
       "connect": {
         "linked": "Slack linked."
-      }
+      },
+      "setupTitle": "Set up Slack"
     },
     "whoCanAsk": {
       "searching": "Searching…",
@@ -32143,7 +32160,8 @@
       "needYou_other": "{{count}} need you",
       "addAnotherServer": "Add another server",
       "telegram": "Chat with the bot from Telegram groups, forum topics, and direct messages.",
-      "lark": "Chat with the bot from Feishu or Lark groups and direct messages."
+      "lark": "Chat with the bot from Feishu or Lark groups and direct messages.",
+      "title": "Connectors"
     },
     "files": {
       "tab": "Files"
@@ -34037,7 +34055,10 @@
         "moved": "This link was updated somewhere else. Open Share bot again to see it.",
         "unavailable": "Topo Cloud doesn't accept bot shares yet.",
         "avatarRefused": "Topo Cloud refused the bot's picture. Pick another picture, then try again.",
-        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again."
+        "tooLarge": "This bot is too large to share. Leave out some memory or skills, then try again.",
+        "unreachable": "Couldn't reach Topo Cloud. Check your connection and try again.",
+        "newerSchema": "Update Topo to open this shared bot.",
+        "packageInvalid": "This shared bot couldn't be opened. Ask the person who shared it for a new link."
       },
       "duplicateSkill": "Same name, in {{folder}} · not shared",
       "sharedBy": "Shared by {{name}}",
@@ -35175,7 +35196,8 @@
       "shareButton": "Share",
       "viewing": "Viewing {{name}}’s workspace",
       "back": "Back",
-      "backTip": "Back (Esc)"
+      "backTip": "Back (Esc)",
+      "title": "People"
     },
     "offline": "Offline",
     "discord": {
@@ -35281,7 +35303,8 @@
         "title": "Sign out of Discord as @{{username}}?",
         "one": "{{bots}} answers on Discord now. It stops until you sign in as @{{username}} again.",
         "many": "{{bots}} answer on Discord now. They stop until you sign in as @{{username}} again."
-      }
+      },
+      "setupTitle": "Set up Discord"
     },
     "telegram": {
       "setup": {
@@ -35364,7 +35387,8 @@
         "noMatchDetail": "People {{name}} has seen in Telegram appear here. Ask them to send a message in a shared group or DM first.",
         "outsiders": "Anyone else gets a polite reply to ask you.",
         "notYet": "Reconnect Telegram to add people."
-      }
+      },
+      "setupTitle": "Set up Telegram"
     },
     "lark": {
       "setup": {
@@ -36644,5 +36668,9 @@
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
     }
+  },
+  "rightSidebar": {
+    "loadingNamedPanel": "Loading {{panel}}…",
+    "loadingPanel": "Loading panel…"
   }
 }

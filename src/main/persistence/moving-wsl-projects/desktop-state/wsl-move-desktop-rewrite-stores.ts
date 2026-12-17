@@ -31,10 +31,20 @@ export type WslMoveDesktopRewriteStore = WslMoveMainRewriteStore | WslMoveRender
 const STORE_ID_PATTERN = /^[A-Za-z0-9:._-]{1,128}$/
 const MAX_STORES = 256
 
-// Every desktop-rewrite disposition has its store (wsl-move-rewrite-store-coverage.test.ts proves it).
-export const WSL_MOVE_DESKTOP_REWRITE_REGISTRY_COMPLETE: boolean = true
+const stores: WslMoveDesktopRewriteStore[] = []
+let registryComplete = false
 
-let registryComplete = WSL_MOVE_DESKTOP_REWRITE_REGISTRY_COMPLETE
+// A failed lazy startup must leave the journal pending and the same store IDs free for retry.
+export function initializeWslMoveDesktopRewriteStores(register: () => void): void {
+  const start = stores.length
+  try {
+    register()
+    registryComplete = true
+  } catch (error) {
+    stores.length = start
+    throw error
+  }
+}
 
 export function isWslMoveDesktopRewriteRegistryComplete(): boolean {
   return registryComplete
@@ -45,8 +55,6 @@ export function setWslMoveDesktopRewriteRegistryCompleteForTests(complete: boole
   registryComplete = complete
   return previous
 }
-
-const stores: WslMoveDesktopRewriteStore[] = []
 
 /** Main stores run in registration order; renderer acknowledgements can arrive independently. */
 export function registerWslMoveDesktopRewriteStore(store: WslMoveDesktopRewriteStore): void {
@@ -82,5 +90,5 @@ export function pendingWslMoveDesktopRewriteStores(
 
 export function resetWslMoveDesktopRewriteStoresForTests(): void {
   stores.length = 0
-  registryComplete = WSL_MOVE_DESKTOP_REWRITE_REGISTRY_COMPLETE
+  registryComplete = false
 }

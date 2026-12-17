@@ -38,6 +38,8 @@ export type KeptCodexTurn = {
   /** Codex's own times (seconds), when it reports them. */
   startedAt?: number | null
   completedAt?: number | null
+  /** Codex's structured turn error when `status === 'failed'`. */
+  error?: unknown
   /** Its commands still running, seeded into the translator under these rows. */
   running?: { itemId: string; identity: AgentJournalItemIdentity }[]
   /** A helper whose saved card already read settled: its end isn't restated (its times stand). */
@@ -251,7 +253,7 @@ export function settleKeptCodexHelperTurns(
   primaryThreadId: string,
   turns: readonly KeptCodexTurn[]
 ): void {
-  for (const { threadId, turnId, status, items, completedAt } of turns) {
+  for (const { threadId, turnId, status, items, completedAt, error } of turns) {
     if (threadId === primaryThreadId || status === null || status === 'inProgress') {
       continue
     }
@@ -263,7 +265,15 @@ export function settleKeptCodexHelperTurns(
       notify('item/completed', { threadId, turnId, item })
     }
     const ended = typeof completedAt === 'number' ? { completedAt } : {}
-    notify('turn/completed', { threadId, turn: { id: turnId, status, items: [], ...ended } })
+    const failed = error != null ? { error } : {}
+    translator.handle({
+      type: 'notification',
+      sessionId,
+      threadId,
+      method: 'turn/completed',
+      ...(typeof completedAt === 'number' ? { observedAt: completedAt * 1000 } : {}),
+      params: { threadId, turn: { id: turnId, status, items: [], ...ended, ...failed } }
+    })
   }
   translator.flush()
 }

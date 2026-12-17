@@ -4607,7 +4607,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Funktionsweise von Linear in Topo, Einrichtungscheckliste, Agenten-Skill und Beispiel-Prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Experimentelle Topo-Plugins installieren und verwalten.",
+        "pluginsDescription": "Topo-Plugins installieren und verwalten.",
         "tasksDescription": "Anbieter verbinden, den Linear-Skill installieren und festlegen, was unter „Aufgaben“ angezeigt wird.",
         "artifactsTitle": "Artefakte",
         "artifactsDescription": "HTML- und Markdown-Dateien mit dem Team teilen und ihre öffentlichen Links verwalten.",
@@ -5686,6 +5686,8 @@
         "linearModeHasWorktree": "Mit Arbeitsbereich",
         "linearModeHasWorktreeTooltip": "Mit einem Topo-Arbeitsbereich verknüpfte Linear-Issues",
         "linearEmptyHasWorktree": "Es sind noch keine Linear-Issues mit einem Topo-Arbeitsbereich verknüpft. Die Arbeit aus einem Linear-Issue starten, damit es hier erscheint.",
+        "linearDueDate": "Fällig am {{date}}",
+        "linearOverdue": "Überfällig · {{date}}",
         "linearOpenAttachedWorkspace": "Mit {{value0}} verknüpften Arbeitsbereich öffnen",
         "linearWorktreesColumn": "Arbeitsbereiche",
         "jiraBoardEmptyColumn": "Keine Issues",
@@ -14849,7 +14851,6 @@
           "description": "Topo-Plugins installieren und verwalten. Plugins laufen auf diesem Computer, auch für SSH-Arbeitsbereiche.",
           "logsFailed": "Plugin-Protokolle konnten nicht geladen werden.",
           "rollbackFailed": "Dieses Plugin konnte nicht zurückgesetzt werden. Möglicherweise ist keine vorherige unveränderliche Version verfügbar.",
-          "alpha": "Alpha",
           "fileTypeSuggestionsLabel": "Plugins für unbekannte Dateien vorschlagen",
           "restartFailed": "{{value0}} konnte nicht neu gestartet werden."
         },
@@ -14892,7 +14893,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Experimentelle Topo-Plugins installieren und verwalten.",
+            "description": "Topo-Plugins installieren und verwalten.",
             "install": "Plugin installieren",
             "permissions": "Plugin-Berechtigungen",
             "logs": "Plugin-Protokolle",
@@ -16306,9 +16307,6 @@
           "updateNeedsReview": "Update muss geprüft werden",
           "updatedTo": "Auf {{value0}} aktualisiert",
           "devUnverified": "Dev · nicht verifiziert"
-        },
-        "PluginsAlphaNotice": {
-          "body": "Die Plugin-Schnittstelle kann sich ändern. Rechne mit Feinheiten."
         },
         "PluginStatus": {
           "needsReview": "Muss geprüft werden",
@@ -21759,6 +21757,7 @@
       "BrowserPane": {
         "streamConnectionLost": "Die Verbindung zum entfernten Server wurde unterbrochen.",
         "streamConnectionUnreachable": "Der entfernte Server ist nicht erreichbar.",
+        "streamBrowserConnectionLost": "Verbindung zum entfernten Browser verloren.",
         "streamBrowserUnavailable": "Der entfernte Browser ist nicht verfügbar. Seine Einrichtung auf dem Server prüfen.",
         "streamRestartFailed": "Der Stream des entfernten Browsers konnte nicht neu gestartet werden.",
         "streamCapabilityUnsupported": "Die ausgewählte Laufzeitumgebung unterstützt kein Streaming entfernter Browser."
@@ -23832,8 +23831,6 @@
         "openRun": "Ausführung öffnen",
         "notRead": "{{name}} hat das noch nicht gelesen. Es wird mit deiner nächsten Nachricht gesendet.",
         "read": "{{name}} hat das mit deiner nächsten Nachricht gelesen.",
-        "sentWithOne": "Mit 1 Automatisierungsergebnis gesendet",
-        "sentWithMany": "Mit {{count}} Automatisierungsergebnissen gesendet",
         "cleared": "Ist eingetroffen, bevor der Chat geleert wurde. Es wird nicht an {{name}} gesendet."
       },
       "slashCommandDescriptions": {
@@ -24022,9 +24019,7 @@
         "copyFailed": "Kopieren fehlgeschlagen",
         "copyIdentity": "{{value0}} kopieren",
         "detachedCommit": "Commit {{head}} (kein Branch)",
-        "mainCheckout": "Haupt-Checkout",
-        "turnWorking": "Warte, bis dieser Durchgang fertig ist.",
-        "worktree": "Worktree"
+        "turnWorking": "Warte, bis dieser Durchgang fertig ist."
       },
       "creationChatNotOpened": "Dein Worktree ist bereit, aber der Chat konnte nicht geöffnet werden. Erneut versuchen, um ihn mit deiner Nachricht zu öffnen.",
       "explicitChatWindows": "Der Chat dieses Agenten ist unter Windows noch nicht verfügbar. Öffne ihn stattdessen in einem Terminal.",
@@ -24109,12 +24104,12 @@
         "recover": "Erstellung prüfen"
       },
       "usage": {
-        "description": "Nutzung für das Codex-Konto dieses Chats anzeigen",
-        "loading": "Codex-Nutzung wird geladen…",
-        "failed": "Die Codex-Nutzung konnte nicht geladen werden. Erneut versuchen.",
+        "description": "Konto und Nutzung für diesen Chat anzeigen",
+        "loading": "{{provider}}-Nutzung wird geladen…",
+        "failed": "Die {{provider}}-Nutzung konnte nicht geladen werden.",
         "codexVersion": "Diese Codex-Version meldet keine Nutzung. Codex aktualisieren.",
         "apiKeyAuth": "Die Codex-Nutzung ist mit einem API-Schlüssel nicht verfügbar. Zum Anzeigen der Nutzung bei Codex mit einem ChatGPT-Konto anmelden.",
-        "title": "Codex-Nutzung",
+        "title": "{{provider}}-Nutzung",
         "account": "Von diesem Chat verwendetes Konto",
         "retry": "Erneut versuchen",
         "resetFailed": "Die Codex-Limits konnten nicht zurückgesetzt werden. Erneut versuchen.",
@@ -24125,7 +24120,14 @@
           "nothingToReset": "Derzeit gibt es nichts zurückzusetzen.",
           "noCredit": "Für dieses Konto ist kein Codex-Credit zum Zurücksetzen mehr übrig.",
           "alreadyRedeemed": "Dieser Credit zum Zurücksetzen wurde bereits verwendet."
-        }
+        },
+        "noQuota": "Für dieses Konto ist kein Kontingent verfügbar.",
+        "claudeAccount": "Claude-Konto",
+        "googleAccount": "Gespeichertes Google-Konto",
+        "customAuth": "API-Schlüssel oder benutzerdefinierter Endpunkt",
+        "geminiKey": "Gemini-API-Schlüssel",
+        "signedOut": "Nicht angemeldet",
+        "unknown": "Konto nicht verfügbar"
       },
       "cardKindHidden": {
         "description": "Das kannst du jederzeit hier ändern:",
@@ -24845,7 +24847,8 @@
         "notHeld": "Konnte nicht erneut gesendet werden"
       },
       "needsYou": {
-        "tag": "Braucht dich"
+        "tag": "Braucht dich",
+        "answered": "Beantwortet"
       },
       "botFold": {
         "count": "{{count}} Updates",
@@ -27528,7 +27531,6 @@
       "switched": "Zu {{account}} gewechselt",
       "switchedDescription": "Neue Chats verwenden dieses Konto ab sofort. Chats mit laufendem Durchgang wechseln bei ihrer nächsten Nachricht.",
       "switchFailedToast": "Antigravity-Konto konnte nicht aktualisiert werden.",
-      "authMethod": "Anmelden mit",
       "personal": "Google-Konto",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google-Cloud-Projekt",
@@ -27583,8 +27585,6 @@
       "description": "Chats und agy im Terminal teilen sich die Google-Konten von agy. Chats können sich stattdessen mit einem Gemini-API-Schlüssel oder über gcloud anmelden.",
       "descriptionWindows": "Chats und agy im Terminal teilen sich die Google-Konten von agy. Ein Wechsel gilt für die standardmäßige agy-Anmeldung des Hosts. Chats können sich stattdessen mit einem Gemini-API-Schlüssel oder über gcloud anmelden.",
       "signInGoogle": "Mit Google anmelden",
-      "addAccount": "Konto hinzufügen",
-      "addAccountInApp": "Melde dich bei einem weiteren Google-Konto an. Beide bleiben hier gespeichert, sodass du zwischen ihnen wechseln kannst.",
       "chatCancelSignIn": "Anmeldung abbrechen",
       "chatCopied": "Kopiert",
       "chatCopySignInLink": "Anmeldelink kopieren",
@@ -32994,7 +32994,10 @@
         "moved": "Dieser Link wurde an anderer Stelle aktualisiert. Öffne „Bot teilen…“ erneut, um ihn zu sehen.",
         "unavailable": "Topo Cloud nimmt noch keine geteilten Bots an.",
         "avatarRefused": "Topo Cloud hat das Bild des Bots abgelehnt. Wähle ein anderes Bild und versuche es erneut.",
-        "tooLarge": "Dieser Bot ist zu groß zum Teilen. Lass einen Teil des Gedächtnisses oder einige Skills weg und versuche es erneut."
+        "tooLarge": "Dieser Bot ist zu groß zum Teilen. Lass einen Teil des Gedächtnisses oder einige Skills weg und versuche es erneut.",
+        "unreachable": "Topo Cloud konnte nicht erreicht werden. Prüfe deine Verbindung und versuche es erneut.",
+        "newerSchema": "Aktualisiere Topo, um diesen geteilten Bot zu öffnen.",
+        "packageInvalid": "Dieser geteilte Bot konnte nicht geöffnet werden. Bitte die Person, die ihn geteilt hat, um einen neuen Link."
       },
       "duplicateSkill": "Gleicher Name, in {{folder}} · nicht geteilt",
       "invite": {

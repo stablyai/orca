@@ -72,7 +72,7 @@ export async function activateBackendRuntime(
   const { buildTopodServeReadiness } = await import('../topod/serve-startup/topod-serve-readiness')
   const { createTopodProfileStateStartup } =
     await import('../topod/profile-state/topod-profile-state-startup')
-  const { daemonOwnsFreshPersistentPtys } =
+  const { daemonOwnsFreshPersistentPtys, getDaemonProvider } =
     await import('../daemon/providers/lifecycle/daemon-provider-state')
   const { resolveDaemonSessionScrollbackRows } =
     await import('../daemon/sessions/daemon-session-scrollback-window')
@@ -131,9 +131,7 @@ export async function activateBackendRuntime(
   await timed('worktree-removals', () => prepareWorktreeRemovalsForStore(profileStore))
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
   const observedStatusCapture = new AgentStatusObservedPaneIdentityCapture(observedPaneIdentities)
-  uninstallObservedStatusIdentity = agentHookServer.subscribeEnrichedStatus((e) =>
-    observedStatusCapture.observe(e)
-  )
+  uninstallObservedStatusIdentity = observedStatusCapture.subscribe(agentHookServer)
   const { startTopodStats } = await import('../topod/host-runtime/topod-stats')
   const stats = startTopodStats(runtimeUserDataPath, agentHookServer, registerCleanup, profileStore)
   await startTopodAgentHookServer(agentHookServer, {
@@ -200,7 +198,8 @@ export async function activateBackendRuntime(
     pairedEnvironments: pairedEnvironments.runtimeOptions,
     desktopHost: host.desktopTerminal,
     ptyHost: {
-      canRecoverPersistentLocalPtys: () => daemonOwnsFreshPersistentPtys(),
+      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null,
+      areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
       headlessTerminalScrollbackRows: resolveDaemonSessionScrollbackRows()
     },
     applySessionSearchSettings: (before, after) => {

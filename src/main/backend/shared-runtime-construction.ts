@@ -8,6 +8,7 @@ import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/c
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { TopoRuntimeService } from '../runtime/topo-runtime'
+import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
   AgentStatusObservedPaneIdentities,
   type AgentStatusObservedPaneIdentityCapture
@@ -114,6 +115,12 @@ export function createSharedTopoRuntime(
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
   const runtime = new TopoRuntimeService(options.store, options.stats, deps)
+  if (options.ptyHost?.awaitLocalPtyProviderStartup) {
+    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+  }
+  if (options.ptyHost?.areFreshLocalPtysPersistent) {
+    setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
+  }
   return { runtime, observedPaneIdentities }
 }
 
@@ -135,7 +142,9 @@ export function bindSharedRuntimeAgentHooks(
   const unsubscribeDrop = agentHookServer.subscribeStatusDrop((paneKey) =>
     runtime.forgetHookStatusResume({ paneKey })
   )
-  observedStatusCapture?.attach(runtime, recordResume)
+  observedStatusCapture?.attach(runtime, recordResume, (clear) =>
+    runtime.forgetHookStatusResume(clear)
+  )
   return () => {
     unsubscribeEnriched()
     unsubscribeClear()

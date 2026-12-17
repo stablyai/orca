@@ -6,6 +6,10 @@ import type { StructuredAgentSessionHostDeps } from '../../../native-chat/agent-
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import type { StructuredAgentSessionTransportOverrides } from './structured-agent-session-transport-overrides'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type {
+  CodexPreparedLaunchAccount,
+  CodexStructuredLaunchPartDeps
+} from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAttentionMobileDelivery } from '../lifecycle/structured-agent-session-mobile-attention'
 import type {
@@ -18,7 +22,6 @@ import type { RuntimeAgentAccountHomeResolver } from '../model-catalog/structure
 import type { ClaudeCliFlagSupport } from '../../../claude/cli-capabilities/claude-cli-flag-support'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { AgentSessionStatusSummary } from '../../../../shared/agent-session/agent-session-wire'
-import type { CodexStructuredLaunchPartDeps } from '../../../codex/structured/launch/codex-structured-launch-resolution'
 import type { ClaudeStructuredLaunchPartDeps } from '../../../claude/structured/launch/claude-structured-launch-resolution'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type { LinkedSkills } from '../../../native-chat/native-chat-skill-roots'
@@ -190,7 +193,7 @@ export type StructuredAgentSessionRuntimeDeps = StructuredAgentSessionTransportO
   prepareLaunchAccountHome?: (
     record: AgentSessionRecord,
     launchDirectory: string
-  ) => Promise<AgentSessionAccountHome | null>
+  ) => Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null>
 } & Pick<
     StructuredAgentSessionHostDeps,
     | 'onRequestFailure'

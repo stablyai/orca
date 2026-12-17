@@ -4607,7 +4607,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear'ın Topo'da nasıl çalıştığı, kurulum kontrol listesi, ajan becerisi ve örnek istemler.",
         "pluginsTitle": "Eklentiler",
-        "pluginsDescription": "Deneysel Topo eklentilerini yükleyin ve yönetin.",
+        "pluginsDescription": "Topo eklentilerini yükleyin ve yönetin.",
         "tasksDescription": "Sağlayıcıları bağlayın, Linear becerisini yükleyin ve Görevler bölümünde nelerin görüneceğini seçin.",
         "artifactsTitle": "Artifact'ler",
         "artifactsDescription": "HTML ve Markdown dosyalarını ekibinizle paylaşın ve genel bağlantılarını yönetin.",
@@ -5685,6 +5685,8 @@
         "linearModeHasWorktree": "Çalışma Alanı Var",
         "linearModeHasWorktreeTooltip": "Bir Topo çalışma alanına bağlı Linear kayıtları",
         "linearEmptyHasWorktree": "Henüz bir Topo çalışma alanına bağlı Linear sorunu yok. Burada görmek için bir Linear sorunu üzerinden çalışmaya başlayın.",
+        "linearDueDate": "Son tarih {{date}}",
+        "linearOverdue": "Gecikmiş · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}} öğesine bağlı çalışma alanını aç",
         "linearWorktreesColumn": "Çalışma Alanları",
         "jiraBoardEmptyColumn": "Sorun yok",
@@ -14855,7 +14857,6 @@
           "description": "Topo eklentilerini yükleyin ve yönetin. Eklentiler, SSH çalışma alanları için bile bu bilgisayarda çalışır.",
           "logsFailed": "Eklenti günlükleri yüklenemedi.",
           "rollbackFailed": "Bu eklenti geri alınamadı. Önceki değiştirilemez bir sürüm mevcut olmayabilir.",
-          "alpha": "Alfa",
           "fileTypeSuggestionsLabel": "Bilinmeyen dosyalar için eklenti öner",
           "restartFailed": "{{value0}} yeniden başlatılamadı."
         },
@@ -14898,7 +14899,7 @@
         "plugins": {
           "search": {
             "title": "Eklentiler",
-            "description": "Deneysel Topo eklentilerini yükleyin ve yönetin.",
+            "description": "Topo eklentilerini yükleyin ve yönetin.",
             "install": "eklenti yükle",
             "permissions": "eklenti izinleri",
             "logs": "eklenti günlükleri",
@@ -16266,9 +16267,6 @@
           "updateNeedsReview": "Güncellemenin incelenmesi gerekiyor",
           "updatedTo": "{{value0}} sürümüne güncellendi",
           "devUnverified": "Geliştirme · doğrulanmadı"
-        },
-        "PluginsAlphaNotice": {
-          "body": "Eklenti arayüzü değişebilir. Bazı pürüzler olabilir."
         },
         "PluginStatus": {
           "needsReview": "İnceleme gerekiyor",
@@ -21762,6 +21760,7 @@
       "BrowserPane": {
         "streamConnectionLost": "Uzak sunucuyla bağlantı kesildi.",
         "streamConnectionUnreachable": "Uzak sunucuya ulaşılamıyor.",
+        "streamBrowserConnectionLost": "Uzak tarayıcıyla bağlantı kesildi.",
         "streamBrowserUnavailable": "Uzak tarayıcı kullanılamıyor. Sunucudaki kurulumunu kontrol edin.",
         "streamRestartFailed": "Uzak tarayıcı akışı yeniden başlatılamadı.",
         "streamCapabilityUnsupported": "Seçilen çalışma zamanı uzak tarayıcı akışını desteklemiyor."
@@ -23825,8 +23824,6 @@
         "openRun": "Çalıştırmayı aç",
         "notRead": "{{name}} bunu henüz okumadı. Sonraki mesajınızla birlikte gönderilecek.",
         "read": "{{name}} bunu sonraki mesajınızla birlikte okudu.",
-        "sentWithOne": "1 otomasyon sonucuyla birlikte gönderildi",
-        "sentWithMany": "{{count}} otomasyon sonucuyla birlikte gönderildi",
         "cleared": "Sohbet temizlenmeden önce ulaştı. {{name}} bunu görmeyecek."
       },
       "githubPeek": {
@@ -24053,9 +24050,7 @@
         "copyFailed": "Kopyalanamadı",
         "copyIdentity": "{{value0}} kopyala",
         "detachedCommit": "Commit {{head}} (dal değil)",
-        "mainCheckout": "Ana çalışma kopyası",
-        "turnWorking": "Bu sohbet turunun bitmesini bekleyin.",
-        "worktree": "Worktree"
+        "turnWorking": "Bu sohbet turunun bitmesini bekleyin."
       },
       "explicitChatWindows": "Bu ajanın sohbeti henüz Windows'ta kullanılamıyor. Bunun yerine bir terminalde açın.",
       "fork": {
@@ -24139,14 +24134,14 @@
         "recover": "Oluşturmayı kontrol et"
       },
       "usage": {
-        "description": "Bu sohbette kullanılan Codex hesabının kullanım bilgilerini göster",
-        "loading": "Codex kullanım bilgileri yükleniyor…",
-        "failed": "Codex kullanım bilgileri yüklenemedi. Yeniden deneyin.",
+        "description": "Bu sohbetin hesabını ve kullanımını göster",
+        "loading": "{{provider}} kullanımı yükleniyor…",
+        "failed": "{{provider}} kullanımı yüklenemedi.",
         "codexVersion": "Bu Codex sürümü kullanım bilgilerini bildirmiyor. Codex’i güncelleyin.",
         "apiKeyAuth": "API anahtarıyla Codex kullanım bilgileri görüntülenemez. Kullanım bilgilerini görmek için Codex’te bir ChatGPT hesabıyla oturum açın.",
-        "title": "Codex kullanımı",
+        "title": "{{provider}} kullanımı",
         "account": "Bu sohbetin kullandığı hesap",
-        "retry": "Yeniden dene",
+        "retry": "Tekrar dene",
         "resetFailed": "Codex kullanım sınırları sıfırlanamadı. Yeniden deneyin.",
         "confirmReset": "{{account}} hesabı için bir Codex hız sınırı sıfırlama kredisi kullanılır ve hesabın mevcut kullanım sınırı hemen sıfırlanır.",
         "sharedAccount": "Geçerli ortak hesap",
@@ -24155,7 +24150,14 @@
           "nothingToReset": "Şu anda sıfırlanacak bir sınır yok.",
           "noCredit": "Bu hesapta Codex kullanım sınırını sıfırlamak için kredi kalmadı.",
           "alreadyRedeemed": "Bu sıfırlama kredisi zaten kullanıldı."
-        }
+        },
+        "noQuota": "Bu hesap için kota bilgisi mevcut değil.",
+        "claudeAccount": "Claude hesabı",
+        "googleAccount": "Kayıtlı Google hesabı",
+        "customAuth": "API anahtarı veya özel uç nokta",
+        "geminiKey": "Gemini API anahtarı",
+        "signedOut": "Oturum açılmadı",
+        "unknown": "Hesap kullanılamıyor"
       },
       "ciResultLine": {
         "failingLead": "CI başarısız:",
@@ -24848,7 +24850,8 @@
         "notHeld": "Yeniden gönderilemedi"
       },
       "needsYou": {
-        "tag": "Sizden işlem bekliyor"
+        "tag": "Sizden işlem bekliyor",
+        "answered": "Yanıtlandı"
       },
       "botFold": {
         "count": "{{count}} güncelleme",
@@ -27539,7 +27542,6 @@
         "google": "google",
         "accounts": "hesaplar"
       },
-      "authMethod": "Şununla oturum aç",
       "personal": "Google hesabı",
       "gcpProject": "Google Cloud projesi",
       "settingsIncomplete": "Bir Antigravity hesap türü seçin ve Google Cloud projesini ve konumunu girin.",
@@ -27591,8 +27593,6 @@
       "description": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "descriptionWindows": "Sohbetler ve terminaldeki agy, agy'nin Google hesaplarını paylaşır. Geçiş, ana makinenin varsayılan agy kimlik bilgisine uygulanır. Sohbetler bunun yerine Gemini API anahtarı veya gcloud ile oturum açabilir.",
       "signInGoogle": "Google ile oturum aç",
-      "addAccount": "Hesap ekle",
-      "addAccountInApp": "Başka bir Google hesabında oturum açın. Aralarında geçiş yapabilmeniz için ikisi de burada kayıtlı kalır.",
       "chatCancelSignIn": "Oturum açmayı iptal et",
       "chatCopied": "Kopyalandı",
       "chatCopySignInLink": "Oturum açma bağlantısını kopyala",
@@ -32002,7 +32002,10 @@
         "moved": "Bu bağlantı başka bir yerde güncellendi. Güncel hâlini görmek için “Botu paylaş”ı yeniden açın.",
         "unavailable": "Topo Cloud henüz bot paylaşımlarını kabul etmiyor.",
         "avatarRefused": "Topo Cloud botun resmini kabul etmedi. Başka bir resim seçip yeniden deneyin.",
-        "tooLarge": "Bu bot paylaşılamayacak kadar büyük. Bazı bellek dosyalarını veya becerileri paylaşım dışında bırakıp yeniden deneyin."
+        "tooLarge": "Bu bot paylaşılamayacak kadar büyük. Bazı bellek dosyalarını veya becerileri paylaşım dışında bırakıp yeniden deneyin.",
+        "unreachable": "Topo Cloud'a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "newerSchema": "Bu paylaşılan botu açmak için Topo'yı güncelleyin.",
+        "packageInvalid": "Bu paylaşılan bot açılamadı. Paylaşan kişiden yeni bir bağlantı isteyin."
       },
       "shareBot": "Botu paylaş…",
       "manageSharing": "Paylaşımı yönet…",

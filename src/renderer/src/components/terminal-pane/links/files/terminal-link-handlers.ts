@@ -16,9 +16,9 @@ import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-des
 import {
   fileLinkTargetExists,
   mayCheckFileLinkTargetUnprompted,
-  repoRootFileLinkHost,
   resolveFileLinkTarget
 } from './terminal-file-link-target'
+import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
 import {
   rangeForParsedFileLink,
   type WrappedLogicalLine
@@ -196,14 +196,20 @@ export function createFilePathLinkProvider(
 
       const pathExists = createTerminalPathExistenceBatch()
       const linkHost = paneFileLinkHost(deps, paneId, cwd)
-      const repoRootHost = rowLinks.some(({ fromRepoRoot }) => fromRepoRoot)
-        ? repoRootFileLinkHost(linkHost)
-        : null
       const terminalHandle = deps.getRuntimeTerminalHandleForPane?.(paneId) ?? null
+      const repoRootHost = probeRepoRootFileLinkHost(
+        linkHost,
+        rowLinks.flatMap(({ parsed, fromRepoRoot }) => (fromRepoRoot ? [parsed] : [])),
+        pathExistsCache,
+        pathExists,
+        terminalHandle
+      )
       // A rejected wrapped-path guess must not hide verified sibling paths.
       void Promise.allSettled(
         rowLinks.map(async ({ logicalLine, parsed, range, fromRepoRoot }) => {
-          const resolveHost = fromRepoRoot ? repoRootHost : linkHost
+          const knownHost = fromRepoRoot ? repoRootHost : linkHost
+          // Why: awaiting a host the cache already knew would miss this turn's batched host request.
+          const resolveHost = knownHost instanceof Promise ? await knownHost : knownHost
           const target = resolveHost && resolveFileLinkTarget(parsed, resolveHost)
           if (!target || !mayCheckFileLinkTargetUnprompted(target, linkHost)) {
             return null

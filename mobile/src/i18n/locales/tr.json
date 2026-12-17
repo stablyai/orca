@@ -9198,7 +9198,10 @@
         "moved": "Bu bağlantı başka bir yerde güncellendi. Güncel hâlini görmek için “Botu paylaş”ı yeniden açın.",
         "unavailable": "Topo Cloud henüz bot paylaşımını desteklemiyor.",
         "avatarRefused": "Topo Cloud botun görselini kabul etmedi. Başka bir görsel seçip yeniden deneyin.",
-        "tooLarge": "Bu bot paylaşılamayacak kadar büyük. Bazı bellek dosyalarını veya becerileri paylaşım dışında bırakıp yeniden deneyin."
+        "tooLarge": "Bu bot paylaşılamayacak kadar büyük. Bazı bellek dosyalarını veya becerileri paylaşım dışında bırakıp yeniden deneyin.",
+        "unreachable": "Topo Cloud'a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
+        "newerSchema": "Bu paylaşılan botu açmak için Topo'yı güncelleyin.",
+        "packageInvalid": "Bu paylaşılan bot açılamadı. Paylaşan kişiden yeni bir bağlantı isteyin."
       },
       "reconnect": "Paylaşmak için Topo’da yeniden oturum açın.",
       "flag": {

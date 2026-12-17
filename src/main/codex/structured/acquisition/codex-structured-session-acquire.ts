@@ -255,11 +255,12 @@ export async function acquireCodexStructuredSession(input: {
       acquisition.drain()
       translator?.dispose()
     }
-    const acquired = codexRunAccount(launch, connection.relay)
+    const launchAccount = codexRunAccount(launch, connection)
     attempt.open = (openInput) => {
-      const codexHome = acquired.reattached
-        ? agentSessionAccountHomePath(openInput.accountHome ?? null)
-        : launch.codexHome
+      const codexHome =
+        launchAccount.kind === 'kept'
+          ? agentSessionAccountHomePath(openInput.accountHome ?? null)
+          : launch.codexHome
       account = codexHome ? deps.resolveAccountKind?.(codexHome) : undefined
       return openCodexStructuredSession(
         {
@@ -283,7 +284,7 @@ export async function acquireCodexStructuredSession(input: {
         openInput
       )
     }
-    return { process, acquisitionGeneration, ...acquired }
+    return { process, acquisitionGeneration, launchAccount }
   } catch (error) {
     acquisitions.endings.retire(sessionId, acquisitionGeneration)
     if (sessions.get(sessionId)?.connection !== acquisition.connection) {

@@ -25,7 +25,7 @@ import { BotAvatar } from './BotAvatar'
 import { BotGroupFaces } from './BotGroupFaces'
 import { openBotFromSidebar } from './BotRow'
 import { BotRowContextMenuContent } from './BotRowContextMenu'
-import { BotPreviewPip } from './bot-preview-indicators'
+import { BotPreviewWorkingRing } from './bot-preview-indicators'
 import { botSidebarEntryKey } from './bot-sidebar-entry-keys'
 import type { useBotPreviewFacts } from './BotCollapsedPreview'
 
@@ -158,7 +158,7 @@ export function BotSidebarGrid({
                   )}
                 >
                   <BotAvatar bot={entry.bot} className="size-10 rounded-full text-sm" />
-                  <BotPreviewPip signal={signal} />
+                  {signal === 'working' ? <BotPreviewWorkingRing /> : null}
                 </span>
                 <span
                   className={cn(

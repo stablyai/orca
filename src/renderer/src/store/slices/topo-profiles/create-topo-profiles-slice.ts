@@ -21,12 +21,15 @@ export type TopoProfilesSlice = TopoProfilesAuthActions & {
   activeTopoProfileId: string | null
   topoProfileAuthStatus: TopoProfileAuthStatus | null
   topoProfileAuthStatusError: string | null
+  topoProfileAuthStatusLoading: boolean
   topoProfileSignInProgress: TopoCloudSignInProgress | null
   topoProfilesMultiProfileUi: boolean
   topoProfilesLoading: boolean
   topoProfileSwitching: boolean
   fetchTopoProfiles: () => Promise<void>
-  fetchTopoProfileAuthStatus: () => Promise<TopoProfileAuthStatus | null>
+  fetchTopoProfileAuthStatus: (
+    reason?: 'initial' | 'retry' | 'refresh'
+  ) => Promise<TopoProfileAuthStatus | null>
   createLocalTopoProfile: (name?: string) => Promise<TopoProfileSummary | null>
   switchTopoProfile: (profileId: string) => Promise<SwitchTopoProfileResult | null>
   transferTopoProfileProject: (
@@ -44,6 +47,50 @@ function formatAuthStatusError(err: unknown): string {
   )
 }
 
+const createAuthStatusReader: StateCreator<
+  AppState,
+  [],
+  [],
+  TopoProfilesSlice['fetchTopoProfileAuthStatus']
+> = (set, get) => {
+  let pending: Promise<TopoProfileAuthStatus | null> | null = null
+
+  return (reason = 'refresh') => {
+    const { topoProfileAuthStatus, topoProfileAuthStatusError } = get()
+    if (reason === 'initial' && (topoProfileAuthStatus || topoProfileAuthStatusError)) {
+      return Promise.resolve(topoProfileAuthStatus)
+    }
+    // Gate mounts and retries share a read. An auth-change notification needs a fresh snapshot.
+    if (pending && reason !== 'refresh') {
+      return pending
+    }
+    const request = Promise.resolve()
+      .then(() => window.api.topoProfiles.authStatus())
+      .then((status) => {
+        if (pending === request) {
+          set({ topoProfileAuthStatus: status, topoProfileAuthStatusError: null })
+        }
+        return status
+      })
+      .catch((err: unknown) => {
+        if (pending === request) {
+          console.error('Failed to fetch Topo profile auth status:', err)
+          set({ topoProfileAuthStatusError: formatAuthStatusError(err) })
+        }
+        return null
+      })
+      .finally(() => {
+        if (pending === request) {
+          pending = null
+          set({ topoProfileAuthStatusLoading: false })
+        }
+      })
+    pending = request
+    set({ topoProfileAuthStatusLoading: true })
+    return request
+  }
+}
+
 export const createTopoProfilesSlice: StateCreator<AppState, [], [], TopoProfilesSlice> = (
   set,
   get,
@@ -53,6 +100,7 @@ export const createTopoProfilesSlice: StateCreator<AppState, [], [], TopoProfile
   activeTopoProfileId: null,
   topoProfileAuthStatus: null,
   topoProfileAuthStatusError: null,
+  topoProfileAuthStatusLoading: false,
   topoProfileSignInProgress: null,
   topoProfilesMultiProfileUi: false,
   topoProfilesLoading: false,
@@ -61,40 +109,23 @@ export const createTopoProfilesSlice: StateCreator<AppState, [], [], TopoProfile
   fetchTopoProfiles: async () => {
     set({ topoProfilesLoading: true })
     try {
-      const [state, authStatus] = await Promise.all([
+      const [state] = await Promise.all([
         window.api.topoProfiles.list(),
-        window.api.topoProfiles.authStatus()
+        get().fetchTopoProfileAuthStatus('initial')
       ])
       set({
         activeTopoProfileId: state.activeProfileId,
         topoProfiles: state.profiles,
-        topoProfilesMultiProfileUi: state.multiProfileUi,
-        topoProfileAuthStatus: authStatus,
-        topoProfileAuthStatusError: null,
-        topoProfilesLoading: false
+        topoProfilesMultiProfileUi: state.multiProfileUi
       })
     } catch (err) {
       console.error('Failed to fetch Topo profiles:', err)
-      set({
-        topoProfilesLoading: false,
-        ...(get().topoProfileAuthStatus === null
-          ? { topoProfileAuthStatusError: formatAuthStatusError(err) }
-          : {})
-      })
+    } finally {
+      set({ topoProfilesLoading: false })
     }
   },
 
-  fetchTopoProfileAuthStatus: async () => {
-    try {
-      const authStatus = await window.api.topoProfiles.authStatus()
-      set({ topoProfileAuthStatus: authStatus, topoProfileAuthStatusError: null })
-      return authStatus
-    } catch (err) {
-      console.error('Failed to fetch Topo profile auth status:', err)
-      set({ topoProfileAuthStatusError: formatAuthStatusError(err) })
-      return null
-    }
-  },
+  fetchTopoProfileAuthStatus: createAuthStatusReader(set, get, api),
 
   createLocalTopoProfile: async (name) => {
     try {

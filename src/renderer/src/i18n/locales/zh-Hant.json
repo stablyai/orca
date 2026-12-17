@@ -4765,7 +4765,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Linear 在 Topo 中的工作方式、設定清單、代理程式技能和提示詞範例。",
         "pluginsTitle": "外掛",
-        "pluginsDescription": "安裝和管理實驗性 Topo 外掛。",
+        "pluginsDescription": "安裝和管理 Topo 外掛。",
         "tasksDescription": "連線供應商、安裝 Linear 技能並選擇要在任務中顯示的內容。",
         "artifactsTitle": "成品",
         "artifactsDescription": "與團隊分享 HTML 和 Markdown 檔案，並管理公開連結。",
@@ -5847,6 +5847,8 @@
         "linearModeHasWorktree": "有工作區",
         "linearModeHasWorktreeTooltip": "已關聯 Topo 工作區的 Linear 工單",
         "linearEmptyHasWorktree": "還沒有關聯到 Topo 工作區的 Linear 工單。從 Linear 議題開始工作後會顯示在這裡。",
+        "linearDueDate": "{{date}} 截止",
+        "linearOverdue": "已逾期 · {{date}}",
         "linearOpenAttachedWorkspace": "開啟關聯到 {{value0}} 的工作區",
         "linearWorktreesColumn": "工作區",
         "jiraBoardEmptyColumn": "沒有議題",
@@ -15092,7 +15094,6 @@
           "description": "安裝和管理 Topo 外掛。外掛在此電腦上執行，即使是 SSH 工作區也是如此。",
           "logsFailed": "無法載入外掛日誌。",
           "rollbackFailed": "無法將此外掛回復舊版。先前不可變更的版本可能無法取得。",
-          "alpha": "Alpha",
           "fileTypeSuggestionsLabel": "為無法辨識的檔案建議外掛",
           "restartFailed": "無法重新啟動 {{value0}}。"
         },
@@ -15135,7 +15136,7 @@
         "plugins": {
           "search": {
             "title": "外掛",
-            "description": "安裝和管理實驗性 Topo 外掛。",
+            "description": "安裝和管理 Topo 外掛。",
             "install": "安裝外掛",
             "permissions": "外掛權限",
             "logs": "外掛日誌",
@@ -16551,9 +16552,6 @@
           "updateNeedsReview": "更新需要審查",
           "updatedTo": "已更新至 {{value0}}",
           "devUnverified": "開發 · 未驗證"
-        },
-        "PluginsAlphaNotice": {
-          "body": "外掛介面可能會變更，部分細節仍可能調整。"
         },
         "PluginStatus": {
           "needsReview": "需要審查",
@@ -22089,6 +22087,7 @@
       "BrowserPane": {
         "streamConnectionLost": "已與遠端伺服器斷線。",
         "streamConnectionUnreachable": "無法連線至遠端伺服器。",
+        "streamBrowserConnectionLost": "與遠端瀏覽器的連線已中斷。",
         "streamBrowserUnavailable": "遠端瀏覽器不可用。請檢查其在伺服器上的設定。",
         "streamRestartFailed": "無法重新啟動遠端瀏覽器串流。",
         "streamCapabilityUnsupported": "選取的執行環境不支援遠端瀏覽器串流。"
@@ -24172,8 +24171,6 @@
         "openRun": "開啟執行紀錄",
         "notRead": "{{name}} 尚未讀取此內容，將隨你的下一則訊息一併送出。",
         "read": "{{name}} 已隨你的下一則訊息讀取此內容。",
-        "sentWithOne": "已隨附 1 個自動化結果傳送",
-        "sentWithMany": "已隨附 {{count}} 個自動化結果傳送",
         "cleared": "在聊天清除前已送達，不會傳給 {{name}}。"
       },
       "slashCommandDescriptions": {
@@ -24363,9 +24360,7 @@
         "copyFailed": "複製失敗",
         "copyIdentity": "複製 {{value0}}",
         "detachedCommit": "提交 {{head}}（非分支）",
-        "mainCheckout": "主要工作副本",
-        "turnWorking": "請等待此聊天回合完成。",
-        "worktree": "工作樹"
+        "turnWorking": "請等待此聊天回合完成。"
       },
       "creationChatNotOpened": "你的工作樹已就緒，但無法開啟聊天。請重試，以帶著你的訊息開啟聊天。",
       "explicitChatWindows": "此代理程式的聊天尚不支援 Windows。請改為在終端機中開啟。",
@@ -24450,14 +24445,14 @@
         "recover": "檢查建立結果"
       },
       "usage": {
-        "description": "顯示此聊天所用 Codex 帳戶的用量",
-        "loading": "正在載入 Codex 用量…",
-        "failed": "無法載入 Codex 用量。請再試一次。",
+        "description": "顯示此聊天的帳戶和用量",
+        "loading": "正在載入 {{provider}} 用量…",
+        "failed": "無法載入 {{provider}} 用量。",
         "codexVersion": "此版本的 Codex 不會回報用量。請更新 Codex。",
         "apiKeyAuth": "使用 API 金鑰時無法查看 Codex 用量。請使用 ChatGPT 帳戶登入 Codex 以查看用量。",
-        "title": "Codex 用量",
+        "title": "{{provider}} 用量",
         "account": "此聊天使用的帳戶",
-        "retry": "重試",
+        "retry": "再試一次",
         "resetFailed": "無法重設 Codex 上限。請再試一次。",
         "confirmReset": "這會為 {{account}} 使用一次 Codex 速率限制重設額度，並立即重設該帳戶目前的用量限額。",
         "sharedAccount": "目前共用的帳戶",
@@ -24466,7 +24461,14 @@
           "nothingToReset": "目前沒有需要重設的項目。",
           "noCredit": "此帳戶已沒有 Codex 重設額度。",
           "alreadyRedeemed": "該重設額度已被使用。"
-        }
+        },
+        "noQuota": "無法取得此帳戶的配額。",
+        "claudeAccount": "Claude 帳戶",
+        "googleAccount": "已儲存的 Google 帳戶",
+        "customAuth": "API 金鑰或自訂端點",
+        "geminiKey": "Gemini API 金鑰",
+        "signedOut": "未登入",
+        "unknown": "帳戶無法使用"
       },
       "cardKindHidden": {
         "description": "你可以隨時在此處變更",
@@ -25186,7 +25188,8 @@
         "notHeld": "無法再次傳送"
       },
       "needsYou": {
-        "tag": "需要你"
+        "tag": "需要你",
+        "answered": "已回答"
       },
       "botFold": {
         "count": "{{count}} 則更新",
@@ -27873,7 +27876,6 @@
       "switched": "已切換至 {{account}}",
       "switchedDescription": "新聊天現在就會使用此帳戶。正在執行回合的聊天會在下一則訊息時切換。",
       "switchFailedToast": "Antigravity 帳戶更新失敗。",
-      "authMethod": "登入方式",
       "personal": "Google 帳戶",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud 專案",
@@ -27928,8 +27930,6 @@
       "description": "聊天和終端機中的 agy 共用 agy 的 Google 帳戶。聊天也可以改用 Gemini API 金鑰或 gcloud 登入。",
       "descriptionWindows": "聊天和終端機中的 agy 共用 agy 的 Google 帳戶。切換會套用至主機預設的 agy 憑證。聊天也可以改用 Gemini API 金鑰或 gcloud 登入。",
       "signInGoogle": "使用 Google 登入",
-      "addAccount": "新增帳戶",
-      "addAccountInApp": "登入另一個 Google 帳戶。兩個帳戶都會儲存在這裡，方便切換。",
       "chatCancelSignIn": "取消登入",
       "chatCopied": "已複製",
       "chatCopySignInLink": "複製登入連結",
@@ -27980,7 +27980,6 @@
       "terminalAccountFallbackDescription": "無法使用 {{selected}}：{{reason}}",
       "errors": {
         "accountsLoadFailed": "無法載入 Antigravity 帳戶。",
-        "incompleteAuthConfig": "Antigravity 帳戶設定不完整。請選擇帳戶類型，並為 Gemini Enterprise 輸入 Google Cloud 專案與位置。",
         "missingGcpFields": "請輸入 Google Cloud 專案與位置。"
       },
       "chatBillingDetail": "依用量計費",
@@ -33365,7 +33364,10 @@
         "moved": "此連結已在其他地方更新。請重新開啟「分享機器人」檢視。",
         "unavailable": "Topo Cloud 暫不支援分享機器人。",
         "avatarRefused": "Topo Cloud 拒絕了此機器人的頭像。請換一張圖片後重試。",
-        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。"
+        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。",
+        "unreachable": "無法連線到 Topo Cloud。請檢查網路連線，然後重試。",
+        "newerSchema": "請更新 Topo 以開啟這個分享的機器人。",
+        "packageInvalid": "無法開啟這個分享的機器人。請向分享者索取新連結。"
       },
       "duplicateSkill": "名稱相同，位於 {{folder}} · 未分享",
       "invite": {

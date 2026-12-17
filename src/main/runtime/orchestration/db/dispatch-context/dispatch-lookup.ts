@@ -21,7 +21,8 @@ const assigneeSql = (where: string, status: string) =>
 const BY_PANE_SUFFIX = `assignee_pane_key IS NOT NULL AND instr(assignee_pane_key, ':') > 1
          AND ${DISPATCH_PANE_KEY_MATCH_SUFFIX_SQL} = ?`
 const assigneeLookups = (status: string) => ({
-  byHandle: assigneeSql('assignee_handle = ?', status),
+  // Unary + on the binding avoids recompiling ordered reads when the handle changes.
+  byHandle: assigneeSql('assignee_handle = +?', status),
   byPaneKey: assigneeSql('assignee_pane_key = ?', status),
   byPaneSuffix: assigneeSql(BY_PANE_SUFFIX, status)
 })

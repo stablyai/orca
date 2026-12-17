@@ -534,7 +534,6 @@
 1 src/renderer/src/lib/agent-session/launch/startup/agent-startup-delayed-delivery.ts:wildcard
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-create-message.test-fixture.ts:wildcard
 1 src/renderer/src/lib/agent-session/launch/structured-agent-session-launch-surface.ts:wildcard
-1 src/renderer/src/lib/agent-session/messaging/paste/agent-paste-draft.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/bot-thread-open-navigation.ts:wildcard
 1 src/renderer/src/lib/agent-session/open/chat-open-intent.ts:wildcard
 1 src/renderer/src/lib/agent-session/resume/host-mirror-handle-gap-wait.ts:wildcard

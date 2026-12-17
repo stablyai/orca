@@ -49,7 +49,7 @@ export function BotPictureIntakeLine({
   return (
     <div
       aria-live="polite"
-      className="mt-0.5 flex h-7 items-center justify-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground"
+      className="mt-4 flex h-8 items-center justify-center gap-1 text-xs whitespace-nowrap text-muted-foreground"
     >
       {line.kind === 'hint' ? children : null}
       {line.kind === 'drop' ? t('bots.avatar.intake.dropLine', 'Drop to use this image') : null}

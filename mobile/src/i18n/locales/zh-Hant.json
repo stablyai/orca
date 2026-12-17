@@ -9262,7 +9262,10 @@
         "moved": "此連結已在其他地方更新。請重新開啟「分享機器人」檢視。",
         "unavailable": "Topo Cloud 暫不支援分享機器人。",
         "avatarRefused": "Topo Cloud 拒絕了此機器人的頭像。請換一張圖片後重試。",
-        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。"
+        "tooLarge": "此機器人太大，無法分享。請去掉部分記憶或技能後重試。",
+        "unreachable": "無法連線到 Topo Cloud。請檢查網路連線，然後重試。",
+        "newerSchema": "請更新 Topo 以開啟這個分享的機器人。",
+        "packageInvalid": "無法開啟這個分享的機器人。請向分享者索取新連結。"
       },
       "reconnect": "請重新登入 Topo 以分享。",
       "flag": {

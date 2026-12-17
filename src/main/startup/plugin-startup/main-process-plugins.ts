@@ -35,15 +35,24 @@ import {
   findTeamPluginBlock,
   getRequiredTeamPlugins
 } from '../../plugins/installation/plugin-team-install-policy'
+import { isPluginSystemEffectivelyEnabled } from './idle-plugin-inventory'
 
 const PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS = 60_000
 // Why: team catalog work must not compete with first paint.
 const PLUGIN_MARKETPLACE_STARTUP_DELAY_MS = 15_000
 
+export type InitializeMainProcessPluginsOptions = {
+  activatedAtRuntime?: boolean
+  reconcileTeamPolicyImmediately?: boolean
+  consumeRuntimeActivation?: () => boolean
+  consumeTeamPolicyWake?: () => boolean
+  isDisposed?: () => boolean
+}
+
 export async function initializeMainProcessPlugins(
   core: DesktopCore,
   store: Store,
-  options?: { activatedAtRuntime?: boolean; isDisposed?: () => boolean }
+  options?: InitializeMainProcessPluginsOptions
 ): Promise<void> {
   const { keybindings, runtime } = core
   if (!keybindings || !runtime) {
@@ -117,13 +126,14 @@ export async function initializeMainProcessPlugins(
   core.pluginUpdateReviewNotices = { take: () => pluginAutoUpdater.takeReviewNotices() }
   // Why packaged only (like the safety list): dev and e2e runs must not update fixtures unasked.
   const autoUpdateScheduled = app.isPackaged || process.env.TOPO_PLUGIN_AUTO_UPDATE === '1'
-  const syncPluginAutoUpdate = (runNow: boolean): void => {
+  const syncPluginAutoUpdate = (): void => {
     if (!autoUpdateScheduled) {
       return
     }
-    const enabled =
-      store.getSettings().pluginSystemEnabled === true && isPluginAutoUpdateOn(store.getSettings())
-    pluginAutoUpdater.sync(enabled, runNow)
+    const settings = store.getSettings()
+    pluginAutoUpdater.sync(
+      isPluginSystemEffectivelyEnabled(settings) && isPluginAutoUpdateOn(settings)
+    )
   }
   if (options?.isDisposed?.()) {
     return
@@ -141,7 +151,7 @@ export async function initializeMainProcessPlugins(
       purgeLegacyOrcaCatalogs()
     }
     if (updates.pluginSystemEnabled !== undefined || updates.pluginUpdatePolicy !== undefined) {
-      syncPluginAutoUpdate(true)
+      syncPluginAutoUpdate()
     }
     if ('pluginSystemEnabled' in updates || 'devPluginPaths' in updates) {
       // Main owns lifecycle refresh even when a caller crashes before its follow-up refresh.
@@ -167,7 +177,7 @@ export async function initializeMainProcessPlugins(
         installedPlugins: core.pluginService?.getDiscovered().length ?? 0
       })
       // Why delayed: catalog fetches and git checkouts must not compete with startup.
-      setTimeout(() => syncPluginAutoUpdate(true), PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS).unref?.()
+      setTimeout(() => syncPluginAutoUpdate(), PLUGIN_AUTO_UPDATE_STARTUP_DELAY_MS).unref?.()
     })
     .catch((error) => console.warn('[plugins] failed to initialize plugin service:', error))
   requestBundledPluginBootstrap()

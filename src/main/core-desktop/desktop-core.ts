@@ -63,10 +63,14 @@ export class DesktopCore {
   pluginKillListService: { dispose(): void } | null = null
   pluginInstallStatsService: { dispose?(): void } | null = null
   ensurePluginsInitialized:
-    | ((options?: { activatedAtRuntime?: boolean }) => Promise<PluginService | null>)
+    | ((options?: {
+        activatedAtRuntime?: boolean
+        reconcileTeamPolicyImmediately?: boolean
+      }) => Promise<PluginService | null>)
     | null = null
   stopLazyPluginWatchers: (() => void) | null = null
   pendingPluginInitialization: Promise<void> | null = null
+  pendingDisabledPluginAutomationPersistence: Promise<void> | null = null
   onPluginsInitialized: (() => void) | null = null
   stopTeamPluginPolicy: (() => void) | null = null
   pluginMarketplaceService: PluginMarketplaceService | null = null

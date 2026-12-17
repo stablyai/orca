@@ -1,14 +1,13 @@
+import { offHostLimitRecorder } from '../../terminal/recovery/terminal-usage-limit-cooldown'
 import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   claudeLaunchAccountId,
   type ClaudeHostFolders
 } from '../../../../shared/agent-accounts/claude/claude-pane-account-folder'
-import { nextAutomaticAccountSwitchState } from '../../../../shared/settings/host-owned-settings'
-import { hostCooldownAccountKey } from '../../../providers/accounts/next-account-resolution'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/agy-account-selection'
-import { agyCooldownKey } from '../../../antigravity/agy-quota-group'
+import { isAgyAccountCoolingDown } from '../../../antigravity/agy-quota-group'
 import { agyTerminalIsForeign } from '../../../antigravity/agy-terminal-authority'
 import { normalizeClaudeRuntimeSelection } from '../../../claude-accounts/selection/runtime-selection'
 import {
@@ -129,26 +128,7 @@ export function createClaudeAutomaticTerminalAdapter(
     agents: ['claude'],
     resumes: true,
     limit: detectClaudeTerminalUsageLimit,
-    noteOffHostLimit: (accountId, resetAt, now) => {
-      const store = rt.store()
-      if (!store?.updateSettings) {
-        return
-      }
-      const settings = store.getSettings()
-      const key = hostCooldownAccountKey('claude', accountId)
-      if ((settings.accountCooldowns?.claude?.[key] ?? 0) >= resetAt) {
-        return
-      }
-      const { accountCooldowns } = nextAutomaticAccountSwitchState(
-        settings,
-        'claude',
-        key,
-        resetAt,
-        [],
-        now
-      )
-      store.updateSettings({ accountCooldowns })
-    },
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'claude'),
     hostAccount: () => {
       const host = getSnapshot()
       return claudeLaunchAccountId(host, host.activeAccountId)
@@ -233,11 +213,15 @@ export function createAntigravityAutomaticTerminalAdapter(
     resumes: true,
     limit: detectAntigravityTerminalUsageLimit,
     hostAccount: () => AGY_HOST_SELECTION.current(),
-    isAccountSpent: (accountId, cooldowns, now) =>
-      accountId !== null &&
-      ((cooldowns?.[agyCooldownKey(accountId, 'all')] ?? 0) > now ||
-        (cooldowns?.[agyCooldownKey(accountId, 'gemini')] ?? 0) > now ||
-        (cooldowns?.[agyCooldownKey(accountId, '3p')] ?? 0) > now),
+    noteOffHostLimit: offHostLimitRecorder(rt.store, 'antigravity'),
+    isAccountSpent: (accountId, cooldowns, now, group) =>
+      !!accountId &&
+      isAgyAccountCoolingDown(
+        cooldowns,
+        accountId,
+        group === 'gemini' || group === '3p' ? group : 'all',
+        now
+      ),
     paneForKey: (paneKey) => {
       const pty = rt.getPtyRecordForPaneKey?.(paneKey)
       const terminal = isLocalLivePty(pty) ? rt.agyTerminalOf(pty) : null

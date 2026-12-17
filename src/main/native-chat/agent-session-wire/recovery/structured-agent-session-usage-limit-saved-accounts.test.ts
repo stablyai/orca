@@ -31,7 +31,7 @@ const SWITCHED = ENDED + 60_000
 function chat(fence: number, launchedOn: string) {
   // The record as it reads back from disk after a restart.
   const launchedAccount: unknown = JSON.parse(
-    JSON.stringify({ fence, accountHome: HOME, accountId: launchedOn })
+    JSON.stringify({ fence, accountHome: HOME, accountId: launchedOn, route: 'managed' })
   )
   expect(isOptionalAgentSessionLaunchedAccount(launchedAccount)).toBe(true)
   return {

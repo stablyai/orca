@@ -44,19 +44,6 @@ export const commandItemVariants = cva('', {
   defaultVariants: { selection: 'default' }
 })
 
-export function getCommandDialogContentMotionClass(
-  surface: 'default' | 'palette',
-  skipOpenAnimation: boolean
-): string {
-  const openFade = skipOpenAnimation
-    ? ''
-    : 'data-[state=open]:animate-in data-[state=open]:fade-in-0'
-  if (surface === 'palette') {
-    return `${openFade} rounded-xl border-floating-border/70 shadow-[0_26px_84px_rgba(0,0,0,0.32)]${skipOpenAnimation ? '' : ' data-[state=open]:duration-100'}`
-  }
-  return `${openFade}${skipOpenAnimation ? '' : ' data-[state=open]:zoom-in-95'}`
-}
-
 export const commandSeparatorVariants = cva('', {
   variants: {
     variant: { default: '-mx-1 h-px bg-border', menu: menuSeparatorVariants() }

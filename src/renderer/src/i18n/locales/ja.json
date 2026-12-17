@@ -3605,7 +3605,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Topo での Linear の仕組み、セットアップチェックリスト、Agent スキル、プロンプト例。",
         "pluginsTitle": "プラグイン",
-        "pluginsDescription": "Topo プラグインをインストール・管理します（アルファ版）。",
+        "pluginsDescription": "Topo プラグインをインストール・管理します。",
         "tasksDescription": "プロバイダーを接続し、Linear スキルをインストールして、タスクに表示する項目を選択します。",
         "artifactsTitle": "アーティファクト",
         "artifactsDescription": "HTML および Markdown ファイルをチームと共有し、パブリックリンクを管理します。",
@@ -4652,6 +4652,8 @@
         "linearModeHasWorktree": "ワークスペースあり",
         "linearModeHasWorktreeTooltip": "Topo ワークスペースにリンクされた Linear チケット",
         "linearEmptyHasWorktree": "Topo ワークスペースにリンクされた Linear チケットはまだありません。Linear の Issue から作業を開始すると、ここに表示されます。",
+        "linearDueDate": "期限 {{date}}",
+        "linearOverdue": "期限超過 · {{date}}",
         "linearOpenAttachedWorkspace": "{{value0}} にリンクされたワークスペースを開く",
         "linearWorktreesColumn": "ワークスペース",
         "jiraSortAscending": "昇順",
@@ -13843,7 +13845,6 @@
           "settingsUpdateFailed": "プラグイン設定を保存できませんでした。",
           "install": "プラグインをインストール",
           "title": "プラグイン",
-          "alpha": "アルファ版",
           "description": "テーマ、言語、コマンドなど。",
           "logsFailed": "プラグインログをロードできませんでした。",
           "rollbackFailed": "このプラグインを以前のバージョンに戻せませんでした。",
@@ -13948,7 +13949,7 @@
         "plugins": {
           "search": {
             "title": "プラグイン",
-            "description": "Topo プラグインをインストール・管理します（アルファ版）。",
+            "description": "Topo プラグインをインストール・管理します。",
             "install": "プラグインをインストール",
             "permissions": "プラグイン権限",
             "logs": "プラグインログ",
@@ -15141,9 +15142,6 @@
           "inUse": "使用中",
           "useName": "{{value0}} を使用",
           "use": "使用"
-        },
-        "PluginsAlphaNotice": {
-          "body": "プラグインのインターフェースは変更される可能性があります。細かな違いが生じることがあります。"
         },
         "PluginStatus": {
           "needsReview": "レビュー待ち",
@@ -20909,6 +20907,7 @@
         "streamConnectionUnreachable": "リモートサーバーにアクセスできません。",
         "streamRestartFailed": "リモートブラウザストリームの再起動に失敗しました。",
         "streamCapabilityUnsupported": "選択したランタイムは、リモートブラウザストリーミングをサポートしていません。",
+        "streamBrowserConnectionLost": "リモートブラウザとの接続が切れました。",
         "streamBrowserUnavailable": "リモートブラウザを利用できません。サーバーでのセットアップを確認してください。"
       },
       "native": {
@@ -22822,8 +22821,6 @@
         "openRun": "実行を開く",
         "notRead": "{{name}} はまだこれを読んでいません。次のメッセージと一緒に送られます。",
         "read": "{{name}} は次のメッセージと一緒にこれを読みました。",
-        "sentWithOne": "オートメーションの結果 1 件と一緒に送信",
-        "sentWithMany": "オートメーションの結果 {{count}} 件と一緒に送信",
         "cleared": "チャットがクリアされる前に届きました。{{name}} には送られません。"
       },
       "slashCommandDescriptions": {
@@ -23075,9 +23072,7 @@
         "copyFailed": "コピーできませんでした",
         "copyIdentity": "{{value0}} をコピー",
         "detachedCommit": "コミット {{head}}（ブランチではありません）",
-        "mainCheckout": "メインチェックアウト",
-        "turnWorking": "このターンの完了を待ってください。",
-        "worktree": "ワークツリー"
+        "turnWorking": "このターンの完了を待ってください。"
       },
       "creationChatNotOpened": "ワークツリーの準備はできましたが、チャットを開けませんでした。メッセージを含めてチャットを開くには、再試行してください。",
       "explicitChatWindows": "この Agent のチャットはまだ Windows では利用できません。ターミナルで開いてください。",
@@ -23162,12 +23157,12 @@
         "recover": "作成状態を確認"
       },
       "usage": {
-        "description": "このチャットの Codex アカウントの使用量を表示",
-        "loading": "Codex の使用量を読み込み中…",
-        "failed": "Codex の使用量を読み込めませんでした。もう一度お試しください。",
+        "description": "このチャットのアカウントと使用量を表示",
+        "loading": "{{provider}} の使用量を読み込み中…",
+        "failed": "{{provider}} の使用量を読み込めませんでした。",
         "codexVersion": "このバージョンの Codex は使用量を報告しません。Codex を更新してください。",
         "apiKeyAuth": "APIキーでは Codex の使用量を確認できません。使用量を表示するには、ChatGPT アカウントで Codex にサインインしてください。",
-        "title": "Codex の使用量",
+        "title": "{{provider}} の使用量",
         "account": "このチャットで使用するアカウント",
         "retry": "再試行",
         "resetFailed": "Codex の制限をリセットできませんでした。もう一度お試しください。",
@@ -23178,7 +23173,14 @@
           "nothingToReset": "現在リセットできるものはありません。",
           "noCredit": "このアカウントには Codex のリセット枠が残っていません。",
           "alreadyRedeemed": "そのリセット枠はすでに使用されています。"
-        }
+        },
+        "noQuota": "このアカウントの利用枠は確認できません。",
+        "claudeAccount": "Claude アカウント",
+        "googleAccount": "保存済みの Google アカウント",
+        "customAuth": "API キーまたはカスタムエンドポイント",
+        "geminiKey": "Gemini API キー",
+        "signedOut": "未ログイン",
+        "unknown": "アカウントを確認できません"
       },
       "cardKindHidden": {
         "description": "いつでも次の場所で変更できます：",
@@ -23835,7 +23837,8 @@
         "notHeld": "再送信できませんでした"
       },
       "needsYou": {
-        "tag": "要確認"
+        "tag": "要確認",
+        "answered": "回答済み"
       },
       "botFold": {
         "count": "{{count}} 件の更新",
@@ -27315,7 +27318,6 @@
       "switched": "{{account}} に切り替えました",
       "switchedDescription": "新規チャットではすぐに使用されます。ターンを実行中のチャットは、次のメッセージから切り替わります。",
       "switchFailedToast": "Antigravity アカウントを更新できませんでした。",
-      "authMethod": "サインイン方法",
       "personal": "Google アカウント",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Google Cloud プロジェクト",
@@ -27369,8 +27371,6 @@
       "description": "チャットとターミナルの agy は、agy の Google アカウントを共有します。チャットは代わりに Gemini API キーまたは gcloud でサインインすることもできます。",
       "descriptionWindows": "チャットとターミナルの agy は、agy の Google アカウントを共有します。切り替えはホストのデフォルトの agy 認証情報に適用されます。チャットは代わりに Gemini API キーまたは gcloud でサインインすることもできます。",
       "signInGoogle": "Google でサインイン",
-      "addAccount": "アカウントを追加",
-      "addAccountInApp": "別の Google アカウントにサインインします。両方ともここに保存され、切り替えられます。",
       "chatCancelSignIn": "サインインをキャンセル",
       "chatCopied": "コピーしました",
       "chatCopySignInLink": "サインインリンクをコピー",
@@ -33176,7 +33176,10 @@
         "moved": "このリンクは別の場所で更新されました。確認するには「ボットを共有…」をもう一度開いてください。",
         "unavailable": "Topo Cloud はまだボットの共有に対応していません。",
         "avatarRefused": "Topo Cloud がボットの画像を受け付けませんでした。別の画像を選んでから、もう一度お試しください。",
-        "tooLarge": "このボットは大きすぎて共有できません。メモリーやスキルの一部を除外してから、もう一度お試しください。"
+        "tooLarge": "このボットは大きすぎて共有できません。メモリーやスキルの一部を除外してから、もう一度お試しください。",
+        "unreachable": "Topo Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "newerSchema": "この共有ボットを開くには、Topo をアップデートしてください。",
+        "packageInvalid": "この共有ボットを開けませんでした。共有した人に新しいリンクを依頼してください。"
       },
       "duplicateSkill": "同名のスキルが {{folder}} にあります · 共有されません",
       "invite": {

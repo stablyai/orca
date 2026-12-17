@@ -4895,7 +4895,7 @@
         "linearTitle": "Linear",
         "linearDescription": "Como o Linear funciona no Topo, checklist de configuração, skill de agente e exemplos de prompts.",
         "pluginsTitle": "Plugins",
-        "pluginsDescription": "Instale e gerencie plugins experimentais do Topo.",
+        "pluginsDescription": "Instale e gerencie plugins do Topo.",
         "tasksDescription": "Conecte provedores, instale a skill do Linear e escolha o que aparece em Tarefas.",
         "artifactsTitle": "Artefatos",
         "artifactsDescription": "Compartilhe arquivos HTML e Markdown com sua equipe e gerencie seus links públicos.",
@@ -10627,7 +10627,6 @@
           "description": "Temas, idiomas, comandos e mais.",
           "logsFailed": "Não foi possível carregar os logs do plugin.",
           "rollbackFailed": "Não foi possível reverter este plugin. Uma versão imutável anterior pode não estar disponível.",
-          "alpha": "Alfa",
           "fileTypeSuggestionsLabel": "Sugerir plugins para arquivos desconhecidos",
           "restartFailed": "Não foi possível reiniciar {{value0}}."
         },
@@ -11463,7 +11462,7 @@
         "plugins": {
           "search": {
             "title": "Plugins",
-            "description": "Instale e gerencie plugins experimentais do Topo.",
+            "description": "Instale e gerencie plugins do Topo.",
             "install": "instalar plugin",
             "permissions": "permissões de plugin",
             "logs": "logs de plugin",
@@ -12559,9 +12558,6 @@
           "inUse": "Em uso",
           "useName": "Usar {{value0}}",
           "use": "Usar"
-        },
-        "PluginsAlphaNotice": {
-          "body": "A interface de plugins pode mudar. Espere nuances."
         },
         "PluginStatus": {
           "needsReview": "Precisa de revisão",
@@ -18533,6 +18529,8 @@
         "linearModeHasWorktree": "Tem Espaço de Trabalho",
         "linearModeHasWorktreeTooltip": "Tickets do Linear vinculados a um espaço de trabalho do Topo",
         "linearEmptyHasWorktree": "Ainda não há tickets do Linear vinculados a um espaço de trabalho do Topo. Comece a trabalhar a partir de uma issue do Linear para vê-la aqui.",
+        "linearDueDate": "Vence em {{date}}",
+        "linearOverdue": "Em atraso · {{date}}",
         "linearOpenAttachedWorkspace": "Abrir espaço de trabalho anexado a {{value0}}",
         "linearWorktreesColumn": "Espaços de Trabalho",
         "linearLoginUnreadableTitle": "Reconectar Linear",
@@ -23200,6 +23198,7 @@
         "streamConnectionUnreachable": "Não é possível alcançar o servidor remoto.",
         "streamRestartFailed": "Falha ao reiniciar o stream do navegador remoto.",
         "streamCapabilityUnsupported": "O runtime selecionado não suporta streaming de navegador remoto.",
+        "streamBrowserConnectionLost": "A conexão com o navegador remoto foi perdida.",
         "streamBrowserUnavailable": "O navegador remoto está indisponível. Verifique sua configuração no servidor."
       },
       "NewWorkspaceComposerModal": {
@@ -25117,8 +25116,6 @@
         "openRun": "Abrir execução",
         "notRead": "{{name}} ainda não leu isto. Irá junto com sua próxima mensagem.",
         "read": "{{name}} leu isto com sua próxima mensagem.",
-        "sentWithOne": "Enviado com 1 resultado de automação",
-        "sentWithMany": "Enviado com {{count}} resultados de automação",
         "cleared": "Chegou antes de o chat ser limpo. Não será enviado para {{name}}."
       },
       "slashCommandDescriptions": {
@@ -25278,9 +25275,7 @@
         "copyFailed": "Falha ao copiar",
         "copyIdentity": "Copiar {{value0}}",
         "detachedCommit": "Commit {{head}} (não é uma branch)",
-        "mainCheckout": "Checkout principal",
-        "turnWorking": "Aguarde este turno terminar.",
-        "worktree": "Worktree"
+        "turnWorking": "Aguarde este turno terminar."
       },
       "explicitChatWindows": "O chat deste agente ainda não está disponível no Windows. Abra-o em um terminal.",
       "fork": {
@@ -25767,12 +25762,12 @@
       },
       "creationChatNotOpened": "O worktree está pronto, mas o chat não pôde ser aberto. Tente abri-lo novamente com sua mensagem.",
       "usage": {
-        "description": "Mostrar o uso da conta Codex deste chat",
-        "loading": "Carregando uso do Codex…",
-        "failed": "O uso do Codex não pôde ser carregado. Tente novamente.",
+        "description": "Mostrar a conta e o uso deste chat",
+        "loading": "Carregando o uso de {{provider}}…",
+        "failed": "Não foi possível carregar o uso de {{provider}}.",
         "codexVersion": "Esta versão do Codex não informa o uso. Atualize o Codex.",
         "apiKeyAuth": "O uso do Codex não está disponível com uma chave de API. Faça login no Codex com uma conta ChatGPT para visualizar o uso.",
-        "title": "Uso do Codex",
+        "title": "Uso de {{provider}}",
         "account": "Conta usada por este chat",
         "retry": "Tentar novamente",
         "resetFailed": "Os limites do Codex não puderam ser redefinidos. Tente novamente.",
@@ -25783,7 +25778,14 @@
           "nothingToReset": "Nada para redefinir agora.",
           "noCredit": "Não há créditos de redefinição do Codex nesta conta.",
           "alreadyRedeemed": "Esse crédito de redefinição já foi usado."
-        }
+        },
+        "noQuota": "A cota não está disponível para esta conta.",
+        "claudeAccount": "Conta do Claude",
+        "googleAccount": "Conta do Google salva",
+        "customAuth": "Chave de API ou endpoint personalizado",
+        "geminiKey": "Chave de API do Gemini",
+        "signedOut": "Sem sessão iniciada",
+        "unknown": "Conta indisponível"
       },
       "dock": {
         "label": "Caixa de mensagem e solicitações"
@@ -26157,7 +26159,8 @@
         "notHeld": "Não foi possível enviar novamente"
       },
       "needsYou": {
-        "tag": "Precisa de você"
+        "tag": "Precisa de você",
+        "answered": "Respondida"
       },
       "botFold": {
         "count": "{{count}} atualizações",
@@ -28047,7 +28050,6 @@
         "google": "google",
         "accounts": "contas"
       },
-      "authMethod": "Entrar com",
       "personal": "Conta Google",
       "enterprise": "Gemini Enterprise",
       "gcpProject": "Projeto do Google Cloud",
@@ -28106,8 +28108,6 @@
       "description": "Os chats e o agy no terminal compartilham as contas Google do agy. Os chats também podem entrar com uma chave de API do Gemini ou com o gcloud.",
       "descriptionWindows": "Os chats e o agy no terminal compartilham as contas Google do agy. A troca vale para a credencial padrão do agy no host. Os chats também podem entrar com uma chave de API do Gemini ou com o gcloud.",
       "signInGoogle": "Entrar com Google",
-      "addAccount": "Adicionar conta",
-      "addAccountInApp": "Entre em outra conta Google. As duas ficam salvas aqui para você alternar entre elas.",
       "chatCancelSignIn": "Cancelar login",
       "chatCopied": "Copiado",
       "chatCopySignInLink": "Copiar o link de login",
@@ -33185,7 +33185,10 @@
         "moved": "Este link foi atualizado em outro lugar. Abra Compartilhar bot de novo para vê-lo.",
         "unavailable": "O Topo Cloud ainda não aceita compartilhamentos de bots.",
         "avatarRefused": "O Topo Cloud recusou a imagem do bot. Escolha outra imagem e tente de novo.",
-        "tooLarge": "Este bot é grande demais para compartilhar. Deixe de fora parte da memória ou das skills e tente de novo."
+        "tooLarge": "Este bot é grande demais para compartilhar. Deixe de fora parte da memória ou das skills e tente de novo.",
+        "unreachable": "Não foi possível acessar o Topo Cloud. Verifique sua conexão e tente novamente.",
+        "newerSchema": "Atualize o Topo para abrir este bot compartilhado.",
+        "packageInvalid": "Não foi possível abrir este bot compartilhado. Peça um novo link a quem compartilhou."
       },
       "none": "Nenhum",
       "noPurpose": "Ainda sem propósito",

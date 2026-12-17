@@ -847,6 +847,47 @@ describe('the editor document, from markdown and back', () => {
     expect(surface(saved).html).toBe(pasted.editor.innerHTML)
   })
 
+  it('keeps square brackets in a link label and image alt through save and reopen', () => {
+    const pasted = surface('')
+    pasted.editor.innerHTML =
+      '<p><a href="https://x.com">see [draft] and [x](y)</a> <a href="https://y.com"><b>a [b]</b> c</a></p>' +
+      '<p><img src="https://x.com/a.png" alt="a ] b [c]"> <a href="https://z.com"><img src="https://x.com/b.png" alt="[d]"></a></p>'
+    const saved = currentMarkdown(pasted.scope)
+
+    expect(saved).toBe(
+      '[see &#91;draft&#93; and &#91;x&#93;(y)](https://x.com) [**a &#91;b&#93;** c](https://y.com)\n\n' +
+        '![a &#93; b [c&#93;](https://x.com/a.png) [![&#91;d&#93;](https://x.com/b.png)](https://z.com)'
+    )
+    const reopened = surface(saved)
+    const links = reopened.editor.querySelectorAll('a')
+    expect(Array.from(links, (link) => [link.getAttribute('href'), link.textContent])).toEqual([
+      ['https://x.com', 'see [draft] and [x](y)'],
+      ['https://y.com', 'a [b] c'],
+      ['https://z.com', '']
+    ])
+    const images = reopened.editor.querySelectorAll('img')
+    expect(Array.from(images, (image) => image.getAttribute('alt'))).toEqual(['a ] b [c]', '[d]'])
+    expect(images[1]!.parentElement).toBe(links[2])
+    expect(currentMarkdown(reopened.scope)).toBe(saved)
+  })
+
+  // Brackets the reader already takes as part of a label must not gain a reference on save.
+  it('saves a label whose brackets already read as one link exactly as written', () => {
+    const markdown =
+      '[a \\[b](https://x.com) and [![c \\[d](https://x.com/a.png) e](https://y.com) and ' +
+      '[f ![g](javascript:alert(1)) `[h]`](https://z.com) and [https://x.test/[i]](https://w.com)\n\n' +
+      '[see [draft]](https://x.com) and https://x.test/a[1] and ![j [k](https://x.com/b.png)'
+    const { scope, editor } = surface(markdown)
+    const links = editor.querySelectorAll('a:not([data-bare-url])')
+
+    expect(Array.from(links, (link) => link.getAttribute('href'))).toEqual([
+      'https://x.com',
+      'https://y.com',
+      'https://z.com'
+    ])
+    expect(currentMarkdown(scope)).toBe(markdown)
+  })
+
   it('keeps a javascript: link or image as the text it was written as', () => {
     const markdown =
       'Drag [Reader mode](javascript:void(0)) or ![pixel](javascript:alert(1)) beside [docs](https://example.com)'

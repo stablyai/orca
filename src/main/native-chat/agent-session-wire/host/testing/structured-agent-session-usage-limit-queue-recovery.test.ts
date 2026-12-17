@@ -114,7 +114,8 @@ async function relaunchedChat(reset: number | null = RESET) {
     await ready()
     expect(store.getRecord(SESSION)?.launchedAccount).toEqual({
       fence: fence(),
-      accountHome: accountHome()
+      accountHome: accountHome(),
+      route: 'unknown'
     })
     expect(fence()).toBeGreaterThan(previous)
   }
@@ -399,7 +400,7 @@ it('refuses a continue when startup proves a new launch before the journal accep
       await store.proveOwner({
         sessionId: SESSION,
         fence,
-        launchedAccountHome: previous.accountHome,
+        launchAccount: { kind: 'fresh', route: 'unknown', accountHome: previous.accountHome },
         now: NOW + 20_000
       })
     }

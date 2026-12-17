@@ -5,7 +5,13 @@ import { manageCodexSessionMcp } from './codex-session-mcp'
 import * as permission from '../turns/codex-structured-turn-permission'
 import { projectCodexSessionOptions } from '../catalog/codex-structured-service-tier'
 import type { AgentSessionBackgroundTaskState } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type * as adapterTypes from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
+import type {
+  AgentSessionAcquisition,
+  AgentSessionDispatchOutcome,
+  StructuredAgentSessionAcquireInput,
+  StructuredAgentSessionAdapter as SessionAdapter,
+  StructuredAgentSessionSetOptionInput
+} from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { CodexJournalTranslationAdmission } from '../journal/codex-structured-journal-contracts'
 import { dispatchCodexTurn } from '../turns/codex-structured-turn-start'
 import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
@@ -40,9 +46,7 @@ import { CodexComposerPredictions } from '../turns/codex-composer-predictions'
 import { codexHoldsLiveProviderProcess } from './codex-live-provider-process'
 import { prepareCodexSessionDelete } from './codex-structured-session-close'
 import * as cliFreshness from '../launch/codex-launched-cli-freshness'
-import { createCodexAtRestHistoryReconciler } from '../../history/journal-views/codex-at-rest-history'
-
-type SessionAdapter = adapterTypes.StructuredAgentSessionAdapter
+import { catchUpCodexGoneRun } from '../threads/codex-gone-run-catch-up'
 
 export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly sessions = new Map<string, CodexSession>()
@@ -50,9 +54,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   private readonly notificationRetries: ReturnType<typeof createCodexStructuredNotificationRetry>
   private readonly teardown: CodexStructuredSessionTeardown
   private readonly predictions = new CodexComposerPredictions(this.sessions, () => this.deps)
-  private readonly atRestHistory = createCodexAtRestHistoryReconciler({
-    livePath: (id) => this.sessions.get(id)?.rolloutPath
-  })
 
   constructor(private readonly deps: CodexStructuredSessionAdapterDeps) {
     this.atRestCommands = deps.atRestCommands
@@ -91,14 +92,12 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   readonly mcpApps = createCodexMcpApps(this.sessions)
 
   supportsLocation = supportsCodexStructuredLocation
+  catchUpGoneRun = catchUpCodexGoneRun
 
   readCommands: NonNullable<SessionAdapter['readCommands']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.read()
 
   readonly atRestCommands: CodexStructuredSessionAdapterDeps['atRestCommands']
-  reconcileAtRestHistory = this.atRestHistory.reconcile
-  proveExternalHistoryAdvance = this.atRestHistory.proveAdvance
-  forgetAtRestHistory = this.atRestHistory.forget
 
   renameProviderSession: NonNullable<SessionAdapter['renameProviderSession']> = (input) =>
     renameCodexProviderSession({
@@ -112,8 +111,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   settlePermissionTransition = permission.createCodexPermissionTransition(this.sessions, this)
 
-  acquire: SessionAdapter['acquire'] = (input) => (
-    this.atRestHistory.forget(input.identity.sessionId),
+  acquire = (input: StructuredAgentSessionAcquireInput): Promise<AgentSessionAcquisition> =>
     acquireCodexStructuredSession({
       input,
       deps: this.deps,
@@ -133,7 +131,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     }).catch((error: unknown) => {
       throw codexAcquireFailure(error)
     })
-  )
 
   open: SessionAdapter['open'] = (input) => openCodexStart(this.acquisitions, input)
 
@@ -229,7 +226,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   async dispatch(
     input: Parameters<SessionAdapter['dispatch']>[0]
-  ): Promise<adapterTypes.AgentSessionDispatchOutcome> {
+  ): Promise<AgentSessionDispatchOutcome> {
     const session = this.session(input.sessionId)
     session.dispatchPending = true
     try {
@@ -306,7 +303,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
     prompts.answerCodexStructuredPrompt({ request, sessions: this.sessions })
 
   async setOption(
-    input: adapterTypes.StructuredAgentSessionSetOptionInput
+    input: StructuredAgentSessionSetOptionInput
   ): Promise<Readonly<Record<string, string>>> {
     // Legacy fastMode maps to a service tier before dispatch.
     if (!isCodexTurnOptionKey(input.key) && input.key !== 'fastMode') {
@@ -337,7 +334,7 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   forceCloseSession: NonNullable<SessionAdapter['forceCloseSession']> = (sessionId, observeClose) =>
     this.teardown.forceClose(sessionId, observeClose)
   disposeSession: NonNullable<SessionAdapter['disposeSession']> = this.closeSession
-  closeAll = (): Promise<void> => (this.atRestHistory.clear(), this.teardown.closeAll())
+  closeAll = (): Promise<void> => this.teardown.closeAll()
   releaseAcquisition = (input: { sessionId: string }): Promise<boolean> =>
     this.teardown.close(input.sessionId)
   hasOwnedAcquisition = (sessionId: string): boolean =>
