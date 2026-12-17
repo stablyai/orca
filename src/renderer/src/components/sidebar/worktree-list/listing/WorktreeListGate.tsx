@@ -63,9 +63,11 @@ if (secondaryWindow || readListedHint()) {
   preloadWorktreeList()
 }
 
+const LISTED_KEYS = ['repos', 'projectGroups', 'folderWorkspaces'] as const
 const LIST_CONTAINER_SELECTOR = '[data-worktree-sidebar-container]'
+const LIST_SELECTOR = '[data-worktree-sidebar]'
 
-type PendingFocus = 'empty' | 'list' | null
+type PendingFocus = 'empty' | 'list' | 'startup' | null
 
 function GateEmptyState({
   pendingFocus
@@ -103,26 +105,29 @@ function GateEmptyState({
 export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
   const { visible } = props
   const listed = useAppStoreFields(
-    ['repos', 'projectGroups', 'folderWorkspaces'],
+    LISTED_KEYS,
     (s) => s.repos.length > 0 || s.projectGroups.length > 0 || selectFolderWorkspaces(s).length > 0
   )
   const startupCompleted = useAppStoreKey('startupWorktreeRefreshCompleted')
   // Sticky: the full list owns its dialogs and selection, so it never unmounts back to the gate.
   const [full, setFull] = useState(Full.isLoaded)
-  const [viewportPending, setViewportPending] = useState<boolean | null>(null)
+  const [viewportPending, setViewportPending] = useState<boolean | 'empty' | null>(null)
   const mounted = viewportPending !== null
   const startupPending = !startupCompleted && !secondaryWindow
   const hasList = listed || full
-  const waitingForFocus = !mounted && (startupPending || hasList)
+  // A repo can arrive before its rows, even when both chunks are already cached.
+  const waitingForFocus = mounted
+    ? startupPending && viewportPending === 'empty'
+    : startupPending || hasList
   const [fallbackNode, setFallbackNode] = useState<HTMLDivElement | null>(null)
   const pendingFocus = useRef<PendingFocus>(null)
 
-  const handleViewportPendingChange = useCallback((pending: boolean | null) => {
+  const handleViewportPendingChange = useCallback((pending: boolean | null, empty?: boolean) => {
     // Layout cleanup runs before a failed viewport takes the focused listbox with it.
-    if (pending === null && document.activeElement?.hasAttribute('data-worktree-sidebar')) {
+    if (pending === null && document.activeElement?.matches(LIST_SELECTOR)) {
       pendingFocus.current = 'list'
     }
-    setViewportPending(pending)
+    setViewportPending(empty ? 'empty' : pending)
   }, [])
 
   // Warm both chunks before paint. WithFallback owns the only recovery attempt until Retry.
@@ -145,27 +150,33 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
         pendingFocus.current = null
       })
     }
-    const focus = viewportPending === null ? null : pendingFocus.current
+    const focus = pendingFocus.current
+    pendingFocus.current = null
+    if (viewportPending === null || !focus) {
+      return
+    }
+    const container = document.querySelector<HTMLElement>(LIST_CONTAINER_SELECTOR)
+    const list = container?.querySelector<HTMLElement>(LIST_SELECTOR)
+    if (focus === 'empty') {
+      if (!list && document.activeElement === document.body) {
+        container?.querySelector('button')?.focus({ preventScroll: true })
+      }
+      return
+    }
+    if (focus === 'startup' && !list) {
+      return
+    }
     // Retry still owns focus if the viewport fails before the rename editor can take it.
-    if (focus === 'list' && useAppStore.getState().pendingRevealWorktree?.beginRename) {
+    if (useAppStore.getState().pendingRevealWorktree?.beginRename) {
+      pendingFocus.current = focus
       const stop = watchHeldRename(() => {
         pendingFocus.current = null
         stop()
       })
       return stop
     }
-    pendingFocus.current = null
-    if (!focus) {
-      return
-    }
-    const container = document.querySelector<HTMLElement>(LIST_CONTAINER_SELECTOR)
-    const list = container?.querySelector<HTMLElement>('[data-worktree-sidebar]')
-    if (focus === 'list') {
-      if (list !== document.activeElement) {
-        focusProjects(() => list ?? container?.querySelector('button') ?? container)
-      }
-    } else if (container && !list && document.activeElement === document.body) {
-      container.querySelector('button')?.focus({ preventScroll: true })
+    if (list !== document.activeElement) {
+      focusProjects(() => list ?? container?.querySelector('button') ?? container)
     }
     return undefined
   }, [viewportPending, waitingForFocus])
@@ -188,20 +199,22 @@ export function WorktreeListGate(props: WorktreeListProps): React.JSX.Element {
     if (retryButton.current) {
       pendingFocus.current = null
       focusProjects(() => retryButton.current)
+    } else if (startupPending) {
+      pendingFocus.current = 'startup'
     } else {
       focusWhenReady()
     }
-  }, [focusWhenReady])
+  }, [focusWhenReady, startupPending])
   const setRetryButton = useCallback(
     (button: HTMLButtonElement | null) => {
       retryButton.current = button
-      if (button && pendingFocus.current !== null) {
+      if (button && pendingFocus.current) {
         focusPendingProjects()
       }
     },
     [focusPendingProjects]
   )
-  const pending = startupPending || viewportPending || fallbackNode || (listed && !full)
+  const pending = startupPending || viewportPending === true || fallbackNode || (listed && !full)
   const fallback = (
     <div
       ref={setFallbackNode}

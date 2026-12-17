@@ -1,4 +1,4 @@
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react'
+import React, { useCallback, useLayoutEffect, useReducer, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import type { useWorktreeNativeDrag } from '../drag/use-native-drag'
 import { WorktreeViewportChunk as Viewport } from '../listing/worktree-list-chunks'
@@ -12,20 +12,18 @@ import { useWorktreeSidebarScrollSuppression } from './use-scroll-suppression'
 // Reports while rows wait on the lazy viewport; the list's gate owns the one live region.
 export function useWorktreeViewportPending(
   showEmptyState: boolean,
-  onPendingChange: (pending: boolean | null) => void
-): React.RefCallback<HTMLDivElement> {
-  const [loaded, setLoaded] = useState(Viewport.isLoaded)
-  const viewportContentRef = useCallback((node: HTMLDivElement | null) => {
-    if (node) {
-      setLoaded(true)
-    }
-  }, [])
-  const pending = !showEmptyState && !loaded
+  onPendingChange: (pending: boolean | null, empty?: boolean) => void
+): React.RefCallback<HTMLDivElement> | null {
+  const [loaded, viewportContentRef] = useReducer(
+    (ready: boolean, node: HTMLDivElement | null) => ready || node !== null,
+    undefined,
+    Viewport.isLoaded
+  )
   useLayoutEffect(() => {
-    onPendingChange(pending)
+    onPendingChange(!showEmptyState && !loaded, showEmptyState)
     return () => onPendingChange(null)
-  }, [onPendingChange, pending])
-  return viewportContentRef
+  }, [onPendingChange, showEmptyState, loaded])
+  return loaded ? null : viewportContentRef
 }
 
 const WORKTREE_SIDEBAR_SCROLL_STYLE: React.CSSProperties = {
