@@ -183,15 +183,19 @@ export class SshConnectionStore {
       const originalTargets = captureBaseline(this.listTargets())
       let config: ReturnType<typeof loadUserSshConfigWithText>
       let snapshot: SshRouteSnapshot
+      const checkRequester = () => {
+        if (requesterAlive && !requesterAlive()) {
+          throw new Error('SSH import cancelled because the requesting document closed.')
+        }
+      }
       try {
+        checkRequester()
         config = await readSshConfigForImport()
+        checkRequester()
         snapshot = await this.buildSshRouteSnapshot(config)
+        checkRequester()
       } finally {
         untrack?.()
-      }
-      // Only a live requester can receive the exact workspace transfers consumed by reconciliation.
-      if (requesterAlive && !requesterAlive()) {
-        throw new Error('SSH import cancelled because the requesting window closed.')
       }
       const routeDuplicates = new Set(snapshot.duplicateOf.keys())
       // Restore asked for these hosts by name, so it brings them back even when another target shares the route.

@@ -53,9 +53,27 @@ export async function registerSshHandlers(
     runtime,
     hostInitialization,
     register: (channel, operation) =>
-      ipcMain.handle(channel, (event, args: unknown) => {
-        const frame = event.senderFrame
-        return operation(args, () => !event.sender.isDestroyed() && frame?.detached === false)
+      ipcMain.handle(channel, async (event, args: unknown) => {
+        if (channel !== 'ssh:importConfig') {
+          return operation(args)
+        }
+        const { sender, senderFrame } = event
+        // A reload can reuse an attached frame but replace the document awaiting the reply.
+        let replaced = false
+        const invalidate = () => {
+          replaced = true
+        }
+        sender.once('did-navigate', invalidate)
+        sender.once('render-process-gone', invalidate)
+        try {
+          return await operation(
+            args,
+            () => !replaced && !sender.isDestroyed() && senderFrame?.detached === false
+          )
+        } finally {
+          sender.off('did-navigate', invalidate)
+          sender.off('render-process-gone', invalidate)
+        }
       }),
     beforeReady: () => {
       // COMPAT(legacy-relay-bridge): terminals an older Orca's relay still runs.
