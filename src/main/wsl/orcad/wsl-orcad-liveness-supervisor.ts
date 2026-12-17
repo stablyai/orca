@@ -5,10 +5,10 @@ import { isNoBootRefusal } from './wsl-orcad-connection-errors'
 import type { WslOrcadConnectIntent, WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { recoverWslOrcad, type WslOrcadRecoveryReason } from './wsl-orcad-liveness-recovery'
+import { supervisedRecoveryContext } from './wsl-orcad-liveness-recovery-context'
 import { confirmsRunning, gatherWslLivenessEvidence, revives } from './wsl-orcad-liveness-evidence'
 import {
   attachSupervisedWatch,
-  cancellableWait,
   defaultSchedule,
   ensureHolderQuietly,
   livenessRunningTarget,
@@ -136,13 +136,21 @@ export class WslOrcadLivenessSupervisor {
     this.deps.manager.publish(entry.distro, status)
   }
 
-  /** Records who this orcad is and holds the watch; that identity anchors every later verdict. */
-  private async arm(entry: Supervised, connection: WslOrcadConnection): Promise<void> {
+  /**
+   * Records who this orcad is and holds the watch; that identity anchors every later verdict.
+   * `recheck` (recovery's arm) runs before the watch and the holder, which would boot a stopped distro.
+   */
+  private async arm(
+    entry: Supervised,
+    connection: WslOrcadConnection,
+    recheck?: (distro: string) => Promise<void>
+  ): Promise<void> {
     const generation = entry.generation
     const identity = await this.deps.readIdentity(entry.distro, connection.pid)
     if (entry.generation !== generation) {
       return
     }
+    await recheck?.(entry.distro)
     entry.expected = {
       distroInstance: identity?.distroInstance ?? null,
       orcad: identity?.orcad ?? null
@@ -157,6 +165,7 @@ export class WslOrcadLivenessSupervisor {
       return
     }
     // A holder that took the previous orcad's idle release just before this launch is gone now.
+    await recheck?.(entry.distro)
     await ensureHolderQuietly(this.deps.ensureHolder, entry.distro)
     // Do not overwrite the timer owned by a superseding connect.
     if (entry.generation === generation) {
@@ -314,23 +323,14 @@ export class WslOrcadLivenessSupervisor {
 
   private async recover(entry: Supervised, reason: WslOrcadRecoveryReason): Promise<void> {
     const generation = entry.generation
-    // Recovery is never a user act: its reconnect re-checks the distro runs right before spawning.
-    const requireRunning = this.deps.requireRunning
-    const gated = await recoverWslOrcad(
-      {
-        distro: entry.distro,
-        backoff: entry.backoff,
-        now: this.now,
-        current: () => entry.generation === generation,
-        wait: (delayMs) => cancellableWait(entry, this.schedule, delayMs),
-        publish: (status) => this.publish(entry, status),
-        ensure: (options) => this.deps.manager.ensure(entry.distro, { ...options, requireRunning }),
-        collectCensus: this.deps.collectCensus,
-        arm: (connection) => this.arm(entry, connection),
-        readRunning: () => this.deps.readRunning({ distro: entry.distro })
-      },
-      reason
-    )
+    const context = supervisedRecoveryContext(entry, this.deps, {
+      now: this.now,
+      schedule: this.schedule,
+      publish: (status) => this.publish(entry, status),
+      // A read `wsl --terminate` killed returns before its stop note: arm re-proves the distro runs.
+      arm: (connection) => this.arm(entry, connection, this.deps.assertStillRunning)
+    })
+    const gated = await recoverWslOrcad(context, reason)
     if (gated && entry.generation === generation) {
       await this.act(entry, gated)
     }

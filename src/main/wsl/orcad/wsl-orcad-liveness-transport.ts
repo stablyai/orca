@@ -12,6 +12,7 @@ import {
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import { gateTransportOnBackgroundStops } from './wsl-orcad-background-stop-fences'
 import {
   createWslOrcadHostTransport,
   type WslOrcadHostTransport,
@@ -55,7 +56,11 @@ export async function withStopFencedWslLivenessTransport<T>(
     // wsl.exe (and a self-test whose fallback races a terminate). One wsl.exe, after the checks.
     const transport = createTransport({ target, commandLoops: false })
     try {
-      return await read(fenceTransportOnStop(transport, fence))
+      // Inside a background sequence (recovery's arm) it also honors that sequence's held fences:
+      // a read `wsl --terminate` killed returns before its stop note, so the next one proves it runs.
+      return await read(
+        gateTransportOnBackgroundStops(fenceTransportOnStop(transport, fence), target.distro)
+      )
     } finally {
       // Ends nothing a caller still holds: a watch's bridge channel is its own wsl.exe.
       transport.dispose()

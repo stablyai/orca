@@ -29,10 +29,11 @@ import * as pairing from './wsl-orcad-connect-pairing'
 import { trackWslOrcadHostEnvironment } from './wsl-orcad-host-environments'
 import { listenWslOrcadStdioBridgeOnPreferredPort } from './wsl-orcad-stdio-bridge'
 import { refreshedWslOrcadConnection } from './wsl-orcad-connection-refresh'
+import { wslConnectDeploySpawns } from './wsl-orcad-connect-stop-fence'
 import {
-  gateTransportOnBackgroundStops,
-  wslConnectDeploySpawns
-} from './wsl-orcad-connect-stop-fence'
+  assertBackgroundStillRunning,
+  gateTransportOnBackgroundStops
+} from './wsl-orcad-background-stop-fences'
 
 export type WslOrcadConnectOptions = pairing.WslConnectPairingOptions & {
   environmentId?: string
@@ -200,11 +201,13 @@ export class WslOrcadConnectionManager {
     const transport =
       this.dependencies.createTransport?.(target) ?? createWslOrcadHostTransport({ target })
     const spawns = wslConnectDeploySpawns(distro, transport, this.dependencies, options)
-    const assertLive = (): void => {
+    // Past a dial killed unasked (a terminate's first sign), a background connect proves it runs.
+    const assertLive = async (): Promise<void> => {
       if (!stillCurrent()) {
         throw new WslOrcadConnectionSupersededError(distro)
       }
       spawns.fence?.assertNotStopped()
+      await assertBackgroundStillRunning(distro)
     }
     // Only a connect that showed "Connecting" says what it waits for and which step it is on.
     const quietProgress = Boolean(options.status || options.requireRunning)
@@ -229,7 +232,7 @@ export class WslOrcadConnectionManager {
       if (launch.outcome === 'deferred') {
         throw new WslOrcadLaunchDeferredError(launch)
       }
-      assertLive()
+      await assertLive()
       const current = this.active.get(key)
       const enrolled = () => this.enrolledOffer(key, environmentId)
       const { paired, recovery, verifyIdentity } = await pairing.wslConnectPairing(
@@ -254,7 +257,7 @@ export class WslOrcadConnectionManager {
           throw error
         })
         // A refused check dial reads as an unanswered bridge, which alone would not fail this.
-        assertLive()
+        await assertLive()
         const announce = options.status ? status.ready : null
         return this.refreshOffer(key, current, launch, pairingOffer, announce)
       }
@@ -281,7 +284,7 @@ export class WslOrcadConnectionManager {
         this.dependencies.listen
       )
       try {
-        assertLive()
+        await assertLive()
         const pairingOffer = await resolveWslOrcadPairing(
           launch,
           forward.entry.localPort,
@@ -289,7 +292,7 @@ export class WslOrcadConnectionManager {
           verifyIdentity,
           recovery
         )
-        assertLive()
+        await assertLive()
         const entry: ActiveWslOrcadConnection = {
           forward,
           connection: {

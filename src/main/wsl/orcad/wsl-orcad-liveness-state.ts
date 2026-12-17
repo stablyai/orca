@@ -43,6 +43,8 @@ export type WslOrcadLivenessDependencies = {
   hasUserVisibleWork: (distro: string) => boolean | Promise<boolean>
   /** E9: recovery reconnects only into a distro confirmed running right before it spawns. */
   requireRunning?: (distro: string) => Promise<boolean>
+  /** Throws when a background sequence on `distro` heard, or now proves, a stop (recovery's arm). */
+  assertStillRunning?: (distro: string) => Promise<void>
   deferUntilRunning: (distro: string, key: string, task: () => unknown) => (() => void) | void
   /** C3's `ensureHeld`; called only while the distro is confirmed running, so it never boots. */
   ensureHolder?: (distro: string) => Promise<unknown>

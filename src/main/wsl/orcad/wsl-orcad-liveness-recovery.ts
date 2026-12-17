@@ -13,7 +13,11 @@ import type { WslOrcadConnectOptions } from './wsl-orcad-connection'
 import type { WslOrcadConnectionStatus } from './wsl-orcad-connection-status'
 import type { WslLivenessVerdict } from './wsl-orcad-liveness-verdict'
 import type { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
-import { holdBackgroundStopFence, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import { openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import {
+  assertBackgroundStillRunning,
+  holdBackgroundStopFence
+} from './wsl-orcad-background-stop-fences'
 
 export type WslOrcadRecoveryReason = 'orcad-exited' | 'distro-restarted' | 'distro-stopped'
 
@@ -69,6 +73,11 @@ export async function recoverWslOrcad(
     // the reconnect's own fence ended, and a stop heard since the read must refuse it (E9).
     const fence = openWslConnectStopFence(context.distro)
     holdBackgroundStopFence(context.distro, fence)
+    // A dial `wsl --terminate` killed returns before its stop note: past one, prove the distro runs.
+    const assertRunning = async (): Promise<void> => {
+      fence.assertNotStopped()
+      await assertBackgroundStillRunning(context.distro)
+    }
     try {
       const gate = backgroundRecoveryGate(await context.readRunning(), context.distro)
       if (gate || !context.current()) {
@@ -83,13 +92,14 @@ export async function recoverWslOrcad(
       if (!context.current()) {
         return null
       }
-      fence.assertNotStopped()
+      await assertRunning()
       // Recount before marking terminals; the daemon may have preserved all sessions across orcad loss.
       const census = await context.collectCensus(connection)
       // A refused census dial reads as unverifiable; a stop heard during it is no ready host, and
       // arming (watch, heartbeat, backoff reset) must not run against a stopped distro.
-      fence.assertNotStopped()
+      await assertRunning()
       await context.arm(connection)
+      await assertRunning()
       if (context.current()) {
         context.publish({ state: 'ready', census })
       }

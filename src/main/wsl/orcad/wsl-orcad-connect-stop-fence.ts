@@ -4,12 +4,13 @@
  * the connect fails instead of booting the distro again.
  */
 import { onWslDistroGateNote } from '../discovery/wsl-background-distro-gate'
-import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import type { WslOrcadDeployOptions } from './wsl-orcad-launch-contract'
+import { guardTransportCommands } from './wsl-orcad-transport-guard'
+import { holdBackgroundStopFence, noteUserConnectRunning } from './wsl-orcad-background-stop-fences'
 
 // A previous run's holder has no exit listener here; its process-table row is polled instead.
 export const ADOPTED_HOLDER_POLL_MS = 1_000
@@ -86,101 +87,6 @@ export function fenceTransportOnStop<T extends OrcadHostTransport>(
     fence.onDispose(transport.gateSpawns(fence.assertNotStopped))
   }
   return guardTransportCommands(transport, fence.assertNotStopped)
-}
-
-/** Runs `check` before each command or upload through `transport` starts. */
-function guardTransportCommands<T extends OrcadHostTransport>(transport: T, check: () => void): T {
-  const guarded =
-    <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
-    async (...args: A): Promise<R> => {
-      check()
-      return run.apply(transport, args)
-    }
-  const overrides: PropertyDescriptorMap = {
-    exec: { value: guarded(transport.exec) },
-    writeFile: { value: guarded(transport.writeFile) },
-    uploadDirectory: { value: guarded(transport.uploadDirectory) }
-  }
-  const { execWithClosedStdin } = transport
-  if (execWithClosedStdin) {
-    overrides.execWithClosedStdin = { value: guarded(execWithClosedStdin) }
-  }
-  // Delegate rather than spread so prototype methods (and dispose) survive.
-  return Object.create(transport, overrides)
-}
-
-// Fences a background (no-boot) sequence holds for its distro until it ends. Its connect's listener
-// dials (pairing check, recovery's census) and pairing repair run after the deploy, on transports
-// that its deploy fence never covered.
-const heldBackgroundFences = new Map<string, Set<WslConnectStopFence>>()
-
-/** Until `fence` is disposed, every spawn gated by `assertNoHeldBackgroundStop` checks it. */
-export function holdBackgroundStopFence(distro: string, fence: WslConnectStopFence): void {
-  const key = wslDistroHolderKey(distro)
-  const held = heldBackgroundFences.get(key) ?? new Set<WslConnectStopFence>()
-  heldBackgroundFences.set(key, held)
-  held.add(fence)
-  fence.onDispose(() => {
-    held.delete(fence)
-    if (held.size === 0 && heldBackgroundFences.get(key) === held) {
-      heldBackgroundFences.delete(key)
-    }
-  })
-}
-
-// User connects in flight per distro: each may boot it, so the dials they share pass meanwhile.
-const userConnects = new Map<string, number>()
-
-/** A user connect (one that may boot the distro) runs until the returned release. */
-export function noteUserConnectRunning(distro: string): () => void {
-  const key = wslDistroHolderKey(distro)
-  userConnects.set(key, (userConnects.get(key) ?? 0) + 1)
-  let released = false
-  return () => {
-    if (released) {
-      return
-    }
-    released = true
-    const left = (userConnects.get(key) ?? 1) - 1
-    if (left > 0) {
-      userConnects.set(key, left)
-    } else {
-      userConnects.delete(key)
-    }
-  }
-}
-
-/** Whether work started now on `distro` runs for a background sequence, outside any user act or connect. */
-export function isBackgroundFenced(distro: string): boolean {
-  const key = wslDistroHolderKey(distro)
-  return !isWslUserActFor(distro) && !userConnects.has(key) && heldBackgroundFences.has(key)
-}
-
-/**
- * Throws once a background sequence on `distro` heard a stop. A user act or user connect on it may
- * start it, so a check made inside or during one passes.
- */
-export function assertNoHeldBackgroundStop(distro: string): void {
-  const key = wslDistroHolderKey(distro)
-  if (isWslUserActFor(distro) || userConnects.has(key)) {
-    return
-  }
-  for (const fence of heldBackgroundFences.get(key) ?? []) {
-    fence.assertNotStopped()
-  }
-}
-
-/**
- * The loopback listener serves user and background dials alike: each command checks the background
- * fences held for `distro` right before it starts. Why not `gateSpawns`: the listener's transport
- * is also its connect's deploy transport, which a later user connect must not inherit a refusal on;
- * a dial is `exec`, one wsl.exe started right after this check.
- */
-export function gateTransportOnBackgroundStops<T extends OrcadHostTransport>(
-  transport: T,
-  distro: string
-): T {
-  return guardTransportCommands(transport, () => assertNoHeldBackgroundStop(distro))
 }
 
 /** A holder spawn re-checks the fence too: it would boot a distro stopped since the check. */

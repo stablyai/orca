@@ -16,7 +16,7 @@ import { notifyManagedOrcadPairingRepaired } from '../../managed-server/lifecycl
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { type WslOrcadHostTransport, createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import type { WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
-import { assertNoHeldBackgroundStop, isBackgroundFenced } from './wsl-orcad-connect-stop-fence'
+import { assertNoHeldBackgroundStop, isBackgroundFenced } from './wsl-orcad-background-stop-fences'
 
 type WslOrcadHostAccess = { target: WslOrcadHostTarget; connection: WslOrcadHostTransport }
 

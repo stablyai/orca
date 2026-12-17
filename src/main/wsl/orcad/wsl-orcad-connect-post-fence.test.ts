@@ -1,5 +1,6 @@
 // E9: a no-boot (background) connect's stop fence used to end with its deploy, so the listener's
 // dials (pairing check, recovery's census) and a pairing repair could boot a distro stopped later.
+import { PassThrough } from 'node:stream'
 import { describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import {
@@ -14,12 +15,16 @@ import { UNVERIFIABLE_ORCAD_TERMINAL_CENSUS } from '../../../shared/remote-runti
 import type { ServeReadiness } from '../../server/serve-readiness'
 import { noteWslDistroMayHaveStopped } from '../discovery/wsl-background-distro-gate'
 import type * as HostTransport from './wsl-orcad-host-transport'
+import { openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
 import {
+  assertBackgroundStillRunning,
   assertNoHeldBackgroundStop,
   holdBackgroundStopFence,
   isBackgroundFenced,
-  openWslConnectStopFence
-} from './wsl-orcad-connect-stop-fence'
+  noteBackgroundSpawnDiedUnasked
+} from './wsl-orcad-background-stop-fences'
+import type { WslOrcadConnection } from './wsl-orcad-connection-types'
+import { WslOrcadLivenessSupervisor } from './wsl-orcad-liveness-supervisor'
 import { runAsWslUserAct } from '../discovery/wsl-user-act-scope'
 import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { WslOrcadConnectionManager } from './wsl-orcad-connection'
@@ -28,6 +33,20 @@ import type { WslOrcadLaunch } from './wsl-orcad-launch-contract'
 import { recoverWslOrcad } from './wsl-orcad-liveness-recovery'
 import { liveWslOrcadPairingRepairDeps } from './wsl-orcad-pairing-repair'
 import { WslOrcadReconnectBackoff } from './wsl-orcad-reconnect-backoff'
+
+// The running read that follows an unasked wsl.exe death: answered at once, no confirm window.
+const deathCheck = vi.hoisted(
+  (): { answer: 'running' | 'stopped' | 'unverifiable'; distros: string[] } => ({
+    answer: 'stopped',
+    distros: []
+  })
+)
+vi.mock('./wsl-orcad-background-death-check', () => ({
+  confirmWslDistroRunsPastDeath: async (distro: string) => {
+    deathCheck.distros.push(distro)
+    return deathCheck.answer
+  }
+}))
 
 const repairSpawns = vi.hoisted((): { guest: string[]; gates: number } => ({ guest: [], gates: 0 }))
 
@@ -101,11 +120,14 @@ function launchFor(distro: string): Extract<WslOrcadLaunch, { outcome: 'ready' }
  */
 function harness(distro: string, onVerify: (dial: () => Promise<boolean>) => Promise<void>) {
   const spawned: string[] = []
+  const channels: RemoteCommandChannel[] = []
   const transport: OrcadHostTransport = {
-    // Records the wsl.exe a dial would start; no test reads the bridge it would carry.
+    // Records the wsl.exe a dial would start; its channel stands in for that wsl.exe.
     exec: async (command): Promise<RemoteCommandChannel> => {
       spawned.push(command)
-      throw new Error('bridge stub')
+      const channel = fakeChannel()
+      channels.push(channel)
+      return channel
     },
     writeFile: async () => {},
     uploadDirectory: async () => {},
@@ -144,7 +166,19 @@ function harness(distro: string, onVerify: (dial: () => Promise<boolean>) => Pro
     },
     onChange: (_distro, _connection, status) => void published.push(status)
   })
-  return { manager, spawned, dial, published }
+  /** `wsl --terminate` kills the latest dial's wsl.exe; its stop note has not landed yet. */
+  const killLastDial = (): void => {
+    channels.at(-1)?.emit('exit', 1, null)
+  }
+  return { manager, spawned, dial, published, killLastDial }
+}
+
+function fakeChannel(): RemoteCommandChannel {
+  return Object.assign(new PassThrough(), {
+    stdin: new PassThrough(),
+    stderr: new PassThrough(),
+    close: () => {}
+  })
 }
 
 const running = async (): Promise<boolean> => true
@@ -311,5 +345,179 @@ describe('a user connect that fails', () => {
     } finally {
       fence.dispose()
     }
+  })
+})
+
+// QA (#72048 c4/c5/c6b): `wsl --terminate` kills the in-flight wsl.exe first; its caller woke and
+// started the next one 1-100 ms before the stop note. The death itself must hold the next spawn.
+describe('a background wsl.exe killed before its stop note', () => {
+  it('holds the next pairing dial after the deploy until the distro proves it runs', async () => {
+    deathCheck.answer = 'stopped'
+    deathCheck.distros.length = 0
+    let redialed: boolean | null = null
+    const { manager, spawned, killLastDial } = harness('KillPairDistro', async (dial) => {
+      expect(await dial()).toBe(true)
+      killLastDial()
+      redialed = await dial()
+    })
+    await expect(
+      manager.ensure('KillPairDistro', { requireRunning: running })
+    ).rejects.toBeInstanceOf(WslDistroNotRunningError)
+    expect(redialed).toBe(false)
+    expect(spawned).toHaveLength(1)
+    expect(deathCheck.distros).toEqual(['KillPairDistro'])
+  })
+
+  it('lets the next dial go once the running read still names the distro', async () => {
+    deathCheck.answer = 'running'
+    deathCheck.distros.length = 0
+    let redialed: boolean | null = null
+    let again: boolean | null = null
+    const { manager, killLastDial } = harness('AliveDistro', async (dial) => {
+      await dial()
+      killLastDial()
+      redialed = await dial()
+      again = await dial()
+    })
+    await expect(manager.ensure('AliveDistro', { requireRunning: running })).resolves.toMatchObject(
+      {
+        distro: 'AliveDistro'
+      }
+    )
+    expect(redialed).toBe(true)
+    expect(again).toBe(true)
+    // One read for the one death: a running answer clears it, and it trips nothing.
+    expect(deathCheck.distros).toEqual(['AliveDistro'])
+  })
+
+  it('does not arm recovery after a census dial the terminate killed', async () => {
+    deathCheck.answer = 'stopped'
+    let arms = 0
+    let spawnedAfterKill = 0
+    const { manager, spawned, dial, killLastDial } = harness('KillCensusDistro', async () => {})
+    const runningReads = [['KillCensusDistro']]
+    const verdict = await recoverWslOrcad(
+      {
+        distro: 'KillCensusDistro',
+        backoff: new WslOrcadReconnectBackoff(() => 0),
+        now: () => 0,
+        current: () => true,
+        wait: async () => {},
+        publish: () => {},
+        ensure: (options) =>
+          manager.ensure('KillCensusDistro', { ...options, requireRunning: running }),
+        collectCensus: async () => {
+          await dial()
+          killLastDial()
+          spawnedAfterKill = spawned.length
+          return UNVERIFIABLE_ORCAD_TERMINAL_CENSUS
+        },
+        arm: async () => {
+          arms += 1
+          await dial()
+        },
+        readRunning: async () => ({ status: 'confirmed', distros: runningReads.shift() ?? [] })
+      },
+      'orcad-exited'
+    )
+    expect(arms).toBe(0)
+    expect(spawned).toHaveLength(spawnedAfterKill)
+    expect(verdict).toEqual({ kind: 'distro-stopped', corroborated: false })
+  })
+
+  it("opens no watch and no holder after recovery's identity read the terminate killed", async () => {
+    deathCheck.answer = 'stopped'
+    const distro = 'KillArmDistro'
+    const connection: WslOrcadConnection = {
+      distro,
+      environmentId: 'wsl:kill-arm',
+      localPort: 4000,
+      remotePort: 5000,
+      fullVersion: '1.0.0',
+      pid: 1,
+      linuxUser: null,
+      defaultLinuxUser: null,
+      pairingOffer: '',
+      deferredUpdate: null,
+      close: async () => {}
+    }
+    let clock = 0
+    let recovering = false
+    let armed = false
+    let killed = false
+    let watches = 0
+    let holders = 0
+    let exitWatch: (code: number | null) => void = () => {}
+    const published: WslOrcadConnectionStatus['state'][] = []
+    const supervisor = new WslOrcadLivenessSupervisor({
+      manager: {
+        ensure: async () => connection,
+        get: () => connection,
+        publish: (_distro, status) => published.push(status.state),
+        close: async () => {},
+        retireListener: async () => {}
+      },
+      readRunning: async () => ({ status: 'confirmed', distros: killed ? [] : [distro] }),
+      readIdentity: async () => {
+        if (recovering && !armed) {
+          // The verify after the watch fired: orcad was replaced, so liveness recovers.
+          armed = true
+          return { distroInstance: 'boot-1', orcad: 'orcad-2' }
+        }
+        if (recovering) {
+          // The read's wsl.exe died unasked: the terminate's first sign, before any stop note.
+          noteBackgroundSpawnDiedUnasked(distro)
+          killed = true
+          return null
+        }
+        return { distroInstance: 'boot-1', orcad: 'orcad-1' }
+      },
+      openWatch: async () => {
+        watches += 1
+        return {
+          signal: 'ready',
+          onExit: (listener) => {
+            exitWatch = listener
+          },
+          close: () => {},
+          proving: () => true
+        }
+      },
+      ensureHolder: async () => {
+        holders += 1
+      },
+      assertStillRunning: assertBackgroundStillRunning,
+      collectCensus: async () => UNVERIFIABLE_ORCAD_TERMINAL_CENSUS,
+      hasUserVisibleWork: () => true,
+      deferUntilRunning: () => {},
+      monotonicNow: () => clock,
+      // Settle and backoff waits fire at once; heartbeats never.
+      schedule: (delayMs, task) => {
+        let cancelled = false
+        if (delayMs < 30_000) {
+          queueMicrotask(() => {
+            if (!cancelled) {
+              clock += delayMs
+              task()
+            }
+          })
+        }
+        return { cancel: () => (cancelled = true) }
+      },
+      random: () => 0
+    })
+    await supervisor.connect(distro)
+    watches = 0
+    holders = 0
+    recovering = true
+    exitWatch(1)
+    await vi.waitFor(() => expect(published).toContain('distro-stopped'))
+    await supervisor.dispose()
+    // Recovery reconnected and reached arm, whose identity read the terminate killed.
+    expect(published).toContain('reconnecting')
+    expect(killed).toBe(true)
+    expect(watches).toBe(0)
+    expect(holders).toBe(0)
+    expect(published).not.toContain('ready')
   })
 })
