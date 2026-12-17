@@ -303,16 +303,14 @@ export class BotItemsHost {
     /** Each Needs you item's waiting ask too: for the item's own view. */
     withWaitingAsks = false,
     /** Whose unseen marks `othersLastEventId` carries (`botItemAuthorViewer`): the owner's by default. */
-    viewer?: string
+    viewer?: string,
+    includeLinks = true
   ): Promise<BotItem[]> {
     if (items.length === 0) {
       return []
     }
-    const rows = await this.store().viewRows(
-      items.map((item) => item.uid),
-      withWaitingAsks,
-      viewer
-    )
+    const uids = items.map((item) => item.uid)
+    const rows = await this.store().viewRows(uids, withWaitingAsks, viewer, includeLinks)
     return botItemViewsFromRows(this.viewDeps(), items, rows, summary)
   }
 
