@@ -22,9 +22,9 @@ export function registerLazyEmulatorHandlers(
     session.defaultSession,
     app.isPackaged ? undefined : process.env.ELECTRON_RENDERER_URL
   )
-  const writeHostClipboard = (text: string): Promise<boolean> =>
+  const writeHostClipboard = (text: string, shouldWrite?: () => boolean): Promise<boolean> =>
     import('../../window/clipboard/clipboard-text-publisher')
-      .then(({ publishClipboardText }) => publishClipboardText(text, 'ordinary'))
+      .then(({ publishClipboardText }) => publishClipboardText(text, 'ordinary', shouldWrite))
       .then(
         () => true,
         () => {

@@ -7,7 +7,8 @@ import { readSimulatorPasteboard, orcaStagedSimulatorTextCheck } from './simulat
 export type SimulatorHostClipboard = {
   /** The person's setting, read when a pane starts showing a simulator and again for each copy. */
   enabled: () => boolean
-  write: (text: string) => Promise<unknown>
+  /** `shouldWrite` is checked again in the clipboard queue, right before the write. */
+  write: (text: string, shouldWrite: () => boolean) => Promise<unknown>
 }
 
 // The guest pasteboard daemon posts this Darwin notification for each change, from apps and simctl alike.
@@ -84,7 +85,8 @@ async function copyToHost(
   if (hostText === null || hostText === text || !allowed()) {
     return
   }
-  await clipboard.write(text)
+  // Queued behind other clipboard writes, so checked again right before the write itself.
+  await clipboard.write(text, allowed)
 }
 
 function startWatch(udid: string, clipboard: SimulatorHostClipboard): () => void {
