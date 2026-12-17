@@ -4,6 +4,7 @@ import type {
   TurnEndedRows
 } from '../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotHomeFiles } from './bot-preamble'
+import type { BotMemoryTopics } from './bot-turn-memory-update'
 import type { BotLaunchedRules } from './bot-turn-rules-update'
 
 export type BotTurnContext = StructuredAgentSessionTurnContext & {
@@ -17,7 +18,8 @@ export type BotTurnContext = StructuredAgentSessionTurnContext & {
     delivered: boolean,
     rules: BotLaunchedRules,
     resumed: boolean,
-    recordedKeys?: AgentSessionBotContextKeys
+    recordedKeys?: AgentSessionBotContextKeys,
+    preloadedTopics?: BotMemoryTopics
   ) => void
   /** The launch's linked-skills section; `delivered` when its instructions carried it. */
   linkedSkillsLaunched: (sessionId: string, section: string | null, delivered: boolean) => void

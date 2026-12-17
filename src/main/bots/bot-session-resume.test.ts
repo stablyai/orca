@@ -56,7 +56,7 @@ function bot(
   )
   let instructionsKey = reads.recordedRules
   let botContextKeys = reads.recordedKeys
-  const launch = async (chain: unknown[]) => {
+  const launch = async (chain: unknown[], linkedSkills: string | null = null) => {
     await botSessionInstructions(
       context,
       [{ id: 'b1', name: 'Scout', agent: 'claude', folderWorkspaceId: 'home' }],
@@ -70,7 +70,7 @@ function bot(
         instructionsEachStart: false
       },
       FOLDER,
-      null,
+      linkedSkills,
       fs
     )
     if (chain.length === 0) {
@@ -84,8 +84,8 @@ function bot(
   const chat = {
     write: (name: string, text: string) => files.set(join(FOLDER, name), text),
     recorded: () => ({ instructionsKey, botContextKeys }),
-    started: () => launch([]),
-    resumed: () => launch([{ nativeId: 'c1' }]),
+    started: (linkedSkills: string | null = null) => launch([], linkedSkills),
+    resumed: (linkedSkills: string | null = null) => launch([{ nativeId: 'c1' }], linkedSkills),
     compacted: () => {
       context.compacted?.('s1')
       botContextKeys = undefined
@@ -278,3 +278,32 @@ it.each(['person', 'mail'] as const)(
     expect(await chat.turn()).toEqual({ soulSent: false, named: [] })
   }
 )
+
+it('resends linked skills once after compaction, and never sends a no-skills notice when none were linked', async () => {
+  const skills = '## Skills from linked projects\n\n- repo: release-check'
+  const withSkills = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await withSkills.started(skills)
+  expect((await withSkills.send())?.text ?? '').toBe('')
+
+  withSkills.compacted()
+  const resent = await withSkills.send()
+  expect(resent?.text).toContain(skills)
+  expect(await withSkills.send()).toBeNull()
+
+  const withoutSkills = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await withoutSkills.started(null)
+  withoutSkills.compacted()
+  const afterCompact = await withoutSkills.send()
+  expect(afterCompact?.text ?? '').not.toContain('no skills from linked projects')
+})
+
+it('includes a fenced first-line summary when notifying a running chat of a new topic file', async () => {
+  const chat = bot('Be brief.', '- 2026-11-01 ships on Fridays')
+  await chat.started()
+  await chat.send()
+
+  chat.write('memory/release.md', '# Release checklist\n\n- Verify migrations first.\n')
+  const sent = await chat.send()
+  expect(sent?.text).toContain('New: memory/release.md, read it if relevant')
+  expect(sent?.text).toContain('<<<\nRelease checklist\n>>>')
+})

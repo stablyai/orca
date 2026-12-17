@@ -74,6 +74,8 @@ export function launchedBotTurnGiven(launch: {
   resumed: boolean
   /** Persisted keys from the session record for resumes across host restart. */
   recordedKeys?: AgentSessionBotContextKeys
+  /** Topics read while building the launch preamble, reused to avoid a duplicate directory scan. */
+  preloadedTopics?: BotMemoryTopics
 }): BotTurnGiven {
   const { files, delivered, prior, resumed, recordedKeys } = launch
   const launchedHomeKeys = { soul: fingerprint(files.soul), memory: fingerprint(files.memory) }
@@ -101,7 +103,7 @@ export function launchedBotTurnGiven(launch: {
         prior?.memory ?? prior?.lastHad.memory ?? (resumed ? (recordedKeys?.memory ?? null) : null)
     },
     launchedHomeKeys,
-    topics: resumed ? (prior?.topics ?? null) : null,
+    topics: (resumed ? prior?.topics : null) ?? launch.preloadedTopics ?? null,
     topicsAtStart: null,
     recentChats: resumedKey('recentChats'),
     idleItems: resumedKey('idleItems'),
@@ -119,8 +121,8 @@ export function launchedBotTurnGiven(launch: {
   }
 }
 
-/** Forget what the agent holds of home files and recent chats (compaction or rewind), keeping
- *  `lastHad` so the UI row names only files that actually changed. */
+/** Forget what the agent holds of home files, linked skills and recent chats (compaction or rewind),
+ *  keeping `lastHad` so the UI row names only files that actually changed. */
 export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> {
   return {
     soul: null,
@@ -128,6 +130,7 @@ export function clearedBotTurnFiles(entry: BotTurnGiven): Partial<BotTurnGiven> 
     memoryText: null,
     recentChats: null,
     idleItems: null,
+    skills: entry.skillsNow !== null ? null : entry.skills,
     lastHad: {
       soul: entry.soul ?? entry.lastHad.soul,
       memory: entry.memory ?? entry.lastHad.memory
