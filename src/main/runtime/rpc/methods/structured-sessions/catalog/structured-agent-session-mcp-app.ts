@@ -194,13 +194,20 @@ export const STRUCTURED_AGENT_SESSION_MCP_APP_METHODS = [
           throw new Error('The context is too large for the agent.')
         }
         // Only agents that answer app requests carry the context into their turns.
-        const { app, legacyRow } = await actionableApp(ctx, sessionId, itemId, viewId, displayedRow)
+        const { app, legacyRow, capture } = await actionableApp(
+          ctx,
+          sessionId,
+          itemId,
+          viewId,
+          displayedRow
+        )
         action.check()
         requireStructuredSessionHost(ctx, sessionId)
         setMcpAppModelContext(sessionId, {
           itemId,
           viewId: app.viewId,
           legacyRow,
+          capture,
           server: app.server,
           tool: app.tool,
           text

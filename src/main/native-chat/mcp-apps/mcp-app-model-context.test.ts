@@ -117,7 +117,28 @@ it('checks committed views at handoff even after reservation and without a succe
     reconcileMcpAppContext(
       session,
       [{ itemId, deleted: false }],
-      [{ itemId, body: { kind: 'tool-call', mcpApp: { viewId } } }]
+      [
+        {
+          itemId,
+          sequence: 1,
+          revision: 2,
+          observedAt: 1,
+          body: {
+            kind: 'tool-call',
+            name: 'tool',
+            input: {},
+            state: 'completed',
+            mcpAppView: {
+              viewId,
+              server: 's',
+              tool: 't',
+              resourceUri: 'ui://app',
+              documentPath: 'doc',
+              snapshotPath: 'json'
+            }
+          }
+        }
+      ]
     )
   replace('a', 'new')
   replace('b', 'old')
@@ -199,4 +220,52 @@ it('keeps reserved context under capacity pressure until dispatch releases it', 
   expect(inspectMcpAppModelContext(session, 'first')).toBeNull()
   expect(inspectMcpAppModelContext(session, 'retry')).toMatchObject({ text: 'retry' })
   dropMcpAppModelContext(session)
+})
+
+it('keeps a reserved legacy capture through a row edit but drops it on replacement', async () => {
+  const session = 'edited-legacy-row'
+  const capture = {
+    sequence: 1,
+    server: 'server',
+    tool: 'tool',
+    resourceUri: 'ui://app',
+    snapshotPath: 'a.json',
+    documentPath: 'doc.html'
+  }
+  const rewrite = (revision: number, snapshotPath: string) =>
+    reconcileMcpAppContext(
+      session,
+      [{ itemId: 'row', deleted: false }],
+      [
+        {
+          itemId: 'row',
+          sequence: 1,
+          observedAt: 100,
+          revision,
+          body: {
+            kind: 'tool-call',
+            name: 'tool',
+            state: 'completed',
+            input: {},
+            mcpApp: { ...capture, snapshotPath }
+          }
+        }
+      ]
+    )
+  setMcpAppModelContext(session, {
+    itemId: 'row',
+    legacyRow: '[1,1]',
+    capture,
+    server: 'server',
+    tool: 'tool',
+    text: 'keep'
+  })
+  using send = await reserveMcpAppModelContext(session, async () => true)
+  rewrite(2, 'a.json')
+  expect(send?.text).toContain('\nkeep\n')
+  expect(inspectMcpAppModelContext(session, 'row', undefined, undefined, '[1,2]')).toMatchObject({
+    text: 'keep'
+  })
+  rewrite(3, 'b.json')
+  expect(send?.text).toBe('')
 })

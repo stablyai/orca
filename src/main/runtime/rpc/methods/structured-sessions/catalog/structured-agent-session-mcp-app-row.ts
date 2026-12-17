@@ -23,6 +23,7 @@ export async function capturedApp(ctx: RpcContext, sessionId: string, itemId: st
   return (
     app && {
       ...app,
+      sequence: item.sequence,
       legacyRow: app.viewId ? undefined : mcpAppLegacyRow(item)
     }
   )
@@ -33,7 +34,7 @@ export async function appOfRow(
   sessionId: string,
   itemId: string,
   viewId: string | undefined
-): Promise<(AgentJournalMcpApp & { legacyRow?: string }) | null> {
+): Promise<(AgentJournalMcpApp & { sequence: number; legacyRow?: string }) | null> {
   const app = await capturedApp(ctx, sessionId, itemId)
   // Codex reuses item IDs. Never carry an approval or context across two views.
   return app && app.viewId === viewId ? app : null
@@ -59,7 +60,12 @@ export async function actionableApp(
     throw new Error('App actions require a successful tool result.')
   }
   const agent = await agentOf(ctx, sessionId)
-  return { app, agent, legacyRow: captured.legacyRow }
+  return {
+    app,
+    agent,
+    capture: captured.viewId ? undefined : captured,
+    legacyRow: captured.legacyRow
+  }
 }
 
 async function agentOf(ctx: RpcContext, sessionId: string): Promise<StructuredAgentSessionMcpApps> {
