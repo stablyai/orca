@@ -61,18 +61,32 @@ function utf8Bytes(value: string, stopAfter: number): number {
   return textEncoder.encode(value).byteLength
 }
 
-/** Bound cloneable-message size by UTF-8 strings/backing bytes, handling cycles and stopping once the cap is exceeded. */
+export const STRUCTURED_CLONE_MAX_OBJECTS = 10_000
+export const STRUCTURED_CLONE_MAX_DEPTH = 100
+
 /** Caps on the size walk itself; a lane whose payloads are legitimately deep or wide raises them. */
 export type StructuredCloneWalkLimits = { maxObjects?: number; maxDepth?: number }
+export type StructuredCloneRefusal = 'bytes' | 'objects' | 'depth' | 'unsupported'
 
+/** Bound cloneable-message size by UTF-8 strings/backing bytes, handling cycles and stopping once the cap is exceeded. */
 export function structuredCloneMessageBytes(
   data: unknown,
   stopAfter = PANEL_MESSAGE_MAX_BYTES,
   walk: StructuredCloneWalkLimits = {}
 ): number {
-  const maxObjects = walk.maxObjects ?? 10_000
-  const maxDepth = walk.maxDepth ?? 100
+  return measureStructuredCloneMessage(data, stopAfter, walk).bytes
+}
+
+/** Refused messages keep the over-budget byte count so they still spend the same rate budget. */
+export function measureStructuredCloneMessage(
+  data: unknown,
+  stopAfter: number,
+  walk: StructuredCloneWalkLimits = {}
+): { bytes: number; refusal: StructuredCloneRefusal | null } {
+  const maxObjects = walk.maxObjects ?? STRUCTURED_CLONE_MAX_OBJECTS
+  const maxDepth = walk.maxDepth ?? STRUCTURED_CLONE_MAX_DEPTH
   const seen = new WeakSet<object>()
+  let refusal: StructuredCloneRefusal = 'bytes'
   let total = 0
   let visitedNodes = 0
 
@@ -104,6 +118,7 @@ export function structuredCloneMessageBytes(
         return
       case 'symbol':
       case 'function':
+        refusal = 'unsupported'
         total = stopAfter + 1
         return
       case 'object':
@@ -117,6 +132,7 @@ export function structuredCloneMessageBytes(
     seen.add(object)
     visitedNodes += 1
     if (visitedNodes > maxObjects || depth > maxDepth) {
+      refusal = visitedNodes > maxObjects ? 'objects' : 'depth'
       total = stopAfter + 1
       return
     }
@@ -184,6 +200,7 @@ export function structuredCloneMessageBytes(
     try {
       const prototype = Object.getPrototypeOf(object)
       if (prototype !== Object.prototype && prototype !== null) {
+        refusal = 'unsupported'
         total = stopAfter + 1
         return
       }
@@ -196,10 +213,11 @@ export function structuredCloneMessageBytes(
         }
       }
     } catch {
+      refusal = 'unsupported'
       total = stopAfter + 1
     }
   }
 
   visit(data, 0)
-  return total
+  return { bytes: total, refusal: total > stopAfter ? refusal : null }
 }

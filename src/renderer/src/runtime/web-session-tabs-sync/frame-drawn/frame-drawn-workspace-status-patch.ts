@@ -1,3 +1,5 @@
+import { mirrorBrowserAgentPageActive } from '@/components/browser-pane/agent-cursor/browser-agent-activity-state'
+import { getBrowserPageRemoteOwnerEnvironmentId } from '../../browser/ownership/remote-browser-tab-ownership'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
 import { buildMirroredAgentStatusPatch } from '../agent-status/agent-status-patch'
@@ -6,6 +8,7 @@ import {
   buildRetractedMirroredTabSweepPatch
 } from '../agent-status/agent-status-primitives'
 import { collectCollidingRetractionPaneKeys } from '../agent-status/retraction-pane-ownership'
+import { replacePendingBrowserActivity } from './frame-drawn-browser-activity'
 import { adoptFrameDrawnClientHostedBrowserHandles } from './frame-drawn-desktop-browser-handles'
 import { buildFrameDrawnWorkspaceFollowPatch } from './frame-drawn-workspace-follow'
 import { isWebSessionTabsWorktreeRemovalFrame } from '../tracking/session-tabs-inventory-absence'
@@ -14,6 +17,7 @@ import { writableWebSessionTabsRecord } from '../snapshots/state-equality-core'
 import { buildMirroredTerminalTabs } from '../tab-projection/terminal-build'
 import {
   isMirroredTerminalSurfaceId,
+  isReadyBrowserTab,
   isTerminalSurfaceTab
 } from '../tab-projection/terminal-surfaces'
 
@@ -33,6 +37,29 @@ export function buildFrameDrawnWorkspaceStatusPatch(
     terminalSurfaceTabs.map((surface) => toWebTerminalSurfaceTabId(surface.parentTabId))
   )
   const removalFrame = isWebSessionTabsWorktreeRemovalFrame(snapshot)
+  const browserRows = new Map(
+    (removalFrame ? [] : snapshot.tabs)
+      .filter(isReadyBrowserTab)
+      .map((tab) => [tab.browserPageId, tab])
+  )
+  for (const workspace of state.browserTabsByWorktree[worktreeId] ?? []) {
+    for (const page of state.browserPagesByWorkspace[workspace.id] ?? []) {
+      if (getBrowserPageRemoteOwnerEnvironmentId(state, page, environmentId) !== environmentId) {
+        continue
+      }
+      if (removalFrame) {
+        mirrorBrowserAgentPageActive(page.id, 'retracted', worktreeId)
+        continue
+      }
+      const row = browserRows.get(page.id)
+      browserRows.delete(page.id)
+      const active = !row || row.placement?.kind === 'client' ? null : row.agentDriving === true
+      mirrorBrowserAgentPageActive(page.id, active, worktreeId, row?.agentDrivingActivityId)
+    }
+  }
+
+  replacePendingBrowserActivity(environmentId, worktreeId, browserRows.values())
+
   // Frames may remove retracted tabs before or after the host snapshot; inspect both.
   const retractedTabIds = [
     ...new Set([

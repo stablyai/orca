@@ -51,7 +51,7 @@ import { NATIVE_CHAT_STOPPED_BEFORE_START_PRESENTATION } from '../../../../../..
 import { MONO_SIZE, TEXT_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
-import { MobileNativeChatUsageLimitRow } from './MobileNativeChatUsageLimitStatus'
+import { MobileNativeChatUsageLimitCard } from './MobileNativeChatUsageLimitStatus'
 import { MobileAntigravityVerificationAction } from './MobileAntigravityVerificationAction'
 import { MobileNativeChatQuietNotice } from './MobileNativeChatQuietNotice'
 import { MobileNativeChatNoticeDisclosure } from './MobileNativeChatNoticeDisclosure'
@@ -313,9 +313,8 @@ export function MobileNativeChatNoticeRow({
     case 'line': {
       if (failure?.kind === 'usageLimitReached') {
         return (
-          <MobileNativeChatUsageLimitRow
+          <MobileNativeChatUsageLimitCard
             notice={notice}
-            text={lineText}
             fontScale={fontScale}
             onLongPress={onLongPress}
             details={detail || payload ? diagnosticBody : null}
