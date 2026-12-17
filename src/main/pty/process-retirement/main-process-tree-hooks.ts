@@ -1,3 +1,4 @@
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { setPosixProcessTableReader } from '@orca/process-host/process-tree-termination'
 import {
   createSettleNotifier,
@@ -10,11 +11,107 @@ import { launchPlainProcessSpecOnPosixWorker } from '../../git/command-runner/pr
 import {
   IDLE_TEARDOWN_MS,
   whenSpawnWorkerReady,
+  workerDisabled,
   WorkerThreadChildProcessHost
 } from '../../worker-thread-child-process/worker-thread-child-process'
 import { createChildProcessWorker } from '../../worker-thread-child-process/child-process-worker-factory'
 import { installMainProcessTreeKillGate } from './own-chromium-tree-kill-guard'
 import { readTerminalPs } from './terminal-process-rows'
+
+type ProbeThread = ReturnType<typeof createChildProcessWorker>
+
+// The shared launcher may itself be blocked. This thread only ever owns one ps.
+function createProbeLauncher(): (deadline: number) => Promise<ProcessSpec['launch'] | null> {
+  let host: WorkerThreadChildProcessHost | null = new WorkerThreadChildProcessHost(start)
+  let thread: ProbeThread | undefined
+  let waitReady:
+    | ReturnType<typeof createSettleNotifier<WorkerThreadChildProcessHost | null>>
+    | undefined
+  let active:
+    | { wait: ReturnType<typeof createSettleNotifier<void>>; finish: () => void }
+    | undefined
+  let retryAfter = 0
+
+  function retireIfStuck(worker: ProbeThread): () => void {
+    const timer = setTimeout(() => {
+      host = null
+      void worker.terminate().catch(() => {})
+    }, IDLE_TEARDOWN_MS)
+    unrefTimer(timer)
+    return () => clearTimeout(timer)
+  }
+
+  function start(): ProbeThread {
+    thread = createChildProcessWorker()
+    const cancel = retireIfStuck(thread)
+    thread.once('message', cancel)
+    thread.once('exit', () => {
+      cancel()
+      active?.finish()
+      thread = undefined
+      host = new WorkerThreadChildProcessHost(start)
+    })
+    return thread
+  }
+
+  async function readyHost(deadline: number): Promise<WorkerThreadChildProcessHost | null> {
+    // Retry a pre-ready exit once. An unloadable entry must not spin up workers on every poll.
+    for (let attempt = 0; attempt < 2 && host; attempt++) {
+      const current = host
+      if (await whenSpawnWorkerReady(current)) {
+        return current
+      }
+      if (host === current || monotonicNow() >= deadline) {
+        break
+      }
+    }
+    retryAfter = deadline
+    return null
+  }
+
+  return async (deadline) => {
+    if (workerDisabled()) {
+      return undefined
+    }
+    // A caller timing out doesn't mean its launch or cancellation has reached the worker.
+    if (active && (await active.wait(deadline)) === DEADLINE_PASSED) {
+      return null
+    }
+    if (!host || monotonicNow() < retryAfter || monotonicNow() >= deadline) {
+      return null
+    }
+    waitReady ??= createSettleNotifier(
+      readyHost(deadline).finally(() => {
+        waitReady = undefined
+      })
+    )
+    const ready = await waitReady(deadline)
+    if (ready === DEADLINE_PASSED || !ready.ok || !ready.value) {
+      return null
+    }
+    return (spec, capture) => {
+      const launched =
+        host === ready.value && host && thread && !active
+          ? launchPlainProcessSpecOnPosixWorker(spec, capture, host)
+          : null
+      if (!launched || !thread) {
+        // Returning null would authorize runProcess to spawn on main.
+        throw new Error('Process group probe worker unavailable')
+      }
+      const cancel = retireIfStuck(thread)
+      const closed = Promise.withResolvers<void>()
+      // A pipe error may reject runProcess before the child has actually gone.
+      const finish = (): void => {
+        cancel()
+        active = undefined
+        closed.resolve()
+      }
+      active = { wait: createSettleNotifier(closed.promise), finish }
+      launched.child.once('close', finish)
+      return launched
+    }
+  }
+}
 
 export function installMainProcessTreeHooks(): void {
   installMainProcessTreeKillGate()
@@ -22,47 +119,13 @@ export function installMainProcessTreeHooks(): void {
     return
   }
   // A direct ps spawn after SIGKILL can block the main thread under memory pressure.
-  // A wedged entry can stay alive without ever advertising readiness. No request is sent before ready.
-  function startProbeWorker(): ReturnType<typeof createChildProcessWorker> {
-    const thread = createChildProcessWorker()
-    const startup = setTimeout(() => {
-      worker = null
-      thread.once('exit', () => {
-        worker = new WorkerThreadChildProcessHost(startProbeWorker)
-      })
-      void thread.terminate().catch(() => {})
-    }, IDLE_TEARDOWN_MS)
-    unrefTimer(startup)
-    const startedOrExited = (): void => clearTimeout(startup)
-    thread.once('message', startedOrExited)
-    thread.once('exit', startedOrExited)
-    return thread
-  }
-  let worker: WorkerThreadChildProcessHost | null = new WorkerThreadChildProcessHost(
-    startProbeWorker
-  )
-  let waitReady: ReturnType<typeof createSettleNotifier<boolean>> | undefined
+  const prepareLaunch = createProbeLauncher()
   setPosixProcessTableReader((args, timeoutMs, maxOutputBytes) =>
     withTimeout(
       readTerminalPs(args, timeoutMs, {
         deadline: monotonicNow() + timeoutMs,
         maxOutputBytes,
-        async prepareLaunch(deadline) {
-          // The shared worker may itself be blocked launching an unrelated process.
-          const host = worker
-          if (!host) {
-            return null
-          }
-          waitReady ??= createSettleNotifier(
-            whenSpawnWorkerReady(host).finally(() => {
-              waitReady = undefined
-            })
-          )
-          if ((await waitReady(deadline)) === DEADLINE_PASSED || worker !== host) {
-            return null
-          }
-          return (spec, capture) => launchPlainProcessSpecOnPosixWorker(spec, capture, host)
-        }
+        prepareLaunch
       }),
       timeoutMs,
       null
