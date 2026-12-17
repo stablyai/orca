@@ -2,8 +2,10 @@ import { readFile, stat } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import { isValidAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import { ORCAD_TEMPLATE_MANIFEST_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_ACTIVATION_FILENAME } from '../../../../main/managed-server/activation/orcad-activation-record'
-import { ORCAD_ACTIVATION_TRANSACTION_DIRNAME } from '../../../../main/managed-server/activation/orcad-activation-transaction'
+import {
+  ORCAD_ACTIVATION_FILENAME,
+  ORCAD_ACTIVATION_TRANSACTION_DIRNAME
+} from '../../../../main/managed-server/orcad-serve-update-runtime'
 import { SERVE_RUNTIME_ENV } from '../../../../shared/remote-runtime/serve-supervisor/orcad-local-serve-selection'
 import {
   ORCAD_REMOTE_DIRNAME,
