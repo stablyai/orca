@@ -119,11 +119,11 @@ async function ownServersOff(
   env: NodeJS.ProcessEnv,
   cwd: string | null
 ): Promise<Map<string, boolean>> {
-  const { entries, orcaOwned } = await agentOwnMcpConfig(agent, env, cwd, { inlineConfig: true })
+  const { entries, orcaOwned } = await agentOwnMcpConfig(agent, env, cwd, { asLaunched: true })
   const off = new Map<string, boolean>()
-  for (const { name, disabled } of entries) {
+  for (const { name, disabled, keepsEarlierSwitch } of entries) {
     if (!orcaOwned.has(name)) {
-      off.set(name, disabled)
+      off.set(name, keepsEarlierSwitch ? (off.get(name) ?? false) : disabled)
     }
   }
   return off

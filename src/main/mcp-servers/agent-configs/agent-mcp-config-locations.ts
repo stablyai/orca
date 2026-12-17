@@ -159,12 +159,22 @@ export function agentMcpProjectConfigLocations(
   }))
 }
 
-/** The agent's user files, plus its files in `projectPath`'s repo when one is given. */
+/** How one launch reads the agent's files, where its release decides. */
+export type AgentMcpLaunchRead = { openCodeRelease: 1 | 2 }
+
+/**
+ * The agent's user files, plus its files in `projectPath`'s repo when one is given. OpenCode 2 reads
+ * `OPENCODE_CONFIG_DIR` instead of its global folder; a `launch` of OpenCode 1 reads both, in order.
+ */
 export async function agentMcpConfigLocations(
   agent: McpConfigAgent,
   context: AgentMcpConfigContext,
-  projectPath?: string
+  projectPath?: string,
+  launch?: AgentMcpLaunchRead
 ): Promise<AgentMcpConfigLocation[]> {
+  if (agent === 'opencode' && launch?.openCodeRelease === 1) {
+    return openCode1Locations(context, projectPath)
+  }
   const format = formatOf(agent)
   return [
     ...(await userFiles(agent, context)).map((path) => ({
@@ -174,6 +184,32 @@ export async function agentMcpConfigLocations(
       scope: 'user' as const
     })),
     ...(projectPath ? agentMcpProjectConfigLocations(agent, projectPath) : [])
+  ]
+}
+
+/**
+ * OpenCode 1's merge order (its `config.ts`): the global folder, `OPENCODE_CONFIG`, the project's
+ * files, then the `.opencode` folders (the project's, the home one) and `OPENCODE_CONFIG_DIR`.
+ */
+function openCode1Locations(
+  context: AgentMcpConfigContext,
+  projectPath?: string
+): AgentMcpConfigLocation[] {
+  const global = join(xdgConfigHome(context), 'opencode')
+  const explicit = envDir(context.env, 'OPENCODE_CONFIG')
+  const custom = envDir(context.env, 'OPENCODE_CONFIG_DIR')
+  const files = (dir: string): string[] => [join(dir, 'opencode.jsonc'), join(dir, 'opencode.json')]
+  const at =
+    (scope: AgentMcpConfigLocation['scope']) =>
+    (paths: string[]): AgentMcpConfigLocation[] =>
+      paths.map((path) => ({ agent: 'opencode', path, format: 'json', scope }))
+  return [
+    ...at('user')([join(global, 'opencode.json'), join(global, 'opencode.jsonc')]),
+    ...at('user')(explicit ? [explicit] : []),
+    ...at('project')(
+      projectPath ? [projectPath, join(projectPath, '.opencode')].flatMap(files) : []
+    ),
+    ...at('user')([join(context.homeDir, '.opencode'), ...(custom ? [custom] : [])].flatMap(files))
   ]
 }
 

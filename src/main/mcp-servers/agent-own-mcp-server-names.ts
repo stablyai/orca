@@ -58,14 +58,14 @@ export async function agentOwnMcpServerNames(
 }
 
 /**
- * What `agent` loads from its user files and `cwd`'s (none of a folder's with a null `cwd`), and
- * with `inlineConfig` OpenCode's inline config in `env`; entries come in the order it reads them.
+ * What `agent` loads from its user files and `cwd`'s (none of a folder's with a null `cwd`), in the
+ * order it reads them; `asLaunched` reads as its launch does (the `opencode` row taken as 1.x).
  */
 export async function agentOwnMcpConfig(
   agent: string,
   env: NodeJS.ProcessEnv,
   cwd: string | null,
-  { inlineConfig = false }: { inlineConfig?: boolean } = {}
+  { asLaunched = false }: { asLaunched?: boolean } = {}
 ): Promise<AgentOwnMcpConfig> {
   const configAgent = configAgentOf(agent)
   if (!configAgent) {
@@ -85,7 +85,7 @@ export async function agentOwnMcpConfig(
   const { names, bridges, folderDisabled } = await readAgentMcpServerNames(configAgent, context, {
     ...(cwd === null ? {} : { projectPath: cwd }),
     skipProject: (projectPath) => !inFolder({ projectPath }),
-    inlineConfig
+    ...(asLaunched ? { launch: { openCodeRelease: agent === 'opencode2' ? 2 : 1 } } : {})
   })
   const userDataPath = hasAppEnvironment() ? getAppEnvironment().getPath('userData') : null
   const bridged: string[] = []

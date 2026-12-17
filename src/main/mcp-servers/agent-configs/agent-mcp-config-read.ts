@@ -6,7 +6,7 @@ import { parse as parseToml } from 'smol-toml'
 import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
 import {
   agentMcpConfigEntry,
-  agentMcpConfigEntryDisabled,
+  agentMcpConfigEntrySwitch,
   agentMcpServerMergeKey,
   isOrcaOwnedAgentMcpServer,
   type AgentMcpConfigEntry
@@ -20,6 +20,7 @@ import {
   agentMcpServerBlocks,
   type AgentMcpConfigContext,
   type AgentMcpConfigLocation,
+  type AgentMcpLaunchRead,
   type AgentMcpServerBlock,
   type McpConfigAgent
 } from './agent-mcp-config-locations'
@@ -42,6 +43,8 @@ export type AgentMcpConfigName = {
   projectPath?: string
   /** Switched off by a file-wide list (an entry's own flag shows on its server). */
   disabled: boolean
+  /** Its entry sets no switch, so an earlier file's still holds (OpenCode 1's deep merge). */
+  keepsEarlierSwitch?: true
 }
 
 /** An Orca-owned bridge entry found in an agent's file, even with user-added flags or tool filters. */
@@ -239,7 +242,8 @@ export async function readAgentMcpServers(
  * Every server name one agent's config holds, whether or not Orca could carry the entry (a name the
  * agent already uses is taken even when its entry has fields Orca can't read), and the servers it
  * can carry with Orca's own bridge entries, from one read of each file. Names come in the order the
- * agent reads its files; `inlineConfig` adds OpenCode's inline config from the env, read last.
+ * agent reads its files. `launch` reads them as that launch does: OpenCode in its release's order,
+ * and its inline config from the env, read last.
  */
 export async function readAgentMcpServerNames(
   agent: McpConfigAgent,
@@ -247,7 +251,7 @@ export async function readAgentMcpServerNames(
   options: {
     projectPath?: string
     skipProject?: (projectPath: string) => boolean
-    inlineConfig?: boolean
+    launch?: AgentMcpLaunchRead
   } = {}
 ): Promise<{
   names: AgentMcpConfigName[]
@@ -255,11 +259,12 @@ export async function readAgentMcpServerNames(
   /** Names a read folder's block switches off whatever file defines them (Claude's `/mcp disable`). */
   folderDisabled: ReadonlySet<string>
 }> {
-  const locations = await agentMcpConfigLocations(agent, context, options.projectPath)
+  const { projectPath, launch } = options
+  const locations = await agentMcpConfigLocations(agent, context, projectPath, launch)
   const files = await Promise.all(
     locations.map(async (location) => ({ location, text: await readLocationText(location) }))
   )
-  const inline = options.inlineConfig ? agentMcpInlineConfig(agent, context.env) : []
+  const inline = launch ? agentMcpInlineConfig(agent, context.env) : []
   const read = [...files, ...inline].map(({ location, text }) => {
     const parsed = text === null ? null : parseAgentMcpConfigText(text, location.format)
     if (!parsed) {
@@ -275,10 +280,7 @@ export async function readAgentMcpServerNames(
           name,
           scope: location.scope,
           ...(block.projectPath ? { projectPath: block.projectPath } : {}),
-          // Parsed config is plain data, so its own flags are read in place.
-          disabled:
-            (block.disabledNames?.has(name) ?? false) ||
-            (isRecord(raw) && agentMcpConfigEntryDisabled(raw, block.dialect))
+          ...agentMcpConfigEntrySwitch(raw, block.dialect, block.disabledNames?.has(name))
         }))
       ),
       bridges: blocks.flatMap((block) =>

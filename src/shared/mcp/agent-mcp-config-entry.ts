@@ -267,6 +267,22 @@ function entryFields(entry: Record<string, unknown>, dialect: AgentMcpConfigDial
   }
 }
 
+/**
+ * A raw entry's on/off switch, or a file-wide list's (`listedOff`). OpenCode 1 deep-merges its
+ * files, so an entry there with no switch of its own keeps an earlier file's (`keepsEarlierSwitch`).
+ */
+export function agentMcpConfigEntrySwitch(
+  raw: unknown,
+  dialect: AgentMcpConfigDialect,
+  listedOff = false
+): { disabled: boolean; keepsEarlierSwitch?: true } {
+  const entry = record(raw)
+  const disabled = listedOff || (entry !== null && agentMcpConfigEntryDisabled(entry, dialect))
+  const unset =
+    dialect === 'opencode-v1' && entry?.enabled === undefined && entry?.disabled !== true
+  return unset && !listedOff ? { disabled, keepsEarlierSwitch: true } : { disabled }
+}
+
 /** Whether the agent keeps the entry but doesn't start it, whether or not Orca can carry it. */
 export function agentMcpConfigEntryDisabled(
   entry: Record<string, unknown>,
