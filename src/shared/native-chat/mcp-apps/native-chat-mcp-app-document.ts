@@ -113,18 +113,18 @@ listen.call(window,'click',function(event){
   var id=++click, path=event.composedPath(), scope=new ClickScope(), intercepted=false;
   var link=path.find(function(node){return node.matches&&node.matches('a[href]');});
   var download=link&&link.hasAttribute('download'), url=null;
-  var suspended=null;
+  var blocked=false;
   if(link){
     var stopNow=event.stopImmediatePropagation;
     event.stopImmediatePropagation=function(){
       stopNow.call(this);
       if(this!==event||intercepted)return;
-      // Before native activation, disarm only this link. Inline return false is applied after this checkpoint.
+      // The trusted handler's microtask checkpoint still precedes native activation.
       queueMicrotask(function(){
         var href=link.getAttribute('href');
         if(!intercepted&&!event.defaultPrevented&&href!==null&&!href.trimStart().startsWith('#')){
-          suspended=href;
-          link.removeAttribute('href');
+          event.preventDefault();
+          blocked=event.defaultPrevented;
         }
       });
     };
@@ -139,7 +139,7 @@ listen.call(window,'click',function(event){
     scope.abort();
     intercepted=true;
     mark('pause');
-    if(event.defaultPrevented||!link)return;
+    if(!link||(event.defaultPrevented&&!blocked))return;
     var href=link.getAttribute('href');
     if(href===null||href.trimStart().startsWith('#'))return;
     if(event.eventPhase!==Event.NONE)event.preventDefault();
@@ -153,11 +153,23 @@ listen.call(window,'click',function(event){
   mark('start');
   // Bracket timers scheduled by the app. A stopped click can still have a default action.
   afterInput(function(){
-    if(suspended!==null&&!link.hasAttribute('href'))link.setAttribute('href',suspended);
     if(!intercepted)pause();
     if(url)mark('resume');else finish();
   },0);
   path.forEach(function(node){
+    // Inline return false normally cancels after the checkpoint. Observe it before our own cancellation.
+    var handler=link&&node.onclick;
+    if(typeof handler==='function'){
+      function restore(){if(node.onclick===wrapped)node.onclick=handler;}
+      function wrapped(e){
+        restore();
+        var result=handler.call(this,e);
+        if(e===event&&result===false)e.preventDefault();
+        return result;
+      }
+      node.onclick=wrapped;
+      listen.call(scope.signal,'abort',restore,{once:true});
+    }
     listen.call(node,'click',intercept,{capture:true,signal:scope.signal});
     listen.call(node,'click',intercept,{signal:scope.signal});
   });
