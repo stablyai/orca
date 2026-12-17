@@ -1,21 +1,16 @@
 import { useRouter } from 'expo-router'
-import { createContext, use, useEffect, useRef, useState } from 'react'
-import { StyleSheet, View, type HostInstance } from 'react-native'
+import { useRef, useState } from 'react'
+import type { HostInstance } from 'react-native'
 import { ListTodo, Settings, Zap } from 'lucide-react-native'
-import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated'
 import Svg, { Path } from 'react-native-svg'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { PickerModal } from '../../components/sheets/PickerModal'
 import { useConnectedHostPicker } from '../../host-catalog/selection/use-connected-host-picker'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useOpenMobileTasks } from '../../tasks/use-open-mobile-tasks'
 import type { HomeTabIconProps } from './home-tab-icons'
-import { HOME_EASE_OUT } from './home-tabs'
 import { TabButton } from './MobileHomeTabBar'
-
-const MoreMenuOpen = createContext(false)
 
 /** The tab bar's last slot: a menu of the destinations that don't earn a tab of their own. */
 export function MobileHomeMoreTab(props: {
@@ -33,17 +28,15 @@ export function MobileHomeMoreTab(props: {
   const tasksDisabled = props.connectedHosts.length === 0
   return (
     <>
-      <MoreMenuOpen value={open}>
-        <TabButton
-          ref={anchorRef}
-          icon={MoreIcon}
-          label={t('home.tabs.more', 'More')}
-          selected={props.selected || open}
-          expanded={open}
-          badge={0}
-          onPress={() => setOpen(true)}
-        />
-      </MoreMenuOpen>
+      <TabButton
+        ref={anchorRef}
+        icon={MoreIcon}
+        label={t('home.tabs.more', 'More')}
+        selected={props.selected || open}
+        expanded={open}
+        badge={0}
+        onPress={() => setOpen(true)}
+      />
       <PullDownMenu
         visible={open}
         anchorRef={anchorRef}
@@ -87,45 +80,18 @@ export function MobileHomeMoreTab(props: {
   )
 }
 
-// Up and down chevrons drawn like the other tab glyphs; they part while the menu is open.
-const CHEVRON_UP = 'M7.5 9.75 12 5.25l4.5 4.5'
-const CHEVRON_DOWN = 'M7.5 14.25 12 18.75l4.5-4.5'
-const SPREAD_PT = 1.5
+// Three bare dots; they grow a touch when active, standing in for the other glyphs' solid state.
+const dots = (r: number) =>
+  [5, 12, 19]
+    .map((x) => `M${x - r} 12a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0-${2 * r} 0Z`)
+    .join('')
+const DOTS_IDLE = dots(1.75)
+const DOTS_ACTIVE = dots(2.125)
 
 function MoreIcon({ size, color, active }: HomeTabIconProps) {
-  const open = use(MoreMenuOpen)
-  const reduceMotion = useReduceMotion()
-  // Reduce Motion keeps the chevrons still.
-  const parted = open && !reduceMotion
-  const spread = useSharedValue(parted ? 1 : 0)
-  useEffect(() => {
-    spread.set(withTiming(parted ? 1 : 0, { duration: 220, easing: HOME_EASE_OUT }))
-  }, [parted, spread])
-  const upStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -SPREAD_PT * spread.get() }]
-  }))
-  const downStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: SPREAD_PT * spread.get() }]
-  }))
-  const stroke = {
-    fill: 'none',
-    stroke: color,
-    strokeWidth: active ? 2.25 : 1.75,
-    strokeLinecap: 'round',
-    strokeLinejoin: 'round'
-  } as const
   return (
-    <View style={{ width: size, height: size }}>
-      <Animated.View style={[StyleSheet.absoluteFill, upStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 24 24">
-          <Path {...stroke} d={CHEVRON_UP} />
-        </Svg>
-      </Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, downStyle]}>
-        <Svg width={size} height={size} viewBox="0 0 24 24">
-          <Path {...stroke} d={CHEVRON_DOWN} />
-        </Svg>
-      </Animated.View>
-    </View>
+    <Svg width={size} height={size} viewBox="0 0 24 24">
+      <Path fill={color} d={active ? DOTS_ACTIVE : DOTS_IDLE} />
+    </Svg>
   )
 }
