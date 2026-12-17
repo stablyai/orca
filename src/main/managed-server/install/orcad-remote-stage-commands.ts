@@ -187,7 +187,8 @@ export function promoteStagedRemoteInstallCommand(
   slotDir: string,
   stageDir: string,
   installCompleteFilename: string,
-  owner: InstallLockOwnerFile
+  owner: InstallLockOwnerFile,
+  payloadDir = stageDir
 ): string {
   const escapedSlot = quotePosixShell(slotDir)
   const escapedStage = quotePosixShell(stageDir)
@@ -196,13 +197,14 @@ export function promoteStagedRemoteInstallCommand(
   const assertOwner = assertInstallLockOwnerStatement(slotDir, owner)
   const fenceCodes = `[ "$ps" -ne ${INSTALL_LOCK_FENCE_EXIT_CODE} ] && [ "$ps" -ne ${STAGE_MUTEX_LEASE_LOST_EXIT_CODE} ]`
   return [
-    `stage=${escapedStage}; slot=${escapedSlot};`,
+    `stage=${escapedStage}; payload=${payloadDir === stageDir ? '"$stage"' : quotePosixShell(payloadDir)}; slot=${escapedSlot};`,
     acquireInstallStealMutexStatements(slotDir, owner, assertOwner),
     ...defineRollbackFunctionsStatements(escapedComplete),
-    `[ ! -e "$stage"/${escapedLock} ] && [ ! -L "$stage"/${escapedLock} ] || exit 1;`,
-    `rm -f -- "$stage"/${escapedComplete} || exit 1;`,
+    '[ -d "$payload" ] && [ ! -L "$payload" ] || exit 1;',
+    `[ ! -e "$payload"/${escapedLock} ] && [ ! -L "$payload"/${escapedLock} ] || exit 1;`,
+    `rm -f -- "$payload"/${escapedComplete} || exit 1;`,
     // Validate top-level staged entry names before touching any existing slot files.
-    'for entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do',
+    'for entry in "$payload"/* "$payload"/.[!.]* "$payload"/..?*; do',
     '  [ -e "$entry" ] || [ -L "$entry" ] || continue;',
     '  name=${entry##*/};',
     `  case "$name" in ${escapedLock}|${RELAY_INSTALL_LOCK_NAME}.steal.*|${RELAY_INSTALL_LOCK_NAME}.tombstone.*|${REMOTE_STAGE_PREFIX}*|${INTERNAL_STAGE_CASE}) exit 1;; esac;`,
@@ -239,7 +241,7 @@ export function promoteStagedRemoteInstallCommand(
     '    fi;',
     '  done;',
     '};',
-    `(promote_dir "$stage" "$slot" ""); ps=$?; if [ "$ps" -ne 0 ]; then if ${fenceCodes}; then rollback_dir "$stage" "$had_complete"; fi; exit "$ps"; fi;`,
+    `(promote_dir "$payload" "$slot" ""); ps=$?; if [ "$ps" -ne 0 ]; then if ${fenceCodes}; then rollback_dir "$stage" "$had_complete"; fi; exit "$ps"; fi;`,
     // Publish .install-complete while rollback backups still exist, then quarantine stages via O(1) mv and delete outside the lease.
     'rv;',
     `(: > "$slot"/${escapedComplete}) || { rollback_dir "$stage" "$had_complete"; exit 1; };`,
