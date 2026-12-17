@@ -7,7 +7,7 @@ import type { TerminalHistoryLogContents } from '../storage/terminal-history-log
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
-import { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
+import type { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
 import { replayIncrementalLogBatches } from './terminal-history-probe'
 
 export type ColdRestoreInfo = {
@@ -112,7 +112,10 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   continueLogReplay?: IncrementalLogReplayContinuation
 }): Promise<IncrementalLogRestore> {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
-  const emulator = new DurableHistoryReplayEmulator({
+  // Lazy so @xterm/headless stays off desktop boot; only cold restore needs it.
+  const { DurableHistoryReplayEmulator: ReplayEmulator } =
+    await import('./durable-history-replay-emulator')
+  const emulator = new ReplayEmulator({
     cols: checkpoint?.cols ?? meta.cols,
     rows: checkpoint?.rows ?? meta.rows,
     scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,

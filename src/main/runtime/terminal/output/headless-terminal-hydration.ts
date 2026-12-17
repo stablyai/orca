@@ -22,7 +22,10 @@ import { shouldModelAnswerHiddenPtyQueries } from './terminal-model-query-author
 import { advancePartialEscapeTail } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 
 export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends OrcaRuntimeWithSerializeMainTerminalBuffer {
-  protected abstract getOrCreateHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal
+  protected abstract getOrCreateHeadlessTerminal(
+    ptyId: string,
+    size?: { cols: number; rows: number } | null
+  ): RuntimeHeadlessTerminal
   /** `ref` is the terminal whose title changed or the pane key whose start facts did. */
   protected abstract markPaneLiveTitlesDirty(ref: string): void
   protected abstract settleLostAgentSession(ptyId: string): void
@@ -61,7 +64,11 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
   }
 
   // Create emulator state synchronously and chain renderer hydration first so concurrent live bytes cannot be overwritten by a late seed (docs/mobile-prefer-renderer-scrollback.md).
-  maybeHydrateHeadlessFromRenderer(ptyId: string): Promise<boolean> | null {
+  // `deferred` carries the inputs read when the call arrived before the emulator chunk loaded.
+  maybeHydrateHeadlessFromRenderer(
+    ptyId: string,
+    deferred?: { size: { cols: number; rows: number } | null; outputSequence: number }
+  ): Promise<boolean> | null {
     if (this.headlessHydrationState.has(ptyId)) {
       return null
     }
@@ -88,11 +95,11 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     }
 
     this.headlessHydrationState.set(ptyId, 'pending')
-    const dims = this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
+    const dims = (deferred ? deferred.size : this.getTerminalSize(ptyId)) ?? { cols: 80, rows: 24 }
     // Why: hydration writes below never set forwardQueryReplies (main-side
     // replay guard) — renderer-buffer snapshots can embed stale queries.
     const state = this.createPtyHeadlessTerminalState(ptyId, dims)
-    state.outputSequence = this.getPtyOutputSequence(ptyId)
+    state.outputSequence = deferred?.outputSequence ?? this.getPtyOutputSequence(ptyId)
     this.headlessTerminals.set(ptyId, state)
 
     // Queue seed before live writes on the same state; awaiting before publishing state would lose concurrent bytes.
@@ -231,10 +238,11 @@ export abstract class OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer extends Or
     data: string,
     outputSequence: number,
     forwardQueryReplies = false,
-    preScanned?: PreScannedHeadlessTerminalChunk
+    preScanned?: PreScannedHeadlessTerminalChunk,
+    deferred?: { size: { cols: number; rows: number } | null; outputObservedAt: number }
   ): void {
-    const state = this.getOrCreateHeadlessTerminal(ptyId)
-    const outputObservedAt = Date.now()
+    const state = this.getOrCreateHeadlessTerminal(ptyId, deferred?.size)
+    const outputObservedAt = deferred?.outputObservedAt ?? Date.now()
     const completion = state.writeChain.then(async () => {
       // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
       state.ownership.scan(data)

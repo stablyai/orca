@@ -4,9 +4,9 @@ import {
   DAEMON_HISTORY_RESIZE_MODEL,
   historyReplayWindowsPty
 } from '../../protocol/daemon-history-replay-pty'
-import {
+import type {
   DurableHistoryReplayEmulator,
-  type NormalBufferHead
+  NormalBufferHead
 } from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
 import { getRecoveredHistorySeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
@@ -122,7 +122,9 @@ export async function buildDurableCheckpointSnapshot(opts: {
   }
 
   // Replay from the dimensions used to seed the live session.
-  const emulator = new DurableHistoryReplayEmulator({
+  const { DurableHistoryReplayEmulator: ReplayEmulator } =
+    await import('../../history/restoration/durable-history-replay-emulator')
+  const emulator = new ReplayEmulator({
     cols: restoreInfo?.cols ?? liveSnapshot.cols,
     rows: restoreInfo?.rows ?? liveSnapshot.rows,
     scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,

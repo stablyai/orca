@@ -19,7 +19,7 @@ import {
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { readScreenClearingBlockedTail } from '../wait/blocked-tail-screen-clear'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { loadHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 
@@ -297,6 +297,7 @@ export abstract class OrcaRuntimeWithVisibleSnapshotPreview extends OrcaRuntimeW
     if (snapshot.data.length === 0) {
       return { lines: [] }
     }
+    const HeadlessEmulator = await loadHeadlessEmulator()
     const emulator = new HeadlessEmulator({
       cols: snapshot.cols,
       rows: snapshot.rows,

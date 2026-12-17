@@ -40,6 +40,13 @@ export const WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES = [
   '/src/main/workspaces/cleanup/workspace-cleanup-runner-startup.ts'
 ] as const
 
+// @xterm/headless and the emulators built on it load with the first terminal; in node-daemon they would also load its relay code.
+export const TERMINAL_EMULATION_CHUNK = 'node-daemon-emulation'
+export const TERMINAL_EMULATION_ROOT_SUFFIXES = [
+  '/src/main/daemon/emulation/headless-emulator.ts',
+  '/src/main/daemon/history/restoration/durable-history-replay-emulator.ts'
+] as const
+
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-foundation.ts',
   '/src/main/startup/main-process-ready-runtime.ts',

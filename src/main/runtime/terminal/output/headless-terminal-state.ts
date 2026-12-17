@@ -1,6 +1,6 @@
-import { OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer } from './headless-terminal-hydration'
+import { OrcaRuntimeWithHeadlessEmulatorDeferral } from './headless-emulator-deferral'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { getLoadedHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import { shouldForwardHeadlessTerminalQueryReply } from './headless-terminal-query-reply-policy'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
@@ -15,7 +15,7 @@ import {
 } from '../../../../shared/terminal/pty/native-process/xterm-conpty-options'
 import { getRegisteredSshState } from '../../../ssh/targets/ssh-target-registry'
 
-export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends OrcaRuntimeWithMaybeHydrateHeadlessFromRenderer {
+export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends OrcaRuntimeWithHeadlessEmulatorDeferral {
   /** SSH and paired-runtime panes run on their host's PTY, so the ConPTY model follows that machine. */
   private windowsPtyForHeadlessPty(ptyId: string): XtermConptyOptions | undefined {
     // Why the id too: main's copy starts on the first byte, before a restored relay PTY has a record.
@@ -49,6 +49,11 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     // When the owning daemon holds authoritative scrollback, avoid duplicating 5,000 rows (~5.7 MiB/terminal) in main.
     const providerOwnsScrollback =
       this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
+    const HeadlessEmulator = getLoadedHeadlessEmulator()
+    if (!HeadlessEmulator) {
+      // headlessEmulatorGate defers every model creation until the chunk loads.
+      throw new Error('Terminal model created before the headless emulator loaded')
+    }
     const emulator = new HeadlessEmulator({
       cols: dims.cols,
       rows: dims.rows,
@@ -109,29 +114,46 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
 
   /** Idempotently retrofit ConPTY DA1 when spawn metadata arrives after live bytes created the emulator (terminal-query-authority.md). */
   protected ensureNativeWindowsConptyDa1Override(ptyId: string): void {
+    if (this.headlessEmulatorGate.shouldDefer(false)) {
+      this.headlessEmulatorGate.defer(() => this.ensureNativeWindowsConptyDa1Override(ptyId))
+      return
+    }
     if (isNativeWindowsConptyPty(ptyId)) {
       this.headlessTerminals.get(ptyId)?.emulator.installConptyPrimaryDeviceAttributesOverride()
     }
   }
 
-  protected getOrCreateHeadlessTerminal(ptyId: string): RuntimeHeadlessTerminal {
+  protected getOrCreateHeadlessTerminal(
+    ptyId: string,
+    size = this.getTerminalSize(ptyId)
+  ): RuntimeHeadlessTerminal {
     const existing = this.headlessTerminals.get(ptyId)
     if (existing) {
       return existing
     }
-    const size = this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
-    const state = this.createPtyHeadlessTerminalState(ptyId, size)
+    const state = this.createPtyHeadlessTerminalState(ptyId, size ?? { cols: 80, rows: 24 })
     this.headlessTerminals.set(ptyId, state)
     return state
   }
 
   protected replaceHeadlessTerminalAfterExecutionContextChange(
     ptyId: string,
-    retryLateSeed = true
+    retryLateSeed = true,
+    deferredSize?: { cols: number; rows: number } | null
   ): void {
+    if (this.headlessEmulatorGate.shouldDefer(true)) {
+      const size = this.getTerminalSize(ptyId)
+      this.headlessEmulatorGate.defer(() =>
+        this.replaceHeadlessTerminalAfterExecutionContextChange(ptyId, retryLateSeed, size)
+      )
+      return
+    }
     this.disposeHeadlessTerminal(ptyId)
     this.providerSnapshotPreferredPtys.add(ptyId)
-    const dims = this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
+    const dims = (deferredSize === undefined ? this.getTerminalSize(ptyId) : deferredSize) ?? {
+      cols: 80,
+      rows: 24
+    }
     const state = this.createPtyHeadlessTerminalState(ptyId, dims)
     this.headlessTerminals.set(ptyId, state)
     const generation = this.getPtyLifecycleGeneration(ptyId)
@@ -208,6 +230,10 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
   }
 
   protected resizeHeadlessTerminal(ptyId: string, cols: number, rows: number): void {
+    if (this.headlessEmulatorGate.shouldDefer(false)) {
+      this.headlessEmulatorGate.defer(() => this.resizeHeadlessTerminal(ptyId, cols, rows))
+      return
+    }
     const state = this.headlessTerminals.get(ptyId)
     if (!state) {
       return
@@ -240,6 +266,10 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     if (cols <= 0 || rows <= 0) {
       return
     }
+    if (this.headlessEmulatorGate.shouldDefer(false)) {
+      this.headlessEmulatorGate.defer(() => this.reflowHeadlessTerminalToPtyGrid(ptyId, cols, rows))
+      return
+    }
     const state = this.headlessTerminals.get(ptyId)
     if (!state) {
       return
@@ -255,6 +285,9 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
   // Public: desktop-initiated clears (ipc/pty.ts) must also drop this mobile
   // mirror or a resubscribing mobile client resurrects the cleared scrollback.
   async clearHeadlessTerminalBuffer(ptyId: string): Promise<void> {
+    if (this.headlessEmulatorGate.shouldDefer(false)) {
+      return this.headlessEmulatorGate.deferResult(() => this.clearHeadlessTerminalBuffer(ptyId))
+    }
     const state = this.headlessTerminals.get(ptyId)
     if (!state) {
       return
@@ -269,6 +302,15 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     // Why now, not on the chain: onPtyData scans live bytes into these on arrival.
     // Focus is outside their model, so the plain ground is exact.
     this.scanProviderModeTrackers(ptyId, PROCESS_BOUNDARY_GROUND)
+    if (this.headlessEmulatorGate.shouldDefer(false)) {
+      return this.headlessEmulatorGate.deferResult(() =>
+        this.groundHeadlessTerminalInputModes(ptyId)
+      )
+    }
+    return this.groundHeadlessTerminalInputModes(ptyId)
+  }
+
+  private async groundHeadlessTerminalInputModes(ptyId: string): Promise<void> {
     const state = this.headlessTerminals.get(ptyId)
     if (!state) {
       return

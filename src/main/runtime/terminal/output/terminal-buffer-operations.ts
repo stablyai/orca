@@ -185,7 +185,8 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     ptyId: string,
     data: string,
     size?: { cols: number; rows: number },
-    metadata: HeadlessSeedMetadata = {}
+    metadata: HeadlessSeedMetadata = {},
+    seededSequence = this.getPtyOutputSequence(ptyId)
   ): void {
     if (!data) {
       return
@@ -201,7 +202,6 @@ export abstract class OrcaRuntimeWithSerializeMainTerminalBuffer extends OrcaRun
     }
     const dims = size ?? this.getTerminalSize(ptyId) ?? { cols: 80, rows: 24 }
     const state = this.createPtyHeadlessTerminalState(ptyId, dims)
-    const seededSequence = this.getPtyOutputSequence(ptyId)
     this.headlessTerminals.set(ptyId, state)
     this.recordOsc7MetadataForPty(ptyId, data)
     this.recordRecentPtyOutput(ptyId, data)

@@ -137,6 +137,10 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
   }
 
   protected disposeHeadlessTerminalOnExit(ptyId: string): void {
+    if (this.headlessEmulatorGate.shouldDefer(false)) {
+      this.headlessEmulatorGate.defer(() => this.disposeHeadlessTerminalOnExit(ptyId))
+      return
+    }
     const hold = this.headlessExitHolds.get(ptyId)
     const state = this.headlessTerminals.get(ptyId)
     if (!hold || !state) {
@@ -153,6 +157,10 @@ export abstract class OrcaRuntimeWithSerializeHeadlessTerminalBuffer extends Orc
   }
 
   protected disposeHeadlessTerminal(ptyId: string): void {
+    if (this.headlessEmulatorGate.shouldDefer(false)) {
+      this.headlessEmulatorGate.defer(() => this.disposeHeadlessTerminal(ptyId))
+      return
+    }
     this.headlessHydrationState.delete(ptyId)
     const state = this.headlessTerminals.get(ptyId)
     if (!state) {

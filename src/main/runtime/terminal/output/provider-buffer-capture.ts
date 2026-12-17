@@ -19,7 +19,7 @@ import {
   terminalReadLimit
 } from './tail/terminal-tail-read'
 import { DEFAULT_TERMINAL_READ_LIMIT } from './tail/terminal-tail-limits'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { loadHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import {
   projectTerminalTailLines,
   projectTerminalVisibleLines
@@ -267,6 +267,7 @@ export abstract class OrcaRuntimeWithCaptureProviderTerminalBuffer extends OrcaR
     if (data.length === 0) {
       return { lines: [] }
     }
+    const HeadlessEmulator = await loadHeadlessEmulator()
     const emulator = new HeadlessEmulator({
       cols: snapshot.cols,
       rows: snapshot.rows,
