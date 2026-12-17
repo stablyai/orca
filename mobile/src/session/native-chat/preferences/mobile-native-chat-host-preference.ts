@@ -120,6 +120,12 @@ class MobileNativeChatHostPreference {
     }
   }
 
+  /** Whether a report sent after this call has landed; reads already in flight don't count. */
+  reportedSince = (): (() => boolean) => {
+    const order = this.readVersion
+    return () => this.lastReportOrder > order
+  }
+
   subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener)
     if (this.listeners.size === 1) {

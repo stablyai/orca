@@ -44,12 +44,10 @@ export function useHostChatQueueFollowUps(
   const [pick, setPick] = useState<boolean | null>(null)
   const [unverified, setUnverified] = useState(false)
   const latestWrite = useRef(0)
-  const reports = useRef(0)
 
   useEffect(
     () =>
       preference?.onReport(() => {
-        reports.current += 1
         setPick(null)
         setUnverified(false)
       }),
@@ -75,8 +73,8 @@ export function useHostChatQueueFollowUps(
         return shown
       }
       const writeAnswer = preference.beginAnswer()
-      // A report any time after the write began shows the current value, so it settles the write.
-      const reportsBeforeWrite = reports.current
+      // A report sent any time after the write began shows the current value, so it settles the write.
+      const reportedAfterWrite = preference.reportedSince()
       setPick(next)
       try {
         const reply = await nativeChatQueueFollowUpsWrite.request(client, {
@@ -116,7 +114,7 @@ export function useHostChatQueueFollowUps(
         // Unreadable: the row falls back to the computer's last report below.
       }
       settle(writeAnswer, null)
-      if (reports.current !== reportsBeforeWrite) {
+      if (reportedAfterWrite()) {
         return 'unconfirmed'
       }
       if (id === latestWrite.current) {

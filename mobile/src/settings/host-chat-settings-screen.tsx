@@ -165,6 +165,20 @@ export default function HostChatSettingsScreen({
     }
   }, [client, readAttempt])
 
+  useEffect(() => {
+    if (!client) {
+      return
+    }
+    // A transport migration with nothing in flight leaves the shown snapshot unverified: lock and reread.
+    const generation = client.getGeneration?.()
+    return client.onStateChange((state) => {
+      if (state === 'connected' && client.getGeneration?.() !== generation) {
+        setUnverified(true)
+        setReadAttempt((attempt) => attempt + 1)
+      }
+    })
+  }, [client, readAttempt])
+
   // One change at a time, so a rollback snapshot never holds another pending change.
   function mutate(run: () => Promise<void>): Promise<void> {
     setPendingWrites((count) => count + 1)
