@@ -128,7 +128,10 @@ export class RuntimeOrchestrationPart implements RuntimeOrchestration {
 
   /** Null until the automation service starts; it owns this host's usage stores. */
   agentUsageClients(): AgentUsageClients | null {
-    return this.deps.host.service.parts.commands.automation.service?.agentUsageClients ?? null
+    const opts = this.deps.host.service.parts.commands.automation.service?.opts
+    return opts
+      ? { claudeUsage: opts.claudeUsage ?? null, codexUsage: opts.codexUsage ?? null }
+      : null
   }
 
   orchestrationDbPath(): string {
