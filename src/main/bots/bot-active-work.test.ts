@@ -155,6 +155,23 @@ describe('an In progress item nothing runs for', () => {
     expect(botIdleItemsNote(memo, 'chat', idle7, sessionForChat)?.text).toContain('Item 7')
   })
 
+  it('replaces retired items only on delivery and resumes current items after restart', () => {
+    const memo = new Map<string, Map<number, string>>()
+    const route = (id: string) => id
+    const old = { number: 1, key: 'e1', chatId: 'chat' }
+    const kept = { number: 2, key: 'e2', chatId: 'chat' }
+    botIdleItemsNote(memo, 'chat', [old, kept], route)?.given()
+
+    const current = [kept, { number: 3, key: 'e3', chatId: 'chat' }]
+    const note = botIdleItemsNote(memo, 'chat', current, route)
+    expect(note?.text).toContain('Item 3 is')
+    expect(memo.get('chat')?.has(1)).toBe(true)
+    note?.given()
+    expect([...memo.get('chat')!.keys()]).toEqual([2, 3])
+    expect(note?.idleKey).toBe('[[2,"e2"],[3,"e3"]]')
+    expect(botIdleItemsNote(new Map(), 'chat', current, route, note?.idleKey)).toBeNull()
+  })
+
   it('keeps the full in-memory memo when 12 stuck items exceed the 128-char persisted key', () => {
     const memo = new Map<string, Map<number, string>>()
     const stuck = Array.from({ length: 12 }, (_, i) => ({
