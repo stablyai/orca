@@ -62,16 +62,19 @@ it('reserves a matching live hook and its later working title for the same recei
   expect(title('missing', 2)).toBe(true)
 })
 
-it('keeps a delayed hook paired with a title that already settled an identical send', () => {
-  const { register, start, hook, title } = pendingPrompts()
-  register('first', 'same')
-  register('second', 'same')
-  expect(title('first', 1)).toBe(true)
-  start(10, 'same')
-  expect(hook('second', 10, true)).toBe(false)
-  start(20, 'same')
-  expect(hook('second', 20, true)).toBe(true)
-})
+it.each(['same', 'different'])(
+  'a hook cannot confirm a second send after that title settled the first (%s prompt)',
+  (prompt) => {
+    const { register, start, hook, title } = pendingPrompts()
+    register('first', 'same')
+    register('second', prompt)
+    expect(title('first', 1)).toBe(true)
+    start(10, prompt)
+    expect(hook('second', 10, true)).toBe(false)
+    start(20, prompt)
+    expect(hook('second', 20, true)).toBe(true)
+  }
+)
 
 it('keeps the oldest live request first when legacy hooks lack a digest', () => {
   const { register, start, hook } = pendingPrompts()

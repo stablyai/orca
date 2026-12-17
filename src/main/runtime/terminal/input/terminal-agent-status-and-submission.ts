@@ -1,3 +1,4 @@
+import { getDisplayPromptLifecycle } from '../../workspaces/process-listing/runtime-worktree-status-projection'
 import type { PrioritySemaphore } from '../../../../shared/concurrency/priority-semaphore'
 import { selectFreshExplicitAgentStatus } from '../../workspaces/process-listing/runtime-hook-agent-row-selection'
 import { OrcaRuntimeWithPluginHookedTerminalInput } from './terminal-plugin-hooked-input'
@@ -271,13 +272,16 @@ export abstract class OrcaRuntimeWithTerminalAgentStatus extends OrcaRuntimeWith
     explicit: ReturnType<typeof selectFreshExplicitAgentStatus>,
     promptDigest?: string
   ): number | null {
+    const native = this.agentPromptLifecycleByPtyId.get(ptyId)
+    const lifecycle = getDisplayPromptLifecycle(native, this.getPtyTitleDisplayClear(ptyId))
     return this.agentPromptCorrelation.observeHookStart(
       ptyId,
       generation,
       explicit?.status === 'working' && explicit.mainAgentWorkingStartedAt !== null
         ? (explicit.turnStartedAt ?? explicit.mainAgentWorkingStartedAt)
         : null,
-      promptDigest
+      promptDigest,
+      lifecycle?.status === 'working' ? (native?.workingSequence ?? 0) : 0
     )
   }
 
