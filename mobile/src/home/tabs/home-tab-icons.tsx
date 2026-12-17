@@ -108,6 +108,11 @@ function AutomationsIcon({ size, color, active }: HomeTabIconProps) {
   )
 }
 
+/** The Bots tab's glyph, for rows that start or name a bot. */
+export function HomeBotIcon({ size, color }: { size: number; color: string }) {
+  return <BotsIcon size={size} color={color} active={false} />
+}
+
 export const HOME_TAB_ICONS: Record<HomeTabId, (props: HomeTabIconProps) => React.JSX.Element> = {
   feed: FeedIcon,
   bots: BotsIcon,

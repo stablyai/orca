@@ -19,7 +19,7 @@ export function useRightSidebarBotActivityItems({
   const bot = useRightSidebarActivityBot(rightSidebarOpen)
   const [reported, setReported] = useState<RightSidebarReportedBotBadges | null>(null)
   const botBadges = bot && reported?.bot === bot ? reported.badges : undefined
-  const items = useRightSidebarActivityItems({ rightSidebarOpen, botBadges })
+  const items = useRightSidebarActivityItems({ rightSidebarOpen, bot, botBadges })
   // A failed load retries on the next shown bot instead of leaving the badges at 0 for the session.
   const botBadgeSource = bot ? (
     <LazyBackgroundService boundaryId="right-sidebar.bot-badges" resetKey={botRefKey(bot)}>

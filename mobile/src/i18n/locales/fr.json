@@ -3136,6 +3136,21 @@
       "workspaceCount_other": "{{count}} espaces de travail",
       "workspaceListUnavailable": "Liste des espaces de travail indisponible",
       "workspaceCount_many": "{{count}} espaces de travail"
+    },
+    "search": {
+      "placeholder": "Rechercher ou démarrer",
+      "start": "Démarrer",
+      "newWorkspace": "Nouvel espace de travail",
+      "newBot": "Nouveau bot",
+      "workspaces": "Espaces de travail",
+      "agents": "Agents",
+      "noResults": "Aucun bot, espace de travail ou agent ne correspond à « {{query}} ».",
+      "hint": "Recherchez des bots, des espaces de travail et des agents sur tous vos ordinateurs."
+    },
+    "start": {
+      "title": "Démarrer",
+      "sideChatWith": "Chat annexe avec",
+      "allBots": "Tous les bots"
     }
   },
   "hooks": {

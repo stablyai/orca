@@ -19,6 +19,7 @@ const APPEND_SOUL = "SOUL.md is your owner's: keep everything already in it as i
 const KICKOFF: AgentJournalMessageItem = {
   kind: 'message',
   role: 'user',
+  origin: 'bot-created',
   blocks: [{ type: 'text', text: BOT_CREATED_KICKOFF }]
 }
 const OWNER: AgentJournalMessageItem = {
@@ -29,6 +30,7 @@ const OWNER: AgentJournalMessageItem = {
 const MAIL: AgentJournalMessageItem = {
   kind: 'message',
   role: 'user',
+  from: { kind: 'agent', senders: [], orchestration: null },
   blocks: [{ type: 'text', text: '[Worker report] The build is green.' }]
 }
 
@@ -56,11 +58,16 @@ function firstRunChat(soul: string | null, { unreadable = false } = {}) {
   context.launched('s1', 'bot-1', FOLDER, { soul, memory: '' }, true, HELD_BOT_RULES, false)
   return {
     write: (path: string, text: string) => files.set(path, text),
-    /** The text a turn is sent, by a person's message or by an uncarried one (a worker's report). */
+    /** The text a turn is sent, by a person's message (`plan`) or an uncarried one (`launchUpdate`). */
     turn: async (message: AgentJournalMessageItem | null): Promise<string> => {
       const plan = message
         ? await context.plan('s1', message)
         : await context.launchUpdate?.('s1', MAIL)
+      plan?.given(TAKEN)
+      return plan?.text ?? ''
+    },
+    launchUpdate: async (message: AgentJournalMessageItem): Promise<string> => {
+      const plan = await context.launchUpdate?.('s1', message)
       plan?.given(TAKEN)
       return plan?.text ?? ''
     }
@@ -112,18 +119,24 @@ describe('first run and SOUL.md', () => {
     expect(text).not.toContain(WRITE_SOUL)
   })
 
-  it('does not prepend first-run rules on non-owner launchUpdate or automation/connector turns', async () => {
+  it('does not prepend first-run rules on mail, automation, connector, or restart-continuation turns', async () => {
     expect(await firstRunTurn(starterSoul('Scout'), false)).toBe('')
     const chat = firstRunChat(starterSoul('Scout'))
     expect(await chat.turn({ ...OWNER, memorySource: 'automation:nightly' })).not.toContain(
       '## First run'
     )
     expect(await chat.turn({ ...OWNER, origin: 'connector' })).not.toContain('## First run')
+    expect(await chat.launchUpdate({ ...OWNER, origin: 'automation-run' })).not.toContain(
+      '## First run'
+    )
+    expect(await chat.launchUpdate({ ...OWNER, origin: 'restart-continuation' })).not.toContain(
+      '## First run'
+    )
   })
 
   it('picks the rule from SOUL.md as each turn starts', async () => {
     const chat = firstRunChat(starterSoul('Scout'))
-    expect(await chat.turn(KICKOFF)).toContain(WRITE_SOUL)
+    expect(await chat.launchUpdate(KICKOFF)).toContain(WRITE_SOUL)
     chat.write(SOUL, '# Scout\n\nI watch the build.\n')
     expect(await chat.turn(OWNER)).toContain(APPEND_SOUL)
   })

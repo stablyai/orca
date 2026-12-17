@@ -3060,6 +3060,21 @@
       "workspaceCount_one": "{{count}} Arbeitsbereich",
       "workspaceCount_other": "{{count}} Arbeitsbereiche",
       "workspaceListUnavailable": "Liste der Arbeitsbereiche nicht verfügbar"
+    },
+    "search": {
+      "placeholder": "Suchen oder neu starten",
+      "start": "Starten",
+      "newWorkspace": "Neuer Arbeitsbereich",
+      "newBot": "Neuer Bot",
+      "workspaces": "Arbeitsbereiche",
+      "agents": "Agenten",
+      "noResults": "Keine Bots, Arbeitsbereiche oder Agenten passen zu „{{query}}“.",
+      "hint": "Bots, Arbeitsbereiche und Agenten auf allen Computern durchsuchen."
+    },
+    "start": {
+      "title": "Starten",
+      "sideChatWith": "Nebenchat mit",
+      "allBots": "Alle Bots"
     }
   },
   "hooks": {
