@@ -29,6 +29,7 @@ it('discards a buffered URL when the owner is destroyed before its first consume
   } as const
   expect(await routeBotOpenInMain(request)).toBe(true)
   contents.emit('destroyed')
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: consumption only reads the id and registers a destroyed listener on this EventEmitter.
   expect(consumePendingBotOpen(contents as WebContents)).toBeNull()
   resetBotOpenRoutingState()
 })

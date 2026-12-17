@@ -105,7 +105,10 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
             : { kind: 'local' },
         forceInApp: true,
         allowRemoteInApp: true,
-        linkContext: { linkIntent: null, isCurrentRequest: isCurrent }
+        linkContext: {
+          linkIntent: { workspaceId: worktreeId, hostId, sourceTabId: '' },
+          isCurrentRequest: isCurrent
+        }
       })
       if (destination === 'none') {
         failed()
