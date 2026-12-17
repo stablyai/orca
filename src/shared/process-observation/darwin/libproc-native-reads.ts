@@ -18,14 +18,14 @@ type NativeRead = {
 const sharedReads = new Map<string, NativeRead>()
 let nextSequence = 0
 let outstandingReads = 0
-// Workers queued behind a saturated libuv pool would otherwise pile up one per poll.
+// Bound the work left behind by callers that reach their deadlines.
 const MAX_OUTSTANDING_READS = 8
 const slotWaiters = new Set<() => void>()
-// A pool pinned at the cap past a caller's whole deadline is stalled: hand callers back to ps for a while.
+// A short caller timeout says nothing about other reads. Back off only after the full reader stops making progress.
+const NATIVE_READ_STALL_MS = 2_000
+let stallDeadline = Number.POSITIVE_INFINITY
 const STALLED_POOL_COOL_DOWN_MS = 30_000
 let unhealthyUntil = Number.NEGATIVE_INFINITY
-// Set when the cap outlived a caller's deadline; cleared once any read settles.
-let poolStalled = false
 // A rejecting addon (failed sysctl) backs off 1s, 2s, 4s… up to the stalled cool-down instead of retrying every poll.
 const REJECTION_BACKOFF_MS = 1_000
 let consecutiveRejections = 0
@@ -77,10 +77,13 @@ function submitRead(addon: LibprocAddon, query: LibprocQuery, key: string): Nati
     wait: createSettleNotifier(pending)
   }
   outstandingReads += 1
+  if (!hasNativeReadSlot()) {
+    stallDeadline = monotonicNow() + NATIVE_READ_STALL_MS
+  }
   sharedReads.set(key, read)
   const release = (): void => {
     outstandingReads -= 1
-    poolStalled = false
+    stallDeadline = Number.POSITIVE_INFINITY
     if (sharedReads.get(key) === read) {
       sharedReads.delete(key)
     }
@@ -102,17 +105,17 @@ function submitRead(addon: LibprocAddon, query: LibprocQuery, key: string): Nati
   return read
 }
 
-function waitForSlot(deadline: number): Promise<boolean> {
+function waitForSlot(deadline: number): Promise<void> {
   return new Promise((resolve) => {
     const waiter = (): void => {
       clearTimeout(timer)
-      resolve(true)
+      resolve()
     }
     slotWaiters.add(waiter)
     const timer = setTimeout(
       () => {
         slotWaiters.delete(waiter)
-        resolve(false)
+        resolve()
       },
       Math.max(0, deadline - monotonicNow())
     )
@@ -135,21 +138,20 @@ export async function readFreshNativeTable(
       read = shared
     } else if (hasNativeReadSlot()) {
       read = submitRead(addon, query, key)
-    } else if (poolStalled) {
-      // Cool-down over but the stalled reads still hold the cap: no caller should wait its timeout to learn that.
-      unhealthyUntil = monotonicNow() + STALLED_POOL_COOL_DOWN_MS
-      return 'stalled'
     } else {
-      // Queue behind the cap (a startup-restore burst) instead of bursting ps.
-      if (!(await waitForSlot(deadline))) {
-        if (outstandingReads >= MAX_OUTSTANDING_READS) {
-          poolStalled = true
-          unhealthyUntil = monotonicNow() + STALLED_POOL_COOL_DOWN_MS
-          console.warn('[process-table] libuv pool stalled; using ps for 30s')
-          return 'stalled'
+      const now = monotonicNow()
+      if (now >= stallDeadline) {
+        if (isNativeReaderHealthy()) {
+          console.warn('[process-table] native reads stalled; using ps for 30s')
         }
-        return DEADLINE_PASSED
+        unhealthyUntil = now + STALLED_POOL_COOL_DOWN_MS
+        return 'stalled'
       }
+      // The caller still gets its ps fallback when the queue outlives its budget.
+      if (now >= deadline) {
+        return 'stalled'
+      }
+      await waitForSlot(Math.min(deadline, stallDeadline))
       continue
     }
     const settled = await read.wait(deadline)
