@@ -71,3 +71,45 @@ it('sends once the words land even when the chat was hidden after Enter', async 
   await act(async () => {})
   expect(sent).toHaveBeenCalledTimes(1)
 })
+
+it('does not queue a send after the same root switches to another draft scope', () => {
+  const sent = vi.fn<(text: string) => void>()
+  const root = { current: document.createElement('div') }
+  root.current.dataset.nativeChatComposerScope = 'session-a'
+  const sessionRef: RefObject<DictationSession> = {
+    current: { phase: 'listening', run: 1, sessionId: 'session', heardFinalText: false }
+  }
+  const keptRef: RefObject<DictationKeptRecording | null> = { current: null }
+  let send = (): void => {}
+
+  function Controller(): null {
+    useDictationQueuedSend(sessionRef, keptRef)
+    return null
+  }
+  function Composer(): null {
+    send = useSendAfterDictation(root, () => sent(''), 'session-b')
+    return null
+  }
+  render(
+    <>
+      <Controller />
+      <Composer />
+    </>
+  )
+  keptRef.current = createDictationKeptRecording(
+    {
+      kind: 'composer',
+      root: root.current,
+      draftScope: 'session-a',
+      insert: () => {
+        return true
+      }
+    },
+    createDictationTranscriptDelivery(),
+    {}
+  )
+  // The composer root is recycled for another conversation: the old draft's send must not release here.
+  root.current.dataset.nativeChatComposerScope = 'session-b'
+  act(() => send())
+  expect(sent.mock.calls).toEqual([['']])
+})
