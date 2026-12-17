@@ -502,6 +502,52 @@ it('rejects a local loopback return after the paired host re-pairs and cancels l
   expect(second.oauthLoopback.cancel).toHaveBeenCalledWith({ listenerId: 'L-1' })
 })
 
+it('does not forward a loopback callback to another window’s newer paired host', async () => {
+  const { oauthLoopback, waited } = stubLoopback()
+  const code = 'e'.repeat(43)
+  rpc.mockImplementation(async (_target, method) => {
+    switch (method) {
+      case 'bots.connect.start':
+        return { ok: true, value: { tripId: 'trip-1', authorizeUrl: url, clientLoopback: true } }
+      case 'bots.connect.wait':
+        return { state: 'done', result: { ok: true, value: null } }
+      default:
+        return { ok: true, value: link }
+    }
+  })
+
+  const { result } = renderHook(() => useConnectorConnect(bot.hostId, 'linear'))
+  await act(() => startConnectorConnect(bot.hostId, 'linear', { bot, destination: 'regular' }))
+
+  // Another window starts Linear on a different paired host and replaces the shared return record.
+  const otherWindowRecord = JSON.stringify({
+    hostId: 'runtime:other-server',
+    pairingRevision: 9,
+    expiresAt: Date.now() + 10 * 60_000
+  })
+  localStorage.setItem('orca.bots.connectorReturn.v1.linear', otherWindowRecord)
+  rpc.mockClear()
+
+  await act(async () => {
+    waited.resolve({
+      status: 'received',
+      callbackUrl: `http://127.0.0.1:45123/connector/done?r=${code}&n=${'n'.repeat(43)}`,
+      query: `r=${code}&n=${'n'.repeat(43)}`
+    })
+    await Promise.resolve()
+  })
+
+  await vi.waitFor(() => {
+    expect(result.current).toEqual({ status: 'failed', error: 'expired' })
+  })
+  expect(rpc).not.toHaveBeenCalled()
+  expect(localStorage.getItem('orca.bots.connectorReturn.v1.linear')).toBe(otherWindowRecord)
+  expect(oauthLoopback.finish).toHaveBeenCalledWith({
+    listenerId: 'L-1',
+    outcome: { ok: false }
+  })
+})
+
 it('falls back to the orca:// deep link when loopback bind fails or an older host ignores clientLoopback', async () => {
   // 1. Desktop loopback bind fails (open returns null).
   const unavailable = stubLoopback()

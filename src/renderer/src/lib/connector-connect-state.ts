@@ -161,7 +161,12 @@ export async function startConnectorConnect(
     if (pairedReturn) {
       rememberConnectorReturnHost(source, pairedReturn, activeLoopback?.cancel)
       activeLoopback?.watch(
-        async (code) => ({ ok: (await redeemConnectorLink(source, code)).ok }),
+        async (code) => {
+          if (request !== trip.latest) {
+            return { ok: false }
+          }
+          return { ok: (await redeemConnectorLink(source, code, undefined, pairedReturn)).ok }
+        },
         () => {
           forgetPairedConnectorReturn(source, pairedReturn)
           failWaitingConnectorTrip(trip, request, EXPIRED)
@@ -271,9 +276,10 @@ export async function connectAnotherAccount(
 export async function redeemConnectorLink(
   source: ConnectorConnectSource,
   result: string,
-  generation?: number
+  generation?: number,
+  expected?: PairedConnectorReturn
 ): Promise<BotSlackResult<ConnectorConnectRedeem>> {
-  const route = connectorReturnHost(source)
+  const route = expected ?? connectorReturnHost(source)
   const expired = { ok: false, error: EXPIRED } as const
   if (route === null) {
     return expired
@@ -286,12 +292,12 @@ export async function redeemConnectorLink(
   if (trip.redemption?.request === trip.latest) {
     return followConnectorRedemption(trip, trip.redemption, result, (activeGeneration) =>
       hasConnectorReturnHost(source, route)
-        ? redeemConnectorLink(source, result, activeGeneration)
+        ? redeemConnectorLink(source, result, activeGeneration, expected)
         : null
     )
   }
   if (!current || trip.latest !== pending) {
-    if (connectorReturnHost(source) === null) {
+    if (connectorReturnHost(source) === null || expected) {
       failWaitingConnectorTrip(trip, pending, EXPIRED)
     }
     return expired
