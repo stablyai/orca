@@ -29,6 +29,8 @@ use std::os::unix::io::{AsRawFd, RawFd};
 const READ_BUF_SIZE: usize = 64 * 1024;
 pub const MAX_SESSION_META_BYTES: usize = 16 * 1024;
 const MAX_PENDING_WRITE_BYTES: usize = 16 * 1024 * 1024;
+#[cfg(windows)]
+const QUERY_REPLY_HEADROOM_BYTES: usize = 4 * 1024;
 const CONTROL_WRITE_HEADROOM_BYTES: usize = 4 * 1024;
 #[cfg(unix)]
 const WRITE_DRAIN_POLL_TIMEOUT_MS: i32 = 100;
@@ -828,9 +830,11 @@ impl PtySession {
 
     #[cfg(windows)]
     fn enqueue_windows_control(self: &Arc<Self>, data: &[u8]) -> Result<(), String> {
+        // Reserve dedicated headroom above startup query replies so full query headroom
+        // cannot starve priority Ctrl+C interrupts.
         self.enqueue_windows_write_with_limit(
             data,
-            MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES,
+            MAX_PENDING_WRITE_BYTES + QUERY_REPLY_HEADROOM_BYTES + CONTROL_WRITE_HEADROOM_BYTES,
             true,
         )
     }
@@ -842,14 +846,14 @@ impl PtySession {
         max_pending_bytes: usize,
         priority_front: bool,
     ) -> Result<(), String> {
-        let control_headroom_cap = MAX_PENDING_WRITE_BYTES + CONTROL_WRITE_HEADROOM_BYTES;
+        let query_headroom_cap = MAX_PENDING_WRITE_BYTES + QUERY_REPLY_HEADROOM_BYTES;
         let need_spawn = {
             let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
             match queue.enqueue(
                 data,
                 Instant::now(),
                 max_pending_bytes,
-                control_headroom_cap,
+                query_headroom_cap,
                 priority_front,
             ) {
                 Ok(need_spawn) => {
@@ -1050,10 +1054,7 @@ impl PtySession {
                     }
                     Ok(())
                 }
-                "INT" => {
-                    let _ = self.enqueue_windows_control(&[0x03]);
-                    Ok(())
-                }
+                "INT" => self.enqueue_windows_control(&[0x03]),
                 "TERM" | "KILL" | "HUP" => {
                     self.kill(Some(signal_name));
                     Ok(())

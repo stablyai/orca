@@ -537,7 +537,7 @@ fn early_ctrl_c_still_interrupts_ping_and_silent_sleep_at_zero_delay() {
         command.creation_flags(CREATE_NEW_PROCESS_GROUP);
     });
 
-    // 1. Visible command (`ping`): Ctrl+C flushes shortly after `Pinging ` appears and stops it.
+    // 1. Visible command (`ping`): Ctrl+C flushes shortly after `127.0.0.1` appears (locale-independent) and stops it.
     let spawned = host.call(json!({
         "op": "spawn",
         "ptyId": 1,
@@ -548,14 +548,15 @@ fn early_ctrl_c_still_interrupts_ping_and_silent_sleep_at_zero_delay() {
     }));
     assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
     host.write_pty(1, b"\x03");
-    host.wait_for_output(1, "Pinging ", Duration::from_secs(10));
+    host.wait_for_output(1, "127.0.0.1", Duration::from_secs(10));
     let (ping_code, _) = host.wait_for_exit(1, Duration::from_secs(10));
     assert_eq!(
         ping_code, STATUS_CONTROL_C_EXIT,
         "expected ping to exit with STATUS_CONTROL_C_EXIT (0xC000013A), got {ping_code:#x}"
     );
 
-    // 2. Silent command (`Start-Sleep`): bounded startup grace still releases Ctrl+C and stops it.
+    // 2. Silent command (`Start-Sleep`): bounded 5s startup grace still releases Ctrl+C and stops it.
+    let sleep_started = Instant::now();
     let spawned_sleep = host.call(json!({
         "op": "spawn",
         "ptyId": 2,
@@ -567,7 +568,20 @@ fn early_ctrl_c_still_interrupts_ping_and_silent_sleep_at_zero_delay() {
     assert_eq!(spawned_sleep["ok"], true, "spawn failed: {spawned_sleep}");
     host.write_pty(2, b"\x03");
     let (sleep_code, _) = host.wait_for_exit(2, Duration::from_secs(12));
-    assert_ne!(sleep_code, 0, "expected Start-Sleep to be interrupted, got exit 0");
+    let sleep_elapsed = sleep_started.elapsed();
+    assert_ne!(
+        sleep_code, 0,
+        "expected Start-Sleep to be interrupted, got exit 0"
+    );
+    assert!(
+        sleep_elapsed >= Duration::from_secs(4),
+        "Start-Sleep exited too early ({sleep_elapsed:?}, code {sleep_code:#x}); expected 5s startup grace before interrupt"
+    );
+    let sleep_out = String::from_utf8_lossy(host.output.get(&2).map(Vec::as_slice).unwrap_or(&[]));
+    assert!(
+        !sleep_out.contains("Exception") && !sleep_out.contains("CategoryInfo"),
+        "Start-Sleep failed with PowerShell error instead of Ctrl+C: {sleep_out}"
+    );
 
     let shut = host.call(json!({ "op": "shutdown" }));
     assert_eq!(shut["ok"], true);
