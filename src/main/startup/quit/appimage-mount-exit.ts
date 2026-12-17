@@ -1,8 +1,8 @@
 // The AppImage runtime unmounts once every holder of its keepalive pipe exits, so on-mount helpers
-// still exiting after main SIGBUS. Kill Crashpad; lend the pipe to an off-mount watcher that waits.
-// Main-process crashes bypass exit hooks, so the handler may still fault after writing the dump.
+// still exiting after main SIGBUS. Kill Crashpad on exit; lend the pipe at startup to an off-mount
+// watcher that wakes when main dies by any means (crash and SIGKILL skip exit hooks) and then waits.
 
-import { readdirSync, readFileSync, readlinkSync, statSync } from 'node:fs'
+import { readdirSync, readlinkSync, statSync } from 'node:fs'
 import { readdir, readFile, readlink, realpath, stat } from 'node:fs/promises'
 // posix: /proc paths are Linux-only, and tests run this matcher on every host.
 import { posix } from 'node:path'
@@ -19,11 +19,17 @@ const O_ACCMODE = 0o3
 const O_RDONLY = 0o0
 const O_WRONLY = 0o1
 
-/** $1 = 100ms ticks to wait, then pid=exe pairs. Never signals; `-ef` ignores a pid that exec'd or was reused. */
-export const MOUNT_KEEPALIVE_SCRIPT = `ticks=$1; shift
-alive() { for h; do [ /proc/"\${h%%=*}"/exe -ef "\${h#*=}" ] && return 0; done; return 1; }
+/**
+ * $1 = 100ms ticks, $2 = main's process group, $3 = Crashpad handler path. Blocks until stdin EOFs
+ * (main died), then waits while the group or a handler runs. Never signals; `-ef` ignores reused pids.
+ */
+export const MOUNT_KEEPALIVE_SCRIPT = `ticks=$1 group=$2 handler=$3
+read -r _
+handlers=
+for p in /proc/[0-9]*; do [ "$p/exe" -ef "$handler" ] && handlers="$handlers $p"; done
+alive() { kill -s 0 -- "-$group" 2>/dev/null && return 0; for p in $handlers; do [ "$p/exe" -ef "$handler" ] && return 0; done; return 1; }
 n=0
-while [ $n -lt "$ticks" ] && alive "$@"; do sleep 0.1 || exit; n=$((n+1)); done`
+while [ $n -lt "$ticks" ] && alive; do sleep 0.1 || exit; n=$((n+1)); done`
 
 function listPidsSync(): number[] {
   try {
@@ -43,26 +49,12 @@ function readLinkSync(path: string): string | null {
   }
 }
 
-function parseSessionId(statContents: string): string | null {
-  const closeParen = statContents.lastIndexOf(')')
-  if (closeParen === -1) {
-    return null
-  }
-  // Fields after "(comm)": state ppid pgrp session.
-  return statContents.slice(closeParen + 2).split(' ')[3] ?? null
-}
-
-function readSessionIdSync(pid: number): string | null {
+async function readSelfProcessGroupId(): Promise<string | null> {
   try {
-    return parseSessionId(readFileSync(`/proc/${pid}/stat`, 'utf8'))
-  } catch {
-    return null
-  }
-}
-
-async function readSelfSessionId(): Promise<string | null> {
-  try {
-    return parseSessionId(await readFile('/proc/self/stat', 'utf8'))
+    const statContents = await readFile('/proc/self/stat', 'utf8')
+    const closeParen = statContents.lastIndexOf(')')
+    // Fields after "(comm)": state ppid pgrp.
+    return closeParen === -1 ? null : (statContents.slice(closeParen + 2).split(' ')[2] ?? null)
   } catch {
     return null
   }
@@ -173,6 +165,38 @@ async function isRunningFromOwnMount(runtimeRoot: string): Promise<boolean> {
   }
 }
 
+function armMountKeepalive(
+  keepaliveFd: number,
+  group: string,
+  handlerPath: string,
+  fdClosingExec: string | undefined
+): void {
+  const shArgs = [
+    '-c',
+    MOUNT_KEEPALIVE_SCRIPT,
+    'orca-appimage-mount-keepalive',
+    String(HELPER_EXIT_DEADLINE_TICKS),
+    group,
+    handlerPath
+  ]
+  try {
+    const watcher = spawnProcess({
+      program: fdClosingExec ?? '/bin/sh',
+      args: fdClosingExec ? [...FD_CLOSING_EXEC_ARGS, '/bin/sh', ...shArgs] : shArgs,
+      cwd: '/',
+      // AppRun points PATH and LD_LIBRARY_PATH into the mount this watcher must not depend on.
+      env: { PATH: '/usr/bin:/bin' },
+      detached: true,
+      // Only main holds the stdin pipe's other end. Keepalive on stdout survives --exec-without-inherited-fds.
+      stdio: ['pipe', keepaliveFd, 'ignore']
+    })
+    watcher.once('error', () => {})
+    watcher.unref()
+  } catch {
+    // Without a watcher the runtime unmounts when main exits, as before.
+  }
+}
+
 /** Register Node's exit hook synchronously (before preflight can exit) while discovering /proc state async. */
 export function installAppImageMountExit(): Promise<void> {
   const runtimeRoot = posix.dirname(process.execPath)
@@ -183,9 +207,6 @@ export function installAppImageMountExit(): Promise<void> {
   }
   const handlerPath = posix.join(runtimeRoot, 'chrome_crashpad_handler')
   let ownMount: boolean | null = null
-  let keepaliveFd: number | null = null
-  let sessionId: string | null = null
-  let fdClosingExec: string | undefined
 
   const onExit = (): void => {
     if (ownMount === false) {
@@ -203,58 +224,16 @@ export function installAppImageMountExit(): Promise<void> {
         return
       }
     }
-    const helpers: string[] = []
     for (const pid of listPidsSync()) {
-      const executable = readLinkSync(`/proc/${pid}/exe`)
-      if (executable === handlerPath) {
-        try {
-          // SIGTERM runs handler code that may fault as FUSE unmounts; SIGKILL does not.
-          process.kill(pid, 'SIGKILL')
-        } catch {
-          // The handler may already have exited.
-        }
-      } else if (
-        keepaliveFd !== null &&
-        sessionId !== null &&
-        pid !== process.pid &&
-        executable?.startsWith(`${runtimeRoot}/`) &&
-        // Detached processes Orca keeps past quit (daemon, provider supervisors) run in their own session.
-        readSessionIdSync(pid) === sessionId
-      ) {
-        helpers.push(`${pid}=${executable}`)
+      if (readLinkSync(`/proc/${pid}/exe`) !== handlerPath) {
+        continue
       }
-    }
-    if (keepaliveFd === null || helpers.length === 0) {
-      return
-    }
-    try {
-      // Move the keepalive pipe off stdin before running the loop so nothing can read from it.
-      const script = fdClosingExec
-        ? `exec 3<&0 </dev/null\n${MOUNT_KEEPALIVE_SCRIPT}`
-        : MOUNT_KEEPALIVE_SCRIPT
-      const shArgs = [
-        '-c',
-        script,
-        'orca-appimage-mount-keepalive',
-        String(HELPER_EXIT_DEADLINE_TICKS),
-        ...helpers
-      ]
-      const watcher = spawnProcess({
-        program: fdClosingExec ?? '/bin/sh',
-        args: fdClosingExec ? [...FD_CLOSING_EXEC_ARGS, '/bin/sh', ...shArgs] : shArgs,
-        cwd: '/',
-        // AppRun points PATH and LD_LIBRARY_PATH into the mount this watcher must not depend on.
-        env: { PATH: '/usr/bin:/bin' },
-        detached: true,
-        // Keepalive pipe on fd 0 when wrapped so --exec-without-inherited-fds closes all fds >= 3.
-        stdio: fdClosingExec
-          ? [keepaliveFd, 'ignore', 'ignore']
-          : ['ignore', 'ignore', 'ignore', keepaliveFd]
-      })
-      watcher.once('error', () => {})
-      watcher.unref()
-    } catch {
-      // Without a watcher the runtime unmounts when main exits, as before.
+      try {
+        // SIGTERM runs handler code that may fault as FUSE unmounts; SIGKILL does not.
+        process.kill(pid, 'SIGKILL')
+      } catch {
+        // The handler may already have exited.
+      }
     }
   }
 
@@ -266,10 +245,13 @@ export function installAppImageMountExit(): Promise<void> {
       process.off('exit', onExit)
       return
     }
-    ;[keepaliveFd, sessionId, fdClosingExec] = await Promise.all([
+    const [keepaliveFd, group, fdClosingExec] = await Promise.all([
       findKeepaliveFd(identity.appImagePath).catch(() => null),
-      readSelfSessionId(),
+      readSelfProcessGroupId(),
       resolveLinuxFdClosingExec().catch(() => undefined)
     ])
+    if (keepaliveFd !== null && group !== null) {
+      armMountKeepalive(keepaliveFd, group, handlerPath, fdClosingExec)
+    }
   })()
 }
