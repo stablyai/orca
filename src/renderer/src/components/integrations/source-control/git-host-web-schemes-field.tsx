@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -59,6 +60,13 @@ export function GitHostWebSchemesField(): React.JSX.Element {
         // Only the newest save may reconcile; any edit since submit (even an unfinished line) stays dirty.
         const savedText = formatGitHostWebSchemesText(next)
         if (saveSeqRef.current === seq && draftRef.current === submitted) {
+          const currentText = formatGitHostWebSchemesText(
+            useAppStore.getState().settings?.gitHostWebSchemes
+          )
+          if (currentText !== savedText) {
+            setSaveFailed(true)
+            return
+          }
           dirtyRef.current = false
           setDraft(savedText)
           draftRef.current = savedText

@@ -131,4 +131,23 @@ describe('getProjectRemoteDisplay', () => {
       )?.webUrl
     ).toBe('http://ghe.example/owner/my-repo')
   })
+
+  it('falls back to the GitHub identity when the remote host is an invalid URL origin', () => {
+    expect(webUrlFor('git@ghe.[work]:owner/repo.git')).toBe('https://ghe.[work]/owner/repo')
+  })
+
+  it('compares Unicode GitHub Enterprise hosts in canonical URL form', () => {
+    expect(
+      getProjectRemoteDisplay(
+        {
+          gitRemoteIdentity: {
+            canonicalKey: 'unused',
+            remoteName: 'origin',
+            remoteUrl: 'git@ghe.bücher.example:owner/repo.git'
+          }
+        },
+        { 'ghe.bücher.example': 'http' }
+      )?.webUrl
+    ).toBe('http://ghe.bücher.example/owner/repo')
+  })
 })

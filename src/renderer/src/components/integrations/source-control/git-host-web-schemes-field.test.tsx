@@ -50,9 +50,23 @@ describe('git host web schemes field', () => {
     fireEvent.blur(box)
     expect(await screen.findByRole('alert')).toBeTruthy()
     expect(box).toHaveProperty('value', 'a.test=http')
+    save.mockImplementationOnce(async ({ gitHostWebSchemes }) => {
+      const s = useAppStore.getState().settings!
+      useAppStore.setState({ settings: { ...s, gitHostWebSchemes } })
+    })
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2))
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
+  })
+
+  it('does not mark a save clean until the renderer store reflects it', async () => {
+    seed({})
+    render(<GitHostWebSchemesField />)
+    const box = screen.getByRole('textbox')
+    fireEvent.change(box, { target: { value: 'a.test=http' } })
+    fireEvent.blur(box)
+    expect(await screen.findByRole('alert')).toBeTruthy()
+    expect(box).toHaveProperty('value', 'a.test=http')
   })
 
   it('retries an empty intended map even when the renderer still has the empty map', async () => {

@@ -54,10 +54,14 @@ function githubWebUrl(
   if (remoteUrl) {
     const parsed = parseRemoteRepo(remoteUrl, null, { webSchemeByHost: schemes })
     if (parsed && samePath(parsed.path, `${github.owner}/${github.repo}`)) {
-      const destinationHost = new URL(parsed.webBaseUrl).host
-      const identityHost = normalizeForgeWebHost(github.host ?? 'github.com')
-      if (normalizeForgeWebHost(destinationHost) === identityHost) {
-        return parsed.webBaseUrl
+      try {
+        const destinationHost = new URL(parsed.webBaseUrl).host
+        const identityHost = new URL(`https://${github.host ?? 'github.com'}`).host
+        if (normalizeForgeWebHost(destinationHost) === normalizeForgeWebHost(identityHost)) {
+          return parsed.webBaseUrl
+        }
+      } catch {
+        // An invalid remote host cannot be used for a project link.
       }
     }
   }
