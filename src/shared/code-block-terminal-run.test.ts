@@ -26,6 +26,12 @@ describe('codeBlockRunOutput', () => {
       exitCode: null,
       started: true
     })
+    // Output that pushed the start mark out of the first read still ends at the done mark.
+    expect(codeBlockRunOutput(['line 999', 'line 1000', '', `${MARK}_done_0`], MARK)).toEqual({
+      output: 'line 999\nline 1000',
+      exitCode: 0,
+      started: true
+    })
   })
 })
 
@@ -39,5 +45,13 @@ describe.skipIf(process.platform === 'win32')('codeBlockRunCommand', () => {
     expect(exitCode).toBe(3)
     expect(output.split('\n')[0]).toBe("a\\b c'd")
     expect(output).toContain('x  \\t   y')
+  })
+
+  it('keeps literal tabs in quoted strings and heredocs', () => {
+    const script = "printf '%s\\n' 'a\tb'\ncat <<'EOF'\n\tindented\nEOF"
+    const command = codeBlockRunCommand({ script, shell: 'sh' }, MARK)
+    expect(command).not.toMatch(/[\t\n]/)
+    const lines = execFileSync('sh', ['-c', command], { encoding: 'utf8' }).split('\n')
+    expect(codeBlockRunOutput(lines, MARK).output).toBe('a\tb\n\tindented')
   })
 })
