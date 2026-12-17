@@ -78,7 +78,10 @@ export const BOT_CHAT_TREE_METHODS = [
       const parts = await readSharedBotChatTreeParts(runtime, read)
       const history = params.workerHistory && params.chatId === undefined
       const tree = history ? await readBotWorkerHistory(runtime, parts) : parts.tree
-      const view = botChatTreeForViewer(tree, viewer, { page: params.chatId !== undefined })
+      const view = botChatTreeForViewer(tree, viewer, {
+        page: params.chatId !== undefined,
+        workerHistory: history
+      })
       const result = withBotChatPeople(runtime, bot, view, viewer.person, hostWorkOf(parts))
       return history ? { ...result, workerHistory: true as const } : result
     }

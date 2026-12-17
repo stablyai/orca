@@ -67,13 +67,24 @@ export function hostChatId(chatId: string, person: BotHomeOf): string {
  *  desktop reads unread against its own acks of `turnDone`. */
 function wireChat(
   { whoseHome: _internal, ...chat }: BotChatHostChat,
-  viewer: BotChatTreeViewer
+  viewer: BotChatTreeViewer,
+  workerHistory: boolean
 ): BotChatTreeChat {
   if (viewer.person === 'owner' && !viewer.teammateReads) {
     return chat
   }
   const { tab: _hostTab, unseen: _ownerSeen, ...theirs } = chat
-  return { ...theirs, unread: false }
+  return {
+    ...theirs,
+    unread: false,
+    ...(workerHistory
+      ? {
+          // History adds host diagnostics to failed attempts. A teammate can see the attempt,
+          // but only its structured outcome, not the host’s diagnostic text.
+          finished: theirs.finished.map(({ summary: _hostDiagnostic, ...worker }) => worker)
+        }
+      : {})
+  }
 }
 
 /** A Home not made yet, the owner's or a teammate's, by its host id. */
@@ -91,12 +102,15 @@ function personName(viewer: BotChatTreeViewer, of: BotHomeOf): string {
 export function botChatTreeForViewer(
   tree: BotChatHostTree,
   viewer: BotChatTreeViewer,
-  { page }: { page: boolean }
+  { page, workerHistory = false }: { page: boolean; workerHistory?: boolean }
 ): BotChatTreeRead {
   const account = viewer.person === 'owner' ? null : viewer.person.accountId
   const chats = tree.chats.flatMap((chat): BotChatTreeChat[] => {
     const of = chat.whoseHome
-    const wire = { ...wireChat(chat, viewer), chatId: viewerChatId(chat.chatId, viewer.person) }
+    const wire = {
+      ...wireChat(chat, viewer, workerHistory),
+      chatId: viewerChatId(chat.chatId, viewer.person)
+    }
     if (!of) {
       return [wire]
     }
