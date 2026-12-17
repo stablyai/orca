@@ -1,5 +1,5 @@
 // Where each agent keeps its own MCP servers on this host, and how each file spells them.
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import type { AgentMcpConfigDialect } from '../../../shared/mcp/agent-mcp-config-entry'
 import { antigravityOrcaHomeFolder } from '../../antigravity/antigravity-agy-orca-home'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
@@ -42,6 +42,9 @@ export type AgentMcpConfigContext = {
 const envDir = (env: NodeJS.ProcessEnv, name: string): string | undefined =>
   env[name]?.trim() || undefined
 
+const resolveLaunchPath = (value: string, projectPath?: string): string =>
+  projectPath ? resolve(projectPath, value) : value
+
 /** Codex's own home: a CODEX_HOME the user set, never one Orca launched this process with. */
 export function codexSourceHome(context: AgentMcpConfigContext): string {
   return hasCustomCodexHomeOverride(context.env) && context.env.CODEX_HOME
@@ -71,7 +74,11 @@ export async function claudeGlobalConfigFile(
   })
 }
 
-async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext): Promise<string[]> {
+async function userFiles(
+  agent: McpConfigAgent,
+  context: AgentMcpConfigContext,
+  projectPath?: string
+): Promise<string[]> {
   const { homeDir, env } = context
   switch (agent) {
     case 'claude':
@@ -80,12 +87,15 @@ async function userFiles(agent: McpConfigAgent, context: AgentMcpConfigContext):
     case 'codex':
       return [join(codexSourceHome(context), 'config.toml')]
     case 'opencode': {
-      const dir = envDir(env, 'OPENCODE_CONFIG_DIR') ?? join(xdgConfigHome(context), 'opencode')
+      const custom = envDir(env, 'OPENCODE_CONFIG_DIR')
+      const dir = custom
+        ? resolveLaunchPath(custom, projectPath)
+        : join(xdgConfigHome(context), 'opencode')
       const explicit = envDir(env, 'OPENCODE_CONFIG')
       return [
         join(dir, 'opencode.json'),
         join(dir, 'opencode.jsonc'),
-        ...(explicit ? [explicit] : [])
+        ...(explicit ? [resolveLaunchPath(explicit, projectPath)] : [])
       ]
     }
     case 'gemini':
@@ -121,10 +131,12 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
     case 'codex':
       return [join(projectPath, '.codex', 'config.toml')]
     case 'opencode':
-      return ['opencode.json', 'opencode.jsonc'].flatMap((name) => [
-        join(projectPath, name),
-        join(projectPath, '.opencode', name)
-      ])
+      return [
+        join(projectPath, 'opencode.json'),
+        join(projectPath, 'opencode.jsonc'),
+        join(projectPath, '.opencode', 'opencode.json'),
+        join(projectPath, '.opencode', 'opencode.jsonc')
+      ]
     case 'gemini':
       return [join(projectPath, '.gemini', 'settings.json')]
     case 'pi':
@@ -159,15 +171,25 @@ export function agentMcpProjectConfigLocations(
   }))
 }
 
-/** The agent's user files, plus its files in `projectPath`'s repo when one is given. */
+/** How one launch reads the agent's files, where its release decides. */
+export type AgentMcpLaunchRead = { openCodeRelease: 1 | 2 }
+
+/**
+ * The agent's user files, plus its files in `projectPath`'s repo when one is given. OpenCode 2 reads
+ * `OPENCODE_CONFIG_DIR` instead of its global folder; a `launch` of OpenCode 1 reads both, in order.
+ */
 export async function agentMcpConfigLocations(
   agent: McpConfigAgent,
   context: AgentMcpConfigContext,
-  projectPath?: string
+  projectPath?: string,
+  launch?: AgentMcpLaunchRead
 ): Promise<AgentMcpConfigLocation[]> {
+  if (agent === 'opencode' && launch?.openCodeRelease === 1) {
+    return openCode1Locations(context, projectPath)
+  }
   const format = formatOf(agent)
   return [
-    ...(await userFiles(agent, context)).map((path) => ({
+    ...(await userFiles(agent, context, launch ? projectPath : undefined)).map((path) => ({
       agent,
       path,
       format,
@@ -175,6 +197,70 @@ export async function agentMcpConfigLocations(
     })),
     ...(projectPath ? agentMcpProjectConfigLocations(agent, projectPath) : [])
   ]
+}
+
+/**
+ * OpenCode 1's merge order (lowest to highest precedence): the global XDG folder (`config.json`,
+ * `opencode.json`, `opencode.jsonc`), `OPENCODE_CONFIG`, project files, `~/.opencode`, then
+ * `OPENCODE_CONFIG_DIR`. Deduplicated keeping the last occurrence so higher precedence wins.
+ */
+function openCode1Locations(
+  context: AgentMcpConfigContext,
+  projectPath?: string
+): AgentMcpConfigLocation[] {
+  const global = join(xdgConfigHome(context), 'opencode')
+  const explicit = envDir(context.env, 'OPENCODE_CONFIG')
+  const custom = envDir(context.env, 'OPENCODE_CONFIG_DIR')
+  // OpenCode 1.18+ loads opencode.json before opencode.jsonc everywhere (so .jsonc wins);
+  // global loads config.json first.
+  const files = (dir: string): string[] => [join(dir, 'opencode.json'), join(dir, 'opencode.jsonc')]
+  const at =
+    (scope: AgentMcpConfigLocation['scope']) =>
+    (paths: string[]): AgentMcpConfigLocation[] =>
+      paths.map((path) => ({ agent: 'opencode', path, format: 'json', scope }))
+  const raw: AgentMcpConfigLocation[] = [
+    ...at('user')([join(global, 'config.json'), ...files(global)]),
+    ...at('user')(explicit ? [resolveLaunchPath(explicit, projectPath)] : []),
+    ...at('project')(
+      projectPath ? [projectPath, join(projectPath, '.opencode')].flatMap(files) : []
+    ),
+    ...at('user')(
+      [
+        join(context.homeDir, '.opencode'),
+        ...(custom ? [resolveLaunchPath(custom, projectPath)] : [])
+      ].flatMap(files)
+    )
+  ]
+  const seen = new Set<string>()
+  const deduped: AgentMcpConfigLocation[] = []
+  for (let i = raw.length - 1; i >= 0; i -= 1) {
+    const location = raw[i]!
+    const key = context.platform === 'win32' ? location.path.toLowerCase() : location.path
+    if (!seen.has(key)) {
+      seen.add(key)
+      deduped.push(location)
+    }
+  }
+  return deduped.toReversed()
+}
+
+/** Config the agent reads from `env` after every file: OpenCode's `OPENCODE_CONFIG_CONTENT`. */
+export function agentMcpInlineConfig(
+  agent: McpConfigAgent,
+  env: NodeJS.ProcessEnv,
+  platform: NodeJS.Platform = process.platform
+): { location: AgentMcpConfigLocation; text: string }[] {
+  const text =
+    agent === 'opencode'
+      ? readEnvironmentVariable(env, 'OPENCODE_CONFIG_CONTENT', platform)?.trim()
+      : undefined
+  const location = {
+    agent,
+    path: 'OPENCODE_CONFIG_CONTENT',
+    format: 'json',
+    scope: 'user'
+  } as const
+  return text ? [{ location, text }] : []
 }
 
 export type AgentMcpServerBlock = {

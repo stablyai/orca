@@ -28,7 +28,12 @@ export type BotToolsCli = BotToolsFolder & {
  *  through; another agent's tools are its folder's file, delivered at launch. */
 export type BotToolsHome =
   | BotToolsCli
-  | (BotToolsFolder & { agent: Exclude<BotAgent, BotToolsCli['agent']> })
+  | (BotToolsFolder & {
+      agent: Exclude<BotAgent, BotToolsCli['agent']>
+      /** The environment its chats launch with on its account; resolved lazily when needed. */
+      env?: NodeJS.ProcessEnv
+      resolveEnv?: () => Promise<NodeJS.ProcessEnv | undefined>
+    })
 
 export const hasBotToolsCli = (home: BotToolsHome): home is BotToolsCli =>
   home.agent === 'claude' || home.agent === 'codex'
