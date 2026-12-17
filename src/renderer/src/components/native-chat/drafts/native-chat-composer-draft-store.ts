@@ -36,7 +36,7 @@ import {
 } from './native-chat-launch-draft-source'
 
 import { nativeChatPastedTextToken } from '../paste/native-chat-pasted-text-reference'
-import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-document-text'
+import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 import {
   sameNativeChatComposerDraftDocument,
   sameNativeChatComposerDraftImages

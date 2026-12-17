@@ -12,7 +12,6 @@ import {
   botMentionText,
   promptDocument
 } from '../../../../../../shared/native-chat/input/composer/dom/bot-mention'
-import { isNativeChatPickedSkillDraft } from '../../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
 
 export const SKILL_NODE = 'nativeChatSkill'
 export const IMAGE_REFERENCE_NODE = 'nativeChatImageReference'
@@ -38,59 +37,6 @@ export function promptLeafString(
     return botMentionText(attrs)
   }
   return type === 'hardBreak' ? '\n' : (text ?? String(attrs?.token ?? ''))
-}
-
-/** True when `document` holds a picked skill pill for `token` at plain-text `offset`. */
-export function promptHasSkillAtOffset(
-  document: JSONContent | undefined,
-  offset: number,
-  token: string
-): boolean {
-  if (!document || document.type !== 'doc' || offset < 0 || !Array.isArray(document.content)) {
-    return false
-  }
-  let cursor = 0
-  for (const [index, block] of document.content.entries()) {
-    if (index > 0) {
-      cursor += 1
-    }
-    if (cursor > offset) {
-      return false
-    }
-    if (!block || !Array.isArray(block.content)) {
-      continue
-    }
-    for (const node of block.content) {
-      if (!node || (node.type === 'text' && !node.text)) {
-        continue
-      }
-      if (cursor === offset) {
-        return (
-          node.type === SKILL_NODE &&
-          typeof node.attrs?.token === 'string' &&
-          node.attrs.token === token
-        )
-      }
-      cursor += promptLeafString(node.type, node.attrs, node.text).length
-      if (cursor > offset) {
-        return false
-      }
-    }
-  }
-  return false
-}
-
-/** Validate `skillOrigin` against `text`, requiring a live `nativeChatSkill` pill when `document` exists. */
-export function isNativeChatDocumentPickedSkill(
-  skillOrigin: string | null | undefined,
-  text: string,
-  document: JSONContent | undefined
-): boolean {
-  return isNativeChatPickedSkillDraft(
-    skillOrigin,
-    text,
-    document ? (offset, token) => promptHasSkillAtOffset(document, offset, token) : undefined
-  )
 }
 
 /** Upgrade only paragraph text in an adopted draft; existing atoms and unknown blocks stay intact. */

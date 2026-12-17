@@ -9,7 +9,7 @@ import { createIndexedDbNativeChatComposerDraftStorage } from './native-chat-com
 import type { StructuredAgentSessionTargetSelection } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isStructuredAgentId } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-document-text'
+import { isNativeChatDocumentPickedSkill } from '../composer/editor/native-chat-prompt-skill-offset'
 
 export type NativeChatComposerDraftImage = {
   id: string

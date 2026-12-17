@@ -7,7 +7,7 @@ import { projectNativeChatPastedText } from '../../paste/native-chat-composer-pa
 import {
   isNativeChatDocumentPickedSkill,
   promptHasSkillAtOffset
-} from '../editor/native-chat-prompt-document-text'
+} from '../editor/native-chat-prompt-skill-offset'
 
 function matchesStoredDraftText(
   stored: ReturnType<typeof readNativeChatComposerDraft>,
