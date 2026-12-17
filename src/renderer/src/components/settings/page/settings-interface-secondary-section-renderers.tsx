@@ -110,26 +110,33 @@ export function renderNotificationsSettingsSection(
   t: Translate = translate
 ): React.JSX.Element | null {
   const { model, navigation, view } = context
-  const serverName = getSettingsHostServerName(model, t)
-  return model.showDesktopOnlySettings ? (
+  const serverName = model.isWebClient ? null : getSettingsHostServerName(model, t)
+  return model.showDesktopOnlySettings || model.isWebClient ? (
     <SettingsSection
       id="notifications"
       title={t('auto.components.settings.Settings.9907545fa3', 'Notifications')}
       description={
-        serverName === null
+        model.isWebClient
           ? t(
-              'auto.components.settings.Settings.7210ac09c4',
-              'Native desktop notifications for agent activity and terminal events.'
+              'auto.components.settings.Settings.notificationsWebDescription',
+              'Browser notifications for agent activity and terminal events.'
             )
-          : t(
-              'components.settings.notifications.server.sectionDescription',
-              'Alerts {{host}} sends for its agents and terminals.',
-              { host: serverName }
-            )
+          : serverName === null
+            ? t(
+                'auto.components.settings.Settings.7210ac09c4',
+                'Native desktop notifications for agent activity and terminal events.'
+              )
+            : t(
+                'components.settings.notifications.server.sectionDescription',
+                'Alerts {{host}} sends for its agents and terminals.',
+                { host: serverName }
+              )
       }
       searchEntries={navigation.getSectionSearchEntries('notifications')}
     >
-      {!view.isSectionMounted('notifications') ? null : !model.settingsHostScope.available ? (
+      {!view.isSectionMounted('notifications') ? null : model.isWebClient ? (
+        <NotificationsPane settings={model.settings} updateSettings={model.updateSettings} />
+      ) : !model.settingsHostScope.available ? (
         <SettingsHostScopeUnavailableNotice />
       ) : model.settingsHostScope.target.kind === 'environment' ? (
         <ServerNotificationsPane environmentId={model.settingsHostScope.target.environmentId} />

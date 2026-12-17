@@ -1,0 +1,498 @@
+// @vitest-environment happy-dom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { chatPaneKey } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { NotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
+import { getStoredSettings, writeStoredSettings } from '../preferences/web-preferences-store'
+import { createWebUiApi } from '../preferences/web-ui-api'
+import { createNotificationsApi } from './web-notifications-api'
+
+class StubNotification {
+  static permission: NotificationPermission = 'granted'
+  static constructorError: Error | null = null
+  static requestPermission = vi.fn(async (): Promise<NotificationPermission> => {
+    return StubNotification.permission
+  })
+  static instances: StubNotification[] = []
+
+  readonly title: string
+  readonly options: NotificationOptions
+  close = vi.fn(() => {
+    this.onclose?.()
+  })
+  onclick: (() => void) | null = null
+  onclose: (() => void) | null = null
+  onerror: (() => void) | null = null
+
+  constructor(title: string, options: NotificationOptions = {}) {
+    if (StubNotification.constructorError) {
+      throw StubNotification.constructorError
+    }
+    this.title = title
+    this.options = options
+    StubNotification.instances.push(this)
+  }
+}
+
+const PANE_1 = 'tab-1:11111111-1111-4111-8111-111111111111'
+const PANE_2 = 'tab-2:22222222-2222-4222-8222-222222222222'
+
+let focusSpy: ReturnType<typeof vi.fn>
+let originalSecureContext: PropertyDescriptor | undefined
+let originalVisibility: PropertyDescriptor | undefined
+let originalHasFocus: PropertyDescriptor | undefined
+
+function setSecureContext(value: boolean): void {
+  Object.defineProperty(window, 'isSecureContext', { configurable: true, value })
+}
+
+function setDocumentFocus(visible: boolean, focused: boolean): void {
+  Object.defineProperty(document, 'visibilityState', {
+    configurable: true,
+    get: () => (visible ? 'visible' : 'hidden')
+  })
+  Object.defineProperty(document, 'hasFocus', {
+    configurable: true,
+    value: () => focused
+  })
+}
+
+function setNotificationPreferences(overrides: Partial<NotificationSettings>): void {
+  const current = getStoredSettings()
+  writeStoredSettings({
+    ...current,
+    notifications: { ...current.notifications, ...overrides }
+  })
+}
+
+beforeEach(() => {
+  window.localStorage.clear()
+  StubNotification.permission = 'granted'
+  StubNotification.constructorError = null
+  StubNotification.requestPermission.mockClear()
+  StubNotification.instances = []
+  vi.stubGlobal('Notification', StubNotification)
+  originalSecureContext = Object.getOwnPropertyDescriptor(window, 'isSecureContext')
+  originalVisibility = Object.getOwnPropertyDescriptor(document, 'visibilityState')
+  originalHasFocus = Object.getOwnPropertyDescriptor(document, 'hasFocus')
+  setSecureContext(true)
+  setDocumentFocus(true, false)
+  focusSpy = vi.fn()
+  Object.defineProperty(window, 'focus', { configurable: true, value: focusSpy })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
+  if (originalSecureContext) {
+    Object.defineProperty(window, 'isSecureContext', originalSecureContext)
+  } else {
+    Reflect.deleteProperty(window, 'isSecureContext')
+  }
+  if (originalVisibility) {
+    Object.defineProperty(document, 'visibilityState', originalVisibility)
+  }
+  if (originalHasFocus) {
+    Object.defineProperty(document, 'hasFocus', originalHasFocus)
+  }
+})
+
+describe('web notifications capability', () => {
+  it('requires Notification and a secure context, and maps permission states', async () => {
+    setSecureContext(false)
+    const insecure = createNotificationsApi()
+    await expect(insecure.getPermissionStatus()).resolves.toMatchObject({ supported: false })
+    await expect(insecure.probeDelivery()).resolves.toEqual({
+      state: 'unsupported',
+      authoritative: true
+    })
+    await expect(
+      insecure.dispatch({ source: 'agent-task-complete', agentState: 'done' })
+    ).resolves.toEqual({ delivered: false, reason: 'not-supported' })
+
+    setSecureContext(true)
+    StubNotification.permission = 'default'
+    const defaultApi = createNotificationsApi()
+    await expect(defaultApi.getPermissionStatus()).resolves.toMatchObject({
+      supported: true,
+      requested: false
+    })
+    await expect(defaultApi.probeDelivery()).resolves.toEqual({
+      state: 'awaiting-decision',
+      authoritative: true
+    })
+    await expect(
+      defaultApi.dispatch({ source: 'agent-task-complete', agentState: 'done' })
+    ).resolves.toEqual({ delivered: false, reason: 'not-displayed' })
+    expect(StubNotification.requestPermission).not.toHaveBeenCalled()
+
+    StubNotification.permission = 'denied'
+    const deniedApi = createNotificationsApi()
+    await expect(deniedApi.getPermissionStatus()).resolves.toMatchObject({ requested: true })
+    await expect(deniedApi.probeDelivery()).resolves.toEqual({
+      state: 'blocked',
+      authoritative: true
+    })
+    await expect(
+      deniedApi.dispatch({ source: 'agent-task-complete', agentState: 'done' })
+    ).resolves.toEqual({ delivered: false, reason: 'blocked-by-system' })
+
+    StubNotification.permission = 'granted'
+    const grantedApi = createNotificationsApi()
+    await expect(grantedApi.probeDelivery()).resolves.toEqual({
+      state: 'delivered',
+      authoritative: true
+    })
+  })
+
+  it('rejects malformed requests and shows granted notifications with shared copy', async () => {
+    const api = createNotificationsApi()
+    await expect(Reflect.apply(api.dispatch, api, [null])).resolves.toEqual({
+      delivered: false,
+      reason: 'invalid-request'
+    })
+    await expect(Reflect.apply(api.dispatch, api, [{ source: 'unknown' }])).resolves.toEqual({
+      delivered: false,
+      reason: 'invalid-request'
+    })
+
+    await expect(
+      api.dispatch({
+        source: 'agent-task-complete',
+        agentType: 'claude',
+        agentState: 'done',
+        worktreeLabel: 'Acme',
+        notificationId: 'task-1',
+        worktreeId: 'repo-1::/ws'
+      })
+    ).resolves.toEqual({ delivered: true })
+    expect(StubNotification.instances).toHaveLength(1)
+    const shown = StubNotification.instances[0]!
+    expect(shown.title).toBe('Acme - Claude finished')
+    expect(shown.options).toMatchObject({ body: 'Claude finished.', tag: 'task-1' })
+  })
+})
+
+describe('web notification settings and suppression', () => {
+  it('filters by notification source settings and always allows test when enabled', async () => {
+    setNotificationPreferences({
+      enabled: true,
+      agentTaskComplete: false,
+      agentNeedsInput: true,
+      terminalBell: false,
+      suppressWhenFocused: false
+    })
+    const api = createNotificationsApi()
+    await expect(
+      api.dispatch({ source: 'agent-task-complete', agentState: 'done', worktreeId: 'ws' })
+    ).resolves.toEqual({ delivered: false, reason: 'source-disabled' })
+    await expect(api.dispatch({ source: 'terminal-bell', worktreeId: 'ws' })).resolves.toEqual({
+      delivered: false,
+      reason: 'source-disabled'
+    })
+    await expect(
+      api.dispatch({ source: 'agent-task-complete', agentState: 'blocked', worktreeId: 'ws' })
+    ).resolves.toEqual({ delivered: true })
+    await expect(api.dispatch({ source: 'test' })).resolves.toEqual({ delivered: true })
+
+    setNotificationPreferences({ enabled: false })
+    await expect(api.dispatch({ source: 'test' })).resolves.toEqual({
+      delivered: false,
+      reason: 'disabled'
+    })
+  })
+
+  it('suppresses quiet bot replies', async () => {
+    const api = createNotificationsApi()
+    await expect(
+      api.dispatch({
+        source: 'agent-task-complete',
+        agentState: 'done',
+        agentBotSession: true,
+        agentLastAssistantMessage: 'NO_REPLY',
+        worktreeId: 'ws'
+      })
+    ).resolves.toEqual({ delivered: false, reason: 'quiet-bot-reply' })
+  })
+
+  it('suppresses focused active-worktree events unless the source is a test', async () => {
+    setNotificationPreferences({ suppressWhenFocused: true })
+    setDocumentFocus(true, true)
+    const api = createNotificationsApi()
+    await expect(
+      api.dispatch({
+        source: 'agent-task-complete',
+        agentState: 'done',
+        worktreeId: 'repo-1::/ws',
+        isActiveWorktree: true
+      })
+    ).resolves.toEqual({ delivered: false, reason: 'suppressed-focus' })
+    await expect(
+      api.dispatch({
+        source: 'agent-task-complete',
+        agentState: 'done',
+        worktreeId: 'repo-1::/ws-2',
+        isActiveWorktree: false
+      })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      api.dispatch({
+        source: 'test',
+        worktreeId: 'repo-1::/ws',
+        isActiveWorktree: true
+      })
+    ).resolves.toEqual({ delivered: true })
+
+    setNotificationPreferences({ suppressWhenFocused: false })
+    await expect(
+      api.dispatch({
+        source: 'agent-task-complete',
+        agentState: 'done',
+        worktreeId: 'repo-1::/ws-3',
+        isActiveWorktree: true
+      })
+    ).resolves.toEqual({ delivered: true })
+  })
+
+  it('collapses burst duplicates but lets test notifications bypass cooldown', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    setNotificationPreferences({ terminalBell: true, suppressWhenFocused: false })
+    const api = createNotificationsApi()
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: false, reason: 'cooldown' })
+    await expect(api.dispatch({ source: 'test' })).resolves.toEqual({ delivered: true })
+    await expect(api.dispatch({ source: 'test' })).resolves.toEqual({ delivered: true })
+  })
+
+  it('does not consume cooldown when notification construction fails', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    setNotificationPreferences({ terminalBell: true, suppressWhenFocused: false })
+    const api = createNotificationsApi()
+    StubNotification.constructorError = new Error('blocked')
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-construct', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: false, reason: 'not-displayed' })
+    StubNotification.constructorError = null
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-construct', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: true })
+  })
+
+  it('does not consume cooldown for rejected permission or insecure contexts', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(new Date('2026-01-01T00:00:00Z'))
+    setNotificationPreferences({ terminalBell: true, suppressWhenFocused: false })
+    const api = createNotificationsApi()
+
+    setSecureContext(false)
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-insecure', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: false, reason: 'not-supported' })
+    setSecureContext(true)
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-insecure', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: true })
+
+    StubNotification.permission = 'default'
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-default', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: false, reason: 'not-displayed' })
+    StubNotification.permission = 'denied'
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-denied', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: false, reason: 'blocked-by-system' })
+    StubNotification.permission = 'granted'
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-default', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      api.dispatch({ source: 'terminal-bell', worktreeId: 'ws-denied', terminalTitle: 'shell' })
+    ).resolves.toEqual({ delivered: true })
+  })
+})
+
+describe('web notification clicks and lifecycle', () => {
+  it('routes terminal clicks to focusTerminal after focusing and closing', async () => {
+    setNotificationPreferences({ terminalBell: true, suppressWhenFocused: false })
+    const ui = createWebUiApi()
+    const focusTerminal = vi.fn()
+    const unsubscribe = ui.onFocusTerminal(focusTerminal)
+    try {
+      const api = createNotificationsApi()
+      await expect(
+        api.dispatch({
+          source: 'terminal-bell',
+          worktreeId: 'repo-1::/ws',
+          paneKey: PANE_1,
+          terminalTitle: 'shell'
+        })
+      ).resolves.toEqual({ delivered: true })
+      const shown = StubNotification.instances[0]!
+      shown.onclick?.()
+      expect(focusSpy).toHaveBeenCalledOnce()
+      expect(shown.close).toHaveBeenCalledOnce()
+      expect(focusTerminal).toHaveBeenCalledWith({
+        tabId: 'tab-1',
+        worktreeId: 'repo-1::/ws',
+        leafId: '11111111-1111-4111-8111-111111111111',
+        ackPaneKeyOnSuccess: PANE_1,
+        flashFocusedPane: true,
+        scrollToBottomIfOutputSinceLastView: true
+      })
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('routes structured chat clicks to focusEditorTab and worktree-only routes to activation', async () => {
+    setNotificationPreferences({ suppressWhenFocused: false })
+    const ui = createWebUiApi()
+    const focusEditorTab = vi.fn()
+    const activateWorktree = vi.fn()
+    const unsubscribeEditor = ui.onFocusEditorTab(focusEditorTab)
+    const unsubscribeWorktree = ui.onActivateWorktree(activateWorktree)
+    try {
+      const api = createNotificationsApi()
+      const paneKey = chatPaneKey('session-1')
+      await expect(
+        api.dispatch({
+          source: 'agent-task-complete',
+          surface: 'agent-session',
+          worktreeId: 'folder:bot-home',
+          paneKey,
+          agentState: 'done'
+        })
+      ).resolves.toEqual({ delivered: true })
+      StubNotification.instances[0]!.onclick?.()
+      expect(focusEditorTab).toHaveBeenCalledWith({
+        tabId: parsePaneKey(paneKey)?.tabId,
+        worktreeId: 'folder:bot-home',
+        paneKey,
+        userInitiated: true
+      })
+
+      await expect(
+        api.dispatch({
+          source: 'agent-task-complete',
+          worktreeId: 'repo-2::/other',
+          agentState: 'done'
+        })
+      ).resolves.toEqual({ delivered: true })
+      StubNotification.instances[1]!.onclick?.()
+      expect(activateWorktree).toHaveBeenCalledWith({
+        worktreeId: 'repo-2::/other',
+        repoId: 'repo-2'
+      })
+    } finally {
+      unsubscribeEditor()
+      unsubscribeWorktree()
+    }
+  })
+
+  it('activates folder workspaces for worktree-only clicks without a pane key', async () => {
+    setNotificationPreferences({ suppressWhenFocused: false })
+    const ui = createWebUiApi()
+    const activateWorktree = vi.fn()
+    const unsubscribe = ui.onActivateWorktree(activateWorktree)
+    try {
+      const api = createNotificationsApi()
+      await expect(
+        api.dispatch({
+          source: 'agent-task-complete',
+          worktreeId: 'folder:offline',
+          agentState: 'done'
+        })
+      ).resolves.toEqual({ delivered: true })
+      StubNotification.instances[0]!.onclick?.()
+      expect(activateWorktree).toHaveBeenCalledWith({ worktreeId: 'folder:offline' })
+    } finally {
+      unsubscribe()
+    }
+  })
+
+  it('dismisses by id or pane key and acknowledges read structured notifications', async () => {
+    setNotificationPreferences({ terminalBell: true, suppressWhenFocused: false })
+    const api = createNotificationsApi()
+    await expect(
+      api.dispatch({
+        source: 'terminal-bell',
+        notificationId: 'id-1',
+        worktreeId: 'ws-1',
+        paneKey: PANE_1,
+        terminalTitle: 'one'
+      })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      api.dispatch({
+        source: 'terminal-bell',
+        notificationId: 'id-2',
+        worktreeId: 'ws-2',
+        paneKey: PANE_2,
+        terminalTitle: 'two'
+      })
+    ).resolves.toEqual({ delivered: true })
+
+    await expect(api.dismiss(['id-1'])).resolves.toEqual({ dismissed: 1 })
+    expect(StubNotification.instances[0]!.close).toHaveBeenCalledOnce()
+    await expect(api.dismiss([], [PANE_2])).resolves.toEqual({ dismissed: 1 })
+    expect(StubNotification.instances[1]!.close).toHaveBeenCalledOnce()
+
+    const scope = {
+      executionHostId: 'local' as const,
+      wslDistro: null,
+      workspaceId: 'ws-3',
+      workspaceKind: 'folder' as const
+    }
+    const paneKey = chatPaneKey('session-3')
+    await expect(
+      api.dispatch({
+        source: 'agent-task-complete',
+        surface: 'agent-session',
+        notificationId: 'chat-1',
+        worktreeId: 'ws-3',
+        paneKey,
+        agentState: 'blocked',
+        structuredOrigin: {
+          scope,
+          sessionId: 'session-3',
+          cause: { kind: 'prompt', promptId: 'prompt-1' },
+          journalCursor: { epoch: 'e1', sequence: 5 }
+        }
+      })
+    ).resolves.toEqual({ delivered: true })
+    await expect(
+      api.acknowledgeAttention({
+        reads: [
+          {
+            paneKey,
+            sessionId: 'session-3',
+            scope,
+            observedCursor: { epoch: 'e1', sequence: 6 }
+          }
+        ]
+      })
+    ).resolves.toEqual({ dismissed: 1 })
+    expect(StubNotification.instances[2]!.close).toHaveBeenCalledOnce()
+
+    await expect(
+      api.dispatch({
+        source: 'terminal-bell',
+        notificationId: 'id-4',
+        worktreeId: 'ws-4',
+        paneKey: PANE_1,
+        terminalTitle: 'four'
+      })
+    ).resolves.toEqual({ delivered: true })
+    const fourth = StubNotification.instances[3]!
+    fourth.onerror?.()
+    await expect(api.dismiss(['id-4'])).resolves.toEqual({ dismissed: 0 })
+    expect(fourth.close).not.toHaveBeenCalled()
+  })
+})

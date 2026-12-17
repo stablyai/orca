@@ -6,26 +6,8 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { translateSearchKeyword } from '../search/settings-search-keywords'
 import { createHiddenWorkspacesSearchEntry } from './hidden-workspaces-search'
 
-const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
-  {
-    title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
-    description: translate(
-      'auto.components.settings.notifications.search.machinesDescription',
-      'Choose which SSH hosts and paired servers can notify you here.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.host', 'host'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.remote', 'remote'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.ssh', 'ssh'),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.mute', 'mute')
-    ]
-  },
-  createHiddenWorkspacesSearchEntry(),
-  {
+function createMuteWhileFocusedSearchEntry(): SettingsSearchEntry {
+  return {
     title: translate(
       'auto.components.settings.notifications.search.8eeee85a4f',
       'Mute while focused'
@@ -52,7 +34,73 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
         'filtering'
       )
     ]
+  }
+}
+
+function createDesktopSendTestNotificationSearchEntry(): SettingsSearchEntry {
+  return {
+    title: translate(
+      'auto.components.settings.notifications.search.55ecae5b7e',
+      'Send test notification'
+    ),
+    description: translate(
+      'auto.components.settings.notifications.search.4e30b1925e',
+      'Trigger a sample desktop notification using the native delivery path.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.ca8faa40d7',
+        'notifications'
+      ),
+      ...translateSearchKeyword('auto.components.settings.notifications.search.aa288005c3', 'test')
+    ]
+  }
+}
+
+function createWebSendTestNotificationSearchEntry(): SettingsSearchEntry {
+  return {
+    title: translate(
+      'auto.components.settings.notifications.search.55ecae5b7e',
+      'Send test notification'
+    ),
+    description: translate(
+      'auto.components.settings.notifications.search.webTestDescription',
+      'Trigger a sample browser notification using your browser’s notification permission.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.ca8faa40d7',
+        'notifications'
+      ),
+      ...translateSearchKeyword('auto.components.settings.notifications.search.aa288005c3', 'test'),
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.webBrowser',
+        'browser'
+      )
+    ]
+  }
+}
+
+const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  {
+    title: translate('auto.components.settings.notifications.search.machines', 'Machines'),
+    description: translate(
+      'auto.components.settings.notifications.search.machinesDescription',
+      'Choose which SSH hosts and paired servers can notify you here.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'auto.components.settings.notifications.search.ca8faa40d7',
+        'notifications'
+      ),
+      ...translateSearchKeyword('auto.components.settings.notifications.search.host', 'host'),
+      ...translateSearchKeyword('auto.components.settings.notifications.search.remote', 'remote'),
+      ...translateSearchKeyword('auto.components.settings.notifications.search.ssh', 'ssh'),
+      ...translateSearchKeyword('auto.components.settings.notifications.search.mute', 'mute')
+    ]
   },
+  createHiddenWorkspacesSearchEntry(),
+  createMuteWhileFocusedSearchEntry(),
   {
     title: translate(
       'auto.components.settings.notifications.search.8517a2dd51',
@@ -150,23 +198,13 @@ const getLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEn
       ...translateSearchKeyword('settings.notifications.perfNotices.search.disk', 'disk')
     ]
   },
-  {
-    title: translate(
-      'auto.components.settings.notifications.search.55ecae5b7e',
-      'Send test notification'
-    ),
-    description: translate(
-      'auto.components.settings.notifications.search.4e30b1925e',
-      'Trigger a sample desktop notification using the native delivery path.'
-    ),
-    keywords: [
-      ...translateSearchKeyword(
-        'auto.components.settings.notifications.search.ca8faa40d7',
-        'notifications'
-      ),
-      ...translateSearchKeyword('auto.components.settings.notifications.search.aa288005c3', 'test')
-    ]
-  }
+  createDesktopSendTestNotificationSearchEntry()
+])
+
+const getWebLocalNotificationsCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  createHiddenWorkspacesSearchEntry(),
+  createMuteWhileFocusedSearchEntry(),
+  createWebSendTestNotificationSearchEntry()
 ])
 
 const getDockBadgeCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
@@ -189,4 +227,8 @@ export function getLocalNotificationsPaneSearchEntries(): SettingsSearchEntry[] 
   return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
     ? [...getLocalNotificationsCatalog(), ...getDockBadgeCatalog()]
     : getLocalNotificationsCatalog()
+}
+
+export function getWebLocalNotificationsPaneSearchEntries(): SettingsSearchEntry[] {
+  return getWebLocalNotificationsCatalog()
 }
