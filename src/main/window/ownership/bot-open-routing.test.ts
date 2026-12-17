@@ -44,6 +44,15 @@ it('rejects a bot URL while the registered owner renderer is crashed', async () 
   expect(consumePendingBotOpen(owner.webContents)).toBeNull()
 })
 
+it('buffers a bot URL while a previously ready owner reloads after a crash', async () => {
+  consumePendingBotOpen(owner.webContents)
+  owner.webContents.emit('render-process-gone', {}, { reason: 'crashed', exitCode: 1 })
+  owner.webContents.isLoadingMainFrame = () => true
+  expect(await routeBotOpenInMain(request)).toBe(true)
+  owner.webContents.emit('did-finish-load')
+  expect(consumePendingBotOpen(owner.webContents)).toEqual(request)
+})
+
 it('discards a buffered URL when the owner is destroyed before its first consume', async () => {
   expect(await routeBotOpenInMain(request)).toBe(true)
   owner.webContents.emit('destroyed')
