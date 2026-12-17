@@ -1,6 +1,6 @@
+import type { activateAndRevealWorktree } from './worktree-activation'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
 import {
   isAutomaticDeselection,
@@ -9,23 +9,17 @@ import {
 } from '@/store/workspaces/selection/active-worktree-deselection-intent'
 import { findIndexedWorktreeOwnerForHost } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { worktreeOwnerHostIds } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
-import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
+import { withWorktreeActivation } from './lazy-worktree-activation'
 import { getDeleteStateForWorktreeHost } from '@/components/sidebar/workspace-actions/deletion/worktree-delete-state-host-match'
-import { createWorkspaceAsleepCheck } from '@/components/sidebar/worktree-list/listing/sleeping-sweep-visibility'
 import { getSidebarSleepingSweepRetainedIds } from '@/components/sidebar/worktree-list/listing/use-sleeping-sweep-retention'
-import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { isSleepingSweepExempt } from '../../../../../shared/workspace-view/workspace-row-filters'
-import {
-  isRuntimeOwnedSshTargetId,
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { Worktree } from '../../../../../shared/worktree/types'
+import { pickActiveWorktreeSuccessor } from './pick-active-worktree-successor'
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+
+export { pickActiveWorktreeSuccessor }
 
 type RemovedActiveRow = {
   id: string
@@ -47,64 +41,6 @@ function findListedRow(
   return findIndexedWorktreeOwnerForHost(selectWorktreesByRepo(state), worktreeId, hostId)
 }
 
-// Per-workspace runtimes die with their workspace; choosing a sibling on that host would spawn a terminal on a dead runtime.
-function isHostedOnRuntimeOwnedSshTarget(
-  worktree: Pick<Worktree, 'hostId' | 'repoId'>,
-  repoById: Map<string, Repo>
-): boolean {
-  const hostIds = [
-    worktree.hostId,
-    repoById.get(worktree.repoId)?.executionHostId,
-    repoById.get(worktree.repoId)?.connectionId
-  ]
-  return hostIds.some((value) => {
-    if (!value) {
-      return false
-    }
-    // connectionId is a raw target id; executionHostId/hostId are `ssh:<targetId>`.
-    if (isRuntimeOwnedSshTargetId(value)) {
-      return true
-    }
-    const parsed = parseExecutionHostId(value)
-    return parsed?.kind === 'ssh' && isRuntimeOwnedSshTargetId(parsed.targetId)
-  })
-}
-
-// Like closing a tab: the most recently visited other workspace of the project, else its main one.
-export function pickActiveWorktreeSuccessor(
-  state: AppState,
-  removed: RemovedActiveRow,
-  sleepingSweepRetainedIds: ReadonlySet<string>
-): Worktree | null {
-  const repoById = getIndexedRepoMap(state.repos)
-  // Activating clears sleep intent and seeds a terminal, so a slept row or one "Hide sleeping" hides would be woken.
-  const isAsleep = createWorkspaceAsleepCheck(state, sleepingSweepRetainedIds)
-  const hidesSleeping =
-    state.persistedUIReady && state.workspaceSessionReady && !state.showSleepingWorkspaces
-  const wouldWake = (worktree: Worktree): boolean =>
-    isAsleep(worktree) &&
-    (hasWorktreeSleepIntent(worktree.id) ||
-      (hidesSleeping &&
-        !isSleepingSweepExempt(worktree.isMainWorktree, state.alwaysShowDefaultBranchWorkspace)))
-  const siblings = (selectWorktreesByRepo(state)[removed.repoId] ?? []).filter(
-    (worktree) =>
-      !getDeleteStateForWorktreeHost(worktree, state.deleteStateByWorktreeId)?.isDeleting &&
-      !isWorktreeRetiredByRemoval(worktree) &&
-      !isHostedOnRuntimeOwnedSshTarget(worktree, repoById) &&
-      !wouldWake(worktree)
-  )
-  const others = siblings.filter((worktree) => !worktree.isMainWorktree)
-  if (others.length > 0) {
-    const lastVisited = state.lastVisitedAtByWorktreeId
-    return [...others].sort(
-      (a, b) =>
-        (getWorktreeVisitTimestamp(lastVisited, b) ?? 0) -
-        (getWorktreeVisitTimestamp(lastVisited, a) ?? 0)
-    )[0]
-  }
-  return siblings.find((worktree) => worktree.isMainWorktree) ?? null
-}
-
 function showsWorkspaceTerminal(state: AppState): boolean {
   return state.activeView === 'terminal' && state.activePendingCreationId === null
 }
@@ -124,7 +60,11 @@ function toRemovedActiveRow(state: AppState, row: Worktree): RemovedActiveRow {
 }
 
 /** False when there is no successor or its activation is refused. */
-function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): boolean {
+function activateRemovalSuccessor(
+  state: AppState,
+  removed: RemovedActiveRow,
+  activate: typeof activateAndRevealWorktree
+): boolean {
   const successor = pickActiveWorktreeSuccessor(
     state,
     removed,
@@ -133,7 +73,7 @@ function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): b
   // Keep successor focus from replacing the removed row's spatial context.
   return Boolean(
     successor &&
-    activateAndRevealWorktree(successor.id, {
+    activate(successor.id, {
       revealInSidebar: false,
       executionHostId: successor.hostId
     })
@@ -144,21 +84,23 @@ function activateRemovalSuccessor(state: AppState, removed: RemovedActiveRow): b
 export function leaveActiveWorktreeBeingDeleted(
   targets: readonly Pick<Worktree, 'id' | 'hostId'>[]
 ): void {
-  const state = useAppStore.getState()
-  const active = showsWorkspaceTerminal(state) ? listedActiveWorktree(state) : null
-  if (
-    !active ||
-    !getDeleteStateForWorktreeHost(active, state.deleteStateByWorktreeId)?.isDeleting
-  ) {
-    return
-  }
-  const activeIdentity = getWorktreeHostIdentity(active)
-  if (
-    targets.some((target) => getWorktreeHostIdentity(target) === activeIdentity) &&
-    !activateRemovalSuccessor(state, toRemovedActiveRow(state, active))
-  ) {
-    state.setActiveWorktree(null)
-  }
+  withWorktreeActivation(({ activateAndRevealWorktree }) => {
+    const state = useAppStore.getState()
+    const active = showsWorkspaceTerminal(state) ? listedActiveWorktree(state) : null
+    if (
+      !active ||
+      !getDeleteStateForWorktreeHost(active, state.deleteStateByWorktreeId)?.isDeleting
+    ) {
+      return
+    }
+    const activeIdentity = getWorktreeHostIdentity(active)
+    if (
+      targets.some((target) => getWorktreeHostIdentity(target) === activeIdentity) &&
+      !activateRemovalSuccessor(state, toRemovedActiveRow(state, active), activateAndRevealWorktree)
+    ) {
+      state.setActiveWorktree(null)
+    }
+  })
 }
 
 function isSelectionEmptyTerminalView(state: AppState): boolean {
@@ -188,24 +130,26 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
       return false
     }
     const scheduled = ++generation
-    queueMicrotask(() => {
-      const current = store.getState()
-      const active = findListedRow(current, removed.id, removed.hostId)
-      if (
-        generation !== scheduled ||
-        !showsWorkspaceTerminal(current) ||
-        current.activeWorktreeId !== removed.id ||
-        current.activeWorkspaceExecutionHostId !== removed.hostId ||
-        !active ||
-        !isWorktreeRetiredByRemoval(active)
-      ) {
-        return
-      }
-      witness = null
-      if (!activateRemovalSuccessor(current, removed)) {
-        current.setActiveWorktree(null)
-      }
-    })
+    queueMicrotask(() =>
+      withWorktreeActivation(({ activateAndRevealWorktree }) => {
+        const current = store.getState()
+        const active = findListedRow(current, removed.id, removed.hostId)
+        if (
+          generation !== scheduled ||
+          !showsWorkspaceTerminal(current) ||
+          current.activeWorktreeId !== removed.id ||
+          current.activeWorkspaceExecutionHostId !== removed.hostId ||
+          !active ||
+          !isWorktreeRetiredByRemoval(active)
+        ) {
+          return
+        }
+        witness = null
+        if (!activateRemovalSuccessor(current, removed, activateAndRevealWorktree)) {
+          current.setActiveWorktree(null)
+        }
+      })
+    )
     return true
   }
   const unsubscribeIntent = subscribeWorktreeDeselectionIntent((scope, entering) => {
@@ -278,18 +222,20 @@ export function installActiveWorktreeRemovalSuccessor(store = useAppStore): () =
     const removed = witness
     const scheduled = ++generation
     // Let removal’s synchronous follow-up writes finish before rechecking.
-    queueMicrotask(() => {
-      const state = store.getState()
-      if (
-        scheduled !== generation ||
-        !isSelectionEmptyTerminalView(state) ||
-        findListedRow(state, removed.id, removed.hostId)
-      ) {
-        return
-      }
-      witness = null
-      activateRemovalSuccessor(state, removed)
-    })
+    queueMicrotask(() =>
+      withWorktreeActivation(({ activateAndRevealWorktree }) => {
+        const state = store.getState()
+        if (
+          scheduled !== generation ||
+          !isSelectionEmptyTerminalView(state) ||
+          findListedRow(state, removed.id, removed.hostId)
+        ) {
+          return
+        }
+        witness = null
+        activateRemovalSuccessor(state, removed, activateAndRevealWorktree)
+      })
+    )
   })
   if (store.getState().activeView === 'terminal') {
     retireAcceptedSelection(store.getState())

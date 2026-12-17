@@ -32,7 +32,7 @@ const ACTIVITY = { workers: [], inProgress: [], runs: [] }
 const FACES = { retain: () => () => {}, retryFailed: () => {} }
 const retry = (): void => {}
 
-vi.mock('@/lib/bot-catalog', () => ({ useBots: () => store.bots }))
+vi.mock('@/lib/bot-catalog-read', () => ({ useBots: () => store.bots }))
 // An item no read holds is asked of each member's computer before it closes; none of them names an owner.
 vi.mock('@/lib/bot-hosts', async (importOriginal) => ({
   ...(await importOriginal<typeof BotHostsModule>()),

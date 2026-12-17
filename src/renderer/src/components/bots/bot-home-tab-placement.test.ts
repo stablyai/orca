@@ -10,7 +10,7 @@ const BOT = {
   chatSessionId: 'home-session',
   folderWorkspaceId: 'bot-ws'
 }
-vi.mock('@/lib/bot-catalog', () => ({
+vi.mock('@/lib/bot-catalog-read', () => ({
   readBots: () => [BOT],
   readBotsEnabled: () => true,
   subscribeToBotChanges: () => () => {}

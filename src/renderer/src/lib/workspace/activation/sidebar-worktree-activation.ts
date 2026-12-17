@@ -1,11 +1,5 @@
-import {
-  activateAndRevealFolderWorkspace,
-  activateAndRevealWorktree
-} from '@/lib/workspace/activation/worktree-activation'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { EphemeralVmWorkspaceLifecycleResult } from '../../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-copy'
 import { ephemeralVmFailureFromError } from '../../../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
@@ -19,35 +13,6 @@ async function settleLifecycleCall(
   } catch (error) {
     return { ok: false, ...ephemeralVmFailureFromError(error) }
   }
-}
-
-export async function activateWorktreeFromSidebar(
-  worktreeId: string,
-  executionHostId?: ExecutionHostId,
-  options?: { revealInSidebar?: boolean }
-): Promise<void> {
-  const workspaceScope = parseWorkspaceKey(worktreeId)
-  if (workspaceScope?.type === 'folder') {
-    activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
-      navigationIntent: 'user-open',
-      showWorkspaceList: true,
-      ...options,
-      ...(executionHostId ? { executionHostId } : {})
-    })
-    return
-  }
-  // Keep navigation independent from an optional runtime wake IPC.
-  const activated = activateAndRevealWorktree(worktreeId, {
-    navigationIntent: 'user-open',
-    showWorkspaceList: true,
-    revealInSidebar: false,
-    ...(executionHostId ? { executionHostId } : {})
-  })
-  if (activated === false) {
-    return
-  }
-
-  await resumeEphemeralVmWorkspace(worktreeId)
 }
 
 /** Wakes the per-workspace VM behind a worktree, if it has one; host health reads Waking meanwhile. */

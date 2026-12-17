@@ -144,6 +144,7 @@ async function minimizedAfter(
   await vi.advanceTimersByTimeAsync(0)
   inventory(mirrorStreams()[0]!, 1, surface(row))
   await vi.advanceTimersByTimeAsync(0)
+  await vi.dynamicImportSettled()
   setVisible(false)
   await vi.advanceTimersByTimeAsync(500)
   expect(mirrorStreams()[0]!.closed).toBe(true)
@@ -193,6 +194,7 @@ describe('agent attention while the window is minimized', () => {
     expect(woken!.args).toMatchObject({ selector: ENV_ID, background: true })
     inventory(woken!, 2, surface({ ...row, updatedAt: NOW + 1_000, stateStartedAt: NOW + 1_000 }))
     await vi.advanceTimersByTimeAsync(0)
+    await vi.dynamicImportSettled()
 
     expect(observe).toHaveBeenCalledTimes(1)
     expect(observe.mock.calls[0]![0]).toMatchObject({ paneKey: PANE_KEY, payload: { state } })
@@ -244,6 +246,7 @@ describe('agent attention while the window is minimized', () => {
       _meta: { runtimeId: RUNTIME_ID }
     })
     await vi.advanceTimersByTimeAsync(0)
+    await vi.dynamicImportSettled()
     expect(observe).not.toHaveBeenCalled()
     dispose()
   })

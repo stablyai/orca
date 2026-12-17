@@ -4,12 +4,12 @@ import type { Tab, TabGroup } from '../../../../shared/workspace-layout/tab-grou
 import { displayedTabNavOrder } from './bot-home-tab-order'
 import { moveActiveTab } from '@/lib/workspace/tabs/workspace-tab-commands'
 import { buildRecentTabSwitcherModel } from '../tab-bar/recent-switcher/recent-tab-switching'
-import type * as BotCatalog from '@/lib/bot-catalog'
+import type * as BotCatalog from '@/lib/bot-catalog-read'
 import type * as TabGroupLayoutOwnerCommands from '@/runtime/workspace-layout/commands/tab-group-layout-owner-commands'
 
 const WORKSPACE = 'folder:ws-1'
 
-vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
+vi.mock('@/lib/bot-catalog-read', async (importOriginal) => ({
   ...(await importOriginal<typeof BotCatalog>()),
   readBotsEnabled: () => true,
   readBots: () => [

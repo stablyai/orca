@@ -1,3 +1,4 @@
+import { registerWorktreeActivationIpcBridge } from './workspace-catalog/worktree-activation-ipc-bridge'
 import { installBrowserInitializationPresentationLifetime } from '@/runtime/web-session-tabs-sync/tab-projection/browser-initialization-presentation'
 import { installAppBrowserClientHostReclaim } from '@/runtime/browser/client-hosting/app-browser-client-host-reclaim'
 import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-catalog'
@@ -6,8 +7,6 @@ import { observeJiraImageHostStatus } from '@/runtime/jira/runtime-jira-image-ca
 import { observeRuntimeHostStatusForPendingRemovals } from '@/store/repos/pending-runtime-repo-removal-replay'
 import type { RuntimeHostStatusSnapshot } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { startWindowOwnershipClientSync } from '@/lib/workspace/ownership/window-ownership-client'
 import { installWindowOwnershipSelectionSync } from '@/runtime/window-ownership/window-ownership-selection-sync'
 import { registerWindowOwnershipMovedToast } from '@/runtime/window-ownership/window-ownership-moved-toast'
@@ -18,7 +17,6 @@ import {
   installBotOpenRoutingListener,
   installWindowOwnershipAgentLaunchListener
 } from '@/runtime/window-ownership/window-ownership-routed-listeners'
-import { selectRevealedTabInWorktree } from '@/runtime/window-ownership/window-ownership-tab-reveal'
 import { emitBotsChangedWindowEvent } from '@/lib/bots-changed-window-event'
 import { emitPeerMailReturnedWindowEvent } from '@/lib/peer-mail-returned-window-event'
 import { emitMcpServersChangedWindowEvent } from '@/lib/mcp-servers-changed-window-event'
@@ -32,7 +30,11 @@ import { emitAutomationsChangedWindowEvent } from '@/components/automations/even
 import { emitWorkspaceCleanupRunFinishedWindowEvent } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
 import { createBackgroundSleepingAgentWakeDispatcher } from '@/lib/agent-session/resume/wake-sleeping-agents-in-background'
 import { remoteRuntimeTerminalColorPush } from '@/runtime/hosted-terminals/streams/remote-runtime-terminal-color-push'
-import { resetAgentHookCompletionNotificationCoordinators } from '../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
+import { registerLoadedAgentHookObserver } from '@/runtime/web-session-tabs-sync/snapshots/notify-agent-hook-completions'
+import {
+  observeAgentHookCompletionForNotification,
+  resetAgentHookCompletionNotificationCoordinators
+} from '../../components/terminal-pane/agent-completion/hook-lane/agent-hook-completion-notifications'
 import { useAppStore } from '../../store/index'
 import { registerAgentStatusIpcBridge } from './agent-status/agent-status-ipc-bridge'
 import { registerBackgroundWorktreeRemovalBridge } from './workspace-catalog/background-worktree-removal-bridge'
@@ -80,11 +82,14 @@ import { registerAgentPaneActivityIpcBridge } from '../../components/activity/pa
 import { registerTerminalUiRoutingIpcBridge } from './terminal/terminal-ui-routing-ipc-bridge'
 import { registerUpdaterStatusIpcBridge } from './native-app/updater-status-ipc-bridge'
 import { createWorktreeEventRuntime } from './workspace-catalog/worktree-event-runtime'
+import { registerUnmountedWorkspaceCycleShortcutListener } from '../app-commands/unmounted-workspace-cycle-shortcut'
 import { registerWorkspaceShortcutIpcBridge } from '../app-commands/workspace-shortcut-ipc-bridge'
 import { registerZoomIpcBridge } from './native-app/zoom-ipc-bridge'
 import { registerWslAccountNoticeIpcBridge } from '../../runtime/hosts/wsl/wsl-account-notice-ipc-bridge'
 import { registerWslHostIpcBridge } from '../../runtime/hosts/wsl/wsl-host-ipc-bridge'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
+
+registerLoadedAgentHookObserver(observeAgentHookCompletionForNotification)
 
 function isRuntimeEnvironmentActive(): boolean {
   return Boolean(useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim())
@@ -206,6 +211,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerAppRestartRequestIpcBridge(unsubs)
   registerBackgroundWorkerPausedIpcBridge(unsubs)
   registerOrcaProfileAuthIpcBridge(unsubs)
+  unsubs.push(registerUnmountedWorkspaceCycleShortcutListener())
   registerWorkspaceShortcutIpcBridge(unsubs)
   registerOsMarkdownFileOpenBridge(unsubs)
   registerBotDeepLinkIpcBridge(unsubs)
@@ -217,54 +223,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   installSetWindowSelectionSync(unsubs)
   installWindowOwnershipCreatedElsewhereToast(unsubs)
   installWindowOwnershipAgentLaunchListener(unsubs)
-  unsubs.push(
-    window.api.ui.onActivateWorktree((request) => {
-      const { repoId, worktreeId, executionHostId, tabId, setup, startup, defaultTabs } = request
-      const { providesInitialSurface } = request
-      if (tabId && useAppStore.getState().activeWorktreeId === worktreeId) {
-        useAppStore.getState().setActiveView('terminal')
-        if (selectRevealedTabInWorktree(worktreeId, tabId)) {
-          return
-        }
-      }
-      if (parseWorkspaceKey(worktreeId)?.type === 'folder' || !repoId) {
-        activateAndRevealWorkspace(worktreeId, {
-          ...(executionHostId ? { executionHostId } : {}),
-          ...(providesInitialSurface ? { providesInitialSurface } : {}),
-          fromOwnerRouting: true
-        })
-        if (tabId) {
-          selectRevealedTabInWorktree(worktreeId, tabId)
-        }
-        return
-      }
-      const allowRuntimeEnvironment = Boolean(executionHostId?.startsWith('runtime:'))
-      void worktreeRuntime
-        .activateNotifiedWorktree(
-          {
-            type: 'activateWorktree',
-            repoId,
-            worktreeId,
-            ...(setup ? { setup } : {}),
-            ...(startup ? { startup } : {}),
-            ...(defaultTabs ? { defaultTabs } : {}),
-            ...(providesInitialSurface ? { providesInitialSurface } : {})
-          },
-          {
-            allowRuntimeEnvironment,
-            ...(executionHostId ? { executionHostId } : {}),
-            fromOwnerRouting: true
-          }
-        )
-        .then(() => {
-          if (tabId) {
-            selectRevealedTabInWorktree(worktreeId, tabId)
-          }
-        })
-        .catch((error) => console.error('Failed to activate CLI-created worktree:', error))
-    })
-  )
-
+  registerWorktreeActivationIpcBridge(unsubs, worktreeRuntime)
   registerTerminalPresentationIpcBridge(unsubs)
   registerTerminalTabMountIpcBridge(unsubs)
   registerTerminalRequestIpcBridge(unsubs)

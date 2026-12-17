@@ -1,5 +1,12 @@
 // People asking the account's bots for access, as Orca Cloud lists them. The owner reviews a request
 // in the bot's People with access, which confirms first; the host's bots.access.decide adds the person.
+import {
+  readRequests,
+  setRequests,
+  subscribe,
+  NO_REQUESTS,
+  type HostAccessRequest
+} from './bot-access-request-snapshot'
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
@@ -19,12 +26,12 @@ import { onBotsChanged } from './bots-changed-window-event'
 import { botHostTarget, forEachBotHost } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 
-/** A request as a host listed it: answered on that host, for that host's bot. */
-export type HostAccessRequest = ConnectorAccessRequest & { hostId: ExecutionHostId }
+export {
+  readRequests,
+  useAccessRequests,
+  type HostAccessRequest
+} from './bot-access-request-snapshot'
 
-const NO_REQUESTS: readonly HostAccessRequest[] = []
-
-let requests: readonly HostAccessRequest[] = NO_REQUESTS
 // Each host's last listed requests; `requests` is them all, less what this run answered.
 const listedByHost = new Map<ExecutionHostId, readonly HostAccessRequest[]>()
 // The request the owner's link opened, until its bot's People with access asks about it.
@@ -34,16 +41,6 @@ const decided = new Set<string>()
 // Per host, every request this window has listed, so it toasts each once; absent until the host
 // first answers, which is silent. A failed read is no answer; signed out is one, of no requests.
 const seenByHost = new Map<ExecutionHostId, Set<string>>()
-const listeners = new Set<() => void>()
-
-function publish(): void {
-  listeners.forEach((listener) => listener())
-}
-
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
 
 function openBotWhoCanAsk(botId: string): void {
   openBotSettings(botId, 'who-can-ask')
@@ -56,10 +53,10 @@ function sameRequest(a: HostAccessRequest, b: HostAccessRequest): boolean {
 /** Opens the bot's People with access on this request, where the owner decides. */
 export function reviewAccessRequest(request: HostAccessRequest): void {
   review = request
-  if (!requests.some((entry) => sameRequest(entry, request))) {
-    requests = [request, ...requests]
-  }
-  publish()
+  const requests = readRequests()
+  setRequests(
+    requests.some((entry) => sameRequest(entry, request)) ? requests : [request, ...requests]
+  )
   openBotWhoCanAsk(request.botId)
 }
 
@@ -104,11 +101,13 @@ function announce(fresh: readonly HostAccessRequest[]): void {
 function show(hostId: ExecutionHostId, listed: readonly HostAccessRequest[]): void {
   listedByHost.set(hostId, listed)
   // A read that started before the owner answered must not bring the request back.
-  requests = [...listedByHost.values()].flat().filter((request) => !decided.has(request.requestId))
+  const requests = [...listedByHost.values()]
+    .flat()
+    .filter((request) => !decided.has(request.requestId))
   if (review && !requests.some((request) => review && sameRequest(request, review))) {
     review = null
   }
-  publish()
+  setRequests(requests)
 }
 
 /** Reads one host's waiting requests, and toasts the ones this window has not listed before. */
@@ -172,11 +171,11 @@ export async function decideAccessRequest(
   decision: BotAccessDecision
 ): Promise<void> {
   decided.add(request.requestId)
-  requests = requests.filter((entry) => !sameRequest(entry, request))
+  const requests = readRequests().filter((entry) => !sameRequest(entry, request))
   if (review && sameRequest(review, request)) {
     review = null
   }
-  publish()
+  setRequests(requests)
   const result = await callRuntimeRpc<BotSlackResult<undefined>>(
     botHostTarget(request.hostId),
     'bots.access.decide',
@@ -191,8 +190,7 @@ export async function decideAccessRequest(
   // An expired request is closed anyway; any other failure keeps it to answer again.
   if (!result.ok && result.error !== 'expired') {
     decided.delete(request.requestId)
-    requests = [request, ...requests]
-    publish()
+    setRequests([request, ...readRequests()])
     toast.error(translate('bots.accessRequest.decideFailed', BOT_ACCESS_COPY.decideFailed))
   }
 }
@@ -208,18 +206,7 @@ export function takeAccessReview(
   return taken
 }
 
-export const readRequests = (): readonly HostAccessRequest[] => requests
 const readReview = (): HostAccessRequest | null => review
-
-const subscribeToNothing = (): (() => void) => () => {}
-const readNoRequests = (): readonly HostAccessRequest[] => NO_REQUESTS
-
-export function useAccessRequests(enabled = true): readonly HostAccessRequest[] {
-  return useSyncExternalStore(
-    enabled ? subscribe : subscribeToNothing,
-    enabled ? readRequests : readNoRequests
-  )
-}
 
 export function useAccessReview(): HostAccessRequest | null {
   return useSyncExternalStore(subscribe, readReview)

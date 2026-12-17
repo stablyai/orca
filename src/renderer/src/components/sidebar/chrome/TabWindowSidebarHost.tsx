@@ -9,7 +9,7 @@ import React, {
 import { Archive, Bot as BotIcon, FolderX, Terminal } from 'lucide-react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { useBots, useBotsEnabled } from '@/lib/bot-catalog-read'
 import {
   readBotHostListed,
   readBotHostListFailed,

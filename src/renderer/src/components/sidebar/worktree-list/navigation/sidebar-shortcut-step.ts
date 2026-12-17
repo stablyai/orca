@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store'
-import { activateWorktreeFromSidebar } from '@/lib/workspace/activation/sidebar-worktree-activation'
+import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import {
@@ -84,12 +84,13 @@ function toTarget(
       executionHostId,
       row,
       reveal,
-      activate: () => {
-        void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
-          revealInSidebar: false
+      activate: () =>
+        withWorktreeActivation(({ activateWorktreeFromSidebar }) => {
+          void activateWorktreeFromSidebar(row.worktree.id, executionHostId, {
+            revealInSidebar: false
+          })
+          reveal()
         })
-        reveal()
-      }
     }
   }
   const { entry } = stop

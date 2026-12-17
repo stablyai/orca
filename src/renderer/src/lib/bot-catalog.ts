@@ -16,6 +16,7 @@ import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { selectBotsEnabled } from './bots-enabled'
+import { subscribeToBotCatalog as subscribe, useBots } from './bot-catalog-read'
 import {
   publishBots as publish,
   readBots,
@@ -27,8 +28,6 @@ import {
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
-  readHasBot,
-  readHasSyncedBot,
   readBotHostIds,
   readHostBots,
   stampBotHost,
@@ -37,12 +36,7 @@ import {
 import { withKeptBotHomes } from './bot-host-kept-homes'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import {
-  beginBotHostUpdate,
-  followBotHostNotices,
-  refreshBotHost,
-  refreshBots
-} from './bot-host-refresh'
+import { beginBotHostUpdate, refreshBotHost, refreshBots } from './bot-host-refresh'
 import { botHostTarget, callBotRpc, ownBotHost, type BotRef } from './bot-hosts'
 import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -59,48 +53,17 @@ export {
 
 export { isHome, readBots, readHostBots, refreshBotHost, refreshBots, subscribeToBotChanges }
 
-const NO_BOTS: readonly Bot[] = []
-
-let loaded = false
-
-function subscribe(listener: () => void): () => void {
-  const unsubscribe = subscribeToBotChanges(listener)
-  if (!loaded) {
-    loaded = true
-    // For the session: each host's change, or its coming back, re-reads only that host.
-    followBotHostNotices()
-    void refreshBots()
-  }
-  return unsubscribe
-}
-export { subscribe as subscribeToBotCatalog }
+export {
+  subscribeToBotCatalog,
+  useBots,
+  useHostBots,
+  readBotsEnabled,
+  useHasBot,
+  useHasSyncedConnectorBot,
+  useHasListedBot
+} from './bot-catalog-read'
 
 const useCatalogRead = <T>(read: () => T): T => useSyncExternalStore(subscribe, read, read)
-
-const subscribeToNothing = (): (() => void) => () => {}
-const readNoBots = (): readonly Bot[] => NO_BOTS
-
-/** Every listed host's bots; `enabled: false` reads nothing, for shared surfaces that only need bots on a bot's page. */
-export function useBots(enabled = true): readonly Bot[] {
-  const read = enabled ? readBots : readNoBots
-  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
-}
-
-const readHasAnyBot = (): boolean => readBots().length > 0
-const readFalse = (): boolean => false
-
-/** Whether any listed bot is synced to Slack, GitHub or Discord. Passive: follows bots another
- *  surface listed and starts no listing itself; reads nothing while disabled. */
-export function useHasSyncedConnectorBot(enabled: boolean): boolean {
-  const read = enabled ? readHasSyncedBot : readFalse
-  return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
-}
-
-/** Whether any bot is listed. Passive: starts no listing itself; reads nothing while disabled. */
-export function useHasListedBot(enabled: boolean): boolean {
-  const read = enabled ? readHasAnyBot : readFalse
-  return useSyncExternalStore(enabled ? subscribeToBotChanges : subscribeToNothing, read, read)
-}
 
 /** The bots' and groups' homes: the store's, and each away server's kept homes. Other folder
  * workspaces' writes (activity, unread) keep this identity. */
@@ -131,15 +94,6 @@ function createBotHomesSelector(
   }
 }
 
-/** One host's bots, for what belongs to that computer, such as its own accounts in Settings › Bots;
- *  `enabled: false` reads nothing and starts no listing. */
-export function useHostBots(hostId: ExecutionHostId, enabled = true): readonly Bot[] {
-  const read = enabled ? (): readonly Bot[] => readHostBots(hostId) : readNoBots
-  return useSyncExternalStore(enabled ? subscribe : subscribeToNothing, read, read)
-}
-
-const readNoBot = (): null => null
-
 /**
  * The bot a chat card names by id alone: `bot` once listed (null before, or for none), and `ref`
  * to call its host. Ids are random per host, so it is the bot on the computer the chat runs on,
@@ -151,15 +105,6 @@ export function useCardBot(botId: string): { bot: Bot | null; ref: BotRef } {
   const bot = useBots().find((entry) => entry.id === botId && entry.hostId === hostId) ?? null
   const ref = useMemo(() => ({ hostId, id: botId }), [hostId, botId])
   return { bot, ref }
-}
-
-/** `readHasBot`, or null while `enabled` is false. */
-export function useHasBot(enabled: boolean): boolean | null {
-  return useSyncExternalStore(
-    enabled ? subscribe : subscribeToNothing,
-    enabled ? readHasBot : readNoBot,
-    enabled ? readHasBot : readNoBot
-  )
 }
 
 /** The bot's waits still waiting, from the last list read; none from an older host. */
@@ -204,16 +149,7 @@ export function useBotHostConnectorStatus(
 
 /** Settings › Bots › Enable bots, on unless turned off. Off hides every bot surface; the bots and their folders stay. */
 export function useBotsEnabled(): boolean {
-  return useAppStore(botsEnabled)
-}
-
-/** `useBotsEnabled` for code outside React. */
-export function readBotsEnabled(): boolean {
-  return botsEnabled(useAppStore.getState())
-}
-
-function botsEnabled(state: AppState): boolean {
-  return selectBotsEnabled(state)
+  return useAppStore(selectBotsEnabled)
 }
 
 type BotRpcOptions = Parameters<typeof callRuntimeRpc>[3]

@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBots } from '@/lib/bot-catalog'
+import { useBots } from '@/lib/bot-catalog-read'
 import { isSameBot } from '@/lib/bot-hosts'
 import { ConnectorSetupLoadingDialog } from '../ConnectorSetupLoadingDialog'
 import { ConnectorSetupWorkspaceGuard } from '../connector-setup-mount'

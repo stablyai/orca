@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { readRequests } from '@/lib/bot-access-requests'
+import { readRequests } from '@/lib/bot-access-request-snapshot'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'

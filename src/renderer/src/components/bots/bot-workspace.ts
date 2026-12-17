@@ -1,5 +1,5 @@
 // An agent's page is its home folder workspace; these resolve the agent behind a workspace or tab.
-import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { readBots, readBotsEnabled, useBots, useBotsEnabled } from '@/lib/bot-catalog-read'
 import { useAppStore } from '@/store'
 import {
   hostlessChatsAreLocal,

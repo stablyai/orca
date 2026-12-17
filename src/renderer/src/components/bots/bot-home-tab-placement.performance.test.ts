@@ -12,7 +12,7 @@ const { BOT_COUNT, homeLookups } = vi.hoisted(() => {
   return { BOT_COUNT: 6, homeLookups: { workspaces } }
 })
 
-vi.mock('@/lib/bot-catalog', () => ({
+vi.mock('@/lib/bot-catalog-read', () => ({
   readBots: () =>
     Array.from({ length: BOT_COUNT }, (_, index) => ({
       id: `bot-${index}`,

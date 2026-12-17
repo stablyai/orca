@@ -3,7 +3,7 @@ import { TOGGLE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-boa
 import { activateTabNumberShortcut } from '@/lib/keyboard/tab-number-shortcuts'
 import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-index-jump'
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
@@ -15,7 +15,6 @@ import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
 import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { canNavigateWorktreeHistory } from '../../app-shell/chrome/titlebar-worktree-history-controls'
-import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
 import { isModalBackdropShown } from '@/lib/overlay-interaction/visible-overlay'
 
@@ -71,11 +70,13 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
       void focusWindowByKey(target.focusWindowKey)
       return
     }
-    activateAndRevealWorkspace(target.id, {
-      navigationIntent: 'user-open',
-      // Why: the digit addresses a workspace-list row, so show the list it acted on.
-      showWorkspaceList: true,
-      ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
+    withWorktreeActivation(({ activateAndRevealWorkspace }) => {
+      activateAndRevealWorkspace(target.id, {
+        navigationIntent: 'user-open',
+        // Why: the digit addresses a workspace-list row, so show the list it acted on.
+        showWorkspaceList: true,
+        ...(target.executionHostId ? { executionHostId: target.executionHostId } : {})
+      })
     })
   }
 }
@@ -102,7 +103,6 @@ export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward
 }
 
 export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void {
-  unsubs.push(registerUnmountedWorkspaceCycleShortcutListener())
   unsubs.push(
     window.api.ui.onToggleQuickOpen(() => {
       toggleQuickOpenFromShortcut(useAppStore.getState())

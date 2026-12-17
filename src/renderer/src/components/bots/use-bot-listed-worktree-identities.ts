@@ -1,6 +1,6 @@
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
-import { readBots, useBots, useBotsEnabled } from '@/lib/bot-catalog'
+import { readBots, useBots, useBotsEnabled } from '@/lib/bot-catalog-read'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'

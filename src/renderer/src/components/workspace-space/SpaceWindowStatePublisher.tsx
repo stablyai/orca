@@ -1,7 +1,7 @@
 import { useEffect } from 'react'
 import { sanitizeDesktopWorkspaceSpaceAnalysis } from '@/store/slices/workspace-cleanup/workspace-space-scope'
 import { useAppStore } from '@/store/index'
-import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { withWorktreeActivation } from '@/lib/workspace/activation/lazy-worktree-activation'
 import {
   pickSpaceWindowState,
   spaceWindowStateChanged,
@@ -88,7 +88,9 @@ export function SpaceWindowStatePublisher(): null {
         void revealWorkspaceSpaceChangeLazy(worktreeId, executionHostId, change)
         return
       }
-      activateAndRevealWorktree(worktreeId, { navigationIntent: 'user-open', executionHostId })
+      withWorktreeActivation(({ activateAndRevealWorktree }) => {
+        activateAndRevealWorktree(worktreeId, { navigationIntent: 'user-open', executionHostId })
+      })
     })
     const offRefresh = api.onWorktreeRefreshRequested?.(() => {
       void useAppStore.getState().fetchAllWorktrees()

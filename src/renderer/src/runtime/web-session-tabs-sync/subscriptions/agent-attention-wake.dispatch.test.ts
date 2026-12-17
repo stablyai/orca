@@ -197,6 +197,7 @@ async function workingThenHidden(): Promise<() => void> {
   await vi.advanceTimersByTimeAsync(0)
   inventory(mirrorStreams()[0]!, 1, surface({ state: 'working' }))
   await vi.advanceTimersByTimeAsync(0)
+  await vi.dynamicImportSettled()
   setVisible(false)
   return dispose
 }

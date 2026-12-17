@@ -5,6 +5,7 @@ import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
 import { hasPendingBotItemOpenRequest } from '@/components/bots/items/bot-item-open'
 import { stampBotHostEntries } from '@/lib/bot-catalog-host-entry'
 import type * as BotCatalog from '@/lib/bot-catalog'
+import type * as BotCatalogRead from '@/lib/bot-catalog-read'
 import type * as BotCatalogSnapshot from '@/lib/bot-catalog-snapshot'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
@@ -30,10 +31,14 @@ const remoteChat: NativeChatVisualOwner = {
   worktreeId: 'folder:remote-home'
 }
 
+vi.mock('@/lib/bot-catalog-read', async (importOriginal) => ({
+  ...(await importOriginal<typeof BotCatalogRead>()),
+  useBotsEnabled: () => true,
+  useBots: (enabled: boolean) => (enabled ? [localBot, ...remoteBots] : [])
+}))
 vi.mock('@/lib/bot-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof BotCatalog>()),
   useBotsEnabled: () => true,
-  useBots: (enabled: boolean) => (enabled ? [localBot, ...remoteBots] : []),
   // The owning bot's page is a workspace switch the link makes itself.
   openBotHome: (bot: { folderWorkspaceId: string }) => {
     useAppStore.setState({ activeWorktreeId: `folder:${bot.folderWorkspaceId}` })

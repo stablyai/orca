@@ -1,3 +1,6 @@
+import { resumeEphemeralVmWorkspace } from './sidebar-worktree-activation'
+import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { registerLoadedWorktreeActivation } from './lazy-worktree-activation'
 import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
@@ -217,5 +220,39 @@ export function activateAndRevealWorkspace(
   return workspaceActivationResult(activateAndRevealWorkspaceWithOutcome(...args))
 }
 
+export async function activateWorktreeFromSidebar(
+  worktreeId: string,
+  executionHostId?: ExecutionHostId,
+  options?: { revealInSidebar?: boolean }
+): Promise<void> {
+  const workspaceScope = parseWorkspaceKey(worktreeId)
+  if (workspaceScope?.type === 'folder') {
+    activateAndRevealFolderWorkspace(workspaceScope.folderWorkspaceId, {
+      navigationIntent: 'user-open',
+      showWorkspaceList: true,
+      ...options,
+      ...(executionHostId ? { executionHostId } : {})
+    })
+    return
+  }
+  // Keep navigation independent from an optional runtime wake IPC.
+  const activated = activateAndRevealWorktree(worktreeId, {
+    navigationIntent: 'user-open',
+    showWorkspaceList: true,
+    revealInSidebar: false,
+    ...(executionHostId ? { executionHostId } : {})
+  })
+  if (activated === false) {
+    return
+  }
+
+  await resumeEphemeralVmWorkspace(worktreeId)
+}
+
 // Register here to avoid the @/store nav-history → activation import cycle.
 registerWorktreeActivation(activateAndRevealWorkspace, applyWorktreeNavViewEntry)
+registerLoadedWorktreeActivation({
+  activateAndRevealWorkspace,
+  activateAndRevealWorktree,
+  activateWorktreeFromSidebar
+})

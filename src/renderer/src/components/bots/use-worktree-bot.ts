@@ -1,6 +1,6 @@
 import { useAppStoreWithHostStatusesWhen } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useMemo } from 'react'
-import { useBots } from '@/lib/bot-catalog'
+import { useBots } from '@/lib/bot-catalog-read'
 import { createBotOwnerMatcher, isBotHome } from '../../../../shared/bots/bot-homes'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'

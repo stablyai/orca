@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { NativeChatDefaultSettings } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { restoreLocalStructuredSessionTabsOnce } from '../../local-structured-session-tabs-sync/inventory-refresh'
+import { loadChunkWithRetry } from '@/app-shell/startup/lazy-with-retry'
 
 // Mirror existing local chats regardless of new-launch settings. Host construction alone proves no chats (history/phone also builds it); only held records justify mirror cost. Browser clients have no own runtime.
 
@@ -113,6 +113,12 @@ export async function restoreLocalStructuredChatsAtStartup(
   runStep: (restore: () => Promise<void>) => Promise<unknown>
 ): Promise<void> {
   if (await localStructuredChatsInUse(settings)) {
-    await runStep(() => restoreLocalStructuredSessionTabsOnce())
+    await runStep(async () => {
+      const { restoreLocalStructuredSessionTabsOnce } = await loadChunkWithRetry(
+        () => import('../../local-structured-session-tabs-sync/inventory-refresh'),
+        { reloadKey: 'local-structured-session-restore', canRecover: () => false }
+      )
+      await restoreLocalStructuredSessionTabsOnce()
+    })
   }
 }

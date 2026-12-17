@@ -15,7 +15,7 @@ import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-pa
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { useBotsEnabled } from '@/lib/bot-catalog'
+import { useBotsEnabled } from '@/lib/bot-catalog-read'
 import { selectAppRailVisible } from '../../app-rail/app-rail-layout'
 import { useCurrentWindowProjectClaim } from '@/lib/workspace/ownership/window-ownership-client'
 import { findProjectWindowRepo } from '@/lib/workspace/creation/project-window-create-target'

@@ -60,7 +60,7 @@ vi.mock('@/lib/bot-hosts', async (importOriginal) => {
       callBotRpcImpl(host, method, params)
   }
 })
-vi.mock('@/lib/bot-catalog', async (importOriginal) => {
+vi.mock('@/lib/bot-catalog-read', async (importOriginal) => {
   const actual = await importOriginal<Record<string, unknown>>()
   return {
     ...actual,

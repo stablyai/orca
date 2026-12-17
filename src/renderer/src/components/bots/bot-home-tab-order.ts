@@ -1,5 +1,5 @@
 // Outside React: the order a group's tab bar shows, with the bot's pinned Home first.
-import { readBots, readBotsEnabled } from '@/lib/bot-catalog'
+import { readBots, readBotsEnabled } from '@/lib/bot-catalog-read'
 import { useAppStore } from '@/store'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import type { Bot } from '../../../../shared/bot-types'

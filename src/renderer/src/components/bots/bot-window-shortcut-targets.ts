@@ -1,7 +1,7 @@
 import { selectIsSleepingWorktree } from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
 import { getWorkspaceMarkerWindowKey } from '@/lib/workspace/ownership/window-ownership-index'
 import type { VisibleWorktreeShortcutTarget } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
-import { readBots } from '@/lib/bot-catalog'
+import { readBots } from '@/lib/bot-catalog-read'
 import { readBotHostIds } from '@/lib/bot-catalog-snapshot'
 import { withKeptBotHomes } from '@/lib/bot-host-kept-homes'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'

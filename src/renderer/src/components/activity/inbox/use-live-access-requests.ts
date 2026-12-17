@@ -3,7 +3,8 @@
 import { recomputeOn } from '@/lib/recompute-on'
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
 import { readBots, readLiveBotHostIds, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
-import { useAccessRequests, type HostAccessRequest } from '@/lib/bot-access-requests'
+import { useAccessRequests } from '@/lib/bot-access-request-snapshot'
+import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { isLiveAccessRequest, nextAccessRequestExpiry } from './activity-inbox'
 
 // setTimeout fires at once past this; a farther expiry re-checks then and waits again.
