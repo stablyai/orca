@@ -1895,8 +1895,8 @@
       "move": {
         "title": "¿Mover {{name}} a Orca?",
         "allTitle": "¿Mover {{count}} servidores a Orca?",
-        "line": "Añade o reutiliza la entrada del servidor de este host. Orca respalda la configuración de {{agents}} antes de intentar eliminar las copias elegibles.",
-        "allLine": "Mueve un servidor a la vez y se detiene si falla. Orca añade o reutiliza cada entrada de host y respalda la configuración de {{agents}} antes de intentar eliminar las copias elegibles.",
+        "line": "Añade o reutiliza la entrada del servidor de este host. Orca intenta eliminar las copias elegibles de la configuración de {{agents}}. Guarda una copia de seguridad de cada archivo antes de modificarlo.",
+        "allLine": "Mueve un servidor a la vez y se detiene si falla. Orca añade o reutiliza cada entrada de host e intenta eliminar las copias elegibles de la configuración de {{agents}}. Guarda una copia de seguridad de cada archivo antes de modificarlo.",
         "confirm": "Mover",
         "allTitle_one": "¿Mover {{count}} servidor a Orca?",
         "allTitle_other": "¿Mover {{count}} servidores a Orca?",
@@ -9339,7 +9339,7 @@
           "noWsl2Title": "No se encontraron distribuciones de WSL 2",
           "noWsl2Install": "Instala una desde una terminal de Windows con {{command}} y luego elige Actualizar.",
           "descriptionMoveFromSidebar": "Git, los archivos y los terminales se ejecutan de forma nativa en Linux. Los proyectos de WSL existentes se quedan en Windows hasta que elijas Mover al host … en su menú de proyecto.",
-          "descriptionAutoMove": "Git, los archivos y los terminales se ejecutan de forma nativa en Linux. Tus proyectos de WSL se mueven aquí cuando sus terminales estén inactivos.",
+          "descriptionAutoMove": "Las operaciones con Git y archivos, así como los terminales, se ejecutan de forma nativa en Linux. Tus proyectos de WSL se mueven aquí cuando sus terminales estén inactivos.",
           "startingDistro": "Iniciando {{distro}}…"
         },
         "wslHostRowStatus": {

@@ -1,8 +1,6 @@
 import { createElement, Fragment, useMemo, useState, type ReactNode, type RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import { MobileNativeChatBackgroundTasks } from '../../input/tasks/MobileNativeChatBackgroundTasks'
-import { MobileNativeChatDockedTaskList } from '../../input/tasks/MobileNativeChatDockedTaskList'
-import { MobileNativeChatWorkerDock } from '../../input/tasks/MobileNativeChatWorkerDock'
+import { MobileNativeChatLiveRail } from '../../input/live-rail/MobileNativeChatLiveRail'
 import {
   useMobileWorkerDockOwner,
   type MobileWorkerDockOwner
@@ -101,25 +99,14 @@ export function useMobileNativeChatComposerTray({
       content: createElement(
         Fragment,
         null,
-        taskList
-          ? createElement(MobileNativeChatDockedTaskList, {
-              key: `${sessionKey}:docked-task-list`,
-              list: taskList,
-              conversationKey: sessionKey
-            })
-          : null,
-        backgroundTasks
-          ? // Use distinct conversation keys so pending actions stay scoped and each tray section survives changes to the other.
-            createElement(MobileNativeChatBackgroundTasks, {
-              key: `${backgroundTasks.sessionKey}:background-tasks`,
-              tasks: backgroundTasks
-            })
-          : null,
-        createElement(MobileNativeChatWorkerDock, {
-          key: `${sessionKey}:worker-dock`,
-          rows: workerDock,
-          approvals: workerApprovals,
-          owner: dockOwner
+        // Everything that runs past the turn, in one rail: the plan, background tasks and workers.
+        createElement(MobileNativeChatLiveRail, {
+          key: `${backgroundTasks?.sessionKey ?? sessionKey}:live-rail`,
+          taskList,
+          backgroundTasks,
+          workerDock,
+          workerApprovals,
+          workerDockOwner: dockOwner
         }),
         createElement(MobileNativeChatQueuedMessages, {
           key: sessionKey,
