@@ -1,3 +1,4 @@
+import { clearWorkerMailCutoff } from './messages/worker-mail-cutoff'
 import { noteQuestionEdge } from './messages/question-edges'
 import type Database from '../../../sqlite/sync-database'
 import { workerDockSourcesFor } from './worker-dock-source-presence'
@@ -178,7 +179,8 @@ export function transitionLifecycleWithDb(
     }
   }
   const assignments = [`${entity.state} = ?`, ...projection.map(([column]) => `${column} = ?`)]
-  if (params.entity === 'dispatch' && SETTLED_DISPATCH_STATES.has(params.to)) {
+  const settlesDispatch = params.entity === 'dispatch' && SETTLED_DISPATCH_STATES.has(params.to)
+  if (settlesDispatch) {
     // A settled worker's last note is no longer progress.
     assignments.push('progress_note = NULL', 'progress_updated_at = NULL')
   }
@@ -199,6 +201,9 @@ export function transitionLifecycleWithDb(
       'lifecycle_conflict',
       `${params.entity} ${params.id} changed while transitioning.`
     )
+  }
+  if (settlesDispatch) {
+    clearWorkerMailCutoff(db, params.id)
   }
   if (params.entity === 'worker' && current.state !== params.to) {
     workerDockSourcesFor(db)?.changedDispatch(params.id)

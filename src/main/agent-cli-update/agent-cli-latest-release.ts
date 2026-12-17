@@ -19,6 +19,8 @@ import {
   claudeUpdateChannel
 } from '../claude/managed-runtime/claude-managed-runtime'
 import { isMuslHost } from '../node-runtime/linux-libc-probe'
+import { invalidateMiseTools } from './agent-cli-mise-tool'
+import { invalidateSystemPackages } from './agent-cli-system-package'
 import {
   createAgentCliCachedLookup,
   type AgentCliCachedLookup,
@@ -30,8 +32,9 @@ export type AgentCliReleaseSource =
   | { kind: 'claude' }
   /** npm's dist-tag named after the user's Claude update channel. */
   | { kind: 'claude-npm' }
-  | { kind: 'npm'; package: string }
+  | { kind: 'npm'; package: string; tag?: string }
   | { kind: 'homebrew-cask'; cask: string }
+  | { kind: 'homebrew-formula'; formula: string }
   | { kind: 'github'; repo: string; tagPrefix: string }
   | { kind: 'acp-registry'; id: string }
   /** The manifest `agy update` and Google's installer read for this host's build. */
@@ -54,6 +57,9 @@ export const RELEASE_LOOKUP_TIMEOUT_MS = 10_000
 const VERSION = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 
 const versionFieldSchema = lazyZodSchema(() => z.object({ version: z.string().regex(VERSION) }))
+const formulaSchema = lazyZodSchema(() =>
+  z.object({ versions: z.object({ stable: z.string().regex(VERSION) }) })
+)
 const githubReleaseSchema = lazyZodSchema(() => z.object({ tag_name: z.string() }))
 // Other entries may change shape; only the agents Orca reads must parse.
 const acpRegistrySchema = lazyZodSchema(() =>
@@ -104,10 +110,15 @@ async function npmDistTagVersion(pkg: string, tag = 'latest'): Promise<string> {
   return versionFieldSchema.parse(await fetchJson(url)).version
 }
 
-// The version `brew upgrade` installs, which can trail the release the cask follows.
+// The version `brew upgrade` installs, which can trail the release the cask or formula follows.
 async function homebrewCaskVersion(cask: string): Promise<string> {
   const url = `https://formulae.brew.sh/api/cask/${encodeURIComponent(cask)}.json`
   return versionFieldSchema.parse(await fetchJson(url)).version
+}
+
+async function homebrewFormulaVersion(formula: string): Promise<string> {
+  const url = `https://formulae.brew.sh/api/formula/${encodeURIComponent(formula)}.json`
+  return formulaSchema.parse(await fetchJson(url)).versions.stable
 }
 
 async function githubLatest(repo: string, tagPrefix: string): Promise<string> {
@@ -142,6 +153,8 @@ export function invalidateAgentCliReleaseCache(): void {
   }
   invalidateGrokUpdateChecks()
   acpRegistryLookup.invalidate()
+  invalidateSystemPackages()
+  invalidateMiseTools()
   refreshClaude.invalidate()
   CLAUDE_MANAGED_RUNTIME.invalidatePin?.()
 }
@@ -213,9 +226,15 @@ export async function latestAgentCliReleaseWithFreshness(
         npmDistTagVersion('@anthropic-ai/claude-code', await claudeUpdateChannel())
       )
     case 'npm':
-      return lookUpVersion(`npm ${source.package}`, () => npmDistTagVersion(source.package))
+      return lookUpVersion(`npm ${source.package}${source.tag ? `@${source.tag}` : ''}`, () =>
+        npmDistTagVersion(source.package, source.tag)
+      )
     case 'homebrew-cask':
       return lookUpVersion(`Homebrew ${source.cask}`, () => homebrewCaskVersion(source.cask))
+    case 'homebrew-formula':
+      return lookUpVersion(`Homebrew formula ${source.formula}`, () =>
+        homebrewFormulaVersion(source.formula)
+      )
     case 'github':
       return lookUpVersion(`GitHub ${source.repo}`, () =>
         githubLatest(source.repo, source.tagPrefix)

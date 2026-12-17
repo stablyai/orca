@@ -133,7 +133,27 @@ describe('lark-setup-step', () => {
   })
 
   it('keeps qr_failed error on qr step, supports error while connected, and resets on close', () => {
-    let qr = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
+    let qr = reduceLarkSetupStep(
+      { kind: 'manual', region: 'feishu', error: null },
+      { type: 'qr_starting', region: 'feishu' }
+    )
+    expect(qr).toEqual({
+      kind: 'qr',
+      region: 'feishu',
+      session: null,
+      expired: false,
+      error: null
+    })
+    qr = reduceLarkSetupStep(qr, { type: 'qr_failed', error: 'network_error' })
+    expect(qr).toEqual({
+      kind: 'qr',
+      region: 'feishu',
+      session: null,
+      expired: false,
+      error: 'network_error'
+    })
+
+    qr = reduceLarkSetupStep(INITIAL_LARK_SETUP_STEP, {
       type: 'qr_started',
       session: {
         sessionId: 'sess-3',
