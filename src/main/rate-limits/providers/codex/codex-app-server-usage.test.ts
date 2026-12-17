@@ -80,6 +80,16 @@ function keyringHome(store: string) {
   return home
 }
 
+it('never treats a nested Orca managed home as the system keyring', async () => {
+  const home = keyringHome('auto')
+  vi.stubEnv('ORCA_CODEX_HOME', home)
+  spawn.mockImplementation(() => usageRpcChild(37))
+  const identity = new CodexAccountIdentity((path) => path)
+  expect(await identity.resolveSystemDefault(false)).toMatchObject({ authKind: 'none' })
+  expect((await fetchCodexRateLimits({ codexHomePath: home })).status).toBe('unavailable')
+  expect((await fetchCodexRateLimits()).status).toBe('unavailable')
+})
+
 it('does not infer sign-out from a config it cannot read', async () => {
   const config = join(keyringHome('auto'), 'config.toml')
   const identity = new CodexAccountIdentity((path) => path)

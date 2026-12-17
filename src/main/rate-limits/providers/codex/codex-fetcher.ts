@@ -152,7 +152,12 @@ export async function consumeCodexRateLimitResetCredit(options: {
 export async function fetchCodexRateLimits(
   options?: CodexRateLimitFetchOptions
 ): Promise<ProviderRateLimits> {
-  return withUsageReadingAccount(await readCodexRateLimits(options), options?.readingAccount)
+  // Pin implicit reads too, so the child cannot inherit a nested Orca pane's managed home.
+  const resolved =
+    options?.codexHomePath == null && process.env.ORCA_CODEX_HOME
+      ? { ...options, codexHomePath: getCodexHomePath() }
+      : options
+  return withUsageReadingAccount(await readCodexRateLimits(resolved), options?.readingAccount)
 }
 
 async function readCodexRateLimits(

@@ -21,6 +21,7 @@ import {
   getWslSelectionKey,
   type CodexAccountSelectionTarget
 } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
+import { hostCodexAccountHome } from '../../../codex-cli/codex-home-path'
 import { hasCustomCodexHomeOverrideForLaunch } from '../../../codex/configuration/homes/codex-real-home-path'
 import {
   hasRecordedLegacySharedCodexPane,
@@ -283,16 +284,16 @@ export abstract class CodexRuntimeHomeRouting extends CodexRuntimeHomeManagedHom
         readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
       }
     }
+    if (normalizeCodexRuntimeSelection(this.store.getSettings()).host === null) {
+      // Launches still own the legacy mirror. Quota must follow the login shown in Accounts.
+      return {
+        kind: 'ready',
+        codexHomePath: hostCodexAccountHome(),
+        readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
+      }
+    }
     this.syncMirrorForReadOnlyAppServer()
-    const codexHomePath = this.getRuntimeHomePath()
-    // With no host account selected, the sync just gave the mirror System default's login.
-    return normalizeCodexRuntimeSelection(this.store.getSettings()).host === null
-      ? {
-          kind: 'ready',
-          codexHomePath,
-          readingAccount: { accountId: null, runtime: 'host', wslDistro: null }
-        }
-      : { kind: 'ready', codexHomePath }
+    return { kind: 'ready', codexHomePath: this.getRuntimeHomePath() }
   }
 
   /** Sync shared-mirror credentials for catalog probes; per-account homes already own their auth. */
