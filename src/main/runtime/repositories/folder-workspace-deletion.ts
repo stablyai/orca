@@ -29,6 +29,8 @@ export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   /** Internal-only: bot and bot-group teardown may remove their own home folder workspace. */
   allowBotHome?: boolean
   assertNoLiveChildWorker?: (targetId: string) => void
+  /** Non-force CLI refusal: checks before archive hooks and again right before PTY teardown (#71855). */
+  assertNoLiveSessions?: (targetId: string, connectionId: string | null) => Promise<void>
   /** Replies to a caller inside the target after every refusal, just before the PTY teardown. */
   beforeCallerStop?: BeforeCallerStop
 }
@@ -118,6 +120,16 @@ export async function deleteFolderWorkspaceRow(
       if (!options.allowBotHome) {
         options.assertNoLiveChildWorker?.(worktreeId)
       }
+      // Mixed-host groups have no single PTY target; skip the sweep so forgetting still succeeds.
+      let connectionId: string | null | undefined
+      try {
+        connectionId = deps.resolveFolderConnectionId(workspace)
+      } catch (error) {
+        console.warn(`[folder-workspace] skipping PTY teardown for ${worktreeId}:`, error)
+      }
+      if (connectionId !== undefined) {
+        await options.assertNoLiveSessions?.(worktreeId, connectionId)
+      }
       const group = store
         .getProjectGroups?.()
         .find((entry) => entry.id === workspace.projectGroupId)
@@ -142,15 +154,9 @@ export async function deleteFolderWorkspaceRow(
           archiveHookSkipped = { reason: 'skipped' }
         }
       }
-      // Mixed-host groups have no single PTY target; skip the sweep so forgetting still succeeds.
-      let connectionId: string | null | undefined
-      try {
-        connectionId = deps.resolveFolderConnectionId(workspace)
-      } catch (error) {
-        console.warn(`[folder-workspace] skipping PTY teardown for ${worktreeId}:`, error)
-      }
       if (connectionId !== undefined) {
         gate = await deps.acquireFileWatcherRemoval(workspace.folderPath, connectionId ?? undefined)
+        await options.assertNoLiveSessions?.(worktreeId, connectionId)
         await options.beforeCallerStop?.({
           ...(archiveHookOverride ? { archiveHookOverride } : {}),
           ...(archiveHookSkipped ? { archiveHookSkipped } : {})

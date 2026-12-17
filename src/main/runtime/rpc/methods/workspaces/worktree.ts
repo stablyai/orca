@@ -39,6 +39,7 @@ import { waitsForWorktreeRemoval } from '../../workspace-client-views/worktree-r
 import { queueWorkspaceDelete } from '../../../workspaces/lifecycle/workspace-lifecycle-commands'
 import {
   assertCanAnswerCallerFirst,
+  callerStopRemovalOptions,
   removeAnsweringCallerFirst,
   type BeforeCallerStop
 } from '../../../workspaces/removal/reply-before-caller-stop'
@@ -247,7 +248,7 @@ export const WORKTREE_METHODS = [
               ...removal,
               resolvedTarget: target,
               waitForBackgroundRemoval: waitsForWorktreeRemoval(context, params),
-              ...(beforeCallerStop ? { beforeCallerStop } : {})
+              ...callerStopRemovalOptions(beforeCallerStop, params)
             }
             return params.approvedNestedWorktrees
               ? runtime.removeManagedWorktreeWithNested(

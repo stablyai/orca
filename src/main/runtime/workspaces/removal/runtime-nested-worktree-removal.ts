@@ -14,6 +14,10 @@ import {
 import { composeWorktreeId } from '../../../../shared/worktree/id'
 import { isFolderRepo } from '../../../../shared/repository/repo-kind'
 import { assertNoLiveChildWorkerForRuntime } from './live-child-worker-refusal'
+import {
+  assertNoLiveSessionsForRemoval as assertNoLiveSessionsForRemovalGuard,
+  type LiveSessionsRemovalGuardOptions
+} from './live-sessions-removal-guard'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
 import {
@@ -191,6 +195,37 @@ export abstract class RuntimeNestedWorktreeRemoval extends OrcaRuntimeWithRemove
       () => this.getExistingOrchestrationDb(),
       targetIds,
       hostId
+    )
+  }
+
+  async assertNoLiveSessionsForRemoval(
+    worktreeId: string,
+    hostId?: ExecutionHostId,
+    options: LiveSessionsRemovalGuardOptions = {}
+  ): Promise<void> {
+    await assertNoLiveSessionsForRemovalGuard(
+      worktreeId,
+      hostId,
+      {
+        ptysById: this.ptysById,
+        getLeavesForPty: (ptyId) => this.getLeavesForPty(ptyId),
+        getHandles: (ptyId) => {
+          const existing = this.getExistingTerminalHandlesForPtyId(ptyId)
+          if (existing.length > 0) {
+            return existing
+          }
+          return this.ptysById.has(ptyId) ? this.getTerminalHandlesForPtyId(ptyId) : []
+        },
+        resolveHandlePtyId: (handle) => this.handles.get(handle)?.ptyId ?? null,
+        localProvider: this.getLocalProvider(),
+        ...(this.ptyController?.listProcesses
+          ? {
+              listHostProcesses: (targetHostId, opts) =>
+                this.ptyController!.listProcesses!(targetHostId, opts)
+            }
+          : {})
+      },
+      options
     )
   }
 

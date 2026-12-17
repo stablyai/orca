@@ -24,6 +24,25 @@ export type RemovalPtyStop = (
   accepted?: CallerStopAccepted
 ) => Promise<void>
 
+/** Options forwarding beforeCallerStop and optional caller identity into removal handlers. */
+export function callerStopRemovalOptions(
+  beforeCallerStop: BeforeCallerStop | undefined,
+  params: { callerTerminalHandle?: string; callerSessionAddress?: string }
+): {
+  beforeCallerStop?: BeforeCallerStop
+  callerTerminalHandle?: string
+  callerSessionAddress?: string
+} {
+  if (!beforeCallerStop) {
+    return {}
+  }
+  return {
+    beforeCallerStop,
+    ...(params.callerTerminalHandle ? { callerTerminalHandle: params.callerTerminalHandle } : {}),
+    ...(params.callerSessionAddress ? { callerSessionAddress: params.callerSessionAddress } : {})
+  }
+}
+
 /** The hook a PTY stop runs, with this stop's accepted fields resolved only if a caller waits. */
 export function bindCallerStop(
   beforeCallerStop: BeforeCallerStop | undefined,

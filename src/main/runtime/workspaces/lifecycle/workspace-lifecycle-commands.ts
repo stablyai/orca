@@ -18,6 +18,7 @@ import {
   StructuredSessionTeardownRefusedError
 } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
 import { RecipeWorkspaceRemovalError } from '../../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
+import { WorktreeLiveSessionsRemovalError } from '../../../../shared/worktree/removal/live-sessions-removal-refusal'
 import { LiveChildWorkerRemovalRefusalError } from '../removal/live-child-worker-refusal'
 import {
   getExplicitWorktreeIdSelector,
@@ -45,6 +46,7 @@ type RemovalFlag =
   | 'allowUnverifiedPtyStop'
   | 'allowFailedArchiveHook'
   | 'requireMissingCheckout'
+  | 'refuseLiveSessions'
 
 export function workspaceLifecycleKey(hostId: ExecutionHostId, worktreeId: string): string {
   return hostSleepKey(hostId, worktreeId)
@@ -110,6 +112,7 @@ export function deleteLostContact(error: unknown): boolean {
 function isProvenSessionRefusal(error: unknown): boolean {
   return (
     error instanceof LiveChildWorkerRemovalRefusalError ||
+    error instanceof WorktreeLiveSessionsRemovalError ||
     error instanceof StructuredSessionTeardownRefusedError ||
     (error instanceof RecipeWorkspaceRemovalError &&
       readStructuredSessionTeardownRefusal(error.data) !== null)
@@ -268,7 +271,8 @@ export function queueWorkspaceDelete<T>(
     runHooks: requested.runHooks === true,
     allowUnverifiedPtyStop: requested.allowUnverifiedPtyStop === true,
     allowFailedArchiveHook: requested.allowFailedArchiveHook === true,
-    requireMissingCheckout: requested.requireMissingCheckout === true
+    requireMissingCheckout: requested.requireMissingCheckout === true,
+    refuseLiveSessions: requested.refuseLiveSessions === true
   }
   const options: LifecycleDeleteOptions = {
     // A reviewed nested delete must not share a plain delete's reply, which refuses the nesting.

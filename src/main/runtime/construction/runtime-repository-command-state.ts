@@ -99,10 +99,16 @@ export abstract class OrcaRuntimeWithRepositoryCommands extends OrcaRuntimeWithF
   })
 
   protected abstract getExistingTerminalHandlesForPtyId(ptyId: string): string[]
+  protected abstract getTerminalHandlesForPtyId(ptyId: string): string[]
   abstract structuredAgentModelCatalog(): Promise<AgentModelCatalogService | undefined>
 
   abstract notifyBranchRenamed(repoId: string): void
   abstract assertNoLiveChildWorker(ids: string | readonly string[], hostId?: ExecutionHostId): void
+  abstract assertNoLiveSessionsForRemoval(
+    worktreeId: string,
+    hostId?: ExecutionHostId,
+    options?: { excludeCallerTerminalHandle?: string; excludeCallerSessionAddress?: string }
+  ): Promise<void>
 
   /** Remote views consume raw bytes even with a hidden desktop; resync daemon marks so those streams are never thinned. */
   onRemoteTerminalViewPresenceChanged: ((ptyId: string) => void) | null = null

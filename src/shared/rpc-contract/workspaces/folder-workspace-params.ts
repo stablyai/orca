@@ -129,7 +129,11 @@ export const FolderWorkspaceDelete = lazyZodSchema(() =>
     runHooks: z.boolean().optional(),
     allowFailedArchiveHook: z.boolean().optional(),
     // The caller runs inside the target: reply once every refusal passed, then stop it and forget the row.
-    replyBeforeCallerStop: z.boolean().optional()
+    replyBeforeCallerStop: z.boolean().optional(),
+    // Refuse removal before stopping anything while live terminals or agent sessions remain (#71855).
+    refuseLiveSessions: z.boolean().optional(),
+    callerTerminalHandle: OptionalString,
+    callerSessionAddress: OptionalString
   })
 )
 

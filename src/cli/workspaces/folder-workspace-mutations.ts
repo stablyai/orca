@@ -8,6 +8,7 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import {
   FOLDER_WORKSPACE_UNIQUE_ID_MUTATION_RUNTIME_CAPABILITY,
   PROJECT_GROUP_FOLDER_ARCHIVE_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_REFUSE_LIVE_SESSIONS_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import {
@@ -166,6 +167,7 @@ async function removeFolderWorkspace(
   folderId: string
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>> {
   refuseFolderFlags(flags, [['delete-branch', 'does not apply: a folder workspace has no branch.']])
+  const force = flags.get('force') === true
   const runHooks = flags.get('run-hooks') === true
   const allowFailedArchiveHook = flags.get('allow-failed-archive-hook') === true
   if (allowFailedArchiveHook && !runHooks) {
@@ -191,6 +193,20 @@ async function removeFolderWorkspace(
   ) {
     throw callerStopUnsupportedError(caller, key)
   }
+  if (
+    !force &&
+    !status.capabilities?.includes(WORKTREE_REMOVE_REFUSE_LIVE_SESSIONS_RUNTIME_CAPABILITY)
+  ) {
+    console.error(
+      'warning: This Orca host is older and does not refuse removal when terminals or agent sessions are still live.'
+    )
+  }
+  const callerFields =
+    caller && !force
+      ? caller.kind === 'terminal'
+        ? { callerTerminalHandle: caller.handle }
+        : { callerSessionAddress: caller.address }
+      : {}
   const removal = await client.call<{
     deleted: boolean
     stopsCaller?: true
@@ -201,9 +217,10 @@ async function removeFolderWorkspace(
     {
       folderWorkspaceId: folderId,
       requireUniqueId: true,
+      ...(!force ? { refuseLiveSessions: true } : {}),
       ...(runHooks ? { runHooks, allowFailedArchiveHook } : {}),
       // The host answers once every refusal passed, then stops the caller and forgets the row.
-      ...(caller ? { replyBeforeCallerStop: true } : {})
+      ...(caller ? { replyBeforeCallerStop: true, ...callerFields } : {})
     },
     { timeoutMs: worktreeRemovalReplyTimeoutMs(runHooks) }
   )

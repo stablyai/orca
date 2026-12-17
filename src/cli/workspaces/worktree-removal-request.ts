@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import {
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
+  WORKTREE_REMOVE_REFUSE_LIVE_SESSIONS_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
 } from '../../shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { RuntimeWorktreeRemoveResult } from '../../shared/worktree/catalog/runtime-worktree-contracts'
@@ -34,10 +35,17 @@ export async function requestWorktreeRemoval(
 ): Promise<RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>> {
   let dispatched = false
   const { deleteBranch, caller, ...legacyRequest } = request
+  const callerFields =
+    caller && !request.force
+      ? caller.kind === 'terminal'
+        ? { callerTerminalHandle: caller.handle }
+        : { callerSessionAddress: caller.address }
+      : {}
   const legacy = {
     ...legacyRequest,
-    // --force also waives PTY-stop proof.
+    // --force waives both PTY-stop proof and the live terminals/agent-sessions refusal (#71855).
     allowUnverifiedPtyStop: request.force,
+    ...(!request.force ? { refuseLiveSessions: true } : {}),
     waitForBackgroundRemoval: true
   }
   try {
@@ -59,8 +67,18 @@ export async function requestWorktreeRemoval(
           ) {
             throw callerStopUnsupportedError(caller, request.worktree)
           }
+          if (
+            !request.force &&
+            !capabilities.includes(WORKTREE_REMOVE_REFUSE_LIVE_SESSIONS_RUNTIME_CAPABILITY)
+          ) {
+            console.error(
+              'warning: This Orca host is older and does not refuse removal when terminals or agent sessions are still live.'
+            )
+          }
           // The host answers once every refusal passed, then stops the caller and deletes.
-          const params = caller ? { ...legacy, replyBeforeCallerStop: true } : legacy
+          const params = caller
+            ? { ...legacy, replyBeforeCallerStop: true, ...callerFields }
+            : legacy
           if (capabilities.includes(WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY)) {
             return deleteBranch === undefined ? params : { ...params, deleteBranch }
           }

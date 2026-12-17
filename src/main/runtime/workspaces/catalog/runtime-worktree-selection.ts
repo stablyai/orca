@@ -62,6 +62,12 @@ export type RemoveManagedWorktreeOptions = {
   /** Replies to a CLI caller inside the target before its terminal stops (replyBeforeCallerStop).
    * Runs after `beforePtyStop` on every path that stops terminals, retries included. */
   beforeCallerStop?: BeforeCallerStop
+  /** Refuse non-force removal while live terminals or live structured agent sessions remain (#71855). */
+  refuseLiveSessions?: boolean
+  /** With beforeCallerStop, the caller's own terminal handle to exclude from live-session refusal. */
+  callerTerminalHandle?: string
+  /** With beforeCallerStop, the caller's own agent session address to exclude from live-session refusal. */
+  callerSessionAddress?: string
 }
 
 export type RemovalPtyStopOptions = Pick<
@@ -91,6 +97,7 @@ export function getRuntimeWorktreeRemovalOptionsKey(
     | 'verifiedMergedBranch'
     | 'beforePtyStop'
     | 'beforeCallerStop'
+    | 'refuseLiveSessions'
   >
 ): string {
   // Forced retries must not coalesce onto an attempt refusing unverified PTY stop.
@@ -112,7 +119,9 @@ export function getRuntimeWorktreeRemovalOptionsKey(
   const vetoKey = options.beforePtyStop ? ':idle-veto' : ''
   // A removal that answers its caller early must not share a reply that never does, nor the reverse.
   const callerKey = options.beforeCallerStop ? ':reply-before-caller-stop' : ''
-  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}`
+  // A live-session-refusing removal must not coalesce with an ordinary removal that stops sessions.
+  const liveSessionsKey = options.refuseLiveSessions ? ':refuse-live-sessions' : ''
+  const removalKey = `${options.force ? 'force' : 'normal'}:${hooksKey}:${ptyKey}:${archiveKey}:${branchKey}${missingKey}${mergedKey}${vetoKey}${callerKey}${liveSessionsKey}`
   // An archive keeps the metadata a plain delete purges; they must never share one reply.
   return options.archive ? `archive:${removalKey}` : removalKey
 }
@@ -168,4 +177,19 @@ export function getExplicitWorktreeIdSelector(selector: string | undefined): str
 
 export function hasLocalGitOptions(gitOptions: { wslDistro?: string }): boolean {
   return Object.keys(gitOptions).length > 0
+}
+
+/** Reuse the initial listing only when zero async I/O or Git mutations ran before acceptance. */
+export function canReusePrelistedWorktrees(
+  registeredWorktrees: readonly GitWorktreeInfo[],
+  registeredWorktree: GitWorktreeInfo,
+  force: boolean,
+  hasTaskFolderMembers: boolean
+): boolean {
+  return (
+    registeredWorktrees.includes(registeredWorktree) &&
+    registeredWorktree.prunable !== true &&
+    !(force && process.platform === 'win32') &&
+    !(!force && hasTaskFolderMembers)
+  )
 }

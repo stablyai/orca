@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
 import {
+  canReusePrelistedWorktrees,
   getRuntimeWorktreeRemovalOptionsKey,
   localRemovalBranchPolicy,
   worktreeRemovalTargetHost,
@@ -17,11 +18,6 @@ import {
   type RuntimeWorktreeRemovalTarget
 } from '../catalog/runtime-worktree-selection'
 import { withWorktreeSpan } from '../../../observability/instrumentation'
-import {
-  assertWslMoveWorkspaceWritable,
-  isWslMoveSourceHost
-} from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'
 import type { ResolveWorktreeRemovalTargetOptions } from './runtime-worktree-removal-target'
 
 export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorkspaceMetadata {
@@ -65,20 +61,15 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       options.resolvedTarget ??
       (await this.resolveWorktreeRemovalTarget(worktreeSelector, cleanupHostId))
     const targetHostId = worktreeRemovalTargetHost(removalTarget, cleanupHostId)
-    const [mods, { removeOrphanOrFolderWorktree }, { removeRuntimeRegisteredLocalWorktree }] =
-      await Promise.all([
-        import('./workspace-removal-modules'),
-        import('./workspace-registration-removal'),
-        import('./runtime-registered-local-worktree-removal')
-      ])
+    const mods = await import('./workspace-removal-modules')
     // The repo row names the host; a caller may omit hostId for a worktree on another host.
     const repoOwner =
       removalTarget.owner ??
       mods.resolveWorktreeRemovalRepoOwner(store, removalTarget.repoId, targetHostId)
     const fenceHostId =
       repoOwner.kind === 'resolved' ? getRepoExecutionHostId(repoOwner.repo) : targetHostId
-    if (isWslMoveSourceHost(fenceHostId)) {
-      assertWslMoveWorkspaceWritable(store, removalTarget.id)
+    if (mods.isWslMoveSourceHost(fenceHostId)) {
+      mods.assertWslMoveWorkspaceWritable(store, removalTarget.id)
     }
     // Why: a retry or a second client asking while Git still deletes joins that removal.
     const pending = this.joinPendingWorktreeRemoval(removalTarget.id, options)
@@ -91,7 +82,7 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
       kind: 'removed' as const,
       worktreeId: removalTarget.id,
       path: removalTarget.path,
-      ...worktreeHostIdentity(store, removalTarget.id, fenceHostId)
+      ...mods.worktreeHostIdentity(store, removalTarget.id, fenceHostId)
     }
     const emitRemoved = (): void => this.emitWorktreeLifecycle(removed)
     const cleanupScopeKey = preservedBranchCleanupScopeKey({
@@ -120,10 +111,20 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
         const repo = repoOwner.kind === 'resolved' ? repoOwner.repo : undefined
         const removalHostId = repo ? (cleanupHostId ?? getRepoExecutionHostId(repo)) : cleanupHostId
         this.assertNoLiveChildWorker(removalTarget.id, removalHostId)
+        const liveSessions = mods.buildLiveSessionsRemovalChecks(
+          this,
+          removalTarget.id,
+          removalHostId,
+          options
+        )
+        await liveSessions.assertNoLiveSessions?.()
         const purgeRemovedWorktree = (): Promise<void> =>
           this.purgeRemovedWorktree(store, removalTarget.id, removalTarget.repoId, removalHostId)
-        const stopPtys = this.removalPtyStop(removalTarget.id, options)
-        const orphanOrFolderResult = await removeOrphanOrFolderWorktree({
+        const stopPtys = this.removalPtyStop(removalTarget.id, {
+          ...options,
+          beforePtyStop: liveSessions.beforePtyStop
+        })
+        const orphanOrFolderResult = await mods.removeOrphanOrFolderWorktree({
           runtime: this,
           store,
           removalTarget,
@@ -208,6 +209,14 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           })
         }
         const deleteBranch = options.deleteBranch ?? removedMeta?.preserveBranchOnDelete !== true
+        const rememberBranch = (result: RemoveWorktreeResult | undefined, head?: string) =>
+          this.preservedBranchCleanup.remember(
+            removalTarget.id,
+            cleanupHostId,
+            result,
+            head,
+            removedPushTarget
+          )
         const staleResult = await mods.tryRemoveRuntimeStaleWorktreeRegistration({
           store,
           repo: repo!,
@@ -224,29 +233,25 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
           acquireWatcherRemoval: this.acquireFileWatcherRemoval,
           // Git prunes a missing checkout's registration before this teardown; a veto there would strand it.
           stopPtys: options.requireMissingCheckout
-            ? this.removalPtyStop(removalTarget.id, { ...options, beforePtyStop: undefined })
+            ? this.removalPtyStop(removalTarget.id, {
+                ...options,
+                beforePtyStop: liveSessions.assertNoLiveSessions
+              })
             : stopPtys,
-          rememberPreservedBranch: (result) =>
-            this.preservedBranchCleanup.remember(
-              removalTarget.id,
-              cleanupHostId,
-              result,
-              registeredWorktree.head,
-              removedPushTarget
-            ),
+          rememberPreservedBranch: (result) => rememberBranch(result, registeredWorktree.head),
           purgeRemovedWorktree,
           notifyWorktreesChanged: () => this.notifyWorktreesChanged(repo!.id)
         })
         if (staleResult) {
           return staleResult
         }
-        // Reuse the initial listing only when zero async I/O or Git mutations ran before acceptance.
-        const canReusePrelisted =
-          registeredWorktrees.includes(registeredWorktree) &&
-          registeredWorktree.prunable !== true &&
-          !(force && process.platform === 'win32') &&
-          !(!force && removedMeta?.taskFolderMembers)
-        return removeRuntimeRegisteredLocalWorktree({
+        const canReusePrelisted = canReusePrelistedWorktrees(
+          registeredWorktrees,
+          registeredWorktree,
+          force,
+          Boolean(removedMeta?.taskFolderMembers)
+        )
+        return mods.removeRuntimeRegisteredLocalWorktree({
           repo: repo!,
           target: removalTarget,
           registeredWorktree,
@@ -271,17 +276,11 @@ export abstract class OrcaRuntimeWithRemoveManagedWorktree extends RuntimeWorksp
             removalHostId!
           ),
           closeWatchers: (path) => this.closeFileWatchersForRemoval(path),
-          preserveBranchHead: (result, fallbackHead) =>
-            this.preservedBranchCleanup.preserveHead(result, fallbackHead),
-          finishRemoval: async (result, rememberBranch, fallbackHead) => {
-            if (rememberBranch) {
-              this.preservedBranchCleanup.remember(
-                removalTarget.id,
-                cleanupHostId,
-                result,
-                fallbackHead,
-                removedPushTarget
-              )
+          preserveBranchHead: (result, head) =>
+            this.preservedBranchCleanup.preserveHead(result, head),
+          finishRemoval: async (result, shouldRemember, head) => {
+            if (shouldRemember) {
+              rememberBranch(result, head)
             } else {
               this.preservedBranchCleanup.delete(removalTarget.id, cleanupHostId)
             }

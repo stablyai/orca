@@ -128,7 +128,12 @@ export const WorktreeRemove = lazyZodSchema(() =>
     // Only unregister a freshly verified absent prunable checkout; keep if a directory reappeared. Older hosts strip it.
     requireMissingCheckout: OptionalBoolean,
     // The caller runs inside the target: reply once every refusal passed, then stop it and delete.
-    replyBeforeCallerStop: OptionalBoolean
+    replyBeforeCallerStop: OptionalBoolean,
+    // Refuse removal before stopping anything while live terminals or agent sessions remain (#71855).
+    refuseLiveSessions: OptionalBoolean,
+    // With replyBeforeCallerStop, exclude only the caller's own terminal or session from refusal.
+    callerTerminalHandle: OptionalString,
+    callerSessionAddress: OptionalString
   })
 )
 

@@ -27,3 +27,14 @@ export {
   assertRuntimeWorktreeRemovalRepoUnchanged,
   assertRuntimeWorktreeRemovalTargetUnchanged
 } from './runtime-worktree-removal-target'
+export {
+  buildLiveSessionsRemovalChecks,
+  callerExclusionForRemoval
+} from './live-sessions-removal-guard'
+export { removeOrphanOrFolderWorktree } from './workspace-registration-removal'
+export { removeRuntimeRegisteredLocalWorktree } from './runtime-registered-local-worktree-removal'
+export {
+  assertWslMoveWorkspaceWritable,
+  isWslMoveSourceHost
+} from '../../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
+export { worktreeHostIdentity } from '../../../persistence/worktree-meta-host-identity'

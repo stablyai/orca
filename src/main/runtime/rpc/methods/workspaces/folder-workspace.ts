@@ -1,3 +1,7 @@
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toSshExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import { defineMethod } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -73,6 +77,21 @@ export const FOLDER_WORKSPACE_METHODS = [
           requireUniqueId: params.requireUniqueId,
           runHooks: params.runHooks,
           allowFailedArchiveHook: params.allowFailedArchiveHook,
+          ...(params.refuseLiveSessions === true
+            ? {
+                assertNoLiveSessions: (targetId, connectionId) =>
+                  runtime.assertNoLiveSessionsForRemoval(
+                    targetId,
+                    connectionId ? toSshExecutionHostId(connectionId) : LOCAL_EXECUTION_HOST_ID,
+                    beforeCallerStop
+                      ? {
+                          excludeCallerTerminalHandle: params.callerTerminalHandle,
+                          excludeCallerSessionAddress: params.callerSessionAddress
+                        }
+                      : {}
+                  )
+              }
+            : {}),
           ...(beforeCallerStop ? { beforeCallerStop } : {})
         })
       const outcome = await removeAnsweringCallerFirst(params, params.folderWorkspaceId, remove)
