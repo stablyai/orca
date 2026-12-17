@@ -92,16 +92,17 @@ export class AutomationService {
     this.started = true
     this.stopped = false
     const { store, completionWatcher, runTerminalRetention: retention } = this
+    const startTimer = (tick: () => void) => setInterval(tick, this.tickMs)
     if (restricted()) {
       restart.reconcileRestrictedRestart(store, completionWatcher, this.opts.onRunNotLaunched)
-      this.timer = retention && setInterval(() => void retention.sweep(), this.tickMs)
+      this.timer = retention && startTimer(() => void retention.sweep())
       return
     }
-    this.timer = setInterval(() => {
+    this.timer = startTimer(() => {
       this.onTick?.()
       void this.evaluateDueRuns()
-      void this.runTerminalRetention?.sweep()
-    }, this.tickMs)
+      void retention?.sweep()
+    })
     this.restartCatchUp = restart.reconcileScheduledRestart(store, completionWatcher)
     if (this.availableLauncher()) {
       void this.evaluateDueRuns()
