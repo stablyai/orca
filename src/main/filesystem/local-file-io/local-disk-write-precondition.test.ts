@@ -61,6 +61,16 @@ it('guards a legacy-decoded file by its decoded baseline and requires conversion
   expect(stillUnchanged.length).toBe(original.length)
   expect(stillUnchanged.equals(original)).toBe(true)
 
+  // A supplied raw digest that disagrees refuses even though the decoded baseline matches.
+  await expect(
+    writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', {
+      ...baseline,
+      allowLegacyConversion: true,
+      expectedRawSignature: getRawBytesSignature(Buffer.from('2f2f20bcd70a', 'hex'))
+    })
+  ).resolves.toEqual({ ok: false, diskConflict: 'changed' })
+  expect((await readFile(path)).equals(original)).toBe(true)
+
   await expect(
     writeLocalTextFileWithDiskPrecondition(path, '// 编辑\n', {
       ...baseline,

@@ -136,7 +136,8 @@ export function useCombinedDiffSectionSave({
                 ? {
                     ...s.diffResult,
                     modifiedContent: content,
-                    modifiedUtf8DiskSignature: undefined
+                    modifiedUtf8DiskSignature: undefined,
+                    modifiedRawDiskSignature: undefined
                   }
                 : null
             // Typing during the write is newer intent; advance only the baseline.

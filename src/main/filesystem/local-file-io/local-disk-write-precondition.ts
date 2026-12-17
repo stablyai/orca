@@ -92,6 +92,13 @@ export async function checkLocalDiskWritePrecondition(
           ? 'identical'
           : 'not-utf8'
       }
+      // Why: a supplied raw digest that disagrees proves the bytes changed even when the decoded text matches.
+      if (
+        precondition.expectedRawSignature !== undefined &&
+        precondition.expectedRawSignature !== getRawBytesSignature(buffer)
+      ) {
+        return 'changed'
+      }
       return null
     }
     if (!utf8) {
