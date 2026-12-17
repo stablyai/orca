@@ -53,7 +53,8 @@ export function createOutOfProcessLauncher(
     restartOwner,
     isRestartCanceled,
     replaceReason,
-    onIncumbentReplaced
+    onIncumbentReplaced,
+    knownOwner
   ) => {
     const attributedReason = replaceReason ?? null
     return runHostDaemonLaunch(async (signal) => {
@@ -231,6 +232,7 @@ export function createOutOfProcessLauncher(
           recoveryDeadlineMs,
           attributedReason,
           initialOwner,
+          knownOwner,
           restartOwner,
           isRestartCanceled,
           isRestartInFlight: policy.isRestartInFlight,

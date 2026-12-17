@@ -113,6 +113,17 @@ export function incarnationFromHandle(
   }
 }
 
+export function ownerFromIncarnation(inc: ObservedIncarnation | null): DaemonPidOwner | null {
+  if (!inc || inc.pid === null) {
+    return null
+  }
+  return {
+    pid: inc.pid,
+    startedAtMs: inc.startedAtMs,
+    launchNonce: inc.nonce ?? null
+  }
+}
+
 export function sameObservedIncarnation(a: ObservedIncarnation, b: ObservedIncarnation): boolean {
   if (a.identity && b.identity) {
     return sameEndpointIdentity(a.identity, b.identity)

@@ -73,6 +73,7 @@ export async function killStaleDaemon(
   const isCanceled = options?.isCanceled
   const probeEndpoint = options?.probeEndpoint ?? probeSocketConnect
   const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
+  const warn = (message: string): void => safeCallback(() => console.warn(message))
   const isPidExited = (pid: number): boolean => {
     try {
       process.kill(pid, 0)
@@ -94,12 +95,15 @@ export async function killStaleDaemon(
     }
   }
   const expected = options?.expectedOwner
-  const mustPreserveMissingOrTorn = (forceGuard: boolean): boolean => {
+  const mustPreserveMissingOrTorn = (forceGuard: boolean, tornRecord: boolean): boolean => {
     const exited = expected ? isPidExited(expected.pid) : false
     if (exited) {
       notifyOwnerAbsent()
     }
-    return forceGuard || options?.requiredLaunchNonce !== undefined || Boolean(expected && !exited)
+    if (forceGuard || (expected && !exited)) {
+      return true
+    }
+    return options?.requiredLaunchNonce !== undefined && (tornRecord || !expected)
   }
   const inspectOwner = (owner: NonNullable<ReturnType<typeof parseDaemonPidOwner>>) =>
     inspectDaemonProcessIdentity(
@@ -109,7 +113,8 @@ export async function killStaleDaemon(
       owner.startedAtMs,
       owner.launchSocketPath,
       owner.launchTokenPath,
-      options?.requiredLaunchNonce
+      options?.requiredLaunchNonce,
+      owner.launchNonce ?? undefined
     )
   let killedDaemon = false
   let confirmedAbsent = false
@@ -120,7 +125,7 @@ export async function killStaleDaemon(
   try {
     record = await readFile(pidPath, 'utf8')
   } catch (error) {
-    if (mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'))) {
+    if (mustPreserveMissingOrTorn(!hasErrorCode(error, 'ENOENT'), false)) {
       return { killed: false, liveOwnerSurvived: true }
     }
   }
@@ -138,7 +143,7 @@ export async function killStaleDaemon(
         return { killed: false, liveOwnerSurvived: true }
       }
       malformedRecord = parsedPid === null
-      if (malformedRecord && expected && mustPreserveMissingOrTorn(false)) {
+      if (malformedRecord && expected && mustPreserveMissingOrTorn(false, true)) {
         return { killed: false, liveOwnerSurvived: true }
       }
       const identity = parsedPid ? await inspectOwner(parsedPid) : 'mismatch'
@@ -146,15 +151,19 @@ export async function killStaleDaemon(
         notifyOwnerAbsent()
       }
       if (options?.requiredLaunchNonce !== undefined && identity !== 'match') {
-        return { killed: false, liveOwnerSurvived: true }
+        if (parsedPid && identity === 'mismatch' && isPidExited(parsedPid.pid)) {
+          confirmedAbsent = true
+        } else {
+          if (parsedPid) {
+            notifyOwnerAbsentIfExited(parsedPid.pid)
+          }
+          return { killed: false, liveOwnerSurvived: true }
+        }
       }
       if (parsedPid && identity === 'unknown') {
         // Inconclusive process inspection never proves absence, even if the socket is missing.
-        safeCallback(() =>
-          console.warn(
-            '[daemon] Preserving daemon that could not be inspected: reason=identity_probe_failed'
-          )
-        )
+        notifyOwnerAbsentIfExited(parsedPid.pid)
+        warn('[daemon] Preserving daemon that could not be inspected: reason=identity_probe_failed')
         return { killed: false, liveOwnerSurvived: true }
       }
       if (parsedPid && identity === 'match') {
@@ -219,16 +228,12 @@ export async function killStaleDaemon(
               return await abortWithWatchedKillCheck()
             }
             if (recheck === 'mismatch') {
-              safeCallback(() =>
-                console.warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
-              )
+              warn('[daemon] Skipping SIGKILL for stale daemon: reason=pid_recycled')
               exited = true
             } else if (recheck === 'unknown') {
               // Unknown identity never proves exit, even if the socket is already missing.
-              safeCallback(() =>
-                console.warn(
-                  '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
-                )
+              warn(
+                '[daemon] Preserving daemon that could not be identified: reason=identity_probe_failed'
               )
               return await abortWithWatchedKillCheck()
             } else {
@@ -256,9 +261,7 @@ export async function killStaleDaemon(
                 if (watched.killed) {
                   return watched
                 }
-                safeCallback(() =>
-                  console.warn('[daemon] Daemon survived SIGKILL: reason=unconfirmed_exit')
-                )
+                warn('[daemon] Daemon survived SIGKILL: reason=unconfirmed_exit')
               }
             }
           }

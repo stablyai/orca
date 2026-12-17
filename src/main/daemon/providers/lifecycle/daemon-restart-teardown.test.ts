@@ -339,7 +339,7 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
     })
     try {
-      for (const mode of ['enoent', 'torn'] as const) {
+      for (const mode of ['enoent-connected', 'enoent-dead', 'torn'] as const) {
         await rm(pidPath, { force: true })
         if (mode === 'torn') {
           await writeFile(pidPath, '')
@@ -349,11 +349,17 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
           await killStaleDaemon(dir, socketPath, tokenPath, undefined, {
             expectedOwner: deadA,
             requiredLaunchNonce: deadA.launchNonce,
+            probeEndpoint:
+              mode === 'enoent-connected'
+                ? async () => 'connected'
+                : mode === 'enoent-dead'
+                  ? async () => 'missing'
+                  : undefined,
             onOwnerConfirmedAbsent: () => {
               absent++
             }
           })
-        ).toEqual({ killed: false, liveOwnerSurvived: true })
+        ).toEqual({ killed: false, liveOwnerSurvived: mode !== 'enoent-dead' })
         expect(absent).toBe(1)
       }
 
@@ -458,6 +464,127 @@ it('distinguishes unverified/skewed start time from exit, handles missing/torn e
       killM3.mockRestore()
       inspectM3.mockRestore()
       vi.useRealTimers()
+    }
+
+    // Round 35 H1 + M1 + M2:
+    // H1: manual missing-socket preflight requires approved nonce (never signals recycled PID running --launch-nonce B).
+    const ownerH1 = { pid: 2_147_483_647, startedAtMs: 10_000, launchNonce: 'h1-nonce-A' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, ownerH1)
+    const psH1 = vi.spyOn(processIdentityQuery, 'getPsProcessIdentityAsync').mockResolvedValue({
+      commandLine: `orca-terminal-host --socket ${socketPath} --token ${tokenPath} --launch-nonce h1-nonce-B`,
+      startedAtMs: ownerH1.startedAtMs
+    })
+    const signalsH1: (string | number | undefined)[] = []
+    const killH1 = vi.spyOn(process, 'kill').mockImplementation((_pid, signal) => {
+      signalsH1.push(signal)
+      return true
+    })
+    const h1Calls: { id: unknown; confirmedAbsentOnly?: boolean }[] = []
+    try {
+      if (process.platform !== 'win32') {
+        await expect(
+          prepareDaemonReplacement({
+            runtimeDir: dir,
+            socketPath,
+            tokenPath,
+            entryPath: '/entry',
+            recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+            attributedReason: null,
+            initialOwner: ownerH1,
+            restartOwner: ownerH1,
+            adoptionIdentity: null,
+            releaseAdoptionClient: () => {},
+            takeAdoptionClient: () => null,
+            preserveDaemon: async () => {
+              throw new Error('reprobe failed')
+            },
+            launchNonce: 'next-nonce',
+            onIncumbentReplaced: (id, details) => {
+              h1Calls.push({ id, confirmedAbsentOnly: details?.confirmedAbsentOnly })
+            }
+          })
+        ).rejects.toThrow('could not be confirmed stopped')
+        expect(signalsH1.filter((s) => s !== 0)).toEqual([])
+        expect(h1Calls).toEqual([{ id: ownerH1, confirmedAbsentOnly: true }])
+      }
+    } finally {
+      psH1.mockRestore()
+      killH1.mockRestore()
+    }
+
+    // M1: vanished/torn pidPath with null initialOwner still guards known live/EPERM owner without signaling or retiring.
+    const guardA = { pid: 9_210, startedAtMs: 1_000, launchNonce: 'm1-guard-A' }
+    const killEperm = vi.spyOn(process, 'kill').mockImplementation(() => {
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+    })
+    try {
+      for (const variant of ['restart-enoent', 'stale-torn'] as const) {
+        await rm(pidPath, { force: true })
+        if (variant === 'stale-torn') {
+          await writeFile(pidPath, '')
+        }
+        const m1Calls: unknown[] = []
+        await expect(
+          prepareDaemonReplacement({
+            runtimeDir: dir,
+            socketPath,
+            tokenPath,
+            entryPath: '/entry',
+            recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+            attributedReason: variant === 'stale-torn' ? 'stale_bundle' : null,
+            initialOwner: null,
+            knownOwner: variant === 'stale-torn' ? guardA : null,
+            restartOwner: variant === 'restart-enoent' ? guardA : undefined,
+            adoptionIdentity: null,
+            releaseAdoptionClient: () => {},
+            takeAdoptionClient: () => null,
+            preserveDaemon: async () => {
+              throw new Error('reprobe failed')
+            },
+            launchNonce: 'next-nonce',
+            onIncumbentReplaced: (id, details) => {
+              m1Calls.push({ id, details })
+            }
+          })
+        ).rejects.toThrow('could not be confirmed stopped')
+        expect(m1Calls).toEqual([])
+        if (variant === 'stale-torn') {
+          expect(existsSync(pidPath)).toBe(true)
+        }
+      }
+    } finally {
+      killEperm.mockRestore()
+    }
+
+    // M2: adopted process passes initial signal 0 then exits (ESRCH) during async ps lookup -> 'mismatch' (not 'unknown').
+    let m2KillCalls = 0
+    const killRaceM2 = vi.spyOn(process, 'kill').mockImplementation(() => {
+      if (++m2KillCalls === 1) {
+        return true
+      }
+      throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+    })
+    const psRaceM2 = vi
+      .spyOn(processIdentityQuery, 'getPsProcessIdentityAsync')
+      .mockResolvedValue(null)
+    try {
+      if (process.platform !== 'win32') {
+        expect(
+          await pidIdentity.inspectDaemonProcessIdentity(
+            2_147_483_647,
+            socketPath,
+            tokenPath,
+            1_000,
+            undefined,
+            undefined,
+            'm2-nonce'
+          )
+        ).toBe('mismatch')
+      }
+    } finally {
+      killRaceM2.mockRestore()
+      psRaceM2.mockRestore()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

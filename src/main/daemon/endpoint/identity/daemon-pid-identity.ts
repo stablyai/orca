@@ -83,15 +83,27 @@ export function commandLineMatchesDaemon(
   tokenPath: string,
   launchSocketPath?: string | null,
   launchTokenPath?: string | null,
-  requiredLaunchNonce?: string
+  requiredLaunchNonce?: string,
+  expectedLaunchNonce?: string
 ): boolean {
-  if (requiredLaunchNonce !== undefined) {
-    const args = commandLine.split(commandLine.includes('\0') ? '\0' : /\s+/)
+  const args =
+    requiredLaunchNonce !== undefined || expectedLaunchNonce !== undefined
+      ? commandLine.split(commandLine.includes('\0') ? '\0' : /\s+/)
+      : null
+  if (requiredLaunchNonce !== undefined && args) {
     const index = args.indexOf('--launch-nonce')
     if (
       index === -1 ||
       index !== args.lastIndexOf('--launch-nonce') ||
       args[index + 1] !== requiredLaunchNonce
+    ) {
+      return false
+    }
+  } else if (expectedLaunchNonce !== undefined && args) {
+    const index = args.indexOf('--launch-nonce')
+    if (
+      index !== -1 &&
+      (index !== args.lastIndexOf('--launch-nonce') || args[index + 1] !== expectedLaunchNonce)
     ) {
       return false
     }
@@ -147,13 +159,20 @@ export async function inspectDaemonProcessIdentity(
   startedAtMs: number | null,
   launchSocketPath?: string | null,
   launchTokenPath?: string | null,
-  requiredLaunchNonce?: string
+  requiredLaunchNonce?: string,
+  expectedLaunchNonce?: string
 ): Promise<DaemonProcessIdentity> {
-  try {
-    process.kill(pid, 0)
-  } catch (error) {
-    // Only ESRCH proves absence; EPERM must not authorize ownership cleanup.
-    return isNoSuchProcessError(error) ? 'mismatch' : 'unknown'
+  const probeUnknownOrExited = (): DaemonProcessIdentity => {
+    try {
+      process.kill(pid, 0)
+      return 'unknown'
+    } catch (error) {
+      // Only ESRCH proves absence; EPERM must not authorize ownership cleanup.
+      return isNoSuchProcessError(error) ? 'mismatch' : 'unknown'
+    }
+  }
+  if (probeUnknownOrExited() === 'mismatch') {
+    return 'mismatch'
   }
 
   const requireStart = requiredLaunchNonce !== undefined
@@ -164,7 +183,8 @@ export async function inspectDaemonProcessIdentity(
       tokenPath,
       launchSocketPath,
       launchTokenPath,
-      requiredLaunchNonce
+      requiredLaunchNonce,
+      expectedLaunchNonce
     )
   const verdict = (
     cmdMatches: boolean,
@@ -184,7 +204,7 @@ export async function inspectDaemonProcessIdentity(
   if (process.platform === 'win32') {
     const identity = await queryWindowsProcessIdentity(pid)
     if (identity === null) {
-      return 'unknown'
+      return probeUnknownOrExited()
     }
     // Image names alone cannot distinguish a recycled PID from this protocol endpoint.
     return verdict(
@@ -200,7 +220,7 @@ export async function inspectDaemonProcessIdentity(
   } catch {
     const identity = await getPsProcessIdentityAsync(pid)
     if (!identity) {
-      return 'unknown'
+      return probeUnknownOrExited()
     }
     return verdict(matches(identity.commandLine), identity.startedAtMs, START_TIME_TOLERANCE_MS)
   }

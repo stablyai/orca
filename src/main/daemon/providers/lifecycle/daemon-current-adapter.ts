@@ -31,6 +31,7 @@ import {
   incarnationFromIdentity,
   incarnationFromOwner,
   isLaunchCancellationError,
+  ownerFromIncarnation,
   runSerializedQueue,
   sameObservedIncarnation,
   type ObservedIncarnation
@@ -238,7 +239,8 @@ export function createCurrentDaemonRespawnHandler(
                 provenReplacedThisCall.push(incarnationFromOwner(incumbent))
                 retireProvenIncarnation(tracker, incumbent, { matchOnly: true })
               }
-            }
+            },
+            knownOwner: ownerFromIncarnation(activeBefore)
           })
         } catch (error) {
           if (tracker.observedDuringRecovery === observedDuringCall) {
@@ -305,10 +307,7 @@ export function createCurrentDaemonAdapter(
   let adapter: DaemonPtyAdapter | null = null
   const respawn = createCurrentDaemonRespawnHandler(
     spawner,
-    () =>
-      adapter?.getLatestObservedDaemonIdentity?.() ??
-      adapter?.getLastAuthenticatedDaemonIdentity() ??
-      null,
+    () => adapter?.getLatestObservedDaemonIdentity() ?? null,
     () => adapter?.isPermanentlyClosed() === true
   )
   adapter = new DaemonPtyAdapter({

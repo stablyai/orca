@@ -25,6 +25,7 @@ import {
   incarnationFromIdentity,
   incarnationFromOwner,
   isLaunchCancellationError,
+  ownerFromIncarnation,
   pickNewerCandidate,
   recordUncertainPredecessor,
   sameObservedIncarnation,
@@ -132,7 +133,8 @@ export async function runIntentionalDaemonReplacement(params: {
     await spawner.ensureRunning(undefined, undefined, undefined, {
       clearHandleOnAdmit: true,
       replaceReason: reason,
-      onIncumbentReplaced
+      onIncumbentReplaced,
+      knownOwner: ownerFromIncarnation(activeBefore)
     })
   } catch (error) {
     clearObserved()

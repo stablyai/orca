@@ -277,19 +277,23 @@ export async function prepareDaemonReplacement(
   // Only an unresponsive or rejecting incumbent can need process-level recovery.
   releaseAdoptionClient()
   options.signal?.throwIfAborted()
+  const guardOwner = incumbent ?? options.restartOwner ?? options.knownOwner ?? null
   return await recoverUnresponsivePreflightIncumbent({
     incumbent,
+    guardOwner,
     attributedReason,
     signal: options.signal,
     mayReplace,
     ownershipError,
     reclaimPreviousBoot: (owner) =>
       reclaimPreviousBootDaemonPid(pidPath, socketPath, isAborted, owner),
-    killStale: (expectedOwner, onOwnerConfirmedAbsent) =>
+    killStale: (expectedOwner, maySignal, onOwnerConfirmedAbsent) =>
       killStaleDaemon(runtimeDir, socketPath, tokenPath, undefined, {
         isCanceled: isAborted,
-        maySignal: mayReplace,
+        maySignal,
         expectedOwner,
+        requiredLaunchNonce:
+          options.restartOwner && expectedOwner ? options.restartOwner.launchNonce : undefined,
         onOwnerConfirmedAbsent
       }),
     reprobeOwner,

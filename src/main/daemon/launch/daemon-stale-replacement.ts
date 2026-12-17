@@ -132,6 +132,7 @@ export async function replaceStaleOrMismatchedDaemon(
 /** Process-level recovery for an unresponsive incumbent, separating kill attribution from confirmed absence. */
 export async function recoverUnresponsivePreflightIncumbent(params: {
   incumbent: DaemonPidOwner | null
+  guardOwner?: DaemonPidOwner | null
   attributedReason: DaemonReplaceReason | null
   signal?: AbortSignal
   mayReplace: () => boolean
@@ -139,12 +140,14 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
   reclaimPreviousBoot: (owner: DaemonPidOwner) => Promise<boolean>
   killStale: (
     expectedOwner: DaemonPidOwner | null,
+    maySignal: () => boolean,
     onOwnerConfirmedAbsent: () => void
   ) => Promise<StaleDaemonKillOutcome>
   reprobeOwner: () => Promise<DaemonProcessHandle>
   onIncumbentReplaced?: OnIncumbentReplacedCallback
 }): Promise<DaemonProcessHandle | null> {
   const { incumbent, attributedReason, mayReplace, ownershipError } = params
+  const guardOwner = params.guardOwner ?? incumbent
   const prevBootReclaimed =
     !mayReplace() && incumbent ? await params.reclaimPreviousBoot(incumbent) : false
   if (
@@ -156,19 +159,25 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     throw ownershipError('Terminal daemon recovery requires a new confirmation')
   }
   let ownerAbsent = prevBootReclaimed
-  const killOutcome = await params.killStale(prevBootReclaimed ? null : incumbent, () => {
-    ownerAbsent = true
-  })
+  // Carry a known owner as a launch guard when pidPath vanished/tore, never as signal authorization.
+  const maySignal = incumbent ? mayReplace : () => false
+  const killOutcome = await params.killStale(
+    prevBootReclaimed ? null : guardOwner,
+    maySignal,
+    () => {
+      ownerAbsent = true
+    }
+  )
   if (killOutcome.killed) {
     trackDaemonReplaced(attributedReason ?? 'failed_health_check', attributedReason ? 0 : null)
     if (incumbent) {
       params.onIncumbentReplaced?.(incumbent)
     }
   } else if (
-    incumbent &&
-    (ownerAbsent || inspectProcessLiveness(incumbent.pid).status === 'exited')
+    guardOwner &&
+    (ownerAbsent || inspectProcessLiveness(guardOwner.pid).status === 'exited')
   ) {
-    params.onIncumbentReplaced?.(incumbent, { confirmedAbsentOnly: true })
+    params.onIncumbentReplaced?.(guardOwner, { confirmedAbsentOnly: true })
   }
   if (killOutcome.liveOwnerSurvived) {
     try {

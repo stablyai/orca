@@ -214,6 +214,14 @@ export async function cleanupDaemonForProtocol(
       if (outcome.killed) {
         safeCallback(options?.onShutdownAccepted)
       }
+      if (
+        !ownerAbsent &&
+        !outcome.killed &&
+        !options?.isCanceled?.() &&
+        isTargetDaemonProcessExited(observedPid, shutdownTarget)
+      ) {
+        ownerAbsent = true
+      }
       if (outcome.killed || ownerAbsent) {
         safeCallback(() => options?.onTargetStopped?.({ killedRelayCount }))
       }

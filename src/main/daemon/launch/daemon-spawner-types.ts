@@ -63,7 +63,8 @@ export type DaemonLauncher = (
   restartOwner?: DaemonEndpointIdentity | null,
   isRestartCanceled?: () => boolean,
   replaceReason?: DaemonReplaceReason,
-  onIncumbentReplaced?: OnIncumbentReplacedCallback
+  onIncumbentReplaced?: OnIncumbentReplacedCallback,
+  knownOwner?: DaemonPidOwner | null
 ) => Promise<DaemonProcessHandle>
 
 export type DaemonEnsureRunningOptions = {
@@ -73,6 +74,8 @@ export type DaemonEnsureRunningOptions = {
   clearHandleOnAdmit?: boolean
   /** Notified when preflight stops an incumbent (identity) or attributes self-retirement (null). */
   onIncumbentReplaced?: OnIncumbentReplacedCallback
+  /** Known live owner used strictly as a launch guard if pidPath vanished or tore (never as signal authorization). */
+  knownOwner?: DaemonPidOwner | null
 }
 
 export type DaemonSpawnerOptions = {
@@ -139,6 +142,7 @@ export type ReplacementPreflightOptions = {
   recoveryDeadlineMs: number
   attributedReason: DaemonReplaceReason | null
   initialOwner: DaemonPidOwner | null
+  knownOwner?: DaemonPidOwner | null
   restartOwner?: DaemonEndpointIdentity | null
   isRestartCanceled?: () => boolean
   isRestartInFlight?: () => boolean
