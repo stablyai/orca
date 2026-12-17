@@ -203,7 +203,8 @@ export function posixSlotLaunchGuardCommands(args: {
     `orcad_llock=${args.lockPath}; orcad_rfile=${args.readinessFile}; orcad_data_boot=${inData(`.orcad-launch-boot-${args.slotBootTag}`)}; orcad_devices_file=${inData(DEVICE_REGISTRY_FILENAME)};`,
     `orcad_host_inst_file=${inData(HOST_INSTALLATION_FILENAME)}; orcad_keypair_file=${inData(E2EE_KEYPAIR_FILENAME)}; orcad_meta_file=${inData(PRIMARY_RUNTIME_METADATA_FILE)}; orcad_inst_lock=${inData(ORCAD_LOCK_FILE_NAME)};`,
     // Define once so WSL direct-exec commands stay well under MAX_COMMAND_LINE_CHARS.
-    `orcad_ns_probe_fn() { orcad_npo=$(${args.crossNsProbe}); case "$orcad_npo" in ${ORCAD_PROBE_ANSWERS}) echo "$orcad_npo" ;; *) echo OTHER ;; esac; }; orcad_login_umask=$(umask); umask 077; ` +
+    // The answer is the probe's last non-empty line (a runtime may warn on stdout first); only a known answer is echoed.
+    `orcad_ns_probe_fn() { orcad_npo=$( { ${args.crossNsProbe}; } | sed -n '/[^[:space:]]/h; \${x;p;}'); case "$orcad_npo" in ${ORCAD_PROBE_ANSWERS}) echo "$orcad_npo" ;; *) echo OTHER ;; esac; }; orcad_login_umask=$(umask); umask 077; ` +
       `orcad_rfile_ready() { [ -s "$orcad_rfile" ] || return 1; [ "$(head -c ${ORCAD_READINESS_MAX_BYTES + 1} "$orcad_rfile" 2>/dev/null | wc -c)" -le ${ORCAD_READINESS_MAX_BYTES} ] || return 2; head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | grep -q '"orca_server_ready"'; };`,
     'orcad_jstr() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p\' ${2:+"$2"} 2>/dev/null | head -n 1; }; ' +
       'orcad_legacy_data_owned() { ' +

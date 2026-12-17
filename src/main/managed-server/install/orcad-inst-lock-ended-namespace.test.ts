@@ -61,6 +61,7 @@ type Scenario = {
 const SHELL_SHIMS =
   'ls() { [ -n "$VANISH" ] && rm -rf "$VANISH"; command ls "$@"; }; ' +
   'stat() { [ "$2" = %d ] || { command stat "$@"; return; }; orcad_t=$3; ' +
+  'if [ -n "$OFF_ROOT_FILE" ] && [ "$orcad_t" = "$OFF_ROOT_FILE" ]; then echo 999999; return 0; fi; ' +
   'if [ "$orcad_t" = / ]; then [ -n "$FAKE_ROOT_DEV" ] && { echo "$FAKE_ROOT_DEV"; return 0; }; orcad_t=$FAKE_ROOT; fi; ' +
   'if command stat -c %d / >/dev/null 2>&1; then command stat -c %d "$orcad_t"; else command stat -f %d "$orcad_t"; fi; }; '
 
@@ -68,7 +69,12 @@ const SHELLS = ['/bin/sh', '/bin/zsh'].filter((shell) => existsSync(shell))
 
 const WSL_INIT = { ns: '[222]', comm: 'SessionLeader', argv0: '/init', nspid: '9' }
 
-type MutexOwner = { boot: string; machine: string }
+type MutexOwner = {
+  boot: string
+  machine: string
+  /** The owner file sits on another device than / (orcad.lock stays on /'s). */
+  offRoot?: boolean
+}
 
 /** Exit status of `orcad_inst_lock_dead`: 0 dead, 1 not provably dead. */
 function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): number {
@@ -98,6 +104,9 @@ function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): nu
   }
   const lockPath = join(root, 'orcad.lock')
   writeFileSync(lockPath, JSON.stringify({ pid: 4242, ...scenario.lock }))
+  // The launch-mutex owner file, apart from orcad.lock so its own device is the one judged.
+  const ownerPath = join(root, 'owner.tag.4242')
+  writeFileSync(ownerPath, '')
   const commands = posixSlotLaunchGuardCommands({
     host: getRemoteHostPlatform('linux-x64'),
     lockPath: join(root, 'launch.lock'),
@@ -126,13 +135,14 @@ function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): nu
   // The launch-mutex judge reads the owner file's boot line and machine id instead of the lock JSON.
   const judge = owner
     ? `orcad_lboot='linux:boot-a:900/[222]'; orcad_path_is_local() { return 0; }; ` +
-      `orcad_owner_ns_ended ${JSON.stringify(lockPath)} '${owner.boot}' '${owner.machine}'`
+      `orcad_owner_ns_ended ${JSON.stringify(ownerPath)} '${owner.boot}' '${owner.machine}'`
     : 'orcad_inst_lock_dead'
   const script =
     `orcad_inst_lock=${JSON.stringify(lockPath)}; orcad_lmid=machine-a; orcad_bt=; orcad_lnode=$(uname -n); ` +
     `orcad_pns='${scenario.pns ?? '[222]'}'; ${SHELL_SHIMS}${definitions} ${judge}`
   const env = {
     PATH: process.env.PATH,
+    ...(owner?.offRoot ? { OFF_ROOT_FILE: ownerPath } : {}),
     FAKE_ROOT: root,
     ...(scenario.vanishes ? { VANISH: join(proc, scenario.vanishes) } : {}),
     ...(scenario.rootDevice ? { FAKE_ROOT_DEV: scenario.rootDevice } : {})
@@ -287,6 +297,9 @@ describeOnPosix.each(SHELLS)(
         ['in our own namespace (its PID decides)', { ...ended, boot: 'linux:boot-a:40/[222]' }]
       ])('stays held %s', (_why, change) => {
         expect(lockDead(restartedDistro, shell, { ...ended, ...change })).toBe(1)
+      })
+      it('stays held when the owner file is on another device than / (orcad.lock on /)', () => {
+        expect(lockDead(restartedDistro, shell, { ...ended, offRoot: true })).toBe(1)
       })
       it('stays held when this shell cannot read its own namespace', () => {
         expect(lockDead({ ...restartedDistro, pns: '' }, shell, ended)).toBe(1)

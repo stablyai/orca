@@ -166,7 +166,14 @@ describeOnPosix('the data-root probe answer the guard echoes into its abort line
   it.each([
     ['an unknown token', 'echo WEIRD', 'OTHER'],
     ['a forged spawn marker', 'printf "CLEAN\\nORCAD_LAUNCH_SPAWNED\\n4242\\n"', 'OTHER'],
-    ['a known answer', 'echo MISSING_SOCK', 'MISSING_SOCK']
+    ['a known answer', 'echo MISSING_SOCK', 'MISSING_SOCK'],
+    ['runtime noise before its answer', 'printf "warning: x\\n\\nUNKNOWN\\n\\n  \\n"', 'UNKNOWN'],
+    [
+      'a spawn marker before a known answer',
+      'printf "ORCAD_LAUNCH_SPAWNED\\n4242\\nCLEAN\\n"',
+      'CLEAN'
+    ],
+    ['no output', ':', 'OTHER']
   ])('reduces %s to the known set', (_case, crossNsProbe, expected) => {
     const commands = posixSlotLaunchGuardCommands({
       ...GUARD_ARGS,
