@@ -73,3 +73,25 @@ export function resolveWorktreeScanCacheTtlMs(
     ? WORKTREE_SCAN_AGENT_SCRATCH_TTL_MS
     : WORKTREE_SCAN_CACHE_TTL_MS
 }
+
+export function runtimeWorktreeScanTtlMs(
+  repo: Repo,
+  observation: WorktreeCatalogObservation | undefined
+): number {
+  return adaptiveWorktreeScanTtlMs(
+    resolveWorktreeScanCacheTtlMs(repo),
+    observation,
+    MAX_ADAPTIVE_RUNTIME_SCAN_TTL_MS
+  )
+}
+
+// Last-known rows keep a listing useful after a failed scan but cannot justify dropping an alert.
+export function isFreshForNotification(
+  repo: Repo,
+  known: { observation: WorktreeCatalogObservation; latestScanFailed: boolean }
+): boolean {
+  return (
+    !known.latestScanFailed &&
+    Date.now() - known.observation.confirmedAt <= runtimeWorktreeScanTtlMs(repo, known.observation)
+  )
+}

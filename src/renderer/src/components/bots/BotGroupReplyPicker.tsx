@@ -1,5 +1,4 @@
 import { botErrorText } from './bot-presentation'
-import { translate } from '@/i18n/i18n'
 import { callBotGroupRpc } from '@/lib/bot-group-rpc'
 import { useTranslate } from '@/i18n/use-translate'
 import { useState } from 'react'
@@ -8,33 +7,23 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotGroup, BotGroupReplyMode } from '../../../../shared/bots/bot-group'
-import {
-  botGroupDraftAudience,
-  formatBotGroupAudience
-} from '../../../../shared/bots/bot-group-mentions'
 import { toast } from 'sonner'
 import { BotAvatar } from './BotAvatar'
 
 export function BotGroupReplyPicker({
   group,
   bots,
-  draft,
+  label,
   onChange
 }: {
   group: BotGroup
   bots: readonly Bot[]
-  draft: string | null
+  label: string
   onChange: (group: BotGroup) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const mode = group.replyMode
-  const label = formatBotGroupAudience(
-    draft === null ? 'invalid' : botGroupDraftAudience(draft, group, bots),
-    group,
-    bots,
-    translate
-  )
   const choose = async (replyMode: BotGroupReplyMode) => {
     try {
       const result = await callBotGroupRpc<{ group: BotGroup }>(group, 'bots.groups.update', {

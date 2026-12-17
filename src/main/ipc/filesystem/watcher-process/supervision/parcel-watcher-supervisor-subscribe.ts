@@ -9,7 +9,8 @@ import {
 import { subscribeWithInProcessWatcher } from '../native-subscriptions/parcel-watcher-in-process-fallback'
 import {
   installPendingSubscribeControls,
-  resetPendingSubscribeAttempt
+  resetPendingSubscribeAttempt,
+  takePendingSubscribe
 } from './parcel-watcher-pending-subscribe'
 import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
 import { isFilesystemDriveRoot } from '../../../../../shared/file-watch/filesystem-drive-root'
@@ -180,23 +181,29 @@ export function subscribeThroughWatcherSupervisor({
       return
     }
     records.set(record.id, record)
-    record.pendingSubscribe = {
-      resolve: () =>
-        resolve(
-          createHostWatcherSubscription({
-            record,
-            records,
-            pendingUnsubscribes,
-            getChild,
-            getTerminationPromise,
-            killWatcherChildIfIdle,
-            terminateUnavailableChild,
-            sendToChild
-          })
-        ),
-      reject
-    }
-    installPendingSubscribeControls(record, (error) => cancelPendingSubscribe(record, error))
+    const release = (): WatcherProcessSubscription =>
+      createHostWatcherSubscription({
+        record,
+        records,
+        pendingUnsubscribes,
+        getChild,
+        getTerminationPromise,
+        killWatcherChildIfIdle,
+        terminateUnavailableChild,
+        sendToChild
+      })
+    record.pendingSubscribe = { resolve: () => resolve(release()), reject }
+    installPendingSubscribeControls(record, (error) => {
+      const pending = opts.mode === 'shallow' ? takePendingSubscribe(record) : undefined
+      if (!pending) {
+        cancelPendingSubscribe(record, error)
+        return
+      }
+      // Cancelling a setup mid-crawl restarts the shared child; unsubscribe waits out a brief shallow setup.
+      void release()
+        .unsubscribe()
+        .then(() => pending.reject(error), pending.reject)
+    })
     sendSubscribe(child, record)
   })
 }

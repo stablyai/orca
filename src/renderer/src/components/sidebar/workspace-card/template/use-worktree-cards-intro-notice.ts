@@ -62,9 +62,10 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     selectOnboardingSettled
   )
   const hiddenByRailPage = useAppStoreFields(
-    ['settings', 'activeView'],
+    ['settings', 'activeView', 'appRailIntroStage'],
     selectRailPageHidesWorkspaceList
   )
+  const railIntroOpen = useAppStoreKey('appRailIntroStage', (stage) => stage != null)
   const proactiveSurfaceBusy = useAppStoreFields(
     ['activeContextualTourId', 'activeModal', 'contextualToursOnboardingVisible'],
     selectProactiveSurfaceBusy
@@ -110,12 +111,16 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
       savedStyle === null ||
       canSwitchCardStyle === null ||
       isPairedWebClientWindow() ||
+      railIntroOpen ||
       hiddenByRailPage ||
       proactiveSurfaceBusy
     ) {
       return
     }
     const store = useAppStore.getState()
+    if (store.appRailIntroStage != null) {
+      return
+    }
     if (savedStyle === 'v2') {
       if (!store.worktreeCardsIntroNoticeSeen) {
         store.markWorktreeCardsIntroNoticeSeen()
@@ -176,6 +181,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     store.setWorktreeCardsIntroChoice('v2')
     trackWorktreeCardsIntroAction('shown', 'v2', 'v1')
   }, [
+    railIntroOpen,
     classicSeen,
     v2Seen,
     minimalDisplaySeen,
