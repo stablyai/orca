@@ -7,7 +7,18 @@ import {
 import type { WorkspaceCreationTargetHint } from '@/lib/workspace/creation/project-host-workspace-target'
 import { getLinearIssueWorkspaceName } from '../../../../shared/workspace/naming/workspace-name'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { worktreeOwnerIdentity } from '@/lib/workspace/ownership/workspace-catalog-owner-index'
+import type { Worktree } from '../../../../shared/worktree/types'
 import type { AppState } from '../../store/types'
+
+// A runtime and a direct SSH checkout can share both the worktree ID and the physical host.
+export function resolveSelectedChildWorktreeParent(
+  copies: readonly Worktree[] | undefined,
+  selectedOwner: string | undefined
+): Worktree | null {
+  const matches = copies?.filter((row) => worktreeOwnerIdentity(row) === selectedOwner)
+  return matches?.length === 1 ? matches[0] : null
+}
 
 type NewWorkspaceShortcutModalData = {
   telemetrySource: 'shortcut'
