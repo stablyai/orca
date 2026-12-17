@@ -13,27 +13,39 @@ export function indexHostProjectGroups(
   >
 ) {
   const { projectGroups, defaultHostId } = inputs
-  const seen = new Map<string, ExecutionHostId>()
-  const split = new Set<string>()
+  const owners = new Map<string, Set<ExecutionHostId>>()
   if (inputs.hostGroupCatalog && inputs.groupBy === 'repo') {
     for (const group of inputs.hostGroupCatalog) {
-      const host = getProjectGroupExecutionHostIdForRows(group, defaultHostId)
-      const prior = seen.get(group.id)
-      if (prior && prior !== host) {
-        split.add(group.id)
-      }
-      seen.set(group.id, host)
+      const hosts = owners.get(group.id) ?? new Set<ExecutionHostId>()
+      hosts.add(getProjectGroupExecutionHostIdForRows(group, defaultHostId))
+      owners.set(group.id, hosts)
     }
   }
-  const idFor = (id: string, host: ExecutionHostId): string =>
-    split.has(id) && host !== 'local' ? `${id}:host:${host}` : id
+  const idFor = (id: string, host: ExecutionHostId): string | null => {
+    const hosts = owners.get(id)
+    if (!hosts) {
+      return id
+    }
+    // A registration can arrive before its own group. Only direct SSH shares the desktop catalog.
+    let owner: ExecutionHostId | undefined = host
+    if (!hosts.has(host)) {
+      if (host.startsWith('runtime:')) {
+        return null
+      }
+      owner = hosts.has('local') ? 'local' : [...hosts].find((h) => h.startsWith('ssh:'))
+      if (!owner) {
+        return null
+      }
+    }
+    return hosts.size > 1 && owner !== 'local' ? `${id}:host:${owner}` : id
+  }
   const sources = new Map<string, ProjectGroup>()
   const groups =
-    split.size === 0
+    owners.size === 0
       ? projectGroups
       : projectGroups.map((group) => {
           const host = getProjectGroupExecutionHostIdForRows(group, defaultHostId)
-          const id = idFor(group.id, host)
+          const id = idFor(group.id, host) ?? group.id
           const parentGroupId = group.parentGroupId && idFor(group.parentGroupId, host)
           if (group.id === id && group.parentGroupId === parentGroupId) {
             return group
@@ -43,13 +55,16 @@ export function indexHostProjectGroups(
         })
   return {
     groups,
-    split,
+    idFor,
     source: (group: ProjectGroup) => sources.get(group.id) ?? group,
     repoGroupId: (repo: Pick<Repo, 'projectGroupId' | 'connectionId' | 'executionHostId'>) =>
       repo.projectGroupId &&
       idFor(repo.projectGroupId, getProjectGroupExecutionHostIdForRows(repo, defaultHostId)),
     folderGroupId: (folder: SidebarRowPlanInputs['folderWorkspaces'][number]) =>
-      split.has(folder.projectGroupId)
+      owners.size &&
+      (folder.executionHostId ||
+        folder.connectionId ||
+        (owners.get(folder.projectGroupId)?.size ?? 0) > 1)
         ? idFor(folder.projectGroupId, getFolderWorkspaceHostId(folder, projectGroups))
         : folder.projectGroupId
   }

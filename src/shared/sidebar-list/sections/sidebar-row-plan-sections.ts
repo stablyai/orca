@@ -115,10 +115,11 @@ export function buildSidebarOccurrenceSections(args: {
   const sections: SidebarOccurrenceSection[] = []
   for (let i = 0; i < groups.length; i += 1) {
     const [key, group] = groups[i]
-    const revealPath =
-      groupBy === 'repo' && key !== PINNED_GROUP_KEY && group.repo?.projectGroupId
-        ? projectGroupPaths.get(groupIndex.repoGroupId(group.repo) ?? group.repo.projectGroupId)
+    const parentId =
+      groupBy === 'repo' && key !== PINNED_GROUP_KEY && group.repo
+        ? groupIndex.repoGroupId(group.repo)
         : undefined
+    const revealPath = parentId ? projectGroupPaths.get(parentId) : undefined
     const orderedItems =
       groupBy === 'repo' && key !== PINNED_GROUP_KEY
         ? orderMainWorktreeFirst(group.items, sortBy)

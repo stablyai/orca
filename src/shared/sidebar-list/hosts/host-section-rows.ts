@@ -98,7 +98,7 @@ export function addHostSectionRows(args: {
   // Projects remain primary in the default view; explicit host filters retain operational host headers.
   preferProjectGrouping?: boolean
   /** Places a project group with no rows of its own in its projects' host sections. */
-  getProjectGroupHostIds?: (groupId: string) => readonly ExecutionHostId[]
+  getProjectGroupHostIds?: (groupId: string, hostId: ExecutionHostId) => readonly ExecutionHostId[]
 }): HostSectionRow[] {
   const visibleHostIds = getVisibleSidebarHostIds(
     args.visibleWorkspaceHostIds,
@@ -149,11 +149,12 @@ export function addHostSectionRows(args: {
         }
         // A group with no rows of its own goes to its projects' selected hosts, else to its own host;
         // whether it shows at all stays with the host filter (filterProjectGroupsForVisibleHosts).
-        const projectHostIds = row.count ? [] : args.getProjectGroupHostIds?.(row.projectGroup.id)
+        const owner = getProjectGroupExecutionHostIdForRows(row.projectGroup, args.defaultHostId)
+        const projectHostIds = row.count
+          ? []
+          : args.getProjectGroupHostIds?.(row.projectGroup.id, owner)
         const selected = projectHostIds?.filter((id) => visibleHostIds?.includes(id) !== false)
-        const hostIds = selected?.length
-          ? selected
-          : [getProjectGroupExecutionHostIdForRows(row.projectGroup, args.defaultHostId)]
+        const hostIds = selected?.length ? selected : [owner]
         // `unused` keeps pendingRows' order, so each search resumes after the previous group.
         pathLength = pendingRows.indexOf(row, pathLength) + 1
         hostIds.forEach((hostId) => pathLengthByHostId.set(hostId, pathLength))

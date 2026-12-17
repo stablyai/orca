@@ -53,7 +53,8 @@ export function walkProjectGroupTree<V extends GroupedProjectEntry>(
   const groupByProjectGroupId = new Map<string | null, [string, V][]>()
   for (const entry of entries) {
     const repo = entry[1].repo
-    const projectGroupId = (repo && args.repoGroupId?.(repo)) ?? repo?.projectGroupId ?? null
+    const projectGroupId =
+      (repo && args.repoGroupId ? args.repoGroupId(repo) : repo?.projectGroupId) ?? null
     const list = groupByProjectGroupId.get(projectGroupId) ?? []
     list.push(entry)
     groupByProjectGroupId.set(projectGroupId, list)

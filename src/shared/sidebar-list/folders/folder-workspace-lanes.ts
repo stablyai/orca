@@ -31,8 +31,12 @@ export function getRenderableFolderWorkspaces(
   )
   const renderable: RenderableFolderWorkspace[] = []
   for (const folderWorkspace of folderWorkspaces) {
-    const placementGroupId =
-      groupIndex?.folderGroupId(folderWorkspace) ?? folderWorkspace.projectGroupId
+    const placementGroupId = groupIndex
+      ? groupIndex.folderGroupId(folderWorkspace)
+      : folderWorkspace.projectGroupId
+    if (!placementGroupId) {
+      continue
+    }
     const projectGroup = projectGroupsById.get(placementGroupId)
     // A group filtered out for host visibility legitimately hides its workspaces.
     if (!projectGroup) {

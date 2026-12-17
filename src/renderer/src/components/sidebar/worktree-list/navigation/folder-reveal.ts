@@ -1,3 +1,4 @@
+import { indexHostProjectGroups } from '../../../../../../shared/sidebar-list/hosts/host-project-groups'
 import { getFolderWorkspaceHostId as getCatalogFolderHostId } from '../../../../../../shared/folder-workspaces/folder-workspace-host-id'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
 import { isFolderLaneSectionKey } from '../../../../../../shared/sidebar-list/folders/folder-workspace-occurrences'
@@ -158,11 +159,17 @@ export function getFolderWorkspaceRevealGroupKeys(
       `host:${hostId}`
     ]
   }
+  const index = indexHostProjectGroups({
+    projectGroups,
+    groupBy: options?.groupBy ?? 'repo',
+    defaultHostId: options?.defaultHostId ?? 'local',
+    hostGroupCatalog: options?.hostScopedGroups ? projectGroups : undefined
+  })
+  const renderedGroupsById = new Map(index.groups.map((group) => [group.id, group]))
   const keys: string[] = []
-  const renderedGroupsById = new Map(projectGroups.map((group) => [group.id, group]))
   const seen = new Set<string>()
   let groupId: string | null = groupsById.has(folderWorkspace.projectGroupId)
-    ? folderWorkspace.projectGroupId
+    ? index.folderGroupId(folderWorkspace)
     : null
   while (groupId && !seen.has(groupId)) {
     seen.add(groupId)

@@ -14,7 +14,7 @@ export function createProjectGroupHostLookup(
   repos: readonly Repo[],
   groupIndex: HostProjectGroups,
   defaultHostId: ExecutionHostId
-): (groupId: string) => readonly ExecutionHostId[] {
+): (groupId: string, hostId: ExecutionHostId) => readonly ExecutionHostId[] {
   let hostIdsByGroupId: Map<string, ExecutionHostId[]> | null = null
   const build = (): Map<string, ExecutionHostId[]> => {
     // The tree walk keeps one copy of a same-id group; its parent is the one that counts.
@@ -42,11 +42,9 @@ export function createProjectGroupHostLookup(
     }
     return built
   }
-  return (groupId) => {
-    if (groupIndex.split.has(groupId)) {
-      return NO_HOST_IDS
-    }
+  return (groupId, hostId) => {
+    const key = groupIndex.idFor(groupId, hostId)
     hostIdsByGroupId ??= build()
-    return hostIdsByGroupId.get(groupId) ?? NO_HOST_IDS
+    return (key && hostIdsByGroupId.get(key)) || NO_HOST_IDS
   }
 }
