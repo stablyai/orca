@@ -10,9 +10,11 @@ const MAX_CACHED_PROFILES = 64
 // An unrecognised organization type must not displace the plan stored beside the token.
 const KNOWN_PROFILE_PLAN = /^(pro|team|enterprise|max(_\d+x)?)$/i
 
-type CachedPlan = { planType: string | undefined; expiresAt: number }
+type CachedPlan = { planType: string; expiresAt: number }
 // Keyed by token digest: a re-login changes the token, so a stale plan is never reused.
 const planByTokenDigest = new Map<string, CachedPlan>()
+const retryAfterByTokenDigest = new Map<string, number>()
+const lookupsInFlight = new Map<string, Promise<void>>()
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
@@ -21,54 +23,79 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function planFromProfile(data: unknown): string | undefined {
   const org = isRecord(data) && isRecord(data.organization) ? data.organization : undefined
   const orgType = typeof org?.organization_type === 'string' ? org.organization_type.trim() : ''
-  const subscription = orgType.replace(/^claude_/i, '')
-  const plan = readClaudePlanType(subscription, org?.rate_limit_tier)
+  const plan = readClaudePlanType(orgType.replace(/^claude_/i, ''), org?.rate_limit_tier)
   return plan && KNOWN_PROFILE_PLAN.test(plan) ? plan : undefined
 }
 
-/** The live plan from Claude's OAuth profile, which stays correct after an upgrade that the local credential file misses. */
-export async function fetchClaudeProfilePlanType(
+async function lookupProfilePlan(
   token: string,
-  signal?: AbortSignal,
-  account?: ClaudeUsageAccount
+  account: ClaudeUsageAccount | undefined
 ): Promise<string | undefined> {
-  const digest = createHash('sha256').update(token).digest('hex')
-  const cached = planByTokenDigest.get(digest)
-  const now = Date.now()
-  if (cached && cached.expiresAt > now) {
-    return cached.planType
-  }
-  let planType: string | undefined
+  const deadline = new AbortController()
+  const timer = setTimeout(() => deadline.abort(), PROFILE_TIMEOUT_MS)
   try {
-    const response = await requestClaudeOAuthEndpoint(
+    const request = requestClaudeOAuthEndpoint(
       OAUTH_PROFILE_URL,
       token,
       { timeoutMs: PROFILE_TIMEOUT_MS, skipProxyBackoff: true },
-      signal,
+      deadline.signal,
       account
+    ).then(async (response) => (response.ok ? planFromProfile(await response.json()) : undefined))
+    // Proxy preparation ignores the signal, so the race is what frees the lookup at the deadline.
+    const expired = new Promise<undefined>((resolve) =>
+      deadline.signal.addEventListener('abort', () => resolve(undefined))
     )
-    if (response.ok) {
-      planType = planFromProfile(await response.json())
-    }
+    return await Promise.race([request, expired])
   } catch {
-    // Any failure falls back to the plan Claude Code stored beside the token.
+    return undefined
+  } finally {
+    clearTimeout(timer)
   }
-  if (signal?.aborted) {
+}
+
+function rememberPlan(digest: string, planType: string | undefined, now: number): void {
+  if (planType) {
+    if (planByTokenDigest.size >= MAX_CACHED_PROFILES) {
+      for (const key of planByTokenDigest.keys()) {
+        planByTokenDigest.delete(key)
+        break
+      }
+    }
+    planByTokenDigest.set(digest, { planType, expiresAt: now + PROFILE_TTL_MS })
+    retryAfterByTokenDigest.delete(digest)
+    return
+  }
+  // A failure only schedules a retry; it never replaces a plan that is still fresh.
+  retryAfterByTokenDigest.set(digest, now + FAILED_PROFILE_RETRY_MS)
+}
+
+/** Returns the plan from Claude's OAuth profile when already cached and fresh; otherwise starts one background lookup and returns undefined. The usage path never waits on it. */
+export function readClaudeProfilePlanType(
+  token: string,
+  account?: ClaudeUsageAccount
+): string | undefined {
+  const digest = createHash('sha256').update(token).digest('hex')
+  const now = Date.now()
+  const cached = planByTokenDigest.get(digest)
+  if (cached && cached.expiresAt > now) {
+    return cached.planType
+  }
+  if (lookupsInFlight.has(digest) || (retryAfterByTokenDigest.get(digest) ?? 0) > now) {
     return undefined
   }
-  if (planByTokenDigest.size >= MAX_CACHED_PROFILES) {
-    for (const key of planByTokenDigest.keys()) {
-      planByTokenDigest.delete(key)
-      break
-    }
-  }
-  planByTokenDigest.set(digest, {
-    planType,
-    expiresAt: now + (planType ? PROFILE_TTL_MS : FAILED_PROFILE_RETRY_MS)
-  })
-  return planType
+  const lookup = lookupProfilePlan(token, account)
+    .then((planType) => rememberPlan(digest, planType, Date.now()))
+    .finally(() => lookupsInFlight.delete(digest))
+  lookupsInFlight.set(digest, lookup)
+  return undefined
+}
+
+export function claudeProfilePlanLookupsForTest(): Promise<unknown> {
+  return Promise.all(lookupsInFlight.values())
 }
 
 export function clearClaudeProfilePlanCacheForTest(): void {
   planByTokenDigest.clear()
+  retryAfterByTokenDigest.clear()
+  lookupsInFlight.clear()
 }

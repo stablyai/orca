@@ -26,7 +26,7 @@ const fsAsyncSpies = vi.hoisted(() => ({
 }))
 
 vi.mock('./claude-oauth-profile-plan', () => ({
-  fetchClaudeProfilePlanType: async () => undefined
+  readClaudeProfilePlanType: () => undefined
 }))
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof FsModule>()

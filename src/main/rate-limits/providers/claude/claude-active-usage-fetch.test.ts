@@ -9,7 +9,7 @@ import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { requestClaudeOAuthEndpoint } from './claude-oauth-usage-request'
 
 vi.mock('./claude-oauth-profile-plan', () => ({
-  fetchClaudeProfilePlanType: async () => undefined
+  readClaudeProfilePlanType: () => undefined
 }))
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'token', source: 'credentials-file' }),
@@ -212,6 +212,9 @@ it('leaves the proxy backoff untouched for a request that skips it', async () =>
       'ERR_PROXY_CONNECTION_FAILED'
     )
     expect(proxiedFetch).toHaveBeenCalledTimes(2)
+    // Any other successful request, such as a reset POST, still clears the hold.
+    await requestClaudeOAuthEndpoint(url, 't', { method: 'POST', body: '{}' }, undefined, account)
+    expect((await requestClaudeOAuthEndpoint(url, 't', {}, undefined, account)).ok).toBe(true)
   } finally {
     vi.useRealTimers()
   }

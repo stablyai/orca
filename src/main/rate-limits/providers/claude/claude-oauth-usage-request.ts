@@ -173,7 +173,7 @@ export async function requestClaudeOAuthEndpoint(
         url,
         oauthRequestInit(token, options, signal, timeoutMs)
       )
-      if (useBackoff) {
+      if (!options.skipProxyBackoff) {
         failedAccountProxyBackoff.delete(proxyKey)
       }
       return response

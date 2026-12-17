@@ -58,7 +58,7 @@ vi.mock('./claude-settings-proxy', async (importOriginal) => {
 })
 
 vi.mock('./claude-oauth-profile-plan', () => ({
-  fetchClaudeProfilePlanType: async () => undefined
+  readClaudeProfilePlanType: () => undefined
 }))
 vi.mock('./claude-oauth-credentials', () => ({
   readClaudeOAuthCredentials: async () => ({ token: 'test-token', source: 'credentials-file' }),
