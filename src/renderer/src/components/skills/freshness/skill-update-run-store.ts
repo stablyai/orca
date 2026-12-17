@@ -4,6 +4,7 @@ import {
   summarizeBundledSkillOutcomes,
   type BundledSkillResultSummary
 } from '../../../../../shared/skills/bundled/bundled-skill-summary'
+import { captureSkillUpdateHost } from '@/hooks/skills/runtime/use-bundled-skill-registration'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import {
   bundledSkillTargetKey,
@@ -47,12 +48,15 @@ type RunSlot = {
   run: SkillUpdateRun
   remoteBackup?: RemoteBackup
   isCurrent?: () => boolean
+  holdsHost?: () => boolean
   successTimer: ReturnType<typeof setTimeout> | null
 }
 
 const IDLE: SkillUpdateRun = Object.freeze({ state: 'idle' })
 // Why per target: a run on one host must never overwrite, or be overwritten by, another's.
 const slots = new Map<string, RunSlot>()
+// A saved address can return to its first machine before that machine replies.
+const detached = new Set<RunSlot>()
 const listeners = new Set<() => void>()
 // The status bar reports the run the user started last, whichever host it ran on.
 let latestTargetKey: string | null = null
@@ -89,6 +93,10 @@ function beginRun(target: BundledSkillTarget, names: string[], background = fals
     latestTargetKey = targetKey
   }
   emit()
+  // A subscriber can replace the registration before the request starts.
+  if (slots.get(targetKey) === slot) {
+    slot.holdsHost = captureSkillUpdateHost(target)
+  }
   return slot
 }
 
@@ -112,12 +120,31 @@ function reportRetiredRun({ remoteBackup, run }: RunSlot): void {
   }
 }
 
-// A replacement pairing cannot inherit the previous host's result or its in-flight update.
+function retireStaleRun(key: string, slot: RunSlot): boolean {
+  if (!slot.isCurrent || slot.isCurrent()) {
+    return false
+  }
+  if (slot.run.state === 'running' && slot.holdsHost) {
+    if (slot.holdsHost()) {
+      return false
+    }
+    detached.add(slot)
+  }
+  removeRun(key, slot)
+  reportRetiredRun(slot)
+  return true
+}
+
 onRuntimeEnvironmentRevisionsPublished(() => {
   for (const [key, slot] of slots) {
-    if (slot.isCurrent && !slot.isCurrent()) {
-      removeRun(key, slot)
-      reportRetiredRun(slot)
+    retireStaleRun(key, slot)
+  }
+  for (const slot of detached) {
+    const { run } = slot
+    if (run.state === 'running' && !slots.has(run.targetKey) && slot.holdsHost?.()) {
+      detached.delete(slot)
+      slots.set(run.targetKey, slot)
+      emit()
     }
   }
 })
@@ -227,11 +254,12 @@ export async function startSkillUpdateRun(request: {
       message: readIpcErrorDetail(error) ?? String(error)
     })
   )
-  if (slots.get(targetKey) === slot) {
+  detached.delete(slot)
+  if (slots.get(targetKey) !== slot) {
+    reportRetiredRun(slot)
+  } else if (!slot.holdsHost || !retireStaleRun(targetKey, slot)) {
     scheduleSuccessLinger(targetKey)
     emit()
-  } else {
-    reportRetiredRun(slot)
   }
   // A run of any outcome may have changed the disk, so every skills surface re-reads it.
   notifyInstalledAgentSkillsChanged()
@@ -254,6 +282,7 @@ export async function runAutomaticSkillUpdate<T>(
   try {
     return slots.get(targetKey) === slot ? { value: await run() } : null
   } finally {
+    detached.delete(slot)
     if (slots.get(targetKey) === slot) {
       removeRun(targetKey, slot)
     }
@@ -280,6 +309,7 @@ export function _resetSkillUpdateRunStore(): void {
     clearSuccessTimer(slot)
   }
   slots.clear()
+  detached.clear()
   listeners.clear()
   latestTargetKey = null
 }
