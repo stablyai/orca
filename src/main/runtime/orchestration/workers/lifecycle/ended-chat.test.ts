@@ -166,6 +166,7 @@ const idleCoordinator = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b01'
 const closedWorker = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b02')
 const closedCoordinator = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b03')
 const idleWorker = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b04')
+const plainCoordinator = testOrcaSessionId('7b0c4c55-1f7e-4c55-9d43-1b1a8c3c0b05')
 
 it('settling ended chats starts no agent and wakes no chat at this start or any later one', async () => {
   const evicted = (sessionId: string) => ({
@@ -173,7 +174,10 @@ it('settling ended chats starts no agent and wakes no chat at this start or any 
     lease: { claimStatus: 'released', deathEvidence: { evictedIdle: true } }
   })
   const chats = new Map<string, ReturnType<typeof evicted>>(
-    [idleCoordinator, closedWorker, closedCoordinator, idleWorker].map((id) => [id, evicted(id)])
+    [idleCoordinator, closedWorker, closedCoordinator, idleWorker, plainCoordinator].map((id) => [
+      id,
+      evicted(id)
+    ])
   )
   const ended = new Set<string>([closedWorker, closedCoordinator])
   const get = (id: string) => chats.get(id) ?? null
@@ -218,10 +222,11 @@ it('settling ended chats starts no agent and wakes no chat at this start or any 
       creator: { kind: 'system' },
       maxDepth: 5
     })
-  // An idle-evicted coordinator whose worker's chat was closed, and an idle-evicted worker that asked
-  // a coordinator whose chat was closed.
+  // An idle-evicted coordinator whose worker's chat was closed with mail unread, and an idle-evicted
+  // worker that asked a coordinator whose chat was closed.
   const reported = run(idleCoordinator)
-  assign(reported.id, closedWorker)
+  const lost = assign(reported.id, closedWorker)
+  db.insertMessage({ from: 'orca', to: `dispatch:${lost.id}`, subject: 'Also check X', body: '' })
   const asked = run(closedCoordinator)
   const worker = assign(asked.id, idleWorker)
   db.createQuestion({
@@ -230,9 +235,13 @@ it('settling ended chats starts no agent and wakes no chat at this start or any 
     askerHandle: `orca_session_id:${idleWorker}`,
     question: 'Red or blue?'
   })
+  // Mail whose payload is not JSON is ordinary mail.
+  const plain = `run:${run(plainCoordinator).id}`
+  db.insertMessage({ from: 'orca', to: plain, subject: 'Hi', body: '', payload: 'hello' })
   const owners = new Map([
     [`run:${reported.id}`, idleCoordinator],
-    [`dispatch:${worker.id}`, idleWorker]
+    [`dispatch:${worker.id}`, idleWorker],
+    [plain, plainCoordinator]
   ])
 
   const woken: string[] = []
@@ -286,17 +295,17 @@ it('settling ended chats starts no agent and wakes no chat at this start or any 
   }
 
   for (let restart = 0; restart < 3; restart++) {
-    expect(await start()).toEqual([])
+    expect(await start()).toEqual([plain])
     expect(woken).toEqual([])
     db.close()
     db = new OrchestrationDb(file)
   }
-  // The repair wrote one lost report and one notice, and both are still unread.
+  // The repair wrote a lost report with its unread-mail bounce, and a notice, all still unread.
   const unread = (mailbox: string) =>
     db.db
       .prepare('SELECT COUNT(*) AS n FROM messages WHERE to_handle = ? AND read = 0')
       .get(mailbox)?.n
-  expect([...owners.keys()].map(unread)).toEqual([1, 1])
+  expect([...owners.keys()].map(unread)).toEqual([2, 1, 1])
 
   // Any other unread mail in those mailboxes resumes its chat at launch, as before.
   for (const [mailbox] of owners) {

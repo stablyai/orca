@@ -223,12 +223,14 @@ function* roleHolders(db: OrchestrationDb): Generator<string> {
 
 const NO_READER = mailTakerKey({ kind: 'dropped', why: 'no-reader' })
 
-/** All of a mailbox's unread mail was written by settling ended chats: the lost report of a Dispatch
- *  it ended, or the notice of an ask a Run's unbind dropped. It resumes no idle-evicted chat. */
+/** All of a mailbox's unread mail was written by settling ended chats: the lost report or unread-mail
+ *  bounce of a Dispatch it ended, or the notice of an ask a Run's unbind dropped. It resumes no
+ *  idle-evicted chat. */
 const ONLY_REPAIR_MAIL = `SELECT MIN(COALESCE(
-    (json_valid(m.payload) AND json_extract(m.payload, '$.stopReason') = 'lost' AND EXISTS (
+    CASE WHEN json_valid(m.payload) THEN (json_extract(m.payload, '$.stopReason') = 'lost'
+      OR json_extract(m.payload, '$.kind') = 'ended') AND EXISTS (
       SELECT 1 FROM worker_presence p WHERE p.dispatch_id = json_extract(m.payload, '$.dispatchId')
-        AND p.presence = 'gone' AND p.fence LIKE '${ENDED_FENCE}%'))
+        AND p.presence = 'gone' AND p.fence LIKE '${ENDED_FENCE}%') END
     OR EXISTS (SELECT 1 FROM question_threads q WHERE q.message_id = m.reply_to
       AND q.taken_by = '${NO_READER}' AND q.told = 'dropped'), 0)) AS only
   FROM messages m WHERE m.to_handle = ? AND m.read = 0`
