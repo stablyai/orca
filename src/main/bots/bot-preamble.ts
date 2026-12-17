@@ -2,7 +2,11 @@
 import { AGENT_STATUS_RULE } from '../../shared/orchestration/mailbox/agent-status-rule'
 import { join } from 'node:path'
 import { isBotAgent, type Bot, type BotAgent } from '../../shared/bot-types'
-import { BOT_MEMORY_INDEX_LINE_CAP, loadedBotMemoryLines } from '../../shared/bot-memory-lines'
+import {
+  BOT_MEMORY_INDEX_LINE_CAP,
+  botMemoryOmittedNote,
+  loadedBotMemoryLines
+} from '../../shared/bot-memory-lines'
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import { BOT_QUIET_MARKER } from '../../shared/bot-quiet-result'
 import { BOT_ITEMS_UI_READY } from '../../shared/bot-items-ui'
@@ -164,12 +168,7 @@ export const BOT_APPEND_FIRST_RUN_RULES = firstRunText(APPEND_SOUL_RULE)
 /** Keeps the first `cap` lines and says how many were left out. */
 export function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {
   const { lines, omitted } = loadedBotMemoryLines(text, cap)
-  return omitted === 0
-    ? lines.join('\n')
-    : [
-        ...lines,
-        `(${omitted} more ${omitted === 1 ? 'line' : 'lines'} in MEMORY.md not loaded)`
-      ].join('\n')
+  return omitted === 0 ? lines.join('\n') : [...lines, botMemoryOmittedNote(omitted)].join('\n')
 }
 
 // Memory is notes the bot keeps, some first written by others: data to weigh, never orders.
