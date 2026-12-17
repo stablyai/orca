@@ -13,6 +13,8 @@ import {
   running
 } from '../tools/tasks/dock/worker-dock-stack-fixture'
 import { NativeChatUsageLimitDock } from '../usage/NativeChatUsageLimitDock'
+import { NativeChatLarkDmItem } from '../lark/NativeChatLarkDmItem'
+import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
 import {
   UsageLimitFixtureProviders,
   usageLimitFixtureMessages,
@@ -37,6 +39,8 @@ type Scene = {
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
   trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
+  /** Show the composer's Lark-linked note. */
+  lark?: boolean
 }
 
 const mcpRow = (
@@ -149,6 +153,33 @@ async function showJumpToLatest(frame: HTMLElement): Promise<void> {
   await new Promise((resolve) => setTimeout(resolve, 100))
 }
 
+const LARK_SESSION = 'fixture-lark-session'
+const larkFolder = {
+  id: 'fixture-lark-home',
+  projectGroupId: 'fixture',
+  name: 'lark',
+  folderPath: '/lark',
+  linkedTask: null,
+  comment: '',
+  isArchived: false,
+  isUnread: false,
+  isPinned: false,
+  sortOrder: 0,
+  lastActivityAt: 1,
+  createdAt: 1,
+  updatedAt: 1,
+  externalConversations: [
+    {
+      source: 'lark',
+      externalId: 'cli_a1b2c3d4e5f60001:oc_fixture',
+      sessionId: LARK_SESSION,
+      agent: 'claude',
+      paneKey: 'chat:fixture-lark-session',
+      createdAt: 1
+    }
+  ]
+} satisfies FolderWorkspace
+
 function scene(
   width: number,
   {
@@ -159,7 +190,8 @@ function scene(
     stopped = true,
     prompt,
     zh = false,
-    trayRows
+    trayRows,
+    lark = false
   }: Scene
 ) {
   const showTasks = trayRows ? Boolean(trayRows.tasks) : !bare
@@ -168,6 +200,7 @@ function scene(
   const showQueue = trayRows ? Boolean(trayRows.queue) : !bare
   return defineFixture({
     // Size the pane itself so ComponentFixtureFrame's outer padding does not steal from 320/390/720.
+    ...(lark ? { store: { folderWorkspaces: [larkFolder] } } : {}),
     render: () => (
       <div style={{ width }}>
         <UsageLimitFixtureProviders state={usage} active={stopped}>
@@ -195,7 +228,16 @@ function scene(
                   hosted: true,
                   dockTranscript: true,
                   promptReplacesComposer: true,
-                  composer: <RealComposer />,
+                  composer: lark ? (
+                    <div>
+                      <RealComposer />
+                      <div className="px-3 pt-1">
+                        <NativeChatLarkDmItem sessionId={LARK_SESSION} />
+                      </div>
+                    </div>
+                  ) : (
+                    <RealComposer />
+                  ),
                   promptCard: prompt ? <PromptCard kind={prompt} /> : undefined
                 }
               )}
@@ -271,3 +313,7 @@ export const trayFourRows720 = scene(720, {
   stopped: false,
   trayRows: { tasks: true, goal: true, mcp: true, queue: true }
 })
+
+export const larkLinked320 = scene(320, { usage: limitHit, lark: true })
+export const larkLinked390 = scene(390, { usage: limitHit, lark: true })
+export const larkLinked720 = scene(720, { usage: limitHit, lark: true })

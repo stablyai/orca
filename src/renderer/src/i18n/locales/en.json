@@ -34795,6 +34795,7 @@
       "streaming": {
         "cards": "Replies show Orca’s steps and answer in one {{service}} card as it works.",
         "missing": "Live replies are off: the app lacks {{scopes}}. {{service}} gets a notice, then the final answer. Grant it and publish a new app version.",
+        "permission": "Live replies are off: {{service}} says the app lacks permission to edit the live card. {{service}} gets a notice, then the final answer.",
         "denied": "Live replies are off: {{service}} refused the live card edits. {{service}} gets the final answer as a normal reply."
       }
     },

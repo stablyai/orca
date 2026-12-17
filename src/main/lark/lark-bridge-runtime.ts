@@ -6,6 +6,9 @@ import { answerLarkPrompt } from './lark-prompt-delivery'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkPendingPrompt } from './lark-router'
 import { bindStatusCardDrainerCallbacks, type LarkTurnUi } from './lark-status-cards'
+import { clearLarkTopicState } from './lark-topic-turn'
+import { sendLarkFiles } from './lark-outbound-files'
+import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { LarkStream } from './lark-stream'
 
 export function createLarkBridgeRuntime(
@@ -63,7 +66,7 @@ export function answerLarkBridgePrompt(
 ): Promise<boolean> {
   return answerLarkPrompt({
     seam: deps.seam(),
-    host: deps.host(),
+    host: deps.host,
     client: deps.getClient(prompt.appId),
     router: deps.getRouter(),
     resolveActorName: deps.resolveActorName,
@@ -73,3 +76,47 @@ export function answerLarkBridgePrompt(
   })
 }
 
+/** Forgets one app's live turns, cards and outbox retries after it disconnects. */
+export function clearLarkBridgeApp(
+  bridge: {
+    turnUi: LarkTurnUi
+    replyInThreadDisabled: Set<string>
+    ackReactions: { forget(appId?: string): void }
+    stream: LarkStream
+    drainer: LarkReplyDrainer
+  },
+  appId: string
+): void {
+  bridge.turnUi.clearAccount(appId)
+  const prefix = `${appId}:`
+  for (const key of bridge.replyInThreadDisabled) {
+    if (key.startsWith(prefix)) {
+      bridge.replyInThreadDisabled.delete(key)
+    }
+  }
+  clearLarkTopicState(appId)
+  bridge.ackReactions.forget(appId)
+  bridge.stream.clearApp(appId)
+  bridge.drainer.clearApp(appId)
+}
+
+/** Sends outbound files through the bridge's configured clients. */
+export function sendLarkBridgeFiles(
+  bridge: {
+    deps: LarkBridgeDeps
+    replyInThreadDisabled: Set<string>
+    drainReplies: (appId: string) => Promise<void>
+  },
+  externalId: string,
+  replyId: string,
+  files: readonly OutboundFileItem[]
+) {
+  return sendLarkFiles({
+    ...bridge.deps,
+    replyInThreadDisabled: bridge.replyInThreadDisabled,
+    drainReplies: bridge.drainReplies,
+    externalId,
+    replyId,
+    files
+  })
+}

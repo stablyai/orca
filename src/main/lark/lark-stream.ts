@@ -69,7 +69,7 @@ const cardKey = (appId: string, messageId: string): string => `${appId}\0${messa
 const watchKey = (appId: string, sessionId: string): string => `${appId}\0${sessionId}`
 
 export class LarkStream {
-  private readonly lives = new Map<string, { appId: string; live: ImLiveStream }>()
+  private readonly lives = new Map<string, { appId: string; live: ImLiveStream; token: object }>()
   private readonly watched = new Map<string, { appId: string; release: () => void }>()
   private readonly closing = new Set<string>()
   private readonly appStates = new Map<string, ConnectorLarkStreamingState>()
@@ -121,7 +121,7 @@ export class LarkStream {
     const cards = this.deps.stateStore
       .listPendingStatusCards(appId)
       .filter((card) => card.deliveryIds.some((id) => deliveryIds.includes(id)))
-    await Promise.all(cards.map((card) => this.closeCard(cardKey(appId, card.messageId))))
+    await Promise.all(cards.map((card) => this.closeCard(cardKey(appId, card.messageId), true)))
   }
 
   stop(): void {
@@ -151,8 +151,10 @@ export class LarkStream {
     }
   }
 
-  private async closeCard(key: string): Promise<void> {
-    this.closing.add(key)
+  private async closeCard(key: string, permanent = false): Promise<void> {
+    if (permanent) {
+      this.closing.add(key)
+    }
     const entry = this.lives.get(key)
     this.lives.delete(key)
     await entry?.live.close()
@@ -182,8 +184,13 @@ export class LarkStream {
       const cardId = card.messageId
       const externalId = card.externalId
       const deliveryId = card.deliveryIds[0]
+      const token = {}
+      const owns = () => this.lives.get(key)?.token === token
       const live = new ImLiveStream({
         write: async (text) => {
+          if (!owns()) {
+            return
+          }
           // The card was replaced or claimed while this frame was waiting.
           if (!this.deps.stateStore.hasPendingStatusCard(appId, cardId)) {
             return
@@ -193,7 +200,9 @@ export class LarkStream {
           await patchLiveStatusCard(client, this.deps.stateStore, appId, cardId, content, {
             throwOnError: true
           })
-          this.setAppStreaming(appId, { mode: 'cards' })
+          if (owns()) {
+            this.setAppStreaming(appId, { mode: 'cards' })
+          }
         },
         classify: (error) => {
           const verdict = classifyCardError(error)
@@ -219,8 +228,8 @@ export class LarkStream {
           ),
         deadline: this.now() + EDITABLE_MS,
         onDegraded: (reason) => {
-          if (this.lives.get(key)?.live === live) {
-            this.lives.delete(key)
+          if (!owns()) {
+            return
           }
           if (reason === 'permission' || reason === 'card_refused') {
             const missing = this.missingScopes.get(appId)
@@ -240,7 +249,7 @@ export class LarkStream {
         },
         now: this.now
       })
-      entry = { appId, live }
+      entry = { appId, live, token }
       this.lives.set(key, entry)
     }
     entry.live.update(turn.view)

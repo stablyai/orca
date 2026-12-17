@@ -73,6 +73,8 @@ export function parseLarkReview(
   }
 }
 
+const retryClaims = new Set<string>()
+
 export async function retryStoredLarkReviews(
   store: Pick<LarkStateStore, 'listReviews' | 'removeReview'>,
   app: LarkAppCredential,
@@ -80,22 +82,47 @@ export async function retryStoredLarkReviews(
   dispatch: (routed: LarkRoutedMessage) => Promise<void>
 ): Promise<number> {
   let retried = 0
-  for (const entry of store.listReviews(app.appId)) {
-    if (entry.status !== 'retryable') {
+  for (const snapshot of store.listReviews(app.appId)) {
+    if (snapshot.status !== 'retryable') {
       continue
     }
-    const routing = parseLarkReview(entry)
-    const bot = bots.find((candidate) => candidate.id === entry.botId)
-    store.removeReview(app.appId, entry.messageId)
-    if (!routing || !bot) {
+    const key = `${app.appId}\0${snapshot.messageId}`
+    if (retryClaims.has(key)) {
       continue
     }
+    const current = store
+      .listReviews(app.appId)
+      .find((entry) => entry.messageId === snapshot.messageId)
+    if (
+      !current ||
+      current.status !== 'retryable' ||
+      current.createdAt !== snapshot.createdAt ||
+      current.payload !== snapshot.payload
+    ) {
+      continue
+    }
+    retryClaims.add(key)
     try {
-      await dispatch({ app, bot, ...routing })
-    } catch {
-      // The dispatch records its own review entry when it fails again.
+      const routing = parseLarkReview(current)
+      const bot = bots.find((candidate) => candidate.id === current.botId)
+      if (!routing || !bot) {
+        store.removeReview(app.appId, current.messageId)
+        continue
+      }
+      try {
+        await dispatch({ app, bot, ...routing })
+      } catch {
+        // The dispatch records its own review entry when it fails again.
+      }
+      const stillQueued = store
+        .listReviews(app.appId)
+        .some((entry) => entry.messageId === snapshot.messageId)
+      if (!stillQueued) {
+        retried += 1
+      }
+    } finally {
+      retryClaims.delete(key)
     }
-    retried += 1
   }
   return retried
 }
@@ -141,7 +168,11 @@ export function recordLarkDeliveryOutcome(
   changed?: () => void
 ): void {
   if (delivery.outcome === 'accepted') {
-    if (store.listReviews(routed.app.appId).some((entry) => entry.messageId === routed.event.messageId)) {
+    if (
+      store
+        .listReviews(routed.app.appId)
+        .some((entry) => entry.messageId === routed.event.messageId)
+    ) {
       clearLarkReview(store, routed)
       changed?.()
     }

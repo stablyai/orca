@@ -237,6 +237,23 @@ describe('Lark stream cards', () => {
     expect(card).not.toContain('"tag":"button"')
   })
 
+  it('keeps the recorded plan steps when adding journal steps', () => {
+    const workSummary = mergeLarkProcessWorkSummary(
+      {
+        steps: [
+          { title: 'Inspect billing query', status: 'completed' as const },
+          { title: 'Bash · pnpm test', status: 'completed' as const }
+        ]
+      },
+      process
+    )
+    expect(workSummary?.steps.map((step) => step.title)).toEqual([
+      'Inspect billing query',
+      'Bash · pnpm test'
+    ])
+    expect(workSummary?.thinking).toBe('checking the tests')
+  })
+
   it('reads the thinking, steps and answer for the final card', async () => {
     const { journal } = fakeJournal()
     const view = await readImTurnView(await journal.journalReads('sess-1'), DELIVERY)

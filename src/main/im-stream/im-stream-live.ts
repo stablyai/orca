@@ -64,7 +64,9 @@ type LiveDeps = {
 export class ImLiveStream {
   private state: 'live' | 'degraded' | 'closed' = 'live'
   private reason: ImStreamDegrade | null = null
-  private lastText = ''
+  private offeredText = ''
+  private attemptedText = ''
+  private writtenText = ''
   private failures = 0
   private readonly throttle: ImStreamThrottle<string>
   private readonly now: () => number
@@ -73,7 +75,16 @@ export class ImLiveStream {
     this.now = deps.now ?? Date.now
     this.throttle = new ImStreamThrottle<string>(
       async (text) => {
+        if (this.state !== 'live') {
+          return
+        }
+        if (this.now() >= this.deps.deadline) {
+          queueMicrotask(() => this.degrade('expired'))
+          return
+        }
+        this.attemptedText = text
         await deps.write(text)
+        this.writtenText = text
         this.failures = 0
       },
       (error) => this.failed(error),
@@ -106,8 +117,8 @@ export class ImLiveStream {
       return
     }
     const text = this.deps.render(view)
-    if (text !== this.lastText) {
-      this.lastText = text
+    if (text !== this.offeredText) {
+      this.offeredText = text
       this.throttle.offer(text)
     }
   }
@@ -131,6 +142,9 @@ export class ImLiveStream {
   }
 
   private failed(error: unknown): void {
+    if (this.offeredText === this.attemptedText) {
+      this.offeredText = this.writtenText
+    }
     const reason = this.deps.classify(error)
     this.failures++
     if (reason) {

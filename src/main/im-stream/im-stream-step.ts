@@ -11,15 +11,60 @@ export type ImStepState = 'running' | 'done' | 'failed'
 export type ImStep = { name: string; summary: string; state: ImStepState }
 
 // `KEY=value cmd`, `export KEY="x"`: an assignment's value never shows, whatever its name says.
-const ASSIGNMENT =
-  /(^|[\s;&|(])((?:export\s+)?[A-Za-z_][A-Za-z0-9_]*)=("[^"]*"|'[^']*'|[^\s;&|)]+)/g
+const ASSIGNMENT_START = /(^|[\s;&|(])((?:export\s+)?[A-Za-z_][A-Za-z0-9_]*)=/g
 // A URL's userinfo (whatever stands between `scheme://` and `@host`) never shows.
 const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]*:\/\/)[^\s/?#@]+@/gi
+
+function maskAssignments(text: string): string {
+  let out = ''
+  let last = 0
+  const re = new RegExp(ASSIGNMENT_START.source, 'g')
+  for (;;) {
+    const match = re.exec(text)
+    if (!match) {
+      break
+    }
+    const prefix = match[1] ?? ''
+    const start = match.index + prefix.length
+    let index = re.lastIndex
+    while (index < text.length) {
+      const char = text[index] ?? ''
+      if (char === '\\') {
+        index += 2
+        continue
+      }
+      if (char === '"' || char === "'") {
+        const quote = char
+        index += 1
+        while (index < text.length) {
+          if (quote === '"' && text[index] === '\\') {
+            index += 2
+            continue
+          }
+          if (text[index] === quote) {
+            index += 1
+            break
+          }
+          index += 1
+        }
+        continue
+      }
+      if (/[\s;&|)]/.test(char)) {
+        break
+      }
+      index += 1
+    }
+    out += `${text.slice(last, start)}…`
+    last = index
+    re.lastIndex = index
+  }
+  return out + text.slice(last)
+}
 
 /** Text bound for an IM: variable assignments and URL credentials lose their values, and anything
  *  else shaped like a key, token or credential is masked. */
 export function maskImText(text: string): string {
-  return redactString(text.replace(URL_CREDENTIALS, '$1…@').replace(ASSIGNMENT, '$1$2=…'))
+  return redactString(maskAssignments(text.replace(URL_CREDENTIALS, '$1…@')))
 }
 
 // Before a preview clips it, so a value cut in half can't slip past the patterns.

@@ -24,7 +24,13 @@ export function LarkReviewPanel({
     setBusy(true)
     const calls = botLarkCalls(bot.hostId)
     void calls[method]({ appId: app.appId })
-      .then(() => refreshBotLark(bot.hostId))
+      .then((result) => {
+        if (!result.ok) {
+          toast.error(botErrorMessage(result.error))
+          return
+        }
+        return refreshBotLark(bot.hostId)
+      })
       .catch((error: unknown) => toast.error(botErrorMessage(error)))
       .finally(() => setBusy(false))
   }

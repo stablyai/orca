@@ -125,6 +125,51 @@ describe('ImLiveStream', () => {
     expect(degraded).toEqual(['permission'])
     expect(live.degraded).toBe('permission')
   })
+
+  it('retries an identical frame after a failed write and stops at the deadline', async () => {
+    const clock = manualClock()
+    const writes: string[] = []
+    let fail = true
+    const live = new ImLiveStream({
+      write: async (text) => {
+        if (fail) {
+          throw new Error('transient')
+        }
+        writes.push(text)
+      },
+      classify: () => null,
+      render: (view) => view.answer,
+      deadline: 60_000,
+      onDegraded: () => {},
+      now: clock.now,
+      timer: clock.timer,
+      gapMs: 1000
+    })
+    live.update({ ...EMPTY_IM_TURN_VIEW, phase: 'running', answer: 'same' })
+    await clock.advance(2000)
+    fail = false
+    live.update({ ...EMPTY_IM_TURN_VIEW, phase: 'running', answer: 'same' })
+    await clock.advance(2000)
+    expect(writes).toEqual(['same'])
+
+    const expired = new ImLiveStream({
+      write: async () => {
+        throw new Error('must not write after deadline')
+      },
+      classify: () => null,
+      render: (view) => view.answer,
+      deadline: 950,
+      onDegraded: () => {},
+      now: clock.now,
+      timer: clock.timer,
+      gapMs: 1000
+    })
+    expired.update({ ...EMPTY_IM_TURN_VIEW, phase: 'running', answer: 'late' })
+    await clock.advance(500)
+    expired.update({ ...EMPTY_IM_TURN_VIEW, phase: 'running', answer: 'late' })
+    await clock.advance(1000)
+    expect(expired.degraded).toBe('expired')
+  })
 })
 
 describe('IM step text', () => {
@@ -150,6 +195,19 @@ describe('IM step text', () => {
     const long = imStep('Read', { file_path: `/tmp/${'a'.repeat(300)}.ts` }, 'done')
     expect(long.summary.length).toBeLessThanOrEqual(80)
     expect(maskImText('refresh_token=synthetic-refresh harness')).not.toContain('synthetic-refresh')
+    const escaped = imStep(
+      'Bash',
+      { command: 'cd x && PASSWORD=first\\ synthetic-value node x.js' },
+      'done'
+    )
+    expect(JSON.stringify(escaped)).not.toContain('synthetic-value')
+    const adjacent = imStep(
+      'Bash',
+      { command: 'TOKEN="synthetic-one""synthetic-two" node x.js' },
+      'done'
+    )
+    expect(JSON.stringify(adjacent)).not.toContain('synthetic-one')
+    expect(JSON.stringify(adjacent)).not.toContain('synthetic-two')
   })
 })
 
@@ -180,5 +238,25 @@ describe('splitImText', () => {
       const fences = part.split('\n').filter((line) => line.startsWith('```')).length
       expect(fences % 2).toBe(0)
     }
+  })
+
+  it('respects longer fences, line boundaries, and the byte limit on every labelled part', () => {
+    const longFence = '`'.repeat(60)
+    const text = `${longFence}\n${'x'.repeat(60_000)}\n${longFence}`
+    const parts = splitImText(text, 20_480)
+    for (const part of parts) {
+      expect(getUtf8ByteLength(part)).toBeLessThanOrEqual(20_480)
+    }
+    const four = '```' + '`'
+    const nested = `${four}ts\n\`\`\`\n${'line\n'.repeat(300)}\`\`\`\n${four}\nafter`
+    const split = splitImText(nested, 512)
+    expect(split.length).toBeGreaterThan(1)
+    for (const part of split) {
+      expect(getUtf8ByteLength(part)).toBeLessThanOrEqual(512)
+    }
+    const midline = `${'x'.repeat(200)} \`\`\`ts${'y'.repeat(1000)}`
+    const midParts = splitImText(midline, 512)
+    expect(midParts.join('')).toContain('```ts')
+    expect(midParts.some((part) => part.includes('```\n') && part.includes('```ts'))).toBe(false)
   })
 })

@@ -77,16 +77,25 @@ describe('Lark review entries', () => {
     uncertain.event.messageId = 'om_msg_2'
     recordLarkReview(store, uncertain, 'uncertain', 11)
     const dispatch = vi.fn(async (item: LarkRoutedMessage) => {
-      recordLarkReview(store, item, 'retryable', 12)
+      store.removeReview(APP_ID, item.event.messageId)
     })
     await expect(retryStoredLarkReviews(store, app, [bot], dispatch)).resolves.toBe(1)
     expect(dispatch).toHaveBeenCalledWith(
       expect.objectContaining({ app, bot, text: 'hello there' })
     )
     expect(store.listReviews(APP_ID).map((entry) => [entry.messageId, entry.status])).toEqual([
-      ['om_msg_2', 'uncertain'],
-      ['om_msg_1', 'retryable']
+      ['om_msg_2', 'uncertain']
     ])
+    store.close()
+  })
+
+  it('keeps an entry when the retry dispatch does not deliver or record it', async () => {
+    const store = new LarkStateStore(':memory:')
+    const message = routed()
+    recordLarkReview(store, message, 'retryable', 10)
+    const dispatch = vi.fn(async () => {})
+    await expect(retryStoredLarkReviews(store, app, [bot], dispatch)).resolves.toBe(0)
+    expect(store.listReviews(APP_ID).map((entry) => entry.messageId)).toEqual(['om_msg_1'])
     store.close()
   })
 })

@@ -140,29 +140,25 @@ export function mergeLarkProcessWorkSummary(
     return workSummary
   }
   const thinking = process.thinking.trim() ? clipThinking(maskImText(process.thinking)) : ''
-  const steps = process.steps.map(processStep)
+  const base: LarkAnswerWorkSummary = workSummary ?? { steps: [] }
+  const byTitle = new Map<string, LarkCardStep>()
+  for (const step of base.steps) {
+    if (step.title.trim()) {
+      byTitle.set(step.title, step)
+    }
+  }
+  for (const step of process.steps.map(processStep)) {
+    if (!byTitle.has(step.title)) {
+      byTitle.set(step.title, step)
+    }
+  }
+  const steps = [...byTitle.values()]
   if (!workSummary && !thinking && steps.length === 0) {
     return undefined
   }
-  const base: LarkAnswerWorkSummary = workSummary ?? { steps: [] }
-  const { totalSteps: _total, totalStepsCapped: _capped, ...rest } = base
-  if (steps.length > 0) {
-    return {
-      ...rest,
-      steps,
-      ...(thinking ? { thinking } : {})
-    }
-  }
   return {
     ...base,
+    steps,
     ...(thinking ? { thinking } : {})
   }
-}
-
-/** The card of a follow-up whose message joined another message's turn. */
-export function buildLarkJoinedCard(headExcerpt?: string): LarkCard2 {
-  const into = headExcerpt ? `“${headExcerpt}”` : 'your earlier message'
-  return card('Answered together in Orca', [
-    plain(`Orca read this together with ${into} and answers both in the reply to it.`, true)
-  ])
 }

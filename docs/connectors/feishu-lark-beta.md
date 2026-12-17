@@ -44,7 +44,7 @@ Open **Connectors → Add → Feishu / Lark** and choose your region. Feishu set
 5. **Long replies:** Trigger a response larger than 20 KB and confirm the final card carries the first part and the rest arrives as numbered continuation replies (`(2/N)`).
 6. **Review actions:** While disconnected or after a refused delivery, confirm the connector row lists messages that did not reach a chat with **Retry** / **Dismiss**, and verified messages stay in the DM and its linked Orca chat.
 7. **Open conversation:** From the connector row, open the linked Orca chat and confirm the composer shows **Only in Orca**.
-6. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
+8. **Sleep / reconnect:** Sleep your computer for a few minutes and wake it; verify WebSocket reconnects automatically with no duplicate replies.
 
 ### Exporting Redacted Diagnostics
 

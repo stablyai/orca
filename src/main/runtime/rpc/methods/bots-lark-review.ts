@@ -18,9 +18,11 @@ export const LARK_REVIEW_METHODS = [
     share: 'not-shared',
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkRetryReviewResult>> =>
-      larkRpc.withHost(ctx, async (host) =>
-        ok({ retried: await retryLarkReviewForHost(host, appId) })
-      )
+      larkRpc.withHost(ctx, async (host) => {
+        const retried = await retryLarkReviewForHost(host, appId)
+        host.deps.onStateChanged?.()
+        return ok({ retried })
+      })
   }),
   defineMethod({
     name: 'bots.lark.dismissReview',
@@ -28,8 +30,10 @@ export const LARK_REVIEW_METHODS = [
     share: 'not-shared',
     params: BotLarkAppId,
     handler: ({ appId }, ctx): Promise<ConnectorLarkResult<ConnectorLarkDismissReviewResult>> =>
-      larkRpc.withHost(ctx, async (host) =>
-        ok({ dismissed: dismissStoredLarkReviews(host.stateStore, appId) })
-      )
+      larkRpc.withHost(ctx, async (host) => {
+        const dismissed = dismissStoredLarkReviews(host.stateStore, appId)
+        host.deps.onStateChanged?.()
+        return ok({ dismissed })
+      })
   })
 ]

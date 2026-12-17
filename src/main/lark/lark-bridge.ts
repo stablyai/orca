@@ -1,8 +1,15 @@
 // Bridges LarkRouter events to ExternalConversationSeam and delegates reply outbox draining.
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ImStreamJournal } from '../im-stream/im-stream-delivery-turn'
+import type { ConnectorLarkStreamingState } from '../../shared/connector-bot-lark-contract'
 import type { LarkStream } from './lark-stream'
-import { answerLarkBridgePrompt, createLarkBridgeRuntime, followLarkStream } from './lark-bridge-runtime'
+import {
+  answerLarkBridgePrompt,
+  clearLarkBridgeApp,
+  sendLarkBridgeFiles,
+  createLarkBridgeRuntime,
+  followLarkStream
+} from './lark-bridge-runtime'
 import type {
   ConversationEvent,
   ConversationSnapshot
@@ -15,11 +22,11 @@ import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { clearTrailingPatchTimer, dispatchLarkActivityPatch } from './lark-activity-patch'
 import { hasLarkMessageAttachments, prepareLarkInboundMessage } from './lark-attachments'
 import { notifyLarkDispatchFailed } from './lark-bridge-delivery'
+import { recordLarkDeliveryOutcome, recordLarkReviewIfAbsent } from './lark-review'
 import { isLarkSendPermissionError, type LarkSendOutcome } from './lark-send-permission'
 import { larkConversationExternalId, parseLarkConversationExternalId } from './lark-message-text'
-import { sendLarkFiles } from './lark-outbound-files'
 import { handleLarkPromptSeamEvent } from './lark-prompt-delivery'
-import { LarkReplyDrainer } from './lark-reply-drainer'
+import type { LarkReplyDrainer } from './lark-reply-drainer'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRoutedMessage, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -62,14 +69,14 @@ export type LarkBridgeDeps = {
 }
 
 export class LarkBridge {
-  private readonly deps: LarkBridgeDeps
+  readonly deps: LarkBridgeDeps
   private readonly now: () => number
   private readonly patchThrottleMs: number
-  private readonly turnUi: LarkTurnUi
-  private readonly replyInThreadDisabled = new Set<string>()
-  private readonly ackReactions: ConnectorAckReactions<string>
+  readonly turnUi: LarkTurnUi
+  readonly replyInThreadDisabled = new Set<string>()
+  readonly ackReactions: ConnectorAckReactions<string>
   readonly stream: LarkStream
-  private readonly drainer: LarkReplyDrainer
+  readonly drainer: LarkReplyDrainer
   private unwatch: (() => void) | null = null
 
   constructor(deps: LarkBridgeDeps) {
@@ -119,29 +126,12 @@ export class LarkBridge {
     this.drainer.stop()
   }
 
-  clearApp(appId: string): void {
-    this.turnUi.clearAccount(appId)
-    const prefix = `${appId}:`
-    ;[...this.replyInThreadDisabled].forEach(
-      (k) => k.startsWith(prefix) && this.replyInThreadDisabled.delete(k)
-    )
-    clearLarkTopicState(appId)
-    this.ackReactions.forget(appId)
-    this.stream.clearApp(appId)
-    this.drainer.clearApp(appId)
-  }
+  clearApp = (appId: string): void => clearLarkBridgeApp(this, appId)
 
   drainReplies = (onlyAppId?: string): Promise<void> => this.drainer.drain(onlyAppId)
 
   sendFiles = (externalId: string, replyId: string, files: readonly OutboundFileItem[]) =>
-    sendLarkFiles({
-      ...this.deps,
-      replyInThreadDisabled: this.replyInThreadDisabled,
-      drainReplies: (id) => this.drainReplies(id),
-      externalId,
-      replyId,
-      files
-    })
+    sendLarkBridgeFiles(this, externalId, replyId, files)
 
   /** The message is already marked seen, so a redelivery is ignored: a failure is said, not silent. */
   dispatchInbound(routed: LarkRoutedMessage): Promise<void> {
