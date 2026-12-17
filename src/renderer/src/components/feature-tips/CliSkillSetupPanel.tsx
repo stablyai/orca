@@ -44,6 +44,7 @@ function BundledCliSkillSetupPanel(): React.JSX.Element {
       loading={skill.loading}
       error={skill.error}
       showRecheckWhenInstalled={false}
+      showRemoveWhenInstalled={false}
       onRecheck={skill.refresh}
     />
   )

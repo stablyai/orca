@@ -11,6 +11,7 @@ export type WslAgentSkillSetupPanelProps = {
   description: ReactNode
   command: string
   installedCommand?: string
+  skillNames?: readonly string[]
   terminalTitle: string
   terminalAriaLabel: string
   terminalWorktreeId: string
@@ -32,6 +33,8 @@ export type WslAgentSkillSetupPanelProps = {
   onBeforeOpenTerminal?: () => void | Promise<void>
   showInstallWhenInstalled?: boolean
   showRecheckWhenInstalled?: boolean
+  showRemoveWhenInstalled?: boolean
+  removeDescription?: string
   installLabel?: string
   installedInstallLabel?: string
   installVariant?: ComponentProps<typeof Button>['variant']

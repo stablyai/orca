@@ -127,6 +127,7 @@ export function LinearAgentSkillSetupDialog({
                 'Install skill'
               )}
               installVariant="default"
+              showRemoveWhenInstalled={false}
               onRecheck={onRecheck}
             />
             {/* Place permanent opt-out last so initial focus/Enter reaches Install rather than dismissing forever. */}
