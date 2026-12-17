@@ -40,6 +40,7 @@ export type HostSettingsReply = Partial<GlobalSettings> & {
  *  returns undefined for an older host; settings.update is strict, so such a host would refuse the write. */
 export function useServerSettingValue<T>(args: {
   environmentId: string | null
+  connectionEpoch?: string
   read: (settings: HostSettingsReply) => T | undefined
   updateFailedMessage: string
 }): {
@@ -48,13 +49,15 @@ export function useServerSettingValue<T>(args: {
   update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
   retry: () => void
 } {
-  const { environmentId, read, updateFailedMessage } = args
+  const { environmentId, connectionEpoch, read, updateFailedMessage } = args
   const pairingRevision = useSyncExternalStore(
     onRuntimeEnvironmentRevisionsPublished,
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined),
     () => (environmentId ? getRuntimeEnvironmentRevision(environmentId) : undefined)
   )
-  const ownerKey = environmentId ? `${environmentId}@${pairingRevision ?? ''}` : null
+  const ownerKey = environmentId
+    ? `${environmentId}@${pairingRevision ?? ''}${connectionEpoch ? `/${connectionEpoch}` : ''}`
+    : null
   const [remote, setRemote] = useState<{
     ownerKey: string
     confirmed: HostSetting<T>
@@ -127,7 +130,7 @@ export function useServerSettingValue<T>(args: {
     }
     let current = true
     // A read already under way may predate the failed write, so its re-read waits for a newer answer.
-    const read = readHostSettings(environmentId, retrying || rereading)
+    const read = readHostSettings(environmentId, retrying || rereading, connectionEpoch)
     void read.result.then(
       (result) => {
         if (current && loaded === generation.current) {
@@ -145,7 +148,16 @@ export function useServerSettingValue<T>(args: {
       current = false
       read.release()
     }
-  }, [environmentId, ownerKey, settle, failRead, attempt, rereads, regainedContact])
+  }, [
+    environmentId,
+    connectionEpoch,
+    ownerKey,
+    settle,
+    failRead,
+    attempt,
+    rereads,
+    regainedContact
+  ])
 
   const selected = remote?.ownerKey === ownerKey ? remote : null
   return {

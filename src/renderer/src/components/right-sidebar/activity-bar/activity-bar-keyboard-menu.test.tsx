@@ -42,26 +42,32 @@ it('focuses the neighbouring tab after hiding with the keyboard', async () => {
   }
   const items = [item, plugin]
   useAppStore.setState({ activityBarHidden: [], rightSidebarEffectiveTab: 'plugin:test/panel' })
-  render(
-    <DndContext>
-      <RightSidebarTopActivityBar
-        hasDesktopWindowChrome={false}
-        topActivityStripRef={vi.fn()}
-        topActivityLayout={{ visibleItems: items, overflowItems: [], compactIds: new Set() }}
-        effectiveTab="plugin:test/panel"
-        onSelectTab={vi.fn()}
-        checksStatus={null}
-        closeButton={null}
-        activityBarPosition="top"
-        onChangeActivityBarPosition={vi.fn()}
-        arrangementItems={items}
-      />
-    </DndContext>
-  )
+  function Bar() {
+    const hidden = useAppStore((state) => state.activityBarHidden)
+    const visibleItems = items.filter((tab) => !hidden.includes(tab.id))
+    return (
+      <DndContext>
+        <RightSidebarTopActivityBar
+          hasDesktopWindowChrome={false}
+          topActivityStripRef={vi.fn()}
+          topActivityLayout={{ visibleItems, overflowItems: [], compactIds: new Set() }}
+          effectiveTab="plugin:test/panel"
+          onSelectTab={vi.fn()}
+          checksStatus={null}
+          closeButton={null}
+          activityBarPosition="top"
+          onChangeActivityBarPosition={vi.fn()}
+          arrangementItems={items}
+        />
+      </DndContext>
+    )
+  }
+  render(<Bar />)
   const button = screen.getByRole('button', { name: 'Plugin' })
   button.focus()
   fireEvent.keyDown(button, { key: 'F10', shiftKey: true })
   fireEvent.click(await screen.findByRole('menuitem', { name: 'Hide' }))
+  expect(screen.queryByRole('button', { name: 'Plugin' })).toBeNull()
   await waitFor(() =>
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Explorer' }))
   )

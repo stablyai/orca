@@ -22,8 +22,20 @@ it('opens a link with a line-range fragment at its first line', () => {
     absolutePath: '/repo/docs/b.md',
     relativePath: 'docs/b.md',
     line: undefined,
-    column: undefined
+    column: undefined,
+    anchor: 'L10-install'
   })
+})
+
+it('keeps the heading fragment of a markdown link and nothing else', () => {
+  const anchorOf = (href: string): string | undefined => {
+    const target = resolveMarkdownLinkTarget(href, '/repo/README.md', '/repo')
+    return target?.kind === 'markdown' ? target.anchor : undefined
+  }
+  expect(anchorOf('docs/guide.md#install')).toBe('install')
+  expect(anchorOf('docs/guide.md#L10')).toBeUndefined()
+  expect(anchorOf('docs/guide.md#')).toBeUndefined()
+  expect(anchorOf('docs/guide.md')).toBeUndefined()
 })
 
 describe('strips a trailing :line when the fragment carries a line', () => {
@@ -96,6 +108,24 @@ it('decodes percent-escapes in a Windows drive-path link like its /C:/ spelling'
   for (const href of ['C:/Users/John%20Smith/a.ts#L3', '/C:/Users/John%20Smith/a.ts#L3']) {
     expect(resolveMarkdownLinkTarget(href, String.raw`C:\repo\README.md`, null)).toEqual(expected)
   }
+})
+
+it('opens a same-folder file:line link at its line instead of reading it as a URL scheme', () => {
+  expect(resolveMarkdownLinkTarget('notes.md:12', '/repo/docs/README.md', '/repo')).toEqual({
+    kind: 'markdown',
+    absolutePath: '/repo/docs/notes.md',
+    relativePath: 'docs/notes.md',
+    line: 12,
+    column: undefined
+  })
+  expect(resolveMarkdownLinkTarget('Makefile:3:5', '/repo/README.md', '/repo')).toEqual({
+    kind: 'file',
+    uri: 'file:///repo/Makefile',
+    absolutePath: '/repo/Makefile',
+    relativePath: 'Makefile',
+    line: 3,
+    column: 5
+  })
 })
 
 describe('refuses trailing :line links that leave no file name', () => {

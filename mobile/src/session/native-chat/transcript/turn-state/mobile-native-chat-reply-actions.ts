@@ -1,0 +1,41 @@
+import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+
+function speaks(row: NativeChatMessage): boolean {
+  const { hasText, hasImages } = deriveNativeChatRowContent(row.blocks)
+  return row.role === 'assistant' && (hasText || hasImages)
+}
+
+/** Copy and ⋯ wait for each turn to settle, then sit under its last words only: a reply no later
+ *  reply outspeaks before the next turn or, without turn keys, the next user message. */
+export function mobileNativeChatReplyActionIndices(
+  rows: readonly NativeChatMessage[],
+  turnKeys: readonly (string | undefined)[],
+  inLiveWorkingTurn: (index: number) => boolean
+): ReadonlySet<number> {
+  const indices = new Set<number>()
+  const seenTurns = new Set<string>()
+  let laterKeylessSpeaker = false
+  for (let index = rows.length - 1; index >= 0; index -= 1) {
+    const turnKey = turnKeys[index]
+    const row = rows[index]!
+    if (turnKey === undefined) {
+      if (row.role === 'user') {
+        laterKeylessSpeaker = false
+      } else if (speaks(row)) {
+        if (!laterKeylessSpeaker && !inLiveWorkingTurn(index)) {
+          indices.add(index)
+        }
+        laterKeylessSpeaker = true
+      }
+      continue
+    }
+    if (speaks(row)) {
+      if (!seenTurns.has(turnKey) && !inLiveWorkingTurn(index)) {
+        indices.add(index)
+      }
+      seenTurns.add(turnKey)
+    }
+  }
+  return indices
+}

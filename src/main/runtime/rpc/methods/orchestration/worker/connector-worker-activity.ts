@@ -14,6 +14,7 @@ import { projectWorkerAttentionInput } from '../../../../orchestration/db/worker
 import { chatAssigneeSessionId } from '../../../../orchestration/workers/lifecycle/chat-assignee'
 import { resolveStructuredWorkerIdentity } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import { resolveStructuredWorkerForDispatch } from '../structured-workers/orchestration-structured-worker-lifecycle'
+import { ensureSessionWorkerRecords } from './observation/session-worker-observation'
 import {
   hasPendingQuestion,
   projectDispatchFleet,
@@ -56,7 +57,9 @@ export async function readConnectorWorkerActivity(
     return bySession
   }
   const now = Date.now()
-  const evidence = readDispatchFleetEvidence(runtime)
+  const candidateRows = candidates.map((candidate) => candidate.row)
+  await ensureSessionWorkerRecords(runtime, candidateRows)
+  const evidence = readDispatchFleetEvidence(runtime, candidateRows)
   const parties = prefetchedSessionParties(db, chatParties)
   const sessionOf = new Map(
     candidates.map((candidate) => [candidate.row.dispatchId, candidate.sessionId])

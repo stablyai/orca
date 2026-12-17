@@ -1,5 +1,8 @@
+import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
+
 export type KeyboardRedirectEvent = {
   key: string
+  code?: string
   ctrlKey: boolean
   metaKey: boolean
   shiftKey?: boolean
@@ -28,6 +31,10 @@ const KEY_OWNER_TARGET_SELECTOR = [
   '[data-native-chat-typing-redirect-ignore="true"]'
 ].join(',')
 
+export function ownsNativeChatKeys(target: EventTarget | null): boolean {
+  return targetMatches(target, KEY_OWNER_TARGET_SELECTOR)
+}
+
 export function shouldRedirectNativeChatTyping(
   event: KeyboardRedirectEvent,
   isMac: boolean
@@ -43,17 +50,14 @@ export function shouldRedirectNativeChatTyping(
   ) {
     return false
   }
-  if (targetMatches(event.target, KEY_OWNER_TARGET_SELECTOR)) {
+  if (ownsNativeChatKeys(event.target)) {
     return false
   }
   return event.key !== ' ' || !targetMatches(event.target, PRESSABLE_TARGET_SELECTOR)
 }
 
 export function shouldFocusNativeChatPaneFromPointerTarget(target: EventTarget | null): boolean {
-  return (
-    !targetMatches(target, PRESSABLE_TARGET_SELECTOR) &&
-    !targetMatches(target, KEY_OWNER_TARGET_SELECTOR)
-  )
+  return !targetMatches(target, PRESSABLE_TARGET_SELECTOR) && !ownsNativeChatKeys(target)
 }
 
 /** Unmodified editing keys outside inputs focus without inserting; modified delete/cut chords remain with the target. */
@@ -69,22 +73,23 @@ export function shouldFocusNativeChatComposerFromEditingKey(event: KeyboardRedir
   ) {
     return false
   }
-  return !targetMatches(event.target, KEY_OWNER_TARGET_SELECTOR)
+  return !ownsNativeChatKeys(event.target)
 }
 
 /** Focus input before the native paste following this platform chord arrives. */
 export function shouldFocusNativeChatInputForPaste(
   event: KeyboardRedirectEvent,
-  isMac: boolean
+  platform: NodeJS.Platform
 ): boolean {
   if (event.defaultPrevented || event.isComposing || event.altKey) {
     return false
   }
-  const chord = isMac
-    ? event.metaKey && !event.ctrlKey && event.key.toLowerCase() === 'v'
-    : (event.ctrlKey && !event.metaKey && event.key.toLowerCase() === 'v') ||
-      (event.shiftKey === true && !event.ctrlKey && !event.metaKey && event.key === 'Insert')
-  return chord && !targetMatches(event.target, KEY_OWNER_TARGET_SELECTOR)
+  const chord =
+    platform === 'darwin'
+      ? event.metaKey && !event.ctrlKey && keyTokenFromInput(event, platform) === 'V'
+      : (event.ctrlKey && !event.metaKey && keyTokenFromInput(event, platform) === 'V') ||
+        (event.shiftKey === true && !event.ctrlKey && !event.metaKey && event.key === 'Insert')
+  return chord && !ownsNativeChatKeys(event.target)
 }
 
 function targetMatches(target: EventTarget | null, selector: string): boolean {

@@ -16,10 +16,10 @@ const recover = (code: string, data?: unknown) =>
 describe('terminal prompt refusal recovery', () => {
   it('offers the retry ID only when the host may have written the prompt', () => {
     expect(recover('terminal_not_writable', { effectsApplied: false })).toBe(
-      'terminal_not_writable'
+      'The terminal is not accepting input; its process may have exited.'
     )
-    expect(recover('terminal_not_writable')).toContain(
-      'Re-issue the exact command with --retry-request request-1'
+    expect(recover('terminal_not_writable')).toMatch(
+      /^The terminal is not accepting input; its process may have exited\. .*Re-issue the exact command with --retry-request request-1/
     )
   })
 

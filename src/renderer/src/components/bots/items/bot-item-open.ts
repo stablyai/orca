@@ -2,9 +2,12 @@
 // names its bot and is taken once, by that bot's panel, however often panels remount.
 import { useEffect, useSyncExternalStore } from 'react'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
-import { readBots } from '@/lib/bot-catalog'
+import { openBotHome, readBots, refreshBotHost } from '@/lib/bot-catalog'
+import { runBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import { withBotThreadOpenNavigation } from '@/lib/agent-session/open/bot-thread-open-navigation'
 import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { readBotGroups } from '@/lib/bot-group-catalog-snapshot'
+import { routeBotOpen, runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -13,9 +16,9 @@ import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
 import { findBotByWorkspace } from '../bot-workspace'
 import { botItemPanel } from '../../../../../shared/bots/bot-item-number-panel'
 
-type Request = { bot: string; uid: string; ownerBotId?: string }
+export type BotItemOpenRequest = { bot: string; uid: string; ownerBotId?: string }
 
-let request: Request | null = null
+let request: BotItemOpenRequest | null = null
 const listeners = new Set<() => void>()
 
 function announce(): void {
@@ -23,6 +26,10 @@ function announce(): void {
 }
 
 export function openBotItem(bot: BotRef, uid: string, ownerBotId?: string): void {
+  const targetBot = readHostBots(bot.hostId).find((entry) => entry.id === bot.id)
+  if (targetBot && routeBotOpen(targetBot, { kind: 'item', uid })) {
+    return
+  }
   request = { bot: botRefKey(bot), uid, ownerBotId }
   useAppStore.getState().setRightSidebarTab('bot-activity')
   useAppStore.getState().setRightSidebarOpen(true)
@@ -52,8 +59,14 @@ export async function openBotItemNumber(
   home: { bot: BotRef; group: boolean },
   number: number,
   openPage: (bot: Bot) => boolean,
-  options: { always?: Bot; signal?: AbortSignal } = {}
+  options: { always?: Bot; signal?: AbortSignal; fromOwnerRouting?: boolean } = {}
 ): Promise<BotItemNumberOpen> {
+  if (!options.fromOwnerRouting && !home.group) {
+    const homeBot = readHostBots(home.bot.hostId).find((entry) => entry.id === home.bot.id)
+    if (homeBot && routeBotOpen(homeBot, { kind: 'itemNumber', number })) {
+      return 'opened'
+    }
+  }
   const shown = await callBotRpc<{ item: BotItem }>(home.bot, 'bots.items.owner.show', {
     item: String(number),
     newest: true
@@ -66,16 +79,57 @@ export async function openBotItemNumber(
   if (shown === undefined) {
     return 'unreachable'
   }
-  const target = shown && botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
-  if (!shown || !target) {
+  if (!shown) {
     return 'missing'
   }
-  const page = target.opensFirst ?? options.always
-  if (page && !openPage(page)) {
+  let target = botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
+  if (!target) {
+    await refreshBotHost(home.bot.hostId)
+    if (options.signal?.aborted) {
+      return 'cancelled'
+    }
+    target = botItemPanel(home, shown.item.owner.botId, readHostBots(home.bot.hostId))
+  }
+  if (!target) {
     return 'missing'
   }
-  openBotItem(target.panel, shown.item.uid, shown.item.owner.botId)
-  return 'opened'
+  const isSameHomeBot = target.panel.hostId === home.bot.hostId && target.panel.id === home.bot.id
+  const targetBot = readHostBots(target.panel.hostId).find((entry) => entry.id === target.panel.id)
+  if (
+    !(options.fromOwnerRouting && isSameHomeBot) &&
+    targetBot &&
+    routeBotOpen(targetBot, { kind: 'item', uid: shown.item.uid })
+  ) {
+    return 'opened'
+  }
+  const openLocally = (): BotItemNumberOpen => {
+    const page = target.opensFirst ?? options.always
+    if (page && !openPage(page)) {
+      return 'missing'
+    }
+    openBotItem(target.panel, shown.item.uid, shown.item.owner.botId)
+    return 'opened'
+  }
+  return options.fromOwnerRouting && isSameHomeBot
+    ? runFromOwnerRouting(openLocally)
+    : openLocally()
+}
+
+/** An item link's open: a newer click or navigation cancels it, so a late read can't pull focus
+ *  back. `openPage` shows a bot's page as the link's own navigation, which doesn't cancel it. */
+export function runBotItemLinkOpen(
+  key: readonly (string | number)[],
+  open: (signal: AbortSignal, openPage: (bot: Bot) => boolean) => Promise<void>,
+  options?: { supersede?: boolean }
+): Promise<void> {
+  return runBotThreadOpen(
+    JSON.stringify(key),
+    (signal) =>
+      withBotThreadOpenNavigation(signal, (navigate) =>
+        open(signal, (bot) => navigate(() => openBotHome(bot)))
+      ),
+    options
+  )
 }
 
 /** Whether `bot`'s panel is about to open straight into one item instead of showing its Items list. */
@@ -88,18 +142,31 @@ function subscribe(listener: () => void): () => void {
   return () => listeners.delete(listener)
 }
 
+/** The ask waiting for `bot`'s panel to take it, or null. */
+export function usePendingBotItemOpenRequest(bot: BotRef): BotItemOpenRequest | null {
+  const pending = useSyncExternalStore(subscribe, () => request)
+  return pending?.bot === botRefKey(bot) ? pending : null
+}
+
+/** Drops `ask` when the user stayed where they were instead of going to it, so nothing opens it later. */
+export function declineBotItemOpenRequest(ask: BotItemOpenRequest): void {
+  if (request === ask) {
+    request = null
+    announce()
+  }
+}
+
 /** Takes the ask for an item of `bot`, once, and hands its uid to `open`. */
 export function useBotItemOpenRequest(
   bot: BotRef,
   open: (uid: string, ownerBotId?: string) => void
 ): void {
-  const pending = useSyncExternalStore(subscribe, () => request)
-  const key = botRefKey(bot)
+  const pending = usePendingBotItemOpenRequest(bot)
   useEffect(() => {
-    if (pending && pending.bot === key && request === pending) {
+    if (pending && request === pending) {
       request = null
       announce()
       open(pending.uid, pending.ownerBotId)
     }
-  }, [pending, key, open])
+  }, [pending, open])
 }

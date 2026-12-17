@@ -4,7 +4,7 @@ import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useWorktreeRuntimeTarget } from '@/runtime/rpc/targets/use-worktree-runtime-target'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   canStopWorkspacePort,
   killWorkspacePortForTarget,
@@ -24,6 +24,7 @@ import {
 } from './WorktreeCardDetailSection'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { appStoreActions } from '@/store/actions'
 
 type WorktreeCardPortsProps = {
   ports: WorkspacePort[]
@@ -33,7 +34,7 @@ export function WorktreeCardPortsTrigger({
   ports
 }: WorktreeCardPortsProps): React.JSX.Element | null {
   const t = useTranslate()
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
 
   if (ports.length === 0) {
     return null
@@ -99,19 +100,21 @@ function PortAction({
   )
 }
 
-function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
+function WorktreePortRow({
+  port,
+  runtimeTarget
+}: {
+  port: WorkspacePort
+  runtimeTarget: RuntimeClientTarget
+}): React.JSX.Element {
   const t = useTranslate()
-  const settings = useAppStore((s) => s.settings)
   const localhostLabelRoute = useLocalhostLabelRouteForPort(port)
 
-  const createBrowserTab = useAppStore((s) => s.createBrowserTab)
-  const setRemoteBrowserPageHandle = useAppStore((s) => s.setRemoteBrowserPageHandle)
-  const replaceWorkspacePortScans = useAppStore((s) => s.replaceWorkspacePortScans)
-  const setWorkspacePortScanRefreshing = useAppStore((s) => s.setWorkspacePortScanRefreshing)
-  const recordFeatureInteraction = useAppStore((s) => s.recordFeatureInteraction)
-  const runtimeTarget = useWorktreeRuntimeTarget(
-    port.kind === 'workspace' ? port.owner.worktreeId : null
-  )
+  const createBrowserTab = appStoreActions.createBrowserTab
+  const setRemoteBrowserPageHandle = appStoreActions.setRemoteBrowserPageHandle
+  const replaceWorkspacePortScans = appStoreActions.replaceWorkspacePortScans
+  const setWorkspacePortScanRefreshing = appStoreActions.setWorkspacePortScanRefreshing
+  const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
   const processLabel =
     port.processName ??
     (port.pid
@@ -129,7 +132,7 @@ function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
       event.stopPropagation()
       recordFeatureInteraction('ports')
       const openInOrcaBrowser = resolvePortOpenInOrcaBrowser({
-        settings,
+        settings: useAppStore.getState().settings,
         // Only pointer clicks carry system-browser modifier intent; keyboard activation has detail zero.
         event: event.detail > 0 ? event : null,
         isMac: navigator.userAgent.includes('Mac')
@@ -159,8 +162,7 @@ function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
       localhostLabelRoute,
       recordFeatureInteraction,
       runtimeTarget,
-      setRemoteBrowserPageHandle,
-      settings
+      setRemoteBrowserPageHandle
     ]
   )
 
@@ -286,10 +288,13 @@ function WorktreePortRow({ port }: { port: WorkspacePort }): React.JSX.Element {
 }
 
 export function WorktreeCardPortsDetails({
-  ports
-}: WorktreeCardPortsProps): React.JSX.Element | null {
+  ports,
+  runtimeTarget
+}: WorktreeCardPortsProps & {
+  runtimeTarget: RuntimeClientTarget | null
+}): React.JSX.Element | null {
   const t = useTranslate()
-  if (ports.length === 0) {
+  if (!runtimeTarget || ports.length === 0) {
     return null
   }
 
@@ -306,7 +311,7 @@ export function WorktreeCardPortsDetails({
       </div>
       <WorktreeCardDetailSectionContent className="space-y-0.5">
         {ports.map((port) => (
-          <WorktreePortRow key={port.id} port={port} />
+          <WorktreePortRow key={port.id} port={port} runtimeTarget={runtimeTarget} />
         ))}
       </WorktreeCardDetailSectionContent>
     </WorktreeCardDetailSection>

@@ -1,10 +1,7 @@
 // Budgeted context handoff and option/permission sanitization for in-chat harness switches.
 import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 
-import {
-  AGENT_JOURNAL_THREAD_SCOPE,
-  type AgentJournalMessageItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -21,6 +18,7 @@ import {
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { isAgentSessionInteractionMode } from '../../../../shared/agent-session/options/permissions/agent-session-interaction-mode'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode-option-id'
+import { isAgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import {
   agentChatPermissionModes,
@@ -28,10 +26,7 @@ import {
 } from '../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
-import {
-  agentSessionSendCarriesStoppedHistory,
-  messageWords
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { formatAgentSessionHandoffState } from '../../../../shared/native-chat/transcript/agent-session-handoff-state'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
 import {
   readMissingContinuedExcerpts,
@@ -138,11 +133,9 @@ export function resolveCompatiblePermissionMode(
   if (accepts(explicitMode)) {
     return explicitMode
   }
-  // Never silently carry full-access across providers; require per-destination opt-in.
-  if (currentMode === 'full-access') {
-    return accepts('ask') ? 'ask' : undefined
-  }
-  return accepts(currentMode) ? currentMode : undefined
+  return isAgentChatPermissionChoice(currentMode)
+    ? savedChatPermissionMode(supported, currentMode)
+    : undefined
 }
 
 // 'own' defers to the agent's own configuration, which can be unrestricted.
@@ -293,35 +286,37 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   const priorSubmissions = context.submissions.filter(
     (submission) => submission.clientMessageId !== currentClientMessageId
   )
-  const messages = projectStructuredAgentSessionMessages(
-    priorItems,
-    [],
-    priorSubmissions,
-    projectSavedChatContextItems
-  )
-  const excerpt = buildAgentSessionHandoffContext(messages).trim()
-  if (!excerpt) {
+  const project = (entries: typeof priorItems) =>
+    projectStructuredAgentSessionMessages(
+      entries,
+      [],
+      priorSubmissions,
+      projectSavedChatContextItems
+    )
+  const stateMessages = project(priorItems)
+  const excerptItems = priorItems.filter((item) => item.body.kind !== 'status')
+  const excerptMessages =
+    excerptItems.length === priorItems.length ? stateMessages : project(excerptItems)
+  const goalSource = await journal.reads.threadGoalSource()
+  const id = goalSource.row?.identity
+  const goalProvider =
+    id?.provider === 'legacy' ? id.agent : id && id.provider !== 'orca' ? id.provider : null
+  const stateHeader = formatAgentSessionHandoffState({
+    goal: goalSource.goal,
+    goalProvider,
+    messages: stateMessages
+  })
+  const excerpt = buildAgentSessionHandoffContext(
+    excerptMessages,
+    stateHeader ? stateHeader.length + 2 : 0
+  ).trim()
+  if (!excerpt && !stateHeader) {
     return null
   }
-  return [PROVIDER_HANDOFF_PREAMBLE, excerpt, PROVIDER_HANDOFF_CLOSER].join('\n\n')
-}
-
-/** Prepends handoff context to the outgoing prompt without altering the persisted journal item. */
-export function withProviderHandoffContext(
-  body: AgentJournalMessageItem,
-  handoffText: string
-): AgentJournalMessageItem {
-  if (!handoffText) {
-    return body
-  }
-  if (agentSessionSendCarriesStoppedHistory(body)) {
-    return {
-      ...body,
-      blocks: [{ type: 'text', text: [handoffText, messageWords(body)].join('\n\n') }]
-    }
-  }
-  return {
-    ...body,
-    blocks: [{ type: 'text', text: handoffText }, ...body.blocks]
-  }
+  return [
+    PROVIDER_HANDOFF_PREAMBLE,
+    ...(stateHeader ? [stateHeader] : []),
+    ...(excerpt ? [excerpt] : []),
+    PROVIDER_HANDOFF_CLOSER
+  ].join('\n\n')
 }

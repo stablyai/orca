@@ -11,6 +11,7 @@ import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
+import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import {
   addPortForward,
   portForwardOwnerKey,
@@ -199,7 +200,7 @@ function PortForwardForm({
           : addPortForward(owner, change))
         onClose()
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = readIpcErrorDetail(err) ?? String(err)
         if (msg.includes('EADDRINUSE') || msg.includes('already in use')) {
           setError(
             translate(
@@ -294,7 +295,7 @@ function PortForwardForm({
         </label>
       </div>
 
-      {error && <div className="text-[11px] text-destructive">{error}</div>}
+      {error && <div className="text-[11px] text-destructive wrap-anywhere">{error}</div>}
 
       <div className="flex justify-end gap-2">
         <Button type="button" variant="outline" size="sm" onClick={onClose}>

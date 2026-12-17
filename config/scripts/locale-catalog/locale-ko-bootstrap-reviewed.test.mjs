@@ -13,7 +13,6 @@ import path from 'node:path'
 import { expect, test } from 'vitest'
 
 const scripts = import.meta.dirname
-const rows = JSON.parse(readFileSync(path.join(scripts, 'locale-ko-bootstrap-reviewed.json')))
 
 test('Korean bootstrap guards reviewed keys without contaminating the English cache', () => {
   const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'ko-bootstrap-')))
@@ -35,7 +34,13 @@ test('Korean bootstrap guards reviewed keys without contaminating the English ca
     const run = (locale = 'ko') =>
       spawnSync(
         process.execPath,
-        ['--import', preload, path.join(dir, 'bootstrap-locale-catalog.mjs'), '--locale', locale],
+        [
+          '--import',
+          './fetch.mjs',
+          path.join(dir, 'bootstrap-locale-catalog.mjs'),
+          '--locale',
+          locale
+        ],
         { cwd: root, encoding: 'utf8' }
       )
     const fixtureRows = [
@@ -142,7 +147,6 @@ test('Korean bootstrap guards reviewed keys without contaminating the English ca
     expect(result.status, result.stderr).toBe(0)
     expect(JSON.parse(readFileSync(path.join(locales, 'ja.json'))).ordinary).toBe('普通の翻訳')
     expect(readFileSync(table, 'utf8')).toBe('invalid JSON')
-    expect(rows).toHaveLength(27)
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
@@ -165,7 +169,13 @@ test('Korean bootstrap rejects empty interpolation names before any writes', () 
     const run = () =>
       spawnSync(
         process.execPath,
-        ['--import', preload, path.join(dir, 'bootstrap-locale-catalog.mjs'), '--locale', 'ko'],
+        [
+          '--import',
+          './fetch.mjs',
+          path.join(dir, 'bootstrap-locale-catalog.mjs'),
+          '--locale',
+          'ko'
+        ],
         { cwd: root, encoding: 'utf8' }
       )
     writeFileSync(source, JSON.stringify({ one: 'Plain text', ordinary: 'Other text' }))

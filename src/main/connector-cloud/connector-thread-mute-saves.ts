@@ -22,11 +22,15 @@ export class ThreadMuteUnconfirmedError extends Error {
 }
 
 const saving = new Map<string, Promise<unknown>>()
-const idOf = (key: ConnectorConversation) => JSON.stringify([key.source, key.externalId])
+const idOf = (key: { source: string; externalId: string }) =>
+  JSON.stringify([key.source, key.externalId])
 
 /** The thread's mute still on its way to disk, if one is: a reply waits for it, so none is silenced
  *  by a mute that then fails to save. */
-export function threadMuteSaving(key: ConnectorConversation): Promise<unknown> | undefined {
+export function threadMuteSaving(key: {
+  source: string
+  externalId: string
+}): Promise<unknown> | undefined {
   return saving.get(idOf(key)) ?? reserved.get(idOf(key))
 }
 
@@ -59,14 +63,20 @@ export function threadMuteSaves(
     // in memory): nothing new to write, but it is answered only once a flush says it is on disk.
     if (!writeLinkFact(store, key, { muted: muted ? true : undefined, leaveLine })) {
       try {
-        await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+        await store.flushPendingOrThrowAsync?.({
+          drainToStableGeneration: false,
+          trackedOnly: true
+        })
       } catch (error) {
         throw new ThreadMuteUnconfirmedError(error)
       }
       return
     }
     const id = idOf(key)
-    const flushed = store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+    const flushed = store.flushPendingOrThrowAsync?.({
+      drainToStableGeneration: false,
+      trackedOnly: true
+    })
     const settled = Promise.resolve(flushed).catch(() => undefined)
     saving.set(id, settled)
     try {

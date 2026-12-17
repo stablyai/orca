@@ -83,6 +83,7 @@ export function hostBotGroupRow(input: {
   group: BotGroup
   /** The host the room runs on, named on its row when it is a server rather than the paired computer. */
   hostId: ExecutionHostId
+  hostKey?: string
   hostLabel: string
   /** The server's down word while offline; dims the row and hides live status. */
   offline?: string
@@ -106,7 +107,7 @@ export function hostBotGroupRow(input: {
         members: botGroupMemberBots(group, input.bots).map((bot) => ({
           id: bot.id,
           name: bot.name,
-          avatar: mobileBotAvatarSource(bot)
+          avatar: mobileBotAvatarSource(bot, input.hostKey)
         })),
         dot: input.offline
           ? null

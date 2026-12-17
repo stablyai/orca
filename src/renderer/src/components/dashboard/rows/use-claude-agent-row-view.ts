@@ -3,6 +3,7 @@ import { useCallback, useSyncExternalStore } from 'react'
 import type { DashboardAgentRow } from './dashboard-agent-row'
 import { useFocusedAgentPaneKey } from '@/components/sidebar/workspace-card/activity/focused-agent-row-highlight'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import {
@@ -26,11 +27,11 @@ export function useClaudeAgentRowView(agent: DashboardAgentRow) {
   const environmentId = useAppStore((state) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(state, agent.tab.worktreeId)
   )
-  const revision = useAppStore((state) => {
+  const revision = useAppStoreKey('runtimeEnvironments', (runtimeEnvironments) => {
     if (!environmentId) {
       return undefined
     }
-    const environment = state.runtimeEnvironments.find((item) => item.id === environmentId)
+    const environment = runtimeEnvironments.find((item) => item.id === environmentId)
     return environment?.pairingRevision ?? environment?.createdAt
   })
   const enabled = agentType === 'claude' && !structuredHostOwned

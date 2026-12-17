@@ -6,13 +6,17 @@ import type {
 import type { TabsSlice, TabsSliceGet, TabsSliceSet } from './tabs-slice-contract'
 import { isPaneColumnSplitDropNoOp } from '../../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
 import {
-  collapseWorktreeGroupLayout,
   buildSplitNode,
+  removeGroupLayoutLeaf,
   replaceLeaf
 } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import { buildActiveSurfacePatch } from './tabs-surface'
 import { findGroupAndWorktree, findGroupForTab, findTabAndWorktree } from './tab-group-state'
-import { pickNextActiveTab, pushRecentTabId, sanitizeRecentTabIds } from './tab-selection-history'
+import {
+  pickNextActiveTab,
+  recordRecentTabActivation,
+  sanitizeRecentTabIds
+} from './tab-selection-history'
 import { dedupeTabOrder } from '../../../../../shared/workspace-layout/tab-groups/tab-order'
 import {
   replaceRecordEntries,
@@ -62,9 +66,8 @@ export function createTabsDropActions(
         moved = true
 
         let nextGroups = state.groupsByWorktree[worktreeId] ?? []
-        // Pending writes to this worktree's layout and active-group entries; null deletes the layout.
+        // Pending write to this worktree's layout entry; null deletes it.
         let nextLayout: TabGroupLayoutNode | null | undefined
-        let nextActiveGroupId: string | undefined
         let resolvedTargetGroupId = target.groupId
 
         if (target.splitDirection) {
@@ -90,7 +93,6 @@ export function createTabsDropActions(
           resolvedTargetGroupId = newGroupId
           nextGroups = [...nextGroups, newGroup]
           nextLayout = replaceLeaf(currentLayout, target.groupId, replacement)
-          nextActiveGroupId = newGroupId
         }
 
         const dedupedSourceGroupOrder = dedupeTabOrder(sourceGroup.tabOrder)
@@ -132,8 +134,10 @@ export function createTabsDropActions(
               ...group,
               activeTabId: tabId,
               tabOrder: targetOrder,
-              recentTabIds: pushRecentTabId(
-                sanitizeRecentTabIds(group.recentTabIds, targetOrder),
+              recentTabIds: recordRecentTabActivation(
+                group.recentTabIds,
+                targetOrder,
+                group.activeTabId,
                 tabId
               )
             }
@@ -146,27 +150,18 @@ export function createTabsDropActions(
           const currentLayout =
             nextLayout === undefined ? state.layoutByWorktree[worktreeId] : nextLayout
           if (currentLayout) {
-            const collapsed = collapseWorktreeGroupLayout(
-              currentLayout,
-              nextActiveGroupId ?? state.activeGroupIdByWorktree[worktreeId],
-              sourceGroup.id,
-              resolvedTargetGroupId
-            )
-            nextLayout = collapsed.layout
-            nextActiveGroupId = collapsed.activeGroupId
+            nextLayout = removeGroupLayoutLeaf(currentLayout, sourceGroup.id)
           }
-        } else {
-          nextActiveGroupId = resolvedTargetGroupId
         }
 
         const nextLayoutByWorktree =
           nextLayout === undefined
             ? state.layoutByWorktree
             : replaceRecordEntries(state.layoutByWorktree, [[worktreeId, nextLayout]])
-        const nextActiveGroupIdByWorktree =
-          nextActiveGroupId === undefined
-            ? state.activeGroupIdByWorktree
-            : replaceRecordEntries(state.activeGroupIdByWorktree, [[worktreeId, nextActiveGroupId]])
+        // Why: the dropped tab is the target's active tab, so the target takes focus even when the emptied source's layout sibling is another group.
+        const nextActiveGroupIdByWorktree = replaceRecordEntries(state.activeGroupIdByWorktree, [
+          [worktreeId, resolvedTargetGroupId]
+        ])
         const nextUnifiedTabsByWorktree = replaceTabBuckets(state.unifiedTabsByWorktree, [
           [
             worktreeId,

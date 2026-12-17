@@ -2,6 +2,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseUsageNumber } from '../usage-number'
 
 export type MiniMaxUsageItem = {
   model_name?: unknown
@@ -57,17 +58,6 @@ function clampPercent(value: number): number {
   return Math.max(0, Math.min(100, Math.round(value)))
 }
 
-function asNumber(value: unknown): number | null {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return value
-  }
-  if (typeof value === 'string' && value.trim()) {
-    const parsed = Number(value)
-    return Number.isFinite(parsed) ? parsed : null
-  }
-  return null
-}
-
 export function parseMiniMaxModels(models: MiniMaxModelList): string[] {
   if (Array.isArray(models)) {
     const parsed = models.map((model) => model.trim()).filter(Boolean)
@@ -94,9 +84,9 @@ export function parseMiniMaxUsageItem(value: unknown): MiniMaxUsageSnapshot | nu
   }
   const item: MiniMaxUsageItem = value
   const modelName = typeof item.model_name === 'string' ? item.model_name : null
-  const remainingPercent = asNumber(item.current_interval_remaining_percent)
-  const startTime = asNumber(item.start_time)
-  const endTime = asNumber(item.end_time)
+  const remainingPercent = parseUsageNumber(item.current_interval_remaining_percent)
+  const startTime = parseUsageNumber(item.start_time)
+  const endTime = parseUsageNumber(item.end_time)
   if (!modelName || remainingPercent === null || startTime === null || endTime === null) {
     return null
   }
@@ -111,12 +101,12 @@ export function parseMiniMaxUsageItem(value: unknown): MiniMaxUsageSnapshot | nu
 }
 
 export function parseMiniMaxWeeklyWindow(item: MiniMaxUsageItem): RateLimitWindow | null {
-  const weeklyRemaining = asNumber(item.current_weekly_remaining_percent)
+  const weeklyRemaining = parseUsageNumber(item.current_weekly_remaining_percent)
   if (weeklyRemaining === null) {
     return null
   }
   // weekly_remains_time uses the session remains_time duration units.
-  const weeklyRemainsMs = asNumber(item.weekly_remains_time)
+  const weeklyRemainsMs = parseUsageNumber(item.weekly_remains_time)
   return {
     usedPercent: clampPercent(100 - weeklyRemaining),
     windowMinutes: MINIMAX_WEEKLY_WINDOW_MINUTES,

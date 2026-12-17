@@ -8,7 +8,10 @@ import type { CmdJQuickAction } from './quick-actions'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
 import {
   cmdJPaletteTokenScore,
+  isCmdJPaletteQueryLongEnough,
   isCmdJPaletteQueryOverTokenLimit,
+  isCmdJPaletteSingleCharacterQuery,
+  keepCmdJPaletteTitleStartCandidates,
   normalizeCmdJPaletteQuery,
   uniqueCmdJPaletteQueryTokens,
   uniqueNormalizedCmdJPaletteKeywords
@@ -256,6 +259,21 @@ function compareRanked(a: RankedResult, b: RankedResult): number {
   return a.result.id.localeCompare(b.result.id)
 }
 
+export function prepareCmdJMiddleQuery(query: string) {
+  if (isCmdJPaletteQueryTooLarge(query)) {
+    return null
+  }
+  const normalizedQuery = normalizeCmdJPaletteQuery(query)
+  if (
+    !isCmdJPaletteQueryLongEnough(normalizedQuery) ||
+    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
+  ) {
+    return null
+  }
+  const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
+  return queryTokens.length > 0 ? { normalizedQuery, queryTokens } : null
+}
+
 export function rankCmdJMiddleResults({
   query,
   settingsResults,
@@ -265,20 +283,18 @@ export function rankCmdJMiddleResults({
   settingsResults: readonly CmdJSettingsResult[]
   actionResults: readonly CmdJActionResult[]
 }): CmdJRankedMiddleResult[] {
-  if (isCmdJPaletteQueryTooLarge(query)) {
+  const prepared = prepareCmdJMiddleQuery(query)
+  if (!prepared) {
     return []
   }
-  const normalizedQuery = normalizeCmdJPaletteQuery(query)
-  if (normalizedQuery.length < 2 || isCmdJPaletteQueryOverTokenLimit(normalizedQuery)) {
-    return []
-  }
-  const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
+  const { normalizedQuery, queryTokens } = prepared
   const settings = settingsResults
   const actions = actionResults
   const actionVerbKeywords = actions.flatMap((action) => action.verbKeywords)
   const settingsConfigKeywords = settings.flatMap((setting) => setting.configKeywords)
+  const isSingleCharacter = isCmdJPaletteSingleCharacterQuery(normalizedQuery)
 
-  return [...settings, ...actions]
+  return keepCmdJPaletteTitleStartCandidates(normalizedQuery, [...settings, ...actions])
     .map((candidate) =>
       rankingForCandidate(
         normalizedQuery,
@@ -290,5 +306,8 @@ export function rankCmdJMiddleResults({
     )
     .filter((entry): entry is RankedResult => entry !== null)
     .sort(compareRanked)
-    .map((entry) => ({ ...entry.result, qualityClass: middleRuleQualityClass(entry.rule) }))
+    .map((entry) => ({
+      ...entry.result,
+      qualityClass: isSingleCharacter ? 'partial-evidence' : middleRuleQualityClass(entry.rule)
+    }))
 }
