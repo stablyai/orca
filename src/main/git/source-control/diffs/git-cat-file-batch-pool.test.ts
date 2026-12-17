@@ -19,7 +19,7 @@ import {
   withGitCatFileBatchPoolSuspended
 } from './git-cat-file-batch-pool'
 import { GitCatFileBatchParser } from './git-cat-file-batch-framing'
-import { hasTextconvDriver } from './textconv-driver'
+import { findTextconvDriver } from './textconv-driver'
 import { parseStampedGitConfigList } from '../input-stamps/stamped-git-config-parser'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 import { parseIncludedConfigPaths } from '../../../github/repositories/local-git-config-include-parser'
@@ -429,12 +429,12 @@ describe('git-cat-file-batch-pool & git read-cache invalidation invariants', () 
     // Advance clock >2s past config mtime/ctime to exercise warm stamped cache hits and invalidation.
     vi.useFakeTimers({ shouldAdvanceTime: true })
     advancePastRacyMargin()
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
+    expect(await findTextconvDriver(dir, 'a.secret')).toBeNull()
+    expect(await findTextconvDriver(dir, 'a.secret')).toBeNull()
     git(dir, ['config', 'diff.MyConv.textconv', 'cat'])
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(true)
+    expect(await findTextconvDriver(dir, 'a.secret')).toBe('MyConv')
     git(dir, ['config', '--unset', 'diff.MyConv.textconv'])
-    expect(await hasTextconvDriver(dir, 'a.secret')).toBe(false)
+    expect(await findTextconvDriver(dir, 'a.secret')).toBeNull()
 
     // Real-timer (<2s) same-byte-length global insteadOf rewrite exercises the SHA-256 racy-write hash path.
     vi.useRealTimers()

@@ -1,4 +1,5 @@
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { isFloatingWorkspaceId } from '../../../shared/workspace/identity/floating-workspace-worktree'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentSessionRewindCheckpointAvailability,
@@ -246,8 +247,20 @@ export function createStructuredAgentSessionRewindCheckpoints(
     },
     checkRewindCheckpoint: (sessionId, itemId, signal) =>
       getService().checkRewindCheckpoint({ sessionId, itemId, isWorkspaceBusy, signal }),
-    turnDiffBounds: (sessionId, itemId, signal, filePath) =>
-      getService().turnDiffBounds({ sessionId, itemId, filePath, signal }),
+    turnDiffBounds: (sessionId, itemId, signal, filePath) => {
+      const record = readHost().deps.store.getRecord(sessionId)
+      return getService().turnDiffBounds({
+        sessionId,
+        itemId,
+        filePath,
+        signal,
+        // Why: a chat's files are named from its session's directory, unless it was adopted from a
+        // sub-folder of its workspace, from whose root they are then named.
+        fromSessionDirectory:
+          record?.launchDirectory === undefined ||
+          isFloatingWorkspaceId(record.location.workspaceId)
+      })
+    },
     preflightRestoreForRewind: (sessionId, itemId) =>
       getService().preflightRestoreForRewind({ sessionId, itemId, isWorkspaceBusy }),
     restoreForRewind: (sessionId, itemId, operationId) => {

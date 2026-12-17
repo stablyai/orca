@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -23,6 +23,7 @@ const realPlatform = process.platform
 
 afterEach(async () => {
   Object.defineProperty(process, 'platform', { value: realPlatform })
+  delete process.env.GIT_ATTR_SOURCE
   vi.useRealTimers()
   if (repo) {
     await removeTree(repo)
@@ -126,47 +127,168 @@ it.skipIf(process.platform === 'win32')(
     await writeFile(join(dir, '.gitattributes'), '*.txt diff=upper\n')
     // Git appends the file's path to a textconv command, which therefore ends in a redirect.
     await git(['config', 'diff.upper.textconv', 'tr a-z A-Z <'])
+    // A driver that caches its output must keep that cache whole through the reads below.
+    await git(['config', 'diff.upper.cachetextconv', 'true'])
     await writeFile(join(dir, 'conv.txt'), 'abc\n')
     await git(['add', '.'])
     await commitFixture(git)
     const head = (await git(['rev-parse', 'HEAD'])).stdout.trim()
     // No trailing newline exercises Git's "\ No newline at end of file" marker.
     await writeFile(join(dir, 'conv.txt'), 'abc\ndef')
+    const against = (
+      parentOid: string,
+      filePath: string,
+      options: Parameters<typeof getCommitDiff>[2] = {}
+    ) => getCommitDiff(dir, { commitOid: null, parentOid, filePath }, options)
 
-    expect(
-      await getCommitDiff(dir, { commitOid: null, parentOid: head, filePath: 'conv.txt' })
-    ).toMatchObject({ kind: 'text', originalContent: 'ABC\n', modifiedContent: 'ABC\nDEF' })
-
-    await writeFile(join(dir, 'conv.txt'), 'abc\n\ndef\n')
-    await git(['add', '.'])
-    await commitFixture(git)
-    const spaced = (await git(['rev-parse', 'HEAD'])).stdout.trim()
-    // A blank context line survives a setting that makes Git print it empty.
-    await git(['config', 'diff.suppressBlankEmpty', 'true'])
-    await writeFile(join(dir, 'conv.txt'), 'abc\n\nDEF more\n')
-    expect(
-      await getCommitDiff(dir, { commitOid: null, parentOid: spaced, filePath: 'conv.txt' })
-    ).toMatchObject({
+    expect(await against(head, 'conv.txt')).toMatchObject({
       kind: 'text',
-      originalContent: 'ABC\n\nDEF\n',
+      originalContent: 'ABC\n',
+      modifiedContent: 'ABC\nDEF'
+    })
+
+    // A file removed from the index but still on disk is the live file, never a deletion.
+    await git(['rm', '-q', '--cached', 'conv.txt'])
+    await writeFile(join(dir, 'conv.txt'), 'abc\n\ndef more\n')
+    expect(await against(head, 'conv.txt')).toMatchObject({
+      kind: 'text',
+      originalContent: 'ABC\n',
       modifiedContent: 'ABC\n\nDEF MORE\n'
     })
 
+    // A symlink in place of the file is its target, as the read-only side reader shows it.
+    await rm(join(dir, 'conv.txt'))
+    await symlink('new.txt', join(dir, 'conv.txt'))
+    expect(await against(head, 'conv.txt')).toMatchObject({
+      kind: 'text',
+      originalContent: 'abc\n',
+      modifiedContent: 'new.txt'
+    })
+    await rm(join(dir, 'conv.txt'))
+
     // A file the parent lacks, tracked or not, is converted too.
     await writeFile(join(dir, 'new.txt'), 'hello\n')
-    expect(
-      await getCommitDiff(dir, { commitOid: null, parentOid: spaced, filePath: 'new.txt' })
-    ).toMatchObject({ kind: 'text', originalContent: '', modifiedContent: 'HELLO\n' })
+    expect(await against(head, 'new.txt')).toMatchObject({
+      kind: 'text',
+      originalContent: '',
+      modifiedContent: 'HELLO\n'
+    })
+
+    // A driver's single-byte output takes the diff's encoding, which is what keeps its two sides apart.
+    await writeFile(join(dir, '.gitattributes'), '*.txt diff=upper\n*.bin diff=cat\n')
+    await git(['config', 'diff.cat.textconv', 'cat'])
+    await git(['config', 'diff.cat.cachetextconv', 'true'])
+    await writeFile(join(dir, 'cafe.bin'), Buffer.from('caf\xe9\n', 'latin1'))
+    await writeFile(join(dir, 'conv.txt'), 'abc\n\ndef more\n')
+    await git(['add', '.'])
+    await commitFixture(git)
+    const spaced = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    await writeFile(join(dir, 'cafe.bin'), Buffer.from('caf\xe8\n', 'latin1'))
+    expect(await against(spaced, 'cafe.bin', { fileEncoding: 'windows1252' })).toMatchObject({
+      kind: 'text',
+      originalContent: 'café\n',
+      modifiedContent: 'cafè\n'
+    })
+    // Each driver's cache must stay readable: a notes ref to objects no store keeps makes this fail.
+    for (const driver of ['upper', 'cat']) {
+      await expect(git(['notes', `--ref=textconv/${driver}`, 'list'])).resolves.toBeDefined()
+    }
+
+    // A checkout filter gives the stored form back as the file's own bytes, so both sides still convert.
+    await writeFile(
+      join(dir, '.gitattributes'),
+      '*.txt diff=upper\n*.bin diff=cat\nfiltered.txt filter=quote\n'
+    )
+    await git(['config', 'filter.quote.clean', "sed 's/^> //'"])
+    await git(['config', 'filter.quote.smudge', "sed 's/^/> /'"])
+    await writeFile(join(dir, 'filtered.txt'), '> before\n')
+    await git(['add', '--', 'filtered.txt'])
+    await commitFixture(git)
+    const quoted = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    expect(await against(quoted, 'filtered.txt')).toMatchObject({
+      kind: 'text',
+      originalContent: '> BEFORE\n',
+      modifiedContent: '> BEFORE\n'
+    })
+
+    // Attributes held by a tree reach the scratch store through the repository's own objects.
+    await git(['rm', '-q', '--cached', '.gitattributes'])
+    await rm(join(dir, '.gitattributes'))
+    process.env.GIT_ATTR_SOURCE = quoted
+    expect(await against(quoted, 'conv.txt')).toMatchObject({
+      kind: 'text',
+      originalContent: 'ABC\n\nDEF MORE\n',
+      modifiedContent: 'ABC\n\nDEF MORE\n'
+    })
+    delete process.env.GIT_ATTR_SOURCE
+    await git(['checkout', 'HEAD', '--', '.gitattributes'])
+
+    // A file gone from disk is an empty side, so its stored side keeps the driver's text.
+    await rm(join(dir, 'conv.txt'))
+    expect(await against(quoted, 'conv.txt')).toMatchObject({
+      kind: 'text',
+      originalContent: 'ABC\n\nDEF MORE\n',
+      modifiedContent: ''
+    })
+    await git(['checkout', 'HEAD', '--', 'conv.txt'])
+
+    // `git diff` hands the driver the file as it lies on disk. Where checkout would give the stored
+    // form back as other bytes, the file is shown as stored instead of converted.
+    await writeFile(
+      join(dir, '.gitattributes'),
+      '*.txt diff=upper\n*.bin diff=cat\nfiltered.txt filter=quote\nflipped.txt filter=flip\n'
+    )
+    await git(['config', 'filter.flip.clean', 'sed s/X//'])
+    await git(['config', 'filter.flip.smudge', 'sed s/^/S/'])
+    await writeFile(join(dir, 'flipped.txt'), 'one\n')
+    await git(['add', '.'])
+    await commitFixture(git)
+    const flipped = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    await writeFile(join(dir, 'flipped.txt'), 'Xtwo\n')
+    expect(await against(flipped, 'flipped.txt')).toMatchObject({
+      kind: 'text',
+      originalContent: 'Sone\n',
+      modifiedContent: 'Xtwo\n'
+    })
 
     // A failing driver leaves the stored bytes, as the textconv reader always has.
     await git(['config', 'diff.upper.textconv', 'definitely-missing-command <'])
-    expect(
-      await getCommitDiff(dir, { commitOid: null, parentOid: spaced, filePath: 'conv.txt' })
-    ).toMatchObject({
+    const stored = {
       kind: 'text',
-      originalContent: 'abc\n\ndef\n',
-      modifiedContent: 'abc\n\nDEF more\n'
+      originalContent: 'abc\n\ndef more\n',
+      modifiedContent: 'abc\n\ndef more\n'
+    }
+    expect(await against(spaced, 'conv.txt')).toMatchObject(stored)
+
+    // So does a conversion past the byte cap.
+    await git(['config', 'diff.upper.textconv', "head -c 12582912 /dev/zero | tr '\\0' a <"])
+    expect(await against(spaced, 'conv.txt')).toMatchObject(stored)
+
+    // A store with alternates of its own gets no scratch store, and the read then writes nothing into it.
+    await git(['config', 'diff.upper.textconv', 'tr a-z A-Z <'])
+    await mkdir(join(dir, 'empty-objects'), { recursive: true })
+    await mkdir(join(dir, '.git', 'objects', 'info'), { recursive: true })
+    await writeFile(
+      join(dir, '.git', 'objects', 'info', 'alternates'),
+      `${join(dir, 'empty-objects')}\n`
+    )
+    await writeFile(join(dir, 'conv.txt'), 'abc\n\ndef more\nadded later\n')
+    const looseObjects = async () =>
+      (await readdir(join(dir, '.git', 'objects'), { recursive: true })).filter((entry) =>
+        /^[0-9a-f]{2}[/\\][0-9a-f]{38,62}$/.test(entry)
+      ).length
+    const objectsBefore = await looseObjects()
+    expect(await against(quoted, 'conv.txt')).toMatchObject({
+      kind: 'text',
+      originalContent: 'abc\n\ndef more\n',
+      modifiedContent: 'abc\n\ndef more\nadded later\n'
     })
+    expect(await looseObjects()).toBe(objectsBefore)
+
+    // Every scratch store went with its read.
+    expect(
+      (await readdir(join(dir, '.git', 'objects'))).filter((name) => name.startsWith('tmp_objdir-'))
+    ).toEqual([])
   }
 )
 
@@ -217,6 +339,24 @@ it.skipIf(process.platform === 'win32')(
     })
     await git(['config', '--unset', 'core.autocrlf'])
     expect(await getDiff(dir, 't.txt', false)).toMatchObject(plain)
+
+    // Attributes a tree holds move while no file changes; no earlier answer may outlive that.
+    await writeFile(join(dir, 't.txt'), '$Id$\n')
+    await writeFile(join(dir, '.gitattributes'), 't.txt ident\n')
+    await git(['add', '--', 't.txt', '.gitattributes'])
+    await commitFixture(git)
+    const withIdent = (await git(['rev-parse', 'HEAD'])).stdout.trim()
+    await git(['branch', 'attr-source', 'HEAD~1'])
+    await git(['rm', '-q', '--cached', '.gitattributes'])
+    await rm(join(dir, '.gitattributes'))
+    process.env.GIT_ATTR_SOURCE = 'attr-source'
+    expect(await getDiff(dir, 't.txt', false)).toMatchObject({
+      kind: 'text',
+      originalContent: '$Id$\n',
+      modifiedContent: '$Id$\n'
+    })
+    await git(['update-ref', 'refs/heads/attr-source', withIdent])
+    expect((await getDiff(dir, 't.txt', false)).originalContent).toContain('$Id: ')
   }
 )
 

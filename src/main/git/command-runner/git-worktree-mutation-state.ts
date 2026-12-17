@@ -16,6 +16,7 @@ const WORKTREE_NEUTRAL_SUBCOMMANDS = new Set([
   'push',
   'ls-remote',
   'merge-tree',
+  'hash-object',
   'write-tree',
   'commit-tree',
   'update-ref'

@@ -231,9 +231,10 @@ describe('RewindCheckpointService', () => {
     await baseline('orca:send:m1')
     await writeFile(path.join(session, 'inside.txt'), 'v2-agent\n', 'utf8')
     await writeFile(path.join(repo, 'outside.txt'), 'v2-agent\n', 'utf8')
+    // Ignored while both checkpoints were taken, so neither holds it.
+    await writeFile(path.join(session, 'ignored.tmp'), 'ignored\n', 'utf8')
     await baseline('orca:send:m2')
     await writeFile(path.join(session, 'inside.txt'), 'v3-agent\n', 'utf8')
-    await writeFile(path.join(session, 'ignored.tmp'), 'ignored\n', 'utf8')
     await writeFile(path.join(session, 'staged-new.txt'), 'staged\n', 'utf8')
     await git(session, ['add', 'staged-new.txt'])
 
@@ -249,6 +250,26 @@ describe('RewindCheckpointService', () => {
     // Outside the session directory both checkpoints keep the same bytes; an ignored file never enters one.
     expect(await bounds('orca:send:m1', 'outside.txt')).toBeNull()
     expect(await bounds('orca:send:m2', 'sub/ignored.tmp')).toBeNull()
+
+    await writeFile(path.join(repo, '.gitignore'), '')
+    // Today's checkout qualifies only the turn a session ended on; an earlier one is its checkpoints alone.
+    expect(await bounds('orca:send:m1', 'sub/ignored.tmp')).toBeNull()
+    // A name Git quotes elsewhere is still a file the next staging would add.
+    await git(repo, ['config', 'core.quotepath', 'true'])
+    await writeFile(path.join(session, 'résumé.txt'), 'cv\n', 'utf8')
+    expect((await bounds('orca:send:m2', 'sub/résumé.txt'))?.beforeOid).toBe(last?.beforeOid)
+    // A nested repository's file never enters a checkpoint either.
+    await mkdir(path.join(session, 'nested'))
+    await git(path.join(session, 'nested'), ['init', '-q'])
+    await writeFile(path.join(session, 'nested', 'f.txt'), 'nested\n', 'utf8')
+    expect(await bounds('orca:send:m2', 'sub/nested/f.txt')).toBeNull()
+
+    // A chat names its files from its session's own directory.
+    const fromSession = (itemId: string, filePath: string) =>
+      service.turnDiffBounds({ sessionId: 'sess-1', itemId, filePath, fromSessionDirectory: true })
+    expect(await fromSession('orca:send:m1', 'inside.txt')).toEqual(first)
+    expect(await fromSession('orca:send:m2', 'staged-new.txt')).toEqual(last)
+    expect(await fromSession('orca:send:m2', '../outside.txt')).toBeNull()
   })
 
   it('leaves a turn unbounded while a later turn has no checkpoint of its own, or its own is gone', async () => {

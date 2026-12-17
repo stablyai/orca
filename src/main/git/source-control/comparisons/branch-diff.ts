@@ -3,12 +3,9 @@ import { gitDiffEncodingKey } from '../../../../shared/git/diff/git-diff-encodin
 import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-promise-dedupe'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe } from '../git-read-cache-invalidation'
+import { blobConversion } from '../diffs/blob-conversion'
 import { buildDiffResult } from '../diffs/diff-result'
-import {
-  blobConversion,
-  readComparedBlobAtOidPath,
-  type GitDiffReadOptions
-} from '../diffs/git-blob-read'
+import { readComparedBlobAtOidPath, type GitDiffReadOptions } from '../diffs/git-blob-read'
 
 export async function getBranchDiff(
   worktreePath: string,

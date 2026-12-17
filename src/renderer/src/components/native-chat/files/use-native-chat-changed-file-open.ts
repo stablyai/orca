@@ -8,6 +8,7 @@ import { isHtmlFilePath } from '@/components/terminal-pane/links/files/local-htm
 import { createNativeChatFileHref } from '../../../../../shared/native-chat/file-access/native-chat-href-routing'
 import type { NativeChatTurnDiffFile } from '../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { useNativeChatFileOpen } from '../links/actions/native-chat-link-click-context'
+import { nativeChatLinkRoot } from '../media/notes/video/native-chat-video-link'
 import type { NativeChatFileCardAction } from './NativeChatFileCard'
 
 // A click this short needs no feedback; a slower one disables the row until it settles.
@@ -63,9 +64,12 @@ export function useNativeChatChangedFileOpen(
         "This turn's diff, or the current version when that diff is unavailable"
       ),
       pending,
-      onOpen: () => {
+      onOpen: (event) => {
         // The newest click owns the open; an older row's late bounds must not open over it.
         const isCurrentRequest = beginLinkOpenRequest()
+        // Why: taken at the click, as the row itself can leave the transcript while its bounds are pending.
+        const chatRoot = nativeChatLinkRoot(event.currentTarget)
+        const conversation = chatRoot?.dataset.nativeChatConversation
         pendingClicks.current += 1
         const timer = setTimeout(() => {
           feedbackTimers.current.delete(timer)
@@ -84,6 +88,11 @@ export function useNativeChatChangedFileOpen(
             setPending(false)
           }
           if (!isCurrentRequest()) {
+            return
+          }
+          // Why: a chat closed or sent to the background must not come back through a late open; its pane
+          // stays on the page for a moment after another chat takes it over.
+          if (!chatStillShown(chatRoot, conversation)) {
             return
           }
           if (turnDiff) {
@@ -108,4 +117,17 @@ export function useNativeChatChangedFileOpen(
     // The click-time capability wins over the rendered label if it changed in between.
     onOpen: () => opener.open(href, { destination: opener.destinationFor(href) })
   }
+}
+
+/**
+ * Whether the chat a click came from still fills its pane. A tab that switched to another chat keeps the
+ * same root, which then names the other conversation; a pane kept mounted but out of view is marked inert.
+ */
+function chatStillShown(chatRoot: HTMLElement | null, conversation: string | undefined): boolean {
+  return (
+    chatRoot !== null &&
+    chatRoot.isConnected &&
+    chatRoot.dataset.nativeChatConversation === conversation &&
+    chatRoot.closest('[aria-hidden="true"], [inert]') === null
+  )
 }

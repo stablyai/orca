@@ -5,7 +5,10 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitReportedPath } from '../git-pathspec'
-import { readAttributeFilesStamp } from '../input-stamps/gitattributes-stamp-paths'
+import {
+  attributesReadFromTree,
+  readAttributeFilesStamp
+} from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import {
   readWorktreeHeadAndIndexStamp,
@@ -61,10 +64,10 @@ export async function readCheckoutConversion(
       readAttributeFilesStamp(worktreePath, [filePath], stamped?.attributeFiles ?? [], options),
       readWorktreeHeadAndIndexStamp(worktreePath, options)
     ])
-    // A bare repository reads its attributes from a tree that no file stamp covers.
+    // `GIT_ATTR_SOURCE` and `attr.tree` read the attributes from a tree that no file stamp covers.
     const provable =
       stamped !== null &&
-      !stamped.values.has('attr.tree') &&
+      !attributesReadFromTree(stamped) &&
       attributes !== null &&
       headIndex !== null
     const inputs = JSON.stringify([
@@ -181,10 +184,16 @@ function convertsLineEndings(config: ConversionConfig): boolean {
 
 /** Entries of `git config --get-regexp -z` output (`<key>\n<value>\0`). */
 function configEntries(stdout: string): [string, string][] {
-  return stdout.split('\0').flatMap((entry) => {
-    const newline = entry.indexOf('\n')
-    return newline === -1 ? [] : [[entry.slice(0, newline), entry.slice(newline + 1)]]
-  })
+  return stdout
+    .split('\0')
+    .filter((entry) => entry !== '')
+    .map(configEntry)
+}
+
+function configEntry(entry: string): [string, string] {
+  // A bare key prints without the newline an explicit empty value keeps, and reads as `true`.
+  const newline = entry.indexOf('\n')
+  return newline === -1 ? [entry, 'true'] : [entry.slice(0, newline), entry.slice(newline + 1)]
 }
 
 function exitCodeOf(error: unknown): unknown {

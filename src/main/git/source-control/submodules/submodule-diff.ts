@@ -1,9 +1,8 @@
 import type { GitDiffResult } from '../../../../shared/git/diff/git-diff-compare-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
+import { blobConversion, type BlobConversion } from '../diffs/blob-conversion'
 import { buildDiffResult } from '../diffs/diff-result'
 import {
-  type BlobConversion,
-  blobConversion,
   type GitBlobReadResult,
   readGitBlobAtOidPath,
   type GitDiffReadOptions

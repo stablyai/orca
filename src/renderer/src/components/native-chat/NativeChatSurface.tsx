@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import {
@@ -13,6 +13,7 @@ import {
 } from './viewport/find/native-chat-find-query'
 import { NativeChatSessionHistoryScopeContext } from './native-chat-session-history-scope'
 import { NativeChatLinkProviders } from './links/actions/NativeChatLinkProviders'
+import { NativeChatViewTabContext } from './pane/ownership/native-chat-view-memory'
 import type { NativeChatSurfaceState } from './use-native-chat-surface'
 import { NativeChatVideoNotesHost } from './media/notes/video/NativeChatVideoNotesHost'
 
@@ -43,12 +44,15 @@ export function NativeChatSurface({
     linkActionRequest,
     closeLinkActions
   } = surface
+  // The conversation a tab shows now, for work started before it switched to another chat.
+  const conversation = useContext(NativeChatViewTabContext)?.conversation
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
     <div
       ref={rootRef}
       data-native-chat-root="true"
       data-native-chat-working={working ? 'true' : 'false'}
+      data-native-chat-conversation={conversation}
       tabIndex={-1}
       {...dataAttributes}
       {...rootProps}

@@ -4,15 +4,18 @@ import { stableInFlightKey } from '../../../../shared/concurrency/in-flight-prom
 import { gitReportedPath } from '../git-pathspec'
 import { gitRuntimeOptionsKey } from '../git-runtime-options-cache-key'
 import { gitDiffReadDedupe, settledDiffCache } from '../git-read-cache-invalidation'
-import { readAttributeFilesStamp } from '../input-stamps/gitattributes-stamp-paths'
+import {
+  attributesReadFromTree,
+  readAttributeFilesStamp
+} from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import {
   readWorktreePathsDiffStamp,
   type WorktreeDiffStamp
 } from '../input-stamps/worktree-diff-stamp'
 import { buildDiffResult } from './diff-result'
+import { blobConversion } from './blob-conversion'
 import {
-  blobConversion,
   type GitBlobReadResult,
   type GitDiffReadOptions,
   readGitBlobAtIndexPath,
@@ -125,6 +128,10 @@ async function readConversionInputsStamp(
   const config = await readStampedGitConfig(worktreePath, options, {
     revalidateAgedByStat: revalidateAgedConfigByStat
   })
+  // A tree's attributes change while every attribute file stays as it was.
+  if (attributesReadFromTree(config)) {
+    return null
+  }
   if (!config || (staged && config.diffTextconvDrivers.size === 0)) {
     // Staged sides convert only through a textconv driver; on an unstampable host the base stamp decides reuse.
     return { value: '[]', newestTimestampMs: Number.NEGATIVE_INFINITY, capturedAtMs: Date.now() }
@@ -218,6 +225,7 @@ async function loadDiff(
   let modifiedIsBinary = false
   let modifiedDeleted = false
   let readFailed = false
+  let conversionFailed = false
   let tooLarge = false
   let modifiedUtf8DiskSignature: GitBlobReadResult['utf8DiskSignature']
   const conversion = blobConversion(
@@ -251,6 +259,7 @@ async function loadDiff(
       modifiedIsBinary = rightBlob.isBinary
       modifiedDeleted = !rightBlob.exists && !rightBlob.failed
       readFailed = leftBlob.failed === true || rightBlob.failed === true
+      conversionFailed = leftBlob.conversionFailed === true || rightBlob.conversionFailed === true
       tooLarge = leftBlob.tooLarge === true || rightBlob.tooLarge === true
     } else {
       // A path missing from the index (untracked, even if HEAD has it) has an empty left side.
@@ -266,6 +275,7 @@ async function loadDiff(
       modifiedIsBinary = workingTreeBlob.isBinary
       modifiedDeleted = !workingTreeBlob.exists
       readFailed = leftBlob.failed === true || workingTreeBlob.failed === true
+      conversionFailed = leftBlob.conversionFailed === true
       tooLarge = leftBlob.tooLarge === true || workingTreeBlob.tooLarge === true
       modifiedUtf8DiskSignature = workingTreeBlob.utf8DiskSignature
     }
@@ -281,8 +291,13 @@ async function loadDiff(
     filePath,
     tooLarge
   )
-  // Converted output depends on config, keys and tools the stamp doesn't cover.
-  const reusable = !readFailed && (await conversion.cacheable) && (await leftConversion.cacheable)
+  // Converted output depends on config, keys and tools the stamp doesn't cover, and stored bytes shown
+  // for a failed conversion are not what the diff becomes once it succeeds.
+  const reusable =
+    !readFailed &&
+    !conversionFailed &&
+    (await conversion.cacheable) &&
+    (await leftConversion.cacheable)
   // Mark proven deletions so previewers can distinguish them from failed empty reads.
   if (result.kind === 'binary' && modifiedDeleted) {
     return { result: { ...result, modifiedDeleted: true }, reusable }

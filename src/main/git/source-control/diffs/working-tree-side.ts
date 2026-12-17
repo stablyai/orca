@@ -2,6 +2,7 @@ import * as path from 'node:path'
 import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import { gitReportedPath } from '../git-pathspec'
+import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import {
   readWorkingTreeFile,
   type GitBlobReadResult,
@@ -16,20 +17,28 @@ const UNSPELLABLE_WORKING_TREE_READ: GitBlobReadResult = {
   failed: true
 }
 
-/** The working tree's side of a diff. WSL Git can use a Linux cwd while Node needs its Win32 spelling. */
+/** Where the host opens a worktree file; null where the worktree has no host spelling. WSL Git names a Linux path. */
+export function workingTreeDiskPath(
+  worktreePath: string,
+  filePath: string,
+  options: GitRuntimeOptions
+): string | null {
+  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+  return hostWorktreePath
+    ? (joinWslUncGitPath(hostWorktreePath, gitReportedPath(filePath, worktreePath, options)) ??
+        path.join(hostWorktreePath, filePath))
+    : null
+}
+
+/** The working tree's side of a diff. */
 export async function readWorkingTreeSide(
   worktreePath: string,
   filePath: string,
   options: GitDiffReadOptions,
   readLinkText = false
 ): Promise<GitBlobReadResult> {
-  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
-  return hostWorktreePath
-    ? readWorkingTreeFile(
-        joinWslUncGitPath(hostWorktreePath, gitReportedPath(filePath, worktreePath, options)) ??
-          path.join(hostWorktreePath, filePath),
-        options,
-        readLinkText
-      )
+  const diskPath = workingTreeDiskPath(worktreePath, filePath, options)
+  return diskPath
+    ? readWorkingTreeFile(diskPath, options, readLinkText)
     : UNSPELLABLE_WORKING_TREE_READ
 }

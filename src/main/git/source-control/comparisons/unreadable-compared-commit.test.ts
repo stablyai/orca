@@ -126,4 +126,16 @@ describe('a compared gitlink', () => {
       await getBranchDiff(repo, { headOid: bumped, mergeBase: head, filePath: 'sub' })
     ).toMatchObject(bump)
   })
+
+  it('refuses a file inside a populated submodule that the enclosing tree would convert', async () => {
+    // Why: the enclosing repository reads the submodule's attribute file as a plain file.
+    await writeFile(join(repo, '.gitmodules'), '[submodule "sub"]\n\tpath = sub\n')
+    await mkdir(join(repo, 'sub'))
+    await writeFile(join(repo, 'sub', '.gitattributes'), '*.txt diff=t\n')
+    await writeFile(join(repo, 'sub', 'a.txt'), 'inner\n')
+    await git(['config', 'diff.t.textconv', 'tr a-z A-Z <'])
+    await expect(
+      getCommitDiff(repo, { commitOid: null, parentOid: parent, filePath: 'sub/a.txt' })
+    ).rejects.toThrow('is inside the submodule')
+  })
 })

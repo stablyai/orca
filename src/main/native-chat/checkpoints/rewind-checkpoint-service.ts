@@ -222,6 +222,8 @@ export class RewindCheckpointService {
     sessionId: string
     itemId: string
     filePath?: string
+    /** True when `filePath` is named from the session's own directory. */
+    fromSessionDirectory?: boolean
     signal?: AbortSignal
   }) {
     return readTurnDiffBounds(this.storage, input)

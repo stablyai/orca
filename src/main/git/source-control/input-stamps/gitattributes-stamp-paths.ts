@@ -2,7 +2,13 @@ import * as path from 'node:path'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { gitReportedPath } from '../git-pathspec'
+import type { StampedGitConfig } from './stamped-git-config'
 import { readHostFilesStamp, type WorktreeDiffStamp } from './worktree-diff-stamp'
+
+/** Git then reads `.gitattributes` from a tree, which no attribute file's stamp covers. */
+export function attributesReadFromTree(config: Pick<StampedGitConfig, 'values'> | null): boolean {
+  return process.env.GIT_ATTR_SOURCE !== undefined || config?.values.has('attr.tree') === true
+}
 
 /** Add every in-tree `.gitattributes` Git consults for a repo-relative path: the root one and each ancestor's. */
 export function addGitattributesStampPaths(target: Set<string>, repoPath: string): void {
