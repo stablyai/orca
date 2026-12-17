@@ -201,6 +201,26 @@ function runManagedLaunchCheck(
     })
     expect(unreadableRun.status).not.toBe(0)
     expect(existsSync(captureFile)).toBe(false)
+
+    // 5) A failed lookup under an unsearchable folder refuses; a missing folder runs System default
+    const locked = join(root, 'locked')
+    mkdirSync(locked)
+    writeFileSync(join(locked, 'pointer'), `${managedHome}\n`)
+    chmodSync(locked, 0o600)
+    const runWith = (path: string) =>
+      spawnSync(shellPath, [...shellArgs, `${fnSource}\nclaude --ok`], {
+        env: { HOME: root, PATH: binDir, ORCA_CLAUDE_PROFILE_POINTER: path },
+        encoding: 'utf8'
+      })
+    if (process.getuid?.() !== 0) {
+      expect(runWith(join(locked, 'pointer')).status).not.toBe(0)
+      expect(existsSync(captureFile)).toBe(false)
+    }
+    chmodSync(locked, 0o700)
+    expect(runWith(join(root, 'absent', 'deeper', 'pointer')).status).toBe(0)
+    expect(readFileSync(captureFile, 'utf8')).toBe(
+      ['CONFIG=<unset>', 'INJECTED=<unset>', 'OAUTH=<unset>', 'ARG=--ok', ''].join('\n')
+    )
   } finally {
     rmSync(root, { recursive: true, force: true })
   }

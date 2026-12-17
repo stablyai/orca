@@ -10,7 +10,8 @@ import {
 /**
  * Re-read account selection on every launch in Orca-routed panes with a real claude binary.
  * Missing/empty pointer restores the user's config; another pane override wins. A pointer that
- * exists but cannot be read refuses, since an account pin must not fall back to System default.
+ * cannot be read refuses, since an account pin must not fall back to System default; it counts as
+ * missing only when its nearest existing ancestor is a searchable folder (so EACCES is not ENOENT).
  * Create account homes without a login silently and unset CLAUDE_CODE_OAUTH_TOKEN on managed
  * profiles (via `env -u`, which clears readonly exports too) while preserving non-OAuth Anthropic
  * auth. Refuse nonabsolute pointers rather than run under the wrong account.
@@ -48,7 +49,9 @@ if ! typeset -f claude >/dev/null 2>&1 && [[ -n "\${__orca_claude_binary:-}" && 
       command claude "$@"; return
     fi
     case "$__orca_claude_pointer" in '~/'*) __orca_claude_pointer="\${HOME:-}/\${__orca_claude_pointer#??}" ;; esac
-    __orca_claude_home="$(cat "$__orca_claude_pointer" 2>/dev/null)" || { [ ! -e "$__orca_claude_pointer" ] || __orca_claude_home=unreadable; }
+    __orca_claude_home="$(cat "$__orca_claude_pointer" 2>/dev/null)" || { local __orca_q="$__orca_claude_pointer"
+      while [ ! -e "$__orca_q" ] && [ ! -L "$__orca_q" ] && [ "\${__orca_q%/*}" != "$__orca_q" ]; do __orca_q="\${__orca_q%/*}"; done
+      [ "$__orca_q" != "$__orca_claude_pointer" ] && [ -d "$__orca_q/" ] && [ -x "$__orca_q/" ] || __orca_claude_home=unreadable; }
     if [ -n "\${CLAUDE_CONFIG_DIR:-}" ] && [ "$CLAUDE_CONFIG_DIR" != "\${ORCA_CLAUDE_INJECTED_CONFIG_DIR:-}" ] &&
       { [ -z "\${ORCA_CLAUDE_USER_CONFIG_DIR:-}" ] || [ "\${CLAUDE_CONFIG_DIR%/}" != "\${ORCA_CLAUDE_USER_CONFIG_DIR%/}" ]; }; then
       __orca_claude_hook_plugin "$CLAUDE_CONFIG_DIR"
@@ -103,7 +106,9 @@ if test "$__orca_claude_type" = file; and begin; test -n "$ORCA_CLAUDE_PROFILE_P
       return $status
     end
     set -l pointer (string replace -r '^~/' "$HOME/" -- "$ORCA_CLAUDE_PROFILE_POINTER")
-    set -l profile (cat "$pointer" 2>/dev/null); or begin; test -e "$pointer"; and set profile unreadable; end
+    set -l profile (cat "$pointer" 2>/dev/null); or begin; set -l q "$pointer"
+      while not test -e "$q"; and not test -L "$q"; and string match -q -- '*/*' "$q"; set q (string replace -r -- '/[^/]*$' '' "$q"); end
+      test "$q" != "$pointer"; and test -d "$q/"; and test -x "$q/"; or set profile unreadable; end
     set -l own (string trim -r -c / -- "$ORCA_CLAUDE_USER_CONFIG_DIR")
     set -l current (string trim -r -c / -- "$CLAUDE_CONFIG_DIR")
     if test -n "$CLAUDE_CONFIG_DIR"; and test "$CLAUDE_CONFIG_DIR" != "$ORCA_CLAUDE_INJECTED_CONFIG_DIR"; and begin; test -z "$own"; or test "$current" != "$own"; end
