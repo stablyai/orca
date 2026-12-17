@@ -3467,7 +3467,8 @@
     "moveWorkspaceToNewWindow": "Move Workspace to New Window",
     "moveTabToNewWindow": "Move Tab to New Window",
     "moveBackToMainWindow": "Move Back to Main Window",
-    "windowTitleFormat": "{{title}} — Orca"
+    "windowTitleFormat": "{{title}} — Orca",
+    "lookUpSelection": "Look Up “{{text}}”"
   },
   "tray": {
     "openOrca": "Open Orca",

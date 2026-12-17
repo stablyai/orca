@@ -42,11 +42,15 @@ import { TerminalQuickCommandsSubmenu } from '../quick-commands/TerminalQuickCom
 import { AddToChatSubmenu } from '../../native-chat/selection-quotes/AddToChatMenu'
 import type { TerminalPaneAgentIdCopy } from './terminal-pane-context-menu-types'
 import { CopyOrcaIdMenuItem } from '../../native-chat/pane/actions/NativeChatCopyOrcaSessionIdMenuItem'
+import { LookUpSelectionMenuItem } from '@/components/clipboard/LookUpSelectionMenuItem'
+import { lookUpSelectionText } from '@/lib/text-input/macos-look-up-selection'
 
 type TerminalContextMenuProps = {
   open: boolean
   onOpenChange: (open: boolean) => void
   menuPoint: { x: number; y: number }
+  menuClientPoint: { x: number; y: number }
+  lookUpSelection: string
   menuOpenedAtRef: React.RefObject<number>
   canClosePane: boolean
   closePaneLabel: string
@@ -99,6 +103,7 @@ type TerminalContextMenuProps = {
 export default function TerminalContextMenu(props: TerminalContextMenuProps): React.JSX.Element {
   const { open, onOpenChange, menuPoint, menuOpenedAtRef, onRestoreTerminalFocus } = props
   const outsideDismissAtRef = useRef(0)
+  const skipFocusRestoreRef = useRef(false)
   return (
     <DropdownMenu
       open={open}
@@ -125,6 +130,10 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
         onCloseAutoFocus={(e) => {
           // Keep xterm focused instead of Radix's hidden trigger.
           e.preventDefault()
+          if (skipFocusRestoreRef.current) {
+            skipFocusRestoreRef.current = false
+            return
+          }
           // Outside clicks release terminal focus; only reclaim after Escape or item selection.
           if (outsideDismissAtRef.current <= menuOpenedAtRef.current) {
             onRestoreTerminalFocus()
@@ -147,7 +156,15 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
           outsideDismissAtRef.current = Date.now()
         }}
       >
-        <TerminalContextMenuItems {...props} />
+        <TerminalContextMenuItems
+          {...props}
+          onLookUp={() => {
+            skipFocusRestoreRef.current = true
+            void lookUpSelectionText(props.lookUpSelection, props.menuClientPoint, {
+              preferSyntheticAnchor: true
+            })
+          }}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   )
@@ -156,6 +173,8 @@ export default function TerminalContextMenu(props: TerminalContextMenuProps): Re
 // Build menu rows only when Radix mounts the open content, after terminal activation.
 function TerminalContextMenuItems({
   onOpenChange,
+  lookUpSelection,
+  onLookUp,
   canClosePane,
   closePaneLabel,
   canExpandPane,
@@ -196,7 +215,7 @@ function TerminalContextMenuItems({
   canCopyAgentSessionId,
   onCopyAgentSessionId,
   agentIdCopy
-}: TerminalContextMenuProps): React.JSX.Element {
+}: TerminalContextMenuProps & { onLookUp: () => void }): React.JSX.Element {
   const t = useTranslate()
   // Why: one primary binding prevents Windows/Linux shortcut labels from forcing row wraps.
   const shortcuts = useMemo(
@@ -221,6 +240,7 @@ function TerminalContextMenuItems({
   const showClearPaneTitleShortcut = shortcuts.clearPaneTitle !== 'Unassigned'
   return (
     <>
+      <LookUpSelectionMenuItem text={lookUpSelection} onSelect={onLookUp} />
       <DropdownMenuItem onSelect={onCopy}>
         <Copy />
         {t('auto.components.terminal.pane.TerminalContextMenu.f3eeb1de13', 'Copy')}

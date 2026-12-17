@@ -12,6 +12,7 @@ import {
   type SearchEngine
 } from '../../../../../../shared/browser/navigation/browser-url'
 import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+import { formatLookUpSelectionLabel } from '../../../../../../shared/text/look-up-selection-label'
 import type { BrowserPageContextMenuState } from '../../describe-page/browser-page-types'
 import { BrowserPageExtensionMenuItems } from '../extensions/browser-page-extension-menu-items'
 
@@ -35,6 +36,8 @@ export type BrowserPageEditCommand =
 /** What the menu's items do, for a page in this window's webview or one streamed from a host. */
 export type BrowserPageContextMenuActions = {
   edit: (command: BrowserPageEditCommand) => void
+  /** macOS-only native Dictionary lookup; omitted on other platforms and streamed remote pages. */
+  lookUpSelection?: () => void
   /** Left out where the page's spell checker is not on this machine. */
   replaceMisspelling?: (word: string) => void
   addWordToDictionary?: (word: string) => void
@@ -108,7 +111,14 @@ function buildMenuSections(
     const open = actions.openExternal ?? ((target: string) => void window.api.shell.openUrl(target))
     return targetUrl ? [item(label, () => open(targetUrl))] : []
   }
-  const { replaceMisspelling, addWordToDictionary, saveImage, copyImage, inspect } = actions
+  const {
+    lookUpSelection,
+    replaceMisspelling,
+    addWordToDictionary,
+    saveImage,
+    copyImage,
+    inspect
+  } = actions
 
   const sections: MenuItem[][] = []
   if (editable) {
@@ -217,7 +227,19 @@ function buildMenuSections(
     ])
   }
   if (selectionText) {
+    const lookUpLabel = lookUpSelection ? formatLookUpSelectionLabel(selectionText) : null
     sections.push([
+      ...(lookUpLabel && lookUpSelection
+        ? [
+            {
+              label: t('menu.lookUpSelection', 'Look Up “{{text}}”', { text: lookUpLabel }),
+              run: () => {
+                onClose()
+                lookUpSelection()
+              }
+            }
+          ]
+        : []),
       // Why: an editable field's Copy is already in its edit section.
       ...(editable
         ? []

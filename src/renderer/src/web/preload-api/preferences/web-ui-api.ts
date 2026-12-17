@@ -193,6 +193,7 @@ export function createWebUiApi(): WebUiApi {
         return false
       }
     },
+    showDefinitionForSelection: async () => false,
     onExportPdfRequested: () => noopUnsubscribe,
     onAppMenuPaste: () => noopUnsubscribe,
     onAppMenuSelectionAction: () => noopUnsubscribe,

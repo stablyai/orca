@@ -1,9 +1,11 @@
 import React from 'react'
 import { createPortal } from 'react-dom'
-import { Copy } from 'lucide-react'
+import { BookOpen, Copy } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { addViewportSizeChangeListener } from '@/lib/window-activity/viewport-size-change-listener'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
+import { canUseMacLookUp, lookUpSelectionText } from '@/lib/text-input/macos-look-up-selection'
+import { formatLookUpSelectionLabel } from '../../../../shared/text/look-up-selection-label'
 
 type SelectedTextCopyMenuProps = {
   children: React.ReactNode
@@ -16,8 +18,8 @@ type MenuState = {
   text: string
 }
 
-const MENU_WIDTH = 144
-const MENU_HEIGHT = 36
+const MENU_WIDTH = canUseMacLookUp ? 288 : 144
+const MENU_HEIGHT = canUseMacLookUp ? 68 : 36
 const MENU_MARGIN = 8
 
 function getSelectionTextInside(container: HTMLElement): string {
@@ -102,22 +104,45 @@ export function SelectedTextCopyMenu({
     setMenu(null)
   }, [menu])
 
+  const handleLookUp = React.useCallback(() => {
+    if (!menu) {
+      return
+    }
+    const { text, x, y } = menu
+    setMenu(null)
+    void lookUpSelectionText(text, { x, y })
+  }, [menu])
+
+  const lookUpLabel = menu && canUseMacLookUp ? formatLookUpSelectionLabel(menu.text) : null
+
   return (
     <div className={className} onContextMenuCapture={handleContextMenu}>
       {children}
       {menu &&
         createPortal(
           <div
-            className="fixed z-[100] min-w-36 rounded-[11px] border border-floating-border bg-popover p-1 text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
+            className="fixed z-[100] min-w-36 max-w-72 rounded-[11px] border border-floating-border bg-popover p-1 text-popover-foreground shadow-[0_16px_36px_rgba(0,0,0,0.24),inset_0_1px_0_rgba(255,255,255,0.14)] dark:shadow-[0_20px_44px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.04)]"
             style={{ left: menu.x, top: menu.y }}
             onPointerDown={(event) => event.stopPropagation()}
           >
+            {lookUpLabel ? (
+              <button
+                type="button"
+                className="flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-1 text-left text-[12px] font-[450] leading-5 outline-hidden hover:bg-accent focus:bg-accent"
+                onClick={handleLookUp}
+              >
+                <BookOpen className="size-3.5 shrink-0 text-muted-foreground" />
+                <span className="truncate">
+                  {t('menu.lookUpSelection', 'Look Up “{{text}}”', { text: lookUpLabel })}
+                </span>
+              </button>
+            ) : null}
             <button
               type="button"
               className="flex w-full cursor-default items-center gap-2 rounded-[7px] px-2 py-1 text-left text-[12px] font-[450] leading-5 outline-hidden hover:bg-accent focus:bg-accent"
               onClick={handleCopy}
             >
-              <Copy className="size-3.5 text-muted-foreground" />
+              <Copy className="size-3.5 shrink-0 text-muted-foreground" />
               {t('auto.components.SelectedTextCopyMenu.9b40d7b018', 'Copy')}
             </button>
           </div>,

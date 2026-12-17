@@ -18,6 +18,7 @@ import {
   BrowserPageContextMenuItems,
   type BrowserPageContextMenuActions
 } from './browser-page-context-menu-items'
+import { canUseMacLookUp } from '@/lib/text-input/macos-look-up-selection'
 
 export function BrowserPageContextMenu({
   browserPageId,
@@ -191,6 +192,9 @@ export function BrowserPageContextMenu({
     y: number
   }): BrowserPageContextMenuActions => ({
     edit: (command) => webviewRef.current?.[command](),
+    lookUpSelection: canUseMacLookUp
+      ? () => webviewRef.current?.showDefinitionForSelection()
+      : undefined,
     replaceMisspelling: (word) => webviewRef.current?.replaceMisspelling(word),
     addWordToDictionary: (word) =>
       void window.api.browser.addWordToDictionary({ browserPageId, word }),

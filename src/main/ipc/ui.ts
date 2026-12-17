@@ -211,6 +211,27 @@ export function registerUIHandlers(
       return false
     }
   })
+
+  ipcMain.removeHandler('ui:showDefinitionForSelection')
+  ipcMain.handle('ui:showDefinitionForSelection', (event): boolean => {
+    try {
+      if (
+        process.platform !== 'darwin' ||
+        event.sender.isDestroyed() ||
+        (!isFullTrustUIRenderer(event.sender) && !senderIs(event.sender, 'dashboard'))
+      ) {
+        return false
+      }
+      const window = resolveSenderWindow(event.sender)
+      if (!window || window.isDestroyed() || window.webContents.isDestroyed()) {
+        return false
+      }
+      window.webContents.showDefinitionForSelection()
+      return true
+    } catch {
+      return false
+    }
+  })
 }
 
 /** True for any full-trust app window renderer (main, workspace, project, tab). */
