@@ -6,6 +6,10 @@ import type {
   HostedReviewCreationEligibilityArgs,
   HostedReviewInfo
 } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import {
+  invalidateFailedBitbucketReadiness,
+  retainFailedBitbucketReadiness
+} from './bitbucket-readiness-failure'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { AppState } from '../../types'
 import { deferAsyncActions } from '../../lazy-async-slice-actions'
@@ -43,11 +47,6 @@ import {
   queueHostedReviewRevalidation,
   registerInflightHostedReviewRequest
 } from './hosted-review-request-state'
-
-import {
-  invalidateFailedBitbucketReadiness,
-  retainFailedBitbucketReadiness
-} from './bitbucket-readiness-failure'
 
 export type HostedReviewSlice = {
   hostedReviewCache: Record<string, HostedReviewCacheEntry<HostedReviewInfo>>
