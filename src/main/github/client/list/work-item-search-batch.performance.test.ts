@@ -1,8 +1,16 @@
 // Perf contract (#63257): the Tasks page searched each local repo in its own gh process because batches were keyed by cwd.
 import { resolve } from 'node:path'
-import { expect, it } from 'vitest'
-import { api } from '../../work-items/work-item-search-test-harness'
+import { expect, it, vi } from 'vitest'
 import { requestWorkItemSearch } from './work-item-search-batch'
+
+const ghExecFileAsync = vi.hoisted(() =>
+  vi.fn(async (_args: string[], options: { stdin: string }) => {
+    const aliases = [...options.stdin.matchAll(/\b(r\d+): search/g)].map(([, alias]) => alias)
+    const data = Object.fromEntries(aliases.map((alias) => [alias, { issueCount: 1 }]))
+    return { stdout: JSON.stringify({ data: { ...data, rateLimit: { cost: 1 } } }), stderr: '' }
+  })
+)
+vi.mock('../../../git/command-runner/hosted-cli/gh-exec-file', () => ({ ghExecFileAsync }))
 
 it('batches searches from different local repos of one gh config into one GraphQL call per 10', async () => {
   const env = { ...process.env, GH_CONFIG_DIR: resolve('/gh-config') }
@@ -20,5 +28,5 @@ it('batches searches from different local repos of one gh config into one GraphQ
     search('//wsl.localhost/Ubuntu/home/me/wsl-repo', 'wsl-repo')
   ])
 
-  expect(api.graphqlCalls).toBe(3)
+  expect(ghExecFileAsync).toHaveBeenCalledTimes(3)
 })
