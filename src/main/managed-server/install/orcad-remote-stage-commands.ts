@@ -14,28 +14,16 @@ export const STAGE_MUTEX_BUSY_EXIT_CODE = 78
 const STAGE_MUTEX_LEASE_LOST_EXIT_CODE = 79
 const INTERNAL_STAGE_CASE = '.prev|.tmp-prev|.added|.rb|.promoting|.promoting-complete'
 
-function assertInstallLockOwnerStatement(slotDir: string, owner: InstallLockOwnerFile): string {
-  const escapedOwnerPath = quotePosixShell(
-    `${slotDir.replace(/\/+$/u, '')}/${RELAY_INSTALL_LOCK_NAME}/${owner.fileName}`
-  )
-  return `matches_token ${escapedOwnerPath} ${quotePosixShell(owner.token)} || exit ${INSTALL_LOCK_FENCE_EXIT_CODE}`
-}
-
 /** Acquire the same `.install-lock.steal.<gen>` mutex used by `posixStealInstallLockCommand` and define `rv` to verify/renew the lease. */
-function acquireInstallStealMutexStatements(
-  slotDir: string,
-  owner: InstallLockOwnerFile,
-  assertOwner: string
-): string {
-  const escapedStealPrefix = quotePosixShell(
-    `${slotDir.replace(/\/+$/u, '')}/${RELAY_INSTALL_LOCK_NAME}.steal`
-  )
+function acquireInstallStealMutexStatements(owner: InstallLockOwnerFile): string {
   const escapedToken = quotePosixShell(owner.token)
+  const assertOwner = `matches_token "$owner_path" ${escapedToken} || exit ${INSTALL_LOCK_FENCE_EXIT_CODE}`
   return [
+    `owner_path="$slot"/${quotePosixShell(`${RELAY_INSTALL_LOCK_NAME}/${owner.fileName}`)};`,
     // Tokens are written without a newline. Fall back to cat for newline-terminated or multiline input.
     'matches_token() { token_value=; if IFS= read -r token_value 2>/dev/null < "$1"; then token_value=$(cat "$1" 2>/dev/null); fi; [ "$token_value" = "$2" ]; };',
     `${assertOwner};`,
-    `steal_root=${escapedStealPrefix};`,
+    `steal_root="$slot"/${RELAY_INSTALL_LOCK_NAME}.steal;`,
     'owns_steal=0; steal_generation=0; steal="$steal_root.$steal_generation";',
     'while :; do',
     '  steal_err=$(mkdir "$steal" 2>&1) && { owns_steal=1; break; };',
@@ -133,22 +121,20 @@ function defineRollbackFunctionsStatements(escapedComplete: string): string[] {
 /** Reclaim orphaned stages (recovering any interrupted promotion first) and incomplete slot files under the held lock before uploading. */
 export function prepareRemoteStageCommand(
   slotDir: string,
-  stageDir: string,
+  stageName: string,
   installCompleteFilename: string,
   owner: InstallLockOwnerFile
 ): string {
   const escapedSlot = quotePosixShell(slotDir)
-  const escapedStage = quotePosixShell(stageDir)
   const escapedLock = quotePosixShell(RELAY_INSTALL_LOCK_NAME)
   const escapedComplete = quotePosixShell(installCompleteFilename)
   const escapedRuntimeMarker = quotePosixShell(ORCAD_NODE_RUNTIME_MARKER_FILENAME)
   const escapedLog = quotePosixShell(ORCAD_LOG_FILENAME)
-  const assertOwner = assertInstallLockOwnerStatement(slotDir, owner)
   return [
-    `slot=${escapedSlot};`,
-    acquireInstallStealMutexStatements(slotDir, owner, assertOwner),
+    `slot=${escapedSlot}; stage="$slot"/${quotePosixShell(stageName)};`,
+    acquireInstallStealMutexStatements(owner),
     ...defineRollbackFunctionsStatements(escapedComplete),
-    `trash=${quotePosixShell(`${stageDir}-gc`)};`,
+    'trash="$stage-gc";',
     'mkdir -m 700 -- "$trash" || exit 1;',
     `for stale in "$slot"/${REMOTE_STAGE_PREFIX}*; do`,
     '  [ -e "$stale" ] || [ -L "$stale" ] || continue;',
@@ -175,7 +161,7 @@ export function prepareRemoteStageCommand(
     '  done;',
     'fi;',
     'rv;',
-    `mkdir -m 700 -- ${escapedStage} || exit 1;`,
+    'mkdir -m 700 -- "$stage" || exit 1;',
     'release_steal;',
     'chmod -R u+w "$trash" 2>/dev/null || true;',
     'rm -rf -- "$trash" 2>/dev/null || true'
@@ -185,20 +171,19 @@ export function prepareRemoteStageCommand(
 /** Build a POSIX-portable promotion command serialized against lock takeover via the steal mutex. */
 export function promoteStagedRemoteInstallCommand(
   slotDir: string,
-  stageDir: string,
+  stageName: string,
   installCompleteFilename: string,
   owner: InstallLockOwnerFile,
-  payloadDir = stageDir
+  payloadDir?: string
 ): string {
   const escapedSlot = quotePosixShell(slotDir)
-  const escapedStage = quotePosixShell(stageDir)
   const escapedLock = quotePosixShell(RELAY_INSTALL_LOCK_NAME)
   const escapedComplete = quotePosixShell(installCompleteFilename)
-  const assertOwner = assertInstallLockOwnerStatement(slotDir, owner)
   const fenceCodes = `[ "$ps" -ne ${INSTALL_LOCK_FENCE_EXIT_CODE} ] && [ "$ps" -ne ${STAGE_MUTEX_LEASE_LOST_EXIT_CODE} ]`
   return [
-    `stage=${escapedStage}; payload=${payloadDir === stageDir ? '"$stage"' : quotePosixShell(payloadDir)}; slot=${escapedSlot};`,
-    acquireInstallStealMutexStatements(slotDir, owner, assertOwner),
+    `slot=${escapedSlot}; stage="$slot"/${quotePosixShell(stageName)};`,
+    `payload=${payloadDir ? quotePosixShell(payloadDir) : '"$stage"'};`,
+    acquireInstallStealMutexStatements(owner),
     ...defineRollbackFunctionsStatements(escapedComplete),
     '[ -d "$payload" ] && [ ! -L "$payload" ] || exit 1;',
     `[ ! -e "$payload"/${escapedLock} ] && [ ! -L "$payload"/${escapedLock} ] || exit 1;`,
@@ -245,7 +230,7 @@ export function promoteStagedRemoteInstallCommand(
     // Publish .install-complete while rollback backups still exist, then quarantine stages via O(1) mv and delete outside the lease.
     'rv;',
     `(: > "$slot"/${escapedComplete}) || { rollback_dir "$stage" "$had_complete"; exit 1; };`,
-    `trash=${quotePosixShell(`${stageDir}-gc`)};`,
+    'trash="$stage-gc";',
     'if (rv) && mkdir -m 700 -- "$trash" 2>/dev/null; then',
     `  for stale in "$slot"/${REMOTE_STAGE_PREFIX}*; do`,
     '    [ -e "$stale" ] || [ -L "$stale" ] || continue;',
@@ -268,11 +253,10 @@ export function sweepLockedRemotePosixStagesCommand(
 ): string {
   const escapedSlot = quotePosixShell(slotDir)
   const escapedComplete = quotePosixShell(installCompleteFilename)
-  const assertOwner = assertInstallLockOwnerStatement(slotDir, owner)
   return [
     `slot=${escapedSlot};`,
     `found=0; for stale in "$slot"/${REMOTE_STAGE_PREFIX}*; do [ -e "$stale" ] || [ -L "$stale" ] && { found=1; break; }; done; [ "$found" = 1 ] || exit 0;`,
-    acquireInstallStealMutexStatements(slotDir, owner, assertOwner),
+    acquireInstallStealMutexStatements(owner),
     `[ -e "$slot"/${escapedComplete} ] || exit 0;`,
     `trash=${quotePosixShell(`${slotDir.replace(/\/+$/u, '')}/${REMOTE_STAGE_PREFIX}${owner.token}-gc`)};`,
     'if (rv) && mkdir -m 700 -- "$trash" 2>/dev/null; then',

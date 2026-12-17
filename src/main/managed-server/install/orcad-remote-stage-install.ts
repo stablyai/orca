@@ -171,7 +171,8 @@ async function finalizeStagedPayload(options: PublishOptions, payload: string): 
 
 export async function publishStagedRemotePosixInstall(options: PublishOptions): Promise<void> {
   const { conn, host, remoteDir, installModel, owner, signal } = options
-  const stageDir = joinRemotePath(host, remoteDir, `${REMOTE_STAGE_PREFIX}${owner.token}`)
+  const stageName = `${REMOTE_STAGE_PREFIX}${owner.token}`
+  const stageDir = joinRemotePath(host, remoteDir, stageName)
   const escapedStage = quotePosixShell(stageDir)
   let stageCreated = false
   let promotionStarted = false
@@ -180,7 +181,7 @@ export async function publishStagedRemotePosixInstall(options: PublishOptions): 
   try {
     await execWithStealMutexRetry(
       conn,
-      prepareRemoteStageCommand(remoteDir, stageDir, installModel.installCompleteFilename, owner),
+      prepareRemoteStageCommand(remoteDir, stageName, installModel.installCompleteFilename, owner),
       signal
     )
     stageCreated = true
@@ -195,10 +196,10 @@ export async function publishStagedRemotePosixInstall(options: PublishOptions): 
       conn,
       promoteStagedRemoteInstallCommand(
         remoteDir,
-        stageDir,
+        stageName,
         installModel.installCompleteFilename,
         owner,
-        payload
+        conn.uploadPrivatePayload ? payload : undefined
       ),
       signal
     )
