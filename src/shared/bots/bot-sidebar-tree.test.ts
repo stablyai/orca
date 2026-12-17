@@ -159,6 +159,12 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
     expect(open.stray.map((l) => l.id)).toEqual(['kept'])
   })
 
+  it('lists an idle line whose chat was closed under Home Chat, noted as from a closed chat (#71795)', () => {
+    const tree = view({ chats: [home(), { ...source(), closed: true }], homeOpen: true })
+    expect(linesOf(tree)).toEqual([['home', ['kept']]])
+    expect(tree.notes.get('kept')).toBe('from-closed-chat')
+  })
+
   it('leaves a live line under its own chat while that chat has a tab', () => {
     const tree = view({ lineLive: new Map([['kept', 1]]), tab: true, homeOpen: true })
     expect(linesOf(tree)).toEqual([
