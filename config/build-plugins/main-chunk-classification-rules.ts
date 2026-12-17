@@ -20,7 +20,9 @@ export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
 export const PACKED_BACKEND_AGENT_SESSION_CHUNK = 'packed-backend-lazy-agent-session'
 export const AGENT_SESSION_STARTUP_RPC_ROOT_SUFFIXES = [
   '/src/main/runtime/rpc/methods/structured-sessions/catalog/structured-agent-session-agents.ts',
-  '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts'
+  '/src/main/runtime/rpc/methods/structured-sessions/structured-agent-session.ts',
+  // PR refresh also uses chat open’s delivery and journal helpers. Keep them off the agents chunk.
+  '/src/main/native-chat/agent-session-wire/host/structured-agent-session-conversation-open.ts'
 ] as const
 
 export const DESKTOP_BOOT_ROOT_SUFFIXES = [
