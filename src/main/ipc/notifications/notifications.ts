@@ -217,11 +217,15 @@ export function registerNotificationHandlers(store: Store, runtime?: OrcaRuntime
             readAuthorizationStatus: readNotificationAuthorizationStatus,
             recordDeliveryOutcome: recordNotificationDeliveryOutcome,
             deliverNative: (args, notificationOptions, settings) =>
-              deliverNativeNotification(args, notificationOptions, settings, runtime, () => {
-                if (args.notificationId) {
-                  announced.desktopBannerFailed(args.notificationId)
-                }
-              }),
+              deliverNativeNotification(
+                args,
+                notificationOptions,
+                settings,
+                runtime,
+                args.notificationId
+                  ? announced.desktopBannerAttempt(args.notificationId)
+                  : undefined
+              ),
             platform: process.platform,
             now: () => Date.now(),
             wasRead: announced.wasRead,

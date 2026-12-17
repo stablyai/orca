@@ -228,7 +228,7 @@ it('lets a completion that never got its banner ring on a later retry', async ()
 })
 
 it('rings a displayed completion once however late another window sends it', async () => {
-  const { service, completion, authorize, delivered, at } = displayedCompletionDelivery()
+  const { service, completion, authorize, delivered, at, disable } = displayedCompletionDelivery()
   const { displayedCompletion: _, ...undisplayed } = completion('r1', 10)
 
   const first = service.dispatch(completion('r1', 10))
@@ -240,4 +240,11 @@ it('rings a displayed completion once however late another window sends it', asy
   expect(service.dispatch(completion('r1', 10))).toEqual({ delivered: false, reason: 'cooldown' })
   expect(service.dispatch(undisplayed)).toEqual({ delivered: false, reason: 'cooldown' })
   expect(delivered()).toBe(1)
+
+  // Opting out drops the per-id veto; only the burst cooldown remains.
+  disable()
+  at(18_004)
+  const afterOptOut = service.dispatch(undisplayed)
+  authorize(1)
+  expect(await afterOptOut).toEqual({ delivered: true })
 })

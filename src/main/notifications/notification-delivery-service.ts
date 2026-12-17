@@ -125,8 +125,8 @@ export function createNotificationDeliveryService(
       ) {
         request = { ...request, displayedCompletion: undefined }
       }
-      // Another window's late copy of a displayed completion must not ring twice.
-      if (deps.isDesktopDuplicate?.(request)) {
+      // Another window's late copy of a displayed completion must not ring twice; off keeps base dedupe.
+      if (settings.notifyViewedConversationCompletion && deps.isDesktopDuplicate?.(request)) {
         return { delivered: false, reason: 'cooldown' }
       }
       // A displayed completion still owes phones nothing once any view covered it.

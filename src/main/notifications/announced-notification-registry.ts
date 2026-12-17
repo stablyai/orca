@@ -65,7 +65,8 @@ export type AnnouncedNotificationRegistry = {
   hasAnnouncement: (request: Pick<NotificationDispatchRequest, 'notificationId'>) => boolean
   /** This desktop already took a banner for this id, and one side was a displayed completion. */
   isDesktopDuplicate: (request: NotificationDispatchRequest) => boolean
-  desktopBannerFailed: (notificationId: string) => void
+  /** Call before submitting a banner; the result frees that attempt's claim if the OS fails it. */
+  desktopBannerAttempt: (notificationId: string) => () => void
   /** A displayed completion counts only explicit reads: views of its chat cannot silence it. */
   wasRead: (request: NotificationDispatchRequest) => boolean
   hasUnpositionedSubject: (paneKey: string) => boolean
@@ -197,7 +198,7 @@ export function createAnnouncedNotificationRegistry(limits?: {
       ),
     isDesktopDuplicate: ({ notificationId, displayedCompletion }) =>
       desktopClaims.isDuplicate(notificationId, displayedCompletion === true),
-    desktopBannerFailed: desktopClaims.failShown,
+    desktopBannerAttempt: desktopClaims.attempt,
     wasRead: (request) =>
       (request.displayedCompletion ? explicitFrontiers : frontiers).covers({
         ...request,

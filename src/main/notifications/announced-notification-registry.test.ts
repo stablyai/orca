@@ -188,6 +188,13 @@ it('lets a later copy retry a displayed completion whose shown banner the OS fai
   reservation.release()
   expect(registry.isDesktopDuplicate(request)).toBe(true)
 
-  registry.desktopBannerFailed('turn:r1')
+  // A failure of an earlier attempt leaves a newer reservation's claim alone.
+  const earlierFailed = registry.desktopBannerAttempt('turn:r1')
+  const retry = registry.reserveNative('chat:s1', 'turn:r1', completion, request)
+  earlierFailed()
+  expect(registry.isDesktopDuplicate(request)).toBe(true)
+  retry.release()
+
+  registry.desktopBannerAttempt('turn:r1')()
   expect(registry.isDesktopDuplicate(request)).toBe(false)
 })
