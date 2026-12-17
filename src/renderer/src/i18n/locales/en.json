@@ -24817,6 +24817,9 @@
       },
       "explicitChatWindows": "This agent's chat isn't available on Windows yet. Open it in a terminal instead.",
       "splitRight": "Split Right",
+      "longMessage": {
+        "showFull": "Show full message ({{size}})"
+      },
       "splitDown": "Split Down",
       "sideChat": {
         "description": "Ask a side question in a fork beside this chat",
