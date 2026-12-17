@@ -13,7 +13,6 @@ import { providerSpawnedProcessIdentity } from '../../provider-process/provider-
 import { spawnAcpStructuredConnection } from './start/acp-structured-spawn'
 import * as childState from './children/acp-structured-child'
 import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
-import type { AcpStructuredConnection } from '../process/acp-structured-connection'
 import { keptAcpStartTime } from '../process/acp-kept-agent'
 import { carryOnKeptAcpAgent } from './start/acp-kept-turn'
 import { acpAgentName } from './acp-structured-agent-definitions'
@@ -23,7 +22,6 @@ import { NO_ACP_CHILD_STOPS } from '../turns/acp-structured-child-stop'
 import { prepareAcpStructuredLaunch } from '../launch/acp-structured-launch-preparation'
 import { AcpSessionLaneSlot } from './acp-session-lane-slot'
 import { notifyAcpAuthObserved } from '../launch/acp-launch-invocation'
-import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolution'
 import { AcpStructuredOptions } from '../options/acp-structured-options'
 import { disposeAcpPermissionMode } from '../options/acp-deferred-permission-mode'
 import { AcpStructuredPrompts } from '../requests/acp-structured-prompts'
@@ -45,11 +43,7 @@ export async function acquireAcpStructuredSession(input: {
   sharedServers?: AcpSharedServerPool
   /** Checked until spawn; afterward `track` gives cancellation the connection. */
   abandoned: () => boolean
-  track: (
-    connection: AcpStructuredConnection,
-    launch: AcpStructuredLaunch,
-    release?: () => void
-  ) => void
+  track: Parameters<typeof spawnAcpStructuredConnection>[0]['track']
   onExit: (session: childState.AcpStructuredChild | null) => void
   /** Protocol loss may precede process exit; null means startup has not produced a session. */
   onConnectionLost: (session: childState.AcpStructuredChild | null, error: Error) => void
