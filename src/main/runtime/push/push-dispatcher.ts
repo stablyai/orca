@@ -42,6 +42,7 @@ import type {
   PushDispatcherRegistry,
   PushTarget
 } from './push-dispatch-contract'
+
 export type { PushDispatcherRegistry } from './push-dispatch-contract'
 export { dropDeadPushRegistrations, livePushTargets } from './push-target-registry'
 

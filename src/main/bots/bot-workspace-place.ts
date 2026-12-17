@@ -31,6 +31,7 @@ export type ResolvedWorkspaceBotOwner =
       botId: string
       how?: WorkspaceBotOwner['how']
       placement?: WorkspaceBotOwner['placement']
+      originChatSessionId?: WorkspaceBotOwner['originChatSessionId']
     }
   | { kind: 'home'; folderWorkspaceId: string }
   | { kind: 'remote-bot' }

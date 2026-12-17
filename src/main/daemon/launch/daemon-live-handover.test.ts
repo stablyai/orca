@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs'
 import { access, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -15,6 +16,7 @@ import {
 } from '../../pty/rust-pty-host/rust-pty-host-endpoint'
 import { RustPtyHostClient } from '../../pty/rust-pty-host/rust-pty-host-client'
 import { createPtySubprocess } from '../pty-subprocess/pty-subprocess'
+import * as terminal from '../terminal-host/terminal-host-handover'
 import { DaemonServer } from '../server/daemon-server'
 import { DaemonProtocolError } from '../protocol/daemon-errors'
 import { DaemonClient } from '../transport/client/daemon-client'
@@ -102,8 +104,21 @@ describe.skipIf(process.platform === 'win32')(
         }
       )
 
-      // Freeze streaming at an exact causal barrier.
-      await ctrlA.prepareHandover()
+      // An importer still validating the previous bundle must lose even if export restarts.
+      await ctrlA.prepareHandover('abandoned')
+      await ctrlA.abortHandover()
+      const staleClaim = () =>
+        RustPtyHostClient.connectDetached({
+          endpoint,
+          binaryPath: bin,
+          claimController: true,
+          handoverId: 'abandoned',
+          onClosed: () => {}
+        })
+      await expect(staleClaim()).rejects.toThrow('handover_expired')
+      expect(await ctrlA.ping()).toBe(true)
+      await ctrlA.prepareHandover('next')
+      await expect(staleClaim()).rejects.toThrow('handover_expired')
       // Trigger output on shellA and release fastA while Rust is buffering.
       shellA.write(`printf "BUFFERED_LINE_99\\n"; touch "${shellDoneMarker}"\n`)
       await writeFile(fastGoMarker, 'go')
@@ -126,6 +141,7 @@ describe.skipIf(process.platform === 'win32')(
         endpoint,
         binaryPath: bin,
         claimController: true,
+        handoverId: 'next',
         startBuffered: true,
         onClosed: () => {}
       })
@@ -208,6 +224,7 @@ describe.skipIf(process.platform === 'win32')(
           socketPath,
           tokenPath,
           protocolVersion,
+          hostTerminalLedgerDir: socketPath === sock69 ? join(dir, 'ledger') : undefined,
           spawnSubprocess: (opts) => createPtySubprocess(opts)
         })
         await server.start()
@@ -287,28 +304,85 @@ describe.skipIf(process.platform === 'win32')(
         protocolVersion: 69
       })
       await abandonedUpdater.ensureConnectedWithin(3_000)
+      const prepare = terminal.exportTerminalHostHandover
+      const start = () => abandonedUpdater.request('exportHandoverState', undefined)
+      let bundle = ''
+      let second: unknown
+      const spy = vi
+        .spyOn(terminal, 'exportTerminalHostHandover')
+        .mockImplementationOnce(async (...args) => {
+          const result = await prepare(...args)
+          if (result.ok) {
+            bundle = result.bundlePath
+            await abandonedUpdater.request('abortHandoverState', undefined)
+            second = await start()
+          }
+          return result
+        })
+      const first = await start().finally(() => spy.mockRestore())
+      expect(first).toEqual({ ok: false, reason: 'handover_aborted' })
+      expect(second).toEqual({ ok: false, reason: 'handover_already_in_progress' })
+      await expect(access(bundle)).rejects.toMatchObject({ code: 'ENOENT' })
+
+      const completed = await abandonedUpdater.request<{ bundlePath: string }>(
+        'exportHandoverState',
+        undefined
+      )
+      const remove = terminal.removeExportedBundle
+      let duringCleanup: unknown
+      const removal = vi
+        .spyOn(terminal, 'removeExportedBundle')
+        .mockImplementationOnce(async (path) => {
+          duringCleanup = await start()
+          await remove(path)
+        })
+      await abandonedUpdater
+        .request('abortHandoverState', undefined)
+        .finally(() => removal.mockRestore())
+      expect(duringCleanup).toEqual({ ok: false, reason: 'handover_already_in_progress' })
+      await expect(access(completed.bundlePath)).rejects.toMatchObject({ code: 'ENOENT' })
+
       const abandonedExport = await abandonedUpdater.request<{
         ok: boolean
         bundlePath?: string
       }>('exportHandoverState', undefined, 5_000)
       expect(abandonedExport.ok).toBe(true)
+      const otherBundle = join(dir, '.ho-bundle-other.json')
+      await writeFile(otherBundle, 'another export')
+      await access(abandonedExport.bundlePath!)
+      const cleaning = Promise.withResolvers<void>()
+      const resumeCleanup = Promise.withResolvers<void>()
+      const cleanup = vi
+        .spyOn(terminal, 'removeExportedBundle')
+        .mockImplementationOnce(async (path) => {
+          cleaning.resolve()
+          await resumeCleanup.promise
+          await remove(path)
+        })
       abandonedUpdater.disconnect()
       const clientA2 = new DaemonClient({
         socketPath: sock69,
         tokenPath: tok69,
         protocolVersion: 69
       })
-      await clientA2.ensureConnectedWithin(3_000)
       let outputA2 = ''
-      clientA2.onEvent((evt: unknown) => {
-        outputA2 += extractDataPayload(evt)
-      })
-      await clientA2.request('createOrAttach', {
-        sessionId: 'sess-handover-1',
-        cols: 80,
-        rows: 24,
-        attachOnly: true
-      })
+      try {
+        await cleaning.promise
+        await clientA2.ensureConnectedWithin(3_000)
+        clientA2.onEvent((evt: unknown) => {
+          outputA2 += extractDataPayload(evt)
+        })
+        const attached = await clientA2.request<{ pid: number }>('createOrAttach', {
+          sessionId: 'sess-handover-1',
+          cols: 80,
+          rows: 24,
+          attachOnly: true
+        })
+        expect(attached.pid).toBe(originalPid)
+      } finally {
+        resumeCleanup.resolve()
+        cleanup.mockRestore()
+      }
       await vi.waitFor(
         async () => {
           await clientA2.request('write', {
@@ -319,14 +393,25 @@ describe.skipIf(process.platform === 'win32')(
         },
         { timeout: 5_000 }
       )
-      if (abandonedExport.bundlePath) {
-        await rm(abandonedExport.bundlePath, { force: true })
-      }
+      await vi.waitFor(async () => {
+        await expect(access(abandonedExport.bundlePath!)).rejects.toMatchObject({ code: 'ENOENT' })
+      })
+      await access(otherBundle)
       clientA2.disconnect()
 
       // 1) Same-protocol handover: succeeds on both Linux and macOS, rebinding canonical sock69.
       const staged: { server: DaemonServer | null } = { server: null }
       let launchStagedCalls = 0
+      const share = join(dir, 'ledger', `${process.pid}.json`)
+      await access(share)
+      const detach = terminal.detachTerminalHostSessionsForHandover
+      let countedAtDetach = true
+      const detachSpy = vi
+        .spyOn(terminal, 'detachTerminalHostSessionsForHandover')
+        .mockImplementationOnce((host) => {
+          countedAtDetach = existsSync(share)
+          detach(host)
+        })
       const handleB = await trySameProtocolDaemonHandover({
         runtimeDir: dir,
         socketPath: sock69,
@@ -345,8 +430,9 @@ describe.skipIf(process.platform === 'win32')(
             isAlive: () => true
           }
         }
-      })
-      expect(handleB).not.toBeNull()
+      }).finally(() => detachSpy.mockRestore())
+      expect(countedAtDetach).toBe(false)
+      expect(handleB?.inheritedSessions).toBe(true)
       expect(launchStagedCalls).toBe(1)
       expect(staged.server?.host.listSessions()).toHaveLength(1)
       expect(daemonA.host.listSessions()).toHaveLength(0)
@@ -356,12 +442,21 @@ describe.skipIf(process.platform === 'win32')(
       const tok70 = join(dir, 'daemon-v70.token')
       const daemonC = await startTestDaemon(sock70, tok70, 70)
 
+      let inherited = false
       const migrated = await tryCrossProtocolDaemonHandover({
         legacy: { protocolVersion: 69, socketPath: sock69, tokenPath: tok69, pidPath: pid69 },
-        current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
+        current: {
+          protocolVersion: 70,
+          socketPath: sock70,
+          tokenPath: tok70,
+          onInheritedSessions: () => {
+            inherited = true
+          }
+        }
       })
 
-      expect(migrated).toBe(true)
+      expect(migrated).toBe('retired')
+      expect(inherited).toBe(true)
       const clientC = new DaemonClient({
         socketPath: sock70,
         tokenPath: tok70,
@@ -482,7 +577,7 @@ describe.skipIf(process.platform === 'win32')(
               },
               current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
             })
-            expect(migrated).toBe(false)
+            expect(migrated).toBe('skipped')
             expect(reqSpy.mock.calls.some(([type]) => type === 'canImportHandover')).toBe(true)
             expect(reqSpy.mock.calls.some(([type]) => type === 'exportHandoverState')).toBe(false)
             expect(trackSpy).not.toHaveBeenCalled()
@@ -500,6 +595,8 @@ describe.skipIf(process.platform === 'win32')(
             spawnSubprocess: (opts) => createPtySubprocess(opts)
           })
           await legacy2.start()
+          const otherBundle = join(dir, '.ho-bundle-unrelated.json')
+          await writeFile(otherBundle, 'other')
           const staleBundlePath = join(dir, '.ho-bundle-private-host.json')
           await writeFile(
             staleBundlePath,
@@ -534,7 +631,7 @@ describe.skipIf(process.platform === 'win32')(
               },
               current: { protocolVersion: 70, socketPath: sock70, tokenPath: tok70 }
             })
-            expect(migrated).toBe(false)
+            expect(migrated).toBe('skipped')
             expect(
               legacyTargetSpy.mock.calls.some(([type]) => type === 'importHandoverState')
             ).toBe(true)
@@ -542,6 +639,7 @@ describe.skipIf(process.platform === 'win32')(
               true
             )
             await expect(access(staleBundlePath)).rejects.toThrow()
+            await access(otherBundle)
             expect(trackSpy).not.toHaveBeenCalled()
           } finally {
             legacyTargetSpy.mockRestore()

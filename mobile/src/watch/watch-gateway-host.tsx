@@ -8,6 +8,7 @@ import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import { useOpenNotificationRoute } from '../notifications/navigation/use-open-notification-route'
 import type { WatchHost } from './watch-contract'
 import { watchGatewayEnabled } from './watch-gateway-availability'
+import { setWatchPromptResponseHandler } from './watch-prompt-actions'
 import { startWatchGateway, type WatchLiveHost } from './watch-gateway-live'
 
 function watchConnection(state: ConnectionState): WatchHost['connection'] {
@@ -124,7 +125,11 @@ export function WatchGatewayHost() {
     })
     gatewayRef.current = gateway
     gateway.setHosts(linkedHosts())
+    const stopActions = setWatchPromptResponseHandler((response) => {
+      gateway.handleNotification(response)
+    })
     return () => {
+      stopActions()
       gateway.stop()
       gatewayRef.current = null
     }

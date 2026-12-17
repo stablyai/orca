@@ -10,7 +10,7 @@ import {
   setNotificationViewingWorkspace
 } from '../src/notifications/delivery-policy/notification-viewing-policy'
 import { useCallback, useEffect, useRef } from 'react'
-import { View } from 'react-native'
+import { Platform, View } from 'react-native'
 import {
   Stack,
   ThemeProvider,
@@ -38,8 +38,12 @@ import {
 import { startPushTokenSync } from '../src/notifications/push-registration'
 import { ensureDesktopNotificationChannel } from '../src/notifications/foreground-delivery/desktop-notification-channel'
 import { WatchGatewayHost } from '../src/watch/watch-gateway-host'
-import { dispatchWatchPromptResponse } from '../src/watch/watch-prompt-actions'
-import { ensureWatchPromptCategory } from '../src/watch/watch-prompt-category'
+import { OrcaWatchConnectivity } from '../modules/orca-watch-connectivity/src'
+import { watchGatewayEnabled } from '../src/watch/watch-gateway-availability'
+import {
+  dispatchWatchPromptResponse,
+  ensureWatchPromptCategory
+} from '../src/watch/watch-prompt-actions'
 import { loadHostCatalog } from '../src/host-catalog/host-store'
 import { usePairingLinks } from '../src/navigation/use-pairing-links'
 import { readWorkspaceRouteExecutionHost } from '../src/navigation/route-param-reader'
@@ -53,6 +57,7 @@ import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
 import { startMobileUiLanguage, UI_LANGUAGE_STORAGE_KEY } from '../src/i18n/ui-language-preference'
 import { multiGetAsyncStorage } from '../src/storage/async-storage-batch'
+import { FEED_PREVIEW_LAYOUT_KEY, seedFeedPreviewLayout } from '../src/home/feed-preview-layout'
 import { subscribeMobileUiLanguage } from '../src/i18n/mobile-i18n'
 import { startDeviceStore } from '../src/device-store/device-store'
 import { startJsStallWatch } from '../src/diagnostics/js-stall-watch'
@@ -71,22 +76,33 @@ SplashScreen.preventAutoHideAsync()
 // Batch splash-blocking appearance and UI language reads into one AsyncStorage.multiGet query.
 const bootPreferences = multiGetAsyncStorage([
   APPEARANCE_STORAGE_KEY,
-  UI_LANGUAGE_STORAGE_KEY
-]).catch((): readonly (string | null)[] => [null, null])
+  UI_LANGUAGE_STORAGE_KEY,
+  FEED_PREVIEW_LAYOUT_KEY
+]).catch((): readonly (string | null)[] => [null, null, null])
 // Apply the phone's scheme before the first render; the saved choice lands under the splash.
 const appearanceReady = startMobileAppearance(
   bootPreferences.then(([appearance = null]) => appearance)
 )
 // Likewise the UI language: the saved choice and its catalog load under the splash.
 const languageReady = startMobileUiLanguage(bootPreferences.then(([, language = null]) => language))
+// Feed's last shape rides the same read, so its first frame keeps each section's room.
+seedFeedPreviewLayout(bootPreferences.then(([, , layout = null]) => layout))
 
 // Create orca-desktop channel at boot: background FCM can arrive before socket subscription, and Android drops unknown-channel pushes.
+function registerWatchPromptCategory(): void {
+  // Builds without the watch module never mount a prompt handler, so they must not offer the actions.
+  if (!watchGatewayEnabled(Platform.OS, OrcaWatchConnectivity)) {
+    return
+  }
+  void ensureWatchPromptCategory().catch(() => {})
+}
+
 void ensureDesktopNotificationChannel().catch(() => {})
-void ensureWatchPromptCategory().catch(() => {})
+registerWatchPromptCategory()
 // Channel names and watch action titles show in system UI; rename them in the active language.
 subscribeMobileUiLanguage(() => {
   void ensureDesktopNotificationChannel().catch(() => {})
-  void ensureWatchPromptCategory().catch(() => {})
+  registerWatchPromptCategory()
 })
 void registerPushDismissalTask().catch(() => {})
 
