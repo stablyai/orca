@@ -16,6 +16,8 @@ import {
 } from './browser-workspace-tab-close-plan'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
+import { sendToServerMain } from '../../workspace-layout/commands/layout-apply-send'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 
 /** All user close paths share runtime ownership policy here; divergent strip/menu/bulk handling once skipped pageless mirrors and left the X inert. */
 export function closeBrowserWorkspaceTabOnHosts({
@@ -23,7 +25,8 @@ export function closeBrowserWorkspaceTabOnHosts({
   worktreeId,
   workspaceId,
   visibleTabId,
-  focusedEnvironmentId
+  focusedEnvironmentId,
+  force
 }: {
   state: BrowserWorkspaceTabCloseState & Pick<AppState, 'recordClientHostedBrowserCloseIntents'>
   worktreeId: string
@@ -31,6 +34,8 @@ export function closeBrowserWorkspaceTabOnHosts({
   /** The tab id the host knows this mirror by. */
   visibleTabId: string
   focusedEnvironmentId: string | null | undefined
+  /** Desktop pin confirmation already cleared a pinned tab for close. */
+  force?: boolean
 }): BrowserWorkspaceTabClosePlan {
   const plan = planBrowserWorkspaceTabClose({
     state,
@@ -66,6 +71,7 @@ export function closeBrowserWorkspaceTabOnHosts({
     workspaceId,
     visibleTabId,
     pending,
+    ...(force ? { force: true } : {}),
     // Capture stable actions now; settlement outlives this tab snapshot.
     recordCloseIntents: state.recordClientHostedBrowserCloseIntents
   })
@@ -78,6 +84,7 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
   workspaceId: string
   visibleTabId: string
   pending: readonly PendingClientHostedBrowserClose[]
+  force?: boolean
   recordCloseIntents: (closes: readonly PendingClientHostedBrowserClose[]) => void
 }): Promise<void> {
   const outcomes = await Promise.all(
@@ -87,7 +94,8 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
         worktreeId: args.worktreeId,
         tabId: args.visibleTabId,
         environmentId,
-        reason: 'user'
+        reason: 'user',
+        ...(args.force ? { force: true } : {})
       })
     }))
   )
@@ -101,6 +109,42 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
     outcomes.length > 0 &&
     outcomes.every((entry) => entry.outcome === 'unknown-tab')
   ) {
+    // A server without a browser backend omits persisted browser tabs from session.tabs while layout frames still hold them.
+    const serverCloses = await Promise.all(
+      outcomes.map(({ environmentId }) => {
+        if (!environmentId) {
+          return Promise.resolve({ refused: false, redraw: () => {} })
+        }
+        const route = serverLayoutApplyRoute(environmentId, args.worktreeId)
+        const serverTabId =
+          route?.serverTabId(args.visibleTabId) ??
+          route
+            ?.serverLayout?.()
+            ?.tabs.find((tab) => tab.kind === 'browser' && tab.entityId === args.workspaceId)?.id ??
+          null
+        if (!route || !serverTabId) {
+          return Promise.resolve({ refused: false, redraw: () => {} })
+        }
+        return new Promise<{ refused: boolean; redraw: () => void }>((resolve) => {
+          sendToServerMain(
+            environmentId,
+            args.worktreeId,
+            { type: 'closeTabs', tabIds: [serverTabId] },
+            (reply) => {
+              const refused = !reply?.ok || Boolean(reply.result.refused?.length)
+              resolve({ refused, redraw: route.redraw })
+            }
+          )
+        })
+      })
+    )
+    const blocked = serverCloses.filter((entry) => entry.refused)
+    if (blocked.length > 0) {
+      for (const entry of blocked) {
+        entry.redraw()
+      }
+      return
+    }
     tearDownBrowserWorkspaceTabLocally(args.worktreeId, args.workspaceId)
   }
 }
