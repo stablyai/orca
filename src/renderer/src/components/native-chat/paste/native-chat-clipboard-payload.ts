@@ -4,6 +4,7 @@ import {
   textOnlyLabelsCopiedFiles
 } from '../../../../../shared/native-chat/input/composer/native-chat-clipboard-event'
 import { withPastedLinks } from './native-chat-pasted-links'
+import { pastedTableMarkdown } from './native-chat-pasted-table'
 import type { ClipboardPasteImageProbe } from '../../../../../shared/clipboard/clipboard-paste-content'
 
 /** Copied files whose text, if any, only names them: they attach as files, not prompt text. */
@@ -108,10 +109,11 @@ export async function readClipboardPasteText(
   const { text, hasImage, imageProbeError } = read
   const filePaths = eventFilePaths ?? read.filePaths
   if (!copiesOnlyFiles(text, filePaths)) {
+    const table = pastedTableMarkdown(text)
     return {
-      text: withPastedLinks(text, read.linkHtml),
+      text: table ?? withPastedLinks(text, read.linkHtml),
       copiedFilePaths: [],
-      hasImage,
+      hasImage: table ? false : hasImage,
       imageProbeError
     }
   }

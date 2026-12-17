@@ -20,6 +20,7 @@ import {
   nativeChatWorktreeNotReadyNotice
 } from '../attachments/intake/native-chat-attachment-notices'
 
+import { pastedTableMarkdown } from './native-chat-pasted-table'
 import { ownerAcceptsClipboardImage } from './native-chat-clipboard-image-save'
 import { nativeChatDraftScopeSupportsStagedRemoteUploads } from '../drafts/native-chat-draft-scope'
 import { currentDraftScope } from '../drafts/native-chat-launch-draft-source'
@@ -108,8 +109,10 @@ export function useNativeChatComposerPaste({
       // Copied files attach themselves, never a picture or label pasted beside them.
       const copiedFilePaths = clipboardEventCopiedFilePaths(event)
       const copiesFiles = copiedFilePaths.length > 0
-      const imageFile = copiesFiles ? null : clipboardEventImageFile(event)
-      const text = copiesFiles ? '' : clipboardEventPastedText(event, imageFile !== null)
+      const clipboardImage = copiesFiles ? null : clipboardEventImageFile(event)
+      const plainText = copiesFiles ? '' : clipboardEventPastedText(event, clipboardImage !== null)
+      const text = pastedTableMarkdown(plainText) ?? plainText
+      const imageFile = text === plainText ? clipboardImage : null
       if (!copiesFiles && !imageFile && !text) {
         return
       }

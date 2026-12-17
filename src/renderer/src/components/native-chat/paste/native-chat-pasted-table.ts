@@ -1,0 +1,29 @@
+import { parseCsv } from '../../editor/csv/document/csv-parse'
+
+const MAX_TABLE_CELLS = 10_000
+
+const cell = (value: string): string =>
+  value
+    .replace(/\r\n|\r|\n/g, '<br>')
+    .replaceAll('|', '\\|')
+    .trim()
+
+/** Spreadsheet and web-table copies put tab-separated rows (quoted when multiline) in text/plain, beside a picture of the table that callers drop for this Markdown; null unless it is a rectangular grid of 2+ rows and columns. */
+export function pastedTableMarkdown(text: string): string | null {
+  if (!text.includes('\t')) {
+    return null
+  }
+  let rows: string[][]
+  try {
+    rows = parseCsv(text, '\t', { maxCells: MAX_TABLE_CELLS, stripBom: false }).rows
+  } catch {
+    return null
+  }
+  const width = rows[0]?.length ?? 0
+  if (rows.length < 2 || width < 2 || rows.some((row) => row.length !== width)) {
+    return null
+  }
+  const line = (row: string[]): string => `| ${row.map(cell).join(' | ')} |`
+  const [header, ...body] = rows
+  return [line(header), line(Array(width).fill('---')), ...body.map(line)].join('\n')
+}
