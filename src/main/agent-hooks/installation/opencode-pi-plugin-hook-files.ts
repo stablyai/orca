@@ -11,10 +11,9 @@ import {
   unlink
 } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { basename, dirname, isAbsolute, join, resolve } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { parseTree, type ParseError } from 'jsonc-parser'
-import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plugins/opencode/opencode-config-directory'
 import { openCodeTuiPluginDirName } from '../../../shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { splitByteOrderMark } from '../../../shared/text/byte-order-mark'
 import { renameDurable, writeTempFileDurable } from '../../filesystem/durable-file-write'
@@ -26,71 +25,28 @@ import { ORCA_OPENCODE_PLUGIN_FILE } from '../../opencode/status-hooks/overlay-d
 import { ORCA_PI_AGENT_STATUS_EXTENSION_FILE } from '../../pi/managed-extensions/agent-status/agent-status-extension-source'
 import { ORCA_PI_PREFILL_EXTENSION_FILE } from '../../pi/managed-extensions/prefill-extension-source'
 import { ORCA_PI_EXTENSION_FILE } from '../../pi/managed-extensions/titlebar-extension-source'
+import {
+  resolvePluginHookDirectories,
+  type PluginHookAgent,
+  type PluginHookLocations
+} from './plugin-hook-directories'
 
 /** OpenCode and Pi load Orca's status code as plugin files, outside the hook registry. */
-export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
+export type { PluginHookAgent }
 
 export type PluginHookFiles = { agent: PluginHookAgent; paths: string[] }
 
 export type PluginHookRemoval = PluginHookFiles & { error: string | null }
 
-type Locations = { homeDir?: string; openCodeConfigDir?: string; env?: NodeJS.ProcessEnv }
-
 // Every generated OpenCode plugin reads Orca's hook endpoint variables.
 const OPENCODE_MARKER = 'ORCA_AGENT_HOOK_'
 const PI_MARKER = '@orca-managed-pi-extension'
-const AGENT_DIR_MAX_LENGTH = 32_768
 const OPENCODE_PLUGIN_FILES = [ORCA_OPENCODE_PLUGIN_FILE, 'orca-opencode2-status.js']
 const PI_EXTENSION_FILES = [
   ORCA_PI_EXTENSION_FILE,
   ORCA_PI_PREFILL_EXTENSION_FILE,
   ORCA_PI_AGENT_STATUS_EXTENSION_FILE
 ]
-const PI_HOMES: readonly { agent: PluginHookAgent; dir: string; envVar?: string }[] = [
-  { agent: 'pi', dir: '.pi', envVar: 'PI_CODING_AGENT_DIR' },
-  { agent: 'omp', dir: '.omp' },
-  { agent: 'prime-agent', dir: '.prime', envVar: 'PRIME_AGENT_CODING_AGENT_DIR' }
-]
-
-function usableAgentDir(value: string | undefined): string | null {
-  const candidate = value?.trim()
-  if (
-    !candidate ||
-    candidate.length > AGENT_DIR_MAX_LENGTH ||
-    candidate.includes('\0') ||
-    !isAbsolute(candidate)
-  ) {
-    return null
-  }
-  return resolve(candidate)
-}
-
-function pathKey(path: string): string {
-  const normalized = resolve(path)
-  return process.platform === 'win32' ? normalized.toLowerCase() : normalized
-}
-
-// Each Pi-compatible agent owns its default agent dir; relocated env dirs are claimed once so
-// shared PI_CODING_AGENT_DIR targets are never listed or unlinked twice across agents.
-function piAgentDirs(
-  home: string,
-  env: NodeJS.ProcessEnv
-): { agent: PluginHookAgent; dirs: string[] }[] {
-  const entries = PI_HOMES.map(({ agent, dir, envVar }) => ({
-    agent,
-    envVar,
-    dirs: [join(home, dir, 'agent')]
-  }))
-  const claimed = new Set(entries.map((entry) => pathKey(entry.dirs[0])))
-  for (const entry of entries) {
-    const relocated = entry.envVar ? usableAgentDir(env[entry.envVar]) : null
-    if (relocated && !claimed.has(pathKey(relocated))) {
-      claimed.add(pathKey(relocated))
-      entry.dirs.push(relocated)
-    }
-  }
-  return entries.map(({ agent, dirs }) => ({ agent, dirs }))
-}
 
 async function hasMarker(path: string, marker: string): Promise<boolean> {
   try {
@@ -114,19 +70,27 @@ function openCodeCandidates(configDir: string): string[] {
 }
 
 /** Only files carrying Orca's marker; a user's file with the same name is never listed. */
-export async function findPluginHookFiles(locations: Locations = {}): Promise<PluginHookFiles[]> {
+export async function findPluginHookFiles(
+  locations: PluginHookLocations = {}
+): Promise<PluginHookFiles[]> {
   const home = locations.homeDir ?? homedir()
   const env = locations.env ?? process.env
-  const configDir = locations.openCodeConfigDir ?? resolveOpenCodeConfigDirectory(env, home)
+  const { openCodeConfigDirs, piAgentDirs } = await resolvePluginHookDirectories(
+    home,
+    env,
+    locations
+  )
   const entries = await Promise.all([
-    withMarker(openCodeCandidates(configDir), OPENCODE_MARKER).then((paths): PluginHookFiles => ({
-      agent: 'opencode',
-      paths
-    })),
-    ...piAgentDirs(home, env).map(async ({ agent, dirs }): Promise<PluginHookFiles> => ({
+    withMarker(openCodeConfigDirs.flatMap(openCodeCandidates), OPENCODE_MARKER).then(
+      (paths): PluginHookFiles => ({
+        agent: 'opencode',
+        paths
+      })
+    ),
+    ...piAgentDirs.map(async ({ agent, extensionDirs }): Promise<PluginHookFiles> => ({
       agent,
       paths: await withMarker(
-        dirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, 'extensions', file))),
+        extensionDirs.flatMap((dir) => PI_EXTENSION_FILES.map((file) => join(dir, file))),
         PI_MARKER
       )
     }))
@@ -210,7 +174,7 @@ async function removeFile(path: string): Promise<void> {
 }
 
 export async function removePluginHookFiles(
-  options: Locations & { agents?: readonly string[] } = {}
+  options: PluginHookLocations & { agents?: readonly string[] } = {}
 ): Promise<PluginHookRemoval[]> {
   const allowed = options.agents ? new Set(options.agents) : null
   const found = (await findPluginHookFiles(options)).filter(
