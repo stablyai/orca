@@ -236,8 +236,6 @@ export async function saveAndConnectLarkApp(
     (sameInstallation && ownerOpenId && existing.ownerOpenId === ownerOpenId
       ? existing.ownerName
       : undefined)
-  const canSendReplies =
-    probe.canSendReplies ?? (sameInstallation ? existing.canSendReplies : undefined)
   const credInput: LarkAppCredentialInput = {
     appId: input.appId,
     appSecret: input.appSecret,
@@ -250,7 +248,7 @@ export async function saveAndConnectLarkApp(
     botName: probe.botName,
     groupMsgStatus: probe.groupMsgStatus,
     ...(probe.appEnabled !== undefined && { appEnabled: probe.appEnabled }),
-    ...(canSendReplies !== undefined && { canSendReplies })
+    ...(probe.canSendReplies !== undefined && { canSendReplies: probe.canSendReplies })
   }
   if (!initialHost && !recovery) {
     throw new Error('lark_off')

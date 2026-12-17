@@ -211,6 +211,21 @@ describe('Feishu/Lark send-as-bot permission detection and recovery', () => {
       })
       expect(reconnected.status).toBe('connected')
       expect((await service.credentialStore.getApp(APP_SCOUT))?.canSendReplies).toBe(false)
+
+      // Inside serialized saveApp, an undefined canSendReplies preserves a newer concurrent true update.
+      const beforeUpdate = (await service.credentialStore.getApp(APP_SCOUT))!
+      const flipTrue = service.updateAppMetadata(APP_SCOUT, { canSendReplies: true })
+      const savedAfter = service.credentialStore.saveApp({
+        appId: beforeUpdate.appId,
+        appSecret: beforeUpdate.appSecret,
+        region: beforeUpdate.region,
+        botId: beforeUpdate.botId,
+        ownerOpenId: beforeUpdate.ownerOpenId,
+        groupMsgStatus: beforeUpdate.groupMsgStatus,
+        appEnabled: beforeUpdate.appEnabled
+      })
+      await Promise.all([flipTrue, savedAfter])
+      expect((await service.credentialStore.getApp(APP_SCOUT))?.canSendReplies).toBe(true)
     } finally {
       warnSpy.mockRestore()
     }

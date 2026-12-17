@@ -106,7 +106,16 @@ export class LarkCredentialStore {
   saveApp(input: LarkAppCredentialInput): Promise<LarkAppCredential> {
     return this.serialized(async () => {
       const map = await this.readMap()
+      const current = map[input.appId]
+      const preservedSend =
+        input.canSendReplies === undefined &&
+        current?.botId === input.botId &&
+        current.region === input.region &&
+        current.canSendReplies !== undefined
+          ? { canSendReplies: current.canSendReplies }
+          : {}
       const saved: LarkAppCredential = LarkAppCredentialSchema.parse({
+        ...preservedSend,
         ...input,
         installationId: input.installationId ?? randomUUID(),
         updatedAt: input.updatedAt ?? new Date().toISOString()
