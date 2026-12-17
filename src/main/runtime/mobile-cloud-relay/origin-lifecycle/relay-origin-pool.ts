@@ -220,6 +220,7 @@ export class RelayOriginPool {
     let answeredCellUrl: string | null = null
     try {
       if (cause) {
+        this.authorization.beginEpisode()
         // Starts the episode synchronously, before handleDrain returns.
         await this.pacing.waitFirstAttempt(this.pacing.begin(cause))
         this.assertCurrent()
@@ -281,7 +282,6 @@ export class RelayOriginPool {
       }
       this.options.onStatus('registered')
       this.recovery.succeeded()
-      this.authorization.succeeded()
       // The backoff resets at the next episode, and only if this connection proves stable.
       this.pacing.connected()
       this.rotation.schedule()

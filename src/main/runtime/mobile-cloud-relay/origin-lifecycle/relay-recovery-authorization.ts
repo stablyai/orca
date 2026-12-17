@@ -18,7 +18,9 @@ export class RelayRecoveryAuthorization {
     this.stale = false
   }
 
-  succeeded(): void {
+  // Every episode starts a fresh 401 streak, however the last one ended (re-assign or a control
+  // restored without one), so an old refusal never makes a new episode's first 401 final.
+  beginEpisode(): void {
     this.unauthorized = 0
   }
 
