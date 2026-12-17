@@ -3,6 +3,7 @@ import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
@@ -33,14 +34,14 @@ export default function FolderWorkspacePrChecksPanel({
   isVisible = true
 }: FolderWorkspacePrChecksPanelProps): React.JSX.Element {
   const t = useTranslate()
-  const activeWorktreeId = useAppStore((s) => s.activeWorktreeId)
-  const activeWorkspaceKey = useAppStore((s) => s.activeWorkspaceKey)
+  const activeWorktreeId = useAppStoreKey('activeWorktreeId')
+  const activeWorkspaceKey = useAppStoreKey('activeWorkspaceKey')
   const folderWorkspaces = useAppStore((s) => selectFolderWorkspaces(s))
   const childrenByParentIdentity = useAppStoreWithHostStatuses(
     selectSidebarChildrenByParentIdentity
   )
-  const repos = useAppStore((s) => s.repos)
-  const settings = useAppStore((s) => s.settings)
+  const repos = useAppStoreKey('repos')
+  const settings = useAppStoreKey('settings')
   const fetchHostedReviewForBranch = appStoreActions.fetchHostedReviewForBranch
   const fetchPRChecks = appStoreActions.fetchPRChecks
   const fetchPRCheckDetails = appStoreActions.fetchPRCheckDetails

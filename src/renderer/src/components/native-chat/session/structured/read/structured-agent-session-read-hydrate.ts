@@ -15,7 +15,7 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { NATIVE_CHAT_INITIAL_LIMIT } from '../../../viewport/history/native-chat-pagination'
 import { OLDER_PAGE_ANCHOR_ATTEMPTS } from './structured-agent-session-older-page-read'
 
-function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
+export function countsTowardInitialHistory(item: AgentJournalRenderItem): boolean {
   return item.body.kind !== 'status' || !item.body.providerFrame
 }
 

@@ -54,8 +54,14 @@ export function useHostWorktreeDelete(args: {
 }) {
   const { client, clientForRow, fetchWorktrees, state } = args
   const { reportDeleteFailure, ...deleteFailure } = useWorktreeDeleteFailure(client)
-  const { desktopRepos, serverWorkspaces, setActionError, setLastKnownWorktrees, setWorktrees } =
-    state
+  const {
+    clientRef,
+    desktopRepos,
+    serverWorkspaces,
+    setActionError,
+    setLastKnownWorktrees,
+    setWorktrees
+  } = state
   const [archiveTrustRequest, setArchiveTrustRequestState] =
     useState<ArchiveHookTrustRequest | null>(null)
   // Read synchronously when a second delete resolves while a prompt is up.
@@ -77,7 +83,11 @@ export function useHostWorktreeDelete(args: {
     setWorktrees(removeFromList)
     setLastKnownWorktrees(removeFromList)
   }, [])
-  const restoreRow = useCallback((item: Worktree) => {
+  const restoreRow = useCallback((item: Worktree, clients: RowClients) => {
+    // After a host switch the list is another desktop's; the old desktop's row must not join it.
+    if (clients.desktopClient !== clientRef.current) {
+      return
+    }
     // Server rows live in serverWorkspaces, not the desktop's lists; a poll may also have re-added the row.
     if (item.hostId?.startsWith('runtime:')) {
       return
@@ -101,7 +111,7 @@ export function useHostWorktreeDelete(args: {
           return
         }
         triggerError()
-        restoreRow(item)
+        restoreRow(item, clients)
         if (result.refusal?.code === ARCHIVE_HOOK_FAILED_REMOVAL_CODE) {
           setArchiveHookFailure({
             rowClient: clients.rowClient,
@@ -115,7 +125,7 @@ export function useHostWorktreeDelete(args: {
         }
       } catch (error) {
         triggerError()
-        restoreRow(item)
+        restoreRow(item, clients)
         reportDeleteFailure(
           clients.desktopClient,
           item,
@@ -163,7 +173,7 @@ export function useHostWorktreeDelete(args: {
       }
       // One prompt at a time; a later delete waiting on trust is left undone.
       if (onThisDesktop(archiveTrustRequestRef.current)) {
-        restoreRow(item)
+        restoreRow(item, clients)
         return
       }
       setArchiveTrustRequest({
@@ -222,7 +232,7 @@ export function useHostWorktreeDelete(args: {
           kind: 'archive'
         })
       } catch (error) {
-        restoreRow(request.item)
+        restoreRow(request.item, request)
         setActionError(
           error instanceof Error
             ? error.message
@@ -253,7 +263,7 @@ export function useHostWorktreeDelete(args: {
   const cancelArchiveTrust = useCallback(() => {
     const request = takeArchiveTrustRequest()
     if (request) {
-      restoreRow(request.item)
+      restoreRow(request.item, request)
     }
   }, [restoreRow, takeArchiveTrustRequest])
 

@@ -270,11 +270,7 @@ export async function detectProjectLaunchContext(
   const overrides = agentCommandOverrideDetectionOptions(store.getSettings?.().agentCmdOverrides)
   const agents = await detectAgentsOnHost(
     ssh ? { kind: 'ssh', connectionId: ssh } : { kind: 'local', context: { projectRuntime } },
-    {
-      ...overrides,
-      ...(onlyTuiAgent ? { onlyTuiAgent } : {}),
-      ...(repo.path ? { cwd: repo.path } : {})
-    }
+    onlyTuiAgent ? { ...overrides, onlyTuiAgent } : overrides
   )
   return {
     agents: agents.filter(isTuiAgent),

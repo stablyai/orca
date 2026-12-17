@@ -14,7 +14,6 @@ import {
   parseOpenCodeModelListing
 } from '../../opencode/model-launch/opencode-model-catalog-listing'
 import { openCodeModelConfigFiles } from '../../opencode/model-launch/opencode-model-config-files'
-import { readOpenCodeConfigModelEfforts } from '../../opencode/model-launch/opencode-config-model-efforts'
 
 import { agentSessionSetupFor } from '../../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { loadGrokSkillRoots, loadOmpSkillRoots, loadOpenCodeSkillRoots } from './acp-skill-roots'
@@ -114,7 +113,11 @@ function openCodeLaunchSpec(
     onAuthObserved: (signedIn, launch) => noteProfileSignIn(row.agent, launch.env, signedIn),
     installDirectories: ({ homePath }) => [join(homePath, '.opencode', 'bin')],
     modelConfigFiles: openCodeModelConfigFiles,
-    modelConfigEfforts: readOpenCodeConfigModelEfforts,
+    // Its parser stays off the boot registry until a catalog reads config efforts.
+    modelConfigEfforts: async (input) =>
+      (
+        await import('../../opencode/model-launch/opencode-config-model-efforts')
+      ).readOpenCodeConfigModelEfforts(input),
     skillRoots: loadOpenCodeSkillRoots,
     instructions: deliverOpenCodeInstructions,
     compaction: true,
@@ -158,7 +161,7 @@ const OMP_LAUNCH_SPEC: AcpLaunchSpec = {
     ...(model ? ['--model', model] : [])
   ],
   // ACP takes listed provider/id values only; the CLI also resolves roles, fallbacks and :level.
-  launchesWithModel: true,
+  launchesWithModel: 'new',
   // Answering forms marks the session as having a UI, so `pty: true` bash would open a TUI
   // overlay ACP cannot draw and fail; OMP's own headless modes set this too.
   env: { PI_NO_PTY: '1' },

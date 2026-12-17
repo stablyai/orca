@@ -129,7 +129,6 @@ export function runSsh2Handshake(config: ConnectConfig, host: Ssh2HandshakeHost)
         settled = true
         guardStartupDestroy()
         cleanupStartupListeners()
-        client.end()
         client.destroy()
         reject(createCancelledConnectAttemptError())
         return

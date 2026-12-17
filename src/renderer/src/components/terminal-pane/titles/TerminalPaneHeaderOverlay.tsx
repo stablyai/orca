@@ -1,5 +1,5 @@
 import { TerminalPaneRecentImages } from './TerminalRecentImages'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
@@ -127,9 +127,8 @@ export default function TerminalPaneHeaderOverlay({
   onRenameBlur
 }: TerminalPaneHeaderOverlayProps): React.JSX.Element {
   const t = useTranslate()
-  const recentImagesEnabled = useAppStore(
-    (state) => state.settings?.terminalDroppedImagesPreview !== false
-  )
+  const recentImagesEnabled =
+    useAppStoreKey('settings', (s) => s?.terminalDroppedImagesPreview) !== false
   const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
   const splitRightLabel = t(
     'auto.components.terminal.pane.TerminalContextMenu.20e565d865',

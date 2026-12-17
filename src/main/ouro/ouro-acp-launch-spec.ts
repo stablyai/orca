@@ -101,9 +101,8 @@ export const OURO_LAUNCH_SPEC: AcpLaunchSpec = {
   // The chat's model is the Ouro agent it talks to. With none picked, `acp-serve` is left to
   // choose, and today it refuses with "acp-serve requires --agent <name>", which the chat shows.
   args: ({ model }) => (model ? ['acp-serve', '--agent', model] : ['acp-serve']),
-  launchesWithModel: true,
   // A reopened chat is still the same agent's; without it acp-serve could not start.
-  reopensWithModel: true,
+  launchesWithModel: 'always',
   env: {},
   dialect: GENERIC_ACP_DIALECT,
   // The daemon signs its agents in itself; ACP advertises no sign-in.

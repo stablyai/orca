@@ -335,7 +335,7 @@ describe('switching agent on an Ouro chat', () => {
     for (const spec of ACP_LAUNCH_SPECS) {
       expect([spec.agent, modelNamesServingAgent(spec.agent)]).toEqual([
         spec.agent,
-        spec.reopensWithModel === true
+        spec.launchesWithModel === 'always'
       ])
     }
   })

@@ -9,6 +9,7 @@ import { AgentSpinner, type AgentSpinnerStatus } from './presentation/AgentSpinn
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
+import { hostBotsKey } from '../bots/host-bots-read'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -48,7 +49,7 @@ export const WORKER_INDENT = 22
 const TOGGLE_HIT_SLOP = { top: 10, bottom: 10, left: 12, right: 12 } as const
 
 const workersKey = (row: AgentListRow) => agentWorkersDisclosureKey(row.key)
-type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean }
+type ShownRow = { row: AgentListRow; key: string; workersOpen?: boolean; top?: boolean }
 
 export type AgentListRowHandlers = Readonly<{
   onOpen: (row: AgentListRow) => void
@@ -66,7 +67,10 @@ export function MobileAgentListRows(props: {
   hosts: readonly HostProfile[]
   /** Stored rows draw no state, so their dots fade in when the live read lands (Feed's Active). */
   staleStateEmpty?: boolean
+  /** Each top-level row's drawn height, by row key; workers shown under it are not included. */
+  onRowLayout?: (key: string, height: number) => void
 }) {
+  const { onRowLayout } = props
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   // Disclosures live in a module cache so they survive remounts; this only redraws after a toggle.
   const [, setRevision] = useState(0)
@@ -82,7 +86,7 @@ export function MobileAgentListRows(props: {
       const workers = workersOpen
         ? row.workers.map((worker) => ({ row: worker, key: `${key}>${worker.key}` }))
         : []
-      return [{ row, key, workersOpen }, ...workers]
+      return [{ row, key, workersOpen, top: true }, ...workers]
     })
   const renderRows = (items: readonly ShownRow[], separateFirst: boolean) =>
     items.map((item, index) => (
@@ -95,16 +99,24 @@ export function MobileAgentListRows(props: {
             ]}
           />
         ) : null}
-        <MobileAgentListRow
-          row={item.row}
-          host={hostById.get(item.row.hostId) ?? null}
-          footer={props.footer}
-          nameDesktop={props.nameDesktop}
-          workersOpen={item.workersOpen}
-          onToggleWorkers={toggle}
-          handlers={props.handlers}
-          staleStateEmpty={props.staleStateEmpty}
-        />
+        <View
+          onLayout={
+            onRowLayout && item.top
+              ? (event) => onRowLayout(item.row.key, event.nativeEvent.layout.height)
+              : undefined
+          }
+        >
+          <MobileAgentListRow
+            row={item.row}
+            host={hostById.get(item.row.hostId) ?? null}
+            footer={props.footer}
+            nameDesktop={props.nameDesktop}
+            workersOpen={item.workersOpen}
+            onToggleWorkers={toggle}
+            handlers={props.handlers}
+            staleStateEmpty={props.staleStateEmpty}
+          />
+        </View>
       </Fragment>
     ))
   return <View style={homeListStyles.group}>{renderRows(withWorkers(props.rows, ''), false)}</View>
@@ -291,7 +303,13 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             ) : null}
             <View style={styles.footer}>
               {row.entry.bot && props.footer === 'workspace' ? (
-                <MobileBotAvatar avatar={mobileBotAvatarSource(row.entry.bot)} size={13} />
+                <MobileBotAvatar
+                  avatar={mobileBotAvatarSource(
+                    row.entry.bot,
+                    hostBotsKey(row.hostId, row.entry.executionHost?.id)
+                  )}
+                  size={13}
+                />
               ) : agent.agentType ? (
                 <MobileAgentIcon agentId={agent.agentType} size={13} />
               ) : null}

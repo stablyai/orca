@@ -3,7 +3,7 @@
 // any; Orca tells the sender at most once, and passes on one answer.
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { BotRequestRow } from './bot-request-store'
+import { BOT_REQUEST_QUALIFIED_COLUMNS, type BotRequestRow } from './bot-request-store'
 
 export const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
 export type BotRequestOutcome = (typeof BOT_REQUEST_OUTCOMES)[number]
@@ -101,7 +101,7 @@ export function listUnreadBotRequests(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them, and the message id.
   const rows = this.db
     .prepare(
-      `SELECT r.* FROM bot_requests r INDEXED BY idx_bot_requests_to_bot
+      `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM bot_requests r INDEXED BY idx_bot_requests_to_bot
        JOIN messages m INDEXED BY idx_messages_unread_id ON m.id = r.message_id
        LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
        WHERE r.to_bot_id = ? AND m.read = 0 AND o.message_id IS NULL`
@@ -122,7 +122,7 @@ export function listOpenBotHandoffs(
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the join selects bot_requests columns, as BotRequestRow names them.
   const rows = this.db
     .prepare(
-      `SELECT r.* FROM open_bot_requests obr
+      `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM open_bot_requests obr
        CROSS JOIN bot_requests r ON r.message_id = obr.message_id
        LEFT JOIN bot_request_outcomes o ON o.message_id = r.message_id
        WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND o.message_id IS NULL`

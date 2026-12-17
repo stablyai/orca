@@ -8,6 +8,7 @@ import type {
   SensorProps
 } from '@dnd-kit/core'
 import { recordTabDragPointer } from './tab-drag-pointer'
+import { createEmbedderWindowFocusGuard } from '../../tab-bar/strip/tab-strip-pointer-gesture'
 import {
   DEFAULT_POINTER_COORDINATES,
   getOwnerDocument,
@@ -52,9 +53,9 @@ export class TabDragPointerSensor implements SensorInstance {
   private ended = false
   private readonly document: Document
   private readonly initialCoordinates: PointerCoordinates
-  private readonly pointerDownTime = performance.now()
   private readonly props: SensorProps<TabDragPointerSensorOptions>
   private readonly documentListeners = new PointerSensorListenerBag()
+  private readonly focusGuard: ReturnType<typeof createEmbedderWindowFocusGuard>
   private readonly pointerListeners = new PointerSensorListenerBag()
   private readonly windowListeners = new PointerSensorListenerBag()
   private overThresholdSampleCount = 0
@@ -63,6 +64,7 @@ export class TabDragPointerSensor implements SensorInstance {
   constructor(props: SensorProps<TabDragPointerSensorOptions>) {
     this.props = props
     this.document = getOwnerDocument(props.event.target)
+    this.focusGuard = createEmbedderWindowFocusGuard(this.document, { recoverGuestBlur: true })
     const pointerDownCoordinates = getPointerCoordinates(props.event)
     this.initialCoordinates = pointerDownCoordinates ?? DEFAULT_POINTER_COORDINATES
     // Why: replaces the previous gesture's pointer, which outlives it so onDragEnd can read it.
@@ -71,6 +73,8 @@ export class TabDragPointerSensor implements SensorInstance {
     this.handleMove = this.handleMove.bind(this)
     this.handleEnd = this.handleEnd.bind(this)
     this.handleCancel = this.handleCancel.bind(this)
+    this.handleWindowBlur = this.handleWindowBlur.bind(this)
+    this.handleWindowFocus = this.handleWindowFocus.bind(this)
     this.handleKeydown = this.handleKeydown.bind(this)
     this.removeTextSelection = this.removeTextSelection.bind(this)
     this.attach()
@@ -87,8 +91,8 @@ export class TabDragPointerSensor implements SensorInstance {
     this.windowListeners.add(win, 'dragstart', preventDefault)
     this.windowListeners.add(win, 'visibilitychange', this.handleCancel)
     this.windowListeners.add(win, 'contextmenu', preventDefault)
-    this.windowListeners.add(win, 'blur', this.handleCancel)
-    this.windowListeners.add(win, 'focus', this.handleCancel)
+    this.windowListeners.add(win, 'blur', this.handleWindowBlur)
+    this.windowListeners.add(win, 'focus', this.handleWindowFocus)
     this.documentListeners.add(this.document, 'keydown', this.handleKeydown)
 
     if (!activationConstraint) {
@@ -167,7 +171,8 @@ export class TabDragPointerSensor implements SensorInstance {
           this.overThresholdSampleCount += 1
           if (
             shouldActivateTabDragFromDistanceSample({
-              elapsedMs: performance.now() - this.pointerDownTime,
+              // Input time, so a slow render after the press can't age a stray move past the grace period.
+              elapsedMs: event.timeStamp - this.props.event.timeStamp,
               overThresholdSampleCount: this.overThresholdSampleCount
             })
           ) {
@@ -235,6 +240,20 @@ export class TabDragPointerSensor implements SensorInstance {
       this.props.onAbort(this.props.active)
     }
     this.props.onCancel()
+  }
+
+  private handleWindowBlur(event: FocusEvent): void {
+    if (this.focusGuard.onWindowBlur(event)) {
+      return
+    }
+    this.handleCancel()
+  }
+
+  private handleWindowFocus(event: FocusEvent): void {
+    if (this.focusGuard.onWindowFocus(event)) {
+      return
+    }
+    this.handleCancel()
   }
 
   private handleKeydown(event: KeyboardEvent): void {

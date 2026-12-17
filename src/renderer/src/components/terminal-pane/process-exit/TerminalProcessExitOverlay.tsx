@@ -26,9 +26,9 @@ export function TerminalProcessExitOverlay({
         'Git Bash reached its 128-console limit. Close unused Git Bash terminals, then restart this terminal.'
       )
     : t(
-        'auto.components.terminal.pane.TerminalProcessExitOverlay.failedDetail',
-        'The shell process ended with exit code {{code}}. Its output is preserved.'
-      ).replace('{{code}}', String(processExit.exitCode))
+        'auto.components.terminal.pane.TerminalProcessExitOverlay.endedDetail',
+        'The terminal is no longer running.'
+      )
 
   return (
     <div className="pointer-events-none absolute inset-0 z-40 flex items-end justify-center p-4">

@@ -52,7 +52,7 @@ describe('ACP launch: the saved model', () => {
     expect(resolved.args).toContain('anthropic/claude-sonnet')
   })
 
-  // OMP's load restores the session's own model; only a spec with reopensWithModel passes it again.
+  // OMP's load restores the session's own model; only an `always` spec passes it again.
   it('leaves it to OMP’s load when the chat reopens its conversation', async () => {
     const resolved = await launchOmp({
       options: { model: 'anthropic/claude-sonnet' },
