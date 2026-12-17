@@ -1,6 +1,8 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { usePluginViewCaptureStore } from '@/store/plugins/capture/plugin-view-capture'
 
 type EditorShotCleanup = {
   fileId: string
@@ -30,25 +32,27 @@ export async function runEditorShotCleanup(captureId: string | undefined): Promi
   if (!cleanup) {
     return
   }
-  const state = useAppStore.getState()
   if (cleanup.openedByShot || cleanup.scratchRepoId) {
     // Why the store's close: a copy's acted buffer is thrown away with the copy, never prompted.
-    state.closeFile(cleanup.fileId)
+    appStoreActions.closeFile(cleanup.fileId)
   }
-  if (cleanup.scratchRepoId) {
-    await state.removeProject(cleanup.scratchRepoId, {
-      hostId: LOCAL_EXECUTION_HOST_ID,
-      errorFeedback: 'silent',
-      automaticCleanup: true
-    })
-  }
+  // Restore selection before workspace removal can outlive main's teardown deadline.
   const { previousWorktreeId } = cleanup
   const now = useAppStore.getState()
+  const capture = usePluginViewCaptureStore.getState()
   if (
+    (capture.owner === captureId || (!capture.capturing && capture.owner === null)) &&
     previousWorktreeId &&
     now.activeWorktreeId !== previousWorktreeId &&
     now.getKnownWorktreeById(previousWorktreeId)
   ) {
     activateAndRevealWorktree(previousWorktreeId, { providesInitialSurface: true })
+  }
+  if (cleanup.scratchRepoId) {
+    await appStoreActions.removeProject(cleanup.scratchRepoId, {
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      errorFeedback: 'silent',
+      automaticCleanup: true
+    })
   }
 }

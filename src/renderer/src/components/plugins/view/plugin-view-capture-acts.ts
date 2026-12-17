@@ -18,7 +18,7 @@ import {
 } from './plugin-view-panel-settle'
 
 // The panel `--act` changed, until `end-capture` puts its atoms back.
-let acted: PluginPanelActDriver | null = null
+let acted: { owner: string | undefined; driver: PluginPanelActDriver } | null = null
 
 /**
  * A drawn components panel before its capture: waits for its worker's answers, then runs `acts`
@@ -28,7 +28,7 @@ export async function settleAndActOnPanel(
   tabKey: string,
   ui: 'components' | 'html' | undefined,
   acts: readonly PluginShotAct[] | undefined,
-  isCurrent: () => boolean
+  capture: { owner: string | undefined; isCurrent: () => boolean }
 ): Promise<
   { ok: true; pendingRequests?: number; actions?: PluginShotActResult[] } | { ok: false }
 > {
@@ -37,10 +37,10 @@ export async function settleAndActOnPanel(
     return acts ? { ok: false } : { ok: true }
   }
   await settlePluginPanel(driver, PLUGIN_PANEL_SHOT_FIRST_QUIET_MS)
-  if (!acts || !isCurrent()) {
+  if (!acts || !capture.isCurrent()) {
     return { ok: true, pendingRequests: driver.pending() }
   }
-  acted = driver
+  acted = { owner: capture.owner, driver }
   driver.snapshot()
   const actions = await runPluginPanelActs(acts, {
     driver,
@@ -48,7 +48,7 @@ export async function settleAndActOnPanel(
     expansionOf: pluginDeclarativeActExpansion,
     settle: async () => {
       await settlePluginPanel(driver, PLUGIN_PANEL_ACT_FIRST_DRAW_MS)
-      if (!isCurrent()) {
+      if (!capture.isCurrent()) {
         throw new Error('The panel shot ended before the next action.')
       }
     }
@@ -57,12 +57,14 @@ export async function settleAndActOnPanel(
 }
 
 /** After the capture: the acted panel's atoms back, drawn; undefined when nothing acted. */
-export async function restoreActedPanel(): Promise<boolean | undefined> {
-  const driver = acted
-  acted = null
-  if (!driver) {
+export async function restoreActedPanel(
+  captureId: string | undefined
+): Promise<boolean | undefined> {
+  if (!acted || acted.owner !== captureId) {
     return undefined
   }
+  const { driver } = acted
+  acted = null
   const restored = driver.restore()
   if (restored) {
     await settlePluginPanel(driver, PLUGIN_PANEL_ACT_FIRST_DRAW_MS)

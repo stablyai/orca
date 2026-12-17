@@ -144,7 +144,10 @@ async function capturePanel(
   await waitForColorScheme(wantDark)
   const { owns } = usePluginViewCaptureStore.getState()
   const isCurrent = (): boolean => owns(owner)
-  const prepared = await settleAndActOnPanel(tabKey, status.value?.ui, capture.acts, isCurrent)
+  const prepared = await settleAndActOnPanel(tabKey, status.value?.ui, capture.acts, {
+    owner: capture.captureId,
+    isCurrent
+  })
   if (!prepared.ok) {
     return fail(requestId, 'act_unsupported', 'Only a drawn components panel takes --act.')
   }
@@ -263,7 +266,7 @@ export async function handlePluginViewRequest(
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
         await runEditorShotCleanup(request.captureId)
-        const restored = await restoreActedPanel()
+        const restored = await restoreActedPanel(request.captureId)
         return {
           requestId: request.requestId,
           ok: true,
