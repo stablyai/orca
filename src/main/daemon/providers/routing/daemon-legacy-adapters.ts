@@ -104,9 +104,13 @@ export async function discoverLegacyDaemonEndpoints(
     onUnreachable?: (protocolVersion: number) => void
   }
 ): Promise<DiscoveredLegacyDaemonEndpoint[]> {
-  // Windows pipes can appear without files. Read the records after probing to include late publishers.
+  let presentNames = await readPresentArtifactNames(runtimeDir)
+  if (presentNames === 'missing') {
+    return []
+  }
   const livePipes = new Set<number>()
-  if (process.platform === 'win32') {
+  if (process.platform === 'win32' && presentNames !== null) {
+    // A fileless pipe can appear mid-sweep. Refresh records afterwards before any cleanup.
     for (const version of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
       if (
         !options?.skipVersions?.has(version) &&
@@ -115,10 +119,8 @@ export async function discoverLegacyDaemonEndpoints(
         livePipes.add(version)
       }
     }
-  }
-  const presentNames = await readPresentArtifactNames(runtimeDir)
-  if (presentNames === 'missing') {
-    return []
+    const refreshed = await readPresentArtifactNames(runtimeDir)
+    presentNames = refreshed instanceof Set ? new Set([...presentNames, ...refreshed]) : null
   }
   const endpoints: DiscoveredLegacyDaemonEndpoint[] = []
   for (const protocolVersion of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
