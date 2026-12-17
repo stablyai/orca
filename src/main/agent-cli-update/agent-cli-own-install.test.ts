@@ -19,6 +19,8 @@ vi.mock('../orca-profiles/profile-storage-paths', () => ({
   getProfileUserDataPath: () => join(tmpdir(), 'orca-profile')
 }))
 vi.mock('../acp/launch/acp-launch-registry', () => ({ acpLaunchSpecFor: () => null }))
+// The host's package managers are not part of these cases.
+vi.mock('./agent-cli-system-package', () => ({ systemPackageFor: async () => null }))
 
 import { findOwnAgentCli, unwritableInstallDirectory } from './agent-cli-own-install'
 import { agentCliUpdateDefinition } from './agent-cli-update-agents'

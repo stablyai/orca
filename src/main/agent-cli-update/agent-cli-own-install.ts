@@ -18,6 +18,7 @@ import {
 } from '../runtime/agent-session/launch/structured-agent-launch-support'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
+import { systemPackageFor, type SystemPackage } from './agent-cli-system-package'
 
 export type AgentCliUpdateSettings = LaunchEnvironmentSettings &
   Partial<
@@ -38,6 +39,8 @@ export type OwnAgentCli = {
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
   /** The folder holding the installed file, when this account can't write to it. */
   unwritableDirectory?: string
+  /** Set when a Linux system package owns the installed file and its manager offers a version. */
+  systemPackage?: SystemPackage
 }
 
 // A WSL host can't run a Windows-drive copy, so it isn't the user's own install there.
@@ -99,18 +102,23 @@ export async function findOwnAgentCli(
     return null
   }
   const unwritableDirectory = await unwritableInstallDirectory(realPath)
+  const systemPackage = managedElsewhere(realPath) ? null : await systemPackageFor(realPath)
   return {
     program,
     realPath,
     env,
     command,
     version: { prefixArgs: spec?.versionArgs ?? [], env: { ...env, ...spec?.env } },
-    ...(unwritableDirectory ? { unwritableDirectory } : {})
+    ...(unwritableDirectory ? { unwritableDirectory } : {}),
+    ...(systemPackage ? { systemPackage } : {})
   }
 }
 
 // A mise or Volta shim on PATH resolves to that manager's own binary; the CLI it runs lives elsewhere.
 const SHIM_LAUNCHER = /\/(?:mise|volta-shim)$/
+
+const managedElsewhere = (realPath: string): boolean =>
+  /\/(?:Cellar|Caskroom)\//.test(realPath) || SHIM_LAUNCHER.test(realPath)
 
 // A self-updater replaces the installed file, which takes write access to its folder. Homebrew
 // keeps its own kegs writable only to itself, and Windows ACLs aren't what access() reads.
@@ -118,11 +126,7 @@ export async function unwritableInstallDirectory(
   realPath: string,
   platform: NodeJS.Platform = process.platform
 ): Promise<string | undefined> {
-  if (
-    platform === 'win32' ||
-    /\/(?:Cellar|Caskroom)\//.test(realPath) ||
-    SHIM_LAUNCHER.test(realPath)
-  ) {
+  if (platform === 'win32' || managedElsewhere(realPath)) {
     return undefined
   }
   const directory = dirname(realPath)
