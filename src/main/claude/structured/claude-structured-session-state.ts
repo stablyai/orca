@@ -39,6 +39,7 @@ import type {
   ClaudeDispatchWaiter,
   ClaudeLateDispatchOutcome
 } from './claude-structured-dispatch-state'
+import type * as resumePoint from './turns/claude-structured-resume-point'
 
 export type ClaudeBypassRefusal = 'settings' | 'restricted' | 'not-launched'
 
@@ -82,6 +83,7 @@ export type ClaudeStructuredSessionAdapterDeps = {
     leafUuid: string | null
     fence: number
   }) => Promise<void>
+  persistProviderFork?: resumePoint.ClaudeProviderForkWriter
   logger?: StructuredAgentSessionLogger
   /** Advance the durable resume point in place at a turn end; bookkeeping, never a turn failure. */
   persistResumePoint?: (input: {
@@ -186,8 +188,14 @@ export type ClaudeSession = {
   /** Fences overlapping option writes so a late completion cannot restore stale state. */
   settingsObservation?: { pending: boolean }
   optionMutationSequence: number
-  /** Latest resume point written at a turn end; close and exit persist after it settles. */
-  resumePointWrite?: { leafUuid: string; settled: Promise<void> }
+  /** Tail of ordered handle writes (successor forks, turn-end leaves, the final write). */
+  resumePointWrite?: resumePoint.ClaudeHandleWrite
+  /** A root `conversation_reset` under the current id; the next root init names the successor. */
+  resetPending?: boolean
+  /** Adopted successors whose fork has not committed, oldest first. */
+  providerTransitions?: resumePoint.ClaudeProviderTransition[]
+  /** A successor fork was refused; this live session writes no further handles. */
+  providerHandleRefused?: boolean
   /** Last `{ providerSessionId, leafUuid }` durably saved for this session. */
   persistedHandle?: { providerSessionId: string; leafUuid: string | null }
   /** Shared durable-close write; a failed write clears this for a retry. */

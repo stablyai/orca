@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { createClaudeFullAccessPolicy } from './claude-full-access-policy'
+import { ClaudePromptRegistry } from './claude-prompt-registry'
+import { claudeLaunchPermissions } from './claude-structured-inbound-control'
 
 const status = (mode: string): string =>
   `${JSON.stringify({ type: 'system', subtype: 'status', session_id: 's1', permissionMode: mode })}\n`
@@ -104,5 +106,79 @@ describe('live Full access policy', () => {
     kept.observe(request('confirmed-full-access'))
     expect(kept.allows('unknown-mode')).toBe(false)
     expect(kept.allows('confirmed-full-access')).toBe(true)
+  })
+})
+
+describe('Full access across an in-CLI /clear', () => {
+  const OLD = '00000000-0000-4000-8000-0000000000a1'
+  const NEW = '00000000-0000-4000-8000-0000000000b2'
+  // The line Claude CLI 2.1.351 writes for /clear, ids replaced.
+  const RESET = `{"type":"conversation_reset","new_conversation_id":"00000000-0000-4000-8000-0000000000ff","uuid":"00000000-0000-4000-8000-0000000000ff","trigger":"clear","user_message_uuid":"00000000-0000-4000-8000-0000000000ee","timestamp":"2026-12-17T03:14:24.094Z","session_id":"${OLD}"}\n`
+  const report = (subtype: 'init' | 'status', id: string, mode?: string): string =>
+    `${JSON.stringify({ type: 'system', subtype, session_id: id, ...(mode ? { permissionMode: mode } : {}) })}\n`
+  const launched = () => {
+    const policy = createClaudeFullAccessPolicy(OLD)
+    policy.observe(report('status', OLD, 'bypassPermissions'))
+    return policy
+  }
+
+  it('suspends between the reset and its successor init, then follows the successor', () => {
+    const policy = launched()
+    policy.observe(request('before-reset') + RESET + request('after-reset'))
+    policy.observe(report('init', NEW, 'bypassPermissions') + request('successor-full'))
+    policy.observe(report('status', NEW, 'default') + request('successor-ask'))
+    expect(policy.allows('before-reset')).toBe(true)
+    expect(policy.allows('after-reset')).toBe(false)
+    expect(policy.allows('successor-full')).toBe(true)
+    expect(policy.allows('successor-ask')).toBe(false)
+  })
+
+  it('stays suspended after a successor init without a mode until the successor reports one', () => {
+    const policy = launched()
+    policy.observe(RESET + report('init', NEW) + request('no-mode'))
+    policy.observe(report('status', NEW, 'bypassPermissions') + request('reported'))
+    expect(policy.mode()).toBe('full-access')
+    expect(policy.allows('no-mode')).toBe(false)
+    expect(policy.allows('reported')).toBe(true)
+  })
+
+  it('ignores a late report from the cleared session until the successor reports', () => {
+    for (const successor of [report('init', NEW), report('init', NEW, 'plan')]) {
+      const policy = launched()
+      policy.observe(request('before-reset') + RESET + report('status', OLD, 'bypassPermissions'))
+      policy.observe(request('late') + successor + request('successor'))
+      policy.observe(report('status', NEW, 'bypassPermissions') + request('reported'))
+      expect(policy.allows('before-reset')).toBe(true)
+      expect(policy.allows('late')).toBe(false)
+      expect(policy.allows('successor')).toBe(false)
+      expect(policy.allows('reported')).toBe(true)
+    }
+  })
+
+  it('fails closed on a mode reported under another id when it missed the reset', () => {
+    const policy = launched()
+    policy.observe(` ${RESET}${report('status', NEW, 'bypassPermissions')}${request('foreign')}`)
+    expect(policy.mode()).toBeNull()
+    expect(policy.allows('foreign')).toBe(false)
+  })
+
+  it("starts a kept agent's live policy from the session it moved to", async () => {
+    const emit = vi.fn()
+    const permissions = claudeLaunchPermissions(
+      { sessionId: 's1', prompts: new ClaudePromptRegistry(), emit },
+      { options: {}, providerSessionId: OLD },
+      () => ({ providerSessionId: NEW })
+    )
+    const observe = permissions.handlers.onReattach?.()
+    permissions.liveFullAccess.picked(true)
+    observe?.(report('status', NEW, 'bypassPermissions') + request('r1'))
+    const answer = permissions.handlers.canUseTool?.(
+      'Bash',
+      { command: 'ls' },
+      { signal: new AbortController().signal, requestId: 'r1', toolUseID: 't1' }
+    )
+    // A request Full access does not cover waits on a prompt.
+    expect(emit).not.toHaveBeenCalled()
+    expect(await answer).toMatchObject({ behavior: 'allow' })
   })
 })

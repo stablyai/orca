@@ -4,8 +4,12 @@ import type { ClaudeStatusLineWindow } from '../../../../shared/agent-usage/rate
 import { CLAUDE_AUTH_ENV_VARS } from '../../../claude-accounts/runtime-auth/environment'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
 import type { ClaudeStructuredLaunch } from '../launch/claude-structured-launch-resolution'
-import type { ClaudeStructuredSessionAdapterDeps } from '../claude-structured-session-state'
-import { isRootClaudeFrame } from '../turns/claude-turn-opening'
+import type {
+  ClaudeSession,
+  ClaudeStructuredSessionAdapterDeps
+} from '../claude-structured-session-state'
+import { isRootClaudeFrame, isStrictRootClaudeFrame } from '../turns/claude-turn-opening'
+import { adoptClaudeSuccessor } from '../turns/claude-structured-resume-point'
 import {
   claudeForeignFrameRefusesStartup,
   type createClaudeInitProof,
@@ -55,18 +59,61 @@ function readClaudeRateLimitEventWindows(message: Record<string, unknown>): {
   return fiveHour || sevenDay ? { fiveHour, sevenDay } : null
 }
 
-export function acceptsClaudeAcquisitionMessage(
-  message: Record<string, unknown>,
+/** Admits a frame under the session's current id. Only the published, current session follows an
+ *  in-CLI reset; 'adopted' marks the successor's init. */
+export function admitClaudeAcquisitionMessage(
+  delivery: {
+    sessionId: string
+    sessions: ReadonlyMap<string, ClaudeSession>
+    initProof: ReturnType<typeof createClaudeInitProof>
+    callbacks: { trackBackgroundWrite?: (write: Promise<void>) => void }
+  },
+  deps: Pick<ClaudeStructuredSessionAdapterDeps, 'persistProviderFork'>,
   launch: ClaudeStructuredLaunch | null,
-  initProof: ReturnType<typeof createClaudeInitProof>
-): boolean {
-  if (readClaudeFrameString(message, 'session_id') === launch?.providerSessionId) {
-    return true
+  live: ClaudeSession | null,
+  message: Record<string, unknown>
+): 'rejected' | 'accepted' | 'adopted' {
+  const { sessionId } = delivery
+  const successor =
+    live && delivery.sessions.get(sessionId) === live ? claudeResetSuccessor(live, message) : null
+  if (live && successor) {
+    adoptClaudeSuccessor(sessionId, live, successor, deps, delivery.callbacks.trackBackgroundWrite)
+  }
+  const current = live?.providerSessionId ?? launch?.providerSessionId
+  if (readClaudeFrameString(message, 'session_id') === current) {
+    return successor ? 'adopted' : 'accepted'
   }
   if (launch && claudeForeignFrameRefusesStartup(message, launch)) {
-    initProof.refuse()
+    delivery.initProof.refuse()
   }
-  return false
+  return 'rejected'
+}
+
+/** A root reset under the current id arms; the next root init names the successor, and a root
+ *  result under the current id disarms. A SessionStart hook frame is not an init. */
+function claudeResetSuccessor(
+  session: Pick<ClaudeSession, 'providerSessionId' | 'resetPending'>,
+  message: Record<string, unknown>
+): string | null {
+  if (!isStrictRootClaudeFrame(message)) {
+    return null
+  }
+  const id = readClaudeFrameString(message, 'session_id')
+  if (message.type === 'conversation_reset') {
+    session.resetPending = id === session.providerSessionId
+    return null
+  }
+  if (!session.resetPending) {
+    return null
+  }
+  if (message.type === 'system' && message.subtype === 'init') {
+    session.resetPending = false
+    return id !== null && id !== session.providerSessionId ? id : null
+  }
+  if (message.type === 'result' && id === session.providerSessionId) {
+    session.resetPending = false
+  }
+  return null
 }
 
 export function withClaudeAcquisitionUsage<T extends ClaudeStructuredLaunch>(

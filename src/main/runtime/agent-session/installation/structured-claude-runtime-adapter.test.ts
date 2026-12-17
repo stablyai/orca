@@ -8,9 +8,11 @@ import {
   type AgentSessionProviderHandle
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
+  agentSessionProviderHandleKey,
   claudeProviderHandle,
   claudeProviderHandleLeafUuid
 } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
+import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { ClaudeStreamJsonConnection } from '../../../claude/claude-stream-json-connection'
 import type { ClaudeStructuredLaunch } from '../../../claude/structured/launch/claude-structured-launch-resolution'
 import { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
@@ -21,7 +23,11 @@ import {
 import { recordingStructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import { readDeletedChats } from '../records/agent-session-record-forgets'
 import { AgentSessionRecordStore } from '../records/agent-session-record-store'
-import { createStructuredClaudeRuntimeAdapter } from './structured-claude-runtime-adapter'
+import {
+  claudeProviderForkWriter,
+  createStructuredClaudeRuntimeAdapter,
+  isClaudeForkRefusal
+} from './structured-claude-runtime-adapter'
 
 const NOW = 1_800_000_000_000
 
@@ -246,5 +252,76 @@ describe('createStructuredClaudeRuntimeAdapter persistHandle on close', () => {
       reopened.store.getRecord('claude-started')!.providerHandleChain
     )
     expect(startedHead && claudeProviderHandleLeafUuid(startedHead.handle)).toBe('leaf-2')
+  })
+})
+
+describe('claudeProviderForkWriter', () => {
+  const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
+
+  it('forks each successor from the committed head, only under its own fence and predecessor', async () => {
+    const { store } = await openRealStore(root)
+    const head = claudeProviderHandle(id(1), 'leaf-1')
+    const fence = await seedClaudeChat(store, 'chat-fork', head)
+    const fork = claudeProviderForkWriter(store)
+    const chain = () => store.getRecord('chat-fork')!.providerHandleChain
+    const input = (successor: number, predecessor: number, at = fence) => ({
+      sessionId: 'chat-fork',
+      providerSessionId: id(successor),
+      predecessorId: id(predecessor),
+      fence: at
+    })
+
+    expect(await fork(input(2, 1, fence + 1))).toBe('refused')
+    expect(await fork(input(2, 9))).toBe('refused')
+    expect(chain()).toHaveLength(1)
+
+    expect(await fork(input(2, 1))).toBe('forked')
+    // A retry of a fork that already committed.
+    expect(await fork(input(2, 1))).toBe('forked')
+    expect(await fork(input(3, 2))).toBe('forked')
+    expect(
+      chain().map((link) => [
+        link.origin,
+        link.handle.nativeId,
+        link.forkedFromKey,
+        link.mintedAtFence
+      ])
+    ).toEqual([
+      ['created', id(1), undefined, fence],
+      ['forked', id(2), agentSessionProviderHandleKey(head), fence],
+      ['forked', id(3), agentSessionProviderHandleKey(claudeProviderHandle(id(2), null)), fence]
+    ])
+  })
+
+  it('refuses, without writing, a fork past a chain of only identity links', async () => {
+    const { store } = await openRealStore(root)
+    const fence = await seedClaudeChat(store, 'chat-full', claudeProviderHandle(id(0), null))
+    const fork = claudeProviderForkWriter(store)
+    const input = (n: number) => ({
+      sessionId: 'chat-full',
+      providerSessionId: id(n),
+      predecessorId: id(n - 1),
+      fence
+    })
+    for (let n = 1; n < 256; n += 1) {
+      expect(await fork(input(n))).toBe('forked')
+    }
+    expect(store.getRecord('chat-full')!.providerHandleChain).toHaveLength(256)
+
+    expect(await fork(input(256))).toBe('refused')
+    expect(store.getRecord('chat-full')!.providerHandleChain).toHaveLength(256)
+  })
+
+  it('treats only deterministic store refusals as permanent', () => {
+    expect(isClaudeForkRefusal(new Error('agent_session_provider_handle_chain_overflow'))).toBe(
+      true
+    )
+    expect(
+      isClaudeForkRefusal(
+        agentSessionRefusalError('agent_session_ownership_unknown', { reason: 'leaseMoved' })
+      )
+    ).toBe(true)
+    expect(isClaudeForkRefusal(new Error('agent_session_conflict'))).toBe(false)
+    expect(isClaudeForkRefusal(new Error('SQLITE_IOERR: disk I/O error'))).toBe(false)
   })
 })

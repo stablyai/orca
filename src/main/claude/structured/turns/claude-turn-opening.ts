@@ -45,6 +45,11 @@ export function isRootClaudeFrame(frame: Record<string, unknown>): boolean {
   return typeof frame.parent_tool_use_id !== 'string'
 }
 
+/** Only an absent or null parent is root; a session reset must not be read from a malformed child frame. */
+export function isStrictRootClaudeFrame(frame: Record<string, unknown>): boolean {
+  return frame.parent_tool_use_id === null || frame.parent_tool_use_id === undefined
+}
+
 /** Empty parent strings cannot identify a producer, even though isRootClaudeFrame treats them as children. */
 export function claudeFrameParentRef(frame: Record<string, unknown>): string | null {
   return typeof frame.parent_tool_use_id === 'string' && frame.parent_tool_use_id.length > 0

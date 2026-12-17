@@ -22,6 +22,7 @@ export async function releaseClaudeAcquisition(
     exits: Map<string, ClaudeSessionExit>
     onExitProven?: (sessionId: string, exit: ClaudeSessionExit) => Promise<void>
     persistHandle?: ClaudeStructuredSessionAdapterDeps['persistHandle']
+    persistProviderFork?: ClaudeStructuredSessionAdapterDeps['persistProviderFork']
     onEvent?: ClaudeStructuredSessionAdapterDeps['onEvent']
     logger?: ClaudeStructuredSessionAdapterDeps['logger']
     settledExitErrors?: Map<string, Error>

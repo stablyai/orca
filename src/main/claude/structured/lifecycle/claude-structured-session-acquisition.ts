@@ -27,9 +27,8 @@ import * as outcome from '../startup/claude-structured-startup-outcome'
 import { claudeStartupResultError } from '../../sdk-transport/claude-stream-json-exit-error'
 import * as ui from './claude-structured-plugin-ui-recovery'
 import { observeClaudeRootInit } from '../permissions/claude-permission-mode-ladder'
-import { claudeBypassRefused } from '../permissions/claude-full-access-refusal'
 import {
-  acceptsClaudeAcquisitionMessage,
+  admitClaudeAcquisitionMessage,
   withoutKeptClaudeUsage,
   withClaudeAcquisitionUsage
 } from './claude-structured-acquisition-message'
@@ -77,7 +76,8 @@ export async function acquireClaudeSession({
   const contextActivity = translator?.contextActivity ?? 0
   const recordTurnEnd = claudeTurnResumePointWriter(sessionId, sessions, deps)
   const observedOptions: sessionState.ClaudeSession['reportedOptions'] = {}
-  const handlePluginUi = ui.claudePluginUiRecovery(delivery, () => liveSession)
+  const live = () => liveSession
+  const handlePluginUi = ui.claudePluginUiRecovery(delivery, live)
   const deliver = (payload: unknown, run: () => void): void =>
     callbacks.deliver(attempt, sessionId, run, payload)
   const onMessage = (message: Record<string, unknown>): void => {
@@ -87,8 +87,9 @@ export async function acquireClaudeSession({
     ) {
       return
     }
+    const admitted = admitClaudeAcquisitionMessage(delivery, deps, launched, liveSession, message)
     const init = proof.readClaudeInit(message)
-    if (!acceptsClaudeAcquisitionMessage(message, launched, initProof) || handlePluginUi(message)) {
+    if (admitted === 'rejected' || handlePluginUi(message)) {
       return
     }
     launched?.reportUsage?.(message)
@@ -109,8 +110,10 @@ export async function acquireClaudeSession({
         )
       }
     }
-    observedLeafUuid = readClaudeTranscriptEntryUuid(message) ?? observedLeafUuid
-    const leafAtFrame = observedLeafUuid
+    // The predecessor's leaf is not a position in its successor's transcript.
+    observedLeafUuid =
+      readClaudeTranscriptEntryUuid(message) ?? (admitted === 'adopted' ? null : observedLeafUuid)
+    const cursor = { leafUuid: observedLeafUuid, providerSessionId: liveSession?.providerSessionId }
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
@@ -162,7 +165,7 @@ export async function acquireClaudeSession({
             ...observedAt
           })
           // Final snapshots and the turn settlement must reach the journal before its leaf can move.
-          recordTurnEnd(liveSession, message, leafAtFrame)
+          recordTurnEnd(liveSession, message, cursor)
         }),
       (settlement) => deps.onDispatchSettledLate?.({ sessionId, ...settlement })
     )
@@ -182,9 +185,7 @@ export async function acquireClaudeSession({
       attempt
     })
     launched = withClaudeAcquisitionUsage(input, deps.bindAccountRateLimits, launch)
-    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch, () =>
-      liveSession ? claudeBypassRefused(liveSession) : false
-    )
+    const permissions = claudeLaunchPermissions({ sessionId, prompts, emit }, launch, live)
     naming?.launch(launch)
     attempt.launch = launch
     observedLeafUuid = launch.resumeLeafUuid

@@ -1,5 +1,5 @@
 import { StringDecoder } from 'node:string_decoder'
-import { isRootClaudeFrame } from '../turns/claude-turn-opening'
+import { isStrictRootClaudeFrame } from '../turns/claude-turn-opening'
 import {
   readClaudeFrameString,
   readClaudeOpenedPermissionMode,
@@ -32,7 +32,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  *  live pick (`live`: watching from that pick, so Claude's mode is unknown until it reports).
  *  The SDK answers permission requests straight from its reader while ordinary frames queue
  *  behind Orca's pausable consumer, and a stdout chunk is read ahead of the requests in it,
- *  so each request keeps the mode in effect at its own position in the stream. */
+ *  so each request keeps the mode in effect at its own position in the stream. An in-CLI reset
+ *  suspends it until the successor session reports a mode; a report under another id fails closed. */
 export function createClaudeFullAccessPolicy(
   providerSessionId: string,
   live = false,
@@ -52,6 +53,13 @@ export function createClaudeFullAccessPolicy(
   let reattached = live
   let closed = false
   let partial = ''
+  let current = providerSessionId
+  let armed = false
+  const suspend = (): void => {
+    // Never back to undefined, which a fresh launch reads as its own Full access.
+    mode = null
+    beforePlan = undefined
+  }
 
   const remember = (request: unknown): void => {
     if (
@@ -73,11 +81,14 @@ export function createClaudeFullAccessPolicy(
 
   const observeLine = (line: string): void => {
     // Each relevant key appears literally in its frame; anything else skips the parse. The opened
-    // mode matters only until Claude's first report, so later lines skip that scan.
+    // mode matters only until Claude's first report, so later lines skip that scan. While a reset
+    // waits, init and result lines are parsed too, so an init without a mode still names the successor.
     if (
+      !line.startsWith('{"type":"conversation_reset"') &&
       !line.includes('"permissionMode"') &&
       !line.includes('"can_use_tool"') &&
-      (mode !== undefined || !line.includes('"current_permission_mode"'))
+      (mode !== undefined || !line.includes('"current_permission_mode"')) &&
+      !(armed && (line.includes('"init"') || line.includes('"result"')))
     ) {
       return
     }
@@ -108,10 +119,34 @@ export function createClaudeFullAccessPolicy(
       }
       return
     }
-    if (
-      readClaudeFrameString(frame, 'session_id') !== providerSessionId ||
-      !isRootClaudeFrame(frame)
-    ) {
+    if (!isStrictRootClaudeFrame(frame)) {
+      return
+    }
+    const id = readClaudeFrameString(frame, 'session_id')
+    if (frame.type === 'conversation_reset') {
+      armed = id === current
+      if (armed) {
+        suspend()
+      }
+      return
+    }
+    if (armed && frame.type === 'system' && frame.subtype === 'init') {
+      armed = false
+      if (id !== null && id !== current) {
+        current = id
+      }
+    } else if (armed && frame.type === 'result' && id === current) {
+      armed = false
+    }
+    // Until the successor's init, a late report from the cleared session is not its mode.
+    if (armed) {
+      return
+    }
+    if (id !== current) {
+      // A successor this policy missed the reset for: its reports cannot be trusted as ours.
+      if (readClaudeReportedPermissionMode(frame) !== undefined) {
+        suspend()
+      }
       return
     }
     // Absent keeps the last report; ask, dontAsk and unknown modes suspend Full access, and so
