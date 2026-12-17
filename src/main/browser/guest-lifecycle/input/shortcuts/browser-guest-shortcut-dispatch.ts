@@ -1,3 +1,4 @@
+import { invokeAppMenuQuit } from '../../../../menu/app-menu-quit-item'
 import {
   resolveWindowShortcutAction,
   type WindowShortcutInput
@@ -99,6 +100,7 @@ export function forwardGuestShortcutInput(
   }
   if (input.isAutoRepeat) {
     if (
+      action?.type === 'quit' ||
       forwardsDictation ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
@@ -230,6 +232,8 @@ export function forwardGuestShortcutInput(
     renderer.send('ui:openTasks')
   } else if (action?.type === 'toggleAgentDashboard') {
     renderer.send('ui:toggleAgentDashboard')
+  } else if (action?.type === 'quit') {
+    invokeAppMenuQuit()
   } else if (action?.type === 'openSettings') {
     renderer.send('ui:openSettings')
   } else if (action?.type === 'forceReload') {

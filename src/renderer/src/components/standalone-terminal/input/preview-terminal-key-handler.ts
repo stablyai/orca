@@ -3,6 +3,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
 import { useAppStore } from '@/store/index'
 import { isCurrentPlatformIosWeb } from '@/app-shell/platform/ios-web-platform'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   getLayoutCharacterForCode,
   prefetchLayoutCharacters
@@ -18,7 +19,7 @@ import { readTerminalClipboardSelection } from '@/components/terminal-pane/clipb
 import { copyTerminalSelectionFromUserInput } from '@/components/terminal-pane/clipboard/terminal-selection-copy'
 import {
   isAppOwnedCopyChord,
-  isMacNativeMenuChord
+  isNativeMenuChord
 } from '@/components/terminal-pane/input/keyboard/xterm-bypass-policy'
 
 /** Compose IME, clipboard and pane policy in xterm’s single custom handler; defer macOS Cmd+V to its menu accelerator to avoid double paste. Dispose Option-location listeners on teardown. */
@@ -34,9 +35,8 @@ export function installPreviewTerminalKeyHandler(args: {
   const { terminal } = args
   const platform = getShortcutPlatform()
   const consumedClipboardKeys = new Set<string>()
-  const hasNativeMenu = platform === 'darwin' && !isCurrentPlatformIosWeb()
-  const isNativeMenuChord = (event: KeyboardEvent): boolean =>
-    hasNativeMenu && isMacNativeMenuChord(event)
+  const hasNativeMenu = !isWebClientLocation()
+  const isIosWeb = isCurrentPlatformIosWeb()
   const nativeOnlyShortcutTracker = createTerminalNativeOnlyShortcutTracker()
   const consumeEvent = (event: KeyboardEvent): false => {
     event.preventDefault()
@@ -163,7 +163,7 @@ export function installPreviewTerminalKeyHandler(args: {
     })
     if (!action) {
       // After the resolver: it is this surface's only shortcut layer, so user bindings win.
-      if (isNativeMenuChord(event)) {
+      if (!isIosWeb && isNativeMenuChord(event, platform, hasNativeMenu ? keybindings : null)) {
         nativeOnlyShortcutTracker.armKeyDown(event)
         return false
       }

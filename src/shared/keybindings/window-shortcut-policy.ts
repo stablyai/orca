@@ -27,6 +27,7 @@ export type WindowShortcutInput = {
 export type WindowShortcutAction =
   | { type: 'zoom'; direction: 'in' | 'out' | 'reset' }
   | { type: 'openSettings' }
+  | { type: 'quit' }
   | { type: 'forceReload' }
   | { type: 'toggleWorktreePalette' }
   | { type: 'toggleFloatingTerminal' }
@@ -197,6 +198,10 @@ export function resolveWindowShortcutAction(
     return { type: 'openSettings' }
   }
 
+  if (keybindingMatchesAction('app.quit', input, platform, keybindings, options)) {
+    return { type: 'quit' }
+  }
+
   if (keybindingMatchesAction('app.forceReload', input, platform, keybindings, options)) {
     return { type: 'forceReload' }
   }
@@ -283,6 +288,8 @@ export function getWindowShortcutActionId(action: WindowShortcutAction): Keybind
           : 'zoom.reset'
     case 'openSettings':
       return 'app.settings'
+    case 'quit':
+      return 'app.quit'
     case 'forceReload':
       return 'app.forceReload'
     case 'toggleWorktreePalette':

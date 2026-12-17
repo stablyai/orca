@@ -66,6 +66,9 @@ function runWindowShortcutAction(
   preferBrowserAddressBar: boolean
 ): void {
   switch (action.type) {
+    case 'quit':
+      void window.api.app.quit()
+      return
     case 'openSettings':
       return openSettingsFromShortcut()
     case 'toggleWorktreePalette':

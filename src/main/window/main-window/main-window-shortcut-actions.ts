@@ -1,3 +1,4 @@
+import { invokeAppMenuQuit } from '../../menu/app-menu-quit-item'
 import type { BrowserWindow } from 'electron'
 import type { WindowShortcutAction } from '../../../shared/keybindings/window-shortcut-policy'
 import { reloadWithRendererCheckpoint } from '../renderer-relays/native-unload-coordinator'
@@ -16,6 +17,8 @@ export function sendResolvedWindowShortcutAction(
     case 'zoom':
       mainWindow.webContents.send('terminal:zoom', action.direction)
       return
+    case 'quit':
+      return invokeAppMenuQuit()
     case 'openSettings':
       mainWindow.webContents.send('ui:openSettings')
       return
