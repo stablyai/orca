@@ -150,16 +150,14 @@ export function ChecksPanelActiveContent({
   const aiBlocker = sourceControlAiActionsVisible
     ? selectPullRequestAiActions(
         activeConflictReview && {
-          label: t('pullRequestSidebar.resolveConflictsWithAi', 'Resolve conflicts with AI'),
-          shortLabel: t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts'),
+          label: t('pullRequestSidebar.resolveConflicts', 'Resolve conflicts'),
           busy: isResolvingConflictsWithAI,
           disabled: isResolvingConflictsWithAI || Boolean(aiActionDisabledReason),
           disabledReason: aiActionDisabledReason,
           onClick: () => void handleResolveConflictsWithAI()
         },
         hasBrokenChecks && {
-          label: t('pullRequestSidebar.fixChecksWithAi', 'Fix checks with AI'),
-          shortLabel: t('pullRequestSidebar.fixChecks', 'Fix checks'),
+          label: t('pullRequestSidebar.fixChecks', 'Fix checks'),
           busy: isFixingChecksWithAI,
           disabled:
             isFixingChecksWithAI ||

@@ -1,11 +1,12 @@
 import React, { createContext, useContext, useLayoutEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { Button } from '@/components/ui/button'
 
-/** How far the header action steps down: full label, short label, no icon. It never loses its label. */
-export type HeaderActionFit = 0 | 1 | 2
+/** How far the header action steps down: full, then no icon. It never loses its label. */
+export type HeaderActionFit = 0 | 1
 
 const FitContext = createContext<HeaderActionFit>(0)
-const FITS: HeaderActionFit[] = [0, 1, 2]
+const FITS: HeaderActionFit[] = [0, 1]
 
 function px(value: string): number {
   return Number.parseFloat(value) || 0
@@ -61,9 +62,10 @@ export type HeaderActionLayout = {
 }
 
 /**
- * Tries each labeled form in order (full, short, text only) with Refresh on the row, then again with
- * Refresh in the menu. When none fits, the action moves to its own line, labeled for that line's
- * width, and Refresh returns to the row if it fits there. `widths` are the probe's widths per form.
+ * Tries each labeled form in order (full, text only) with Refresh on the row, then again with
+ * Refresh in the menu. When none fits, the action moves to its own line, without its icon only if
+ * that line is too narrow, and Refresh returns to the row if it fits there. `widths` are the shown
+ * action's widths per form.
  */
 export function pickHeaderActionFit(
   widths: readonly number[],
@@ -81,15 +83,15 @@ export function pickHeaderActionFit(
   if (inMenu !== undefined) {
     return { fit: inMenu, refreshInMenu: true, wrapped: false }
   }
-  return { fit: fitsIn(lineWidth) ?? 2, refreshInMenu: refreshWidth > room + 0.5, wrapped: true }
+  const fit = (widths[0] ?? 0) <= lineWidth + 0.5 ? 0 : 1
+  return { fit, refreshInMenu: refreshWidth > room + 0.5, wrapped: true }
 }
 
 const ON_ROW: HeaderActionLayout = { fit: 0, refreshInMenu: false, wrapped: false }
 
 /**
- * Picks one layout per row width, measured against the longest action (the hidden probe), so every
- * state reads the same at a given width and changing state never changes the form. The action keeps
- * its label: when the row is too narrow it moves to its own line instead.
+ * Picks one layout per row width, measured against the shown action at each form (the hidden probe).
+ * The action keeps its label: when the row is too narrow it moves to its own line instead.
  */
 export function useHeaderActionFit(hasAction: boolean) {
   const rowRef = useRef<HTMLDivElement | null>(null)
@@ -126,8 +128,10 @@ export function useHeaderActionFit(hasAction: boolean) {
       )
     }
     measure()
+    // Commit before paint, so a changed label never shows a frame at the old layout.
+    const remeasure = () => flushSync(measure)
     // The probe resizes when fonts load or the copy changes; the row when the sidebar does.
-    const observer = new ResizeObserver(measure)
+    const observer = new ResizeObserver(remeasure)
     observer.observe(row)
     observer.observe(probe)
     const number = row.querySelector('[data-fit-number]')
@@ -135,7 +139,7 @@ export function useHeaderActionFit(hasAction: boolean) {
       observer.observe(number)
     }
     // The back button or repo name can appear without the row resizing.
-    const mutations = new MutationObserver(measure)
+    const mutations = new MutationObserver(remeasure)
     mutations.observe(row, { childList: true, subtree: true })
     return () => {
       observer.disconnect()
@@ -145,17 +149,15 @@ export function useHeaderActionFit(hasAction: boolean) {
   return { rowRef, onProbe: setProbe, ...layout }
 }
 
-/** Refresh and the longest action at each form, out of view, for useHeaderActionFit to measure. */
+/** Refresh and the shown action at each form, out of view, for useHeaderActionFit to measure. */
 export function HeaderActionProbe({
   onProbe,
-  icon,
-  label,
-  short
+  refreshIcon,
+  children
 }: {
   onProbe: (el: HTMLDivElement | null) => void
-  icon: React.ReactNode
-  label: string
-  short: string
+  refreshIcon: React.ReactNode
+  children: React.ReactNode
 }) {
   return (
     // Clipped to nothing, so the probe never widens what scrolls around the header.
@@ -167,31 +169,38 @@ export function HeaderActionProbe({
       <div ref={onProbe} className="flex w-max items-start">
         {/* Refresh is an icon-toolbar square. */}
         <Button type="button" variant="ghost-muted" size="icon-toolbar" tabIndex={-1}>
-          {icon}
+          {refreshIcon}
         </Button>
         {FITS.map((f) => (
-          <FitContext.Provider key={f} value={f}>
-            <Button type="button" variant="default" size="toolbar" tabIndex={-1}>
-              <FitLabel icon={icon} label={label} short={short} />
-            </Button>
-          </FitContext.Provider>
+          <HeaderActionGroup key={f} fit={f}>
+            {children}
+          </HeaderActionGroup>
         ))}
       </div>
     </div>
   )
 }
 
-export function HeaderActionFitProvider(p: { fit: HeaderActionFit; children: React.ReactNode }) {
-  return <FitContext.Provider value={p.fit}>{p.children}</FitContext.Provider>
+/** The header action at a given form, laid out the same on the row, on its own line and in the probe. */
+export function HeaderActionGroup(p: {
+  fit: HeaderActionFit
+  children: React.ReactNode
+  'data-fit-action'?: boolean
+}) {
+  return (
+    <div data-fit-action={p['data-fit-action']} className="flex shrink-0 items-center gap-1.5">
+      <FitContext.Provider value={p.fit}>{p.children}</FitContext.Provider>
+    </div>
+  )
 }
 
 /** A header action's icon and label at the row's current fit. */
-export function FitLabel(p: { icon: React.ReactNode; label: string; short?: string }) {
+export function FitLabel(p: { icon: React.ReactNode; label: string }) {
   const fit = useContext(FitContext)
   return (
     <>
-      {fit < 2 && p.icon}
-      <span>{fit >= 1 && p.short ? p.short : p.label}</span>
+      {fit === 0 && p.icon}
+      <span>{p.label}</span>
     </>
   )
 }
@@ -199,17 +208,15 @@ export function FitLabel(p: { icon: React.ReactNode; label: string; short?: stri
 /** A toolbar button whose label steps down with the header. */
 export function FitButton({
   label,
-  short,
   icon,
   ...rest
 }: Omit<React.ComponentProps<typeof Button>, 'size' | 'children'> & {
   label: string
-  short?: string
   icon: React.ReactNode
 }) {
   return (
     <Button {...rest} size="toolbar">
-      <FitLabel icon={icon} label={label} short={short} />
+      <FitLabel icon={icon} label={label} />
     </Button>
   )
 }
