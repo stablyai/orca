@@ -8,7 +8,8 @@ const PLACEHOLDER = new RegExp(`${OPEN}(\\d+)${CLOSE}`, 'g')
 const DELIMITERS = new RegExp(`[${OPEN}${CLOSE}]`, 'g')
 // A `*` between a path separator and another separator or a file extension is a glob (`src/*/x`,
 // `C:\repo\*.ts`), as markdown-plain-delimiters reads it: it neither opens nor closes emphasis.
-const SEPARATOR_BESIDE_NON_GLOB = String.raw`[/\\](?=\*(?![/\\]|\.\w))`
+// The lookahead also covers the `**` of globs (`src/**/x`).
+const SEPARATOR_BESIDE_NON_GLOB = String.raw`[/\\](?=\*{1,2}(?![/\\]|\.\w))`
 const SINGLE_STAR_EMPHASIS = new RegExp(
   String.raw`(^|[^\w*/\\]|${SEPARATOR_BESIDE_NON_GLOB})\*((?:[^\s*][^*]*?)?(?:[^\s*/\\]|${SEPARATOR_BESIDE_NON_GLOB}))\*(?=[^\w*]|$)`,
   'g'
@@ -19,8 +20,46 @@ const SINGLE_UNDERSCORE_EMPHASIS =
 // `__` inside a word (APP__DATABASE__URL, main__init__) is not a mark; the body never spans another `__`.
 const DOUBLE_UNDERSCORE_EMPHASIS =
   /(?<![\p{L}\p{N}_])__(?=\S)((?:(?!__).)+?)(?<=\S)__(?!_*[\p{L}\p{N}])/gu
+// Bold marks as markdown-plain-delimiters reads them: each `**` must flank like an emphasis delimiter,
+// so stars in globs (`src/**/x`, `**/*.ts`), exponents (`2**10`) and spaced runs (`a ** b`) survive.
+const DOUBLE_STAR_EMPHASIS = /(?<!\*)\*\*(?!\*)([\s\S]+?)(?<!\*)\*\*(?!\*)/g
 
 const WHITESPACE = /\s/
+const PUNCTUATION = /[\p{P}\p{S}]/u
+const CJK = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Hangul}]/u
+const ASCII_ALNUM = /[A-Za-z0-9]/
+
+function unboldDoubleStar(line: string, body: string, offset: number): string {
+  const before = line[offset - 1] ?? ''
+  const first = body[0]
+  const last = body.at(-1) as string
+  const afterAt = offset + 4 + body.length
+  const after = line[afterAt] ?? ''
+  const sep = (ch: string) => ch === '/' || ch === '\\'
+  const ext = (ch: string, follow: string) => ch === '.' && /\w/.test(follow)
+  const digitFlanked = (prev: string, next: string) =>
+    ASCII_ALNUM.test(prev) && ASCII_ALNUM.test(next) && (/\d/.test(prev) || /\d/.test(next))
+  if (
+    (sep(before) && (sep(first) || ext(first, body[1] ?? ''))) ||
+    (sep(last) && (sep(after) || ext(after, line[afterAt + 1] ?? ''))) ||
+    digitFlanked(before, first) ||
+    digitFlanked(last, after)
+  ) {
+    return `**${body}**`
+  }
+  const prevIsSpace = !before || WHITESPACE.test(before)
+  const openable =
+    !WHITESPACE.test(first) &&
+    (!PUNCTUATION.test(first) || prevIsSpace || PUNCTUATION.test(before) || CJK.test(before))
+  const closeable =
+    !WHITESPACE.test(last) &&
+    (!PUNCTUATION.test(last) ||
+      !after ||
+      WHITESPACE.test(after) ||
+      PUNCTUATION.test(after) ||
+      CJK.test(after))
+  return openable && closeable ? body : `**${body}**`
+}
 
 function indexOrEnd(line: string, ch: string, from: number): number {
   const index = line.indexOf(ch, from)
@@ -142,7 +181,9 @@ function plainLinks(line: string): string {
 
 function plainInline(line: string): string {
   return plainLinks(line)
-    .replace(/\*\*(.+?)\*\*/g, '$1')
+    .replace(DOUBLE_STAR_EMPHASIS, (_whole: string, body: string, offset: number) =>
+      unboldDoubleStar(line, body, offset)
+    )
     .replace(DOUBLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_UNDERSCORE_EMPHASIS, '$1')
     .replace(SINGLE_STAR_EMPHASIS, '$1$2')
