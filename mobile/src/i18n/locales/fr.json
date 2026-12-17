@@ -3483,8 +3483,11 @@
       "silentName": "Notifications silencieuses Orca"
     },
     "watchPrompt": {
-      "approve": "Autoriser une fois",
-      "deny": "Refuser"
+      "approve": "Approuver",
+      "deny": "Refuser",
+      "placeholder": "Message",
+      "reply": "Répondre",
+      "send": "Envoyer"
     },
     "notificationDeliverySection": {
       "onlyWhenAgentNeedsInput": "Uniquement quand un agent a besoin de moi",
