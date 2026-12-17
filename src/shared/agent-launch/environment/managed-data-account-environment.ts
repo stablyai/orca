@@ -98,6 +98,33 @@ export function restoreManagedDataAccountHostXdgInEnv(
   }
 }
 
+/**
+ * OpenCode v1 `shell.env` starts from `{ env: {} }` and later does `{ ...process.env, ...overlay }`.
+ * Read managed markers from the merged view; write only restored XDG into the overlay.
+ * Use `undefined` so the merged child env omits a host-unset key (Node spawn skips undefined).
+ */
+export function applyManagedDataAccountHostXdgShellEnvOverlay(
+  overlay: Record<string, string | undefined>,
+  base: NodeJS.ProcessEnv | Record<string, string | undefined>
+): void {
+  const merged: Record<string, string | undefined> = { ...base, ...overlay }
+  const dataHome = merged.ORCA_DATA_ACCOUNT_DATA_HOME
+  const stateHome = merged.ORCA_DATA_ACCOUNT_STATE_HOME
+  if (!dataHome || merged.XDG_DATA_HOME !== dataHome) {
+    return
+  }
+  let original: OriginalManagedDataAccountEnv | undefined
+  try {
+    original = parseOriginalEnvironment(JSON.parse(merged[ORIGINAL_ENV] ?? 'null'))
+  } catch {
+    // Older launches have no baseline; fall through and unset owned XDG.
+  }
+  writeHostXdgOverlayKey(overlay, 'XDG_DATA_HOME', original?.XDG_DATA_HOME)
+  if (stateHome !== undefined && merged.XDG_STATE_HOME === stateHome) {
+    writeHostXdgOverlayKey(overlay, 'XDG_STATE_HOME', original?.XDG_STATE_HOME)
+  }
+}
+
 function restoreHostXdgKey(
   environment: Record<string, string | undefined>,
   key: 'XDG_DATA_HOME' | 'XDG_STATE_HOME',
@@ -112,6 +139,14 @@ function restoreHostXdgKey(
   } else {
     delete environment[key]
   }
+}
+
+function writeHostXdgOverlayKey(
+  overlay: Record<string, string | undefined>,
+  key: 'XDG_DATA_HOME' | 'XDG_STATE_HOME',
+  original: string | null | undefined
+): void {
+  overlay[key] = typeof original === 'string' ? original : undefined
 }
 
 export function restoreManagedDataAccountEnvironment(

@@ -25,7 +25,7 @@ export function getStatusPluginFactorySource(options: {
     ...(options.emitNextEvents ? ['  const nextTextByMessageID = new Map();'] : []),
     '  return {',
     '  "shell.env": async (_input, output) => {',
-    '    if (output && output.env) restoreManagedDataAccountHostXdgInEnv(output.env);',
+    '    if (output && output.env) applyManagedDataAccountHostXdgShellEnvOverlay(output.env);',
     '  },',
     '  event: async ({ event }) => {',
     '    if (disposed || !event?.type) return;',
