@@ -74,7 +74,7 @@ export function claimedElsewhereGroupIds(
   return excluded
 }
 
-/** What puts Home first in the top-left group holding tabs among groups this window shows; null when it is there or not open. */
+/** What puts Home first in its split, or in the top-left group holding tabs when no split shown here holds it; null when it is there or not open. */
 export function botHomeTabMove(
   state: TabPlacementState,
   worktreeId: string,
@@ -99,11 +99,15 @@ export function botHomeTabMove(
     return null
   }
   const byId = new Map(groups.map((group) => [group.id, group]))
-  const inLayoutOrder = [...collectTabGroupLayoutGroupIds(state.layoutByWorktree[worktreeId])]
-    .flatMap((id) => byId.get(id) ?? [])
-    .concat(groups)
-  // An empty split is still choosing what to show; Home joins it only once it holds a tab.
-  const target = inLayoutOrder.find((group) => group.tabOrder.length > 0)
+  const layoutGroupIds = collectTabGroupLayoutGroupIds(state.layoutByWorktree[worktreeId])
+  const inLayoutOrder = [...layoutGroupIds].flatMap((id) => byId.get(id) ?? []).concat(groups)
+  // A split the user dragged Home into keeps it; an empty split is still choosing what to show.
+  const target =
+    inLayoutOrder.find(
+      (group) =>
+        group.tabOrder.includes(home.id) &&
+        (layoutGroupIds.size === 0 || layoutGroupIds.has(group.id))
+    ) ?? inLayoutOrder.find((group) => group.tabOrder.length > 0)
   if (!target) {
     return null
   }

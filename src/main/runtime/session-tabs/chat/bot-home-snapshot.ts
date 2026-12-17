@@ -90,8 +90,8 @@ export function withBotHomePins<T extends { tabs: readonly PinnableRow[] }>(
 }
 
 /**
- * The windowless host's own placement: one Home row, first in the first group in layout order that
- * holds tabs. Extra Home rows are views of the same conversation, so dropping them never retires it.
+ * The windowless host's own placement: one Home row, first in the split holding it, else in the first
+ * group in layout order that holds tabs. Extra Home rows are views of the same conversation, so dropping them never retires it.
  * `currentHomeTabId` is the host's own tab for the Home session and survives when listed.
  */
 export function placeBotHomeInSnapshot(
@@ -130,10 +130,15 @@ export function placeBotHomeInSnapshot(
       ? home.id
       : snapshot.activeTabId
   const byId = new Map(groups.map((group) => [group.id, group]))
-  const target = [...collectTabGroupLayoutGroupIds(snapshot.tabGroupLayout)]
-    .flatMap((id) => byId.get(id) ?? [])
-    .concat(groups)
-    .find((group) => group.tabOrder.length > 0)
+  const layoutGroupIds = collectTabGroupLayoutGroupIds(snapshot.tabGroupLayout)
+  const inLayoutOrder = [...layoutGroupIds].flatMap((id) => byId.get(id) ?? []).concat(groups)
+  // A split a client dragged Home into keeps it, as the window placer does.
+  const target =
+    inLayoutOrder.find(
+      (group) =>
+        group.tabOrder.includes(home.id) &&
+        (layoutGroupIds.size === 0 || layoutGroupIds.has(group.id))
+    ) ?? inLayoutOrder.find((group) => group.tabOrder.length > 0)
   const moved = target !== undefined && target.tabOrder[0] !== home.id
   if (dropped.size === 0 && !moved) {
     return snapshot
