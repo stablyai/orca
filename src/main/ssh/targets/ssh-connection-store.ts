@@ -1,3 +1,4 @@
+import { sshConfigTargetUpdate } from './ssh-config-target-update'
 import { readSshConfigForImport } from '../config/ssh-config-worker-client'
 import type { Store } from '../../persistence/loading-store/store'
 import type { SshRepoReadoption, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
@@ -171,7 +172,9 @@ export class SshConnectionStore {
       ? trackSshAliasRestore(this.store, restoredAliases)
       : undefined
     return this.enqueueRouteRun(async () => {
-      const originalIds = new Set(this.listTargets().map((target) => target.id))
+      const originalTargets = new Map(
+        this.listTargets().map((target) => [target.id, { ...target }])
+      )
       let config: ReturnType<typeof loadUserSshConfigWithText>
       try {
         config = await readSshConfigForImport()
@@ -185,7 +188,7 @@ export class SshConnectionStore {
       for (const alias of restoredAliases) {
         routeDuplicates.delete(alias)
       }
-      const result = this.reconcileSshConfig(snapshot.configHosts, routeDuplicates, originalIds)
+      const result = this.reconcileSshConfig(snapshot.configHosts, routeDuplicates, originalTargets)
       if (result.targets.length > 0) {
         // Its own changes outdate the snapshot; rebuild next so the picker keeps the flags it just acted on.
         void this.refreshSshRouteSnapshot().catch(() => {})
@@ -299,7 +302,7 @@ export class SshConnectionStore {
   private reconcileSshConfig(
     configHosts: SshConfigHost[],
     routeDuplicates: ReadonlySet<string>,
-    originalIds: ReadonlySet<string>
+    originalTargets: ReadonlyMap<string, SshTarget>
   ): { targets: SshTarget[]; repoReadoptions: SshRepoReadoption[] } {
     const readoptions: SshRepoReadoption[] = []
     const { candidates, syncableByAlias } = this.planSshConfigImport(configHosts)
@@ -307,36 +310,12 @@ export class SshConnectionStore {
 
     for (const { alias, candidate } of candidates) {
       const existing = syncableByAlias.get(alias)
-      if (existing && !originalIds.has(existing.id)) {
-        continue
-      }
       if (existing) {
-        const nextFields = {
-          configHost: candidate.configHost,
-          host: candidate.host,
-          port: candidate.port,
-          username: candidate.username,
-          identityFile: candidate.identityFile,
-          identityFileNone: candidate.identityFileNone,
-          identityAgent: candidate.identityAgent,
-          identitiesOnly: candidate.identitiesOnly,
-          gssapiAuthentication: candidate.gssapiAuthentication,
-          proxyCommand: candidate.proxyCommand,
-          jumpHost: candidate.jumpHost
-        }
-        // Skip unchanged writes/reports; stamp legacy imports as config-managed once.
-        const isDirty =
-          existing.source !== 'ssh-config' ||
-          (Object.keys(nextFields) as (keyof typeof nextFields)[]).some(
-            (key) => existing[key] !== nextFields[key]
-          )
-        if (!isDirty) {
+        const update = sshConfigTargetUpdate(originalTargets.get(existing.id), existing, candidate)
+        if (!update) {
           continue
         }
-        const updated = this.store.updateSshTarget(existing.id, {
-          ...nextFields,
-          source: 'ssh-config'
-        })
+        const updated = this.store.updateSshTarget(existing.id, update)
         if (updated) {
           changed.push(updated)
         }
