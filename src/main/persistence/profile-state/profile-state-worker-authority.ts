@@ -98,11 +98,6 @@ export class ProfileStateWorkerAuthority implements AsyncProfileStateAuthority {
     return this.writer?.abort()
   }
 
-  // Opening the lazy writer already fences the bootstrap revision before ready.
-  startForAdmission(): Promise<void> {
-    return this.runVoid((writer) => writer.ready)
-  }
-
   assertCurrentRevision(): Promise<void> {
     return this.runVoid((writer) => writer.assertCurrentRevision())
   }
