@@ -22,7 +22,6 @@ import {
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
-import type { BotItemSlackOrigin } from './bot-item-slack-origin'
 
 export type BotItemListQuery = {
   botId: string
@@ -105,6 +104,11 @@ export class BotItemsReads extends BotItemsTables {
     return rows.map((row) => String(row.item_uid))
   }
 
+  private madeField(uid: string, path: '$.startedIn' | '$.actsFor'): unknown {
+    const sql = `SELECT json_extract(data, '${path}') AS v FROM item_events WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1`
+    return this.db.prepare(sql).get(uid)?.v
+  }
+
   /** An item and where its work started (its `made` event's `startedIn`), in one call: what a
    *  finished worker's report names. */
   reportFact(uid: string): { item: BotItemRecord; startedIn: string | null } | null {
@@ -112,26 +116,17 @@ export class BotItemsReads extends BotItemsTables {
     if (!item) {
       return null
     }
-    const made = this.db
-      .prepare(
-        "SELECT json_extract(data, '$.startedIn') AS started_in FROM item_events WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1"
-      )
-      .get(uid)
-    const startedIn = made?.started_in
+    const startedIn = this.madeField(uid, '$.startedIn')
     return { item, startedIn: typeof startedIn === 'string' && startedIn ? startedIn : null }
   }
 
   /** Immutable Slack binding from the item's `made` event; null for legacy URL-only or non-Slack items. */
-  itemSlackOrigin = (uid: string): BotItemSlackOrigin | null => readItemSlackOrigin(this.db, uid)
+  itemSlackOrigin = (uid: string) => readItemSlackOrigin(this.db, uid)
 
   /** Whom the item was added for, as its `made` event kept it; null when the add could not tell. */
   madeActsFor(uid: string): BotRequestAsker[] | null {
-    const made = this.db
-      .prepare(
-        "SELECT json_extract(data, '$.actsFor') AS acts_for FROM item_events WHERE item_uid = ? AND kind = 'made' ORDER BY id LIMIT 1"
-      )
-      .get(uid)
-    const actsFor: unknown = typeof made?.acts_for === 'string' ? JSON.parse(made.acts_for) : null
+    const raw = this.madeField(uid, '$.actsFor')
+    const actsFor: unknown = typeof raw === 'string' ? JSON.parse(raw) : null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host writes actsFor, from a turn's askers.
     return Array.isArray(actsFor) ? (actsFor as BotRequestAsker[]) : null
   }
