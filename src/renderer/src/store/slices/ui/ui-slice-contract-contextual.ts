@@ -161,7 +161,7 @@ export type UISliceContextual = {
   clearOrcaHookTrustForRepo: (
     repoId: string,
     hostId?: ExecutionHostId,
-    options?: { silent?: boolean; onSyncError?: () => void }
+    options?: { silent?: boolean }
   ) => void
   setupScriptPromptDismissedRepoIds: readonly string[]
   dismissSetupScriptPrompt: (repoHostIdentity: string) => void
