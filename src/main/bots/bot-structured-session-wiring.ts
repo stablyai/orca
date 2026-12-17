@@ -212,7 +212,8 @@ export function botStructuredSessionWiring(
       )
       return appendBotBoundProjectInstructions(base, bot, deps.store())
     },
-    resolveSessionEnv: (record) => resolveBotSessionEnv(botOfRecord(record), deps.store()),
+    resolveSessionEnv: (record) =>
+      resolveBotSessionEnv(botOfRecord(record), deps.store(), record.provider, deps.platform),
     // The agent turned its roots down after launch: its next turn gets the list.
     reportSessionLinkedSkills: (sessionId, linkedSkills) => {
       // Later links reach it as a list with paths; an empty folder left it nothing to resend.
