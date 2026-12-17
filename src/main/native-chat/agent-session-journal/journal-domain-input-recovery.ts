@@ -249,6 +249,7 @@ function holdUnsent(
           returnedRejection: returned ? returned.rejection : null,
           consumedAs: null,
           queuedAt: { epoch: target.epoch, sequence: submission.submittedSequence ?? 0 },
+          enqueuedAt: savedAt,
           deliveryMode: 'queue' as const,
           unattended: !attempt.admittedPersonal,
           ...(!hasTargetOpts && attempt.admission.options

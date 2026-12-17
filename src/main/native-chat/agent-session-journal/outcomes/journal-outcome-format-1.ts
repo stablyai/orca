@@ -74,6 +74,7 @@ const card = lazyZodSchema(() =>
     returnedRejection: storedFailureFact.nullable(),
     consumedAs: z.string().nullable(),
     queuedAt: cursor.nullable(),
+    enqueuedAt: z.number().int().nonnegative().optional(),
     options: AgentSessionExecutionOptionsSchema.optional(),
     optionsAgent: z.string().optional(),
     targetSelection: z
