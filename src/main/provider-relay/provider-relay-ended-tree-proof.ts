@@ -10,11 +10,6 @@ import {
   monotonicNow
 } from '../../shared/concurrency/deadline-settle-notifier'
 import { loadLibprocAddon } from '../../shared/process-observation/darwin/libproc-addon'
-import {
-  isNativeReaderHealthy,
-  readFreshNativeTable,
-  registerNativeRequest
-} from '../../shared/process-observation/darwin/libproc-native-reads'
 import { ORCAD_WSL_HOST_ENV } from '../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import { inspectProcessSignal } from '../daemon/endpoint/identity/daemon-process-inspection'
 import { readProcessStartTimeMs } from '../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -27,8 +22,6 @@ type ListingClient = Pick<
 >
 type ListingSource = { client: ListingClient; instance: string }
 
-// The lookup is shared across callers, which each have their own wait budget.
-const NAMESPACE_PROBE_TIMEOUT_MS = 3_000
 const namespaceProofs = new WeakMap<
   ListingClient,
   { generation: number; wait: ReturnType<typeof createSettleNotifier<boolean>> }
@@ -94,7 +87,7 @@ async function samePidNamespace({ client, instance }: ListingSource, waitMs: num
   }
   let proof = namespaceProofs.get(client)
   if (proof?.generation !== generation) {
-    const verified = verifyPidNamespace(daemon, platform, waitMs)
+    const verified = verifyPidNamespace(daemon, platform)
     const wait = createSettleNotifier(verified)
     proof = { generation, wait }
     namespaceProofs.set(client, proof)
@@ -113,11 +106,7 @@ async function samePidNamespace({ client, instance }: ListingSource, waitMs: num
   )
 }
 
-async function verifyPidNamespace(
-  daemon: DaemonEndpointIdentity,
-  platform: 'linux' | 'darwin',
-  waitMs: number
-) {
+async function verifyPidNamespace(daemon: DaemonEndpointIdentity, platform: 'linux' | 'darwin') {
   try {
     if (platform === 'linux') {
       if (process.env[ORCAD_WSL_HOST_ENV] === '1' || (await isWslGuestProcessAsync())) {
@@ -136,17 +125,8 @@ async function verifyPidNamespace(
         Math.abs(startedAtMs - daemon.startedAtMs) <= 1_500
       )
     }
-    const addon = loadLibprocAddon()
-    if (!addon || !isNativeReaderHealthy()) {
-      return false
-    }
-    const rows = await readFreshNativeTable(
-      addon,
-      { command: false, pids: [daemon.pid] },
-      registerNativeRequest(),
-      monotonicNow() + Math.max(waitMs, NAMESPACE_PROBE_TIMEOUT_MS)
-    )
-    const row = Array.isArray(rows) ? rows.find((entry) => entry.pid === daemon.pid) : undefined
+    const rows = await loadLibprocAddon()?.readProcessTable({ command: false, pids: [daemon.pid] })
+    const row = rows?.find((entry) => entry.pid === daemon.pid)
     if (!row) {
       return false
     }
