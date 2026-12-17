@@ -1,6 +1,9 @@
+import { createNativeChatSubmitHold } from '../../../../../../shared/native-chat/input/composer/native-chat-submit-hold'
 import { cancelNativeChatReplyFrom } from '../reply/native-chat-reply-target'
 import {
   useCallback,
+  useLayoutEffect,
+  useState,
   useRef,
   type Dispatch,
   type KeyboardEvent,
@@ -79,7 +82,8 @@ export function useNativeChatComposerKeyDown({
   // Read through a ref: the transcript changes on every streamed frame.
   const recallRef = useRef(recall)
   recallRef.current = recall
-  const chordQueuedRef = useRef(false)
+  const [submitHold] = useState(createNativeChatSubmitHold)
+  useLayoutEffect(() => submitHold.clear, [submitHold])
   return useCallback(
     (event) => {
       if (isComposing() || event.nativeEvent.isComposing || event.keyCode === 229) {
@@ -160,10 +164,6 @@ export function useNativeChatComposerKeyDown({
         event.preventDefault()
         return
       }
-      if (event.key === (isMacPlatform() ? 'Meta' : 'Control') && !event.repeat) {
-        chordQueuedRef.current = false
-        return
-      }
       const modified = event.key === 'Enter' && (isMacPlatform() ? event.metaKey : event.ctrlKey)
       // Why before Shift+Enter: that adds a newline, and this chord leaves the draft alone.
       if (modified && event.shiftKey) {
@@ -176,15 +176,18 @@ export function useNativeChatComposerKeyDown({
       }
       if (event.key === 'Enter' && !event.shiftKey) {
         event.preventDefault()
+        if (modified && event.repeat) {
+          return
+        }
         if (!modified) {
           send()
         } else if (draft.trim() !== '' || hasAttachments) {
           // The other thing than the setting, for this one message.
           if (alternateSend === 'queue') {
-            chordQueuedRef.current = true
+            submitHold.mark(isMacPlatform() ? 'Meta' : 'Control')
           }
           send({ alternate: true })
-        } else if (chordSteersHead && !event.repeat && !chordQueuedRef.current) {
+        } else if (chordSteersHead && !submitHold.active()) {
           // Nothing of its own to steer, so the head card goes; skip if this hold just queued a draft.
           steerHead?.()
         }
@@ -237,6 +240,7 @@ export function useNativeChatComposerKeyDown({
       steerHead,
       chordSteersHead,
       alternateSend,
+      submitHold,
       setActiveSuggestion,
       setCaret,
       setDraft
