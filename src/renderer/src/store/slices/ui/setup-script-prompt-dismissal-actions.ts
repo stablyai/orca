@@ -67,10 +67,11 @@ export function createSetupScriptPromptDismissalActions(
     const { ui } = window.api
     let accepted = false
     try {
-      if (ui.addSetupScriptPromptDismissals) {
+      // The web fallback proxy fabricates a callable for missing methods.
+      if ('addSetupScriptPromptDismissals' in ui && ui.addSetupScriptPromptDismissals) {
         accepted = await ui.addSetupScriptPromptDismissals([...added])
       } else {
-        await (ui.setWithAck ?? ui.set)(update)
+        await ui.set(update)
         accepted = true
       }
     } catch (error) {
