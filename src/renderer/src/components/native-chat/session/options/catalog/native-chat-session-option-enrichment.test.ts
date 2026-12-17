@@ -21,7 +21,7 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', () => ({
   callStructuredAgentSession: (...args: unknown[]) => mockCallStructuredAgentSession(...args)
 }))
 
-vi.mock('@/runtime/source-control/git/runtime-git-generation-client', () => ({
+vi.mock('@/runtime/source-control/git/runtime-git-model-discovery', () => ({
   discoverRuntimeCommitMessageModels: (...args: unknown[]) =>
     mockDiscoverRuntimeCommitMessageModels(...args)
 }))

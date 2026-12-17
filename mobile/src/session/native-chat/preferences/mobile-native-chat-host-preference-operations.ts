@@ -1,8 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport/rpc/rpc-operation'
 import type { RpcCompatibleReader } from '../../../transport/rpc/rpc-operation-contract'
 import { connectionHostSettingsRead } from '../../../query/host-settings-query'
-import { hostReadClient } from '../../../query/host-read-client'
-import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { settingsMember, settingsField } from '../../../settings/mobile-settings-projection'
 
 // Missing reports let the caller tell an older host's absence from a reported value.
@@ -64,15 +62,3 @@ const rawCiResultLinesRead = bindDeferredRpcOperation(
   })
 )
 export const nativeChatCiResultLinesRead = connectionHostSettingsRead(rawCiResultLinesRead)
-
-const currentBotFollowUps = connectionHostSettingsRead(botQueueFollowUpsRead, 'in-flight')
-
-export async function readCurrentBotQueueFollowUps(client: RpcClient): Promise<boolean> {
-  const preference = botQueueFollowUpsRead.interpret(
-    await currentBotFollowUps.request(hostReadClient(client))
-  )
-  if (!preference.accepted) {
-    throw new Error('Could not read bot follow-up preference')
-  }
-  return preference.value ?? false
-}
