@@ -239,7 +239,7 @@ export async function runWindowClosedTransfer(params: {
   readonly beforeCommit?: () => boolean
   readonly groups?: WindowGroupOwnership
 }): Promise<boolean> {
-  const { state, ports, windowKey, quiesceTimeoutMs, skipQuiesce, beforeCommit } = params
+  const { state, ports, windowKey, quiesceTimeoutMs, skipQuiesce, beforeCommit, groups } = params
   const claims = state.claimsByWindow.get(windowKey)
   if (state.frozenForQuit || !claims || claims.length === 0) {
     return true
@@ -247,21 +247,15 @@ export async function runWindowClosedTransfer(params: {
   if (beforeCommit && !beforeCommit()) {
     return false
   }
-  // §6.2: a tab window's tabs go back to the workspace's owner.
-  if (params.groups?.isTabWindow(windowKey)) {
-    return await params.groups.releaseNow(
-      windowKey,
-      undefined,
-      'window-closed',
-      skipQuiesce,
-      beforeCommit
-    )
+  if (groups?.isTabWindow(windowKey)) {
+    return groups.releaseNow(windowKey, undefined, 'window-closed', skipQuiesce, beforeCommit)
   }
   return await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => releaseWindowClaims(current, windowKey),
     reason: 'window-closed',
+    beforeCommit,
     quiesceTimeoutMs,
     ...(skipQuiesce ? { skipQuiesceForWindows: new Set([windowKey]) } : {}),
     skipCloseWindows: true

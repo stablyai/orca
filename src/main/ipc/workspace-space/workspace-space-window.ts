@@ -8,16 +8,14 @@ import { safelyRevealWindow } from '../../window/activation/focus-existing-windo
 import { isBackgroundLaunch } from '../../window/activation/foreground-activation-policy'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { isWorkspaceSpaceChange } from '../../../shared/workspace-disk-space/workspace-space-change'
-import type { KeybindingService } from '../../keybindings/keybinding-service'
-import type { Store } from '../../persistence/loading-store/store'
-import { createStoreNativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 
 export function registerWorkspaceSpaceWindowHandlers(
-  store: Store,
-  keybindings?: KeybindingService,
+  nativeSettings: NativeSettingsProjection,
+  getKeybindings?: () => KeybindingOverrides | undefined,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  const nativeSettings = createStoreNativeSettingsProjection(store)
   if (ipc === ipcMain) {
     for (const channel of [
       'workspaceSpace:openWindow',
@@ -34,7 +32,7 @@ export function registerWorkspaceSpaceWindowHandlers(
 
   ipc.handle('workspaceSpace:openWindow', (event): void => {
     if (isFullTrustUIRenderer(event.sender)) {
-      createOrFocusWorkspaceSpaceWindow(nativeSettings, () => keybindings?.getOverrides())
+      createOrFocusWorkspaceSpaceWindow(nativeSettings, getKeybindings)
     }
   })
   ipc.handle('workspaceSpace:publishWindowState', (event, state: unknown): void => {

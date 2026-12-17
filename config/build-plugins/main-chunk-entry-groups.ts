@@ -1,5 +1,6 @@
 import type { Rollup } from 'vite'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import { PACKED_BACKEND_AGENT_SESSION_CHUNK } from './main-chunk-classification-rules'
 
 // Explicit non-CLI entries unpacked in config/electron-builder.config.cjs.
 export const UNPACKED_MAIN_WORKER_ENTRY_NAMES = [
@@ -100,7 +101,7 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     // Keep cloud startup’s shared bots separate from the on-demand bot deep link.
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}bots`,
     pattern:
-      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\//
+      /\/src\/(?:main|shared)\/(?:bots(?!\/shared-)|automations|orchestration|runtime\/orchestration|lark|telegram|external-conversations|connector-cloud)\/|\/src\/main\/ipc\/automations\.ts$/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
@@ -124,6 +125,12 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}dictation-words`,
     pattern: /\/src\/shared\/speech\/dictation\/dictation-english-words\.ts$/
+  },
+  {
+    // The renderer's idle update check reaches only these; inside misc it would load every lazy domain.
+    chunk: `${PACKED_LAZY_CHUNK_PREFIX}agent-cli-update`,
+    pattern:
+      /\/src\/main\/(?:agent-cli-update\/|runtime\/rpc\/methods\/host-management\/agent-cli-)/
   },
   {
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}vault-usage`,
@@ -197,6 +204,8 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: 'packed-backend', priority: 24 },
   { name: 'packed-backend-deferred', priority: 23.95 },
   { name: 'packed-backend-plugin-startup', priority: 23.92 },
+  // Above every lazy domain so none of them is required by it.
+  { name: PACKED_BACKEND_AGENT_SESSION_CHUNK, priority: 23.91 },
   ...PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.filter(
     (name) => name !== `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`
   ).map((name, index) => ({
@@ -219,8 +228,9 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
       rule.chunk !== `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`
   ).map((rule, index) => ({
     name: rule.chunk,
-    priority: 19 - index
+    priority: 19 - index * 0.5
   })),
+  { name: `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`, priority: 9.5 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`, priority: 9 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}wsl-ipc`, priority: 8 },
   { name: `${PACKED_LAZY_CHUNK_PREFIX}misc`, priority: 6 },
@@ -277,6 +287,10 @@ export function classifyMainLazyChunk(id: string): string {
   ) {
     return `${PACKED_LAZY_CHUNK_PREFIX}wsl-startup`
   }
+  // The scheduled history migration would otherwise share main-lazy-agents and load every lazy domain.
+  if (normalized.includes('/src/main/codex/history/backfill/')) {
+    return `${PACKED_LAZY_CHUNK_PREFIX}codex-session-backfill`
+  }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {
     if (rule.pattern.test(normalized)) {
       return rule.chunk
@@ -290,6 +304,10 @@ export function classifyPackedBackendLazyChunk(id: string): string {
   // Move recovery already needs the remote migration coordinators.
   if (normalized.includes('/src/main/persistence/moving-wsl-projects/')) {
     return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}remote`
+  }
+  // MCP hosting shares its SDK transport with agent MCP skills; in integrations it makes GitHub PR refresh load agents.
+  if (/\/src\/(?:main|shared)\/mcp-servers\//.test(normalized)) {
+    return `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}agents`
   }
   for (const rule of MAIN_LAZY_DOMAIN_RULES) {
     if (rule.pattern.test(normalized)) {
