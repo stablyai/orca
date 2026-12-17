@@ -7,10 +7,10 @@ import {
   acquireInstallLockParentCommand,
   lockAgeSecondsCommand,
   tryCreateInstallLockCommand,
-  tryStealInstallLockCommand,
   type InstallLockOwnerFile
 } from './remote-install-lock-commands'
 import type { InstallLockExitedOwner } from './remote-install-lock-exited-owner'
+import { stealInstallLock } from './remote-install-lock-steal'
 import {
   tryTakeOverExitedHolder,
   type HolderTakeoverState
@@ -146,6 +146,7 @@ export async function acquireInstallLock(
   let sawHolder = false
   let lastCommandError: unknown
   let lastStaleCheckAt = Number.NEGATIVE_INFINITY
+  let lastAbandonedRevision = options?.exitedOwner?.abandonedRevision?.() ?? 0
   let lastWaitLogAt = Number.NEGATIVE_INFINITY
   let lastHolderProbeAt = Number.NEGATIVE_INFINITY
   const holderTakeover: HolderTakeoverState = { gone: null }
@@ -232,26 +233,22 @@ export async function acquireInstallLock(
         reportWait()
       }
     }
+    const currentAbandonedRevision = options?.exitedOwner?.abandonedRevision?.() ?? 0
     if (
       options?.allowStaleTakeover !== false &&
-      Date.now() - lastStaleCheckAt >= INSTALL_LOCK_STALE_RECHECK_MS
+      (currentAbandonedRevision !== lastAbandonedRevision ||
+        Date.now() - lastStaleCheckAt >= INSTALL_LOCK_STALE_RECHECK_MS)
     ) {
       lastStaleCheckAt = Date.now()
+      lastAbandonedRevision = currentAbandonedRevision
       const exitedOwner = await exitedOwnerFor(lockDir, options)
       // Recover stale locks immediately, then recheck as fresh locks age.
       const steal = await unlessUnconfirmed(
-        execHostCommand(
-          conn,
-          host,
-          tryStealInstallLockCommand(
-            host,
-            lockDir,
-            INSTALL_LOCK_STALE_SECONDS,
-            options?.owner,
-            exitedOwner
-          ),
-          { signal: options?.signal }
-        ),
+        stealInstallLock(conn, host, lockDir, INSTALL_LOCK_STALE_SECONDS, {
+          owner: options?.owner,
+          exitedOwner,
+          signal: options?.signal
+        }),
         'BUSY'
       )
       options?.signal?.throwIfAborted()
@@ -295,12 +292,14 @@ function stealReason(result: string): string {
 }
 
 export type InstallLockExitedOwnerProof = {
-  /** The token a provably exited holder wrote into `lockDir`, or null when none is proven. */
-  find(lockDir: string): Promise<string | null>
+  /** The token (and optional quiet-seconds override) a provably exited or abandoned holder wrote into `lockDir`. */
+  find(lockDir: string): Promise<string | { token: string; quietSeconds?: number } | null>
   reclaimed(token: string): void
   quietSeconds: number
   /** Held by the steal across the takeover, so no mutation is admitted under the old owner. */
   mutationLock?: string
+  /** Monotonic counter bumped when an in-process sibling abandons an install lock. */
+  abandonedRevision?: () => number
 }
 
 async function exitedOwnerFor(
@@ -308,18 +307,17 @@ async function exitedOwnerFor(
   options: { owner?: InstallLockOwnerFile; exitedOwner?: InstallLockExitedOwnerProof } | undefined
 ): Promise<InstallLockExitedOwner | undefined> {
   const proof = options?.exitedOwner
-  if (!proof || !options?.owner) {
+  const found = proof && options?.owner ? await proof.find(lockDir) : null
+  if (!proof || !options?.owner || found === null) {
     return undefined
   }
-  const token = await proof.find(lockDir)
-  return token === null
-    ? undefined
-    : {
-        fileName: options.owner.fileName,
-        token,
-        quietSeconds: proof.quietSeconds,
-        mutationLock: proof.mutationLock
-      }
+  const match = typeof found === 'string' ? { token: found } : found
+  return {
+    fileName: options.owner.fileName,
+    token: match.token,
+    quietSeconds: match.quietSeconds ?? proof.quietSeconds,
+    mutationLock: proof.mutationLock
+  }
 }
 
 function waitForInstallLockPoll(signal?: AbortSignal): Promise<void> {

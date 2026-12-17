@@ -6,16 +6,12 @@ import type {
   TaskFolderRecord
 } from '../../../../shared/project/task-folder/task-folder-types'
 import { copyCompanionIncludedFiles } from './task-folder-include-copy'
-import {
-  assertSafeGitArg,
-  resolveTaskFolderMemberBaseRef,
-  runTaskFolderGit,
-  taskFolderBranchExists
-} from './task-folder-git'
+import { addTaskFolderGitMember, runTaskFolderGit } from './task-folder-git'
 import type {
   ProjectMultiMemberWorktreePlan,
   ResolvedWorktreeMember
 } from './project-worktree-companion-members'
+import { linkLooseFiles } from './link-loose-files'
 import { removeSymlinkOrJunction } from './task-folder-symlink'
 
 function pathsOverlap(left: string, right: string): boolean {
@@ -58,15 +54,6 @@ type MaterializedRollbackItem =
   | { kind: 'git'; sourcePath: string; checkoutPath: string; createdBranch?: string }
   | { kind: 'symlink'; targetPath: string }
 
-async function pathExists(targetPath: string): Promise<boolean> {
-  try {
-    await fs.lstat(targetPath)
-    return true
-  } catch {
-    return false
-  }
-}
-
 async function rollbackMaterialized(
   items: readonly MaterializedRollbackItem[],
   taskRootPath: string
@@ -100,7 +87,7 @@ async function rollbackMaterialized(
  * Materializes a plain-folder-rooted multi-repo TaskFolder:
  * - Creates aligned Git worktrees for each Git member (preserving relative paths under the plain anchor)
  * - Symlinks/junctions explicit folder companions
- * - Symlinks/junctions loose top-level files & non-Git directories from the plain anchor folder
+ * - Links loose files alongside the selected checkouts
  */
 export async function materializePlainFolderTaskFolder(args: {
   plan: ProjectMultiMemberWorktreePlan
@@ -108,36 +95,21 @@ export async function materializePlainFolderTaskFolder(args: {
   branchName: string
   baseBranch?: string
   memberBaseBranches?: Record<string, string>
+  refreshRemoteBase?: boolean
 }): Promise<{
   taskFolderId: string
+  staleBaseWarning?: string
   taskFolderRoot: string
   members: TaskFolderMemberCheckout[]
   linkedRootEntries: string[]
 }> {
   const { plan, taskRootPath, branchName, baseBranch, memberBaseBranches } = args
+  const warnings: string[] = []
   const taskFolderId = crypto.randomUUID()
   const members: TaskFolderMemberCheckout[] = []
   const extraRoots: string[] = []
-  const linkedRootEntries: string[] = []
   const rollbacks: MaterializedRollbackItem[] = []
-  const safeBranchName = assertSafeGitArg(branchName, 'branch')
   const usedRelativePaths = new Set<string>()
-  const occupiedTopLevel = new Set<string>(['.git', '.orca-task-folder.json'])
-  const relTaskFromAnchor = path.relative(
-    path.resolve(plan.anchor.sourcePath),
-    path.resolve(taskRootPath)
-  )
-  if (
-    relTaskFromAnchor &&
-    !relTaskFromAnchor.startsWith('..') &&
-    !path.isAbsolute(relTaskFromAnchor)
-  ) {
-    const firstSeg = relTaskFromAnchor.split(path.sep)[0]
-    if (firstSeg) {
-      occupiedTopLevel.add(firstSeg.toLowerCase())
-    }
-  }
-
   await fs.mkdir(taskRootPath, { recursive: true })
 
   try {
@@ -147,10 +119,6 @@ export async function materializePlainFolderTaskFolder(args: {
         companion,
         usedRelativePaths
       )
-      const topSegment = relativePath.split('/')[0]
-      if (topSegment) {
-        occupiedTopLevel.add(topSegment.toLowerCase())
-      }
       const checkoutPath = path.join(taskRootPath, ...relativePath.split('/'))
       await fs.mkdir(path.dirname(checkoutPath), { recursive: true })
 
@@ -181,36 +149,23 @@ export async function materializePlainFolderTaskFolder(args: {
         continue
       }
 
-      const existingBranch = await taskFolderBranchExists(companion.sourcePath, safeBranchName)
-      const resolvedBase = existingBranch
-        ? undefined
-        : await resolveTaskFolderMemberBaseRef({
-            repoPath: companion.sourcePath,
-            memberDisplayName: companion.displayName,
-            memberOverrideBase: memberBaseBranches?.[companion.memberId],
-            requestedBaseBranch: baseBranch,
-            memberDefaultBase: companion.defaultBaseBranch,
-            memberDefaultRemote: companion.defaultRemote
-          })
-      const addArgs = existingBranch
-        ? ['worktree', 'add', '--end-of-options', checkoutPath, safeBranchName]
-        : resolvedBase
-          ? [
-              'worktree',
-              'add',
-              '-b',
-              safeBranchName,
-              '--end-of-options',
-              checkoutPath,
-              resolvedBase
-            ]
-          : ['worktree', 'add', '-b', safeBranchName, '--end-of-options', checkoutPath]
-      await runTaskFolderGit(companion.sourcePath, addArgs)
+      await addTaskFolderGitMember({
+        repoPath: companion.sourcePath,
+        memberDisplayName: companion.displayName,
+        memberOverrideBase: memberBaseBranches?.[companion.memberId],
+        memberDefaultBase: companion.defaultBaseBranch,
+        memberDefaultRemote: companion.defaultRemote,
+        refreshRemoteBase: args.refreshRemoteBase,
+        onWarning: (warning) => warnings.push(warning),
+        requestedBaseBranch: baseBranch,
+        checkoutPath,
+        branchName
+      })
       rollbacks.push({
         kind: 'git',
         sourcePath: companion.sourcePath,
         checkoutPath,
-        ...(!existingBranch ? { createdBranch: safeBranchName } : {})
+        createdBranch: branchName
       })
 
       await copyCompanionIncludedFiles(companion.sourcePath, checkoutPath)
@@ -233,42 +188,15 @@ export async function materializePlainFolderTaskFolder(args: {
         branch: branchName,
         ...(gitdirPath ? { gitdirPath } : {}),
         ...(gitMarkerInode ? { gitMarkerInode, gitMarkerIdentityOrigin: 'creation' as const } : {}),
-        branchCreatedByOrca: !existingBranch
+        branchCreatedByOrca: true
       })
     }
 
-    // Link loose non-Git top-level entries from the plain parent folder into the TaskFolder root.
-    const anchorEntries = await fs
-      .readdir(plan.anchor.sourcePath, { withFileTypes: true })
-      .catch(() => [])
-    for (const entry of anchorEntries) {
-      if (occupiedTopLevel.has(entry.name.toLowerCase())) {
-        continue
-      }
-      const sourceEntryPath = path.join(plan.anchor.sourcePath, entry.name)
-      const targetEntryPath = path.join(taskRootPath, entry.name)
-      if (await pathExists(targetEntryPath)) {
-        continue
-      }
-      try {
-        const isDir =
-          entry.isDirectory() ||
-          (entry.isSymbolicLink() &&
-            Boolean(
-              await fs
-                .stat(sourceEntryPath)
-                .then((s) => s.isDirectory())
-                .catch(() => false)
-            ))
-        const symlinkType =
-          process.platform === 'win32' ? (isDir ? 'junction' : 'file') : isDir ? 'dir' : 'file'
-        await fs.symlink(sourceEntryPath, targetEntryPath, symlinkType)
-        rollbacks.push({ kind: 'symlink', targetPath: targetEntryPath })
-        linkedRootEntries.push(entry.name)
-      } catch {
-        // Non-fatal: skip entries that cannot be linked.
-      }
-    }
+    const linkedRootEntries = await linkLooseFiles(
+      plan.anchor.sourcePath,
+      taskRootPath,
+      usedRelativePaths
+    )
 
     const now = Date.now()
     const record: TaskFolderRecord = {
@@ -285,10 +213,16 @@ export async function materializePlainFolderTaskFolder(args: {
     await fs.writeFile(
       path.join(taskRootPath, '.orca-task-folder.json'),
       `${JSON.stringify(record, null, 2)}\n`,
-      'utf8'
+      { encoding: 'utf8', flag: 'wx' }
     )
 
-    return { taskFolderId, taskFolderRoot: taskRootPath, members, linkedRootEntries }
+    return {
+      ...(warnings.length ? { staleBaseWarning: warnings.join(' ') } : {}),
+      taskFolderId,
+      taskFolderRoot: taskRootPath,
+      members,
+      linkedRootEntries
+    }
   } catch (error) {
     await rollbackMaterialized(rollbacks, taskRootPath)
     throw error

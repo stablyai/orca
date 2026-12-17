@@ -2,7 +2,10 @@ import {
   WslDistroStoppedError,
   WslDistroUnverifiableError
 } from '../../wsl/filesystem/wsl-unc-access-gate'
-import { broadcastWhenRegisteredWslDistroRuns } from './wsl-renderer-reask-deferrals'
+import {
+  broadcastWhenRegisteredWslDistroRuns,
+  type WslDistrosInUse
+} from './wsl-renderer-reask-deferrals'
 
 export {
   broadcastWhenWslDistroRunning,
@@ -11,11 +14,11 @@ export {
 
 /**
  * A background read a stopped distro refused: renderers hear once it runs, so they re-ask (E9).
- * `key` separates readers; `stillWanted` drops the wait once nothing could show the re-read.
+ * `key` separates readers; `inUse` drops the wait once nothing could show the re-read.
  */
 export function broadcastWhenRefusedWslDistroRuns(
   error: unknown,
-  options: { key?: string; stillWanted?: (distro: string) => boolean } = {}
+  options: { key?: string; inUse?: WslDistrosInUse } = {}
 ): Promise<void> {
   if (error instanceof WslDistroStoppedError || error instanceof WslDistroUnverifiableError) {
     return broadcastWhenRegisteredWslDistroRuns(

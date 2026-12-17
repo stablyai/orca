@@ -193,7 +193,9 @@ export function getPiAgentStatusExtensionSource(kind: PiAgentKind = 'pi'): strin
     kind === 'pi'
       ? '  const resolvedExtra = { ...extra, ...(!ompRuntime && piUiPromptDepth > 0 ? { ui_prompt_active: true } : {}) }'
       : '  const resolvedExtra = extra',
-    "  const resolvedEventName = ompRuntime && hookEventName === 'model_select' && previousCompletion ? 'agent_end' : hookEventName",
+    "  // An unacknowledged startup post is the pane's only row source; a model pick must not replace it.",
+    "  const previousStart = postQueue.latestPost?.hookEventName === 'session_start' && !postQueue.latestPost.delivered && postQueue.latestPost.metadata.session_id === metadata.session_id",
+    "  const resolvedEventName = ompRuntime && hookEventName === 'model_select' && (previousCompletion || previousStart) ? postQueue.latestPost.hookEventName : hookEventName",
     '  if (postQueue.pluginToolHooksWanted) {',
     '    if ((postQueue.orderedPosts?.length ?? 0) === 0) cancelPostRetry()',
     '    if (postQueue.pendingPost) {',

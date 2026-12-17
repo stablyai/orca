@@ -63,7 +63,19 @@ export function registerFilesystemWriteHandlers(
           throw error
         }
       }
-      return writeLocalTextFileWithDiskPrecondition(filePath, args.content, args.diskPrecondition)
+      let saved: ((saved: string) => void) | null | undefined
+      const result = await writeLocalTextFileWithDiskPrecondition(
+        filePath,
+        args.content,
+        args.diskPrecondition,
+        async (path) => {
+          saved = await context.beforeEditorSave?.(path)
+        }
+      )
+      if (result.ok) {
+        saved?.(args.content)
+      }
+      return result
     }
   )
 
@@ -94,7 +106,7 @@ export function registerFilesystemWriteHandlers(
       const filePath = await resolveLocalWriteRequestPath(args.filePath, args.access, store)
       return replaceLocalFileBytesIfUnchanged(
         filePath,
-        (tempPath) => writeFile(tempPath, args.bytes),
+        (tempPath, options) => writeFile(tempPath, args.bytes, options),
         args.diskPrecondition ?? {}
       )
     }

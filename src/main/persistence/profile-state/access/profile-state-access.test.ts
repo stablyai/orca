@@ -6,21 +6,31 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { acquireProfileStateMaintenance } from './profile-state-access'
 import { profileStateAccessPidNamespace } from './profile-state-access-owner'
 
-const identity = vi.hoisted(() => ({ process: vi.fn<(pid: number) => string | null>() }))
+const identity = vi.hoisted(() => ({
+  boot: vi.fn<() => string | null>(() => 'boot-a'),
+  machine: vi.fn<() => string | null>(() => 'machine-a'),
+  process: vi.fn<(pid: number) => string | null>()
+}))
 vi.mock('./profile-state-access-identity', () => ({
-  profileStateAccessBootIdentity: () => 'boot-a',
-  profileStateAccessMachineIdentity: () => 'machine-a',
+  profileStateAccessBootIdentity: identity.boot,
+  profileStateAccessMachineIdentity: identity.machine,
   profileStateAccessProcessIdentity: identity.process,
   profileStateAccessWrittenThisBoot: () => true
 }))
 
 const OWNER_PID = 424_242
 const RECORDED_START = 'linux-start-ticks:1800000000000'
+const WIN32_MACHINE_GUID = 'win32-machine-guid:11111111-1111-4111-8111-111111111111'
+const WIN32_RECORDED_START = 'win32-creation-ms:1700000000000'
+const WIN32_REUSED_START = 'win32-creation-ms:1700000900000'
 
 let root: string
 
 beforeEach(() => {
   root = mkdtempSync(join(tmpdir(), 'profile-state-access-'))
+  identity.boot.mockReturnValue('boot-a')
+  identity.machine.mockReturnValue('machine-a')
+  identity.process.mockReset()
   vi.spyOn(process, 'kill').mockImplementation(() => {
     throw Object.assign(new Error('operation not permitted'), { code: 'EPERM' })
   })
@@ -31,7 +41,7 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-function writeParticipant(): string {
+function writeParticipant(record: Record<string, unknown> = {}): string {
   const token = randomUUID()
   const directory = join(root, '.profile-state-access', 'participants', token)
   mkdirSync(directory, { recursive: true })
@@ -46,10 +56,17 @@ function writeParticipant(): string {
       pidNamespace: profileStateAccessPidNamespace(),
       bootIdentity: 'boot-a',
       machineIdentity: 'machine-a',
-      processStartIdentity: RECORDED_START
+      processStartIdentity: RECORDED_START,
+      ...record
     })
   )
   return path
+}
+
+function mockWindowsHost(currentMachine: string | null = WIN32_MACHINE_GUID): void {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  identity.boot.mockReturnValue(null)
+  identity.machine.mockReturnValue(currentMachine)
 }
 
 // #61561: a stale owner's PID reused by another account's process answers EPERM, not ESRCH.
@@ -70,3 +87,93 @@ it.each([
     expect(existsSync(path)).toBe(!reclaimed)
   }
 )
+
+// #61561: pre-#61783 Windows orcad owners wrote machineIdentity: null with win32-creation-ms.
+it('reclaims a legacy null-machineIdentity Windows owner when a same-user process reused its PID', () => {
+  mockWindowsHost()
+  vi.spyOn(process, 'kill').mockReturnValue(true)
+  const path = writeParticipant({
+    platform: 'win32',
+    pidNamespace: null,
+    bootIdentity: null,
+    machineIdentity: null,
+    processStartIdentity: WIN32_RECORDED_START
+  })
+  identity.process.mockReturnValue(WIN32_REUSED_START)
+
+  acquireProfileStateMaintenance(root).release()
+
+  expect(existsSync(path)).toBe(false)
+})
+
+it('reclaims a legacy null-machineIdentity Windows owner when an EPERM process reused its PID', () => {
+  mockWindowsHost()
+  const path = writeParticipant({
+    platform: 'win32',
+    pidNamespace: null,
+    bootIdentity: null,
+    machineIdentity: null,
+    processStartIdentity: WIN32_RECORDED_START
+  })
+  identity.process.mockReturnValue(WIN32_REUSED_START)
+
+  acquireProfileStateMaintenance(root).release()
+
+  expect(existsSync(path)).toBe(false)
+})
+
+it('still blocks a live legacy null-machineIdentity Windows owner with matching start time', () => {
+  mockWindowsHost()
+  vi.spyOn(process, 'kill').mockReturnValue(true)
+  const path = writeParticipant({
+    platform: 'win32',
+    pidNamespace: null,
+    bootIdentity: null,
+    machineIdentity: null,
+    processStartIdentity: WIN32_RECORDED_START
+  })
+  identity.process.mockImplementation((pid) =>
+    pid === OWNER_PID ? WIN32_RECORDED_START : WIN32_REUSED_START
+  )
+
+  expect(() => acquireProfileStateMaintenance(root).release()).toThrow(
+    'Profile state is in use or its owner is unverifiable'
+  )
+  expect(existsSync(path)).toBe(true)
+})
+
+it('still blocks a live legacy null-machineIdentity Windows owner when its start time is unreadable', () => {
+  mockWindowsHost()
+  vi.spyOn(process, 'kill').mockReturnValue(true)
+  const path = writeParticipant({
+    platform: 'win32',
+    pidNamespace: null,
+    bootIdentity: null,
+    machineIdentity: null,
+    processStartIdentity: WIN32_RECORDED_START
+  })
+  identity.process.mockImplementation((pid) => (pid === OWNER_PID ? null : WIN32_REUSED_START))
+
+  expect(() => acquireProfileStateMaintenance(root).release()).toThrow(
+    'Profile state is in use or its owner is unverifiable'
+  )
+  expect(existsSync(path)).toBe(true)
+})
+
+it('still blocks a Windows owner that recorded a machineIdentity when the current machine identity is unavailable', () => {
+  mockWindowsHost(null)
+  vi.spyOn(process, 'kill').mockReturnValue(true)
+  const path = writeParticipant({
+    platform: 'win32',
+    pidNamespace: null,
+    bootIdentity: null,
+    machineIdentity: WIN32_MACHINE_GUID,
+    processStartIdentity: WIN32_RECORDED_START
+  })
+  identity.process.mockReturnValue(WIN32_REUSED_START)
+
+  expect(() => acquireProfileStateMaintenance(root).release()).toThrow(
+    'Profile state is in use or its owner is unverifiable'
+  )
+  expect(existsSync(path)).toBe(true)
+})

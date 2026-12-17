@@ -3,7 +3,9 @@ import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
-vi.mock('../worktree-remote', () => ({ notifyWorktreeHeadIdentitiesChanged: vi.fn() }))
+vi.mock('../worktree-change-notifications', () => ({
+  notifyWorktreeHeadIdentitiesChanged: vi.fn()
+}))
 vi.mock('electron', () => ({
   BrowserWindow: class {
     isDestroyed(): boolean {
