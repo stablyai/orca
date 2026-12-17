@@ -62,6 +62,7 @@ async function claudeRetryRig(opts?: {
     agent: 'claude',
     restartable: true,
     recoveryCapsule: true,
+    acquiredAccountHome: () => cur(),
     hostDeps: { launchAccountHome: async () => (await opts?.onHome?.(), cur()) },
     wrapAdapter: (scripted) => ({
       ...scripted,
@@ -405,42 +406,62 @@ it.each([true, false])(
   }
 )
 
-it('keeps the captured retry account fence when a restart-retry continuation is queued as a card', async () => {
-  let [current, cardId, handoffId] = [home('a'), '', '']
-  let insertCard: (() => Promise<void>) | undefined
+it.each([
+  ['live', 3, 1, home('a')],
+  ['expired', 4, 2, home('a')],
+  ['other-child', 3, 2, undefined]
+] as const)('keeps the captured retry account fence (%s)', async (mode, n, sp, fence) => {
+  let [current, cardId, handoffId, step] = [home('a'), '', '', 0]
+  const [[hold, go], earlier] = [[defer(), defer()], 'waiting-ahead-of-retry']
   const { rig, fences, attempts, spawns } = await claudeRetryRig({
     home: () => current,
     onHome: async () => {
-      const fn = insertCard
-      insertCard = undefined
-      await fn?.()
+      if (step === 1 && ++step) {
+        const body = data.hostTestMessage('waiting')
+        await qm.queuedMessages.insert({ messageId: earlier, body, deliveryMode: 'queue' })
+      } else if (mode === 'expired' && step === 2 && cardId) {
+        if ((await rig.handoff(cardId))?.handedOverAt) {
+          step = 3
+          hold.resolve()
+          await go.promise
+        }
+      }
     }
   })
-  const qm = rig.host.collaboratorsForTests().sessions.get(data.HOST_TEST_SESSION)!.journal
-  const earlier = 'waiting-ahead-of-retry'
-  insertCard = () =>
-    qm.queuedMessages
-      .insert({ messageId: earlier, body: data.hostTestMessage('waiting'), deliveryMode: 'queue' })
-      .then(() => undefined)
+  const qm = ((step = 1), rig.journal())
+  if (mode !== 'live') {
+    const providerIdentity = { provider: 'claude' as const, sessionId: 't', uuid: 'u' }
+    rig.dispatch.mockResolvedValueOnce({ state: 'accepted', providerIdentity })
+  }
   const claim = qm.claimAutomaticSubmission.bind(qm)
-  vi.spyOn(qm, 'claimAutomaticSubmission').mockImplementationOnce(async (...a) => {
-    cardId = (await qm.queuedMessages.list()).find((c) => c.messageId !== earlier)!.messageId
-    await qm.queuedMessages.withdraw([earlier])
-    return ((current = home('b')), claim(...a))
+  vi.spyOn(qm, 'claimAutomaticSubmission').mockImplementation(async (...a) => {
+    const list = await qm.queuedMessages.list()
+    cardId ||= list.find((c) => c.messageId !== earlier)?.messageId ?? ''
+    if (step === 2 && mode !== 'expired' && ++step) {
+      await (mode === 'live' ? qm.queuedMessages.withdraw([earlier]) : undefined)
+      current = home('b')
+    }
+    return claim(...a)
   })
-  await tick(60_000)
-  await eventually(() => expect(cardId).not.toBe(''))
+  vi.advanceTimersByTime(60_000)
+  if (mode === 'expired') {
+    await (await hold.promise, tick(120_000))
+    await rig.host.restartResume.drain()
+    expect(rig.host.restartResume.startRetryResult(data.HOST_TEST_SESSION)).toBeUndefined()
+    current = home('b')
+    go.resolve()
+  }
   await eventually(async () => {
-    const h = await rig.handoff(cardId)
-    expect(h).toMatchObject({
-      dispatchState: 'rejected',
-      rejection: expect.objectContaining({ kind: 'accountSwitchInProgress' })
-    })
-    expect(h?.clientMessageId).not.toBe(cardId)
+    const h = cardId ? await rig.handoff(cardId) : undefined
+    expect([h?.dispatchState, h?.rejection?.kind, h?.clientMessageId !== cardId]).toEqual([
+      'rejected',
+      'accountSwitchInProgress',
+      true
+    ])
     handoffId = h!.clientMessageId
   })
   const sent = rig.dispatch.mock.calls.some(([c]) => c.clientMessageId === handoffId)
-  expect([attempts(), spawns(), fences[2], sent]).toEqual([3, 1, home('a'), false])
+  expect([attempts(), spawns(), fences[n - 1], sent]).toEqual([n, sp, fence, false])
 })
 
 it('drains in-flight retry wave capsule writes before record-resume-markers on host teardown', async () => {

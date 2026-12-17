@@ -100,6 +100,7 @@ export class StructuredAgentSessionHost {
         const home = this.restartResume.retryAccount(id, submission)
         return claimAgent(this.attachContext(), id, submission.clientMessageId, undefined, home)
       },
+      retryAccount: (id, submission) => this.restartResume.retryAccount(id, submission),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       clientDelivery: this.clientDelivery,

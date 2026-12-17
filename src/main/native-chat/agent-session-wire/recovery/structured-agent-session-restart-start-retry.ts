@@ -153,6 +153,9 @@ export function createRestartStartRetries(
         const ticket = tickets.get(outcome.sessionId)
         if (ticket) {
           ticket.admitted = false
+          if (outcome.outcome === 'continued' && ticket.retryId) {
+            waves.unfence(ticket.retryId)
+          }
           if (outcome.outcome !== 'refused') {
             ticket.result.resolve(true)
           }
@@ -206,6 +209,9 @@ export function createRestartStartRetries(
                   }
                   ticket.withdraw = ticket.note = undefined
                   ticket.retryId = options?.startRetry ? continuationId : undefined
+                  if (ticket.retryId && ticket.account) {
+                    waves.fence(id, ticket.retryId, ticket.account)
+                  }
                   ticket.admitted = true
                 }
                 return true

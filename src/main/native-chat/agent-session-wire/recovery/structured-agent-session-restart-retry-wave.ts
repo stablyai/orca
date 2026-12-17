@@ -42,6 +42,7 @@ export function createRetryWaves(
 ) {
   let dismissal = Promise.resolve()
   const running = new Set<Promise<void>>()
+  const fences = new Map<string, { id: string; account: AgentSessionAccountHome }>()
   const stopWaves = new AbortController()
   const settle = () => undefined
   const track = (work: Promise<unknown>): Promise<void> => {
@@ -51,7 +52,10 @@ export function createRetryWaves(
   }
   return {
     stopSignal: stopWaves.signal,
-    abort: () => stopWaves.abort(),
+    abort: () => (stopWaves.abort(), void fences.clear()),
+    fence: (id: string, retryId: string, account: AgentSessionAccountHome) =>
+      void fences.set(retryId, { id, account }),
+    unfence: (retryId: string) => void fences.delete(retryId),
     track,
     drain: async () => {
       while (running.size > 0) {
@@ -107,12 +111,10 @@ export function createRetryWaves(
       id: string,
       msg: string | Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
     ) {
-      const t = pending.get(id)
       const [msgId, cardId] =
         typeof msg === 'string' ? [msg, undefined] : [msg.clientMessageId, hostQueuedCardId(msg)]
-      return t?.admitted && (t.retryId === msgId || (cardId !== undefined && t.retryId === cardId))
-        ? (t.account ?? undefined)
-        : undefined
+      const hit = fences.get(msgId) ?? (cardId !== undefined ? fences.get(cardId) : undefined)
+      return hit?.id === id ? hit.account : undefined
     },
     started(id: string) {
       const ticket = pending.get(id)

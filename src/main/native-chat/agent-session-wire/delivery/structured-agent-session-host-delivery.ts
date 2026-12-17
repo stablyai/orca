@@ -66,6 +66,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
   serialize: <T>(sessionId: string, task: () => Promise<T>) => Promise<T>
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: StructuredAgentSessionDeliveryLoopDeps['startProviderChild']
+  retryAccount?: StructuredAgentSessionDeliveryLoopDeps['retryAccount']
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -130,6 +131,7 @@ export function createStructuredAgentSessionConversationDelivery(input: {
     serialize: input.serialize,
     trackStart: input.trackStart,
     startProviderChild: input.startProviderChild,
+    ...(input.retryAccount ? { retryAccount: input.retryAccount } : {}),
     stopPermissionTransitionChild: (sessionId) => input.stopAgent(sessionId, { cause: 'evict' }),
     retireOutgrownChild,
     childOnOtherAccount: (sessionId) =>

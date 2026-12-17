@@ -17,6 +17,7 @@ import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { orchestrationMailNotice } from '../../../../shared/agent-session/journal/agent-session-message-source'
+import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
 
 /** A host-origin submission's original queued card ID, when automatic delivery claimed a card. */
@@ -148,6 +149,20 @@ export async function assertStructuredAgentSessionInputReady(input: {
       state: 'rejected',
       ...words,
       rejection: { ...words.rejection, neverReachedAgent: true }
+    })
+  }
+  const retryHome = deps.retryAccount?.(sessionId, next)
+  if (
+    retryHome &&
+    binding.accountHome &&
+    !agentSessionAccountHomesEqual(binding.accountHome, retryHome)
+  ) {
+    throw new StructuredAgentSessionInputNotAdmitted({
+      state: 'rejected',
+      ...agentSessionFailureWords(
+        agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
+        { surface: 'rejection' }
+      )
     })
   }
   const selection = session.restartSelection
