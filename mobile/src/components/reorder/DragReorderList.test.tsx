@@ -5,7 +5,13 @@ import { useAnimatedRef, useSharedValue } from 'react-native-reanimated'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { translate } from '../../i18n/mobile-i18n'
 import { DragReorderList } from './DragReorderList'
-import type { DragReorderMove } from './drag-reorder-positions'
+import {
+  dragReorderLayout,
+  dragReorderPositionsFromKeys,
+  dragReorderTarget,
+  moveDragReorderKey,
+  type DragReorderMove
+} from './drag-reorder-positions'
 
 type MockPanGesture = {
   _enabled: boolean
@@ -85,10 +91,13 @@ vi.mock('react-native-gesture-handler', () => ({
   }
 }))
 
+const noopFrameSetActive = () => {}
+
 vi.mock('react-native-reanimated', () => ({
   default: { View: 'AnimatedView' },
   Easing: { out: (fn: (v: number) => number) => fn, cubic: (v: number) => v },
-  interpolateColor: () => '#000',
+  interpolateColor: (value: number, _input: number[], output: string[]) =>
+    value > 0 ? output[1] : output[0],
   measure: () => null,
   scrollTo: () => {},
   runOnJS:
@@ -132,7 +141,7 @@ vi.mock('react-native-reanimated', () => ({
       }
     }, deps)
   },
-  useFrameCallback: () => ({ setActive: () => {} }),
+  useFrameCallback: () => ({ setActive: noopFrameSetActive }),
   withSpring: <T,>(value: T) => value,
   withTiming: <T,>(value: T) => value
 }))
@@ -172,6 +181,7 @@ afterEach(() => {
 
 function TestListHarness(args: {
   items: TestItem[]
+  rowHeight?: number | null
   scopeKey?: string
   onMove?: (move: DragReorderMove) => boolean | void
   onReorder?: (keys: string[]) => void
@@ -183,7 +193,7 @@ function TestListHarness(args: {
     items: args.items,
     itemKey: (item) => item.id,
     canMove: (item) => !item.fixed,
-    rowHeight: ROW_HEIGHT,
+    ...(args.rowHeight === null ? {} : { rowHeight: args.rowHeight ?? ROW_HEIGHT }),
     scopeKey: args.scopeKey,
     rowPresentation: 'plain',
     liftFromRow: true,
@@ -199,6 +209,7 @@ function TestListHarness(args: {
 
 function renderList(args: {
   items: TestItem[]
+  rowHeight?: number | null
   scopeKey?: string
   onMove?: (move: DragReorderMove) => boolean | void
   onReorder?: (keys: string[]) => void
@@ -507,5 +518,135 @@ describe('DragReorderList mixed movable and non-movable items', () => {
     })
     renderList({ items: [{ id: 'A' }, { id: 'X', fixed: true }] })
     expect(getRowZIndex('A')).toBe(0)
+  })
+
+  it('positions variable-height rows at exact cumulative offsets mid-drag and lifts plain rows on an opaque surface', () => {
+    const items: TestItem[] = [{ id: 'typed-1' }, { id: 'held', fixed: true }, { id: 'typed-2' }]
+    const heights: Record<string, number> = { 'typed-1': 48, held: 76, 'typed-2': 48 }
+
+    // Pure geometry check: every row's top equals the sum of heights above it across variable-height moves.
+    const initialPositions = dragReorderPositionsFromKeys(['typed-1', 'held', 'typed-2'])
+    const initialLayout = dragReorderLayout(initialPositions, heights)
+    expect(initialLayout.tops).toEqual({ 'typed-1': 0, held: 48, 'typed-2': 124 })
+
+    // Crossing held's midpoint (48 + 76/2 = 86) requires top + 48 > 86 => top > 38.
+    expect(dragReorderTarget(initialPositions, heights, initialLayout, 'typed-1', 38)).toBe(0)
+    expect(dragReorderTarget(initialPositions, heights, initialLayout, 'typed-1', 39)).toBe(1)
+    const afterHeld = moveDragReorderKey(initialPositions, 'typed-1', 1)
+    const afterHeldLayout = dragReorderLayout(afterHeld, heights)
+    expect(afterHeldLayout.tops).toEqual({ held: 0, 'typed-1': 76, 'typed-2': 124 })
+    // Crossing back up requires top < 38 (symmetric, no oscillation at 39).
+    expect(dragReorderTarget(afterHeld, heights, afterHeldLayout, 'typed-1', 39)).toBe(1)
+    expect(dragReorderTarget(afterHeld, heights, afterHeldLayout, 'typed-1', 37)).toBe(0)
+
+    // Mounted DragReorderList with measured variable heights (no fixed rowHeight).
+    const rafQueue: FrameRequestCallback[] = []
+    const origRaf = globalThis.requestAnimationFrame
+    const origCancelRaf = globalThis.cancelAnimationFrame
+    globalThis.requestAnimationFrame = (cb) => {
+      rafQueue.push(cb)
+      return rafQueue.length
+    }
+    globalThis.cancelAnimationFrame = () => {}
+
+    try {
+      const moves: DragReorderMove[] = []
+      const tree = renderList({
+        items,
+        rowHeight: null,
+        onMove: (move) => void moves.push(move)
+      })
+
+      const getRowWrapper = (id: string) => {
+        const animatedViews = tree.root.findAll((node) => String(node.type) === 'AnimatedView')
+        return animatedViews.find(
+          (view) =>
+            Array.isArray(view.props.style) &&
+            view.findAllByProps({ testID: `row-${id}` }).length > 0
+        )
+      }
+
+      const getRowAnimatedStyle = (id: string) => {
+        const wrapper = getRowWrapper(id)
+        const styles: unknown = wrapper?.props.style
+        const last = Array.isArray(styles) ? styles.at(-1) : undefined
+        return isRecord(last) ? last : {}
+      }
+
+      const getTranslateY = (id: string) => {
+        const transform = getRowAnimatedStyle(id).transform
+        if (!Array.isArray(transform)) {
+          return undefined
+        }
+        const entry = transform.find((item) => isRecord(item) && 'translateY' in item)
+        return isRecord(entry) ? entry.translateY : undefined
+      }
+
+      // Measure each row with its distinct height (48, 76, 48).
+      act(() => {
+        for (const item of items) {
+          getRowWrapper(item.id)?.props.onLayout({
+            nativeEvent: { layout: { height: heights[item.id] } }
+          })
+        }
+        while (rafQueue.length > 0) {
+          rafQueue.shift()!(0)
+        }
+        flushReactions()
+      })
+      renderList({ items, rowHeight: null, onMove: (move) => void moves.push(move) })
+
+      expect(getTranslateY('typed-1')).toBe(0)
+      expect(getTranslateY('held')).toBe(48)
+      expect(getTranslateY('typed-2')).toBe(124)
+      expect(getRowAnimatedStyle('typed-1').backgroundColor).toBeUndefined()
+
+      // Drag typed-1 past held (translationY = 50 -> crosses midpoint 86).
+      const gesture = getRowGesture(tree, 'typed-1')!
+      act(() => {
+        gesture._onStart?.({ absoluteY: 24 })
+        gesture._onUpdate?.({ translationY: 50, absoluteY: 74 })
+        flushReactions()
+      })
+      renderList({ items, rowHeight: null, onMove: (move) => void moves.push(move) })
+
+      // Non-active rows sit at exact cumulative heights (held: 0, typed-2: 76 + 48 = 124);
+      // active typed-1 follows the pointer (50) on an opaque raised surface with shadow.
+      expect(getTranslateY('held')).toBe(0)
+      expect(getTranslateY('typed-1')).toBe(50)
+      expect(getTranslateY('typed-2')).toBe(124)
+      expect(getRowAnimatedStyle('typed-1').backgroundColor).toBe('#2e2e2e')
+      expect(getRowAnimatedStyle('typed-1').shadowOpacity).toBeGreaterThan(0)
+
+      // Drag further past typed-2 (midpoint 124 + 24 = 148 -> top + 48 > 148 => top > 100):
+      // preview order becomes [held (76), typed-2 (48), typed-1 (48)] -> held: 0, typed-2: 76.
+      act(() => {
+        gesture._onUpdate?.({ translationY: 110, absoluteY: 134 })
+        flushReactions()
+      })
+      renderList({ items, rowHeight: null, onMove: (move) => void moves.push(move) })
+      expect(getTranslateY('held')).toBe(0)
+      expect(getTranslateY('typed-2')).toBe(76)
+      expect(getTranslateY('typed-1')).toBe(110)
+
+      // Drag back between held and typed-2, then release: settles at exact cumulative tops with transparent resting bg.
+      act(() => {
+        gesture._onUpdate?.({ translationY: 50, absoluteY: 74 })
+        flushReactions()
+        gesture._onFinalize?.({}, true)
+        flushReactions()
+      })
+      renderList({ items, rowHeight: null, onMove: (move) => void moves.push(move) })
+
+      expect(moves).toEqual([{ movedId: 'typed-1', beforeId: 'typed-2' }])
+      expect(getTranslateY('held')).toBe(0)
+      expect(getTranslateY('typed-1')).toBe(76)
+      expect(getTranslateY('typed-2')).toBe(124)
+      expect(getRowAnimatedStyle('typed-1').backgroundColor).toBeUndefined()
+      expect(getRowAnimatedStyle('typed-1').shadowOpacity).toBe(0)
+    } finally {
+      globalThis.requestAnimationFrame = origRaf
+      globalThis.cancelAnimationFrame = origCancelRaf
+    }
   })
 })

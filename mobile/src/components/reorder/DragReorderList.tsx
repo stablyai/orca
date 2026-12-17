@@ -296,6 +296,16 @@ export function DragReorderList<ItemT>({
     [onReorder, onMove, keySignature, catalog, canMove, items, itemKey, positions, initialPositions]
   )
 
+  const commitReorderRef = useRef(commitReorder)
+  useLayoutEffect(() => {
+    commitReorderRef.current = commitReorder
+  }, [commitReorder])
+  const handleCommit = useCallback(
+    (orderedKeys: string[], movedId: string, dragged = false) =>
+      commitReorderRef.current(orderedKeys, movedId, dragged),
+    []
+  )
+
   // Why: screen-reader users can't long-press-drag; the handle exposes
   // move up/down accessibility actions that commit the same reorder.
   const moveRowByAccessibilityAction = useCallback(
@@ -369,7 +379,7 @@ export function DragReorderList<ItemT>({
           scrollOffsetY={scrollOffsetY}
           updateDragPosition={updateDragPosition}
           onDragActiveChange={handleDragActiveChange}
-          onCommit={commitReorder}
+          onCommit={handleCommit}
           onAccessibilityMove={moveRowByAccessibilityAction}
           renderContent={(handle) => renderRow(item, handle)}
         />
