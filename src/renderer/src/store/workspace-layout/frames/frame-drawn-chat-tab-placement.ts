@@ -23,9 +23,10 @@ function frameDrawnEnvironment(
     : null
 }
 
-/** True unless the host's cached status proves it lacks remote-client layout frames. */
-export function canHoldDesktopCreatedServerTab(environmentId: string): boolean {
+/** True when this workspace is already frame-drawn, or the cached host status does not rule out remote-client layout frames. */
+export function canHoldDesktopCreatedServerTab(environmentId: string, worktreeId: string): boolean {
   return (
+    isFrameDrawnServerWorkspace(environmentId, worktreeId) ||
     readCachedRuntimeEnvironmentCapability(environmentId, LAYOUT_REMOTE_CLIENT_CAPABILITY) !== false
   )
 }
@@ -36,7 +37,10 @@ export function holdFrameDrawnProvisionalChatTab(
   worktreeId: string,
   tabId: string
 ): void {
-  if (target?.kind === 'environment' && canHoldDesktopCreatedServerTab(target.environmentId)) {
+  if (
+    target?.kind === 'environment' &&
+    canHoldDesktopCreatedServerTab(target.environmentId, worktreeId)
+  ) {
     noteDesktopCreatedServerTab(target.environmentId, worktreeId, tabId)
   }
 }

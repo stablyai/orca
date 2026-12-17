@@ -559,6 +559,23 @@ describe('pre-first-frame provisional tabs on paired environments', () => {
     expect(desktopCreatedServerTabEnvironments(WT, simTabId!)).toEqual([])
   })
 
+  it('still records provisional chat and simulator tabs for an already frame-drawn workspace even when layout.remoteClient.v1 is cached false', () => {
+    markRuntimeEnvironmentCompatible(ENV_ID, runtimeStatusWith([]))
+    setFrameDrawnServerWorkspaces(ENV_ID, new Set([WT]))
+    seedPairedWorktree(WT)
+
+    holdFrameDrawnProvisionalChatTab(
+      { kind: 'environment', environmentId: ENV_ID },
+      WT,
+      CHAT_TAB_ID
+    )
+    expect(desktopCreatedServerTabEnvironments(WT, CHAT_TAB_ID)).toEqual([ENV_ID])
+
+    const simTabId = ensureSimulatorTab(WT)
+    expect(simTabId).toBeTruthy()
+    expect(desktopCreatedServerTabEnvironments(WT, simTabId!)).toEqual([ENV_ID])
+  })
+
   it('records a pre-first-frame simulator tab and preserves simulator active tab type across Frame 1 when layout.remoteClient.v1 is true', () => {
     markRuntimeEnvironmentCompatible(ENV_ID, runtimeStatusWith([LAYOUT_REMOTE_CLIENT_CAPABILITY]))
     assertPreFirstFrameSimulatorHeldAcrossFrame1()

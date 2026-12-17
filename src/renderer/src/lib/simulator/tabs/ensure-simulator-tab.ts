@@ -196,7 +196,11 @@ export function ensureSimulatorTab(
   const drawnId = drawHere()
   const holdEnvironmentId =
     serverEnvironmentId ?? mirroredRuntimeEnvironmentIdForWorkspace(store, worktreeId)
-  if (drawnId && holdEnvironmentId && canHoldDesktopCreatedServerTab(holdEnvironmentId)) {
+  if (
+    drawnId &&
+    holdEnvironmentId &&
+    canHoldDesktopCreatedServerTab(holdEnvironmentId, worktreeId)
+  ) {
     noteSimulatorTabCreatedHere(holdEnvironmentId, worktreeId, drawnId)
   }
   return drawnId
