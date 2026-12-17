@@ -89,7 +89,7 @@ export function posixSlotServerArgsMatchShellFunction(): string {
   )
 }
 
-/** Defines `orcad_slot_live_pid`: 0 found (`orcad_live_pid`), 1 confirmed none, 2 inconclusive, 3 a matching server another UID owns (kill -0 EPERM). */
+/** Defines `orcad_slot_live_pid`: 0 found (`orcad_live_pid`), 1 confirmed none, 2 inconclusive, 3 a matching server we cannot signal: kill -0 failed with anything but ESRCH (EPERM in practice, another UID). */
 export function posixSlotLivePidShellFunction(): string {
   // Under hidepid=1 or shared hosts only processes whose UID can own this slot (or unverifiable UID) make unreadable /proc cmdline inconclusive.
   const procOwnFn =
