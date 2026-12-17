@@ -39,6 +39,7 @@ const SESSION_MOVE_REFUSALS = [
   'not_found',
   'not_supported',
   'no_session',
+  'session_changed',
   'working',
   'already_there',
   'history_elsewhere',
@@ -62,7 +63,9 @@ const ClaudeSessionAccountSchema = z.looseObject({
     z.looseObject({ kind: z.literal('system-default') }),
     z.looseObject({ kind: z.literal('own-folder') })
   ]),
-  otherOrganization: z.array(z.string().nullable())
+  sessionId: z.string().nullable(),
+  otherOrganization: z.array(z.string().nullable()),
+  systemDefaultNeedsSignIn: z.boolean()
 })
 
 const claudeSessionAccount = bindDeferredRpcOperation(
@@ -112,10 +115,11 @@ export async function readMobileClaudeSessionAccount(
   client: UnvalidatedRpcRequestPort,
   move: MobileTerminalClaudeAccountMove
 ): Promise<ClaudeSessionAccount> {
-  const { folder, otherOrganization } = claudeSessionAccount.interpret(
-    await claudeSessionAccount.request(client, { paneKey: move.paneKey })
-  )
-  return { folder, otherOrganization }
+  const { folder, sessionId, otherOrganization, systemDefaultNeedsSignIn } =
+    claudeSessionAccount.interpret(
+      await claudeSessionAccount.request(client, { paneKey: move.paneKey })
+    )
+  return { folder, sessionId, otherOrganization, systemDefaultNeedsSignIn }
 }
 
 /** Offered for a Claude terminal with a known conversation on the paired computer itself, whose
@@ -165,14 +169,15 @@ export function getMobileTerminalClaudeAccountMoveActions(args: {
 
 export function mobileClaudeAccountChoices(
   claude: ClaudeAccounts,
-  otherOrganization: readonly (string | null)[],
+  session: Pick<ClaudeSessionAccount, 'otherOrganization' | 'systemDefaultNeedsSignIn'>,
   t: Translate
 ): MobileClaudeAccountChoice[] {
+  const { otherOrganization } = session
   return [
     {
       value: CLAUDE_SYSTEM_DEFAULT_CHOICE,
       label: t('accounts.screen.default', 'System default'),
-      needsSignIn: false,
+      needsSignIn: session.systemDefaultNeedsSignIn,
       otherOrganization: otherOrganization.includes(null)
     },
     ...claude.accounts
@@ -195,11 +200,13 @@ export function mobileClaudeAccountChoiceOf(folder: ClaudePaneFolder | null): st
       : undefined
 }
 
+/** `sessionId` is the conversation the picker opened on; the host leaves a newer one alone. */
 export async function moveMobileTerminalClaudeAccount(
   client: UnvalidatedRpcRequestPort,
   move: MobileTerminalClaudeAccountMove,
   choice: string,
-  stopWork: boolean
+  stopWork: boolean,
+  sessionId: string | null
 ): Promise<ClaudeSessionMoveResult> {
   return claudeSessionMove.interpret(
     await claudeSessionMove.request(
@@ -207,7 +214,8 @@ export async function moveMobileTerminalClaudeAccount(
       {
         paneKey: move.paneKey,
         accountId: choice === CLAUDE_SYSTEM_DEFAULT_CHOICE ? null : choice,
-        ...(stopWork ? { stopWork: true as const } : {})
+        ...(stopWork ? { stopWork: true as const } : {}),
+        ...(sessionId ? { sessionId } : {})
       },
       { timeoutMs: MOVE_TIMEOUT_MS }
     )
@@ -230,6 +238,11 @@ export function mobileClaudeAccountMoveRefusalText(
       return t(
         'session.claudeAccountMove.noSession',
         'Orca does not know which conversation this terminal runs.'
+      )
+    case 'session_changed':
+      return t(
+        'session.claudeAccountMove.sessionChanged',
+        'This terminal now runs another conversation. Open the menu again to move it.'
       )
     case 'history_elsewhere':
       return t(
