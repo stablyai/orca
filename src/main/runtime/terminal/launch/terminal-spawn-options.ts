@@ -4,6 +4,7 @@ import type { PaneSpawnOperation } from '../../../ipc/pty/pane/pane-spawn-operat
 import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
 import type { PairedLauncherSpawnArgs } from '../view/terminal-view-attribute-store'
 import { newTabIn } from '../layout/runtime-terminal-spawn-placement'
+import { noteTerminalViewerSupport } from './terminal-image-viewer-env'
 
 // No renderer exists yet; main must answer startup queries or agents such as Muse silently exit.
 const BACKGROUND_TERMINAL_SPAWN_FLAGS = {
@@ -57,6 +58,7 @@ export function terminalSpawnOptions({
   commit: () => void
   operation: PaneSpawnOperation
 }) {
+  noteTerminalViewerSupport(preAllocatedHandle, launchOpts.env)
   return {
     ...spawnShellInputs(launchOpts),
     ...(terminalColorQueryReplies ? { terminalColorQueryReplies } : {}),

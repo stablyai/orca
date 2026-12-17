@@ -20,6 +20,7 @@ import {
   buildManagedWorktreeCreateArgs,
   worktreeCreateRepoSelector
 } from '../workspaces/worktree-create-args'
+import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
 import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import type { AgentLaunchParams } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchFolderWorkspaceCreator } from './agent-launch-folder-workspace-creation'
@@ -77,28 +78,36 @@ export function agentLaunchWorkspaceFactory(
         })
       // Reserved before creation so a retry can recover; a failed attempt has to release it.
       try {
+        const createArgs = buildManagedWorktreeCreateArgs(
+          {
+            ...(agentLaunchMovesHostWindow(context) ? params : withoutHostActivation(params)),
+            ...(startupAgent ? { startupAgent } : {}),
+            // Only offer startupPrompt with startupAgent when the typed line can carry it.
+            ...(startupPrompt ? { startupPrompt } : {}),
+            ...(startupDraft ? { startupDraft } : {})
+          },
+          {
+            automationProvenance,
+            cliProvenance: buildCliWorkspaceProvenance(params.cliProvenanceRequest, {
+              startupAgent: agent,
+              createdAt: Date.now()
+            }),
+            creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
+          },
+          context
+        )
+        // Why: a CLI run inside a paired viewer's terminal keeps that viewer's remote clipboard/viewer env.
+        if (createArgs.terminalImageViewerSupported === undefined) {
+          const viewerSupported = terminalImageViewerSupported(context, params.callerTerminalHandle)
+          if (viewerSupported !== undefined) {
+            createArgs.terminalImageViewerSupported = viewerSupported
+          }
+        }
         const result = await runtime.createManagedWorktree({
           onStartupTerminalCreated: (terminal) => {
             startupTerminalCreation = terminal
           },
-          ...buildManagedWorktreeCreateArgs(
-            {
-              ...(agentLaunchMovesHostWindow(context) ? params : withoutHostActivation(params)),
-              ...(startupAgent ? { startupAgent } : {}),
-              // Only offer startupPrompt with startupAgent when the typed line can carry it.
-              ...(startupPrompt ? { startupPrompt } : {}),
-              ...(startupDraft ? { startupDraft } : {})
-            },
-            {
-              automationProvenance,
-              cliProvenance: buildCliWorkspaceProvenance(params.cliProvenanceRequest, {
-                startupAgent: agent,
-                createdAt: Date.now()
-              }),
-              creatorProvenance: resolveRpcWorkspaceCreatorProvenance(context)
-            },
-            context
-          ),
+          ...createArgs,
           ...(agentArgs !== undefined ? { startupAgentArgs: agentArgs } : {}),
           ...(startupPrompt
             ? {
