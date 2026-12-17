@@ -95,7 +95,14 @@ export async function manageClaudeMcp(
     if (!live()) {
       return { status: 'not-running' }
     }
-    return signIn ? { status: 'ok', servers, signIn } : { status: 'ok', servers }
+    return {
+      status: 'ok',
+      servers,
+      ...(signIn ? { signIn } : {}),
+      ...(session.initialization.artifactDisabledBySetting
+        ? { claudeArtifactsDisabledBySetting: true as const }
+        : {})
+    }
   } catch (error) {
     if (!live() || isClaudeQueryClosed(error)) {
       return { status: 'not-running' }

@@ -79,6 +79,7 @@ export function claudeSessionInitialization(input: {
     .catch(() => {})
   return {
     proof,
+    ...(launch.artifactDisabledBySetting ? { artifactDisabledBySetting: true } : {}),
     ...(facts ? { facts } : {}),
     account: launch.account,
     launchSendsCustomAuthHeader,

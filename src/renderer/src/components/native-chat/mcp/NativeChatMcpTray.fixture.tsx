@@ -66,11 +66,13 @@ function fixture(
     runtime?: 'local' | 'remote'
     underGoal?: boolean
     manageable?: boolean
+    artifactSettings?: boolean
     agentLabel?: string
     width?: number
     shortViewport?: boolean
     language?: 'en' | 'de' | 'ru'
     focusFailure?: boolean
+    focusArtifactSettings?: boolean
     expandFailure?: boolean
     fontSize?: number
   } = {}
@@ -95,6 +97,16 @@ function fixture(
         if (options.focusFailure) {
           button.focus({ focusVisible: true })
         }
+      }
+      if (options.focusArtifactSettings) {
+        const button = frame.querySelector<HTMLButtonElement>(
+          'button[aria-label^="Open chat settings"]'
+        )
+        if (!button) {
+          throw new Error('Claude Artifacts settings action missing')
+        }
+        window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true }))
+        button.focus({ focusVisible: true })
       }
     },
     render: () => (
@@ -137,6 +149,7 @@ function fixture(
           openUrl={() => {}}
           onClose={() => {}}
           {...(options.manageable ? { manageServers: () => {} } : {})}
+          {...(options.artifactSettings ? { openClaudeArtifactSetting: () => {} } : {})}
         />
         <div className="px-3 pt-2 sm:px-4">
           <div className="mx-auto h-20 w-full max-w-(--chat-content-max-width) rounded-xl border border-border bg-card px-3 py-2 text-sm text-muted-foreground">
@@ -149,6 +162,30 @@ function fixture(
 }
 
 export const groupedList = fixture({ servers: CLAUDE_SERVERS })
+
+const WITHOUT_ARTIFACTS = CLAUDE_SERVERS.filter((entry) => entry.name !== 'claude-artifacts')
+export const artifactsAbsent = fixture({ servers: WITHOUT_ARTIFACTS }, { manageable: true })
+export const artifactsDisabledByChatSetting = fixture(
+  {
+    result: { status: 'ok', claudeArtifactsDisabledBySetting: true },
+    servers: WITHOUT_ARTIFACTS
+  },
+  { manageable: true, artifactSettings: true }
+)
+export const artifactsDisabledByChatSettingNarrow = fixture(
+  {
+    result: { status: 'ok', claudeArtifactsDisabledBySetting: true },
+    servers: WITHOUT_ARTIFACTS
+  },
+  { manageable: true, artifactSettings: true, width: 360 }
+)
+export const artifactsDisabledFocusedNarrow = fixture(
+  {
+    result: { status: 'ok', claudeArtifactsDisabledBySetting: true },
+    servers: WITHOUT_ARTIFACTS
+  },
+  { manageable: true, artifactSettings: true, width: 360, focusArtifactSettings: true }
+)
 
 export const localSignIn = fixture({
   servers: SIGN_IN_SERVERS,

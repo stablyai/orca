@@ -14,7 +14,7 @@ export type AgentSessionMcpPanelState = {
   /** null while the first read is in flight. */
   result:
     | Exclude<AgentSessionMcpResult, { status: 'ok' | 'not-running' }>
-    | { status: 'ok' | 'not-running' }
+    | { status: 'ok' | 'not-running'; claudeArtifactsDisabledBySetting?: true }
     | null
   servers: readonly AgentSessionMcpServer[]
   /** The action in flight, one at a time. */
@@ -145,7 +145,12 @@ export function createAgentSessionMcpPanelHook({
               ? current.signIn
               : null)
           return {
-            result: { status: 'ok' },
+            result: {
+              status: 'ok',
+              ...(reply.claudeArtifactsDisabledBySetting
+                ? { claudeArtifactsDisabledBySetting: true as const }
+                : {})
+            },
             servers: reply.servers,
             pending,
             signIn,
