@@ -480,7 +480,27 @@ it('keeps each room wake on its own operation without making it a personal send'
     instructionsLength: 5
   }
   vi.spyOn(groups.runtime, 'listAutomationRuns').mockReturnValue([
-    { id: 'daily', status: 'dispatched' } as never
+    {
+      id: 'daily',
+      automationId: 'a',
+      title: 'Daily',
+      scheduledFor: 0,
+      status: 'dispatched',
+      trigger: 'scheduled',
+      workspaceId: 'folder:f1',
+      sessionKind: 'chat',
+      chatSessionId: null,
+      terminalSessionId: null,
+      terminalPaneKey: null,
+      terminalPtyId: null,
+      outputSnapshot: null,
+      precheckResult: null,
+      usage: null,
+      error: null,
+      startedAt: null,
+      dispatchedAt: null,
+      createdAt: 0
+    }
   ])
   for (const kind of ['owner', 'run', 'replay', 'mention'] as const) {
     const id = hostTestOperationId()
