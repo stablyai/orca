@@ -44,12 +44,17 @@ export function useHostChatQueueFollowUps(
   const [pick, setPick] = useState<boolean | null>(null)
   const [unverified, setUnverified] = useState(false)
   const latestWrite = useRef(0)
+  // Only a current-connection report sent after the unverified write began clears the lock.
+  const verifiedBy = useRef<(() => boolean) | null>(null)
 
   useEffect(
     () =>
       preference?.onReport(() => {
         setPick(null)
-        setUnverified(false)
+        if (verifiedBy.current?.() !== false) {
+          verifiedBy.current = null
+          setUnverified(false)
+        }
       }),
     [preference]
   )
@@ -75,6 +80,10 @@ export function useHostChatQueueFollowUps(
       const writeAnswer = preference.beginAnswer()
       // A report sent any time after the write began shows the current value, so it settles the write.
       const reportedAfterWrite = preference.reportedSince()
+      const markUnverified = (): void => {
+        verifiedBy.current = reportedAfterWrite
+        setUnverified(true)
+      }
       setPick(next)
       try {
         const reply = await nativeChatQueueFollowUpsWrite.request(client, {
@@ -91,7 +100,7 @@ export function useHostChatQueueFollowUps(
         }
         // A declined answer (another connection) is unconfirmed until the computer reports again.
         setPick(null)
-        setUnverified(true)
+        markUnverified()
         return 'unreadable'
       } catch (error) {
         if (!isRpcDeliveryUnknown(error)) {
@@ -118,7 +127,7 @@ export function useHostChatQueueFollowUps(
         return 'unconfirmed'
       }
       if (id === latestWrite.current) {
-        setUnverified(true)
+        markUnverified()
       }
       return 'unreadable'
     },

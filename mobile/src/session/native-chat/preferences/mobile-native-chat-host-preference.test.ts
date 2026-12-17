@@ -9,6 +9,7 @@ import {
 const stream = vi.hoisted(() => ({ emit: (_event: unknown): void => {} }))
 vi.mock('../../../transport/connection/shared-client-events', () => ({
   subscribeSharedClientEvents: (_client: unknown, listener: SharedClientEventListener) => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: tests emit only the event shapes the listener reads
     stream.emit = listener as (event: unknown) => void
     return () => {}
   }
@@ -22,9 +23,11 @@ vi.mock('./mobile-native-chat-host-preference-operations', () => ({
 }))
 
 let generation = 0
+let reconnect = (): void => {}
 
 function setup() {
   const reads: ((value: boolean) => void)[] = []
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preference calls only request, interpret, changed and snapshotKey
   const kind = {
     read: {
       request: () => new Promise<boolean>((resolve) => reads.push(resolve)),
@@ -35,10 +38,14 @@ function setup() {
     snapshotKey: 'nativeChatQueueFollowUps',
     unreported: true
   } as unknown as MobileNativeChatHostPreferenceKind
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the preference calls only these three client methods
   const client = {
     getState: () => 'connected',
     getGeneration: () => generation,
-    onStateChange: () => () => {}
+    onStateChange: (listener: () => void) => {
+      reconnect = listener
+      return () => {}
+    }
   } as unknown as RpcClient
   const preference = mobileNativeChatHostPreference(client, kind)
   const reports = vi.fn()
@@ -75,4 +82,16 @@ it('tells report listeners about a report that matches the stored value', async 
   await flush()
   stream.emit({ type: 'changed', value: true })
   expect(reports).toHaveBeenCalledTimes(2)
+})
+
+it('settles a write only with a report from the current connection', () => {
+  const { preference } = setup()
+  const reportedAfterWrite = preference.reportedSince()
+  stream.emit({ type: 'changed', value: true })
+  expect(reportedAfterWrite()).toBe(true)
+  generation += 1
+  reconnect()
+  expect(reportedAfterWrite()).toBe(false)
+  stream.emit({ type: 'changed', value: false })
+  expect(reportedAfterWrite()).toBe(true)
 })

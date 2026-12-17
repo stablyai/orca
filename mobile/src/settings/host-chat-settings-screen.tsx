@@ -112,7 +112,9 @@ export default function HostChatSettingsScreen({
   })
   const queueFollowUps = useHostChatQueueFollowUps(client, hostCapabilities)
 
-  const [settings, setSettings] = useState<HostChatSettings | null>(null)
+  // Bound to the client that read it, so a replacement client's failed first read can't leave it editable.
+  const [shown, setShown] = useState<{ client: RpcClient; settings: HostChatSettings } | null>(null)
+  const settings = shown && shown.client === client ? shown.settings : null
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
   const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | 'unreadable' | null>(
@@ -125,9 +127,9 @@ export default function HostChatSettingsScreen({
   const writesStarted = useRef(0)
   // Writes snapshot this, not render state, so a queued write sees the settled result of the one before.
   const settingsRef = useRef<HostChatSettings | null>(null)
-  const showSettings = (next: HostChatSettings) => {
+  const showSettings = (owner: RpcClient, next: HostChatSettings) => {
     settingsRef.current = next
-    setSettings(next)
+    setShown({ client: owner, settings: next })
   }
   const [idlePickerOpen, setIdlePickerOpen] = useState(false)
 
@@ -151,7 +153,7 @@ export default function HostChatSettingsScreen({
         }
         // A write that started after this read already replied with newer settings.
         if (!cancelled && writesAtStart === writesStarted.current) {
-          showSettings(verdict.accepted ? (verdict.value ?? {}) : {})
+          showSettings(client, verdict.accepted ? (verdict.value ?? {}) : {})
           setUnverified(false)
         }
       })
@@ -174,6 +176,7 @@ export default function HostChatSettingsScreen({
     return client.onStateChange((state) => {
       if (state === 'connected' && client.getGeneration?.() !== generation) {
         setUnverified(true)
+        setIdlePickerOpen(false)
         setReadAttempt((attempt) => attempt + 1)
       }
     })
@@ -210,7 +213,7 @@ export default function HostChatSettingsScreen({
       }
       // Only writes that reply with full settings make an earlier read stale.
       writesStarted.current += 1
-      showSettings({ ...previous, [key]: value })
+      showSettings(client, { ...previous, [key]: value })
       const writeGeneration = client.getGeneration?.()
       try {
         const reply = await hostChatSettingWrite.request(client, { [key]: value })
@@ -220,13 +223,13 @@ export default function HostChatSettingsScreen({
         }
         // A reply from before a transport migration is saved but may be stale: reread below.
         if (client.getGeneration?.() === writeGeneration) {
-          showSettings(verdict.value)
+          showSettings(client, verdict.value)
           return
         }
       } catch (error) {
         if (!isRpcDeliveryUnknown(error)) {
           // Revert only this key; a read may have landed since the snapshot.
-          showSettings({ ...(settingsRef.current ?? previous), [key]: previous[key] })
+          showSettings(client, { ...(settingsRef.current ?? previous), [key]: previous[key] })
           setWriteNotice('failed')
           return
         }
@@ -241,7 +244,7 @@ export default function HostChatSettingsScreen({
       // A refused or pre-migration reread reports nothing current, so the guess and its lock stay.
       const current = reread?.accepted && client.getGeneration?.() === rereadGeneration
       if (current) {
-        showSettings(reread.value ?? {})
+        showSettings(client, reread.value ?? {})
         setUnverified(false)
       } else if (client.getGeneration?.() !== rereadGeneration) {
         setReadAttempt((attempt) => attempt + 1)
@@ -268,12 +271,16 @@ export default function HostChatSettingsScreen({
       onBack={onBack}
       overlays={
         <PickerModal<string>
-          visible={idlePickerOpen && client !== null && idleStop !== undefined}
+          visible={idlePickerOpen && !locked && client !== null && idleStop !== undefined}
           title={t('settings.hostChatSettings.idleStopTitle', 'Stop idle agents after')}
           subtitle={host?.name}
           options={idleStopOptions(idleStop, t)}
           selected={idleStop === undefined ? '' : String(idleStop)}
-          onSelect={(value) => void write('nativeChatIdleStopMinutes', Number(value))}
+          onSelect={(value) => {
+            if (!locked) {
+              void write('nativeChatIdleStopMinutes', Number(value))
+            }
+          }}
           onClose={() => setIdlePickerOpen(false)}
         />
       }

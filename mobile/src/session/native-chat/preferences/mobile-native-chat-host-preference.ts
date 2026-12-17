@@ -82,6 +82,7 @@ class MobileNativeChatHostPreference {
   private connectionVersion = 0
   // The read order of the newest report that landed; events take a fresh slot.
   private lastReportOrder = 0
+  private lastReportConnection = { version: 0, generation: 0 }
 
   constructor(
     private readonly client: RpcClient,
@@ -116,14 +117,22 @@ class MobileNativeChatHostPreference {
         this.report(++this.readVersion, value)
         return true
       }
-      return this.lastReportOrder > order
+      return this.reportedOnThisConnectionAfter(order)
     }
   }
 
-  /** Whether a report sent after this call has landed; reads already in flight don't count. */
+  /** Whether a report sent after this call landed on the current connection; earlier reads don't count. */
   reportedSince = (): (() => boolean) => {
     const order = this.readVersion
-    return () => this.lastReportOrder > order
+    return () => this.reportedOnThisConnectionAfter(order)
+  }
+
+  private reportedOnThisConnectionAfter(order: number): boolean {
+    return (
+      this.lastReportOrder > order &&
+      this.lastReportConnection.version === this.connectionVersion &&
+      this.lastReportConnection.generation === (this.client.getGeneration?.() ?? 0)
+    )
   }
 
   subscribe = (listener: () => void): (() => void) => {
@@ -147,6 +156,10 @@ class MobileNativeChatHostPreference {
 
   private report(order: number, value: boolean | null): void {
     this.lastReportOrder = order
+    this.lastReportConnection = {
+      version: this.connectionVersion,
+      generation: this.client.getGeneration?.() ?? 0
+    }
     for (const listener of this.reportListeners) {
       listener()
     }
