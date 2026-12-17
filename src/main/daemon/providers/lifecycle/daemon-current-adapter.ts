@@ -6,6 +6,7 @@ import {
 } from '../../../startup/quit/host-shutdown-state'
 import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { takeDaemonAdoptionLeaseRelease } from '../../launch/daemon-endpoint-adoption'
+import { hasAbnormalDaemonExit } from '../../launch/daemon-exit-record'
 import { DaemonCrashLoopError } from '../../launch/daemon-respawn-throttle'
 import {
   getDaemonPidPath,
@@ -141,14 +142,27 @@ export function createCurrentDaemonRespawnHandler(
         const authBefore = incarnationFromIdentity(getLastAuthenticatedIdentity?.() ?? null)
         const activeBefore = selectActiveIncarnation(handleBefore, authBefore, tracker)
         const priorCandidates = [activeBefore, handleBefore, observedBefore, authBefore]
+        const activeHasAbnormalExit = (): boolean =>
+          activeBefore !== null &&
+          (!activeBefore.key || !tracker.retiredKeys.has(activeBefore.key)) &&
+          hasAbnormalDaemonExit(undefined, {
+            pid: activeBefore.pid,
+            launchNonce: activeBefore.nonce,
+            startedAtMs: activeBefore.startedAtMs
+          })
         let incumbentReplaced = false
-        const onIncumbentReplaced = (incumbent: DaemonPidOwner | null): void => {
-          incumbentReplaced = true
+        const onIncumbentReplaced = (incumbent: DaemonPidOwner | null): boolean => {
           if (incumbent) {
+            incumbentReplaced = true
             retireProvenIncarnation(tracker, incumbent, priorCandidates)
-          } else {
-            retireAttributedIncumbents(tracker, priorCandidates)
+            return true
           }
+          if (activeHasAbnormalExit()) {
+            return false
+          }
+          incumbentReplaced = true
+          retireAttributedIncumbents(tracker, priorCandidates)
+          return true
         }
         try {
           // Preserve the live handle if throttled so a subsequent death is still observed.
@@ -158,7 +172,18 @@ export function createCurrentDaemonRespawnHandler(
             onIncumbentReplaced
           })
         } catch (error) {
-          if (
+          if (!incumbentReplaced && activeHasAbnormalExit()) {
+            recordPendingDeath(tracker, activeBefore)
+            if (
+              !(error instanceof DaemonCrashLoopError) &&
+              !launchSignal.aborted &&
+              !isAbortError(error) &&
+              spawner.getShutdownGeneration() === entryShutdownGen
+            ) {
+              markPendingEligibleForFlush(tracker)
+              flushOrDeferEligibleDeaths(tracker)
+            }
+          } else if (
             !incumbentReplaced &&
             activeBefore &&
             !tracker.retiredKeys.has(activeBefore.key ?? '')
@@ -184,10 +209,11 @@ export function createCurrentDaemonRespawnHandler(
         tracker.completedRecoverySeq++
         dropReadoptedSurvivor(tracker, nextHandle, nextInc)
         // If intentional replacement succeeded with a different daemon without any proven/attributed stop,
-        // activeBefore crashed before cleanup could retire it — record its death so its exit is reported.
+        // activeBefore crashed before cleanup could retire it — unless concurrently retired already.
         if (
           !incumbentReplaced &&
           activeBefore &&
+          (!activeBefore.key || !tracker.retiredKeys.has(activeBefore.key)) &&
           nextInc &&
           !sameObservedIncarnation(activeBefore, nextInc)
         ) {

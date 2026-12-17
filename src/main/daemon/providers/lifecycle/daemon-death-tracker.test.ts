@@ -21,6 +21,7 @@ import {
 } from '../../launch/daemon-exit-record'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
 import { createPreservedDaemonHandle } from '../../launch/daemon-preserved-handle'
+import { prepareDaemonReplacement } from '../../launch/daemon-replacement-preflight'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from '../../launch/daemon-respawn-throttle'
 import { DaemonSpawner, type DaemonProcessHandle } from '../../launch/daemon-spawner'
@@ -358,7 +359,7 @@ describe('daemon death tracker recovery edge cases', () => {
         childOld.emit('exit', 91, null)
         const childNew = new EventEmitter()
         watchLaunchedDaemonExit(childNew, idNew)
-        childNew.emit('exit', 15, null)
+        childNew.emit('exit', scenario === 'self-retire-fail' ? 0 : 15, null)
         warnSpy.mockClear()
         phase = 'action'
         const rawRespawn = createCurrentDaemonRespawnHandler(rawSpawner, () => idOld)
@@ -496,7 +497,9 @@ describe('daemon death tracker recovery edge cases', () => {
           expectedOwner: owner,
           releaseAdoptionClient: () => {},
           preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
-          onIncumbentReplaced: (inc) => replacedCalls.push(['unack-replaced', inc])
+          onIncumbentReplaced: (inc) => {
+            replacedCalls.push(['unack-replaced', inc])
+          }
         },
         {
           cleanupIdleDaemon: async () => ({
@@ -513,7 +516,9 @@ describe('daemon death tracker recovery edge cases', () => {
           expectedOwner: owner,
           releaseAdoptionClient: () => {},
           preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
-          onIncumbentReplaced: (inc) => replacedCalls.push(['unack-cleaned', inc])
+          onIncumbentReplaced: (inc) => {
+            replacedCalls.push(['unack-cleaned', inc])
+          }
         },
         { cleanupIdleDaemon: async () => ({ cleaned: true, killedCount: 0 }) }
       )
@@ -525,7 +530,9 @@ describe('daemon death tracker recovery edge cases', () => {
           releaseAdoptionClient: () => {},
           preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
           tryLiveHandover: async () => ({ status: 'incumbent-exited' }),
-          onIncumbentReplaced: (inc) => replacedCalls.push(['incumbent-exited', inc])
+          onIncumbentReplaced: (inc) => {
+            replacedCalls.push(['incumbent-exited', inc])
+          }
         },
         { cleanupIdleDaemon: async () => ({ cleaned: false, killedCount: 0, idleOutcome: 'busy' }) }
       )
@@ -541,7 +548,9 @@ describe('daemon death tracker recovery edge cases', () => {
           expectedOwner: owner,
           releaseAdoptionClient: () => {},
           preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
-          onIncumbentReplaced: (inc) => replacedCalls.push(['ack-replaced', inc])
+          onIncumbentReplaced: (inc) => {
+            replacedCalls.push(['ack-replaced', inc])
+          }
         },
         {
           cleanupIdleDaemon: async (_dir, _ver, _exp, opts) => {
@@ -563,7 +572,9 @@ describe('daemon death tracker recovery edge cases', () => {
             expectedOwner: owner,
             releaseAdoptionClient: () => {},
             preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
-            onIncumbentReplaced: (inc) => replacedCalls.push(['ack-timeout', inc])
+            onIncumbentReplaced: (inc) => {
+              replacedCalls.push(['ack-timeout', inc])
+            }
           },
           {
             cleanupIdleDaemon: async (_dir, _ver, _exp, opts) => {
@@ -588,7 +599,9 @@ describe('daemon death tracker recovery edge cases', () => {
               handle: { launchNonce: 'staged-ok', shutdown: async () => {} }
             }
           },
-          onIncumbentReplaced: (inc) => replacedCalls.push(['handover-ok', inc])
+          onIncumbentReplaced: (inc) => {
+            replacedCalls.push(['handover-ok', inc])
+          }
         },
         { cleanupIdleDaemon: async () => ({ cleaned: false, killedCount: 0, idleOutcome: 'busy' }) }
       )
@@ -639,32 +652,165 @@ describe('daemon death tracker recovery edge cases', () => {
       expect(await runDisconnectOnly(true)).toBe(0)
       expect(await runDisconnectOnly(false)).toBe(1)
 
-      // 4) Intentional replacement where incumbent crashed (code 139) before shutdownIfIdle ack
-      // must report died_respawn and consume A's code-139 exit record instead of silently retiring A.
+      // 4) Real runDaemonReplacementPreflight on an absent endpoint:
+      // - confirmed code-139 abnormal exit vetoes inferred self-retirement (0 replaced, 1 died_respawn consuming code 139);
+      // - clean code-0 exit allows inferred self-retirement (1 replaced, 0 died_respawn);
+      // - failed launch after code-139 crash flushes immediately on non-throttle or queues for restart commit on throttle;
+      // - concurrent idle retirement before settlement prevents false died_respawn when adopting C.
+      const runAbsentPreflight = async (
+        exitCode: number,
+        failAfterPreflight: 'none' | 'error' | 'throttle'
+      ) => {
+        trackMock.mockClear()
+        const subDir = mkdtempSync(
+          join(tmpdir(), `orca-preflight-${exitCode}-${failAfterPreflight}-`)
+        )
+        dirs.push(subDir)
+        let nowMs = 1_000
+        const idPrev = id(8700 + exitCode, 1_000, `pf-prev-${exitCode}-${failAfterPreflight}`)
+        const idNext = id(8750 + exitCode, 2_000, `pf-next-${exitCode}-${failAfterPreflight}`)
+        let calls = 0
+        const pfSpawner = new DaemonSpawner({
+          runtimeDir: subDir,
+          respawnThrottle: new DaemonRespawnThrottle({
+            maxAttempts: failAfterPreflight === 'throttle' ? 1 : 10,
+            windowMs: 60_000,
+            now: () => nowMs
+          }),
+          launcher: async (
+            socketPath,
+            tokenPath,
+            _pidPath,
+            launchNonce,
+            _sig,
+            _owner,
+            _cancel,
+            replaceReason,
+            onIncumbentReplaced
+          ) => {
+            calls++
+            if (calls === 1) {
+              return {
+                launchNonce: idPrev.launchNonce,
+                observedIdentity: idPrev,
+                shutdown: async () => {}
+              }
+            }
+            await prepareDaemonReplacement({
+              runtimeDir: subDir,
+              socketPath,
+              tokenPath,
+              entryPath: join(subDir, 'entry.js'),
+              recoveryDeadlineMs: 1_000_000_000_000,
+              attributedReason: replaceReason ?? null,
+              initialOwner: null,
+              adoptionIdentity: null,
+              releaseAdoptionClient: () => {},
+              takeAdoptionClient: () => null,
+              preserveDaemon: async () => ({ adopted: true, shutdown: async () => {} }),
+              launchNonce: launchNonce ?? 'next-nonce',
+              onIncumbentReplaced
+            })
+            if (failAfterPreflight === 'error') {
+              throw new Error('spawn failed after preflight')
+            }
+            return {
+              launchNonce: idNext.launchNonce,
+              observedIdentity: idNext,
+              shutdown: async () => {}
+            }
+          }
+        })
+        await pfSpawner.ensureRunning()
+        const child = new EventEmitter()
+        watchLaunchedDaemonExit(child, idPrev)
+        child.emit('exit', exitCode, null)
+        warnSpy.mockClear()
+        const pfRespawn = createCurrentDaemonRespawnHandler(pfSpawner, () => idPrev)
+        if (failAfterPreflight === 'error') {
+          await expect(pfRespawn('stale_bundle')).rejects.toThrow('spawn failed after preflight')
+        } else if (failAfterPreflight === 'throttle') {
+          await expect(pfRespawn('stale_bundle')).rejects.toBeInstanceOf(DaemonCrashLoopError)
+          expect(trackMock).not.toHaveBeenCalled()
+          nowMs += 60_000
+          pfSpawner.resetHandle()
+          await pfSpawner.ensureRunning()
+          reconcilePendingDeathsOnRestartCommit(pfSpawner)
+        } else {
+          await pfRespawn('stale_bundle')
+        }
+      }
+
+      await runAbsentPreflight(139, 'none')
+      expect(trackMock.mock.calls).toEqual([
+        [
+          'daemon_lifecycle',
+          { transition: 'retired', reason: 'died_respawn', live_session_count_bucket: 'unknown' }
+        ]
+      ])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8839, code 139) — respawning'
+      )
+
+      await runAbsentPreflight(0, 'none')
+      expect(trackMock.mock.calls).toEqual([
+        [
+          'daemon_lifecycle',
+          expect.objectContaining({ transition: 'replaced', reason: 'stale_bundle' })
+        ]
+      ])
+
+      await runAbsentPreflight(139, 'error')
+      expect(trackMock.mock.calls).toEqual([
+        [
+          'daemon_lifecycle',
+          { transition: 'retired', reason: 'died_respawn', live_session_count_bucket: 'unknown' }
+        ]
+      ])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8839, code 139) — respawning'
+      )
+
+      await runAbsentPreflight(139, 'throttle')
+      expect(trackMock.mock.calls).toEqual([
+        [
+          'daemon_lifecycle',
+          { transition: 'retired', reason: 'died_respawn', live_session_count_bucket: 'unknown' }
+        ]
+      ])
+      expect(warnSpy).toHaveBeenCalledWith(
+        '[daemon] Daemon process died (pid 8839, code 139) — respawning'
+      )
+
+      // Concurrent idle retirement acknowledged during stale_bundle prevents false died_respawn when adopting C.
       trackMock.mockClear()
-      const idCrash = id(8701, 1_000, 'crash-139-A')
-      const idFresh = id(8702, 2_000, 'fresh-after-139-B')
-      let crashSeq = 0
-      const crashSpawner = new DaemonSpawner({
+      const idConcA = id(8901, 1_000, 'conc-retire-A')
+      const idConcC = id(8902, 2_000, 'conc-adopt-C')
+      let concSeq = 0
+      const concSpawner = new DaemonSpawner({
         runtimeDir: dir,
-        respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
         launcher: async () => {
-          crashSeq++
-          const cur = crashSeq === 1 ? idCrash : idFresh
-          return { launchNonce: cur.launchNonce, observedIdentity: cur, shutdown: async () => {} }
+          concSeq++
+          if (concSeq === 1) {
+            return {
+              launchNonce: idConcA.launchNonce,
+              observedIdentity: idConcA,
+              shutdown: async () => {}
+            }
+          }
+          // Concurrent requestIdleRetirement/disconnectOnly acknowledged A before C settles.
+          noteDaemonIncarnationRetiredByRestart(concSpawner, idConcA)
+          return {
+            launchNonce: idConcC.launchNonce,
+            observedIdentity: idConcC,
+            shutdown: async () => {}
+          }
         }
       })
-      await crashSpawner.ensureRunning()
-      const childCrash = new EventEmitter()
-      watchLaunchedDaemonExit(childCrash, idCrash)
-      childCrash.emit('exit', 139, null)
-      warnSpy.mockClear()
-      const crashRespawn = createCurrentDaemonRespawnHandler(crashSpawner, () => idCrash)
-      await crashRespawn('stale_bundle')
-      expect(trackMock).toHaveBeenCalledTimes(1)
-      expect(warnSpy).toHaveBeenCalledWith(
-        '[daemon] Daemon process died (pid 8701, code 139) — respawning'
-      )
+      await concSpawner.ensureRunning()
+      const concRespawn = createCurrentDaemonRespawnHandler(concSpawner, () => idConcA)
+      await concRespawn('stale_bundle')
+      expect(trackMock).not.toHaveBeenCalled()
 
       // 5) requestIdleRetirement must require a LIVE client identity after ensureConnected and reopen
       // admission if the transport disconnected before dispatch (never trusting cached lastAuthenticatedIdentity).

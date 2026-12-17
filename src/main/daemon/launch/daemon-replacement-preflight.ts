@@ -283,8 +283,10 @@ export async function prepareDaemonReplacement(
     }
   }
   if (!killOutcome.killed && attributedReason) {
-    trackDaemonReplaced(attributedReason, 0)
-    options.onIncumbentReplaced?.(null)
+    // Allow the lifecycle tracker to veto inferred self-retirement when an abnormal crash was observed.
+    if (options.onIncumbentReplaced?.(null) !== false) {
+      trackDaemonReplaced(attributedReason, 0)
+    }
   }
   return null
 }

@@ -139,6 +139,29 @@ export function clearDaemonExitRecords(): void {
   recentDaemonExits.clear()
 }
 
+/** Non-consuming check for whether a specific incarnation has a recorded abnormal exit (signal or non-zero code). */
+export function hasAbnormalDaemonExit(
+  nowMs = Date.now(),
+  expected?: number | DaemonExitMatch | null
+): boolean {
+  pruneExpiredDaemonExits(nowMs)
+  if (expected === null || expected === undefined) {
+    return false
+  }
+  const pid = typeof expected === 'number' ? expected : expected.pid
+  if (pid === null) {
+    return false
+  }
+  const exit = recentDaemonExits.get(pid)
+  if (!exit) {
+    return false
+  }
+  if (typeof expected === 'object' && !matchesExitIncarnation(exit, expected)) {
+    return false
+  }
+  return exit.signal !== null || (exit.code !== null && exit.code !== 0)
+}
+
 export function describeDaemonExit(exit: Pick<DaemonExitRecord, 'code' | 'signal'>): string {
   if (exit.signal) {
     return `signal ${exit.signal}`
