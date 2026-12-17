@@ -131,6 +131,7 @@ export class DaemonTerminalAdmission {
         ...(isTuiAgent(payload.launchAgent) ? { launchAgent: payload.launchAgent } : {}),
         shellOverride: payload.shellOverride,
         terminalShellArgs: payload.terminalShellArgs,
+        requireWslCwd: payload.requireWslCwd === true ? true : undefined,
         terminalWindowsWslDistro: payload.terminalWindowsWslDistro,
         terminalWindowsPowerShellImplementation: payload.terminalWindowsPowerShellImplementation,
         shellReadySupported: payload.shellReadySupported,

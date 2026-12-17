@@ -15,6 +15,10 @@ import type { AutomationRun } from '../../../shared/automations/history/automati
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
 import { normalizeAutomationPrecheck } from '../../../shared/automations/launch/automation-precheck'
 import {
+  assertAutomationStartDirTarget,
+  normalizeAutomationStartDir
+} from '../../../shared/automations/launch/automation-start-directory'
+import {
   assertAutomationExtraAgentArgs,
   storedExtraAgentArgs
 } from '../../../shared/automations/launch/automation-extra-agent-args-record'
@@ -111,6 +115,7 @@ export function createAutomation(
   const contexts = getAutomationContextsForRepo(repo, operations.state.projectHostSetups ?? [])
   const setup = applyAutomationLaunchSetupPatch(input)
   const extraAgentArgs = storedExtraAgentArgs(setup.extraAgentArgs)
+  const startDir = normalizeAutomationStartDir(input.startDir)
   const automation: Automation = {
     id: options?.id ?? randomUUID(),
     ...automationCreateIdentity(input),
@@ -134,6 +139,7 @@ export function createAutomation(
     workspaceMode: input.workspaceMode,
     workspaceId,
     baseBranch: input.workspaceMode === 'new_per_run' ? (input.baseBranch ?? null) : null,
+    ...(startDir ? { startDir } : {}),
     setupDecision: normalizeAutomationSetupDecisionForWorkspaceMode(
       input.workspaceMode,
       input.setupDecision
@@ -151,6 +157,7 @@ export function createAutomation(
   }
   applyAutomationSetupTrust(automation, input)
   assertAutomationExtraAgentArgs(automation)
+  assertAutomationStartDirTarget(automation)
   settleAutomationTriggers(automation)
   operations.state.automations = [...(operations.state.automations ?? []), automation]
   operations.recordCreated()

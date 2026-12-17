@@ -31,9 +31,36 @@ export type AutomationDestination = {
   selector: { kind: 'self' } | { kind: 'ssh'; targetId: string; targetGeneration: number }
 }
 
+export type AutomationDefinitionVersion = Pick<Automation, 'updatedAt' | 'enabled'> & {
+  startDir: string | null
+}
+
+export function automationDefinitionVersion(automation: Automation): AutomationDefinitionVersion {
+  return {
+    updatedAt: automation.updatedAt,
+    enabled: automation.enabled,
+    startDir: automation.startDir ?? null
+  }
+}
+
+export function assertAutomationDefinitionVersion(
+  automation: Automation,
+  expected: AutomationDefinitionVersion | undefined
+): void {
+  if (
+    expected &&
+    (automation.updatedAt !== expected.updatedAt ||
+      automation.enabled !== expected.enabled ||
+      (automation.startDir ?? null) !== expected.startDir)
+  ) {
+    throw new Error('This automation changed while it was being moved. Refresh and try again.')
+  }
+}
+
 /** Optional caller preconditions an update is checked against before anything is written. */
 export type AutomationUpdatePreconditions = {
   expectedOwner?: AutomationOwnerPrecondition
+  expectedDefinition?: AutomationDefinitionVersion
   destination?: AutomationDestination
   /** Sent by an edit whose explicit setup choice relies on the stored mode still being new-per-run. */
   expectedWorkspaceMode?: 'new_per_run'

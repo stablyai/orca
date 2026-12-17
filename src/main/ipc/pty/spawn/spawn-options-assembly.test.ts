@@ -1,4 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { mkdir, mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import * as gitBash from '../../../pty/shell-startup/git-bash'
 import { resolveLocalPtyOptions } from '../../../workspaces/execution-host/local-project-runtime-pty-options'
 import { agentLaunchQuotingShell } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
@@ -29,6 +32,44 @@ const assemble = (overrides: Partial<Parameters<typeof assemblePtySpawnLaunchOpt
   })
 
 const originalPlatform = process.platform
+
+it('refuses to start an automation when its validated directory disappears', async () => {
+  const path = await mkdtemp(join(tmpdir(), 'orca-automation-cwd-'))
+  const startDir = process.platform === 'win32' ? 'nested' : 'nested '
+  const cwd = join(path, startDir)
+  try {
+    await mkdir(cwd)
+    const start = () =>
+      resolvePtySpawnStartupTarget({
+        worktreeId: 'workspace',
+        cwd,
+        automationStartDir: startDir,
+        sessionId: undefined,
+        shellOverride: undefined,
+        plannedPty: { shellOverride: undefined, terminalWindowsWslDistro: null },
+        projectRuntimeSource: {
+          kind: 'store',
+          store: undefined,
+          workspace: {
+            id: 'workspace',
+            path,
+            connectionId: null,
+            repo: null,
+            folderWorkspace: null
+          }
+        },
+        preAdopted: false,
+        getSettings: undefined,
+        resolveStartupCwd: () => path
+      })
+    expect(resolve((await start()).cwd ?? '')).toBe(cwd)
+    await rm(cwd, { recursive: true })
+
+    await expect(start()).rejects.toThrow('Could not open automation start folder')
+  } finally {
+    await rm(path, { recursive: true, force: true })
+  }
+})
 
 function stubPlatform(platform: NodeJS.Platform): void {
   Object.defineProperty(process, 'platform', { value: platform, configurable: true })

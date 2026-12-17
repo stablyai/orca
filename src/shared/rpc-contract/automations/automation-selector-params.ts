@@ -209,6 +209,19 @@ export const AutomationId = lazyZodSchema(() =>
   })
 )
 
+export const AutomationCommitMove = lazyZodSchema(() =>
+  z.strictObject({
+    id: requiredString('Missing automation id'),
+    expectedOwner: ExpectedOwner,
+    expectedDefinition: z.strictObject({
+      updatedAt: requiredNumber('Missing automation version'),
+      startDir: z.string().nullable(),
+      enabled: z.boolean()
+    }),
+    action: z.enum(['verify', 'delete', 'enable'])
+  })
+)
+
 export const AutomationRunNow = lazyZodSchema(() =>
   z.object({
     id: requiredString('Missing automation id'),

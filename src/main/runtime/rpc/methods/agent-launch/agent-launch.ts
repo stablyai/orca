@@ -27,8 +27,7 @@ import {
 } from './agent-launch-execution-outcome'
 import {
   AgentLaunch,
-  AgentLaunchReplay,
-  type AgentLaunchParams
+  AgentLaunchReplay
 } from '../../../../../shared/rpc-contract/agent-launch/agent-launch-params'
 import { agentLaunchSurfaceFactory } from './agent-launch-surfaces'
 import { prepareAgentHandoffCard } from './agent-launch-handoff-card'
@@ -46,7 +45,10 @@ import {
   assertAgentLaunchTargetAuthorized,
   supportsAgentLaunch
 } from './agent-launch-target-authorization'
-import { resolveUnlaunchedIntent } from './agent-launch-intent-resolution'
+import {
+  resolveUnlaunchedIntent,
+  type HostAgentLaunchParams
+} from './agent-launch-intent-resolution'
 import {
   publishEarlyTab,
   withPlacement,
@@ -100,7 +102,7 @@ async function runAgentLaunch(
 
 /** Legacy unnamed launches retain the bounded create dedupe cache; named operations use durable admission. */
 function runLegacyAgentLaunch(
-  params: AgentLaunchParams,
+  params: HostAgentLaunchParams,
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   // No early tab, as before: only a replay-safe launch shows its tab before its agent exists.
@@ -129,7 +131,7 @@ function runLegacyAgentLaunch(
 }
 
 async function executeReplaySafeAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  params: HostAgentLaunchParams & { operationId: string },
   context: HostLaunchContext,
   fingerprint: string
 ): Promise<AgentLaunchResult> {
@@ -165,7 +167,7 @@ async function executeReplaySafeAgentLaunch(
 }
 
 async function executeAdmittedAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  params: HostAgentLaunchParams & { operationId: string },
   context: HostLaunchContext,
   admission: Extract<
     Awaited<ReturnType<typeof admitAgentLaunchOperation>>,
@@ -216,7 +218,7 @@ async function executeAdmittedAgentLaunch(
 }
 
 function runReplaySafeAgentLaunch(
-  params: AgentLaunchParams & { operationId: string },
+  params: HostAgentLaunchParams & { operationId: string },
   context: HostLaunchContext
 ): Promise<AgentLaunchResult> {
   const callerKey = agentLaunchOperationCallerKey(context)
@@ -273,7 +275,7 @@ export const AGENT_LAUNCH_METHODS = [
 
 /** In-process schedules and RPC callers share admission, factories and prompt settlement. */
 export async function launchAgentOnHost(
-  { operationId, ...params }: AgentLaunchParams,
+  { operationId, ...params }: HostAgentLaunchParams,
   context: RpcContext,
   policy?: HostLaunchContext['agentLaunchPolicy']
 ): Promise<AgentLaunchResult> {

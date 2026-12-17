@@ -82,6 +82,8 @@ export type Automation = {
   workspaceMode: AutomationWorkspaceMode
   workspaceId: string | null
   baseBranch: string | null
+  /** Relative to the checkout used by a project automation run. */
+  startDir?: string | null
   setupDecision?: SetupDecision
   /** Hash of the setup content approved with `run`; a run whose branch content differs skips setup. Older automations omit it. */
   setupTrustHash?: string
@@ -125,6 +127,7 @@ export type AutomationCreateInput = {
   workspaceMode: AutomationWorkspaceMode
   workspaceId?: string | null
   baseBranch?: string | null
+  startDir?: string | null
   setupDecision?: SetupDecision
   setupTrustHash?: string
   reuseSession?: boolean
@@ -154,6 +157,7 @@ export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPa
     | 'workspaceMode'
     | 'workspaceId'
     | 'baseBranch'
+    | 'startDir'
     | 'setupDecision'
     | 'setupTrustHash'
     | 'reuseSession'

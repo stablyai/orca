@@ -59,6 +59,7 @@ export type CreateOrAttachRequest = {
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
     shellOverride?: string
     terminalShellArgs?: string[]
+    requireWslCwd?: true
     /** Orca-generated wrapper startup args for plain shells hosted by `orca-terminal-host`. */
     shellStartupArgs?: string[]
     /** Preferred WSL distro for generic `wsl.exe` launches. */

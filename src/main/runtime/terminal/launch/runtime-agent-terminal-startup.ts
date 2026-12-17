@@ -10,7 +10,7 @@ import {
 } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import type { TerminalCreateOptions } from './terminal-create-options'
+import { resolveTerminalCreateCwd, type TerminalCreateOptions } from './terminal-create-options'
 import { resolveBareAgentLaunchCommand } from './runtime-agent-launch-resolution'
 import {
   buildExecutionHostAgentStartupPlan,
@@ -21,7 +21,6 @@ import {
   launchHostProvesAgentInFront,
   nameLocalTypedLineShell
 } from './agent-launch-typed-line-shell'
-import { resolveTerminalStartupCwd } from '../../../../shared/shell/launch/terminal-startup-cwd'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
 import { agentStartedTelemetry } from '../../../agent-launch/agent-started-telemetry'
 import { terminalShellOverrideRefusal } from './terminal-shell-override-host-support'
@@ -94,7 +93,7 @@ export async function resolveAgentTerminalCreateOptions(
               workspace.connectionId
             )
         : undefined,
-    cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
+    cwd: resolveTerminalCreateCwd(workspace.path, opts),
     workspacePath: workspace.path
   })
   if (shellRefusal) {
@@ -193,7 +192,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
       opts.env?.PATH
     ),
     prompt: opts.startupPrompt ?? '',
-    cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
+    cwd: resolveTerminalCreateCwd(workspace.path, opts),
     hostIdentity: host.hostIdentity,
     signal: opts.signal
   }
@@ -288,7 +287,7 @@ function resolveQoderLaunchCommand(
   }
   // Where the process runs: a `\\wsl$` cwd first, then a WSL shell, as the spawn decides it.
   const wsl = resolveWslSessionContext({
-    cwd: resolveTerminalStartupCwd(workspace.path, launch.cwd) ?? workspace.path,
+    cwd: resolveTerminalCreateCwd(workspace.path, launch),
     shellOverride: fact.pty.shellOverride,
     terminalWindowsWslDistro: fact.pty.terminalWindowsWslDistro
   })

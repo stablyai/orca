@@ -74,6 +74,7 @@ export async function spawnAndPublishSession(
       ...(opts.launchAgent ? { launchAgent: opts.launchAgent } : {}),
       shellOverride: opts.shellOverride,
       terminalShellArgs: opts.terminalShellArgs,
+      requireWslCwd: opts.requireWslCwd,
       terminalWindowsWslDistro: opts.terminalWindowsWslDistro,
       terminalWindowsPowerShellImplementation: opts.terminalWindowsPowerShellImplementation,
       isCanceled: opts.isCanceled,

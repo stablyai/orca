@@ -47,6 +47,8 @@ export type AgentLaunchIntent = {
   agentArgs?: string | null
   /** An outside-workspace cwd forces a terminal via tui_launch_command; structured sessions cannot start in another directory. */
   cwd?: string
+  /** A configured automation folder must be revalidated on the execution host before spawn. */
+  automationStartDir?: string
   /** Caller-only UI source for agent_started telemetry; never affects launch behavior. */
   launchSource?: string
   /** Caller-placed tab's pane identity; not a route input, and refused if already live. */

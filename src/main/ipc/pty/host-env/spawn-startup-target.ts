@@ -5,6 +5,7 @@ import {
 } from '../../../../shared/shell/launch/local-windows-terminal-runtime'
 import type { ProjectExecutionRuntimeResolution } from '../../../../shared/execution-host/project-execution-runtime'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
+import { resolveAutomationPtyStartupCwd } from './spawn-cwd'
 import {
   resolveTerminalStartupCwd,
   type TerminalStartupCwdMissingDirFallback
@@ -60,9 +61,15 @@ export type PtySpawnStartupTarget = {
   wslHoldReadAnchor?: number
 }
 
+type ResolvedStartupCwd = Pick<
+  PtySpawnStartupTarget,
+  'cwd' | 'prevalidatedCwd' | 'startupCwdFallback' | 'correctStartupCwd'
+>
+
 type PtySpawnStartupArgs = {
   worktreeId: string | undefined
   cwd: string | undefined
+  automationStartDir?: string
   /** Its worktree can imply the WSL distro. */
   sessionId: string | undefined
   connectionId?: string | null
@@ -146,9 +153,11 @@ export async function resolvePtySpawnStartupTarget(
     args.wslStartHold && !args.preAdopted ? { ...args.wslStartHold, cwd: args.cwd } : undefined,
     heldWslDistro
   )
-  const startup = args.preAdopted
+  const startup: ResolvedStartupCwd = args.preAdopted
     ? { cwd: args.cwd }
-    : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)
+    : args.automationStartDir
+      ? await resolveAutomationPtyStartupCwd(workspace, args.automationStartDir)
+      : await resolveStartupCwdWithFallback(startupArgs, rawTerminalRuntimeOptions)
   const expectedWslDistro =
     resolveWslSessionContext({
       cwd: startup.cwd,
@@ -203,12 +212,7 @@ export function startupCwdFallbackOutcome(
 async function resolveStartupCwdWithFallback(
   { worktreeId, resolveStartupCwd, ...args }: PtySpawnStartupArgs,
   runtimeOptions: LocalWindowsTerminalRuntimeOptions
-): Promise<
-  Pick<
-    PtySpawnStartupTarget,
-    'cwd' | 'prevalidatedCwd' | 'startupCwdFallback' | 'correctStartupCwd'
-  >
-> {
+): Promise<ResolvedStartupCwd> {
   const isPosixStartupCwd = args.cwd?.startsWith('/') === true
   const startupWorkspaceCwd = isPosixStartupCwd ? resolveStartupCwd(worktreeId, '.') : undefined
   const initiallyResolvedStartupCwd = isPosixStartupCwd
