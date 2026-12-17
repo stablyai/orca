@@ -38,8 +38,19 @@ it('shows the PR view tip once and never again after it is dismissed', () => {
   expect(useAppStore.getState().contextualToursSeenIds).toContain('pull-request-page')
   unmount()
 
-  // A later visit to a workspace with a PR, including after a restart's hydration, stays quiet.
+  // A later visit to a workspace with a PR stays quiet.
   renderHook(() => usePullRequestPageTip(true))
   act(() => void vi.runAllTimers())
   expect(useAppStore.getState().activeContextualTourId).toBeNull()
+})
+
+it('shows the tip once a tour that blocked the first PR visit closes', () => {
+  useAppStore.setState({ activeContextualTourId: 'browser' })
+  renderHook(() => usePullRequestPageTip(true))
+  act(() => void vi.runAllTimers())
+  expect(useAppStore.getState().activeContextualTourId).toBe('browser')
+
+  act(() => useAppStore.setState({ activeContextualTourId: null }))
+  act(() => void vi.runAllTimers())
+  expect(useAppStore.getState().activeContextualTourId).toBe('pull-request-page')
 })
