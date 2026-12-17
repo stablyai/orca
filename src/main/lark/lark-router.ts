@@ -1,7 +1,6 @@
 // Direct 1:1 appId -> botId router, card callbacks, and manual owner pairing over shared admission.
 import type { Bot } from '../../shared/bot-types'
 import { canActOnLocalConversation, LocalConnectorAdmission } from '../local-connectors/admission'
-import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
 import { UNSUPPORTED_ATTACHMENT_NOTICE } from '../external-conversations/connector-inbound-attachments'
 import { listLarkMessageAttachments } from './lark-attachments'
 import { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -53,7 +52,7 @@ export class LarkRouter {
   constructor(deps: LarkRouterDeps) {
     this.deps = deps
     this.now = deps.now ?? Date.now
-    this.admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.lark, this.now)
+    this.admission = new LocalConnectorAdmission('lark', { now: this.now })
     this.pairingCodes = new LarkPairingCodeBook(this.now)
   }
 

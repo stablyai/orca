@@ -238,21 +238,6 @@ export async function emitEndedTurn(input: {
   end.emit(persisted ? { ...event, stateOnly: true as const } : event)
 }
 
-/** Builds the unwatched-turn callback for ExternalConversationSeam, or undefined if no queue is wired. */
-export function unwatchedLocalTurnEndHandler(input: {
-  store: ExternalConversationLinkStore
-  signal: AbortSignal
-  enqueueLocalTurnReply?: EnqueueLocalTurnReply
-}):
-  | ((news: Extract<ChatNews, { kind: 'turn-ended' }>, origin: ConnectorTurnOrigin) => void)
-  | undefined {
-  const { store, signal, enqueueLocalTurnReply } = input
-  return enqueueLocalTurnReply
-    ? (news, origin) =>
-        handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply })
-    : undefined
-}
-
 /** Captures a desktop worker-report or delivery turn end while no connector watcher is attached. */
 export function handleUnwatchedLocalTurnEnd(input: {
   store: ExternalConversationLinkStore

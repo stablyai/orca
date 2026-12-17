@@ -400,31 +400,10 @@ describe('local connector outbound files (RPC -> shared owner -> Feishu REST)', 
     }
   })
 
-  it('deduplicates repeated file-only replyId and reports queued text (not posted) on unreachable', async () => {
+  it('reports queued text (not posted) on unreachable', async () => {
     const filePath = join(dir, 'report.txt')
     writeFileSync(filePath, 'hello')
     const tgExtId = 'telegram:100001001:42:dm'
-    let sendCount = 0
-    const tgCall = makeRpc(
-      { source: 'telegram', externalId: tgExtId },
-      {
-        telegramHost: {
-          bridge: {
-            sendFiles: async () => {
-              sendCount += 1
-              return { sent: 1 }
-            }
-          },
-          repliesFilled: () => {}
-        }
-      }
-    )
-    const first = await tgCall({ files: [filePath], replyId: 'rep-dedup-1' })
-    const second = await tgCall({ files: [filePath], replyId: 'rep-dedup-1' })
-    expect(first).toEqual(second)
-    expect(first.ok).toBe(true)
-    expect(sendCount).toBe(1)
-
     const unreachCall = makeRpc(
       { source: 'telegram', externalId: tgExtId },
       {

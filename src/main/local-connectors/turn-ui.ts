@@ -137,9 +137,8 @@ export class LocalTurnUi<M, R = string> {
     return { externalId: extId, turnId: this.turns.get(extId)?.[0]?.turnId }
   }
 
-  async handleActivity(extId: string, text: string, turnId?: number, newest = false) {
-    const q = this.turns.get(extId)
-    const slot = newest ? q?.at(-1) : q?.[0]
+  async handleActivity(extId: string, text: string, turnId?: number) {
+    const slot = this.turns.get(extId)?.[0]
     const now = this.now()
     if (!slot || slot.statusRef === undefined) {
       return false

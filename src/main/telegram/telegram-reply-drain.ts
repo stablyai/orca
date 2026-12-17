@@ -1,14 +1,12 @@
 // Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
-import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
-import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import {
   isLocalDirectDeliveryId,
-  localFailureText,
-  localOwnedTurnReplyProse
+  localOwnedTurnReplyProse,
+  localReplyText
 } from '../external-conversations/local-connector-replies'
 import {
   parseTelegramConversationExternalId,
@@ -22,9 +20,6 @@ import type { TelegramStateStore } from './telegram-state-store'
 
 const PAGE_ROWS = 50
 const REMEMBERED_ANSWERS = 500
-// Deliberate silence, an answer posted with another message's, or a Stop that already said so: Slack
-// posts none of them either.
-const SILENT_OUTCOMES = new Set(['quiet', 'unattributed', 'stop_covered'])
 
 /** One answer's progress, kept across drains so a retry neither resends what Telegram took nor
  *  closes another message's status. */
@@ -180,27 +175,21 @@ async function drainAnswer(
   const ack = () =>
     p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
   try {
-    const needsPost = !progress.posted && !SILENT_OUTCOMES.has(fill.outcome)
-    if (needsPost) {
-      const botName = p.getBot()?.name ?? 'Orca'
+    const botName = p.getBot()?.name ?? 'Orca'
+    const sentence = progress.posted ? null : localReplyText(fill, botName, botName)
+    if (sentence) {
       const durationSec =
         fill.tookMs !== undefined
           ? Math.max(1, Math.round(fill.tookMs / 1000))
           : progress.slot
             ? Math.max(1, Math.round((p.now() - progress.slot.startedAt) / 1000))
             : undefined
-      const rawProse = fill.prose?.trim()
-      const prose = rawProse ? unwrapLocalLinks(rawProse) : undefined
-      const sentence =
-        prose ||
-        localFailureText(fill, botName) ||
-        outcomeSentence(fill.outcome, botName, fill.toolsRan)
       await deliverTelegramAnswer({
         client: p.client,
         stateStore: p.stateStore,
         externalId,
         target,
-        markdown: !prose && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
+        markdown: !fill.prose?.trim() && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
         botName,
         replyToMessageId: progress.slot?.meta.replyToMessageId,
         durationSec,
@@ -219,7 +208,7 @@ async function drainAnswer(
       })
     }
     progress.posted = true
-    if (needsPost) {
+    if (sentence) {
       await p.stateStore
         .saveAnswerProgress(
           p.telegramBotId,

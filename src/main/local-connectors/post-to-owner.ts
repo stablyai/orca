@@ -9,7 +9,7 @@ import {
   localReplyAccount
 } from '../external-conversations/local-connector-replies'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OwnerPlaceTarget } from './chat-adapter'
+import type { OwnerPlaceTarget } from './admission'
 
 export type PostToOwnerResult =
   | { ok: true; target: OwnerPlaceTarget }
@@ -37,10 +37,6 @@ export type PostToOwnerRuntime = ReplyDrainers & {
 async function resolveRuntimeJournal(
   runtime: Pick<PostToOwnerRuntime, 'ensureStructuredAgentSessionHost'>
 ): Promise<ConnectorReplyJournal | null> {
-  const current = getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
-  if (current) {
-    return current
-  }
   await runtime.ensureStructuredAgentSessionHost?.().catch(() => undefined)
   return getStructuredAgentSessionHost()?.deps.store.connectorReplies() ?? null
 }

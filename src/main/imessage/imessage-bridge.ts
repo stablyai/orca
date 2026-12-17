@@ -8,7 +8,6 @@ import type { ExternalConversationSeam } from '../external-conversations/externa
 import type { ConversationWatchListener } from '../external-conversations/external-conversation-events'
 import { deliverLocalMessage } from '../external-conversations/local-connector-admission'
 import { LocalConnectorAdmission } from '../local-connectors/admission'
-import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
 import type { OutboundFileItem } from '../local-connectors/outbound-files'
 import { sendIMessageFiles } from './imessage-bridge-files'
 import {
@@ -74,7 +73,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   let after: string | null = null
   let active = true
   let pending: ReturnType<typeof choice> = null
-  const admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.imessage, now)
+  const admission = new LocalConnectorAdmission('imessage', { ownerOnly: true, now })
   const bound = () => {
     const bot = deps.bot()
     return active && !seam.signal.aborted && bot?.id === botId ? bot : undefined

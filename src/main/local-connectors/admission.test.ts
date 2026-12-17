@@ -7,7 +7,6 @@ import {
   MAX_TEAMMATE_CONTEXT_LINES,
   NOTICE_COOLDOWN_MS
 } from './admission'
-import { LOCAL_CHAT_ADAPTERS } from './chat-adapter'
 
 function makeBot(
   overrides: { paused?: boolean; members?: { id: string; workspaceId: string }[] } = {}
@@ -28,7 +27,7 @@ function makeBot(
 describe('LocalConnectorAdmission invariants', () => {
   it('stamps notice cooldown synchronously before any await and refuses stale release', () => {
     let clock = 1_700_000_000_000
-    const admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.lark, () => clock)
+    const admission = new LocalConnectorAdmission('lark', { now: () => clock })
     const bot = makeBot()
     const msg = {
       accountId: 'acct-1',
@@ -63,7 +62,7 @@ describe('LocalConnectorAdmission invariants', () => {
   })
 
   it('drains teammate context synchronously before dispatch and restores idempotently in order on failure', () => {
-    const admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.lark)
+    const admission = new LocalConnectorAdmission('lark')
     const bot = makeBot()
     const thread = { kind: 'group' as const, chatId: 'grp-1', threadId: 'th-1' }
 
@@ -164,7 +163,10 @@ describe('LocalConnectorAdmission invariants', () => {
 
   it('preserves ownerOnly silent rejection and bot_paused cooldown tag for iMessage', () => {
     let clock = 1_700_000_000_000
-    const admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.imessage, () => clock)
+    const admission = new LocalConnectorAdmission('imessage', {
+      ownerOnly: true,
+      now: () => clock
+    })
     const bot = makeTestBot({
       id: 'bot-scout',
       name: 'Scout',

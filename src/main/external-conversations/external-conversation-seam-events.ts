@@ -10,7 +10,7 @@ import {
 } from './external-conversation-host'
 import { chatPromptReads } from './external-conversation-prompt-standing'
 import { conversationWorkerActivities } from './external-conversation-workers'
-import { unwatchedLocalTurnEndHandler } from './local-turn-reply-queue'
+import { handleUnwatchedLocalTurnEnd } from './local-turn-reply-queue'
 
 export function createSeamEvents(
   deps: ExternalConversationSeamDeps,
@@ -27,11 +27,16 @@ export function createSeamEvents(
     agentOf: (id) => sessionProviderOf(host.chat, id),
     ...chatPromptReads(host.chat),
     onChatNews: (fn) => (host.chat ? watchChatNews(host.chat, fn) : () => {}),
-    onWatchDisposed: () =>
+    onWatchDisposed: () => {
+      const { store, enqueueLocalTurnReply } = deps
       chatDeliveries.followUnwatched(
         host.chat ?? deps.unwatchedChatHost,
-        unwatchedLocalTurnEndHandler({ ...deps, signal })
-      ),
+        enqueueLocalTurnReply
+          ? (news, origin) =>
+              handleUnwatchedLocalTurnEnd({ store, news, origin, signal, enqueueLocalTurnReply })
+          : undefined
+      )
+    },
     chatTurnOrigin: (id, at) => chatDeliveries.origin(id, at),
     ...(deps.actsForOf ? { actsForOf: deps.actsForOf } : {}),
     chatTurnDelivered: facts.delivered,

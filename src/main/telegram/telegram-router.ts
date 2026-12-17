@@ -4,7 +4,6 @@ import {
   localConnectorContextItem,
   localSenderRole
 } from '../local-connectors/admission'
-import { LOCAL_CHAT_ADAPTERS } from '../local-connectors/chat-adapter'
 import type { Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
@@ -47,7 +46,7 @@ export class TelegramRouter {
       now?: () => number
     }
   ) {
-    this.admission = new LocalConnectorAdmission(LOCAL_CHAT_ADAPTERS.telegram, deps.now)
+    this.admission = new LocalConnectorAdmission('telegram', { now: deps.now })
   }
 
   clearTeammateContext = (telegramBotId: string): void =>

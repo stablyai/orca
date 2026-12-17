@@ -55,7 +55,7 @@ import {
 import { fetchAskerImages } from './connector-asker-images'
 import { recordAdmittedTurn, recordLastTurn } from './external-conversation-last-turn'
 import { createSeamEvents } from './external-conversation-seam-events'
-import { unwatchedLocalTurnEndHandler } from './local-turn-reply-queue'
+import { handleUnwatchedLocalTurnEnd } from './local-turn-reply-queue'
 export type { ExternalConversationSeamDeps } from './external-conversation-host'
 
 /** One enabled period: disabling settles queued work and aborts running work at its next boundary. */
@@ -87,9 +87,19 @@ export class ExternalConversationSeam {
       }
     })
     if (deps.unwatchedChatHost) {
+      const { store, enqueueLocalTurnReply } = deps
       this.chatDeliveries.followUnwatched(
         deps.unwatchedChatHost,
-        unwatchedLocalTurnEndHandler({ ...deps, signal: this.abort.signal })
+        enqueueLocalTurnReply
+          ? (news, origin) =>
+              handleUnwatchedLocalTurnEnd({
+                store,
+                news,
+                origin,
+                signal: this.abort.signal,
+                enqueueLocalTurnReply
+              })
+          : undefined
       )
     }
   }

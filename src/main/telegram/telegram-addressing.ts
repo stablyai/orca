@@ -2,7 +2,7 @@
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '../../shared/text/regex-escaping'
-import type { OwnerPlaceTarget } from '../local-connectors/chat-adapter'
+import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 

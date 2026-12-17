@@ -3,14 +3,35 @@ import { botMemberSource, type Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { botPausedSentence } from '../../shared/connectors/connector-failure-copy'
 import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
-import type {
-  AdmissionNoticeKind,
-  ChatAdapter,
-  ChatAuthor,
-  ChatBot,
-  InboundMessage,
-  SenderRole
-} from './chat-adapter'
+
+export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
+export type SenderRole = 'owner' | 'member'
+export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
+export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
+export type ChatPlace = {
+  readonly kind: 'dm' | 'group'
+  readonly chatId: string
+  readonly threadId?: string
+}
+export type OwnerPlaceTarget = {
+  readonly source: LocalConnectorSource
+  readonly externalId: string
+  readonly label: string
+  /** Epoch ms when the owner was last seen on this connector; 0 when unknown. */
+  readonly lastUsedAt: number
+}
+export type ChatAuthor = { readonly id: string; readonly name?: string; readonly fromBot?: boolean }
+export type InboundMessage = {
+  readonly accountId: string
+  readonly place: ChatPlace
+  readonly author: ChatAuthor
+  readonly text: string | null
+  readonly hasContent?: boolean
+  readonly mentioned?: boolean
+  readonly addressedToOther?: boolean
+  readonly bufferTeammate?: boolean
+  readonly botSenderId?: string | null
+}
 
 export const NOTICE_COOLDOWN_MS = 60 * 60 * 1_000
 export const MAX_TEAMMATE_CONTEXT_LINES = 20
@@ -108,8 +129,8 @@ export class LocalConnectorAdmission {
   private readonly teammateLines = new Map<string, LocalConnectorContextLine[]>()
 
   constructor(
-    readonly adapter: ChatAdapter,
-    private readonly now: () => number = Date.now
+    readonly source: LocalConnectorSource,
+    private readonly options: { ownerOnly?: boolean; now?: () => number } = {}
   ) {}
 
   isIgnoredSender(
@@ -141,7 +162,7 @@ export class LocalConnectorAdmission {
     bot: ChatBot,
     ownerId: string | null | undefined,
     msg: InboundMessage,
-    now = this.now()
+    now = (this.options.now ?? Date.now)()
   ): AdmissionDecision {
     const { accountId, place, author, text, botSenderId } = msg
     const hasContent = msg.hasContent ?? true
@@ -156,13 +177,13 @@ export class LocalConnectorAdmission {
     ) {
       return IGNORED
     }
-    const personalRole = localSenderRole(bot, this.adapter.source, accountId, ownerId, author.id)
+    const personalRole = localSenderRole(bot, this.source, accountId, ownerId, author.id)
     const rawRole =
       personalRole ??
-      (isGroup && mentioned && localGroupAllowed(bot, this.adapter.source, accountId, place.chatId)
+      (isGroup && mentioned && localGroupAllowed(bot, this.source, accountId, place.chatId)
         ? 'member'
         : null)
-    const role = this.adapter.ownerOnly && rawRole !== 'owner' ? null : rawRole
+    const role = this.options.ownerOnly && rawRole !== 'owner' ? null : rawRole
     if (!role) {
       if (bot.paused) {
         return IGNORED
@@ -179,7 +200,7 @@ export class LocalConnectorAdmission {
         }
         return IGNORED
       }
-      return this.adapter.ownerOnly ? IGNORED : this.takeNotice(bot, msg, 'not_allowed', null, now)
+      return this.options.ownerOnly ? IGNORED : this.takeNotice(bot, msg, 'not_allowed', null, now)
     }
     if (inBoundThread && !mentioned && msg.addressedToOther) {
       return IGNORED

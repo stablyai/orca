@@ -204,15 +204,20 @@ export function localFailureText(
     : null
 }
 
-export function localReplyText(fill: Filled['fill'], botName?: string): string | null {
+export function localReplyText(
+  fill: Filled['fill'],
+  botName?: string,
+  hostName = 'Orca'
+): string | null {
   const { outcome, prose, toolsRan } = fill
   if (outcome === 'quiet' || outcome === 'unattributed' || outcome === 'stop_covered') {
     return null
   }
-  if (outcome === 'answered' && prose) {
-    return unwrapLocalLinks(prose)
+  const trimmed = prose?.trim()
+  if (outcome === 'answered' && trimmed) {
+    return unwrapLocalLinks(trimmed)
   }
-  return localFailureText(fill, botName) ?? outcomeSentence(outcome, 'Orca', toolsRan)
+  return localFailureText(fill, botName) ?? outcomeSentence(outcome, hostName, toolsRan)
 }
 
 export async function drainLocalReplies(

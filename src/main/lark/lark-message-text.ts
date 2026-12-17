@@ -1,5 +1,5 @@
 // Conversation ID helpers and message text/mention extraction for Feishu/Lark events.
-import type { OwnerPlaceTarget } from '../local-connectors/chat-adapter'
+import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import { asLarkRecord, asLarkString, type LarkRawRecord } from './lark-http-transport'
 import type { LarkMessageMention } from './lark-ws-events'
 
