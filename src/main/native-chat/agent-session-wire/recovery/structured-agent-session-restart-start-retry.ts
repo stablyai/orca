@@ -1,7 +1,7 @@
 import { captureRestartAccount } from '../../../antigravity/agy-restart-selection'
 import { agentSessionAccountHomesEqual } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import * as retryWave from './structured-agent-session-restart-retry-wave'
-import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
+import type * as hostTypes from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionRestartAudience as Audience } from './structured-agent-session-restart-resume-set'
 import { AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { restartNoteWriter } from './structured-agent-session-continuation-verdict'
@@ -22,7 +22,10 @@ export function createRestartStartRetries(
   recordOf: (id: string) => AgentSessionRecord | null,
   retry: (wave: ReadonlyMap<string, RestartStartRetry>) => Promise<unknown>,
   logger: StructuredAgentSessionLogger,
-  launchAccountHome: StructuredAgentSessionHostDeps['launchAccountHome']
+  launchAccountHome: hostTypes.StructuredAgentSessionHostDeps['launchAccountHome'],
+  sessionOf: (
+    id: string
+  ) => Pick<hostTypes.StructuredAgentSessionHostSession, 'retryFence'> | undefined
 ) {
   const pending = new Map<string, RestartStartRetry>()
 
@@ -153,9 +156,6 @@ export function createRestartStartRetries(
         const ticket = tickets.get(outcome.sessionId)
         if (ticket) {
           ticket.admitted = false
-          if (outcome.outcome === 'continued' && ticket.retryId) {
-            waves.unfence(ticket.retryId)
-          }
           if (outcome.outcome !== 'refused') {
             ticket.result.resolve(true)
           }
@@ -204,14 +204,15 @@ export function createRestartStartRetries(
                       (options?.startRetry &&
                         (ticket.teardownId !== marker.teardownId || !(await wanted(id, ticket))))
                   } while (!stale && gate !== waves.dismissal())
-                  if (stale || pending.get(id) !== ticket) {
+                  const owner = options?.startRetry && ticket.account ? sessionOf(id) : null
+                  // A retry with no live chat to hold its account fence never sends.
+                  if (stale || pending.get(id) !== ticket || owner === undefined) {
                     return (cancelled.add(id), false)
                   }
-                  ticket.withdraw = ticket.note = undefined
-                  ticket.retryId = options?.startRetry ? continuationId : undefined
-                  if (ticket.retryId && ticket.account) {
-                    waves.fence(id, ticket.retryId, ticket.account)
+                  if (owner && ticket.account) {
+                    owner.retryFence = { messageId: continuationId, home: ticket.account }
                   }
+                  ticket.withdraw = ticket.note = undefined
                   ticket.admitted = true
                 }
                 return true

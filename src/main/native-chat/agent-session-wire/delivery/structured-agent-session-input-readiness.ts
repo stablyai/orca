@@ -29,26 +29,38 @@ export function hostQueuedCardId(
 
 /** Follow a queued restart continuation across its generated submission ID. */
 export function followRestartSelection(
-  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'>,
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection' | 'retryFence'>,
   submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
 ): string | undefined {
   const cardId = hostQueuedCardId(submission)
-  const selection = session.restartSelection
-  if (selection && cardId !== undefined && cardId === (selection.cardId ?? selection.messageId)) {
-    selection.cardId = cardId
-    selection.messageId = submission.clientMessageId
+  for (const held of [session.restartSelection, session.retryFence]) {
+    if (held && cardId !== undefined && cardId === (held.cardId ?? held.messageId)) {
+      held.cardId = cardId
+      held.messageId = submission.clientMessageId
+    }
   }
   return cardId
 }
 
 /** A settled restart send needs no account check and no journal read on the next restart. */
 export function settleRestartSelection(
-  session: Pick<StructuredAgentSessionHostSession, 'restartSelection'> | undefined,
+  session: Pick<StructuredAgentSessionHostSession, 'restartSelection' | 'retryFence'> | undefined,
   messageId: string
 ): void {
   if (session?.restartSelection?.messageId === messageId) {
     delete session.restartSelection
   }
+  if (session?.retryFence?.messageId === messageId) {
+    delete session.retryFence
+  }
+}
+
+/** The account a restart retry's send must reach, once followed to its submission ID. */
+export function restartRetryHome(
+  session: Pick<StructuredAgentSessionHostSession, 'retryFence'> | undefined,
+  messageId: string
+) {
+  return session?.retryFence?.messageId === messageId ? session.retryFence.home : undefined
 }
 
 /** Readiness refused this send before handover; its rejection is final. */
@@ -151,27 +163,17 @@ export async function assertStructuredAgentSessionInputReady(input: {
       rejection: { ...words.rejection, neverReachedAgent: true }
     })
   }
-  const retryHome = deps.retryAccount?.(sessionId, next)
-  if (
-    retryHome &&
-    binding.accountHome &&
-    !agentSessionAccountHomesEqual(binding.accountHome, retryHome)
-  ) {
-    throw new StructuredAgentSessionInputNotAdmitted({
-      state: 'rejected',
-      ...agentSessionFailureWords(
-        agentSessionFailureFact('accountSwitchInProgress', { neverReachedAgent: true }),
-        { surface: 'rejection' }
-      )
-    })
-  }
+  const retryHome = restartRetryHome(session, next.clientMessageId)
   const selection = session.restartSelection
   if (
-    selection?.messageId === next.clientMessageId &&
-    !selection.current(
-      binding.accountTarget ?? binding.accountKey,
-      deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
-    )
+    // A child reporting no launch account (a kept one never recorded) does not prove the retry's.
+    (retryHome &&
+      (!binding.accountHome || !agentSessionAccountHomesEqual(binding.accountHome, retryHome))) ||
+    (selection?.messageId === next.clientMessageId &&
+      !selection.current(
+        binding.accountTarget ?? binding.accountKey,
+        deps.record(sessionId)?.launchedAccount?.accountId === 'auth:gemini-api-key'
+      ))
   ) {
     throw new StructuredAgentSessionInputNotAdmitted({
       state: 'rejected',

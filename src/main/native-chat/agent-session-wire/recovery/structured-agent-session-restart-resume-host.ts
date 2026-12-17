@@ -222,7 +222,8 @@ export function createStructuredAgentSessionRestartResume(
         startRetry
       }),
     deps.logger,
-    deps.launchAccountHome
+    deps.launchAccountHome,
+    (id) => sessions.get(id)
   )
   const continueAfterRestart: StructuredAgentSessionRestartResume['continueAfterRestart'] = async (
     sessionIds,
@@ -287,7 +288,6 @@ export function createStructuredAgentSessionRestartResume(
   const dismissals = createRestartOfferDismissals()
 
   return {
-    retryAccount: retries.retryAccount,
     startRetryResult: retries.result,
     cancelStartRetry: retries.stop,
     dispose: retries.dispose,

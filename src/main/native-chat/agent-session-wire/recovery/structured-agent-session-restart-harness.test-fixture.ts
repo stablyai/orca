@@ -17,10 +17,7 @@ import {
   seedRestartSessions
 } from './structured-agent-session-restart-seed.test-fixture'
 
-export async function createRestartHarness(
-  input: Parameters<typeof seedRestartSessions>[0],
-  followsSelection = true
-) {
+export async function createRestartHarness(input: Parameters<typeof seedRestartSessions>[0]) {
   const { store, journalDatabase, capsule, sessionsMap, byId, behaviors, delays, now } =
     await seedRestartSessions(input)
   const otherAccount = new Set<string>()
@@ -214,9 +211,7 @@ export async function createRestartHarness(
       launchAccountHome: async (record) =>
         otherAccount.has(record.sessionId)
           ? { variable: 'CLAUDE_CONFIG_DIR', path: '/home/dev/other' }
-          : followsSelection
-            ? record.accountHome
-            : null,
+          : record.accountHome,
       logger: createStructuredAgentSessionLogger(),
       agents: claudeAndCodexDeclared(),
       journalDatabase

@@ -1,6 +1,4 @@
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { hostQueuedCardId } from '../delivery/structured-agent-session-input-readiness'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { AgentSessionRefusalReference } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import type { RestartAccountSnapshot } from '../../../antigravity/agy-restart-selection'
@@ -19,7 +17,6 @@ export type RestartStartRetry = {
   identity: string
   account?: AgentSessionAccountHome | null
   restartAccount?: RestartAccountSnapshot
-  retryId?: string
   deferred?: boolean
   admitted?: boolean
   cancelled?: boolean
@@ -42,7 +39,6 @@ export function createRetryWaves(
 ) {
   let dismissal = Promise.resolve()
   const running = new Set<Promise<void>>()
-  const fences = new Map<string, { id: string; account: AgentSessionAccountHome }>()
   const stopWaves = new AbortController()
   const settle = () => undefined
   const track = (work: Promise<unknown>): Promise<void> => {
@@ -52,10 +48,7 @@ export function createRetryWaves(
   }
   return {
     stopSignal: stopWaves.signal,
-    abort: () => (stopWaves.abort(), void fences.clear()),
-    fence: (id: string, retryId: string, account: AgentSessionAccountHome) =>
-      void fences.set(retryId, { id, account }),
-    unfence: (retryId: string) => void fences.delete(retryId),
+    abort: () => stopWaves.abort(),
     track,
     drain: async () => {
       while (running.size > 0) {
@@ -106,15 +99,6 @@ export function createRetryWaves(
         requested: sessionIds?.filter((id) => !pending.has(id) || tickets.has(id)),
         released: releases.size ? Promise.all(releases) : undefined
       }
-    },
-    retryAccount(
-      id: string,
-      msg: string | Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
-    ) {
-      const [msgId, cardId] =
-        typeof msg === 'string' ? [msg, undefined] : [msg.clientMessageId, hostQueuedCardId(msg)]
-      const hit = fences.get(msgId) ?? (cardId !== undefined ? fences.get(cardId) : undefined)
-      return hit?.id === id ? hit.account : undefined
     },
     started(id: string) {
       const ticket = pending.get(id)

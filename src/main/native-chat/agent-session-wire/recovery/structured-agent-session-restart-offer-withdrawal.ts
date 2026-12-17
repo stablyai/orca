@@ -15,7 +15,7 @@ export type StructuredAgentSessionRestartOfferWithdrawal = ReturnType<
 
 export type StructuredAgentSessionRestartOfferSession = Pick<
   StructuredAgentSessionHostSession,
-  'journal' | 'child' | 'lastEndedChild' | 'restartResume'
+  'journal' | 'child' | 'lastEndedChild' | 'restartResume' | 'retryFence'
 >
 
 export function createStructuredAgentSessionRestartOfferWithdrawal(deps: {

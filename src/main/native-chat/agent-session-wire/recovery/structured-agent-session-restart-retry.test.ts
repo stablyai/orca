@@ -1,4 +1,3 @@
-import { resolveClaudeAcquisitionLaunch } from '../../../claude/structured/launch/claude-structured-acquisition-launch'
 import * as adapterErrors from '../providers/structured-agent-session-adapter-errors'
 import * as accountHome from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { refusedBy } from './structured-agent-session-continuation-verdict'
@@ -14,10 +13,8 @@ import { STRUCTURED_AGENT_SESSION_RESUME_CONCURRENCY as SLOTS } from './structur
 
 const fakeTimers = () => vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
 const defer = () => Promise.withResolvers<void>()
-const home = (n: string) => ({
-  variable: 'CLAUDE_CONFIG_DIR' as const,
-  path: `/private-fixture/claude-${n}`
-})
+const home = (n: string) => ({ variable: 'CLAUDE_CONFIG_DIR' as const, path: `/claude-${n}` })
+const providerIdentity = { provider: 'claude' as const, sessionId: 't', uuid: 'u' }
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 const nextTick = () => new Promise((r) => setImmediate(r))
 type Harness = Awaited<ReturnType<typeof createRestartHarness>>
@@ -28,9 +25,9 @@ afterEach(async () => {
 })
 async function startAuto(
   input: Parameters<typeof createRestartHarness>[0],
-  opts?: { follows?: boolean; ids?: readonly string[]; before?: (h: Harness) => void }
+  opts?: { ids?: readonly string[]; before?: (h: Harness) => void }
 ) {
-  const h = await createRestartHarness(input, opts?.follows ?? true)
+  const h = await createRestartHarness(input)
   fakeTimers()
   opts?.before?.(h)
   await h.restartResume.continueAfterRestart(opts?.ids, 'launch', undefined, { automatic: true })
@@ -54,6 +51,7 @@ async function claudeRetryRig(opts?: {
   fail?: (n: number) => boolean
   home?: () => accountHome.AgentSessionAccountHome
   onHome?: () => Promise<void>
+  childHome?: () => accountHome.AgentSessionAccountHome | undefined
 }) {
   let [attempts, spawns] = [0, 0]
   const fences: (accountHome.AgentSessionAccountHome | undefined)[] = []
@@ -62,7 +60,7 @@ async function claudeRetryRig(opts?: {
     agent: 'claude',
     restartable: true,
     recoveryCapsule: true,
-    acquiredAccountHome: () => cur(),
+    acquiredAccountHome: opts?.childHome ?? cur,
     hostDeps: { launchAccountHome: async () => (await opts?.onHome?.(), cur()) },
     wrapAdapter: (scripted) => ({
       ...scripted,
@@ -360,52 +358,6 @@ it('leaves invalid launch arguments for manual correction', () => {
   ).toBeUndefined()
 })
 
-it.each([true, false])(
-  'fences retry launch only when desktop follows selection (%s)',
-  async (follows) => {
-    const h = await startAuto(
-      { sessions: [{ sessionId: 'chat-worker', behavior: 'offline' }], answerWaitMs: 500 },
-      { follows }
-    )
-    const j = h.byId.get('chat-worker')!.journal
-    const append = j.appendSubmission.bind(j)
-    let checked: unknown
-    vi.spyOn(j, 'appendSubmission').mockImplementationOnce(async (input) => {
-      const res = await append(input)
-      if (follows) {
-        h.otherAccount.add('chat-worker')
-      }
-      const accountFence = h.restartResume.retryAccount('chat-worker', input.clientMessageId)
-      const deps = {
-        resolveLaunch: async () => ({
-          claudeConfigDir: '/home/dev/other',
-          cliFlag: async () => false
-        })
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Empty registries reach the account check before spawn.
-      const arg = {
-        input: { identity: { sessionId: 'chat-worker' }, accountFence },
-        deps,
-        sessions: new Map(),
-        exits: new Map(),
-        callbacks: {},
-        acquisitions: { assertCurrent() {} }
-      } as unknown as Parameters<typeof resolveClaudeAcquisitionLaunch>[0]
-      checked = follows
-        ? await resolveClaudeAcquisitionLaunch(arg).then(
-            () => false,
-            adapterErrors.isLaunchAccountFenced
-          )
-        : accountFence
-      return res
-    })
-    await tick(60_000)
-    await h.restartResume.drain()
-    const got = [h.attempts.length, checked, h.byId.get('chat-worker')!.entry.restartResume]
-    expect(got).toEqual([2, follows || undefined, undefined])
-  }
-)
-
 it.each([
   ['live', 3, 1, home('a')],
   ['expired', 4, 2, home('a')],
@@ -430,7 +382,6 @@ it.each([
   })
   const qm = ((step = 1), rig.journal())
   if (mode !== 'live') {
-    const providerIdentity = { provider: 'claude' as const, sessionId: 't', uuid: 'u' }
     rig.dispatch.mockResolvedValueOnce({ state: 'accepted', providerIdentity })
   }
   const claim = qm.claimAutomaticSubmission.bind(qm)
@@ -462,6 +413,25 @@ it.each([
   })
   const sent = rig.dispatch.mock.calls.some(([c]) => c.clientMessageId === handoffId)
   expect([attempts(), spawns(), fences[n - 1], sent]).toEqual([n, sp, fence, false])
+})
+
+it.each([
+  ['a recorded account', home('a'), 'accepted'],
+  ['no recorded account', undefined, 'rejected']
+] as const)('delivers a retry send to a child with %s only', async (_label, childHome, state) => {
+  let fenced: { messageId: string; home: unknown } | undefined
+  const { rig } = await claudeRetryRig({ childHome: () => (fenced ? childHome : home('a')) })
+  const session = rig.host.collaboratorsForTests().sessions.get(data.HOST_TEST_SESSION)!
+  const set = (f: typeof fenced) => void (fenced = f)
+  Object.defineProperty(session, 'retryFence', { configurable: true, get: () => fenced, set })
+  rig.dispatch.mockResolvedValueOnce({ state: 'accepted', providerIdentity })
+  vi.advanceTimersByTime(60_000)
+  await eventually(async () => {
+    const id = fenced?.messageId ?? ''
+    const sent = rig.dispatch.mock.calls.some(([c]) => c.clientMessageId === id)
+    expect([(await rig.submission(id))?.dispatchState, sent]).toEqual([state, !!childHome])
+  })
+  expect([fenced!.home, 'retryFence' in session]).toEqual([home('a'), false])
 })
 
 it('drains in-flight retry wave capsule writes before record-resume-markers on host teardown', async () => {

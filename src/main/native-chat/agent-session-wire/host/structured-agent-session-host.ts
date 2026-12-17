@@ -23,6 +23,7 @@ import { createStructuredAgentSessionRestartResume as createResume } from '../re
 import { structuredAgentSessionHostRestartResumeSurfaces as restartSurfaces } from '../recovery/structured-agent-session-restart-resume-wiring'
 import * as conversation from '../delivery/structured-agent-session-host-delivery'
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
+import { restartRetryHome } from '../delivery/structured-agent-session-input-readiness'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
@@ -97,10 +98,9 @@ export class StructuredAgentSessionHost {
       // Quit drains tracked starts before eviction so their children are stopped.
       trackStart: (start) => this.tasks.trackAttach(start),
       startProviderChild: (id, submission) => {
-        const home = this.restartResume.retryAccount(id, submission)
+        const home = restartRetryHome(this.sessions.get(id), submission.clientMessageId)
         return claimAgent(this.attachContext(), id, submission.clientMessageId, undefined, home)
       },
-      retryAccount: (id, submission) => this.restartResume.retryAccount(id, submission),
       readiness: (id, child) => this.runtimeState.startupAttempts.readiness(id, child),
       stopAgent: (id, ending) => this.lifetime.stopAgent(id, ending),
       clientDelivery: this.clientDelivery,
