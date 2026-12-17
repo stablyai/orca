@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -145,23 +145,36 @@ export function OrcaYamlApprovalRow({
   const pairedTrustError =
     isPairedHost && pairedTrustState.hostId === hostId && pairedTrustState.status === 'error'
   // Why 'archive': folders require repo-wide trust for archive scripts, matching delete checks.
-  const isApproved = useMemo(() => {
-    const trustedOrcaHooks: PersistedTrustedOrcaHooks = isPairedHost
-      ? pairedTrustState.hostId === hostId && pairedTrustState.trust
-        ? pairedTrustState.trust
-        : {}
-      : repoTrust
-        ? { [repoId]: repoTrust }
-        : {}
-    const trustRepos = isPairedHost ? [...reposForPairedHookTrustHost(repos, hostId)] : repos
-    return isDesktopHookRepoTrusted(
-      { repos: trustRepos, projectGroups, trustedOrcaHooks },
+  const desktopApproved = isDesktopHookRepoTrusted(
+    { repos, projectGroups, trustedOrcaHooks: repoTrust ? { [repoId]: repoTrust } : {} },
+    repoId,
+    'workspace',
+    'archive',
+    hostId
+  )
+  const serverApproved =
+    isPairedHost &&
+    pairedTrustState.hostId === hostId &&
+    pairedTrustState.trust !== null &&
+    isDesktopHookRepoTrusted(
+      {
+        repos: [...reposForPairedHookTrustHost(repos, hostId)],
+        projectGroups,
+        trustedOrcaHooks: pairedTrustState.trust
+      },
       repoId,
       'workspace',
       'archive',
       hostId
     )
-  }, [repos, projectGroups, isPairedHost, pairedTrustState, repoTrust, repoId, hostId])
+  const approvalBadge = (approved: boolean, scope?: string): React.JSX.Element => (
+    <Badge variant={approved ? 'success' : 'warning'}>
+      {scope && `${scope} · `}
+      {approved
+        ? t('components.settings.RepositoryHooksSection.orcaYamlApproved', 'Approved')
+        : t('components.settings.RepositoryHooksSection.orcaYamlNeedsApproval', 'Needs approval')}
+    </Badge>
+  )
   const clearOrcaHookTrustForRepo = appStoreActions.clearOrcaHookTrustForRepo
 
   const title = t(
@@ -224,26 +237,24 @@ export function OrcaYamlApprovalRow({
         <div className="min-w-0 space-y-1">
           <div className="flex flex-wrap items-center gap-2">
             <h5 className="text-sm font-semibold">{title}</h5>
+            {approvalBadge(
+              desktopApproved,
+              isPairedHost ? t('settings.project.secrets.localHost', 'This device') : undefined
+            )}
             {pairedTrustLoading ? (
               <Badge variant="outline">
                 {t('auto.components.settings.RepositoryHooksSection.673a7fd10e', 'Checking...')}
               </Badge>
-            ) : pairedTrustError ? null : isApproved ? (
-              <Badge variant="success">
-                {t('components.settings.RepositoryHooksSection.orcaYamlApproved', 'Approved')}
-              </Badge>
-            ) : (
-              <Badge variant="warning">
-                {t(
-                  'components.settings.RepositoryHooksSection.orcaYamlNeedsApproval',
-                  'Needs approval'
-                )}
-              </Badge>
-            )}
+            ) : isPairedHost && !pairedTrustError ? (
+              approvalBadge(
+                serverApproved,
+                t('auto.components.repo.repo.icon.d37b4e2641', 'Server')
+              )
+            ) : null}
           </div>
           <p className="text-xs text-muted-foreground">{description}</p>
         </div>
-        {isApproved ? (
+        {(desktopApproved || serverApproved) && (
           <Button
             type="button"
             variant="ghost"
@@ -256,7 +267,8 @@ export function OrcaYamlApprovalRow({
           >
             {t('components.settings.RepositoryHooksSection.revokeOrcaYamlApproval', 'Revoke')}
           </Button>
-        ) : (
+        )}
+        {!(isPairedHost ? serverApproved : desktopApproved) && (
           <Button
             type="button"
             variant="outline"
