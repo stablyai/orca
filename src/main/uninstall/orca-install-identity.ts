@@ -30,6 +30,8 @@ const ORCA_CASKS = ['orca', 'orca@rc']
 const CASKROOMS = ['/opt/homebrew/Caskroom', '/usr/local/Caskroom']
 const LINUX_PACKAGE_NAME = 'orca-ide'
 const LINUX_PACKAGE_EXECUTABLE = '/opt/Orca/orca-ide'
+// Casks/orca-linux.rb unpacks the AppImage into its Caskroom, under any Homebrew prefix.
+const LINUX_CASK = /\/Caskroom\/orca-linux\/[^/]+\//
 
 function pathExists(path: string): Promise<boolean> {
   return access(path).then(
@@ -151,6 +153,14 @@ export async function resolveOrcaInstallIdentity(
         ...none,
         installKind: 'linux-appimage',
         appPath: appImage,
+        otherOrcaBuildName: await hasLinuxPackage(input)
+      }
+    }
+    if (input.isPackaged && LINUX_CASK.test(input.exePath)) {
+      return {
+        installKind: 'linux-homebrew',
+        appPath: dirname(input.exePath),
+        removeAppCommand: 'brew uninstall --cask orca-linux',
         otherOrcaBuildName: await hasLinuxPackage(input)
       }
     }
