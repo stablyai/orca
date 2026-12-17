@@ -20,7 +20,6 @@ import { orcadActivationHostKey } from './orcad-activation-failure-note'
 import {
   describeOrcadLaunchBlocked,
   endOrcadLaunchBlockStreak,
-  ORCAD_LAUNCH_BLOCK_RETRY_LIMIT,
   orcadLaunchBlockClearsItself,
   orcadLaunchBlockedReason
 } from './orcad-launch-blocked'
@@ -36,6 +35,9 @@ vi.mock('../../ssh/remote-exec/remote-exec-command', async (original) => {
     ...actual,
     execCommand: async (_conn: unknown, command: string) => {
       // The slot launch guard refuses before spawning, as on a host it cannot prove ownerless.
+      if (transport.launchBlocked === 'GENERIC' && command.includes('nohup')) {
+        throw new Error('The connection to the host dropped.')
+      }
       if (transport.launchBlocked !== null && command.includes('nohup')) {
         throw actual.sshCommandExitError(
           command,
@@ -143,48 +145,46 @@ describe('recovery whose relaunch the slot guard refuses', () => {
     }
   )
 
-  it('surfaces a self-clearing refusal once it repeats, and starts counting again after any other answer', async () => {
+  it('surfaces self-clearing refusals on the same retained fence once 3 add up, and only a settled recovery resets the count', async () => {
     const named = { ...slot, conn: wslConn('wsl:Ubuntu') }
-    const codes = async (code: string, times: number): Promise<string[]> => {
-      const seen: string[] = []
-      for (let i = 0; i < times; i++) {
-        interruptedHost(code)
-        const refused = await recoverInterruptedOrcadActivation(named)
-        seen.push('code' in refused ? refused.code : refused.outcome)
-      }
-      return seen
+    // One host and one journal, retained by every refusal below: never rebuilt between attempts.
+    const host = interruptedHost('M1')
+    const attempt = async (blocked: string | null): Promise<string> => {
+      transport.launchBlocked = blocked
+      const result = await recoverInterruptedOrcadActivation(named)
+      return 'code' in result ? result.code : result.outcome
     }
     const retried = 'orcad_recovery_unverifiable'
     const surfaced = 'orcad_recovery_launch_blocked'
-    expect(await codes('M2', ORCAD_LAUNCH_BLOCK_RETRY_LIMIT + 1)).toEqual([
-      retried,
-      retried,
-      surfaced,
-      surfaced
-    ])
-    interruptedHost('M2')
+    expect(await attempt('M1')).toBe(retried)
+    // A run that may still be working (pending) keeps the count.
+    host.fenceFresh = true
+    expect(await attempt('M1')).toBe('orcad_recovery_transaction_still_fresh')
+    host.fenceFresh = false
+    // A generic unverifiable failure keeps it too.
+    expect(await attempt('GENERIC')).toBe(retried)
+    // Alternating codes still add up.
+    expect(await attempt('M2')).toBe(retried)
+    expect(await attempt('S1')).toBe(surfaced)
+    transport.launchBlocked = 'M1'
     const last = await recoverInterruptedOrcadActivation(named)
-    expect('reason' in last ? last.reason : '').toContain('3 times in a row')
-    expect('reason' in last ? last.reason : '').toContain('wsl --shutdown')
-    // A different refusal, or a recovery that settles, ends the streak.
-    expect(await codes('S1', 1)).toEqual([retried])
-    expect(await codes('M2', 1)).toEqual([retried])
-    interruptedHost(null)
-    await expect(recoverInterruptedOrcadActivation(named)).resolves.toMatchObject({
-      outcome: 'recovered'
-    })
-    expect(await codes('M2', 2)).toEqual([retried, retried])
+    const reason = 'reason' in last ? last.reason : ''
+    expect(reason).toContain('refused 3 times without a recovery in between')
+    expect(reason).toContain('wsl --shutdown')
+    expect(host.journal).not.toBeNull()
     // Each host counts on its own.
     expect(
-      await (async () => {
-        interruptedHost('M2')
-        const other = await recoverInterruptedOrcadActivation({
-          ...slot,
-          conn: wslConn('wsl:Debian')
-        })
-        return 'code' in other ? other.code : other.outcome
-      })()
+      await recoverInterruptedOrcadActivation({ ...slot, conn: wslConn('wsl:Debian') }).then(
+        (other) => ('code' in other ? other.code : other.outcome)
+      )
     ).toBe(retried)
+    // Once the launch is no longer refused, recovery settles and the count starts again.
+    expect(await attempt(null)).toBe('recovered')
+    expect(host.journal).toBeNull()
+    const again = interruptedHost('M1')
+    expect(again).not.toBe(host)
+    expect(await attempt('M1')).toBe(retried)
+    expect(await attempt('M2')).toBe(retried)
   })
 
   it.each(['P2', 'S2', 'U1', 'U2', 'U:REFUSED', 'F:MISSING_SOCK:11', 'F:OTHER:11'])(

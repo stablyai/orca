@@ -62,29 +62,29 @@ function describeCheck(reason: string): string {
     : `Orca could not prove that no earlier server still owns the server data folder (${which}, probe ${probe[2]})`
 }
 
-/** Consecutive identical self-clearing refusals on one host before they are surfaced as lasting. */
+/** Self-clearing refusals on one host, since its last settled recovery, before they are surfaced as lasting. */
 export const ORCAD_LAUNCH_BLOCK_RETRY_LIMIT = 3
 
 const RESTART_WSL =
   'for WSL, run wsl --shutdown, which also stops every other distro and Docker Desktop'
 
-const streaks = new Map<string, { reason: string; count: number }>()
+const streaks = new Map<string, number>()
 
 /**
  * Counts this refusal on `hostKey` and says whether it should still be retried silently: a
- * self-clearing code is, until it repeats ORCAD_LAUNCH_BLOCK_RETRY_LIMIT times in a row.
+ * self-clearing code is, until ORCAD_LAUNCH_BLOCK_RETRY_LIMIT of them (any mix, such as M1 then
+ * M2) have refused since the host's last settled recovery.
  */
 export function retryOrcadLaunchBlock(hostKey: string, reason: string): boolean {
   if (!orcadLaunchBlockClearsItself(reason)) {
     return false
   }
-  const last = streaks.get(hostKey)
-  const count = last?.reason === reason ? last.count + 1 : 1
-  streaks.set(hostKey, { reason, count })
+  const count = (streaks.get(hostKey) ?? 0) + 1
+  streaks.set(hostKey, count)
   return count < ORCAD_LAUNCH_BLOCK_RETRY_LIMIT
 }
 
-/** Any recovery answer other than a blocked launch ends that host's streak. */
+/** Only a settled recovery (nothing to recover, or recovered) ends that host's streak. */
 export function endOrcadLaunchBlockStreak(hostKey: string): void {
   streaks.delete(hostKey)
 }
@@ -95,7 +95,7 @@ export function describeOrcadLaunchBlocked(reason: string, retried = true): stri
     transient && retried
       ? `This usually clears by itself; connect again in a moment. If it keeps happening, restart the host (${RESTART_WSL}).`
       : // wsl --terminate keeps the WSL VM and its boot, so the same check refuses again; --shutdown restarts it.
-        `${transient ? `It refused the same way ${ORCAD_LAUNCH_BLOCK_RETRY_LIMIT} times in a row, so it is not clearing by itself. ` : ''}` +
+        `${transient ? `Launch checks that usually clear by themselves refused ${ORCAD_LAUNCH_BLOCK_RETRY_LIMIT} times without a recovery in between, so this is not clearing by itself. ` : ''}` +
         `Stop any orcad process left running on the host, or restart the host (${RESTART_WSL}), ` +
         'then connect again; Orca then finishes the interrupted activation.'
   return (

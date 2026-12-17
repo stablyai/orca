@@ -281,7 +281,7 @@ describeOnPosix.each(SHELLS)(
           standalone: ''
         }).join(' ')
         expect(guard).toContain(
-          'elif orcad_owner_ns_ended "$orcad_of" "$orcad_oh" "$orcad_omid"; then orcad_reclaim=1;'
+          'orcad_owner_ns_ended "$orcad_of" "$orcad_oh" "$orcad_omid" && return 0;'
         )
       })
       it('stays held while a process of ours is in its namespace', () => {
@@ -332,7 +332,7 @@ describeOnPosix('which launch-mutex owners the PID check judges', () => {
     }).join(' ')
     const definition = /orcad_owner_here\(\) \{.*?; \}; \}; \};/u.exec(commands)?.[0]
     expect(definition).toBeDefined()
-    expect(commands).toContain('if { orcad_owner_here "$orcad_oh" && {')
+    expect(commands).toContain('[ "$orcad_omm" = 1 ] && orcad_owner_here "$orcad_oh"; }; then')
     const script = `orcad_lboot='${lboot}'; orcad_pns='${pns}'; ${definition} orcad_owner_here '${owner}'`
     return spawnSync('/bin/sh', ['-c', script]).status ?? -1
   }

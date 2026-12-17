@@ -162,6 +162,11 @@ describeOnPosix('relaunch after an interrupted start in another boot or PID name
   })
 })
 
+// Some seds reject bytes that aren't valid UTF-8 under a UTF-8 locale, so the guard filters in C.
+// These stand-ins fail unless called that way, so the cases below also prove the C locale.
+const C_LOCALE_ONLY =
+  'sed() { [ "$LC_ALL" = C ] || return 9; command sed "$@"; }; tr() { [ "$LC_ALL" = C ] || return 9; command tr "$@"; }; '
+
 describeOnPosix('the data-root probe answer the guard echoes into its abort line', () => {
   it.each([
     ['an unknown token', 'echo WEIRD', 'OTHER'],
@@ -173,7 +178,9 @@ describeOnPosix('the data-root probe answer the guard echoes into its abort line
       'printf "ORCAD_LAUNCH_SPAWNED\\n4242\\nCLEAN\\n"',
       'CLEAN'
     ],
-    ['no output', ':', 'OTHER']
+    ['no output', ':', 'OTHER'],
+    ['an answer ending in CR LF', 'printf "warning\\r\\nUNKNOWN\\r\\n\\r\\n"', 'UNKNOWN'],
+    ['non-UTF-8 noise in a UTF-8 locale', 'printf "warn \\377\\376\\nBUSY\\n"', 'BUSY']
   ])('reduces %s to the known set', (_case, crossNsProbe, expected) => {
     const commands = posixSlotLaunchGuardCommands({
       ...GUARD_ARGS,
@@ -185,8 +192,8 @@ describeOnPosix('the data-root probe answer the guard echoes into its abort line
     expect(probeFn && abort).toBeTruthy()
     const run = spawnSync(
       '/bin/sh',
-      ['-c', `${probeFn} ${abort} orcad_guard_abort "F:$(orcad_ns_probe_fn):11"`],
-      { encoding: 'utf8' }
+      ['-c', `${C_LOCALE_ONLY}${probeFn} ${abort} orcad_guard_abort "F:$(orcad_ns_probe_fn):11"`],
+      { encoding: 'utf8', env: { ...process.env, LC_ALL: 'en_US.UTF-8', LANG: 'en_US.UTF-8' } }
     )
     expect(run.stdout).toBe(`ORCAD_LAUNCH_BLOCKED\nORCAD_LAUNCH_BLOCKED_REASON=F:${expected}:11\n`)
   })

@@ -66,9 +66,9 @@ export async function recoverInterruptedOrcadActivation(
   options: OrcadActivationRecoveryOptions,
   preRead?: OrcadActivationIdlePreRead
 ): Promise<OrcadActivationRecoveryResult> {
-  const seen = { launchBlocked: false }
-  const result = await recoverOnce(options, seen, preRead)
-  if (!seen.launchBlocked) {
+  const result = await recoverOnce(options, preRead)
+  // Pending and other unverifiable answers leave the host as fenced as before, so they keep the count.
+  if (result.outcome === 'none' || result.outcome === 'recovered') {
     endOrcadLaunchBlockStreak(launchBlockStreakKey(options))
   }
   return result
@@ -81,7 +81,6 @@ function launchBlockStreakKey(options: OrcadActivationRecoveryOptions): string {
 
 async function recoverOnce(
   options: OrcadActivationRecoveryOptions,
-  seen: { launchBlocked: boolean },
   preRead?: OrcadActivationIdlePreRead
 ): Promise<OrcadActivationRecoveryResult> {
   if (preRead?.transactionAbsent && preRead.fenceOpen) {
@@ -125,7 +124,6 @@ async function recoverOnce(
     if (blocked !== null) {
       // Retried unverifiable work would hit the same refusal on every connect; surface a lasting one,
       // and a self-clearing one once it repeats, so no caller retries it silently without end.
-      seen.launchBlocked = true
       const retry = retryOrcadLaunchBlock(launchBlockStreakKey(options), blocked)
       return {
         outcome: 'refused',

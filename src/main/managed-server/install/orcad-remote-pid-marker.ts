@@ -17,6 +17,7 @@ import {
 } from './orcad-remote-host-support'
 import { posixCurrentBootIdentityAssignment } from './remote-install-lock-boot-identity'
 import { posixEndedPidNamespaceShellFunction } from './orcad-ended-pid-namespace-shell'
+import { posixLaunchMutexOwnerGoneFunction } from './orcad-launch-mutex-owner'
 import { ORCAD_PROBE_ANSWERS, posixRelaunchProbeVerdictCases } from './orcad-relaunch-probe-verdict'
 
 // A slot's PID marker can be empty or garbled after a crash; these shell pieces write it safely and judge it fail-closed (#51014).
@@ -204,7 +205,7 @@ export function posixSlotLaunchGuardCommands(args: {
     `orcad_host_inst_file=${inData(HOST_INSTALLATION_FILENAME)}; orcad_keypair_file=${inData(E2EE_KEYPAIR_FILENAME)}; orcad_meta_file=${inData(PRIMARY_RUNTIME_METADATA_FILE)}; orcad_inst_lock=${inData(ORCAD_LOCK_FILE_NAME)};`,
     // Define once so WSL direct-exec commands stay well under MAX_COMMAND_LINE_CHARS.
     // The answer is the probe's last non-empty line (a runtime may warn on stdout first); only a known answer is echoed.
-    `orcad_ns_probe_fn() { orcad_npo=$( { ${args.crossNsProbe}; } | sed -n '/[^[:space:]]/h; \${x;p;}'); case "$orcad_npo" in ${ORCAD_PROBE_ANSWERS}) echo "$orcad_npo" ;; *) echo OTHER ;; esac; }; orcad_login_umask=$(umask); umask 077; ` +
+    `orcad_ns_probe_fn() { orcad_npo=$( { ${args.crossNsProbe}; } | LC_ALL=C tr -d '\\r' | LC_ALL=C sed -n '/[^[:space:]]/h; \${x;p;}'); case "$orcad_npo" in ${ORCAD_PROBE_ANSWERS}) echo "$orcad_npo" ;; *) echo OTHER ;; esac; }; orcad_login_umask=$(umask); umask 077; ` +
       `orcad_rfile_ready() { [ -s "$orcad_rfile" ] || return 1; [ "$(head -c ${ORCAD_READINESS_MAX_BYTES + 1} "$orcad_rfile" 2>/dev/null | wc -c)" -le ${ORCAD_READINESS_MAX_BYTES} ] || return 2; head -c ${ORCAD_READINESS_MAX_BYTES} "$orcad_rfile" 2>/dev/null | grep -q '"orca_server_ready"'; };`,
     'orcad_jstr() { sed -n \'s/.*"\'"$1"\'"[[:space:]]*:[[:space:]]*"\\([^"]*\\)".*/\\1/p\' ${2:+"$2"} 2>/dev/null | head -n 1; }; ' +
       'orcad_legacy_data_owned() { ' +
@@ -250,7 +251,7 @@ export function posixSlotLaunchGuardCommands(args: {
     // Single universal POSIX mutex (mkdir + host/boot/PID-scoped owner file + start-time identity + rmdir; no unmatched globs for zsh NOMATCH).
     'orcad_lock_claim() { orcad_oc=$(ls -1 "$1" 2>/dev/null | grep -c "^owner\\."); [ "${orcad_oc:-0}" -eq 1 ] && [ -e "$1/$orcad_ofile" ]; }; ' +
       'orcad_pstart() { if orcad_ps=$(cat "/proc/$1/stat" 2>/dev/null); then printf "%s\\n" "${orcad_ps##*") "}" | { read -r _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ orcad_p20 _ && printf "%s" "$orcad_p20"; }; else TZ=UTC LC_ALL=C ps -o lstart= -p "$1" 2>/dev/null; fi; }; ' +
-      `orcad_guard_abort() { printf "%s\\n%s=%s\\n" ${ORCAD_LAUNCH_BLOCKED_MARKER} ${ORCAD_LAUNCH_BLOCKED_REASON_KEY} "$1"; exit 1; }; orcad_owner_here() { [ -n "$orcad_lboot" ] && { [ "$1" = "$orcad_lboot" ] || { [ -n "$orcad_pns" ] && [ "\${1%:*}" = "\${orcad_lboot%:*}" ] && [ "\${1#*/}" = "$orcad_pns" ]; }; }; }; orcad_fin_boot() { [ -n "$orcad_lboot" ] && [ "$orcad_flk" = flock ] || return 0; orcad_pbt="$orcad_pid-boot.tmp.$$"; printf "%s\\n%s\\n" "$orcad_lboot" "$orcad_lmid" > "$orcad_pbt" 2>/dev/null && command mv -f "$orcad_pbt" "$orcad_pid-boot" 2>/dev/null || { rm -f "$orcad_pbt" 2>/dev/null; return 1; }; }; ` +
+      `orcad_guard_abort() { printf "%s\\n%s=%s\\n" ${ORCAD_LAUNCH_BLOCKED_MARKER} ${ORCAD_LAUNCH_BLOCKED_REASON_KEY} "$1"; exit 1; }; ${posixLaunchMutexOwnerGoneFunction(args.host, fileMtimeExpr)} orcad_owner_here() { [ -n "$orcad_lboot" ] && { [ "$1" = "$orcad_lboot" ] || { [ -n "$orcad_pns" ] && [ "\${1%:*}" = "\${orcad_lboot%:*}" ] && [ "\${1#*/}" = "$orcad_pns" ]; }; }; }; orcad_fin_boot() { [ -n "$orcad_lboot" ] && [ "$orcad_flk" = flock ] || return 0; orcad_pbt="$orcad_pid-boot.tmp.$$"; printf "%s\\n%s\\n" "$orcad_lboot" "$orcad_lmid" > "$orcad_pbt" 2>/dev/null && command mv -f "$orcad_pbt" "$orcad_pid-boot" 2>/dev/null || { rm -f "$orcad_pbt" 2>/dev/null; return 1; }; }; ` +
       'orcad_wstep() { sleep 0.05 2>/dev/null || sleep 1; }; ' +
       `${posixLaunchBootIdentityAssignment(args.host)} ${bootTimeAssignment} ${machineIdAssignment} ${localPathCheckFn} ` +
       'orcad_lnode=$(uname -n 2>/dev/null || :); orcad_lid=${orcad_lmid:-$orcad_lnode}; orcad_self_start=$(orcad_pstart "$$" 2>/dev/null || :); ' +
@@ -272,16 +273,7 @@ export function posixSlotLaunchGuardCommands(args: {
       'orcad_lp=${orcad_on##*.}; ' +
       'orcad_oh=$(head -n 1 "$orcad_of" 2>/dev/null); orcad_os=$(sed -n "2p" "$orcad_of" 2>/dev/null); orcad_omid=$(sed -n "3p" "$orcad_of" 2>/dev/null); orcad_oflk=$(sed -n "4p" "$orcad_of" 2>/dev/null); ' +
       'case "$orcad_lp" in "" | 0* | *[!0-9]* | ??????????* ) ;; * ) ' +
-      'orcad_reclaim=0; ' +
-      'if { orcad_owner_here "$orcad_oh" && { { [ -n "$orcad_lid" ] && [ "$orcad_omid" = "$orcad_lid" ]; } || { [ -z "$orcad_lmid" ] && orcad_path_is_local "$orcad_of"; }; }; } || { [ -z "$orcad_lboot" ] && [ -z "$orcad_oh" ] && orcad_path_is_local "$orcad_of"; }; then ' +
-      'orcad_pid_state "$orcad_lp"; orcad_lps=$?; ' +
-      'if [ "$orcad_lps" -eq 1 ]; then orcad_reclaim=1; ' +
-      'elif [ "$orcad_lps" -eq 0 ] && [ -n "$orcad_os" ]; then orcad_cs=$(orcad_pstart "$orcad_lp" 2>/dev/null); [ -n "$orcad_cs" ] && [ "$orcad_cs" != "$orcad_os" ] && orcad_reclaim=1; fi; ' +
-      // Kernel flock spans Linux PID namespaces: holding FD 9 proves a same-kernel local flock owner exited.
-      // Without flock on both sides, a same-kernel owner from an ended WSL PID namespace is still provably gone; otherwise require reboot.
-      `else if [ "$orcad_flk" = flock ] && [ "$orcad_oflk" = flock ] && [ -n "$orcad_lboot" ] && [ "\${orcad_oh%:*}" = "\${orcad_lboot%:*}" ] && orcad_path_is_local "$orcad_of"; then orcad_reclaim=1; ${args.host.os === 'darwin' ? '' : 'elif orcad_owner_ns_ended "$orcad_of" "$orcad_oh" "$orcad_omid"; then orcad_reclaim=1; '}` +
-      `else orcad_om=$(${fileMtimeExpr('orcad_of')}); ` +
-      'case "$orcad_om:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_om" -lt "$orcad_bt" ] && orcad_path_is_local "$orcad_of" && orcad_reclaim=1 ;; esac; fi; fi; ' +
+      'orcad_reclaim=0; orcad_owner_gone && orcad_reclaim=1; ' +
       'if [ "$orcad_reclaim" = 1 ]; then rm -f "$orcad_of" 2>/dev/null; rmdir "$orcad_ldir" 2>/dev/null; fi;; esac; done; fi; ' +
       'if [ "$orcad_seen" = 0 ] && [ -d "$orcad_ldir" ]; then ' +
       'orcad_lempty=$((orcad_lempty + 1)); [ "$orcad_lempty" -ge 5 ] && { rmdir "$orcad_ldir" 2>/dev/null; orcad_lempty=0; }; fi; fi; ' +
