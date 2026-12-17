@@ -94,7 +94,7 @@ export function MobileNativeChatLiveLine({
               {label}
             </Text>
             {reasoning ? (
-              <View style={open ? styles.caretOpen : undefined}>
+              <View style={[styles.rowEnd, open && styles.caretOpen]}>
                 <ChevronRight
                   size={TRANSCRIPT_CHEVRON_SIZE * fontScale}
                   color={colors.textMuted}
@@ -145,6 +145,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     flexShrink: 1
   },
+  rowEnd: { marginLeft: 'auto' },
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },
