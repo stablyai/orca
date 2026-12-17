@@ -14,7 +14,7 @@ import {
   type WechatBotCredential
 } from './wechat-credential-store'
 import { WechatBridge } from './wechat-bridge'
-import { WechatRouter } from './wechat-router'
+import { WechatRouter, type WechatInboundOutcome } from './wechat-router'
 import { WechatPoller, type WechatInboundMessage } from './wechat-poller'
 import { defaultWechatStatePath, WechatStateStore } from './wechat-state-store'
 import { wechatConnectorOn } from './wechat-switch'
@@ -292,10 +292,10 @@ export class WechatHostService {
     return stored.ownerUserId
   }
 
-  private async handleInbound(message: WechatInboundMessage): Promise<boolean> {
+  private async handleInbound(message: WechatInboundMessage): Promise<WechatInboundOutcome> {
     const credential = this.botsCache.get(message.wechatBotId)
     if (!credential) {
-      return false
+      return 'ignored'
     }
     return this.router.handleMessage(credential, message)
   }

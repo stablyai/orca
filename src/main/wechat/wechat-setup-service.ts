@@ -60,6 +60,9 @@ let setupChain: Promise<unknown> = Promise.resolve()
 /** Thrown inside the serialized bot update when the link cap fails against current state. */
 class WechatLinkLimitError extends Error {}
 
+/** Thrown when a replacement target is gone from the record by the time the update runs. */
+class WechatReplacementMissingError extends Error {}
+
 export async function connectWechatBot(
   initialHost: WechatHostService | null,
   updateBot: UpdateBotFn,
@@ -149,6 +152,14 @@ async function connectWechatBotOnce(
     return { status: 'failed', error: 'cancelled' }
   }
   const host = initialHost ?? (await recovery!.overwriteAndStart(credInput))
+  // Two recoveries queued before either commits can both see a null host; the recovered store
+  // is the fresh source of truth, so the second must not save over the first's binding.
+  if (!initialHost) {
+    const recovered = await host.credentialStore.getBot(wechatBotId)
+    if (recovered && recovered.botId !== params.botId) {
+      return { status: 'failed', error: 'wechat_bot_owned' }
+    }
+  }
   const saved = await host.credentialStore.saveBot(credInput)
 
   // Update the bot record: add or replace the wechatBots entry.
@@ -159,6 +170,14 @@ async function connectWechatBotOnce(
       const kept = botWechatBots(saved).filter(
         (wx) => wx.wechatBotId !== wechatBotId && wx.wechatBotId !== params.replaceWechatBotId
       )
+      // A replacement target that another queued request already removed must fail here rather
+      // than append a second link for the same old account.
+      if (
+        params.replaceWechatBotId &&
+        !botWechatBots(saved).some((wx) => wx.wechatBotId === params.replaceWechatBotId)
+      ) {
+        throw new WechatReplacementMissingError()
+      }
       // The cap is rechecked against the current record inside the serialized write: two queued
       // setups can both pass the early snapshot check, but only one may append to this bot.
       if (!params.replaceWechatBotId && kept.length >= 8) {
@@ -184,7 +203,12 @@ async function connectWechatBotOnce(
     ).catch(() => undefined)
     return {
       status: 'failed',
-      error: error instanceof WechatLinkLimitError ? BOT_WECHAT_LINK_LIMIT : 'bot_update_failed'
+      error:
+        error instanceof WechatLinkLimitError
+          ? BOT_WECHAT_LINK_LIMIT
+          : error instanceof WechatReplacementMissingError
+            ? 'wechat_bot_not_found'
+            : 'bot_update_failed'
     }
   }
 

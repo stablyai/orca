@@ -51,7 +51,7 @@ describe('WechatPoller checkpointing', () => {
       stateStore: store,
       onInbound: async (message) => {
         seen.push(message)
-        return true
+        return 'admitted'
       },
       // The loop otherwise spins on empty microtasks; stop it once it is connected.
       onStateChanged: (state) => {
@@ -89,7 +89,7 @@ describe('WechatPoller checkpointing', () => {
 
   it('rejects group messages before dispatch', async () => {
     const store = stateStore()
-    const onInbound = vi.fn(async () => true)
+    const onInbound = vi.fn(async () => 'admitted' as const)
     const poller = new WechatPoller({
       wechatBotId: WECHAT_BOT_ID,
       client: {
@@ -128,7 +128,7 @@ describe('WechatPoller checkpointing', () => {
         })
       } as unknown as WechatApiClient,
       stateStore: store,
-      onInbound: async () => true,
+      onInbound: async () => 'admitted',
       // The empty-batch loop is microtask-only; stop it once the pause has resumed.
       onStateChanged: (state) => {
         if (state === 'connected') {
@@ -156,7 +156,7 @@ describe('WechatRouter revocation', () => {
       members: [],
       wechatBots: []
     } as unknown as Bot
-    const onAuthorizedMessage = vi.fn(async () => true)
+    const onAuthorizedMessage = vi.fn(async () => 'admitted' as const)
     const router = new WechatRouter({
       getBot: () => bot,
       onAuthorizedMessage
@@ -177,7 +177,7 @@ describe('WechatRouter revocation', () => {
       members: [],
       wechatBots: [{ wechatBotId: WECHAT_BOT_ID, ownerUserId: 'owner-1' }]
     } as unknown as Bot
-    const onAuthorizedMessage = vi.fn(async () => true)
+    const onAuthorizedMessage = vi.fn(async () => 'admitted' as const)
     const router = new WechatRouter({
       getBot: () => bot,
       onAuthorizedMessage

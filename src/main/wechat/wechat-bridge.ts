@@ -11,6 +11,7 @@ import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
 import type { Automation } from '../../shared/automations/automation-definition'
 import { wechatConversationExternalId, wechatReplyAccount } from './wechat-addressing'
 import type { WechatRoutedMessage } from './wechat-router'
+import type { WechatInboundOutcome } from './wechat-router'
 import { WechatReplyDrainer } from './wechat-reply-drainer'
 import { WechatAttachmentAdapter } from './wechat-attachments'
 import type { WechatApiClient } from './wechat-api-client'
@@ -40,7 +41,7 @@ type WechatRouterLike = {
   handleMessage: (
     app: WechatRoutedMessage['app'],
     message: WechatRoutedMessage['message']
-  ) => Promise<boolean>
+  ) => Promise<WechatInboundOutcome>
 }
 
 export class WechatBridge {
@@ -49,6 +50,8 @@ export class WechatBridge {
   private unwatch: (() => void) | null = null
   private readonly triggerRetries = new Map<string, number>()
   private readonly retryTimers = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Bumped per account on clearBot so a retry scheduled before a disconnect knows it is stale. */
+  private readonly botGenerations = new Map<string, number>()
 
   constructor(deps: WechatBridgeDeps) {
     this.deps = deps
@@ -82,6 +85,7 @@ export class WechatBridge {
 
   clearBot(wechatBotId: string): void {
     this.drainer.clearBot(wechatBotId)
+    this.botGenerations.set(wechatBotId, (this.botGenerations.get(wechatBotId) ?? 0) + 1)
     // A disconnect also stops the deferred automation retries that still hold this account's
     // events: they must not admit new work after the link is revoked.
     const prefix = `${wechatBotId}:`
@@ -103,12 +107,12 @@ export class WechatBridge {
     void this.drainer.drain()
   }
 
-  /** Returns whether the message reached a conversation: a refused start or a binding that moved
-   *  mid-flight leaves the poller's seen mark and context store untouched. */
-  async dispatchInbound(routed: WechatRoutedMessage): Promise<boolean> {
+  /** What one inbound message became: a refused start or a binding that moved mid-flight leaves
+   *  the poller's seen mark and context store untouched, and re-delivers the message. */
+  async dispatchInbound(routed: WechatRoutedMessage): Promise<WechatInboundOutcome> {
     const seam = this.deps.seam()
     if (!seam) {
-      return false
+      return 'refused'
     }
     this.startWatching()
     const { app, bot, message, role } = routed
@@ -134,7 +138,7 @@ export class WechatBridge {
     // A disconnect during the download detaches the client: admitting after it would start a
     // conversation and automations for a bot the owner just unlinked.
     if (this.deps.getClient(app.wechatBotId) !== client) {
-      return false
+      return 'refused'
     }
     const asker: ConnectorAsker = {
       userId: message.fromUserId,
@@ -158,6 +162,9 @@ export class WechatBridge {
     // then would speak for a bot the owner just disconnected, so send it only while live.
     if (this.deps.getClient(app.wechatBotId) === client) {
       this.sendReceipt(client, message.fromUserId, message.contextToken, delivery)
+      // Automation matching is gated on the same live check: a disconnect or same-account
+      // re-setup during the delivery wait must not admit a first handoff for the old actor.
+      void this.runMessageTriggers(routed)
     }
     if (delivery.outcome === 'refused') {
       console.warn('[wechat] conversation start refused', {
@@ -165,8 +172,7 @@ export class WechatBridge {
         reason: delivery.reason
       })
     }
-    void this.runMessageTriggers(routed)
-    return delivery.outcome !== 'refused'
+    return delivery.outcome === 'refused' ? 'refused' : 'admitted'
   }
 
   /** A wechat.message rule this bot owns: the admitted message is its event, run like any trigger. */
@@ -175,6 +181,7 @@ export class WechatBridge {
     if (!run) {
       return
     }
+    const generation = this.botGenerations.get(routed.app.wechatBotId) ?? 0
     for (const automation of this.deps.automations?.() ?? []) {
       if (!automation.enabled || automation.bot?.botId !== routed.bot.id) {
         continue
@@ -209,7 +216,7 @@ export class WechatBridge {
           })
           .catch((error: unknown) => {
             console.warn('[wechat] automation run failed', { automationId: automation.id, error })
-            this.retryTrigger(automation.id, event, routed.app.wechatBotId)
+            this.retryTrigger(automation.id, event, routed.app.wechatBotId, generation)
           })
       }
     }
@@ -219,7 +226,17 @@ export class WechatBridge {
    *  message, so the event must not be lost to a one-off admission failure. */
   /** Retries are scoped to one event of one automation: a success clears its counter, and each
    *  event keeps its own budget instead of sharing one per automation. */
-  private retryTrigger(automationId: string, event: AutomationRunEvent, wechatBotId: string): void {
+  private retryTrigger(
+    automationId: string,
+    event: AutomationRunEvent,
+    wechatBotId: string,
+    generation: number
+  ): void {
+    // A disconnect after the failure bumped the generation: the old event must not schedule a
+    // new timer that re-admits work under the revoked link.
+    if ((this.botGenerations.get(wechatBotId) ?? 0) !== generation) {
+      return
+    }
     const retryKey = `${wechatBotId}:${automationId}:${event.key}`
     const attempt = (this.triggerRetries.get(retryKey) ?? 0) + 1
     if (attempt > 3) {
@@ -235,7 +252,7 @@ export class WechatBridge {
           .then(() => {
             this.triggerRetries.delete(retryKey)
           })
-          .catch(() => this.retryTrigger(automationId, event, wechatBotId))
+          .catch(() => this.retryTrigger(automationId, event, wechatBotId, generation))
       },
       1_000 * 2 ** (attempt - 1)
     )

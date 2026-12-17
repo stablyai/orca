@@ -7,6 +7,7 @@ import {
 import type { WechatApiClient } from './wechat-api-client'
 import { isStaleWechatTokenError, type WechatInboundMedia } from './wechat-api-client'
 import type { WechatStateStore } from './wechat-state-store'
+import type { WechatInboundOutcome } from './wechat-router'
 
 const RETRY_DELAY_MS = 2_000
 const BACKOFF_AFTER_CONSECUTIVE_FAILURES = 3
@@ -36,7 +37,7 @@ export type WechatPollerDeps = {
   wechatBotId: string
   client: WechatApiClient
   stateStore: WechatStateStore
-  onInbound: (message: WechatInboundMessage) => Promise<boolean>
+  onInbound: (message: WechatInboundMessage) => Promise<WechatInboundOutcome>
   onStateChanged?: (state: WechatPollState, error?: string) => void
   now?: () => number
 }
@@ -93,13 +94,19 @@ export class WechatPoller {
         if (this.status.state !== 'connected') {
           this.setStatus('connected')
         }
+        let refused = false
         for (const message of resp.msgs ?? []) {
           // A stop mid-batch fences the remainder: the successor owns the account now, so an
           // item the predecessor fetched must not reach its conversation or automation.
           if (this.stopped) {
             break
           }
-          await this.handleMessage(message)
+          const outcome = await this.handleMessage(message)
+          // A temporary seam/client refusal keeps the cursor where it was, so the message is
+          // re-delivered instead of lost to a batch that advanced past it.
+          if (outcome === 'refused') {
+            refused = true
+          }
         }
         // Backoff resets only once the whole batch is admitted: a message that keeps throwing
         // must keep growing the delay instead of retrying the same batch every two seconds.
@@ -109,7 +116,7 @@ export class WechatPoller {
         // batch, and a message marked seen is one that reached the conversation.
         // A stopped poller (a replacement took over) must not commit its older cursor over the
         // newer one.
-        if (resp.get_updates_buf && !this.stopped) {
+        if (resp.get_updates_buf && !this.stopped && !refused) {
           this.deps.stateStore.setGetUpdatesBuf(this.deps.wechatBotId, resp.get_updates_buf)
         }
       } catch (error) {
@@ -147,25 +154,25 @@ export class WechatPoller {
       file_item?: { file_name?: string; media?: WechatInboundMedia }
     }[]
     context_token?: string
-  }): Promise<void> {
+  }): Promise<WechatInboundOutcome> {
     // Only USER messages from a user id; the bot's own sends come back as message_type 2.
     if (message.message_type !== undefined && message.message_type !== 1) {
-      return
+      return 'ignored'
     }
     // v1 answers direct chats only; a group_id means the message came from a group, so it is
     // refused before its context is stored or it is dispatched as a private prompt.
     if (message.group_id) {
-      return
+      return 'ignored'
     }
     const fromUserId =
       message.from_user_id === undefined ? undefined : String(message.from_user_id).trim()
     const messageId =
       message.message_id === undefined ? undefined : String(message.message_id).trim()
     if (!fromUserId || !messageId) {
-      return
+      return 'ignored'
     }
     if (this.deps.stateStore.isSeen(this.deps.wechatBotId, messageId)) {
-      return
+      return 'ignored'
     }
     const text = (message.item_list ?? [])
       .filter((item) => item.type === 1 || item.text_item)
@@ -177,9 +184,9 @@ export class WechatPoller {
     if (!text && media.length === 0) {
       // An intentional terminal rejection: nothing to admit, so it is never retried.
       this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
-      return
+      return 'ignored'
     }
-    const admitted = await this.deps.onInbound({
+    const outcome = await this.deps.onInbound({
       wechatBotId: this.deps.wechatBotId,
       messageId,
       fromUserId,
@@ -190,7 +197,7 @@ export class WechatPoller {
     // Context is stored only for admitted senders: a rejected sender must not leave an entry in
     // the per-sender map, and a refused conversation must not consume the retryable seen mark.
     // A stop mid-delivery commits nothing either, so both context writes check it as well.
-    if (admitted && message.context_token && !this.stopped) {
+    if (outcome === 'admitted' && message.context_token && !this.stopped) {
       this.deps.stateStore.setContextToken(this.deps.wechatBotId, fromUserId, message.context_token)
       this.deps.stateStore.setMessageContextToken(
         this.deps.wechatBotId,
@@ -200,9 +207,10 @@ export class WechatPoller {
     }
     // Seen only after the message is admitted; a failure above leaves it retryable. A stopped
     // poller commits nothing, so a replacement's newer state stands.
-    if (admitted && !this.stopped) {
+    if (outcome === 'admitted' && !this.stopped) {
       this.deps.stateStore.markSeen(this.deps.wechatBotId, messageId)
     }
+    return outcome
   }
 
   private extractMedia(

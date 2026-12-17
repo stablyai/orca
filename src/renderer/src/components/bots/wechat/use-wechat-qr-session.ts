@@ -64,6 +64,15 @@ export function useWechatQrSession(
   callsRef.current = calls
   const onConnectedRef = useRef(onConnected)
   onConnectedRef.current = onConnected
+  const mountedRef = useRef(true)
+  useEffect(
+    () => () => {
+      mountedRef.current = false
+    },
+    []
+  )
+  // Bumped when a PIN submission leaves the session pending, so the poll effect restarts.
+  const [pollKick, setPollKick] = useState(0)
   const refreshForExpiryRef = useRef<() => Promise<void>>(async () => {})
 
   const cancel = useCallback(() => {
@@ -80,7 +89,12 @@ export function useWechatQrSession(
     setError(null)
     setExpired(false)
     setVerifyCode('')
-    const res = await callsRef.current.startQr({ botId: bot.id })
+    const res = await callsRef.current.startQr({
+      botId: bot.id,
+      // The first scan of a targeted reconnect must carry the target too, or a different
+      // account binds as an extra link instead of replacing the old one.
+      ...(replaceWechatBotId ? { replaceWechatBotId } : {})
+    })
     if (!res.ok) {
       setError('generic')
       throw new Error(botErrorMessage(res.error))
@@ -93,7 +107,7 @@ export function useWechatQrSession(
     setPhase('waiting')
     pollDelayRef.current = QR_POLL_BASE_MS
     pollFailuresRef.current = 0
-  }, [bot.id, cancel])
+  }, [bot.id, cancel, replaceWechatBotId])
 
   // A lapsed code is swapped for a fresh one; the owner keeps scanning until the bind sticks.
   const refreshForExpiry = useCallback(async () => {
@@ -163,8 +177,9 @@ export function useWechatQrSession(
       const res = await callsRef.current.pollQr({ sessionId })
       if (!alive) {
         // Local expiry does not cancel the host's request: a confirmation that lands after
-        // expiry still linked the bot, so reconcile instead of discarding the result.
-        if (res.ok && res.value.status === 'connected') {
+        // expiry still linked the bot, so reconcile instead of discarding the result. An
+        // unmounted dialog must not run its closure and close another connector's dialog.
+        if (mountedRef.current && res.ok && res.value.status === 'connected') {
           onConnectedRef.current()
         }
         return
@@ -212,7 +227,7 @@ export function useWechatQrSession(
       alive = false
       window.clearTimeout(pollTimer)
     }
-  }, [qrActive, sessionId])
+  }, [qrActive, sessionId, pollKick])
 
   const submitVerifyCode = useCallback(async () => {
     if (sessionId === null || !verifyCode.trim()) {
@@ -252,6 +267,8 @@ export function useWechatQrSession(
     setPhase('waiting')
     setVerifyCode('')
     setVerifyCodeError(null)
+    // A pending answer after the PIN leaves no scheduled poll; restart it via the kick.
+    setPollKick((current) => current + 1)
   }, [sessionId, verifyCode, t])
 
   useEffect(() => cancel, [cancel])
