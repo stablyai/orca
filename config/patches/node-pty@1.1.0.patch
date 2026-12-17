@@ -709,7 +709,7 @@ index c53e086b4968d6fb0bf601ace3a813809433fedb..7b5d219c2188df0eaaf9ff7b2aff7ef8
  
  interface IConptyProcess {
 diff --git a/src/unix/pty.cc b/src/unix/pty.cc
-index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..17a92b08abeee143ca67500e900d7d9e423ae977 100644
+index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..89cd6f9c96d5f70eb6c9955270b062ef3b90d56d 100644
 --- a/src/unix/pty.cc
 +++ b/src/unix/pty.cc
 @@ -23,8 +23,11 @@
@@ -990,7 +990,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..17a92b08abeee143ca67500e900d7d9e
  
    for (; count < 3; count++) {
      low_fds[count] = posix_openpt(O_RDWR);
-@@ -706,81 +844,525 @@ pty_posix_spawn(char** argv, char** env,
+@@ -706,81 +844,527 @@ pty_posix_spawn(char** argv, char** env,
                POSIX_SPAWN_SETSID;
    *master = posix_openpt(O_RDWR);
    if (*master == -1) {
@@ -1415,20 +1415,14 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..17a92b08abeee143ca67500e900d7d9e
 +  static Napi::Promise Queue(Napi::Env env, std::shared_ptr<OrcaProcessRead> read) {
 +    // A worker can exit mid-read. Serialize finalization with posting the result, never with the syscall.
 +    read->reply_ = Reply::New(env, "OrcaProcessRead", 0, 1, read.get(),
-+        [read](Napi::Env, void*, OrcaProcessRead*) {
-+          std::lock_guard<std::mutex> lock(read->mutex_);
-+          read->closed_ = true;
-+        });
++        [read](Napi::Env, void*, OrcaProcessRead*) { read->Finish(false); });
 +    dispatch_async(dispatch_get_global_queue(QOS_CLASS_DEFAULT, 0), ^{
 +      try {
 +        read->Execute();
 +      } catch (const std::exception& error) {
 +        read->SetError(error.what());
 +      }
-+      std::lock_guard<std::mutex> lock(read->mutex_);
-+      if (!read->closed_ && read->reply_.NonBlockingCall() != napi_closing) {
-+        read->reply_.Release();
-+      }
++      read->Finish(true);
 +    });
 +    return read->deferred_.Promise();
 +  }
@@ -1440,6 +1434,14 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..17a92b08abeee143ca67500e900d7d9e
 +  Napi::Promise::Deferred deferred_;
 +
 + private:
++  void Finish(bool deliver) {
++    std::lock_guard<std::mutex> lock(mutex_);
++    if (!replyPending_) return;
++    replyPending_ = false;
++    // napi_closing already consumes the thread reference.
++    if (!deliver || reply_.NonBlockingCall() != napi_closing) reply_.Release();
++  }
++
 +  static void Complete(Napi::Env env, Napi::Function, OrcaProcessRead* read, void*) {
 +    if (env == nullptr) return;
 +    if (read->error_.empty()) {
@@ -1451,7 +1453,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..17a92b08abeee143ca67500e900d7d9e
 +
 +  using Reply = Napi::TypedThreadSafeFunction<OrcaProcessRead, void, Complete>;
 +  Reply reply_;
-+  bool closed_ = false;
++  bool replyPending_ = true;
 +  std::mutex mutex_;
 +  std::string error_;
 +};
@@ -1542,7 +1544,7 @@ index 7b4b9e1f990fbf95b51528bb56dc9717f5b87532..17a92b08abeee143ca67500e900d7d9e
  }
  #endif
  
-@@ -788,11 +1370,201 @@ done:
+@@ -788,11 +1372,201 @@ done:
   * Init
   */
  
