@@ -13,27 +13,22 @@ import type { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import { DaemonPtyRouter } from '../routing/daemon-pty-router'
 import { safeCallback } from '../../launch/daemon-cleanup-probes'
 import { cleanupDaemonForProtocol } from '../../launch/daemon-protocol-cleanup'
-import {
-  assertRestartSpawnerOwner,
-  runCoalescedDaemonRestart,
-  type RestartOptions,
-  type RestartDaemonResult
-} from './daemon-restart-state'
-import {
-  createRestartedProvider,
-  createRestartIncumbentReplacedHandler,
-  teardownRestartTargetIfStillOwned
-} from './daemon-restart-teardown'
-export { createRestartedProvider }
+import * as restartState from './daemon-restart-state'
+import * as restartTeardown from './daemon-restart-teardown'
+export const createRestartedProvider = restartTeardown.createRestartedProvider
 import { clearSeveredDaemon, getSeveredDaemon } from './daemon-host-image-state'
 import { sameEndpointIdentity } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import { PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 
-export async function restartDaemon(options: RestartOptions = {}): Promise<RestartDaemonResult> {
-  return runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
+export async function restartDaemon(
+  options: restartState.RestartOptions = {}
+): Promise<restartState.RestartDaemonResult> {
+  return restartState.runCoalescedDaemonRestart(options, () => runRestartDaemon(options))
 }
 
-async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonResult> {
+async function runRestartDaemon(
+  options: restartState.RestartOptions
+): Promise<restartState.RestartDaemonResult> {
   const startLifecycleEpoch = daemonState.getDaemonLifecycleEpoch()
   const startShutdownSeq = daemonState.getFullDaemonShutdownSeq()
   const isRestartCanceled = (): boolean =>
@@ -160,7 +155,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     : undefined
   assertActive()
   // Check for a concurrent fresh owner before resetting throttle state or stopping fallback PTYs.
-  await assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
+  await restartState.assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
   // Manual restart explicitly clears crash-loop containment so the UI can recover a wedged host.
   currentSpawner.resetRespawnWindow()
   const fallbackKilledCount =
@@ -189,7 +184,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     notified = true
     safeCallback(() => lifecycle.noteDaemonIncarnationProvenStopped(currentSpawner, expectedOwner))
     noteStopped()
-    teardownRestartTargetIfStillOwned({
+    restartTeardown.teardownRestartTargetIfStillOwned({
       expectedOwner,
       currentOnly,
       currentAdapter,
@@ -229,15 +224,23 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     const relayCleanup = targeted ? { killedCount: 0, failure: undefined } : await cleanupRelay()
 
     assertActive()
-    await assertRestartSpawnerOwner(currentSpawner, expectedOwner, handle, assertActive)
+    await restartState.assertRestartSpawnerOwner(
+      currentSpawner,
+      expectedOwner,
+      handle,
+      assertActive
+    )
+    const knownOwner = lifecycle.getKnownGuardOwner(currentSpawner, expectedOwner)
     currentSpawner.resetHandle()
     const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled, {
       restartOwnerStopped: primaryCleanup.cleaned,
-      onIncumbentReplaced: createRestartIncumbentReplacedHandler({
+      knownOwner,
+      onIncumbentReplaced: restartTeardown.createRestartIncumbentReplacedHandler({
         expectedOwner,
         retireIncarnation: (id, opts) =>
           lifecycle.noteDaemonIncarnationRetiredByRestart(currentSpawner, id, opts),
         markProvenStopped: (id) => lifecycle.noteDaemonIncarnationProvenStopped(currentSpawner, id),
+        onUnprovenLiveOwner: (id) => lifecycle.noteDaemonUnprovenLiveOwner(currentSpawner, id),
         onExpectedStopped: endPrimaryStoppedHost
       })
     })
@@ -259,7 +262,7 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     await newCurrent.establishLifecycleLease()
     adoption.releaseDaemonAdoptionLease(currentSpawner.getHandle())
     assertActive()
-    newProvider = createRestartedProvider(currentAdapter, newCurrent, runtimeDir)
+    newProvider = restartTeardown.createRestartedProvider(currentAdapter, newCurrent, runtimeDir)
     if (newProvider instanceof DaemonPtyRouter) {
       await newProvider.discoverLegacySessions()
     }

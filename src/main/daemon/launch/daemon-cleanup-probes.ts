@@ -1,25 +1,12 @@
 import { readFile } from 'node:fs/promises'
 import { parseDaemonPidFile } from '../endpoint/identity/daemon-pid-file-parse'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
-import {
-  isTargetDaemonProcessExited,
-  waitForDaemonEndpointAndProcessDeadStatus,
-  waitForShutdownExitOrTakeover,
-  waitForTargetProcessExit
-} from './daemon-endpoint-exit-wait'
+import * as exitWait from './daemon-endpoint-exit-wait'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
-import {
-  endpointIsProvenDead,
-  probeSocketConnect
-} from '../endpoint/publication/daemon-endpoint-probe'
+import * as probe from '../endpoint/publication/daemon-endpoint-probe'
 import { getDaemonExitClassification, takeLastDaemonExit } from './daemon-exit-record'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
-import {
-  DAEMON_UNAVAILABLE_RECONNECT_MESSAGE,
-  DaemonConnectionLostError,
-  DaemonProtocolError,
-  DaemonRequestTimeoutError
-} from '../protocol/daemon-errors'
+import * as errors from '../protocol/daemon-errors'
 
 import type {
   CleanupDaemonForProtocolOptions,
@@ -53,7 +40,7 @@ export async function verifyUnackedShutdownExit(params: {
     throw params.error
   }
   const waitStartedAt = Date.now()
-  const waitResult = await waitForShutdownExitOrTakeover(
+  const waitResult = await exitWait.waitForShutdownExitOrTakeover(
     params.socketPath,
     params.pidPath,
     params.observedPid,
@@ -64,11 +51,16 @@ export async function verifyUnackedShutdownExit(params: {
   // Let any already-reaped local child 'exit' callback fire before refreshing exit proof and classification.
   await new Promise<void>((resolve) => setImmediate(resolve))
   let targetExited =
-    waitResult.targetExited || isTargetDaemonProcessExited(params.observedPid, params.target)
+    waitResult.targetExited ||
+    exitWait.isTargetDaemonProcessExited(params.observedPid, params.target)
   if (!targetExited && waitResult.status === 'replaced') {
     // On lost-reply takeover, honor the full shutdown drain budget so a draining incumbent still completes teardown.
     const remainingMs = Math.max(0, DAEMON_SELF_SHUTDOWN_WAIT_MS - (Date.now() - waitStartedAt))
-    targetExited = await waitForTargetProcessExit(params.observedPid, params.target, remainingMs)
+    targetExited = await exitWait.waitForTargetProcessExit(
+      params.observedPid,
+      params.target,
+      remainingMs
+    )
   }
   if (!targetExited) {
     if (waitResult.status === 'replaced') {
@@ -117,7 +109,7 @@ export async function settleNonIdleShutdownExit(params: {
 }): Promise<void> {
   const stopInfo = { killedRelayCount: params.killedRelayCount }
   if (!params.unackedShutdownVerified) {
-    const waitResult = await waitForShutdownExitOrTakeover(
+    const waitResult = await exitWait.waitForShutdownExitOrTakeover(
       params.socketPath,
       params.pidPath,
       params.observedPid,
@@ -130,14 +122,15 @@ export async function settleNonIdleShutdownExit(params: {
     )
     await new Promise<void>((resolve) => setImmediate(resolve))
     let targetExited =
-      waitResult.targetExited || isTargetDaemonProcessExited(params.observedPid, params.target)
+      waitResult.targetExited ||
+      exitWait.isTargetDaemonProcessExited(params.observedPid, params.target)
     if (waitResult.status !== 'exited') {
       if (params.shutdownAccepted && (targetExited || waitResult.status === 'replaced')) {
         // A acknowledged shutdown and released the endpoint to a successor; retire telemetry immediately.
         safeCallback(params.options?.onShutdownAccepted)
       }
       if (!targetExited && params.shutdownAccepted && waitResult.status === 'replaced') {
-        targetExited = await waitForTargetProcessExit(
+        targetExited = await exitWait.waitForTargetProcessExit(
           params.observedPid,
           params.target,
           DAEMON_SELF_SHUTDOWN_WAIT_MS
@@ -170,11 +163,11 @@ export async function probePreConnectCleanupResult(params: {
   preProbeLegacyPid: { owner: { pid: number }; contents: string } | null
   options?: CleanupDaemonForProtocolOptions
 }): Promise<OrphanedDaemonCleanupResult | null> {
-  const probe = await probeSocketConnect(params.socketPath)
+  const probeOutcome = await probe.probeSocketConnect(params.socketPath)
   const target = typeof params.expectedOwner === 'object' ? params.expectedOwner : null
   if (params.idleOnly) {
-    if (endpointIsProvenDead(probe)) {
-      const waitStatus = await waitForDaemonEndpointAndProcessDeadStatus(
+    if (probe.endpointIsProvenDead(probeOutcome)) {
+      const waitStatus = await exitWait.waitForDaemonEndpointAndProcessDeadStatus(
         params.socketPath,
         params.pidPath,
         params.observedPid,
@@ -185,25 +178,29 @@ export async function probePreConnectCleanupResult(params: {
       }
       return toUnackedExitResult(waitStatus)
     }
-    return probe !== 'connected' ? { cleaned: false, killedCount: 0 } : null
+    return probeOutcome !== 'connected' ? { cleaned: false, killedCount: 0 } : null
   }
   if (
     params.options?.waitForProcessExit &&
     params.expectedOwnerPid !== undefined &&
-    endpointIsProvenDead(probe)
+    probe.endpointIsProvenDead(probeOutcome)
   ) {
-    const waitResult = await waitForShutdownExitOrTakeover(
+    const waitResult = await exitWait.waitForShutdownExitOrTakeover(
       params.socketPath,
       params.pidPath,
       params.observedPid,
       target,
       DAEMON_SELF_SHUTDOWN_WAIT_MS,
-      { waitForProcessExit: true }
+      {
+        waitForProcessExit: true,
+        targetConfirmedExited: params.options.targetConfirmedExited
+      }
     )
     const targetExited =
       waitResult.status === 'exited' ||
       waitResult.targetExited ||
-      isTargetDaemonProcessExited(params.observedPid, target)
+      params.options.targetConfirmedExited === true ||
+      exitWait.isTargetDaemonProcessExited(params.observedPid, target)
     if (targetExited && (waitResult.status === 'exited' || !params.options?.isCanceled?.())) {
       safeCallback(params.options?.onTargetStopped)
     }
@@ -216,14 +213,15 @@ export async function probePreConnectCleanupResult(params: {
         : 'Daemon cleanup aborted: could not verify the terminal daemon endpoint'
     )
   }
-  if (probe === 'connected') {
+  if (probeOutcome === 'connected') {
     return null
   }
-  if (!endpointIsProvenDead(probe)) {
+  if (!probe.endpointIsProvenDead(probeOutcome)) {
     if (
       params.expectedOwnerPid !== undefined &&
       !params.options?.isCanceled?.() &&
-      isTargetDaemonProcessExited(params.observedPid, target)
+      (params.options?.targetConfirmedExited === true ||
+        exitWait.isTargetDaemonProcessExited(params.observedPid, target))
     ) {
       safeCallback(params.options?.onTargetStopped)
     }
@@ -244,7 +242,7 @@ export async function probePreConnectCleanupResult(params: {
   }
   if (
     params.expectedOwnerPid !== undefined &&
-    isTargetDaemonProcessExited(
+    exitWait.isTargetDaemonProcessExited(
       params.observedPid,
       typeof params.expectedOwner === 'object' ? params.expectedOwner : null
     )
@@ -274,15 +272,18 @@ export function toUnackedExitResult(
 }
 
 export function isIdleCleanupDisconnectError(error: unknown): boolean {
-  if (error instanceof DaemonEndpointOwnershipError || error instanceof DaemonRequestTimeoutError) {
+  if (
+    error instanceof DaemonEndpointOwnershipError ||
+    error instanceof errors.DaemonRequestTimeoutError
+  ) {
     return false
   }
-  if (error instanceof DaemonConnectionLostError) {
+  if (error instanceof errors.DaemonConnectionLostError) {
     return true
   }
-  if (error instanceof DaemonProtocolError) {
+  if (error instanceof errors.DaemonProtocolError) {
     return (
-      error.message === DAEMON_UNAVAILABLE_RECONNECT_MESSAGE ||
+      error.message === errors.DAEMON_UNAVAILABLE_RECONNECT_MESSAGE ||
       error.message === 'Connection closed before hello response' ||
       error.message === 'Control socket closed during connection'
     )

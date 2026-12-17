@@ -214,8 +214,14 @@ export async function waitForShutdownExitOrTakeover(
   observedPid: number | undefined,
   target: DaemonPidOwner | null | undefined,
   timeoutMs: number,
-  options?: { waitForProcessExit?: boolean; acceptUnlinkedAfterRetire?: boolean }
+  options?: {
+    waitForProcessExit?: boolean
+    acceptUnlinkedAfterRetire?: boolean
+    targetConfirmedExited?: boolean
+  }
 ): Promise<ShutdownExitWaitResult> {
+  const isTargetExited = (): boolean =>
+    options?.targetConfirmedExited === true || isTargetDaemonProcessExited(observedPid, target)
   const checkDeadEndpoint = async (): Promise<ShutdownExitWaitResult | null> => {
     if (!options?.waitForProcessExit) {
       return { status: 'exited', targetExited: true }
@@ -228,15 +234,15 @@ export async function waitForShutdownExitOrTakeover(
       return { status: 'exited', targetExited: true }
     }
     if (await hasDifferentLiveOwnerInPidFile(pidPath, observedPid, target)) {
-      return { status: 'replaced', targetExited: isTargetDaemonProcessExited(observedPid, target) }
+      return { status: 'replaced', targetExited: isTargetExited() }
     }
     if (
-      isTargetDaemonProcessExited(observedPid, target) &&
+      isTargetExited() &&
       (await isDaemonProcessConfirmedExited(pidPath, undefined, {
         acceptUnlinkedAfterRetire: true
       }))
     ) {
-      // Honor matching watched exit evidence even if observedPid was reused by an unrelated process.
+      // Honor matching watched exit or prior exact-exit proof even if observedPid was reused by an unrelated process.
       return { status: 'exited', targetExited: true }
     }
     return null
@@ -247,7 +253,7 @@ export async function waitForShutdownExitOrTakeover(
       return checkDeadEndpoint()
     }
     if (outcome === 'connected') {
-      if (isTargetDaemonProcessExited(observedPid, target)) {
+      if (isTargetExited()) {
         // Re-probe after confirming exit so an incumbent that accepted the first probe then exited is not mistaken for takeover.
         const recheck = await probeSocketConnect(socketPath)
         if (endpointIsProvenDead(recheck)) {
@@ -258,7 +264,7 @@ export async function waitForShutdownExitOrTakeover(
       if (await hasDifferentLiveOwnerInPidFile(pidPath, observedPid, target)) {
         return {
           status: 'replaced',
-          targetExited: isTargetDaemonProcessExited(observedPid, target)
+          targetExited: isTargetExited()
         }
       }
     }
@@ -275,7 +281,7 @@ export async function waitForShutdownExitOrTakeover(
   return (
     (await checkOnce()) ?? {
       status: 'timeout',
-      targetExited: isTargetDaemonProcessExited(observedPid, target)
+      targetExited: isTargetExited()
     }
   )
 }

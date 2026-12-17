@@ -393,8 +393,12 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
       ).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
       expect(m1aStopped).toBe(1)
 
-      // M1(b): preflight with live B incumbent and ESRCH dead restartOwner A notifies A absent before throwing.
-      const m1bCalls: { id: unknown; confirmedAbsentOnly?: boolean }[] = []
+      // M1(b): preflight with live B incumbent and ESRCH dead restartOwner A notifies A absent and retains live B before throwing.
+      const m1bCalls: {
+        id: unknown
+        confirmedAbsentOnly?: boolean
+        unprovenLiveOwner?: boolean
+      }[] = []
       await expect(
         prepareDaemonReplacement({
           runtimeDir: dir,
@@ -413,11 +417,18 @@ it('preserves denied/unknown probes, keeps live owners across retries and reclai
           },
           launchNonce: 'next-nonce',
           onIncumbentReplaced: (id, details) => {
-            m1bCalls.push({ id, confirmedAbsentOnly: details?.confirmedAbsentOnly })
+            m1bCalls.push({
+              id,
+              ...(details?.confirmedAbsentOnly ? { confirmedAbsentOnly: true } : {}),
+              ...(details?.unprovenLiveOwner ? { unprovenLiveOwner: true } : {})
+            })
           }
         })
       ).rejects.toThrow('requires a new confirmation')
-      expect(m1bCalls).toEqual([{ id: deadA37, confirmedAbsentOnly: true }])
+      expect(m1bCalls).toEqual([
+        { id: deadA37, confirmedAbsentOnly: true },
+        { id: liveB37, unprovenLiveOwner: true }
+      ])
     } finally {
       killM1.mockRestore()
       probeMissing.mockRestore()

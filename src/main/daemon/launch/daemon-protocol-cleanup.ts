@@ -191,7 +191,11 @@ export async function cleanupDaemonForProtocol(
         beforeProbe &&
         sameEndpointIdentity(expectedOwner, beforeProbe.owner)
       if (expectedOwnerPid !== undefined && !ownedTimeout) {
-        if (!options?.isCanceled?.() && isTargetDaemonProcessExited(observedPid, shutdownTarget)) {
+        if (
+          !options?.isCanceled?.() &&
+          (options?.targetConfirmedExited === true ||
+            isTargetDaemonProcessExited(observedPid, shutdownTarget))
+        ) {
           safeCallback(() => options?.onTargetStopped?.({ killedRelayCount }))
         }
         // A targeted stop never kills by pid: the owner it would find may be a replacement.
@@ -218,7 +222,8 @@ export async function cleanupDaemonForProtocol(
         !ownerAbsent &&
         !outcome.killed &&
         !options?.isCanceled?.() &&
-        isTargetDaemonProcessExited(observedPid, shutdownTarget)
+        (options?.targetConfirmedExited === true ||
+          isTargetDaemonProcessExited(observedPid, shutdownTarget))
       ) {
         ownerAbsent = true
       }

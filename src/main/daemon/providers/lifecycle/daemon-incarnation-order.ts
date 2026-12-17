@@ -61,6 +61,21 @@ export function retainUnprovenGuard(
     : candidate
 }
 
+export function noteUnprovenLiveOwner(
+  tracker: DaemonDeathTracker,
+  owner: DaemonPidOwner | null | undefined
+): void {
+  if (!owner) {
+    return
+  }
+  const inc = incarnationFromOwner(owner)
+  if (inc.key && tracker.provenStoppedKeys.has(inc.key)) {
+    return
+  }
+  noteObservedOrder(tracker, inc, true)
+  retainUnprovenGuard(tracker, inc)
+}
+
 export function noteObservedOrder(
   tracker: DaemonDeathTracker,
   inc: ObservedIncarnation | null | undefined,

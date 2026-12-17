@@ -1,41 +1,24 @@
 import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { DaemonReplaceReason } from '../../../shared/telemetry/daemon-lifecycle-telemetry'
 import { migrateLegacyDaemonScope } from '../process-scopes/daemon-cgroup-scope'
-import {
-  recheckHealthAfterTasksMaxRelax,
-  relaxAdoptedDaemonScopeTasksMax
-} from '../process-scopes/daemon-scope-tasks-max'
+import * as tasksMax from '../process-scopes/daemon-scope-tasks-max'
 import { isDaemonStaleForCurrentBundle } from './daemon-bundle-staleness'
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { checkDaemonHealth, getMacDaemonSystemResolverHealth } from '../health/daemon-health'
-import {
-  DAEMON_SOCKET_PROBE_TIMEOUT_MS,
-  getAliveDaemonSessionCount,
-  probeDaemonSocket as probeSocket
-} from './daemon-launch-paths'
+import * as launchPaths from './daemon-launch-paths'
 import { trackDaemonReplaced } from '../observability/daemon-lifecycle-event'
-import {
-  endpointIsProvenDead,
-  probeSocketConnect
-} from '../endpoint/publication/daemon-endpoint-probe'
+import * as endpointProbe from '../endpoint/publication/daemon-endpoint-probe'
 import { readPidRecord } from './daemon-cleanup-probes'
 import { claimAndUnlinkDaemonPidFile } from './daemon-pid-cleanup'
 import { daemonMayStillRunFromPidRecord } from './daemon-legacy-process-liveness'
 import { getDaemonLaunchIdentity } from '../endpoint/identity/daemon-pid-identity'
-import {
-  readDaemonPidRecordAsync,
-  sameEndpointIdentity,
-  type DaemonPidOwner
-} from '../endpoint/identity/daemon-endpoint-incarnation'
+import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { cleanupDaemonForProtocol } from './daemon-protocol-cleanup'
 import { getDaemonPidPath, type DaemonProcessHandle } from './daemon-spawner'
 import type { ReplacementPreflightOptions } from './daemon-spawner-types'
 export type { DaemonLaunchPolicy } from './daemon-spawner-types'
 import { killStaleDaemon } from './daemon-stale-kill'
-import {
-  recoverUnresponsivePreflightIncumbent,
-  replaceStaleOrMismatchedDaemon
-} from './daemon-stale-replacement'
+import * as staleReplacement from './daemon-stale-replacement'
 import { getMacDaemonTccAttributionHealth } from '../permissions/daemon-tcc-attribution'
 import { inspectDaemonHostImage } from '../executable-host/linux/daemon-host-image'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
@@ -47,17 +30,17 @@ export async function reclaimPreviousBootDaemonPid(
   pidPath: string,
   socketPath: string,
   isCanceled: () => boolean,
-  expected?: DaemonPidOwner
+  expected?: incarnation.DaemonPidOwner
 ): Promise<boolean> {
   const record = await readPidRecord(pidPath)
-  if (!record || (expected && !sameEndpointIdentity(expected, record.owner))) {
+  if (!record || (expected && !incarnation.sameEndpointIdentity(expected, record.owner))) {
     return false
   }
   // Another cleanup can temporarily hold the path, so prove exit from the captured record.
   return (
     !(await daemonMayStillRunFromPidRecord(record.contents)) &&
     !isCanceled() &&
-    endpointIsProvenDead(await probeSocketConnect(socketPath)) &&
+    endpointProbe.endpointIsProvenDead(await endpointProbe.probeSocketConnect(socketPath)) &&
     claimAndUnlinkDaemonPidFile(pidPath, (text) => text === record.contents && !isCanceled())
   )
 }
@@ -96,7 +79,9 @@ export async function prepareDaemonReplacement(
       return false
     }
     return (
-      !!options.restartOwner && !!incumbent && sameEndpointIdentity(options.restartOwner, incumbent)
+      !!options.restartOwner &&
+      !!incumbent &&
+      incarnation.sameEndpointIdentity(options.restartOwner, incumbent)
     )
   }
   const isCanceled = () => !mayReplace()
@@ -107,7 +92,9 @@ export async function prepareDaemonReplacement(
       message,
       isAborted() || blockedByRestart ? { canceled: true } : undefined
     )
-  const reprobeOwner = async (): Promise<DaemonProcessHandle> => {
+  const reprobeOwner = async (
+    unprovenOwner?: incarnation.DaemonPidOwner | null
+  ): Promise<DaemonProcessHandle> => {
     options.signal?.throwIfAborted()
     try {
       const currentHealth = await probeHealth()
@@ -116,6 +103,9 @@ export async function prepareDaemonReplacement(
         currentHealth === 'healthy' ? undefined : 'degraded-new-pty-fallback'
       )
     } catch (error) {
+      if (unprovenOwner) {
+        options.onIncumbentReplaced?.(unprovenOwner, { unprovenLiveOwner: true })
+      }
       options.signal?.throwIfAborted()
       if (blockedByRestart || options.isRestartCanceled?.() === true) {
         throw ownershipError(
@@ -128,17 +118,17 @@ export async function prepareDaemonReplacement(
   const retireIdle = async (reason: DaemonReplaceReason): Promise<DaemonProcessHandle | null> => {
     options.signal?.throwIfAborted()
     if (!mayReplace() || !incumbent?.launchNonce || incumbent.startedAtMs === null) {
-      return reprobeOwner()
+      return reprobeOwner(incumbent)
     }
-    const current = await readDaemonPidRecordAsync(pidPath)
-    if (current && !sameEndpointIdentity(incumbent, current)) {
+    const current = await incarnation.readDaemonPidRecordAsync(pidPath)
+    if (current && !incarnation.sameEndpointIdentity(incumbent, current)) {
       releaseAdoptionClient()
-      return reprobeOwner()
+      return reprobeOwner(current)
     }
     const { pid, startedAtMs, launchNonce } = incumbent
     const expected = { pid, startedAtMs, launchNonce }
     if (reason === 'different_app_path' || reason === 'stale_bundle') {
-      return replaceStaleOrMismatchedDaemon(
+      return staleReplacement.replaceStaleOrMismatchedDaemon(
         {
           runtimeDir,
           stalePackagedBundle: reason === 'stale_bundle',
@@ -167,29 +157,36 @@ export async function prepareDaemonReplacement(
       }
     })
     if (!cleaned) {
-      return reprobeOwner()
+      return reprobeOwner(expected)
     }
     options.onIncumbentReplaced?.(expected, { confirmedAbsentOnly: true })
     return null
   }
-  const pidRecord = await readDaemonPidRecordAsync(pidPath)
-  if (pidRecord && adoptionIdentity && !sameEndpointIdentity(adoptionIdentity, pidRecord)) {
+  const pidRecord = await incarnation.readDaemonPidRecordAsync(pidPath)
+  if (
+    pidRecord &&
+    adoptionIdentity &&
+    !incarnation.sameEndpointIdentity(adoptionIdentity, pidRecord)
+  ) {
     releaseAdoptionClient()
-    return reprobeOwner()
+    return reprobeOwner(pidRecord)
   }
   const observed = adoptionIdentity ?? pidRecord
-  if (observed && (!incumbent || !sameEndpointIdentity(incumbent, observed))) {
-    return reprobeOwner()
+  if (observed && (!incumbent || !incarnation.sameEndpointIdentity(incumbent, observed))) {
+    return reprobeOwner(observed)
   }
   if (!mayReplace() && adoptionIdentity) {
-    return reprobeOwner()
+    return reprobeOwner(adoptionIdentity)
   }
   let health = await probeHealth()
   // A daemon whose scope already hit DefaultTasksMax fails the PTY spawn health check; lift its cap and recheck.
   if (pidRecord && (health === 'healthy' || health === 'pty-spawn-unhealthy')) {
-    health = await recheckHealthAfterTasksMaxRelax(
+    health = await tasksMax.recheckHealthAfterTasksMaxRelax(
       health,
-      () => relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, { deadlineMs: recoveryDeadlineMs }),
+      () =>
+        tasksMax.relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, {
+          deadlineMs: recoveryDeadlineMs
+        }),
       probeHealth,
       () =>
         console.warn(
@@ -204,7 +201,9 @@ export async function prepareDaemonReplacement(
       )
     } else if (
       pidRecord &&
-      (await relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, { deadlineMs: recoveryDeadlineMs }))
+      (await tasksMax.relaxAdoptedDaemonScopeTasksMax(pidRecord.pid, {
+        deadlineMs: recoveryDeadlineMs
+      }))
     ) {
       console.warn(
         `[daemon] Lifted DefaultTasksMax on adopted daemon PID ${pidRecord.pid}'s durable scope`
@@ -237,7 +236,9 @@ export async function prepareDaemonReplacement(
   }
 
   // Health checks can time out on live daemons; ask for sessions before replacing.
-  let liveSessionCount = await getAliveDaemonSessionCount(socketPath, tokenPath, recoveryDeadlineMs)
+  const countSessions = () =>
+    launchPaths.getAliveDaemonSessionCount(socketPath, tokenPath, recoveryDeadlineMs)
+  let liveSessionCount = await countSessions()
   // Retry transient, reachable wedges within the startup budget; rejected handshakes cannot be adopted.
   let graceRetry = 0
   while (
@@ -245,12 +246,15 @@ export async function prepareDaemonReplacement(
     health !== 'rejected' &&
     graceRetry < WEDGED_DAEMON_GRACE_RETRIES &&
     Date.now() < recoveryDeadlineMs &&
-    (await probeSocket(
+    (await launchPaths.probeDaemonSocket(
       socketPath,
-      Math.max(1, Math.min(DAEMON_SOCKET_PROBE_TIMEOUT_MS, recoveryDeadlineMs - Date.now()))
+      Math.max(
+        1,
+        Math.min(launchPaths.DAEMON_SOCKET_PROBE_TIMEOUT_MS, recoveryDeadlineMs - Date.now())
+      )
     ))
   ) {
-    liveSessionCount = await getAliveDaemonSessionCount(socketPath, tokenPath, recoveryDeadlineMs)
+    liveSessionCount = await countSessions()
     graceRetry++
   }
   if (liveSessionCount !== null && liveSessionCount > 0) {
@@ -275,18 +279,15 @@ export async function prepareDaemonReplacement(
     return retireIdle('failed_health_check')
   }
   if (adoptionIdentity || health === 'pty-spawn-unhealthy') {
-    return reprobeOwner()
+    return reprobeOwner(adoptionIdentity ?? pidRecord ?? incumbent)
   }
 
   // Only an unresponsive or rejecting incumbent can need process-level recovery.
   releaseAdoptionClient()
   options.signal?.throwIfAborted()
-  const callerGuardOwner = options.restartOwnerStopped
-    ? null
-    : (options.restartOwner ?? options.knownOwner ?? null)
-  return await recoverUnresponsivePreflightIncumbent({
+  return await staleReplacement.recoverUnresponsivePreflightIncumbent({
     incumbent,
-    callerGuardOwner,
+    callerGuardOwner: staleReplacement.resolvePreflightCallerGuard(options),
     attributedReason,
     signal: options.signal,
     mayReplace,
@@ -298,11 +299,13 @@ export async function prepareDaemonReplacement(
         isCanceled: isAborted,
         maySignal,
         expectedOwner,
-        requiredLaunchNonce:
-          options.restartOwner && expectedOwner ? options.restartOwner.launchNonce : undefined,
+        requiredLaunchNonce: staleReplacement.resolvePreflightRequiredNonce(
+          options.restartOwner,
+          expectedOwner
+        ),
         onOwnerConfirmedAbsent
       }),
-    reprobeOwner,
+    reprobeOwner: () => reprobeOwner(),
     onIncumbentReplaced: options.onIncumbentReplaced
   })
 }

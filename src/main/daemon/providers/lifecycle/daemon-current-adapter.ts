@@ -9,7 +9,6 @@ import {
   type DaemonConnectionInfo,
   type DaemonSpawner
 } from '../../launch/daemon-spawner'
-import type { DaemonPidOwner } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { DaemonPtyAdapter } from '../adapter/daemon-pty-adapter'
 import type { DaemonRespawnReason } from '../adapter/daemon-pty-adapter-options'
@@ -90,25 +89,6 @@ function flushOrDeferEligibleTelemetry(
     scheduleVetoFlush(tracker, ignore)
   }
 }
-
-/** Mark an incarnation retired once a user-initiated restart proves it stopped the daemon. */
-export const noteDaemonIncarnationRetiredByRestart = (
-  spawner: DaemonSpawner,
-  identity: DaemonPidOwner,
-  options?: { matchOnly?: boolean; provenStopped?: boolean }
-): void => death.retireProvenIncarnation(death.getDeathTracker(spawner), identity, options)
-
-/** Record verified process absence independently of telemetry retirement. */
-export const noteDaemonIncarnationProvenStopped = (
-  spawner: DaemonSpawner,
-  identity: DaemonPidOwner
-): void => match.markIncarnationProvenStopped(death.getDeathTracker(spawner), identity)
-
-/** Revive a daemon observed live on direct authenticated reconnect so future exits are never suppressed. */
-export const noteDaemonIncarnationObservedLive = (
-  spawner: DaemonSpawner,
-  identity: DaemonEndpointIdentity
-): void => death.observeDirectAuthenticatedLive(death.getDeathTracker(spawner), identity)
 
 /** Flush any pre-existing already-dead throttled or crashed target incarnation once manual restart commits recovery. */
 export function reconcilePendingDeathsOnRestartCommit(
@@ -216,6 +196,10 @@ export function createCurrentDaemonRespawnHandler(
               if (!incumbent) {
                 return
               }
+              if (details?.unprovenLiveOwner) {
+                match.noteUnprovenLiveOwner(tracker, incumbent)
+                return
+              }
               if (details?.confirmedAbsentOnly) {
                 match.markIncarnationProvenStopped(tracker, incumbent)
                 return
@@ -305,9 +289,10 @@ export function createCurrentDaemonAdapter(
     packagedAppVersion: spawner.staleDaemonRecycleVersion,
     historyPath,
     respawn,
-    onAuthenticatedIdentity: (identity) => noteDaemonIncarnationObservedLive(spawner, identity),
+    onAuthenticatedIdentity: (identity) =>
+      reconcile.noteDaemonIncarnationObservedLive(spawner, identity),
     onIdleRetirementAccepted: (identity) =>
-      noteDaemonIncarnationRetiredByRestart(spawner, identity, { provenStopped: false })
+      reconcile.noteDaemonIncarnationRetiredByRestart(spawner, identity, { provenStopped: false })
   })
   return adapter
 }

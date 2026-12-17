@@ -27,6 +27,7 @@ import {
   isLaunchCancellationError,
   isStrictlyOlderIncarnation,
   markIncarnationProvenStopped,
+  noteUnprovenLiveOwner,
   pickNewerCandidate,
   recordUncertainPredecessor,
   sameObservedIncarnation,
@@ -104,8 +105,18 @@ export async function runIntentionalDaemonReplacement(params: {
   const observedDuringCall: ObservedIncarnation[] = []
   const onIncumbentReplaced = (
     incumbent: DaemonPidOwner | null,
-    details?: { confirmedAbsentOnly?: boolean; provenStopped?: boolean }
+    details?: {
+      confirmedAbsentOnly?: boolean
+      provenStopped?: boolean
+      unprovenLiveOwner?: boolean
+    }
   ): void => {
+    if (details?.unprovenLiveOwner) {
+      if (incumbent) {
+        noteUnprovenLiveOwner(tracker, incumbent)
+      }
+      return
+    }
     if (details?.confirmedAbsentOnly) {
       if (incumbent) {
         markIncarnationProvenStopped(tracker, incumbent)

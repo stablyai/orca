@@ -17,6 +17,7 @@ export {
   markKeyProvenStopped,
   markKeyRetired,
   noteObservedOrder,
+  noteUnprovenLiveOwner,
   pickNewerCandidate,
   retainUnprovenGuard,
   selectGuardOwner

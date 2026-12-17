@@ -30,6 +30,8 @@ import * as daemonLifecycleEvent from '../../observability/daemon-lifecycle-even
 import {
   createCurrentDaemonAdapter,
   createCurrentDaemonRespawnHandler,
+  getKnownGuardOwner,
+  isDaemonIncarnationProvenStopped,
   noteDaemonIncarnationLeasedAtInit,
   noteDaemonIncarnationObservedLive,
   noteDaemonIncarnationProvenStopped,
@@ -491,6 +493,215 @@ it('preserves live guards across acked-unexited timeouts, draining idle retireme
       killR39.mockRestore()
       warnR39.mockRestore()
       trackR39.mockRestore()
+    }
+
+    // Round 40 H1: Confirmed manual retry for old A (restartOwnerStopped: true) after replacement B failed
+    // health and accepted idle retirement keeps knownOwner=B through preflight while B is still draining.
+    const r40OldA = { pid: 9_360, startedAtMs: 1_000, launchNonce: 'r40-h1-old-A' }
+    const r40DrainB = { pid: 9_361, startedAtMs: 2_000, launchNonce: 'r40-h1-drain-B' }
+    await rm(pidPath, { force: true })
+    let r40BDead = false
+    const killR40H1 = vi.spyOn(process, 'kill').mockImplementation((pid) => {
+      if (pid === r40OldA.pid || (pid === r40DrainB.pid && r40BDead)) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      return true
+    })
+    const spawnerR40H1 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => ({
+        launchNonce: r40DrainB.launchNonce,
+        observedIdentity: r40DrainB,
+        shutdown: async () => {}
+      })
+    })
+    try {
+      noteDaemonIncarnationObservedLive(spawnerR40H1, r40OldA)
+      noteDaemonIncarnationProvenStopped(spawnerR40H1, r40OldA)
+      const info40B = await spawnerR40H1.ensureRunning()
+      noteDaemonIncarnationLeasedAtInit(spawnerR40H1, r40DrainB)
+      const adapter40B = createCurrentDaemonAdapter(
+        spawnerR40H1,
+        info40B,
+        dir,
+        join(dir, 'history')
+      )
+      vi.spyOn(adapter40B['client'], 'isConnected').mockReturnValue(true)
+      vi.spyOn(adapter40B['client'], 'getDaemonIdentity').mockReturnValue(r40DrainB)
+      vi.spyOn(adapter40B['client'], 'request').mockResolvedValue({ retiring: true })
+      vi.spyOn(adapter40B['client'], 'disconnect').mockImplementation(() => {})
+      await adapter40B.disconnectOnly()
+
+      const manualGuard = getKnownGuardOwner(spawnerR40H1, r40OldA)
+      expect(manualGuard).toEqual(r40DrainB)
+      spawnerR40H1.resetHandle()
+      await expect(
+        prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: null,
+          restartOwner: r40OldA,
+          restartOwnerStopped: true,
+          knownOwner: manualGuard,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw new Error('reprobe failed')
+          },
+          launchNonce: 'r40-h1-C'
+        })
+      ).rejects.toThrow('could not be confirmed stopped')
+
+      // Once B exits (ESRCH), confirmed manual retry for old A proceeds cleanly to launch C.
+      r40BDead = true
+      expect(
+        await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: null,
+          restartOwner: r40OldA,
+          restartOwnerStopped: true,
+          knownOwner: getKnownGuardOwner(spawnerR40H1, r40OldA),
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw new Error('reprobe failed')
+          },
+          launchNonce: 'r40-h1-C'
+        })
+      ).toBeNull()
+    } finally {
+      killR40H1.mockRestore()
+    }
+
+    // Round 40 H2: Automatic retry observes still-live B captured ONLY by preflight (pidPath vanishes after
+    // reprobe fails) -> next automatic retry retains knownOwner=B and refuses launching C while B is live.
+    const r40PreflightB = { pid: 9_370, startedAtMs: 2_000, launchNonce: 'r40-h2-preflight-B' }
+    await rm(pidPath, { force: true })
+    publishDaemonPidFile(pidPath, r40PreflightB)
+    let r40H2Dead = false
+    const killR40H2 = vi.spyOn(process, 'kill').mockImplementation(() => {
+      if (r40H2Dead) {
+        throw Object.assign(new Error('ESRCH'), { code: 'ESRCH' })
+      }
+      throw Object.assign(new Error('EPERM'), { code: 'EPERM' })
+    })
+    const warnR40H2 = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const r40H2Guards: unknown[] = []
+    let r40H2Spawns = 0
+    const spawnerR40H2 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async (_s, _t, _p, _n, _sig, _r, _c, _rr, onIncumbentReplaced, knownOwner) => {
+        r40H2Guards.push(knownOwner)
+        const preserved = await prepareDaemonReplacement({
+          runtimeDir: dir,
+          socketPath,
+          tokenPath,
+          entryPath: '/entry',
+          recoveryDeadlineMs: Number.MAX_SAFE_INTEGER,
+          attributedReason: null,
+          initialOwner: existsSync(pidPath) ? r40PreflightB : null,
+          knownOwner,
+          adoptionIdentity: null,
+          releaseAdoptionClient: () => {},
+          takeAdoptionClient: () => null,
+          preserveDaemon: async () => {
+            throw new Error('reprobe failed')
+          },
+          launchNonce: 'r40-h2-C',
+          onIncumbentReplaced
+        })
+        if (preserved) {
+          return preserved
+        }
+        r40H2Spawns++
+        return {
+          launchNonce: 'r40-h2-C',
+          observedIdentity: { pid: 9_371, startedAtMs: 3_000, launchNonce: 'r40-h2-C' },
+          shutdown: async () => {}
+        }
+      }
+    })
+    try {
+      const respawnR40H2 = createCurrentDaemonRespawnHandler(spawnerR40H2, () => null)
+      await expect(respawnR40H2('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      // B's PID record vanishes while B is still live/EPERM.
+      await rm(pidPath, { force: true })
+      await expect(respawnR40H2('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(r40H2Guards).toEqual([null, r40PreflightB])
+      expect(r40H2Spawns).toBe(0)
+      // Once B exits (ESRCH), retry spawns C cleanly.
+      r40H2Dead = true
+      await respawnR40H2('daemon_died')
+      expect(r40H2Spawns).toBe(1)
+    } finally {
+      killR40H2.mockRestore()
+      warnR40H2.mockRestore()
+    }
+
+    // Round 40 M1: After telemetry consumes watched exit 139 for A and an unrelated process reuses A's PID,
+    // manual restart cleanup with targetConfirmedExited from provenStoppedKeys succeeds immediately when both
+    // socket and pidPath are missing (no 5-second timeout).
+    const r40ReusedA = { pid: 9_380, startedAtMs: 1_000, launchNonce: 'r40-m1-reused-A' }
+    const childR40A = new EventEmitter()
+    watchLaunchedDaemonExit(childR40A, r40ReusedA)
+    await rm(pidPath, { force: true })
+    const killR40M1 = vi.spyOn(process, 'kill').mockImplementation(() => true)
+    const warnR40M1 = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const trackR40M1 = vi
+      .spyOn(daemonLifecycleEvent, 'trackDaemonRetired')
+      .mockImplementation(() => {})
+    const probeR40M1 = vi.spyOn(endpointProbe, 'probeSocketConnect').mockResolvedValue('missing')
+    const spawnerR40M1 = new DaemonSpawner({
+      runtimeDir: dir,
+      launcher: async () => {
+        throw new DaemonEndpointOwnershipError('transient refusal')
+      }
+    })
+    try {
+      noteDaemonIncarnationObservedLive(spawnerR40M1, r40ReusedA)
+      childR40A.emit('exit', 139, null)
+      const respawnR40M1 = createCurrentDaemonRespawnHandler(spawnerR40M1, () => r40ReusedA)
+      await expect(respawnR40M1('daemon_died')).rejects.toBeInstanceOf(DaemonEndpointOwnershipError)
+      expect(takeLastDaemonExit(undefined, r40ReusedA)).toBeNull()
+      expect(isDaemonIncarnationProvenStopped(spawnerR40M1, r40ReusedA)).toBe(true)
+
+      let m1Stopped = 0
+      const res = await probePreConnectCleanupResult({
+        socketPath,
+        pidPath,
+        idleOnly: false,
+        idleErrorExitWaitMs: 50,
+        expectedOwner: r40ReusedA,
+        expectedOwnerPid: r40ReusedA.pid,
+        observedPid: r40ReusedA.pid,
+        preProbeLegacyPid: null,
+        options: {
+          waitForProcessExit: true,
+          targetConfirmedExited: isDaemonIncarnationProvenStopped(spawnerR40M1, r40ReusedA),
+          onTargetStopped: () => {
+            m1Stopped++
+          }
+        }
+      })
+      expect(res).toEqual({ cleaned: true, killedCount: 0 })
+      expect(m1Stopped).toBe(1)
+    } finally {
+      killR40M1.mockRestore()
+      warnR40M1.mockRestore()
+      trackR40M1.mockRestore()
+      probeR40M1.mockRestore()
+      clearDaemonExitRecords()
     }
   } finally {
     cleanupRelocatedSocketDir(dir)

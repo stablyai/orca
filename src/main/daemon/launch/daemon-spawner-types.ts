@@ -48,6 +48,8 @@ export type OnIncumbentReplacedDetails = {
   confirmedAbsentOnly?: boolean
   /** False when retirement was acknowledged before process exit was verified; suppresses telemetry while keeping the launch guard. */
   provenStopped?: boolean
+  /** Preflight observed a still-live/unproven incumbent that could not be confirmed stopped; retain as launch guard only. */
+  unprovenLiveOwner?: boolean
 }
 
 export type OnIncumbentReplacedCallback = (
@@ -119,6 +121,8 @@ export type CleanupDaemonForProtocolOptions = {
   /** Only a manual restart of this app's own authenticated launch can recover a hung hello. */
   ownedLaunchNonce?: string
   waitForProcessExit?: boolean
+  /** True when the caller already recorded exact process-exit proof for expectedOwner (survives exit-log consumption + PID reuse). */
+  targetConfirmedExited?: boolean
   onShutdownRequested?: () => void
   /** Atomically retire via `shutdownIfIdle`; never kill live sessions or fall back to PID kill. */
   idleOnly?: boolean

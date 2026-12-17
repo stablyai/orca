@@ -57,10 +57,15 @@ export function createRestartIncumbentReplacedHandler(params: {
     options?: { matchOnly?: boolean; provenStopped?: boolean }
   ) => void
   markProvenStopped?: (identity: DaemonPidOwner) => void
+  onUnprovenLiveOwner?: (identity: DaemonPidOwner) => void
   onExpectedStopped: () => void
 }): OnIncumbentReplacedCallback {
   return (incumbent, details) => {
     if (!incumbent) {
+      return
+    }
+    if (details?.unprovenLiveOwner) {
+      params.onUnprovenLiveOwner?.(incumbent)
       return
     }
     if (details?.confirmedAbsentOnly) {

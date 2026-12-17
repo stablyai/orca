@@ -136,6 +136,29 @@ export async function replaceStaleOrMismatchedDaemon(
   return null
 }
 
+export function resolvePreflightCallerGuard(options: {
+  restartOwner?: DaemonEndpointIdentity | null
+  restartOwnerStopped?: boolean
+  knownOwner?: DaemonPidOwner | null
+}): DaemonPidOwner | null {
+  if (!options.restartOwnerStopped) {
+    return options.restartOwner ?? options.knownOwner ?? null
+  }
+  return options.knownOwner &&
+    (!options.restartOwner || !sameEndpointIdentity(options.knownOwner, options.restartOwner))
+    ? options.knownOwner
+    : null
+}
+
+export function resolvePreflightRequiredNonce(
+  restartOwner: DaemonEndpointIdentity | null | undefined,
+  expectedOwner: DaemonPidOwner | null
+): string | undefined {
+  return restartOwner && expectedOwner && sameEndpointIdentity(restartOwner, expectedOwner)
+    ? restartOwner.launchNonce
+    : undefined
+}
+
 /** Process-level recovery for an unresponsive incumbent, separating kill attribution from confirmed absence. */
 export async function recoverUnresponsivePreflightIncumbent(params: {
   incumbent: DaemonPidOwner | null
@@ -168,6 +191,7 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     if (callerDiffers && isTargetDaemonProcessExited(callerGuard.pid, callerGuard)) {
       params.onIncumbentReplaced?.(callerGuard, { confirmedAbsentOnly: true })
     }
+    params.onIncumbentReplaced?.(incumbent, { unprovenLiveOwner: true })
     throw ownershipError('Terminal daemon recovery requires a new confirmation')
   }
   let killTargetAbsent = false
@@ -207,6 +231,14 @@ export async function recoverUnresponsivePreflightIncumbent(params: {
     try {
       return await params.reprobeOwner()
     } catch {
+      const incumbentStillUnproven =
+        incumbent !== null &&
+        !prevBootReclaimed &&
+        !killOutcome.killed &&
+        !(absentTarget && sameEndpointIdentity(incumbent, absentTarget) && targetConfirmedAbsent)
+      if (incumbentStillUnproven) {
+        params.onIncumbentReplaced?.(incumbent, { unprovenLiveOwner: true })
+      }
       params.signal?.throwIfAborted()
       throw ownershipError(
         'Daemon replacement aborted: the existing daemon could not be confirmed stopped'
