@@ -1,6 +1,7 @@
 import { catchUpCodexGoneRun } from '../threads/codex-gone-run-catch-up'
 import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
+import { reviewCodexSessionHooks } from './codex-session-hooks'
 import { readCodexSessionAccountUsage } from './codex-session-account-usage'
 import { manageCodexSessionMcp } from './codex-session-mcp'
 import * as permission from '../turns/codex-structured-turn-permission'
@@ -82,6 +83,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
 
   copyConversation: NonNullable<SessionAdapter['copyConversation']> = (input) =>
     copyCodexConversation(input, this.deps.providerInvocation)
+  reviewHooks = reviewCodexSessionHooks(this.sessions, () => this.deps.providerInvocation)
+
   readAccountUsage = readCodexSessionAccountUsage(this.sessions, () => this.deps.providerInvocation)
   manageMcp = manageCodexSessionMcp(
     this.sessions,

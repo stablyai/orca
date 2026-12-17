@@ -102,6 +102,7 @@ export function optionRefreshHost(agent: OptionRefreshAgent) {
             }
           },
           agents: {
+            registration: () => undefined,
             definition: () => agent.definition,
             capabilities: () => agent.definition.capabilities
           },
