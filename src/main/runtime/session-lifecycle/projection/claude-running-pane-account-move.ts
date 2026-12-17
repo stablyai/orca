@@ -217,8 +217,10 @@ export abstract class OrcaRuntimeWithClaudeRunningPaneAccountMove extends OrcaRu
       ?.sleepingAgentSessionsByPaneKey?.[recorded]
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
     const rowSession = normalizeAgentProviderSession(row?.providerSession)
-    // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
-    if (rowSession && !row?.providerSessionOnly) {
+    const restarted = this.restartedClaudePanes.get(pty.ptyId)
+    // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new
+    // folder. One naming another conversation means a newer resume replaced the restarted one.
+    if (rowSession && (!row?.providerSessionOnly || restarted?.session.id !== rowSession.id)) {
       this.restartedClaudePanes.delete(pty.ptyId)
     }
     const session =
