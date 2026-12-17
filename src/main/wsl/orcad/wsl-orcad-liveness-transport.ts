@@ -1,7 +1,7 @@
 /**
- * Liveness reads (identity, watch probe) are background work on a distro last seen running. A
- * stop heard while one runs fences its wsl.exe spawns, so a fallback started after a terminate
- * (an identity read whose loop self-test was cut off) cannot boot the distro again (E9).
+ * Liveness reads (identity, watch probe) are background work on a distro last seen running. Each
+ * re-proves it runs past any stop heard since the supervisor's running read, then makes its one
+ * wsl.exe under a stop fence, so a terminate heard meanwhile cannot have it boot the distro (E9).
  */
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import {
@@ -11,7 +11,11 @@ import {
 } from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
-import { createWslOrcadHostTransport, type WslOrcadHostTransport } from './wsl-orcad-host-transport'
+import {
+  createWslOrcadHostTransport,
+  type WslOrcadHostTransport,
+  type WslOrcadHostTransportOptions
+} from './wsl-orcad-host-transport'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { confirmsRunning } from './wsl-orcad-liveness-evidence'
 
@@ -33,8 +37,9 @@ export async function withStopFencedWslLivenessTransport<T>(
   target: WslOrcadHostTarget,
   read: (transport: OrcadHostTransport) => Promise<T>,
   refused: () => T,
-  createTransport: (target: WslOrcadHostTarget) => WslOrcadHostTransport = (next) =>
-    createWslOrcadHostTransport({ target: next })
+  createTransport: (
+    options: WslOrcadHostTransportOptions
+  ) => WslOrcadHostTransport = createWslOrcadHostTransport
 ): Promise<T> {
   const fence = openWslConnectStopFence(target.distro)
   try {
@@ -43,7 +48,9 @@ export async function withStopFencedWslLivenessTransport<T>(
     if (!(await provenRunningPastStops(target.distro))) {
       return refused()
     }
-    const transport = createTransport(target)
+    // No command loop: a per-read transport never reuses one, so a loop would only add a second
+    // wsl.exe (and a self-test whose fallback races a terminate). One wsl.exe, after the checks.
+    const transport = createTransport({ target, commandLoops: false })
     try {
       return await read(fenceTransportOnStop(transport, fence))
     } finally {
