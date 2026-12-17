@@ -1,7 +1,11 @@
 // `orca bot connectors [--offer <source>]`: what a bot can use where, or a Connect card for its owner.
 import { OFFER_SOURCES } from '../../shared/bots/bot-connector-offer'
 import { formatBotConnectors, type BotConnectorsView } from '../../shared/bots/bot-connectors-view'
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import {
+  readInjectedAgentSessionId,
+  readInjectedBotToken
+} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { DingTalkCalendar } from '../../shared/bots/bot-dingtalk'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
@@ -9,6 +13,19 @@ import { RuntimeClientError } from '../runtime/connection/types'
 import { callBots } from './bot'
 
 export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
+  'bot dingtalk calendars': async ({ client, json }) => {
+    const botToken = readInjectedBotToken()
+    const callerSessionId = readInjectedAgentSessionId()
+    if (!botToken || !callerSessionId) {
+      throw new RuntimeClientError('invalid_argument', "Run this from a local bot's chat.")
+    }
+    const result = await callBots<{ calendars: DingTalkCalendar[] }>(
+      client,
+      'bots.dingtalk.calendars',
+      { botToken, callerSessionId }
+    )
+    printResult(result, json, (value) => JSON.stringify(value.calendars, null, 2))
+  },
   'bot connectors': async ({ flags, client, json }) => {
     const callerSessionId = readInjectedAgentSessionId()
     if (!callerSessionId) {

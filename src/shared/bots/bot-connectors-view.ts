@@ -2,6 +2,11 @@
 // this computer, and whether Orca Cloud wakes it there; with the workspaces it is in, as refs.
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../bot-types'
 import { CONNECTOR_OFFER_NAMES, type ConnectorOfferSource } from './bot-connector-offer'
+import {
+  DINGTALK_CALENDARS_COMMAND,
+  DINGTALK_CLI_NAME,
+  type DingTalkCliStatus
+} from './bot-dingtalk'
 import type { GoogleAccountView, GoogleServiceReadiness } from '../google/google-connect-types'
 import { GOOGLE_SERVICE_INFO } from '../google/google-scopes'
 import { botGoogleConnectState, type GoogleHostConnect } from '../google/google-bot-connect-state'
@@ -13,7 +18,7 @@ import {
 } from '../google/google-bot-accounts'
 
 export type BotConnectorService = {
-  source: ConnectorOfferSource
+  source: ConnectorOfferSource | 'dingtalk'
   tool: string
   /** Who what the tool does shows as: the bot's owner, or the bot itself. */
   actsAs: 'owner' | 'bot'
@@ -60,12 +65,19 @@ export const LINEAR_NO_KEY =
 // server: this host's name when it is a headless Orca server; null on a computer with Orca's window.
 export type LocalSignIns = {
   gh?: 'signed-in' | 'signed-out' | 'missing'
+  dingtalk?: DingTalkCliStatus
   server?: string | null
   cloudFailure?: string
   linear: boolean
   google?: readonly GoogleAccountView[]
   googleApp?: boolean
   googleDefault?: GoogleDefaultRead
+}
+
+const DINGTALK_GAPS: Record<Exclude<DingTalkCliStatus, 'ready'>, string> = {
+  missing: 'Ask your owner to install DingTalk CLI on this computer.',
+  'signed-out': 'Ask your owner to run `dws auth login` on this computer.',
+  failed: 'Ask your owner to check DingTalk CLI under Connectors.'
 }
 
 const OFFER_GOOGLE = '`orca bot connectors --offer google`'
@@ -214,12 +226,26 @@ export function botConnectorServices(
             local.googleDefault ?? { email: null }
           )
         ]
+      : []),
+    ...(local.dingtalk
+      ? [
+          {
+            source: 'dingtalk' as const,
+            tool: DINGTALK_CALENDARS_COMMAND,
+            actsAs: 'owner' as const,
+            signedIn: local.dingtalk === 'ready',
+            ...(local.dingtalk === 'ready' ? {} : { gap: DINGTALK_GAPS[local.dingtalk] }),
+            ...(local.dingtalk === 'failed' ? { connectionUnknown: true as const } : {}),
+            wakes: false
+          }
+        ]
       : [])
   ]
 }
 
 function serviceLines(service: BotConnectorService, botName: string): string[] {
-  const name = CONNECTOR_OFFER_NAMES[service.source]
+  const name =
+    service.source === 'dingtalk' ? DINGTALK_CLI_NAME : CONNECTOR_OFFER_NAMES[service.source]
   const as = service.actsAs === 'owner' ? 'as your owner' : `as ${botName}`
   const state = service.connectionUnknown
     ? `Couldn’t check connection. ${service.gap ?? ''}`.trim()
@@ -232,7 +258,7 @@ function serviceLines(service: BotConnectorService, botName: string): string[] {
         ? (service.gap ?? '')
         : `${service.actsAs === 'bot' ? 'Not connected.' : 'Not signed in.'} ${service.gap ?? ''}`.trim()
   const wakes =
-    service.source === 'slack' || service.source === 'google'
+    service.source === 'slack' || service.source === 'google' || service.source === 'dingtalk'
       ? null
       : service.wakes
         ? `  Connected: Orca wakes ${botName} on @mentions and watched events here.`

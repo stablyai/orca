@@ -1,7 +1,6 @@
 // The desktop's reads of a bot's connectors, as the shared list (src/shared/bots/bot-connector-entries). Settings
 // and the bot page's Connectors tab list these rows; Needs you and the tab count the ones that need the owner.
 import { useMemo } from 'react'
-import { useIMessageSupported } from './bot-connectors'
 import { imessageState } from '@/lib/bot-imessage-state'
 import { botTarget, ownBotHost } from '@/lib/bot-hosts'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -14,8 +13,11 @@ import { useBotTelegram, type BotTelegramView } from '@/lib/bot-telegram-state'
 import type { Bot } from '../../../../shared/bot-types'
 import {
   botConnectorEntries as sharedBotConnectorEntries,
-  type BotConnectorEntry
+  type BotConnectorEntry as SharedBotConnectorEntry
 } from '../../../../shared/bots/bot-connector-entries'
+import { DINGTALK_CLI_NAME } from '../../../../shared/bots/bot-dingtalk'
+import type { BotConnectorTitle } from '../../../../shared/bots/bot-connector-titles'
+import { connectorAdded, useIMessageSupported } from './bot-connectors'
 import type { BotGitHubView } from '@/lib/bot-github-state'
 import type { BotLinearView } from '@/lib/bot-linear-state'
 import type { BotSlackView } from '@/lib/bot-slack-state'
@@ -33,10 +35,16 @@ import { telegramCardFace } from './telegram/bot-telegram-card-face'
 import { botConnectorTitleSeparator } from './bot-connector-titles'
 import { translate } from '@/i18n/i18n'
 
-export type {
-  BotConnectorEntry,
-  ComposioProblem
-} from '../../../../shared/bots/bot-connector-entries'
+export type { ComposioProblem } from '../../../../shared/bots/bot-connector-entries'
+
+export type BotConnectorEntry =
+  | SharedBotConnectorEntry
+  | {
+      kind: 'dingtalk'
+      key: 'dingtalk'
+      title: BotConnectorTitle
+      needsOwner: false
+    }
 
 /** What the list is built from: the stores each connector's row reads. */
 export type BotConnectorSources = {
@@ -143,7 +151,7 @@ export function botConnectorEntries(
   }: BotConnectorSources,
   t: Translate = translate
 ): BotConnectorEntry[] {
-  return sharedBotConnectorEntries(bot, {
+  const entries: BotConnectorEntry[] = sharedBotConnectorEntries(bot, {
     slack: (teamId) => {
       const face = slackCardFace(slack, teamId, null)
       return {
@@ -188,4 +196,13 @@ export function botConnectorEntries(
       titleSeparator: botConnectorTitleSeparator()
     }
   })
+  if (connectorAdded(bot, 'dingtalk')) {
+    entries.push({
+      kind: 'dingtalk',
+      key: 'dingtalk',
+      title: { service: DINGTALK_CLI_NAME, name: null },
+      needsOwner: false
+    })
+  }
+  return entries
 }

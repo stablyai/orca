@@ -12,8 +12,10 @@ import {
   subscribeLocalRuntimeCapabilityObservation
 } from '@/runtime/hosts/capabilities/local-runtime-capabilities'
 import { IMESSAGE_HOST_CAPABILITY } from '../../../../shared/connector-imessage-contract'
-import { MessageCircle, Webhook } from 'lucide-react'
+import { MessageCircle, Terminal, Webhook } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
+import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
+import { DINGTALK_CLI_NAME } from '../../../../shared/bots/bot-dingtalk'
 import { useBotDiscord } from '@/lib/bot-discord-state'
 import { useBotGitHub } from '@/lib/bot-github-state'
 import { useBotLark } from '@/lib/bot-lark-state'
@@ -49,12 +51,26 @@ export type BotConnector = {
     | 'linear'
     | 'github'
     | 'webhooks'
+    | 'dingtalk'
   label: string
   Icon: ComponentType<{ className?: string }>
   /** False shows the connector as "Coming soon"; see useBotConnectorAvailable for Linear and GitHub. */
   available: boolean
-  /** link: an account the connector list links. chat: set up by asking the bot in its Chat. */
-  add: 'link' | 'chat'
+  /** link: an account the connector list links. chat: set up by asking the bot in its Chat.
+   *  local: a tool on this computer. */
+  add: 'link' | 'chat' | 'local'
+}
+
+export const DINGTALK_CONNECTOR = {
+  id: 'dingtalk',
+  label: DINGTALK_CLI_NAME,
+  Icon: Terminal,
+  available: true,
+  add: 'local'
+} satisfies BotConnector
+
+function showsLocalBotConnectors(bot: Pick<Bot, 'hostId'>): boolean {
+  return bot.hostId === LOCAL_EXECUTION_HOST_ID && !isPairedWebClientWindow()
 }
 
 /** Where people can reach a bot, in the order every connector list shows them. */
@@ -82,6 +98,7 @@ export const BOT_CONNECTORS: readonly BotConnector[] = [
   { id: 'google', label: 'Google', Icon: GoogleIcon, available: true, add: 'link' },
   { id: 'linear', label: 'Linear', Icon: LinearIcon, available: true, add: 'link' },
   { id: 'github', label: 'GitHub', Icon: GitHubIcon, available: true, add: 'link' },
+  DINGTALK_CONNECTOR,
   {
     id: 'webhooks',
     get label() {
@@ -138,7 +155,8 @@ export function connectorAdded(
     (id === 'lark' && botLarkApps(bot).length > 0) ||
     (id === 'linear' && botLinearWorkspaces(bot).length > 0) ||
     (id === 'github' && bot.github !== null) ||
-    (id === 'google' && bot.google === true)
+    (id === 'google' && bot.google === true) ||
+    (id === 'dingtalk' && bot.dingtalk === true && showsLocalBotConnectors(bot))
   )
 }
 
@@ -158,7 +176,7 @@ export function botsLinkSummary(bots: readonly Bot[], id: 'discord' | 'telegram'
  * answers with its hooks; until then, or with webhooks off, they're not offered.
  */
 export function useBotConnectorState(bot: Bot): {
-  /** The registry, less webhooks while they aren't offered. */
+  /** The registry, filtered to what this bot's host offers. */
   catalog: readonly BotConnector[]
   available: (connector: BotConnector) => boolean
   added: (connector: BotConnector) => boolean
@@ -186,13 +204,16 @@ export function useBotConnectorState(bot: Bot): {
     catalog: catalog.filter(
       (connector) =>
         (connector.id !== 'webhooks' || webhooks !== null) &&
+        (connector.id !== 'dingtalk' || showsLocalBotConnectors(bot)) &&
         (connector.id !== 'telegram' || accountAvailable(connector)) &&
         (connector.id !== 'lark' || accountAvailable(connector))
     ),
     available: (connector) =>
-      connector.id === 'webhooks'
-        ? webhooks !== null
-        : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
+      connector.id === 'dingtalk'
+        ? showsLocalBotConnectors(bot)
+        : connector.id === 'webhooks'
+          ? webhooks !== null
+          : accountAvailable(connector) && (setUpHere || connector.id === 'google'),
     added: (connector) =>
       connector.id === 'webhooks'
         ? webhooks === 'added'
