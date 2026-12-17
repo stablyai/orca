@@ -35538,8 +35538,6 @@
     "loadingPanel": "Loading panel…"
   },
   "pullRequestSidebar": {
-    "resolveConflictsWithAi": "Resolve conflicts with AI",
-    "fixChecksWithAi": "Fix checks with AI",
     "resolveConflicts": "Resolve conflicts",
     "fixChecks": "Fix checks",
     "addressWithAgent": "Address with AI",
