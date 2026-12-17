@@ -105,9 +105,16 @@ export async function listOwnerItems(
       uids: params.uids,
       limit: params.uids.length
     })
+    const views = await ownerViews(
+      context,
+      params.botId,
+      named.items,
+      params.summary,
+      !params.needsYouOnly
+    )
     return {
       items: botItemsForClient(
-        await ownerViews(context, params.botId, named.items, params.summary, !params.needsYouOnly),
+        params.needsYouOnly ? views.filter((item) => item.status === 'needs_you') : views,
         context
       ),
       counts: params.needsYouOnly ? {} : botItemCountsForClient(named.counts, context),
@@ -116,9 +123,10 @@ export async function listOwnerItems(
   }
   if (params.needsYouOnly) {
     const needsYou = await allOpenItems(store, params.botId, chat, ['needs_you'])
+    const views = await ownerViews(context, params.botId, needsYou, params.summary, false)
     return {
       items: botItemsForClient(
-        await ownerViews(context, params.botId, needsYou, params.summary, false),
+        views.filter((item) => item.status === 'needs_you'),
         context
       ),
       counts: {},

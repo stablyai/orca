@@ -1,4 +1,4 @@
-// Item 1806 PR 1: guards O(k) scale for `bots.items.owner.list({ needsYouOnly: true })` so
+// Guards O(k) scale for `bots.items.owner.list({ needsYouOnly: true })` so
 // Activity Center never scans all open/closed items, item_links, or linked workers.
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -230,7 +230,9 @@ describe('bots.items.owner.list needsYouOnly scale contract', () => {
       expect(run.orchestrationReaderCalls).toBe(0)
       expect(
         run.listQueryPlan.some(
-          (line) => line.includes('idx_items_needs_you') || line.includes('idx_items_owner_open')
+          (line) =>
+            line.includes('idx_items_needs_you') ||
+            (line.includes('idx_items_owner_open') && line.includes('status=?'))
         )
       ).toBe(true)
       expect(run.listQueryPlan.some((line) => line.includes('json_each'))).toBe(false)

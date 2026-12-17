@@ -621,3 +621,80 @@ it('skips redundant per-page count scans in allOpenItems while preserving exact 
   expect(listCalls.slice(0, 3).every((call) => call.skipCounts === true)).toBe(true)
   expect(listCalls[3]?.skipCounts).toBeUndefined()
 })
+
+it('filters out items whose status changed between list and view hydration when needsYouOnly is true', async () => {
+  const store = BotItemsStore.open(':memory:')
+  stores.push(store)
+  const addNeedsYou = (title: string): string => {
+    const { uid } = store.add(
+      {
+        ownerBotId: 'bot-1',
+        chatId: 'chat-1',
+        source: { kind: 'home', title: null },
+        title,
+        status: 'working',
+        links: []
+      },
+      AGENT
+    )
+    store.set(uid, { status: 'needs_you', comment: `Question for ${title}` }, AGENT)
+    return uid
+  }
+  const staysNeedsYou = addNeedsYou('Still needs you')
+  const changedFullList = addNeedsYou('Resumed before full hydration')
+  const changedUidList = addNeedsYou('Closed before uid hydration')
+
+  const method = BOT_ITEMS_OWNER_METHODS.find((entry) => entry.name === 'bots.items.owner.list')!
+  let onBeforeViewRows: (() => void) | undefined
+  const context = {
+    runtime: {
+      bots: { assertEnabled: () => {}, list: () => [BOT] },
+      botItems: {
+        store: () => store,
+        views: async (records: readonly BotItemRecord[]) => {
+          onBeforeViewRows?.()
+          const viewRows = store.viewRows(
+            records.map((record) => record.uid),
+            false,
+            undefined,
+            false
+          )
+          const byUid = new Map(viewRows.items.map((item) => [item.uid, item]))
+          return records.map((record) => {
+            const current = byUid.get(record.uid) ?? record
+            return { uid: current.uid, title: current.title, status: current.status }
+          })
+        }
+      }
+    }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list handler reads only these context fields.
+  const rpcContext = context as unknown as RpcContext
+
+  onBeforeViewRows = () => {
+    store.set(changedFullList, { status: 'working', note: 'Picked up concurrently' }, AGENT)
+  }
+  const fullRead = await method.handler(
+    method.params.parse({ botId: 'bot-1', needsYouOnly: true, summary: true }),
+    rpcContext
+  )
+  expect(fullRead.items.map((item) => item.uid).toSorted()).toEqual(
+    [staysNeedsYou, changedUidList].toSorted()
+  )
+  expect(fullRead.items.every((item) => item.status === 'needs_you')).toBe(true)
+
+  onBeforeViewRows = () => {
+    store.set(changedUidList, { status: 'done', note: 'Closed concurrently' }, AGENT)
+  }
+  const uidRead = await method.handler(
+    method.params.parse({
+      botId: 'bot-1',
+      needsYouOnly: true,
+      uids: [staysNeedsYou, changedUidList],
+      summary: true
+    }),
+    rpcContext
+  )
+  expect(uidRead.items.map((item) => item.uid)).toEqual([staysNeedsYou])
+  expect(uidRead.items.every((item) => item.status === 'needs_you')).toBe(true)
+})
