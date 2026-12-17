@@ -67,6 +67,8 @@ export function makeRecord(overrides: {
 export function seedJournalDb(dbPath: string, chats: readonly SeedChat[]): void {
   const db = new Database(dbPath)
   try {
+    db.pragma('synchronous = OFF')
+    db.exec('BEGIN')
     db.exec(JOURNAL_DOMAIN_SCHEMA_001)
     ensureJournalTextTailTable(db)
     for (const chat of chats) {
@@ -121,6 +123,14 @@ export function seedJournalDb(dbPath: string, chats: readonly SeedChat[]): void 
         }
       }
     }
+    db.exec('COMMIT')
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK')
+    } catch {
+      // Ignore rollback errors if no transaction is active.
+    }
+    throw err
   } finally {
     db.close()
   }

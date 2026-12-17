@@ -5,7 +5,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import { useNow } from '@/lib/window-activity/use-now'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { Bot } from '../../../../shared/bot-types'
 import type {
   BotActivity,
@@ -61,10 +61,11 @@ export function useBotViewWork(
   sideChats: BotChatTreeChat[]
   count: number
 } {
-  const homeReplying = useAppStore(
-    (state) =>
+  const homeReplying = useAppStoreKey(
+    'agentStatusByPaneKey',
+    (statuses) =>
       bot.chatSessionId !== null &&
-      state.agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))?.state === 'working'
+      statuses.get(chatPaneKey(bot.chatSessionId))?.state === 'working'
   )
   const workers = activity.workers.filter(stillGoing)
   const others = activity.inProgress.filter((row) => row.kind !== 'worker' && stillGoing(row))

@@ -49,6 +49,8 @@ let keychainItem = false
 let unifiedItem = false
 let slots: string
 const agyLogin = () => join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token')
+/** Where agy on a keychain host records that it reads its unified login. */
+const unifiedFlag = () => join(home, '.gemini', 'antigravity-unified-session')
 const slotDir = (chat: string) => join(slots, nativeChatScratchFolderName(chat))
 const slotLogin = (chat: string) => join(slotDir(chat), 'antigravity-oauth-token')
 const present = (path: string) =>
@@ -196,8 +198,7 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
 
   it('does not override the login agy has from `agy login` since', async () => {
     await agyStrandsLoginIn('chat-c')
-    // A token file published now would win over that login.
-    await writeFile(`${agyLogin()}-unified-session`, '')
+    await writeFile(unifiedFlag(), '')
     unifiedItem = true
 
     expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)
@@ -205,11 +206,12 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
   })
 
   it('is left alone where its chat ran on the `agy login` login', async () => {
-    await writeFile(`${agyLogin()}-unified-session`, '')
+    await writeFile(unifiedFlag(), '')
     unifiedItem = true
     await agyStrandsLoginIn('chat-c')
-    // Whatever that agy wrote, with both keychain logins gone.
+    // Whatever that agy wrote, with both keychain logins gone and agy back on its legacy one.
     unifiedItem = false
+    await rm(unifiedFlag())
 
     expect(await agyCredentialPresence(home)).toBe('absent')
     expect(await stripAntigravitySessionSlotDir(slotDir('chat-c'), home)).toBe(true)

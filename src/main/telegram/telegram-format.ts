@@ -1,14 +1,14 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { readFencedCodeBlock } from './telegram-markdown-code'
-import { replaceInlineLinks } from './telegram-markdown-links'
+import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
 
-const SAFE_LINK_PROTOCOL = /^(?:https?:|tg:)/i
+const SAFE_LINK_PROTOCOL = /^(?:https?:|mailto:|tg:)/i
 
 export function escapeTelegramHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
@@ -26,9 +26,9 @@ function formatInlineMarkdown(raw: string): string {
     return `\uE000CODE${idx}\uE001`
   })
   const linkPlaceholders: string[] = []
-  text = replaceInlineLinks(text, (label, url, rawUrl) => {
+  text = replaceInlineLinks(text, (label, url) => {
     if (!SAFE_LINK_PROTOCOL.test(url)) {
-      return `${label} (${rawUrl})`
+      return label
     }
     const idx = linkPlaceholders.length
     linkPlaceholders.push(`<a href="${escapeAttr(url)}">${formatInlineEmphasis(label)}</a>`)
@@ -61,9 +61,14 @@ function parseTableRow(line: string): string[] {
   return trimmed.split(/(?<!\\)\|/).map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 
-function isTableSeparatorLine(line: string): boolean {
+function isTableDelimiterRow(headerLine: string, line: string): boolean {
   const cells = parseTableRow(line)
-  return cells.length >= 2 && cells.every((cell) => /^:?-{3,}:?$/.test(cell))
+  // Why: GFM only starts a table when the delimiter row has as many cells as the header.
+  return (
+    cells.length >= 2 &&
+    cells.every((cell) => /^:?-+:?$/.test(cell)) &&
+    cells.length === parseTableRow(headerLine).length
+  )
 }
 
 function formatTableAsCards(headerLine: string, bodyLines: readonly string[]): string {
@@ -111,14 +116,20 @@ export function markdownToTelegramHtml(markdown: string): string {
       i = codeBlock.nextLine
       continue
     }
-    if (line.includes('|') && i + 1 < lines.length && isTableSeparatorLine(lines[i + 1] ?? '')) {
+    const delimiterLine = lines[i + 1] ?? ''
+    if (line.includes('|') && isTableDelimiterRow(line, delimiterLine)) {
       const bodyLines: string[] = []
       let j = i + 2
       while (j < lines.length && (lines[j] ?? '').includes('|') && (lines[j] ?? '').trim() !== '') {
         bodyLines.push(lines[j] ?? '')
         j += 1
       }
-      blocks.push(formatTableAsCards(line, bodyLines))
+      // Why: cards are built per body row, so a header-only table would render as nothing.
+      blocks.push(
+        bodyLines.length > 0
+          ? formatTableAsCards(line, bodyLines)
+          : `${formatInlineMarkdown(line)}\n${escapeTelegramHtml(delimiterLine)}`
+      )
       i = j
       continue
     }
@@ -137,7 +148,7 @@ export function markdownToTelegramHtml(markdown: string): string {
       i += 1
       continue
     }
-    const bullet = /^(\s*)[-*]\s+(.+)$/.exec(line)
+    const bullet = /^(\s*)[-*+]\s+(.+)$/.exec(line)
     if (bullet) {
       const indent = ' '.repeat(Math.min((bullet[1] ?? '').length, 4))
       blocks.push(`${indent}• ${formatInlineMarkdown(bullet[2] ?? '')}`)

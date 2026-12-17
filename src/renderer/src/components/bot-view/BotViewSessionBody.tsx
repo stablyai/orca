@@ -12,7 +12,7 @@ import { sendStructuredAgentSessionMessage } from '@/components/native-chat/sess
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionPromptQuestions,
@@ -287,8 +287,9 @@ export function BotViewSessionBody({
       onAnswered()
     }
   }, [prompt, onAnswered])
-  const working = useAppStore(
-    (state) => state.agentStatusByPaneKey.get(chatPaneKey(sessionId))?.state === 'working'
+  const working = useAppStoreKey(
+    'agentStatusByPaneKey',
+    (statuses) => statuses.get(chatPaneKey(sessionId))?.state === 'working'
   )
   return (
     <div className="flex min-h-0 flex-1 flex-col">

@@ -8,7 +8,7 @@ import { verifyChat } from './verified-chat'
 export function probeMessages(path: string, { target, claim }: Probe, now = Date.now()): Evidence {
   return withMessagesSnapshot(path, ({ db, file, high }) => {
     if (claim && (file !== claim.file || high < claim.baseline || high - claim.baseline > 500)) {
-      throw new Error('IMESSAGE_DATABASE_CHANGED')
+      return { file, high, invalidated: true }
     }
     if (!target) {
       return { file, high }

@@ -17,13 +17,13 @@ import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-i
 import '../../../../shared/folder-workspaces/folder-workspace-execution-host'
 import { getFolderWorkspaceHostId } from '../../../../shared/folder-workspaces/folder-workspace-host-id'
 import { catalogOwnsHost } from '../project-groups/project-group-owner-routing'
-import type { FolderWorkspaceUpdateTicket } from './folder-workspace-update-coordinator'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   FolderWorkspaceUpdateCoordinatorInstance,
-  FolderWorkspaceUpdateField
-} from './folder-workspace-mutations'
+  FolderWorkspaceUpdateField,
+  FolderWorkspaceUpdateTicket
+} from './folder-workspace-update-coordinator'
 import {
   folderWorkspaceUpdateInvalidatesPathStatus,
   mergeFolderWorkspaceUpdateResponse

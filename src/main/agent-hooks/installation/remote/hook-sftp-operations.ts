@@ -155,6 +155,15 @@ export async function readdir(
   })
 }
 
+async function statRemote(
+  sftp: SFTPWrapper,
+  remotePath: string
+): Promise<{ isDirectory: () => boolean }> {
+  return sftpOperation(`stat ${remotePath}`, (callback) => {
+    sftp.stat(remotePath, callback)
+  })
+}
+
 async function mkdir(sftp: SFTPWrapper, remotePath: string): Promise<void> {
   await sftpOperation<void>(`mkdir ${remotePath}`, (callback) => {
     sftp.mkdir(remotePath, callback)
@@ -165,21 +174,33 @@ export async function mkdirpRemote(sftp: SFTPWrapper, remotePath: string): Promi
   if (remotePath === '/' || remotePath === '' || remotePath === '.') {
     return
   }
-  // Walk POSIX paths top-down to avoid rescanning the full parent chain for each segment.
+  try {
+    const existing = await statRemote(sftp, remotePath)
+    if (existing.isDirectory()) {
+      return
+    }
+  } catch {
+    // Missing or unreadable target; walk segments below to create any missing directories.
+  }
+  // Walk POSIX paths top-down using stat (1 RTT) instead of readdir (downloads full directory entries).
   const segments = remotePath.split('/').filter((s) => s.length > 0)
   let current = remotePath.startsWith('/') ? '' : '.'
   for (const seg of segments) {
     current = current === '' ? `/${seg}` : current === '.' ? seg : `${current}/${seg}`
     try {
-      await readdir(sftp, current)
+      const existing = await statRemote(sftp, current)
+      if (existing.isDirectory()) {
+        continue
+      }
     } catch {
-      try {
-        await mkdir(sftp, current)
-      } catch (err) {
-        // Concurrent mkdir may report SSH_FX_FAILURE; subsequent operations still verify the path.
-        if (!isAlreadyExistsError(err)) {
-          throw err
-        }
+      // Directory does not exist yet; create below.
+    }
+    try {
+      await mkdir(sftp, current)
+    } catch (err) {
+      // Concurrent mkdir may report SSH_FX_FAILURE; subsequent operations still verify the path.
+      if (!isAlreadyExistsError(err)) {
+        throw err
       }
     }
   }
