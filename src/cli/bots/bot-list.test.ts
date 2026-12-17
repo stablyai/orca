@@ -9,7 +9,7 @@ import type { BotRosterEntry } from '../../shared/bot-roster'
 import { getRuntimeMetadataPath } from '../../shared/remote-runtime/bootstrap/runtime-bootstrap'
 import { runCliMain } from '../cli-main'
 
-it('shows each bot’s model and effort in text and JSON', async () => {
+it('shows configured, default and unknown model states in text and JSON', async () => {
   const profile = await mkdtemp(join(tmpdir(), 'orca-bot-list-'))
   const windows = process.platform === 'win32'
   const endpoint = windows
@@ -41,6 +41,15 @@ it('shows each bot’s model and effort in text and JSON', async () => {
       agent: 'pi',
       paused: false,
       specialty: null,
+      launch: null,
+      linked: []
+    },
+    {
+      id: 'bot:unknown',
+      name: 'Undisclosed bot',
+      agent: 'claude',
+      paused: false,
+      specialty: null,
       linked: []
     }
   ]
@@ -68,6 +77,10 @@ it('shows each bot’s model and effort in text and JSON', async () => {
   vi.stubEnv('ORCA_USER_DATA_PATH', profile)
   vi.stubEnv('ORCA_SESSION_TOOL_TOKEN', undefined)
   vi.stubEnv('ORCA_TERMINAL_HANDLE', undefined)
+  // Any of these makes the client remote instead of using the disposable local runtime.
+  vi.stubEnv('ORCA_ENVIRONMENT', '')
+  vi.stubEnv('ORCA_PAIRING_CODE', '')
+  vi.stubEnv('ORCA_REMOTE_PAIRING', '')
   try {
     server.listen(endpoint)
     await once(server, 'listening')
@@ -94,9 +107,10 @@ it('shows each bot’s model and effort in text and JSON', async () => {
     expect(json.result.bots).toEqual(bots)
 
     const text = await list(false)
-    expect(text).toContain('  Model: opencode-go/deepseek-v4.1-flash (effort high)')
-    expect(text).toContain('  Model: openai/gpt-5.4 (effort default)')
+    expect(text).toContain('  Model: "opencode-go/deepseek-v4.1-flash" (effort "high")')
+    expect(text).toContain('  Model: "openai/gpt-5.4" (effort default)')
     expect(text).toContain('  Model: default')
+    expect(text).toContain('  Model: unknown')
   } finally {
     process.exitCode = originalExitCode
     output.mockRestore()

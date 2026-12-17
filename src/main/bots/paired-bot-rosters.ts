@@ -24,7 +24,7 @@ const PairedRosterEntry = lazyZodSchema(() =>
     agent: z.enum(BOT_AGENTS),
     paused: z.boolean(),
     specialty: z.string().nullable(),
-    launch: PairedRosterLaunch.optional().catch(undefined),
+    launch: PairedRosterLaunch.nullable().optional().catch(undefined),
     linked: z.array(z.string())
   })
 )

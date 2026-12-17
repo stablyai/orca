@@ -27,8 +27,9 @@ export type BotRosterEntry = {
   paused: boolean
   /** SOUL.md's first paragraph, cut to about 120 characters; null until the bot is set up. */
   specialty: string | null
-  /** The model and options its new chats start on; absent, the native chat defaults. */
-  launch?: BotLaunch
+  /** The model and options its new chats start on. `null`: none saved, so the native chat
+   *  defaults; absent: not disclosed (an older or paired host, or a redacted share). */
+  launch?: BotLaunch | null
   /** The places its connectors are linked to; linked is not proof the app is installed there. */
   linked: string[]
   /** True for the bot whose chat asked. */
@@ -111,7 +112,7 @@ export function botRosterFields(
     name: bot.name,
     agent: bot.agent,
     paused: bot.paused,
-    ...(bot.launch ? { launch: bot.launch } : {}),
+    launch: bot.launch ?? null,
     linked: botLinkedPlaces(bot)
   }
 }
@@ -156,11 +157,29 @@ function chatsLine(entry: BotRosterEntry): string | null {
   return `  Chats: ${chats.count} (${where ? `${where}; ` : ''}list them with: ${list})`
 }
 
+/** Host-supplied launch text is quoted data: controls, line breaks and bidi characters cannot break
+ *  a roster line or drive the terminal. */
+function rosterLaunchText(value: string): string {
+  return JSON.stringify(value.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+/gu, ' ').trim())
+}
+
 function modelLine(entry: BotRosterEntry): string {
-  const model = entry.launch?.model
-  const effort = entry.launch?.options?.effort
-  const shown = model ?? 'default'
-  const effortNote = effort ? ` (effort ${effort})` : model ? ' (effort default)' : ''
+  const launch = entry.launch
+  if (launch === undefined) {
+    return '  Model: unknown'
+  }
+  if (launch === null) {
+    return '  Model: default'
+  }
+  const model = launch.model
+  const effort = launch.options?.effort
+  const shown = model !== undefined ? rosterLaunchText(model) : 'default'
+  const effortNote =
+    effort !== undefined
+      ? ` (effort ${rosterLaunchText(effort)})`
+      : model !== undefined
+        ? ' (effort default)'
+        : ''
   return `  Model: ${shown}${effortNote}`
 }
 

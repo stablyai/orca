@@ -61,3 +61,40 @@ describe('readPairedBotRosters', () => {
     })
   })
 })
+
+describe('paired bot roster launch', () => {
+  it('keeps configured and confirmed-default launch, and leaves undisclosed or rejected launch unknown', async () => {
+    const entry = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      name: id,
+      agent: 'claude',
+      paused: false,
+      specialty: null,
+      linked: [],
+      ...extra
+    })
+    const runtime = {
+      listOrchestrationWorkerServers: async () => [{ environmentId: 'desk', name: 'Desk' }],
+      callOrchestrationWorkerServer: async () => ({
+        bots: [
+          entry('model', { launch: { model: 'x/y', options: { effort: 'high' } } }),
+          entry('default', { launch: null }),
+          entry('older'),
+          entry('invalid', { launch: { model: '' } })
+        ]
+      })
+    }
+
+    const rosters = await readPairedBotRosters(runtime)
+    const roster = rosters[0]
+    if (!roster || !('bots' in roster)) {
+      throw new Error('Expected the paired server to answer')
+    }
+    expect(roster.bots.map((bot) => bot.launch)).toEqual([
+      { model: 'x/y', options: { effort: 'high' } },
+      null,
+      undefined,
+      undefined
+    ])
+  })
+})

@@ -53,26 +53,27 @@ describe('bot roster launch choices', () => {
     paused: false,
     specialty: null,
     linked: [],
-    ...(launch ? { launch } : {})
+    ...(launch !== undefined ? { launch } : {})
   })
 
   it.each([
     [
       'model and effort',
       { model: 'opencode-go/deepseek-v4.1-flash', options: { effort: 'high' } },
-      '  Model: opencode-go/deepseek-v4.1-flash (effort high)'
+      '  Model: "opencode-go/deepseek-v4.1-flash" (effort "high")'
     ],
     [
       'model with default effort',
       { model: 'opencode-go/deepseek-v4.1-flash' },
-      '  Model: opencode-go/deepseek-v4.1-flash (effort default)'
+      '  Model: "opencode-go/deepseek-v4.1-flash" (effort default)'
     ],
     [
       'effort with default model',
       { options: { effort: 'high' } },
-      '  Model: default (effort high)'
+      '  Model: default (effort "high")'
     ],
-    ['no launch', undefined, '  Model: default']
+    ['confirmed default', null, '  Model: default'],
+    ['undisclosed launch', undefined, '  Model: unknown']
   ])('shows %s', (_label, launch, line) => {
     const lines = formatBotRosterEntry(entry(launch)).split('\n')
     expect(lines).toContain(line)
@@ -80,7 +81,19 @@ describe('bot roster launch choices', () => {
     expect(lines.indexOf(line)).toBe(lines.findIndex((text) => text.startsWith('  Linked: ')) - 1)
   })
 
-  it('carries the launch choice from the bot and omits it when unset', () => {
+  it('keeps paired launch text quoted on one line', () => {
+    const roster = formatBotRosterEntry(
+      entry({
+        model: 'evil\n  Linked: forged',
+        options: { effort: 'high\u001b[31m' }
+      })
+    )
+    expect(roster.split('\n')).toContain('  Model: "evil Linked: forged" (effort "high [31m")')
+    expect(roster).not.toContain('\u001b')
+    expect(roster.split('\n')).not.toContain('  Linked: forged')
+  })
+
+  it('carries the launch choice and confirms when none is saved', () => {
     const bot = {
       id: 'bot-1',
       name: 'Ops',
@@ -96,7 +109,7 @@ describe('bot roster launch choices', () => {
     expect(
       botRosterFields({ ...bot, launch: { model: 'x/y', options: { effort: 'high' } } }).launch
     ).toEqual({ model: 'x/y', options: { effort: 'high' } })
-    expect('launch' in botRosterFields(bot)).toBe(false)
+    expect(botRosterFields(bot).launch).toBeNull()
   })
 })
 
