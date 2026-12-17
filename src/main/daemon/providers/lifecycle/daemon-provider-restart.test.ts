@@ -25,6 +25,7 @@ vi.mock('./daemon-provider-state', () => ({
     getHandle: () => ({ launchNonce: primary.launchNonce }),
     resetRespawnWindow: () => {},
     resetHandle: () => {},
+    waitForIdleStart: async () => {},
     ensureRunning
   }),
   getDaemonProvider: () => adapter,

@@ -10,14 +10,14 @@ vi.mock('../../../telemetry/client', () => ({
 }))
 
 import { watchLaunchedDaemonExit, takeLastDaemonExit } from '../../launch/daemon-exit-record'
-import { createOutOfProcessLauncher } from '../../launch/daemon-out-of-process-launcher'
-import {
-  attributeNextDaemonReplacement,
-  takeAttributedDaemonReplacement
-} from '../../launch/daemon-replacement-attribution'
 import { DaemonCrashLoopError, DaemonRespawnThrottle } from '../../launch/daemon-respawn-throttle'
-import { DaemonSpawner } from '../../launch/daemon-spawner'
-import { createCurrentDaemonRespawnHandler } from './daemon-current-adapter'
+import { DaemonSpawner, type DaemonProcessHandle } from '../../launch/daemon-spawner'
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
+import type { DaemonReplaceReason } from '../../../../shared/telemetry/daemon-lifecycle-telemetry'
+import {
+  createCurrentDaemonAdapter,
+  createCurrentDaemonRespawnHandler
+} from './daemon-current-adapter'
 
 const EXPECTED_DIED_RESPAWN_EVENT = [
   'daemon_lifecycle',
@@ -34,7 +34,6 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
   afterEach(() => {
     trackMock.mockReset()
     takeLastDaemonExit()
-    takeAttributedDaemonReplacement()
     for (const dir of dirs.splice(0)) {
       rmSync(dir, { recursive: true, force: true })
     }
@@ -59,7 +58,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
         if (!shouldSucceed) {
           throw new Error('spawn failed')
         }
-        return { shutdown: async () => {} }
+        return { launchNonce: `nonce-${launchCount}`, shutdown: async () => {} }
       }
     })
 
@@ -89,7 +88,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
     nowMs += 60_000
     shouldSucceed = true
     await respawn('daemon_died')
-    expect(spawner.getHandle()).not.toBeNull()
+    expect(spawner.getHandle()?.launchNonce).toBe('nonce-5')
     expect(trackMock).toHaveBeenCalledTimes(1)
 
     // New live daemon dies -> emits a second died_respawn.
@@ -97,10 +96,11 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
     expect(trackMock).toHaveBeenCalledTimes(2)
   })
 
-  it('defers died_respawn and exit-record consumption when a live death hits crash-loop throttle until admitted', async () => {
+  it('defers died_respawn and filters exit records by expected primary PID across crash-loop throttling', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'orca-current-adapter-throttle-'))
     dirs.push(dir)
     let nowMs = 10_000
+    let seq = 0
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
     try {
       const spawner = new DaemonSpawner({
@@ -110,16 +110,32 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
           windowMs: 60_000,
           now: () => nowMs
         }),
-        launcher: async () => ({ shutdown: async () => {} })
+        launcher: async () => {
+          seq++
+          return { launchNonce: `primary-${seq}`, shutdown: async () => {} }
+        }
       })
 
       await spawner.ensureRunning()
-      const respawn = createCurrentDaemonRespawnHandler(spawner)
+      const authIdentity: DaemonEndpointIdentity = {
+        pid: 4242,
+        startedAtMs: 1_000,
+        launchNonce: 'primary-1'
+      }
+      const respawn = createCurrentDaemonRespawnHandler(spawner, () => authIdentity)
 
-      // Record child exit for the live daemon before throttle rejects immediate respawn.
-      const fakeChild = new EventEmitter()
-      watchLaunchedDaemonExit(fakeChild, 4242)
-      fakeChild.emit('exit', 1, null)
+      // A relay exit (different PID) must not be blamed on primary PID 4242.
+      const relayChild = new EventEmitter()
+      watchLaunchedDaemonExit(relayChild, 9999)
+      relayChild.emit('exit', 137, null)
+      expect(takeLastDaemonExit(undefined, 4242)).toBeNull()
+      // Unconsumed relay record is still available for its own PID.
+      expect(takeLastDaemonExit(undefined, 9999)?.pid).toBe(9999)
+
+      // Record primary child exit before throttle rejects immediate respawn.
+      const primaryChild = new EventEmitter()
+      watchLaunchedDaemonExit(primaryChild, 4242)
+      primaryChild.emit('exit', 1, null)
       warnSpy.mockClear()
 
       await expect(respawn('daemon_died')).rejects.toBeInstanceOf(DaemonCrashLoopError)
@@ -127,7 +143,7 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
       expect(trackMock).not.toHaveBeenCalled()
       expect(warnSpy).not.toHaveBeenCalled()
 
-      // Window expires: admitted launch consumes the pending death + exit record and emits once.
+      // Window expires: admitted launch consumes the pending death + matching PID exit record once.
       nowMs += 60_000
       await respawn('daemon_died')
       expect(trackMock.mock.calls).toEqual([EXPECTED_DIED_RESPAWN_EVENT])
@@ -139,10 +155,53 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
     }
   })
 
-  it('clears pending replacement attribution when a replacement respawn is throttled or does not consume it', async () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-current-adapter-attr-'))
+  it('does not emit died_respawn when re-adopting the same live survivor or on pre-aborted launches', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-current-adapter-survivor-'))
+    dirs.push(dir)
+    let mode: 'adopt-same' | 'abort' | 'replace' = 'adopt-same'
+    const spawner = new DaemonSpawner({
+      runtimeDir: dir,
+      respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 10, windowMs: 60_000 }),
+      launcher: async (): Promise<DaemonProcessHandle> => {
+        if (mode === 'abort') {
+          const err = new Error('aborted')
+          err.name = 'AbortError'
+          throw err
+        }
+        if (mode === 'adopt-same') {
+          return { adopted: true, launchNonce: 'survivor-1', shutdown: async () => {} }
+        }
+        return { launchNonce: 'replacement-2', shutdown: async () => {} }
+      }
+    })
+
+    await spawner.ensureRunning()
+    const respawn = createCurrentDaemonRespawnHandler(spawner)
+
+    // Two transient hello timeouts that re-adopt the exact same survivor must emit 0 deaths.
+    await respawn('daemon_died')
+    await respawn('daemon_died')
+    expect(trackMock).not.toHaveBeenCalled()
+
+    // An aborted respawn during quit must neither emit nor lose the pending death.
+    mode = 'abort'
+    await expect(respawn('daemon_died')).rejects.toThrow('aborted')
+    expect(trackMock).not.toHaveBeenCalled()
+
+    // Once quit is vetoed and a real replacement launches, the death is emitted once.
+    mode = 'replace'
+    await respawn('daemon_died')
+    expect(trackMock.mock.calls).toEqual([EXPECTED_DIED_RESPAWN_EVENT])
+  })
+
+  it('forwards replaceReason directly per launch, keeps live handle on throttled replacement, and observes deaths via authenticated identity', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-current-adapter-replace-'))
     dirs.push(dir)
     let nowMs = 20_000
+    const observedReasons: (DaemonReplaceReason | undefined)[] = []
+    let failLaunch = false
+    let seq = 0
+
     const spawner = new DaemonSpawner({
       runtimeDir: dir,
       respawnThrottle: new DaemonRespawnThrottle({
@@ -150,32 +209,72 @@ describe('createCurrentDaemonRespawnHandler telemetry and attribution invariants
         windowMs: 60_000,
         now: () => nowMs
       }),
-      launcher: async () => ({ shutdown: async () => {} })
+      launcher: async (_s, _t, _p, _n, _sig, _owner, _cancel, replaceReason) => {
+        observedReasons.push(replaceReason)
+        if (failLaunch) {
+          throw new Error('replacement failed')
+        }
+        seq++
+        return { launchNonce: `live-${seq}`, shutdown: async () => {} }
+      }
     })
 
-    await spawner.ensureRunning()
-    const respawn = createCurrentDaemonRespawnHandler(spawner)
+    const info = await spawner.ensureRunning()
+    let authIdentity: DaemonEndpointIdentity | null = {
+      pid: 7001,
+      startedAtMs: 1_000,
+      launchNonce: 'live-1'
+    }
+    const respawn = createCurrentDaemonRespawnHandler(spawner, () => authIdentity)
 
-    // Throttled intentional replacement must not emit died_respawn or leak attribution.
+    // Throttled intentional replacement must preserve the live handle and NOT call launcher.
     await expect(respawn('stale_bundle')).rejects.toBeInstanceOf(DaemonCrashLoopError)
-    expect(takeAttributedDaemonReplacement()).toBeNull()
-    expect(trackMock).not.toHaveBeenCalled()
+    expect(spawner.getHandle()?.launchNonce).toBe('live-1')
+    expect(observedReasons).toEqual([undefined])
 
-    // Even once admitted against a custom launcher that does not read the OOP global,
-    // the sync finally clears the attribution so it cannot leak to an unrelated launch.
+    // Admitted intentional replacement forwards `stale_bundle` directly to launcher.
     nowMs += 60_000
-    await respawn('stale_bundle')
-    expect(takeAttributedDaemonReplacement()).toBeNull()
-    expect(trackMock).not.toHaveBeenCalled()
+    failLaunch = true
+    await expect(respawn('stale_bundle')).rejects.toThrow('replacement failed')
+    expect(observedReasons).toEqual([undefined, 'stale_bundle'])
+    expect(spawner.getHandle()).toBeNull()
 
-    // An aborted OOP launch consumes attribution before throwing so it never leaks to the next start.
-    const ac = new AbortController()
-    ac.abort(new Error('aborted'))
-    attributeNextDaemonReplacement('unhealthy_resolver')
-    const oopLauncher = createOutOfProcessLauncher(dir)
-    await expect(
-      oopLauncher(join(dir, 'd.sock'), join(dir, 'd.tok'), undefined, undefined, ac.signal)
-    ).rejects.toThrow('aborted')
-    expect(takeAttributedDaemonReplacement()).toBeNull()
+    // Even with handle cleared after failed replacement, direct authenticated identity still
+    // records a subsequent real death when the live daemon actually dies.
+    nowMs += 60_000
+    failLaunch = false
+    await respawn('daemon_died')
+    expect(observedReasons).toEqual([undefined, 'stale_bundle', undefined])
+    expect(trackMock.mock.calls).toEqual([EXPECTED_DIED_RESPAWN_EVENT])
+
+    // Verify real createCurrentDaemonAdapter wires cleanly without throwing.
+    authIdentity = { pid: 7002, startedAtMs: 2_000, launchNonce: 'live-2' }
+    const adapter = createCurrentDaemonAdapter(spawner, info, dir, join(dir, 'history'))
+    adapter.dispose()
+  })
+
+  it('guards DaemonSpawner.ensureRunning against synchronous reentry inside launcher', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'orca-spawner-reentry-'))
+    dirs.push(dir)
+    let launchCalls = 0
+    let reentrantPromise: Promise<unknown> | null = null
+    let spawner!: DaemonSpawner
+
+    spawner = new DaemonSpawner({
+      runtimeDir: dir,
+      respawnThrottle: new DaemonRespawnThrottle({ maxAttempts: 5, windowMs: 60_000 }),
+      launcher: () => {
+        launchCalls++
+        if (launchCalls === 1) {
+          reentrantPromise = spawner.ensureRunning()
+        }
+        return Promise.resolve({ launchNonce: 'once', shutdown: async () => {} })
+      }
+    })
+
+    const first = await spawner.ensureRunning()
+    const second = await reentrantPromise
+    expect(launchCalls).toBe(1)
+    expect(second).toEqual(first)
   })
 })

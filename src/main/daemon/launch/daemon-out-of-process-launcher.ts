@@ -5,7 +5,6 @@ import {
   DAEMON_CHILD_STARTUP_TIMEOUT_MS,
   resolveAotDaemonRustPtyHostBin
 } from './daemon-launched-child-spawn'
-import { takeAttributedDaemonReplacement } from './daemon-replacement-attribution'
 import { beginDaemonAdoption, holdDaemonAdoptionLease } from './daemon-endpoint-adoption'
 import type { DaemonClient } from '../transport/client/daemon-client'
 import { createPreservedDaemonHandle } from './daemon-preserved-handle'
@@ -45,8 +44,17 @@ export function createOutOfProcessLauncher(
   policy: DaemonLaunchPolicy = {}
 ): DaemonLauncher {
   const { macosLoginSessionWatch = false, startupTimeoutMs, spawnAdmission } = policy
-  return (socketPath, tokenPath, pid, nonce, callerSignal, restartOwner, isRestartCanceled) => {
-    const attributedReason = takeAttributedDaemonReplacement()
+  return (
+    socketPath,
+    tokenPath,
+    pid,
+    nonce,
+    callerSignal,
+    restartOwner,
+    isRestartCanceled,
+    replaceReason
+  ) => {
+    const attributedReason = replaceReason ?? null
     return runHostDaemonLaunch(async (signal) => {
       signal.throwIfAborted()
       const entryPath = getDaemonEntryPath(policy.entryFileName)

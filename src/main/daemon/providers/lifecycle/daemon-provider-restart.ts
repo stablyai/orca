@@ -240,6 +240,8 @@ async function runRestartDaemon(options: RestartOptions): Promise<RestartDaemonR
     const relayCleanup = targeted ? { killedCount: 0, failure: undefined } : await cleanupRelay()
 
     assertActive()
+    await currentSpawner.waitForIdleStart()
+    assertActive()
     currentSpawner.resetHandle()
     const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled)
     launched = true
