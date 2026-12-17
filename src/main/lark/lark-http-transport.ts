@@ -21,6 +21,7 @@ const TOKEN_REFRESH_LEAD_MS = 300_000
 
 const TOKEN_EXPIRED_CODES = new Set([99991661, 99991663, 99991664])
 const RATE_LIMIT_CODE = 99991400
+const QUOTA_EXCEEDED_CODE = 99991403
 const MAX_RATE_LIMIT_WAIT_SEC = 30
 const AUTH_ERROR_CODES = new Set([10003, 10014, 20001, 99991660, 99991665])
 const PERMISSION_PENDING_CODES = new Set([99991672, 99991679, 99991668, 230027, 10012])
@@ -61,8 +62,11 @@ export class LarkApiError extends Error {
 export const isLarkTokenExpiredError = (error: unknown): boolean =>
   error instanceof LarkApiError && error.code !== null && TOKEN_EXPIRED_CODES.has(error.code)
 
+export const isLarkQuotaExceededError = (error: unknown): boolean =>
+  error instanceof LarkApiError && error.code === QUOTA_EXCEEDED_CODE
+
 const isLarkRateLimitError = (error: LarkApiError): boolean =>
-  error.httpStatus === 429 || error.code === RATE_LIMIT_CODE
+  error.code !== QUOTA_EXCEEDED_CODE && (error.httpStatus === 429 || error.code === RATE_LIMIT_CODE)
 
 /** Network failures, timeouts, 5xx and rate limits; other API refusals won't improve on retry. */
 export const isLarkTransientError = (error: unknown): boolean =>
