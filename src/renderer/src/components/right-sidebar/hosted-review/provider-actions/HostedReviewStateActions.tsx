@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { FitButton, FitLabel, useIconOnlyHeaderAction } from './header-action-fit'
+import { FitButton, FitLabel } from './header-action-fit'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
@@ -49,18 +49,13 @@ export const selectPullRequestAiActions = (
 export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction }) {
   const { action: a } = p
   const Icon = a.busy ? LoaderCircle : Sparkles
-  const iconOnly = useIconOnlyHeaderAction()
   return (
     <TooltipProvider>
-      <ActionTooltip
-        disabled={a.disabled}
-        showEnabled={iconOnly}
-        text={a.disabled ? (a.disabledReason ?? (iconOnly ? a.label : undefined)) : a.label}
-      >
+      <ActionTooltip disabled={a.disabled} text={a.disabled ? a.disabledReason : a.label}>
         <Button
           type="button"
           variant="default"
-          size={iconOnly ? 'icon-toolbar' : 'toolbar'}
+          size="toolbar"
           disabled={a.disabled}
           onClick={a.onClick}
         >
@@ -79,19 +74,18 @@ export function AiBlockerActionButton(p: { action: PullRequestPrimaryAiAction })
   )
 }
 
-/** ActionTooltip for a header action whose label can step down to an icon: it then names the action. */
+/** ActionTooltip for a header action that shows its hint on hover while enabled. */
 export function HeaderActionTooltip(
   p: Omit<React.ComponentProps<typeof ActionTooltip>, 'showEnabled'> & {
     label: string
     hint?: string
   }
 ) {
-  const iconOnly = useIconOnlyHeaderAction()
   const { label, hint, ...rest } = p
   return (
     <ActionTooltip
       {...rest}
-      showEnabled={Boolean(hint) || iconOnly}
+      showEnabled={Boolean(hint)}
       text={p.disabled ? p.text : (hint ?? label)}
     />
   )
