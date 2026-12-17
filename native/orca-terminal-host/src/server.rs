@@ -229,8 +229,25 @@ struct ActiveController {
     buffering: bool,
 }
 
+enum HandoverWindow {
+    Closed,
+    LegacyPrepared,
+    Fenced(String),
+}
+
+impl HandoverWindow {
+    fn accepts(&self, id: Option<&str>) -> bool {
+        match self {
+            Self::Closed => false,
+            Self::LegacyPrepared => id.is_none(),
+            Self::Fenced(expected) => id == Some(expected.as_str()),
+        }
+    }
+}
+
 struct ServerHubState {
     controller_epoch: u64,
+    handover: HandoverWindow,
     active: Option<ActiveController>,
     pending: HashMap<u32, SessionReconnectBuffer>,
     replay_buffers: HashMap<u32, ReplayRingBuffer>,
@@ -253,6 +270,7 @@ enum HubInner {
 
 pub struct ControllerRegistration<'a> {
     pub claim_controller: bool,
+    pub handover_id: Option<String>,
     pub start_buffered: bool,
     pub writer: Box<dyn Write + Send>,
     pub cancel: Arc<dyn Fn() + Send + Sync>,
@@ -273,9 +291,10 @@ struct CommandReply<T: Serialize> {
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
-struct PrepareHandoverPayload {
+struct PrepareHandoverPayload<'a> {
     controller_epoch: u64,
     buffering: bool,
+    handover_id: Option<&'a str>,
 }
 
 #[derive(Serialize)]
@@ -390,6 +409,7 @@ impl OutboundHub {
         Arc::new(Self(HubInner::Server {
             state: Box::new(Mutex::new(ServerHubState {
                 controller_epoch: 0,
+                handover: HandoverWindow::Closed,
                 active: None,
                 pending: HashMap::new(),
                 replay_buffers: HashMap::new(),
@@ -524,7 +544,12 @@ impl OutboundHub {
         }
     }
 
-    pub fn prepare_handover(&self, target_epoch: u64, id: Option<u64>) {
+    pub fn prepare_handover(
+        &self,
+        target_epoch: u64,
+        id: Option<u64>,
+        handover_id: Option<String>,
+    ) {
         if let HubInner::Server { state, .. } = &self.0 {
             let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
             if let Some(ctrl) = guard.active.as_mut() {
@@ -533,11 +558,17 @@ impl OutboundHub {
                     let payload = PrepareHandoverPayload {
                         controller_epoch: target_epoch,
                         buffering: true,
+                        handover_id: handover_id.as_deref(),
                     };
                     if write_typed_reply_to(&mut ctrl.writer, id, Ok(payload)).is_err() {
                         if let Some(old_ctrl) = guard.active.take() {
                             (old_ctrl.cancel)();
                         }
+                    } else {
+                        guard.handover = match handover_id {
+                            Some(id) => HandoverWindow::Fenced(id),
+                            None => HandoverWindow::LegacyPrepared,
+                        };
                     }
                 }
             }
@@ -560,6 +591,8 @@ impl OutboundHub {
             {
                 return;
             }
+            // Abort and resume both end the claim window under the registration lock.
+            guard.handover = HandoverWindow::Closed;
             let pending = std::mem::take(&mut guard.pending);
             let mut dropped_bytes_by_pty = HashMap::new();
             for (&pty_id, buf) in &pending {
@@ -751,12 +784,13 @@ impl OutboundHub {
                 );
                 return Err("controller_already_connected".to_string());
             }
-            if let Some(old) = guard.active.take() {
-                evicted_cancel = Some(old.cancel);
+            // Keep the id through a lost hello reply so the same importer can retry.
+            if reg.claim_controller && !guard.handover.accepts(reg.handover_id.as_deref()) {
+                let error = "handover_expired".to_string();
+                let _ = write_reply_to(&mut reg.writer, reg.hello_id, Err(error.clone()));
+                return Err(error);
             }
-            guard.controller_epoch += 1;
-            let epoch = guard.controller_epoch;
-            guard.last_idle_since = None;
+            let epoch = guard.controller_epoch + 1;
             let mut buf_writer = BufWriter::with_capacity(WRITER_BUF_BYTES, reg.writer);
             let exited: Vec<ExitedSessionSummary> = guard
                 .exited_unacked
@@ -775,6 +809,14 @@ impl OutboundHub {
             if let Err(err) = write_typed_reply_to(&mut buf_writer, reg.hello_id, Ok(payload)) {
                 return Err(format!("write hello reply failed: {err}"));
             }
+            if !reg.claim_controller {
+                guard.handover = HandoverWindow::Closed;
+            }
+            if let Some(old) = guard.active.take() {
+                evicted_cancel = Some(old.cancel);
+            }
+            guard.controller_epoch = epoch;
+            guard.last_idle_since = None;
             guard.active = Some(ActiveController {
                 epoch,
                 writer: buf_writer,

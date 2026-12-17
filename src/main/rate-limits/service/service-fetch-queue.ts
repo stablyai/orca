@@ -1,4 +1,5 @@
 import { RateLimitServiceExplicitProviderCycles } from './service-explicit-provider-cycles'
+import * as readingFetch from './antigravity-reading-fetch'
 import { providerDisabledUsageSnapshot } from './disabled-usage-snapshot'
 import { MIN_REFETCH_MS } from './service-types'
 
@@ -182,10 +183,9 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     )
   }
 
-  protected async fetchAntigravityOnly(options?: {
-    force?: boolean
-    allowDisabled?: boolean
-  }): Promise<void> {
+  protected async fetchAntigravityOnly(
+    options?: readingFetch.AntigravityFetchOptions
+  ): Promise<void> {
     const allowDisabled = options?.allowDisabled === true
     if (!allowDisabled && !this.isProviderUsageEnabled('antigravity')) {
       const disabledSnapshot = providerDisabledUsageSnapshot('antigravity')
@@ -196,18 +196,18 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     }
     if (this.isAntigravityFetching) {
       if (options?.force) {
-        this.antigravityFetchQueued = {
-          force: true,
-          allowDisabled: this.antigravityFetchQueued?.allowDisabled || allowDisabled
-        }
+        this.antigravityFetchQueued = readingFetch.mergeAntigravityQueuedFetch(
+          this.antigravityFetchQueued,
+          { force: true, allowDisabled, origin: options.origin }
+        )
         return this.waitForAntigravityFetchIdle()
       }
       if (this.antigravityInFlightAborted) {
-        this.antigravityFetchQueued ??= { force: false }
+        this.antigravityFetchQueued ??= { force: false, origin: options?.origin }
       }
       return
     }
-    return this.runAntigravityFetchQueue({ force: options?.force ?? false, allowDisabled })
+    return this.runAntigravityFetchQueue({ ...options, force: options?.force ?? false })
   }
 
   protected isWithinRefetchLimit(since: number): boolean {
@@ -215,21 +215,25 @@ export abstract class RateLimitServiceFetchQueue extends RateLimitServiceExplici
     return elapsed >= 0 && elapsed < MIN_REFETCH_MS
   }
 
-  private async runAntigravityFetchQueue(first: {
-    force: boolean
-    allowDisabled?: boolean
-  }): Promise<void> {
+  private async runAntigravityFetchQueue(
+    first: readingFetch.AntigravityQueuedFetch
+  ): Promise<void> {
     this.isAntigravityFetching = true
     try {
       if (this.inactiveAntigravityQueue.inFlight) {
         await this.inactiveAntigravityQueue.inFlight.catch(() => {})
       }
       this.isAntigravityCycleRunning = true
-      let next: { force: boolean; allowDisabled?: boolean } | null = first
+      let next: readingFetch.AntigravityQueuedFetch | null = first
       while (next && !this.publicationStopped) {
         this.antigravityInFlightAborted = false
         const signal = this.antigravityUsageAbortController.signal
-        await this.runFetchAntigravityOnlyCycle(signal, next)
+        const current = next
+        await readingFetch.runWithAntigravityOriginProbeMode(
+          current.origin,
+          this.antigravityFetchTarget,
+          () => this.runFetchAntigravityOnlyCycle(signal, current)
+        )
         if (this.publicationStopped) {
           break
         }

@@ -14,6 +14,13 @@ import {
 const LEGACY_ROOT_NAME = 'native-chat-visuals'
 const SCOPE = 'nativeChatVisuals.migration'
 
+type ActiveMigration = {
+  controller: AbortController
+  consumers: number
+  promise: Promise<void>
+}
+const activeMigrations = new Map<string, ActiveMigration>()
+
 type Presence = 'absent' | 'directory' | 'other'
 
 /** Never move into symlinks. */
@@ -45,8 +52,11 @@ async function removeIfEmpty(path: string): Promise<boolean> {
 }
 
 // Import only original names: an alias could take another saved visual's filename.
-async function mergeFolder(from: string, to: string): Promise<void> {
+async function mergeFolder(from: string, to: string, signal: AbortSignal): Promise<void> {
   for (const entry of await readdir(from, { withFileTypes: true })) {
+    if (signal.aborted) {
+      return
+    }
     if (!entry.isFile()) {
       continue
     }
@@ -59,11 +69,17 @@ async function mergeFolder(from: string, to: string): Promise<void> {
       }
       throw error
     }
+    if (signal.aborted) {
+      return
+    }
     await unlink(source)
   }
-  if (!(await removeIfEmpty(from))) {
+  if (!signal.aborted && !(await removeIfEmpty(from))) {
     const recovery = await mkdtemp(join(to, '.legacy-visuals-'))
     try {
+      if (signal.aborted) {
+        return
+      }
       await rename(from, join(recovery, 'files'))
     } finally {
       await removeIfEmpty(recovery)
@@ -71,28 +87,84 @@ async function mergeFolder(from: string, to: string): Promise<void> {
   }
 }
 
-/** Best effort: failed work stays at its source for the next install to retry. */
+// A retry must wait for file operations already submitted by an abandoned install.
+function startMigration(
+  stateDirectory: string,
+  logger: StructuredAgentSessionLogger,
+  previous?: Promise<void>
+): ActiveMigration {
+  const controller = new AbortController()
+  const { signal } = controller
+  const promise = Promise.resolve(previous)
+    .catch(() => {})
+    .then(async () => {
+      const root = nativeChatScratchRootFor(stateDirectory)
+      for (const [sourceRoot, suffix] of [
+        [join(stateDirectory, LEGACY_ROOT_NAME), ''],
+        [root, '.expired']
+      ] as const) {
+        if (signal.aborted) {
+          return
+        }
+        await migrateFolders(sourceRoot, root, suffix, logger, signal)
+      }
+    })
+    .finally(() => {
+      if (activeMigrations.get(stateDirectory)?.controller === controller) {
+        activeMigrations.delete(stateDirectory)
+      }
+    })
+  const migration = { controller, consumers: 0, promise }
+  activeMigrations.set(stateDirectory, migration)
+  return migration
+}
+
+/** Overlapping installs share the migration until the last interested caller cancels. */
 export async function migrateLegacyNativeChatVisualsFolders(
   stateDirectory: string,
-  logger: StructuredAgentSessionLogger
+  logger: StructuredAgentSessionLogger,
+  signal?: AbortSignal
 ): Promise<void> {
-  const root = nativeChatScratchRootFor(stateDirectory)
-  for (const [sourceRoot, suffix] of [
-    [join(stateDirectory, LEGACY_ROOT_NAME), ''],
-    [root, '.expired']
-  ] as const) {
-    await migrateFolders(sourceRoot, root, suffix, logger)
+  if (signal?.aborted) {
+    return
   }
+  const current = activeMigrations.get(stateDirectory)
+  const migration =
+    current && !current.controller.signal.aborted
+      ? current
+      : startMigration(stateDirectory, logger, current?.promise)
+  migration.consumers += 1
+  const release = (): void => {
+    migration.consumers -= 1
+    if (!migration.consumers) {
+      migration.controller.abort()
+    }
+  }
+  signal?.addEventListener('abort', release, { once: true })
+  try {
+    await migration.promise
+  } finally {
+    signal?.removeEventListener('abort', release)
+  }
+}
+
+export async function drainLegacyNativeChatVisualsMigrations(): Promise<void> {
+  const pending = [...activeMigrations.values()]
+  for (const migration of pending) {
+    migration.controller.abort()
+  }
+  await Promise.allSettled(pending.map((migration) => migration.promise))
 }
 
 async function migrateFolders(
   legacyRoot: string,
   root: string,
   suffix: string,
-  logger: StructuredAgentSessionLogger
+  logger: StructuredAgentSessionLogger,
+  signal: AbortSignal
 ): Promise<void> {
   try {
-    if ((await presenceOf(legacyRoot)) !== 'directory') {
+    if (signal.aborted || (await presenceOf(legacyRoot)) !== 'directory') {
       return
     }
     const folders = (await readdir(legacyRoot, { withFileTypes: true })).filter(
@@ -101,6 +173,9 @@ async function migrateFolders(
         entry.name.endsWith(suffix) &&
         isNativeChatScratchFolderName(suffix ? entry.name.slice(0, -suffix.length) : entry.name)
     )
+    if (signal.aborted) {
+      return
+    }
     if (folders.length > 0) {
       if ((await presenceOf(root)) === 'other') {
         logger.warn('the chat scratch root is not a directory; pre-rename visuals stay put', {
@@ -112,14 +187,20 @@ async function migrateFolders(
       await mkdir(root, { recursive: true })
     }
     for (const folder of folders) {
+      if (signal.aborted) {
+        return
+      }
       const from = join(legacyRoot, folder.name)
       const to = join(root, suffix ? folder.name.slice(0, -suffix.length) : folder.name)
       try {
         const destination = await presenceOf(to)
+        if (signal.aborted) {
+          return
+        }
         if (destination === 'absent') {
           await rename(from, to)
         } else if (destination === 'directory') {
-          await mergeFolder(from, to)
+          await mergeFolder(from, to, signal)
         }
       } catch (error) {
         logger.warn('a pre-rename chat visuals folder could not be moved', {
@@ -129,7 +210,7 @@ async function migrateFolders(
         })
       }
     }
-    if (legacyRoot !== root) {
+    if (!signal.aborted && legacyRoot !== root) {
       await removeIfEmpty(legacyRoot)
     }
   } catch (error) {

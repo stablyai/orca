@@ -240,7 +240,7 @@ describe('a teammate’s own Home tab list (rule 4)', () => {
       }))
     // The Home tab write API: each takes the person (`person` or `people`) as a required field.
     const writes =
-      /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createStructuredAgentSessionForWorktree|createStructuredWorkerSession(ForWorktree)?|createMobileSessionTerminal|openPersonFile)\(/g
+      /\b(publishStructuredAgentSessionTab|activateMobileSessionTab|closeMobileSessionTab|refuseUnattributedMobileSessionTabClose|closeChatTabs|commitStructuredAgentSessionCreate|createStructuredAgentSessionForWorktree(?:Lazily)?|createStructuredWorkerSession(ForWorktree)?|createMobileSessionTerminal|openPersonFile)\(/g
     // Sources: the caller's scope at a handler, a chat's stamp, the host's own state, the list a
     // session-tab call names (`resolveSessionTabTarget`, which reads one of those), the teammate the
     // list resolved from the caller's scope at admission names (`listHolder`, `browserTabListOf`);

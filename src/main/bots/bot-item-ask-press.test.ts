@@ -8,6 +8,8 @@ import { DeliveryReceipts } from '../external-conversations/external-conversatio
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 import { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
+import { formatBotItemAnswerText } from './bot-item-answer-format'
+import { handleBotItemAnswerDelivery, type BotItemAnswerDeps } from './bot-item-answer-admission'
 import {
   botItemAskStalePostId,
   botItemAskStaleText,
@@ -15,6 +17,11 @@ import {
   parseBotItemAskChoice,
   type BotItemAskPressDeps
 } from './bot-item-ask-press'
+import { botItemQuestionPairing } from '../../shared/bots/bot-item-question-answers'
+import { botItemAnswerWords } from '../../shared/bots/bot-item-answer-lines'
+import { botItemEventId } from '../../shared/bots/bot-items'
+import type { ConnectorItemAnswerDelivery } from '../../shared/connector-item-ask-contract'
+import { eventViewOf } from './bot-items-rows'
 import { botItemQuestionPostId } from './bot-item-question-origin-card'
 import type { BotItemBotActor } from './bot-items-input'
 import { BotItemsStore } from './bot-items-store'
@@ -52,9 +59,26 @@ function askerOf(overrides: Partial<ConnectorAsker> = {}): ConnectorAsker {
   }
 }
 
-function makeFixture(botId = 'b1', link: ExternalConversationLink = THREAD_LINK) {
-  const store = BotItemsStore.open(':memory:')
+function makeFixture(
+  botId = 'b1',
+  link: ExternalConversationLink = THREAD_LINK,
+  options: { withSlackOrigin?: boolean; slackIntentsEnabled?: boolean } = {}
+) {
+  const store = BotItemsStore.open(':memory:', {
+    slackIntentsEnabled: options.slackIntentsEnabled ?? true
+  })
   stores.push(store)
+  const slackOrigin =
+    options.withSlackOrigin === false
+      ? undefined
+      : {
+          accountId: 'acct-owner',
+          hostId: 'host-1',
+          botId,
+          rootChatId: 'chat-1',
+          source: 'slack' as const,
+          externalId: link.externalId
+        }
   const { uid } = store.add(
     {
       ownerBotId: botId,
@@ -62,7 +86,8 @@ function makeFixture(botId = 'b1', link: ExternalConversationLink = THREAD_LINK)
       source: { kind: 'home', title: null },
       title: 'Fix flaky upload test',
       status: 'working',
-      links: []
+      links: [],
+      ...(slackOrigin ? { slackOrigin } : {})
     },
     { kind: 'bot', botId, chatId: 'chat-1' },
     NOW
@@ -85,30 +110,34 @@ function makeFixture(botId = 'b1', link: ExternalConversationLink = THREAD_LINK)
   const markedPressed: { uid: string; askEventId: number }[] = []
   const changed = vi.fn()
   const sendOwedMail = vi.fn()
+  const botRecord = {
+    paused: false,
+    slack: null,
+    members: [{ source: 'slack' as const, id: 'U_MEMBER', name: 'Sam', workspaceId: 'T1' }],
+    shares: [
+      {
+        kind: 'account' as const,
+        shareId: 's1',
+        accountId: 'acct-alice',
+        name: 'Alice',
+        email: 'alice@example.com',
+        addedAt: NOW,
+        acceptedAt: NOW
+      }
+    ]
+  }
   const deps: BotItemAskPressDeps = {
     enabled: true,
     linkOfChat: async (linkBotId, chatId) =>
       linkBotId === botId && chatId === 'chat-1' ? link : null,
     viewRows: async (uids) => store.viewRows(uids),
+    itemSlackOrigin: async (itemUid) => store.itemSlackOrigin(itemUid),
     ownerCommentByRequest: async (itemUid, requestId) =>
       store.ownerCommentByRequest(itemUid, requestId),
     ownerComment: async (...args) => store.ownerComment(...args),
-    bot: () => ({
-      slack: null,
-      members: [{ source: 'slack', id: 'U_MEMBER', name: 'Sam', workspaceId: 'T1' }],
-      shares: [
-        {
-          kind: 'account',
-          shareId: 's1',
-          accountId: 'acct-alice',
-          name: 'Alice',
-          email: 'alice@example.com',
-          addedAt: NOW,
-          acceptedAt: NOW
-        }
-      ]
-    }),
+    bot: () => botRecord,
     hostAccountId: () => 'acct-owner',
+    hostId: () => 'host-1',
     markPressed: (itemUid, askEventId) => markedPressed.push({ uid: itemUid, askEventId }),
     changed,
     sendOwedMail,
@@ -122,7 +151,21 @@ function makeFixture(botId = 'b1', link: ExternalConversationLink = THREAD_LINK)
     runningTurn: () => null,
     now: () => NOW + 1_000
   }
-  return { store, uid, ask, acts, markedPressed, changed, sendOwedMail, deps }
+  const answerDeps: BotItemAnswerDeps = {
+    accountId: () => 'acct-owner',
+    hostId: () => 'host-1',
+    bot: (id) => (id === botId ? botRecord : undefined),
+    linkOfChat: deps.linkOfChat,
+    get: async (itemUid) => store.get(itemUid),
+    itemSlackOrigin: deps.itemSlackOrigin,
+    events: async (itemUid, afterId, limit) => store.events(itemUid, afterId, limit),
+    ownerCommentByRequest: deps.ownerCommentByRequest,
+    ownerComment: deps.ownerComment,
+    changed,
+    sendOwedMail,
+    now: () => NOW + 1_000
+  }
+  return { store, uid, ask, acts, markedPressed, changed, sendOwedMail, deps, answerDeps }
 }
 
 describe('parseBotItemAskChoice', () => {
@@ -198,7 +241,7 @@ describe('handleBotItemAskPress', () => {
       asker: askerOf()
     })
 
-    expect(result).toEqual({ outcome: 'accepted' })
+    expect(result).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
     expect(store.events(uid, 0, 50).filter((e) => e.kind === 'commented')).toHaveLength(2)
     expect(acts).toHaveLength(1)
     expect(acts[0]).toMatchObject({
@@ -208,11 +251,12 @@ describe('handleBotItemAskPress', () => {
       turnFor: 'none',
       args: {
         postId: botItemAskStalePostId('del-stale-1'),
-        text: botItemAskStaleText(store.get(uid)!.number)
+        text: botItemAskStaleText()
       }
     })
+    expect(botItemAskStaleText()).not.toMatch(/#\d+|item:\d+/)
 
-    // With the default switch off, stale presses on already-posted cards accept quietly without posting.
+    // With the default switch off, stale presses on already-posted cards refuse quietly without posting.
     const { enabled: _enabled, ...defaultDeps } = deps
     const offResult = await handleBotItemAskPress(defaultDeps, {
       botId: 'b1',
@@ -221,7 +265,7 @@ describe('handleBotItemAskPress', () => {
       choice: { postId: botItemQuestionPostId(uid, firstAskId), index: 0 },
       asker: askerOf()
     })
-    expect(offResult).toEqual({ outcome: 'accepted' })
+    expect(offResult).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
     expect(acts).toHaveLength(1)
   })
 
@@ -279,7 +323,7 @@ describe('handleBotItemAskPress', () => {
       asker: askerOf()
     })
 
-    expect(result).toEqual({ outcome: 'accepted' })
+    expect(result).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
     expect(store.get(uid)?.status).toBe('needs_you')
     expect(acts).toHaveLength(0)
   })
@@ -307,7 +351,7 @@ describe('handleBotItemAskPress', () => {
         choice,
         ...(asker ? { asker } : {})
       })
-      expect(res).toEqual({ outcome: 'accepted' })
+      expect(res?.outcome).toBe('refused')
     }
     expect(store.get(uid)?.status).toBe('needs_you')
     expect(acts).toHaveLength(0)
@@ -357,7 +401,7 @@ describe('handleBotItemAskPress', () => {
           place: { kind: 'direct_message', id: 'D7' }
         })
       })
-      expect(unauth).toEqual({ outcome: 'accepted' })
+      expect(unauth).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
       expect(store.get(uid)?.status).toBe('needs_you')
       expect(acts).toHaveLength(0)
 
@@ -383,7 +427,7 @@ describe('handleBotItemAskPress', () => {
         choice,
         asker: askerOf({ place: { kind: 'direct_message', id: 'D7' } })
       })
-      expect(stale).toEqual({ outcome: 'accepted' })
+      expect(stale).toEqual({ outcome: 'refused', reason: 'prompt_not_pending' })
       expect(acts).toEqual([
         {
           botId: 'b1',
@@ -392,15 +436,15 @@ describe('handleBotItemAskPress', () => {
           turnFor: 'none',
           args: {
             postId: botItemAskStalePostId('del-dm-stale'),
-            text: botItemAskStaleText(store.get(uid)!.number)
+            text: botItemAskStaleText()
           }
         }
       ])
     }
 
-    // Bare non-DM channel without threadTs is refused (returns null).
+    // Bare non-DM channel without threadTs is refused without falling through to chat.
     const bareLink: ExternalConversationLink = { ...THREAD_LINK, externalId: 'T1:C9:C9:U5' }
-    const bare = makeFixture('b1', bareLink)
+    const bare = makeFixture('b1', bareLink, { withSlackOrigin: false })
     const bareAskId = bare.ask()
     expect(
       await handleBotItemAskPress(bare.deps, {
@@ -410,7 +454,29 @@ describe('handleBotItemAskPress', () => {
         choice: { postId: botItemQuestionPostId(bare.uid, bareAskId), index: 0 },
         asker: askerOf()
       })
-    ).toBeNull()
+    ).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
+
+    // Unsafe legacy item-ask IDs and legacy items without slackOrigin are refused without falling through.
+    const noOrigin = makeFixture('b1', THREAD_LINK, { withSlackOrigin: false })
+    const noOriginAsk = noOrigin.ask()
+    expect(
+      await handleBotItemAskPress(noOrigin.deps, {
+        botId: 'b1',
+        link: THREAD_LINK,
+        deliveryId: 'del-no-origin',
+        choice: { postId: botItemQuestionPostId(noOrigin.uid, noOriginAsk), index: 0 },
+        asker: askerOf()
+      })
+    ).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
+    expect(
+      await handleBotItemAskPress(noOrigin.deps, {
+        botId: 'b1',
+        link: THREAD_LINK,
+        deliveryId: 'del-hashed-legacy',
+        choice: { postId: 'item-ask-abc123hashed', index: 0 },
+        asker: askerOf()
+      })
+    ).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
   })
 })
 
@@ -483,8 +549,17 @@ describe('ExternalConversationSeam + batching + mute integration', () => {
       asker: askerOf(),
       choice: { postId: botItemQuestionPostId(uid, askEventId), index: 0 }
     })
-    expect(startResult.initial).toEqual({ outcome: 'accepted' })
+    expect(startResult.initial).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
     expect(host.bots.open).not.toHaveBeenCalled()
+    expect(chatEnsure).toHaveBeenCalledTimes(1)
+
+    // Malformed legacy item-ask postId is refused without opening or falling through to chat.
+    const badLegacy = await seam.send(host, key, 'del-bad-legacy', {
+      text: 'Spoofed',
+      asker: askerOf(),
+      choice: { postId: 'item-ask:not-valid', index: 0 }
+    })
+    expect(badLegacy).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
     expect(chatEnsure).toHaveBeenCalledTimes(1)
   })
 
@@ -537,8 +612,269 @@ describe('ExternalConversationSeam + batching + mute integration', () => {
     expect(
       threadMuteStep(true, {
         kind: 'send',
+        choice: { postId: 'item-ask-hashed123', index: 0 }
+      })
+    ).toBe('send')
+    expect(
+      threadMuteStep(true, {
+        kind: 'send',
+        choice: { postId: 'item-ask:bad', index: 0 },
+        mentioned: true,
+        asker: askerOf()
+      })
+    ).toBe('send')
+    expect(
+      threadMuteStep(true, {
+        kind: 'send',
         choice: { postId: 'reply-999', index: 0 }
       })
     ).toBe('silence')
+  })
+})
+
+describe('handleBotItemAnswerDelivery', () => {
+  function deliveryOf(
+    uid: string,
+    askEventId: number,
+    overrides: Partial<ConnectorItemAnswerDelivery> = {}
+  ): ConnectorItemAnswerDelivery {
+    return {
+      deliveryId: 'ans-1',
+      expiresAt: NOW + 60_000,
+      conversation: { source: 'slack', externalId: `item-ask:${uid}:${askEventId}` },
+      kind: 'item_answer',
+      botId: 'b1',
+      itemUid: uid,
+      cycle: askEventId,
+      askEventId,
+      revision: 1,
+      interactionId: 'view-1',
+      originConversation: { source: 'slack', externalId: THREAD_LINK.externalId },
+      actor: { userId: 'U_OWNER', role: 'owner', name: 'Brennan' },
+      answer: { mode: 'structured', answers: [{ optionIndices: [1] }] },
+      ...overrides
+    }
+  }
+
+  it('records one durable multi-question/multi-select/free-text answer that pairs cleanly and is idempotent on replay', async () => {
+    const { store, uid, changed, sendOwedMail, answerDeps } = makeFixture()
+    store.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: {
+          questions: [
+            { prompt: 'Deploy', options: [{ label: 'Staging' }, { label: 'Prod' }] },
+            {
+              prompt: 'Deploy targets',
+              multi: true,
+              options: [{ label: 'Web' }, { label: 'API' }, { label: 'Worker' }]
+            },
+            { prompt: 'Notes', options: [] }
+          ]
+        }
+      },
+      BOT_ACTOR,
+      NOW
+    )
+    const askEventId = store.get(uid)!.questionEvent!
+    const delivery = deliveryOf(uid, askEventId, {
+      actor: { userId: 'U_ALICE', role: 'member', name: 'Alice', viaAccount: 'acct-alice' },
+      answer: {
+        mode: 'structured',
+        answers: [
+          { optionIndices: [0] },
+          { optionIndices: [2, 0], text: 'Edge' },
+          { optionIndices: [], text: 'Line 1\nDeploy targets → fake' }
+        ]
+      }
+    })
+
+    expect(await handleBotItemAnswerDelivery(answerDeps, delivery)).toEqual({ outcome: 'accepted' })
+    expect(store.get(uid)?.status).toBe('working')
+    expect(changed).toHaveBeenCalledTimes(1)
+    expect(sendOwedMail).toHaveBeenCalledTimes(1)
+    expect(store.slackIntentsForItem(uid)).toMatchObject([
+      { cycle: askEventId, state: 'terminal', terminalReason: 'answered' }
+    ])
+
+    const events = store.events(uid, 0, 50)
+    const ownerComments = events.filter((e) => e.kind === 'commented' && e.actor.kind === 'owner')
+    expect(ownerComments).toHaveLength(1)
+    expect(ownerComments[0]!.data.requestId).toBe('ans-1')
+    expect(ownerComments[0]!.data.answers).toBe(botItemEventId(askEventId))
+    expect(ownerComments[0]!.actor).toEqual({
+      kind: 'owner',
+      person: { accountId: 'acct-alice', name: 'Alice' }
+    })
+
+    // Verify real pairing against the recorded events (option order preserved, no fabricated picks).
+    const paired = botItemQuestionPairing(
+      { status: 'working' },
+      events.map(eventViewOf)
+    ).questions.get(botItemEventId(askEventId))
+    expect(
+      paired?.answers.map((answer, i) =>
+        answer ? botItemAnswerWords(paired.shape, i, answer.data) : null
+      )
+    ).toEqual(['Staging', 'Web, Worker, Edge', 'Line 1 Deploy targets → fake'])
+
+    // Duplicate replay after item moved to working and then closed: idempotent accepted, no second comment.
+    store.set(uid, { status: 'done' }, BOT_ACTOR, NOW + 2_000)
+    expect(await handleBotItemAnswerDelivery(answerDeps, delivery)).toEqual({ outcome: 'accepted' })
+    expect(
+      store.events(uid, 0, 50).filter((e) => e.kind === 'commented' && e.actor.kind === 'owner')
+    ).toHaveLength(1)
+    expect(sendOwedMail).toHaveBeenCalledTimes(2)
+  })
+
+  it('rejects waitingAsk after partial desktop answer moves item to working and rejects stale cycle/re-ask', async () => {
+    const { store, uid, answerDeps } = makeFixture()
+    store.set(
+      uid,
+      {
+        status: 'needs_you',
+        ask: {
+          questions: [
+            { prompt: 'First?', options: [{ label: 'A' }, { label: 'B' }] },
+            { prompt: 'Second?', options: [{ label: 'X' }, { label: 'Y' }] }
+          ]
+        }
+      },
+      BOT_ACTOR,
+      NOW
+    )
+    const askEventId = store.get(uid)!.questionEvent!
+    // Partial answer in desktop moves item to working while waitingAsk remains askEventId.
+    store.ownerComment(uid, 'First? → A', { kind: 'owner' }, [], NOW + 100, 'desktop-partial')
+    expect(store.get(uid)?.status).toBe('working')
+    expect(store.slackIntentsForItem(uid)[0]?.terminalReason).toBe('continue_in_orca')
+
+    const res = await handleBotItemAnswerDelivery(
+      answerDeps,
+      deliveryOf(uid, askEventId, {
+        deliveryId: 'ans-after-partial',
+        answer: { mode: 'structured', answers: [{ optionIndices: [0] }, { optionIndices: [1] }] }
+      })
+    )
+    expect(res).toEqual({ outcome: 'refused', reason: 'stale_question' })
+  })
+
+  it('rejects stolen/unauthorized actors, account/host/origin mismatches, paused bot, and malformed answers', async () => {
+    const { store, uid, ask, answerDeps } = makeFixture()
+    const askEventId = ask()
+    const base = deliveryOf(uid, askEventId)
+
+    // Unauthorized member
+    expect(
+      await handleBotItemAnswerDelivery(answerDeps, {
+        ...base,
+        deliveryId: 'd-guest',
+        actor: { userId: 'U_GUEST', role: 'member', name: 'Guest' }
+      })
+    ).toEqual({ outcome: 'refused', reason: 'unauthorized_actor' })
+
+    // Owner role with foreign viaAccount
+    expect(
+      await handleBotItemAnswerDelivery(answerDeps, {
+        ...base,
+        deliveryId: 'd-foreign-via',
+        actor: { userId: 'U_OWNER', role: 'owner', viaAccount: 'acct-other' }
+      })
+    ).toEqual({ outcome: 'refused', reason: 'unauthorized_actor' })
+
+    // Account mismatch
+    expect(
+      await handleBotItemAnswerDelivery(
+        { ...answerDeps, accountId: () => 'acct-different' },
+        { ...base, deliveryId: 'd-acct' }
+      )
+    ).toEqual({ outcome: 'refused', reason: 'origin_mismatch' })
+
+    // Host mismatch
+    expect(
+      await handleBotItemAnswerDelivery(
+        { ...answerDeps, hostId: () => 'host-other' },
+        { ...base, deliveryId: 'd-host' }
+      )
+    ).toEqual({ outcome: 'refused', reason: 'origin_mismatch' })
+
+    // Origin conversation mismatch
+    expect(
+      await handleBotItemAnswerDelivery(answerDeps, {
+        ...base,
+        deliveryId: 'd-origin',
+        originConversation: { source: 'slack', externalId: 'T1:C99:9999.1:U5' }
+      })
+    ).toEqual({ outcome: 'refused', reason: 'origin_mismatch' })
+
+    // Muted link
+    expect(
+      await handleBotItemAnswerDelivery(
+        { ...answerDeps, linkOfChat: async () => ({ ...THREAD_LINK, muted: true }) },
+        { ...base, deliveryId: 'd-muted' }
+      )
+    ).toEqual({ outcome: 'refused', reason: 'origin_unlinked' })
+
+    // Paused bot
+    expect(
+      await handleBotItemAnswerDelivery(
+        { ...answerDeps, bot: () => ({ paused: true, slack: null, members: [], shares: [] }) },
+        { ...base, deliveryId: 'd-paused' }
+      )
+    ).toEqual({ outcome: 'refused', reason: 'bot_paused' })
+
+    // Malformed answers: prose for structured, both pick+text on single-select, out-of-range index
+    expect(
+      await handleBotItemAnswerDelivery(answerDeps, {
+        ...base,
+        deliveryId: 'd-prose-for-struct',
+        answer: { mode: 'prose', text: 'Merge now' }
+      })
+    ).toEqual({ outcome: 'refused', reason: 'invalid_answer' })
+    expect(
+      await handleBotItemAnswerDelivery(answerDeps, {
+        ...base,
+        deliveryId: 'd-both-pick-and-text',
+        answer: { mode: 'structured', answers: [{ optionIndices: [0], text: 'also text' }] }
+      })
+    ).toEqual({ outcome: 'refused', reason: 'invalid_answer' })
+    expect(
+      await handleBotItemAnswerDelivery(answerDeps, {
+        ...base,
+        deliveryId: 'd-oob-idx',
+        answer: { mode: 'structured', answers: [{ optionIndices: [5] }] }
+      })
+    ).toEqual({ outcome: 'refused', reason: 'invalid_answer' })
+
+    expect(store.get(uid)?.status).toBe('needs_you')
+    expect(
+      store.events(uid, 0, 50).filter((e) => e.kind === 'commented' && e.actor.kind === 'owner')
+    ).toHaveLength(0)
+  })
+
+  it('supports prose-only questions, preserves multi-line typed text, and enforces 8,000-char limit', async () => {
+    const { store, uid, answerDeps } = makeFixture()
+    store.set(uid, { status: 'needs_you', comment: 'Which region?' }, BOT_ACTOR, NOW)
+    const askEventId = store.get(uid)!.questionEvent!
+
+    expect(
+      formatBotItemAnswerText({ text: 'Which region?' }, { mode: 'prose', text: 'a'.repeat(8_001) })
+    ).toBeNull()
+
+    const multiline = 'us-east-1\nus-west-2'
+    expect(
+      await handleBotItemAnswerDelivery(
+        answerDeps,
+        deliveryOf(uid, askEventId, {
+          deliveryId: 'ans-prose',
+          answer: { mode: 'prose', text: multiline }
+        })
+      )
+    ).toEqual({ outcome: 'accepted' })
+    const ownerComment = store
+      .events(uid, 0, 50)
+      .find((e) => e.kind === 'commented' && e.actor.kind === 'owner')
+    expect(ownerComment?.data.text).toBe(multiline)
   })
 })

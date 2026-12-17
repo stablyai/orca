@@ -182,3 +182,31 @@ it.each(['empty', 'failed', 'completed'] as const)(
     }
   }
 )
+
+it('parses history together with the upstream host-scoped workspace map and channel origins', () => {
+  const origins = ['discord', 'telegram', 'lark', 'imessage']
+  const read = BotChatTreeReadSchema.parse({
+    workerHistory: true,
+    workspaceChats: { local: 'discord' },
+    workspaceChatsByHost: { 'runtime:paired:remote': 'telegram' },
+    chats: origins.map((origin) => ({
+      chatId: origin,
+      title: origin,
+      origin,
+      live: 'idle',
+      lastActiveAt: 2,
+      unread: false,
+      closed: false,
+      running: [],
+      runningTotal: 0,
+      finished: [],
+      finishedTotal: 0,
+      failedTotal: 0
+    }))
+  })
+
+  expect(read.workerHistory).toBe(true)
+  expect(read.workspaceChats).toEqual({ local: 'discord' })
+  expect(read.workspaceChatsByHost).toEqual({ 'runtime:paired:remote': 'telegram' })
+  expect(read.chats.map(({ origin }) => origin)).toEqual(origins)
+})

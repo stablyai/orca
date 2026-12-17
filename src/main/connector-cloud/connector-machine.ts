@@ -28,6 +28,7 @@ export type ConnectorMachine = {
   seam: () => ExternalConversationSeam | null
   conversationHost: () => ExternalConversationHost
   bots: () => ConnectorBot[]
+  previewBots?: () => (account: string | null) => ConnectorBot[]
   /** A bounded wait, never rejecting, for what `bots` reads asynchronously: the first hello is whole. */
   beforeFirstHello?: () => Promise<void>
   triggers: () => ConnectorTrigger[]
@@ -66,6 +67,10 @@ export type ConnectorMachine = {
       delivery: Extract<ConnectorDelivery, { kind: 'share_send' }>
     ) => Promise<ConnectorDeliveryResult>
   }
+  /** Records a Slack item-card answer directly on its item; never starts a chat turn. */
+  itemAnswer?: (
+    delivery: Extract<ConnectorDelivery, { kind: 'item_answer' }>
+  ) => Promise<ConnectorDeliveryResult>
   /** The cloud took a hello: what it takes now, and the hooks deleted while this machine was away. */
   helloAnswered?: (answer: { webhookTombstones?: string[] }) => void
   /** Signed out or switched account: drop what the linked conversations' cloud was last shown. */

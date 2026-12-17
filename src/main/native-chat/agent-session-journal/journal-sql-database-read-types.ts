@@ -19,6 +19,7 @@ import type { JournalStoredOutputPreparedRow } from './journal-stored-output-ove
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
   backgroundSessions: StoredAgentSessionBackground | null
+  hasSavedChats?: boolean
   deletedChats?: DeletedChat[]
 }
 
@@ -26,6 +27,7 @@ export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessio
 export type JournalRetiredHead = { sessionId: string; epoch: string | null; generation: number }
 
 export type JournalSqlDatabaseRead =
+  | { kind: 'turn-overlaps'; chats: { sessionId: string; openedAt: number | null }[] }
   | { kind: 'pr-watch'; operation: PRWatchRead }
   | { kind: 'rewind-checkpoints'; operation: RewindCheckpointRead }
   | { kind: 'records'; unreconciled?: true }
@@ -59,14 +61,16 @@ export type JournalSqlDatabaseRead =
     }
   | { kind: 'stored-output-prepare-oversized'; rowid: number }
   | { kind: 'usage-limit-chats'; sessionIds: readonly string[] }
+  | { kind: 'running-root-chats'; sessionIds: readonly string[] }
 
 export type JournalSqlDatabaseReadResult =
+  | { kind: 'turn-overlaps'; ran: (boolean | null)[] }
   | { kind: 'pr-watch'; value: PRWatchReadValues[PRWatchRead['kind']] }
   | RewindCheckpointReadResult
   | { kind: 'records'; records: JournalSqlStoredRecords }
   | { kind: 'receipt'; receipt: ReturnType<typeof readCommandReceipt> }
   | { kind: 'epoch'; epoch: string | null }
-  | { kind: 'sessions'; sessionIds: string[] }
+  | { kind: 'sessions'; sessions: { sessionId: string; epoch: string | null }[] }
   | { kind: 'chat-exists'; exists: boolean }
   | { kind: 'chat-copy-state'; state: 'copied' | 'absent' | 'pending' }
   | { kind: 'message-chats'; sessionIds: string[] }
@@ -86,3 +90,4 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'connector-reply-unsent'; unsent: boolean }
   | JournalStoredOutputPreparedRow
   | { kind: 'usage-limit-chats'; sessionIds: string[] | null }
+  | { kind: 'running-root-chats'; sessionIds: string[] | null }

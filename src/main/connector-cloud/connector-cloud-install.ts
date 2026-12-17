@@ -31,11 +31,16 @@ import { botPlaceMigrationOnHello } from '../automations/bot-automation-ref-migr
 import { turnAutomations } from './connector-turn-automations'
 import { eventRun, takingAutomation } from '../automations/automation-trigger-runs'
 import { BotPrWaker } from '../bots/bot-pr-events'
+import {
+  handleBotItemAnswerDelivery,
+  runtimeBotItemAnswerDeps
+} from '../bots/bot-item-answer-admission'
 import { cancelConnectorConnectsForAccountChange } from './connector-connect'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { handleThreadMute, type ThreadMuteDeps } from './connector-thread-mute'
 import { threadMuteSaves, threadMuteSaving } from './connector-thread-mute-saves'
 import { readThreadMute } from '../external-conversations/external-conversation-link-writes'
+import { backfillOpaqueSlackPlaces } from '../external-conversations/external-conversation-slack-place-backfill'
 import type { ExternalConversationLinkStore } from '../external-conversations/external-conversation-links'
 
 // A slow GitHub read holds the first hello only this long; a later answer still says a new one.
@@ -131,7 +136,35 @@ export function createConnectorCloud({
   })
   // Batches held when Orca last quit go out when due.
   prWaker.resume()
+  if ((store.getBots?.() ?? []).length > 0) {
+    setImmediate(() => {
+      try {
+        if (backfillOpaqueSlackPlaces(store) > 0) {
+          runtime.notifyBotsChanged({ kinds: ['threads'] })
+        }
+      } catch (error) {
+        console.warn('[connectors] startup Slack coordinate backfill failed', error)
+      }
+    }).unref?.()
+  }
   const muteDeps = threadMuteDeps(runtime, store)
+  function botInventory() {
+    const bots = store.getBots?.() ?? []
+    const enabled = runtime.bots.enabled()
+    const features = runtime.getConnectorCloud()?.cloudFeatures() ?? null
+    return {
+      github: bots.some((bot) => bot.github),
+      project: (ids: readonly string[]) =>
+        connectorBots(
+          { getBots: () => bots },
+          enabled,
+          ids,
+          features,
+          (botId) => purposes.of(botId),
+          (botId) => google.works(botId)
+        )
+    }
+  }
   return new ConnectorCloud({
     userDataPath,
     origin: resolveConnectorOrigin(process.env, environment.isPackaged()),
@@ -150,16 +183,11 @@ export function createConnectorCloud({
       seam: () => runtime.getExternalConversationSeam(),
       resetConversations: () => runtime.getExternalConversationSeam()?.resetAccount(),
       conversationHost: () => runtimeConversationHost(runtime),
-      bots: () =>
-        connectorBots(
-          store,
-          runtime.bots.enabled(),
-          // Asks the cloud only for an account with a bot on GitHub.
-          (store.getBots?.() ?? []).some((bot) => bot.github) ? gitHubInstallations.ids() : [],
-          runtime.getConnectorCloud()?.cloudFeatures() ?? null,
-          (botId) => purposes.of(botId),
-          (botId) => google.works(botId)
-        ),
+      bots: () => {
+        const { project, github } = botInventory()
+        return project(github ? gitHubInstallations.ids() : [])
+      },
+      previewBots: () => gitHubInstallations.snapshot(botInventory()),
       beforeFirstHello: async () => {
         await Promise.all([
           runtime.machineNameReady(),
@@ -223,6 +251,8 @@ export function createConnectorCloud({
             ? await runtime.botShareDevices.deliverBotShareHeldMessage(delivery)
             : { outcome: 'refused', reason: 'unknown_device' }
       },
+      itemAnswer: (delivery) =>
+        handleBotItemAnswerDelivery(runtimeBotItemAnswerDeps(runtime), delivery),
       helloAnswered: (answer) => {
         webhooks.helloAnswered(answer)
         migratePlaces()
