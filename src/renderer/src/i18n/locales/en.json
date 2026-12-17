@@ -25812,7 +25812,11 @@
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "rich text"
+        "composerMarkdownSearchRichText": "rich text",
+        "expandTurnDetailsTitle": "Expand turn details",
+        "expandTurnDetailsCopy": "Shows each turn’s tool calls and thinking expanded instead of folded. You can still fold any of them.",
+        "expandTurnDetailsSearchCollapse": "collapse",
+        "expandTurnDetailsSearchToolCalls": "tool calls"
       },
       "voice": {
         "dictationLanguage": {

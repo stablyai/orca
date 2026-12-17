@@ -24,6 +24,7 @@ import {
   NativeChatReasoningChevron
 } from './NativeChatReasoningDisclosure'
 import { useNativeChatDisclosure } from '../disclosure/native-chat-disclosure-store'
+import { useNativeChatTurnDetailsOpen } from '../disclosure/use-native-chat-turn-details-open'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useRetryCountdownSeconds } from './use-retry-countdown-seconds'
 
@@ -132,7 +133,7 @@ export function NativeChatTurnActivityLine({
   const disclosureKey = reasoning
     ? nativeChatReasoningDisclosureKey(reasoning.message.id)
     : undefined
-  const disclosure = useNativeChatDisclosure(disclosureKey, false)
+  const disclosure = useNativeChatDisclosure(disclosureKey, useNativeChatTurnDetailsOpen())
   const open = reasoning !== null && disclosure.open
   const labelId = useId()
   // The body unmounts when collapsed; this line outlives it, so its reveal resumes on reopening.
