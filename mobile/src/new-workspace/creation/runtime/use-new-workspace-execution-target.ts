@@ -162,7 +162,8 @@ export function useNewWorkspaceExecutionTarget(args: {
     agentDetection: {
       ids: detectedAgentIds,
       failed: canDetect && detection.isError && !detection.isFetching,
-      unconfirmed: canDetect && detection.isError,
+      // Retry resets an answerless query to pending, so read the last outcome from its timestamps.
+      unconfirmed: canDetect && detection.errorUpdatedAt > detection.dataUpdatedAt,
       retry: () => void detection.refetch()
     },
     connect
