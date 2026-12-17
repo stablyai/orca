@@ -154,11 +154,6 @@ async function allRightCommitsHaveExactLeftTwins(
   return true
 }
 
-export type ExactDiffTwinAnalysis = {
-  rightCommitsHaveExactLeftTwins: boolean
-  leftHasPatchIdCollision: boolean
-}
-
 /**
  * Why: patch-ids ignore all whitespace, even inside string literals, so a patch-id match alone can
  * hide a real change. Every right-only commit needs its own left twin whose diff is identical,
@@ -168,18 +163,18 @@ export async function analyzeExactDiffTwins(
   runGit: ExactCommitDiffExec,
   leftOid: string,
   rightOid: string
-): Promise<ExactDiffTwinAnalysis> {
+): Promise<boolean> {
   const markedStdout = (
     await runGit(['rev-list', '--cherry-mark', '--left-right', `${leftOid}...${rightOid}`])
   ).stdout.trim()
   if (!markedStdout) {
-    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
+    return false
   }
   const marked = markedStdout.split(/\r?\n/)
   const hasUnmatchedRight = marked.some((line) => line.startsWith('>'))
   const equivalent = marked.filter((line) => line.startsWith('=')).map((line) => line.slice(1))
   if (equivalent.length === 0) {
-    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
+    return false
   }
   const [rightOnlyResult, diffs] = await Promise.all([
     // `--left-right` prints `=` in place of the side for matched commits; this walk computes no patch-ids.
@@ -187,40 +182,19 @@ export async function analyzeExactDiffTwins(
     readNormalizedCommitDiffs(runGit, equivalent, { swallowErrors: false, keepHunkRanges: false })
   ])
   const rightOnly = rightOnlyResult.stdout.trim()
-  if (!rightOnly) {
-    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: false }
-  }
-  if (!diffs) {
-    return { rightCommitsHaveExactLeftTwins: false, leftHasPatchIdCollision: true }
+  if (!rightOnly || !diffs || hasUnmatchedRight) {
+    return false
   }
   const rightCommits = rightOnly.split(/\r?\n/)
   const rightCommitSet = new Set(rightCommits)
-  const rightEquivalentDiffs = new Set<string>()
   const leftEquivalent: string[] = []
   for (const [at, oid] of equivalent.entries()) {
-    if (rightCommitSet.has(oid)) {
-      const diff = diffs.get(oid)
-      if (diff !== undefined) {
-        rightEquivalentDiffs.add(diff)
-      }
-    } else {
+    if (!rightCommitSet.has(oid)) {
       leftEquivalent.push(oid)
     }
     await yieldAfterEachSliceOfCommits(at)
   }
-  let leftHasPatchIdCollision = false
-  for (const [at, oid] of leftEquivalent.entries()) {
-    const diff = diffs.get(oid)
-    if (diff === undefined || !rightEquivalentDiffs.has(diff)) {
-      leftHasPatchIdCollision = true
-      break
-    }
-    await yieldAfterEachSliceOfCommits(at)
-  }
-  const rightCommitsHaveExactLeftTwins =
-    !hasUnmatchedRight &&
-    (await allRightCommitsHaveExactLeftTwins(diffs, leftEquivalent, rightCommits))
-  return { rightCommitsHaveExactLeftTwins, leftHasPatchIdCollision }
+  return allRightCommitsHaveExactLeftTwins(diffs, leftEquivalent, rightCommits)
 }
 
 /**

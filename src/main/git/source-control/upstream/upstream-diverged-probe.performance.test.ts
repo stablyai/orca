@@ -76,15 +76,26 @@ afterEach(async () => {
 })
 
 describe('diverged upstream probe memo', () => {
+  // N is the number of diverged commits on each side; the counts must not grow with it.
   it.each([
-    ['Pull', false],
-    ['Pull', true],
-    ['Sync', false],
-    ['Sync', true]
-  ] as const)('bounds %s through integration with pull.rebase=%s', async (action, rebase) => {
+    ['Pull', false, 1],
+    ['Pull', false, 10],
+    ['Pull', true, 1],
+    ['Pull', true, 10],
+    ['Sync', false, 1],
+    ['Sync', false, 10],
+    ['Sync', true, 1],
+    ['Sync', true, 10]
+  ] as const)('bounds %s with pull.rebase=%s at %i diverged commits', async (action, rebase, n) => {
     git(work, ['config', 'pull.rebase', String(rebase)])
+    for (let i = 1; i < n; i += 1) {
+      await commitFile(`feature-${i}.txt`, 'feature')
+    }
+    git(work, ['push', '-q', 'origin', 'feature'])
     git(work, ['reset', '--hard', 'main'])
-    await commitFile('local.txt', 'local')
+    for (let i = 0; i < n; i += 1) {
+      await commitFile(`local-${i}.txt`, 'local')
+    }
     settle()
     const trace = join(root, 'trace.json')
     vi.stubEnv('GIT_TRACE2_EVENT', trace)
@@ -97,7 +108,7 @@ describe('diverged upstream probe memo', () => {
     await gitPull(work)
     if (sync) {
       const status = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'fast' })
-      expect(status).toMatchObject({ ahead: rebase ? 1 : 2, behind: 0 })
+      expect(status).toMatchObject({ ahead: rebase ? n : n + 1, behind: 0 })
     }
     // Trace2 includes the fetch Git runs internally during pull.
     const events = (await readFile(trace, 'utf8'))
@@ -108,7 +119,7 @@ describe('diverged upstream probe memo', () => {
     expect(fetches).toHaveLength(sync ? 2 : 1)
     expect(spawned).toHaveLength(sync ? 12 : 3)
     expect(walks(spawned)).toBe(sync ? 1 : 0)
-    expect(git(work, ['rev-parse', rebase ? 'HEAD^' : 'HEAD^2'])).toBe(
+    expect(git(work, ['rev-parse', rebase ? `HEAD~${n}` : 'HEAD^2'])).toBe(
       git(work, ['rev-parse', 'origin/feature'])
     )
   })

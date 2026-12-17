@@ -147,7 +147,7 @@ async function walkDivergedUpstream(
 ): Promise<DivergedUpstreamProbe> {
   const baseExecOptions = toUpstreamGitExecOptions(worktreePath, options)
   try {
-    const { rightCommitsHaveExactLeftTwins } = await analyzeExactDiffTwins(
+    const rightCommitsHaveExactLeftTwins = await analyzeExactDiffTwins(
       (argv, execOptions) =>
         gitExecFileAsync(argv, {
           ...baseExecOptions,
