@@ -35,7 +35,9 @@ import { waitForWorkspaceSessionReady } from '@/lib/workspace/activation/worktre
 import { runFromOwnerRouting } from '@/lib/workspace/ownership/route-bot-open'
 import {
   claimWindowItem,
-  isWorkspaceOwnedByThisWindow
+  hasWindowOwnershipSnapshotHydrated,
+  isWorkspaceOwnedByThisWindow,
+  waitForInitialOwnershipSync
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { formatBotClaimRefusal, moveFailedMessage } from './window-ownership-toast-labels'
 import { useAppStore } from '@/store/index'
@@ -66,6 +68,12 @@ export async function applyBotOpenRequest(request: BotOpenRequest): Promise<void
     }
     if (!bot) {
       return failed()
+    }
+    if (target.kind === 'web' && !hasWindowOwnershipSnapshotHydrated()) {
+      await waitForInitialOwnershipSync()
+      if (!isCurrent()) {
+        return
+      }
     }
     const findHome = () =>
       selectFolderWorkspaces(useAppStore.getState()).find(
