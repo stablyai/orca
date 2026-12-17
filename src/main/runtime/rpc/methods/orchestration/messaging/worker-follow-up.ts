@@ -30,7 +30,7 @@ import { assertSameItem } from './worker-follow-up-item'
 
 export {
   assertFollowUpForItem,
-  isWorkingWorkerLinkedToItem,
+  dropWorkingWorkerSameItem,
   splitForItem
 } from './worker-follow-up-item'
 

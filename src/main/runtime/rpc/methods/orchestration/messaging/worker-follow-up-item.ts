@@ -101,38 +101,57 @@ async function inspectWorkerLineageForItem(
   return { matched, elsewhere, unchecked }
 }
 
-/** Whether a still-working local worker is already linked exclusively to `forItem`, using the same
- *  lineage rule as `assertSameItem`. */
-export async function isWorkingWorkerLinkedToItem(
-  ctx: FollowUpContext,
-  db: OrchestrationDb,
-  addressedDispatchId: string,
-  targetDispatchId: string,
-  forItem: string
-): Promise<boolean> {
+/** Pre-step before follow-up planning: if a still-working local worker is already linked
+ *  exclusively to `forItem`, drop `forItem` so planning and delivery stay synchronous. */
+export async function dropWorkingWorkerSameItem(args: {
+  ctx: FollowUpContext
+  db: OrchestrationDb
+  addressedDispatchId: string
+  forItem: string | undefined
+  planFollowUp: (dispatchId: string) => WorkerFollowUpPlan | undefined
+}): Promise<string | undefined> {
+  const { ctx, db, addressedDispatchId, forItem, planFollowUp } = args
+  if (forItem === undefined) {
+    return undefined
+  }
+  const plan = planFollowUp(addressedDispatchId)
+  if (plan?.kind === 'start') {
+    return forItem
+  }
+  const targetId = plan?.dispatchId ?? addressedDispatchId
+  const target = db.getDispatchContextById(targetId)
+  if (
+    !target ||
+    (target.status !== 'pending' && target.status !== 'dispatched') ||
+    db.getFederatedDispatch(targetId)
+  ) {
+    return forItem
+  }
   const store = await ctx.runtime.botItems.existingStore(false)
-  if (!store) {
-    return false
-  }
   const trimmed = forItem.trim()
-  const item = /^\d+$/.test(trimmed)
-    ? await store.byNumber(Number(trimmed))
-    : await store.get(trimmed)
-  if (!item) {
-    return false
+  const item = store
+    ? /^\d+$/.test(trimmed)
+      ? await store.byNumber(Number(trimmed))
+      : await store.get(trimmed)
+    : null
+  if (store && item) {
+    const lineage = resolveWorkerLineage(db, targetId)
+    const starts = lineage
+      ? [addressedDispatchId, targetId, lineage.latest.id]
+      : [addressedDispatchId, targetId]
+    const { matched, elsewhere, unchecked } = await inspectWorkerLineageForItem(
+      store,
+      db,
+      starts,
+      lineage?.resource,
+      item.uid
+    )
+    if (matched && !elsewhere && !unchecked) {
+      return undefined
+    }
   }
-  const lineage = resolveWorkerLineage(db, targetDispatchId)
-  const starts = lineage
-    ? [addressedDispatchId, targetDispatchId, lineage.latest.id]
-    : [addressedDispatchId, targetDispatchId]
-  const { matched, elsewhere, unchecked } = await inspectWorkerLineageForItem(
-    store,
-    db,
-    starts,
-    lineage?.resource,
-    item.uid
-  )
-  return matched && !elsewhere && !unchecked
+  assertFollowUpForItem(forItem, false, true)
+  return undefined
 }
 
 /** A worker on one item, by its start or a link to any of its steps, never takes another's: its
