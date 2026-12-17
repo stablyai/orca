@@ -43,13 +43,53 @@ function guardStopped(link){
   afterInput(function(){observer.disconnect();guards.delete(link);restore();},0);
 }
 var listen=window.addEventListener, first=new WeakMap(), inside=new WeakMap(), capturing;
+// Resolve the inner target before an outer capture listener can stop propagation.
+function innerTargets(event,path){
+  var targets=[], host=path[0], root;
+  while((root=closedRoots.get(host))){
+    var node=event.type==='click'&&event.detail===0?root.activeElement:root.elementFromPoint(event.clientX,event.clientY);
+    if(!node||node.getRootNode()!==root)break;
+    host=node;
+    var branch=[];
+    for(;node&&node!==root;node=node.parentNode)branch.push(node);
+    targets=branch.concat(targets);
+  }
+  return targets.concat(path);
+}
+var pressed,released;
+function onPointer(event){
+  if(!event.isTrusted||!event.isPrimary)return;
+  var path=event.composedPath(), node=innerTargets(event,path)[0];
+  if(node===path[0]||event.type==='gotpointercapture'&&event.pointerType==='mouse'){
+    pressed=released=null;
+    return;
+  }
+  if(event.type==='gotpointercapture')return;
+  if(event.type==='pointerdown'){
+    pressed={id:event.pointerId,node:node};
+    released=null;
+  }else if(event.type==='pointerup'&&pressed&&pressed.id===event.pointerId&&node===pressed.node){
+    released=node;
+  }else{
+    pressed=released=null;
+  }
+}
+['pointerdown','pointerup','pointercancel','gotpointercapture'].forEach(function(type){
+  listen.call(window,type,onPointer,{capture:true,passive:true});
+});
+function clickTargets(event,path){
+  var targets=innerTargets(event,path);
+  if(event.detail&&targets[0]!==path[0]&&(targets[0]!==released||
+      event.pointerId!=null&&event.pointerId!==pressed.id))return path;
+  return targets;
+}
 function shadowClick(event){
   var enter=inside.get(event);
   if(enter)enter(this);
 }
 listen.call(window,'click',function(event){
   if(!event.isTrusted)return;
-  var id=++click, link, path, steps, url=null;
+  var id=++click, link, path, steps, image, coordinates, url=null;
   function mark(phase){if(live)sendToHost({anchor:id,phase:phase,url:url,proof:${JSON.stringify(proof)}},"*");}
   mark('start');
   var scope=new AbortController(), observer, blocked=false;
@@ -60,7 +100,10 @@ listen.call(window,'click',function(event){
     if(link.hasAttribute('download')||!href||!href.trim()||href.trimStart().startsWith('#'))return;
     try{
       var target=new URL(href,link.baseURI);
-      if(target.protocol==='http:'||target.protocol==='https:')url=target.href;
+      if(target.protocol==='http:'||target.protocol==='https:'){
+        url=target.href;
+        if(image&&image.isMap&&!image.useMap)url+=coordinates;
+      }
     }catch(e){}
   }
   // Arm only the next phase so that listeners added earlier in this click run first.
@@ -86,9 +129,17 @@ listen.call(window,'click',function(event){
     first.delete(event);
     url=null;
     path=event.composedPath();
-    link=path.find(function(node){return node.matches&&node.matches('a')&&hrefOf(node)!==null;});
+    var targets=clickTargets(event,path);
+    link=targets.find(function(node){return node.matches&&node.matches('a,area');});
     if(!link)return;
-    var control=path.slice(0,path.indexOf(link)).some(function(node){
+    image=targets[0] instanceof HTMLImageElement?targets[0]:null;
+    if(image){
+      var rect=image.getBoundingClientRect();
+      var x=event.detail?Math.max(0,Math.round(event.clientX-rect.left-image.clientLeft)):0;
+      var y=event.detail?Math.max(0,Math.round(event.clientY-rect.top-image.clientTop)):0;
+      coordinates='?'+x+','+y;
+    }
+    var control=targets.slice(0,targets.indexOf(link)).some(function(node){
       return node.matches&&(node.matches('input,select,textarea,button')||node.matches('label')&&node.control);
     });
     if(control){guardStopped(link);return;}
@@ -102,6 +153,7 @@ listen.call(window,'click',function(event){
   }
   inside.set(event,enter);
   enter();
+  pressed=released=null;
   capturing=event;
   afterInput(function(){
     scope.abort();

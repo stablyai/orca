@@ -558,7 +558,9 @@ it('lets a running turn finish on its saved account, and keeps one note in the c
   appended.mockClear()
   const unlabeled = { target: () => 'account-b', email: () => null }
   await moveChatsToSelectedAccount(chat.rig.host, 'claude', unlabeled, () => true)
-  await noteChatNotMovedToAccount(chat.rig.host, { sessionId: SESSION, to: null, reason: 'R' })
+  // Padding alone would push the frame past its 16 KiB bound.
+  const reason = `${' '.repeat(16 * 1024)}R\n`
+  await noteChatNotMovedToAccount(chat.rig.host, { sessionId: SESSION, to: null, reason })
   const frames = appended.mock.calls.map(
     ([, body]) => body.kind === 'status' && readAgentAccountSwitchFrame(body.providerFrame)
   )

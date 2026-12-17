@@ -89,7 +89,14 @@ export function mergeMcpAppItem(item: CodexThreadItem, active?: CodexThreadItem)
     return item
   }
   // A flat selector on completion supersedes the preview's nested one.
-  return { ...active, ...('mcpAppResourceUri' in item ? { mcpAppUi: undefined } : {}), ...item }
+  return {
+    ...active,
+    ...('mcpAppResourceUri' in item ? { mcpAppUi: undefined } : {}),
+    ...(isRecord(item.mcpAppUi) && 'resourceUri' in item.mcpAppUi
+      ? { mcpAppResourceUri: undefined }
+      : {}),
+    ...item
+  }
 }
 
 /** Snapshots the app a completed MCP tool call rendered; any failure leaves the plain tool row. */
@@ -135,11 +142,9 @@ export class CodexMcpAppCapture {
     const key = codexTurnItemKey(threadId, turnId, item.id)
     const preview = this.previews.current(key)
     const resourceUri = readMcpAppResourceUri(
-      'resourceUri' in ui
-        ? ui.resourceUri
-        : 'mcpAppResourceUri' in item
-          ? item.mcpAppResourceUri
-          : preview?.resourceUri
+      'resourceUri' in ui || 'mcpAppResourceUri' in item
+        ? (ui.resourceUri ?? item.mcpAppResourceUri)
+        : preview?.resourceUri
     )
     const { server, tool } = item
     if (

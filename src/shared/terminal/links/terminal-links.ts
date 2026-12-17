@@ -32,6 +32,7 @@ import {
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
+import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -140,6 +141,10 @@ function detectLocalPathLinks(
     const link = toParsedTerminalFileLink(range)
     if (link) {
       paths.push(link)
+    }
+    // Why: grep prints the path first on a context line, so only a line-start word is read as one.
+    if (rawStart === 0) {
+      spacedPaths.push(...readGrepContextLineLinks(match[0]))
     }
     // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
     const dollarPaths =

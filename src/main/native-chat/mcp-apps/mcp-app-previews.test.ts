@@ -119,16 +119,17 @@ it('never hands a completed call to a different guest, even during preview captu
     throw new Error('Missing published preview')
   }
   const replacement = { ...selected, server: 'other', resourceUri: preview.resourceUri }
-  expect(
-    await previews.finish(
-      'published',
-      { content: [] },
-      undefined,
-      async () => replacement,
-      replacement
-    )
-  ).toEqual(replacement)
+  const blocked = Promise.withResolvers<typeof replacement>()
+  const replacing = previews.finish(
+    'published',
+    { content: [] },
+    undefined,
+    () => blocked.promise,
+    replacement
+  )
   expect((await resolveMcpAppCompletion(terminal)).previewState).toBe('unavailable')
+  blocked.resolve(replacement)
+  expect(await replacing).toEqual(replacement)
 
   const published = Promise.withResolvers<typeof preview>()
   previews.start(
@@ -332,22 +333,93 @@ it('publishes a distinct readable revision after a reader consumed the terminal 
     expect(await hasSuccessfulMcpAppResult(failed)).toBe(false)
     expect(await hasSuccessfulMcpAppResult(saved)).toBe(true)
     const row = { sessionId: 's', itemId: 'item' }
+    const metadata = { ...row, itemId: 'metadata' }
+    await readMcpAppSnapshot(saved, false, metadata)
     await readMcpAppSnapshot(saved, true, row)
     await writeFile(saved.snapshotPath, '{')
-    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(true)
-    expect(await hasSuccessfulMcpAppResult({ ...saved, revision: 'other' }, row)).toBe(false)
-    expect(await hasSuccessfulMcpAppResult({ ...saved, viewId: 'replacement' }, row)).toBe(false)
-    expect(await hasSuccessfulMcpAppResult(saved, { ...row, sessionId: 'other' })).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, metadata, 'resource')).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row, 'resource')).toBe(true)
+    expect(await hasSuccessfulMcpAppResult({ ...saved, revision: 'other' }, row, 'resource')).toBe(
+      false
+    )
+    expect(
+      await hasSuccessfulMcpAppResult({ ...saved, viewId: 'replacement' }, row, 'resource')
+    ).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, { ...row, sessionId: 'other' }, 'resource')).toBe(
+      false
+    )
     await writeFile(saved.snapshotPath, JSON.stringify({ result: { content: [], isError: true } }))
     expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
     await writeFile(saved.snapshotPath, '{')
-    expect(await hasSuccessfulMcpAppResult(saved, row)).toBe(false)
+    expect(await hasSuccessfulMcpAppResult(saved, row, 'resource')).toBe(false)
+    await writeFile(app.snapshotPath, '{')
+    expect(await readMcpAppSnapshot(fallback, false)).toMatchObject({
+      input: null,
+      unavailable: true
+    })
+    expect(await readMcpAppSnapshot({ ...app, cancelled: true }, false)).toMatchObject({
+      input: null,
+      result: null,
+      cancelled: expect.any(String)
+    })
+    expect(await readMcpAppSnapshot(fallback)).toBeNull()
+    const attached = Promise.withResolvers<void>()
+    previews.start(
+      'recover',
+      async () => app,
+      () => attached.resolve()
+    )
+    await attached.promise
+    const fresh = { ...app, viewId: 'new', revision: 'new' }
+    expect(await previews.finish('recover', result, undefined, async () => fresh)).toEqual(fresh)
+    const remapped = Promise.withResolvers<void>()
+    previews.start(
+      'remapped',
+      async () => app,
+      () => remapped.resolve()
+    )
+    await remapped.promise
+    expect(
+      await previews.finish('remapped', result, undefined, async () => ({
+        ...fresh,
+        server: 'other'
+      }))
+    ).toMatchObject({ viewId: app.viewId, previewState: 'unavailable' })
     await rm(app.documentPath)
     expect(await finishMcpAppSnapshot(app, result)).toBeNull()
   } finally {
     setAgentSessionAttachmentStore(previous, claimer)
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('admits live previews when stale waiters are blocked behind an active capture', async () => {
+  const queue = new McpAppCaptureQueue()
+  const pending = Promise.withResolvers<null>()
+  const active = queue.preview.schedule(() => pending.promise)
+  await Promise.resolve()
+  let current = true
+  const order: number[] = []
+  const waiting = Array.from({ length: 3 }, (_, index) =>
+    queue.preview.schedule(
+      async () => {
+        order.push(index)
+        return null
+      },
+      () => current
+    )
+  )
+  current = false
+  const next = queue.preview.schedule(async () => {
+    order.push(3)
+    return null
+  })
+  await Promise.all(waiting)
+  expect(order).toEqual([])
+  pending.resolve(null)
+  await Promise.all([active, next])
+  expect(order).toEqual([3])
 })
 
 it('drains bounded completions while every preview slot is busy', async () => {

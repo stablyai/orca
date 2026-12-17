@@ -17,7 +17,20 @@ export function mcpAppDocumentPage(
   offset: number
 ): AgentSessionMcpAppDocumentResult {
   const length = snapshot.html.length
-  if (offset < 0 || offset >= length || length > MCP_APP_MAX_HTML_BYTES) {
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    offset >= length ||
+    length > MCP_APP_MAX_HTML_BYTES
+  ) {
+    return { ok: false, reason: 'gone' }
+  }
+  // Match the range index, including page starts shifted by a surrogate pair.
+  let start = 0
+  while (start < offset) {
+    start = mcpAppPageEnd(snapshot.html, start)
+  }
+  if (start !== offset) {
     return { ok: false, reason: 'gone' }
   }
   const html = snapshot.html.slice(offset, mcpAppPageEnd(snapshot.html, offset))

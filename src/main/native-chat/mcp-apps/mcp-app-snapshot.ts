@@ -2,6 +2,7 @@
 
 import {
   hasVerifiedDocument,
+  successfulCall,
   recordDocumentResult,
   type ResourceRow
 } from './mcp-app-verified-documents'
@@ -152,7 +153,8 @@ export async function captureMcpAppSnapshot(
 // Authorize from the host's persisted result, including captures made before view IDs.
 export async function hasSuccessfulMcpAppResult(
   app: AgentJournalMcpApp,
-  row?: ResourceRow
+  row?: ResourceRow,
+  operation: 'resource' | 'action' = 'action'
 ): Promise<boolean> {
   const store = getAgentSessionAttachmentStore()
   if (
@@ -173,20 +175,8 @@ export async function hasSuccessfulMcpAppResult(
     }
     return success
   } catch {
-    return !!row && hasVerifiedDocument(store, row, app)
+    return operation === 'resource' && !!row && hasVerifiedDocument(store, row, app)
   }
-}
-
-function successfulCall(call: unknown): boolean {
-  if (!isRecord(call) || call.cancelled || call.unavailable || call.preview) {
-    return false
-  }
-  const { result } = call
-  return (
-    isRecord(result) &&
-    Array.isArray(result.content) &&
-    (result.isError === undefined || result.isError === false)
-  )
 }
 
 // A preview may already run server scripts. Only a successful call releases its arguments.
@@ -202,7 +192,7 @@ export async function readMcpAppSnapshot(
     if (store && resource) {
       recordDocumentResult(store, resource, app, false)
     }
-  } else if (snapshot && store && resource) {
+  } else if (includeHtml && snapshot && store && resource) {
     recordDocumentResult(store, resource, app, true)
   }
   return snapshot
@@ -221,8 +211,23 @@ async function readStoredSnapshot(
   if (!store || !inStore(app.snapshotPath, '.json') || !inStore(app.documentPath, '.html')) {
     return null
   }
-  await Promise.all([store.whenWritten(app.snapshotPath), store.whenWritten(app.documentPath)])
+  const terminal = (): McpAppSnapshot | null => {
+    if (includeHtml) {
+      return null
+    }
+    const empty = { html: '', input: null }
+    if (app.cancelled) {
+      return { ...empty, result: null, cancelled: 'The tool ended without a result.' }
+    }
+    return app.previewState === 'unavailable'
+      ? { ...empty, result: unavailable, unavailable: true }
+      : null
+  }
   try {
+    await Promise.all([
+      store.whenWritten(app.snapshotPath),
+      includeHtml && store.whenWritten(app.documentPath)
+    ])
     const [call, html] = await Promise.all([
       readFile(app.snapshotPath, 'utf8').then((text): unknown => JSON.parse(text)),
       includeHtml ? readFile(app.documentPath, 'utf8') : ''
@@ -244,9 +249,9 @@ async function readStoredSnapshot(
               }
             : {})
         }
-      : null
+      : terminal()
   } catch {
-    return null
+    return terminal()
   }
 }
 

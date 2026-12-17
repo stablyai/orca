@@ -43,3 +43,18 @@ export function recordDocumentResult(
   verified.set(key, true)
   verifiedDocuments.set(store, verified)
 }
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+export function successfulCall(call: unknown): boolean {
+  if (!isRecord(call) || call.cancelled || call.unavailable || call.preview) {
+    return false
+  }
+  const { result } = call
+  return (
+    isRecord(result) &&
+    Array.isArray(result.content) &&
+    (result.isError === undefined || result.isError === false)
+  )
+}
