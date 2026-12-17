@@ -67,6 +67,8 @@ export type BrowserExtensionInstallPromptRequest = {
   hostPermissions: string[]
   /** Browser profile the extension is turned on in, for install prompts. */
   profileLabel: string | null
+  /** Batch installs: each extension's name and icon. */
+  extensions?: { name: string; iconDataUrl: string | null }[]
 }
 
 export type BrowserExtensionInstallPromptResponse = { requestId: string; accepted: boolean }

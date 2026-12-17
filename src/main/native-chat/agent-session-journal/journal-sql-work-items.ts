@@ -21,7 +21,7 @@ function journalSqlWorkItems(scope: JournalSqlScope) {
         AND kind IN ('approval','question') AND lifecycle_state='pending')
     SELECT wanted.selection,item.item_id,item.sequence,item.sequence_index,item.ordinal,
       item.payload_json,item.wire_version,item.wire_json,item.hidden,item.turn_item_id,item.opener_item_id,
-      COALESCE(item.execution_owner,item.owner_fence) AS fence
+      COALESCE(item.execution_owner,item.owner_fence) AS fence,item.launch_account_json
     FROM wanted CROSS JOIN journal_items item
     WHERE item.session_id=?1 AND item.epoch=?2 AND item.item_id=wanted.item_id`)
     .iterate(...scope.prefix)
@@ -39,7 +39,7 @@ export function readJournalSqlWorkItems(scope: JournalSqlScope) {
 function readJournalSqlWorkRelatedItems(scope: JournalSqlScope, ids: readonly string[]) {
   return scope.db
     .prepare(`SELECT wanted.value AS item_id,item.payload_json,item.wire_version,item.wire_json,item.hidden,
-      COALESCE(item.execution_owner,item.owner_fence) AS fence
+      COALESCE(item.execution_owner,item.owner_fence) AS fence,item.launch_account_json
     FROM json_each(?) wanted LEFT JOIN journal_items item
     ON item.session_id=? AND item.epoch=? AND item.item_id=wanted.value`)
     .all(JSON.stringify(ids), ...scope.prefix)
