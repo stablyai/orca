@@ -45,6 +45,8 @@ pub struct SpawnRequest {
     pub name: Option<String>,
     pub cols: u16,
     pub rows: u16,
+    #[cfg(unix)]
+    pub pixels: Option<[u16; 2]>,
     #[serde(default)]
     pub active_process_limit: Option<u32>,
     #[serde(default)]
@@ -58,6 +60,8 @@ pub struct SpawnRequest {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SpawnResponse {
+    #[cfg(unix)]
+    pub applied_pixels: bool,
     pub pty_id: u32,
     pub pid: u32,
     pub pts_name: Option<String>,
@@ -283,6 +287,7 @@ impl PtySession {
                 name: req.name.as_deref(),
                 cols,
                 rows,
+                pixels: req.pixels.unwrap_or_default(),
             })?;
             (
                 spawned.master,
@@ -374,6 +379,8 @@ impl PtySession {
         };
 
         let response = SpawnResponse {
+            #[cfg(unix)]
+            applied_pixels: req.pixels.is_some(),
             pty_id: req.pty_id,
             pid: pid.unwrap_or(0),
             pts_name,
@@ -1840,6 +1847,8 @@ mod tests {
             name: Some("xterm-256color".to_string()),
             cols: 80,
             rows: 24,
+            #[cfg(unix)]
+            pixels: None,
             active_process_limit: None,
             conpty_dll_path: None,
             prefer_system_conpty: false,

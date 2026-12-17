@@ -518,7 +518,6 @@
       "durationSeconds": "{{seconds}} s",
       "edited": "Bearbeitet",
       "editing": "Wird bearbeitet",
-      "exitCode": "Exit-Code {{exitCode}}",
       "fetched": "Abgerufen",
       "fetching": "Wird abgerufen",
       "listed": "Aufgelistet",
@@ -542,7 +541,8 @@
       "triedSearchWeb": "Websuche versucht",
       "task": "Aufgabe",
       "scheduling": "Wird geplant",
-      "scheduled": "Geplant"
+      "scheduled": "Geplant",
+      "opensDetails": "Öffnet Details"
     },
     "nativeChatUserMessageFold": {
       "loadFailed": "Ganze Nachricht erneut laden",
@@ -613,7 +613,7 @@
       "explanation": "Beim Fortfahren prüft der Agent zuerst, ob sein letzter Schritt abgeschlossen wurde."
     },
     "restartNote": {
-      "continued": "Orca hat diesen Agenten nach einem Neustart zum Fortfahren aufgefordert. Dein eigener Prompt wurde nicht erneut gesendet.",
+      "continued": "Orca hat den Agenten nach dem Neustart gebeten fortzufahren.",
       "refused": "Orca konnte diesen Chat nach dem Neustart nicht fortsetzen. Eine Nachricht senden, um ihn fortzusetzen.",
       "unconfirmed": "Orca hat diesen Agenten nach dem Neustart zum Fortfahren aufgefordert, konnte aber nicht bestätigen, dass er es getan hat. Vor einer weiteren Nachricht seine letzte Antwort prüfen.",
       "notConnected": "Orca konnte diesen Chat nach dem Neustart nicht wiederverbinden und hat den Agenten daher nicht zum Fortfahren aufgefordert."
@@ -1420,7 +1420,9 @@
     },
     "eventRow": {
       "running": "Wird ausgeführt",
-      "failed": "Fehlgeschlagen"
+      "failed": "Fehlgeschlagen",
+      "failedValue": "fehlgeschlagen",
+      "doneValue": "fertig"
     },
     "workerApproval": {
       "allowFor": "{{tool}} für {{worker}} zulassen?",
@@ -1540,7 +1542,8 @@
       "openOnComputer": "Dieser Dateityp hat auf dem Smartphone keine Vorschau. Öffne {{name}} auf deinem Computer.",
       "hostUpdateFeature": "Anhang-Vorschauen erfordern eine neuere Version.",
       "loading": "Anhang wird geladen…",
-      "markdownTruncated": "Zeige die ersten {{loaded}} von {{total}}. Tippe für den Rest auf „Quelle“."
+      "markdownTruncated": "Zeige die ersten {{loaded}} von {{total}}. Tippe für den Rest auf „Quelle“.",
+      "changed": "Der Anhang wurde während des Ladens geändert."
     },
     "agentSession": {
       "launchFailed": "{{agent}}-Chat konnte nicht geöffnet werden.",
@@ -1599,6 +1602,46 @@
       "serverUnsupported": "Auf diesem Server kann der Agent noch nicht gewechselt werden",
       "hostUnreachable": "{{host}} nicht erreichbar",
       "loadFailed": "Agenten konnten nicht geladen werden"
+    },
+    "turnSummary": {
+      "fileEdited": "1 Datei bearbeitet",
+      "filesEdited": "{{value0}} Dateien bearbeitet",
+      "fileRead": "1 Datei gelesen",
+      "filesRead": "{{value0}} Dateien gelesen",
+      "search": "1 Suche",
+      "searches": "{{value0}} Suchen",
+      "folderListed": "1 Ordner aufgelistet",
+      "foldersListed": "{{value0}} Ordner aufgelistet",
+      "command": "1 Befehl",
+      "commands": "{{value0}} Befehle",
+      "webSearch": "1 Websuche",
+      "webSearches": "{{value0}} Websuchen",
+      "browserStep": "1 Browser-Schritt",
+      "browserSteps": "{{value0}} Browser-Schritte",
+      "integrationCall": "1 Integrationsaufruf",
+      "integrationCalls": "{{value0}} Integrationsaufrufe",
+      "agent": "1 Agent",
+      "agents": "{{value0}} Agenten",
+      "planUpdated": "Plan aktualisiert",
+      "tool": "1 Werkzeug",
+      "tools": "{{value0}} Werkzeuge",
+      "failed": "{{value0}} fehlgeschlagen"
+    },
+    "toolSheet": {
+      "failed": "Fehlgeschlagen",
+      "done": "Fertig",
+      "stopped": "Gestoppt",
+      "exitCode": "Exit-Code {{value0}}",
+      "copyFailed": "Kopieren fehlgeschlagen",
+      "copyCommand": "Befehl kopieren",
+      "copyOutput": "Ausgabe kopieren",
+      "command": "Befehl",
+      "output": "Ausgabe",
+      "openFile": "Datei öffnen",
+      "copyAnswer": "Antwort kopieren",
+      "headOnly": "Nur der Anfang wird angezeigt. Zum Laden des Rests erneut öffnen.",
+      "asked": "Gefragt",
+      "answer": "Antwort"
     }
   },
   "common": {
@@ -2168,7 +2211,17 @@
         "model": "Modell auswählen",
         "effort": "Denkaufwand auswählen",
         "planSwitch": "In den Planmodus wechseln",
-        "buildSwitch": "In den Build-Modus wechseln"
+        "buildSwitch": "In den Build-Modus wechseln",
+        "antigravityBoost": "Boost-Multi-Agenten-Orchestrator für komplexe Aufgaben aufrufen",
+        "antigravityBrowser": "Browser-Agenten für Webaufgaben aufrufen",
+        "antigravityCompact": "Gespräch jetzt komprimieren (Verlauf zusammenfassen, um das Kontextfenster freizugeben)",
+        "antigravityGoal": "Ausführen, bis das angegebene Ziel vollständig erreicht ist",
+        "antigravityGrillMe": "Durch Rückfragen gemeinsam einen Plan abstimmen",
+        "antigravityLearn": "Aktuelle Erfolge oder Korrekturen auswerten, um wiederverwendbare Skills oder Regeln festzuhalten",
+        "antigravityPlan": "Vor dem Ausführen einer Aufgabe sorgfältig planen",
+        "antigravitySchedule": "Anweisung nach wiederkehrendem Zeitplan oder als einmaligen Timer ausführen",
+        "antigravityTeamwork": "Ein Agenten-Team aufrufen, um große Projekte eigenständig zu bearbeiten",
+        "antigravityUsage": "Token-Nutzung der Sitzung und Kontokontingent anzeigen"
       },
       "turnDiff": {
         "changed_one": "{{count}} geänderte Datei",
@@ -2229,7 +2282,36 @@
       "slackMirror": {
         "retry": "Erneut versuchen",
         "switch": "Diesen Chat in Slack posten",
-        "delete": "Aus Slack löschen"
+        "delete": "Aus Slack löschen",
+        "channel": "Wird auch im Thread in {{channel}} gepostet",
+        "detailChannel": "Deine Nachrichten und die Antworten von {{bot}}. Alle in {{channel}} können sie sehen. Werkzeugaufrufe und Worker bleiben in Orca.",
+        "detailExternal": "Deine Nachrichten und die Antworten von {{bot}}. Alle in {{channel}} können sie sehen, auch Personen außerhalb deines Arbeitsbereichs. Werkzeugaufrufe und Worker bleiben in Orca.",
+        "detailFallback": "Wird als {{bot}} mit deinem Namen gepostet. In Slack aktualisieren, um unter deinem Namen zu posten.",
+        "detailOwnDm": "Deine Nachrichten und die Antworten von {{bot}}. Nur du siehst diese DM. Werkzeugaufrufe und Worker bleiben in Orca.",
+        "detailRemoved": "{{bot}} wurde aus dem Channel entfernt.",
+        "detailRemovedFrom": "{{bot}} wurde aus {{channel}} entfernt.",
+        "detailSomeonesDm": "Deine Nachrichten und die Antworten von {{bot}}. Die Person in dieser DM sieht sie. Werkzeugaufrufe und Worker bleiben in Orca.",
+        "detailTheirDm": "Deine Nachrichten und die Antworten von {{bot}}. {{name}} sieht sie in der eigenen DM. Werkzeugaufrufe und Worker bleiben in Orca.",
+        "detailThread": "Deine Nachrichten und die Antworten von {{bot}}. Alle im Channel können sie sehen. Werkzeugaufrufe und Worker bleiben in Orca.",
+        "detailUnavailable": "Dieser Slack-Thread wurde gelöscht oder sein Channel archiviert.",
+        "failed": "Nicht in Slack gepostet",
+        "failedEmpty": "Nicht in Slack gepostet · nichts zu posten",
+        "failedFile": "Nicht in Slack gepostet · Datei zu groß",
+        "failedTooLong": "Nicht in Slack gepostet · Nachricht zu lang",
+        "headingChannel": "Slack-Thread in {{channel}}",
+        "headingDm": "Slack-DM",
+        "headingThread": "Slack-Thread",
+        "off": "Nur in Orca",
+        "offNotInChannel": "Nur in Orca · nicht im Channel",
+        "offUnavailable": "Nur in Orca · Thread nicht verfügbar",
+        "ownDm": "Wird auch in deine DM mit {{bot}} gepostet",
+        "posting": "Wird in Slack gepostet…",
+        "shortChannel": "Thread in {{channel}}",
+        "shortDm": "Slack-DM",
+        "shortThread": "Slack-Thread",
+        "someonesDm": "Wird auch in eine DM mit {{bot}} gepostet",
+        "theirDm": "Wird auch in die DM von {{name}} mit {{bot}} gepostet",
+        "thread": "Wird auch im Slack-Thread gepostet"
       },
       "dismissDeliveryNotice": "Ausblenden",
       "typedBy": {
@@ -2761,7 +2843,8 @@
       "loading": "Medien werden geladen…",
       "needsNewerOrca": "Die Medienvorschau erfordert eine neuere Version.",
       "updateRequired": "Aktualisiere Orca Mobile, um Medien in diesem Arbeitsbereich abzuspielen",
-      "unsupportedCodec": "Diese Mediendatei kann nicht abgespielt werden. Ihr Codec wird auf diesem Gerät möglicherweise nicht unterstützt."
+      "unsupportedCodec": "Diese Mediendatei kann nicht abgespielt werden. Ihr Codec wird auf diesem Gerät möglicherweise nicht unterstützt.",
+      "changed": "Die Datei hat sich während des Downloads geändert. Vorschau erneut versuchen"
     },
     "fileMutationOwnership": {
       "sshOwnerChanged": "SSH-Verbindung konnte nicht überprüft werden. Host neu verbinden und erneut versuchen."
@@ -2939,6 +3022,7 @@
     },
     "activeAgents": {
       "heading": "Aktiv",
+      "nothingRunning": "Nichts läuft",
       "seeAll": "Alle Agenten anzeigen"
     },
     "bots": {
@@ -2976,6 +3060,21 @@
       "workspaceCount_one": "{{count}} Arbeitsbereich",
       "workspaceCount_other": "{{count}} Arbeitsbereiche",
       "workspaceListUnavailable": "Liste der Arbeitsbereiche nicht verfügbar"
+    },
+    "search": {
+      "placeholder": "Suchen oder neu starten",
+      "start": "Starten",
+      "newWorkspace": "Neuer Arbeitsbereich",
+      "newBot": "Neuer Bot",
+      "workspaces": "Arbeitsbereiche",
+      "agents": "Agenten",
+      "noResults": "Keine Bots, Arbeitsbereiche oder Agenten passen zu „{{query}}“.",
+      "hint": "Bots, Arbeitsbereiche und Agenten auf allen Computern durchsuchen."
+    },
+    "start": {
+      "title": "Starten",
+      "sideChatWith": "Nebenchat mit",
+      "allBots": "Alle Bots"
     }
   },
   "hooks": {
@@ -4833,6 +4932,11 @@
         "heading": "NUTZUNG IN PROZENT",
         "description": "Nutzungsbalken auf der Startseite und unter „Konten“ zeigen, wie viel von jedem Limit verbraucht oder übrig ist. Wird auf diesem Smartphone gespeichert."
       },
+      "files": {
+        "compactFolders": "Kompakte Ordner",
+        "heading": "Dateien",
+        "compactFoldersDescription": "Verschachtelte Ordner in einer Zeile anzeigen, z. B. src/main/kotlin."
+      },
       "theme": {
         "dark": "Dunkel",
         "description": "„System“ übernimmt den hellen oder dunklen Modus des Geräts.",
@@ -5004,7 +5108,26 @@
         "yesterday": "Gestern",
         "undoAction": "Rückgängig",
         "nothingToUndo": "Nichts mehr rückgängig zu machen: Diese Zeilen wurden inzwischen geändert.",
-        "empty": "Noch keine Änderungen."
+        "empty": "Noch keine Änderungen.",
+        "aChat": "Ein Chat",
+        "added": "Hinzugefügt: {{fact}}",
+        "addedMany": "{{count}} Zeilen hinzugefügt",
+        "bot": "{{chat}} · Vergessen",
+        "changedMany": "{{count}} Zeilen geändert",
+        "chat": "Chat „{{title}}“",
+        "chatFrom": "{{chat}} · von {{source}}",
+        "edited": "Bearbeitet: {{fact}}",
+        "forgot": "Vergessen: {{fact}}",
+        "forgotMany": "{{count}} Zeilen vergessen",
+        "kept": "Orca · {{chat}} hat es überschrieben",
+        "keptMany": "{{count}} Zeilen behalten, die von anderen Chats überschrieben wurden",
+        "keptOne": "Eine Zeile behalten, die ein anderer Chat überschrieben hat",
+        "owner": "Du, in den Einstellungen",
+        "secret": "{{author}} · Kann nicht rückgängig gemacht werden: Die Änderung enthielt vertrauliche Daten",
+        "tidied_one": "{{count}} Zeile aufgeräumt",
+        "tidied_other": "{{count}} Zeilen aufgeräumt",
+        "tidyUp": "Aufräumen · „Rückgängig“ macht alle zugehörigen Änderungen an MEMORY.md rückgängig",
+        "undo": "Rückgängig gemacht"
       },
       "githubStatus": {
         "notInstalled": "Orca nicht installiert",
@@ -6393,6 +6516,10 @@
       "update": "Orca benötigt iOS {{version}} oder neuer. Unter Einstellungen > Allgemein > Softwareupdate aktualisieren.",
       "cannotUpdate": "Orca benötigt iOS {{version}} oder neuer, was auf diesem Gerät nicht installiert werden kann.",
       "noUpdateOffered": "Wenn kein Update angeboten wird, kann Orca auf diesem Gerät nicht ausgeführt werden."
+    },
+    "shellTooOld": {
+      "title": "Orca aktualisieren, um diesen Arbeitsbereich zu öffnen",
+      "body": "Diese App-Version kann den heruntergeladenen Arbeitsbereich nicht öffnen."
     }
   },
   "workspace": {
@@ -7373,7 +7500,11 @@
       "peerNeedsNewerOrca": "Um seine Bots einer Gruppe hinzuzufügen, ist eine neuere Version nötig.",
       "stoppedBeforeReply": "Vor der Antwort gestoppt",
       "noReply": "Ohne Antwort beendet",
-      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt"
+      "continuedInNextMessage": "Mit deiner nächsten Nachricht fortgesetzt",
+      "allBotsCount": "Alle Bots · {{count}}",
+      "correctMention": "Erwähnung korrigieren",
+      "mentionedCount": "{{count}} erwähnt",
+      "unavailableBot": "Nicht verfügbarer Bot"
     },
     "templates": {
       "title": "Bot-Vorlagen",
@@ -7896,7 +8027,8 @@
         "needsYou": "Nur „Braucht dich“",
         "label": "Einträge filtern",
         "clear": "Filter zurücksetzen",
-        "clearAll": "Filter zurücksetzen"
+        "clearAll": "Filter zurücksetzen",
+        "owner": "Inhaber"
       },
       "tab": "Einträge",
       "field": {
@@ -7941,7 +8073,9 @@
         "startedAfterActor": "hat gestartet:",
         "answeredSummary": "{{summary}} · {{count}} Fragen",
         "expandAnsweredAsk": "Beantwortete Frage anzeigen: {{summary}}",
-        "expandPreviousAsk": "Vorherige Frage anzeigen: {{summary}}"
+        "expandPreviousAsk": "Vorherige Frage anzeigen: {{summary}}",
+        "anotherAgent": "Ein anderer Agent",
+        "you": "Du"
       },
       "comment": {
         "offline": "{{host}} ist offline. Dein Kommentar bleibt erhalten; „Kommentieren“ geht wieder, sobald der Host zurück ist.",
@@ -8041,7 +8175,11 @@
         "until": "Zurückgestellt bis {{when}}",
         "pickTitle": "Zurückstellen bis",
         "pickDay": "Bis zu welchem Tag zurückstellen?",
-        "pickHour": "Um wie viel Uhr?"
+        "pickHour": "Um wie viel Uhr?",
+        "later": "Später heute",
+        "monday": "Montag",
+        "week": "In einer Woche",
+        "inHours": "In {{count}} Stunden"
       },
       "readFailedTitle": "Einträge konnten nicht geladen werden",
       "readFailedClosedPage": "Weitere geschlossene Elemente konnten nicht gelesen werden.",
@@ -8712,7 +8850,8 @@
       "needsYouCount": "{{count}} mit Rückfrage",
       "open": "Öffnen",
       "delete": "Chat löschen",
-      "noMessages": "Noch keine Nachrichten"
+      "noMessages": "Noch keine Nachrichten",
+      "kindConnector": "{{source}}-Chat"
     },
     "panel": {
       "needYou_one": "{{count}} braucht dich",
@@ -8792,6 +8931,7 @@
       "groupNameTaken": "{{name}} ist bereits in dieser Gruppe. Mitglieder brauchen unterschiedliche Namen, damit Erwähnungen eindeutig bleiben.",
       "groupPostFromHost": "Um in einer Gruppe mit Bots auf anderen Computern zu posten, verwende {{host}}.",
       "groupPeerTooOld": "Aktualisiere Orca auf {{host}}, um dessen Bots einer Gruppe hinzuzufügen.",
+      "groupRelayedWslHost": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "attachmentUnreadable": "{{name}} kann nicht gelesen werden.",
       "attachmentTooLarge": "{{name}} ist größer als {{maxMb}} MB.",
       "attachmentUploading": "{{name}} wird noch hochgeladen.",
@@ -9647,10 +9787,16 @@
     "list": {
       "updateOrcaOn": "Orca auf {{host}} aktualisieren",
       "cantReach": "{{host}} ist nicht erreichbar. Seine Bots erscheinen, sobald der Host wieder erreichbar ist.",
+      "waitingFor": "Warten auf {{host}}…",
+      "notConnected": "{{host}} ist nicht verbunden. Auf dem Computer prüfen.",
+      "checkOnComputer": "{{host}} auf dem Computer prüfen.",
+      "wslStopped": "{{host}} ist gestoppt. Auf dem Computer starten.",
+      "wslUnavailable": "{{host}} ist nicht verbunden. Auf dem Computer öffnen.",
+      "discoveryFailed": "Server konnten nicht geprüft werden. Zum Wiederholen nach unten ziehen.",
       "noBotsYet": "Noch keine Bots.",
       "offline": "Offline",
       "offEnd": "Bots sind auf {{host}} ausgeschaltet.",
-      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden.",
+      "readFailed": "Die Bots auf {{host}} konnten nicht geladen werden. Zum Wiederholen nach unten ziehen.",
       "updateToSee": "Aktualisiere Orca auf {{host}}, um seine Bots zu sehen.",
       "showMore": "{{count}} weitere anzeigen",
       "showMoreBots_one": "{{count}} weiteren Bot anzeigen",
@@ -9666,6 +9812,8 @@
     "section": {
       "title": "Bots",
       "summary": "{{title}}, Bots insgesamt: {{total}}, Hilfe nötig: {{attention}}, ungelesen: {{unread}}, in Arbeit: {{working}}",
+      "loadingStatus": "Bots werden geladen…",
+      "loadingShort": "Wird geladen…",
       "newBot": "Neuer Bot",
       "reorderTitle": "Bots neu anordnen",
       "reorder": "Neu anordnen…"
@@ -9963,5 +10111,27 @@
     "claudeUnrenderableContent": "Claude hat Inhalte gesendet, die Orca noch nicht anzeigen kann",
     "commandNotStarted": "Der Befehl wurde noch nicht gestartet.",
     "piDialogTooLarge": "Pi hat einen Dialog angefordert, der zu groß war oder das Limit für offene Dialoge überschritten hat, daher hat Orca ihn abgebrochen."
+  },
+  "workspaceRepos": {
+    "defaults": "Projektstandards",
+    "load": "Repos konnten nicht geladen werden. Beim Erstellen werden die Projektstandards verwendet.",
+    "retry": "Erneut versuchen",
+    "title": "Repos",
+    "baseLabel": "Basis",
+    "base": "Basis-Branch für {{repo}}",
+    "default": "Standard-Branch"
+  },
+  "taskReview": {
+    "repos": "Repos",
+    "conflict": "Konflikt",
+    "new": "Nicht versioniert",
+    "both": "Vorgemerkt + nicht vorgemerkt",
+    "staged": "Vorgemerkt",
+    "modified": "Nicht vorgemerkt",
+    "noDiff": "Keine Textvorschau verfügbar",
+    "retry": "Erneut versuchen",
+    "summary": "Repos {{repos}} · Änderungen {{files}}",
+    "unavailable": "Keine Checkouts verfügbar",
+    "clean": "Keine Änderungen"
   }
 }

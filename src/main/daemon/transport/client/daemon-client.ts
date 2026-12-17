@@ -35,6 +35,7 @@ export type DaemonClientOptions = {
   socketPath: string
   tokenPath: string
   protocolVersion?: number
+  assertControlIdentity?: (identity: DaemonEndpointIdentity | null) => void
 }
 
 export class DaemonClient {
@@ -42,6 +43,7 @@ export class DaemonClient {
   readonly tokenPath: string
   readonly protocolVersion: number
   readonly clientId = randomUUID()
+  private readonly checkControlIdentity: DaemonClientOptions['assertControlIdentity']
 
   private controlSocket: Socket | null = null
   private streamSocket: Socket | null = null
@@ -72,6 +74,7 @@ export class DaemonClient {
     this.socketPath = opts.socketPath
     this.tokenPath = opts.tokenPath
     this.protocolVersion = opts.protocolVersion ?? PROTOCOL_VERSION
+    this.checkControlIdentity = opts.assertControlIdentity
   }
 
   isConnected(): boolean {
@@ -120,8 +123,7 @@ export class DaemonClient {
       return waitForDaemonConnectionAttempt(this.connectingPromise, waiterTimeoutMs)
     }
 
-    const attemptGeneration = this.connectionAttemptGeneration
-    this.connectingPromise = this.doConnect(timeoutMs, attemptGeneration, sharedBudget)
+    this.connectingPromise = this.doConnect(timeoutMs, sharedBudget)
     try {
       await this.connectingPromise
     } finally {
@@ -129,11 +131,8 @@ export class DaemonClient {
     }
   }
 
-  private async doConnect(
-    timeoutMs: number,
-    attemptGeneration: number,
-    sharedBudget: boolean
-  ): Promise<void> {
+  private async doConnect(timeoutMs: number, sharedBudget: boolean): Promise<void> {
+    const attemptGeneration = this.connectionAttemptGeneration
     const hello = {
       token: token.readDaemonClientToken(this.tokenPath),
       protocolVersion: this.protocolVersion,
@@ -154,6 +153,7 @@ export class DaemonClient {
       this.controlSocket = pendingControlSocket
       const controlHello = await sendHello(pendingControlSocket, 'control')
       this.assertConnectionAttemptCurrent(attemptGeneration, this.controlSocket)
+      this.checkControlIdentity?.(controlHello.identity)
       pendingListenerCleanups.push(
         attachControlResponseReader(
           this.controlSocket,
