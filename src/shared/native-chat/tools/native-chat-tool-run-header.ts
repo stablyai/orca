@@ -44,7 +44,10 @@ function callStartedAt(call: NativeChatToolCallBlock): number | undefined {
   return typeof startedAt === 'number' ? startedAt : undefined
 }
 
-function liveStep(calls: readonly NativeChatToolCallBlock[]): NativeChatLiveStep | undefined {
+/** The running, non-Diff calls among `calls` as one live step. */
+export function nativeChatLiveStepOf(
+  calls: readonly NativeChatToolCallBlock[]
+): NativeChatLiveStep | undefined {
   const running = calls.filter((call) => call.state === 'running' && call.name !== 'Diff')
   const newest = running.at(-1)
   if (!newest) {
@@ -81,7 +84,7 @@ export function nativeChatToolRunHeader(
       : selectActiveToolCall(work, { activeTurnIsWorking }) !== null
   const callCount = countToolCalls(work)
   const calls = work.filter(isToolCallBlock)
-  const step = liveTrailing ? liveStep(calls) : undefined
+  const step = liveTrailing ? nativeChatLiveStepOf(calls) : undefined
   // Lifecycle-less (legacy, terminal-backed) calls keep the live header between calls.
   const gap =
     liveTrailing &&

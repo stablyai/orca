@@ -116,13 +116,17 @@ function NativeChatElapsedLeaf({
   startedAt: number | null
   prefix: string
   suffix: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const offsetMs = useContext(NativeChatHostClockOffsetContext)
   const seconds = useNativeChatElapsedSeconds(
     startedAt === null ? null : startedAt + offsetMs,
     true
   )
+  // A clock reading 0s says nothing; the label stands alone until the first second.
+  if (seconds < 1) {
+    return null
+  }
   return (
     <span aria-hidden className="shrink-0 whitespace-pre tabular-nums text-chat-foreground-faint">
       {prefix}

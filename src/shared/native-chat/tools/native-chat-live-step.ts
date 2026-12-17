@@ -137,8 +137,11 @@ type NativeChatTrailingRunSlot = {
   receipt?: unknown
 }
 
-/** The drawn trailing run, grouped or one row, names a running call with the header its tool run draws. */
-export function nativeChatTrailingRunHasStep(slots: readonly NativeChatTrailingRunSlot[]): boolean {
+/** The drawn trailing run, grouped or one row, as its tool run header reads it: naming a running
+ *  call ('step'), between structured calls ('gap'), or neither. */
+export function nativeChatTrailingRunLive(
+  slots: readonly NativeChatTrailingRunSlot[]
+): 'step' | 'gap' | null {
   const slot = slots.findLast((candidate) => candidate.kind === 'message' && candidate.trailingRun)
   if (
     !slot?.message ||
@@ -149,7 +152,7 @@ export function nativeChatTrailingRunHasStep(slots: readonly NativeChatTrailingR
     slot.itemNotes?.length ||
     slot.receipt !== undefined
   ) {
-    return false
+    return null
   }
   const blocks = slot.workRun
     ? nativeChatWorkRunEntries(slot.workRun).blocks
@@ -159,5 +162,15 @@ export function nativeChatTrailingRunHasStep(slots: readonly NativeChatTrailingR
     trailing: true,
     skipLatestLabel: true
   })
-  return header.step !== undefined
+  return header.step ? 'step' : header.gap ? 'gap' : null
+}
+
+/** What the newest row has shown so far: it changes on every streamed frame, read in O(1). */
+export function nativeChatTailRowKey(message: NativeChatMessage | undefined): string {
+  if (!message) {
+    return ''
+  }
+  const last = message.blocks.at(-1)
+  const textLength = last && 'text' in last && typeof last.text === 'string' ? last.text.length : 0
+  return `${message.id}\u0000${message.blocks.length}\u0000${textLength}`
 }

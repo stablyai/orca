@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // Perf contract (#71605) for the live step line: the step comes from the trailing run's own header, formats
 // only when its facts change, and a clock tick wakes only the duration leaf.
-import { act, cleanup, render } from '@testing-library/react'
+import { act, cleanup, render, renderHook } from '@testing-library/react'
 import { createElement } from 'react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type {
@@ -14,13 +14,16 @@ import * as activity from '../../../../../../shared/native-chat/tools/native-cha
 import * as liveStep from '../../../../../../shared/native-chat/tools/native-chat-live-step'
 import * as duration from '../../../../../../shared/native-chat/transcript/turns/native-chat-duration'
 import * as runLabel from './native-chat-tool-run-label'
+import * as lineView from '../../../../../../shared/native-chat/tools/native-chat-tool-line-view'
 import { buildNativeChatTranscript } from '../../conversation/slots/native-chat-transcript-slots'
 import { NativeChatToolRun } from './NativeChatToolRun'
+import { useNativeChatTranscriptSlots } from '../../conversation/slots/use-native-chat-transcript-slots'
 
 vi.mock('../../../../../../shared/native-chat/tools/native-chat-tool-run-header', { spy: true })
 vi.mock('../../../../../../shared/native-chat/tools/native-chat-tool-activity', { spy: true })
 vi.mock('../../../../../../shared/native-chat/tools/native-chat-live-step', { spy: true })
 vi.mock('../../../../../../shared/native-chat/transcript/turns/native-chat-duration', { spy: true })
+vi.mock('../../../../../../shared/native-chat/tools/native-chat-tool-line-view', { spy: true })
 vi.mock('./native-chat-tool-run-label', {
   spy: true
 })
@@ -96,10 +99,10 @@ for (const key of ['runningPreview', 'editing', 'detail'] as const) {
   vi.spyOn(words, key)
 }
 
-function renderRun(blocks: NativeChatBlock[]) {
+function renderRun(blocks: NativeChatBlock[], open = false) {
   const props = (next: NativeChatBlock[]) => ({
     blocks: next,
-    expandSignal: false,
+    expandSignal: open,
     activeTurnIsWorking: true,
     trailing: true,
     disclosureId: 'run-live'
@@ -116,7 +119,7 @@ it('derives the trailing step with the same work at 300, 3k and 30k rows', () =>
   const counts = [300, 3_000, 30_000].map((rows) => {
     vi.clearAllMocks()
     const built = build(transcript(rows))
-    expect(built.trailingRunHasStep).toBe(true)
+    expect(built.trailingRunLive).toBe('step')
     const tail = built.slots.at(-1)
     renderRun(tail?.kind === 'message' ? tail.message.blocks : []).unmount()
     return {
@@ -186,17 +189,145 @@ it('shows no clock and walks nothing for a call without a start', () => {
 it('wakes only the duration leaf on clock ticks', () => {
   vi.useFakeTimers({ now: STARTED_AT })
   const view = renderRun([command('live', 'npm test', 'running')])
-  expect(view.container.textContent).toBe('Running npm test · 0s')
+  // No zero clock: the label stands alone until the first second.
+  expect(view.container.textContent).toBe('Running npm test')
+  act(() => {
+    vi.advanceTimersByTime(999)
+  })
+  expect(view.container.textContent).toBe('Running npm test')
+  act(() => {
+    vi.advanceTimersByTime(1)
+  })
+  expect(view.container.textContent).toBe('Running npm test · 1s')
   vi.clearAllMocks()
   for (let tick = 0; tick < 60; tick++) {
     act(() => {
       vi.advanceTimersByTime(1_000)
     })
   }
-  expect(view.container.textContent).toBe('Running npm test · 1m 0s')
+  expect(view.container.textContent).toBe('Running npm test · 1m 1s')
   expect(vi.mocked(header.nativeChatToolRunHeader)).not.toHaveBeenCalled()
   expect(vi.mocked(liveStep.nativeChatLiveStepFacts)).not.toHaveBeenCalled()
   expect(formats()).toBe(0)
   expect(vi.mocked(runLabel.nativeChatToolRunSentence)).not.toHaveBeenCalled()
   expect(vi.mocked(duration.formatNativeChatDuration)).toHaveBeenCalledTimes(60)
+})
+
+it('names the running call once in an open run, and a tick wakes only its clock leaf', () => {
+  vi.useFakeTimers({ now: STARTED_AT })
+  const blocks = [
+    command('done', 'ls', 'completed'),
+    { type: 'tool-result', output: 'ok', callId: 'done' } satisfies NativeChatBlock,
+    command('live', 'npm test', 'running')
+  ]
+  const view = renderRun(blocks, true)
+  act(() => {
+    vi.advanceTimersByTime(2_000)
+  })
+  const headerRow = view.container.querySelector('[data-native-chat-tool-run-state]')
+  const text = view.container.textContent ?? ''
+  // The header stays first with the run sentence; the running row carries the step and clock.
+  expect(view.container.firstElementChild?.firstElementChild?.contains(headerRow)).toBe(true)
+  expect(headerRow?.textContent).not.toContain('npm test')
+  expect(text.match(/npm test/g)).toHaveLength(1)
+  expect(text).toContain('Running npm test · 2s')
+  vi.clearAllMocks()
+  for (let tick = 0; tick < 60; tick++) {
+    act(() => {
+      vi.advanceTimersByTime(1_000)
+    })
+  }
+  expect(view.container.textContent).toContain('Running npm test · 1m 2s')
+  expect(vi.mocked(header.nativeChatToolRunHeader)).not.toHaveBeenCalled()
+  expect(vi.mocked(lineView.nativeChatToolLineView)).not.toHaveBeenCalled()
+  expect(vi.mocked(liveStep.nativeChatLiveStepFacts)).not.toHaveBeenCalled()
+  expect(formats()).toBe(0)
+  expect(vi.mocked(duration.formatNativeChatDuration)).toHaveBeenCalledTimes(60)
+  // Settling swaps the row's words in place.
+  view.update([...blocks.slice(0, 2), command('live', 'npm test', 'completed')])
+  expect(view.container.textContent).not.toContain('Running npm test')
+})
+
+/** Settled turns, then a live turn whose reply has streamed `text` so far. */
+function replyTranscript(rows: number, text: string): NativeChatMessage[] {
+  const messages = transcript(rows).slice(0, -1)
+  messages.push(row('reply-live', 'assistant', [{ type: 'text', text }]))
+  return messages
+}
+
+function renderSlots(rows: number) {
+  const structure = replyTranscript(rows, 'Here')
+  const turnKeys = structure.map((_, index) => `turn-${Math.floor(index / 2)}`)
+  // The list keeps these across frames; only the rows change.
+  const stable = {
+    structureMessages: structure,
+    turnKeys,
+    liveTurnKey: turnKeys.at(-1),
+    receipts: new Map(),
+    turnStatuses: { active: null, completedByTurn: {} },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set<string>(),
+    isWorking: true,
+    lifecycleWorking: true,
+    line: { tailRow: 'activity' as const, thinking: false }
+  }
+  const props = (messages: NativeChatMessage[]) => ({ ...stable, messages })
+  const view = renderHook(
+    (messages: NativeChatMessage[]) => useNativeChatTranscriptSlots(props(messages)),
+    {
+      initialProps: structure
+    }
+  )
+  // Streamed frames keep every earlier row and replace only the reply.
+  const frame = (text: string) =>
+    view.rerender([
+      ...structure.slice(0, -1),
+      row('reply-live', 'assistant', [{ type: 'text', text }])
+    ])
+  return { ...view, frame }
+}
+
+it('streams 100 reply frames with zero trailing-run derivations and one liveLine identity', () => {
+  vi.useFakeTimers({ now: STARTED_AT })
+  const counts = [300, 3_000, 30_000].map((rows) => {
+    const view = renderSlots(rows)
+    vi.clearAllMocks()
+    const lines = new Set<unknown>()
+    let text = 'Here'
+    for (let frame = 0; frame < 100; frame++) {
+      text += ` word${frame}`
+      view.frame(text)
+      act(() => {
+        vi.advanceTimersByTime(100)
+      })
+      lines.add(view.result.current.liveLine)
+    }
+    const streamed = {
+      derivations: vi.mocked(liveStep.nativeChatTrailingRunLive).mock.calls.length,
+      headers: vi.mocked(header.nativeChatToolRunHeader).mock.calls.length,
+      identities: lines.size,
+      shown: view.result.current.liveLine !== null
+    }
+    // A reply still for 1.5 s (100 ms already passed) while the turn runs shows the bottom line once.
+    act(() => {
+      vi.advanceTimersByTime(1_300)
+    })
+    const before = view.result.current.liveLine
+    act(() => {
+      vi.advanceTimersByTime(100)
+    })
+    const after = view.result.current.liveLine
+    view.unmount()
+    return { ...streamed, heldUntilStill: before === null && after !== null }
+  })
+  expect(counts[0]).toEqual({
+    derivations: 0,
+    headers: 0,
+    identities: 1,
+    shown: false,
+    heldUntilStill: true
+  })
+  expect(counts[1]).toEqual(counts[0])
+  expect(counts[2]).toEqual(counts[0])
+  console.info(`streamed reply frames at 300/3k/30k rows: ${JSON.stringify(counts)}`)
 })

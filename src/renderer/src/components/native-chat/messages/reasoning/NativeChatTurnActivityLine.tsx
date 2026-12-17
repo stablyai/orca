@@ -35,12 +35,12 @@ function statusLabel(
   t: Translate = translate
 ): string {
   switch (key) {
+    // The generic line shows only once the turn has gone still, where "Thinking" is what is happening.
     case 'thinking':
+    case 'working':
       return t('components.native-chat.status.thinking', 'Thinking')
     case 'stopping':
       return t('components.native-chat.status.stopping', 'Stopping…')
-    case 'working':
-      return t('components.native-chat.status.working', 'Working…')
   }
 }
 

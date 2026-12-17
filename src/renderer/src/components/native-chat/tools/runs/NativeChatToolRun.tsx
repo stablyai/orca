@@ -138,18 +138,26 @@ export function NativeChatToolRun({
     () => nativeChatToolRunHeader(blocks, { activeTurnIsWorking, trailing, skipLatestLabel: true }),
     [activeTurnIsWorking, blocks, trailing]
   )
-  const stepFacts = useMemo(() => (step ? nativeChatLiveStepFacts(step) : null), [step])
+  // Open, the running member rows name their own step, so the header keeps the run sentence.
+  const stepFacts = useMemo(
+    () => (step && !open ? nativeChatLiveStepFacts(step) : null),
+    [step, open]
+  )
+  const liveCalls = useMemo(
+    () => (step && open ? new Set<NativeChatBlock>(step.calls) : undefined),
+    [step, open]
+  )
   // The running step shows its own kind's icon; the whole run's icon returns once it settles.
   const headerIcon = useMemo(
-    () => (step ? nativeChatToolRunIconName(step.calls) : settledHeaderIcon),
-    [step, settledHeaderIcon]
+    () => (stepFacts && step ? nativeChatToolRunIconName(step.calls) : settledHeaderIcon),
+    [stepFacts, step, settledHeaderIcon]
   )
   const [stepLabeler] = useState(createNativeChatLiveStepLabeler)
   const stepLabel = stepFacts ? stepLabeler(stepFacts, NATIVE_CHAT_LIVE_STEP_WORDS, t) : null
   // Between calls the run reads settled; the bottom line says the turn still works.
   const pulses = live && !gap
-  // An open live run keeps its header under the output, between calls too, so settling never moves the output.
-  const headerAtEnd = open && (stepFacts !== null || gap)
+  // A running member row carries the live signal, so the header above it stays still.
+  const headerPulses = pulses && step === undefined
   const viewedImages = useMemo(() => nativeChatToolRunViewedImages(headerBlocks), [headerBlocks])
   const hasAskCall = asks.length > 0
   const askSubject = hasAskCall ? nativeChatAskRunSubject(asks) : null
@@ -175,8 +183,7 @@ export function NativeChatToolRun({
   }
 
   return (
-    // One button moves with CSS order, so it keeps focus.
-    <div className={cn(spacing, headerAtEnd && 'flex flex-col')}>
+    <div className={spacing}>
       {standaloneRows.length > 0 ? (
         <div className={cn(WORK_ROWS_CLASS, 'mb-2')}>{standaloneRows}</div>
       ) : null}
@@ -190,7 +197,7 @@ export function NativeChatToolRun({
         />
       ) : null}
       {!showsHeader ? null : (
-        <div className={cn('flex items-start gap-1', headerAtEnd && 'order-last')}>
+        <div className="flex items-start gap-1">
           {/* Keep one header across live/settled states; summary line-height aligns marks and wrapped text. */}
           <button
             type="button"
@@ -200,11 +207,7 @@ export function NativeChatToolRun({
               }
               setOpen(!open)
             }}
-            className={cn(
-              'group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
-              // Under open output it is the Working line's height, so the two swap without moving anything.
-              headerAtEnd ? 'items-center' : 'py-0.5'
-            )}
+            className="group/tool-run flex min-h-6 min-w-0 flex-1 items-baseline gap-1.5 rounded-md py-0.5 text-left text-sm leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
             aria-expanded={open}
             title={stepFacts?.title ?? undefined}
             data-native-chat-tool-run-state={pulses ? 'live' : 'settled'}
@@ -229,7 +232,7 @@ export function NativeChatToolRun({
                   ? 'truncate text-chat-foreground'
                   : cn(
                       'line-clamp-2 whitespace-normal break-words text-sm leading-relaxed transition-colors',
-                      pulses
+                      headerPulses
                         ? 'max-w-[72%] shrink-0 animate-pulse text-chat-foreground motion-reduce:animate-none'
                         : 'text-chat-foreground-faint group-hover/tool-run:text-chat-foreground'
                     )
@@ -271,6 +274,7 @@ export function NativeChatToolRun({
           revealedDiff={revealedDiff}
           onRevealDiff={onRevealDiff}
           disclosureId={disclosureId}
+          liveCalls={liveCalls}
         />
       </NativeChatExpandable>
     </div>

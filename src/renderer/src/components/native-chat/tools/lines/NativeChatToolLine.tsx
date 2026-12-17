@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -6,6 +6,7 @@ import {
   isToolCallBlock,
   isToolResultBlock,
   type NativeChatBlock,
+  type NativeChatToolCallBlock,
   type NativeChatToolResultBlock
 } from '../../../../../../shared/native-chat/native-chat-types'
 import {
@@ -28,6 +29,13 @@ import {
 import { NativeChatExpandable } from '../../messages/disclosure/NativeChatExpandable'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
 import { NativeChatToolOutput } from './NativeChatToolOutput'
+import { NativeChatLiveStepText } from '../../conversation/turns/NativeChatLiveStepClock'
+import { NATIVE_CHAT_LIVE_STEP_WORDS } from '../runs/native-chat-tool-run-label'
+import {
+  createNativeChatLiveStepLabeler,
+  nativeChatLiveStepFacts
+} from '../../../../../../shared/native-chat/tools/native-chat-live-step'
+import { nativeChatLiveStepOf } from '../../../../../../shared/native-chat/tools/native-chat-tool-run-header'
 
 const TARGET_CLASS =
   'min-w-0 truncate text-chat-foreground transition-colors group-hover/tool-line:text-chat-foreground-strong'
@@ -72,15 +80,40 @@ function ToolLineDetail({
   )
 }
 
+/** "Running npm test · 2m 14s" for a running call; formats only when its facts change. */
+function ToolLineLiveStep({ call }: { call: NativeChatToolCallBlock }): React.JSX.Element | null {
+  const t = useTranslate()
+  const facts = useMemo(() => {
+    const step = nativeChatLiveStepOf([call])
+    return step ? nativeChatLiveStepFacts(step) : null
+  }, [call])
+  const [labeler] = useState(createNativeChatLiveStepLabeler)
+  if (!facts) {
+    return null
+  }
+  return (
+    <NativeChatLiveStepText
+      label={labeler(facts, NATIVE_CHAT_LIVE_STEP_WORDS, t)}
+      startedAt={facts.startedAt}
+      clock={facts.startedAt !== null}
+      joiner="dot"
+      className="truncate text-chat-foreground"
+    />
+  )
+}
+
 /** A tool sentence with its output behind its own remembered disclosure. */
 export function NativeChatToolLine({
   block,
   result,
+  live = false,
   disclosureKey
 }: {
   block: NativeChatBlock
   /** Pair output with its call instead of adding a separate Result row. */
   result?: NativeChatToolResultBlock
+  /** A running call in an open live run: the row names the step with its clock. */
+  live?: boolean
   /** Identity this line's open state is remembered under while it is unmounted. */
   disclosureKey?: string
 }): React.JSX.Element | null {
@@ -133,37 +166,43 @@ export function NativeChatToolLine({
           <span aria-hidden className="size-3.5 shrink-0" />
         )}
         <span className="flex min-w-0 flex-1 items-baseline gap-1.5">
-          {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}
-          {commandAlone ? (
-            // The run's header already says these ran; the row is the command itself.
-            <span className="sr-only">{label?.verb} </span>
+          {live && isCall ? (
+            <ToolLineLiveStep call={block} />
           ) : (
-            <span
-              className={cn(
-                'text-chat-foreground-faint transition-colors group-hover/tool-line:text-chat-foreground',
-                label?.verb ? 'shrink-0' : 'min-w-0 truncate'
+            <>
+              {label?.verb && label.verb !== name ? <span className="sr-only">{name} </span> : null}
+              {commandAlone ? (
+                // The run's header already says these ran; the row is the command itself.
+                <span className="sr-only">{label?.verb} </span>
+              ) : (
+                <span
+                  className={cn(
+                    'text-chat-foreground-faint transition-colors group-hover/tool-line:text-chat-foreground',
+                    label?.verb ? 'shrink-0' : 'min-w-0 truncate'
+                  )}
+                >
+                  {label?.verb ??
+                    (isCall ? (
+                      <NativeChatToolName name={name} mcpIdentity={block.mcpIdentity} />
+                    ) : (
+                      name
+                    ))}
+                </span>
               )}
-            >
-              {label?.verb ??
-                (isCall ? (
-                  <NativeChatToolName name={name} mcpIdentity={block.mcpIdentity} />
-                ) : (
-                  name
-                ))}
-            </span>
+              {label?.filePath ? (
+                <NativeChatToolFileTarget
+                  path={label.filePath}
+                  label={label.target}
+                  className={TARGET_CLASS}
+                />
+              ) : (label?.target ?? resultPreview) ? (
+                <span className={TARGET_CLASS} title={label?.title ?? resultPreview}>
+                  {label?.target ?? resultPreview}
+                </span>
+              ) : null}
+              {isCall ? <NativeChatCommandMetadata block={block} /> : null}
+            </>
           )}
-          {label?.filePath ? (
-            <NativeChatToolFileTarget
-              path={label.filePath}
-              label={label.target}
-              className={TARGET_CLASS}
-            />
-          ) : (label?.target ?? resultPreview) ? (
-            <span className={TARGET_CLASS} title={label?.title ?? resultPreview}>
-              {label?.target ?? resultPreview}
-            </span>
-          ) : null}
-          {isCall ? <NativeChatCommandMetadata block={block} /> : null}
         </span>
         {hasDetail ? (
           <ChevronRight

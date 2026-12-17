@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 
-import { cleanup, render, screen } from '@testing-library/react'
-import { afterEach, expect, it, vi } from 'vitest'
+import { act, cleanup, render, screen } from '@testing-library/react'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { NativeChatMessageList } from './NativeChatMessageList'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { NativeChatUserMessageRow } from './messages/rows/NativeChatUserMessageRow'
@@ -18,7 +18,14 @@ vi.mock('@/lib/window-activity/use-window-active', () => ({
   useWindowActive: (enabled: boolean) => enabled
 }))
 
-afterEach(cleanup)
+beforeEach(() => {
+  vi.useFakeTimers()
+})
+
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 let clock = 0
 function row(id: string, role: NativeChatMessage['role'], text: string): NativeChatMessage {
@@ -66,6 +73,15 @@ function activity(): string | null {
   return document.querySelector('[data-native-chat-turn-activity]')?.textContent ?? null
 }
 
+/** Nothing under the newest row at first; "Thinking" once the turn shows nothing new for 1.5 s. */
+function expectThinkingOnceStill(): void {
+  expect(activity()).toBeNull()
+  act(() => {
+    vi.advanceTimersByTime(1_500)
+  })
+  expect(activity()).toBe('Thinking')
+}
+
 it.each([
   ['claude', 'Claude'],
   ['codex', 'Codex']
@@ -79,7 +95,7 @@ it.each([
   expect(activity()).toBe(`Waiting for ${name}…`)
 
   view.rerender(list(agent, [sent, row('reply', 'assistant', 'Looking.')], true))
-  expect(activity()).toBe('Working…')
+  expectThinkingOnceStill()
 })
 
 function userRow(deliveryNotice: NativeChatDeliveryNotice): React.JSX.Element {
@@ -113,9 +129,9 @@ it('shows a failed send its error and no spinner, and a send in flight no Sendin
 
 it('waits on the agent for a queued message only once it is dispatched', () => {
   const working = [sent, row('reply', 'assistant', 'Looking.')]
-  // Queued messages are cards outside the transcript; the running turn keeps its Working.
+  // Queued messages are cards outside the transcript; the running turn keeps its own line.
   const view = render(list('claude', working, true))
-  expect(activity()).toBe('Working…')
+  expectThinkingOnceStill()
 
   const queued = row('next', 'user', 'Then the docs.')
   view.rerender(
@@ -133,18 +149,18 @@ it('keeps waiting through system notes, and yields to live activity', () => {
   expect(activity()).toBe('Reading parser.ts')
 })
 
-it('keeps a running turn Working when a later message failed or waits behind it', () => {
+it('keeps a running turn Thinking when a later message failed or waits behind it', () => {
   const working = [sent, row('reply', 'assistant', 'Looking.')]
   const view = render(list('claude', working, true))
-  expect(activity()).toBe('Working…')
+  expectThinkingOnceStill()
 
   const unsent: NativeChatMessage = { ...row('lost', 'user', 'Then the docs.'), unsent: true }
   view.rerender(list('claude', [...working, unsent], true))
-  expect(activity()).toBe('Working…')
+  expectThinkingOnceStill()
 
   const echo: NativeChatMessage = { ...row('pending:1', 'user', 'Then.'), pendingSend: 'queued' }
   view.rerender(list('codex', [...working, echo], true))
-  expect(activity()).toBe('Working…')
+  expectThinkingOnceStill()
 })
 
 it('waits on the agent for an opening send the host holds until dispatch', () => {
@@ -160,7 +176,7 @@ it('never waits on a terminal echo whose write went unconfirmed', () => {
     pendingSend: 'active'
   }
   const view = render(list('claude', [...answered, lost], true))
-  expect(activity()).toBe('Working…')
+  expectThinkingOnceStill()
 
   // The same echo while its send is in flight is what the line waits on.
   view.rerender(list('claude', [...answered, lost], false, new Map([[lost.id, { sending: true }]])))
@@ -208,7 +224,7 @@ it('drops Waiting and keeps the failure on the message when the send is refused'
   // Still refused while another turn works: that turn keeps its own label.
   const earlier = [row('first', 'user', 'Hi.'), row('hi', 'assistant', 'Hi.')]
   view.rerender(list('claude', [...earlier, recorded], true, notices))
-  expect(activity()).toBe('Working…')
+  expectThinkingOnceStill()
   cleanup()
   render(userRow(notice!))
   expect(screen.getByText(notice!.text!)).toBeTruthy()
@@ -274,5 +290,5 @@ it('names the target agent while sending and waiting during a cross-agent switch
       [acceptedSubmission]
     )
   )
-  expect(activity()).toBe('Working…')
+  expectThinkingOnceStill()
 })
