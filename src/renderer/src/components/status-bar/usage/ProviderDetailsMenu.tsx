@@ -106,6 +106,7 @@ export function ProviderDetailsMenu({
           {variant === 'account' ? (
             <ProviderIdentityCard
               p={provider}
+              showUsagePace
               accountLabel={accountLabel}
               footer={panelFooter}
               usageSignInHint={usageSignInHint}
@@ -118,6 +119,7 @@ export function ProviderDetailsMenu({
           ) : (
             <ProviderPanel
               p={provider}
+              showUsagePace
               usagePercentageDisplay={usagePercentageDisplay}
               headerAction={<UsageDisplayToggle asMenuItem />}
               refreshButton={
