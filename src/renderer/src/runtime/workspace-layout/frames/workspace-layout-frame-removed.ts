@@ -15,13 +15,17 @@ import {
 import { settleWorkspaceUnreadFlag } from '@/store/slices/workspace-attention/workspace-unread-flag'
 import {
   completionPaneKeysByTabId,
+  markerTabAddressId,
   paneKeyTabId,
   type MarkerTab
 } from '@/store/slices/workspace-attention/workspace-live-markers'
 import type { WorkspaceAttentionSet } from '@/store/slices/workspace-attention/workspace-attention-contract'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type {
+  PublishedTab,
+  PublishedWorkspaceLayout
+} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 type RetirementStore = {
   getState: () => AppState
@@ -95,8 +99,8 @@ export function createRemovedWorkspaces(closes: MutableWorkspaceLayoutCache | nu
         ([tabId]) => closes?.workspacesWithTabEntity(tabId).length === 0
       )
       closedTabs.clear()
-      if (closed.length > 0) {
-        retireTabs(store, before, closed, (key) => closes?.get(key))
+      if (closes && closed.length > 0) {
+        retireTabs(store, before, closed, closes)
       }
     },
     // Recorded closes outlive a redraw reset: a close during startup restore still retires.
@@ -118,21 +122,51 @@ function holdsAgentState(state: AppState): (tabId: string) => boolean {
     !state.agentStatusByPaneKey.keysForTab(tabId).next().done
 }
 
+/** The tabs a layout tab owns markers as: the ones workspaceLiveMarkerTabIds reads from the store's tabs. */
+function markerTabsOf(tab: PublishedTab): MarkerTab[] {
+  return tab.kind === 'terminal'
+    ? [{ id: tab.entityId, sessionId: null }]
+    : tab.kind === 'agent-session'
+      ? [{ id: tab.id, sessionId: tab.entityId }]
+      : tab.kind === 'room'
+        ? botGroupRoomSessions(tab.entityId)
+        : []
+}
+
 /** Whether a tab main still lays out holds a marker, drawn by this window or not. */
-function layoutHoldsMarker(state: AppState, layout: PublishedWorkspaceLayout | undefined): boolean {
+function layoutHoldsMarker(
+  state: AppState,
+  layout: PublishedWorkspaceLayout | undefined,
+  cache: WorkspaceLayoutCache
+): boolean {
   const completions = completionPaneKeysByTabId(state.unreadAgentCompletionPanes)
-  // The marker tabs and keys workspaceLiveMarkerTabIds reads from the store's tabs.
   const holds = (tab: MarkerTab): boolean =>
     Boolean(state.unreadTerminalTabs[tab.id]) ||
     (tab.sessionId === null
       ? completions.has(tab.id)
       : Boolean(state.unreadAgentCompletionPanes[chatPaneKey(tab.sessionId)]))
-  return (layout?.tabs ?? []).some((tab) =>
-    tab.kind === 'terminal'
-      ? holds({ id: tab.entityId, sessionId: null })
-      : tab.kind === 'agent-session'
-        ? holds({ id: tab.id, sessionId: tab.entityId })
-        : tab.kind === 'room' && botGroupRoomSessions(tab.entityId).some(holds)
+  if ((layout?.tabs ?? []).some((tab) => markerTabsOf(tab).some(holds))) {
+    return true
+  }
+  // Groups another window draws are unseen here: a marker on a tab this window cannot place may be
+  // theirs, so it holds the flag until it goes.
+  return layout?.hasHiddenGroups === true && holdsUnplacedMarker(state, cache)
+}
+
+/** Whether the store holds a marker on a tab no layout this window has lays out. */
+function holdsUnplacedMarker(state: AppState, cache: WorkspaceLayoutCache): boolean {
+  const placed = new Set<string>()
+  for (const layout of Object.values(cache)) {
+    for (const tab of layout.tabs.flatMap(markerTabsOf)) {
+      // A chat's bell and completion keys name its conversation address.
+      placed.add(tab.id).add(markerTabAddressId(tab))
+    }
+  }
+  const unplaced = (tabId: string | null): boolean => tabId !== null && !placed.has(tabId)
+  return (
+    Object.keys(state.unreadTerminalTabs).some(
+      (tabId) => Boolean(state.unreadTerminalTabs[tabId]) && unplaced(tabId)
+    ) || Object.keys(state.unreadAgentCompletionPanes).some((key) => unplaced(paneKeyTabId(key)))
   )
 }
 
@@ -140,7 +174,7 @@ function retireTabs(
   store: RetirementStore,
   before: AppState,
   closed: readonly (readonly [tabId: string, worktreeId: string])[],
-  layoutOf: (key: string) => PublishedWorkspaceLayout | undefined
+  closes: MutableWorkspaceLayoutCache
 ): void {
   const tabIds = closed.map(([tabId]) => tabId)
   const set: WorkspaceAttentionSet = (partial) =>
@@ -157,13 +191,13 @@ function retireTabs(
           s.sleepingAgentSessionsByPaneKey
         )
       })),
-    { tabsBefore: before }
+    { tabsBefore: before, settleFlags: false }
   )
-  // Unattributed markers (the window never drew the tab) settle on the frame's workspace, but not
-  // while a sibling in main's layout holds one: an undrawn workspace's store does not list it.
+  // The frame's workspace settles here, drawn or not, but not while a tab main lays out holds a
+  // marker: the store lists only the tabs this window draws, maybe none of the workspace.
   if (!sameMarkers(markers, store.getState())) {
     for (const worktreeId of new Set(closed.map(([, key]) => key))) {
-      if (!layoutHoldsMarker(store.getState(), layoutOf(worktreeId))) {
+      if (!layoutHoldsMarker(store.getState(), closes.get(worktreeId), closes.current)) {
         settleWorkspaceUnreadFlag(set, store.getState, worktreeId, 'markers')
       }
     }

@@ -118,6 +118,8 @@ export type PublishedWorkspaceLayout = {
   worktreeId: string
   /** Main's recorded terminal tab closes: a window cannot tell one from a tab it stops drawing. */
   closedTerminalTabs?: Record<string, LayoutClosedTab>
+  /** A window's share of some groups: main lays out others, whose tabs this window never sees. */
+  hasHiddenGroups?: true
   /** In canonical tab order. */
   groups: { id: string; tabIds: string[] }[]
   groupLayout?: TabGroupLayoutNode
