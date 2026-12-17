@@ -44,21 +44,41 @@ export const CHAT_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const dryRun = flags.has('dry-run')
+    const force = flags.has('force')
+    // A paired route cannot tell the host who is calling, so the CLI guards its own chat's id.
+    const own = client.isRemote && !force ? readInjectedAgentSessionId() : undefined
+    const sendIds = ids.filter((id) => id !== own)
+    if (sendIds.length === 0) {
+      const results = ids.map(ownChatOutcome)
+      console.log(
+        json
+          ? JSON.stringify({ ok: true, result: { results } }, null, 2)
+          : results.map(formatCloseOutcome).join('\n')
+      )
+      process.exitCode = 1
+      return
+    }
     const response = await client
       .call<AgentChatCloseResult>('agent.closeChat', {
-        ids,
-        ...(flags.has('force') ? { force: true } : {}),
+        ids: sendIds,
+        ...(force ? { force: true } : {}),
         ...(dryRun ? { dryRun: true } : {})
       })
       .catch((error: unknown) => {
         throw explainCloseRefusal(error)
       })
-    const { results } = response.result
+    const answered = new Map(response.result.results.map((r) => [r.id, r]))
+    const results = ids.map((id) => answered.get(id) ?? ownChatOutcome(id))
+    response.result.results = results
     printResult(response, json, () => results.map(formatCloseOutcome).join('\n'))
     if (results.some((r) => !closeOutcomeIsAcceptable(r, dryRun))) {
       process.exitCode = 1
     }
   }
+}
+
+function ownChatOutcome(id: string): AgentChatCloseOutcome {
+  return { id, status: 'refused', reason: 'own_chat' }
 }
 
 const SKIP_REASONS: Record<string, string> = {
