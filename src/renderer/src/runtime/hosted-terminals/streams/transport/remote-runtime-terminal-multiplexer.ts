@@ -21,6 +21,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
   async subscribeTerminal(args: {
     terminal: string
     signal?: AbortSignal
+    beforeSubscribe?: () => void
     client: { id: string; type: 'desktop' | 'mobile' }
     viewport?: { cols: number; rows: number }
     /** Stable across this pane's reattaches so the host can dedupe replayed input. */
@@ -149,6 +150,7 @@ export class RemoteRuntimeTerminalMultiplexer extends RemoteRuntimeTerminalBinar
     try {
       await this.ensureConnected()
       throwIfSignalAborted(args.signal)
+      args.beforeSubscribe?.()
       if (this.streams.get(streamId) !== state) {
         return stream
       }

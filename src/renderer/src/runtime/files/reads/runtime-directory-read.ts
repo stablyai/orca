@@ -10,8 +10,14 @@ export async function readRuntimeDirectory(
   {
     wakeWslDistro,
     access,
+    beforeSend,
     ...options
-  }: { followSymlinks?: boolean; wakeWslDistro?: boolean; access?: LocalFileAccess } = {}
+  }: {
+    followSymlinks?: boolean
+    wakeWslDistro?: boolean
+    access?: LocalFileAccess
+    beforeSend?: () => void
+  } = {}
 ): Promise<DirEntry[]> {
   const remoteArgs = getRemoteFileArgs(context, dirPath)
   if (!remoteArgs) {
@@ -28,6 +34,10 @@ export async function readRuntimeDirectory(
     remoteArgs.target,
     'files.readDir',
     { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath, ...options },
-    { timeoutMs: 15_000 }
+    {
+      timeoutMs: 15_000,
+      expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
+      beforeSend
+    }
   )
 }

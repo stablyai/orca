@@ -1,4 +1,5 @@
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
+import type { RuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { enqueueNativeChatPtySend } from './native-chat-pty-send-queue'
 import {
   clearConfirmDurationMs,
@@ -18,7 +19,11 @@ export type NativeChatObservedWrite = {
 export function sendNativeChatObservedWrites(
   ptyId: string,
   writes: readonly NativeChatObservedWrite[],
-  options: NativeChatSendOptions & { stopOnUnconfirmed?: boolean; settleDelayMs?: number }
+  options: NativeChatSendOptions & {
+    pairing: RuntimePtyPairing
+    stopOnUnconfirmed?: boolean
+    settleDelayMs?: number
+  }
 ) {
   // Dismiss answer cards only after provider acknowledgment.
   const writeOptions = options.onDeliverySettled

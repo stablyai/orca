@@ -57,11 +57,10 @@ export async function subscribeRuntimeEnvironmentForDocument(
     const { environment, pairingRevision } = await resolveSubscriptionEnvironment(
       getUserDataPath(),
       relayed
-        ? // The window's expectations name the WSL host, not the machine its stream rides.
+        ? // The pairing belongs to the machine, but the runtime id names its WSL host.
           {
             ...args,
             selector: relayed.pairedEnvironmentId,
-            expectedEnvironmentPairingRevision: undefined,
             expectedEnvironmentRuntimeId: undefined
           }
         : args
@@ -210,7 +209,8 @@ export async function subscribeRuntimeEnvironmentForDocument(
         () => transportIsCurrent() && !setupController.signal.aborted,
         setupController.signal,
         args.background || args.wake ? { background: args.background, wake: args.wake } : undefined,
-        relayed ? relayedWslExecutionHost(relayed) : undefined
+        relayed ? relayedWslExecutionHost(relayed) : undefined,
+        pairingRevision
       )
     } catch (error) {
       if (pendingSubscriptions.get(subscriptionId) === pending) {

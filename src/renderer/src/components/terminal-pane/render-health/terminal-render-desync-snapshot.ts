@@ -1,3 +1,4 @@
+import { holdAutomaticChunkRecovery } from '@/app-shell/startup/lazy-chunk-recovery-guards'
 import {
   activeBuffer,
   bufferSnapshot,
@@ -31,15 +32,24 @@ export type SentinelEvidence = {
 
 export type ManualSnapshot = { entry: SentinelEvidence; discard: () => void }
 
-export const pendingPaneKeys = new Set<string>()
+const pendingCaptures = new Map<string, () => void>()
 export const evidence: SentinelEvidence[] = []
+
+export function isCapturePending(paneKey: string): boolean {
+  return pendingCaptures.has(paneKey)
+}
+
+export function finishEvidenceCapture(paneKey: string): void {
+  pendingCaptures.get(paneKey)?.()
+  pendingCaptures.delete(paneKey)
+}
 
 /** Capture one pane unconditionally and leave its broken state intact for further inspection. */
 export function snapshotManualRenderDesync(
   paneKey: string,
   terminal: unknown
 ): ManualSnapshot | undefined {
-  if (pendingPaneKeys.has(paneKey) || evidence.length >= MAX_EVIDENCE_ENTRIES) {
+  if (isCapturePending(paneKey) || evidence.length >= MAX_EVIDENCE_ENTRIES) {
     console.warn(`[terminal] manual desync capture skipped for ${paneKey}: budget or in flight`)
     return undefined
   }
@@ -92,7 +102,8 @@ export function buildEvidenceEntry(
     livePngDataUrl: internals.canvas.toDataURL(),
     bufferText: buffer ? bufferSnapshot(buffer, internals.rows) : ''
   }
-  pendingPaneKeys.add(paneKey)
+  // Another chunk can fail during the sentinel import or the evidence write.
+  pendingCaptures.set(paneKey, holdAutomaticChunkRecovery())
   evidence.push(entry)
   return entry
 }
@@ -101,7 +112,7 @@ export function discardEvidence(entry: SentinelEvidence): void {
   const index = evidence.indexOf(entry)
   if (index !== -1) {
     evidence.splice(index, 1)
-    pendingPaneKeys.delete(entry.paneKey)
+    finishEvidenceCapture(entry.paneKey)
     entry.livePngDataUrl = undefined
     entry.bufferText = undefined
   }

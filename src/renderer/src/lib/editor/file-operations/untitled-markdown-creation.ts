@@ -37,7 +37,7 @@ export async function createUntitledFile(
   options: CreateUntitledMarkdownOptions,
   assertCurrent: () => void
 ): Promise<UntitledMarkdownFileInfo> {
-  const { worktreePath, worktreeId } = context
+  const { worktreePath, worktreeId, expectedEnvironmentPairingRevision: revision } = context
   assertCurrent()
   const recovered = options.recoveredDocument
   const newFile = options.newFile
@@ -55,7 +55,7 @@ export async function createUntitledFile(
     const filePath = joinPath(worktreePath, fileName)
 
     assertCurrent()
-    if (await runtimePathExists(context, filePath, context.expectedEnvironmentPairingRevision)) {
+    if (await runtimePathExists(context, filePath, revision, assertCurrent)) {
       continue
     }
 

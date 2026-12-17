@@ -38,8 +38,8 @@ export type AppApi = {
   setWindowMaterialSuppressed: (suppressed: boolean) => Promise<void>
   /** Uses app.exit(0), bypassing normal quit handling. */
   relaunch: () => Promise<void>
-  /** Uses normal quit handling so daemon terminals survive for reattachment. */
-  restart: () => Promise<void>
+  /** Automatic chunk recovery must still be safe after the restart checkpoint. */
+  restart: (canRecover?: () => boolean) => Promise<void>
   /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */
   bunAotRuntime?: {
     /** True when this desktop session booted with the Bun AOT helper runtime active. */
@@ -53,7 +53,7 @@ export type AppApi = {
   /** Whether the installed app bundle differs from the one this process launched from. */
   isInstalledBundleReplaced: () => Promise<boolean>
   /** Main window only: a space or pop-out window asked to restart. */
-  onRestartRequested: (callback: () => void) => () => void
+  onRestartRequested: (callback: (chunkRecovery: boolean) => void) => () => void
   /** Ordinary user quit, like the app menu Quit; close guards may cancel it. */
   quit: () => Promise<void>
   /** Main classifies teardown before Electron emits process-gone events. */

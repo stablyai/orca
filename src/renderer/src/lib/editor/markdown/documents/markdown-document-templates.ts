@@ -136,9 +136,10 @@ export async function listMarkdownDocumentTemplates(
 ): Promise<MarkdownDocumentTemplate[]> {
   const templates: MarkdownDocumentTemplate[] = []
   const rootPath = joinPath(worktreePath, MARKDOWN_TEMPLATE_ROOT)
+  const revision = context.expectedEnvironmentPairingRevision
 
   // Missing template directories are normal; probe quietly to avoid optional-feature IPC errors.
-  if (!(await runtimePathExists(context, rootPath))) {
+  if (!(await runtimePathExists(context, rootPath, revision, assertCurrent))) {
     return []
   }
 
@@ -154,7 +155,7 @@ export async function listMarkdownDocumentTemplates(
     assertCurrent()
     let entries: DirEntry[]
     try {
-      entries = await readRuntimeDirectory(context, dirPath)
+      entries = await readRuntimeDirectory(context, dirPath, { beforeSend: assertCurrent })
     } catch (error) {
       if (relativeDir === '' && isMissingPathError(error)) {
         return

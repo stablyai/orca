@@ -18,8 +18,9 @@ import {
   buildEvidenceEntry,
   discardEvidence,
   evidence,
+  finishEvidenceCapture,
+  isCapturePending,
   MAX_EVIDENCE_ENTRIES,
-  pendingPaneKeys,
   type SentinelEvidence
 } from './terminal-render-desync-snapshot'
 
@@ -46,7 +47,7 @@ export function sampleRenderDesyncOnce(
 ): void {
   forEachLivePaneForDesyncSentinel((paneKey, pane) => {
     const { terminal } = pane
-    if ((burstTerminal && terminal !== burstTerminal) || pendingPaneKeys.has(paneKey)) {
+    if ((burstTerminal && terminal !== burstTerminal) || isCapturePending(paneKey)) {
       return
     }
     const internals = reachRenderInternals(terminal)
@@ -132,14 +133,14 @@ async function persistEntry(
     return
   }
   if (!recoverCanvas) {
-    pendingPaneKeys.delete(entry.paneKey)
+    finishEvidenceCapture(entry.paneKey)
     return
   }
   resetAndRefreshAllTerminalWebglAtlases('render-desync')
   const timeoutId = setTimeout(() => {
     healedCaptureTimeoutIds.delete(timeoutId)
     void persistHealedReference(entry.captureId, recoverCanvas).finally(() =>
-      pendingPaneKeys.delete(entry.paneKey)
+      finishEvidenceCapture(entry.paneKey)
     )
   }, SAMPLE_INTERVAL_MS)
   healedCaptureTimeoutIds.add(timeoutId)

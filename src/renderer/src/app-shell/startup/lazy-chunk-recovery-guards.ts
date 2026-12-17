@@ -13,7 +13,7 @@ let restartAttemptsThisDocument = 0
 
 const recoveryHolds = new Set<symbol>()
 
-/** Removed-workspace edits can outlive their tabs and are absent from the reload checkpoint. */
+/** Protect in-memory work that the reload checkpoint cannot preserve. */
 export function holdAutomaticChunkRecovery(): () => void {
   const hold = Symbol()
   recoveryHolds.add(hold)

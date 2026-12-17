@@ -289,8 +289,8 @@ export function registerAppHandlers(store: Store, options: RegisterAppHandlersOp
 
   ipcMain.handle('app:quit', (event) => handleAppQuitRequest(event, () => options.onQuit?.()))
 
-  ipcMain.handle('app:restart', async (event) => {
-    if (routeAppRestartRequest(event.sender) === 'handed-to-main-window') {
+  ipcMain.handle('app:restart', async (event, chunkRecovery: unknown) => {
+    if (routeAppRestartRequest(event.sender, chunkRecovery === true) === 'handed-to-main-window') {
       return
     }
     relaunchApp('admin-restart')

@@ -3,9 +3,15 @@
 // A relayed stream is the window's own unless a person's act marked it wake.
 import { expect, it, vi } from 'vitest'
 
-const { opened } = vi.hoisted(() => ({ opened: new Array<{ idlePassive?: boolean }>() }))
+const { opened, parent } = vi.hoisted(() => ({
+  opened: new Array<{ idlePassive?: boolean }>(),
+  parent: { id: 'windows', name: 'Windows', pairingRevision: 7 }
+}))
+vi.mock('../../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+  resolveEnvironment: async () => parent
+}))
 vi.mock('../managed-orcad/runtime-environment-managed-tunnel', () => ({
-  resolveManagedRuntimeEnvironment: async () => ({ id: 'windows', name: 'Windows' })
+  resolveManagedRuntimeEnvironment: async () => ({ ...parent, pairingRevision: 8 })
 }))
 vi.mock('../../../../shared/remote-runtime/host-catalog/runtime-environments', async (actual) => ({
   ...(await actual<object>()),
@@ -55,3 +61,35 @@ it('leaves a stream a person opened untagged, so it may wake the host', async ()
   await open({ wake: true })
   expect(opened.at(-1)?.idlePassive).toBe(false)
 })
+
+it.each([7, 8])(
+  'does not open a terminal on a replacement parent (revision %i at admission)',
+  async (revision) => {
+    const { subscribeRuntimeEnvironmentForDocument } =
+      await import('../subscriptions/runtime-environment-document-subscription')
+    parent.pairingRevision = revision
+    opened.length = 0
+    const subscription = subscribeRuntimeEnvironmentForDocument(
+      {
+        getUserDataPath: () => '/data',
+        pendingSubscriptions: new Map(),
+        remoteRuntimeSubscriptions: new Map(),
+        recordLayoutFrame() {}
+      },
+      {
+        hostId: 1,
+        isCurrent: () => true,
+        isGone: () => false,
+        send() {},
+        watchRetirement: () => ({ signal: new AbortController().signal, dispose() {} })
+      },
+      {
+        selector: 'relayed-wsl:windows:wsl%3AUbuntu',
+        method: 'terminal.multiplex',
+        expectedEnvironmentPairingRevision: 7
+      }
+    )
+    await expect(subscription).rejects.toThrow(/pairing changed/)
+    expect(opened).toEqual([])
+  }
+)

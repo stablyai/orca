@@ -72,7 +72,8 @@ export function isMissingRuntimePathError(error: unknown): boolean {
 export async function runtimePathExists(
   context: RuntimeFileOperationArgs,
   absolutePath: string,
-  expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentPairingRevision = context.expectedEnvironmentPairingRevision,
+  beforeSend?: () => void
 ): Promise<boolean> {
   const remoteArgs = getRemoteFileArgs(context, absolutePath)
   if (!remoteArgs) {
@@ -88,7 +89,7 @@ export async function runtimePathExists(
       remoteArgs.target,
       'files.stat',
       { worktree: remoteArgs.worktreeSelector, relativePath: remoteArgs.relativePath },
-      { timeoutMs: 15_000, expectedEnvironmentPairingRevision }
+      { timeoutMs: 15_000, expectedEnvironmentPairingRevision, beforeSend }
     )
     return true
   } catch (err) {

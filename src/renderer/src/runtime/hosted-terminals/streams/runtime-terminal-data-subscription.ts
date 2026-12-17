@@ -57,6 +57,7 @@ export async function subscribeToRuntimeTerminalData(
   const stream = await getRemoteRuntimeTerminalMultiplexer(target.environmentId).subscribeTerminal({
     terminal,
     signal,
+    beforeSubscribe: pairing.assertCurrent,
     client: { id: clientId, type: 'desktop' },
     callbacks: {
       onData: (data) => {

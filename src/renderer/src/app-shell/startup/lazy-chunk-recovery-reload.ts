@@ -4,6 +4,7 @@ import {
   ORCA_APP_RESTART_ABORTED_EVENT,
   ORCA_APP_RESTART_STARTED_EVENT
 } from '../../../../shared/updater/updater-renderer-events'
+import { captureChunkRecoveryGuard } from './lazy-chunk-recovery-guards'
 
 // Bare reloads are vetoed by dirty tabs; restart preparation backs them up first.
 
@@ -68,10 +69,10 @@ export async function isInstalledBundleReplaced(win: Window = window): Promise<b
 // A reload would boot the newly installed renderer against this old main process and never mount.
 export async function requestInstalledBundleRestart(
   win: Window,
-  canRecover?: () => boolean,
+  canRecover = captureChunkRecoveryGuard(),
   hooks?: Pick<LazyChunkRecoveryHooks, 'beforeRestart'>
 ): Promise<LazyChunkRecoveryAttemptOutcome> {
-  if (canRecover?.() === false) {
+  if (!canRecover()) {
     return 'recovery-withdrawn'
   }
   const restart = win.api?.app?.restart
@@ -79,8 +80,8 @@ export async function requestInstalledBundleRestart(
     return 'request-failed'
   }
   try {
-    // restart() runs the same backup and checkpoint, and unwinds the restart latch if they fail.
-    await restart()
+    // A removal during the checkpoint may leave edits outside the backup.
+    await restart(canRecover)
   } catch {
     return 'checkpoint-refused'
   }

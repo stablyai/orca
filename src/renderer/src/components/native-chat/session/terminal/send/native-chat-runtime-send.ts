@@ -6,7 +6,7 @@ import {
 } from './native-chat-pty-send-queue'
 import { sendNativeChatObservedWrites } from './native-chat-observed-send'
 import { afterNativeChatPasteLands, readNativeChatInputLine } from './native-chat-paste-landed'
-import type { RuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
+import { captureRuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
 import type { AskAnswerKeyGroup } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
@@ -48,7 +48,8 @@ export function sendNativeChatMessage(
   text: string,
   options?: NativeChatSendOptions
 ): NativeChatSendHandle {
-  if (options?.onWriteRejected || options?.onDeliverySettled || options?.pairing) {
+  const pairing = options?.pairing ?? captureRuntimePtyPairing(ptyId)
+  if (options?.onWriteRejected || options?.onDeliverySettled || pairing) {
     return sendNativeChatObservedWrites(
       ptyId,
       [
@@ -59,7 +60,7 @@ export function sendNativeChatMessage(
           afterPasteOf: text
         }
       ],
-      options
+      { ...options, pairing }
     )
   }
   return enqueueNativeChatPtySend(
@@ -107,7 +108,7 @@ export async function typeNativeChatCommand(
   ptyId: string,
   command: string,
   signal?: AbortSignal,
-  pairing?: RuntimePtyPairing
+  pairing = captureRuntimePtyPairing(ptyId)
 ): Promise<boolean> {
   cancelNativeChatPtySends(ptyId)
   await waitForNativeChatPtyIdle(ptyId)
@@ -129,13 +130,14 @@ export function sendNativeChatTypedCommand(
   options?: Pick<NativeChatSendOptions, 'clearInput' | 'readInputLine'>
 ): NativeChatSendHandle {
   const controller = new AbortController()
+  const pairing = captureRuntimePtyPairing(ptyId)
   return enqueueNativeChatPtySend(
     ptyId,
     (command.length + 1) * AGENT_TUI_COMMAND_KEY_INTERVAL_MS + clearConfirmDurationMs(options),
     ({ isCancelled, delay, markSubmitted }) => {
       const finish = (outcome: 'accepted' | 'rejected' | 'unknown'): void => {
         if (!isCancelled() && outcome !== 'accepted') {
-          clearUnsubmittedAgentInput(ptyId)
+          clearUnsubmittedAgentInput(ptyId, { pairing })
         }
         markSubmitted(
           outcome === 'accepted'
@@ -153,14 +155,16 @@ export function sendNativeChatTypedCommand(
             if (isCancelled()) {
               return 'rejected'
             }
-            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving'))
+            return (await sendRuntimePtyInputVerified(ptyId, key, 'driving', undefined, pairing))
               ? 'accepted'
               : 'rejected'
           }
         }).then(finish, () => finish('rejected'))
       }
       if (options?.clearInput !== undefined && options.clearInput !== '') {
-        clearThenWrite(ptyId, options, delay, typeCommand, () => markSubmitted('not-submitted'))
+        clearThenWrite(ptyId, { ...options, pairing }, delay, typeCommand, () =>
+          markSubmitted('not-submitted')
+        )
       } else {
         typeCommand()
       }
@@ -168,7 +172,7 @@ export function sendNativeChatTypedCommand(
     {
       onCancelUnsubmitted: () => {
         controller.abort()
-        clearUnsubmittedAgentInput(ptyId)
+        clearUnsubmittedAgentInput(ptyId, { pairing })
       }
     }
   )
@@ -194,6 +198,7 @@ export function sendNativeChatAskAnswer(
       delayBeforeMs: index === 0 ? 0 : NATIVE_CHAT_QUESTION_STEP_MS
     })),
     {
+      pairing: captureRuntimePtyPairing(ptyId),
       clearInput: '',
       stopOnUnconfirmed: !!onSettled,
       settleDelayMs: NATIVE_CHAT_SUBMIT_DELAY_MS,

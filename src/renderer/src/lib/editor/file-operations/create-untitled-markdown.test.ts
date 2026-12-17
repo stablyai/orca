@@ -5,7 +5,11 @@ import {
   runtimeEnvironmentTransportCall
 } from '@/runtime/files/runtime-file-client-test-harness'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { createUntitledMarkdownFile } from './create-untitled-markdown'
+import { subscribeMarkdownTemplatePicker } from '../markdown/documents/markdown-template-picker-request'
+import {
+  createUntitledMarkdownFile,
+  createUntitledMarkdownFileWithTemplateSelection
+} from './create-untitled-markdown'
 
 installRuntimeFileClientEnvironment()
 
@@ -47,6 +51,38 @@ it('keeps memory-only Reopen edits when a concurrent New File exhausts the same 
   expect(results.map((result) => result.status)).toEqual(['rejected', 'rejected'])
   expect(edits).toBe('unsaved text')
 })
+
+it.each(['files.stat', 'files.readDir'])(
+  'rejects templates when main has already replaced the WSL parent at %s',
+  async (replaceAt) => {
+    const wsl = 'relayed-wsl:server:wsl%3AUbuntu'
+    replaceRuntimeEnvironmentRevisions([{ id: 'server', createdAt: 1, pairingRevision: 7 }])
+    const listed: string[] = []
+    const unsubscribe = subscribeMarkdownTemplatePicker(({ templates, resolve }) => {
+      listed.push(...templates.map((template) => template.name))
+      resolve({ type: 'cancel' })
+    })
+    runtimeEnvironmentCall.mockImplementation(
+      ({ method, selector, expectedEnvironmentPairingRevision }) => {
+        if (selector === wsl && method === replaceAt && expectedEnvironmentPairingRevision === 7) {
+          throw new Error('Runtime environment pairing changed')
+        }
+        return { ok: true, result: method === 'files.readDir' ? [{ name: 'private.md' }] : {} }
+      }
+    )
+    try {
+      await expect(
+        createUntitledMarkdownFileWithTemplateSelection('/repo', 'wt-1', undefined, {
+          kind: 'environment',
+          environmentId: wsl
+        })
+      ).rejects.toThrow(/pairing changed/)
+      expect(listed).toEqual([])
+    } finally {
+      unsubscribe()
+    }
+  }
+)
 
 it.each(['status.get', 'files.saveBegin', 'files.saveChunk'])(
   'keeps a staged WSL Reopen on the original registration when replaced at %s',

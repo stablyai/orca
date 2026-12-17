@@ -13,6 +13,7 @@ import {
   BRACKETED_PASTE_START
 } from '../../../../../../../shared/terminal/input/terminal-bracketed-paste-text'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
+import { captureRuntimePtyPairing } from '@/runtime/hosted-terminals/identity/runtime-pty-pairing'
 import { NATIVE_CHAT_SUBMIT_DELAY_MS } from '../../../../../../../shared/native-chat/input/questions/native-chat-answer-stepping'
 import {
   buildNativeChatImagePasteBytes,
@@ -42,7 +43,8 @@ export function sendNativeChatMessageWithImageAttachments(
     return sendNativeChatMessage(ptyId, text, options)
   }
   const trimmedText = text.trim()
-  if (options?.onWriteRejected) {
+  const pairing = options?.pairing ?? captureRuntimePtyPairing(ptyId)
+  if (options?.onWriteRejected || options?.onDeliverySettled || pairing) {
     const writes: NativeChatObservedWrite[] = agentImagePasteWrites(
       agent,
       imagePaths.map((path) => buildNativeChatImagePasteBytes(agentImagePastePath(agent, path))),
@@ -60,7 +62,7 @@ export function sendNativeChatMessageWithImageAttachments(
       delayBeforeMs: NATIVE_CHAT_SUBMIT_DELAY_MS,
       afterPasteOf: mentions + text
     })
-    return sendNativeChatObservedWrites(ptyId, writes, options)
+    return sendNativeChatObservedWrites(ptyId, writes, { ...options, pairing })
   }
   const durationMs =
     (trimmedText.length > 0

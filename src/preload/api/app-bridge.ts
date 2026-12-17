@@ -55,10 +55,15 @@ export const appApi = {
       () => ipcRenderer.invoke('app:relaunch'),
       awaitBeforeUnloadCheckpoint
     ),
-  restart: (): Promise<void> =>
+  restart: (canRecover?: () => boolean): Promise<void> =>
     prepareAndInvokeAppRestart(
       window,
-      () => ipcRenderer.invoke('app:restart'),
+      () => {
+        if (canRecover && !canRecover()) {
+          throw new Error('Automatic chunk recovery withdrawn')
+        }
+        return ipcRenderer.invoke('app:restart', canRecover !== undefined)
+      },
       awaitBeforeUnloadCheckpoint
     ),
   bunAotRuntime: {
@@ -76,8 +81,9 @@ export const appApi = {
   },
   isInstalledBundleReplaced: (): Promise<boolean> =>
     ipcRenderer.invoke('app:isInstalledBundleReplaced'),
-  onRestartRequested: (callback: () => void): (() => void) => {
-    const listener = (): void => callback()
+  onRestartRequested: (callback: (chunkRecovery: boolean) => void): (() => void) => {
+    const listener = (_event: unknown, chunkRecovery: unknown): void =>
+      callback(chunkRecovery === true)
     return subscribeToIpc('app:restartRequested', listener)
   },
   quit: (): Promise<void> => ipcRenderer.invoke('app:quit'),

@@ -78,11 +78,11 @@ async function captureWhenLoaded(
     return found
   }
   try {
+    if (snapshot) {
+      pendingSnapshots.add(snapshot)
+    }
     let implementation = sentinel
     if (!implementation) {
-      if (snapshot) {
-        pendingSnapshots.add(snapshot)
-      }
       implementation = await loadChunkWithRetry(loadSentinel, {
         reloadKey: 'terminal-render-desync',
         // Reloading would destroy the broken frame before evidence can be saved.
