@@ -23,6 +23,11 @@ import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-a
 import type { ProjectGroup } from '../../shared/project/groups/project-group-types'
 import { getDiskBaselineSignature } from '../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../filesystem/local-file-io/local-disk-write-precondition'
+import {
+  FileTooLargeError,
+  LOCAL_READ_OPEN_FLAGS,
+  readLocalFileBounded
+} from '../filesystem/local-file-io/local-regular-file-read'
 import { durableWriteTempPath, writeFileDurable } from '../filesystem/durable-file-write'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
@@ -69,40 +74,73 @@ export const localBotHomeFilesystem: BotHomeFilesystem = {
       () => null
     ),
   readContainedText: async (root, segments, maxBytes) => {
-    const fileName = segments.at(-1)
-    if (!fileName || fileName === '.' || fileName === '..' || /[/\\]/.test(fileName)) {
+    if (
+      segments.length === 0 ||
+      segments.some(
+        (segment) => !segment || segment === '.' || segment === '..' || /[/\\]/.test(segment)
+      )
+    ) {
       return null
     }
     const realRoot = await realpath(root).catch(() => null)
     if (!realRoot) {
       return null
     }
-    if ((await realFolderUnderRoot(root, realRoot, segments.slice(0, -1))) !== 'real') {
+    const parentSegments = segments.slice(0, -1)
+    const parentBefore = await realFolderUnderRoot(root, realRoot, parentSegments).catch(() => null)
+    if (parentBefore !== 'real') {
       return null
     }
-    const path = join(root, ...segments)
-    const info = await lstat(path).catch(() => null)
-    if (
-      !info?.isFile() ||
-      (await realpath(path).catch(() => null)) !== join(realRoot, ...segments)
-    ) {
+    const target = join(realRoot, ...segments)
+    const before = await lstat(target).catch(() => null)
+    if (!before?.isFile() || (await realpath(target).catch(() => null)) !== target) {
       return null
     }
-    const handle = await open(path, constants.O_RDONLY | (constants.O_NOFOLLOW || 0)).catch(
+    const handle = await open(target, LOCAL_READ_OPEN_FLAGS | (constants.O_NOFOLLOW ?? 0)).catch(
       () => null
     )
     if (!handle) {
       return null
     }
     try {
-      const fstat = await handle.stat()
-      if (!fstat.isFile()) {
+      const opened = await handle.stat()
+      if (!opened.isFile()) {
         return null
       }
-      if (fstat.size > maxBytes) {
-        return { size: fstat.size, mtimeMs: fstat.mtimeMs, text: null }
+      if (before.ino !== 0 && (opened.dev !== before.dev || opened.ino !== before.ino)) {
+        return null
       }
-      return { text: await handle.readFile('utf8') }
+      // Re-verify parent folders and target after open, binding the opened handle to the live target.
+      const parentAfter = await realFolderUnderRoot(root, realRoot, parentSegments).catch(
+        () => null
+      )
+      if (parentAfter !== 'real' || (await realpath(target).catch(() => null)) !== target) {
+        return null
+      }
+      const after = await lstat(target).catch(() => null)
+      if (
+        !after?.isFile() ||
+        (opened.ino !== 0 && (after.dev !== opened.dev || after.ino !== opened.ino))
+      ) {
+        return null
+      }
+      if (opened.size > maxBytes) {
+        return { size: opened.size, mtimeMs: opened.mtimeMs, text: null }
+      }
+      try {
+        const bytes = await readLocalFileBounded(handle, maxBytes, opened.size)
+        return { text: bytes.toString('utf8') }
+      } catch (error) {
+        if (error instanceof FileTooLargeError) {
+          const current = await handle.stat().catch(() => opened)
+          return {
+            size: Math.max(current.size, maxBytes + 1),
+            mtimeMs: current.mtimeMs,
+            text: null
+          }
+        }
+        return null
+      }
     } catch {
       return null
     } finally {
