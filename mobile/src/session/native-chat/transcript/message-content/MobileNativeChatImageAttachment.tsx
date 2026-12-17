@@ -16,7 +16,7 @@ import {
 import { mobileNativeChatImageLabel } from './mobile-native-chat-image-label'
 import { stylesSheet, TEXT_SIZE } from '../messages/mobile-native-chat-message-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { pressedStyle } from '../../../../theme/mobile-theme'
+import { pressedStyle, typography } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
 export function ImageAttachment({
@@ -57,6 +57,8 @@ type HostRead = {
   path: string
   round: number
   uri: string | null
+  /** The connection the read went out on, so a failure from a since-replaced one retries. */
+  connectedAt: number | null
 }
 
 // Host paths cannot load on the phone; the chat's host reads them. A device preview that no longer
@@ -90,9 +92,10 @@ function ImageAttachmentContent({
       return
     }
     const unmounted = new AbortController()
+    const connectedAt = imageSource.client.getLastConnectedAt()
     void readHostChatImage(imageSource, hostPath, unmounted.signal).then((uri) => {
       if (!unmounted.signal.aborted) {
-        setHostRead({ source: imageSource, path: hostPath, round, uri })
+        setHostRead({ source: imageSource, path: hostPath, round, uri, connectedAt })
       }
     })
     return () => unmounted.abort()
@@ -105,20 +108,25 @@ function ImageAttachmentContent({
       ? hostRead
       : null
   const hostReadFailed = read !== null && read.uri === null
+  const failedOn = hostReadFailed ? read.connectedAt : undefined
   useEffect(() => {
-    if (!hostReadFailed || !imageSource) {
+    if (failedOn === undefined || !imageSource) {
       return
     }
-    // A read that failed while the host was away retries once the connection comes back.
-    let wasDown = imageSource.client.getState() !== 'connected'
-    return imageSource.client.onStateChange((state) => {
-      if (state !== 'connected') {
-        wasDown = true
-      } else if (wasDown) {
+    // A read that failed while the host was away retries on the next connection, even one already up.
+    const { client } = imageSource
+    const reconnected = (): boolean =>
+      client.getState() === 'connected' && client.getLastConnectedAt() !== failedOn
+    if (reconnected()) {
+      setRound((value) => value + 1)
+      return
+    }
+    return client.onStateChange(() => {
+      if (reconnected()) {
         setRound((value) => value + 1)
       }
     })
-  }, [hostReadFailed, imageSource])
+  }, [failedOn, imageSource])
   const uri = renderable ?? read?.uri ?? null
   const label = block.alt?.trim() || t('chat.nativeChatProse.attachedImage', 'Attached image')
   // Keyed by the block, not the URI drawn, so a preview falling back to the host keeps an open viewer's place.
@@ -146,7 +154,9 @@ function ImageAttachmentContent({
     return (
       <View ref={thumb} accessible accessibilityLabel={`${label}. ${loading}`}>
         <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
-        <Text style={styles.imageRetry}>{loading}</Text>
+        <Text style={[styles.imageRetry, { fontSize: typography.metaSize * fontScale }]}>
+          {loading}
+        </Text>
       </View>
     )
   }
@@ -175,18 +185,20 @@ function ImageAttachmentContent({
         accessibilityHint={t('chat.nativeChatProse.retryImageHint', 'Tries to load it again')}
       >
         <Text style={[styles.imageRef, { fontSize: TEXT_SIZE * fontScale }]}>{placeholder}</Text>
-        <Text style={styles.imageRetry}>
+        <Text style={[styles.imageRetry, { fontSize: typography.metaSize * fontScale }]}>
           {t('chat.nativeChatProse.imageRetry', "Couldn't load image · Tap to retry")}
         </Text>
       </Pressable>
     )
   }
+  // A failure this row recovers from itself is not marked in the viewer, so a retry that loads is stepped to again.
   const onError = (): void => {
-    failImage?.(viewed)
     if (renderable) {
       // Only a preview with a host copy to fall back to leaves the viewer, which may still load it.
       if (imageSource && block.path && !isRenderableImageUri(block.path)) {
         setFailedDirect(renderable)
+      } else {
+        failImage?.(viewed)
       }
     } else {
       setHostRead((current) => (current?.uri === uri ? { ...current, uri: null } : current))
