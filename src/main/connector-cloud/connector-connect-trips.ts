@@ -9,6 +9,7 @@ import {
 import type { ConnectorConnectSource } from '../../shared/connectors/connector-cloud-contract'
 import type { ConnectorConnectRedeem } from '../../../cloud/packages/connector-contract/src/connect-messages'
 import {
+  type ClientLoopback,
   type ConnectAddAccess,
   connectConnector,
   type ConnectReturnTo,
@@ -44,17 +45,27 @@ export async function startConnectorTrip(
     keepLogin?: KeepConnectLogin
     addAccess?: ConnectAddAccess
     returnTo?: ConnectReturnTo
+    clientLoopback?: ClientLoopback
+    account?: string | null
   }
-): Promise<BotSlackResult<{ tripId: string; authorizeUrl: string; addAccess?: true }>> {
+): Promise<
+  BotSlackResult<{
+    tripId: string
+    authorizeUrl: string
+    addAccess?: true
+    clientLoopback?: true
+  }>
+> {
   let opened: (url: string) => void = () => {}
   const page = new Promise<string>((resolve) => {
     opened = resolve
   })
+  const tripId = randomUUID()
   const outcome = connectConnector(source, client, {
     ...options,
+    tripId,
     openExternal: async (url) => opened(url)
   })
-  const tripId = randomUUID()
   const trip: Trip = { source, result: null, ended: Promise.resolve() }
   trip.ended = outcome.then((result) => {
     trip.result = result
@@ -75,7 +86,10 @@ export async function startConnectorTrip(
       value: {
         tripId,
         authorizeUrl: first.authorizeUrl,
-        ...(options.addAccess ? { addAccess: true as const } : {})
+        ...(options.addAccess ? { addAccess: true as const } : {}),
+        ...(options.returnTo === 'client' && options.clientLoopback
+          ? { clientLoopback: true as const }
+          : {})
       }
     }
   }

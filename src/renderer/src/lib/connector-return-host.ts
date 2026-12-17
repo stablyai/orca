@@ -1,5 +1,8 @@
+import { CONNECT_UPDATE_HOST } from '@/components/bots/bot-host-copy'
+import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { refreshRuntimeEnvironmentCatalogWithResult } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
+import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
 import type { ConnectorConnectSource } from '../../../shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -165,13 +168,10 @@ export function hasConnectorReturnHost(
         current.expiresAt === route.expiresAt
 }
 
-export async function isCurrentPairedConnectorReturn(
-  source: ConnectorConnectSource,
-  record: PairedConnectorReturn
-): Promise<boolean> {
+/** Whether `record`'s paired host is still current (not expired, removed, or re-paired). */
+export async function isPairedReturnCurrent(record: PairedConnectorReturn): Promise<boolean> {
   const host = parseRoutableExecutionHostId(record.hostId)
   if (host?.kind !== 'runtime' || record.expiresAt <= Date.now()) {
-    forgetPairedConnectorReturn(source, record)
     return false
   }
   const revision = getRuntimeEnvironmentRevision(host.environmentId)
@@ -183,6 +183,51 @@ export async function isCurrentPairedConnectorReturn(
       ? catalog.get(host.environmentId)?.revision !== record.pairingRevision
       : revision !== undefined && revision !== record.pairingRevision)
   ) {
+    return false
+  }
+  return true
+}
+
+/** Verifies a paired host can run a client-returned sign-in and pins its pairing revision. */
+export async function resolvePairedConnectorReturn(
+  hostId: ExecutionHostId,
+  hasBot: boolean,
+  failedError: string
+): Promise<{ ok: true; value: PairedConnectorReturn | undefined } | { ok: false; error: string }> {
+  try {
+    const host = parseRoutableExecutionHostId(hostId)
+    if (host?.kind !== 'runtime') {
+      throw new Error(failedError)
+    }
+    const pairingRevision = getRuntimeEnvironmentRevision(host.environmentId)
+    await assertRuntimeEnvironmentCapability(
+      host.environmentId,
+      CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY,
+      CONNECT_UPDATE_HOST
+    )
+    if (
+      pairingRevision === undefined ||
+      pairingRevision !== getRuntimeEnvironmentRevision(host.environmentId)
+    ) {
+      throw new Error(failedError)
+    }
+    return {
+      ok: true,
+      value: { hostId: host.id, pairingRevision, expiresAt: Date.now() + CONNECTOR_TRIP_MS }
+    }
+  } catch (error) {
+    const olderHost = error instanceof Error && error.message === CONNECT_UPDATE_HOST
+    return olderHost && !hasBot
+      ? { ok: true, value: undefined }
+      : { ok: false, error: olderHost ? CONNECT_UPDATE_HOST : failedError }
+  }
+}
+
+export async function isCurrentPairedConnectorReturn(
+  source: ConnectorConnectSource,
+  record: PairedConnectorReturn
+): Promise<boolean> {
+  if (!(await isPairedReturnCurrent(record))) {
     forgetPairedConnectorReturn(source, record)
     return false
   }

@@ -10,24 +10,36 @@ import { BOT_CONNECT_METHODS } from './bots-connect'
 
 const START = `${CONNECTOR_PATHS.github}/connect`
 const REDEEM = `${CONNECTOR_PATHS.github}/connect/redeem`
+const LINEAR_START = `${CONNECTOR_PATHS.linear}/connect`
+const LINEAR_REDEEM = `${CONNECTOR_PATHS.linear}/connect/redeem`
 const RESULT = 'r'.repeat(43)
+const NONCE = 'n'.repeat(43)
 const LINKED = {
   identity: { userId: '7', name: 'Ada', handle: 'ada' },
   install: 'installed'
 }
 
 const fake = new FakeConnectorCloud()
+let currentAccount: string | null | undefined
 fake.forced.set(START, {
   status: 200,
   body: { authorizeUrl: 'https://github.com/login/oauth/authorize?state=s' }
+})
+fake.forced.set(LINEAR_START, {
+  status: 200,
+  body: { authorizeUrl: 'https://linear.app/oauth/authorize?state=s' }
 })
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the methods read only these runtime members.
 const context = {
   caller: { kind: 'mobile' },
   runtime: {
     bots: { assertEnabled: () => {} },
-    getConnectorCloud: () =>
-      new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
+    getConnectorCloud: () => {
+      const transport = new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
+      return currentAccount === undefined
+        ? transport
+        : Object.assign(transport, { knownAccount: () => currentAccount })
+    }
   }
 } as unknown as RpcContext
 
@@ -47,8 +59,11 @@ async function call<Name extends Method['name']>(
 }
 
 afterEach(async () => {
+  currentAccount = undefined
   fake.release(START)
+  fake.release(LINEAR_START)
   await call('bots.connect.cancel', { source: 'github' })
+  await call('bots.connect.cancel', { source: 'linear' })
   fake.requests.length = 0
 })
 
@@ -154,4 +169,71 @@ it('refuses Slack identity-linking calls when team sharing is off without touchi
       process.env.ORCA_TEST_TEAM_SHARING = before
     }
   }
+})
+
+it('forwards clientLoopback to cloud and binds redeem to the starting attempt and host account', async () => {
+  currentAccount = 'acct-ada'
+  const first = await call('bots.connect.start', {
+    source: 'linear',
+    switchAccount: false,
+    returnTo: 'client',
+    clientLoopback: { port: 45_123, nonce: NONCE }
+  })
+  if (!first.ok) {
+    throw new Error(first.error)
+  }
+  expect(first.value.clientLoopback).toBe(true)
+  expect(fake.requestsTo(LINEAR_START).map((request) => request.body)).toEqual([
+    { v: 1, loopbackPort: 45_123, loopbackNonce: NONCE, loginKey: expect.any(String) }
+  ])
+
+  const second = await call('bots.connect.start', {
+    source: 'linear',
+    switchAccount: false,
+    returnTo: 'client',
+    clientLoopback: { port: 45_124, nonce: NONCE }
+  })
+  if (!second.ok) {
+    throw new Error(second.error)
+  }
+
+  // First attempt's tripId is rejected without hitting cloud or dropping the newer attempt.
+  expect(
+    await call('bots.connect.redeem', {
+      source: 'linear',
+      result: RESULT,
+      tripId: first.value.tripId
+    })
+  ).toEqual({ ok: false, error: 'expired' })
+  expect(fake.requestsTo(LINEAR_REDEEM)).toHaveLength(0)
+
+  // Account switch on the host refuses redemption without touching cloud.
+  currentAccount = 'acct-bob'
+  expect(
+    await call('bots.connect.redeem', {
+      source: 'linear',
+      result: RESULT,
+      tripId: second.value.tripId
+    })
+  ).toEqual({ ok: false, error: 'account_changed' })
+  expect(fake.requestsTo(LINEAR_REDEEM)).toHaveLength(0)
+
+  // Fresh attempt with matching account and tripId redeems cleanly.
+  const third = await call('bots.connect.start', {
+    source: 'linear',
+    switchAccount: false,
+    returnTo: 'client',
+    clientLoopback: { port: 45_125, nonce: NONCE }
+  })
+  if (!third.ok) {
+    throw new Error(third.error)
+  }
+  fake.forced.set(LINEAR_REDEEM, { status: 200, body: LINKED })
+  expect(
+    await call('bots.connect.redeem', {
+      source: 'linear',
+      result: RESULT,
+      tripId: third.value.tripId
+    })
+  ).toEqual({ ok: true, value: LINKED })
 })
