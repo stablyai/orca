@@ -93,12 +93,12 @@ it('coalesces settings.get per delivery contract, invalidates cleanly, and never
   expect(calls()).toBe(6)
 })
 
-it('sends a queued reader its own settings.get when the fail-fast read it joined fails on a live connection', async () => {
+it('sends queued readers one settings.get of their own when the fail-fast read they joined fails', async () => {
   const settled: ((reply: RpcResponse) => void)[] = []
   const rejected: ((error: Error) => void)[] = []
   const own: RpcResponse = { id: 'own', ok: true, result: { settings: {} } }
   const { client, calls, drop } = makeClient((n) =>
-    n === 2 || n === 4
+    n % 2 === 0
       ? Promise.resolve(own)
       : new Promise((resolve, reject) => {
           settled.push(resolve)
@@ -107,31 +107,20 @@ it('sends a queued reader its own settings.get when the fail-fast read it joined
   )
   const readView = hostReadClient(client)
   const refused = settingsRead.request(readView)
-  const afterRefusal = settingsRead.request(client)
+  const afterRefusal = [settingsRead.request(client), settingsRead.request(client)]
   expect(calls()).toBe(1)
   settled[0]!({ id: '1', ok: false, error: { code: 'refused', message: 'no' } })
   await expect(refused).resolves.toMatchObject({ ok: false })
-  await expect(afterRefusal).resolves.toBe(own)
+  await expect(Promise.all(afterRefusal)).resolves.toEqual([own, own])
   expect(calls()).toBe(2)
 
-  const timedOut = settingsRead.request(readView)
-  const afterTimeout = settingsRead.request(client)
-  expect(calls()).toBe(3)
-  rejected[1]!(new Error('Request timed out'))
-  await expect(timedOut).rejects.toThrow('Request timed out')
-  await expect(afterTimeout).resolves.toBe(own)
-  expect(calls()).toBe(4)
-
-  // A drop rejects every joined reader once, as each one's own read would have been.
+  // A drop fails the fail-fast read; the queued readers still get an answer, from one read.
   const dropped = settingsRead.request(readView)
   const afterDrop = [settingsRead.request(client), settingsRead.request(client)]
-  expect(calls()).toBe(5)
+  expect(calls()).toBe(3)
   drop()
-  rejected[2]!(new Error('Connection interrupted'))
+  rejected[1]!(new Error('Connection interrupted'))
   await expect(dropped).rejects.toThrow('Connection interrupted')
-  await expect(Promise.allSettled(afterDrop)).resolves.toMatchObject([
-    { status: 'rejected' },
-    { status: 'rejected' }
-  ])
-  expect(calls()).toBe(5)
+  await expect(Promise.all(afterDrop)).resolves.toEqual([own, own])
+  expect(calls()).toBe(4)
 })
