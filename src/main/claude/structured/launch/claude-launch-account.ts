@@ -2,6 +2,7 @@ import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../lifecycle/claude-structured-acqu
 import { claudeHostLaunchEnv } from '../../../claude-accounts/profiles/routing/claude-account-usage-preparation'
 import type { StructuredAgentSessionRuntimeDeps } from '../../../runtime/agent-session/installation/structured-agent-session-runtime-contract'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isClaudeEnvSwitchOn } from '../../configuration/claude-env-switch'
 import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
@@ -95,12 +96,34 @@ export function applyClaudePoolHome(
   env: Record<string, string>,
   home: string
 ) {
-  if (
-    !router ||
-    CLAUDE_NON_SUBSCRIPTION_ENV.some((key) => env[key]?.trim()) ||
-    isAuthLikeCustomHeaders(env.ANTHROPIC_CUSTOM_HEADERS)
-  ) {
-    throw new Error('Managed chat routing requires Claude subscription authentication.')
+  if (!router) {
+    throw new Error('Managed chat routing requires a Claude profile router.')
   }
   applyClaudeEnvPatch(env, claudeHostLaunchEnv(router.pointerPath, home))
+}
+
+const SUBSCRIPTION_BYPASS_ENV = new Set<string>([
+  ...CLAUDE_NON_SUBSCRIPTION_ENV,
+  'CLAUDE_CODE_USE_FOUNDRY'
+])
+
+/** Checks the final spawn env: Project variables merge, and declined API keys drop, after launch resolution. */
+export async function assertClaudePoolSubscriptionEnv(
+  _cwd: string,
+  env: Readonly<Record<string, string>>,
+  platform: NodeJS.Platform = process.platform
+): Promise<void> {
+  const bypasses = Object.entries(env).some(([key, value]) => {
+    const name = platform === 'win32' ? key.toUpperCase() : key
+    if (name === 'ANTHROPIC_CUSTOM_HEADERS') {
+      return isAuthLikeCustomHeaders(value)
+    }
+    return (
+      SUBSCRIPTION_BYPASS_ENV.has(name) &&
+      (name.startsWith('CLAUDE_CODE_USE_') ? isClaudeEnvSwitchOn(value) : value.trim() !== '')
+    )
+  })
+  if (bypasses) {
+    throw new Error('Managed chat routing requires Claude subscription authentication.')
+  }
 }

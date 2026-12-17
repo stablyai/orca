@@ -22,6 +22,7 @@ export type AgentSessionLaunchAccountProof =
   | {
       kind: 'fresh'
       route: AgentSessionLaunchedAccountRoute
+      chatRouted?: true
       accountHome?: AgentSessionAccountHome
       /** Saved account ID (for `managed`) or special auth route token (for `unknown`, e.g. agy). */
       accountId?: string
@@ -98,7 +99,8 @@ export function launchedAgentSessionAccount(
     fence: args.fence,
     accountHome,
     route,
-    ...(accountId ? { accountId } : {})
+    ...(accountId ? { accountId } : {}),
+    ...(launchAccount.chatRouted ? { chatRouted: true as const } : {})
   }
 }
 

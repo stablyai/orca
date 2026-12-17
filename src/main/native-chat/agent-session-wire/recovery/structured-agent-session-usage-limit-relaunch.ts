@@ -40,6 +40,7 @@ export function usageLimitCutLaunch(
   accountId?: string
   /** Explicit route classification when proven; undefined on legacy records. */
   route?: AgentSessionLaunchedAccountRoute
+  chatRouted?: true
 } {
   const own = turnLaunchAccount ?? (launched && launched.fence === fence ? launched : undefined)
   const relaunched =
@@ -52,7 +53,8 @@ export function usageLimitCutLaunch(
     relaunched,
     ...(relaunched ? { launchFence: launched.fence } : {}),
     ...(own?.accountId ? { accountId: own.accountId } : {}),
-    ...(own?.route ? { route: own.route } : {})
+    ...(own?.route ? { route: own.route } : {}),
+    ...(own?.chatRouted === true ? { chatRouted: true as const } : {})
   }
 }
 

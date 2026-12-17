@@ -743,6 +743,8 @@ it('shares a verified cooldown across chats without advancing the host or overri
   const root = mkdtempSync(join(tmpdir(), 'orca-chat-pool-'))
   try {
     const { settings, accounts, transcriptPath } = makeCodexFixture(root, ['a', 'b', 'c'])
+    // Routing reads the real clock, and a limit older than its sign-in is ignored.
+    accounts.forEach((account) => (account.lastAuthenticatedAt = 1))
     settings.nativeChatAccountRouting = { codex: { mode: 'spread', pins: { fixed: 'a' } } }
     const assignments = new ChatAccountAssignments()
     const pick = async (sessionId: string) => {

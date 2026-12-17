@@ -82,7 +82,7 @@ export abstract class StructuredSessionAccountPool extends OrcaRuntimeWithStruct
     ) {
       throw new Error('Account selection changed. Please retry.')
     }
-    return { ...route, route: 'managed' as const }
+    return { ...route, route: 'managed' as const, chatRouted: true as const }
   }
 
   /** This desktop selects the real System Default for Codex now: no managed account, and the

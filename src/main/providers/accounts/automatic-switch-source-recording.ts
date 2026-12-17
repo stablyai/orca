@@ -22,7 +22,10 @@ import {
   type AutomaticAccountSwitchSettings
 } from '../../../shared/settings/host-owned-settings'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
+import {
+  sameAccountHome,
+  usageLimitCutLaunch
+} from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/agy-quota-group'
 import {
@@ -299,9 +302,15 @@ export function hostSwitchCuts(
   provider: OrderedAccountProvider
 ) {
   return cuts.filter(
-    ({ record }) =>
+    ({ record, cut }) =>
       !record ||
       !isNativeLocalLocation(record.location) ||
-      !chatAccountPolicy(settings, provider, record.sessionId)
+      // The launch decides too, so a later routing edit can't hand this cut to the host.
+      (!chatAccountPolicy(settings, provider, record.sessionId) &&
+        !usageLimitCutLaunch(
+          record.launchedAccount,
+          cut.signedOut?.fence ?? cut.fence,
+          cut.signedOut ? undefined : cut.launchAccount
+        ).chatRouted)
   )
 }

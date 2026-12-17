@@ -5,6 +5,7 @@ import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/a
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { normalizeRuntimePathForLocalPlatform } from '../../../../../../shared/file-access/cross-platform-path'
 import { nativeChatShellEnvironmentPolicy } from '../../../../../../shared/native-chat/settings/native-chat-shell-environment'
+import { chatPoolUsageHome } from '../../../../../providers/accounts/chat-account-pool'
 import { getClaudeProfileRouter } from '../../../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import {
   claudeStateFileAsync,
@@ -64,12 +65,16 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async ({
       rateLimits: makeClaudeUsageResult('unavailable', null, {})
     }
   }
-  const pool = host.deps.usageLimitAutoContinue?.chatPoolIdentity?.(record)
-  const home = pool && (await host.deps.launchAccountHome?.(record))
-  const id = pool && home ? pool(home) : router.selectedProfile()?.accountId
-  if (pool && (!home || !id)) {
+  const identify = host.deps.usageLimitAutoContinue?.chatPoolIdentity?.(record)
+  const route =
+    identify &&
+    (await chatPoolUsageHome(settings, record, identify, async () =>
+      host.deps.launchAccountHome?.(record)
+    ))
+  if (identify && !route) {
     return { status: 'failed' }
   }
+  const id = route ? route.accountId : router.selectedProfile()?.accountId
   const preparation = id ? router.accountUsagePreparation(id) : router.preparation()
   const configDir = claudeLaunchDestinationHome(preparation, env, preparation.configDir)
   const custom =

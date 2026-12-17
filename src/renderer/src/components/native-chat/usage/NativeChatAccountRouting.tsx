@@ -30,8 +30,7 @@ export function NativeChatAccountRouting({
   if (!settings) {
     return null
   }
-  const routing = settings.nativeChatAccountRouting
-  const config = routing?.[provider]
+  const config = settings.nativeChatAccountRouting?.[provider]
   const pin = config?.pins?.[sessionId]
   const saved =
     provider === 'claude' ? settings.claudeManagedAccounts : settings.codexManagedAccounts
@@ -46,7 +45,7 @@ export function NativeChatAccountRouting({
     setSaving(true)
     try {
       await appStoreActions.updateSettingsOrThrow({
-        nativeChatAccountRouting: { ...routing, [provider]: { ...config, ...change } }
+        nativeChatAccountRouting: { [provider]: change }
       })
       onSaved()
     } catch {
@@ -93,13 +92,8 @@ export function NativeChatAccountRouting({
           value={pin ? `pin:${pin}` : 'inherit'}
           disabled={saving}
           onValueChange={(value) => {
-            const pins = { ...config?.pins }
-            if (value === 'inherit') {
-              delete pins[sessionId]
-            } else {
-              pins[sessionId] = value.slice(4)
-            }
-            void save({ pins })
+            // The host merges this edit; an empty pin clears the chat's choice.
+            void save({ pins: { [sessionId]: value === 'inherit' ? '' : value.slice(4) } })
           }}
         >
           <SelectTrigger size="sm" aria-label={chatLabel} className="w-56 max-w-full">

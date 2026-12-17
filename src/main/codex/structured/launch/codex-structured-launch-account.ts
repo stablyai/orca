@@ -19,6 +19,7 @@ export type CodexPreparedLaunchAccount = {
   home: AgentSessionAccountHome
   route: AgentSessionLaunchedAccountRoute
   accountId?: string
+  chatRouted?: true
 }
 
 export function classifyPreparedCodexLaunchAccount(
@@ -77,7 +78,11 @@ export function verifyCodexLaunchAccountBinding(
 }
 
 export function codexRunAccount(
-  launch: { codexHome: string | null; launchAccount?: CodexLaunchAccountBinding },
+  launch: {
+    codexHome: string | null
+    launchAccount?: CodexLaunchAccountBinding
+    chatRouted?: true
+  },
   connection?: Pick<CodexAppServerConnection, 'relay' | 'launchAccount'>
 ): AgentSessionLaunchAccountProof {
   if (connection?.relay?.reattached === true || connection?.relay?.rebuilt === true) {
@@ -92,6 +97,8 @@ export function codexRunAccount(
     ...(codexHome
       ? { accountHome: agentSessionAccountHome(CODEX_STRUCTURED_AGENT, codexHome) }
       : {}),
-    ...(route === 'managed' && binding?.accountId ? { accountId: binding.accountId } : {})
+    ...(route === 'managed' && binding?.accountId ? { accountId: binding.accountId } : {}),
+    // Chats share servers, so this comes from the chat's launch and never the connection.
+    ...(launch.chatRouted ? { chatRouted: true as const } : {})
   }
 }

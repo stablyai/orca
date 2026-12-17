@@ -1,4 +1,4 @@
-import type { OrderedAccountProvider } from './provider-account-order'
+import { ORDERED_ACCOUNT_PROVIDERS, type OrderedAccountProvider } from './provider-account-order'
 
 export type ChatPoolMode = 'selected' | 'sequential' | 'spread'
 export type ChatAccountRouting = Partial<
@@ -10,6 +10,30 @@ export type ChatAccountRouting = Partial<
     }
   >
 >
+
+/** Applies an edit to what is stored now, so windows with stale copies keep each other's choices.
+ *  An empty pin removes that chat's pin. */
+export function mergeChatAccountRouting(
+  current: ChatAccountRouting | undefined,
+  edit: ChatAccountRouting | undefined
+): ChatAccountRouting {
+  const next: ChatAccountRouting = { ...current }
+  for (const provider of ORDERED_ACCOUNT_PROVIDERS) {
+    const change = edit?.[provider]
+    if (!change) {
+      continue
+    }
+    const pins = Object.entries({ ...current?.[provider]?.pins, ...change.pins }).filter(
+      ([, accountId]) => accountId
+    )
+    const mode = change.mode ?? current?.[provider]?.mode
+    next[provider] = {
+      ...(mode ? { mode } : {}),
+      ...(pins.length > 0 ? { pins: Object.fromEntries(pins) } : {})
+    }
+  }
+  return next
+}
 
 export function chatAccountPolicy(
   settings: { nativeChatAccountRouting?: ChatAccountRouting; automaticAccountSwitching?: boolean },

@@ -15,17 +15,22 @@ import type {
   CodexManagedAccount
 } from '../../../shared/agent-accounts/managed-account-types'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import {
+  hostCooldownPayer,
+  indexProviderCooldowns
+} from '../../../shared/agent-accounts/account-cooldown-codec'
+import {
+  deriveAccountQuotaDemand,
+  evaluatePayerDemand
+} from '../../../shared/agent-accounts/next-account-in-order'
+import { effectiveProviderCooldowns } from '../../../shared/settings/account-fallback-cooldowns'
+import { STALE_THRESHOLD_MS } from '../../rate-limits/service/service-types'
 import { readPausedAccountIds } from '../../../shared/settings/paused-accounts'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import { canonicalPath, hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
 import { hostSelectionId } from './host-account-mutation-queue'
-import {
-  classifyAccountUsage,
-  isFableModel,
-  latestAccountReading,
-  usageRejectsLogin
-} from './next-account-resolution'
+import { latestAccountReading, usageRejectsLogin } from './next-account-resolution'
 import { claudeRecoveryLogin, resolveCandidateLogin } from './next-account-sign-in'
 import type { AccountSwitchSettings } from './automatic-switch-reason'
 
@@ -94,7 +99,11 @@ export async function resolveChatPoolAccount(input: {
   )
   const paused = readPausedAccountIds(settings, provider)
   const now = Date.now()
-  const modelWindow = isFableModel(record.options?.model) ? 'fableWeekly' : undefined
+  const demand = deriveAccountQuotaDemand({ provider, model: record.options?.model })
+  const cooldowns = indexProviderCooldowns(
+    provider,
+    effectiveProviderCooldowns(settings, provider, observations, now)
+  )
   const candidates = [...ordered.slice(start), ...ordered.slice(0, start)].filter((account) => {
     const block = switchDestinationBlock(account, paused)
     if (block === 'other-runtime' || (account.signedOutAt ?? -1) >= account.lastAuthenticatedAt) {
@@ -103,16 +112,19 @@ export async function resolveChatPoolAccount(input: {
     if (policy.mode === 'pin') {
       return account.id === policy.pin
     }
-    if (block || (settings.accountCooldowns?.[provider]?.[account.id] ?? 0) > now) {
+    if (block) {
       return false
     }
-    const reading = latestAccountReading(observations, account.id)
-    if (!reading || reading.updatedAt < account.lastAuthenticatedAt) {
-      return true
-    }
+    const latest = latestAccountReading(observations, account.id)
+    const reading = latest && latest.updatedAt >= account.lastAuthenticatedAt ? latest : null
     return (
       !usageRejectsLogin(reading, account) &&
-      classifyAccountUsage(reading, account, modelWindow, now) !== 'spent'
+      evaluatePayerDemand(demand, reading, now, {
+        payers: [hostCooldownPayer(provider, account.id)],
+        cd: cooldowns,
+        auth: account,
+        staleMs: STALE_THRESHOLD_MS
+      }).status !== 'spent'
     )
   })
   const router = provider === 'claude' ? getClaudeProfileRouter() : undefined
@@ -157,6 +169,34 @@ export async function resolveChatPoolAccount(input: {
       ? 'The pinned account is unavailable. Sign in or change the account in /usage.'
       : 'No saved account is available for this chat. Check usage limits and signed-in accounts.'
   )
+}
+
+/** The account `/usage` shows: the chat's next one, or the one it last ran on when none can start. */
+export async function chatPoolUsageHome(
+  settings: Partial<AccountSwitchSettings>,
+  record: AgentSessionRecord,
+  identify: NonNullable<ReturnType<typeof chatPoolIdentity>>,
+  launchHome: () => Promise<AgentSessionAccountHome | null | undefined>
+): Promise<{ accountId: string; home: AgentSessionAccountHome } | null> {
+  let home: AgentSessionAccountHome | null | undefined
+  try {
+    home = await launchHome()
+  } catch (error) {
+    if (!(error instanceof ChatAccountUnavailableError)) {
+      throw error
+    }
+    home = record.launchedAccount?.accountHome
+  }
+  const accountId = home && identify(home)
+  if (!home || !accountId) {
+    return null
+  }
+  const policy = chatAccountPolicy(
+    settings,
+    record.provider === 'claude' ? 'claude' : 'codex',
+    record.sessionId
+  )
+  return policy?.mode === 'pin' && policy.pin !== accountId ? null : { accountId, home }
 }
 
 // A recovery pass must check the destination's cooldown even if the host still selects the source.

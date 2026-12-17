@@ -4,6 +4,7 @@ import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
   pooledClaudeAccount,
   applyClaudePoolHome,
+  assertClaudePoolSubscriptionEnv,
   followsDesktopClaudeSelection,
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
@@ -276,6 +277,9 @@ export function claudeStructuredLaunchPart(
         prefixArgs,
         account: accountRecipe.route === 'managed' ? 'managed' : 'system',
         accountRecipe,
+        ...(pool
+          ? { chatRouted: true as const, beforeSpawn: assertClaudePoolSubscriptionEnv }
+          : {}),
         options: {
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,

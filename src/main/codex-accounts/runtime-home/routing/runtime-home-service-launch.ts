@@ -137,6 +137,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
         if (after.kind !== 'owned' || after.homePath !== before.homePath) {
           throw new ManagedCodexHomeTemporarilyUnavailableError()
         }
+        this.importCodexHistoryInBackground()
         return this.prepareManagedLaunchFiles(after.homePath, options.deferConfigSync)
       }
       // Codex must start on linked history, so the launched home's pass finishes first; the

@@ -16,6 +16,7 @@ import {
   isCodexAppServerUnsupportedError
 } from '../../../../../codex/app-server/codex-app-server-session'
 import { CodexUsageApiKeyAuthError } from '../../../../../rate-limits/providers/codex/codex-rpc-rate-limit-mapper'
+import { chatPoolUsageHome } from '../../../../../providers/accounts/chat-account-pool'
 import { readClaudeAccountUsage } from './claude-session-account-usage'
 import { readAntigravityAccountUsage } from './antigravity-session-account-usage'
 import { defineMethod, type RpcContext } from '../../../core'
@@ -98,8 +99,18 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
   signal
 }) => {
   // The account the chat's next turn runs on, which a switch moves it to.
-  const accountHome = await host.deps.launchAccountHome?.(saved).catch(() => null)
-  if (!accountHome && host.deps.usageLimitAutoContinue?.chatPoolIdentity?.(saved)) {
+  const identify = host.deps.usageLimitAutoContinue?.chatPoolIdentity?.(saved)
+  const launchHome = async () => host.deps.launchAccountHome?.(saved)
+  const pooledHome = identify
+    ? await chatPoolUsageHome(
+        runtime.requireStore().getSettings(),
+        saved,
+        identify,
+        launchHome
+      ).catch(() => null)
+    : null
+  const accountHome = identify ? pooledHome?.home : await launchHome().catch(() => null)
+  if (identify && !accountHome) {
     return { status: 'failed' }
   }
   const record = accountHome ? { ...saved, accountHome } : saved
