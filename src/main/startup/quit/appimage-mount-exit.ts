@@ -20,14 +20,18 @@ const O_RDONLY = 0o0
 const O_WRONLY = 0o1
 
 /**
- * $1 = 100ms ticks, $2 = main's process group, $3 = Crashpad handler path. Blocks until stdin EOFs
- * (main died), then waits while the group or a handler runs. Never signals; `-ef` ignores reused pids.
+ * $1 = 100ms ticks, $2 = main's session, $3 = main's exe, $4 = Crashpad handler. Blocks until stdin
+ * EOFs (main died), then waits on main's exe in its session and the handler. Never signals; a zombie
+ * or reused pid fails `-ef`.
  */
-export const MOUNT_KEEPALIVE_SCRIPT = `ticks=$1 group=$2 handler=$3
+export const MOUNT_KEEPALIVE_SCRIPT = `ticks=$1 session=$2 main=$3 handler=$4
 read -r _
-handlers=
-for p in /proc/[0-9]*; do [ "$p/exe" -ef "$handler" ] && handlers="$handlers $p"; done
-alive() { kill -s 0 -- "-$group" 2>/dev/null && return 0; for p in $handlers; do [ "$p/exe" -ef "$handler" ] && return 0; done; return 1; }
+in_session() { read -r st < "$1/stat" || return 1; st=\${st##*) }; set -- $st; [ "$4" = "$session" ]; }
+helpers=
+for p in /proc/[0-9]*; do
+  if { [ "$p/exe" -ef "$main" ] && in_session "$p"; } 2>/dev/null || [ "$p/exe" -ef "$handler" ]; then helpers="$helpers $p"; fi
+done
+alive() { for p in $helpers; do [ "$p/exe" -ef "$main" ] || [ "$p/exe" -ef "$handler" ] && return 0; done; return 1; }
 n=0
 while [ $n -lt "$ticks" ] && alive; do sleep 0.1 || exit; n=$((n+1)); done`
 
@@ -49,12 +53,12 @@ function readLinkSync(path: string): string | null {
   }
 }
 
-async function readSelfProcessGroupId(): Promise<string | null> {
+async function readSelfSessionId(): Promise<string | null> {
   try {
     const statContents = await readFile('/proc/self/stat', 'utf8')
     const closeParen = statContents.lastIndexOf(')')
-    // Fields after "(comm)": state ppid pgrp.
-    return closeParen === -1 ? null : (statContents.slice(closeParen + 2).split(' ')[2] ?? null)
+    // Fields after "(comm)": state ppid pgrp session.
+    return closeParen === -1 ? null : (statContents.slice(closeParen + 2).split(' ')[3] ?? null)
   } catch {
     return null
   }
@@ -167,7 +171,7 @@ async function isRunningFromOwnMount(runtimeRoot: string): Promise<boolean> {
 
 function armMountKeepalive(
   keepaliveFd: number,
-  group: string,
+  sessionId: string,
   handlerPath: string,
   fdClosingExec: string | undefined
 ): void {
@@ -176,7 +180,8 @@ function armMountKeepalive(
     MOUNT_KEEPALIVE_SCRIPT,
     'orca-appimage-mount-keepalive',
     String(HELPER_EXIT_DEADLINE_TICKS),
-    group,
+    sessionId,
+    process.execPath,
     handlerPath
   ]
   try {
@@ -245,13 +250,13 @@ export function installAppImageMountExit(): Promise<void> {
       process.off('exit', onExit)
       return
     }
-    const [keepaliveFd, group, fdClosingExec] = await Promise.all([
+    const [keepaliveFd, sessionId, fdClosingExec] = await Promise.all([
       findKeepaliveFd(identity.appImagePath).catch(() => null),
-      readSelfProcessGroupId(),
+      readSelfSessionId(),
       resolveLinuxFdClosingExec().catch(() => undefined)
     ])
-    if (keepaliveFd !== null && group !== null) {
-      armMountKeepalive(keepaliveFd, group, handlerPath, fdClosingExec)
+    if (keepaliveFd !== null && sessionId !== null) {
+      armMountKeepalive(keepaliveFd, sessionId, handlerPath, fdClosingExec)
     }
   })()
 }

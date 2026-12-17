@@ -1,10 +1,10 @@
 import { spawn as nodeSpawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { chmodSync, copyFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as fs from 'node:fs'
 import type * as fsPromises from 'node:fs/promises'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { spawnProcess } from '@orca/process-host'
 import type * as DaemonFdClosingExec from '../../daemon/launch/daemon-fd-closing-exec'
 import {
@@ -29,10 +29,10 @@ vi.mock('@orca/process-host', () => ({
 
 const MOUNT = '/tmp/.mount_Orca-abc123'
 const APPIMAGE = '/home/u/orca-linux.AppImage'
-const GROUP = '700'
+const SESSION = '700'
 type FakeProc = {
   exe?: string
-  group?: string
+  session?: string
   fds?: Record<string, [link: string, flags: string] | null>
 }
 const RO = '0100000'
@@ -42,7 +42,7 @@ let procs: Record<string, FakeProc> = {}
 function defaultProcs(): Record<string, FakeProc> {
   return {
     self: {
-      group: GROUP,
+      session: SESSION,
       fds: {
         // Vanished fd mid-scan must not abort scanning later fds.
         '2': null,
@@ -102,7 +102,7 @@ function readProcFile(path: string): string {
   const [, , pid, kind, fd] = path.split('/')
   const proc = procs[pid] ?? enoent()
   if (kind === 'stat') {
-    return `${pid} (orca ide) S 1 ${proc.group ?? enoent()} 1 0`
+    return `${pid} (orca ide) S 1 1 ${proc.session ?? enoent()} 0`
   }
   return `pos:\t0\nflags:\t${proc.fds?.[fd]?.[1] ?? enoent()}\n`
 }
@@ -205,7 +205,7 @@ describe('installAppImageMountExit', () => {
     expect(kill.mock.calls).toEqual([])
   })
 
-  it("arms the watcher at startup with the FUSE server's write-paired pipe and main's group", async () => {
+  it("arms the watcher at startup with the FUSE server's write-paired pipe and main's session", async () => {
     const kill = vi.spyOn(process, 'kill').mockReturnValue(true)
     vi.mocked(resolveLinuxFdClosingExec).mockResolvedValueOnce(undefined)
 
@@ -213,7 +213,12 @@ describe('installAppImageMountExit', () => {
 
     const [spec] = vi.mocked(spawnProcess).mock.calls[0]
     expect(spec.program).toBe('/bin/sh')
-    expect(spec.args?.slice(3)).toEqual(['100', GROUP, `${MOUNT}/chrome_crashpad_handler`])
+    expect(spec.args?.slice(3)).toEqual([
+      '100',
+      SESSION,
+      `${MOUNT}/orca-ide`,
+      `${MOUNT}/chrome_crashpad_handler`
+    ])
     // stdin EOF is main's death, so the watcher must be armed before any exit hook runs.
     expect(spec.stdio).toEqual(['pipe', 6, 'ignore'])
     expect(kill).not.toHaveBeenCalled()
@@ -260,10 +265,27 @@ describe('installAppImageMountExit', () => {
 describe.runIf(process.platform === 'linux')('MOUNT_KEEPALIVE_SCRIPT', () => {
   // These run the real script against real processes, so they need the unmocked fs.
   const sleepPath = realFs.realpathSync?.('/bin/sleep') ?? '/bin/sleep'
-  // Above pid_max, so no process group can exist with this id.
-  const DEAD_GROUP = '2147483647'
-  const NO_HANDLER = '/nonexistent/chrome_crashpad_handler'
+  const NONE = '/nonexistent/exe'
   const spawned: ChildProcess[] = []
+  let dir = ''
+  let mainExe = ''
+  let handlerExe = ''
+  let session = ''
+
+  beforeAll(() => {
+    // Private copies so unrelated sleep processes on the host cannot match.
+    dir = mkdtempSync(join(tmpdir(), 'orca-mount-keepalive-'))
+    mainExe = join(dir, 'orca-ide')
+    handlerExe = join(dir, 'chrome_crashpad_handler')
+    for (const exe of [mainExe, handlerExe]) {
+      copyFileSync(sleepPath, exe)
+      chmodSync(exe, 0o755)
+    }
+    const stat = readFileSync('/proc/self/stat', 'utf8')
+    session = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[3]
+  })
+
+  afterAll(() => rmSync(dir, { recursive: true, force: true }))
 
   afterEach(() => {
     for (const child of spawned.splice(0)) {
@@ -271,24 +293,24 @@ describe.runIf(process.platform === 'linux')('MOUNT_KEEPALIVE_SCRIPT', () => {
     }
   })
 
-  function spawnHelper(program: string, seconds: string): ChildProcess {
-    // Detached: its own process group, like main's group for the watcher.
-    const helper = nodeSpawn(program, [seconds], { detached: true, stdio: 'ignore' })
+  // Detached helpers run in their own session, like the daemon and provider supervisors.
+  function spawnHelper(program: string, seconds: string, detached = false): ChildProcess {
+    const helper = nodeSpawn(program, [seconds], { detached, stdio: 'ignore' })
     spawned.push(helper)
     return helper
   }
 
   // Empty input closes stdin at once, as main's death does. A watcher still waiting at timeout errors.
-  function runWatcher(ticks: number, group: string, handler: string, timeoutMs = 10_000): boolean {
+  function runWatcher(ticks: number, main: string, handler: string, timeoutMs = 10_000): boolean {
     const result = spawnSync(
       '/bin/sh',
-      ['-c', MOUNT_KEEPALIVE_SCRIPT, 'watcher', String(ticks), group, handler],
+      ['-c', MOUNT_KEEPALIVE_SCRIPT, 'watcher', String(ticks), session, main, handler],
       { env: { PATH: '/usr/bin:/bin' }, input: '', timeout: timeoutMs }
     )
     return result.error === undefined && result.status === 0
   }
 
-  function isLive(pid: number | undefined, exe = sleepPath): boolean {
+  function isLive(pid: number | undefined, exe: string): boolean {
     try {
       // A zombie has no exe link, so only a running helper resolves.
       return realFs.readlinkSync?.(`/proc/${pid}/exe`) === exe
@@ -300,7 +322,7 @@ describe.runIf(process.platform === 'linux')('MOUNT_KEEPALIVE_SCRIPT', () => {
   it('waits while main lives, however long, and wakes when its pipe closes', async () => {
     const watcher = nodeSpawn(
       '/bin/sh',
-      ['-c', MOUNT_KEEPALIVE_SCRIPT, 'watcher', '1', DEAD_GROUP, NO_HANDLER],
+      ['-c', MOUNT_KEEPALIVE_SCRIPT, 'watcher', '1', session, NONE, NONE],
       { stdio: ['pipe', 'ignore', 'ignore'] }
     )
     spawned.push(watcher)
@@ -315,38 +337,30 @@ describe.runIf(process.platform === 'linux')('MOUNT_KEEPALIVE_SCRIPT', () => {
     expect(watcher.exitCode).toBe(0)
   })
 
-  it("returns only after main's process group has exited", async () => {
-    // Detached for its own group; the shell exits so init reaps the orphaned sleep instead of a zombie.
-    const launcher = nodeSpawn('/bin/sh', ['-c', `${sleepPath} 0.5 >/dev/null 2>&1 & echo $!`], {
-      detached: true,
-      stdio: ['ignore', 'pipe', 'ignore']
-    })
-    let output = ''
-    launcher.stdout?.on('data', (chunk: Buffer) => (output += chunk.toString()))
-    await new Promise((resolve) => launcher.once('close', resolve))
-    // A zombie would hold the group to the 10 s deadline, past the 3 s timeout.
-    expect(runWatcher(100, String(launcher.pid), NO_HANDLER, 3_000)).toBe(true)
-    expect(isLive(Number(output.trim()))).toBe(false)
+  it("returns only after main's exe in its session has exited", () => {
+    const helper = spawnHelper(mainExe, '0.5')
+    expect(runWatcher(50, mainExe, NONE)).toBe(true)
+    expect(isLive(helper.pid, mainExe)).toBe(false)
   })
 
-  it('waits for a Crashpad handler outside the group to finish its dump', () => {
-    const dir = mkdtempSync(join(tmpdir(), 'orca-mount-keepalive-'))
-    try {
-      // A private copy so unrelated sleep processes on the host do not match.
-      const handler = join(dir, 'chrome_crashpad_handler')
-      copyFileSync(sleepPath, handler)
-      chmodSync(handler, 0o755)
-      const helper = spawnHelper(handler, '0.5')
-      expect(runWatcher(50, DEAD_GROUP, handler)).toBe(true)
-      expect(isLive(helper.pid, handler)).toBe(false)
-    } finally {
-      rmSync(dir, { recursive: true, force: true })
-    }
+  it('waits for a Crashpad handler outside the session to finish its dump', () => {
+    const helper = spawnHelper(handlerExe, '0.5', true)
+    expect(runWatcher(50, NONE, handlerExe)).toBe(true)
+    expect(isLive(helper.pid, handlerExe)).toBe(false)
   })
 
-  it('releases at the deadline without signalling the group', () => {
-    const helper = spawnHelper(sleepPath, '30')
-    expect(runWatcher(3, String(helper.pid), NO_HANDLER)).toBe(true)
-    expect(isLive(helper.pid)).toBe(true)
+  it("ignores main's exe in another session and other exes in main's session", () => {
+    const detached = spawnHelper(mainExe, '30', true)
+    const unrelated = spawnHelper(sleepPath, '30')
+    // Waiting on either would outlast the 3 s timeout before the 10 s deadline.
+    expect(runWatcher(100, mainExe, handlerExe, 3_000)).toBe(true)
+    expect(isLive(detached.pid, mainExe)).toBe(true)
+    expect(isLive(unrelated.pid, sleepPath)).toBe(true)
+  })
+
+  it('releases at the deadline without signalling the helper', () => {
+    const helper = spawnHelper(mainExe, '30')
+    expect(runWatcher(3, mainExe, NONE)).toBe(true)
+    expect(isLive(helper.pid, mainExe)).toBe(true)
   })
 })
