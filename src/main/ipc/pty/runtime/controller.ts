@@ -1,6 +1,10 @@
 import { adoptMaterializedRuntimePtySpawn } from './spawn-early'
 import { createRuntimePtySpawnState } from './spawn-state'
-import { getProviderForPty, hasPtyProviderForInspection, localProvider } from '../provider/registry'
+import {
+  getLocalPtyProvider,
+  getProviderForPty,
+  hasPtyProviderForInspection
+} from '../provider/registry'
 import {
   getLocalAutomaticWorkStatus,
   localTerminalLimit,
@@ -53,7 +57,10 @@ import {
   listProcessesWithHostScopeFromRuntimeController
 } from './inventory-operations'
 import { observeInProcessWorkerExits } from './in-process-exit-observer'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  getConnectionExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '../../../../shared/execution-host/execution-host'
 import { keepsAbsentBindingForSwap } from '../ipc/spawn-absent-binding-swap'
 
 export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): void {
@@ -111,13 +118,25 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     },
     spawn: async (args) => {
       await awaitLocalPtyStartup(args.connectionId)
-
       return spawnPtyFromRuntimeController(deps, args)
     },
-    // Local owner only: an SSH host's gate belongs to that host's own runtime.
-    terminalLimit: (update) => localTerminalLimit(localProvider, update),
-    getAutomaticWorkStatus: () => getLocalAutomaticWorkStatus(localProvider),
-    resumeAutomaticWork: () => resumeLocalAutomaticWork(localProvider),
+    // Local owner only: read-only status stays passive on deferred idle boots; edits/resume acquire live authority.
+    terminalLimit: async (update) => {
+      if (update === undefined) {
+        await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+        return localTerminalLimit(getLocalPtyProvider(), undefined)
+      }
+      await awaitLocalPtyStartup(null)
+      return localTerminalLimit(getLocalPtyProvider(), update)
+    },
+    getAutomaticWorkStatus: async () => {
+      await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+      return getLocalAutomaticWorkStatus(getLocalPtyProvider())
+    },
+    resumeAutomaticWork: async (preview) => {
+      await awaitLocalPtyStartup(null)
+      return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
+    },
     write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
     writeWithSettlement: (ptyId, data, inputKind) =>
       writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),
@@ -153,6 +172,9 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
     },
     hasPty: (ptyId) => hasPtyFromRuntimeController(deps, ptyId),
     getPtyAvailability: (ptyId) => getPtyAvailabilityFromRuntimeController(deps, ptyId),
+    awaitLocalPtyProviderStartup: async () => {
+      await deps.getLocalPtyProviderStartupPromise(LOCAL_EXECUTION_HOST_ID)
+    },
     listProcesses: (hostId, opts) => listProcessesFromRuntimeController(deps, hostId, opts),
     listLocalProcessesForExitProof: () => listLocalProcessesForExitProofFromRuntimeController(deps),
     listProcessesWithHostScope: (opts) =>

@@ -21,6 +21,7 @@ export function installElectronNativeServices(): void {
   setPtyHostBindings({
     ipc: ipcMain,
     power: powerMonitor,
+    windowKeyOfSender: (sender) => windowOfSender(sender)?.windowKey ?? null,
     resolveFullTrustWindowOfSender: (sender) => {
       const entry = windowOfSender(sender)
       return entry?.trust === 'full' ? entry.window : null

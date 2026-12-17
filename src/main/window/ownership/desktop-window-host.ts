@@ -1,0 +1,255 @@
+import type { KeybindingOverrides } from '../../../shared/keybindings/types'
+import {
+  MAIN_WINDOW_KEY,
+  workspaceIdentityOf
+} from '../../../shared/window-ownership/window-claims'
+import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
+import { translateMain } from '../../i18n/main-i18n'
+import type {
+  OpenOwnedWindowRequest,
+  WindowOwnershipPersistencePort,
+  WindowOwnershipWindowPort
+} from '../../runtime/window-ownership/window-ownership-ports'
+import {
+  appWindowByKey,
+  fullAppWindows,
+  isAppWindowRendererCrashed,
+  onAppWindowsChanged
+} from '../app-window-registry'
+import { sendToAllFullWindows } from '../app-window-routing'
+import { appWindowList } from '../window-list/app-window-list-coordinator'
+import { carryOverMovedBotFolds, notifyLiveSecondaryWindowUI } from './bot-fold-carryover-sync'
+import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
+import { installDesktopWindowOwnershipIpc } from './desktop-window-ownership-ipc'
+import { registerDesktopWindowOwnershipRestore } from './desktop-window-ownership-restore'
+import {
+  createSecondaryFullWindowOpener,
+  safeWindowBoundsOf,
+  seedAndResolveNewSecondaryWindowBounds
+} from './secondary-full-window-opener'
+import {
+  createSecondaryWindowCrashWatcher,
+  focusRegisteredDesktopWindow
+} from './secondary-window-crash-recovery'
+import {
+  hasProtectedClientPagesInRenderer,
+  hasSyncProtectedClientPagesInRenderer
+} from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
+import { openMainWindowIfAvailable } from './workspace-selection'
+
+export type DesktopWindowHostDeps = {
+  readonly core: DesktopWindowOwnershipCore
+  readonly nativeSettings: NativeSettingsProjection | null
+  readonly isQuitting: () => boolean
+  readonly onQuitAborted?: () => void
+  readonly getKeybindings?: () => KeybindingOverrides | undefined
+}
+
+export type DesktopWindowHostWindowPort = Omit<WindowOwnershipWindowPort, 'openWindow'> & {
+  openWindow(request: OpenOwnedWindowRequest, titleOverride?: string | null): boolean
+}
+
+export type DesktopWindowHost = {
+  readonly windows: DesktopWindowHostWindowPort
+  readonly persistence: WindowOwnershipPersistencePort
+  dispose(): void
+}
+
+export function createDesktopWindowHost(deps: DesktopWindowHostDeps): DesktopWindowHost {
+  const { core, nativeSettings, isQuitting, onQuitAborted, getKeybindings } = deps
+  const bypassCloseKeys = new Set<string>()
+  const openSecondaryFullWindow = createSecondaryFullWindowOpener({
+    handleWindowClosing: (windowKey, bounds) => core.handleWindowClosing(windowKey, bounds),
+    nativeSettings,
+    isQuitting,
+    onQuitAborted,
+    bypassCloseKeys,
+    getKeybindings
+  })
+
+  const sendToWindow = (windowKey: string, channel: string, payload: unknown): void => {
+    const entry = appWindowByKey(windowKey)
+    if (!entry) {
+      return
+    }
+    try {
+      entry.window.webContents.send(channel, payload)
+    } catch {
+      // Ignore send to a closing or disposing window.
+    }
+  }
+
+  const ipc = installDesktopWindowOwnershipIpc({ core })
+
+  const windows: DesktopWindowHostWindowPort = {
+    isLive: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      return entry !== null && !isAppWindowRendererCrashed(entry)
+    },
+    isCrashed: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      return entry !== null && isAppWindowRendererCrashed(entry)
+    },
+    getRendererId: (windowKey) => appWindowByKey(windowKey)?.webContentsId ?? null,
+    isReady: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      return (
+        entry !== null &&
+        !isAppWindowRendererCrashed(entry) &&
+        (core.hasLayoutSubscription?.(windowKey) ?? true)
+      )
+    },
+    isFocused: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      return entry ? entry.window.isFocused() : false
+    },
+    getWindowId: (windowKey) => appWindowByKey(windowKey)?.window.id ?? null,
+    hasProtectedClientPages: (windowKey) =>
+      hasProtectedClientPagesInRenderer(appWindowByKey(windowKey)?.webContentsId),
+    hasSyncProtectedClientPages: (windowKey) =>
+      hasSyncProtectedClientPagesInRenderer(appWindowByKey(windowKey)?.webContentsId),
+    openMainWindow: async () => {
+      try {
+        return await openMainWindowIfAvailable()
+      } catch (error) {
+        console.warn('[window-ownership] Failed to reopen main window:', error)
+        return false
+      }
+    },
+    translateLabel: (key) =>
+      key === 'mainWindow'
+        ? translateMain('menu.mainWindow', 'Main Window')
+        : translateMain('sidebar.windowMenu.floatingTerminal', 'Floating Terminal'),
+    openWindow: (request, titleOverride) => {
+      try {
+        const claims = request.claims ?? [request.primaryClaim]
+        const resolvedBounds = seedAndResolveNewSecondaryWindowBounds({
+          ...request,
+          requestedBounds: request.bounds,
+          nativeSettings,
+          claims,
+          resolveBotSourceWindowKey: (claim) =>
+            core.ownerOf(workspaceIdentityOf(claim.hostId, claim.homeWorkspaceKey))
+        })
+        const label =
+          titleOverride !== undefined ? titleOverride : (core.describeClaimsTitle?.(claims) ?? null)
+        openSecondaryFullWindow({
+          kind: request.kind,
+          windowKey: request.windowKey,
+          title: label,
+          bounds: resolvedBounds,
+          showOnReady: false
+        })
+        return true
+      } catch (error) {
+        appWindowList.ui.clear(request.windowKey)
+        console.warn(`[window-ownership] Failed to open ${request.kind} window:`, error)
+        return false
+      }
+    },
+    waitUntilReady: (windowKey, timeoutMs) => core.waitUntilWindowReady(windowKey, timeoutMs),
+    destroyWindow: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      if (!entry) {
+        return
+      }
+      bypassCloseKeys.add(windowKey)
+      try {
+        entry.window.destroy()
+      } finally {
+        bypassCloseKeys.delete(windowKey)
+      }
+    },
+    closeWindow: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      if (!entry) {
+        return
+      }
+      // Quiesce already flushed drafts before commit; destroy directly so no unload prompt can trap a released pop-out.
+      bypassCloseKeys.add(windowKey)
+      try {
+        if (!entry.window.isDestroyed()) {
+          entry.window.destroy()
+        }
+      } finally {
+        bypassCloseKeys.delete(windowKey)
+      }
+    },
+    focusWindow: (windowKey, mode) =>
+      focusRegisteredDesktopWindow(windowKey, mode, (deadKey, webContentsId) => {
+        void core.handleWindowRendererGone(deadKey, webContentsId)
+      }),
+    requestRelease: ipc.requestWindowRelease,
+    notifyReleaseAborted: (windowKey, transferId) => {
+      sendToWindow(windowKey, 'ownership:releaseAborted', { transferId })
+    },
+    broadcastChanged: (snapshot) => {
+      sendToAllFullWindows('ownership:changed', snapshot)
+    },
+    sendMoved: (windowKey, notice) => {
+      sendToWindow(windowKey, 'ownership:moved', notice)
+    },
+    sendMoveFailed: (windowKey, notice) => {
+      sendToWindow(windowKey, 'ownership:moveFailed', notice)
+    },
+    onBotMovesCommitted: (moves) => {
+      carryOverMovedBotFolds({
+        moves,
+        nativeSettings,
+        windowUIStore: appWindowList.ui,
+        notifySecondaryWindow: notifyLiveSecondaryWindowUI
+      })
+    },
+    getBounds: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      return entry ? safeWindowBoundsOf(entry.window) : null
+    },
+    listRegisteredWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey)
+  }
+
+  const persistence: WindowOwnershipPersistencePort = {
+    setWindowPayload: (windowKey, payload, options) => {
+      appWindowList.setWindowPayload(windowKey, payload, options)
+    },
+    clearWindowPayload: (windowKey) => {
+      appWindowList.setWindowPayload(windowKey, undefined)
+    }
+  }
+
+  // Register P4 restore filter and stage-1 openers BEFORE restoreSecondaryWindowsAfterPrimary (§6.5 step 5).
+  const unregisterRestore = registerDesktopWindowOwnershipRestore({
+    restoredWindow: (windowKey) => core.restoredWindow(windowKey),
+    openSecondaryWindow: openSecondaryFullWindow,
+    nativeSettings
+  })
+
+  const crashWatcher = createSecondaryWindowCrashWatcher({
+    isQuitting,
+    bypassCloseKeys,
+    onSecondaryRendererGone: (windowKey, webContentsId) => {
+      void core.handleWindowRendererGone(windowKey, webContentsId)
+    }
+  })
+
+  const unsubscribeRegistry = onAppWindowsChanged((event) => {
+    if (event.type === 'registered') {
+      crashWatcher.attach(event.entry)
+      return
+    }
+    crashWatcher.detach(event.entry)
+    if (event.entry.trust === 'full' && event.entry.windowKey !== MAIN_WINDOW_KEY) {
+      void core.handleWindowUnregistered(event.entry.windowKey)
+    }
+  })
+
+  return {
+    windows,
+    persistence,
+    dispose: () => {
+      ipc.dispose()
+      unregisterRestore()
+      unsubscribeRegistry()
+      crashWatcher.dispose()
+    }
+  }
+}

@@ -3,6 +3,7 @@ import type { ProviderProcessCloseResult } from '../../../provider-process/provi
 import type { DescendantTreeVerdict } from '../../../pty/process-retirement/pty-descendant-exit-verification'
 import type {
   CodexAppServerConnection,
+  CodexAppServerRequestOptions,
   CodexAppServerConnectionHandlers
 } from '../codex-app-server-connection-types'
 import type { CodexSharedServerFrame } from './codex-shared-server-frames'
@@ -85,6 +86,10 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     return this.keptWorkload !== null
   }
 
+  get launchAccount() {
+    return this.host.spec?.launchAccount
+  }
+
   /** What the chat sees of the daemon running its server; absent when its run ends with this app. */
   get relay(): CodexAppServerConnection['relay'] {
     return codexSharedLeaseRelayView(this)
@@ -139,7 +144,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
   request(
     method: string,
     params?: Record<string, unknown>,
-    options: { timeoutMs?: number | null; onReply?: (result?: unknown) => void } = {}
+    options: CodexAppServerRequestOptions = {}
   ): Promise<unknown> {
     if (this.state !== 'open') {
       return Promise.reject(new Error(`codex app-server connection is closed (${method})`))
@@ -288,7 +293,7 @@ export class CodexSharedServerLease implements CodexAppServerConnection {
     this.noteWaiting()
     return this.host
       .release(this)
-      .catch((): CodexLeaseRelease => ({ writerStopped: true, workloadGone: false }))
+      .catch((): CodexLeaseRelease => ({ writerStopped: false, workloadGone: false }))
       .then(({ writerStopped, workloadGone }) => {
         this.releasing = false
         this.noteWaiting()
