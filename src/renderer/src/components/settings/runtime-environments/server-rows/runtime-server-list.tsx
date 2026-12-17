@@ -1,4 +1,4 @@
-import type { ComponentProps } from 'react'
+import type { RuntimeServerRowProps } from './runtime-server-row-props'
 import {
   getOrcadSshDeployment,
   type PublicKnownRuntimeEnvironment
@@ -19,13 +19,11 @@ import { SETTINGS_GROUP_SCROLL_ROW_LIMIT } from '../../section-layout/SettingsGr
 import type { ManagedServerCatalog } from '../managed-servers/use-managed-server-catalog'
 import { useManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 
-type RowProps = ComponentProps<typeof RuntimeServerRow>
-
 function ManagedRuntimeServerRow({
   api,
   onChanged,
   ...props
-}: Omit<RowProps, 'managed'> & {
+}: Omit<RuntimeServerRowProps, 'managed'> & {
   api: ManagedOrcadPreloadApi
   onChanged: () => void
 }): React.JSX.Element {
@@ -47,6 +45,7 @@ type RuntimeServerListProps = {
   managedCatalog: ManagedServerCatalog
   onConnect: (environment: PublicKnownRuntimeEnvironment) => void
   onDisconnect: (environment: PublicKnownRuntimeEnvironment) => void
+  onRename?: RuntimeServerRowProps['onRename']
   onRemove: (environment: PublicKnownRuntimeEnvironment) => void
   onMakeDefault: (
     environment: PublicKnownRuntimeEnvironment,
@@ -73,6 +72,7 @@ export function RuntimeServerList({
   managedCatalog,
   onConnect,
   onDisconnect,
+  onRename,
   onRemove,
   onMakeDefault,
   onMakeLocalDefault,
@@ -121,6 +121,7 @@ export function RuntimeServerList({
           sshTargets: targets,
           onConnect,
           onDisconnect,
+          onRename,
           onRemove,
           onMakeDefault,
           onMakeLocalDefault,

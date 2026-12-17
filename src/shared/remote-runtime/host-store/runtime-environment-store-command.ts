@@ -27,6 +27,8 @@ export function executeEnvironmentStoreCommand(
       }
     case 'parseRemotePairingCode':
       return { operation: command.operation, value: core0.parseRemotePairingCode(...command.args) }
+    case 'renameEnvironment':
+      return { operation: command.operation, value: core0.renameEnvironment(...command.args) }
     case 'removeEnvironment':
       return { operation: command.operation, value: core0.removeEnvironment(...command.args) }
     case 'updateEnvironmentFromPairingCode':
