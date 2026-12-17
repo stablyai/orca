@@ -153,9 +153,18 @@ export function matchAntigravityTranscript(
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): AntigravityTranscriptMatch {
   const base = matchAntigravitySteers(journalTurns, transcriptTurns)
+  const hasUnrecordedFailure = journalTurns.some((turn) => turn.unrecordedFailure === true)
+  const consumesRepliedFailure =
+    hasUnrecordedFailure &&
+    base.journalTurns
+      .slice(0, base.matchedPrefix)
+      .some(
+        (turn, index) =>
+          turn.unrecordedFailure === true && transcriptTurns[index]?.hasAssistText === true
+      )
   if (
-    base.matchedPrefix === base.journalTurns.length ||
-    !journalTurns.some((turn) => turn.unrecordedFailure === true)
+    !hasUnrecordedFailure ||
+    (base.matchedPrefix === base.journalTurns.length && !consumesRepliedFailure)
   ) {
     return base
   }

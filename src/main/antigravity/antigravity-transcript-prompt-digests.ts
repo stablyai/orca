@@ -30,6 +30,19 @@ export function digestAntigravityText(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex')
 }
 
+function digestAntigravityExactText(text: string, cache?: Map<string, string>): string {
+  if (!cache) {
+    return digestAntigravityText(text)
+  }
+  const cached = cache.get(text)
+  if (cached !== undefined) {
+    return cached
+  }
+  const digest = digestAntigravityText(text)
+  cache.set(text, digest)
+  return digest
+}
+
 const LEADING_SLASH_COMMANDS = /^(?:\/\S+\s+)+(?=\S)/
 
 /** agy records a prompt's leading slash commands as `/a /b rest`, dropping the composer's extra whitespace. */
@@ -48,7 +61,8 @@ export function matchesAntigravityPromptText(
   transcriptText: string,
   journalDigest: string,
   journalLength: number,
-  allowSingleNewline = false
+  allowSingleNewline = false,
+  exactDigestCache?: Map<string, string>
 ): boolean {
   if (journalLength === 0) {
     return transcriptText.length === 0
@@ -57,7 +71,7 @@ export function matchesAntigravityPromptText(
     return false
   }
   if (transcriptText.length === journalLength) {
-    return digestAntigravityText(transcriptText) === journalDigest
+    return digestAntigravityExactText(transcriptText, exactDigestCache) === journalDigest
   }
   const offset = transcriptText.length - journalLength
   const hasBoundary = allowSingleNewline
@@ -76,13 +90,16 @@ export function matchesAntigravityPromptText(
 export function matchesAntigravityAttachmentPromptText(
   transcriptText: string,
   journalDigest: string,
-  journalLength: number
+  journalLength: number,
+  exactDigestCache?: Map<string, string>
 ): boolean {
   const seen = new Set<string>([transcriptText])
   const queue: string[] = [transcriptText]
   while (queue.length > 0 && seen.size <= MAX_FILE_REF_STRIP_STEPS * 2) {
     const current = queue.shift()!
-    if (matchesAntigravityPromptText(current, journalDigest, journalLength, true)) {
+    if (
+      matchesAntigravityPromptText(current, journalDigest, journalLength, true, exactDigestCache)
+    ) {
       return true
     }
     const lead = FILE_REF_TOKEN.exec(current)

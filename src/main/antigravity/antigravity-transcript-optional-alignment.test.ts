@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest'
-import { digestAntigravityText } from './antigravity-transcript-prompt-digests'
+import {
+  digestAntigravityText,
+  matchesAntigravityPromptText
+} from './antigravity-transcript-prompt-digests'
 import { matchAntigravityTranscript } from './antigravity-transcript-steers'
 import {
   antigravityRewindIsConfirmed,
@@ -415,4 +418,228 @@ it('disambiguates same-prompt continuations via explicit assistant digests while
   )
   expect(candidateNullDigest.matchedPrefix).toBe(1)
   expectUnconfirmedRewind(candidateNullDigest, candidateNullDigestTranscript)
+})
+
+it('prefers a recorded prompt-only failure over a rewound successful retry with the same prompt', () => {
+  const fullRewoundRetry = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Retry', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(2, 'Retry', { assistText: 'Success' })
+    ],
+    [mkSyntheticTranscriptTurn(0, 'A', 'A reply.'), mkSyntheticTranscriptTurn(1, 'Retry')]
+  )
+  expect(fullRewoundRetry.matchedPrefix).toBe(2)
+  expect(fullRewoundRetry.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:1',
+    'orca:2'
+  ])
+  expect(fullRewoundRetry.preservedTurnItemIds).toBeUndefined()
+
+  const fullLegitRetry = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Retry', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(2, 'Retry', { assistText: 'Success' })
+    ],
+    [
+      mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+      mkSyntheticTranscriptTurn(1, 'Retry', 'Success')
+    ]
+  )
+  expect(fullLegitRetry.matchedPrefix).toBe(2)
+  expect(fullLegitRetry.journalTurns.map((turn) => turn.userItemId)).toEqual(['orca:0', 'orca:2'])
+
+  const partialRewoundRetry = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Retry', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(2, 'Retry', { assistText: 'Success' }),
+      mkSyntheticJournalTurn(3, 'Later', { assistText: 'C reply.' })
+    ],
+    [mkSyntheticTranscriptTurn(0, 'A', 'A reply.'), mkSyntheticTranscriptTurn(1, 'Retry')]
+  )
+  expect(partialRewoundRetry.matchedPrefix).toBe(2)
+  expect(partialRewoundRetry.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:1',
+    'orca:2',
+    'orca:3'
+  ])
+  expect(partialRewoundRetry.preservedTurnItemIds).toBeUndefined()
+
+  const partialLegitRetry = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Retry', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(2, 'Retry', { assistText: 'Success' }),
+      mkSyntheticJournalTurn(3, 'Later', { assistText: 'C reply.' })
+    ],
+    [
+      mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+      mkSyntheticTranscriptTurn(1, 'Retry', 'Success')
+    ]
+  )
+  expect(partialLegitRetry.matchedPrefix).toBe(2)
+  expect(partialLegitRetry.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:2',
+    'orca:3'
+  ])
+  expect([...(partialLegitRetry.preservedTurnItemIds ?? [])]).toEqual(['turn-f'])
+
+  const rewoundRetryBeforeExternal = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Retry', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(2, 'Retry', { assistText: 'Success' })
+    ],
+    [
+      mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+      mkSyntheticTranscriptTurn(1, 'Retry'),
+      mkSyntheticTranscriptTurn(2, 'New', 'New reply.')
+    ]
+  )
+  expect(rewoundRetryBeforeExternal.matchedPrefix).toBe(2)
+  expect(rewoundRetryBeforeExternal.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:1',
+    'orca:2'
+  ])
+
+  const multiFailKeepF0 = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Other', { unrecordedFailure: true, turnItemIds: ['turn-f0'] }),
+      mkSyntheticJournalTurn(2, 'Retry', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(3, 'Retry', { assistText: 'Success' })
+    ],
+    [mkSyntheticTranscriptTurn(0, 'A', 'A reply.'), mkSyntheticTranscriptTurn(1, 'Retry')]
+  )
+  expect(multiFailKeepF0.matchedPrefix).toBe(2)
+  expect(multiFailKeepF0.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:2',
+    'orca:3'
+  ])
+  expect([...(multiFailKeepF0.preservedTurnItemIds ?? [])]).toEqual(['turn-f0'])
+
+  const multiFailKeepF2 = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Retry', { unrecordedFailure: true, turnItemIds: ['turn-f1'] }),
+      mkSyntheticJournalTurn(2, 'Other', { unrecordedFailure: true, turnItemIds: ['turn-f2'] }),
+      mkSyntheticJournalTurn(3, 'Retry', { assistText: 'Success' })
+    ],
+    [mkSyntheticTranscriptTurn(0, 'A', 'A reply.'), mkSyntheticTranscriptTurn(1, 'Retry')]
+  )
+  expect(multiFailKeepF2.matchedPrefix).toBe(2)
+  expect(multiFailKeepF2.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:1',
+    'orca:3'
+  ])
+  expect([...(multiFailKeepF2.preservedTurnItemIds ?? [])]).toEqual(['turn-f2'])
+})
+
+it('skips output-less failed turns instead of swallowing replied external turns with the same prompt', () => {
+  const fullExternalSamePrompt = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Fail1', { unrecordedFailure: true, turnItemIds: ['turn-f1'] }),
+      mkSyntheticJournalTurn(2, 'Succ', { assistText: 'S reply.' }),
+      mkSyntheticJournalTurn(3, 'Fail2', { unrecordedFailure: true, turnItemIds: ['turn-f2'] })
+    ],
+    [
+      mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+      mkSyntheticTranscriptTurn(1, 'Succ', 'S reply.'),
+      mkSyntheticTranscriptTurn(2, 'Fail2', 'Ext reply.')
+    ]
+  )
+  expect(fullExternalSamePrompt.matchedPrefix).toBe(2)
+  expect(fullExternalSamePrompt.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:2'
+  ])
+
+  const trailingFailureVsExternal = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Fail', { unrecordedFailure: true, turnItemIds: ['turn-f'] })
+    ],
+    [
+      mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+      mkSyntheticTranscriptTurn(1, 'Fail', 'Ext reply.')
+    ]
+  )
+  expect(trailingFailureVsExternal.matchedPrefix).toBe(1)
+  expect(trailingFailureVsExternal.journalTurns.map((turn) => turn.userItemId)).toEqual(['orca:0'])
+
+  const partialExternalSamePrompt = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Fail1', { unrecordedFailure: true, turnItemIds: ['turn-f1'] }),
+      mkSyntheticJournalTurn(2, 'Succ', { assistText: 'S reply.' }),
+      mkSyntheticJournalTurn(3, 'Fail2', { unrecordedFailure: true, turnItemIds: ['turn-f2'] }),
+      mkSyntheticJournalTurn(4, 'Rewound', { assistText: 'C reply.' })
+    ],
+    [
+      mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+      mkSyntheticTranscriptTurn(1, 'Succ', 'S reply.'),
+      mkSyntheticTranscriptTurn(2, 'Fail2', 'Ext reply.')
+    ]
+  )
+  expect(partialExternalSamePrompt.matchedPrefix).toBe(2)
+  expect(partialExternalSamePrompt.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:2',
+    'orca:4'
+  ])
+  expect([...(partialExternalSamePrompt.preservedTurnItemIds ?? [])]).toEqual([
+    'turn-f1',
+    'turn-f2'
+  ])
+
+  const anchoredFallback = matchAntigravityTranscript(
+    [
+      mkSyntheticJournalTurn(0, 'A', { assistText: 'A reply.' }),
+      mkSyntheticJournalTurn(1, 'Unrec', { unrecordedFailure: true, turnItemIds: ['turn-f0'] }),
+      mkSyntheticJournalTurn(2, 'Fail', { unrecordedFailure: true, turnItemIds: ['turn-f'] }),
+      mkSyntheticJournalTurn(3, 'B', { assistText: 'B reply.' })
+    ],
+    [
+      mkSyntheticTranscriptTurn(0, 'A', 'A reply.'),
+      mkSyntheticTranscriptTurn(1, 'Fail', 'AGY reply.'),
+      mkSyntheticTranscriptTurn(2, 'B', 'B reply.')
+    ]
+  )
+  expect(anchoredFallback.matchedPrefix).toBe(3)
+  expect(anchoredFallback.journalTurns.map((turn) => turn.userItemId)).toEqual([
+    'orca:0',
+    'orca:2',
+    'orca:3'
+  ])
+})
+
+it('reuses exact-text prompt digests via cache while preserving suffix matching', () => {
+  const cache = new Map<string, string>()
+  const exactDigest = digestAntigravityText('Exact prompt')
+  expect(
+    matchesAntigravityPromptText('Exact prompt', exactDigest, 'Exact prompt'.length, false, cache)
+  ).toBe(true)
+  expect(cache.size).toBe(1)
+  expect(cache.get('Exact prompt')).toBe(exactDigest)
+
+  const suffixDigest = digestAntigravityText('Suffix prompt')
+  expect(
+    matchesAntigravityPromptText(
+      'Context\n\nSuffix prompt',
+      suffixDigest,
+      'Suffix prompt'.length,
+      false,
+      cache
+    )
+  ).toBe(true)
+  expect(cache.size).toBe(1)
 })

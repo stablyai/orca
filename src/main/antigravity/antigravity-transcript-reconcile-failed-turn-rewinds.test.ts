@@ -689,3 +689,116 @@ it('replaces a later rewound turn with a positive-order same-prompt external con
   await harness.refreshAtRest(reopened)
   expect(reopened.journal.cursor()).toEqual(cursorAfterReconcile)
 })
+
+it('rewinds a successful retry after an earlier persisted prompt-only failure', async () => {
+  const sessionId = 'session-persisted-prompt-only-failure-rewound-retry'
+  const harness = await setupHarness(sessionId)
+
+  const live = await harness.openForWrite()
+  await seedHealthCheckTurn(live, sessionId)
+  await seedUnrecordedFailedTurn(
+    live,
+    sessionId,
+    'msg-failed-retry',
+    'Retry',
+    'model timed out after reading input',
+    2
+  )
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-success-retry',
+    prompt: 'Retry',
+    reply: 'Success reply.',
+    turnIndex: 3
+  })
+  await live.close()
+
+  const transcriptLines = [
+    agyUserLine(0, 'Check health', 1),
+    agyReplyLine(1, 'Healthy.', 2),
+    agyUserLine(2, 'Retry', 10)
+  ]
+  await harness.writeTranscript(transcriptLines, 20)
+
+  const reopened = await harness.openAtRest()
+  const cursorAfterReconcile = reopened.journal.cursor()
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    'user:Check health',
+    'turn:success',
+    'assistant:Healthy.',
+    'user:Retry',
+    'turn:failure',
+    'status:model timed out after reading input'
+  ])
+
+  await harness.writeTranscript(transcriptLines, 30)
+  await harness.refreshAtRest(reopened)
+  expect(reopened.journal.cursor()).toEqual(cursorAfterReconcile)
+})
+
+it('imports a completed external reply whose prompt matches an unrecorded local failure', async () => {
+  const sessionId = 'session-unrecorded-failure-swallows-external-reply'
+  const harness = await setupHarness(sessionId)
+
+  const live = await harness.openForWrite()
+  await seedHealthCheckTurn(live, sessionId)
+  await seedUnrecordedFailedTurn(
+    live,
+    sessionId,
+    'msg-fail-1',
+    'Fail1',
+    'failed to construct executor: plan model not specified',
+    2
+  )
+  await seedCompletedNativeTurn(live, {
+    sessionId,
+    clientMessageId: 'msg-succ',
+    prompt: 'Succ',
+    reply: 'Succ reply.',
+    turnIndex: 3
+  })
+  await seedUnrecordedFailedTurn(
+    live,
+    sessionId,
+    'msg-fail-2',
+    'Fail2',
+    'failed to construct executor: plan model not specified',
+    4
+  )
+  await live.close()
+
+  const transcriptLines = [
+    agyUserLine(0, 'Check health', 1),
+    agyReplyLine(1, 'Healthy.', 2),
+    agyUserLine(2, 'Succ', 3),
+    agyReplyLine(3, 'Succ reply.', 4),
+    agyUserLine(4, 'Fail2', 20),
+    agyReplyLine(5, 'Ext Fail2 reply.', 21)
+  ]
+  await harness.writeTranscript(transcriptLines, 20)
+
+  const reopened = await harness.openAtRest()
+  const cursorAfterReconcile = reopened.journal.cursor()
+  expect(summarizeConversation(await harness.readItems(reopened.journal))).toEqual([
+    'user:Check health',
+    'turn:success',
+    'assistant:Healthy.',
+    'user:Fail1',
+    'turn:failure',
+    'status:failed to construct executor: plan model not specified',
+    'user:Succ',
+    'turn:success',
+    'assistant:Succ reply.',
+    'user:Fail2',
+    'turn:failure',
+    'status:failed to construct executor: plan model not specified',
+    'status:continued-outside',
+    'user:Fail2',
+    'turn:',
+    'assistant:Ext Fail2 reply.'
+  ])
+
+  await harness.writeTranscript(transcriptLines, 30)
+  await harness.refreshAtRest(reopened)
+  expect(reopened.journal.cursor()).toEqual(cursorAfterReconcile)
+})

@@ -82,7 +82,8 @@ export type AntigravityJournalTurn = {
 
 export function antigravityUserPromptsMatch(
   journalTurn: AntigravityJournalTurn,
-  transcriptTurn: AntigravityTranscriptTurn
+  transcriptTurn: AntigravityTranscriptTurn,
+  exactDigestCache?: Map<string, string>
 ): boolean {
   if (journalTurn.userItemId === null && transcriptTurn.user === null) {
     return true
@@ -101,20 +102,23 @@ export function antigravityUserPromptsMatch(
     { digest: journalTurn.userTextDigest, length: journalTurn.userTextLength },
     ...(journalTurn.agyRecordedPrompt ? [journalTurn.agyRecordedPrompt] : [])
   ]
-  const candidates = [
+  const candidates = new Set<string>([
     transcriptTurn.user.fullText,
-    transcriptTurn.user.boundedText,
-    ...(transcriptTurn.user.rawBoundedText !== undefined
-      ? [transcriptTurn.user.rawBoundedText]
-      : []),
-    ...(transcriptTurn.user.altFullText !== undefined ? [transcriptTurn.user.altFullText] : [])
-  ]
+    transcriptTurn.user.boundedText
+  ])
+  if (transcriptTurn.user.rawBoundedText !== undefined) {
+    candidates.add(transcriptTurn.user.rawBoundedText)
+  }
+  if (transcriptTurn.user.altFullText !== undefined) {
+    candidates.add(transcriptTurn.user.altFullText)
+  }
+  const uniqueCandidates = [...candidates]
   return prompts.some(({ digest, length }) =>
-    candidates.some(
+    uniqueCandidates.some(
       (candidate) =>
-        matchesAntigravityPromptText(candidate, digest, length) ||
+        matchesAntigravityPromptText(candidate, digest, length, false, exactDigestCache) ||
         (journalTurn.hasNonText &&
-          matchesAntigravityAttachmentPromptText(candidate, digest, length))
+          matchesAntigravityAttachmentPromptText(candidate, digest, length, exactDigestCache))
     )
   )
 }
