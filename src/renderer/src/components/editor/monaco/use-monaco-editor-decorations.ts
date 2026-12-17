@@ -23,6 +23,7 @@ export function useMonacoEditorDecorations(params: {
   language: string
   markdownDocuments: MarkdownDocument[] | undefined
   conflictDecorationsEnabled: boolean
+  fileId: string
   filePath: string
   packageScriptsEnabled: boolean
 }): MonacoEditorDecorations {
@@ -34,7 +35,12 @@ export function useMonacoEditorDecorations(params: {
     markdownDocuments,
     conflictDecorationsEnabled
   } = params
-  useMonacoPackageJsonScripts(mountedEditor, params.filePath, params.packageScriptsEnabled)
+  useMonacoPackageJsonScripts(
+    mountedEditor,
+    params.fileId,
+    params.filePath,
+    params.packageScriptsEnabled
+  )
 
   const completionOwnerRef = useRef(Symbol('markdown-completion'))
   const completionModelRef = useRef<editor.ITextModel | null>(null)

@@ -8,7 +8,21 @@ it('keeps plain names bare, double-quotes safe ones and refuses shell-specific o
   expect(buildRunScriptCommand('bun', "it's & ok")).toBe('bun run "it\'s & ok"')
   expect(buildRunScriptCommand('npm', '@scope')).toBe('npm run "@scope"')
 
-  for (const unsafe of ['', '-v', 'a"b', '$HOME', 'a`b`', '%PATH%', 'a!b', 'a\\b', 'a\nb']) {
+  for (const unsafe of [
+    '',
+    '-v',
+    'a"b',
+    '$HOME',
+    'a`b`',
+    '%PATH%',
+    'a!b',
+    'a\\b',
+    'a\nb',
+    'a\u0003b',
+    'say\u201Dhi',
+    '\u201Cx',
+    '\u201Ex'
+  ]) {
     expect(buildRunScriptCommand('npm', unsafe)).toBeNull()
   }
 })

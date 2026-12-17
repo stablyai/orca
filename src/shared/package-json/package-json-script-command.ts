@@ -7,7 +7,8 @@ import { parseJsonObject } from '../workspace-setup/setup-script-import-parsers'
 
 const BARE_SCRIPT_NAME = /^[A-Za-z0-9_.:][A-Za-z0-9_.:/-]*$/
 // Double quotes read literally in sh, zsh, bash, fish, PowerShell and cmd once these are excluded.
-const DOUBLE_QUOTE_UNSAFE = /["$`%!\\\r\n]/
+// Why the curly quotes: PowerShell treats them as double quotes. Control characters can interrupt the line.
+const DOUBLE_QUOTE_UNSAFE = /["\u201C\u201D\u201E$`%!\\\p{Cc}]/u
 
 /** `<pm> run <name>` typed into an unknown shell, or null when no spelling is safe in all of them. */
 export function buildRunScriptCommand(

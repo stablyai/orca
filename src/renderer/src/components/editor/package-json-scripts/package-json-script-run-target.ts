@@ -7,7 +7,8 @@ import type { PackageManagerName } from '../../../../../shared/workspace-setup/s
 export type PackageJsonScriptRunTarget = {
   worktreeId: string
   packageDir: string
-  packageManager: PackageManagerName
+  /** From lockfiles and parent packages; this file's own `packageManager` field is read from the editor. */
+  fallbackPackageManager: PackageManagerName
 }
 
 /** Where a package.json's scripts run and with which manager, read through the file's own host. */
@@ -29,8 +30,11 @@ export async function resolvePackageJsonScriptRunTarget(
     dirs.push(rel ? joinWorktreePath(worktreePath, rel) : worktreePath)
   }
 
-  const packageManager = await resolveScriptPackageManager(dirs, {
+  const fallbackPackageManager = await resolveScriptPackageManager(dirs, {
     readFile: async (dir, fileName) => {
+      if (dir === dirs[0] && fileName === 'package.json') {
+        return null
+      }
       const result = await host.readFile(joinWorktreePath(dir, fileName)).catch(() => null)
       return result && !result.isBinary ? result.content : null
     },
@@ -39,5 +43,5 @@ export async function resolvePackageJsonScriptRunTarget(
       return exists === true
     }
   })
-  return { worktreeId, packageDir: dirs[0], packageManager }
+  return { worktreeId, packageDir: dirs[0], fallbackPackageManager }
 }

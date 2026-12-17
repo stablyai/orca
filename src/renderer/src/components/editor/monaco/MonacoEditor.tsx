@@ -250,6 +250,7 @@ export default function MonacoEditor({
     language,
     markdownDocuments,
     conflictDecorationsEnabled,
+    fileId,
     filePath,
     packageScriptsEnabled: Boolean(worktreeId) && !readOnly && !passiveMirror
   })

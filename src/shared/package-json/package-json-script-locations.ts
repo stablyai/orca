@@ -39,6 +39,12 @@ export function findPackageJsonScriptLocations(text: string): PackageJsonScriptL
   return locations
 }
 
+/** The `packageManager` field as typed, so an unsaved edit already picks the manager. */
+export function findPackageJsonPackageManagerField(text: string): unknown {
+  const root = parseTree(text, [], { allowTrailingComma: true, disallowComments: false })
+  return root?.type === 'object' ? getPropertyValue(root, 'packageManager')?.value : undefined
+}
+
 function getPropertyValue(objectNode: Node, propertyName: string): Node | undefined {
   // Last duplicate wins, matching JSON.parse and npm.
   let match: Node | undefined

@@ -5036,6 +5036,12 @@ details[open]::details-content {
 }
 
 /* package.json script ▶ (lucide Play) in the glyph margin; a click runs the script. */
+.monaco-editor .monaco-hover .monaco-hover-content {
+  /* Set only on package.json editors; Monaco's code hovers override it inline. */
+  font-size: var(--orca-package-script-hover-font-size);
+  line-height: var(--orca-package-script-hover-line-height);
+}
+
 .monaco-editor .orca-package-script-run {
   cursor: pointer;
   color: var(--muted-foreground);
