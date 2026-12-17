@@ -25717,6 +25717,7 @@
         "copySessionIdSuccess": "已複製工作階段 ID",
         "copySessionIdError": "複製工作階段 ID 失敗",
         "copySessionIdUnavailable": "沒有可複製的工作階段 ID",
+        "renderMermaid": "繪製 Mermaid 圖表",
         "copyOrcaSessionId": "複製 Orca 工作階段 ID",
         "orcaSessionIdTooltip": "Orca 為此代理程式指定的 ID，與代理程式 CLI 自己的工作階段 ID 不同。代理程式透過 Orca 互相指稱時會使用它。",
         "orcaSessionIdCopied": "已複製 Orca 工作階段 ID",

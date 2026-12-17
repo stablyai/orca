@@ -25682,6 +25682,7 @@
         "copySessionIdSuccess": "ID de session copié",
         "copySessionIdError": "Impossible de copier l'ID de session",
         "copySessionIdUnavailable": "Aucun ID de session à copier",
+        "renderMermaid": "Afficher le diagramme Mermaid",
         "copyOrcaSessionId": "Copier l'ID de session Orca",
         "orcaSessionIdTooltip": "L'ID qu'Orca attribue à cet agent, distinct de l'ID de session propre au CLI de l'agent. Les agents l'utilisent pour se désigner entre eux via Orca.",
         "orcaSessionIdCopied": "ID de session Orca copié",

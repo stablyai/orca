@@ -25685,6 +25685,7 @@
         "copySessionIdSuccess": "Oturum Kimliği kopyalandı",
         "copySessionIdError": "Oturum kimliği kopyalanamadı",
         "copySessionIdUnavailable": "Kopyalanacak oturum kimliği yok",
+        "renderMermaid": "Mermaid diyagramını göster",
         "copyOrcaSessionId": "Orca Oturum Kimliğini Kopyala",
         "orcaSessionIdTooltip": "Orca’nın bu ajana verdiği kimliktir. Ajanın CLI'sindeki oturum kimliğinden ayrıdır. Ajanlar Orca üzerinden birbirlerine başvururken bu kimliği kullanır.",
         "orcaSessionIdCopied": "Orca oturum kimliği kopyalandı",

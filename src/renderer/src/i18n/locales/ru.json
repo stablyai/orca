@@ -26625,6 +26625,7 @@
         "copySessionIdSuccess": "ID сессии скопирован",
         "copySessionIdError": "Не удалось скопировать ID сессии",
         "copySessionIdUnavailable": "Нет ID сессии для копирования",
+        "renderMermaid": "Показать диаграмму Mermaid",
         "copyOrcaSessionId": "Копировать ID сессии Orca",
         "orcaSessionIdTooltip": "ID этого агента в Orca, отдельный от собственного ID сессии CLI агента. Агенты используют его, чтобы обращаться друг к другу через Orca.",
         "orcaSessionIdCopied": "ID сессии Orca скопирован",

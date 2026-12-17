@@ -27023,6 +27023,7 @@
         "copySessionIdSuccess": "ID da sessão copiado",
         "copySessionIdError": "Não foi possível copiar o ID da sessão",
         "copySessionIdUnavailable": "Nenhum ID de sessão para copiar",
+        "renderMermaid": "Exibir diagrama Mermaid",
         "copyOrcaSessionId": "Copiar ID de Sessão do Orca",
         "orcaSessionIdTooltip": "O ID do Orca para este agente, separado do ID de sessão da própria CLI do agente. Os agentes o usam para se referir uns aos outros pelo Orca.",
         "orcaSessionIdCopied": "ID de sessão do Orca copiado",

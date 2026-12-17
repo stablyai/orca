@@ -23,12 +23,13 @@ export const copyTerminalPaneMenuSelection = async (pane: ManagedPane | null): P
   })
 }
 
-/** The selection quoted under the terminal tab's title, for the Add to chat target list. */
-export const terminalPaneMenuAddToChat = (
+export type TerminalMenuSelection = { text: string; worktreeId: string; quote: string }
+
+export const terminalPaneMenuSelection = (
   pane: ManagedPane | null,
   tabId: string,
   worktreeId: string
-): { worktreeId: string; quote: string } | null => {
+): TerminalMenuSelection | null => {
   const text = pane ? readTerminalClipboardSelection(pane.terminal).replace(/\s+$/, '') : ''
   if (!text.trim()) {
     return null
@@ -39,6 +40,7 @@ export const terminalPaneMenuAddToChat = (
   )
   const title = tab?.customLabel || tab?.label || 'Terminal'
   return {
+    text,
     // The floating terminal belongs to no workspace; it floats over the one on screen.
     worktreeId:
       worktreeId === FLOATING_TERMINAL_WORKTREE_ID

@@ -27,7 +27,7 @@ import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/wo
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
-import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
+import { terminalPaneMenuSelection } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -239,9 +239,9 @@ export function TerminalPaneSurface({
               contextMenu.menuPaneId !== null && contextMenu.menuPaneId === expandedPaneId
             }
             onCopy={() => void contextMenu.onCopy()}
-            addToChat={
+            selection={
               contextMenu.open
-                ? terminalPaneMenuAddToChat(contextMenu.menuPane, tabId, worktreeId)
+                ? terminalPaneMenuSelection(contextMenu.menuPane, tabId, worktreeId)
                 : null
             }
             onSelectAll={contextMenu.onSelectAll}
