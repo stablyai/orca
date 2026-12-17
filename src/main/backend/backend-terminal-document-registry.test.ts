@@ -1,3 +1,4 @@
+import { BackendTerminalPreview } from './backend-terminal-preview'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { afterEach, expect, it } from 'vitest'
 import type { BackendDocumentBinding } from '../../shared/backend/backend-service-contract'
@@ -140,5 +141,74 @@ it('publishes runtime facts while a full desktop window holds the terminal', () 
     expect(frames).toHaveLength(1)
   } finally {
     registry.dispose()
+  }
+})
+
+it('isolates preview output, credit and presence by admitted document lifetime', async () => {
+  const runtime = new OrcaRuntimeService(null)
+  const ptyId = 'folder:f-1@@serve-1'
+  const snapshot = { data: 'start', cols: 80, rows: 24 }
+  runtime.serializeTerminalBuffer = async () => snapshot
+  const host = createBackendTerminalIpcHost()
+  const previews = new BackendTerminalPreview(runtime)
+  const direct = previews.withPty(host.direct)
+  const main = document(1, 'main')
+  const popout = { ...document(2, 'preview'), role: 'popout', trust: 'companion' } as const
+  const space = { ...document(3, 'space'), role: 'space', trust: 'companion' } as const
+  const frames: BackendStreamFrame[] = []
+  const signal = new AbortController().signal
+  const connect = (binding: BackendDocumentBinding) =>
+    direct.invoke(binding, 'terminalPreview:connect', { ptyId }, signal)
+  try {
+    for (const binding of [main, popout, space]) {
+      direct.onAdmit(binding, (frame) => {
+        frames.push(frame)
+        return true
+      })
+    }
+    await expect(connect(space)).rejects.toThrow('unavailable')
+    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    await expect(
+      direct.invoke(
+        main,
+        'terminalPreview:connect',
+        {
+          ptyId: 'person:f-1:bot-1:usr_mate@@serve-2'
+        },
+        signal
+      )
+    ).resolves.toEqual({ snapshot: null, replay: [] })
+    await expect(connect(main)).resolves.toEqual({ snapshot, replay: [] })
+    direct.onRetire(main, 'closed')
+    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    await expect(connect(popout)).resolves.toEqual({ snapshot, replay: [] })
+    const data = 'x'.repeat(65536)
+    runtime['terminalStreamConsumers'].publish(ptyId, data, () => ({}))
+    runtime['notifyTerminalResize'](ptyId, {
+      cols: 90,
+      rows: 25,
+      displayMode: 'desktop',
+      reason: 'resize'
+    })
+    expect(frames).toEqual([
+      { t: 'tp', c: 'terminalPreview:data', p: { type: 'data', ptyId, data, bytes: 65536 } }
+    ])
+    direct.onStream(popout, { t: 'tp', c: 'terminalPreview:ack', p: { ptyId, bytes: 65536 } })
+    expect(frames[1]).toEqual({ t: 'tp', c: 'terminalPreview:data', p: { type: 'resync', ptyId } })
+    direct.onRetire(popout, 'replaced')
+    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    const next = { ...popout, id: crypto.randomUUID() }
+    direct.onAdmit(next, () => true)
+    await connect(next)
+    direct.onRetire(popout, 'closed')
+    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(true)
+    direct.onStream(next, { t: 'tp', c: 'terminalPreview:unsubscribe', p: { ptyId } })
+    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+    await connect(next)
+    previews.dispose()
+    expect(runtime.hasRawTerminalViewSubscriber(ptyId)).toBe(false)
+  } finally {
+    previews.dispose()
+    host.dispose()
   }
 })
