@@ -210,10 +210,11 @@ describe('mobileTabReference', () => {
     ])
     const openTarget = {}
     const scopeKey = 'host\0local\0wt'
+    const sessionTabs: MobileSessionTab[] = [markdownTab]
     const menuInput = {
       scopeKeyRef: { current: scopeKey },
       headerMoreActionsTargetRef: { current: openTarget },
-      sessionTabsRef: { current: [markdownTab] as MobileSessionTab[] },
+      sessionTabsRef: { current: sessionTabs },
       activeSessionTabIdRef: { current: 'md-tab-1' }
     }
     const target = { scopeKey, tabId: 'md-tab-1', openTarget }
