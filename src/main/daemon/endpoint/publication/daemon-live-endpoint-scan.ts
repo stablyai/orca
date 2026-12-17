@@ -1,4 +1,3 @@
-import { listDaemonPipeVersions } from './daemon-windows-pipes'
 import { readdir } from 'node:fs/promises'
 import { hasErrorCode } from '../identity/daemon-process-inspection'
 import { endpointIsProvenDead, probeSocketConnect } from './daemon-endpoint-probe'
@@ -50,16 +49,14 @@ export async function hasLiveOrUnprovenDaemonInDir(
       }
     }
   }
+  const verifyRecordsAfterPipes =
+    process.platform === 'win32' && options.checkCurrentSocket !== false && versions.size === 0
   if (options.checkCurrentSocket !== false) {
-    const pipes = process.platform === 'win32' ? await listDaemonPipeVersions(runtimeDir) : null
-    if (!pipes || pipes.has(PROTOCOL_VERSION)) {
-      versions.add(PROTOCOL_VERSION)
-    }
+    versions.add(PROTOCOL_VERSION)
+    // Windows named pipes do not appear in runtimeDir listings; probe known previous generations too.
     if (process.platform === 'win32') {
       for (const version of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
-        if (!pipes || pipes.has(version)) {
-          versions.add(version)
-        }
+        versions.add(version)
       }
     }
   }
@@ -70,10 +67,16 @@ export async function hasLiveOrUnprovenDaemonInDir(
     [...versions].map(async (version) => {
       const [socketOutcome, pidMayRun] = await Promise.all([
         probeSocketConnect(getDaemonSocketPath(runtimeDir, version)),
-        legacyDaemonMayStillRun(runtimeDir, version)
+        verifyRecordsAfterPipes ? false : legacyDaemonMayStillRun(runtimeDir, version)
       ])
       return !endpointIsProvenDead(socketOutcome) || pidMayRun
     })
   )
-  return checks.some(Boolean)
+  if (checks.some(Boolean)) {
+    return true
+  }
+  return (
+    verifyRecordsAfterPipes &&
+    hasLiveOrUnprovenDaemonInDir(runtimeDir, { checkCurrentSocket: false })
+  )
 }

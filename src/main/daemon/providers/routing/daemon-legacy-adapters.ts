@@ -1,4 +1,3 @@
-import { listDaemonPipeVersions } from '../../endpoint/publication/daemon-windows-pipes'
 import { readdir, unlink } from 'node:fs/promises'
 import { hasErrorCode } from '../../endpoint/identity/daemon-process-inspection'
 import { shortDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
@@ -44,16 +43,6 @@ async function readPresentArtifactNames(
     runtimeEntries = []
   }
   const names = new Set(runtimeEntries)
-  if (process.platform === 'win32') {
-    const pipes = await listDaemonPipeVersions(runtimeDir)
-    if (!pipes) {
-      return null
-    }
-    for (const version of pipes) {
-      names.add(`daemon-v${version}.sock`)
-    }
-    return names
-  }
   const uid = process.getuid?.()
   if (uid !== undefined) {
     try {
@@ -115,6 +104,18 @@ export async function discoverLegacyDaemonEndpoints(
     onUnreachable?: (protocolVersion: number) => void
   }
 ): Promise<DiscoveredLegacyDaemonEndpoint[]> {
+  // Windows pipes can appear without files. Read the records after probing to include late publishers.
+  const livePipes = new Set<number>()
+  if (process.platform === 'win32') {
+    for (const version of PREVIOUS_DAEMON_PROTOCOL_VERSIONS) {
+      if (
+        !options?.skipVersions?.has(version) &&
+        (await probeSocket(getDaemonSocketPath(runtimeDir, version)))
+      ) {
+        livePipes.add(version)
+      }
+    }
+  }
   const presentNames = await readPresentArtifactNames(runtimeDir)
   if (presentNames === 'missing') {
     return []
@@ -124,13 +125,18 @@ export async function discoverLegacyDaemonEndpoints(
     if (options?.skipVersions?.has(protocolVersion)) {
       continue
     }
-    if (presentNames !== null && !hasGenerationArtifact(presentNames, protocolVersion)) {
+    const livePipe = livePipes.has(protocolVersion)
+    if (
+      !livePipe &&
+      presentNames !== null &&
+      !hasGenerationArtifact(presentNames, protocolVersion)
+    ) {
       continue
     }
     const socketPath = getDaemonSocketPath(runtimeDir, protocolVersion)
     const tokenPath = getDaemonTokenPath(runtimeDir, protocolVersion)
     const pidPath = getDaemonPidPath(runtimeDir, protocolVersion)
-    if (!(await probeSocket(socketPath))) {
+    if (!livePipe && !(await probeSocket(socketPath))) {
       // Keep records when the PID probe succeeds: a transient socket failure must not orphan live sessions.
       // Keep unreadable ones too: they are exit proof's only sign that this generation may still run.
       if (await legacyDaemonMayStillRun(runtimeDir, protocolVersion)) {
