@@ -11,17 +11,17 @@ export const ORCAD_UNPUBLISHED_LOCK_MIN_AGE_SECONDS = 30
  * lock must name its PID namespace so the holder is never looked up in ours by PID alone.
  */
 export function posixRelaunchProbeVerdictCases(host: RemoteHostPlatform): string {
-  const ownedLocal = '[ "$orcad_is_local_fs" = 1 ] && [ "$orcad_data_root_owned" = 1 ]'
   const lockHolderDead = 'orcad_path_is_local "$orcad_inst_lock" && orcad_inst_lock_dead'
-  const namedLock = `${ownedLocal} && [ -e "$orcad_inst_lock" ] && [ -n "$(orcad_jstr linuxPidNs "$orcad_inst_lock")" ]`
   const oldLock =
     'orcad_bm_mt=$(stat -c %Y "$orcad_inst_lock" 2>/dev/null) && case "$orcad_bm_mt" in [0-9]*) ' +
     `[ "$(($(date +%s) - orcad_bm_mt))" -gt ${ORCAD_UNPUBLISHED_LOCK_MIN_AGE_SECONDS} ] ;; *) false ;; esac`
+  // REFUSED also passes with no orcad.lock; the others need a named, dead holder (and BAD_META an old lock).
   const linuxOnly =
     host.os === 'darwin'
       ? ''
-      : `REFUSED) ${ownedLocal} && { [ ! -e "$orcad_inst_lock" ] || { ${lockHolderDead}; }; } && orcad_local_reboot=1 ;; ` +
-        `MISSING_SOCK | BAD_META) ${namedLock} && { [ "$orcad_ns_probe" = MISSING_SOCK ] || { ${oldLock}; }; } && ${lockHolderDead} && orcad_local_reboot=1 ;; `
+      : 'REFUSED | MISSING_SOCK | BAD_META) [ "$orcad_is_local_fs" = 1 ] && [ "$orcad_data_root_owned" = 1 ] && ' +
+        `if [ -e "$orcad_inst_lock" ]; then ${lockHolderDead} && { [ "$orcad_ns_probe" = REFUSED ] || { [ -n "$(orcad_jstr linuxPidNs "$orcad_inst_lock")" ] && ` +
+        `{ [ "$orcad_ns_probe" = MISSING_SOCK ] || { ${oldLock}; }; }; }; }; else [ "$orcad_ns_probe" = REFUSED ]; fi && orcad_local_reboot=1 ;; `
   const clean =
     'CLEAN) [ "$orcad_data_root_owned" = 1 ] && { orcad_rfile_ready || { [ "$orcad_flk" = flock ] && [ "$orcad_is_local_fs" = 1 ] && [ -n "$orcad_lboot" ] && [ "${orcad_pb%:*}" = "${orcad_lboot%:*}" ] && { [ "$orcad_pb_st" = pre:flock ] || case "$orcad_pm_mt" in [0-9]*) [ "$(($(date +%s) - orcad_pm_mt))" -ge 300 ] ;; *) false ;; esac; }; }; } && orcad_local_reboot=1 ;;'
   return `${linuxOnly}${clean}`

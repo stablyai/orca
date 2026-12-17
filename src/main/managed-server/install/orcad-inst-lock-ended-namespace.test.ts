@@ -66,8 +66,10 @@ const SHELLS = ['/bin/sh', '/bin/zsh'].filter((shell) => existsSync(shell))
 
 const WSL_INIT = { ns: '[222]', comm: 'SessionLeader', argv0: '/init', nspid: '9' }
 
+type MutexOwner = { boot: string; machine: string }
+
 /** Exit status of `orcad_inst_lock_dead`: 0 dead, 1 not provably dead. */
-function lockDead(scenario: Scenario, shell = '/bin/sh'): number {
+function lockDead(scenario: Scenario, shell = '/bin/sh', owner?: MutexOwner): number {
   const root = mkdtempSync(join(tmpdir(), 'orcad-ns-'))
   roots.push(root)
   const proc = join(root, 'proc')
@@ -119,9 +121,14 @@ function lockDead(scenario: Scenario, shell = '/bin/sh'): number {
   ]
     .join(' ')
     .replaceAll('/proc/', `${proc}/`)
+  // The launch-mutex judge reads the owner file's boot line and machine id instead of the lock JSON.
+  const judge = owner
+    ? `orcad_lboot='linux:boot-a:900/[222]'; orcad_path_is_local() { return 0; }; ` +
+      `orcad_owner_ns_ended ${JSON.stringify(lockPath)} '${owner.boot}' '${owner.machine}'`
+    : 'orcad_inst_lock_dead'
   const script =
     `orcad_inst_lock=${JSON.stringify(lockPath)}; orcad_lmid=machine-a; orcad_bt=; orcad_lnode=$(uname -n); ` +
-    `orcad_pns='[222]'; ${SHELL_SHIMS}${definitions} orcad_inst_lock_dead`
+    `orcad_pns='[222]'; ${SHELL_SHIMS}${definitions} ${judge}`
   const env = {
     PATH: process.env.PATH,
     FAKE_ROOT: root,
@@ -244,6 +251,42 @@ describeOnPosix.each(SHELLS)(
 
     it('stays unverifiable when the lock is not on the same device as /', () => {
       expect(lockDead({ ...restartedDistro, rootDevice: '999999' }, shell)).toBe(1)
+    })
+
+    describe('launch-mutex owner left by a guard in a restarted instance', () => {
+      const ended: MutexOwner = { boot: 'linux:boot-a:40/[111]', machine: 'machine-a' }
+      it('is gone when no process is in its namespace, and the mutex wait reclaims it', () => {
+        expect(lockDead(restartedDistro, shell, ended)).toBe(0)
+        const guard = posixSlotLaunchGuardCommands({
+          host: getRemoteHostPlatform('linux-x64'),
+          lockPath: '/x/launch.lock',
+          pidFile: '/x/pid',
+          readinessFile: '/x/ready',
+          slotBootTag: 'tag',
+          crossNsProbe: 'echo UNKNOWN',
+          launcher: '',
+          server: '',
+          standalone: ''
+        }).join(' ')
+        expect(guard).toContain(
+          'elif orcad_owner_ns_ended "$orcad_of" "$orcad_oh" "$orcad_omid"; then orcad_reclaim=1;'
+        )
+      })
+      it('stays held while a process of ours is in its namespace', () => {
+        const processes = { '9': WSL_INIT, '900': { ns: '[111]' } }
+        expect(lockDead({ ...restartedDistro, processes }, shell, ended)).toBe(1)
+      })
+      it.each<[string, MutexOwner]>([
+        ['from another kernel boot', { ...ended, boot: 'linux:boot-b:40/[111]' }],
+        ['from another machine', { ...ended, machine: 'machine-b' }],
+        ['naming no namespace (an older guard)', { ...ended, boot: 'linux:boot-a:40' }],
+        ['in our own namespace (its PID decides)', { ...ended, boot: 'linux:boot-a:40/[222]' }]
+      ])('stays held %s', (_why, change) => {
+        expect(lockDead(restartedDistro, shell, { ...ended, ...change })).toBe(1)
+      })
+      it('stays held off WSL', () => {
+        expect(lockDead({ ...restartedDistro, wsl: false }, shell, ended)).toBe(1)
+      })
     })
 
     it('is dead from an earlier boot whatever its namespace', () => {

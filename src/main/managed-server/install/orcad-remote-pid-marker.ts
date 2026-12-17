@@ -276,8 +276,9 @@ export function posixSlotLaunchGuardCommands(args: {
       'orcad_pid_state "$orcad_lp"; orcad_lps=$?; ' +
       'if [ "$orcad_lps" -eq 1 ]; then orcad_reclaim=1; ' +
       'elif [ "$orcad_lps" -eq 0 ] && [ -n "$orcad_os" ]; then orcad_cs=$(orcad_pstart "$orcad_lp" 2>/dev/null); [ -n "$orcad_cs" ] && [ "$orcad_cs" != "$orcad_os" ] && orcad_reclaim=1; fi; ' +
-      // Kernel flock spans Linux PID namespaces: holding FD 9 proves a same-kernel local flock owner exited; otherwise require reboot.
-      `else if [ "$orcad_flk" = flock ] && [ "$orcad_oflk" = flock ] && [ -n "$orcad_lboot" ] && [ "\${orcad_oh%:*}" = "\${orcad_lboot%:*}" ] && orcad_path_is_local "$orcad_of"; then orcad_reclaim=1; ` +
+      // Kernel flock spans Linux PID namespaces: holding FD 9 proves a same-kernel local flock owner exited.
+      // Without flock on both sides, a same-kernel owner from an ended WSL PID namespace is still provably gone; otherwise require reboot.
+      `else if [ "$orcad_flk" = flock ] && [ "$orcad_oflk" = flock ] && [ -n "$orcad_lboot" ] && [ "\${orcad_oh%:*}" = "\${orcad_lboot%:*}" ] && orcad_path_is_local "$orcad_of"; then orcad_reclaim=1; ${args.host.os === 'darwin' ? '' : 'elif orcad_owner_ns_ended "$orcad_of" "$orcad_oh" "$orcad_omid"; then orcad_reclaim=1; '}` +
       `else orcad_om=$(${fileMtimeExpr('orcad_of')}); ` +
       'case "$orcad_om:$orcad_bt" in [0-9]*:[0-9]*) [ "$orcad_om" -lt "$orcad_bt" ] && orcad_path_is_local "$orcad_of" && orcad_reclaim=1 ;; esac; fi; fi; ' +
       'if [ "$orcad_reclaim" = 1 ]; then rm -f "$orcad_of" 2>/dev/null; rmdir "$orcad_ldir" 2>/dev/null; fi;; esac; done; fi; ' +
