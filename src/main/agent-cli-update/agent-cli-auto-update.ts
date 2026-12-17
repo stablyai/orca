@@ -28,6 +28,7 @@ import {
   reconcileAgentCliAutoUpdateAttempts
 } from './agent-cli-auto-update-attempts'
 import { runAgentCliUpdate } from './agent-cli-update-service'
+import { notifyAgentCliUpdateFinished as announce } from './agent-cli-update-events'
 
 type Fence = ReturnType<typeof captureAgentCliPolicy>
 
@@ -277,7 +278,8 @@ export function createAgentCliAutoUpdate(
     } finally {
       try {
         if (changed && !started && row?.outcome === 'pending') {
-          await saveReceipt(row, false, undefined, history, 'remove')
+          // A check asked while it held the CLI may have had no read to answer with.
+          await saveReceipt(row, false, undefined, history, 'remove').then(() => announce('claude'))
         }
       } finally {
         if (changed) {

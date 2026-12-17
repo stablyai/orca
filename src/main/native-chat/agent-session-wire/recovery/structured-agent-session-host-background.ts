@@ -50,13 +50,20 @@ export function start(
       StructuredAgentSessionClientDelivery,
       'publishStatus' | 'readUsageLimitCut' | 'reobserveTurnEnd'
     >
-    conversationDelivery: { hasPendingWake(id: string): boolean }
+    conversationDelivery: {
+      hasPendingWake(id: string): boolean
+      pendingGoneRunRepairs?: {
+        bindRecovered(listener: (id: string) => void): void
+        promoteOnReaderSuccess(): void
+      }
+    }
     runtimeState: { hasDeliveryWork(id: string): boolean }
   }
 ): StructuredAgentSessionUsageLimitContinue {
   const { journalDatabase: db } = context.deps
   const readLoaded = (id: string) => delivery.readUsageLimitCut(id, true)
   let limit: StructuredAgentSessionUsageLimitContinue | undefined
+  const hasUnreconciled = () => context.deps.store.hasUnreconciledLease()
   const unopenedRoots = createUnopenedRootRecovery({
     openDeps: context.deps,
     store: context.deps.store,
@@ -64,8 +71,12 @@ export function start(
     serialize: context.serialize,
     reconcileLeases: async () => {
       await host.reconcileRestartLeases?.()
-      return !context.deps.store.listLeaseHolders().some((r) => r.lease.unreconciled)
+      return !hasUnreconciled()
     },
+    now: context.now,
+    hasUnreconciled,
+    onRecordsChanged: context.deps.store.onRecordsChanged,
+    onExternalCommit: (id) => limit?.invalidateSavedCut(id),
     onRecovered: (id) => limit?.recovered(id),
     logger: context.deps.logger
   })
@@ -76,6 +87,7 @@ export function start(
     readSavedCut: (id) => readSavedUsageLimitSweepCut(db, id),
     readUsageLimitCandidates: (ids) => readUsageLimitCandidateSessions(db, ids),
     readMigratedSavedCut: (id, options) => readMigratedSavedUsageLimitCut(db, id, options),
+    onReadSuccess: () => conversationDelivery.pendingGoneRunRepairs?.promoteOnReaderSuccess(),
     serialize: context.serialize,
     agentHasOpenWork: async (id, fence) => {
       if (context.sessions.get(id)?.child?.fence !== fence) {
@@ -113,6 +125,7 @@ export function start(
     stopRootCommits: db.onSessionCommit(unopenedRoots.committed),
     now: context.now
   })
+  conversationDelivery.pendingGoneRunRepairs?.bindRecovered((id) => limit?.recovered(id))
   limit.start()
   return limit
 }
