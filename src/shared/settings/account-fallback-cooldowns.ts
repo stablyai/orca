@@ -4,7 +4,10 @@ import {
   getObservedAccountUsage,
   type AccountUsageObservations
 } from '../agent-usage/rate-limits/account-usage-observations'
-import { rateLimitShowsRoom } from '../agent-usage/rate-limits/rate-limit-spent-windows'
+import {
+  overageCarriesTurns as overage,
+  rateLimitShowsRoom
+} from '../agent-usage/rate-limits/rate-limit-spent-windows'
 import type { ProviderRateLimits } from '../agent-usage/rate-limits/rate-limit-types'
 import type { AccountCooldowns, AutomaticAccountSwitchProvider as P } from './host-owned-settings'
 export const DEFAULT_ACCOUNT_COOLDOWN_MS = 5 * 60 * 60 * 1000
@@ -29,27 +32,43 @@ const hostReading = (obs: UsageObs, p: MP, k: string, h = hostKey(p, k)) =>
     runtime: 'host',
     wslDistro: null
   })
-const showsRoomAfter = (r: Reading, since: number) =>
+const isModelB = (b?: string) => b === 'c.fableWeekly' || b === 'c.ordinaryWeekly'
+const winFor = (r: ProviderRateLimits, b: string) =>
+  b === 'c.fableWeekly' ? r.fableWeekly : b === 'c.5h' ? r.session : b === 'c.7d' ? r.weekly : null
+const bucketRoom = (r: ProviderRateLimits, b?: string) => {
+  const ws = [r.session, r.weekly, r.monthly]
+  const w = b ? (winFor(r, b) ?? ws.find((x) => `x.w.${x?.windowMinutes}` === b)) : null
+  return (
+    overage(r.extraUsage) ||
+    (!b || b === 'all' ? rateLimitShowsRoom(r) : (w?.usedPercent ?? 100) < 100)
+  )
+}
+const showsRoomAfter = (r: Reading, since: number, b?: string) =>
   r?.status === 'ok' &&
   r.usageMetadata?.source !== 'live-session' &&
   r.updatedAt > since &&
-  rateLimitShowsRoom(r)
+  bucketRoom(r, b)
 export const roomReadingAt = (obs: UsageObs, p: MP, key: string, since: number) => {
-  const r = hostReading(obs, p, key)
-  return showsRoomAfter(r, since) ? r!.updatedAt : undefined
+  const d = decodeKey(p, key)
+  const r = hostReading(obs, p, key, hostKey(p, key, d))
+  return showsRoomAfter(r, since, d?.bucket) ? r!.updatedAt : undefined
 }
 export const createProviderRecoveryCheck =
   (p: MP, obs: UsageObs, tracker?: (key: string, since: number) => boolean) =>
-  (raw: string, s: number, k = hostKey(p, raw)) =>
-    Boolean(tracker?.(k, s)) || roomReadingAt(obs, p, k, s) !== undefined
+  (raw: string, s: number, d = decodeKey(p, raw)) =>
+    (!isModelB(d?.bucket) && Boolean(tracker?.(hostKey(p, raw, d), s))) ||
+    roomReadingAt(obs, p, raw, s) !== undefined
 export const accountCooldownStands = (
   u: number | undefined,
   fb: number | undefined,
   r: Reading,
-  now: number
-) => isActive(u, now) && (fb !== u || !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS))
-export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) =>
-  accountCooldownStands(s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k], r, now)
+  now: number,
+  b?: string
+) => isActive(u, now) && (fb !== u || !showsRoomAfter(r, u - DEFAULT_ACCOUNT_COOLDOWN_MS, b))
+export const cooldownHolds = (s: CS, p: P, k: string, r: Reading, now: number) => {
+  const [cd, fb] = [s.accountCooldowns?.[p]?.[k], s.accountFallbackCooldowns?.[p]?.[k]]
+  return accountCooldownStands(cd, fb, r, now, decodeKey(p, k)?.bucket)
+}
 export const hasActiveFallbackCooldown = (s: CS, p: MP, now: number) =>
   Object.entries(s.accountFallbackCooldowns?.[p] ?? {}).some(
     ([k, u]) => isActive(u, now) && s.accountCooldowns?.[p]?.[k] === u
@@ -140,8 +159,14 @@ function clearFallbackCooldownKeys(
   }
   return next ? pack(s, p, next[0], next[1]) : null
 }
-export const clearFallbackCooldownAfterSuccess = (s: CS, p: P, k: string, at: number) =>
-  clearFallbackCooldownKeys(s, p, (key, t) => hostKey(p, key) === hostKey(p, k) && at > t)
+export const clearFallbackCooldownAfterSuccess = (s: CS, p: P, k: string, at: number) => {
+  const [src, target] = [decodeKey(p, k), hostKey(p, k)]
+  return clearFallbackCooldownKeys(s, p, (key, t) => {
+    const d = decodeKey(p, key)
+    const ok = !isModelB(d?.bucket) || src?.bucket === d?.bucket
+    return hostKey(p, key, d) === target && at > t && ok
+  })
+}
 export const clearFallbackCooldownsAfterReadings = (
   s: CS,
   p: MP,
@@ -150,7 +175,13 @@ export const clearFallbackCooldownsAfterReadings = (
 ) =>
   obs
     ? clearFallbackCooldownKeys(s, p, (k, start) => {
-        const at = roomReadingAt(obs, p, k, start)
-        return at !== undefined && (onCleared?.(hostKey(p, k), at), true)
+        const d = decodeKey(p, k)
+        const h = hostKey(p, k, d)
+        const r = hostReading(obs, p, k, h)
+        const ok = showsRoomAfter(r, start, d?.bucket)
+        if (ok && rateLimitShowsRoom(r!)) {
+          onCleared?.(h, r!.updatedAt)
+        }
+        return Boolean(ok)
       })
     : null

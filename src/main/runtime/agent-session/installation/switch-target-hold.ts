@@ -33,6 +33,9 @@ export function switchTargetHold(
         observations: ReturnType<RateLimitService['cachedAccountUsage']>
       }
     | undefined
+  let eff:
+    | { raw?: codec.CooldownMap; fb?: codec.CooldownMap; obs?: unknown; cd?: codec.CooldownMap }
+    | undefined
   return (
     account: string | null | undefined,
     group: string | demandEval.AccountQuotaDemand | undefined,
@@ -86,6 +89,14 @@ export function switchTargetHold(
       })
     }
     const obs = service ? cached?.observations : undefined
-    return evalHold(selected, reading, effectiveProviderCooldowns(state, provider, obs, now))
+    const [raw, fb] = [
+      state.accountCooldowns?.[provider],
+      state.accountFallbackCooldowns?.[provider]
+    ]
+    if (!eff || eff.raw !== raw || eff.fb !== fb || eff.obs !== obs) {
+      const cd = obs ? effectiveProviderCooldowns(state, provider, obs, -Infinity) : raw
+      eff = { raw, fb, obs, cd }
+    }
+    return evalHold(selected, reading, eff.cd)
   }
 }

@@ -25,6 +25,7 @@ export type UsageLimitAccountHold = {
   cut: string
   scope?: string
   account?: string
+  demand?: string
   heldUntil?: number
   unknownReset?: boolean
   spentSeenAt?: number
@@ -60,6 +61,12 @@ export function accountHoldVerdict({
     reading: ProviderRateLimits | null | undefined
   ) => number | undefined
 }): UsageLimitAccountVerdict {
+  const dk = demand ? `${demand.provider}:${demand.scope}:${demand.integration ?? ''}` : undefined
+  if (dk !== undefined && hold.demand !== undefined && hold.demand !== dk) {
+    hold.heldUntil = hold.unknownReset = hold.spentSeenAt = hold.refreshedFor = undefined
+    hold.bootstrapSince = undefined
+  }
+  hold.demand = dk ?? hold.demand
   const account = scope?.account
   const reading = account?.read()
   const fresh = (since: number) =>
