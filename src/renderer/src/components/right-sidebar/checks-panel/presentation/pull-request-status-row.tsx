@@ -8,12 +8,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type {
-  HostedReviewInfo,
-  HostedReviewState
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { HostedReviewActionModel } from '../../hosted-review/provider-actions/HostedReviewActions'
 import {
   pullRequestStatusMenuItems,
@@ -21,20 +18,10 @@ import {
   type PullRequestStatusMenuItem
 } from '../../hosted-review/provider-actions/pull-request-status-change'
 import type { HostedReviewAccess } from '../review-data/use-hosted-review-access'
-import { getPullRequestStateIcon } from './pull-request-state-icon'
+import { getPullRequestStateIcon, getPullRequestStateWord } from './pull-request-state-icon'
 import { GHOST_TRIGGER, PropertyRow, useGridAnchoredSurface } from './pull-request-property-grid'
 
 const SPIN = 'size-3.5 animate-spin motion-reduce:animate-none text-muted-foreground'
-
-function statusWord(state: HostedReviewState, t: Translate): string {
-  return state === 'draft'
-    ? t('pullRequestSidebar.statusDraft', 'Draft')
-    : state === 'open'
-      ? t('pullRequestSidebar.readyForReview', 'Ready for review')
-      : state === 'closed'
-        ? t('pullRequestSidebar.statusClosed', 'Closed')
-        : t('pullRequestSidebar.statusMerged', 'Merged')
-}
 
 export function PullRequestStatusRow({
   review,
@@ -64,7 +51,7 @@ export function PullRequestStatusRow({
   )
   const word = (
     <>
-      <span className="truncate">{statusWord(shown, t)}</span>
+      <span className="truncate">{getPullRequestStateWord(shown, t)}</span>
       {pending && <LoaderCircle className={SPIN} />}
     </>
   )
@@ -83,7 +70,7 @@ export function PullRequestStatusRow({
         })
       : item === 'reopen'
         ? t('pullRequestSidebar.reopenReview', 'Reopen {{review}}', { review: reviewLabel })
-        : statusWord(item === 'draft' ? 'draft' : 'open', t)
+        : getPullRequestStateWord(item === 'draft' ? 'draft' : 'open', t)
   const select = (item: PullRequestStatusMenuItem) => {
     const target = pullRequestStatusMenuTarget(item)
     if (target !== review.state) {
@@ -117,7 +104,7 @@ export function PullRequestStatusRow({
               ref={setTrigger}
               type="button"
               className={GHOST_TRIGGER}
-              aria-label={`${label}: ${statusWord(shown, t)}`}
+              aria-label={`${label}: ${getPullRequestStateWord(shown, t)}`}
             >
               {word}
             </button>

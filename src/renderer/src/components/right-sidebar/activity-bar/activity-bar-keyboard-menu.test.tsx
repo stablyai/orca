@@ -18,7 +18,6 @@ it.each(['ContextMenu', 'F10'])('opens the tab menu with %s', async (key) => {
         topActivityLayout={{ visibleItems: [item], overflowItems: [], compactIds: new Set() }}
         effectiveTab="explorer"
         onSelectTab={vi.fn()}
-        checksStatus={null}
         closeButton={null}
         activityBarPosition="top"
         onChangeActivityBarPosition={vi.fn()}
@@ -53,7 +52,6 @@ it('focuses the neighbouring tab after hiding with the keyboard', async () => {
           topActivityLayout={{ visibleItems, overflowItems: [], compactIds: new Set() }}
           effectiveTab="plugin:test/panel"
           onSelectTab={vi.fn()}
-          checksStatus={null}
           closeButton={null}
           activityBarPosition="top"
           onChangeActivityBarPosition={vi.fn()}
@@ -101,7 +99,6 @@ async function renderHideWithDelayedFrames(): Promise<{
           topActivityLayout={{ visibleItems: items, overflowItems: [], compactIds: new Set() }}
           effectiveTab="plugin:test/panel"
           onSelectTab={vi.fn()}
-          checksStatus={null}
           closeButton={null}
           activityBarPosition="top"
           onChangeActivityBarPosition={vi.fn()}
@@ -168,7 +165,6 @@ it('disables Move right on the last strip tab while More holds the rest', async 
         }}
         effectiveTab="explorer"
         onSelectTab={vi.fn()}
-        checksStatus={null}
         closeButton={null}
         activityBarPosition="top"
         onChangeActivityBarPosition={vi.fn()}

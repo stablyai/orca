@@ -38,7 +38,6 @@ function RepoBarWithPullRequest(): React.JSX.Element {
         )}
         effectiveTab={activeTab}
         onSelectTab={setActiveTab}
-        checksStatus={null}
         closeButton={
           <button type="button" className="sidebar-toggle mr-1" aria-label="Toggle right sidebar">
             <SidebarToggleIcon side="right" size={16} />

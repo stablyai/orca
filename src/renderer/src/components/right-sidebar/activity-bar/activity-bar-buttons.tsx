@@ -31,6 +31,8 @@ export type ActivityBarItem = {
   iconClassName?: string
   title: string
   accessibleTitle?: string
+  /** Spoken after the name for state the icon shows only by its shape and color. */
+  stateLabel?: string
   shortcut: string
   /** When true, hidden for non-git (folder-mode) repos. */
   gitOnly?: boolean
@@ -82,7 +84,6 @@ export function TopActivityOverflowMenu({
   items,
   activeTab,
   onSelect,
-  checksStatus,
   arrangementItems,
   activityBarPosition,
   onChangeActivityBarPosition,
@@ -97,7 +98,6 @@ export function TopActivityOverflowMenu({
   items: ActivityBarItem[]
   activeTab: ActiveRightSidebarTab
   onSelect: (tab: ActiveRightSidebarTab, fromKeyboard: boolean) => void
-  checksStatus?: CheckStatus | null
 }): React.JSX.Element {
   const t = useTranslate()
   const triggerRef = useRef<HTMLButtonElement>(null)
@@ -105,17 +105,7 @@ export function TopActivityOverflowMenu({
   const [menuOpen, setMenuOpen] = useState(false)
   const hasOpenedMenu = useLatchedOpen(menuOpen)
   const holdsActiveTab = items.some((item) => item.id === activeTab)
-  // A steady green "all checks passed" is not a flag; failing or running checks are.
-  const hiddenChecksStatus =
-    checksStatus &&
-    checksStatus !== 'neutral' &&
-    checksStatus !== 'success' &&
-    items.some((item) => item.id === 'checks')
-      ? checksStatus
-      : null
-  const hiddenItemStatus = items.some((item) => item.statusIndicator === 'failure')
-    ? 'failure'
-    : hiddenChecksStatus
+  const hiddenItemFails = items.some((item) => item.statusIndicator === 'failure')
   const moreTabsLabel = t(
     'auto.components.right.sidebar.activity.bar.buttons.1fd284e931',
     'More sidebar tabs'
@@ -144,19 +134,17 @@ export function TopActivityOverflowMenu({
             RIGHT_SIDEBAR_HEADER_NO_DRAG_CLASS_NAME
           )}
           aria-label={
-            hiddenItemStatus === 'failure'
+            hiddenItemFails
               ? `${moreTabsLabel} — ${t('auto.components.right.sidebar.activityBar.error', 'Error')}`
-              : hiddenItemStatus === 'cancelled'
-                ? `${moreTabsLabel} — ${t('auto.components.editor.CheckRunDetailsPanel.91a4c7e2b0', 'Cancelled')}`
-                : moreTabsLabel
+              : moreTabsLabel
           }
         >
           <MoreHorizontal size={16} />
-          {hiddenItemStatus && (
+          {hiddenItemFails && (
             <div
               className={cn(
                 'absolute top-[8px] right-[4px] size-[7px] rounded-full ring-1 ring-[var(--activity-bar-surface,var(--app-canvas))]',
-                ACTIVITY_BAR_STATUS_DOT_COLOR[hiddenItemStatus]
+                ACTIVITY_BAR_STATUS_DOT_COLOR.failure
               )}
             />
           )}
@@ -168,7 +156,6 @@ export function TopActivityOverflowMenu({
             items={items}
             activeTab={activeTab}
             onSelect={onSelect}
-            checksStatus={checksStatus}
             arrangementItems={arrangementItems}
             activityBarPosition={activityBarPosition}
             onChangeActivityBarPosition={onChangeActivityBarPosition}
@@ -199,7 +186,6 @@ export function ActivityBarButton({
   active,
   onClick,
   layout,
-  statusIndicator,
   compact = false,
   buttonProps
 }: {
@@ -207,7 +193,6 @@ export function ActivityBarButton({
   active: boolean
   onClick: (fromKeyboard: boolean) => void
   layout: 'top' | 'side'
-  statusIndicator?: CheckStatus | null
   /** A labeled tab that isn't open shows its icon alone, for a bar too narrow for every title. */
   compact?: boolean
   buttonProps?: React.ComponentPropsWithRef<'button'>
@@ -221,7 +206,7 @@ export function ActivityBarButton({
   }, [])
   const Icon = item.icon
   const isTop = layout === 'top'
-  const effectiveStatus = item.statusIndicator ?? statusIndicator
+  const effectiveStatus = item.statusIndicator
   const isPill = isTop && item.labeledTab === true
   const showLabel = isPill && (active || !compact)
 
