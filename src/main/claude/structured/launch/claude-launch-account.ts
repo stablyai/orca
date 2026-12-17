@@ -1,14 +1,8 @@
+import { resolve } from 'node:path'
+import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
 import { defaultClaudeConfigDir, claudeConfigDirEnvPatch } from './claude-config-dir-pin'
 import { claudeLaunchDestinationHome } from './claude-launch-destination-home'
-import {
-  acquiredAgentSessionAccount,
-  type ClaudeAccountRecipe
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import {
-  keptProviderRelaySpawnToken,
-  keptRunningProviderRelayPid
-} from '../../../provider-relay/app-provider-relays'
+import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeProfileMissing } from '../../../claude-accounts/profiles/routing/claude-profile-launch-errors'
 import { applyClaudeEnvPatch } from '../../../claude-accounts/runtime-auth/environment'
@@ -22,6 +16,15 @@ import { isWslGuestProcessAsync } from '../../../wsl/filesystem/wsl-guest-window
 import { AgentSessionPreSpawnError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { claudeLaunchExternalAuth, claudeUsesExternalAuth } from '../startup/claude-external-auth'
 
+function sameClaudeConfigPath(
+  a: string,
+  b: string,
+  platform: NodeJS.Platform = process.platform
+): boolean {
+  const [left, right] = [resolve(a), resolve(b)]
+  return platform === 'win32' ? left.toLowerCase() === right.toLowerCase() : left === right
+}
+
 function stripClaudeProfileRoutingEnv(
   env: Record<string, string>,
   platform: NodeJS.Platform = process.platform
@@ -32,29 +35,6 @@ function stripClaudeProfileRoutingEnv(
     if (upper ? upper.has(existing.toUpperCase()) : keys.includes(existing)) {
       delete env[existing]
     }
-  }
-}
-
-/** Fail closed when a kept Claude relay cannot be proven to run on the explicit target. */
-export function assertKeptClaudeAgentMatchesTarget(
-  record: AgentSessionRecord,
-  targetAccountId: string | null | undefined
-): void {
-  if (targetAccountId === undefined || keptRunningProviderRelayPid(record.sessionId) === null) {
-    return
-  }
-  const receipt = acquiredAgentSessionAccount(record)
-  const token = keptProviderRelaySpawnToken(record.sessionId)
-  const recipe = receipt && (token === null || receipt.spawnToken === token) ? receipt.recipe : null
-  const ok =
-    targetAccountId === null
-      ? recipe?.route === 'system'
-      : recipe?.route === 'managed' && recipe.accountId === targetAccountId
-  if (!ok) {
-    throw new AgentSessionPreSpawnError(
-      new Error('Explicit Claude account target does not match the kept running agent.'),
-      { reason: 'launchPreparationFailed' }
-    )
   }
 }
 
@@ -94,11 +74,22 @@ export async function prepareClaudeLaunchAccount(
     }
     const preparation = await router.prepareAccountLaunch(targetAccountId)
     stripClaudeProfileRoutingEnv(env)
-    const home = claudeLaunchDestinationHome(preparation, env, router.systemDefaultHome())
+    const systemDefaultHome = router.systemDefaultHome()
+    const configuredDir = readEnvironmentVariable(env, 'CLAUDE_CONFIG_DIR')?.trim()
+    const home = claudeLaunchDestinationHome(preparation, env, systemDefaultHome)
+    if (
+      preparation.provenance === 'system' &&
+      !sameClaudeConfigPath(configuredDir || home, systemDefaultHome)
+    ) {
+      throw new AgentSessionPreSpawnError(
+        new Error('Claude launch config directory overrides the explicit account target.'),
+        { reason: 'managedAccountEnvOverride' }
+      )
+    }
     applyClaudeEnvPatch(env, preparation.envPatch)
-    return preparation.provenance.startsWith('profile:')
-      ? { route: 'managed', accountId: preparation.provenance.slice('profile:'.length), home }
-      : { route: 'system', home, configDir: env.CLAUDE_CONFIG_DIR ?? null }
+    return targetAccountId !== null
+      ? { route: 'managed', accountId: targetAccountId, home }
+      : { route: 'system', home, configDir: configuredDir || null }
   }
   if (!router) {
     const home = followDesktopSelection ? defaultClaudeConfigDir(env) : recordHome

@@ -1,7 +1,6 @@
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
-  assertKeptClaudeAgentMatchesTarget,
   followsDesktopClaudeSelection,
   prepareClaudeLaunchAccount,
   withClaudeLaunchAccountPin
@@ -10,7 +9,10 @@ import { assertStructuredAgentResolutionCurrent } from '../../../native-chat/age
 import { activeProviderContext } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { requireLegacyAgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { keptClaudeAgentAccountHome } from '../../relay/claude-kept-agent-account'
+import {
+  assertKeptClaudeAgentMatchesTarget,
+  keptClaudeAgentAccountHome
+} from '../../relay/claude-kept-agent-account'
 import { claudeStructuredPermissionOptions } from './claude-structured-permission-options'
 import {
   agentSessionProviderHandleKey,

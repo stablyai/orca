@@ -12,7 +12,10 @@ import {
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE,
   CLAUDE_USER_CONFIG_DIR_ENV
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
-import { claudeProfileMissing } from './claude-profile-launch-errors'
+import {
+  claudeAccountLaunchPreparation,
+  claudeProfileMissing
+} from './claude-profile-launch-errors'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
 import { probeRecentClaudeCliVersion } from '../../../claude/cli-capabilities/claude-hook-event-versions'
@@ -219,7 +222,7 @@ export class ClaudeProfileRouter {
   }
 
   prepareAccountLaunch(accountId: string | null): Promise<ClaudeRuntimeAuthPreparation> {
-    return claudePrep.claudeAccountLaunchPreparation(this, accountId, this.envReady)
+    return claudeAccountLaunchPreparation(this, accountId, this.envReady)
   }
 
   /** Wait for setup before deleting so it cannot recreate the folder or race junction unlinking. */

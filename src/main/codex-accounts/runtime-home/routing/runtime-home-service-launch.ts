@@ -41,12 +41,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     options?: ExplicitCodexHomeLaunchOptions
   ): string | null {
     if (options?.targetAccountId !== undefined) {
-      return this.prepareExplicitHostCodexLaunch(
-        options.targetAccountId,
-        target,
-        launchEnv,
-        options
-      )
+      return this.prepareExplicitHost(options.targetAccountId, target, launchEnv, options)
     }
     if (target?.runtime === 'wsl') {
       const wslTarget = this.resolveWslDefaultTarget(target)
@@ -70,9 +65,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     }
     if (this.isHostSystemDefaultRealHomeSelected(launchEnv)) {
       // Null leaves CODEX_HOME uninjected; refresh the retired mirror only for retained panes.
-      this.copyMirrorLoginIntoEmptySystemHome()
-      this.reconcileLegacySharedHomeForRetainedPanes()
-      return null
+      return this.prepareExplicitSystemDefault()
     }
     this.invalidateBackfillAfterManagedSystemDefaultLaunch(launchEnv)
     this.syncForCurrentSelection(target, launchEnv)
@@ -119,12 +112,7 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     options?: ExplicitCodexHomeLaunchOptions
   ): Promise<string | null> {
     if (options?.targetAccountId !== undefined) {
-      return this.prepareExplicitHostCodexLaunchAsync(
-        options.targetAccountId,
-        target,
-        launchEnv,
-        options
-      )
+      return this.prepareExplicitHostAsync(options.targetAccountId, target, launchEnv, options)
     }
     if (target?.runtime !== 'wsl') {
       // Codex must start on linked history, so the launched home's pass finishes first; the
@@ -246,8 +234,8 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
 
   private resolveExplicitHostTarget(
     targetAccountId: string | null,
-    target: CodexAccountSelectionTarget | undefined,
-    launchEnv: NodeJS.ProcessEnv | undefined
+    target?: CodexAccountSelectionTarget,
+    launchEnv?: NodeJS.ProcessEnv
   ): { identity: string; homePath: string } | null {
     if (target?.runtime === 'wsl') {
       throw new Error('Explicit Codex account target is unsupported for WSL launches.')
@@ -282,51 +270,64 @@ export abstract class CodexRuntimeHomeLaunch extends CodexRuntimeHomeRouting {
     deferConfigSync?: CodexHomeLaunchOptions['deferConfigSync']
   ): void {
     codexHomePaths.syncSystemCodexResourcesIntoManagedHome(homePath)
-    const mirrorHomes = homePath
-      ? { runtimeHomePath: homePath, systemHomePath: codexHomePaths.getSystemCodexHomePath() }
-      : undefined
+    const systemHomePath = codexHomePaths.getSystemCodexHomePath()
     if (deferConfigSync) {
       const runtimeHomePath = homePath ?? codexHomePaths.getOrcaManagedCodexHomePath()
-      deferConfigSync({ runtimeHomePath, systemHomePath: codexHomePaths.getSystemCodexHomePath() })
+      deferConfigSync({ runtimeHomePath, systemHomePath })
     } else {
-      syncSystemConfigIntoManagedCodexHome(mirrorHomes)
+      syncSystemConfigIntoManagedCodexHome(
+        homePath ? { runtimeHomePath: homePath, systemHomePath } : undefined
+      )
     }
   }
 
-  private prepareExplicitHostCodexLaunch(
-    targetAccountId: string | null,
-    target: CodexAccountSelectionTarget | undefined,
-    launchEnv: NodeJS.ProcessEnv | undefined,
-    options: CodexHomeLaunchOptions | undefined
+  private prepareExplicitSystemDefault(): null {
+    this.copyMirrorLoginIntoEmptySystemHome()
+    this.reconcileLegacySharedHomeForRetainedPanes()
+    return null
+  }
+
+  private prepareExplicitHost(
+    targetId: string | null,
+    target?: CodexAccountSelectionTarget,
+    launchEnv?: NodeJS.ProcessEnv,
+    options?: CodexHomeLaunchOptions
   ): string | null {
-    const resolved = this.resolveExplicitHostTarget(targetAccountId, target, launchEnv)
-    if (resolved) {
-      this.syncManagedHomeResources(resolved.homePath, options?.deferConfigSync)
+    const resolved = this.resolveExplicitHostTarget(targetId, target, launchEnv)
+    if (!resolved) {
+      return this.prepareExplicitSystemDefault()
     }
-    return resolved?.homePath ?? null
+    this.syncManagedHomeResources(resolved.homePath, options?.deferConfigSync)
+    return resolved.homePath
   }
 
-  private async prepareExplicitHostCodexLaunchAsync(
-    targetAccountId: string | null,
-    target: CodexAccountSelectionTarget | undefined,
-    launchEnv: NodeJS.ProcessEnv | undefined,
-    options: CodexHomeLaunchOptions | undefined
+  private async prepareExplicitHostAsync(
+    targetId: string | null,
+    target?: CodexAccountSelectionTarget,
+    launchEnv?: NodeJS.ProcessEnv,
+    options?: CodexHomeLaunchOptions
   ): Promise<string | null> {
-    const before = this.resolveExplicitHostTarget(targetAccountId, target, launchEnv)
+    const before = this.resolveExplicitHostTarget(targetId, target, launchEnv)
     if (!before) {
-      return null
+      return this.prepareExplicitSystemDefault()
     }
-    await this.prepareAccountHistory(before.homePath, { forLaunch: true })
-    const after = this.resolveExplicitHostTarget(targetAccountId, target, launchEnv)
-    if (
-      !after ||
-      before.identity !== after.identity ||
-      normalizeRuntimePathForComparison(before.homePath) !==
-        normalizeRuntimePathForComparison(after.homePath)
-    ) {
-      throw new Error('Explicit Codex account target changed during preparation.')
+    const beforePath = normalizeRuntimePathForComparison(before.homePath)
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const shared = isCodexHistorySharedAcrossAccounts(this.store.getSettings())
+      await this.prepareAccountHistory(before.homePath, { forLaunch: true })
+      const after = this.resolveExplicitHostTarget(targetId, target, launchEnv)
+      const same =
+        after &&
+        before.identity === after.identity &&
+        beforePath === normalizeRuntimePathForComparison(after.homePath)
+      if (!same) {
+        throw new Error('Explicit Codex account target changed during preparation.')
+      }
+      if (isCodexHistorySharedAcrossAccounts(this.store.getSettings()) === shared) {
+        this.syncManagedHomeResources(after.homePath, options?.deferConfigSync)
+        return after.homePath
+      }
     }
-    this.syncManagedHomeResources(after.homePath, options?.deferConfigSync)
-    return after.homePath
+    throw new Error('Explicit Codex account history sharing mode changed during preparation.')
   }
 }

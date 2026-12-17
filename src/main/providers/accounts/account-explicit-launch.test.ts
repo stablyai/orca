@@ -1,122 +1,122 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { agentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { ClaudeAccountRecipe } from '../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import { agentSessionScopeKey } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { codexProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import {
-  CLAUDE_INJECTED_CONFIG_DIR_ENV as INJECTED_DIR,
-  CLAUDE_PROFILE_POINTER_ENV as POINTER_ENV
-} from '../../../shared/agent-accounts/claude/claude-profile-routing'
-import type {
-  ClaudeManagedAccount,
-  CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
+import * as routing from '../../../shared/agent-accounts/claude/claude-profile-routing'
+import type * as Accts from '../../../shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
-import * as claudeProfileHomes from '../../claude-accounts/profiles/claude-profile-homes'
+import { isDirectory } from '../../claude-accounts/profiles/claude-profile-homes'
+import { assertKeptClaudeAgentMatchesTarget } from '../../claude/relay/claude-kept-agent-account'
 import { CLAUDE_STRUCTURED_AGENT } from '../../claude/structured/claude-structured-agent-definition'
-import {
-  assertKeptClaudeAgentMatchesTarget,
-  prepareClaudeLaunchAccount,
-  withClaudeLaunchAccountPin
-} from '../../claude/structured/launch/claude-launch-account'
+import * as claudeLaunch from '../../claude/structured/launch/claude-launch-account'
 import { resolveClaudeStructuredLaunchHome } from '../../claude/structured/launch/claude-structured-launch-home'
-import {
-  CLAUDE_STRUCTURED_BASE_OPTIONS,
-  claudeStructuredLaunchPart
-} from '../../claude/structured/launch/claude-structured-launch-resolution'
+import * as claudeRes from '../../claude/structured/launch/claude-structured-launch-resolution'
 import { ClaudeStructuredSessionAdapter } from '../../claude/structured/claude-structured-session-adapter'
 import type { ClaudeStreamJsonConnection } from '../../claude/claude-stream-json-connection'
 import * as codexClosings from '../../codex/app-server/codex-thread-closings'
 import type { CodexAppServerConnection } from '../../codex/app-server/codex-app-server-connection-types'
 import { CODEX_STRUCTURED_AGENT } from '../../codex/structured/launch/codex-structured-agent-definition'
-import {
-  codexRunAccount,
-  prepareExplicitCodexLaunchAccountHome
-} from '../../codex/structured/launch/codex-structured-launch-account'
+import * as codexLaunch from '../../codex/structured/launch/codex-structured-launch-account'
 import { codexStructuredLaunchPart } from '../../codex/structured/launch/codex-structured-launch-resolution'
 import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
-import {
-  createManagedAuth,
-  createStore,
-  testState
-} from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
+import * as harness from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { acquireOwner } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-acquisition'
+import { assertExplicitAttachTargetProven } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach-context'
 import type { AttachFlowInput } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-attach-flow'
-import {
-  HOST_TEST_SESSION,
-  hostTestAttachParams
-} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
-import {
-  createQueuedMessageTestRig,
-  QUEUED_RIG_CALLER
-} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import * as hostData from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import * as qRig from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type { Store } from '../../persistence/loading-store/store'
-import * as appProviderRelays from '../../provider-relay/app-provider-relays'
+import * as relays from '../../provider-relay/app-provider-relays'
 import { composeStructuredLaunch } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { partialRuntimeStore } from '../../runtime/construction/test-context/runtime-store-partial-fixture'
 import { OrcaRuntimeService } from '../../runtime/orca-runtime'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime-home service uses only getSettings/updateSettings.
-const asStore = (store: ReturnType<typeof createStore>) => store as unknown as Store
+const asStore = (s: ReturnType<typeof harness.createStore>) => s as unknown as Store
 const envState = vi.hoisted(() => ({ userDataDir: '', fakeHomeDir: '' }))
+vi.mock('node:fs/promises', { spy: true })
 vi.mock('electron', () => ({ app: { getPath: () => envState.userDataDir } }))
-vi.mock(import('node:os'), async (importOriginal) => {
-  const actual = await importOriginal()
-  return { ...actual, homedir: () => envState.fakeHomeDir || actual.homedir() }
+vi.mock(import('node:os'), async (orig) => {
+  const a = await orig()
+  return { ...a, homedir: () => envState.fakeHomeDir || a.homedir() }
 })
 
+const INJ = routing.CLAUDE_INJECTED_CONFIG_DIR_ENV
+const PTR = routing.CLAUDE_PROFILE_POINTER_ENV
 const FAIL = { reason: 'launchPreparationFailed' }
-const tempDirs: string[] = []
+const dirs: string[] = []
 const mkRoot = (p: string) => {
-  const dir = mkdtempSync(join(tmpdir(), p))
-  tempDirs.push(dir)
-  return dir
+  const d = mkdtempSync(join(tmpdir(), p))
+  dirs.push(d)
+  return d
 }
-const acct = (id: string, ts = 1_000) => ({
+const ts = (t = 1_000) => ({ createdAt: 1_000, updatedAt: t, lastAuthenticatedAt: t })
+const cAcct = (id: string, t?: number): Accts.ClaudeManagedAccount => ({
   id,
   email: `${id}@example.com`,
-  createdAt: 1_000,
-  updatedAt: ts,
-  lastAuthenticatedAt: ts
-})
-const cAcct = (id: string, ts?: number): ClaudeManagedAccount => ({
-  ...acct(id, ts),
+  ...ts(t),
   managedAuthPath: '',
   authMethod: 'subscription-oauth'
 })
-const xAcct = (id: string, home: string, ts?: number): CodexManagedAccount => ({
-  ...acct(id, ts),
-  managedHomePath: home,
+const xAcct = (id: string, managedHomePath: string): Accts.CodexManagedAccount => ({
+  id,
+  email: `${id}@example.com`,
+  ...ts(),
+  managedHomePath,
   managedHomeRuntime: 'host'
 })
+const mC = (accountId: string, home: string) => ({ route: 'managed' as const, accountId, home })
+const mX = (accountId: string, p: string) => ({ ...mC(accountId, ''), home: xHome(p) })
 const xHome = (p: string) => agentSessionAccountHome(CODEX_STRUCTURED_AGENT, p)
+const coverA = (h: string) =>
+  writeFileSync(join(h, '.claude.json'), '{"oauthAccount":{"emailAddress":"acct-a@example.com"}}')
 const jId = <A extends 'claude' | 'codex'>(
   sessionId: string,
   workspaceId: string,
   agent: A,
   providerHandle: ReturnType<typeof codexProviderHandle> | null = null
 ) => ({ sessionId, workspaceId, hostId: 'local', agent, providerHandle })
-const sources = (record: ReturnType<typeof agentSessionRecordFixture>, cwd: string) => ({
-  store: {
-    selectWritableRecord: () => ({ kind: 'writable' as const, record }),
-    requireWritableRecord: () => record,
-    pinLaunchDirectory: async () => record
-  },
-  resolveWorkspacePath: async () => cwd,
-  resolveBaseEnvironment: async () => ({ PATH: process.env.PATH ?? '/usr/bin' }),
-  resolveAgentEnvironment: async () => ({ PATH: process.env.PATH ?? '/usr/bin' })
-})
+const sources = (record: ReturnType<typeof agentSessionRecordFixture>, cwd: string) => {
+  const env = { PATH: process.env.PATH ?? '/usr/bin' }
+  return {
+    store: {
+      selectWritableRecord: () => ({ kind: 'writable' as const, record }),
+      requireWritableRecord: () => record,
+      pinLaunchDirectory: async () => record
+    },
+    resolveWorkspacePath: async () => cwd,
+    resolveBaseEnvironment: async () => env,
+    resolveAgentEnvironment: async () => env
+  }
+}
+const claudeRecWith = (recipe: ClaudeAccountRecipe, accountId?: string) => {
+  const base = agentSessionRecordFixture()
+  const tok = base.lease.ownerProcess?.spawnToken ?? 'tok-kept'
+  const home = { variable: 'CLAUDE_CONFIG_DIR' as const, path: recipe.home }
+  const f = base.lease.runtimeFence
+  const a1 = { version: 1 as const, hostId: 'local', context: null, generation: 'g1', recipe }
+  const a2 = { sessionId: base.sessionId, scope: agentSessionScopeKey(base.location), fence: f }
+  const acquiredAccount = { ...a1, ...a2, observedThroughFence: f, spawnToken: tok }
+  const launched = accountId
+    ? { launchedAccount: { route: 'managed' as const, accountId, accountHome: home, fence: f } }
+    : {}
+  const r1 = { ...base, provider: 'claude' as const, providerHandleChain: [], accountHome: home }
+  return { base, tok, rec: { ...r1, ...launched, acquiredAccount } }
+}
 
 afterEach(() => {
   vi.restoreAllMocks()
   vi.unstubAllEnvs()
-  tempDirs.splice(0).forEach((dir) => rmSync(dir, { recursive: true, force: true }))
+  dirs.splice(0).forEach((d) => rmSync(d, { recursive: true, force: true }))
 })
 
 describe('explicit Claude launch preparation without changing selection', () => {
@@ -144,86 +144,105 @@ describe('explicit Claude launch preparation without changing selection', () => 
     })
     mkdirSync(router.accountHome('acct-b'), { recursive: true })
     router.publish()
-    return { router, setAccounts: (next: ClaudeManagedAccount[]) => (accounts = next) }
+    const prepRaw = (env: Record<string, string>, t?: string | null, r?: ClaudeProfileRouter) =>
+      claudeLaunch.prepareClaudeLaunchAccount(r, env, '/record', false, t)
+    const prep = (env: Record<string, string>, t?: string | null) => prepRaw(env, t, router)
+    const bumpC = (t: number) => (accounts = [cAcct('acct-a'), cAcct('acct-b'), cAcct('acct-c', t)])
+    return { router, userHome, prep, prepRaw, bumpC }
   }
 
-  it('prepares A and C concurrently while B stays selected, and distinguishes explicit null from undefined', async () => {
-    const { router } = setupRouter()
+  it('prepares A and C concurrently while B stays selected, supports covered-by-system-default, and distinguishes null from undefined', async () => {
+    const { router, userHome, prep } = setupRouter()
     const [homeA, homeB, homeC] = ['acct-a', 'acct-b', 'acct-c'].map((id) => router.accountHome(id))
     const ptr = readFileSync(router.pointerPath, 'utf8')
     expect(ptr).toBe(homeB)
-    const prep = (env: Record<string, string>, t?: string | null) =>
-      prepareClaudeLaunchAccount(router, env, '/record', false, t)
-
-    const envA: Record<string, string> = { [POINTER_ENV]: router.pointerPath }
-    const envC: Record<string, string> = { [POINTER_ENV]: router.pointerPath }
-    const [rA, rC] = await Promise.all([prep(envA, 'acct-a'), prep(envC, 'acct-c')])
-    expect(rA).toEqual({ route: 'managed', accountId: 'acct-a', home: homeA })
-    expect(rC).toEqual({ route: 'managed', accountId: 'acct-c', home: homeC })
-    expect([envA.CLAUDE_CONFIG_DIR, envA[INJECTED_DIR], envA[POINTER_ENV]]).toEqual([
-      homeA,
-      homeA,
-      undefined
+    const [envA, envC]: Record<string, string>[] = [
+      { [PTR]: router.pointerPath },
+      { [PTR]: router.pointerPath }
+    ]
+    expect(await Promise.all([prep(envA, 'acct-a'), prep(envC, 'acct-c')])).toEqual([
+      mC('acct-a', homeA),
+      mC('acct-c', homeC)
     ])
-    expect([envC.CLAUDE_CONFIG_DIR, envC[POINTER_ENV]]).toEqual([homeC, undefined])
-    expect(readFileSync(router.pointerPath, 'utf8')).toBe(ptr)
-
-    const envSys: Record<string, string> = { [POINTER_ENV]: router.pointerPath }
-    expect(await prep(envSys, null)).toEqual({
-      route: 'system',
-      home: router.systemDefaultHome(),
-      configDir: null
+    const pick = (e: Record<string, string>) => [e.CLAUDE_CONFIG_DIR, e[INJ], e[PTR]]
+    expect([pick(envA), pick(envC)]).toEqual([
+      [homeA, homeA, undefined],
+      [homeC, homeC, undefined]
+    ])
+    const envSys: Record<string, string> = { [PTR]: router.pointerPath }
+    const sysHome = router.systemDefaultHome()
+    const pin = (t: string | null) =>
+      claudeLaunch.withClaudeLaunchAccountPin(router, {}, '/record', false, t)
+    expect(await prep(envSys, null)).toEqual({ route: 'system', home: sysHome, configDir: null })
+    expect(pick(envSys)).toEqual([undefined, undefined, undefined])
+    expect(await prep({ CLAUDE_CONFIG_DIR: `${sysHome}/` }, null)).toMatchObject({
+      route: 'system'
     })
-    expect([envSys.CLAUDE_CONFIG_DIR, envSys[POINTER_ENV]]).toEqual([undefined, undefined])
-    expect(await withClaudeLaunchAccountPin(router, {}, '/record', false, null)).toEqual({})
-    expect(await withClaudeLaunchAccountPin(router, {}, '/record', false, 'acct-c')).toEqual({
-      CLAUDE_CONFIG_DIR: homeC
-    })
+    expect([await pin(null), await pin('acct-c')]).toEqual([{}, { CLAUDE_CONFIG_DIR: homeC }])
     expect(await resolveClaudeStructuredLaunchHome(router, {}, '/record', 'acct-a')).toBe(homeA)
+    expect(await prep({})).toEqual(mC('acct-b', homeB))
+
+    coverA(userHome)
+    const envCov: Record<string, string> = {}
+    const cov = await prep(envCov, 'acct-a')
+    expect([cov, envCov.CLAUDE_CONFIG_DIR]).toEqual([mC('acct-a', sysHome), undefined])
+    const { rec: covRec, tok } = claudeRecWith(cov, 'acct-a')
+    vi.spyOn(relays, 'keptRunningProviderRelayPid').mockReturnValue(4242)
+    vi.spyOn(relays, 'keptProviderRelaySpawnToken').mockReturnValue(tok)
+    expect(() => assertKeptClaudeAgentMatchesTarget(covRec, 'acct-a')).not.toThrow()
+    expect(() => assertExplicitAttachTargetProven('acct-a', covRec)).not.toThrow()
+    expect(() => assertKeptClaudeAgentMatchesTarget(covRec, null)).toThrow()
     expect(readFileSync(router.pointerPath, 'utf8')).toBe(ptr)
-    expect(await prep({})).toEqual({ route: 'managed', accountId: 'acct-b', home: homeB })
   })
 
-  it('fails closed on missing, replaced, unsupported, external-auth, and failed-close Claude launches', async () => {
+  it('fails closed on missing, replaced, lstat-TOCTOU, config-dir-override, external-auth, unsupported, and failed-close Claude launches', async () => {
     let replaceOnSetup = false
-    const { router, setAccounts } = setupRouter((id) => {
+    const { router, userHome, prep, prepRaw, bumpC } = setupRouter((id) => {
       if (replaceOnSetup && id === 'acct-c') {
-        setAccounts([cAcct('acct-a'), cAcct('acct-b'), cAcct('acct-c', 2_000)])
+        bumpC(2_000)
       }
     })
-    const prep = (
-      r: ClaudeProfileRouter | undefined,
-      env: Record<string, string>,
-      t: string | null
-    ) => prepareClaudeLaunchAccount(r, env, '/record', false, t)
     const missing = { reason: 'claudeAccountFolderMissing' }
-    await expect(prep(router, {}, 'missing-id')).rejects.toMatchObject(missing)
+    await expect(prep({}, 'missing-id')).rejects.toMatchObject(missing)
     replaceOnSetup = true
-    await expect(prep(router, {}, 'acct-c')).rejects.toMatchObject(missing)
+    await expect(prep({}, 'acct-c')).rejects.toMatchObject(missing)
     replaceOnSetup = false
+    const realLstat = fsPromises.lstat
+    vi.spyOn(fsPromises, 'lstat').mockImplementationOnce(async (...args) => {
+      const stats = await realLstat(...args)
+      bumpC(3_000)
+      return stats
+    })
+    await expect(prep({}, 'acct-c')).rejects.toMatchObject(missing)
 
     const ext = { reason: 'managedAccountEnvOverride' }
-    await expect(prep(router, { ANTHROPIC_API_KEY: 'sk-ext' }, 'acct-a')).rejects.toMatchObject(ext)
-    await expect(
-      prep(router, { ANTHROPIC_BASE_URL: 'https://gw.invalid' }, null)
-    ).rejects.toMatchObject(ext)
-    await expect(prep(undefined, {}, 'acct-a')).rejects.toMatchObject(FAIL)
-    await expect(prep(undefined, {}, null)).rejects.toMatchObject(FAIL)
+    const otherDir = join(userHome, 'other-claude')
+    await expect(prep({ CLAUDE_CONFIG_DIR: otherDir }, null)).rejects.toMatchObject(ext)
+    coverA(userHome)
+    for (const [env, t] of [
+      [{ CLAUDE_CONFIG_DIR: otherDir }, 'acct-a'],
+      [{ ANTHROPIC_API_KEY: 'sk-ext' }, 'acct-a'],
+      [{ ANTHROPIC_BASE_URL: 'https://gw.invalid' }, null]
+    ] as const) {
+      await expect(prep(env, t)).rejects.toMatchObject(ext)
+    }
+    await expect(prepRaw({}, 'acct-a')).rejects.toMatchObject(FAIL)
+    await expect(prepRaw({}, null)).rejects.toMatchObject(FAIL)
 
     const homeB = router.accountHome('acct-b')
-    const resolveLaunch = vi.fn(async ({ identity }: { identity: { sessionId: string } }) => ({
-      pathToClaudeCodeExecutable: '/usr/local/bin/claude',
-      cwd: '/tmp',
-      env: {},
-      envToDelete: [],
-      claudeConfigDir: homeB,
-      accountRecipe: { route: 'managed' as const, accountId: 'acct-b', home: homeB },
-      providerSessionId: `p-${identity.sessionId}`,
-      resumeLeafUuid: null,
-      resumesTranscript: false,
+    const b1 = { pathToClaudeCodeExecutable: '/usr/local/bin/claude', cwd: '/tmp', env: {} }
+    const b2 = { envToDelete: [], claudeConfigDir: homeB, accountRecipe: mC('acct-b', homeB) }
+    const b3 = { resumeLeafUuid: null, resumesTranscript: false, continuesChain: false }
+    const baseLaunch = {
+      ...b1,
+      ...b2,
+      ...b3,
       cliFlag: async () => 'unknown' as const,
-      continuesChain: false,
-      options: CLAUDE_STRUCTURED_BASE_OPTIONS
+      options: claudeRes.CLAUDE_STRUCTURED_BASE_OPTIONS
+    }
+    const resolveLaunch = vi.fn(async ({ identity }: { identity: { sessionId: string } }) => ({
+      ...baseLaunch,
+      providerSessionId: `p-${identity.sessionId}`
     }))
     const fakeConn = {
       pid: 4242,
@@ -237,40 +256,42 @@ describe('explicit Claude launch preparation without changing selection', () => 
     }
     const adapter = new ClaudeStructuredSessionAdapter({
       resolveLaunch,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only the close/exit surface checked by failed-close refusal.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only close/exit surface.
       openConnection: async () => fakeConn as unknown as ClaudeStreamJsonConnection,
       logger: { warn: vi.fn(), error: vi.fn() }
     })
-    const identity = jId('s-close', 'w1', 'claude')
-    await adapter.acquire({ identity, fence: 1, spawnToken: 'tok-1' })
+    const id = jId('s-close', 'w1', 'claude')
+    await adapter.acquire({ identity: id, fence: 1, spawnToken: 'tok-1' })
     expect(resolveLaunch.mock.calls[0]?.[0]).not.toHaveProperty('start')
     resolveLaunch.mockClear()
     await expect(
-      adapter.acquire({ identity, fence: 2, spawnToken: 'tok-2', targetAccountId: 'acct-c' })
+      adapter.acquire({ identity: id, fence: 2, spawnToken: 'tok-2', targetAccountId: 'acct-c' })
     ).rejects.toThrow(/agent_session_acquisition_exit_unproven/)
-    expect(resolveLaunch).not.toHaveBeenCalled()
-    expect(claudeProfileHomes.isDirectory(homeB)).toBe(true)
+    expect([resolveLaunch.mock.calls.length, isDirectory(homeB)]).toEqual([0, true])
   })
 })
 
 describe('explicit Codex launch preparation, thread move, and fail-closed guards', () => {
   function setupCodexEnv(shareHistory = true) {
     const root = mkRoot('orca-explicit-codex-')
-    const [userData, fakeHome] = [join(root, 'user-data'), join(root, 'home')]
-    mkdirSync(userData, { recursive: true })
-    mkdirSync(join(fakeHome, '.codex'), { recursive: true })
-    envState.userDataDir = testState.userDataDir = userData
-    envState.fakeHomeDir = testState.fakeHomeDir = fakeHome
+    const [uData, home] = [join(root, 'user-data'), join(root, 'home')]
+    ;[uData, join(home, '.codex')].forEach((d) => mkdirSync(d, { recursive: true }))
+    envState.userDataDir = harness.testState.userDataDir = uData
+    envState.fakeHomeDir = harness.testState.fakeHomeDir = home
     installFakeAppEnvironment({ getPath: () => envState.userDataDir })
-    vi.stubEnv('ORCA_USER_DATA_PATH', userData)
-    vi.stubEnv('HOME', fakeHome)
-    vi.stubEnv('USERPROFILE', fakeHome)
-    vi.stubEnv('CODEX_HOME', '')
+    for (const [k, v] of [
+      ['ORCA_USER_DATA_PATH', uData],
+      ['HOME', home],
+      ['USERPROFILE', home],
+      ['CODEX_HOME', '']
+    ]) {
+      vi.stubEnv(k, v)
+    }
     const [homeA, homeB, homeC] = ['acct-a', 'acct-b', 'acct-c'].map((id) =>
-      createManagedAuth(userData, id, `{"id":"${id}"}`)
+      harness.createManagedAuth(uData, id, `{"id":"${id}"}`)
     )
-    const store = createStore({
-      ...getDefaultSettings(fakeHome),
+    const store = harness.createStore({
+      ...getDefaultSettings(home),
       codexShareHistoryAcrossAccounts: shareHistory,
       codexManagedAccounts: [
         xAcct('acct-a', homeA),
@@ -282,38 +303,53 @@ describe('explicit Codex launch preparation, thread move, and fail-closed guards
     })
     const service = new CodexRuntimeHomeService(asStore(store))
     store.updateSettings.mockClear()
-    return { fakeHome, homeA, homeB, homeC, store, service }
-  }
-
-  it('prepares A and C concurrently while B stays selected, supports explicit null, and fails closed on invalid targets', async () => {
-    const { fakeHome, homeA, homeB, homeC, store, service } = setupCodexEnv()
-    const record = { provider: 'codex' as const, location: agentSessionRecordFixture().location }
-    const prepareFn = (a: { launchEnv: NodeJS.ProcessEnv; targetAccountId?: string | null }) =>
+    const record = { provider: 'codex', location: agentSessionRecordFixture().location }
+    const prepFn = (a: { launchEnv: NodeJS.ProcessEnv; targetAccountId?: string | null }) =>
       service.prepareForCodexLaunchAsync(undefined, a.launchEnv, {
         targetAccountId: a.targetAccountId
       })
-    const prep = (targetAccountId: string | null, launchEnv: NodeJS.ProcessEnv = {}) =>
-      prepareExplicitCodexLaunchAccountHome({
-        record,
-        launchDirectory: fakeHome,
-        targetAccountId,
+    const prep = (t: string | null, launchEnv: NodeJS.ProcessEnv = {}, rec = record, dir = home) =>
+      codexLaunch.prepareExplicitCodexLaunchAccountHome({
+        record: rec,
+        launchDirectory: dir,
+        targetAccountId: t,
         store,
         launchEnv,
-        prepareCodexLaunchHome: prepareFn
+        prepareCodexLaunchHome: prepFn
       })
+    return { home, homeA, homeB, homeC, store, service, record, prepFn, prep }
+  }
 
-    const [prepA, prepC] = await Promise.all([prep('acct-a'), prep('acct-c')])
-    expect(prepA).toEqual({ route: 'managed', accountId: 'acct-a', home: xHome(homeA) })
-    expect(prepC).toEqual({ route: 'managed', accountId: 'acct-c', home: xHome(homeC) })
-    expect(store.getSettings().activeCodexManagedAccountId).toBe('acct-b')
-    expect(store.updateSettings).not.toHaveBeenCalled()
-
-    expect(await prep(null)).toEqual({ route: 'system', home: xHome(join(fakeHome, '.codex')) })
-    await expect(prep(null, { CODEX_HOME: join(fakeHome, 'custom') })).rejects.toThrow(
-      /custom CODEX_HOME/
-    )
+  it('prepares A and C concurrently while B stays selected, imports mirror login on null, retries history-mode flips, and fails closed', async () => {
+    const { home, homeA, homeB, homeC, store, service, record, prepFn, prep } = setupCodexEnv()
+    expect(await Promise.all([prep('acct-a'), prep('acct-c')])).toEqual([
+      mX('acct-a', homeA),
+      mX('acct-c', homeC)
+    ])
+    const proto = Object.getPrototypeOf(service)
+    const copySpy = vi.spyOn(proto, 'copyMirrorLoginIntoEmptySystemHome')
+    const recSpy = vi.spyOn(proto, 'reconcileLegacySharedHomeForRetainedPanes')
+    expect(service.prepareForCodexLaunch(undefined, {}, { targetAccountId: null })).toBeNull()
+    expect(await prep(null)).toEqual({ route: 'system', home: xHome(join(home, '.codex')) })
+    expect([copySpy.mock.calls.length, recSpy.mock.calls.length]).toEqual([2, 2])
+    await expect(prep(null, { CODEX_HOME: join(home, 'custom') })).rejects.toThrow(/CODEX_HOME/)
     await expect(prep('missing-id')).rejects.toMatchObject(FAIL)
-    vi.spyOn(service, 'prepareAccountHistory').mockImplementationOnce(async () => {
+
+    const histSpy = vi.spyOn(service, 'prepareAccountHistory')
+    histSpy
+      .mockImplementationOnce(async () => {
+        store.getSettings().codexShareHistoryAcrossAccounts = false
+      })
+      .mockResolvedValueOnce(undefined)
+    expect(await prep('acct-a')).toEqual(mX('acct-a', homeA))
+    expect(histSpy).toHaveBeenCalledTimes(2)
+    histSpy.mockClear().mockImplementation(async () => {
+      const s = store.getSettings()
+      s.codexShareHistoryAcrossAccounts = !s.codexShareHistoryAcrossAccounts
+    })
+    await expect(prep('acct-a')).rejects.toThrow(/history sharing mode changed/)
+    expect(histSpy).toHaveBeenCalledTimes(3)
+    histSpy.mockReset().mockImplementationOnce(async () => {
       const cur = store.getSettings()
       cur.codexManagedAccounts = cur.codexManagedAccounts.map((a) =>
         a.id === 'acct-c' ? { ...a, lastAuthenticatedAt: 9_999 } : a
@@ -323,38 +359,39 @@ describe('explicit Codex launch preparation, thread move, and fail-closed guards
     expect(store.getSettings().activeCodexManagedAccountId).toBe('acct-b')
     expect(store.updateSettings).not.toHaveBeenCalled()
 
-    let nonCodexPrepCalls = 0
-    const runtime = new OrcaRuntimeService(
+    let nonCodex = 0
+    const rt = new OrcaRuntimeService(
       partialRuntimeStore({ getSettings: () => store.getSettings() }),
       undefined,
       {
         prepareCodexStructuredLaunch: async (i) => {
-          nonCodexPrepCalls += Number(i.targetAccountId === undefined)
-          return prepareFn(i)
+          nonCodex += Number(i.targetAccountId === undefined)
+          return prepFn(i)
         },
         resolveCodexStructuredLaunchHome: () => homeB
       }
     )
-    expect(await runtime.prepareSelectedCodexHomeForChat()).toBe(homeB)
-    const explicit = await runtime.prepareStructuredAgentLaunchAccountHome(
-      { ...agentSessionRecordFixture(), provider: 'codex', location: record.location },
-      fakeHome,
-      'acct-c'
-    )
-    expect(explicit).toMatchObject({ route: 'managed', accountId: 'acct-c' })
-    expect(await runtime.prepareSelectedCodexHomeForChat()).toBe(homeB)
-    expect(nonCodexPrepCalls).toBe(1)
+    expect(await rt.prepareSelectedCodexHomeForChat()).toBe(homeB)
+    const rec = {
+      ...agentSessionRecordFixture(),
+      provider: 'codex' as const,
+      location: record.location
+    }
+    expect(await rt.prepareStructuredAgentLaunchAccountHome(rec, home, 'acct-c')).toMatchObject({
+      route: 'managed',
+      accountId: 'acct-c'
+    })
+    expect([await rt.prepareSelectedCodexHomeForChat(), nonCodex]).toEqual([homeB, 1])
   })
 
   it('moves Codex thread under unload/cancel checks, keeps default sourceHome, refuses passive rebind, and publishes proof', async () => {
-    const { fakeHome, homeA, homeB, homeC, store, service } = setupCodexEnv(false)
-    const threadId = '01955555-5555-7555-8555-555555555555'
-    const rolloutDir = join('sessions', '2026', '12', '16')
-    const rolloutRel = join(rolloutDir, `rollout-2026-12-16T00-00-00-${threadId}.jsonl`)
-    mkdirSync(join(homeB, rolloutDir), { recursive: true })
-    writeFileSync(join(homeB, rolloutRel), '{"type":"session_meta"}\n', 'utf8')
-
-    const handle = codexProviderHandle(threadId)
+    const { home, homeA, homeB, homeC, prep } = setupCodexEnv(false)
+    const tid = '01955555-5555-7555-8555-555555555555'
+    const dir = join('sessions', '2026', '12', '16')
+    const rel = join(dir, `rollout-2026-12-16T00-00-00-${tid}.jsonl`)
+    mkdirSync(join(homeB, dir), { recursive: true })
+    writeFileSync(join(homeB, rel), '{"type":"session_meta"}\n', 'utf8')
+    const handle = codexProviderHandle(tid)
     const record = {
       ...agentSessionRecordFixture(),
       provider: 'codex' as const,
@@ -371,31 +408,21 @@ describe('explicit Codex launch preparation, thread move, and fail-closed guards
     }
     const resolve = composeStructuredLaunch(
       CODEX_STRUCTURED_AGENT,
-      sources(record, fakeHome),
+      sources(record, home),
       codexStructuredLaunchPart({
         resolveCommand: () => ({ command: '/usr/local/bin/codex', prefixArgs: [] }),
         resolveLaunchArgs: () => [],
         savedSession: { hasProviderTurn: async () => true },
-        prepareLaunchAccountHome: (rec, dir, targetAccountId) =>
-          targetAccountId === undefined
-            ? Promise.resolve({ route: 'managed', accountId: 'acct-a', home: xHome(homeA) })
-            : prepareExplicitCodexLaunchAccountHome({
-                record: rec,
-                launchDirectory: dir,
-                targetAccountId,
-                store,
-                launchEnv: {},
-                prepareCodexLaunchHome: ({ launchEnv, targetAccountId: id }) =>
-                  service.prepareForCodexLaunchAsync(undefined, launchEnv, { targetAccountId: id })
-              })
+        prepareLaunchAccountHome: (rec, d, t) =>
+          t === undefined ? Promise.resolve(mX('acct-a', homeA)) : prep(t, {}, rec, d)
       })
     )
-    const identity = jId(record.sessionId, record.location.workspaceId, 'codex', handle)
-    const run = (tok: string, targetAccountId?: string, passive = false, current = () => true) =>
+    const id = jId(record.sessionId, record.location.workspaceId, 'codex', handle)
+    const run = (tok: string, t?: string, passive = false, current = () => true) =>
       resolve({
-        identity,
+        identity: id,
         spawnToken: tok,
-        ...(targetAccountId !== undefined ? { targetAccountId } : {}),
+        ...(t !== undefined ? { targetAccountId: t } : {}),
         start: { startedFor: 'm1', passive, current }
       })
 
@@ -403,139 +430,116 @@ describe('explicit Codex launch preparation, thread move, and fail-closed guards
     expect((await run('s0')).codexHome).toBe(homeA)
     expect(unloadSpy).not.toHaveBeenCalled()
     await expect(run('sp', 'acct-c', true)).rejects.toMatchObject(FAIL)
-
     unloadSpy.mockResolvedValueOnce(false)
     await expect(run('s1', 'acct-c')).rejects.toThrow(/agent_kept_running_unreachable/)
-    expect(existsSync(join(homeC, rolloutRel))).toBe(false)
-
-    let current = true
-    unloadSpy.mockImplementationOnce(async () => ((current = false), true))
-    await expect(run('s2', 'acct-c', false, () => current)).rejects.toThrow(/superseded/)
-    expect(existsSync(join(homeC, rolloutRel))).toBe(false)
+    expect(existsSync(join(homeC, rel))).toBe(false)
+    let cur = true
+    unloadSpy.mockImplementationOnce(async () => ((cur = false), true))
+    await expect(run('s2', 'acct-c', false, () => cur)).rejects.toThrow(/superseded/)
+    expect(existsSync(join(homeC, rel))).toBe(false)
 
     unloadSpy.mockResolvedValueOnce(true)
-    const launchedC = await run('s3', 'acct-c')
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: codexRunAccount inspects only relay.reattached and relay.rebuilt.
-    const keptRelay = { relayId: 'r1', reattached: true } as NonNullable<
+    const out = await run('s3', 'acct-c')
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: codexRunAccount inspects only relay flags.
+    const kept = { relayId: 'r1', reattached: true } as NonNullable<
       CodexAppServerConnection['relay']
     >
+    const freshC = {
+      kind: 'fresh',
+      route: 'managed',
+      accountId: 'acct-c',
+      accountHome: xHome(homeC)
+    }
     expect([
-      launchedC.codexHome,
-      launchedC.resumeThreadId,
-      launchedC.launchAccount,
-      existsSync(join(homeC, rolloutRel)),
-      codexRunAccount(launchedC),
-      codexRunAccount(launchedC, { relay: keptRelay })
+      out.codexHome,
+      out.resumeThreadId,
+      out.launchAccount,
+      existsSync(join(homeC, rel)),
+      codexLaunch.codexRunAccount(out),
+      codexLaunch.codexRunAccount(out, { relay: kept })
     ]).toEqual([
       homeC,
-      threadId,
+      tid,
       { route: 'managed', accountId: 'acct-c', codexHome: homeC },
       true,
-      { kind: 'fresh', route: 'managed', accountId: 'acct-c', accountHome: xHome(homeC) },
+      freshC,
       { kind: 'kept' }
     ])
   })
 
   it('preserves omitted-target Claude cancellation and fails closed on unsupported providers, kept relays, and retained owners', async () => {
-    const claudeHome = join(mkRoot('orca-claude-f2-'), '.claude')
-    const baseRec = agentSessionRecordFixture()
-    const keptToken = baseRec.lease.ownerProcess?.spawnToken ?? 'tok-kept'
-    const claudeRec = {
-      ...baseRec,
-      provider: 'claude' as const,
-      providerHandleChain: [],
-      accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: claudeHome },
-      acquiredAccount: {
-        version: 1 as const,
-        hostId: 'local',
-        sessionId: baseRec.sessionId,
-        scope: agentSessionScopeKey(baseRec.location),
-        context: null,
-        fence: baseRec.lease.runtimeFence,
-        observedThroughFence: baseRec.lease.runtimeFence,
-        generation: 'g1',
-        spawnToken: keptToken,
-        recipe: { route: 'managed' as const, accountId: 'acct-b', home: claudeHome }
-      }
-    }
-    const resolveClaude = composeStructuredLaunch(
+    const cHome = join(mkRoot('orca-claude-f2-'), '.claude')
+    const { base, tok, rec } = claudeRecWith(mC('acct-b', cHome))
+    const resolveC = composeStructuredLaunch(
       CLAUDE_STRUCTURED_AGENT,
-      sources(claudeRec, claudeHome),
-      claudeStructuredLaunchPart({
+      sources(rec, cHome),
+      claudeRes.claudeStructuredLaunchPart({
         resolveLaunchArgs: () => [],
         resolveCommand: () => ({ command: '/usr/bin/claude', prefixArgs: [] }),
         resolveAuthPolicy: () => ({ account: 'system', env: {} })
       })
     )
-    const runClaude = (targetAccountId?: string | null) =>
-      resolveClaude({
-        identity: jId(claudeRec.sessionId, claudeRec.location.workspaceId, 'claude'),
+    const runC = (t?: string | null) =>
+      resolveC({
+        identity: jId(rec.sessionId, rec.location.workspaceId, 'claude'),
         spawnToken: 'tok-c',
         start: { startedFor: 'm1', passive: false, current: () => false },
-        ...(targetAccountId !== undefined ? { targetAccountId } : {})
+        ...(t !== undefined ? { targetAccountId: t } : {})
       })
-    await expect(runClaude()).resolves.toMatchObject({ claudeConfigDir: claudeHome })
-
-    vi.spyOn(appProviderRelays, 'keptRunningProviderRelayPid').mockReturnValue(4242)
-    vi.spyOn(appProviderRelays, 'keptProviderRelaySpawnToken').mockReturnValue(keptToken)
-    await expect(runClaude('acct-a')).rejects.toMatchObject(FAIL)
-    await expect(runClaude(null)).rejects.toMatchObject(FAIL)
-    expect(() => assertKeptClaudeAgentMatchesTarget(claudeRec, 'acct-b')).not.toThrow()
+    await expect(runC()).resolves.toMatchObject({ claudeConfigDir: cHome })
+    vi.spyOn(relays, 'keptRunningProviderRelayPid').mockReturnValue(4242)
+    vi.spyOn(relays, 'keptProviderRelaySpawnToken').mockReturnValue(tok)
+    await expect(runC('acct-a')).rejects.toMatchObject(FAIL)
+    await expect(runC(null)).rejects.toMatchObject(FAIL)
+    expect(() => assertKeptClaudeAgentMatchesTarget(rec, 'acct-b')).not.toThrow()
 
     const acpAcquire = vi.fn()
-    await expect(
-      acquireOwner(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checks pre-mint refusal before other AttachFlowInput fields are read.
-        {
-          adapter: { acquire: acpAcquire, close: vi.fn() },
-          params: hostTestAttachParams(null),
-          targetAccountId: 'acct-a'
-        } as unknown as AttachFlowInput,
-        {
-          ...baseRec,
-          provider: 'acp' as const,
-          lease: { ...baseRec.lease, reservedSpawnToken: 'tok-acp' }
-        }
-      )
-    ).rejects.toMatchObject(FAIL)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checks pre-mint refusal only.
+    const acpIn = {
+      adapter: { acquire: acpAcquire, close: vi.fn() },
+      params: hostData.hostTestAttachParams(null),
+      targetAccountId: 'acct-a'
+    } as unknown as AttachFlowInput
+    const acpRec = {
+      ...base,
+      provider: 'acp' as const,
+      lease: { ...base.lease, reservedSpawnToken: 'tok-acp' }
+    }
+    await expect(acquireOwner(acpIn, acpRec)).rejects.toMatchObject(FAIL)
     expect(acpAcquire).not.toHaveBeenCalled()
 
-    const createParams = hostTestAttachParams(null, {
-      envelope: {
-        ...hostTestAttachParams(null).envelope,
-        clientOperationId: `1800000000000-${'a'.repeat(32)}`
-      }
+    const S = hostData.HOST_TEST_SESSION
+    const p0 = hostData.hostTestAttachParams(null)
+    const params = hostData.hostTestAttachParams(null, {
+      envelope: { ...p0.envelope, clientOperationId: `1800000000000-${'a'.repeat(32)}` }
     })
-    const rig = await createQueuedMessageTestRig({
-      attach: createParams,
-      wrapAdapter: (adapter) => ({
-        ...adapter,
-        acquire: async (input) => ({
-          ...(await adapter.acquire(input)),
-          launchAccount: {
-            kind: 'fresh' as const,
-            route: 'managed' as const,
-            accountId: 'acct-b',
-            accountHome: xHome('/profiles/b')
-          }
-        })
+    const launchAccount = {
+      kind: 'fresh' as const,
+      route: 'managed' as const,
+      accountId: 'acct-b',
+      accountHome: xHome('/profiles/b')
+    }
+    const rig = await qRig.createQueuedMessageTestRig({
+      attach: params,
+      wrapAdapter: (ad) => ({
+        ...ad,
+        acquire: async (i) => ({ ...(await ad.acquire(i)), launchAccount })
       })
     })
     try {
       const { host } = rig
       const { sessions, lifetime } = host.collaboratorsForTests()
-      await eventually(() => expect(sessions.get(HOST_TEST_SESSION)?.child?.phase).toBe('ready'))
-      const attach = (targetAccountId: string | null) =>
-        host.attach(QUEUED_RIG_CALLER, createParams, { targetAccountId })
-      const refused = { ok: false, refusal: { details: FAIL } }
-      expect(await attach('acct-a')).toMatchObject(refused)
-      expect(await attach(null)).toMatchObject(refused)
-      expect(await attach('acct-b')).toMatchObject({ ok: true })
-      await host.serialize(HOST_TEST_SESSION, () =>
-        lifetime.stopAgent(HOST_TEST_SESSION, { cause: 'evict', resting: true })
-      )
-      expect(await attach('acct-a')).toMatchObject(refused)
-      expect(await attach('acct-b')).toMatchObject({ ok: true })
+      await eventually(() => expect(sessions.get(S)?.child?.phase).toBe('ready'))
+      const attach = (t: string | null) =>
+        host.attach(qRig.QUEUED_RIG_CALLER, params, { targetAccountId: t })
+      const bad = { ok: false, refusal: { details: FAIL } }
+      expect([await attach('acct-a'), await attach(null), await attach('acct-b')]).toMatchObject([
+        bad,
+        bad,
+        { ok: true }
+      ])
+      await host.serialize(S, () => lifetime.stopAgent(S, { cause: 'evict', resting: true }))
+      expect([await attach('acct-a'), await attach('acct-b')]).toMatchObject([bad, { ok: true }])
     } finally {
       await rig.dispose()
     }
