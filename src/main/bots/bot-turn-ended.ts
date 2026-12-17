@@ -71,6 +71,7 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
       getOrchestrationDb: () => runtime.getOrchestrationDb(),
+      getExistingOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
       listAutomationRuns: () => runtime.listAutomationRuns(),
       showAutomation: (id) => runtime.showAutomation(id),
       lookAround: {
@@ -92,12 +93,6 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       import('./bot-active-work-read').then(({ readBotActiveWork }) =>
         readBotActiveWork(runtime, botId, scope, agent)
       ),
-    endedTurns: async (sessionId) =>
-      (
-        await (
-          await (await import('./bot-chat-session')).requireStructuredHost(runtime)
-        ).journalReads(sessionId)
-      ).endedTurnCount(),
     bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
     routeIdleItems: (botId, sessionId, candidates) => {
       const bot = bots.byId(botId)

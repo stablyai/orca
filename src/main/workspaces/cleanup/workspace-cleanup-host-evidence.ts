@@ -4,13 +4,8 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import { summaryHostId } from './workspace-cleanup-folder-membership'
 import { listClientUnsavedEditorWorktreeIds } from './workspace-cleanup-client-unsaved-editors'
-import { runtimeVisibleRepos } from '../../runtime/workspaces/catalog/runtime-visible-catalog'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import type { Repo } from '../../../shared/repository/repo-types'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type { AgentStatusState } from '../../../shared/agent-status/contracts/agent-status-types'
 import {
@@ -48,18 +43,9 @@ import {
   toWorktreeReviewView
 } from './workspace-cleanup-bot-review-holds'
 
-const DAY_MS = 24 * 60 * 60 * 1000
+export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-rules-state'
 
-/** Repos whose checkouts this process owns; a host served by its own orcad is that server's to clean. */
-export function listWorkspaceCleanupOwnedRepos(store: RuntimeStore): Map<string, Repo> {
-  const repos = new Map<string, Repo>()
-  for (const repo of runtimeVisibleRepos(store)) {
-    if (isRepoOnCatalogHost(repo) && !isFolderRepo(repo)) {
-      repos.set(repo.id, repo)
-    }
-  }
-  return repos
-}
+const DAY_MS = 24 * 60 * 60 * 1000
 
 export function isOwnedCleanupSummary(
   summary: RuntimeWorktreePsSummary,
