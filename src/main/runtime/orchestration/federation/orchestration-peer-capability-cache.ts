@@ -108,6 +108,10 @@ export class OrchestrationPeerCapabilityCache {
       capabilities: new Set(status.capabilities ?? []),
       negativeExpiresAt: this.now() + this.negativeTtlMs
     })
+    const existing = this.knownSupport(args.peerFingerprint, status.runtimeId, args.capability)
+    if (existing) {
+      return existing
+    }
     this.store(args.peerFingerprint, status.runtimeId, args.capability, supported)
     return { runtimeEpoch: status.runtimeId, supported, cached: false }
   }
@@ -190,12 +194,13 @@ export class OrchestrationPeerCapabilityCache {
     if (this.peers.peek(peerFingerprint) !== generation) {
       return false
     }
+    const previous = this.latestEpochs.get(peerFingerprint)
     const observedSequence = this.observedSequences.get(peerFingerprint) ?? 0
     if (sequence < observedSequence) {
-      return false
+      // Same runtime epoch means the peer did not restart; keep the higher observed sequence.
+      return previous === runtimeEpoch
     }
     this.observedSequences.set(peerFingerprint, sequence)
-    const previous = this.latestEpochs.get(peerFingerprint)
     if (previous === runtimeEpoch) {
       return true
     }

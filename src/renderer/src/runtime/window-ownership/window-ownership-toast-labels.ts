@@ -54,6 +54,18 @@ export function moveFailedMessage(notice: OwnershipMoveFailedNotice): string {
       'Archived workspaces cannot be opened in a new window'
     )
   }
+  if (notice.reason === 'unsaved_browser_page') {
+    return translate(
+      'window.ownership.moveFailedUnsavedBrowserPage',
+      'This window has unsaved browser changes'
+    )
+  }
+  if (notice.reason === 'other_window_unsaved_browser_page') {
+    return translate(
+      'window.ownership.moveFailedOtherWindowUnsavedBrowserPage',
+      'Another window has unsaved browser changes'
+    )
+  }
   return translate('window.ownership.moveFailedTitle', 'Could not move workspace to window')
 }
 
@@ -66,6 +78,7 @@ export function formatBotClaimRefusal(
       return t('bots.windowMenu.busy', 'Bot is already moving between windows.')
     case 'item_not_found':
       return t('bots.windowMenu.notFound', 'Bot is no longer available.')
+    case 'host_outdated':
     case 'workspace_archived':
     case 'group_unsupported':
     case 'folder_project_unsupported':

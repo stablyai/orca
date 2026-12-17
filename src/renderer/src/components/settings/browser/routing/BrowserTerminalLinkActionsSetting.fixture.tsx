@@ -1,10 +1,10 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { useAppStore } from '../../../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BrowserTerminalLinkActionsSetting } from './BrowserTerminalLinkActionsSetting'
 import { appStoreActions } from '@/store/actions'
 
 function LinkClicksFixture(): React.JSX.Element | null {
-  const settings = useAppStore((state) => state.settings)
+  const settings = useAppStoreKey('settings')
   const updateSettings = appStoreActions.updateSettings
   if (!settings) {
     return null

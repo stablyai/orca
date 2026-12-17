@@ -1,11 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { onWorkspaceCleanupRunFinished } from '@/components/workspace-cleanup/events/workspace-cleanup-run-finished-window-event'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   readRuntimeHostContact,
-  runtimeHostContactRegainedSince,
-  subscribeRuntimeHostContactRegained,
   type RuntimeHostContact
 } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { findLastVisitedLiveWorkspaceId } from '@/store/slices/ui/workspace-navigation-history'
@@ -24,6 +22,7 @@ import type { AiVaultSessionResumeTargetState } from '../session-actions/ai-vaul
 
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { translate } from '@/i18n/i18n'
+import { noteAiVaultHostScopeChosen } from './ai-vault-host-scope-choice'
 import type { Translate } from '@/i18n/use-translate'
 
 export type AiVaultHostScopeOption = {
@@ -86,6 +85,7 @@ export function useAiVaultExecutionHostScope(args: {
 
   const handleExecutionHostScopeChange = useCallback(
     (nextScope: ExecutionHostScope) => {
+      noteAiVaultHostScopeChosen(nextScope)
       userChangedHostScopeRef.current = nextScope !== defaultExecutionHostScope
       setExecutionHostScope(nextScope)
     },
@@ -106,7 +106,7 @@ export function useAiVaultPanelHostScope(
 ): ReturnType<typeof useAiVaultExecutionHostScope> & {
   hostScopeOptions: AiVaultHostScopeOption[]
 } {
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const runtimeHostOptions = useMemo(
     () => buildRuntimeAiVaultHostScopeOptions(runtimeEnvironments),
     [runtimeEnvironments]
@@ -116,8 +116,8 @@ export function useAiVaultPanelHostScope(
     [runtimeHostOptions]
   )
   // Why: closing the last tab leaves no workspace, which says nothing about the host; keep the last one's (#40727).
-  const navHistory = useAppStore((s) => s.worktreeNavHistory)
-  const navHistoryIndex = useAppStore((s) => s.worktreeNavHistoryIndex)
+  const navHistory = useAppStoreKey('worktreeNavHistory')
+  const navHistoryIndex = useAppStoreKey('worktreeNavHistoryIndex')
   const lastVisitedWorkspaceId = useMemo(
     () =>
       workspaceId === null
@@ -254,82 +254,4 @@ export function sameRuntimeHostContacts(
     }
   }
   return true
-}
-
-/** Rescans once when contact is regained with a host the shown scan could not reach, after that scan was requested. */
-function useAiVaultRuntimeHostRecoveryRefresh(
-  runtimeHostIssueContacts: RuntimeHostContacts | undefined,
-  refresh: (args: { background: boolean; force: boolean }) => Promise<void>
-): void {
-  useEffect(() => {
-    if (!runtimeHostIssueContacts) {
-      return undefined
-    }
-    const rescan = (): void => void refresh({ background: true, force: false })
-    // Contact regained while the scan ran counts too.
-    for (const [environmentId, contact] of runtimeHostIssueContacts) {
-      if (runtimeHostContactRegainedSince(contact, environmentId)) {
-        rescan()
-        return undefined
-      }
-    }
-    const unsubscribes: (() => void)[] = []
-    const stop = (): void => unsubscribes.splice(0).forEach((unsubscribe) => unsubscribe())
-    for (const environmentId of runtimeHostIssueContacts.keys()) {
-      unsubscribes.push(
-        subscribeRuntimeHostContactRegained(environmentId, () => {
-          stop()
-          rescan()
-        })
-      )
-    }
-    return stop
-  }, [runtimeHostIssueContacts, refresh])
-}
-
-export function useAiVaultSessionHostRefreshEvents(
-  error: string | null,
-  refresh: (args: { background: boolean; force: boolean }) => Promise<void>,
-  runtimeHostIssueContacts: RuntimeHostContacts | undefined
-): void {
-  const sshConnectedGeneration = useAppStore((s) => s.sshConnectedGeneration)
-  const sshGenerationRef = useRef(sshConnectedGeneration)
-  useEffect(() => {
-    if (sshConnectedGeneration <= sshGenerationRef.current) {
-      return
-    }
-    sshGenerationRef.current = sshConnectedGeneration
-    if (error !== null) {
-      void refresh({ background: true, force: false })
-    }
-  }, [sshConnectedGeneration, error, refresh])
-
-  useAiVaultRuntimeHostRecoveryRefresh(runtimeHostIssueContacts, refresh)
-
-  // Refocus checks the shared host cache without forcing another transcript scan.
-  useEffect(() => {
-    const onRefocus = (): void => {
-      if (document.visibilityState !== 'visible') {
-        return
-      }
-      void refresh({ background: true, force: false })
-    }
-    const unsubscribeWindowFocus = window.api.aiVault.onWindowFocused?.(onRefocus)
-    document.addEventListener('visibilitychange', onRefocus)
-    return () => {
-      unsubscribeWindowFocus?.()
-      document.removeEventListener('visibilitychange', onRefocus)
-    }
-  }, [refresh])
-
-  // Workspace cleanup can delete transcripts of deleted workspaces while this list is open.
-  useEffect(
-    () =>
-      onWorkspaceCleanupRunFinished(({ run }) => {
-        if ((run.chatHistory?.deleted ?? 0) > 0) {
-          void refresh({ background: true, force: false })
-        }
-      }),
-    [refresh]
-  )
 }

@@ -183,11 +183,23 @@ async function openAntigravityRpcHarness(options: HarnessOptions) {
       })
     )
     agent.on('authenticate', (req) => agent.reply(req, {}))
+    const listedModels = {
+      currentModelId: 'gemini-4-neon-high',
+      availableModels: [{ modelId: 'gemini-4-neon-high', name: 'Gemini 4 Neon (High)' }]
+    }
     agent.on('session/new', (req) =>
-      agent.reply(req, { sessionId: NATIVE_SESSION, configOptions: modeConfigOptions() })
+      agent.reply(req, {
+        sessionId: NATIVE_SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     agent.on('session/resume', (req) =>
-      agent.reply(req, { sessionId: NATIVE_SESSION, configOptions: modeConfigOptions() })
+      agent.reply(req, {
+        sessionId: NATIVE_SESSION,
+        models: listedModels,
+        configOptions: modeConfigOptions()
+      })
     )
     agent.on('session/set_config_option', (req) =>
       agent.reply(req, { configOptions: modeConfigOptions() })

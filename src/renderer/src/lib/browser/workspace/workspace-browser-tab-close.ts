@@ -1,4 +1,7 @@
+import { isFrameDrawnServerWorkspace } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { serverLayoutApplyRoute } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import { useAppStore } from '@/store/index'
+import { findWorkspace } from '@/store/slices/browser/pages/browser-page-records'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
 import { runtimeEnvironmentIdForWorkspaceOwner } from '../../workspace/ownership/resolve-owner'
 import { warnAmbiguousOwnerOnce } from '../../workspace/ownership/ambiguous-owner-warning'
@@ -15,20 +18,37 @@ export function closeWorkspaceBrowserTab(worktreeId: string, workspaceId: string
   const state = useAppStore.getState()
   const { closeBrowserTab, closeUnifiedTab } = state
   const owner = runtimeEnvironmentIdForWorkspaceOwner(state, { workspaceId: worktreeId })
-  // Why: only a pageless host mirror is closed by the worktree's owner; pages name their own.
-  if (
-    owner.kind === 'ambiguous' &&
-    (state.browserPagesByWorkspace[workspaceId] ?? []).length === 0
-  ) {
+  const pageless = (state.browserPagesByWorkspace[workspaceId] ?? []).length === 0
+  if (owner.kind === 'ambiguous' && pageless) {
     warnAmbiguousOwnerOnce(worktreeId, 'close a browser tab on its host')
     return REFUSED_CLOSE_PLAN
   }
+  const environmentId = owner.kind === 'resolved' ? owner.environmentId : null
+  const workspace =
+    environmentId && isFrameDrawnServerWorkspace(environmentId, worktreeId)
+      ? findWorkspace(state.browserTabsByWorktree, workspaceId)
+      : null
+  const isDesktopOnly =
+    (workspace?.worktreeId === worktreeId && workspace.clientHost?.desktopOnly === true) ||
+    (environmentId !== null &&
+      isFrameDrawnServerWorkspace(environmentId, worktreeId) &&
+      (serverLayoutApplyRoute(environmentId, worktreeId)
+        ?.serverLayout?.()
+        ?.browserTabs.some(
+          (entry) => entry.id === workspaceId && entry.clientHost?.desktopOnly === true
+        ) ??
+        false))
+  const focusedEnvironmentId = isDesktopOnly
+    ? null
+    : pageless || workspace?.worktreeId === worktreeId
+      ? environmentId
+      : null
   const plan = closeBrowserWorkspaceTabOnHosts({
     state,
     worktreeId,
     workspaceId,
     visibleTabId: tabId ?? workspaceId,
-    focusedEnvironmentId: owner.kind === 'resolved' ? owner.environmentId : null
+    focusedEnvironmentId
   })
   // Cleanup closes must preserve workspace selection at both teardown sites.
   const cleanupOptions =

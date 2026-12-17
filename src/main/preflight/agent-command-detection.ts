@@ -1,3 +1,4 @@
+import { hasCachedPersistedWindowsPath } from '../pty/environment/windows-environment-path'
 import { SshHostNotServedError } from '../providers/ssh-host-not-served-error'
 import { detectWslCommandsOnPath } from '../ipc/preflight/preflight-wsl-agent-detection'
 import { detectCommandsInInstallDirs } from '../../shared/agent-launch/installation/local-agent-install-dir-detection'
@@ -15,7 +16,7 @@ export async function detectAgentCommandsOnHost(
   options: {
     connectionId?: string | null
     context?: PreflightRuntimeContext
-    refreshWslGuestEnv?: boolean
+    useCachedPathOnly?: boolean
   } = {}
 ): Promise<Set<string>> {
   if (options.connectionId) {
@@ -24,13 +25,16 @@ export async function detectAgentCommandsOnHost(
   const context = options.context
   const wslTarget = getPreflightWslTarget(context)
   if (wslTarget) {
-    return detectWslCommandsOnPath(wslTarget, commands, {
-      refreshLoginPath: options.refreshWslGuestEnv
-    })
+    return detectWslCommandsOnPath(wslTarget, commands)
   }
+  // Passive scans reuse even expired snapshots, but a registry change invalidates the snapshot.
+  const envOptions =
+    options.useCachedPathOnly && hasCachedPersistedWindowsPath()
+      ? { useCachedWindowsPathOnly: true }
+      : undefined
   // Bounded directory scans avoid repeated probes for missing commands (#34636).
   const onPathCommands = await findCommandsOnLocalPath(commands, {
-    env: buildLocalPreflightEnv()
+    env: await buildLocalPreflightEnv(undefined, envOptions)
   })
   // A path was already checked directly; the install-dir fallback would count any absolute path as found.
   const missedCommands = commands.filter(
@@ -41,8 +45,10 @@ export async function detectAgentCommandsOnHost(
   // The batch includes the fallback's PATH normalization and Windows executable names.
   const installDirCommands = await detectCommandsInInstallDirs(
     missedCommands,
-    guestMounts.length > 0 ? buildLocalPreflightEnv(guestMounts)?.PATH : undefined,
-    { skipPathSearch: true }
+    guestMounts.length > 0
+      ? (await buildLocalPreflightEnv(guestMounts, envOptions))?.PATH
+      : undefined,
+    { skipPathSearch: true, useCachedCodexAppDirs: options.useCachedPathOnly }
   )
   const foundCommands = new Set(
     commands.filter((cmd) => onPathCommands.has(cmd) || installDirCommands.has(cmd))

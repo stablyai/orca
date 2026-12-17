@@ -1,15 +1,16 @@
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import React from 'react'
 import { Server, ServerOff } from 'lucide-react'
 
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import {
   isNeverAskedRuntimeHostEntry,
   runtimeHostMarkState,
   type RuntimeHostMarkState
 } from '@/runtime/hosts/connections/runtime-host-mark-state'
-import { useAppStoreKeys2When } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentById } from '@/runtime/hosts/runtime-environment-catalog-index'
 import type { WslHostConnectionState } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
@@ -29,11 +30,10 @@ export function useRuntimeHostMarkState(
     isNeverAskedRuntimeHostEntry
   )
   // WSL hosts only: SSH and paired servers keep their marks. Undefined: not on a WSL host.
-  const wslState = useAppStoreKeys2When(
+  const wslState = useAppStoreFieldsWhen(
     Boolean(environmentId),
-    'runtimeEnvironments',
-    'wslHostStatuses',
-    (runtimeEnvironments, wslHostStatuses): WslHostConnectionState | 'none' | undefined => {
+    ['runtimeEnvironments', 'wslHostStatuses'],
+    ({ runtimeEnvironments, wslHostStatuses }): WslHostConnectionState | 'none' | undefined => {
       // Keyed lookup; the WSL gate keeps a host whose WSL link is hidden by a conflict on its own mark.
       const environment = environmentId
         ? runtimeEnvironmentById(runtimeEnvironments, environmentId)
@@ -108,11 +108,13 @@ function markTooltip(state: RuntimeHostMarkState, hostLabel: string | null, t: T
 export function WorktreeCardRuntimeHostMark({
   hostId,
   disconnected,
-  hostLabel
+  hostLabel,
+  className
 }: {
   hostId: ExecutionHostId | null
   disconnected: boolean
   hostLabel: string | null
+  className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const host = hostId ? parseExecutionHostId(hostId) : null
@@ -123,7 +125,10 @@ export function WorktreeCardRuntimeHostMark({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="shrink-0 inline-flex items-center" data-runtime-host-mark={state}>
+        <span
+          className={cn('shrink-0 inline-flex items-center', className)}
+          data-runtime-host-mark={state}
+        >
           {/* This surface shows runtime state passively; reconnect controls belong to host management. */}
           {state === 'disconnected' ? (
             <ServerOff className="size-3 text-destructive" />

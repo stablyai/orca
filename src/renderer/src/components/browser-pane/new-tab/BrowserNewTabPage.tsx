@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Globe } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
-import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
 import { useWorktreeById } from '@/store/workspaces/selection/use-selected-worktree'
 import {
@@ -126,7 +126,7 @@ function BrowserNewTabPageLayout({
   importTarget?: BrowserNewTabImportTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const browserUrlHistory = useAppStore((s) => s.browserUrlHistory)
+  const browserUrlHistory = useAppStoreKey('browserUrlHistory')
   const removeBrowserHistoryEntry = appStoreActions.removeBrowserHistoryEntry
   const restoreBrowserHistory = appStoreActions.restoreBrowserHistory
   const suggested = useMemo(

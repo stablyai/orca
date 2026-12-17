@@ -55,7 +55,8 @@ export function registerPreflightHandlers(
     'preflight:check',
     async (
       _event,
-      args?: PreflightRuntimeContext & PreflightWake & { force?: boolean }
+      args?: PreflightRuntimeContext &
+        PreflightWake & { force?: boolean; reuseWslHostedCli?: boolean }
     ): Promise<PreflightStatus> => {
       return runPreflightAct(args, () => runPreflightCheck(args?.force, args))
     }
@@ -87,9 +88,8 @@ export function registerPreflightHandlers(
         ? { previousAgents: args.backgroundPreviousAgents }
         : undefined
       if (background) {
-        // Background revalidation keeps an existing usable cache; bypass deferRefusedPreflight to avoid idle WSL polling.
+        // Background revalidation keeps an existing usable cache and never spawns wsl.exe probes.
         const host: AgentDetectionHost = { kind: 'local', context: args }
-        await assertAgentDetectionHostRunning(host)
         return refreshAgentsOnHost(host, detectionOptions(args), false, background)
       }
       return runPreflightAct(args, async () => {

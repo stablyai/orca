@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import type { PreloadApi } from '../../api-types'
 import {
   BROWSER_EXTENSION_INSTALL_PROMPT_CLOSED_CHANNEL,
@@ -22,18 +23,14 @@ export const browserExtensionWebStoreApi = {
       _event: Electron.IpcRendererEvent,
       request: BrowserExtensionInstallPromptRequest
     ): void => callback(request)
-    ipcRenderer.on(BROWSER_EXTENSION_INSTALL_PROMPT_REQUESTED_CHANNEL, listener)
-    return () =>
-      ipcRenderer.removeListener(BROWSER_EXTENSION_INSTALL_PROMPT_REQUESTED_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_EXTENSION_INSTALL_PROMPT_REQUESTED_CHANNEL, listener)
   },
   onExtensionInstallPromptClosed: (
     callback: (event: { requestId: string }) => void
   ): (() => void) => {
     const listener = (_event: Electron.IpcRendererEvent, data: { requestId: string }): void =>
       callback(data)
-    ipcRenderer.on(BROWSER_EXTENSION_INSTALL_PROMPT_CLOSED_CHANNEL, listener)
-    return () =>
-      ipcRenderer.removeListener(BROWSER_EXTENSION_INSTALL_PROMPT_CLOSED_CHANNEL, listener)
+    return subscribeToIpc(BROWSER_EXTENSION_INSTALL_PROMPT_CLOSED_CHANNEL, listener)
   },
   respondExtensionInstallPrompt: (
     response: BrowserExtensionInstallPromptResponse

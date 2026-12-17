@@ -132,6 +132,10 @@ When Orca uses its bash integration wrapper, it starts bash with `--rcfile` inst
 
 To open a different shell, choose **Custom shell** under [Settings → Terminal → Default shell](/docs/settings). Under **Advanced → Shell arguments / Custom args**, keep **-l (default)** for a login shell or enter replacement arguments one per line (for example, `--rcfile` and its path on separate lines) for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
 
+## Shell history
+
+To use your shell's usual history in new terminals instead of workspace-specific history, turn off **Settings → Terminal → Advanced → Save shell history by workspace**. Existing terminals keep their current behavior.
+
 ## Windows shell
 
 Under [Settings → Terminal](/docs/settings), choose PowerShell, Command Prompt, Git Bash when installed, or **Custom shell**. For a custom shell, enter the full executable path, such as `C:\msys64\usr\bin\zsh.exe`. Enter optional arguments one per line, for example `-l`. The custom shell applies to new local interactive panes.
