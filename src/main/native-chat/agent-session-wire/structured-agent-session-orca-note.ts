@@ -127,28 +127,40 @@ export function createAutomaticSwitchNoteWriter(
     ): Promise<boolean> => {
       if (!('reasons' in result)) {
         const text =
-          result.movedFrom && result.movedTo
+          result.movedFrom &&
+          result.movedTo &&
+          (result.onwardCause ?? 'signed-out') === 'signed-out'
             ? automaticAccountSwitchOnwardMovedText(result.movedFrom, result.movedTo)
             : result.movedTo
               ? automaticSwitchMovedToSentence(result.movedTo)
               : `Switched this host to the next ${label} account automatically.`
         for (const cut of result.handled?.length ? result.handled : [result]) {
           if (isOpen(cut.id)) {
-            const key = noteKey(cut.id, cut.cut, result.hop)
-            if (await write(cut.id, cut.cut, text, result.hop)) {
+            const hop = result.handledHops
+              ? result.handledHops.get(automaticSwitchCutIdentity(cut.id, cut.cut))
+              : result.hop
+            const key = noteKey(cut.id, cut.cut, hop)
+            if (await write(cut.id, cut.cut, text, hop)) {
               pendingMoved.delete(key)
             } else {
               pendingMoved.set(key, {
                 id: cut.id,
                 cut: cut.cut,
                 text,
-                ...(result.hop !== undefined ? { hop: result.hop } : {})
+                ...(hop !== undefined ? { hop } : {})
               })
             }
           }
         }
         for (const { cut, reason, onwardFrom, hop, profiles } of result.skippedReasons ?? []) {
-          if (canWriteReason(cut)) {
+          if (
+            canWriteReason(cut) &&
+            !(
+              cut.cut.switchOnly ||
+              cut.onward?.cause === 'prediction-denied' ||
+              (cut.onward && !onwardFrom && reason === 'no-other-account')
+            )
+          ) {
             const text = onwardFrom
               ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
               : reasonText(reason, label, profiles, cut)
@@ -173,7 +185,14 @@ export function createAutomaticSwitchNoteWriter(
       // A cut still waiting has no reason yet, so the sweep must not back off from it.
       let ok = !result.deferred?.length
       for (const { cut, reason, onwardFrom, hop, profiles } of result.reasons) {
-        if (canWriteReason(cut)) {
+        if (
+          canWriteReason(cut) &&
+          !(
+            cut.cut.switchOnly ||
+            cut.onward?.cause === 'prediction-denied' ||
+            (cut.onward && !onwardFrom && reason === 'no-other-account')
+          )
+        ) {
           const text = onwardFrom
             ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
             : reasonText(reason, label, profiles, cut)

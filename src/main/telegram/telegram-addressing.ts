@@ -2,8 +2,11 @@
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorContextItem } from '../../shared/connectors/connector-cloud-contract'
 import { escapeRegex } from '../../shared/text/regex-escaping'
+import type { OwnerPlaceTarget } from '../local-connectors/admission'
 import type { TelegramCallbackQuery, TelegramChatType, TelegramMessage } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
+
+export const telegramReplyAccount = (id: string): string => `telegram:${id}`
 
 export type TelegramBotRef = Pick<
   TelegramBotCredential,
@@ -66,13 +69,70 @@ export type TelegramRouteDecision =
       messageThreadId?: number
       replyToMessageId?: number
       text: string
+      /** Lets the next message try again when this notice could not be sent. */
+      unsent?: () => void
     }
+
+export function isPrivateTelegramChatId(chatId: number | string): boolean {
+  if (typeof chatId === 'number') {
+    return Number.isSafeInteger(chatId) && chatId > 0
+  }
+  const trimmed = chatId.trim()
+  if (!/^[+-]?\d+$/.test(trimmed)) {
+    return false
+  }
+  const parsed = Number(trimmed)
+  return Number.isSafeInteger(parsed) && parsed > 0
+}
 
 export function telegramConversationExternalId(t: TelegramConversationTarget): string {
   const base = `telegram:${t.telegramBotId}:${t.chatId}:${t.kind}`
   return t.kind === 'dm'
     ? base
     : `${base}:${t.kind === 'topic' ? (t.threadId ?? 0) : (t.rootMessageId ?? 0)}`
+}
+
+/** Resolves the most recently used paired owner DM destination for proactive Telegram posts. */
+export async function resolveTelegramOwnerPlace(
+  botsCache: ReadonlyMap<string, TelegramBotCredential>,
+  credentialStore: { listBots(): Promise<readonly TelegramBotCredential[]> },
+  stateStore: {
+    listPeople(telegramBotId: string): readonly { userId: string; lastSeenAt: number }[]
+  },
+  botId: string
+): Promise<OwnerPlaceTarget | null> {
+  const byId = new Map<string, TelegramBotCredential>()
+  const eligible = (c: TelegramBotCredential) =>
+    c.botId === botId && Boolean(c.ownerUserId && isPrivateTelegramChatId(c.ownerUserId))
+  for (const cred of botsCache.values()) {
+    if (eligible(cred)) {
+      byId.set(cred.telegramBotId, cred)
+    }
+  }
+  for (const cred of await credentialStore.listBots().catch(() => [])) {
+    if (eligible(cred) && !byId.has(cred.telegramBotId)) {
+      byId.set(cred.telegramBotId, cred)
+    }
+  }
+  let best: OwnerPlaceTarget | null = null
+  for (const cred of byId.values()) {
+    const lastUsedAt =
+      stateStore.listPeople(cred.telegramBotId).find((p) => p.userId === cred.ownerUserId)
+        ?.lastSeenAt ?? 0
+    if (!best || lastUsedAt > best.lastUsedAt) {
+      best = {
+        source: 'telegram',
+        externalId: telegramConversationExternalId({
+          telegramBotId: cred.telegramBotId,
+          chatId: Number(cred.ownerUserId!),
+          kind: 'dm'
+        }),
+        label: 'your Telegram DM',
+        lastUsedAt
+      }
+    }
+  }
+  return best
 }
 
 export function parseTelegramConversationExternalId(id: string): TelegramConversationTarget | null {
@@ -171,3 +231,34 @@ export function parseTelegramCallbackDecision(
     ? { ...base, action: 'prompt', token, optionIndex }
     : { kind: 'ignore' }
 }
+
+export const telegramGreetingNotice = (
+  botRef: TelegramBotRef,
+  chatId: number,
+  name: string,
+  botName: string,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId,
+  ...(messageThreadId !== undefined ? { messageThreadId } : {}),
+  text: `Hi ${name}! Send me a message anytime to ask ${botName}.`
+})
+
+export const telegramTurnAwayNotice = (
+  botRef: TelegramBotRef,
+  msg: TelegramMessage,
+  text: string,
+  unsent: () => void,
+  messageThreadId?: number
+): TelegramRouteDecision => ({
+  kind: 'notice',
+  botRef,
+  chatId: msg.chat.id,
+  chatType: msg.chat.type,
+  messageThreadId,
+  replyToMessageId: msg.message_id,
+  text,
+  unsent
+})

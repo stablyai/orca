@@ -2,11 +2,12 @@
 
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join } from 'node:path'
+import { posix, win32 } from 'node:path'
 import { parse as parseToml } from 'smol-toml'
 import { z } from 'zod'
+import { resolveAbsoluteDirOverride } from '../../shared/file-access/absolute-dir-override'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { resolveGrokHomeDir } from '../../shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
 import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
 
 export type GrokUnifiedFeed = 'unified' | 'unified-alpha'
@@ -27,20 +28,15 @@ const grokConfigSchema = lazyZodSchema(() =>
   })
 )
 
-export function mapUnifiedGrokChannel(
-  channel: string,
-  explicitOnly = false
-): GrokUnifiedFeed | null {
+function mapUnifiedGrokChannel(channel: string): GrokUnifiedFeed | null {
   switch (channel.trim().toLowerCase()) {
     case 'unified':
     case 'unified-stable':
+    case 'stable':
       return 'unified'
     case 'unified-alpha':
-      return 'unified-alpha'
-    case 'stable':
-      return explicitOnly ? null : 'unified'
     case 'alpha':
-      return explicitOnly ? null : 'unified-alpha'
+      return 'unified-alpha'
     default:
       return null
   }
@@ -73,28 +69,53 @@ async function readGrokCliTable(
   }
 }
 
-export async function readGrokChannelPolicy(
+export function grokConfigLocations(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+  platform: NodeJS.Platform = process.platform
+): {
+  grokHome: string
+  requirementFiles: string[]
+  managedFiles: string[]
+  userConfigFile: string
+} {
+  const readEnv = (name: string) => readEnvironmentVariable(env, name, platform)?.trim()
+  const homeDir =
+    platform === 'win32'
+      ? readEnv('USERPROFILE') || readEnv('HOME') || homedir()
+      : readEnv('HOME') || readEnv('USERPROFILE') || homedir()
+  const joinPath = (base: string, ...parts: string[]) =>
+    platform === 'win32' && (!base.startsWith('/') || base.startsWith('//'))
+      ? win32.join(base, ...parts)
+      : posix.join(base, ...parts)
+  const grokHome = resolveAbsoluteDirOverride(
+    readEnv('GROK_HOME'),
+    joinPath(homeDir, '.grok'),
+    platform
+  )
+  // Fleet mirrors (`artifact_base`) and mandatory channel pins live in managed/requirements files.
+  return {
+    grokHome,
+    requirementFiles: [
+      ...(platform !== 'win32' ? ['/etc/grok/requirements.toml'] : []),
+      joinPath(grokHome, 'requirements.toml')
+    ],
+    managedFiles: [
+      ...(platform !== 'win32' ? ['/etc/grok/managed_config.toml'] : []),
+      joinPath(grokHome, 'managed_config.toml')
+    ],
+    userConfigFile: joinPath(grokHome, 'config.toml')
+  }
+}
+
+async function readGrokChannelPolicy(
   env: Readonly<Record<string, string | undefined>> = process.env,
   platform: NodeJS.Platform = process.platform
 ): Promise<{ artifactBase: boolean; channel: string | null }> {
-  const homeDir =
-    platform === 'win32'
-      ? env.USERPROFILE?.trim() || env.HOME?.trim() || homedir()
-      : env.HOME?.trim() || env.USERPROFILE?.trim() || homedir()
-  const grokHome = resolveGrokHomeDir(env, homeDir)
-  // Fleet mirrors (`artifact_base`) and mandatory channel pins live in managed/requirements files.
-  const requirementFiles = [
-    ...(platform !== 'win32' ? ['/etc/grok/requirements.toml'] : []),
-    join(grokHome, 'requirements.toml')
-  ]
-  const managedFiles = [
-    ...(platform !== 'win32' ? ['/etc/grok/managed_config.toml'] : []),
-    join(grokHome, 'managed_config.toml')
-  ]
+  const { requirementFiles, managedFiles, userConfigFile } = grokConfigLocations(env, platform)
   const [requirementTables, managedTables, userTable] = await Promise.all([
     Promise.all(requirementFiles.map(readGrokCliTable)),
     Promise.all(managedFiles.map(readGrokCliTable)),
-    readGrokCliTable(join(grokHome, 'config.toml'))
+    readGrokCliTable(userConfigFile)
   ])
   // Fleet mirrors (`artifact_base`) are honored only from managed/requirements files, not config.toml.
   if ([...requirementTables, ...managedTables].some((table) => table?.artifactBase)) {
@@ -105,7 +126,7 @@ export async function readGrokChannelPolicy(
   if (requirementChannel) {
     return { artifactBase: false, channel: requirementChannel }
   }
-  const override = env.GROK_UPDATE_CHANNEL?.trim()
+  const override = readEnvironmentVariable(env, 'GROK_UPDATE_CHANNEL', platform)?.trim()
   if (override) {
     return { artifactBase: false, channel: override }
   }
