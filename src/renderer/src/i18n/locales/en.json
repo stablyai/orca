@@ -25829,7 +25829,13 @@
         "composerMarkdownTitle": "Format Markdown as you type",
         "composerMarkdownCopy": "Preview formatting in the message box. The agent receives your original Markdown.",
         "composerMarkdownSearchMarkdown": "markdown",
-        "composerMarkdownSearchRichText": "rich text"
+        "composerMarkdownSearchRichText": "rich text",
+        "backgroundCompactionToggleLabel": "Toggle background compaction",
+        "backgroundCompactionTitle": "Background compaction",
+        "backgroundCompactionCopy": "Prepare context summaries while the agent works in Codex, Claude, and OpenCode 2.3.1+. Precomputed summaries count toward usage even if the chat ends before compacting.",
+        "backgroundCompactionSearchCompact": "compact",
+        "backgroundCompactionSearchBackground": "background",
+        "backgroundCompactionSearchContext": "context"
       },
       "voice": {
         "dictationLanguage": {

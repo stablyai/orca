@@ -48,6 +48,7 @@ export type {
 import {
   acpLaunchSettingsKey,
   resolveAcpLaunchUserOverrides,
+  withOpenCodeBackgroundCompactionEnv,
   type AcpLaunchInvocation,
   type AcpLaunchInvocationDeps,
   type AcpStructuredLaunch,
@@ -218,7 +219,17 @@ export function acpStructuredLaunchPart(
     const instructions = delivered.launch
     const visualsLoaded =
       skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
-    const launched = overlayLaunchEnvironment(afterSkill, process.platform, instructions?.env)
+    const withInstructions = overlayLaunchEnvironment(
+      afterSkill,
+      process.platform,
+      instructions?.env
+    )
+    const launched = withOpenCodeBackgroundCompactionEnv(withInstructions, {
+      agent: spec.agent,
+      version: launchedVersion,
+      backgroundCompaction: deps.backgroundCompaction,
+      inherited
+    })
     const { mcpServers, orcaMcpServerNames, toolsKey } = await launchMcp.resolveAcpLaunchMcpServers(
       spec,
       deps.dataDirectory,
