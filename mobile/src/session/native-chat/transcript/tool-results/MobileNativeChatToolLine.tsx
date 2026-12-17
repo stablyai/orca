@@ -134,7 +134,7 @@ function MobileNativeChatToolLineSheetHost({
       duration={duration}
       exitCode={call?.exitCode}
       command={copyCommand}
-      output={subagent ? subagent.answer : sheetOutput.text}
+      output={subagent ? (taskResult?.output ?? subagent.answer) : sheetOutput.text}
       outputLoading={sheetOutput.loading}
       openFile={openFile}
       copyOutputLabel={subagent ? t('chat.toolSheet.copyAnswer', 'Copy answer') : undefined}
