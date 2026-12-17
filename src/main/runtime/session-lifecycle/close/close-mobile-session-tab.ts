@@ -298,12 +298,8 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
       if (!committed) {
         return delegatedMobileSessionTabClose()
       }
-    } else if (!windowOwns(worktreeId) || !this.notifier?.closeSessionTab) {
-      if (!(await this.closeHeadlessEditorRow(worktreeId, tab, options.force))) {
-        throw new Error('runtime_unavailable')
-      }
     } else {
-      await this.notifier.closeSessionTab(tab.id, worktreeId)
+      await this.closeMobileEditorSessionTab(worktreeId, tab, options.force)
     }
     return finishCommittedClose()
   }
