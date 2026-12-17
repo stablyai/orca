@@ -219,22 +219,24 @@ describe('a pinned terminal in every POSIX shell', () => {
   }
 })
 
-describe('a pinned terminal whose startup files export the user’s own folder', () => {
+describe('a pinned terminal whose startup files export the user’s own folder and login', () => {
   for (const { name, fn, path } of posixShells.filter((shell) => shell.fn)) {
-    it.skipIf(!path)(`${name} still launches claude in the pinned folder`, () => {
+    it.skipIf(!path)(`${name} still launches claude on the pinned folder’s login`, () => {
       const root = makeRoot()
       const bin = join(root, 'bin')
       mkdirSync(bin)
       writeFileSync(
         join(bin, 'claude'),
-        '#!/bin/sh\nprintf "%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}"\n'
+        '#!/bin/sh\nprintf "%s|%s\\n" "${CLAUDE_CONFIG_DIR-<unset>}" "${ANTHROPIC_API_KEY-<none>}"\n'
       )
       chmodSync(join(bin, 'claude'), 0o755)
       const [homeA, homeB, own] = ['a', 'b', 'own'].map((home) => join(root, `claude-${home}`))
       const pointer = join(root, 'selected-host')
       writeFileSync(pointer, homeB)
       const exportOwn =
-        name === 'fish' ? `set -gx CLAUDE_CONFIG_DIR '${own}'` : `export CLAUDE_CONFIG_DIR='${own}'`
+        name === 'fish'
+          ? `set -gx CLAUDE_CONFIG_DIR '${own}'; set -gx ANTHROPIC_API_KEY startup-key`
+          : `export CLAUDE_CONFIG_DIR='${own}' ANTHROPIC_API_KEY=startup-key`
       const result = spawnSync(path!, ['-c', [fn, exportOwn, 'claude'].join('\n')], {
         env: pinnedEnv(
           pointer,
@@ -245,7 +247,7 @@ describe('a pinned terminal whose startup files export the user’s own folder',
         encoding: 'utf8'
       })
       expect(result.stderr).toBe('')
-      expect(outputLines(result.stdout)).toEqual([homeA])
+      expect(outputLines(result.stdout)).toEqual([`${homeA}|<none>`])
     })
   }
 })
