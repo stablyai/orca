@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import type * as DistroCatalog from '../discovery/distro-catalog'
 
-const wsl = vi.hoisted((): { listed: string[] } => ({ listed: [] }))
+const wsl = vi.hoisted((): { listed: string[]; probes: number } => ({ listed: [], probes: 0 }))
 
 // Only `wsl -l --running` is faked: the running-list cache, the stop windows and the notes are real.
 vi.mock('../discovery/distro-catalog', async (importOriginal) => {
@@ -12,40 +12,54 @@ vi.mock('../discovery/distro-catalog', async (importOriginal) => {
     ...(await importOriginal<typeof DistroCatalog>()),
     listRunningWslDistrosAsync: (
       options: Parameters<typeof DistroCatalog.listRunningWslDistrosAsync>[0]
-    ) => resolveRunningWslDistros(async () => [...wsl.listed], options)
+    ) =>
+      resolveRunningWslDistros(async () => {
+        wsl.probes += 1
+        return [...wsl.listed]
+      }, options)
   }
 })
 
 import {
   noteWslDistroMayHaveStopped,
+  noteWslDistroWoken,
   readSettledConfirmedRunningWslDistros
 } from '../discovery/wsl-background-distro-gate'
 import { readWslGuestIdentity } from '../execution/wsl-guest-process-identity'
 import { WSL_COMMAND_LOOP_ARGV0 } from '../execution/wsl-command-loop'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
+import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
+import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
+import { WslDistroNotRunningError } from './wsl-orcad-connection-errors'
 import { withStopFencedWslLivenessTransport } from './wsl-orcad-liveness-transport'
 import { openWslOrcadWatch, unverifiableWslOrcadWatch } from './wsl-orcad-watch'
 
 const describeOnPosix = process.platform === 'win32' ? describe.skip : describe
 
 /**
- * `wsl --terminate` while the identity read's loop self-test is in flight: the stop is heard, then
- * the loop's wsl.exe ends (exit 1 in Windows QA), and the pool falls back to a direct wsl.exe.
+ * How the stop reaches Orca when `wsl --terminate` lands during a loop self-test: its note (holder
+ * exit, bridge) before the loop's wsl.exe ends, one turn after it ends, or never.
  */
-function terminatedDuringSelfTest(distro: string) {
+type StopOrder = 'note-first' | 'note-after-exit' | 'no-note'
+
+/**
+ * `wsl --terminate` while the loop's self-test is in flight: the loop's wsl.exe ends (exit 1 in
+ * Windows QA), and the pool falls back to a direct wsl.exe.
+ */
+function terminatedDuringSelfTest(distro: string, order: StopOrder = 'note-first') {
   const spawned: string[] = []
   const spawn: PipedProcessSpawner = (spec) => {
     const args = [...(spec.args ?? [])]
     if (args.includes(WSL_COMMAND_LOOP_ARGV0)) {
       spawned.push('loop')
-      const loop = spawnChild(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
-        stdio: 'pipe'
-      })
-      loop.once('spawn', () => {
+      if (order === 'note-first') {
         noteWslDistroMayHaveStopped(distro)
-        loop.kill()
-      })
+      }
+      const loop = spawnChild(process.execPath, ['-e', 'process.exit(1)'], { stdio: 'pipe' })
+      if (order === 'note-after-exit') {
+        loop.once('close', () => setImmediate(() => noteWslDistroMayHaveStopped(distro)))
+      }
       return loop
     }
     spawned.push(args.slice(args.indexOf('--exec') + 1).join(' '))
@@ -117,5 +131,62 @@ describeOnPosix('WSL liveness transport and the stop fence', () => {
     )
     expect(identity).toBeNull()
     expect(spawned).toEqual([])
+  })
+
+  it('reads at once after a user reconnect woke the distro since the last stop', async () => {
+    noteWslDistroMayHaveStopped(distro)
+    // The reconnect's launch: no running list since the stop, and none needed.
+    noteWslDistroWoken(distro)
+    const probesBefore = wsl.probes
+    const { target, createTransport } = terminatedDuringSelfTest(distro)
+    const read = await withStopFencedWslLivenessTransport(
+      target,
+      async () => 'read',
+      () => 'refused',
+      createTransport
+    )
+    expect(read).toBe('read')
+    expect(wsl.probes).toBe(probesBefore)
+  })
+
+  for (const order of ['note-after-exit', 'no-note'] as const) {
+    it(`starts no fallback wsl.exe for a liveness read when the stop note is ${order}`, async () => {
+      const { target, spawned, createTransport } = terminatedDuringSelfTest(distro, order)
+      const identity = await withStopFencedWslLivenessTransport(
+        target,
+        (transport) => readWslGuestIdentity(transport, 1234),
+        () => null,
+        createTransport
+      )
+      expect(identity).toBeNull()
+      expect(spawned).toEqual(['loop'])
+    })
+
+    it(`starts no fallback wsl.exe for a no-boot connect when the stop note is ${order}`, async () => {
+      const { target, spawned, createTransport } = terminatedDuringSelfTest(distro, order)
+      const fence = openWslConnectStopFence(distro)
+      const base = createTransport(target)
+      try {
+        await expect(
+          execCommand(fenceTransportOnStop(base, fence), 'echo during')
+        ).rejects.toBeInstanceOf(WslDistroNotRunningError)
+        expect(spawned).toEqual(['loop'])
+      } finally {
+        fence.dispose()
+        base.dispose()
+      }
+    })
+  }
+
+  it('still runs a user command (unfenced) after its loop exits during the self-test', async () => {
+    const { target, spawned, createTransport } = terminatedDuringSelfTest(distro, 'no-note')
+    const base = createTransport(target)
+    try {
+      expect((await execCommand(base, 'echo user')).trim()).toBe('user')
+      expect(spawned).toHaveLength(2)
+      expect(spawned[0]).toBe('loop')
+    } finally {
+      base.dispose()
+    }
   })
 })

@@ -6,7 +6,8 @@
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import {
   readSettledConfirmedRunningWslDistros,
-  wasWslDistroLastSeenRunningSettled
+  wasWslDistroLastSeenRunningSettled,
+  wasWslDistroWokenSinceLastStop
 } from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { fenceTransportOnStop, openWslConnectStopFence } from './wsl-orcad-connect-stop-fence'
@@ -15,11 +16,13 @@ import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { confirmsRunning } from './wsl-orcad-liveness-evidence'
 
 /**
- * Whether `distro` runs past every stop heard so far, without a wsl.exe that could start it: the
- * last running list when it began after every stop settled, else a settled list read.
+ * Whether `distro` runs past every stop heard so far, without a wsl.exe that could start it: a
+ * wake since the last stop (a user's reconnect just started it), the last running list when it
+ * began after every stop settled, else a settled list read.
  */
 async function provenRunningPastStops(distro: string): Promise<boolean> {
   return (
+    wasWslDistroWokenSinceLastStop(distro) ||
     wasWslDistroLastSeenRunningSettled(distro) ||
     confirmsRunning(await readSettledConfirmedRunningWslDistros(distro), wslDistroHolderKey(distro))
   )

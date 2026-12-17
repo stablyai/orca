@@ -22,7 +22,10 @@ import {
 } from '../execution/wsl-command-loop-pool'
 import { uploadDirectoryIntoWsl, wslGuestSourcePath } from '../filesystem/wsl-directory-upload'
 import { resolveWslExecutablePath } from '../execution/wsl-executable-path'
-import { noteWslDistroLaunched } from '../discovery/wsl-background-distro-gate'
+import {
+  noteWslDistroLaunched,
+  noteWslDistroMayHaveStopped
+} from '../discovery/wsl-background-distro-gate'
 import { readWslDistroRegistryIdShared } from '../discovery/wsl-distro-registry-id'
 import { ORCAD_WSL_DISTRO_GUID_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 import {
@@ -124,6 +127,8 @@ export function createWslOrcadHostTransport(
           ...options.commandLoopTiming,
           spawnLoop: (marker) =>
             spawnWsl(['sh', '-c', WSL_COMMAND_LOOP_SCRIPT, WSL_COMMAND_LOOP_ARGV0, marker]),
+          // Why note here: the stop's own note (holder exit, bridge) can land after this, or never.
+          onSelfTestExit: () => noteWslDistroMayHaveStopped(target.distro),
           spawnRefused: (error) =>
             error instanceof WslDistroNotRunningError ||
             (error instanceof Error && error.name === 'AbortError')

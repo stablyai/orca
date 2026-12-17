@@ -33,6 +33,12 @@ export type WslCommandLoopPoolOptions = {
    * caller's own start meets the same refusal, so it neither counts as a failed self-test nor sticks.
    */
   spawnRefused?: (error: unknown) => boolean
+  /**
+   * A loop's wsl.exe ended during its self-test (not this pool's timeout kill, nor a guest without
+   * the tools): the distro may have stopped under it. Runs before the caller's own wsl.exe start,
+   * so a stop fence refuses that start even when no other note of the stop has arrived yet.
+   */
+  onSelfTestExit?: () => void
 }
 
 /** A cold first boot can outlast the self-test; later uses retry it at most twice, spaced out. */
@@ -45,6 +51,11 @@ function selfTestFailureIsTransient(error: unknown): boolean {
     return !(typeof code === 'number' && WSL_COMMAND_LOOP_UNSUPPORTED_GUEST_EXITS.includes(code))
   }
   return true
+}
+
+/** A self-test cut off by its wsl.exe ending, not by the timeout or a spawn error. */
+function selfTestEndedByExit(error: unknown): boolean {
+  return error instanceof Error && 'loopExitCode' in error && selfTestFailureIsTransient(error)
 }
 
 function isAbortError(error: unknown): boolean {
@@ -181,6 +192,9 @@ export function createWslCommandLoopPool(options: WslCommandLoopPoolOptions): Ws
         loop.kill()
         if (signal?.aborted) {
           throw createSshOperationAbortError()
+        }
+        if (selfTestEndedByExit(error)) {
+          options.onSelfTestExit?.()
         }
         noteSelfTestFailure(error, passesAtStart)
         return null
