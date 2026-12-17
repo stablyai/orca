@@ -75,7 +75,7 @@ export function createWindowsShellPathHydration(options: WindowsShellPathHydrati
           return false
         }
         if (defaultBash) {
-          seedDefaultGitBashAvailability(result.gitBashPath !== null)
+          seedDefaultGitBashAvailability(result.gitBashPath)
         }
         configure(result.shell, result.gitBashPath, result.fallback)
         return true

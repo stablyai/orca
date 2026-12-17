@@ -176,6 +176,7 @@ export function toLarkAppStatus(
     ...(state.ownerName ? { ownerName: state.ownerName } : {}),
     ...(state.groupMsgStatus ? { groupMsgStatus: state.groupMsgStatus } : {}),
     ...(state.appEnabled !== undefined ? { appEnabled: state.appEnabled } : {}),
+    ...(state.canSendReplies !== undefined ? { canSendReplies: state.canSendReplies } : {}),
     wsState: state.wsState,
     ...(state.wsFailureReason ? { wsFailureReason: state.wsFailureReason } : {}),
     ...(state.pairingCode ? { pairingCode: state.pairingCode } : {}),
@@ -246,7 +247,8 @@ export async function saveAndConnectLarkApp(
     botOpenId: probe.botOpenId,
     botName: probe.botName,
     groupMsgStatus: probe.groupMsgStatus,
-    ...(probe.appEnabled !== undefined && { appEnabled: probe.appEnabled })
+    ...(probe.appEnabled !== undefined && { appEnabled: probe.appEnabled }),
+    ...(probe.canSendReplies !== undefined && { canSendReplies: probe.canSendReplies })
   }
   if (!initialHost && !recovery) {
     throw new Error('lark_off')
@@ -267,7 +269,8 @@ export async function saveAndConnectLarkApp(
     stored.botOpenId === credInput.botOpenId &&
     stored.botName === credInput.botName &&
     stored.groupMsgStatus === credInput.groupMsgStatus &&
-    stored.appEnabled === credInput.appEnabled
+    stored.appEnabled === credInput.appEnabled &&
+    stored.canSendReplies === credInput.canSendReplies
   if (!storedMatches) {
     // A concurrent recovery can return its ready host without writing these credentials.
     signal?.throwIfAborted()
