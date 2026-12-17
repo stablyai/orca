@@ -248,7 +248,9 @@ function describeNextStep(stop: WorkerTurnStop, context: StopContext): string[] 
   }
   if (stop.settled === 'failed') {
     // A Task Orca put back to ready starts afresh; --retry-of also takes a local attempt's, keeping its retry chain.
-    const start = `orchestration worker-start --task ${taskId}${taskReady ? '' : ` --retry-of ${dispatchId}`}${retryFlags(context)}`
+    // A headless caller has no workspace, so it keeps --retry-of to inherit the attempt's placement.
+    const fresh = taskReady && !context.automationRetry
+    const start = `orchestration worker-start --task ${taskId}${fresh ? '' : ` --retry-of ${dispatchId}`}${retryFlags(context)}`
     if (stop.reason === 'never-ready') {
       return [
         `Its Dispatch is closed as failed. A retry (your Orca CLI's \`${start}\`, with the same placement and agent) starts a new agent, which helps when this one launch hung. If its screen below shows a sign-in, trust or other prompt, or this machine is overloaded, the retry stops at the same place, so tell the user instead.`,
