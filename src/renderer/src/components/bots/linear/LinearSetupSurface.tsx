@@ -21,19 +21,17 @@ export function LinearSetupSurface({
   useConnectorSetupOpen(true)
   const bot = useBots().find((candidate) => isSameBot(candidate, record.bot))
   const sawBotRef = useRef(false)
-  if (bot) {
-    sawBotRef.current = true
-  }
   // Its host listed its bots without it (or it vanished after being listed): the bot was deleted.
   const hostListed = useSyncExternalStore(subscribeToBotChanges, () =>
     readBotHostListed(record.bot.hostId)
   )
-  const gone = !bot && (hostListed || sawBotRef.current)
   useEffect(() => {
-    if (gone) {
+    if (bot) {
+      sawBotRef.current = true
+    } else if (hostListed || sawBotRef.current) {
       closeLinearSetup()
     }
-  }, [gone])
+  }, [bot, hostListed])
   const aside = useMemo(
     () => ({
       away: record.surface === 'pill',
