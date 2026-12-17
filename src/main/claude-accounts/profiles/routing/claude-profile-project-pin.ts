@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { writeFileAtomically } from '../../../filesystem/atomic-file-publication'
 import {
@@ -88,6 +88,8 @@ const accountPointer = (profilesDir: string, accountId: string): string =>
   join(profilesDir, `${ACCOUNT_POINTER_PREFIX}${accountId}`)
 
 const RETIRED_POINTER = 'unavailable'
+// Not absolute, so the shell's `claude` refuses; unlike a retired pointer, the next refresh replaces it.
+const UNREFRESHED_POINTER = 'unrefreshed'
 
 /** Removal retires the pointer; a launch that captured the account before removal must refuse
  *  rather than overwrite the refusal open panes still read. Account ids are never reused. */
@@ -134,23 +136,40 @@ export function publishClaudePointers(router: ClaudeProjectPinRouter, selectionH
     if (!name.startsWith(ACCOUNT_POINTER_PREFIX) || !router.savedAccount(accountId)) {
       continue
     }
+    const pointer = join(profilesDir, name)
     try {
-      if (readFileSync(join(profilesDir, name), 'utf8') !== RETIRED_POINTER) {
+      if (readFileSync(pointer, 'utf8') !== RETIRED_POINTER) {
         writeClaudeProjectPointer(router, accountId)
       }
     } catch (error) {
       console.warn('[claude-profile] Could not refresh a pinned account pointer:', error)
+      refuseUnrefreshedPointer(pointer)
     }
   }
 }
 
-/** Open panes pinned to a removed account keep its pointer, so it must refuse rather than read as
- *  empty, which runs System default. */
-export function retireClaudeProjectPointer(dataRoot: string, accountId: string): void {
-  const pointer = accountPointer(join(dataRoot, 'claude-profiles'), accountId)
-  if (existsSync(pointer)) {
-    writeClaudePointerFile(pointer, RETIRED_POINTER)
+/** A stale empty pointer would run whatever System default became, so open panes refuse until the
+ *  next refresh. Written in place, since the atomic rename is what may have failed. */
+function refuseUnrefreshedPointer(pointer: string): void {
+  try {
+    if (readFileSync(pointer, 'utf8') !== RETIRED_POINTER) {
+      writeFileSync(pointer, UNREFRESHED_POINTER, { mode: 0o600 })
+    }
+  } catch (error) {
+    console.warn('[claude-profile] Could not mark a pinned account pointer unrefreshed:', error)
   }
+}
+
+/** Open panes pinned to a removed account keep its pointer, so it must refuse rather than read as
+ *  empty, which runs System default. Returns a restore for a removal that then fails. */
+export function retireClaudeProjectPointer(dataRoot: string, accountId: string): () => void {
+  const pointer = accountPointer(join(dataRoot, 'claude-profiles'), accountId)
+  if (!existsSync(pointer)) {
+    return () => {}
+  }
+  const previous = readFileSync(pointer, 'utf8')
+  writeClaudePointerFile(pointer, RETIRED_POINTER)
+  return () => writeClaudePointerFile(pointer, previous)
 }
 
 export type ClaudeTerminalPin =

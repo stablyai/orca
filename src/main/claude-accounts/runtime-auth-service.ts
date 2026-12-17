@@ -64,6 +64,14 @@ export class ClaudeRuntimeAuthService {
         usageError: `WSL distro ${wsl.distro} is not running.`
       }
     }
+    if (!wsl) {
+      // A System default login change must reach pinned panes' pointers before their next `claude`.
+      try {
+        this.router.writePointer()
+      } catch (error) {
+        console.warn('[claude-runtime-auth] Could not refresh the Claude account pointers:', error)
+      }
+    }
     try {
       return await (wsl ? wsl.router.preparation(wsl.distro) : this.router.preparation())
     } catch (error) {

@@ -1,10 +1,10 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { installWorkspaceAccountPinStore } from '../../../providers/accounts/workspace-account-pin'
 import type { ClaudeManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import { pinnedClaudePointer } from './claude-profile-project-pin'
+import { pinnedClaudePointer, publishClaudePointers } from './claude-profile-project-pin'
 import { claudeHostLaunchPreparation } from './claude-account-usage-preparation'
 import { ClaudeProfileRouter, type ClaudeProfileRouterSettings } from './claude-profile-router'
 
@@ -56,4 +56,28 @@ it('leaves an open pinned pane refusing, not on System default, after its accoun
   mkdirSync(router.accountHome('acct-a'), { recursive: true })
   expect(() => claudeHostLaunchPreparation(router, null, 'acct-a')).toThrow()
   expect(readFileSync(pin.pointer, 'utf8')).toBe('unavailable')
+})
+
+it('leaves an open pane pinned through System default refusing when its pointer cannot be refreshed', () => {
+  const root = mkdtempSync(join(tmpdir(), 'claude-pin-'))
+  roots.push(root)
+  const profiles = join(root, 'claude-profiles')
+  mkdirSync(profiles)
+  const pointer = join(profiles, 'pinned-account-acct-a')
+  // Empty: System default covered the account when the pane opened.
+  writeFileSync(pointer, '')
+  publishClaudePointers(
+    {
+      pointerPath: join(profiles, 'pointer'),
+      accountHome: (id) => join(profiles, id),
+      coveredBySystemDefault: () => {
+        throw new Error('System default login unreadable')
+      },
+      savedAccount: () => ({}) as ClaudeManagedAccount,
+      routedHome: () => null
+    },
+    ''
+  )
+  expect(readFileSync(pointer, 'utf8')).not.toBe('')
+  expect(readFileSync(pointer, 'utf8')).not.toMatch(/^(\/|[A-Za-z]:)/)
 })

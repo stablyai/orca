@@ -174,7 +174,8 @@ export class ClaudeProfileRouter {
     }
   }
 
-  private writePointer(): boolean {
+  /** Also run by usage polls, so a System default login change reaches pinned panes' pointers. */
+  writePointer(): boolean {
     if (this.args.getSettings().claudeManagedAccounts.length === 0) {
       rmSync(this.pointerPath, { force: true })
       return false
