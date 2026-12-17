@@ -1,6 +1,7 @@
 import type { DiscoveredSkill } from '../../../skills/discovery/skills'
 import { formatNativeChatFileReference } from './agent-image-paste'
-import { skillDirectoryName } from './native-chat-reported-skill'
+import { isQwenPickerSkill } from '../commands/native-chat-skill-visibility'
+import { getSafeSkillName, skillDirectoryName } from './native-chat-reported-skill'
 import type { NativeChatAgentProfile } from '../commands/native-chat-agent-profiles'
 import type {
   NativeChatSessionSkill,
@@ -41,6 +42,14 @@ export type ComposerAutocomplete =
 
 const EMPTY_DISCOVERY: NativeChatSkillDiscoverySnapshot = { status: 'ready', skills: [] }
 
+// Qwen expands a skill only when its slash token starts the prompt.
+function supportsMidPromptSlash(
+  profile: NativeChatAgentProfile | null,
+  sessionSkills?: readonly NativeChatSessionSkill[]
+): boolean {
+  return profile ? profile.skillSourceOwner !== 'qwen-code' : Boolean(sessionSkills?.length)
+}
+
 /** Whether the caret sits in a token that needs the skill catalog loaded. */
 export function isSkillPickerTriggered(
   before: string,
@@ -51,7 +60,7 @@ export function isSkillPickerTriggered(
   }
   return (
     LEADING_SLASH_TRIGGER.test(before) ||
-    MID_PROMPT_SLASH_TRIGGER.test(before) ||
+    (supportsMidPromptSlash(profile) && MID_PROMPT_SLASH_TRIGGER.test(before)) ||
     (profile.skillPrefix === '$' && matchSkillSigil(before) !== null)
   )
 }
@@ -87,7 +96,7 @@ export function deriveComposerAutocomplete(
   const sigilQuery = profile?.skillPrefix === '$' ? matchSkillSigil(before) : null
   const midQuery =
     sigilQuery ??
-    (profile || sessionSkills?.some((skill) => !skill.leadingOnly)
+    (supportsMidPromptSlash(profile, sessionSkills)
       ? before.match(MID_PROMPT_SLASH_TRIGGER)?.[1]
       : undefined)
   const midPrefix = sigilQuery !== null ? '$' : '/'
@@ -147,7 +156,7 @@ function deriveSlashAutocomplete(
   const skillsEnabled = profile !== null || (sessionSkills?.length ?? 0) > 0
   const items = buildNativeChatPickerItems(
     agentCommands,
-    nativeChatPickerScannedSkills(profile, discovery.skills),
+    nativeChatPickerScannedSkills(profile, discovery.skills, agentCommands),
     query,
     profile?.skillPrefix ?? '/',
     triggerPosition === 0 ? sessionSkills : sessionSkills?.filter((skill) => !skill.mcp),
@@ -180,10 +189,18 @@ function deriveSlashAutocomplete(
 /** Scanned names take the agent's prefix so they match the names its session reports. */
 export function nativeChatPickerScannedSkills(
   profile: NativeChatAgentProfile | null,
-  skills: readonly DiscoveredSkill[]
+  skills: readonly DiscoveredSkill[],
+  commands: readonly SlashCommandSuggestion[] = []
 ): readonly DiscoveredSkill[] {
   if (!profile) {
     return []
+  }
+  if (profile.skillSourceOwner === 'qwen-code') {
+    const opensMcpPanel = commands.some(({ name, orcaOwned }) => orcaOwned && name === 'mcp')
+    return skills.filter((skill) => {
+      const name = getSafeSkillName(skill)
+      return name !== null && isQwenPickerSkill(name, opensMcpPanel)
+    })
   }
   const namePrefix = profile.skillNamePrefix ?? ''
   return skills.map((skill) => {

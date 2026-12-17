@@ -209,7 +209,7 @@ export function sessionSlashCommandSuggestions(
 export type NativeChatSessionSkill = Pick<
   AgentSessionSlashCommand,
   'name' | 'description' | 'path' | 'argumentHint' | 'unavailableReason' | 'mcp'
-> & { leadingOnly?: true }
+>
 
 function isSessionSkill(entry: AgentSessionSlashCommand, agent?: AgentType): boolean {
   return (

@@ -167,7 +167,7 @@ export function mobileComposerSkillTokens(catalog: MobileComposerCatalog): Reado
   return new Set(
     buildNativeChatPickerItems(
       catalog.commands,
-      nativeChatPickerScannedSkills(catalog.profile, catalog.discovery.skills),
+      nativeChatPickerScannedSkills(catalog.profile, catalog.discovery.skills, catalog.commands),
       '',
       catalog.profile?.skillPrefix ?? '/',
       catalog.sessionSkills,

@@ -1,3 +1,4 @@
+import { QWEN_CODE_WITHHELD_COMMANDS } from '../../../agent-session/requests/acp-command-text'
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import type { AgentSessionSlashCommand } from '../../../agent-session/agent-session-wire'
 import type { DiscoveredSkill, SkillDiscoveryResult } from '../../../skills/discovery/skills'
@@ -49,16 +50,16 @@ export function nativeChatSessionSkills(
     return undefined
   }
   const skills = sessionReportedSkills(reported, agent)
-  if (agent !== 'qwen-code') {
-    return skills
-  }
-  // Qwen expands only leading slash tokens that reach the agent.
-  return skills
-    .filter(
-      ({ name }) =>
-        !isStructuredAgentSessionHostCommand(`/${name}`, false, agent, [], opensMcpPanel)
-    )
-    .map((skill) => ({ ...skill, leadingOnly: true }))
+  return agent === 'qwen-code'
+    ? skills.filter(({ name }) => isQwenPickerSkill(name, opensMcpPanel))
+    : skills
+}
+
+export function isQwenPickerSkill(name: string, opensMcpPanel: boolean): boolean {
+  return (
+    !QWEN_CODE_WITHHELD_COMMANDS.includes(name.toLowerCase()) &&
+    !isStructuredAgentSessionHostCommand(`/${name}`, false, 'qwen-code', [], opensMcpPanel)
+  )
 }
 
 export function nativeChatPickerCommands(
