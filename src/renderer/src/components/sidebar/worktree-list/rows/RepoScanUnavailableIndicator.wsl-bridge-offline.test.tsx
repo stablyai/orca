@@ -8,10 +8,14 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { useAppStore } from '@/store'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR } from '../../../../../../shared/clipboard/clipboard-text'
 import { useWslBridgeDistroRegistry } from '@/components/wsl-move/wsl-bridge-distro-registry'
 import { RepoScanUnavailableIndicator } from './RepoScanUnavailableIndicator'
 
 const moveWslBridgeDistro = vi.hoisted(() => vi.fn(async () => {}))
+const toast = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }))
+vi.mock('sonner', () => ({ toast }))
+const writeClipboardText = vi.hoisted(() => vi.fn(async (_text: string) => {}))
 vi.mock('@/components/wsl-move/wsl-bridge-move-distro', () => ({ moveWslBridgeDistro }))
 
 const repo: Repo = {
@@ -49,7 +53,7 @@ function renderRepo(state: {
     runtimeEnvironments: { wslHosts: {} },
     wslMove: { distroRegistrations },
     wslDriveProject: { mappedDrives },
-    ui: { writeClipboardText: vi.fn(async () => {}) }
+    ui: { writeClipboardText }
   })
   const openModal = vi.fn()
   useAppStore.setState({
@@ -135,6 +139,38 @@ describe('a leftover bridge project', () => {
     expect(screen.queryByText(/Move this project to the Ubuntu host/)).toBeNull()
     expect(screen.queryByRole('menuitem', { name: 'Move to Ubuntu host…' })).toBeNull()
     expect(screen.getByRole('menuitem', { name: 'Remove from Orca…' })).toBeTruthy()
+  })
+
+  it('on WSL 1, confirms the copy only after the write resolves', async () => {
+    renderRepo({ offline: true, wsl1: true })
+    await openMenu()
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Copy wsl --set-version Ubuntu 2' })
+      )
+    })
+    expect(writeClipboardText).toHaveBeenCalledWith('wsl --set-version Ubuntu 2')
+    expect(toast.success).toHaveBeenCalledWith('Command copied')
+    expect(toast.error).not.toHaveBeenCalled()
+  })
+
+  it('on WSL 1, reports a failed copy instead of leaving the rejection unhandled', async () => {
+    writeClipboardText.mockRejectedValueOnce(
+      new Error(
+        `Error invoking remote method 'clipboard:writeText': Error: ${CLIPBOARD_TEXT_WRITE_TOO_LARGE_ERROR}`
+      )
+    )
+    renderRepo({ offline: true, wsl1: true })
+    await openMenu()
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole('menuitem', { name: 'Copy wsl --set-version Ubuntu 2' })
+      )
+    })
+    expect(toast.error).toHaveBeenCalledWith("Couldn't copy", {
+      description: 'The text is too large to copy.'
+    })
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it('with moves paused, says so and offers only Remove', async () => {

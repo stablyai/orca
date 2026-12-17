@@ -108,5 +108,5 @@ export function useBotSidebarRows({
         : squadRows,
     [windowScoped, entries, squadRows]
   )
-  return { entries, displayRows, facts }
+  return { entries, displayRows, facts, homeWorkers: savedHomeWorkers }
 }

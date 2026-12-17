@@ -1,5 +1,10 @@
 // Finding and flashing the Bots section's rows for "Reveal current", by the attributes each row carries.
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import {
+  squadIdForEntryKey,
+  type BotSquad,
+  type BotSquadFoldMap
+} from '../../../../shared/bots/bot-squads'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
   BOTS_GROUP_KEY,
@@ -45,6 +50,31 @@ export function planBotsRevealTarget(
     }
   }
   return { target: scoped, wanted, homeOwned, toUnfold }
+}
+
+/** Opens collapsed sidebar groups and any folded Squad containing `target`. */
+export function unfoldBotsRevealPath(
+  store: {
+    collapsedGroups: ReadonlySet<string>
+    toggleCollapsedGroup: (key: string) => void
+    botSquads: readonly BotSquad[]
+    botSquadFolds: BotSquadFoldMap
+    setBotSquadFold: (squadId: string, state: 'open' | 'folded') => void
+  },
+  target: SidebarBotsRevealTarget,
+  entries: readonly BotsRevealEntry[]
+) {
+  const plan = planBotsRevealTarget(target, entries)
+  for (const key of plan.toUnfold) {
+    if (store.collapsedGroups.has(key)) {
+      store.toggleCollapsedGroup(key)
+    }
+  }
+  const containingSquadId = squadIdForEntryKey(store.botSquads, target.entryKey)
+  if (containingSquadId && store.botSquadFolds[containingSquadId] === 'folded') {
+    store.setBotSquadFold(containingSquadId, 'open')
+  }
+  return plan
 }
 
 export const FLASH_MS = 1500

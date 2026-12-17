@@ -10,6 +10,7 @@ import {
   parseTelegramCallbackDecision,
   stripMention,
   telegramConversationExternalId,
+  telegramNotice,
   toTelegramBotRef,
   type TelegramBotRef,
   type TelegramConversationTarget,
@@ -20,7 +21,6 @@ import { hasTelegramAttachments } from './telegram-media'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
-const UNAUTH_COOLDOWN_MS = 3_600_000
 const DM_MAX_AGE_SEC = 86_400
 const GROUP_MAX_AGE_SEC = 1_800
 const ANDROID_TOPIC_WINDOW_MS = 10_000
@@ -47,7 +47,7 @@ export class TelegramRouter {
   ): Promise<TelegramRouteDecision> {
     const now = this.deps.now?.() ?? Date.now()
     const bot = this.deps.getBot(cred.botId)
-    if (!bot || bot.paused) {
+    if (!bot || (bot.paused && (!update.message || !cred.ownerUserId))) {
       return { kind: 'ignore' }
     }
     const claimed = await this.deps.stateStore.claimMessage(
@@ -126,14 +126,16 @@ export class TelegramRouter {
         this.privateTopics.set(topicKey, { threadId: msg.message_thread_id, at: now })
         return { kind: 'ignore' }
       }
-      let threadId = msg.is_topic_message ? msg.message_thread_id : undefined
-      const recent = threadId === undefined ? this.privateTopics.get(topicKey) : undefined
+      let threadId =
+        msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
+      const recent =
+        msg.message_thread_id === undefined ? this.privateTopics.get(topicKey) : undefined
       if (recent && now - recent.at <= ANDROID_TOPIC_WINDOW_MS) {
         threadId = recent.threadId
         this.privateTopics.delete(topicKey)
       }
-      if (!role) {
-        return this.maybeUnauth(botRef, bot, msg, senderId, now, threadId)
+      if (!role || bot.paused) {
+        return telegramNotice(this.noticeAt, botRef, bot, role, msg, now, threadId)
       }
       if (rawText === '/start') {
         return {
@@ -176,13 +178,16 @@ export class TelegramRouter {
         ? msg.message_thread_id
         : undefined
     const isTopic = topicId !== undefined
-    this.deps.recentContext.push(botId, msg.chat.id, topicId, {
-      messageId: msg.message_id,
-      senderId,
-      senderName,
-      text: rawText,
-      timestampSec: msg.date
-    })
+    // A paused bot keeps nothing, so no paused message reaches a later request's context.
+    if (!bot.paused) {
+      this.deps.recentContext.push(botId, msg.chat.id, topicId, {
+        messageId: msg.message_id,
+        senderId,
+        senderName,
+        text: rawText,
+        timestampSec: msg.date
+      })
+    }
     const addressed = isBotAddressed(msg, botId, botRef.botUsername)
     const reply = getRealReply(msg)
     const bound =
@@ -196,9 +201,9 @@ export class TelegramRouter {
     }
     if (!role) {
       if (addressed) {
-        return this.maybeUnauth(botRef, bot, msg, senderId, now, topicId)
+        return telegramNotice(this.noticeAt, botRef, bot, role, msg, now, topicId)
       }
-      if (isTopic && bound && rawText) {
+      if (isTopic && bound && rawText && !bot.paused) {
         this.deps.recentContext.pushTeammate(bound.conversationId, {
           userId: senderId,
           name: senderName,
@@ -213,6 +218,9 @@ export class TelegramRouter {
       (isTopic && !addressed && bound && addressesOther(msg, botId, botRef.botUsername))
     ) {
       return { kind: 'ignore' }
+    }
+    if (bot.paused) {
+      return telegramNotice(this.noticeAt, botRef, bot, role, msg, now, topicId)
     }
     const text = stripMention(rawText, botRef.botUsername) || (hasMedia ? '' : rawText)
     const rootMessageId = bound?.rootMessageId ?? msg.message_id
@@ -271,39 +279,18 @@ export class TelegramRouter {
     if (!(await this.deps.claimOwner?.(botRef.telegramBotId, from, msg.text))) {
       return { kind: 'ignore' }
     }
+    const messageThreadId =
+      msg.is_topic_message && msg.message_thread_id !== 1 ? msg.message_thread_id : undefined
     return {
       kind: 'notice',
       botRef,
       chatId: msg.chat.id,
+      ...(messageThreadId !== undefined ? { messageThreadId } : {}),
       text: `Hi ${displayNameOf(from)}! Send me a message anytime to ask ${bot.name}.`
     }
   }
 
   private authorize(botRef: TelegramBotRef, bot: Bot, senderId: string) {
     return localSenderRole(bot, 'telegram', botRef.telegramBotId, botRef.ownerUserId, senderId)
-  }
-
-  private maybeUnauth(
-    botRef: TelegramBotRef,
-    bot: Bot,
-    msg: TelegramMessage,
-    senderId: string,
-    now: number,
-    threadId?: number
-  ): TelegramRouteDecision {
-    const key = `${botRef.telegramBotId}:${msg.chat.id}:${senderId}`
-    if ((this.noticeAt.get(key) ?? -Infinity) + UNAUTH_COOLDOWN_MS > now) {
-      return { kind: 'ignore' }
-    }
-    this.noticeAt.set(key, now)
-    return {
-      kind: 'notice',
-      botRef,
-      chatId: msg.chat.id,
-      chatType: msg.chat.type,
-      messageThreadId: threadId,
-      replyToMessageId: msg.message_id,
-      text: `Only the owner or invited people can ask ${bot.name}.`
-    }
   }
 }

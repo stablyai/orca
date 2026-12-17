@@ -18,8 +18,6 @@ export type ListingTarget = {
   hostLabel: string
   client: RpcClient
   key: string
-  /** The route reaches the host's bots.create: false through a paired desktop too old to relay it. */
-  relaysCreate: boolean
   installationId?: string
 }
 
@@ -35,16 +33,21 @@ export async function readHostBotListing(
   target: ListingTarget,
   isServer: boolean,
   /** Whether to read thread links too, and whether to read side chats and others' work. */
-  reads: ListingFacts = ALL_FACTS
+  reads: ListingFacts,
+  assertCurrent: () => void
 ): Promise<HostBotListing | null> {
   const { threads } = reads
   const ownWork = reads.threads || reads.ownWork
   const named = { hostId: target.hostId, hostLabel: target.hostLabel }
   // A server's failed read keeps its folders in Projects, as `shownHostBotListings` says.
   const failed: HostBotListing | null = isServer ? null : { kind: 'read-failed', ...named }
-  const bots = await readHostBots(target.client, target.key)
+  const bots = await readHostBots(target.client, target.key, { beforeSend: assertCurrent })
   if (bots.kind === 'no-capability') {
-    return { kind: 'update-needed', ...named }
+    return {
+      kind: 'update-needed',
+      ...named,
+      ...(target.installationId ? { installationId: target.installationId } : {})
+    }
   }
   if (bots.kind !== 'bots') {
     return failed
@@ -70,7 +73,7 @@ export async function readHostBotListing(
     .then((reply) => groupList.interpret(reply).groups)
     .catch(() => null)
   const unseen = unseenReply && readHostMethodReply(unseenReply, botUpNextUnseenRead.interpret)
-  const createRefusal = newBotRefusal(bots, target.relaysCreate)
+  const createRefusal = newBotRefusal(bots, true)
   return {
     kind: 'listed',
     ...(unseen?.kind === 'answered' ? { unseen: unseen.value.unseen } : {}),

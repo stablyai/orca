@@ -99,10 +99,15 @@ describe('Codex reattach account attribution', () => {
     ['direct', undefined, HOME_B]
   ] as const)('opens the %s session under its proved account', async (_, relay, home) => {
     const { acquisition, acquisitions, sessions } = await runCodexAcquire(relay)
-    expect(acquisition.reattached).toBe(home === HOME_B ? undefined : true)
-    expect(acquisition.accountHome).toEqual(
-      home === HOME_B ? { variable: 'CODEX_HOME', path: HOME_B } : undefined
-    )
+    if (home === HOME_B) {
+      expect(acquisition.launchAccount).toEqual({
+        kind: 'fresh',
+        route: 'unknown',
+        accountHome: { variable: 'CODEX_HOME', path: HOME_B }
+      })
+    } else {
+      expect(acquisition.launchAccount).toEqual({ kind: 'kept' })
+    }
     const id = 'session-codex'
     await acquisitions.get(id)!.open!({
       sessionId: id,

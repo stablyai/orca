@@ -1,6 +1,6 @@
 import { useMemo, type RefObject } from 'react'
 import { useBotSidebarReorder } from './use-bot-sidebar-reorder'
-import type { BotSidebarEntryDrag } from './BotSidebarEntry'
+import type { BotSidebarEntryDrag } from './BotSidebarDragFrame'
 import type { DesktopBotSidebarDisplayRow } from './use-bot-sidebar-squad-rows'
 
 /** Reorders top-level standalone bots, unlinked group chats, and collapsed squads in Manual sort. */
