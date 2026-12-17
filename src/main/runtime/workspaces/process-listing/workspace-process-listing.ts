@@ -316,6 +316,7 @@ export abstract class OrcaRuntimeWithGetWorktreePs extends RuntimeChatWorkerEven
           backfillInstalledBotBackgroundChats(() => this.wiredBots()),
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: OrcaRuntimeService is the concrete subclass of OrcaRuntimeWithGetWorktreePs.
         ...structuredHostBotChatSweeps(this as unknown as OrcaRuntimeService),
+        settleEndedChatsAtStart: () => this.settleEndedChatsAtStart(),
         redriveRestoredStructuredMail: () => this.redriveRestoredStructuredMail()
       },
       request

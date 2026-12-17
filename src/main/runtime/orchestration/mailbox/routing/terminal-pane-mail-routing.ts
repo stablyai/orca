@@ -31,6 +31,7 @@ import {
   type StructuredMailboxCustody
 } from './structured-session-mail-target'
 import { closedChatWorkersForSession } from '../../workers/lifecycle/chat-assignee'
+import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { OPERATOR_CLOSE_EXIT_CAUSE } from '../../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import { resolveTerminalIdentityFromProbes } from '../../../terminal/identity/terminal-identity-probe'
 import { observeChatWorkerWorking } from '../../workers/turn-stops/chat-worker-turn-stops'
@@ -240,6 +241,7 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
         error: error instanceof Error ? error.message : String(error)
       })
     }
+    this.settleEndedChats([createChatOrcaSessionIdResolver()(sessionId)])
   }
 
   /** Settlement drops anything parked for the session; nothing will ever redrive it again. */
@@ -292,6 +294,8 @@ export abstract class OrcaRuntimeWithGetPtyRecordForPaneKey extends RuntimeSlept
   }
 
   protected scheduleRestoredMessageRepoints(): void {
+    // A chat that ended holding work is settled before its restored mail is offered.
+    this.settleEndedChats()
     let handles: Set<string>
     try {
       const db = this._orchestrationDb

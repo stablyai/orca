@@ -12,6 +12,10 @@ import {
 import { RuntimeStructuredAgentHost } from '../../../agent-session/installation/runtime-structured-agent-host'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
+import { settleEndedChats } from '../lifecycle/ended-chat'
+import { botOfHomeWorkspace } from '../../../../../shared/bots/bot-homes'
+import { isHostShuttingDown } from '../../../../startup/quit/host-shutdown-state'
 import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
 import { providerRelayRoute } from '../../../../provider-relay/provider-relay-route'
 import {
@@ -102,5 +106,43 @@ export abstract class RuntimeChatWorkerEvents extends RuntimeStructuredAgentHost
   /** A chat worker a person closed mid-work fails its Dispatch and tells the Run, as a closed terminal does. */
   onStructuredUserClosedProviderForMail(closed: { sessionId: string; fence: number }): void {
     reportChatWorkerClosedByUser(closed, this.getRuntimeId(), this.workerTurnStopReportDeps)
+    this.settleEndedChats([createChatOrcaSessionIdResolver()(closed.sessionId)])
+  }
+
+  private endedChatsReadable = false
+
+  /** The chat host is installed with its saved chats read: what ended before this start settles,
+   *  ahead of any restored mail. */
+  settleEndedChatsAtStart(): void {
+    this.endedChatsReadable = true
+    try {
+      // One not open yet settles as it opens; one opened only for receipts starts its services first.
+      if (this._orchestrationDb && this.getExistingOrchestrationDb()) {
+        this.settleEndedChats()
+      }
+    } catch (error) {
+      console.warn('[orchestration] ended chats were not settled at start', error)
+    }
+  }
+
+  /** Chats that ended holding work; `only` names those a live hint is about. A pass at start
+   *  reports quietly: its mail is offered as restored mail, which starts no agent. */
+  protected settleEndedChats(only?: readonly string[]): void {
+    const db = this._orchestrationDb
+    if (!this.endedChatsReadable || !db || isHostShuttingDown()) {
+      return
+    }
+    const bots = this.store?.getBots?.() ?? []
+    const deliverRestored = (handle: string) =>
+      void this.orchestrationMailboxNotifications.deliverRestoredForHandle(handle)
+    settleEndedChats(
+      db,
+      this.getRuntimeId(),
+      only
+        ? this.workerTurnStopReportDeps
+        : { ...this.workerTurnStopReportDeps, notify: deliverRestored },
+      (workspaceId) => botOfHomeWorkspace(bots, workspaceId) !== null,
+      only
+    )
   }
 }

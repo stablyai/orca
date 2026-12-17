@@ -14,6 +14,7 @@ import {
   resolveLineageRunningSession,
   type AgentSessionRecordReader
 } from '../../addressing/session-lineage/structured-session-lineage'
+import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   observeStructuredWorker,
   resolveStructuredWorkerIdentityForSession
@@ -32,7 +33,18 @@ export type ChatAssigneeObservation =
   | { status: 'exited'; reason: string }
   | { status: 'unverifiable'; reason: string }
 
-/** Idle chats remain live; only closed chats exited, while missing or remote records are unverifiable. */
+/** A person deleted this chat here: its tombstone, in a writable store that no longer has it. */
+export function chatDeletedHere(sessionId: string): boolean {
+  const store = getStructuredAgentSessionHost()?.deps.store
+  return (
+    !!store &&
+    !store.readOnly &&
+    store.getRecord(sessionId) === null &&
+    store.deletedChats.hasSession(sessionId)
+  )
+}
+
+/** Idle chats remain live; closed or deleted chats exited, while unreadable or remote records are unverifiable. */
 export function observeChatAssignee(
   sessionId: OrcaSessionId,
   db: SessionPartyReader | null | undefined,
@@ -46,7 +58,9 @@ export function observeChatAssignee(
   }
   const record = store.getRecord(sessionId)
   if (!record) {
-    return { status: 'unverifiable', reason: 'No durable record backs this chat.' }
+    return chatDeletedHere(sessionId)
+      ? { status: 'exited', reason: 'The chat was deleted.' }
+      : { status: 'unverifiable', reason: 'No durable record backs this chat.' }
   }
   const reach = structuredSessionMailReach(store, record, db)
   switch (reach.kind) {
@@ -63,6 +77,11 @@ export function observeChatAssignee(
       switch (reach.reason) {
         case 'closed':
           return { status: 'exited', reason: 'The chat was closed.' }
+        case 'workspace-gone':
+          return {
+            status: 'unverifiable',
+            reason: 'Its workspace was removed; its agent may still run.'
+          }
         case 'worker-identity-lost':
           // Chats currently have no worker incarnation; unexpected observation still cannot prove exit.
           return {

@@ -204,7 +204,7 @@ function refuseUnreachableSessionRecipient(
       message:
         reached.reason === 'worker-identity-lost'
           ? `Agent session ${sessionId} is a structured worker whose worker identity this host no longer has, so it can never read that mail. ${noEffect}`
-          : `Agent session ${sessionId} has ended: its chat was closed. ${noEffect}`,
+          : `Agent session ${sessionId} has ended: its ${reached.reason === 'closed' ? 'chat was closed' : 'workspace was removed'}. ${noEffect}`,
       unreachable: reached.reason === 'worker-identity-lost' ? 'unverifiable' : 'ended'
     }
   }
