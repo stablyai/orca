@@ -41,6 +41,8 @@ export type StructuredAgentSessionStartupAttempt = {
    *  its launch home refuses, before spawning, a launch on any other with
    *  `launchAccountFencedError`. */
   readonly accountFence?: AgentSessionAccountHome
+  /** Host-private explicit account target: string = exact managed account, null = system default, undefined = selection. */
+  readonly targetAccountId?: string | null
 }
 
 export class StructuredAgentSessionStartupExpiredError extends Error {

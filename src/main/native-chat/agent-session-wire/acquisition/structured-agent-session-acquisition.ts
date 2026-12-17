@@ -83,6 +83,16 @@ export async function acquireOwner(
     if (input.acquireSignal?.aborted) {
       throw new AgentSessionPreSpawnError(abortSignalReason(input.acquireSignal))
     }
+    if (
+      input.targetAccountId !== undefined &&
+      record.provider !== 'claude' &&
+      record.provider !== 'codex'
+    ) {
+      throw new AgentSessionPreSpawnError(
+        new Error('Explicit account target is unsupported for this agent.'),
+        { reason: 'launchPreparationFailed' }
+      )
+    }
     const attempt = mintStructuredAgentSessionStartupAttempt({
       record,
       identity: journalIdentityFor(record, input.params),
@@ -93,7 +103,8 @@ export async function acquireOwner(
       ...(input.acquireSignal ? { signal: input.acquireSignal } : {}),
       ...(input.startupOptions ? { startupOptions: input.startupOptions } : {}),
       ...(input.startupAttemptId ? { attemptId: input.startupAttemptId } : {}),
-      ...(input.accountFence ? { accountFence: input.accountFence } : {})
+      ...(input.accountFence ? { accountFence: input.accountFence } : {}),
+      ...(input.targetAccountId !== undefined ? { targetAccountId: input.targetAccountId } : {})
     })
     const progress = input.onStartupAttempt?.(attempt)
     const acquired = await input.adapter

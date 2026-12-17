@@ -11,11 +11,7 @@ import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
-import {
-  createNativeChatVisualsDelivery,
-  type NativeChatVisualsLaunch,
-  type PrepareNativeChatVisuals
-} from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import * as visuals from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
 import { resolveAgentSessionLaunchDirectory } from './agent-session-launch-directory'
 import { admittedRecord } from './structured-agent-launch-record-admission'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
@@ -43,7 +39,7 @@ export type StructuredAgentLaunchSources = {
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
-  prepareVisuals?: PrepareNativeChatVisuals
+  prepareVisuals?: visuals.PrepareNativeChatVisuals
   /** Standing instructions the agent's own system prompt carries for this session; null adds none. */
   resolveInstructions?: (
     record: AgentSessionRecord,
@@ -81,6 +77,7 @@ export type StructuredAgentLaunchBasis = {
   /** Exists, belongs to this agent, runs on this host, and pins what this agent drives. */
   record: AgentSessionRecord
   start?: StructuredLaunchRequest['start']
+  targetAccountId?: string | null
   launchDirectory(): Promise<string>
   baseEnvironment(): Promise<Record<string, string>>
   /** The user's overlay for this agent; empty when none. */
@@ -88,7 +85,7 @@ export type StructuredAgentLaunchBasis = {
   /** The base environment with the user's overlay laid over it. */
   environment(): Promise<Record<string, string>>
   /** Null when the chat gets no visuals. */
-  visuals(): Promise<NativeChatVisualsLaunch | null>
+  visuals(): Promise<visuals.NativeChatVisualsLaunch | null>
   /** Null when there are none. A resumed conversation keeps the ones it started with, in both agents. */
   instructions(linkedSkills?: string | null): Promise<string | null>
   /** The MCP servers Orca adds (a bot's own and the host's list); none for a read-only session.
@@ -118,6 +115,7 @@ export type StructuredLaunchRequest = {
   spawnToken: string
   start?: { startedFor: string | undefined; passive: boolean; current: () => boolean }
   permissionMode?: AgentChatPermissionChoice
+  targetAccountId?: string | null
 }
 
 /** What the composition sets on a launch; an agent's part never does. */
@@ -169,13 +167,16 @@ async function composedPart<L>(
   definition: StructuredAgentDefinition,
   sources: StructuredAgentLaunchSources,
   part: StructuredAgentLaunchPartResolver<L>,
-  input: Pick<StructuredLaunchRequest, 'identity' | 'permissionMode' | 'start'> & {
+  input: Pick<
+    StructuredLaunchRequest,
+    'identity' | 'permissionMode' | 'start' | 'targetAccountId'
+  > & {
     spawnToken?: string
   }
 ): Promise<
   StructuredAgentLaunchPart<L> & { cwd: string; explicitLaunchEnv: Record<string, string> }
 > {
-  const { identity, permissionMode, spawnToken, start } = input
+  const { identity, permissionMode, spawnToken, start, targetAccountId } = input
   const read = spawnToken === undefined
   const record = admittedRecord(definition, sources.store, identity.sessionId)
   const launchEnv = once(() => sources.resolveAgentLaunchEnv?.(definition.agent) ?? {})
@@ -195,6 +196,7 @@ async function composedPart<L>(
   const basis: StructuredAgentLaunchBasis = {
     record,
     start,
+    ...(targetAccountId !== undefined ? { targetAccountId } : {}),
     launchDirectory,
     baseEnvironment: () => environments.base(),
     launchEnv,
@@ -353,7 +355,7 @@ export function structuredAgentLaunchSources(
     // Wired by the real hosts only, so a test runtime never loads the bundled skill.
     ...(deps.nativeChatVisuals
       ? {
-          prepareVisuals: createNativeChatVisualsDelivery({
+          prepareVisuals: visuals.createNativeChatVisualsDelivery({
             stateDirectory: deps.stateDirectory,
             logger: deps.logger,
             isEnabled: deps.nativeChatVisuals.isEnabled

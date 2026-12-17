@@ -9,10 +9,7 @@ import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import {
-  classifyPreparedCodexLaunchAccount,
-  type CodexPreparedLaunchAccount
-} from '../../../codex/structured/launch/codex-structured-launch-account'
+import * as codexLaunch from '../../../codex/structured/launch/codex-structured-launch-account'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
 import { normalizeCodexRuntimeSelection } from '../../../codex-accounts/account-management/runtime-selection'
@@ -126,12 +123,24 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     }
   }
 
-  /** The same account, prepared for a start in `launchDirectory` as a create prepares it. */
+  /** The same account, or an explicit target, prepared for a start in `launchDirectory`. */
   async prepareStructuredAgentLaunchAccountHome(
     record: AgentSessionRecord,
-    launchDirectory: string
-  ): Promise<AgentSessionAccountHome | CodexPreparedLaunchAccount | null> {
+    launchDirectory: string,
+    targetAccountId?: string | null
+  ): Promise<AgentSessionAccountHome | codexLaunch.CodexPreparedLaunchAccount | null> {
     const { provider, location } = record
+    const store = this.requireStore()
+    if (targetAccountId !== undefined) {
+      return codexLaunch.prepareExplicitCodexLaunchAccountHome({
+        record,
+        launchDirectory,
+        targetAccountId,
+        store,
+        launchEnv: this.structuredAgentLaunchEnv(provider, store.getSettings()),
+        prepareCodexLaunchHome: this.prepareCodexStructuredLaunchFn
+      })
+    }
     if (!structuredAgentRuntimeMetadata(provider)?.launchFollowsSelection?.()) {
       return null
     }
@@ -139,19 +148,16 @@ export abstract class OrcaRuntimeWithStructuredSessionAccountHome extends OrcaRu
     await this.accounts.prepareHostAgentLaunch(provider)
     const hostIdBefore =
       provider === 'codex' && location.wslDistro === null
-        ? normalizeCodexRuntimeSelection(this.requireStore().getSettings()).host
+        ? normalizeCodexRuntimeSelection(store.getSettings()).host
         : undefined
-    const launchEnv = this.structuredAgentLaunchEnv(provider, this.requireStore().getSettings())
+    const launchEnv = this.structuredAgentLaunchEnv(provider, store.getSettings())
     const home = (await prepare?.({ launchEnv, location })) ?? null
-    if (
-      !home ||
-      provider !== 'codex' ||
-      location.wslDistro !== null ||
-      !isLegacyAgentSessionAccountHome(home)
-    ) {
-      return home
-    }
-    return classifyPreparedCodexLaunchAccount(home, hostIdBefore, this.requireStore().getSettings())
+    return home &&
+      provider === 'codex' &&
+      location.wslDistro === null &&
+      isLegacyAgentSessionAccountHome(home)
+      ? codexLaunch.classifyPreparedCodexLaunchAccount(home, hostIdBefore, store.getSettings())
+      : home
   }
 
   /** Prepare the host's selected managed Codex account home for a non-Codex chat; null leaves CODEX_HOME untouched. */

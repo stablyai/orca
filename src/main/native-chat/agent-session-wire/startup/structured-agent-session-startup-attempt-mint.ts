@@ -16,6 +16,7 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
   startupOptions?: Readonly<Record<string, string>>
   attemptId?: string
   accountFence?: AgentSessionAccountHome
+  targetAccountId?: string | null
 }): StructuredAgentSessionStartupAttempt {
   const { record } = input
   const selected = input.startupOptions ?? record.options
@@ -34,6 +35,7 @@ export function mintStructuredAgentSessionStartupAttempt(input: {
     ...(input.permissionMode ? { permissionMode: input.permissionMode } : {}),
     ...(input.events ? { events: input.events } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
-    ...(input.accountFence ? { accountFence: input.accountFence } : {})
+    ...(input.accountFence ? { accountFence: input.accountFence } : {}),
+    ...(input.targetAccountId !== undefined ? { targetAccountId: input.targetAccountId } : {})
   }
 }

@@ -244,7 +244,10 @@ export async function prepareCodexConnectionLaunch(
     identity: acquireInput.identity,
     spawnToken: acquireInput.spawnToken,
     start,
-    ...(acquireInput.permissionMode ? { permissionMode: acquireInput.permissionMode } : {})
+    ...(acquireInput.permissionMode ? { permissionMode: acquireInput.permissionMode } : {}),
+    ...(acquireInput.targetAccountId !== undefined
+      ? { targetAccountId: acquireInput.targetAccountId }
+      : {})
   }).catch((error: unknown) => {
     if (
       error instanceof KeptProviderRelayUnreachableError ||

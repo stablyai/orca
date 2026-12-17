@@ -37,6 +37,7 @@ import type { StructuredAgentRegistry } from '../providers/structured-agent-regi
 import type { StructuredAgentSessionEventSink } from '../journal-ingress/structured-agent-session-event-sink'
 import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent-session-replay-outcome'
 import { captureAttachedHydration } from './structured-agent-session-attach-hydration'
+import { assertExplicitAttachTargetProven } from './structured-agent-session-attach-context'
 import { acquireOwner, unsupportedAgentSessionAttach } from './structured-agent-session-acquisition'
 import {
   importAdoptedTranscript,
@@ -84,6 +85,8 @@ export type AttachFlowInput = {
   startupOptions?: Readonly<Record<string, string>>
   /** See `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AgentSessionAccountHome
+  /** See `StructuredAgentSessionStartupAttempt.targetAccountId`. */
+  targetAccountId?: string | null
   restartAccountCurrent?: Provider.RestartAccountCheck
   launchPermissionMode?: (record: AgentSessionRecord) => Promise<Permission | undefined>
   /** Publish journal before new-owner sends; distinguish newly starting, retained live and resting owners. */
@@ -174,7 +177,6 @@ export async function performAttach(
       record = reserved.record
       replayed = reserved.disposition === 'replayed'
       // Recheck support after reservation; settle pending reservations invalidated by drift.
-      reservedRecord = record
       if (!supported(record)) {
         if (
           record.lease.claimStatus === 'reserved' &&
@@ -201,11 +203,12 @@ export async function performAttach(
         }
       }
       if (agentSessionLeaseAdmitsWriter(record.lease)) {
-        // Keep the existing live owner.
+        assertExplicitAttachTargetProven(input.targetAccountId, record)
       } else if (replayed && reserved.operationRow.outcome.status === 'succeeded') {
-        // Successful creates replay at rest after their child ends; next send starts another.
+        assertExplicitAttachTargetProven(input.targetAccountId, record)
         owner = 'none'
       } else {
+        reservedRecord = record
         const {
           record: acquiredRecord,
           acquisitionGeneration: nextGeneration,

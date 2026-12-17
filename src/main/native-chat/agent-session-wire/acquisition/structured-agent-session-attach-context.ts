@@ -1,3 +1,5 @@
+import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { AgentSessionPreSpawnError } from '../providers/structured-agent-session-adapter-errors'
 import type { AgentSessionSubscribers } from '../publication/subscribers/structured-agent-session-subscribers'
 import type { AttachFlowInput } from './structured-agent-session-attach-flow'
 import type { AgentSessionCreatePhaseRecorder } from '../../../observability/agent-session-instrumentation'
@@ -79,6 +81,8 @@ export type StructuredAgentSessionAttachOptions = {
   startupAttemptId?: string
   /** A replayed start's launch account; see `StructuredAgentSessionStartupAttempt.accountFence`. */
   accountFence?: AttachFlowInput['accountFence']
+  /** Explicit host-private launch account target; see `StructuredAgentSessionStartupAttempt.targetAccountId`. */
+  targetAccountId?: AttachFlowInput['targetAccountId']
   /** The attach made its child the session's. */
   onPublished?: () => void
 }
@@ -89,7 +93,11 @@ export function attachStartupAttemptFields(
   selection?: StructuredAgentSessionHostSession['restartSelection']
 ): Pick<
   AttachFlowInput,
-  'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartAccountCurrent'
+  | 'startupAttemptId'
+  | 'startupOptions'
+  | 'accountFence'
+  | 'targetAccountId'
+  | 'restartAccountCurrent'
 > {
   return {
     ...(selection && selection.messageId === options.startedFor
@@ -97,6 +105,29 @@ export function attachStartupAttemptFields(
       : {}),
     ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
-    ...(options.accountFence ? { accountFence: options.accountFence } : {})
+    ...(options.accountFence ? { accountFence: options.accountFence } : {}),
+    ...(options.targetAccountId !== undefined ? { targetAccountId: options.targetAccountId } : {})
+  }
+}
+
+/** Fail closed when attach retains an existing or resting owner that does not prove the explicit target. */
+export function assertExplicitAttachTargetProven(
+  targetAccountId: string | null | undefined,
+  record: Pick<AgentSessionRecord, 'provider' | 'launchedAccount'>
+): void {
+  if (targetAccountId === undefined) {
+    return
+  }
+  const acc = record.launchedAccount
+  const ok =
+    (record.provider === 'claude' || record.provider === 'codex') &&
+    (targetAccountId === null
+      ? acc?.route === 'system'
+      : acc?.route === 'managed' && acc.accountId === targetAccountId)
+  if (!ok) {
+    throw new AgentSessionPreSpawnError(
+      new Error('Explicit account target does not match the retained session owner.'),
+      { reason: 'launchPreparationFailed' }
+    )
   }
 }

@@ -23,6 +23,7 @@ import type { BackendServiceCleanup } from '../../backend/service-composition'
 type StructuredLaunchInput = {
   launchEnv: NodeJS.ProcessEnv
   pollWindowsSandboxMarker?: boolean
+  targetAccountId?: string | null
 }
 
 type OrcadAccountServices = {
@@ -101,13 +102,31 @@ export function createOrcadAccountServices(args: {
         ? null
         : resumeLaunch.prepareCodexSessionResumeForLaunch(resumeArgs),
     runtimeDeps: {
-      prepareCodexStructuredLaunch: async ({ launchEnv, pollWindowsSandboxMarker }) =>
-        (await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
-        prepareCodexHome(
-          undefined,
-          launchEnv,
-          pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
-        ),
+      prepareCodexStructuredLaunch: async ({
+        launchEnv,
+        pollWindowsSandboxMarker,
+        targetAccountId
+      }) => {
+        if (targetAccountId !== undefined) {
+          if (clientCodexHomes.readLaunchHome(launchEnv)) {
+            throw new Error(
+              'Explicit Codex account target is unsupported with client-provided Codex home.'
+            )
+          }
+          return prepareCodexHome(undefined, launchEnv, {
+            ...(pollWindowsSandboxMarker === undefined ? {} : { pollWindowsSandboxMarker }),
+            targetAccountId
+          })
+        }
+        return (
+          (await clientCodexHomes.selectLaunchHome(undefined, launchEnv)) ??
+          prepareCodexHome(
+            undefined,
+            launchEnv,
+            pollWindowsSandboxMarker === undefined ? undefined : { pollWindowsSandboxMarker }
+          )
+        )
+      },
       resolveCodexStructuredLaunchHome: ({ launchEnv }) =>
         clientCodexHomes.readLaunchHome(launchEnv) ??
         codexRuntimeHome.resolveHostCodexHomePathForLaunchReadOnly(launchEnv),
