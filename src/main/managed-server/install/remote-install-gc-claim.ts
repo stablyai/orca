@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { RemoteInstallTransport } from './remote-install-transport'
+import { isRemoteTransportRefusal, type RemoteInstallTransport } from './remote-install-transport'
 import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
@@ -191,8 +191,10 @@ export async function waitForRelayGcClaimRelease(
   signal?: AbortSignal
 ): Promise<void> {
   while (true) {
+    // No deadline here: a transport that refuses every command (a stopped distro's no-boot fence)
+    // would read "claimed" forever, so its refusal ends the wait.
     const claimed = await isRelayGcClaimed(conn, remoteRelayDir, host, signal).catch((error) => {
-      if (isUnconfirmedSshCommandTermination(error)) {
+      if (isUnconfirmedSshCommandTermination(error) || isRemoteTransportRefusal(error)) {
         throw error
       }
       return true
@@ -205,7 +207,7 @@ export async function waitForRelayGcClaimRelease(
     const recovered = await stealInstallLock(conn, host, claimPath, RELAY_GC_CLAIM_STALE_SECONDS, {
       signal
     }).catch((error) => {
-      if (isUnconfirmedSshCommandTermination(error)) {
+      if (isUnconfirmedSshCommandTermination(error) || isRemoteTransportRefusal(error)) {
         throw error
       }
       return 'BUSY'
