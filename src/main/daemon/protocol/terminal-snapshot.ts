@@ -6,7 +6,6 @@ import type { RuntimeTerminalProjection } from '../../../shared/terminal/runtime
 export type TerminalSnapshotReadOptions = {
   scrollbackRows?: number
   visibleProjection?: true
-  includePendingOutputSeq?: true
 }
 
 export type TerminalSnapshot = {
@@ -27,8 +26,6 @@ export type TerminalSnapshot = {
   lastTitle?: string
   /** Optional because persisted snapshots and older v19 daemons lack it. */
   outputSequence?: number
-  /** Last drained batch, reported on request only when no pending records or overflow remain. */
-  pendingOutputSeqIfEmpty?: number
   /** Ordered shell lifecycle evidence captured at this snapshot boundary. */
   terminalOwner?: TerminalOwner
   /** Cursor move applied between the cold seed and the live process’s first output. */

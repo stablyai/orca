@@ -10,9 +10,7 @@ import { isShellProcess } from '../../../../shared/agent-status/process/shell-pr
 import { DaemonPtyBufferSnapshots } from '../checkpointing/daemon-pty-buffer-snapshots'
 import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
 
-import type { GetSnapshotResult, ListSessionsResult } from '../../protocol/daemon-rpc-contract'
-import type { ColdRestoreDetection } from '../../history/restoration/terminal-history-cold-restore-info'
-import { resolveDaemonSessionScrollbackRows } from '../../sessions/daemon-session-scrollback-window'
+import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
 import type { PtyProcessInspectionOptions } from '../../../providers/pty/process-inspection'
 
@@ -160,25 +158,21 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       if (!session.isAlive) {
         continue
       }
-      const { sessionId } = session
       // Unminted IDs cannot establish workspace membership and are treated as orphans.
-      const { worktreeId } = parsePtySessionId(sessionId)
+      const { worktreeId } = parsePtySessionId(session.sessionId)
 
       // A teammate's own workspace's terminal lives while the Home it runs in does.
       if (worktreeId === null || !validWorktreeIds.has(physicalWorkspaceOf(worktreeId))) {
         try {
-          await this.client.request('kill', { sessionId })
+          await this.client.request('kill', { sessionId: session.sessionId })
         } catch {
           /* Orphan cleanup is best-effort. */
         }
-        killed.push(sessionId)
+        killed.push(session.sessionId)
       } else {
-        alive.push(sessionId)
+        alive.push(session.sessionId)
         await loadHeadlessEmulator()
-        this.activeSessionIds.add(sessionId)
-        await this.withHistorySpawnLock(sessionId, () => this.adoptLiveSession(session)).catch(
-          (err) => console.warn('[history] live-session reconciliation failed:', sessionId, err)
-        )
+        await this.adoptLiveSession(session)
       }
     }
 
@@ -189,7 +183,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
   protected async adoptListedSessionForSleep(
     sessionId: string,
     deadlineMs?: number
-  ): Promise<ColdRestoreDetection | undefined> {
+  ): Promise<void> {
     // Keep seed-failed sessions suspended so a fresh screen cannot overwrite their restore history.
     const needsAdoption =
       !!this.historyManager &&
@@ -203,93 +197,87 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
     if (!needsAdoption && !needsPaneKey) {
       return
     }
-    const listing = this.client.request<ListSessionsResult>(
+    const result = await this.client.request<ListSessionsResult>(
       'listSessions',
       undefined,
       remainingDaemonRequestTimeoutMs(deadlineMs)
     )
-    const result = await (needsAdoption ? listing : listing.catch(() => null))
-    const session = result?.sessions.find((entry) => entry.sessionId === sessionId && entry.isAlive)
+    const session = result.sessions.find((entry) => entry.sessionId === sessionId && entry.isAlive)
     if (session && needsAdoption) {
-      const recovery = await this.adoptLiveSession(session, resolveDaemonSessionScrollbackRows())
-      if (recovery?.status === 'restored' && recovery.matchesLive) {
-        // Taking pending output here would lose it on a failed verification.
-        const { snapshot } = await this.client.request<GetSnapshotResult>(
-          'getSnapshot',
-          { sessionId, includePendingOutputSeq: true },
-          remainingDaemonRequestTimeoutMs(deadlineMs)
-        )
-        if (recovery.matchesLive(snapshot)) {
-          return recovery
-        }
-      }
-      // An exit during reconciliation may have closed the writer.
-      if (!this.historyManager?.hasWriter(sessionId)) {
-        throw new Error(`Cannot checkpoint terminal before Sleep: ${sessionId}`)
-      }
-      this.activeSessionIds.add(sessionId)
+      await this.adoptLiveSession(session, { activeOnlyIfReconciled: true })
     } else if (session?.wslDistro && session.paneKey) {
       this.wslPaneKeysBySessionId.set(sessionId, session.paneKey)
     }
-    return undefined
   }
 
   private async adoptLiveSession(
     session: SessionInfo,
-    liveScrollbackRows?: number
-  ): Promise<ColdRestoreDetection | undefined> {
-    const { sessionId } = session
+    opts: { activeOnlyIfReconciled?: boolean } = {}
+  ): Promise<void> {
+    // Include background sessions in the final disconnect checkpoint.
+    if (!opts.activeOnlyIfReconciled) {
+      this.activeSessionIds.add(session.sessionId)
+    }
     // Sleep reads a WSL shell's folder by what only the daemon still knows about the pane.
     if (session.wslDistro) {
-      this.wslDistrosBySessionId.set(sessionId, session.wslDistro)
+      this.wslDistrosBySessionId.set(session.sessionId, session.wslDistro)
       if (session.paneKey) {
-        this.wslPaneKeysBySessionId.set(sessionId, session.paneKey)
+        this.wslPaneKeysBySessionId.set(session.sessionId, session.paneKey)
       }
     }
+    await this.reconcileLiveSessionHistory(session).catch((err) =>
+      console.warn('[history] live-session reconciliation failed:', session.sessionId, err)
+    )
+    // Why after: an exit seen during the reconcile closed the writer; that session is not live.
+    if (opts.activeOnlyIfReconciled && this.historyManager?.hasWriter(session.sessionId)) {
+      this.activeSessionIds.add(session.sessionId)
+    }
+  }
+
+  protected async reconcileLiveSessionHistory(session: SessionInfo): Promise<void> {
     const historyManager = this.historyManager
     const historyReader = this.historyReader
-    if (!historyManager || !historyReader || historyManager.hasWriter(sessionId)) {
+    if (!historyManager || !historyReader) {
       return
     }
-    const probe = await historyReader.probeRestorableHistoryAsync(sessionId)
-    if (probe.status === 'unreadable') {
-      return
-    }
-    if (probe.status === 'none') {
-      await historyManager.openSession(sessionId, {
-        cwd: session.cwd ?? '',
-        cols: session.cols,
-        rows: session.rows
-      })
-    } else {
-      const recoveryFreeze = await historyManager.freezeForRecovery(sessionId)
-      try {
-        const detection = await historyReader.detectColdRestoreState(sessionId, {
-          wslDistro: session.wslDistro ?? undefined,
-          liveScrollbackRows
-        })
-        if (
-          detection.status === 'unreadable' ||
-          (detection.status === 'restored' && detection.hasUnreadableRecovery)
-        ) {
-          historyManager.suspendSession(sessionId, recoveryFreeze)
-          return detection
-        }
-        // Even a header-only log can need replay once the daemon drains new output.
-        if (detection.status === 'restored') {
-          await loadHeadlessEmulator()
-        }
-        historyManager.reopenSession(sessionId, recoveryFreeze)
-      } finally {
-        historyManager.abandonRecoveryFreeze(recoveryFreeze)
+    await this.withHistorySpawnLock(session.sessionId, async () => {
+      if (historyManager.hasWriter(session.sessionId)) {
+        return
       }
-    }
-    if (historyManager.hasWriter(sessionId)) {
-      this.sessionsNeedingFullCheckpoint.add(sessionId)
-      this.sessionsNeedingContinuityCheckpoint.add(sessionId)
-      this.lastFullCheckpointAt.delete(sessionId)
-      this.markSessionDirty(sessionId)
-    }
-    return undefined
+      const probe = await historyReader.probeRestorableHistoryAsync(session.sessionId)
+      if (probe.status === 'unreadable') {
+        return
+      }
+      if (probe.status === 'none') {
+        await historyManager.openSession(session.sessionId, {
+          cwd: session.cwd ?? '',
+          cols: session.cols,
+          rows: session.rows
+        })
+      } else {
+        const recoveryFreeze = await historyManager.freezeForRecovery(session.sessionId)
+        try {
+          const detection = await historyReader.detectColdRestoreState(session.sessionId, {
+            wslDistro: session.wslDistro ?? undefined
+          })
+          if (
+            detection.status === 'unreadable' ||
+            (detection.status === 'restored' && detection.hasUnreadableRecovery)
+          ) {
+            historyManager.suspendSession(session.sessionId, recoveryFreeze)
+            return
+          }
+          historyManager.reopenSession(session.sessionId, recoveryFreeze)
+        } finally {
+          historyManager.abandonRecoveryFreeze(recoveryFreeze)
+        }
+      }
+      if (historyManager.hasWriter(session.sessionId)) {
+        this.sessionsNeedingFullCheckpoint.add(session.sessionId)
+        this.sessionsNeedingContinuityCheckpoint.add(session.sessionId)
+        this.lastFullCheckpointAt.delete(session.sessionId)
+        this.markSessionDirty(session.sessionId)
+      }
+    })
   }
 }

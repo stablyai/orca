@@ -10,6 +10,7 @@ import {
 } from '../../../../shared/terminal/stream/terminal-stream-protocol'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { TERMINAL_MULTIPLEX_METHODS } from '../../../runtime/rpc/methods/terminal/terminal-multiplex-method'
+import { TERMINAL_SUBSCRIBE_METHODS } from '../../../runtime/rpc/methods/terminal/terminal-subscribe-method'
 import { HeadlessEmulator } from '../../emulation/headless-emulator'
 import * as emulatorLoader from '../../emulation/headless-emulator-loader'
 import { HistoryReader } from '../../history/restoration/history-reader'
@@ -39,6 +40,8 @@ class SurvivorRuntime extends OrcaRuntimeService {
 }
 
 beforeEach(async () => {
+  // A surviving daemon may have a different live scrollback limit from the new desktop.
+  vi.stubEnv('ORCA_DAEMON_SESSION_SCROLLBACK_ROWS', '100')
   const previous = new DaemonClient(harness.options)
   try {
     await previous.ensureConnected()
@@ -46,11 +49,19 @@ beforeEach(async () => {
   } finally {
     previous.disconnect()
   }
-  vi.spyOn(emulatorLoader, 'loadHeadlessEmulator').mockRejectedValue(
-    new Error('emulation chunk unavailable')
-  )
-  await expect(harness.adapter.attach(id)).rejects.toThrow()
+  vi.stubEnv('ORCA_DAEMON_SESSION_SCROLLBACK_ROWS', '1000')
 })
+
+const unavailable = 'emulation chunk unavailable'
+
+async function refuseAttach(): Promise<void> {
+  vi.spyOn(emulatorLoader, 'loadHeadlessEmulator').mockRejectedValue(new Error(unavailable))
+  await expect(harness.adapter.attach(id)).rejects.toThrow(unavailable)
+}
+
+function sleep(): Promise<void> {
+  return harness.adapter.shutdown(id, { keepHistory: true, immediate: true })
+}
 
 async function emitLatestScreen(): Promise<string> {
   harness.subprocess.emitData('LATEST SCREEN\r\n')
@@ -61,87 +72,109 @@ async function emitLatestScreen(): Promise<string> {
 
 afterEach(() => {
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
 })
 
-it('saves the surviving PTY screen on Sleep even when reattachment could not load emulation', async () => {
-  await emitLatestScreen()
-  await harness.adapter.shutdown(id, { keepHistory: true, immediate: true })
-  expect(await harness.adapter.probePtyLiveness(id)).toBe(false)
-  const reader = new HistoryReader(harness.options.historyPath)
-  expect(await reader.detectColdRestore(id)).toMatchObject({
-    snapshotAnsi: expect.stringContaining('LATEST SCREEN')
+it('leaves the survivor and its uncheckpointed bytes untouched when Sleep cannot load emulation', async () => {
+  const { adapter, options, subprocess } = harness
+  await refuseAttach()
+  const data = `UNSAVED\r\n${'same\r\n'.repeat(1_030)}`
+  subprocess.emitData(data)
+  await expect(sleep()).rejects.toThrow(unavailable)
+  expect(await adapter.probePtyLiveness(id)).toBe(true)
+  expect(adapter.getHistoryManager()!.hasWriter(id)).toBe(false)
+  expect(await new HistoryReader(options.historyPath).detectColdRestoreState(id)).toEqual({
+    status: 'none'
   })
-  expect(emulatorLoader.getLoadedHeadlessEmulator).toThrow()
-})
 
-it('keeps the PTY alive when Sleep cannot replay the previous incremental history', async () => {
-  await emitLatestScreen()
-  const history = harness.adapter.getHistoryManager()!
-  await history.openSession(id, { cwd: '', ...grid })
-  await history.appendIncrements(id, 1, [{ kind: 'output', data: 'OLDER SCREEN' }])
-  history.suspendSession(id)
-
-  await expect(
-    harness.adapter.shutdown(id, { keepHistory: true, immediate: true })
-  ).rejects.toThrow()
-  expect(await harness.adapter.probePtyLiveness(id)).toBe(true)
-})
-
-it('delivers the raw multiplex snapshot when an unattached daemon screen cannot be projected', async () => {
-  const rawScreen = await emitLatestScreen()
-  const runtime = new SurvivorRuntime()
-  const terminal = runtime.recordSurvivor()
-  const connectionId = 'remote'
-  const events: unknown[] = []
-  let screen = ''
-  const snapshot = Promise.withResolvers<void>()
-  const closed = TERMINAL_MULTIPLEX_METHODS[0].handler(
-    {},
-    {
-      runtime,
-      connectionId,
-      registerBinaryStreamHandler(streamId, receive) {
-        if (streamId === 0) {
-          queueMicrotask(() =>
-            receive({
-              streamId,
-              seq: 0,
-              opcode: TerminalStreamOpcode.Subscribe,
-              payload: encodeTerminalStreamJson({ streamId: 1, terminal })
-            })
-          )
-        }
-        return () => {}
-      },
-      sendBinary(bytes) {
-        const frame = decodeTerminalStreamFrame(bytes)
-        if (frame?.opcode === TerminalStreamOpcode.SnapshotChunk) {
-          screen += decodeTerminalStreamText(frame.payload)
-        } else if (frame?.opcode === TerminalStreamOpcode.SnapshotEnd) {
-          snapshot.resolve()
-        } else if (frame?.opcode === TerminalStreamOpcode.Error) {
-          snapshot.reject(new Error(decodeTerminalStreamText(frame.payload)))
-        }
-      }
-    },
-    (event) => events.push(event)
-  )
+  const client = new DaemonClient(options)
   try {
-    await snapshot.promise
-    expect(events).toContainEqual(expect.objectContaining({ type: 'subscribed', streamId: 1 }))
-    expect(screen).toBe(rawScreen)
-    expect((await runtime.readTerminal(terminal, { screen: true })).source).toBe(
-      'screen-unavailable'
-    )
+    await client.ensureConnected()
+    expect(await client.request('takePendingOutput', { sessionId: id })).toMatchObject({
+      seq: 1,
+      records: [{ kind: 'output', data }]
+    })
   } finally {
-    runtime.cleanupSubscriptionsForConnection(connectionId)
-    await closed
+    client.disconnect()
   }
 })
+
+it.each(['subscribe', 'multiplex'])(
+  'delivers the raw survivor screen through terminal.%s after a refused Sleep',
+  async (method) => {
+    await refuseAttach()
+    await expect(sleep()).rejects.toThrow(unavailable)
+    const rawScreen = await emitLatestScreen()
+    const runtime = new SurvivorRuntime()
+    const terminal = runtime.recordSurvivor()
+    const connectionId = 'remote'
+    const events: unknown[] = []
+    let screen = ''
+    const snapshot = Promise.withResolvers<void>()
+    function sendBinary(bytes: Uint8Array): void {
+      const frame = decodeTerminalStreamFrame(bytes)
+      if (frame?.opcode === TerminalStreamOpcode.SnapshotChunk) {
+        screen += decodeTerminalStreamText(frame.payload)
+      } else if (frame?.opcode === TerminalStreamOpcode.SnapshotEnd) {
+        snapshot.resolve()
+      } else if (frame?.opcode === TerminalStreamOpcode.Error) {
+        snapshot.reject(new Error(decodeTerminalStreamText(frame.payload)))
+      }
+    }
+    const context = { runtime, connectionId, sendBinary }
+    const emit = (event: unknown): void => {
+      events.push(event)
+    }
+    const closed =
+      method === 'subscribe'
+        ? TERMINAL_SUBSCRIBE_METHODS[0].handler(
+            {
+              terminal,
+              client: { id: 'phone', type: 'mobile' },
+              viewport: grid,
+              capabilities: { terminalBinaryStream: 1 }
+            },
+            context,
+            emit
+          )
+        : TERMINAL_MULTIPLEX_METHODS[0].handler(
+            {},
+            {
+              ...context,
+              registerBinaryStreamHandler(streamId, receive) {
+                if (streamId === 0) {
+                  queueMicrotask(() =>
+                    receive({
+                      streamId,
+                      seq: 0,
+                      opcode: TerminalStreamOpcode.Subscribe,
+                      payload: encodeTerminalStreamJson({ streamId: 1, terminal })
+                    })
+                  )
+                }
+                return () => {}
+              }
+            },
+            emit
+          )
+    try {
+      await Promise.race([snapshot.promise, closed])
+      expect(events).toContainEqual(expect.objectContaining({ type: 'subscribed' }))
+      expect(screen).toBe(rawScreen)
+      expect((await runtime.readTerminal(terminal, { screen: true })).source).toBe(
+        'screen-unavailable'
+      )
+    } finally {
+      runtime.cleanupSubscriptionsForConnection(connectionId)
+      await closed
+    }
+  }
+)
 
 async function refuseSleepWithDeepHistory(): Promise<void> {
   const { adapter, subprocess, options } = harness
   const client = new DaemonClient(options)
+  await refuseAttach()
   const emulator = new HeadlessEmulator(grid)
   try {
     await client.ensureConnected()
@@ -151,7 +184,7 @@ async function refuseSleepWithDeepHistory(): Promise<void> {
     const snapshot = emulator.getSnapshot()
     await client.request('getSnapshot', { sessionId: id })
     const take = await client.request('takePendingOutput', { sessionId: id, includeSnapshot: true })
-    expect(take).toMatchObject({ seq: 1, snapshot: { scrollbackLines: 1_000 } })
+    expect(take).toMatchObject({ seq: 1, snapshot: { scrollbackLines: 100 } })
 
     const history = adapter.getHistoryManager()!
     await history.openSession(id, { cwd: '', ...grid })
@@ -159,7 +192,7 @@ async function refuseSleepWithDeepHistory(): Promise<void> {
     history.suspendSession(id)
     await emitLatestScreen()
 
-    await expect(adapter.shutdown(id, { keepHistory: true, immediate: true })).rejects.toThrow()
+    await expect(sleep()).rejects.toThrow(unavailable)
     expect(await adapter.probePtyLiveness(id)).toBe(true)
     expect(await new HistoryReader(options.historyPath).detectColdRestore(id)).toMatchObject({
       pendingOutputSeq: 1,
@@ -182,16 +215,15 @@ it.each(['reattach', 'Sleep'])(
     const terminal = runtime.recordSurvivor()
     await runtime.readTerminal(terminal, { limit: 2_000 })
 
-    vi.mocked(emulatorLoader.loadHeadlessEmulator).mockResolvedValue(
-      await import('../../emulation/headless-emulator-entry')
-    )
+    vi.mocked(emulatorLoader.loadHeadlessEmulator).mockRestore()
     expect((await runtime.readTerminal(terminal, { limit: 2_000 })).tail).toContain('LATEST SCREEN')
     if (retry === 'reattach') {
       const reattached = await adapter.attach(id)
       expect(reattached.snapshot).toContain('OLDEST')
       expect(reattached.snapshot).toContain('LATEST SCREEN')
     } else {
-      await adapter.shutdown(id, { keepHistory: true, immediate: true })
+      await sleep()
+      expect(await adapter.probePtyLiveness(id)).toBe(false)
     }
     expect(await new HistoryReader(options.historyPath).detectColdRestore(id)).toMatchObject({
       pendingOutputSeq: 2,
@@ -202,80 +234,51 @@ it.each(['reattach', 'Sleep'])(
   }
 )
 
-it.each(['matching', 'newer', 'repeating', 'checkpoint'])(
-  'protects a torn resize log when retrying Sleep with %s live output',
-  async (state) => {
-    const { adapter, options, subprocess } = harness
-    const history = adapter.getHistoryManager()!
-    const first =
-      state === 'checkpoint'
-        ? '\x1b]7;file://host/workspace/repo\x07\x1b[>1uOLDEST\r\n'
-        : 'OLDEST\r\n'
-    const last = `${'same\r\n'.repeat(1_499)}${state === 'repeating' ? '' : 'COMPLETE\r\n'}`
-    const client = new DaemonClient(options)
-    const sleep = () => adapter.shutdown(id, { keepHistory: true, immediate: true })
-    const take = (includeSnapshot = false) =>
-      client.request<TakePendingOutputResult>('takePendingOutput', {
-        sessionId: id,
-        includeSnapshot
-      })
-    try {
-      await client.ensureConnected()
-      subprocess.emitData(first)
-      const initial = await take(state === 'checkpoint')
-      await history.openSession(id, { cwd: '', ...grid })
-      if (state === 'checkpoint') {
-        expect(initial.snapshot).toMatchObject({
-          cwd: '/workspace/repo',
-          modes: { kittyKeyboardFlags: 1 }
-        })
-        await history.checkpoint(id, initial.snapshot!, { pendingOutputSeq: initial.seq })
-      } else {
-        await history.appendIncrements(id, initial.seq, initial.records)
-      }
-      subprocess.emitData(last)
-      await client.request('resize', { sessionId: id, ...grid })
-      const batch = await take()
-      await history.appendIncrements(id, batch.seq, batch.records)
-      history.suspendSession(id)
-      const path = join(options.historyPath, id, 'output.log')
-      const prefix = (await readFile(path)).subarray(0, -1)
-      await truncate(path, prefix.length)
+it('wakes from a truncated resize log when the daemon has a smaller scrollback limit', async () => {
+  const { adapter, options, subprocess } = harness
+  const history = adapter.getHistoryManager()!
+  const client = new DaemonClient(options)
+  try {
+    await client.ensureConnected()
+    subprocess.emitData('\x1b]7;file://host/workspace/repo\x07OLDEST\r\n')
+    const initial = await client.request<TakePendingOutputResult>('takePendingOutput', {
+      sessionId: id,
+      includeSnapshot: true
+    })
+    await history.openSession(id, { cwd: '', ...grid })
+    await history.checkpoint(id, initial.snapshot!, { pendingOutputSeq: initial.seq })
+    subprocess.emitData(`\x1b[>1u${'same\r\n'.repeat(1_499)}COMPLETE\r\n`)
+    await client.request('resize', { sessionId: id, cols: 82, rows: 24 })
+    const batch = await client.request<TakePendingOutputResult>('takePendingOutput', {
+      sessionId: id
+    })
+    expect(batch.records.at(-1)?.kind).toBe('resize')
+    await history.appendIncrements(id, batch.seq, batch.records)
+    history.suspendSession(id)
+    const path = join(options.historyPath, id, 'output.log')
+    const prefix = (await readFile(path)).subarray(0, -1)
+    await truncate(path, prefix.length)
 
-      await expect(sleep()).rejects.toThrow()
-      expect(await adapter.probePtyLiveness(id)).toBe(true)
-
-      vi.mocked(emulatorLoader.loadHeadlessEmulator).mockResolvedValue(
-        await import('../../emulation/headless-emulator-entry')
-      )
-      if (state === 'newer' || state === 'repeating') {
-        const data = `UNSAVED\r\n${state === 'repeating' ? 'same\r\n'.repeat(1_030) : ''}`
-        subprocess.emitData(data)
-        await expect(sleep()).rejects.toThrow('Cannot checkpoint terminal before Sleep')
-        expect(await adapter.probePtyLiveness(id)).toBe(true)
-        expect(await take()).toMatchObject({
-          seq: 3,
-          records: [{ kind: 'output', data }]
-        })
-        // The queue is now empty, but batch 3 never made it to disk.
-        await expect(sleep()).rejects.toThrow('Cannot checkpoint terminal before Sleep')
-        expect(await adapter.probePtyLiveness(id)).toBe(true)
-      } else {
-        await sleep()
-        expect(await adapter.probePtyLiveness(id)).toBe(false)
-        const wake = await adapter.spawn({ sessionId: id, ...grid })
-        expect(wake.coldRestore?.scrollback).toContain('OLDEST')
-        expect(wake.coldRestore?.scrollback).toContain('COMPLETE')
-        if (state === 'checkpoint') {
-          expect(wake.coldRestore?.cwd).toBe('/workspace/repo')
-        }
+    await sleep()
+    expect(await adapter.probePtyLiveness(id)).toBe(false)
+    expect(await new HistoryReader(options.historyPath).detectColdRestoreState(id)).toMatchObject({
+      status: 'restored',
+      hasUnreadableRecovery: true,
+      restoreInfo: {
+        cols: 80,
+        cwd: '/workspace/repo',
+        modes: { kittyKeyboardFlags: 1 },
+        scrollbackLines: 1_478
       }
-      expect(history.hasWriter(id)).toBe(false)
-      const preserved = await readFile(path)
-      expect(preserved).toHaveLength(prefix.length)
-      expect(preserved.equals(prefix)).toBe(true)
-    } finally {
-      client.disconnect()
-    }
+    })
+    const wake = await adapter.spawn({ sessionId: id, ...grid })
+    expect(wake.coldRestore?.scrollback).toContain('OLDEST')
+    expect(wake.coldRestore?.scrollback).toContain('COMPLETE')
+    expect(wake.coldRestore?.cwd).toBe('/workspace/repo')
+    const preserved = await readFile(path)
+    expect(preserved).toHaveLength(prefix.length)
+    expect(preserved.equals(prefix)).toBe(true)
+  } finally {
+    client.disconnect()
   }
-)
+})

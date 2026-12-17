@@ -1,6 +1,5 @@
 import type { TerminalOscLinkRange } from '../../../../shared/terminal/links/terminal-osc-link-ranges'
 import type { SessionMeta } from '../storage/terminal-history-metadata'
-import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
@@ -35,8 +34,6 @@ export type ColdRestoreDetection =
       sessionId: string
       restoreInfo: ColdRestoreInfo
       hasUnreadableRecovery: boolean
-      /** Only a successfully replayed torn log can be compared with the surviving daemon. */
-      matchesLive?: (live: TerminalSnapshot | null) => boolean
       /** No snapshot recorded a folder, so `restoreInfo.cwd` is where the session started. */
       cwdFromSpawn?: true
     }
@@ -45,7 +42,6 @@ export type ColdRestoreDetection =
 export type IncrementalLogRestore = {
   restoreInfo: ColdRestoreInfo | null
   readFailed: boolean
-  matchesLive?: (live: TerminalSnapshot | null) => boolean
   cwdFromSpawn?: true
   /** A continuation took over the replay, so no restore info was serialized. */
   continued?: true
@@ -115,32 +111,29 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   log: TerminalHistoryLogContents
   wslDistro?: string
   continueLogReplay?: IncrementalLogReplayContinuation
-  liveScrollbackRows?: number
 }): Promise<IncrementalLogRestore> {
   const { meta, checkpoint, log, wslDistro, continueLogReplay } = opts
-  let emulator: DurableHistoryReplayEmulator | undefined
-  let replay: ColdRestoreReplayWriter | undefined
+  const emulation = await loadHeadlessEmulator().catch(() => null)
+  if (!emulation) {
+    return { restoreInfo: null, readFailed: true }
+  }
+  const emulator = new emulation.DurableHistoryReplayEmulator({
+    cols: checkpoint?.cols ?? meta.cols,
+    rows: checkpoint?.rows ?? meta.rows,
+    scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+    wslDistro,
+    windowsPty: historyReplayWindowsPty(meta.resizeModel)
+  })
+  const replay = new ColdRestoreReplayWriter(emulator)
   let continuing = false
   try {
-    const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
-    emulator = new DurableHistoryReplayEmulator({
-      cols: checkpoint?.cols ?? meta.cols,
-      rows: checkpoint?.rows ?? meta.rows,
-      scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
-      wslDistro,
-      windowsPty: historyReplayWindowsPty(meta.resizeModel)
-    })
-    replay = new ColdRestoreReplayWriter(emulator)
     if (checkpoint) {
       if (
         !(await replay.write(checkpoint.scrollbackAnsi ?? '')) ||
         !(await replay.write(checkpoint.rehydrateSequences)) ||
-        !(await replay.write(checkpoint.snapshotAnsi))
+        !(await replay.write(checkpoint.snapshotAnsi)) ||
+        !(await replay.write(checkpoint.pendingEscapeTailAnsi ?? ''))
       ) {
-        return { restoreInfo: null, readFailed: true }
-      }
-      await emulator.applyKittyKeyboardFlags(checkpoint.modes.kittyKeyboardFlags ?? 0)
-      if (!(await replay.write(checkpoint.pendingEscapeTailAnsi ?? ''))) {
         return { restoreInfo: null, readFailed: true }
       }
       emulator.setRestoredOscLinks(checkpoint.oscLinks)
@@ -168,23 +161,13 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     }
     const snapshot = emulator.getSnapshot()
     const cwd = snapshot.cwd ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? null
-    const restoreInfo = coldRestoreInfoFromSnapshot(
-      { ...snapshot, pendingOutputSeq: lastBatch.seq },
-      cwd,
-      meta
-    )
     return {
-      restoreInfo,
+      restoreInfo: coldRestoreInfoFromSnapshot(
+        { ...snapshot, pendingOutputSeq: lastBatch.seq },
+        cwd,
+        meta
+      ),
       readFailed: log.truncatedTail,
-      matchesLive:
-        log.truncatedTail && opts.liveScrollbackRows !== undefined
-          ? emulator.captureLiveComparison(
-              snapshot,
-              opts.liveScrollbackRows,
-              lastBatch.seq,
-              restoreInfo.cwd
-            )
-          : undefined,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
   } catch (error) {
@@ -195,7 +178,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     // Degrade to checkpoint-only restore instead of failing spawn.
     return { restoreInfo: null, readFailed: true }
   } finally {
-    replay?.reportIfSlow(opts.sessionId)
-    emulator?.dispose()
+    replay.reportIfSlow(opts.sessionId)
+    emulator.dispose()
   }
 }

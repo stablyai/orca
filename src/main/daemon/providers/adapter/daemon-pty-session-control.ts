@@ -2,16 +2,17 @@ import {
   coldRestorePayloadFromInfo,
   type ColdRestorePayload
 } from '../../history/restoration/cold-restore-payload-cache'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
 import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
+import { FinalCheckpointWaitExpiredError } from './daemon-pty-lifecycle-errors'
 import { DaemonPtySessionInput } from './daemon-pty-session-input'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
-import type {
-  ColdRestoreDetection,
-  ColdRestoreInfo
-} from '../../history/restoration/terminal-history-cold-restore-info'
+import { readDaemonLiveSleepCwd } from './daemon-live-sleep-cwd'
+import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
 import { normalizeWslColdRestoreCwd } from '../wsl/wsl-cold-restore-cwd'
+import { logSleepFolderRead, readDaemonWslSleepCwdWithFacts } from '../wsl/daemon-wsl-sleep-cwd'
 import * as unlistedSession from '../routing/daemon-unlisted-session'
 import { SessionNotFoundError } from '../../protocol/daemon-errors'
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
@@ -27,8 +28,7 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
   protected abstract adoptListedSessionForSleep(
     sessionId: string,
     deadlineMs?: number
-  ): Promise<ColdRestoreDetection | undefined>
-  protected abstract checkpointForSleep(id: string, deadlineMs?: number): Promise<void>
+  ): Promise<void>
 
   async attach(id: string): Promise<PtySpawnResult> {
     await this.ensureConnected()
@@ -113,10 +113,18 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     if (opts.keepHistory && this.disconnectOnlyPromise) {
       throw new Error('Cannot keep history after daemon disconnect has started')
     }
-    const shutdown = this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
     if (!opts.keepHistory) {
-      return shutdown
+      await this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
+      return
     }
+    const shutdown = Promise.resolve().then(async () => {
+      // Outside the spawn lock, which adopting the session's history takes itself.
+      await this.ensureConnected(opts.deadlineMs)
+      // An import failure must leave the PTY and its pending output untouched.
+      await loadHeadlessEmulator()
+      await this.adoptListedSessionForSleep(id, opts.deadlineMs).catch(() => {})
+      await this.withHistorySpawnLock(id, () => this.shutdownWithHistoryLock(id, opts))
+    })
     this.keepHistoryShutdowns.add(shutdown)
     try {
       await shutdown
@@ -133,14 +141,47 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
     await this.ensureConnected(opts.deadlineMs)
     // Sleep may precede the first periodic checkpoint; persist the screen before killing.
     if (opts.keepHistory) {
-      // A verified prefix stays read-only. A final checkpoint would drain the daemon and replace the log.
-      const recovered = await this.adoptListedSessionForSleep(id, opts.deadlineMs)
-      if (!recovered) {
-        await this.checkpointForSleep(id, opts.deadlineMs)
+      const sleepWslDistro = this.wslDistrosBySessionId.get(id)
+      const sleepPaneKey = this.wslPaneKeysBySessionId.get(id)
+      const live = this.activeSessionIds.has(id)
+      const startedAt = Date.now()
+      const read =
+        sleepWslDistro && sleepPaneKey
+          ? // A live pane's own wsl.exe keeps its distro running.
+            await readDaemonWslSleepCwdWithFacts(
+              { paneKey: sleepPaneKey, wslDistro: sleepWslDistro, live },
+              opts.deadlineMs
+            )
+          : { cwd: live ? await readDaemonLiveSleepCwd(this.client, id, opts.deadlineMs) : null }
+      const sleepCwd = read.cwd
+      // Device runs need to see why a WSL pane woke at its spawn folder (awin 5e).
+      const sleepFolder = {
+        wslDistro: sleepWslDistro,
+        paneKey: sleepPaneKey,
+        live,
+        elapsedMs: Date.now() - startedAt
+      }
+      logSleepFolderRead(id, read, sleepFolder)
+      const committed = await this.runExclusiveCheckpoint(
+        async () => {
+          // Set inside: a caller past its deadline leaves this checkpoint running without it.
+          if (sleepCwd) {
+            this.probedShellCwds.set(id, sleepCwd)
+          }
+          try {
+            await this.checkpointSessions([id], { final: true, teardown: true })
+          } finally {
+            this.probedShellCwds.delete(id)
+          }
+        },
+        { callerDeadlineMs: opts.deadlineMs }
+      )
+      // Caller timeout leaves the checkpoint running; preserve the live PTY until recovery data is verified.
+      if (!committed) {
+        throw new FinalCheckpointWaitExpiredError(id)
       }
       const wslDistro = this.wslDistrosBySessionId.get(id)
-      const detection =
-        recovered ?? (await this.historyReader?.detectColdRestoreState(id, { wslDistro }))
+      const detection = await this.historyReader?.detectColdRestoreState(id, { wslDistro })
       const detected = detection?.status === 'restored' ? detection.restoreInfo : null
       const restoreInfo = detected
         ? {
@@ -154,9 +195,6 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionInput {
           }
         : null
       const coldRestore = restoreInfo ? this.buildColdRestorePayload(restoreInfo) : null
-      if (recovered && !coldRestore) {
-        throw new Error(`Cannot restore terminal after Sleep: ${id}`)
-      }
       if (coldRestore) {
         this.coldRestoreCache.set(id, coldRestore)
         if (this.coldRestoreCache.has(id)) {
