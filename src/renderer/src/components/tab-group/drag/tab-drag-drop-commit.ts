@@ -29,6 +29,7 @@ import {
   reorderWithinDisplayedOrder,
   storedIndexForDisplayedDrop
 } from './tab-drop-displayed-order'
+import { droppedTabFolderId } from '../../tab-bar/folders/tab-folder-shown-row'
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
@@ -125,7 +126,8 @@ export function resolveTabDragDrop({
           kind: 'reorder',
           tabId: activeData.unifiedTabId,
           groupId: overData.groupId,
-          tabOrder: nextOrder
+          tabOrder: nextOrder,
+          ...droppedTabFolderId(state, worktreeId, activeData.unifiedTabId, overData.groupId)
         }
       }
     }
@@ -142,7 +144,8 @@ export function resolveTabDragDrop({
           displayedOrder,
           overData.unifiedTabId,
           insertion.side
-        )
+        ),
+        ...droppedTabFolderId(state, worktreeId, activeData.unifiedTabId, overData.groupId)
       }
     }
   }

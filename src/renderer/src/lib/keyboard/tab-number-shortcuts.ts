@@ -11,6 +11,7 @@ import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent
 import { displayedTabOrder } from '@/components/bots/bot-home-tab-order'
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import type { HomeBotLookup } from '@/components/tab-bar/model/pinned-home-tab'
+import { shownTabFolderBuckets } from '@/components/tab-bar/folders/tab-folder-shown-row'
 
 type TabNumberShortcutState = Pick<
   AppState,
@@ -55,7 +56,11 @@ export function resolveTabNumberShortcutTarget(
     ...groupTabs.map((tab) => tab.id)
   ])
   // The tab bar pins a bot's Home first wherever the stored order holds it; digits match what it shows.
-  const orderedIds = displayedTabOrder(storedIds, groupTabs, worktreeId, homeBotFor)
+  // With folders the strip shows one row; digits count the tabs it shows.
+  const hidden = shownTabFolderBuckets(state, worktreeId, group.id)?.hidden
+  const orderedIds = displayedTabOrder(storedIds, groupTabs, worktreeId, homeBotFor).filter(
+    (tabId) => !hidden?.has(tabId)
+  )
 
   return tabById.get(orderedIds[index] ?? '') ?? null
 }

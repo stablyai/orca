@@ -25413,6 +25413,20 @@
           "hostUnreachable": "Orca couldn't confirm this chat's host can save names. Try again once it's connected.",
           "windowOnly": "Renamed in this window only",
           "windowOnlyUnavailable": "Saving chat names isn't available on this host or the Orca versions are incompatible, so other windows and devices keep the old name."
+        },
+        "TabFolder": {
+          "defaultName": "Group {{number}}",
+          "addToNew": "Add Tab to New Group",
+          "addTo": "Add Tab to Group",
+          "remove": "Remove Tab from Group",
+          "rename": "Rename Group",
+          "ungroup": "Ungroup",
+          "renameInput": "Group name",
+          "unavailable": "Tab groups aren't available for this workspace's host. Update Orca on that host.",
+          "failed": "Couldn't update the tab group",
+          "ungrouped": "Other",
+          "color": "Group Color",
+          "groupUngrouped": "Group These Tabs"
         }
       }
     },

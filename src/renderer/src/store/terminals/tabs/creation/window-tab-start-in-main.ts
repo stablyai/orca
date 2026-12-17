@@ -19,6 +19,7 @@ import {
   startupNeedsWindowSpawn,
   windowTabStartupParams
 } from './window-tab-start-request'
+import { withOpenTabFolder } from '@/runtime/workspace-layout/commands/open-tab-folder-intent'
 
 type TabStartup = AppState['pendingStartupByTabId'][string]
 
@@ -119,7 +120,8 @@ export function createWindowTabInMain(
       ...(cwd ? { cwd } : {}),
       ...(tab.shellOverride ? { shell: tab.shellOverride } : {}),
       ...windowTabStartupParams(startup),
-      windowTabCreate: command
+      // A user's new-tab action carries the folder whose row showed (open-tab-folder-intent).
+      windowTabCreate: withOpenTabFolder(tab.worktreeId, command)
     }
   ).then(
     (reply): LayoutApplyReply => {

@@ -21,6 +21,8 @@ import { TabWorkspaceLayoutMenuSection } from '../pane-actions/TabWorkspaceLayou
 import { CopyTabIdMenuItem } from '../pane-actions/CopyTabIdMenuItem'
 import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-content-type'
 import { CloseSplitPaneMenuItem } from '../pane-actions/CloseSplitPaneMenuItem'
+import { TabFolderMenuSection } from '../folders/TabFolderMenuSection'
+import { keepFocusForTabFolderRename } from '../folders/tab-folder-commands'
 
 type EditorFileTabContextMenuProps = {
   file: OpenFile & { tabId?: string }
@@ -95,6 +97,7 @@ export function EditorFileTabContextMenu({
       animation="none"
       className="min-w-[13rem] max-w-[calc(100vw-1rem)] whitespace-nowrap"
       onCloseAutoFocus={(event) => {
+        keepFocusForTabFolderRename(event)
         if (!skipMenuFocusRestoreRef.current) {
           return
         }
@@ -121,6 +124,7 @@ export function EditorFileTabContextMenu({
         {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}
       </ContextMenuItem>
       <ContextMenuSeparator />
+      <TabFolderMenuSection unifiedTabId={unifiedTabId} groupId={groupId} isPinned={isPinned} />
       <ContextMenuItem onSelect={onTogglePin}>
         {isPinned ? <PinOff className="size-3.5" /> : <Pin className="size-3.5" />}
         {isPinned

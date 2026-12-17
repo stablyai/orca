@@ -7,6 +7,7 @@ import { displayedTabOrder } from '../../bots/bot-home-tab-order'
 import { directionalCloseIds } from './directional-close-ids'
 import type { BulkTabCloseScope } from '../../../../../shared/workspace-layout/tab-groups/bulk-tab-close-confirmation'
 import { appStoreActions } from '@/store/actions'
+import { shownTabFolderBuckets } from '../../tab-bar/folders/tab-folder-shown-row'
 
 export function useTabGroupCloseScopeCommands({
   groupId,
@@ -41,13 +42,17 @@ export function useTabGroupCloseScopeCommands({
       if (itemId === undefined || !tabs.some((tab) => tab.id === itemId)) {
         return []
       }
+      // With folders the strip shows one row, and a close reaches only the tabs that row shows.
+      const hidden = shownTabFolderBuckets(state, worktreeId, groupId)?.hidden
+      const reach = hidden ? tabs.filter((tab) => !hidden.has(tab.id)) : tabs
       if (scope === 'others') {
-        return tabs.filter((tab) => tab.id !== itemId && !tab.isPinned).map((tab) => tab.id)
+        return reach.filter((tab) => tab.id !== itemId && !tab.isPinned).map((tab) => tab.id)
       }
       // Left and right of a tab as the bar draws them, with a bot's pinned Home first wherever it is stored.
+      const reachIds = new Set(reach.map((tab) => tab.id))
       return directionalCloseIds(
-        displayedTabOrder(group.tabOrder, tabs, worktreeId),
-        tabs,
+        displayedTabOrder(group.tabOrder, tabs, worktreeId).filter((tabId) => reachIds.has(tabId)),
+        reach,
         itemId,
         scope
       )
