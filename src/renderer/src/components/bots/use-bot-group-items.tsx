@@ -19,6 +19,7 @@ import {
   useScopedMemberNow,
   type ResolvedNeedChat
 } from './bot-group-items-scope'
+import { createGroupSeenLookup } from './bot-group-seen-lookup'
 import type { GroupClosedMemberRead } from './bot-group-closed-page-load'
 import type { BotNeedView } from './use-bot-now'
 import type { BotHostReadState } from './use-bot-host-read'
@@ -340,17 +341,7 @@ export function useBotGroupItems(
     }
     return map
   }, [reads])
-  // Reassignment can leave two versions of the same uid in flight, each with its own mark.
-  const seenByItem = useMemo(() => {
-    const marks = new Map<BotItem, string>()
-    for (const read of shownReads) {
-      for (const item of read.list.shown) {
-        marks.set(item, read.seenEventId ?? '')
-      }
-    }
-    return marks
-  }, [shownReads])
-  const seenOf = useCallback((item: BotItem) => seenByItem.get(item) ?? '', [seenByItem])
+  const seenOf = useMemo(() => createGroupSeenLookup(shownReads), [shownReads])
   const view = chatIdsOf ? 'group' : 'all'
   const { botOfUid, ...paging } = useGroupPagedClosedItems(
     shownReads,

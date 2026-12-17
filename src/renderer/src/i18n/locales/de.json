@@ -533,8 +533,12 @@
     "sshEgress": {
       "routedTooltip": "Surfen über {{value0}}",
       "localTooltip": "Surfen von diesem Gerät aus, nicht über {{value0}}",
-      "routedDetail": "Netzwerkverkehr und DNS laufen über den SSH-Host des Arbeitsbereichs.",
+      "routedDetail": "Datenverkehr und DNS laufen über {{value0}}.",
       "localDetail": "Seiten werden von diesem Computer und über dessen Netzwerk geladen.",
+      "localSshTitle": "Surfen über dieses Gerät",
+      "localSshDetail": "Nutzt das Netzwerk dieses Geräts, nicht {{value0}}.",
+      "localSshAgentControlPaused": "Browser-Steuerung durch Agents pausiert.",
+      "useHost": "{{value0}} verwenden",
       "settingsLink": "Routing-Einstellungen"
     },
     "remoteEgress": {
@@ -1410,13 +1414,14 @@
         "rowDescription": "Gilt für neue Seiten. Der Datenverkehr läuft immer über den entfernten Server."
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "Hosts, für die stattdessen von diesem Gerät aus gesurft wird:",
         "optionHost": "SSH-Host",
-        "optionHostTooltip": "Datenverkehr und DNS laufen über den SSH-Host des Arbeitsbereichs.",
+        "optionHostTooltip": "Datenverkehr und DNS über den SSH-Host leiten.",
         "optionDevice": "Dieses Gerät",
-        "optionDeviceTooltip": "Seiten werden über das Netzwerk dieses Computers aufgerufen.",
+        "optionDeviceTooltip": "Netzwerk dieses Geräts nutzen (pausiert SSH-Agent-Steuerung).",
         "rowTitle": "SSH-Arbeitsbereiche",
-        "rowDescription": "Ausgangspunkt des Browser-Datenverkehrs. Seiten werden immer auf diesem Gerät dargestellt.",
+        "rowDescription": "Datenverkehr über den SSH-Host oder dieses Gerät leiten.",
+        "deviceAgentControlPausedNote": "Browser-Steuerung durch SSH-Agents pausiert, solange dieses Gerät genutzt wird.",
+        "agentControlPausedBadge": "Agent-Steuerung pausiert",
         "useHost": "SSH-Host verwenden"
       },
       "remoteBrowsing": {
@@ -2906,8 +2911,8 @@
       "move": {
         "title": "{{name}} zu Orca verschieben?",
         "allTitle": "{{count}} Server zu Orca verschieben?",
-        "line": "Den Servereintrag dieses Hosts hinzufügen oder wiederverwenden. Orca sichert die Einstellungen für {{agents}}, bevor es versucht, infrage kommende Kopien zu entfernen.",
-        "allLine": "Server einzeln verschieben und bei einem Fehler stoppen. Orca fügt jeden Host-Eintrag hinzu oder verwendet ihn wieder und sichert die Einstellungen für {{agents}}, bevor es versucht, infrage kommende Kopien zu entfernen.",
+        "line": "Den Servereintrag dieses Hosts hinzufügen oder wiederverwenden. Orca versucht, infrage kommende Kopien aus den Einstellungen für {{agents}} zu entfernen. Orca sichert jede Datei, bevor es sie ändert.",
+        "allLine": "Server einzeln verschieben und bei einem Fehler stoppen. Orca fügt jeden Host-Eintrag hinzu oder verwendet ihn wieder und versucht, infrage kommende Kopien aus den Einstellungen für {{agents}} zu entfernen. Orca sichert jede Datei, bevor es sie ändert.",
         "confirm": "Verschieben",
         "allTitle_one": "{{count}} Server zu Orca verschieben?",
         "allTitle_other": "{{count}} Server zu Orca verschieben?"
@@ -8243,6 +8248,7 @@
               "statusEnabled": "Aktiviert",
               "statusOff": "Aus",
               "recentCombinedActivity": "Jüngste gemeinsame Token-Aktivität von Claude, Codex, OpenCode und Muse.",
+              "usageUnavailableForDay": "Für den {{day}} sind keine Nutzungsdaten verfügbar.",
               "sessionsAndActivity": "{{sessions}} - {{activity}}",
               "tokenTotal": "{{tokens}} Token",
               "sessionCount_one": "{{formatted}} Sitzung",
@@ -9212,7 +9218,6 @@
           "0eb643f07f": "Feedback senden",
           "60b721e857": "Feedback konnte nicht gesendet werden. Bitte erneut versuchen.",
           "7a46c228b8": "Danke für das Feedback.",
-          "a2fd890d9e": "Vor dem Senden bitte Feedback eingeben.",
           "f2e42e1307": "Senden",
           "69969ba364": "Wird gesendet…",
           "imageReadFailed": "Die angehängten Bilder konnten nicht gelesen werden. Erneut anhängen.",
@@ -9993,7 +9998,6 @@
           "sshPortInvalid": "Der Port muss zwischen 1 und 65535 liegen.",
           "sshSaved": "SSH-Host hinzugefügt.",
           "sshSaveFailed": "SSH-Host konnte nicht hinzugefügt werden.",
-          "serverFieldsRequired": "Servername und Kopplungscode sind erforderlich.",
           "serverSaved": "Entfernter Server hinzugefügt.",
           "serverAlreadyPaired": "Dieser Server ist bereits als {{value0}} gekoppelt; seine Verbindung wurde aktualisiert.",
           "serverSaveFailed": "Entfernter Server konnte nicht hinzugefügt werden.",
@@ -10493,7 +10497,6 @@
           "e4a28e8894": "Melde dich auf {{value0}} erneut bei Codex an, bevor du neue Sitzungen startest.",
           "75ca9b718e": "Codex meldet, dass für das aktive Konto eine erneute Anmeldung erforderlich ist. Vor dem Start neuer Codex-Sitzungen erneut authentifizieren.",
           "e05d0ff737": "Die Claude-Anmeldung auf {{value0}} verwenden.",
-          "2f24f244a4": "Ein MiniMax-Cookie ist erforderlich.",
           "8e6f0cb1d8": "MiniMax-Cookie wurde nicht gespeichert.",
           "8d61637a77": "MiniMax-Cookie gespeichert.",
           "b43e761fe5": "MiniMax-Cookie konnte nicht aktualisiert werden.",
@@ -10541,7 +10544,6 @@
           "codexLoginLinkCopy": "Link kopieren",
           "codexLoginLinkOpen": "Öffnen",
           "codexLoginLinkCopyFailed": "Der Link konnte nicht kopiert werden.",
-          "d6f1b9b6a2": "Ein MiniMax-API-Schlüssel ist erforderlich.",
           "7c5d8a4e1b": "MiniMax-API-Schlüssel wurde nicht gespeichert.",
           "4d2c7b9e83": "MiniMax-API-Schlüssel gespeichert.",
           "f8a4b9d210": "MiniMax-Endpunkt",
@@ -12156,8 +12158,11 @@
           "proxyConnectionReuseHelp": "Schnellere Verbindungen über langsame ProxyCommand- oder ProxyJump-Hosts. Nur aktivieren, wenn ssh_config keine hostspezifischen Match- oder %h-Regeln verwendet.",
           "reconnectOnLaunch": "Beim Start erneut verbinden",
           "reconnectOnLaunchHelp": "Wenn deaktiviert, bleiben dieser Host und alle darüber erreichbaren Orca-Server beim Start getrennt, bis eine Verbindung hergestellt wird.",
-          "allowRemoteCliControl": "Diesem Host erlauben, Orca-Browser-Tabs in seinen Arbeitsbereichen zu steuern",
-          "allowRemoteCliControlHelp": "Für neue Hosts standardmäßig aktiviert. Agents und orca-Befehle auf diesem Host können Orca-Browser-Tabs auf diesem Desktop öffnen, lesen und verwenden – nur in den Arbeitsbereichen dieses Hosts und nur bei bestehender Verbindung. Tabs, die er steuert, zeigen seinen Namen. Terminals, die auf diesem Host von einer älteren Orca-Version gestartet wurden, benötigen diese Option ebenfalls, um orca-Orchestrierungsbefehle auszuführen. Er kann weder deine Dateien noch Zwischenablage oder Cookies lesen.",
+          "allowRemoteCliControl": "Browser-Tab-Steuerung",
+          "allowRemoteCliControlHelp": "Ermöglicht Agents auf diesem Host, Browser-Tabs in seinen Arbeitsbereichen zu nutzen. Kein Zugriff auf Dateien, Zwischenablage oder Cookies.",
+          "allowRemoteCliControlPausedBadge": "Pausiert",
+          "allowRemoteCliControlPausedGlobal": "Pausiert durch Routing über „Dieses Gerät“.",
+          "allowRemoteCliControlPausedHost": "Pausiert, solange dieser Host dieses Gerät nutzt.",
           "editTitle": "SSH-Host bearbeiten",
           "addTitle": "SSH-Host hinzufügen",
           "editDescription": "Verbindungsdaten für diesen Rechner aktualisieren. Änderungen gelten ab der nächsten Verbindung.",
@@ -21266,7 +21271,6 @@
           "moveOriginalUnverified": "Auf {host} erstellt, aber das Löschen des Originals konnte nicht bestätigt werden. Vor einem erneuten Versuch den alten Host prüfen.",
           "32534e7c9c": "Vor dem Speichern einen verfügbaren Arbeitsbereich auswählen.",
           "2360ffc956": "Vor dem Speichern einen aktivierten Agenten auswählen.",
-          "6e91dab317": "Vor dem Speichern einen gültigen erweiterten Zeitplan eingeben.",
           "64bdb2304f": "Vor dem Speichern einen unterstützten Zeitplan auswählen.",
           "2430fecf53": "Vor dem Speichern einen Ausführungsort auswählen und einen Prompt eingeben.",
           "376631ef2b": "Fortsetzen",
@@ -28991,7 +28995,8 @@
       "comment": "Kommentar",
       "back": "Zurück",
       "apply": "Status ändern",
-      "empty": "Keine Statusänderungen verfügbar."
+      "empty": "Keine Statusänderungen verfügbar.",
+      "leadingWhitespace": "Entferne die Leerzeichen am Anfang des Kommentars."
     },
     "board": {
       "currentSprint": "Aktueller Sprint",
@@ -29023,6 +29028,9 @@
       "truncated": "Einige Favoriten konnten nicht aufgelistet werden. Die Favoriten in Jira verwalten, um die Liste zu verkürzen.",
       "clear": "Auswahl des Jira-Favoriten aufheben",
       "activeLabel": "Jira-Favoriten: {{name}}"
+    },
+    "filters": {
+      "tooLong": "Kürze die JQL-Abfrage."
     }
   },
   "workspaceSpace": {
@@ -29511,12 +29519,19 @@
     },
     "install": {
       "title": "{{name}} hinzufügen?",
-      "profileDescription": "Die Erweiterung läuft in Tabs, die das Profil {{profile}} verwenden.",
-      "description": "Die Erweiterung läuft in Orca-Browser-Tabs.",
-      "noAccess": "Die Erweiterung fordert keinen Zugriff zum Lesen oder Ändern von Daten auf Websites an.",
-      "canHeading": "Die Erweiterung kann:",
       "cancel": "Abbrechen",
-      "confirm": "Erweiterung hinzufügen"
+      "noAccessSummary": "Kein Zugriff auf Website-Daten",
+      "allSitesSummary": "Vollzugriff auf alle Websites",
+      "hideDetails": "Ausblenden",
+      "moreDetails": "{{count}} weitere",
+      "details": "Details",
+      "batchTitle_one": "{{count}} Erweiterung hinzufügen?",
+      "batchTitle_other": "{{count}} Erweiterungen hinzufügen?",
+      "accessLabel": "Zugriff",
+      "extensionsLabel": "Erweiterungen",
+      "profileLabel": "Profil",
+      "unsupportedLabel": "Noch nicht in Orca",
+      "add": "Hinzufügen"
     },
     "uninstall": {
       "title": "{{name}} entfernen?",
@@ -33302,7 +33317,8 @@
       "import": "Importieren",
       "importing": "Wird importiert…",
       "fromExport": "Aus einem Export",
-      "back": "Zurück"
+      "back": "Zurück",
+      "chooseExport": "Wähle einen Ordner aus oder lege die exportierten Dateien hier ab."
     },
     "composio": {
       "connectedAs": "Verbunden als {{label}}",
@@ -35099,6 +35115,8 @@
     "readsVersion": "Orca verwendet {{agent}} {{version}} aus {{location}}.",
     "readsBehindLatest": "Orca verwendet {{agent}} {{version}} aus {{location}}; die neueste Version ist {{latest}}.",
     "unwritableInstall": "Orca kann {{agent}} nicht aktualisieren: Es ist in {{directory}} installiert, und dieses Konto hat dort keine Schreibrechte. Aktualisiere es mit dem Tool, mit dem es installiert wurde.",
+    "npmReleaseTooNew": "Deine npm-Konfiguration setzt {{settings}}. Dadurch installiert npm keine zu neuen Versionen, und die neueste Version von {{agent}} ist zu neu. Ändere diese Einstellung, um jetzt zu aktualisieren.",
+    "npmDependencyTooNew": "Deine npm-Konfiguration setzt {{settings}}. Dadurch installiert npm keine zu neuen Versionen, und ein für die Aktualisierung von {{agent}} benötigtes Paket ({{package}}) ist zu neu. Ändere diese Einstellung, um jetzt zu aktualisieren.",
     "failedStatus": "Fehlgeschlagen",
     "cliOnHost": "{{cli}} auf {{host}}",
     "openInstructions": "Update-Anleitung öffnen",
@@ -35710,5 +35728,9 @@
     "destinationLinkUnconfirmed": "Die Ordnerverknüpfung auf dem Zielhost konnte nicht bestätigt werden.",
     "sourceLinkUnconfirmed": "Das Ziel wurde hinzugefügt, aber die Verknüpfung der Quelle konnte nicht bestätigt werden. Verbinde die Quelle erneut und wiederhole diese Einrichtung.",
     "folderLinkUpdateRequired": "Aktualisiere Orca auf diesem Host, um Ordnerprojekte zu verknüpfen."
+  },
+  "forms": {
+    "required": "Dieses Feld ist erforderlich.",
+    "port": "Gib einen Port zwischen 1 und 65535 ein."
   }
 }

@@ -20,11 +20,20 @@ import {
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
-import type { AppState } from '@/store/types'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import { resolveWorktreeModelDiscoveryRuntime } from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
+import {
+  resolveWorktreeModelDiscoveryRuntime,
+  type WorktreeModelDiscoveryState
+} from '../native-chat/session/options/catalog/native-chat-session-option-discovery'
 
-function sshWorkspace(state: AppState, worktree: Worktree): RuntimeGitContext | null {
+const SSH_WORKSPACE_STATE_KEYS = [...workspaceOwnerKeys, 'floatingWorkspacePath'] as const
+
+function sshWorkspace(
+  state: WorktreeModelDiscoveryState,
+  worktree: Worktree
+): RuntimeGitContext | null {
   if (!state.settings || !isTuiAgentEnabled('doubao', state.settings.disabledTuiAgents)) {
     return null
   }
@@ -44,7 +53,9 @@ export function DoubaoSshModelsMenuItem({
   onOpen: (context: RuntimeGitContext) => void
 }) {
   const t = useTranslate()
-  const available = useAppStore((state) => Boolean(sshWorkspace(state, worktree)))
+  const available = useAppStoreFields(SSH_WORKSPACE_STATE_KEYS, (state) =>
+    Boolean(sshWorkspace(state, worktree))
+  )
   if (!available) {
     return null
   }

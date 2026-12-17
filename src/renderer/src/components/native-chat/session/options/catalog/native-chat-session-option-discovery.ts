@@ -21,6 +21,8 @@ import { getRuntimeGitScope } from '@/runtime/source-control/git/runtime-git-cli
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import type { WorkspaceOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
 import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
 import type { CatalogModel } from '../../../../../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
@@ -71,8 +73,11 @@ export function resolveNativeChatModelDiscoveryContext(
 }
 
 /** How to ask a worktree's owner for models; null when the owner cannot be named. */
+export type WorktreeModelDiscoveryState = WorkspaceOwnerState &
+  Pick<AppState, 'floatingWorkspacePath'>
+
 export function resolveWorktreeModelDiscoveryRuntime(
-  state: ReturnType<typeof useAppStore.getState>,
+  state: WorktreeModelDiscoveryState,
   worktreeId: string | null,
   copy?: { hostId: ExecutionHostId; path: string }
 ): RuntimeGitContext | null {

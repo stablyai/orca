@@ -13,9 +13,13 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { useAppStore } from '@/store/index'
-import type { AppState } from '@/store/types'
+import type { WorkspaceOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 
-export function sessionClaimHost(state: AppState, workspaceId: string, hostId?: ExecutionHostId) {
+export function sessionClaimHost(
+  state: WorkspaceOwnerState,
+  workspaceId: string,
+  hostId?: ExecutionHostId
+) {
   const match = resolveOwner(state, { workspaceId, hostId })
   if (match.kind !== 'resolved' || match.owner.at !== 'local') {
     return null

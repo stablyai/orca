@@ -2,7 +2,7 @@ import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { expect, it, vi } from 'vitest'
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
-import { execCommand } from './remote-exec-command'
+import { execCommand, sshCommandExitError } from './remote-exec-command'
 
 it('keeps UTF-8 characters that SSH packets split', async () => {
   const channel = Object.assign(new EventEmitter(), {
@@ -57,4 +57,17 @@ it('returns the complete UTF-8 response within its combined stream budget', asyn
   await expect(
     execCommand(transport, 'probe', { wrapCommand: false, maxOutputBytes: 6 })
   ).rejects.toThrow('output exceeded its size limit')
+})
+
+it('quotes a long command by its start and length so the host output stays readable', () => {
+  const launch = `orcad_guard() { ${'x'.repeat(28_000)}; }`
+  const error = sshCommandExitError(launch, 1, 'ORCAD_LAUNCH_BLOCKED\n')
+  expect(error.message.length).toBeLessThan(500)
+  expect(error.message).toBe(
+    `Command "${launch.slice(0, 300)}... (${launch.length} characters)" failed (exit 1): ORCAD_LAUNCH_BLOCKED`
+  )
+  expect(error.stdout).toBe('ORCAD_LAUNCH_BLOCKED\n')
+  expect(sshCommandExitError('cat record.json', 2, '').message).toBe(
+    'Command "cat record.json" failed (exit 2): '
+  )
 })

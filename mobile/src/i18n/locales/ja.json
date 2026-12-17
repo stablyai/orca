@@ -928,14 +928,7 @@
       "windowWeeklyModel": "モデル別の週間",
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
-      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
-      "autoContinueCancelFailed": "自動続行をキャンセルできませんでした。もう一度お試しください。",
-      "autoContinueCancel": "続けない",
-      "statusResetAt": "{{time}} にリセット済み",
-      "statusResetsAt": "{{time}} にリセット",
-      "statusContinuesShortly": "Orca がまもなく続けます",
-      "statusContinuesThen": "その時点で Orca が続けます",
-      "statusWontContinue": "Orca は自動的には続けません"
+      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。"
     },
     "useImageUpload": {
       "attachFailed": "添付に失敗しました。",
@@ -2349,15 +2342,7 @@
         "failed": "失敗",
         "unexpected": "予期せず停止しました",
         "stopping": "停止中…",
-        "workerCount_one": "{{count}} 件のワーカー",
-        "workerCount_other": "{{count}} 件のワーカー",
-        "taskCount_one": "{{count}} 件のタスク",
-        "taskCount_other": "{{count}} 件のタスク",
-        "failedCount": "失敗 {{count}} 件",
-        "needsYouCount": "対応待ち {{count}} 件",
-        "runningCount": "実行中 {{count}} 件",
-        "workersRegion": "ワーカー",
-        "stopOnComputer": "ワーカーの停止やクリアは、実行中のコンピュータで行ってください"
+        "unavailable": "状態不明"
       },
       "steer": {
         "notAnswered": "未回答",
@@ -3056,6 +3041,21 @@
       "workspaceCount_one": "{{count}} 件のワークスペース",
       "workspaceCount_other": "{{count}} 件のワークスペース",
       "workspaceListUnavailable": "ワークスペース一覧を取得できません"
+    },
+    "search": {
+      "placeholder": "検索または新規作成",
+      "start": "新規作成",
+      "newWorkspace": "新規ワークスペース",
+      "newBot": "新規ボット",
+      "workspaces": "ワークスペース",
+      "agents": "Agent",
+      "noResults": "「{{query}}」に一致するボット、ワークスペース、Agent はありません。",
+      "hint": "すべてのコンピューターのボット、ワークスペース、Agent を検索します。"
+    },
+    "start": {
+      "title": "新規作成",
+      "sideChatWith": "サイドチャットを始める",
+      "allBots": "すべてのボット"
     }
   },
   "hooks": {
@@ -4649,7 +4649,6 @@
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",
-      "running": "完了2分後に閉じる",
       "finished": "{{countdown}}後に閉じる"
     },
     "terminalLayoutSheet": {

@@ -359,13 +359,14 @@
         "rowDescription": "新規ページに適用します。通信は常にリモートサーバーを経由します。"
       },
       "sshWorkspaceRouting": {
-        "disabledHosts": "代わりにこのデバイスからブラウジングするホスト:",
         "optionHost": "SSH ホスト",
-        "optionHostTooltip": "トラフィックと DNS はワークスペースの SSH ホストを経由します。",
+        "optionHostTooltip": "トラフィックと DNS を SSH ホスト経由にします。",
         "optionDevice": "このデバイス",
-        "optionDeviceTooltip": "このマシンのネットワークからページを参照します。",
+        "optionDeviceTooltip": "このデバイスのネットワークを使用します（SSH Agent の操作を一時停止）。",
         "rowTitle": "SSH ワークスペース",
-        "rowDescription": "ブラウザのトラフィックの送信元。ページは常にこのデバイスでレンダリングされます。",
+        "rowDescription": "トラフィックを SSH ホスト経由にするか、このデバイス経由にするかを選びます。",
+        "deviceAgentControlPausedNote": "このデバイスを使用中は SSH Agent のブラウザ操作が一時停止されます。",
+        "agentControlPausedBadge": "Agent 操作を一時停止",
         "useHost": "SSH ホストを使用する"
       },
       "remoteBrowsing": {
@@ -7177,6 +7178,7 @@
               "9365b14a4e": "新規入力",
               "3de9bf87fc": "まだモデルがありません",
               "recentCombinedActivity": "最近の Claude、Codex、OpenCode、Muse のトークンアクティビティの組み合わせ。",
+              "usageUnavailableForDay": "{{day}} の使用状況データは利用できません。",
               "statusScanning": "走査",
               "statusEnabled": "有効",
               "statusOff": "オフ",
@@ -8114,7 +8116,6 @@
           "0eb643f07f": "フィードバックを送信する",
           "60b721e857": "フィードバックの送信に失敗しました。もう一度試す。",
           "7a46c228b8": "フィードバックありがとうございます。",
-          "a2fd890d9e": "送信する前に、フィードバックを入力してください。",
           "f2e42e1307": "送信",
           "69969ba364": "送信中…",
           "imageReadFailed": "添付された画像を読み取れませんでした。もう一度添付してください。",
@@ -8953,7 +8954,6 @@
           "sshPortInvalid": "ポートは 1 ～ 65535 でなければなりません。",
           "sshSaved": "SSH ホストが追加されました。",
           "sshSaveFailed": "SSH ホストの追加に失敗しました。",
-          "serverFieldsRequired": "サーバー名とペアリングコードは必須です。",
           "serverSaved": "リモートサーバーが追加されました。",
           "serverAlreadyPaired": "このサーバーは {{value0}} としてペアリング済みです。接続情報を更新しました。",
           "serverSaveFailed": "リモートサーバーの追加に失敗しました。",
@@ -9411,7 +9411,6 @@
           "e4a28e8894": "新しいセッションを開始する前に、{{value0}} で Codex に再度サインインしてください。",
           "75ca9b718e": "Codex は、アクティブなアカウントには新たにサインインする必要があると報告しました。新規 Codex セッションを開始する前に、再認証してください。",
           "e05d0ff737": "{{value0}} の Claude ログインを使用します。",
-          "2f24f244a4": "MiniMax Cookie が必要です。",
           "8e6f0cb1d8": "MiniMax Cookie は保存されませんでした。",
           "8d61637a77": "MiniMax Cookie を保存しました。",
           "b43e761fe5": "MiniMax Cookie の更新に失敗しました。",
@@ -9463,7 +9462,6 @@
           "codexLoginLinkCopy": "リンクをコピー",
           "codexLoginLinkOpen": "オープン",
           "codexLoginLinkCopyFailed": "リンクをコピーできませんでした。",
-          "d6f1b9b6a2": "MiniMax API キーが必要です。",
           "7c5d8a4e1b": "MiniMax API キーが保存されませんでした。",
           "4d2c7b9e83": "MiniMax API キーが保存されました。",
           "f8a4b9d210": "MiniMax エンドポイント",
@@ -11075,8 +11073,11 @@
           "editingPrefix": "編集中",
           "reconnectOnLaunch": "起動時に再接続",
           "reconnectOnLaunchHelp": "オフにすると、Orca は起動時にこのホストと、それを経由する Orca サーバーを、接続するまで切断したままにします。",
-          "allowRemoteCliControl": "このホストにワークスペース内の Orca ブラウザのタブの操作を許可する",
-          "allowRemoteCliControlHelp": "新しいホストではデフォルトでオンです。このホストの Agent と orca コマンドは、このホストのワークスペース内に限り、接続中のみ、このデスクトップの Orca ブラウザのタブを開いて読み取り、操作できます。操作中のタブにはホスト名が表示されます。このホストで古い Orca が起動したターミナルで orca オーケストレーションコマンドを実行する場合も、この設定をオンにする必要があります。ファイル、クリップボード、Cookie は読み取れません。",
+          "allowRemoteCliControl": "ブラウザタブの操作",
+          "allowRemoteCliControlHelp": "このホストの Agent がそのワークスペース内のブラウザタブを使用できるようにします。ファイル、クリップボード、Cookie にはアクセスできません。",
+          "allowRemoteCliControlPausedBadge": "一時停止",
+          "allowRemoteCliControlPausedGlobal": "「このデバイス」ルーティングにより一時停止中です。",
+          "allowRemoteCliControlPausedHost": "このホストがこのデバイスを使用しているため一時停止中です。",
           "addHost": "ホストを追加",
           "proxyConnectionReuse": "1 つのプロキシ接続を再利用",
           "proxyConnectionReuseHelp": "低速な ProxyCommand や ProxyJump ホスト経由の接続が速くなります。ssh_config がホスト固有の Match や %h ルールに依存していない場合にのみ有効にしてください。",
@@ -20226,7 +20227,6 @@
           "moveOriginalUnverified": "{host} に作成しましたが、元の自動化の削除を確認できませんでした。再試行する前に元のホストを確認してください。",
           "32534e7c9c": "保存する前に、使用可能なワークスペースを選択してください。",
           "2360ffc956": "保存する前に、有効な Agent を選択してください。",
-          "6e91dab317": "保存する前に、有効な詳細スケジュールを入力してください。",
           "64bdb2304f": "保存する前に、サポートされているスケジュールを選択してください。",
           "2430fecf53": "実行場所を選択し、保存する前にプロンプ​​トを入力します。",
           "376631ef2b": "再開",
@@ -26020,8 +26020,12 @@
     "sshEgress": {
       "routedTooltip": "{{value0}} を参照する",
       "localTooltip": "{{value0}} ではなく、このデバイスから閲覧しています",
-      "routedDetail": "ネットワークトラフィックと DNS は、ワークスペースの SSH ホストを経由します。",
+      "routedDetail": "トラフィックと DNS は {{value0}} を経由します。",
       "localDetail": "ページはこのマシンとそのネットワークからロードされます。",
+      "localSshTitle": "このデバイスから閲覧中",
+      "localSshDetail": "{{value0}} ではなくこのデバイスのネットワークを使用します。",
+      "localSshAgentControlPaused": "Agent のブラウザ操作は一時停止中です。",
+      "useHost": "{{value0}} を使用",
       "settingsLink": "ルーティング設定"
     },
     "remoteEgress": {
@@ -28870,7 +28874,8 @@
       "comment": "コメント",
       "back": "戻る",
       "apply": "ステータスを変更",
-      "empty": "利用可能なステータス変更はありません。"
+      "empty": "利用可能なステータス変更はありません。",
+      "leadingWhitespace": "コメントの先頭の空白を削除してください。"
     },
     "board": {
       "currentSprint": "現在のスプリント",
@@ -28902,6 +28907,9 @@
       "siteMismatch": "お気に入りの Jira サイトのプロジェクトを選択するか、プロジェクトフィルターをクリアしてください。",
       "truncated": "一部のお気に入りを表示できませんでした。リストを絞り込むには、Jira でお気に入りを管理してください。",
       "unsupported": "お気に入りを使用するには Jira ホストを更新してください。"
+    },
+    "filters": {
+      "tooLong": "JQL クエリを短くしてください。"
     }
   },
   "updates": {
@@ -29590,12 +29598,19 @@
     },
     "install": {
       "title": "{{name}} を追加しますか？",
-      "profileDescription": "{{profile}} プロファイルを使用するタブで実行されます。",
-      "description": "Orca のブラウザタブで実行されます。",
-      "noAccess": "ウェブサイト上のデータの読み取りや変更は要求しません。",
-      "canHeading": "次のことができます:",
       "cancel": "キャンセル",
-      "confirm": "拡張機能を追加"
+      "noAccessSummary": "サイトのデータにはアクセスしません",
+      "allSitesSummary": "すべてのサイトへのフルアクセス",
+      "hideDetails": "閉じる",
+      "moreDetails": "他 {{count}} 件",
+      "details": "詳細",
+      "batchTitle_one": "{{count}} 個の拡張機能を追加しますか？",
+      "batchTitle_other": "{{count}} 個の拡張機能を追加しますか？",
+      "accessLabel": "アクセス",
+      "extensionsLabel": "拡張機能",
+      "profileLabel": "プロファイル",
+      "unsupportedLabel": "Orca では未対応",
+      "add": "追加"
     },
     "uninstall": {
       "title": "{{name}} を削除しますか？",
@@ -33491,7 +33506,8 @@
       "import": "インポート",
       "importing": "インポート中…",
       "fromExport": "エクスポートから",
-      "back": "戻る"
+      "back": "戻る",
+      "chooseExport": "フォルダーを選択するか、エクスポートしたファイルをここにドロップしてください。"
     },
     "composio": {
       "connectedAs": "{{label}} として接続済み",
@@ -35079,6 +35095,8 @@
     "readsVersion": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。",
     "readsBehindLatest": "Orca は {{location}} から {{agent}} {{version}} を読み取ります。最新リリースは {{latest}} です。",
     "unwritableInstall": "Orca は {{agent}} を更新できません。{{directory}} にインストールされており、このアカウントには書き込み権限がありません。インストールに使ったツールで更新してください。",
+    "npmReleaseTooNew": "npm の設定で {{settings}} が指定されているため、npm は新しすぎるリリースをインストールしません。{{agent}} の最新リリースはこれに該当します。今すぐ更新するには、この設定を変更してください。",
+    "npmDependencyTooNew": "npm の設定で {{settings}} が指定されているため、npm は新しすぎるリリースをインストールしません。{{agent}} の更新に必要なパッケージ（{{package}}）がこれに該当します。今すぐ更新するには、この設定を変更してください。",
     "statusCount_one": "{{count}} 件の CLI アップデート",
     "toastUpdating_one": "{{count}} 件中 {{current}} 件目の CLI を更新中",
     "toastDone_one": "{{count}} 件の CLI を更新しました",
@@ -35694,5 +35712,9 @@
     "destinationLinkUnconfirmed": "移動先ホストでフォルダーのリンクを確認できませんでした。",
     "sourceLinkUnconfirmed": "移動先は追加されましたが、ソース側のリンクを確認できませんでした。ソースに再接続して、このセットアップをやり直してください。",
     "folderLinkUpdateRequired": "フォルダープロジェクトをリンクするには、このホストの Orca を更新してください。"
+  },
+  "forms": {
+    "required": "この項目は必須です。",
+    "port": "1 から 65535 までのポート番号を入力してください。"
   }
 }

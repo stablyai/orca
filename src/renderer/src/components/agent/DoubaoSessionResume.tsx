@@ -9,7 +9,8 @@ import {
   sessionClaimHost,
   supportsDoubaoSessionResume
 } from '@/lib/agent-session/resume/history/resume-session-by-id'
-import { useAppStore } from '@/store/index'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
@@ -25,7 +26,9 @@ export function DoubaoSessionResume({
   disabled?: boolean
   onResumed: () => void
 }) {
-  const host = useAppStore((state) => sessionClaimHost(state, worktreeId, executionHostId))
+  const host = useAppStoreFields(workspaceOwnerKeys, (state) =>
+    sessionClaimHost(state, worktreeId, executionHostId)
+  )
   const [supportedHost, setSupportedHost] = useState<ExecutionHostId | null>(null)
   useEffect(() => {
     let current = true
