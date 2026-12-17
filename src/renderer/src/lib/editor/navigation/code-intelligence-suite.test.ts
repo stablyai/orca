@@ -98,6 +98,25 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(buildTsconfigAliasCandidates('@m/x', manyTargets).length).toBeLessThanOrEqual(64)
   })
 
+  // Next.js/Vite monorepos: every referenced app maps `@/*` to its own `src`.
+  it('resolves a shared alias against the referenced project that contains the importing file', async () => {
+    const app = `{ "compilerOptions": { "paths": { "@/*": ["./src/*"] } } }`
+    const files: Record<string, string> = {
+      '/repo/tsconfig.json': `{ "files": [], "references": [{ "path": "./apps/web" }, { "path": "./apps/admin" }] }`,
+      '/repo/apps/web/tsconfig.json': app,
+      '/repo/apps/admin/tsconfig.json': app
+    }
+    const config = await loadWorktreeTsconfigPaths('/repo', async (p) =>
+      files[p] ? { content: files[p] } : null
+    )
+    expect(buildTsconfigAliasCandidates('@/lib/util', config, 'apps/admin/src/page.ts')[0]).toBe(
+      'apps/admin/src/lib/util.ts'
+    )
+    expect(buildTsconfigAliasCandidates('@/lib/util', config, 'apps/web/src/page.ts')[0]).toBe(
+      'apps/web/src/lib/util.ts'
+    )
+  })
+
   it('expands TypeScript 5.5 ${configDir} in paths and baseUrl against the extending config', async () => {
     const parsed = parseTsconfigPathsJson(`{
       "compilerOptions": {

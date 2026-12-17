@@ -10,6 +10,14 @@ import {
   resolveTsconfigBaseUrl,
   resolveTsconfigRuleTarget
 } from './tsconfig-config-dir'
+import { MAX_RULES, mergeTsconfigConfigs, sortTsconfigRules } from './tsconfig-rule-merge'
+import {
+  readProjectFiles,
+  type ProjectFiles,
+  rulesForImporter,
+  type ProjectOwnership,
+  type ShadowedTsconfigRule
+} from './tsconfig-importer-rules'
 
 export type TsconfigPathRule = {
   prefix: string
@@ -26,12 +34,19 @@ export type TsconfigPathsConfig = {
   baseUrl: string
   hasExplicitBaseUrl?: boolean
   rules: readonly TsconfigPathRule[]
+  /** Files a referenced project's own `files`/`include` cover; unset for the root config and `extends`. */
+  owner?: ProjectOwnership
+  /** The root config's own `files`, which keep their importer in the root project. */
+  listedFiles?: readonly string[]
+  /** Referenced-project rules hidden by an earlier rule with the same pattern; see `rulesForImporter`. */
+  shadowedRules?: readonly ShadowedTsconfigRule[]
 }
 
 type ParsedTsconfig = {
   config: TsconfigPathsConfig
   extendsPaths: readonly string[]
   referencePaths: readonly string[]
+  ownership?: ProjectFiles
 }
 
 const EMPTY_CONFIG: TsconfigPathsConfig = { baseUrl: '', rules: [] }
@@ -39,7 +54,6 @@ const CACHE_MAX_WORKTREES = 32
 const CACHE_TTL_MS = 30_000
 const MAX_TSCONFIG_BYTES = 256 * 1024
 const MAX_REFERENCE_CONFIGS = 6
-const MAX_RULES = 128
 const MAX_ALIAS_CANDIDATES = 64
 
 const configCache = createTimedLruCache<TsconfigPathsConfig>(CACHE_MAX_WORKTREES, CACHE_TTL_MS)
@@ -85,9 +99,10 @@ export function parseTsconfigPathsJson(
         })
     : []
 
+  const ownership = readProjectFiles(raw, configDirRel, referencePaths.length > 0)
   const compilerOptions: unknown = Reflect.get(raw, 'compilerOptions')
   if (typeof compilerOptions !== 'object' || compilerOptions === null) {
-    return { config: EMPTY_CONFIG, extendsPaths, referencePaths }
+    return { config: EMPTY_CONFIG, extendsPaths, referencePaths, ownership }
   }
 
   const rawBaseUrl = Reflect.get(compilerOptions, 'baseUrl')
@@ -96,7 +111,7 @@ export function parseTsconfigPathsJson(
   if (hasExplicitBaseUrl) {
     const normalized = resolveTsconfigBaseUrl(rawBaseUrl, configDirRel, templateConfigDirRel)
     if (normalized === null) {
-      return { config: EMPTY_CONFIG, extendsPaths, referencePaths }
+      return { config: EMPTY_CONFIG, extendsPaths, referencePaths, ownership }
     }
     baseUrl = normalized
   }
@@ -138,50 +153,14 @@ export function parseTsconfigPathsJson(
   }
 
   sortTsconfigRules(rules)
-  return { config: { baseUrl, hasExplicitBaseUrl, rules }, extendsPaths, referencePaths }
-}
-
-function sortTsconfigRules(rules: TsconfigPathRule[]): void {
-  // TypeScript matches longest literal prefix first, with exact matches before wildcards.
-  rules.sort((a, b) =>
-    a.hasWildcard !== b.hasWildcard ? (a.hasWildcard ? 1 : -1) : b.prefix.length - a.prefix.length
-  )
-}
-
-function mergeTsconfigConfigs(
-  primary: TsconfigPathsConfig,
-  secondary: readonly TsconfigPathsConfig[]
-): TsconfigPathsConfig {
-  const mergedRules: TsconfigPathRule[] = [...primary.rules]
-  const ruleKey = (rule: TsconfigPathRule): string =>
-    `${rule.prefix}*${rule.suffix}:${rule.hasWildcard}`
-  const seenPattern = new Set(primary.rules.map(ruleKey))
-  let { baseUrl, hasExplicitBaseUrl } = primary
-
-  for (const extra of secondary) {
-    if (!hasExplicitBaseUrl && extra.hasExplicitBaseUrl) {
-      baseUrl = extra.baseUrl
-      hasExplicitBaseUrl = true
-    }
-    for (const rule of extra.rules) {
-      if (mergedRules.length >= MAX_RULES) {
-        break
-      }
-      const key = ruleKey(rule)
-      if (!seenPattern.has(key)) {
-        seenPattern.add(key)
-        mergedRules.push(rule)
-      }
-    }
-  }
-  sortTsconfigRules(mergedRules)
-  return { baseUrl, hasExplicitBaseUrl, rules: mergedRules }
+  return { config: { baseUrl, hasExplicitBaseUrl, rules }, extendsPaths, referencePaths, ownership }
 }
 
 /** Resolves a non-relative specifier against parsed `tsconfig.json` `paths` + `baseUrl`. */
 export function buildTsconfigAliasCandidates(
   specifier: string,
-  config: TsconfigPathsConfig
+  config: TsconfigPathsConfig,
+  importerRelativePath?: string
 ): string[] {
   if (
     !specifier ||
@@ -201,7 +180,7 @@ export function buildTsconfigAliasCandidates(
   }
 
   let matchedRule = false
-  for (const rule of config.rules) {
+  for (const rule of rulesForImporter(config, importerRelativePath)) {
     const ruleBase = rule.baseUrl ?? config.baseUrl
     if (
       !rule.hasWildcard ||
@@ -292,7 +271,15 @@ async function loadTsconfigUncached(
       return null
     }
     const parentDir = parentRel.includes('/') ? parentRel.slice(0, parentRel.lastIndexOf('/')) : ''
-    return parseTsconfigPathsJson(data.content, parentDir, templateConfigDirRel ?? parentDir).config
+    const parsed = parseTsconfigPathsJson(
+      data.content,
+      parentDir,
+      templateConfigDirRel ?? parentDir
+    )
+    // Only a referenced project owns files; an `extends` base is part of the root project.
+    return templateConfigDirRel === undefined
+      ? { ...parsed.config, owner: parsed.ownership?.owner }
+      : parsed.config
   }
 
   let sawTransportError = false
@@ -317,7 +304,8 @@ async function loadTsconfigUncached(
         ...parsed.referencePaths.map((p) => readSubConfig(p))
       ])
     ).filter((c): c is TsconfigPathsConfig => c !== null)
-    return { config: mergeTsconfigConfigs(parsed.config, subConfigs), cacheable: true }
+    const merged = mergeTsconfigConfigs(parsed.config, subConfigs)
+    return { config: { ...merged, listedFiles: parsed.ownership?.listedFiles }, cacheable: true }
   }
 
   return { config: EMPTY_CONFIG, cacheable: !sawTransportError }
