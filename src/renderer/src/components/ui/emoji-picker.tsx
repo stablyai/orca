@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Search } from 'lucide-react'
 import { getStandardEmojiShortcodeEntries } from '../../../../shared/text/emoji-shortcode-catalog'
-import '@/lib/workspace/display/workspace-emoji-shortcodes'
+import '@/lib/workspace/display/workspace-emoji-shortcode-dataset-eager'
 import { cn } from '@/lib/class-names'
 
 type EmojiOption = {

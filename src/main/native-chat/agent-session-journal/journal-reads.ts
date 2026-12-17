@@ -117,11 +117,18 @@ export type JournalContinuationSpill = JournalContinuationExcerpt & {
   path: string
 }
 
+export type JournalOptionsContext = {
+  floor: AgentJournalCursor | null
+  goalSource: JournalThreadGoalSource
+  contextUsage?: AgentSessionContextUsage
+}
+
 /** Reads a chat answers from its database; scans are filtered so none decodes the whole chat. */
 export type AgentSessionJournalReads = {
   statusIndicators(input: JournalStatusIndicatorRead): Promise<JournalStatusIndicators>
   statusState(currentFence?: number | null): Promise<JournalStatusState>
   input: JournalInputReader
+  terminalUsageLimitStatus(turnItemId: string): Promise<{ observedAt?: number } | null>
   usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitSweepCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitCutBounded(
@@ -194,6 +201,6 @@ export type AgentSessionJournalReads = {
   threadGoalSource(): Promise<JournalThreadGoalSource>
   /** Saved Claude aliases, attempts, roster and goal, read per acquisition and epoch replacement. */
   claudeSnapshot(): Promise<ClaudeJournalSnapshot>
-  contextUsage(): Promise<AgentSessionContextUsage>
+  optionsContext(includeUsage: boolean): Promise<JournalOptionsContext>
   visitItems(filter: JournalItemFilter, visit: JournalItemLinkageVisitor): Promise<void>
 }

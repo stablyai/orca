@@ -25,6 +25,7 @@ const OUTPUT_TAIL_CHARS = 4_000
 const NOT_ACTIVE = 'This sign-in is no longer active in this client.'
 
 type Phase = accountTypes.AntigravityChatSignInState['phase']
+type AgyInvocation = { command: string; prefixArgs?: readonly string[] }
 type Flow = {
   id: string
   owner: string
@@ -34,14 +35,15 @@ type Flow = {
   link?: string
   hostOpenedBrowser?: boolean
   agy?: ChildProcessWithoutNullStreams
+  invocation?: AgyInvocation
   answered?: boolean
 }
 
 export type AntigravityChatSignInHost = {
   /** agy and the environment a chat on agy's own home runs it with. */
-  agy(signal: AbortSignal): Promise<{ command: string; env: Record<string, string> }>
+  agy(signal: AbortSignal): Promise<AgyInvocation & { env: Record<string, string> }>
   /** Runs synchronously before `signedIn` publishes so re-reads see invalidated caches. */
-  beforeSignedIn?: () => void
+  beforeSignedIn?: (invocation?: AgyInvocation) => boolean | void
   /** agy's login changed: whatever vouched for or ran on the previous one reads it again, and an
    *  added account is saved before the flow ends. */
   signedIn(intent: accountTypes.AntigravityChatSignInIntent): Promise<void> | void
@@ -56,15 +58,11 @@ export function reserveAntigravityAutomaticLoginWrite(): (() => void) | undefine
     return
   }
   automaticWrite = true
-  return () => {
-    automaticWrite = false
-  }
+  return () => void (automaticWrite = false)
 }
 
 /** While a sign-in runs, agy's slot may hold a login Orca hasn't saved yet. */
-export function antigravitySignInHoldsNativeLogin(): boolean {
-  return active !== null
-}
+export const antigravitySignInHoldsNativeLogin = (): boolean => active !== null
 
 /** Settles once the running sign-in lets go of agy's login, after its `signedIn` work. */
 export const antigravitySignInReleased = (): Promise<void> | null => active?.done ?? null
@@ -137,10 +135,13 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
   try {
     const failure = await logIn(current, host)
     if (failure === null) {
-      signedIn = true
-      host.beforeSignedIn?.()
-      publish(current, { phase: 'signedIn' }, 'signedIn')
-      await host.signedIn(current.intent)
+      if (host.beforeSignedIn?.(current.invocation) === false) {
+        publish(current, { phase: 'cancelled' })
+      } else {
+        signedIn = true
+        publish(current, { phase: 'signedIn' }, 'signedIn')
+        await host.signedIn(current.intent)
+      }
     } else if (!current.ended.signal.aborted) {
       publish(current, { phase: 'failed', error: failure })
     }
@@ -168,16 +169,19 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
  *  has no `agy login`, so only its refusal of that syntax falls back to `agy acp --login`. */
 async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<string | null> {
   const { signal } = current.ended
-  const { command, env } = await host.agy(signal)
+  const { command, prefixArgs = [], env } = await host.agy(signal)
+  current.invocation = { command, prefixArgs }
   signal.throwIfAborted()
-  const login = await runAgyLogin(current, command, env, ['login', '--no-browser'])
+  const login = await runAgyLogin(current, command, prefixArgs, env, ['login', '--no-browser'])
   if (
     login?.exited &&
     !current.link &&
     !signal.aborted &&
     isUnsupportedAgyLoginCommand(login.tail)
   ) {
-    return agyLoginExitFailure(await runAgyLogin(current, command, env, ['acp', '--login']))
+    return agyLoginExitFailure(
+      await runAgyLogin(current, command, prefixArgs, env, ['acp', '--login'])
+    )
   }
   return agyLoginExitFailure(login)
 }
@@ -185,13 +189,14 @@ async function logIn(current: Flow, host: AntigravityChatSignInHost): Promise<st
 async function runAgyLogin(
   current: Flow,
   command: string,
+  prefixArgs: readonly string[],
   env: Record<string, string>,
   args: string[]
 ): Promise<AgyLoginExit> {
   const { signal } = current.ended
   // `--no-browser` keeps agy from opening a browser on this host; `acp --login` may open one.
   current.hostOpenedBrowser = args[0] === 'acp' && agyOpensHostBrowser(env)
-  const agy = spawnProcess({ program: command, args, env, stdio: 'pipe' })
+  const agy = spawnProcess({ program: command, args: [...prefixArgs, ...args], env, stdio: 'pipe' })
   current.agy = agy
   let tail = ''
   let tailTruncated = false

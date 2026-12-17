@@ -17,6 +17,7 @@ import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import { unreachableUploadError } from '../../drafts/native-chat-staged-upload-failure'
 import { nativeChatStagedUploadHostUnreachableNotice } from '../../drafts/native-chat-staged-upload-host-wait'
 
 function uploadTargetFromStatus(
@@ -70,7 +71,10 @@ export async function prepareNativeChatSessionAttachmentUpload(
     )
   } catch {
     // Still a failure, never "too old"; the chip says why instead of a raw transport error.
-    throw new Error(nativeChatStagedUploadHostUnreachableNotice(owner.environmentId))
+    throw unreachableUploadError(
+      nativeChatStagedUploadHostUnreachableNotice(owner.environmentId),
+      owner.environmentId
+    )
   }
   if (!status.capabilities?.includes(AGENT_SESSION_ATTACHMENTS_RUNTIME_CAPABILITY)) {
     // The same words as any write a server too old for it refuses.

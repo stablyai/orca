@@ -1,3 +1,4 @@
+import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
 import { getPtyIpc } from '../pty-host-bindings'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
@@ -30,13 +31,15 @@ import { acknowledgePaintedColdRestore } from './painted-cold-restore-ack'
 import type { PaintedRestoreAck } from '../../../../shared/terminal/replay/painted-restore-ack'
 import type { PtyIpcSession } from '../session'
 
+type PtyResizeArgs = { id: string; cols: number; rows: number; cell?: PtyCellSize }
+
 export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
   const ipcMain = getPtyIpc()
   const { runtime, ptyWindowHolders } = session
 
   // Fire-and-forget resize avoids an empty acknowledgement round trip.
   ipcMain.removeAllListeners('pty:resize')
-  ipcMain.on('pty:resize', (event, args: { id: string; cols: number; rows: number }) => {
+  ipcMain.on('pty:resize', (event, args: PtyResizeArgs) => {
     if (
       typeof args?.id !== 'string' ||
       !args.id ||
@@ -63,7 +66,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     }
     const previousSize = ptySizes.get(args.id)
     try {
-      provider.resize(args.id, args.cols, args.rows)
+      provider.resize(args.id, args.cols, args.rows, args.cell)
     } catch {
       return
     }
