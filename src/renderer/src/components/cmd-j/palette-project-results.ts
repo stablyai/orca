@@ -2,7 +2,10 @@ import { isCmdJPaletteQueryTooLarge } from './palette-results'
 import type { ProjectGroupingSettings } from '../../../../shared/project/grouping/project-grouping-settings'
 import {
   cmdJPaletteTokenScore,
+  isCmdJPaletteQueryLongEnough,
   isCmdJPaletteQueryOverTokenLimit,
+  isCmdJPaletteSingleCharacterQuery,
+  keepCmdJPaletteTitleStartCandidates,
   uniqueCmdJPaletteQueryTokens,
   normalizeCmdJPaletteQuery,
   uniqueNormalizedCmdJPaletteKeywords
@@ -220,12 +223,16 @@ export function searchCmdJProjectResults(
     return []
   }
   const normalizedQuery = normalizeCmdJPaletteQuery(query)
-  // Require at least two query characters before adding broad project/group navigation targets.
-  if (normalizedQuery.length < 2 || isCmdJPaletteQueryOverTokenLimit(normalizedQuery)) {
+  // Require two characters (one for Han/Kana/Hangul) before adding broad project/group navigation targets.
+  if (
+    !isCmdJPaletteQueryLongEnough(normalizedQuery) ||
+    isCmdJPaletteQueryOverTokenLimit(normalizedQuery)
+  ) {
     return []
   }
   const queryTokens = uniqueCmdJPaletteQueryTokens(normalizedQuery)
-  return buildCmdJProjectSearchCandidates(
+  const isSingleCharacter = isCmdJPaletteSingleCharacterQuery(normalizedQuery)
+  const candidates = buildCmdJProjectSearchCandidates(
     {
       projectGroups,
       repos,
@@ -236,8 +243,12 @@ export function searchCmdJProjectResults(
     },
     t
   )
+  return keepCmdJPaletteTitleStartCandidates(normalizedQuery, candidates)
     .map((candidate) => projectRankingForCandidate(normalizedQuery, queryTokens, candidate))
     .filter((entry): entry is RankedProjectResult => entry !== null)
     .sort(compareProjectRanked)
-    .map((entry) => ({ ...entry.result, qualityClass: projectRuleQualityClass(entry.rule) }))
+    .map((entry) => ({
+      ...entry.result,
+      qualityClass: isSingleCharacter ? 'partial-evidence' : projectRuleQualityClass(entry.rule)
+    }))
 }

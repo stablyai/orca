@@ -2,6 +2,7 @@ import { isRecoverableRemoteRuntimeConnectionError } from '../../shared/remote-r
 import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
 import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeWorktreeRecord } from '../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { WorkspaceBotOwner } from '../../shared/worktree/types'
 import type { CrossStoreParentRef } from '../../shared/worktree/lineage-types'
 import { crossStoreParentRefOfRow } from '../../shared/worktree/lineage/lineage-row-identity'
 import {
@@ -209,10 +210,11 @@ function parentLookupError(error: unknown, environment: ParentEnvironment): unkn
  * the parent store's own installationId plus the parent row's identity. No other environment is
  * searched, and every check runs before the child is changed.
  */
-export async function resolveCrossEnvironmentParent(
+/** Cross-store parent ref plus the parent row's botOwner stamp (when present) for same-bot create attribution. */
+export async function resolveCrossEnvironmentParentWithOwner(
   client: RuntimeClient,
   args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
-): Promise<CrossStoreParentRef> {
+): Promise<{ crossStoreParent: CrossStoreParentRef; parentBotOwner?: WorkspaceBotOwner }> {
   const { flags, cwd, environment } = args
   await assertChildSavesCrossStoreParents(client)
   const parentClient = parentEnvironmentClient(client, environment)
@@ -250,10 +252,23 @@ export async function resolveCrossEnvironmentParent(
         "Couldn't confirm the parent's workspace identity. Refresh it in the Orca app and try again."
       )
     }
-    return parent.result.botOwned ? { ...ref, botOwned: true } : ref
+    const crossStoreParent = parent.result.botOwned ? { ...ref, botOwned: true as const } : ref
+    return {
+      crossStoreParent,
+      ...(parent.result.worktree.botOwner
+        ? { parentBotOwner: parent.result.worktree.botOwner }
+        : {})
+    }
   } catch (error) {
     throw unavailableError(error, environment)
   }
+}
+
+export async function resolveCrossEnvironmentParent(
+  client: RuntimeClient,
+  args: { flags: Map<string, string | boolean>; cwd: string; environment: ParentEnvironment }
+): Promise<CrossStoreParentRef> {
+  return (await resolveCrossEnvironmentParentWithOwner(client, args)).crossStoreParent
 }
 
 /** Sends a create/set; a miss or ambiguity on its same-environment parent names where it looked

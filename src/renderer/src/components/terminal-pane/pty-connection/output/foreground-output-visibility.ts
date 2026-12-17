@@ -1,7 +1,10 @@
-import { isDocumentVisibilityProvenStale } from '../../viewport/visibility/stale-document-visibility'
+import {
+  isDocumentVisibilityProvenStale,
+  isWindowNativelyHidden
+} from '../../viewport/visibility/stale-document-visibility'
 
 export function shouldWritePtyOutputForeground(isPaneVisible: boolean): boolean {
-  if (!isPaneVisible) {
+  if (!isPaneVisible || isWindowNativelyHidden()) {
     return false
   }
   if (typeof document === 'undefined') {
@@ -11,6 +14,6 @@ export function shouldWritePtyOutputForeground(isPaneVisible: boolean): boolean 
   if (document.visibilityState === 'visible') {
     return true
   }
-  // Real input can disprove stale macOS occlusion after sleep; hidden gating must then resume watched output.
+  // Real input or verified native wake can disprove stale macOS occlusion after sleep; hidden gating must then resume watched output.
   return isDocumentVisibilityProvenStale()
 }

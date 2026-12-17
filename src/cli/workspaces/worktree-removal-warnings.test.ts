@@ -31,4 +31,7 @@ it('says a kept branch is one Git could not delete, and a detached one holds sav
       )
     )
   ).toEqual([])
+  expect(
+    printed(() => printPreservedBranchWarning({ branchDeleteOutcome: 'checked-out' }, false))
+  ).toEqual(['warning: local branch was kept because it is checked out in another worktree'])
 })

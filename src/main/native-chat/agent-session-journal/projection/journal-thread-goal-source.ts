@@ -9,6 +9,7 @@ import { currentAgentSessionThreadGoalSourceBySequence } from '../../../../share
 export type JournalThreadGoalSource = {
   goal: AgentJournalThreadGoal | null
   row: { identity: AgentJournalItemIdentity; text: string } | null
+  ownerFence?: number
 }
 
 export function journalThreadGoalSource(

@@ -2,6 +2,7 @@
 import { execFile, execFileSync } from 'node:child_process'
 import { existsSync } from 'node:fs'
 import {
+  chmod,
   mkdir,
   mkdtemp,
   readFile,
@@ -37,6 +38,7 @@ import {
   removePrunableWorktreeRegistration,
   removeWorktree
 } from './worktree-removal'
+import { tryRecoverMissingGitLinkRemovalError } from './prunable-worktree-registration-removal'
 import {
   _queuedWorktreeDeletesForTests,
   runUnderWorktreeDeleteLimit,
@@ -263,7 +265,11 @@ describe('worktree removal against the real Git binary', () => {
 
     expect(existsSync(worktreePath)).toBe(false)
     expect(await isRegistered(worktreePath)).toBe(false)
-    expect(result).toEqual({ preservedBranch: { branchName: 'feature', head } })
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head }
+    })
     expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
   })
 
@@ -275,7 +281,11 @@ describe('worktree removal against the real Git binary', () => {
 
     const result = await removeWorktree(repoPath, worktreePath, false)
 
-    expect(result).toEqual({ preservedBranch: { branchName: 'feature', head } })
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head }
+    })
     expect((await git(['rev-parse', 'refs/heads/feature'], repoPath)).trim()).toBe(head)
   })
 
@@ -285,7 +295,10 @@ describe('worktree removal against the real Git binary', () => {
     await git(['merge', '--squash', 'feature'], repoPath)
     await git(['commit', '-qm', 'squash feature'], repoPath)
 
-    expect(await removeWorktree(repoPath, worktreePath, false)).toEqual({})
+    expect(await removeWorktree(repoPath, worktreePath, false)).toEqual({
+      branchDeleted: true,
+      branchDeleteOutcome: 'deleted'
+    })
     expect(await git(['branch', '--list', 'feature'], repoPath)).toBe('')
   })
 
@@ -421,7 +434,11 @@ describe('worktree removal against the real Git binary', () => {
       deleteBranch: true
     })
 
-    expect(result).toEqual({ preservedBranch: { branchName: 'feature', head: row.head } })
+    expect(result).toEqual({
+      branchDeleted: false,
+      branchDeleteOutcome: 'preserved',
+      preservedBranch: { branchName: 'feature', head: row.head }
+    })
     expect(await isRegistered(worktreePath)).toBe(false)
     expect(await isRegistered(otherWorktreePath)).toBe(true)
     expect(existsSync(otherAdminPath)).toBe(true)
@@ -439,7 +456,9 @@ describe('worktree removal against the real Git binary', () => {
       .spyOn(worktreeRemovalSafety, 'isWorktreePathMissing')
       .mockResolvedValueOnce(true)
     try {
-      await removeMissingWorktreeRegistration(repoPath, worktreePath)
+      await expect(removeMissingWorktreeRegistration(repoPath, worktreePath)).rejects.toThrow(
+        /Worktree path appeared during deletion/
+      )
     } finally {
       missingSpy.mockRestore()
     }
@@ -447,7 +466,7 @@ describe('worktree removal against the real Git binary', () => {
     expect(existsSync(worktreePath)).toBe(true)
     expect(await readFile(join(worktreePath, 'seed.txt'), 'utf8')).toBe('seed\n')
     expect(await readFile(ignoredFile, 'utf8')).toBe('local build artifact\n')
-    expect(await isRegistered(worktreePath)).toBe(false)
+    expect(await isRegistered(worktreePath)).toBe(true)
   })
 
   it('refuses to unregister a locked missing worktree', async () => {
@@ -558,7 +577,10 @@ describe('worktree removal against the real Git binary', () => {
       await removeTree(worktreePath)
       await mkdir(worktreePath, { recursive: true })
 
-      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({})
+      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({
+        branchDeleted: true,
+        branchDeleteOutcome: 'deleted'
+      })
 
       expect(existsSync(worktreePath)).toBe(false)
       expect(await isRegistered(worktreePath)).toBe(false)
@@ -581,7 +603,11 @@ describe('worktree removal against the real Git binary', () => {
 
       const result = await removeWorktree(repoPath, worktreePath, false)
 
-      expect(result).toEqual({ preservedBranch: { branchName: 'feature', head } })
+      expect(result).toEqual({
+        branchDeleted: false,
+        branchDeleteOutcome: 'preserved',
+        preservedBranch: { branchName: 'feature', head }
+      })
       expect(await isRegistered(worktreePath)).toBe(false)
       expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('do not delete\n')
       expect(await git(['rev-parse', 'refs/heads/feature'], repoPath)).toBe(`${head}\n`)
@@ -614,7 +640,10 @@ describe('worktree removal against the real Git binary', () => {
       await removeTree(worktreePath)
       await symlink(targetDir, worktreePath)
 
-      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({})
+      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({
+        branchDeleted: true,
+        branchDeleteOutcome: 'deleted'
+      })
 
       expect(await isRegistered(worktreePath)).toBe(false)
       expect(existsSync(worktreePath)).toBe(true)
@@ -666,7 +695,10 @@ describe('worktree removal against the real Git binary', () => {
 
       await expect(
         removeWorktree(repoPath, worktreePath, true, { forbidAnyMarker: true })
-      ).resolves.toEqual({})
+      ).resolves.toEqual({
+        branchDeleted: true,
+        branchDeleteOutcome: 'deleted'
+      })
       expect(await isRegistered(worktreePath)).toBe(false)
       expect(await readFile(join(worktreePath, 'leftover.txt'), 'utf8')).toBe('keep\n')
     }
@@ -691,7 +723,10 @@ describe('worktree removal against the real Git binary', () => {
       await removeTree(worktreePath)
       await writeFile(worktreePath, 'regular file\n')
 
-      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({})
+      await expect(removeWorktree(repoPath, worktreePath, false)).resolves.toEqual({
+        branchDeleted: true,
+        branchDeleteOutcome: 'deleted'
+      })
       expect(await isRegistered(worktreePath)).toBe(false)
       expect(await readFile(worktreePath, 'utf8')).toBe('regular file\n')
     }
@@ -715,7 +750,10 @@ describe('worktree removal against the real Git binary', () => {
 
       await expect(
         removeWorktree(repoPath, relativeWorktree, false, { forbidAnyMarker: true })
-      ).resolves.toEqual({})
+      ).resolves.toEqual({
+        branchDeleted: true,
+        branchDeleteOutcome: 'deleted'
+      })
       expect(await isRegistered(relativeWorktree)).toBe(false)
       expect(existsSync(resolvedAdmin)).toBe(false)
       expect(await readFile(join(relativeWorktree, 'keep.txt'), 'utf8')).toBe('relative keep\n')
@@ -767,6 +805,49 @@ describe('worktree removal against the real Git binary', () => {
       }
       expect(await isRegistered(worktreePath)).toBe(true)
       expect(await readFile(join(worktreePath, 'replacement.txt'), 'utf8')).toBe('keep\n')
+    }
+  )
+
+  it.skipIf(process.platform === 'win32')(
+    'does not unregister or delete the branch when a live worktree fails mid-delete leaving a non-empty folder',
+    async () => {
+      if (process.getuid?.() !== 0) {
+        const lockedSubdir = join(worktreePath, 'locked-sub')
+        await mkdir(lockedSubdir, { recursive: true })
+        await writeFile(join(lockedSubdir, 'busy.txt'), 'keep\n')
+        await chmod(lockedSubdir, 0o555)
+        try {
+          // Real git worktree remove fails partway; merged branch must survive when files remain.
+          await expect(removeWorktree(repoPath, worktreePath, true)).rejects.toThrow()
+          expect(await git(['branch', '--list', 'feature'], repoPath)).toContain('feature')
+          expect(existsSync(join(lockedSubdir, 'busy.txt'))).toBe(true)
+        } finally {
+          await chmod(lockedSubdir, 0o755).catch(() => {})
+        }
+      }
+
+      // Directly verify mid-delete fallback refuses to swallow ENOTEMPTY when requireDirectoryRemoved is set.
+      const wt2 = join(workspaceRoot, 'repo', 'feature-mid-delete')
+      await git(['worktree', 'add', '-q', wt2, '-b', 'feature-mid-delete'], repoPath)
+      await unlink(join(wt2, '.git'))
+      await writeFile(join(wt2, 'remaining.txt'), 'busy\n')
+
+      expect(
+        await removePrunableWorktreeRegistration(repoPath, wt2, { requireDirectoryRemoved: true })
+      ).toBe('directory-remains')
+      expect(
+        await tryRecoverMissingGitLinkRemovalError({
+          repoPath,
+          targetPath: wt2,
+          originalError: new Error('ENOTEMPTY'),
+          options: { force: true },
+          requireDirectoryRemoved: true
+        })
+      ).toBe(false)
+      expect(await isRegistered(wt2)).toBe(true)
+      expect(await git(['branch', '--list', 'feature-mid-delete'], repoPath)).toContain(
+        'feature-mid-delete'
+      )
     }
   )
 })
@@ -824,7 +905,7 @@ describe('forceDeleteLocalBranch against the real Git binary', () => {
     await expect(
       forceDeleteLocalBranch(repoPath, 'raced', head, async (args, cwd) => {
         const result = await execFileAsync('git', args, { cwd })
-        if (args[0] === 'update-ref' && args[1] === '-d') {
+        if (args[0] === 'update-ref' && args.includes('-d')) {
           await git(['worktree', 'add', '-q', '--detach', racingWorktree], repoPath)
           const racedAdmin = (await readFile(join(racingWorktree, '.git'), 'utf8'))
             .trim()

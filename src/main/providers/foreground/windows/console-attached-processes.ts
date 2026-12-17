@@ -1,6 +1,6 @@
 import { forkProcess } from '@orca/process-host/fork-process'
 import type { ChildProcess } from 'node:child_process'
-import type { WindowsPaneProcessInventory } from './process-rows'
+import type { WindowsPaneProcessInventory, WindowsProcessCandidate } from './process-rows'
 
 const CONPTY_PROCESS_LIST_TIMEOUT_MS = 3_000
 
@@ -90,21 +90,116 @@ export function readWindowsConsoleAttachedProcessIds(
   })
 }
 
+export type ReadConsoleProcessIds = (memberPid: number) => Promise<ReadonlySet<number> | null>
+
+// Bounds staleness for the rare process that leaves its console (FreeConsole) after the read.
+const PANE_CONSOLE_READ_REUSE_MS = 60_000
+
+type PaneConsoleRead = {
+  readAtMs: number
+  /** Creation time of the process the read attached through: a recycled pid is another pane's process. */
+  memberCreationTimeMs: number
+  /** Creation time by pid of every candidate this read classified. */
+  classified: Map<number, number>
+  consoleProcessIds: Promise<ReadonlySet<number> | null>
+}
+
+/** Keyed by the pid each read attached through. */
+const paneConsoleReads = new Map<number, PaneConsoleRead>()
+
+/** Each read forks a helper, and CreateProcess can block the event loop for ~0.5 s under endpoint security,
+ * so foreground confirmations re-run on every keystroke reuse a read until an unclassified candidate appears. */
+function readReusablePaneConsole(
+  memberPid: number,
+  memberCreationTimeMs: number | undefined,
+  candidates: readonly WindowsProcessCandidate[],
+  isAgentCandidate: (candidate: WindowsProcessCandidate) => boolean,
+  readConsoleProcessIds: ReadConsoleProcessIds
+): Promise<ReadonlySet<number> | null> {
+  if (memberCreationTimeMs === undefined) {
+    // Without the member's identity a later pane holding the same pid could not be told apart.
+    return readConsoleProcessIds(memberPid)
+  }
+  const nowMs = performance.now()
+  const previous = paneConsoleReads.get(memberPid)
+  if (
+    previous &&
+    previous.memberCreationTimeMs === memberCreationTimeMs &&
+    nowMs - previous.readAtMs < PANE_CONSOLE_READ_REUSE_MS &&
+    candidates.every(
+      (candidate) =>
+        candidate.creationTimeMs !== undefined &&
+        previous.classified.get(candidate.pid) === candidate.creationTimeMs
+    )
+  ) {
+    return previous.consoleProcessIds
+  }
+  for (const [pid, read] of paneConsoleReads) {
+    if (nowMs - read.readAtMs >= PANE_CONSOLE_READ_REUSE_MS) {
+      paneConsoleReads.delete(pid)
+    }
+  }
+  const classified = new Map<number, number>()
+  for (const candidate of candidates) {
+    if (candidate.creationTimeMs !== undefined) {
+      classified.set(candidate.pid, candidate.creationTimeMs)
+    }
+  }
+  const read: PaneConsoleRead = {
+    readAtMs: nowMs,
+    memberCreationTimeMs,
+    classified,
+    consoleProcessIds: readConsoleProcessIds(memberPid)
+  }
+  paneConsoleReads.set(memberPid, read)
+  const forget = (): void => {
+    if (paneConsoleReads.get(memberPid) === read) {
+      paneConsoleReads.delete(memberPid)
+    }
+  }
+  void read.consoleProcessIds.then((consoleProcessIds) => {
+    if (!consoleProcessIds) {
+      forget()
+      return
+    }
+    for (const candidate of candidates) {
+      // An agent can be listed before it connects to the console, so a read that misses one is not reused.
+      if (!consoleProcessIds.has(candidate.pid) && isAgentCandidate(candidate)) {
+        classified.delete(candidate.pid)
+      }
+    }
+  }, forget)
+  return read.consoleProcessIds
+}
+
 /** An exited root can no longer be attached through; its direct orphans inherited the pane console from it,
  * so one that is missing from the read opened its own and the console read is not proven to be the pane's. */
 export async function readPaneConsoleProcessIds(
   rootPid: number,
   inventory: WindowsPaneProcessInventory,
-  readConsoleProcessIds: (memberPid: number) => Promise<ReadonlySet<number> | null>
+  isAgentCandidate: (candidate: WindowsProcessCandidate) => boolean,
+  readConsoleProcessIds: ReadConsoleProcessIds
 ): Promise<ReadonlySet<number> | null> {
   if (!inventory.rootExited) {
-    return readConsoleProcessIds(rootPid)
+    return readReusablePaneConsole(
+      rootPid,
+      inventory.rootCreationTimeMs,
+      inventory.candidates,
+      isAgentCandidate,
+      readConsoleProcessIds
+    )
   }
   const directOrphans = inventory.candidates.filter((candidate) => candidate.depth === 1)
   if (directOrphans.length === 0) {
     return null
   }
-  const consoleProcessIds = await readConsoleProcessIds(directOrphans[0].pid)
+  const consoleProcessIds = await readReusablePaneConsole(
+    directOrphans[0].pid,
+    directOrphans[0].creationTimeMs,
+    inventory.candidates,
+    isAgentCandidate,
+    readConsoleProcessIds
+  )
   return consoleProcessIds && directOrphans.every((orphan) => consoleProcessIds.has(orphan.pid))
     ? consoleProcessIds
     : null

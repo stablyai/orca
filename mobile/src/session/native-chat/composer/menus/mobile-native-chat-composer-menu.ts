@@ -44,7 +44,7 @@ export type MobileComposerStructuredCatalog = {
   mcpPanel?: boolean
   /** `/fork` forks the chat, and `/side` and `/btw` are Orca's, as on desktop. */
   fork?: boolean
-  /** `/usage` opens the chat's Codex account usage. */
+  /** `/usage` opens the chat's account usage. */
   accountUsage?: boolean
 }
 
@@ -76,27 +76,32 @@ export function mobileComposerCatalog({
     return { profile: null, commands: [], discovery: NO_DISCOVERY, sessionSkills: [] }
   }
   const reported = structured?.reported
+  const classified = nativeChatPickerCommands(
+    agent,
+    structured
+      ? structuredSessionSlashCommands(agent, structured.conversationCommands, reported, {
+          compactInstructions: structured.compactInstructions,
+          interactionModeSupported,
+          mcpPanel: structured.mcpPanel
+        })
+      : getAgentAnsweredNativeChatCommands(agent),
+    discovery.skills
+  )
   const commands = structured
     ? withMobileOrcaCommands(
         localizeMobileStructuredSlashCommands(
-          structuredSessionSlashCommands(
-            agent,
-            structured.conversationCommands,
-            reported,
-            structured.compactInstructions,
-            interactionModeSupported,
-            structured.mcpPanel
-          ),
+          classified,
           t,
-          structured.conversationCommands
+          structured.conversationCommands,
+          agent
         ),
         structured,
         t
       )
-    : getAgentAnsweredNativeChatCommands(agent)
+    : classified
   return {
     profile: getNativeChatAgentProfile(agent),
-    commands: nativeChatPickerCommands(agent, commands, discovery.skills),
+    commands,
     discovery,
     sessionSkills: nativeChatSessionSkills(agent, reported)
   }
@@ -115,7 +120,7 @@ function withMobileOrcaCommands(
       ? {
           usage: t(
             'components.native-chat.usage.description',
-            'Show usage for this chat’s Codex account'
+            'Show account and usage for this chat'
           )
         }
       : {}),

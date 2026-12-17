@@ -37,7 +37,9 @@ function connectionWithProbes(...outcomes: string[]): SshConnection {
       port: 22,
       username: 'dev',
       proxyCommand: 'test-proxy',
-      systemSshConnectionReuse: false
+      systemSshConnectionReuse: false,
+      // Skip host ~/.ssh default scans during fake-timer probes when ssh -G returns null.
+      identityFileNone: true
     },
     { onStateChange: () => undefined }
   )

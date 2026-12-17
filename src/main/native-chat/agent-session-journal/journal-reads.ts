@@ -122,7 +122,9 @@ export type AgentSessionJournalReads = {
   statusIndicators(input: JournalStatusIndicatorRead): Promise<JournalStatusIndicators>
   statusState(currentFence?: number | null): Promise<JournalStatusState>
   input: JournalInputReader
+  terminalUsageLimitStatus(turnItemId: string): Promise<{ observedAt?: number } | null>
   usageLimitCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
+  usageLimitSweepCut(options?: { signal?: AbortSignal }): Promise<HostUsageLimitCut | null>
   usageLimitCutBounded(
     maxRows: number,
     options?: { signal?: AbortSignal }

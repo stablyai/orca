@@ -67,7 +67,7 @@ export async function addDanglingRef(clone: string): Promise<void> {
   await writeFile(join(refs, 'missing'), `${'1'.repeat(40)}\n`)
 }
 
-/** Pack files in the real store: a lazy fetch adds one (kept from the quarantine). */
+/** Pack files in the real store: a lazy fetch outside the quarantine scratch store adds one. */
 export async function packFileCount(clone: string): Promise<number> {
   const names = await readdir(join(clone, '.git', 'objects', 'pack'))
   return names.filter((name) => name.endsWith('.pack')).length

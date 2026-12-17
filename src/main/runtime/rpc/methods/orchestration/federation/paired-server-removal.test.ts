@@ -11,6 +11,7 @@ import {
 import { retireRemovedRuntimeEnvironment } from '../../../../../ipc/runtime-environments/catalog/runtime-environment-removal-cleanup'
 import { setAfterRuntimeEnvironmentRemoval } from '../../../../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
 import { listeningClients } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
+import { readClientAskOutcome } from '../messaging/client-ask-card'
 import { usePairedServerRig } from './paired-server-rig.test-fixture'
 
 vi.mock(
@@ -92,7 +93,9 @@ describe('removing a paired server', () => {
 
     await vi.waitFor(() => expect(access()).toBeNull())
     expect(await cards()).toEqual([])
-    await vi.waitFor(() => expect(askerMail()).toEqual(["Declined on Alice's Mac."]))
+    await vi.waitFor(() =>
+      expect(askerMail()).toEqual(["Alice's Mac was unpaired from this computer."])
+    )
   })
 
   it('keeps a switch cleared when its pairing was removed while this computer could not settle it', async () => {
@@ -128,7 +131,7 @@ describe('removing a paired server', () => {
     // The person's removal, while the store still holds the server.
     await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
 
-    expect(askerMail()).toEqual(["Declined on Alice's Mac."])
+    expect(askerMail()).toEqual(["Alice's Mac was unpaired from this computer."])
     expect(listeningClients(rig.server.runtime, 'install_a')).toEqual([])
   })
 
@@ -181,4 +184,48 @@ describe('removing a paired server', () => {
       expect(access()).toBe('dismissed')
     }
   )
+
+  it('settles held questions and handoffs on unpair as unanswered (Not answered), while explicit Not now stays Declined', async () => {
+    await listening()
+    const question = await ask({ subject: 'Unpair question' })
+    const handoff = await ask({ type: 'handoff', subject: 'Unpair handoff' })
+    await vi.waitFor(async () =>
+      expect((await cards())[0]?.waitingMessageIds).toEqual([
+        question.message.id,
+        handoff.message.id
+      ])
+    )
+
+    await settlePairedServerAsksOnRemoval(rig.computer.runtime, 'env_s')
+
+    expect(readClientAskOutcome(rig.server.db, question.message.id)).toMatchObject({
+      outcome: 'unanswered',
+      answer: "Alice's Mac was unpaired from this computer."
+    })
+    expect(readClientAskOutcome(rig.server.db, handoff.message.id)).toMatchObject({
+      outcome: 'unanswered',
+      answer: "Alice's Mac was unpaired from this computer."
+    })
+    expect(
+      rig.server.db.db
+        .prepare('SELECT awaiting FROM peer_questions_out WHERE message_id = ?')
+        .get(question.message.id)
+    ).toEqual({ awaiting: null })
+    expect(listeningClients(rig.server.runtime, 'install_a')).toEqual([])
+
+    // After re-pairing, an explicit Not now still records a real decline ('dropped').
+    state.pairing = 'fingerprint_b'
+    await listening()
+    const explicit = await ask({ subject: 'Explicit decline' })
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1))
+    expect(
+      await call('pairedServerAsks.decide', { messageId: explicit.message.id, decision: 'not_now' })
+    ).toEqual({ decided: true })
+    await vi.waitFor(() =>
+      expect(readClientAskOutcome(rig.server.db, explicit.message.id)).toMatchObject({
+        outcome: 'dropped',
+        answer: "Declined on Alice's Mac."
+      })
+    )
+  })
 })
