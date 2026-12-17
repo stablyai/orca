@@ -6,7 +6,7 @@ import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '../worker-threads/worker-compile-cache-env'
 import { sampleUtilityWorkerHeaps } from './utility-worker-heap-sampler'
-import { resolveBundledBunAotWorkerPath } from '../worker-threads/bundled-bun-aot-workers'
+import { resolveBundledBunAotWorkerPath } from '../worker-threads/worker-thread-entry-path'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import { setWorkerLargeSendLog } from '../worker-threads/worker-send-ledger'
 import {

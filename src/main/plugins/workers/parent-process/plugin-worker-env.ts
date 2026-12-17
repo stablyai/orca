@@ -172,5 +172,12 @@ export function encodePluginIpcMessage(message: unknown, structuredJson: boolean
 }
 
 export function decodePluginIpcMessage(raw: unknown, structuredJson: boolean): unknown {
-  return structuredJson ? decodeStructuredValue(raw) : raw
+  if (!structuredJson) {
+    return raw
+  }
+  try {
+    return decodeStructuredValue(raw)
+  } catch {
+    return null
+  }
 }

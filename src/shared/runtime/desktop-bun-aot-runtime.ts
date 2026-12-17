@@ -1,7 +1,7 @@
 import { dirname, isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../app-lifecycle/app-environment'
-import { ORCA_APP_RESOURCES_PATH_ENV } from './install-sibling-require'
 
+export const ORCA_APP_RESOURCES_PATH_ENV = 'ORCA_APP_RESOURCES_PATH'
 export const ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_RUNTIME'
 export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
@@ -80,9 +80,6 @@ export function desktopAppResourcesPathEnv(
   relocatedExecPath?: string,
   env: NodeJS.ProcessEnv = process.env
 ): Record<string, string> {
-  if (env[ORCA_APP_RESOURCES_PATH_ENV]?.trim()) {
-    return {}
-  }
   const resourcesPath = resolveDesktopAppResourcesPath(relocatedExecPath, env)
   return resourcesPath ? { [ORCA_APP_RESOURCES_PATH_ENV]: resourcesPath } : {}
 }

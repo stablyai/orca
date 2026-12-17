@@ -78,7 +78,14 @@ if (process.platform === 'win32' && process.env[PLUGIN_WORKER_PARENT_WATCHDOG_EN
 }
 
 process.on('message', (raw: unknown) => {
-  const message = useStructuredJson ? decodeStructuredValue(raw) : raw
+  let message: unknown = raw
+  if (useStructuredJson) {
+    try {
+      message = decodeStructuredValue(raw)
+    } catch {
+      return
+    }
+  }
   if (parentWatchdogReady) {
     void parentWatchdogReady.then(() => runtime.handleMessage(message))
   } else {
