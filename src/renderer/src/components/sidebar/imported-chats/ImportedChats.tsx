@@ -23,6 +23,7 @@ import {
   type AiVaultSessionGroup,
   groupAiVaultSessions
 } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { DEFAULT_AI_VAULT_SCAN_LIMIT } from '../../../../../shared/ai-vault/scanning/ai-vault-session-depth'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useOpenImportedChat } from './use-open-imported-chat'
 
@@ -55,13 +56,20 @@ export default function ImportedChats({
   const repos = useRepos()
   const allWorktrees = useAllWorktrees()
   const projectHostSetupProjection = useProjectHostSetupProjection()
+  const [scanAll, setScanAll] = useState(false)
   const {
     sessions: history,
     scanResult,
     error,
     refresh,
     loading
-  } = useAiVaultSessionRefresh(ALL_PATHS, LOCAL_EXECUTION_HOST_ID, 'unlimited')
+  } = useAiVaultSessionRefresh(
+    ALL_PATHS,
+    LOCAL_EXECUTION_HOST_ID,
+    scanAll ? 'unlimited' : DEFAULT_AI_VAULT_SCAN_LIMIT,
+    false,
+    'transient-local'
+  )
   const sessions = useMemo(() => history.filter(isLocalChat), [history])
   const groups = useMemo(() => {
     const sessionProjectById = buildAiVaultSessionProjectById({
@@ -151,6 +159,16 @@ export default function ImportedChats({
             onClick={() => setLimit(limit + PAGE_SIZE)}
           >
             {t('sidebar.importedChats.moreProjects', 'Show more projects')}
+          </Button>
+        )}
+        {!scanAll && !loading && !error && (
+          <Button
+            variant="ghost-inset"
+            size="toolbar"
+            className={rowClass}
+            onClick={() => setScanAll(true)}
+          >
+            {t('sidebar.importedChats.scanAll', 'Scan all local chats')}
           </Button>
         )}
       </div>

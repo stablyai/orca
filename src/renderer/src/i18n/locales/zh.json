@@ -26676,6 +26676,7 @@
       "empty": "未找到本机 Codex、Claude Code 或 Antigravity 对话。",
       "moreChats": "显示更多对话",
       "moreProjects": "显示更多项目",
+      "scanAll": "扫描全部本地对话",
       "newCli": "新 CLI 对话",
       "unavailable": "原工作区不可用。请先在 Orca 中打开原工作区，再继续此对话。"
     },

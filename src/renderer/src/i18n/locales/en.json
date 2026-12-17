@@ -315,6 +315,7 @@
       "empty": "No local Codex, Claude Code or Antigravity chats found.",
       "moreChats": "Show more chats",
       "moreProjects": "Show more projects",
+      "scanAll": "Scan all local chats",
       "newCli": "New CLI",
       "unavailable": "The original workspace is unavailable. Open it in Orca to resume this chat."
     },

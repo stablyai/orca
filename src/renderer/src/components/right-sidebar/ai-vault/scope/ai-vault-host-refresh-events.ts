@@ -48,7 +48,8 @@ function useAiVaultRuntimeHostRecoveryRefresh(
 export function useAiVaultSessionHostRefreshEvents(
   error: string | null,
   refresh: AiVaultAutomaticRefresh,
-  runtimeHostIssueContacts: RuntimeHostContacts | undefined
+  runtimeHostIssueContacts: RuntimeHostContacts | undefined,
+  refreshOnFocus = true
 ): void {
   const sshConnectedGeneration = useAppStoreKey('sshConnectedGeneration')
   const sshGenerationRef = useRef(sshConnectedGeneration)
@@ -66,6 +67,9 @@ export function useAiVaultSessionHostRefreshEvents(
 
   // Refocus checks the shared host cache without forcing another transcript scan.
   useEffect(() => {
+    if (!refreshOnFocus) {
+      return
+    }
     const onRefocus = (): void => {
       if (document.visibilityState !== 'visible') {
         return
@@ -78,7 +82,7 @@ export function useAiVaultSessionHostRefreshEvents(
       unsubscribeWindowFocus?.()
       document.removeEventListener('visibilitychange', onRefocus)
     }
-  }, [refresh])
+  }, [refresh, refreshOnFocus])
 
   // Workspace cleanup can delete transcripts of deleted workspaces while this list is open.
   useEffect(

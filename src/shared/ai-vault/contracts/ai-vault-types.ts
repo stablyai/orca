@@ -240,6 +240,8 @@ export type AiVaultListArgs = {
   limit?: number
   unlimited?: boolean
   force?: boolean
+  /** Read local history without serving or replacing saved lists from another view. */
+  transientLocalList?: boolean
   // Scope paths preserve older relevant sessions outside the globally recency-capped result.
   scopePaths?: readonly string[]
   /** Return only scopePaths sessions, without the global recency pass. Older hosts ignore it; clients still filter. */

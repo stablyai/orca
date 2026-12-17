@@ -140,7 +140,7 @@ async function listAiVaultSessions(
     .run({
       // A person's list never joins an automatic refresh's scan, which an idle host refuses.
       key: JSON.stringify({ key, depth, afterFingerprint, projection: dependency.key, poll }),
-      force: args?.force,
+      force: !args?.transientLocalList && args?.force,
       signal: options.signal,
       start: (scanSignal) => {
         const scan = () =>

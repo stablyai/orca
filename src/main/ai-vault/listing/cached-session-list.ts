@@ -81,8 +81,11 @@ export async function listAiVaultSessions(
   }
   // A full list for the same paths holds every row a scope-only one would, so All -> Project needs no rescan.
   const fullKey = args?.scopeOnly ? aiVaultLocalScanScopeKey({ ...args, scopeOnly: false }) : key
+  const transient = args?.transientLocalList === true
   const cachedList =
-    args?.force === true ? undefined : servingCachedList([key, fullKey], depth, args, now)
+    transient || args?.force === true
+      ? undefined
+      : servingCachedList([key, fullKey], depth, args, now)
   if (cachedList) {
     return truncateAiVaultListResult(cachedList.result, depth, args?.scopePaths)
   }
@@ -93,7 +96,8 @@ export async function listAiVaultSessions(
   return scanCoordinator.run({
     // Isolate invalidated scans without changing the key used by progress readers.
     key: JSON.stringify({ scanKey, generation: startGeneration }),
-    force: args?.force,
+    // Manual retry clears the restart circuit above, without preempting other readers.
+    force: !transient && args?.force,
     signal: options.signal,
     onCreate: (scanId) => {
       progress = startLocalAiVaultScanProgress(scanKey, scanId)
@@ -145,6 +149,7 @@ export async function listAiVaultSessions(
         result.wslReaderPreparing === true ||
         result.issues.some((issue) => issue.messageCode === 'openCodeWslReaderPreparing')
       if (
+        !transient &&
         !scanSignal.aborted &&
         startGeneration === cacheGeneration &&
         startForcedRefresh === forcedRefreshEpoch
