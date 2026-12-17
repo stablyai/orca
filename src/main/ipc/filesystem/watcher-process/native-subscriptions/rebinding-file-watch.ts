@@ -17,6 +17,9 @@ const MAX_EVENT_COALESCE_MS = 1_600
 const BIND_VERIFY_DELAY_MS = 50
 
 type FileSnapshot = { identity: string; stamp: string }
+type SnapshotRead =
+  | { kind: 'snapshot'; snapshot: FileSnapshot | null }
+  | { kind: 'unreadable'; error: Error }
 
 // Node error closes handles without close events; later close() may do nothing, so bound the wait.
 const WATCHER_CLOSE_TIMEOUT_MS = 1_000
@@ -47,6 +50,10 @@ function fileSnapshot(entry: BigIntStats): FileSnapshot {
 function isMissingPathError(error: unknown): boolean {
   const code = error instanceof Error && 'code' in error ? error.code : undefined
   return code === 'ENOENT' || code === 'ENOTDIR'
+}
+
+function toError(error: unknown): Error {
+  return error instanceof Error ? error : new Error(String(error))
 }
 
 export type RebindingFileChangeType = 'create' | 'update' | 'delete'
@@ -90,7 +97,7 @@ function createRebindingFileWatch(
     }
   }
 
-  const bind = (identity: string): void => {
+  const bind = (identity: string): 'bound' | 'missing' | 'error' => {
     try {
       const next = watch(path, { persistent: false }, () => {
         if (!closed && watcher === next) {
@@ -112,47 +119,59 @@ function createRebindingFileWatch(
       clearTimeout(verifyTimer)
       verifyTimer = setTimeout(() => void refresh(), BIND_VERIFY_DELAY_MS)
       verifyTimer.unref?.()
+      return 'bound'
     } catch (error) {
-      if (!isMissingPathError(error)) {
-        onError(error instanceof Error ? error : new Error(String(error)))
+      if (isMissingPathError(error)) {
+        return 'missing'
       }
+      onError(toError(error))
+      return 'error'
     }
   }
 
-  const readSnapshot = async (): Promise<FileSnapshot | null | 'unreadable'> => {
+  const readSnapshot = async (): Promise<SnapshotRead> => {
     try {
-      return fileSnapshot(await stat(path, { bigint: true }))
+      return { kind: 'snapshot', snapshot: fileSnapshot(await stat(path, { bigint: true })) }
     } catch (error) {
-      return isMissingPathError(error) ? null : 'unreadable'
+      return isMissingPathError(error)
+        ? { kind: 'snapshot', snapshot: null }
+        : { kind: 'unreadable', error: toError(error) }
     }
+  }
+
+  const reportLostBinding = (): void => {
+    onError(new Error(`File disappeared before its watch could be bound: ${path}`))
   }
 
   const refreshOnce = async (): Promise<void> => {
-    const current = await readSnapshot()
+    const read = await readSnapshot()
     if (closed) {
       return
     }
-    if (!seeded) {
-      seeded = true
-      if (current !== 'unreadable') {
-        lastSeen = current
-        if (current) {
-          bind(current.identity)
-        }
+    if (read.kind === 'unreadable') {
+      if (watcher === null) {
+        onError(read.error)
       }
       return
     }
-    if (current === 'unreadable') {
+    const current = read.snapshot
+    if (!seeded) {
+      seeded = true
+      lastSeen = current
+      if (current && bind(current.identity) === 'missing') {
+        reportLostBinding()
+      }
       return
     }
     const previous = lastSeen
     const changed = current?.identity !== previous?.identity || current?.stamp !== previous?.stamp
     lastSeen = current
+    let bindResult: ReturnType<typeof bind> | undefined
     if (current?.identity !== boundIdentity) {
       unbind()
       if (current) {
         // Read identity before binding so a racing replacement produces a safe verification mismatch.
-        bind(current.identity)
+        bindResult = bind(current.identity)
       }
     }
     if (changed) {
@@ -160,6 +179,8 @@ function createRebindingFileWatch(
       const changeType: RebindingFileChangeType =
         previous === null ? 'create' : current === null ? 'delete' : 'update'
       onChange(changeType)
+    } else if (current && watcher === null && bindResult === 'missing') {
+      reportLostBinding()
     }
   }
 
