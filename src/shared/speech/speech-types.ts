@@ -122,7 +122,8 @@ export type VoiceSettings = {
   dictationHoldToRecord: boolean
   /** Send recordings directly in supported Codex chats. Absent = off. */
   preferNativeAudio?: boolean
-  nativeAudioSpeed?: 1 | 1.5 | 2 | 2.5
+  nativeAudioSpeed?: 'auto' | 1 | 1.5 | 2 | 2.5
+  nativeAudioMaxSpeed?: 1.5 | 2 | 2.5
   trimNativeAudioSilence?: boolean
   /** Drops "um", "uh" and their equivalents in the dictation language before text is inserted. */
   removeFillerWords: boolean

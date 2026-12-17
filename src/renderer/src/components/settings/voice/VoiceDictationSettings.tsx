@@ -86,6 +86,8 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
   const nativeAudioId = useId()
   const nativeAudioDescriptionId = `${nativeAudioId}-description`
   const speedLabelId = useId()
+  const maxSpeedLabelId = useId()
+  const audioSpeed = voiceSettings.nativeAudioSpeed ?? 'auto'
   const speedDescriptionId = useId()
   const trimSilenceId = useId()
   const locale = useIntlLocale()
@@ -190,22 +192,47 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
             descriptionId={speedDescriptionId}
             description={t(
               'components.settings.voice.dictation.nativeAudioSpeedDescription',
-              '2× is recommended.'
+              'Auto adjusts to your speaking pace. Higher speeds may reduce accuracy.'
             )}
             control={
               <SettingsSegmentedControl<NonNullable<VoiceSettings['nativeAudioSpeed']>>
                 size="sm"
                 ariaLabelledBy={speedLabelId}
                 ariaDescribedBy={speedDescriptionId}
-                value={voiceSettings.nativeAudioSpeed ?? 2}
+                wrap
+                value={audioSpeed}
                 onChange={(nativeAudioSpeed) => onUpdateVoiceSettings({ nativeAudioSpeed })}
-                options={([1, 1.5, 2, 2.5] as const).map((value) => ({
-                  value,
-                  label: `${value.toLocaleString(locale)}×`
-                }))}
+                options={[
+                  {
+                    value: 'auto',
+                    label: t('components.settings.voice.dictation.nativeAudioAuto', 'Auto')
+                  },
+                  ...([1, 1.5, 2, 2.5] as const).map((value) => ({
+                    value,
+                    label: `${value.toLocaleString(locale)}×`
+                  }))
+                ]}
               />
             }
           />
+          {audioSpeed === 'auto' && (
+            <SettingsRow
+              labelId={maxSpeedLabelId}
+              label={t('components.settings.voice.dictation.nativeAudioMaxSpeed', 'Maximum speed')}
+              control={
+                <SettingsSegmentedControl<NonNullable<VoiceSettings['nativeAudioMaxSpeed']>>
+                  size="sm"
+                  ariaLabelledBy={maxSpeedLabelId}
+                  value={voiceSettings.nativeAudioMaxSpeed ?? 1.5}
+                  onChange={(nativeAudioMaxSpeed) => onUpdateVoiceSettings({ nativeAudioMaxSpeed })}
+                  options={([1.5, 2, 2.5] as const).map((value) => ({
+                    value,
+                    label: `${value.toLocaleString(locale)}×`
+                  }))}
+                />
+              }
+            />
+          )}
           <SettingsRow
             htmlFor={trimSilenceId}
             label={t(

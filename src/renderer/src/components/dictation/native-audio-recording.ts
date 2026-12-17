@@ -23,10 +23,12 @@ const STOP_AT_SAMPLES = MAX_SAMPLES - DICTATION_SAMPLE_RATE * 0.4
 export function createNativeAudioRecording(
   onLimit?: () => void,
   {
-    nativeAudioSpeed = 2,
+    nativeAudioSpeed = 'auto',
+    nativeAudioMaxSpeed,
     trimNativeAudioSilence = true
-  }: Pick<VoiceSettings, 'nativeAudioSpeed' | 'trimNativeAudioSilence'> = {}
+  }: Pick<VoiceSettings, 'nativeAudioSpeed' | 'nativeAudioMaxSpeed' | 'trimNativeAudioSilence'> = {}
 ) {
+  const breaks: number[] = []
   const frames: Float32Array[] = []
   const quiet: Float32Array[] = []
   let longPause = false
@@ -48,9 +50,12 @@ export function createNativeAudioRecording(
       return
     }
     const pause = longPause && !frames.length ? quiet.slice(-EDGE_FRAMES) : quiet
-    for (const chunk of pause) {
+    for (const [index, chunk] of pause.entries()) {
       if (committedSamples + chunk.length > STOP_AT_SAMPLES) {
         break
+      }
+      if (longPause && index === EDGE_FRAMES) {
+        breaks.push(committedSamples)
       }
       frames.push(chunk)
       committedSamples += chunk.length
@@ -97,7 +102,13 @@ export function createNativeAudioRecording(
     if (!audio.length) {
       return null
     }
-    const processed = await changeNativeAudioTempo(audio, nativeAudioSpeed, signal)
+    const processed = await changeNativeAudioTempo(
+      audio,
+      nativeAudioSpeed,
+      signal,
+      nativeAudioMaxSpeed,
+      breaks
+    )
     throwIfSignalAborted(signal)
     const wav = encodeMonoWav(processed, DICTATION_SAMPLE_RATE)
     return `${WAV_PREFIX}${await blobToBase64(wav, signal)}`

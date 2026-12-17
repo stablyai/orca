@@ -1,6 +1,7 @@
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import { DICTATION_SAMPLE_RATE } from '../../../../shared/rpc-contract/speech/speech-params'
 import type { VoiceSettings } from '../../../../shared/speech/speech-types'
+import { adaptivePositions } from './native-audio-pace'
 
 // WSOLA at 16 kHz: 20 ms windows with a 10 ms overlap and ±7.5 ms alignment search.
 const HOP = DICTATION_SAMPLE_RATE / 100
@@ -52,14 +53,28 @@ function align(input: Float32Array, reference: number, expected: number): number
 export async function changeNativeAudioTempo(
   input: Float32Array,
   speed: NonNullable<VoiceSettings['nativeAudioSpeed']>,
-  signal: AbortSignal
+  signal: AbortSignal,
+  limit: VoiceSettings['nativeAudioMaxSpeed'] = 1.5,
+  breaks: readonly number[] = []
 ): Promise<Float32Array> {
   throwIfSignalAborted(signal)
   if (speed === 1 || input.length < 3) {
     return input
   }
 
-  const length = Math.max(2, Math.round(input.length / speed))
+  let positions: number[] | undefined
+  let length: number
+  if (speed === 'auto') {
+    // Preferences can also come from older or manually edited profiles.
+    const maxSpeed = limit === 2 || limit === 2.5 ? limit : 1.5
+    positions = adaptivePositions(input, maxSpeed, breaks)
+    length = (positions.length - 1) * HOP
+  } else {
+    length = Math.max(2, Math.round(input.length / speed))
+  }
+  if (length >= input.length) {
+    return input
+  }
   const output = new Float32Array(length)
   const overlap = Math.min(HOP, Math.max(1, Math.floor(length / 3)))
   const last = Math.max(overlap, (Math.floor(length / HOP) - 2) * HOP)
@@ -75,7 +90,9 @@ export async function changeNativeAudioTempo(
     }
     // Anchor both ends and use absolute positions so alignment errors cannot accumulate.
     const reference = source + overlap
-    const expected = Math.round((position * tailStart) / last)
+    const expected = positions
+      ? Math.round((positions[position / HOP] * tailStart) / positions[last / HOP])
+      : Math.round((position * tailStart) / last)
     source = position === last ? tailStart : align(input, reference, expected)
     for (let i = 0; i < overlap; i++) {
       const weight = overlap === HOP ? fade[i] : (i + 1) / overlap

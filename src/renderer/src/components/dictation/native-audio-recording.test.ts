@@ -69,8 +69,11 @@ it('keeps the stop tail inside the native chat WAV budget', async () => {
   expect(isNativeChatWav(url!)).toBe(true)
 })
 
-it('applies the default 2x tempo independently of pause trimming', async () => {
-  const recording = createNativeAudioRecording(undefined, { trimNativeAudioSilence: false })
+it('applies a saved 2x tempo independently of pause trimming', async () => {
+  const recording = createNativeAudioRecording(undefined, {
+    nativeAudioSpeed: 2,
+    trimNativeAudioSilence: false
+  })
   recording.keep(frame(0.2))
   for (let i = 0; i < 20; i++) {
     recording.keep(frame(0))
