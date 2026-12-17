@@ -7,6 +7,7 @@ import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { SwitchRow } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { spacing } from '../../theme/mobile-theme'
 import type { HomeBotRow } from '../bots/home-bot-rows'
 
@@ -51,6 +52,7 @@ export function MobileHomeBotsBottomBar(props: {
   onCoveredHeightChange: (height: number) => void
 }) {
   const t = useMobileTranslation()
+  const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const [showFilters, setShowFilters] = useState(false)
   const count = homeBotsFilterCount(props.filter)
   return (
@@ -61,6 +63,9 @@ export function MobileHomeBotsBottomBar(props: {
         placeholder={t('home.bots.search', 'Search bots')}
         // The tab bar under it already keeps clear of the home indicator.
         bottomInset={0}
+        // Home's tabs sit on the grouped grey page.
+        grouped
+        contentMaxWidth={isWideLayout ? contentMaxWidth : undefined}
         leading={{
           icon: SlidersHorizontal,
           accessibilityLabel:
