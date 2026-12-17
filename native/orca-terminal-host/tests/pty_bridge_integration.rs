@@ -471,6 +471,74 @@ fn ctrl_c_interrupts_conpty_child_of_host_started_in_new_process_group() {
     assert!(host.close_stdin_and_wait().success());
 }
 
+#[cfg(windows)]
+#[test]
+fn early_ctrl_c_during_shell_startup_does_not_kill_powershell() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+    let mut host = HostHarness::start_with(|command| {
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    });
+    for (idx, delay_ms) in [0u64, 20].into_iter().enumerate() {
+        let pty_id = (idx + 1) as u32;
+        let spawned = host.call(json!({
+            "op": "spawn",
+            "ptyId": pty_id,
+            "file": "powershell.exe",
+            "args": ["-NoLogo", "-NoProfile"],
+            "cols": 80,
+            "rows": 24
+        }));
+        assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
+        if delay_ms > 0 {
+            std::thread::sleep(Duration::from_millis(delay_ms));
+        }
+        host.write_pty(pty_id, b"\x03");
+        host.wait_for_output(pty_id, "PS ", Duration::from_secs(10));
+        assert!(
+            !host.exits.contains_key(&pty_id),
+            "PowerShell exited early after {delay_ms}ms Ctrl+C: {:?}",
+            host.exits.get(&pty_id)
+        );
+        host.write_pty(pty_id, b"echo STARTUP_CTRL_C_ALIVE\r");
+        host.wait_for_output(pty_id, "STARTUP_CTRL_C_ALIVE", Duration::from_secs(10));
+        let disposed = host.call(json!({ "op": "dispose", "ptyId": pty_id }));
+        assert_eq!(disposed["ok"], true);
+    }
+
+    let shut = host.call(json!({ "op": "shutdown" }));
+    assert_eq!(shut["ok"], true);
+    assert!(host.close_stdin_and_wait().success());
+}
+
+#[cfg(windows)]
+#[test]
+fn early_ctrl_c_still_interrupts_ping_at_zero_delay() {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x0000_0200;
+
+    let mut host = HostHarness::start_with(|command| {
+        command.creation_flags(CREATE_NEW_PROCESS_GROUP);
+    });
+    let spawned = host.call(json!({
+        "op": "spawn",
+        "ptyId": 1,
+        "file": "cmd.exe",
+        "args": ["/c", "ping", "-n", "60", "127.0.0.1"],
+        "cols": 80,
+        "rows": 24
+    }));
+    assert_eq!(spawned["ok"], true, "spawn failed: {spawned}");
+    // Send Ctrl+C immediately at 0ms: once ping emits its first visible byte, Ctrl+C flushes and stops it.
+    host.write_pty(1, b"\x03");
+    host.wait_for_exit(1, Duration::from_secs(10));
+
+    let shut = host.call(json!({ "op": "shutdown" }));
+    assert_eq!(shut["ok"], true);
+    assert!(host.close_stdin_and_wait().success());
+}
+
 #[test]
 fn rapid_spawn_cancellations_never_wedge_spawn_workers() {
     let mut host = HostHarness::start();

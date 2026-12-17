@@ -4,6 +4,8 @@ use crate::unix_pty::{
     dup_nonblocking_cloexec, spawn_unix_pty, UnixPtyChild, UnixPtyMaster, UnixPtySpawnConfig,
 };
 #[cfg(windows)]
+use crate::startup_vt_filter::{is_terminal_query_reply, StartupVisibleOutputScanner};
+#[cfg(windows)]
 use crate::windows_conpty::{
     spawn_windows_conpty, WinConPtyChild, WinConPtyKiller, WinConPtyMaster,
     WindowsConPtySpawnConfig,
@@ -13,7 +15,6 @@ use std::collections::VecDeque;
 use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
-#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 #[cfg(unix)]
@@ -31,6 +32,10 @@ const DISPOSE_HANGUP_GRACE: Duration = Duration::from_millis(300);
 const POST_EXIT_DRAIN_GRACE: Duration = Duration::from_millis(50);
 #[cfg(unix)]
 const POST_EXIT_DRAIN_MAX: Duration = Duration::from_millis(500);
+// Hold early Ctrl+C writes on Windows ConPTY until the shell emits its first visible byte
+// (after installing its Ctrl+C handler), bounded so silent commands still interrupt promptly.
+#[cfg(windows)]
+const WINDOWS_STARTUP_CTRL_C_GRACE: Duration = Duration::from_secs(3);
 
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -186,14 +191,34 @@ struct QueuedWrite {
     bytes: Vec<u8>,
     #[cfg(unix)]
     expected_fg_pgid: Option<i32>,
+    #[cfg(windows)]
+    deferred_ctrl_c: bool,
 }
 
-#[derive(Default)]
 struct WriteQueue {
     chunks: VecDeque<QueuedWrite>,
     queued_bytes: usize,
     draining: bool,
     overflow_warned: bool,
+    #[cfg(windows)]
+    startup_output_ready: bool,
+    #[cfg(windows)]
+    startup_deadline: Instant,
+}
+
+impl WriteQueue {
+    fn new() -> Self {
+        Self {
+            chunks: VecDeque::new(),
+            queued_bytes: 0,
+            draining: false,
+            overflow_warned: false,
+            #[cfg(windows)]
+            startup_output_ready: false,
+            #[cfg(windows)]
+            startup_deadline: Instant::now() + WINDOWS_STARTUP_CTRL_C_GRACE,
+        }
+    }
 }
 
 type PtyWriter = std::fs::File;
@@ -229,6 +254,8 @@ pub struct PtySession {
     // Strict lock order: writer -> write_queue -> master -> size -> killer -> job
     writer: Mutex<Option<PtyWriter>>,
     write_queue: Mutex<WriteQueue>,
+    #[cfg(windows)]
+    write_queue_condvar: Condvar,
     #[cfg(unix)]
     master: Mutex<Option<UnixPtyMaster>>,
     #[cfg(windows)]
@@ -350,7 +377,9 @@ impl PtySession {
             uses_system_conpty,
             last_fg_pgid: AtomicI32::new(pid.and_then(|p| i32::try_from(p).ok()).unwrap_or(0)),
             writer: Mutex::new(Some(writer_file)),
-            write_queue: Mutex::new(WriteQueue::default()),
+            write_queue: Mutex::new(WriteQueue::new()),
+            #[cfg(windows)]
+            write_queue_condvar: Condvar::new(),
             master: Mutex::new(Some(master)),
             size: Mutex::new((cols, rows)),
             #[cfg(windows)]
@@ -826,19 +855,84 @@ impl PtySession {
                 }
                 return Err("PTY write buffer full".to_string());
             }
+            if !queue.startup_output_ready && Instant::now() >= queue.startup_deadline {
+                queue.startup_output_ready = true;
+            }
             queue.queued_bytes += data.len();
-            if priority_front {
-                queue.chunks.push_front(QueuedWrite {
-                    bytes: data.to_vec(),
-                });
-            } else {
-                for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
-                    queue.chunks.push_back(QueuedWrite {
-                        bytes: slice.to_vec(),
+            if queue.startup_output_ready {
+                if priority_front {
+                    queue.chunks.push_front(QueuedWrite {
+                        bytes: data.to_vec(),
+                        deferred_ctrl_c: false,
                     });
+                } else {
+                    for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
+                        queue.chunks.push_back(QueuedWrite {
+                            bytes: slice.to_vec(),
+                            deferred_ctrl_c: false,
+                        });
+                    }
+                }
+            } else {
+                let first_deferred_idx = queue
+                    .chunks
+                    .iter()
+                    .position(|chunk| chunk.deferred_ctrl_c);
+                if is_terminal_query_reply(data) {
+                    // Always deliver DA1/CPR/OSC replies ahead of deferred startup Ctrl+C so ConPTY never stalls.
+                    let insert_at = first_deferred_idx.unwrap_or(queue.chunks.len());
+                    queue.chunks.insert(
+                        insert_at,
+                        QueuedWrite {
+                            bytes: data.to_vec(),
+                            deferred_ctrl_c: false,
+                        },
+                    );
+                } else if priority_front {
+                    let deferred_ctrl_c = data.contains(&0x03);
+                    let insert_at = if deferred_ctrl_c {
+                        first_deferred_idx.unwrap_or(queue.chunks.len())
+                    } else {
+                        0
+                    };
+                    queue.chunks.insert(
+                        insert_at,
+                        QueuedWrite {
+                            bytes: data.to_vec(),
+                            deferred_ctrl_c,
+                        },
+                    );
+                } else if first_deferred_idx.is_some() {
+                    for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
+                        queue.chunks.push_back(QueuedWrite {
+                            bytes: slice.to_vec(),
+                            deferred_ctrl_c: true,
+                        });
+                    }
+                } else if let Some(ctrl_c_idx) = data.iter().position(|&b| b == 0x03) {
+                    for slice in data[..ctrl_c_idx].chunks(WINDOWS_WRITE_SLICE_BYTES) {
+                        queue.chunks.push_back(QueuedWrite {
+                            bytes: slice.to_vec(),
+                            deferred_ctrl_c: false,
+                        });
+                    }
+                    for slice in data[ctrl_c_idx..].chunks(WINDOWS_WRITE_SLICE_BYTES) {
+                        queue.chunks.push_back(QueuedWrite {
+                            bytes: slice.to_vec(),
+                            deferred_ctrl_c: true,
+                        });
+                    }
+                } else {
+                    for slice in data.chunks(WINDOWS_WRITE_SLICE_BYTES) {
+                        queue.chunks.push_back(QueuedWrite {
+                            bytes: slice.to_vec(),
+                            deferred_ctrl_c: false,
+                        });
+                    }
                 }
             }
             if queue.draining {
+                self.write_queue_condvar.notify_all();
                 false
             } else {
                 queue.draining = true;
@@ -850,30 +944,52 @@ impl PtySession {
             let spawned = std::thread::Builder::new()
                 .name(format!("pty-wdrain-{}", self.pty_id))
                 .spawn(move || loop {
-                    if session.disposed.load(Ordering::Acquire)
-                        || session.input_closed.load(Ordering::Acquire)
-                    {
-                        session.reset_write_queue();
-                        return;
-                    }
                     let maybe_chunk = {
                         let mut queue = session
                             .write_queue
                             .lock()
                             .unwrap_or_else(|e| e.into_inner());
-                        match queue.chunks.pop_front() {
-                            Some(chunk) => {
-                                queue.queued_bytes =
-                                    queue.queued_bytes.saturating_sub(chunk.bytes.len());
-                                if queue.queued_bytes <= MAX_PENDING_WRITE_BYTES / 2 {
-                                    queue.overflow_warned = false;
-                                }
-                                Some(chunk)
-                            }
-                            None => {
+                        loop {
+                            if session.disposed.load(Ordering::Acquire)
+                                || session.input_closed.load(Ordering::Acquire)
+                                || !session.is_alive.load(Ordering::Acquire)
+                            {
+                                queue.chunks.clear();
+                                queue.queued_bytes = 0;
                                 queue.draining = false;
                                 queue.overflow_warned = false;
-                                None
+                                break None;
+                            }
+                            if let Some(front) = queue.chunks.front() {
+                                if front.deferred_ctrl_c && !queue.startup_output_ready {
+                                    let now = Instant::now();
+                                    if now < queue.startup_deadline {
+                                        let wait =
+                                            queue.startup_deadline.saturating_duration_since(now);
+                                        let (next_queue, _) = session
+                                            .write_queue_condvar
+                                            .wait_timeout(queue, wait)
+                                            .unwrap_or_else(|e| e.into_inner());
+                                        queue = next_queue;
+                                        continue;
+                                    }
+                                    queue.startup_output_ready = true;
+                                }
+                            }
+                            match queue.chunks.pop_front() {
+                                Some(chunk) => {
+                                    queue.queued_bytes =
+                                        queue.queued_bytes.saturating_sub(chunk.bytes.len());
+                                    if queue.queued_bytes <= MAX_PENDING_WRITE_BYTES / 2 {
+                                        queue.overflow_warned = false;
+                                    }
+                                    break Some(chunk);
+                                }
+                                None => {
+                                    queue.draining = false;
+                                    queue.overflow_warned = false;
+                                    break None;
+                                }
                             }
                         }
                     };
@@ -904,12 +1020,29 @@ impl PtySession {
         Ok(())
     }
 
+    #[cfg(windows)]
+    fn mark_windows_startup_output_ready(&self) {
+        let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+        if !queue.startup_output_ready {
+            queue.startup_output_ready = true;
+            self.write_queue_condvar.notify_all();
+        }
+    }
+
+    #[cfg(windows)]
+    fn wake_windows_write_drainer(&self) {
+        let _queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
+        self.write_queue_condvar.notify_all();
+    }
+
     fn reset_write_queue(&self) {
         let mut queue = self.write_queue.lock().unwrap_or_else(|e| e.into_inner());
         queue.chunks.clear();
         queue.queued_bytes = 0;
         queue.draining = false;
         queue.overflow_warned = false;
+        #[cfg(windows)]
+        self.write_queue_condvar.notify_all();
     }
 
     pub fn resize(&self, cols: u16, rows: u16, pixels: Option<[u16; 2]>) -> Result<(), String> {
@@ -1268,6 +1401,8 @@ impl PtySession {
                 self.kill_tree_for_dispose(Some("SIGHUP"));
             }
             #[cfg(windows)]
+            self.wake_windows_write_drainer();
+            #[cfg(windows)]
             if self.is_alive.load(Ordering::Acquire) {
                 self.kill(Some("SIGKILL"));
             }
@@ -1395,7 +1530,12 @@ impl PtySession {
     }
 
     fn notify_input_closed(&self, reason: &str) {
-        if !self.input_closed.swap(true, Ordering::AcqRel)
+        let newly_closed = !self.input_closed.swap(true, Ordering::AcqRel);
+        #[cfg(windows)]
+        if newly_closed {
+            self.wake_windows_write_drainer();
+        }
+        if newly_closed
             && !self.disposed.load(Ordering::Acquire)
             && self.is_alive.load(Ordering::Acquire)
         {
@@ -1425,6 +1565,7 @@ impl PtySession {
         self.wakeup.wake();
         #[cfg(windows)]
         {
+            self.wake_windows_write_drainer();
             // Drop self.master outside its mutex and BEFORE locking self.writer to break any
             // blocked WriteFile in pty-wdrain.
             self.drop_master();
@@ -1612,6 +1753,7 @@ impl PtySession {
     #[cfg(windows)]
     fn run_windows_reader(&self, mut reader: std::fs::File, emit_data: DataCallback) {
         let mut buf = vec![0u8; READ_BUF_SIZE];
+        let mut startup_scanner = Some(StartupVisibleOutputScanner::default());
         // Keep draining until ConPTY closes the output pipe (Ok(0) / Err) even after dispose(),
         // because ClosePseudoConsole blocks until the output pipe is drained.
         loop {
@@ -1621,6 +1763,12 @@ impl PtySession {
             match reader.read(&mut buf) {
                 Ok(0) => break,
                 Ok(n) => {
+                    if let Some(scanner) = startup_scanner.as_mut() {
+                        if scanner.feed(&buf[..n]) {
+                            startup_scanner = None;
+                            self.mark_windows_startup_output_ready();
+                        }
+                    }
                     if !self.disposed.load(Ordering::Acquire) {
                         emit_data(self.pty_id, 0, &buf[..n]);
                     }
