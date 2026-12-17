@@ -23,6 +23,32 @@ function museEventLine(payloadType: string, payload: unknown, recordedAt: number
   })
 }
 
+it('pairs an intent with one started fallback when matching times exceed the Date range', () => {
+  const content = ['first', 'second'].map((id) =>
+    museEventLine(
+      'runtime.session',
+      { kind: 'run', run_id: id, event: { kind: 'started', prompt: 'Check again' } },
+      1e20
+    )
+  )
+  content.unshift(
+    museEventLine(
+      'runtime.user_intent.accepted',
+      { intent_id: 'accepted', refill_blocks: [{ kind: 'text', text: 'Check again' }] },
+      1e20
+    )
+  )
+  const session = parseMuseSessionContent(
+    {
+      path: join('muse', 'session.jsonl'),
+      mtimeMs: 1_780_000_003_000,
+      modifiedAt: '2026-05-01T00:00:03.000Z'
+    },
+    content.join('\n')
+  )
+  expect(session?.messageCount).toBe(2)
+})
+
 describe('parseMuseSessionFile', () => {
   it('streams BOM/CRLF/UTF-8 records, enforces the record byte budget, and parses trailing lines without newline', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-muse-stream-'))

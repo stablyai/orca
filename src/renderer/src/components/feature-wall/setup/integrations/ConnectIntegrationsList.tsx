@@ -1,5 +1,6 @@
-import { Fragment, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Trans } from 'react-i18next'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
   AzureDevOpsIntegrationCard,
   GiteaIntegrationCard
@@ -9,20 +10,112 @@ import {
   GitHubIntegrationCard,
   GitLabIntegrationCard
 } from '@/components/integrations/source-control/cli-source-control-integration-cards'
+import {
+  usePickedPreflightCardStatuses,
+  type PreflightCardStatuses
+} from '@/components/integrations/source-control/source-control-preflight-card-status'
 import { JiraIntegrationCard } from '@/components/integrations/task-trackers/jira-integration-card'
 import { LinearIntegrationCard } from '@/components/integrations/task-trackers/linear-integration-card'
+import {
+  isSameHost,
+  NO_PICKED_HOST
+} from '@/components/integrations/task-trackers/integration-card-connection'
+import {
+  usePickedHostJiraConnection,
+  usePickedHostLinearConnection
+} from '@/components/integrations/task-trackers/task-tracker-host-adapters'
 import {
   IntegrationCardGroup,
   IntegrationCardPresentationProvider
 } from '@/components/integrations/presentation/integration-card-presentation'
+import {
+  resolveSettingsHostScope,
+  type SettingsHostScope
+} from '@/components/settings/host-scope/settings-host-scope'
+import {
+  SettingsHostScopePicker,
+  shouldShowSettingsHostScopePicker
+} from '@/components/settings/host-scope/SettingsHostScopePicker'
 import { useIntegrationProviderStatusRefresh } from '@/runtime/hosts/observations/use-integration-provider-status-refresh'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { IntegrationStep } from './connect-integration-step'
 import {
   deriveIntegrationFlowState,
-  useIntegrationConnectionStatus
+  useIntegrationConnectionStatus,
+  type IntegrationConnectionStatus
 } from './use-integration-connection-status'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+
+type TrackerConnectionState = { connected: boolean; checking: boolean }
+
+function statusForHostScope(
+  defaultStatus: IntegrationConnectionStatus,
+  pickedPreflight: PreflightCardStatuses | undefined,
+  pickedIsDefault: boolean,
+  pickedLinear: TrackerConnectionState,
+  pickedJira: TrackerConnectionState
+): Pick<
+  IntegrationConnectionStatus,
+  | 'reviewConnected'
+  | 'reviewProviderName'
+  | 'codeHostTaskProviderName'
+  | 'trackerProviderName'
+  | 'taskSourceNames'
+  | 'trackerChecking'
+> {
+  if (!pickedPreflight && pickedIsDefault) {
+    return defaultStatus
+  }
+  const s = pickedPreflight?.statuses
+  const ready =
+    pickedPreflight !== undefined && !pickedPreflight.unavailable && s?.ghStatus !== 'checking'
+  const gh = pickedPreflight
+    ? ready && s?.ghStatus === 'connected'
+    : defaultStatus.taskSourceNames.includes('GitHub')
+  const glab = pickedPreflight
+    ? ready && s?.glabStatus === 'connected'
+    : defaultStatus.taskSourceNames.includes('GitLab')
+  const reviewProviderName = pickedPreflight
+    ? !ready || !s
+      ? null
+      : gh
+        ? 'GitHub'
+        : glab
+          ? 'GitLab'
+          : s.bitbucketStatus === 'connected'
+            ? 'Bitbucket'
+            : s.azureDevOpsStatus === 'configured'
+              ? 'Azure DevOps'
+              : s.giteaStatus === 'configured'
+                ? 'Gitea'
+                : null
+    : defaultStatus.reviewProviderName
+  const linearConnected = pickedIsDefault
+    ? defaultStatus.taskSourceNames.includes('Linear')
+    : !pickedLinear.checking && pickedLinear.connected
+  const jiraConnected = pickedIsDefault
+    ? defaultStatus.taskSourceNames.includes('Jira')
+    : !pickedJira.checking && pickedJira.connected
+  const trackerProviderName = linearConnected ? 'Linear' : jiraConnected ? 'Jira' : null
+  const trackerChecking = pickedIsDefault
+    ? defaultStatus.trackerChecking
+    : trackerProviderName === null && (pickedLinear.checking || pickedJira.checking)
+  return {
+    reviewConnected: pickedPreflight ? reviewProviderName !== null : defaultStatus.reviewConnected,
+    reviewProviderName,
+    codeHostTaskProviderName: gh ? 'GitHub' : glab ? 'GitLab' : null,
+    trackerProviderName,
+    taskSourceNames: [
+      ...(linearConnected ? (['Linear'] as const) : []),
+      ...(jiraConnected ? (['Jira'] as const) : []),
+      ...(gh ? (['GitHub'] as const) : []),
+      ...(glab ? (['GitLab'] as const) : [])
+    ],
+    trackerChecking
+  }
+}
 
 function TaskSourceNameList(props: { names: readonly string[] }): React.JSX.Element {
   const t = useTranslate()
@@ -44,11 +137,67 @@ function TaskSourceNameList(props: { names: readonly string[] }): React.JSX.Elem
   )
 }
 
+const LOCAL_TARGET: RuntimeClientTarget = { kind: 'local' }
+
 // Recommend review before tasks without gating either; completion follows real provider status.
-export function ConnectIntegrationsList(): React.JSX.Element {
+export function ConnectIntegrationsList({
+  hostScope: providedHostScope,
+  defaultHost = LOCAL_TARGET
+}: {
+  /** Provided by Settings > Setup guide so the list follows the page header's Host menu. */
+  hostScope?: SettingsHostScope
+  /** Seeds the Getting started Host menu when no page scope is passed. */
+  defaultHost?: RuntimeClientTarget
+} = {}): React.JSX.Element {
   const t = useTranslate()
-  useIntegrationProviderStatusRefresh()
-  const status = useIntegrationConnectionStatus()
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeEnvironmentCatalogHydrated = useAppStoreKey('runtimeEnvironmentCatalogHydrated')
+  const [hostChoice, setHostChoice] = useState<RuntimeClientTarget | null>(null)
+  const isWebClient = isWebClientLocation()
+  const defaultRuntimeEnvironmentId =
+    defaultHost.kind === 'environment' ? defaultHost.environmentId : null
+  const savedEnvironmentIdsKey = runtimeEnvironments.map((environment) => environment.id).join('\n')
+  const localHostScope = useMemo(
+    () =>
+      resolveSettingsHostScope({
+        choice: isWebClient ? null : hostChoice,
+        defaultEnvironmentId: defaultRuntimeEnvironmentId,
+        savedEnvironmentIds: savedEnvironmentIdsKey ? savedEnvironmentIdsKey.split('\n') : [],
+        catalogHydrated: runtimeEnvironmentCatalogHydrated
+      }),
+    [
+      defaultRuntimeEnvironmentId,
+      hostChoice,
+      isWebClient,
+      runtimeEnvironmentCatalogHydrated,
+      savedEnvironmentIdsKey
+    ]
+  )
+  const activeHostScope = providedHostScope ?? localHostScope
+  const showHostPicker =
+    providedHostScope === undefined &&
+    !isWebClient &&
+    shouldShowSettingsHostScopePicker(activeHostScope, runtimeEnvironments)
+  const cardHostScope = isWebClient ? undefined : activeHostScope
+  const usesStorePreflight = useIntegrationProviderStatusRefresh(activeHostScope, cardHostScope)
+  const pickedPreflight = usePickedPreflightCardStatuses(
+    usesStorePreflight ? undefined : cardHostScope
+  )
+  const reviewCardProps = { hostScope: cardHostScope, pickedPreflight }
+  const defaultStatus = useIntegrationConnectionStatus()
+  const pickedIsDefault =
+    isWebClient || (activeHostScope.available && isSameHost(activeHostScope.target, defaultHost))
+  const pickedLinear = usePickedHostLinearConnection(
+    pickedIsDefault ? NO_PICKED_HOST : activeHostScope
+  )
+  const pickedJira = usePickedHostJiraConnection(pickedIsDefault ? NO_PICKED_HOST : activeHostScope)
+  const status = statusForHostScope(
+    defaultStatus,
+    pickedPreflight,
+    pickedIsDefault,
+    pickedLinear,
+    pickedJira
+  )
   const [reviewReopened, setReviewReopened] = useState(false)
 
   const flow = deriveIntegrationFlowState({
@@ -77,6 +226,15 @@ export function ConnectIntegrationsList(): React.JSX.Element {
   return (
     <IntegrationCardPresentationProvider value="setup-guide">
       <div className="space-y-2.5">
+        {showHostPicker ? (
+          <div className="flex justify-end">
+            <SettingsHostScopePicker
+              scope={activeHostScope}
+              environments={runtimeEnvironments}
+              onChoose={setHostChoice}
+            />
+          </div>
+        ) : null}
         <IntegrationStep
           index={0}
           state={flow.review}
@@ -104,11 +262,11 @@ export function ConnectIntegrationsList(): React.JSX.Element {
           canToggle={reviewCanToggle}
         >
           <IntegrationCardGroup>
-            <GitHubIntegrationCard />
-            <GitLabIntegrationCard />
-            <BitbucketIntegrationCard />
-            <AzureDevOpsIntegrationCard />
-            <GiteaIntegrationCard />
+            <GitHubIntegrationCard {...reviewCardProps} />
+            <GitLabIntegrationCard {...reviewCardProps} />
+            <BitbucketIntegrationCard {...reviewCardProps} />
+            <AzureDevOpsIntegrationCard {...reviewCardProps} />
+            <GiteaIntegrationCard {...reviewCardProps} />
           </IntegrationCardGroup>
         </IntegrationStep>
 
@@ -155,8 +313,14 @@ export function ConnectIntegrationsList(): React.JSX.Element {
           }
         >
           <IntegrationCardGroup>
-            <LinearIntegrationCard />
-            <JiraIntegrationCard />
+            <LinearIntegrationCard
+              hostScope={cardHostScope}
+              pickedConnection={pickedIsDefault ? undefined : pickedLinear}
+            />
+            <JiraIntegrationCard
+              hostScope={cardHostScope}
+              pickedConnection={pickedIsDefault ? undefined : pickedJira}
+            />
           </IntegrationCardGroup>
           <p className="px-1 pt-0.5 text-[12px] leading-snug text-muted-foreground">
             {t(
@@ -165,8 +329,8 @@ export function ConnectIntegrationsList(): React.JSX.Element {
             )}
           </p>
           <IntegrationCardGroup>
-            <GitHubIntegrationCard />
-            <GitLabIntegrationCard />
+            <GitHubIntegrationCard {...reviewCardProps} />
+            <GitLabIntegrationCard {...reviewCardProps} />
           </IntegrationCardGroup>
         </IntegrationStep>
       </div>
