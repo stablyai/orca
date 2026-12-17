@@ -5,6 +5,7 @@ import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   BOT_AVATAR_FILE,
   isBotAvatarImage,
+  isUploadAvatar,
   parseBotAvatar,
   uploadAvatar
 } from '../../shared/bot-avatar'
@@ -16,6 +17,15 @@ import type { FolderWorkspace } from '../../shared/folder-workspaces/folder-work
 import { type BotHomeFilesystem, botHomeFolder, writeBotHome } from './bot-home'
 
 type RevisionHomes = { filesystem: BotHomeFilesystem; botsRoot: () => string }
+type AvatarUploadStore = {
+  getFolderWorkspaces: () => readonly FolderWorkspace[]
+  saveBot: (bot: Bot) => void
+}
+type AvatarUploadDeps<S extends AvatarUploadStore> = RevisionHomes & {
+  requireStore: () => S
+  requireBot: (store: S, botId: string) => Bot
+  notifyBotsWritten: (catalogChanged: boolean) => void
+}
 type Workspaces = () => readonly FolderWorkspace[]
 type HomePicture = { bot: Bot; known: boolean; ownership: 'manifest' | 'workspace' | 'unreadable' }
 
@@ -170,4 +180,94 @@ export async function writeBotAvatarImage(
   await homes.filesystem.writeBytes(join(folder, BOT_AVATAR_FILE), png)
   await writeBotHome(homes.filesystem, folder, next)
   return next
+}
+
+export async function readBotAvatarUpload(
+  homes: RevisionHomes,
+  bot: Bot
+): Promise<{ png: Buffer | null; avatar: string | null }> {
+  if (!isUploadAvatar(bot.avatar)) {
+    return { png: null, avatar: null }
+  }
+  const png = await homes.filesystem.readBytes(
+    join(botHomeFolder(bot, homes.botsRoot()), BOT_AVATAR_FILE)
+  )
+  return { png, avatar: bot.avatar }
+}
+
+/** Coordinates lock-free avatar reads against per-bot avatar writes so bytes and labels never tear. */
+export class BotAvatarUploadGate<S extends AvatarUploadStore> {
+  private readonly writing = new Map<string, Promise<void>>()
+  private readonly seq = new Map<string, number>()
+
+  constructor(
+    private readonly deps: AvatarUploadDeps<S>,
+    private readonly serialize: <T>(work: () => Promise<T>) => Promise<T>
+  ) {}
+
+  setImage(
+    botId: string,
+    png: Uint8Array,
+    expectedAvatarRevision?: number,
+    expectedAvatarEpoch?: string
+  ): Promise<Bot> {
+    return this.serialize(async () => {
+      let done!: () => void
+      const gate = new Promise<void>((resolve) => {
+        done = resolve
+      })
+      this.writing.set(botId, gate)
+      this.bump(botId)
+      try {
+        const store = this.deps.requireStore()
+        const bot = this.deps.requireBot(store, botId)
+        const next = await writeBotAvatarImage(
+          this.deps,
+          bot,
+          png,
+          () => store.getFolderWorkspaces(),
+          expectedAvatarRevision,
+          expectedAvatarEpoch
+        )
+        store.saveBot(next)
+        this.deps.notifyBotsWritten(false)
+        return next
+      } finally {
+        this.bump(botId)
+        if (this.writing.get(botId) === gate) {
+          this.writing.delete(botId)
+        }
+        done()
+      }
+    })
+  }
+
+  async read(botId: string): Promise<{ png: Buffer | null; avatar: string | null }> {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const writing = this.writing.get(botId)
+      if (writing) {
+        await writing
+      }
+      const seq = this.seq.get(botId) ?? 0
+      const bot = this.deps.requireBot(this.deps.requireStore(), botId)
+      if (!isUploadAvatar(bot.avatar)) {
+        return { png: null, avatar: null }
+      }
+      const upload = await readBotAvatarUpload(this.deps, bot)
+      if ((this.seq.get(botId) ?? 0) === seq && !this.writing.has(botId)) {
+        return upload
+      }
+    }
+    return this.serialize(() =>
+      readBotAvatarUpload(this.deps, this.deps.requireBot(this.deps.requireStore(), botId))
+    )
+  }
+
+  forget(botId: string): void {
+    this.seq.delete(botId)
+  }
+
+  private bump(botId: string): void {
+    this.seq.set(botId, (this.seq.get(botId) ?? 0) + 1)
+  }
 }

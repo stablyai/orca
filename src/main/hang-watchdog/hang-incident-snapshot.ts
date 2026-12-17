@@ -1,3 +1,4 @@
+import type { runProcess as runNativeProcess } from '@orca/process-host'
 import { open } from 'node:fs/promises'
 import { freemem, loadavg, totalmem } from 'node:os'
 import { sanitizeCrashReportString } from '../../shared/crash-reporting/crash-report-redaction'
@@ -47,7 +48,8 @@ export function parseMacHangPressure(
 }
 
 export async function collectHangMachineSnapshot(
-  signal: AbortSignal
+  signal: AbortSignal,
+  runProcessOverride?: typeof runNativeProcess
 ): Promise<HangMachineSnapshot> {
   const loads = loadavg()
   const snapshot: HangMachineSnapshot = {
@@ -65,28 +67,38 @@ export async function collectHangMachineSnapshot(
     load15: process.platform === 'win32' ? null : loads[2]
   }
   if (process.platform === 'darwin' && !signal.aborted) {
-    const { runProcess } = await import('@orca/process-host')
-    const commands = await Promise.allSettled([
-      runProcess({
-        program: '/usr/sbin/sysctl',
-        args: ['vm.swapusage', 'kern.memorystatus_level', 'kern.memorystatus_vm_pressure_level'],
-        timeoutMs: 2_000,
-        maxOutputBytes: 32 * 1024,
-        signal
-      }),
-      runProcess({
-        program: '/usr/bin/vm_stat',
-        timeoutMs: 2_000,
-        maxOutputBytes: 32 * 1024,
-        signal
-      })
-    ])
-    const outputs = commands.map((result) =>
-      result.status === 'fulfilled' && !result.value.timedOut && !result.value.outputTruncated
-        ? result.value.stdout
-        : ''
-    )
-    Object.assign(snapshot, parseMacHangPressure(outputs[0], outputs[1]))
+    try {
+      const runProcess = runProcessOverride ?? (await import('@orca/process-host')).runProcess
+      if (!signal.aborted) {
+        const commands = await Promise.allSettled([
+          runProcess({
+            program: '/usr/sbin/sysctl',
+            args: [
+              'vm.swapusage',
+              'kern.memorystatus_level',
+              'kern.memorystatus_vm_pressure_level'
+            ],
+            timeoutMs: 2_000,
+            maxOutputBytes: 32 * 1024,
+            signal
+          }),
+          runProcess({
+            program: '/usr/bin/vm_stat',
+            timeoutMs: 2_000,
+            maxOutputBytes: 32 * 1024,
+            signal
+          })
+        ])
+        const outputs = commands.map((result) =>
+          result.status === 'fulfilled' && !result.value.timedOut && !result.value.outputTruncated
+            ? result.value.stdout
+            : ''
+        )
+        Object.assign(snapshot, parseMacHangPressure(outputs[0], outputs[1]))
+      }
+    } catch {
+      // Keep the in-process loadavg/memory readings when macOS pressure subprocesses cannot run.
+    }
   }
   snapshot.completedAt = Date.now()
   return snapshot

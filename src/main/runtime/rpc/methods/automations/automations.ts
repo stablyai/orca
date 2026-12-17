@@ -27,6 +27,8 @@ import {
   withCallerHome
 } from './runs-in-caller-chat'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
+import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { cloudEventRules } from '../../../../../shared/bot-event-sources'
 import { onceClaimed } from '../../../../../shared/automation-once'
 
 function mutationOwner(
@@ -71,6 +73,47 @@ function firedWaits(
   }
 }
 
+// Compute against the full host inventory, but only return rules in the CLI's visible rows.
+function triggerOmissions(context: RpcContext, rows: readonly Automation[], fired?: string[]) {
+  if (!isAgentRpcCaller(context.caller)) {
+    return {}
+  }
+  const finished = new Set(fired ?? firedWaits(context.runtime, rows))
+  const visible = rows.filter(
+    (row) =>
+      row.enabled &&
+      row.bot &&
+      row.on?.length &&
+      cloudEventRules(row.on).length &&
+      !finished.has(row.id)
+  )
+  if (visible.length === 0) {
+    return {}
+  }
+  try {
+    const omitted = context.runtime.getConnectorCloud()?.omittedTriggers()
+    if (!omitted?.length) {
+      return {}
+    }
+    const byAutomation = Map.groupBy(omitted, (rule) => rule.automationId)
+    const entries = visible.flatMap(({ id, on, bot }) => {
+      const rules = byAutomation.get(id)
+      if (!rules) {
+        return []
+      }
+      const allowed = new Set(on?.map((rule) => rule.id))
+      const ids = rules.flatMap((rule) =>
+        rule.botId === bot?.botId && allowed.has(rule.id) ? [rule.id] : []
+      )
+      return ids.length ? [[id, ids] as const] : []
+    })
+    return entries.length ? { omittedTriggerIds: Object.fromEntries(entries) } : {}
+  } catch {
+    // An unavailable connector must not turn a successful save into an error.
+    return {}
+  }
+}
+
 /** A look-around run only reads, so it can't make or change automations. */
 function refuseFromLookAround(callerSessionId: string | undefined, context: RpcContext): void {
   const caller = chatOfCaller(callerSessionId, context)
@@ -91,6 +134,7 @@ export const AUTOMATION_METHODS = [
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,
+        ...triggerOmissions(context, listed.automations, fired),
         ...(readsGoogleRules(context)
           ? {}
           : {
@@ -113,7 +157,7 @@ export const AUTOMATION_METHODS = [
         context
       )
       const owner = runtime.automationOwnerPrecondition(params.id)
-      return owner ? { automation, owner } : { automation }
+      return { automation, ...(owner ? { owner } : {}), ...triggerOmissions(context, [automation]) }
     }
   }),
   defineMethod({
@@ -144,7 +188,10 @@ export const AUTOMATION_METHODS = [
           )
         : await context.runtime.createAutomation(input)
       recordAutomationSavedCard(caller, 'created', automation)
-      return { automation: automationForClient(automation, context) }
+      return {
+        automation: automationForClient(automation, context),
+        ...triggerOmissions(context, [automation])
+      }
     }
   }),
   defineMethod({
@@ -166,7 +213,10 @@ export const AUTOMATION_METHODS = [
         unchangedSince: current
       })
       recordAutomationSavedCard(caller, 'updated', automation)
-      return { automation: automationForClient(automation, context) }
+      return {
+        automation: automationForClient(automation, context),
+        ...triggerOmissions(context, [automation])
+      }
     }
   }),
   defineMethod({

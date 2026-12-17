@@ -21,6 +21,7 @@ import {
   botAccessReach,
   botAccessSummary,
   botStartingPermission,
+  type BotAccessApprovers,
   type BotAccessConnector,
   type BotReachLine,
   type BotStartingPermission,
@@ -166,16 +167,18 @@ function reachWords(
 export function BotAccessReachList({
   bot,
   connector,
+  approvers,
   className
 }: {
   bot: Bot
   connector: BotAccessConnector | null
+  approvers?: BotAccessApprovers
   className?: string
 }): React.JSX.Element {
   const t = useTranslate()
   const place = useBotAccessPlace(bot.hostId)
   const { permission, google } = useBotAccessSignals(bot)
-  const lines = botAccessReach({ agent: bot.agent, permission, connector, google })
+  const lines = botAccessReach({ agent: bot.agent, permission, connector, google, approvers })
   return (
     <ul className={className ?? 'space-y-2.5 text-sm'}>
       {lines.map((line) => {
@@ -203,11 +206,13 @@ export function BotAccessReachList({
 export function BotAccessDetails({
   bot,
   others,
-  connector
+  connector,
+  approvers
 }: {
   bot: Bot
   others: number
   connector: BotAccessConnector
+  approvers?: BotAccessApprovers
 }): React.JSX.Element | null {
   const t = useTranslate()
   const [reachOpen, setReachOpen] = useState(false)
@@ -228,6 +233,7 @@ export function BotAccessDetails({
           <BotAccessReachList
             bot={bot}
             connector={connector}
+            approvers={approvers}
             className="space-y-2.5 pt-1.5 text-sm"
           />
         </CollapsibleContent>

@@ -17,6 +17,7 @@ import type { BrowserSessionProfile } from '../../../../shared/browser/workspace
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
+import { resolveReadyBrowserTargetWindowId } from '../tabs/browser-target-window'
 import { waitForTabRegistration } from '../../../ipc/browser/browser-tab-registration-wait'
 import type {
   BrowserCommandTargetParams,
@@ -52,6 +53,7 @@ export class RuntimeBrowserProfiles {
       | 'getRuntimeId'
       | 'getAuthoritativeWindowId'
       | 'getAvailableAuthoritativeWindowId'
+      | 'ownerWindowKeyForBrowserTarget'
       | 'getOffscreenBrowserBackend'
       | 'serveBrowserTabs'
     > &
@@ -155,7 +157,14 @@ export class RuntimeBrowserProfiles {
 
     // Deleted while the target resolved: the renderer would remount the page in a retired partition.
     requireBrowserProfile(profile.id)
-    const windowId = this.host.getAuthoritativeWindowId()
+    const ownerWorktreeId =
+      target.worktreeId ?? browserManager.getWorktreeIdForTab(browserPageId) ?? undefined
+    const windowId = await resolveReadyBrowserTargetWindowId(
+      this.host,
+      { worktreeId: ownerWorktreeId, hostId: target.hostId, browserPageId },
+      10_000
+    )
+    requireBrowserProfile(profile.id)
     const reply = await getRuntimeDesktopSurface().requestRenderer<{
       requestId: string
       error?: string
