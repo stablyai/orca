@@ -47,11 +47,15 @@ import {
   MobileRelayServerProjectCatalogs,
   withinFetchBound
 } from './mobile-relay-server-project-catalogs'
+import { resolveRelayedWorktreesForPhone } from './asleep-recipe-worktree-rows'
+import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 
 export type MobileRelayRecipeEnvironmentLookup = (
   hostId: string
 ) => ReadonlyMap<string, RecipeEnvironmentDescription>
-
+export type MobileRelayAsleepRuntimesLookup = (
+  environmentId: string
+) => readonly EphemeralVmRuntimeRecord[]
 export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-rows-reads'
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
@@ -81,6 +85,7 @@ export class MobileRelayHostCatalog {
       hostLabelOverrides: () => ReadonlyMap<ExecutionHostId, string>
       getWorkspaceSession: (hostId: ExecutionHostId) => WorkspaceSessionState | null
       recipeEnvironmentsFor?: MobileRelayRecipeEnvironmentLookup
+      asleepRuntimesFor?: MobileRelayAsleepRuntimesLookup
       /** VM checkouts a desktop create has not adopted yet; the phone must not list them. */
       pendingVmCheckouts?: () => PendingVmCheckoutIndex
       now?: () => number
@@ -310,9 +315,15 @@ export class MobileRelayHostCatalog {
     }
     const fence = relayHostFence(current)
     // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
-    const rows = snapshotPoll
+    const cached = snapshotPoll
       ? newerServerRows(this.options.serverRows, host.environmentId, fence)
       : this.options.serverRows.rows(host.environmentId, fence)
+    const rows = resolveRelayedWorktreesForPhone(
+      host.health,
+      cached,
+      host.environmentId,
+      () => this.options.asleepRuntimesFor?.(host.environmentId) ?? []
+    )
     if (!current || !rows) {
       return { worktrees: null }
     }
@@ -330,15 +341,14 @@ export class MobileRelayHostCatalog {
         toRuntimeExecutionHostId(host.environmentId)
       )
     } catch {
-      // The tag only decorates rows; an unreadable VM store must not blank the phone's list (left undefined).
+      // Tag-only; an unreadable VM store must not blank the phone's list.
     }
     const pending = this.options.pendingVmCheckouts?.()
-    // Only desktop reads request background-removal support.
     const listed = rows.filter(
       (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
     )
     return {
-      // Why: coarsened before the desktop's stamps so the order is the server's own snapshot order; exact-mode rows stay exact.
+      // Coarsen before desktop stamps so order stays the server's; exact-mode rows stay exact.
       worktrees: (options?.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
         relayRowStamper(host.environmentId, desktopDeviceIds, sessionActivity, recipeEnvironments)
       )
