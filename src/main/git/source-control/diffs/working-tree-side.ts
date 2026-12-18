@@ -1,3 +1,4 @@
+import { lstat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { joinWslUncGitPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
@@ -30,6 +31,39 @@ export function workingTreeDiskPath(
     : null
 }
 
+/**
+ * Whether a directory between the worktree root and the file's parent is a symlink, which Git's tree
+ * still records as a directory; the file then lives in another tree, so the read treats it as absent.
+ */
+export async function pathBelowSymlink(diskPath: string, worktreePath: string): Promise<boolean> {
+  const root = path.resolve(worktreePath)
+  const directories: string[] = []
+  // Walk up only as far as the worktree root; a symlink above it is the user's own spelling.
+  for (
+    let current = path.dirname(diskPath);
+    isBelow(root, current);
+    current = path.dirname(current)
+  ) {
+    directories.push(current)
+  }
+  // Why: asked at once, since on a network share every directory costs the same wait. An unreadable one
+  // is reported by the file read itself.
+  const stats = await Promise.all(
+    directories.map((directory) => lstat(directory).catch(() => null))
+  )
+  return stats.some((info) => info?.isSymbolicLink() === true)
+}
+
+function isBelow(root: string, directory: string): boolean {
+  const relative = path.relative(root, directory)
+  return (
+    relative !== '' &&
+    relative !== '..' &&
+    !relative.startsWith(`..${path.sep}`) &&
+    !path.isAbsolute(relative)
+  )
+}
+
 /** The working tree's side of a diff. */
 export async function readWorkingTreeSide(
   worktreePath: string,
@@ -38,7 +72,13 @@ export async function readWorkingTreeSide(
   readLinkText = false
 ): Promise<GitBlobReadResult> {
   const diskPath = workingTreeDiskPath(worktreePath, filePath, options)
-  return diskPath
-    ? readWorkingTreeFile(diskPath, options, readLinkText)
-    : UNSPELLABLE_WORKING_TREE_READ
+  if (!diskPath) {
+    return UNSPELLABLE_WORKING_TREE_READ
+  }
+  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+  // Why: the checkpoint holds the file under a directory the checkout has since replaced with a link.
+  if (hostWorktreePath && (await pathBelowSymlink(diskPath, hostWorktreePath))) {
+    return { content: '', isBinary: false, exists: false }
+  }
+  return readWorkingTreeFile(diskPath, options, readLinkText)
 }

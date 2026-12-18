@@ -113,9 +113,13 @@ async function fileExists(target: string): Promise<boolean> {
 }
 
 /** The prompts that opened a session's turns, in the order the journal keeps them. */
-function seedTurnOpeners(db: Database.Database, itemIds: readonly string[]): void {
+function seedTurnOpeners(
+  db: Database.Database,
+  itemIds: readonly string[],
+  afterSequence = 0
+): void {
   db.exec(
-    `INSERT INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
+    `INSERT OR IGNORE INTO journal_chat_state(session_id, workspace_id, epoch, last_sequence, retained_sequence, highest_fence)
      VALUES ('sess-1', 'ws-1', 'epoch-1', 0, 0, 0)`
   )
   const insert = db.prepare(
@@ -125,7 +129,7 @@ function seedTurnOpeners(db: Database.Database, itemIds: readonly string[]): voi
      ) VALUES ('sess-1', 'epoch-1', ?, ?, 1, ?, 0, 0, 0, 1, 'message', 'user', 1, 'thread', ?, NULL, '{}')`
   )
   itemIds.forEach((itemId, index) => {
-    const sequence = (index + 1) * 10
+    const sequence = afterSequence + (index + 1) * 10
     insert.run(
       itemId,
       index + 1,
@@ -270,6 +274,19 @@ describe('RewindCheckpointService', () => {
     expect(await fromSession('orca:send:m1', 'inside.txt')).toEqual(first)
     expect(await fromSession('orca:send:m2', 'staged-new.txt')).toEqual(last)
     expect(await fromSession('orca:send:m2', '../outside.txt')).toBeNull()
+
+    // A file removed before the next baseline is held by its before checkpoint alone.
+    seedTurnOpeners(db, ['orca:send:m3', 'orca:send:m4'], 20)
+    await writeFile(path.join(session, 'doomed.txt'), 'gone soon\n', 'utf8')
+    await git(repo, ['add', 'sub/doomed.txt'])
+    await git(repo, ['commit', '-qm', 'doomed'])
+    await baseline('orca:send:m3')
+    await rm(path.join(session, 'doomed.txt'))
+    await baseline('orca:send:m4')
+    const deletion = await fromSession('orca:send:m3', 'doomed.txt')
+    expect(deletion?.beforeOid).toBeTruthy()
+    expect(deletion?.afterOid).toBeTruthy()
+    expect(await git(repo, ['show', `${deletion?.beforeOid}:sub/doomed.txt`])).toBe('gone soon')
   })
 
   it('leaves a turn unbounded while a later turn has no checkpoint of its own, or its own is gone', async () => {

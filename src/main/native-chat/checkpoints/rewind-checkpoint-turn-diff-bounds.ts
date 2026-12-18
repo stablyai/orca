@@ -107,7 +107,10 @@ async function checkpointHoldsPath(
     if (!repository.topLevel || !repoPath) {
       return false
     }
-    if (inBefore || (afterRef && (await pathInTree(target, afterRef, repoPath)))) {
+    // Why: a file the user removed before the next baseline is held by the before checkpoint alone.
+    const heldBefore =
+      inBefore || (fromSessionDirectory && (await pathInTree(target, beforeRef, repoPath)))
+    if (heldBefore || (afterRef && (await pathInTree(target, afterRef, repoPath)))) {
       return true
     }
     // Why: a later checkpoint holds where this turn ended, so today's checkout cannot qualify the file.

@@ -18,11 +18,11 @@ let repo: string
 let parent: string
 let head: string
 
-const git = async (args: string[]) =>
+const git = async (args: string[], cwd = repo) =>
   (
     await gitExecFileAsync(
       ['-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid', ...args],
-      { cwd: repo }
+      { cwd }
     )
   ).stdout.trim()
 
@@ -137,5 +137,30 @@ describe('a compared gitlink', () => {
     await expect(
       getCommitDiff(repo, { commitOid: null, parentOid: parent, filePath: 'sub/a.txt' })
     ).rejects.toThrow('is inside the submodule')
+  })
+
+  it('reads a populated gitlink the index alone records, after `.gitmodules` is gone', async () => {
+    await mkdir(join(repo, 'sub'))
+    await git(['init', '-q'], join(repo, 'sub'))
+    await writeFile(join(repo, 'sub', 'inner.txt'), 'inner\n')
+    await git(['add', '.'], join(repo, 'sub'))
+    await git(['commit', '-qm', 'inner'], join(repo, 'sub'))
+    const inner = await git(['rev-parse', 'HEAD'], join(repo, 'sub'))
+    await git(['update-index', '--add', '--cacheinfo', `160000,${inner},sub`])
+    await git(['commit', '-qm', 'link'])
+    const linked = await git(['rev-parse', 'HEAD'])
+    await rm(join(repo, '.gitmodules'), { force: true })
+
+    expect(
+      await getCommitDiff(repo, {
+        commitOid: null,
+        parentOid: linked,
+        filePath: 'sub'
+      })
+    ).toMatchObject({
+      kind: 'text',
+      originalContent: `Subproject commit ${inner}\n`,
+      modifiedContent: `Subproject commit ${inner}\n`
+    })
   })
 })

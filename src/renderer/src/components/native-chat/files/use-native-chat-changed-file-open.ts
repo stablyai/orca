@@ -69,7 +69,7 @@ export function useNativeChatChangedFileOpen(
         const isCurrentRequest = beginLinkOpenRequest()
         // Why: taken at the click, as the row itself can leave the transcript while its bounds are pending.
         const chatRoot = nativeChatLinkRoot(event.currentTarget)
-        const conversation = chatRoot?.dataset.nativeChatConversation
+        const shown = chatShown(chatRoot)
         pendingClicks.current += 1
         const timer = setTimeout(() => {
           feedbackTimers.current.delete(timer)
@@ -91,8 +91,10 @@ export function useNativeChatChangedFileOpen(
             return
           }
           // Why: a chat closed or sent to the background must not come back through a late open; its pane
-          // stays on the page for a moment after another chat takes it over.
-          if (!chatStillShown(chatRoot, conversation)) {
+          // stays on the page for a moment after another chat takes it over, and one switched away from and
+          // back to is still a different visit.
+          const now = shown && chatShown(chatRoot)
+          if (!shown || !now || now.generation !== shown.generation) {
             return
           }
           if (turnDiff) {
@@ -120,14 +122,16 @@ export function useNativeChatChangedFileOpen(
 }
 
 /**
- * Whether the chat a click came from still fills its pane. A tab that switched to another chat keeps the
- * same root, which then names the other conversation; a pane kept mounted but out of view is marked inert.
+ * The visit a pane is on, or null where it shows no chat: a pane kept mounted but out of view is marked inert.
  */
-function chatStillShown(chatRoot: HTMLElement | null, conversation: string | undefined): boolean {
-  return (
-    chatRoot !== null &&
-    chatRoot.isConnected &&
-    chatRoot.dataset.nativeChatConversation === conversation &&
-    chatRoot.closest('[aria-hidden="true"], [inert]') === null
-  )
+function chatShown(chatRoot: HTMLElement | null): { generation: string } | null {
+  if (
+    chatRoot === null ||
+    !chatRoot.isConnected ||
+    chatRoot.closest('[aria-hidden="true"], [inert]') !== null
+  ) {
+    return null
+  }
+  const { nativeChatConversationGeneration: generation } = chatRoot.dataset
+  return generation === undefined ? null : { generation }
 }

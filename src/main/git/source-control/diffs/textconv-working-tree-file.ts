@@ -6,7 +6,8 @@ import { gitExecFileAsync, gitExecFileAsyncBuffer } from '../../command-runner/g
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath } from '../git-pathspec'
 import { bufferToBlob, type GitBlobReadResult, type GitDiffReadOptions } from './git-blob-read'
-import { workingTreeDiskPath } from './working-tree-side'
+import { pathBelowSymlink, workingTreeDiskPath } from './working-tree-side'
+import { resolveWorktreeHostPath } from '../../../../shared/git/metadata/git-metadata-path'
 
 const OID_PATTERN = /^[0-9a-f]{40,64}$/
 
@@ -29,6 +30,10 @@ export async function readTextconvWorkingTreeFile(
   const diskPath = workingTreeDiskPath(worktreePath, filePath, options)
   if (!diskPath) {
     return null
+  }
+  const hostWorktreePath = resolveWorktreeHostPath(worktreePath, options)
+  if (hostWorktreePath && (await pathBelowSymlink(diskPath, hostWorktreePath))) {
+    return { content: '', isBinary: false, exists: false }
   }
   const disk = await readRegularFile(diskPath)
   if (disk === 'absent') {

@@ -167,7 +167,9 @@ async function readGitBlob(
   const { mode, hasDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'
   const useDriver = await hasDriver
-  const pointer = !useDriver && isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
+  // Why: an image path has no textconv driver, so `useDriver` here only means a checkout conversion such as
+  // `core.autocrlf`, which leaves a pointer as it is; the cached image must still win over the pointer text.
+  const pointer = isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
   if (
     pointer &&
     !pointer.hasExtensions &&

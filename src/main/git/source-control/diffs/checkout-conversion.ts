@@ -11,6 +11,7 @@ import {
 } from '../input-stamps/gitattributes-stamp-paths'
 import { readStampedGitConfig } from '../input-stamps/stamped-git-config'
 import {
+  canProveUnchangedByStamp,
   readWorktreeHeadAndIndexStamp,
   type WorktreeDiffStamp
 } from '../input-stamps/worktree-diff-stamp'
@@ -77,13 +78,23 @@ export async function readCheckoutConversion(
       config.autocrlf ?? null,
       config.eol ?? null
     ])
+    // HEAD and the index are stamped because attributes can come from the index.
+    const stamp: WorktreeDiffStamp | null =
+      provable && attributes && headIndex
+        ? {
+            value: inputs,
+            newestTimestampMs: Math.max(attributes.newestTimestampMs, headIndex.newestTimestampMs),
+            capturedAtMs: Math.min(attributes.capturedAtMs, headIndex.capturedAtMs)
+          }
+        : null
     const gitPath = gitReportedPath(filePath, worktreePath, options)
     const key = `${worktreePath}\0${gitPath}`
     const remembered = rememberedDecisions.get(key)
     let decision = provable && remembered?.stamp === inputs ? remembered.decision : undefined
     if (!decision) {
       decision = await askGitCheckoutAttrs(worktreePath, gitPath, options)
-      if (provable) {
+      // Why: a racy stamp could match again after the attribute file changes within its bucket.
+      if (stamp && canProveUnchangedByStamp(stamp)) {
         rememberedDecisions.set(key, { stamp: inputs, decision })
       }
     }
@@ -91,14 +102,7 @@ export async function readCheckoutConversion(
     return {
       applies: external || convertsLineEndings(config) || decision.builtIn,
       external,
-      // HEAD and the index are stamped because attributes can come from the index.
-      stamp: provable
-        ? {
-            value: inputs,
-            newestTimestampMs: Math.max(attributes.newestTimestampMs, headIndex.newestTimestampMs),
-            capturedAtMs: Math.min(attributes.capturedAtMs, headIndex.capturedAtMs)
-          }
-        : null
+      stamp
     }
   } catch {
     // A failed lookup must not let raw bytes be cached as final.

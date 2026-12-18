@@ -13,6 +13,7 @@ import { findTextconvDriver } from '../diffs/textconv-driver'
 import { readTextconvWorkingTreeFile } from '../diffs/textconv-working-tree-file'
 import { readWorkingTreeSide } from '../diffs/working-tree-side'
 import { gitReportedPath } from '../git-pathspec'
+import { readGitlinkOidFromIndex } from '../submodules/submodule-gitlink-oid'
 import { findContainingSubmodule, listSubmodulePaths } from '../submodules/submodule-paths'
 import { readWorkingGitlinkSide } from '../submodules/working-gitlink-side'
 
@@ -29,6 +30,10 @@ export async function getCommitDiff(
   args: CommitDiffArgs,
   options: GitDiffReadOptions = {}
 ): Promise<GitDiffResult> {
+  // Why: the working tree changes under a read, so a forced reload must not join one that began earlier.
+  if (args.commitOid === null) {
+    return loadCommitDiff(worktreePath, args, options)
+  }
   return gitDiffReadDedupe.run(
     stableInFlightKey([
       'commitDiff',
@@ -136,11 +141,23 @@ async function readConvertedWorkingTreeDiff(
 async function readWorkingTreeCommitSide(
   worktreePath: string,
   filePath: string,
-  gitlink: string | null,
+  submodule: string | null,
   options: GitDiffReadOptions
 ): Promise<GitBlobReadResult> {
   const side = await readWorkingTreeSide(worktreePath, filePath, options, true)
-  return gitlink === null || side.exists || side.failed
-    ? side
-    : readWorkingGitlinkSide(worktreePath, gitlink, options)
+  if (submodule !== null) {
+    return side.exists || side.failed
+      ? side
+      : readWorkingGitlinkSide(worktreePath, submodule, options)
+  }
+  // Why: the index is asked only where no file lies; a gitlink stays there after `.gitmodules` is gone,
+  // and its directory reads as absent.
+  if (
+    side.exists ||
+    side.failed ||
+    (await readGitlinkOidFromIndex(worktreePath, filePath, options)) === ''
+  ) {
+    return side
+  }
+  return readWorkingGitlinkSide(worktreePath, filePath, options)
 }

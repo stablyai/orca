@@ -1,4 +1,4 @@
-import { useContext, type ReactNode } from 'react'
+import { useContext, useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import {
@@ -46,13 +46,18 @@ export function NativeChatSurface({
   } = surface
   // The conversation a tab shows now, for work started before it switched to another chat.
   const conversation = useContext(NativeChatViewTabContext)?.conversation
+  // Why: a switch away and back leaves the conversation equal again, so work started before it needs a count.
+  const [switches, setSwitches] = useState({ conversation, generation: 0 })
+  if (switches.conversation !== conversation) {
+    setSwitches({ conversation, generation: switches.generation + 1 })
+  }
   const syntaxColorScheme = normalizeSyntaxColorScheme(appearance.colorScheme)
   return (
     <div
       ref={rootRef}
       data-native-chat-root="true"
       data-native-chat-working={working ? 'true' : 'false'}
-      data-native-chat-conversation={conversation}
+      data-native-chat-conversation-generation={switches.generation}
       tabIndex={-1}
       {...dataAttributes}
       {...rootProps}
