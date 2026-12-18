@@ -63,19 +63,10 @@ async function keep(
   try {
     declareProjectSecret(keepers, project.id, name)
   } catch (error) {
-    const removed = await getHostProjectSecretBindingStore()
-      .deleteBinding(project.id, name)
-      .then(
-        () => true,
-        () => false
-      )
-    if (removed) {
-      throw error
-    }
-    // The card shows this text: it must not read as if nothing was kept.
+    // No rollback: deleting by name could drop a binding another write stored meanwhile.
     const reason = error instanceof Error ? error.message : String(error)
     throw new Error(
-      `${reason} The value stayed sealed on this host and could not be removed; it applies once ${name} is declared in the project.`,
+      `${reason} The value is sealed on this host as ${name}, replacing any earlier value; it applies once ${name} is declared in the project.`,
       { cause: error }
     )
   }
