@@ -65,4 +65,23 @@ describe('materializeServeSimRuntime', () => {
     )
     expect(existsSync(join(targetRootDir, '1.2.3-x64'))).toBe(false)
   })
+
+  it('recopies when the bundled serve-sim changes under the same Topo version', () => {
+    rootDir = mkdtempSync(join(tmpdir(), 'topo-serve-sim-mat-'))
+    const targetRootDir = join(rootDir, 'serve-sim-runtime')
+    const bundledPackageDir = createBundledServeSim(join(rootDir, 'bundle'), 'old-helper')
+    const options = { bundledPackageDir, targetRootDir, version: '1.2.3', arch: 'arm64' }
+    materializeServeSimRuntime({ ...options, clearQuarantine: () => {} })
+
+    writeFileSync(
+      join(bundledPackageDir, 'package.json'),
+      JSON.stringify({ name: 'serve-sim', version: '0.1.50', dependencies: { 'dep-a': '^1.0.0' } })
+    )
+    writeFileSync(join(bundledPackageDir, 'dist', 'serve-sim-native.node'), 'new-helper')
+
+    const packageDir = materializeServeSimRuntime({ ...options, clearQuarantine: () => {} })
+    expect(readFileSync(join(packageDir!, 'dist', 'serve-sim-native.node'), 'utf8')).toBe(
+      'new-helper'
+    )
+  })
 })

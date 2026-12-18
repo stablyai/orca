@@ -7,6 +7,7 @@ import type { useMobileComposerSource } from '../../source-selection/use-mobile-
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
 import { MobileAgentIcon } from '../../../components/icons/MobileAgentIcon'
 import type { NewWorktreeAgentOption } from '../runtime/new-worktree-agent-selection'
+import type { WorkspaceAgentPicker } from '../runtime/use-new-workspace-agent-selection'
 import { newWorktreeFormStylesSheet } from '../forms/new-worktree-form-styles'
 import type { MobileWorkspaceRepo } from '../forms/new-worktree-modal-types'
 import type {
@@ -47,8 +48,7 @@ export function NewWorktreeModalDrawers(props: {
   groupPickerItems: NewWorkspaceGroupOption[]
   selectedProjectId: string | null
   runTargetPickerItems: NewWorkspaceRunTargetOption<MobileWorkspaceRepo>[]
-  pickerAgentOptions: NewWorktreeAgentOption[]
-  selectedAgent: NewWorktreeAgentOption
+  agentPicker: WorkspaceAgentPicker
   setupTrustPrompt: TopoHookTrustPrompt | null
   creating: boolean
   onSourceRepoChange: (repo: MobileWorkspaceRepo) => void
@@ -135,8 +135,14 @@ export function NewWorktreeModalDrawers(props: {
       <PickerListDrawer
         visible={props.visible && props.drawerView === 'agent'}
         title={t('components.newWorktreeModalDrawers.agent', 'Agent')}
-        items={props.pickerAgentOptions}
-        selectedId={props.selectedAgent.id}
+        subtitle={props.agentPicker.notice}
+        trailing={
+          props.agentPicker.retry
+            ? { label: t('common.retry', 'Retry'), onPress: props.agentPicker.retry }
+            : undefined
+        }
+        items={props.agentPicker.options}
+        selectedId={props.agentPicker.selectedId}
         onSelect={props.onAgentChange}
         onClose={props.onTransitionToForm}
         renderIcon={(agent) => <MobileAgentIcon agentId={agent.id} size={20} />}

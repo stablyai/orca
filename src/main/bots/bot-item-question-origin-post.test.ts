@@ -60,7 +60,7 @@ describe('botItemQuestionOrigin gating', () => {
 
   it('dynamically updates preamble Slack-card guidance and delivers updates to running bot chats', async () => {
     const SLACK_CARD_RULE =
-      "For an item started directly by a human in your own dedicated Slack thread or DM, Topo posts a question card there itself, so don't repeat it there; other items stay in Topo even if the chat is linked to Slack."
+      "For an item a human started in your own Slack thread or DM, Topo posts a question card there itself (don't repeat it); other items stay in Topo even if linked to Slack."
     let enabled = false
     installBotItemSlackQuestionCardsReader(() => enabled)
 

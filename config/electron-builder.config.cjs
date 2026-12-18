@@ -232,8 +232,14 @@ const emojiShortcodeDatasetResource = {
 }
 // The native dependency rebuild runs after beforePack and replaces node-pty/build.
 const journalFileLockBuildDir = 'native/journal-file-lock/.build'
+const worktreeCowCloneBuildDir = 'native/worktree-cow-clone/.build'
 const topoSidecarBuildDir = 'native/topo-sidecar/.build'
 const topoTerminalHostBuildDir = 'native/topo-terminal-host/.build'
+const worktreeCowCloneExtraResource = {
+  from: `${worktreeCowCloneBuildDir}/\${arch}`,
+  to: 'bin',
+  filter: ['topo-worktree-cow-clone']
+}
 function createPlatformRustHelperResources(platform) {
   const exe = platform === 'win32' ? '.exe' : ''
   return [
@@ -249,7 +255,6 @@ function createPlatformRustHelperResources(platform) {
     }
   ]
 }
-
 const commonExtraResources = [
   {
     from: `${journalFileLockBuildDir}/\${arch}`,
@@ -548,6 +553,22 @@ module.exports = {
           )
         }
       ),
+      ...(context.electronPlatformName !== 'win32'
+        ? [
+            import('./scripts/native-build/build-worktree-cow-clone.mjs').then(
+              ({ buildWorktreeCowClone }) => {
+                const arch = normalizeElectronArchitecture(context.arch)
+                buildWorktreeCowClone(
+                  join(__dirname, '..', worktreeCowCloneBuildDir, arch, 'topo-worktree-cow-clone'),
+                  arch,
+                  {
+                    glibcFloor: context.electronPlatformName === 'linux' ? 'desktop' : false
+                  }
+                )
+              }
+            )
+          ]
+        : []),
       import('./scripts/native-build/build-topo-sidecar.mjs').then(({ buildTopoSidecar }) => {
         const sidecarName =
           context.electronPlatformName === 'win32' ? 'topo-sidecar.exe' : 'topo-sidecar'
@@ -796,6 +817,11 @@ module.exports = {
         'journal file lock',
         context.packager
       )
+      await signMacStandaloneHelper(
+        join(resourcesDir, 'bin', 'topo-worktree-cow-clone'),
+        'worktree cow clone',
+        context.packager
+      )
       const topoSidecarBin = join(resourcesDir, 'bin', 'topo-sidecar')
       if (existsSync(topoSidecarBin)) {
         await signMacStandaloneHelper(topoSidecarBin, 'topo sidecar', context.packager)
@@ -967,6 +993,7 @@ module.exports = {
     notarize: isMacRelease,
     extraResources: [
       ...commonExtraResources,
+      worktreeCowCloneExtraResource,
       ...createPlatformRustHelperResources('darwin'),
       ...createPackagedRuntimeNodeModuleResources('darwin'),
       {
@@ -1057,6 +1084,7 @@ module.exports = {
     },
     extraResources: [
       ...commonExtraResources,
+      worktreeCowCloneExtraResource,
       ...createPlatformRustHelperResources('linux'),
       ...createPackagedRuntimeNodeModuleResources('linux'),
       {

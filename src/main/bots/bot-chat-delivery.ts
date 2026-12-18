@@ -17,7 +17,7 @@ import type { BotChatHost } from './bot-chat-session'
 
 export { botMessageBody, type BotRunFields } from './bot-run-message-body'
 
-/** Who a bot chat's message is from: absent, a person; else another agent, or one of Topo's own turns. */
+/** A senderless message may still be an automation run, identified on the body. */
 export type BotChatSender =
   | AgentMessageSource
   | 'bot-created'
@@ -59,7 +59,7 @@ export const deliver = async (
     callerKey: `bot-chat:${botId}`,
     turn: {
       body,
-      ...(from ? {} : { personsMessage: true }),
+      ...(from || body.origin || body.memorySource ? {} : { personsMessage: true }),
       operationId,
       expectedRuntimeFence: host.deps.store.requireWritableRecord(sessionId).lease.runtimeFence,
       delivery: 'queue',

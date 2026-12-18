@@ -460,6 +460,7 @@
     "hostStatus": {
       "continuedOutside": "Bu sohbetin dışında devam edildi.",
       "continuedOutsideRewound": "Bu sohbetin dışında devam edildi. Yukarıdaki önceki yanıtlar artık bu sohbetin geçmişinde yer almıyor.",
+      "continuedInNewHome": "Yeni bir ana sohbette devam edildi.",
       "antigravityOutdated": "Antigravity CLI sürümünüz 1.5.15'ten eski. Bu sohbet boşta kaldığında arka plandaki bir alt aracı durdurulabilir ve biten bir arka plan komutu bir sonraki mesajınıza kadar görünmeyebilir. \"agy update\" komutunu çalıştırın, ardından yeni bir sohbet başlatın.",
       "antigravityUpdated": "Antigravity CLI güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
       "historyItemTooLarge": "Sohbetin bu bölümü gösterilemeyecek kadar büyüktü.",
@@ -564,6 +565,10 @@
       "accountSwitch": "Bu tur {{from}} hesabıyla tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
       "antigravityNativeAccountChanged": "Antigravity’nin kendi hesabı değişti. agy’yi başlatmadan önce hesabı “Hesaplar” bölümünden yeniden seçin.",
       "accountNotMoved": "Bu sohbet {{to}} hesabına taşınamadı: {{reason}}",
+      "accountSwitchFromUnknown": "Bu tur önceki hesapla tamamlanıyor. Sonraki mesajınızda {{to}} kullanılacak.",
+      "accountSwitchToUnknown": "Bu tur {{from}} ile tamamlanıyor. Sonraki mesajınızda seçilen hesap kullanılacak.",
+      "accountSwitchBothUnknown": "Bu tur önceki hesapla tamamlanıyor. Sonraki mesajınızda seçilen hesap kullanılacak.",
+      "accountNotMovedToUnknown": "Bu sohbet seçilen hesaba taşınamadı: {{reason}}",
       "modelFallback": "Claude model değiştirdi: {{from}} → {{to}}.",
       "signIn": "Oturum aç",
       "signInHint": "Bu sohbeti çalıştıran bilgisayarda bir terminal açar",
@@ -897,14 +902,7 @@
       "windowWeeklyModel": "haftalık model",
       "switchAccount": "Hesap değiştir",
       "accounts": "Hesaplar",
-      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin.",
-      "autoContinueCancelFailed": "Otomatik devam iptal edilemedi. Tekrar deneyin.",
-      "autoContinueCancel": "Devam etme",
-      "statusResetAt": "{{time}} saatinde sıfırlandı",
-      "statusResetsAt": "{{time}} saatinde sıfırlanır",
-      "statusContinuesShortly": "Topo birazdan devam edecek",
-      "statusContinuesThen": "Topo o zaman devam edecek",
-      "statusWontContinue": "Topo otomatik olarak devam etmeyecek"
+      "accountUnavailable": "Bu sohbet başka bir hesaba taşınamaz. Bunun yerine sohbeti başka bir ajana devredin."
     },
     "useImageUpload": {
       "attachFailed": "Eklenemedi",
@@ -2275,15 +2273,7 @@
         "failed": "Başarısız oldu",
         "unexpected": "Beklenmedik şekilde durdu",
         "stopping": "Durduruluyor…",
-        "workerCount_one": "{{count}} alt ajan",
-        "workerCount_other": "{{count}} alt ajan",
-        "taskCount_one": "{{count}} görev",
-        "taskCount_other": "{{count}} görev",
-        "failedCount": "{{count}} başarısız",
-        "needsYouCount": "{{count}} sizi bekliyor",
-        "runningCount": "{{count}} çalışıyor",
-        "workersRegion": "Alt ajanlar",
-        "stopOnComputer": "Alt ajanları çalıştıkları bilgisayardan durdurun veya temizleyin"
+        "unavailable": "Durum bilinmiyor"
       },
       "steer": {
         "notAnswered": "Yanıtlanmadı",
@@ -3086,6 +3076,8 @@
       "terminals_other": "{{count}} terminal",
       "upToDate": "Güncel",
       "alreadyCurrent": "Topo güncel",
+      "olderThanClient": "Bu uygulamadan daha eski",
+      "olderThanHost": "{{host}} sürümünden daha eski",
       "serverUpdateAnyway": "{{server}} yine de güncellensin mi?",
       "updateAnyway": "Yine de güncelle",
       "notNow": "Şimdi değil",
@@ -4562,7 +4554,6 @@
       "badge": "Çalışan",
       "badgeTooltip": "Orkestrasyon çalışanı",
       "keepOpen": "Açık tut",
-      "running": "Bitince 2 dk sonra kapanır",
       "finished": "{{countdown}} sonra kapanır"
     },
     "terminalLayoutSheet": {

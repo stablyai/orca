@@ -14,8 +14,15 @@ import { useNativeChatFileLinkClick } from '@/components/native-chat/links/actio
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import { BotItemCommentFiles } from './BotItemCommentFiles'
-import { BotItemRoomContext, useBotItemFileContext } from './bot-item-link-context'
+import {
+  BotItemRoomContext,
+  useBotItemFileContext,
+  useBotItemWebLinkSource
+} from './bot-item-link-context'
 import { handleBotItemFileLinkClick } from './bot-item-file-open'
+import { useNativeChatLinkClick } from '@/components/native-chat/links/actions/use-native-chat-link-actions'
+import { createGlobalSettingsFixture } from '../../../../../shared/settings/global-settings-test-fixture'
+import * as links from '@/lib/browser/navigation/http-link-destinations'
 
 const sibling = { ...fixtureCos, id: 'sibling', folderWorkspaceId: 'other' }
 vi.mock('@/lib/bot-catalog-snapshot', async (orig) => ({
@@ -68,11 +75,64 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.restoreAllMocks()
   cleanup()
   vi.unstubAllGlobals()
   setWindowOwnershipSnapshot({ claims: [], ownerByWorkspace: {} })
   useAppStore.setState(useAppStore.getInitialState(), true)
 })
+
+it.each(['other window', 'owned', 'tab share', 'visible workspace', 'system'])(
+  'routes an Item URL to its browser owner (%s)',
+  (scenario) => {
+    const url = 'https://example.org/pull/7'
+    const local = vi.spyOn(links, 'openRoutedHttpLink').mockImplementation(() => {})
+    ownership(scenario === 'owned' ? 'folder:other' : home, scenario === 'tab share')
+    const visible = scenario === 'visible workspace'
+    useAppStore.setState({
+      activeView: visible ? 'terminal' : 'activity',
+      activeWorktreeId: visible ? 'folder:other' : null,
+      settings: createGlobalSettingsFixture({
+        terminalLinkClickBehavior: 'open',
+        openLinksInApp: scenario !== 'system',
+        openLinksInAppInBackground: true
+      })
+    })
+    function CommentLink() {
+      const context = useBotItemFileContext(fixtureCos)
+      const click = useNativeChatLinkClick(
+        context?.fileLinkContext ?? null,
+        vi.fn(),
+        { current: null },
+        useBotItemWebLinkSource(fixtureCos.hostId)
+      )
+      return (
+        <a href={url} onClick={(event) => click?.(event, url)}>
+          PR
+        </a>
+      )
+    }
+    fireEvent.click(render(<CommentLink />).getByRole('link'))
+    if (scenario === 'other window') {
+      expect(openBot).toHaveBeenCalledExactlyOnceWith({
+        botId: fixtureCos.id,
+        homeWorkspaceKey: home,
+        hostId: 'local',
+        target: { kind: 'web', url, background: true }
+      })
+      expect(local).not.toHaveBeenCalled()
+    } else {
+      expect(openBot).not.toHaveBeenCalled()
+      expect(local).toHaveBeenCalledWith(
+        url,
+        expect.objectContaining({
+          worktreeId: visible ? 'folder:other' : home,
+          forceDestination: scenario === 'system' ? 'system' : 'topo'
+        })
+      )
+    }
+  }
+)
 
 function Comment({ request }: { request?: (row: LinkActionRequest) => void }) {
   const context = useBotItemFileContext(fixtureCos)

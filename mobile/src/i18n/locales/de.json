@@ -460,6 +460,7 @@
     "hostStatus": {
       "continuedOutside": "Außerhalb dieses Chats fortgesetzt.",
       "continuedOutsideRewound": "Außerhalb dieses Chats fortgesetzt. Die obigen früheren Antworten sind nicht mehr im Verlauf dieser Unterhaltung enthalten.",
+      "continuedInNewHome": "In einem neuen Home-Chat fortgesetzt.",
       "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Hintergrund-Subagent kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
       "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
       "historyItemTooLarge": "Dieser Teil des Chats war zu groß für die Anzeige.",
@@ -566,6 +567,10 @@
       "accountSwitch": "Dieser Durchgang wird mit {{from}} abgeschlossen. Deine nächste Nachricht verwendet {{to}}.",
       "antigravityNativeAccountChanged": "Das native Antigravity-Konto hat sich geändert. Wähle das Konto unter „Konten“ erneut aus, bevor du agy startest.",
       "accountNotMoved": "Dieser Chat konnte nicht zu {{to}} wechseln: {{reason}}",
+      "accountSwitchFromUnknown": "Dieser Durchgang wird mit dem bisherigen Konto abgeschlossen. Deine nächste Nachricht verwendet {{to}}.",
+      "accountSwitchToUnknown": "Dieser Durchgang wird mit {{from}} abgeschlossen. Deine nächste Nachricht verwendet das ausgewählte Konto.",
+      "accountSwitchBothUnknown": "Dieser Durchgang wird mit dem bisherigen Konto abgeschlossen. Deine nächste Nachricht verwendet das ausgewählte Konto.",
+      "accountNotMovedToUnknown": "Dieser Chat konnte nicht zum ausgewählten Konto wechseln: {{reason}}",
       "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
       "signIn": "Anmelden",
       "signInHint": "Öffnet ein Terminal auf dem Computer, auf dem dieser Chat läuft",
@@ -903,14 +908,7 @@
       "windowWeeklyModel": "Wöchentliche Modellnutzung",
       "switchAccount": "Konto wechseln",
       "accounts": "Konten",
-      "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben.",
-      "autoContinueCancelFailed": "Die automatische Fortsetzung konnte nicht abgebrochen werden. Versuche es erneut.",
-      "autoContinueCancel": "Nicht fortsetzen",
-      "statusResetAt": "Zurückgesetzt um {{time}}",
-      "statusResetsAt": "Wird um {{time}} zurückgesetzt",
-      "statusContinuesShortly": "Topo setzt gleich fort",
-      "statusContinuesThen": "Topo setzt dann fort",
-      "statusWontContinue": "Topo setzt nicht automatisch fort"
+      "accountUnavailable": "Dieser Chat kann nicht zu einem anderen Konto wechseln. Stattdessen an einen anderen Agenten übergeben."
     },
     "useImageUpload": {
       "attachFailed": "Anhängen fehlgeschlagen",
@@ -2299,15 +2297,7 @@
         "failed": "Fehlgeschlagen",
         "unexpected": "Unerwartet beendet",
         "stopping": "Wird gestoppt…",
-        "workerCount_one": "{{count}} Worker",
-        "workerCount_other": "{{count}} Worker",
-        "taskCount_one": "{{count}} Aufgabe",
-        "taskCount_other": "{{count}} Aufgaben",
-        "failedCount": "{{count}} fehlgeschlagen",
-        "needsYouCount": "{{count}} mit Handlungsbedarf",
-        "runningCount": "{{count}} laufend",
-        "workersRegion": "Worker",
-        "stopOnComputer": "Worker auf dem Computer stoppen oder entfernen, auf dem sie laufen"
+        "unavailable": "Status unbekannt"
       },
       "steer": {
         "notAnswered": "Nicht beantwortet",
@@ -3083,6 +3073,8 @@
       "terminals_other": "{{count}} Terminals",
       "upToDate": "Aktuell",
       "alreadyCurrent": "Topo ist aktuell",
+      "olderThanClient": "Älter als diese App",
+      "olderThanHost": "Älter als {{host}}",
       "serverUpdateAnyway": "{{server}} trotzdem aktualisieren?",
       "updateAnyway": "Trotzdem aktualisieren",
       "notNow": "Jetzt nicht",
@@ -4560,7 +4552,6 @@
     },
     "workerAutoClose": {
       "keepOpen": "Offen halten",
-      "running": "Schließt 2 Min. nach Ende",
       "finished": "Schließt in {{countdown}}",
       "badge": "Worker",
       "badgeTooltip": "Orchestrierungs-Worker"

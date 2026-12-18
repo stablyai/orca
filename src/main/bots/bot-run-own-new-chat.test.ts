@@ -23,6 +23,7 @@ import {
 } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { botChatSessions } from './bot-chat-session'
 import { watchBotTurnEnds } from './bot-run-turn-watch'
+import { withNativeChatCutTurnNotices } from '../../shared/native-chat/transcript/turns/native-chat-cut-turn-notice'
 
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
@@ -107,21 +108,36 @@ async function runningInHome(said: string) {
     { lifecycle: true }
   )
   const ended = watch.next({ sessionId: HOME, clientMessageId: run, fingerprint })
-  return { chats, ended, home: () => bot.chatSessionId }
+  /** The retired chat's status lines and the cut-turn notices its transcript derives. */
+  const retired = async () => {
+    const page = await current.host.history({ sessionId: HOME, direction: 'tail' })
+    if (!page.ok) {
+      throw new Error('history refused')
+    }
+    const { items } = page.page
+    return {
+      notices: withNativeChatCutTurnNotices(items).length - items.length,
+      lines: items.flatMap((item) => (item.body.kind === 'status' ? [item.body.text] : []))
+    }
+  }
+  return { chats, ended, home: () => bot.chatSessionId, retired }
 }
 
 it('a run that starts a new Home Chat from its own turn ends as it asked, with what it said', async () => {
-  const { chats, ended, home } = await runningInHome('Wrote today’s notes.')
+  const { chats, ended, home, retired } = await runningInHome('Wrote today’s notes.')
   // `topo bot new-chat` from the Home itself: the caller is the chat it replaces.
   const next = await chats.reset('bot-1', 'owner', HOME)
   expect(home()).toBe(next)
   expect(await ended).toEqual({ outcome: 'success', message: 'Wrote today’s notes.' })
+  // The retired chat reads as replaced, never as an agent that stopped mid-reply.
+  expect(await retired()).toEqual({ notices: 0, lines: ['Continued in a new Home Chat.'] })
 })
 
 it('a run whose Home another caller replaces still has no result of its own', async () => {
-  const { chats, ended } = await runningInHome('Halfway there.')
+  const { chats, ended, retired } = await runningInHome('Halfway there.')
   // The owner's New Home Chat, or a script: not the run's turn.
   await chats.reset('bot-1', 'owner')
   // Cut with no verdict: it ends interrupted, never completed with what it had said.
   expect(await ended).toEqual({ outcome: 'failure', message: '', interrupted: true })
+  expect(await retired()).toEqual({ notices: 1, lines: [] })
 })

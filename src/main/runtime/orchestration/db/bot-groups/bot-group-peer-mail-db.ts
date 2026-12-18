@@ -1,4 +1,5 @@
-import type { OrchestrationDbConnection } from '../orchestration-db'
+import { botGroupRoomMailAddress } from '../../../../../shared/bots/bot-group-room-mail'
+import type { OrchestrationDb, OrchestrationDbConnection } from '../orchestration-db'
 
 export function bindBotGroupPeerMail(
   this: OrchestrationDbConnection,
@@ -20,4 +21,38 @@ export function getBotGroupPeerMailOperation(
     .prepare('SELECT operation_id FROM bot_group_peer_mail_operations WHERE message_id = ?')
     .get(messageId)
   return row ? String(row.operation_id) : null
+}
+
+function hasBotGroupTable(db: OrchestrationDbConnection): boolean {
+  return !!db.db
+    .prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'bot_groups'")
+    .get()
+}
+
+/** A receipt-only database may have no group tables. Legacy rooms still need recovery. */
+function botGroupStorageState(this: OrchestrationDbConnection): 'absent' | 'empty' | 'populated' {
+  if (!hasBotGroupTable(this)) {
+    return 'absent'
+  }
+  return this.db.prepare('SELECT 1 FROM bot_groups LIMIT 1').get() ? 'populated' : 'empty'
+}
+
+/** Without a room there is no post left to receive a late answer. */
+function retireDeletedBotGroupMail(this: OrchestrationDb, groupId: string): boolean {
+  if (!hasBotGroupTable(this) || this.botGroupExists(groupId)) {
+    return false
+  }
+  const rows = this.listUnreadBotGroupRoomMail(botGroupRoomMailAddress(groupId))
+  this.markAsRead(
+    rows.map((row) => row.id),
+    { kind: 'topo' }
+  )
+  return true
+}
+
+export const botGroupMailDbMethods = {
+  bindBotGroupPeerMail,
+  getBotGroupPeerMailOperation,
+  botGroupStorageState,
+  retireDeletedBotGroupMail
 }

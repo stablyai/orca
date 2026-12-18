@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AiVaultSearchStatus } from '../../../../shared/ai-vault/search/ai-vault-search-types'
 import { createTopoI18n } from '../../../../shared/i18n/topo-i18n-instance'
-import { sessionSearchStatusDetails } from './session-search-status'
+import { sessionSearchStatusDetails, sessionSearchStatusMessage } from './session-search-status'
 
 function degradedStatus(filesFailed: number, degradedRootCount: number): AiVaultSearchStatus {
   return {
@@ -47,5 +47,35 @@ describe('sessionSearchStatusDetails', () => {
       '3 sessies NL',
       '2 mappen NL'
     ])
+  })
+})
+
+function currentStatus(filesIndexed: number, messagesIndexed?: number): AiVaultSearchStatus {
+  return {
+    ...degradedStatus(0, 0),
+    phase: 'current',
+    filesIndexed,
+    lastSweepCompletedAt: 1,
+    ...(messagesIndexed === undefined ? {} : { messagesIndexed })
+  }
+}
+
+describe('sessionSearchStatusMessage', () => {
+  it('uses the singular for one searchable session', () => {
+    expect(sessionSearchStatusMessage(currentStatus(1), undefined, 'en')).toBe(
+      '1 session searchable'
+    )
+    expect(sessionSearchStatusMessage(currentStatus(1, 42), undefined, 'en')).toBe(
+      '1 session · 42 messages searchable'
+    )
+  })
+
+  it('keeps the plural for other counts', () => {
+    expect(sessionSearchStatusMessage(currentStatus(12, 3400), undefined, 'en')).toBe(
+      '12 sessions · 3.4K messages searchable'
+    )
+    expect(sessionSearchStatusMessage(currentStatus(0), undefined, 'en')).toBe(
+      '0 sessions searchable'
+    )
   })
 })

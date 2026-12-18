@@ -5,7 +5,10 @@ import { quoteWindowsCmdArgument } from '@topo/process-host/windows-command-line
 import { existsSync } from 'node:fs'
 import { posix, win32 } from 'node:path'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
-import { isVsCodeLauncherExecutable } from '../../shared/editor/launch/remote-ssh-editor-launcher'
+import {
+  isCursorLauncherExecutable,
+  isVsCodeLauncherExecutable
+} from '../../shared/editor/launch/remote-ssh-editor-launcher'
 import { resolveCliCommand } from '../../shared/shell/command-resolution/node-cli-command-resolution'
 import { envWithoutAppImageRuntime } from '../pty/shell-startup/appimage-terminal-env'
 import {
@@ -95,7 +98,7 @@ function buildExecutableArgs(
   pathValue: string,
   platform: NodeJS.Platform
 ): string[] {
-  const isCursor = getLauncherBaseName(editorCommand) === 'cursor'
+  const isCursor = isCursorLauncherExecutable(editorCommand)
   const targetArgs = buildWslRemoteTargetArgs(editorCommand, pathValue, platform, isCursor)
   // Cursor may reuse the last workbench; a new window preserves this workspace target.
   return isCursor ? ['--new-window', ...targetArgs] : targetArgs

@@ -1,11 +1,10 @@
 // Audit outcomes and URL origins only; request parameters can contain secrets.
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
-  DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL,
-  DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL,
   DESKTOP_BROWSER_BRIDGE_SCOPE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_CODE,
   DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
+  desktopBrowserBridgeUnroutedMessage,
   isDesktopBrowserBridgeMethod,
   type DesktopBrowserBridgeRequest
 } from '../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
@@ -175,7 +174,7 @@ async function scopeRequest(
   if (!deps.isHostBrowsingRouted()) {
     throw new BridgeRefusal(
       DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE,
-      `This host's browser tabs browse from your desktop's own network, so its topo CLI cannot use them. Set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" and, if this host is listed under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", click "Use SSH host".`
+      desktopBrowserBridgeUnroutedMessage()
     )
   }
   const params: Record<string, unknown> = { ...request.params }

@@ -39,11 +39,8 @@ const options: BranchPickerOptions = {
     worktreePath: '\\\\wsl.localhost\\topo-qa\\home\\qa\\repo'
   },
   repoId: 'repo',
-  hostId: 'local',
   hostLabel: 'This computer',
   workspaceLabel: 'repo',
-  workspaces: new Map(),
-  onOpenWorkspace: () => {},
   onSwitched: () => {}
 }
 

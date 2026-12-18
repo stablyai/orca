@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { OWNER_ACTS_FOR } from '../../shared/bots/bot-acts-for'
+import { loadBotSubsystems } from '../runtime/construction/bot-subsystems-slot'
 import { TopoRuntimeService } from '../runtime/topo-runtime'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
 import { botMessageBody } from './bot-run-message-body'
@@ -19,6 +20,7 @@ it.each(['plan', 'launchUpdate'] as const)(
     const db = new OrchestrationDb(':memory:')
     onTestFinished(() => db.close())
     db.recordBotConversationActsFor('home', { actsFor: [...OWNER_ACTS_FOR] })
+    await loadBotSubsystems()
     const runtime = new TopoRuntimeService(null)
     runtime.setOrchestrationDb(db)
     const context = createBotTurnContext(

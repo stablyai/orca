@@ -460,6 +460,7 @@
     "hostStatus": {
       "continuedOutside": "このチャットの外で続けられました。",
       "continuedOutsideRewound": "このチャットの外で続けられました。上の以前の返信は、この会話の履歴にはもうありません。",
+      "continuedInNewHome": "新しいホームチャットで続けられました。",
       "antigravityOutdated": "Antigravity CLI が 1.5.15 より古いため、このチャットがアイドル状態になるとバックグラウンドのサブ Agentが停止される可能性があり、終了したバックグラウンドコマンドは次のメッセージを送るまで表示されないことがあります。\"agy update\" を実行してから、新規チャットを開始してください。",
       "antigravityUpdated": "Antigravity CLI を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
       "historyItemTooLarge": "チャットのこの部分は大きすぎるため表示できません。",
@@ -566,6 +567,10 @@
       "accountSwitch": "このターンは {{from}} のまま完了します。次のメッセージでは {{to}} を使用します。",
       "antigravityNativeAccountChanged": "Antigravity のネイティブアカウントが変更されました。agy を起動する前に「アカウント」でアカウントを選び直してください。",
       "accountNotMoved": "このチャットを {{to}} に移せませんでした: {{reason}}",
+      "accountSwitchFromUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは {{to}} を使用します。",
+      "accountSwitchToUnknown": "このターンは {{from}} で完了します。次のメッセージでは選択したアカウントを使用します。",
+      "accountSwitchBothUnknown": "このターンは切り替え前のアカウントで完了します。次のメッセージでは選択したアカウントを使用します。",
+      "accountNotMovedToUnknown": "このチャットを選択したアカウントに移せませんでした: {{reason}}",
       "modelFallback": "Claudeがモデルを切り替えました: {{from}} → {{to}}。",
       "signIn": "サインイン",
       "signInHint": "このチャットを実行しているコンピューターでターミナルを開きます",
@@ -899,14 +904,7 @@
       "windowWeeklyModel": "モデル別の週間",
       "switchAccount": "アカウントを切り替え",
       "accounts": "アカウント",
-      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。",
-      "autoContinueCancelFailed": "自動続行をキャンセルできませんでした。もう一度お試しください。",
-      "autoContinueCancel": "続けない",
-      "statusResetAt": "{{time}} にリセット済み",
-      "statusResetsAt": "{{time}} にリセット",
-      "statusContinuesShortly": "Topo がまもなく続けます",
-      "statusContinuesThen": "その時点で Topo が続けます",
-      "statusWontContinue": "Topo は自動的には続けません"
+      "accountUnavailable": "このチャットは別のアカウントに移せません。別の Agent に引き継いでください。"
     },
     "useImageUpload": {
       "attachFailed": "添付に失敗しました。",
@@ -2295,15 +2293,7 @@
         "failed": "失敗",
         "unexpected": "予期せず停止しました",
         "stopping": "停止中…",
-        "workerCount_one": "{{count}} 件のワーカー",
-        "workerCount_other": "{{count}} 件のワーカー",
-        "taskCount_one": "{{count}} 件のタスク",
-        "taskCount_other": "{{count}} 件のタスク",
-        "failedCount": "失敗 {{count}} 件",
-        "needsYouCount": "対応待ち {{count}} 件",
-        "runningCount": "実行中 {{count}} 件",
-        "workersRegion": "ワーカー",
-        "stopOnComputer": "ワーカーの停止やクリアは、実行中のコンピュータで行ってください"
+        "unavailable": "状態不明"
       },
       "steer": {
         "notAnswered": "未回答",
@@ -3078,6 +3068,8 @@
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
       "alreadyCurrent": "Topo は最新バージョンです",
+      "olderThanClient": "このアプリより古い",
+      "olderThanHost": "{{host}} より古い",
       "serverUpdateAnyway": "それでも {{server}} を更新しますか？",
       "updateAnyway": "それでも更新",
       "notNow": "後で",
@@ -4556,7 +4548,6 @@
     },
     "workerAutoClose": {
       "keepOpen": "閉じない",
-      "running": "完了2分後に閉じる",
       "finished": "{{countdown}}後に閉じる",
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー"

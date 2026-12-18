@@ -242,12 +242,12 @@ export function McpServersPane({
       description: one
         ? t(
             'settings.mcpServers.move.line',
-            'Add or reuse this host’s server entry. Topo backs up settings for {{agents}} before trying to remove eligible copies.',
+            'Add or reuse this host’s server entry. Topo tries to remove eligible copies from the settings for {{agents}}. It backs up each file before editing it.',
             { agents: agentNames }
           )
         : t(
             'settings.mcpServers.move.allLine',
-            'Move one server at a time, stopping on failure. Topo adds or reuses each host entry and backs up settings for {{agents}} before trying to remove eligible copies.',
+            'Move one server at a time, stopping on failure. Topo adds or reuses each host entry and tries to remove eligible copies from the settings for {{agents}}. It backs up each file before editing it.',
             { agents: agentNames }
           ),
       confirmLabel: t('settings.mcpServers.move.confirm', 'Move')

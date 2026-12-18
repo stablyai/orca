@@ -3,7 +3,7 @@ import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-s
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { TOPO_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/topo-session-address-prefix'
 import { modelUnavailableCliWarningLines, stopWarningLines } from './chat-worker-error-words'
-import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
+import { describeApprovalNextStep } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
 
@@ -287,36 +287,12 @@ function describeNextStep(
     return ['Stop the worker, then retry it or tell the user.']
   }
   if (stop.approval) {
-    const { summary, approvalId, allowedActions } = stop.approval
-    const where = stop.from.startsWith(TOPO_SESSION_ADDRESS_PREFIX) ? 'chat' : 'terminal'
-    const shown = allowedActions.map((action) => (action === 'allow' ? 'Allow' : 'Deny')).join('/')
-    const given = [
-      ...(summary.detail ? [replaceWrappedDispatchCapabilities(summary.detail).value] : []),
-      ...(summary.reason
-        ? [`Reason given: ${replaceWrappedDispatchCapabilities(summary.reason).value}`]
-        : [])
-    ]
-    if (coordinatorApprovals) {
-      return [
-        ...given,
-        ...describeCoordinatorAnswer(stop.approval, { dispatchId, chatCoordinator })
-      ]
-    }
-    return [
-      ...given,
-      `${
-        stop.approval.fromHelper
-          ? describeHelperHold(chatCoordinator)
-          : chatCoordinator
-            ? `The user has been shown ${shown} in your chat in Topo.`
-            : where === 'chat'
-              ? `Your chat has no approval card for it; only the worker's own chat in Topo shows it. Tell the user that worker ${stop.from} is waiting for permission in its chat.`
-              : `No one has been shown this prompt in Topo. Tell the user that worker ${stop.from} is waiting for permission in its terminal.`
-      } Don't block on it: carry on with other work. You'll get a message when it's answered. Don't message this worker until then.`,
-      allowedActions.includes('deny')
-        ? `If this is holding up the task, deny it with a reason so the worker continues another way: \`orchestration deny --dispatch ${dispatchId} --prompt ${approvalId} --reason '<what to do instead>'\`.`
-        : 'If this is holding up the task, stop the worker or tell the user.'
-    ]
+    return describeApprovalNextStep(stop.approval, {
+      dispatchId,
+      from: stop.from,
+      coordinatorApprovals,
+      chatCoordinator
+    })
   }
   if (stop.reason === 'needs-input' && !stop.awaitsReply) {
     return [

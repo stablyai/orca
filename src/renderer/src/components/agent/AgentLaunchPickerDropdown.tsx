@@ -42,7 +42,9 @@ export type AgentLaunchPickerDropdownPick = (
   /** Set when the user named where the agent opens. */
   surface?: AgentPickerSurface,
   /** The user chose the draft's permission in this pane, even one it already showed. */
-  permissionPicked?: boolean
+  permissionPicked?: boolean,
+  /** The user picked a model (row, Enter or search), even the one already shown. */
+  modelPicked?: boolean
 ) => void
 
 export type AgentLaunchPickerDropdownProps = {

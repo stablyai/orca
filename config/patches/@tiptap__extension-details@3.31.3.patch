@@ -1,0 +1,28 @@
+diff --git a/dist/index.cjs b/dist/index.cjs
+index 34fce59c23d16f5827f37571cab328bd56f0cbc2..1dfe3cc72cd1a982da9fab7402ded368a1c2fdf8 100644
+--- a/dist/index.cjs
++++ b/dist/index.cjs
+@@ -149,7 +149,8 @@ const Details = _tiptap_core.Node.create({
+ 						if (typeof pos !== "number") return false;
+ 						const currentNode = tr.doc.nodeAt(pos);
+ 						if ((currentNode === null || currentNode === void 0 ? void 0 : currentNode.type) !== this.type) return false;
+-						tr.setNodeMarkup(pos, void 0, { open: !currentNode.attrs.open });
++						// Topo patch: keep the other attrs, such as the heading variant (backport of ueberdosis/tiptap#8942).
++						tr.setNodeMarkup(pos, void 0, { ...currentNode.attrs, open: !currentNode.attrs.open });
+ 						return true;
+ 					}).setTextSelection({
+ 						from,
+diff --git a/dist/index.js b/dist/index.js
+index 04e0b7d58fa3cca32a5941869e2a7d4b72c9b4e3..4bcb3cf0d8c5f6bb734eb323c06f07577bde45fc 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -145,7 +145,8 @@ const Details = Node$1.create({
+ 						if (typeof pos !== "number") return false;
+ 						const currentNode = tr.doc.nodeAt(pos);
+ 						if ((currentNode === null || currentNode === void 0 ? void 0 : currentNode.type) !== this.type) return false;
+-						tr.setNodeMarkup(pos, void 0, { open: !currentNode.attrs.open });
++						// Topo patch: keep the other attrs, such as the heading variant (backport of ueberdosis/tiptap#8942).
++						tr.setNodeMarkup(pos, void 0, { ...currentNode.attrs, open: !currentNode.attrs.open });
+ 						return true;
+ 					}).setTextSelection({
+ 						from,

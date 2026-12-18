@@ -36,12 +36,12 @@ import {
   formatTopoSessionAddress,
   isTopoSessionId
 } from '../../../../../shared/agent-session/identity/topo-session-address'
-import type { WorkerApprovalDecision } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
+import type { WorkerApprovalAnswerDecision } from '../../../../../shared/orchestration/approvals/worker-approval-payload'
 
 // The person's own Deny: the worker gets this, word for word where its agent takes a message.
 const OWNER_DENY_REASON = 'Denied by the owner.'
 
-const NONE_SUBMITTING: ReadonlyMap<string, WorkerApprovalDecision> = new Map()
+const NONE_SUBMITTING: ReadonlyMap<string, WorkerApprovalAnswerDecision> = new Map()
 
 /** A worker's answered or lapsed prompt, in the transcript where the worker first asked. */
 export function NativeChatWorkerApprovalReceipt({
@@ -130,7 +130,10 @@ export function NativeChatWorkerApprovalStack({
     NONE_SUBMITTING
   )
   const now = useSecondClock(isVisible && open.some(({ approval }) => approval.expiresAt))
-  const answer = (entry: NativeChatWorkerApproval, decision: WorkerApprovalDecision): void => {
+  const answer = (
+    entry: NativeChatWorkerApproval,
+    decision: WorkerApprovalAnswerDecision
+  ): void => {
     const { approvalId, worker } = entry.approval
     setSubmitting((current) => new Map(current).set(approvalId, decision))
     const name = entry.worker.label

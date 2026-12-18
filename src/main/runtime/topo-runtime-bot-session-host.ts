@@ -1,3 +1,5 @@
+import type { RestoredMailRedrive } from './orchestration/mailbox/notifications/restored-mail-redrive'
+import { restoredMailNeedsRunningAgent } from './orchestration/mailbox/structured-pointer/restored-mail-admission'
 import { botGroupSessionMembershipCurrent } from '../bots/bot-group-session-access'
 import type { BotAgent } from '../../shared/bot-types'
 import { createChatTopoSessionIdResolver } from './orchestration/addressing/session-lineage/canonical-topo-session-id'
@@ -14,7 +16,7 @@ import type { RuntimeStore } from './construction/runtime-store-contract'
 import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { isStructuredAttentionMuted } from './agent-session/lifecycle/structured-agent-session-mobile-attention'
 import { readHostBotWorkspacePlace } from '../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime'
+import { loadedBotGroupHomeFolderIds } from '../bots/bot-group-runtime-registry'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -28,6 +30,24 @@ import type { BotVersionAuthor } from '../../shared/bots/bot-versions'
 /** The bot side of the structured chat host and phone attention, layered on the bots it reads. */
 export abstract class TopoRuntimeWithBotSessionHost extends TopoRuntimeWithBots {
   protected abstract scrubBotToolSecrets(bot: WiredBot, agent?: BotAgent): Promise<void>
+
+  protected abstract readonly restoredMailRedrive: RestoredMailRedrive
+
+  redriveVerifiedGroupMail(sessionId: string, handles: ReadonlySet<string>): void {
+    const restored: string[] = []
+    const delivery = this.orchestrationStructuredMailboxPointerDelivery
+    for (const handle of handles) {
+      // An active pass owns its admission slot until all its queued reruns settle.
+      if (restoredMailNeedsRunningAgent(handle) && !delivery.handingOver(handle)) {
+        restored.push(handle)
+      } else if (this.resolveStructuredMailboxTarget(handle)?.sessionId === sessionId) {
+        void delivery.deliverRestoredForHandle(handle)
+      }
+    }
+    if (restored.length) {
+      this.restoredMailRedrive.start(restored)
+    }
+  }
 
   /** A bot session's gate on a queued message; the runtime overrides it. */
   protected assertStructuredQueuedMessageAllowed(_sessionId: string, _messageId: string): void {}

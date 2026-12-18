@@ -1,10 +1,15 @@
 import { ChevronDown } from 'lucide-react'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID } from '@/components/settings/navigation/settings-navigation-types'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { cn } from '@/lib/class-names'
 import { Switch } from '@/components/ui/switch'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store/index'
+import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import type { EditingTarget } from './ssh-target-draft'
 import { useTranslate } from '@/i18n/use-translate'
 
@@ -15,6 +20,8 @@ export function SshHostAdvancedFields({
   form,
   disabled,
   onFormChange,
+  targetId = null,
+  onOpenRoutingSettings,
   offerProxyConnectionReuse = false,
   offerReconnectOnLaunch = false
 }: {
@@ -23,12 +30,37 @@ export function SshHostAdvancedFields({
   form: EditingTarget
   disabled: boolean
   onFormChange: (updater: (prev: EditingTarget) => EditingTarget) => void
+  /** Existing SSH target id when editing so per-host local browsing opt-outs can be surfaced. */
+  targetId?: string | null
+  /** Close any enclosing host modal before navigating to Browser routing settings. */
+  onOpenRoutingSettings?: () => void
   /** Only for hosts this Windows desktop dials itself; a paired server runs its own ssh. */
   offerProxyConnectionReuse?: boolean
   /** Only for hosts this desktop restores at launch; a paired server keeps its own hosts. */
   offerReconnectOnLaunch?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // Only hosts dialed by this desktop use this desktop's SSH workspace routing setting.
+  const usesDesktopRoutingSetting = offerProxyConnectionReuse || offerReconnectOnLaunch
+  const browserRoutingPausedByDevice = useAppStoreKeyWhen(
+    usesDesktopRoutingSetting && open,
+    'settings',
+    (settings): 'global' | 'host' | null => {
+      if (settings?.browserSshWorkspaceRoutingEnabled === false) {
+        return 'global'
+      }
+      if (
+        targetId != null &&
+        settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId) === true
+      ) {
+        return 'host'
+      }
+      return null
+    },
+    null
+  )
+  const showBrowserRoutingPaused =
+    form.allowRemoteCliControl && browserRoutingPausedByDevice !== null
   return (
     <Collapsible open={open} onOpenChange={onOpenChange} className="col-span-2 sm:col-span-2">
       <CollapsibleTrigger asChild>
@@ -175,18 +207,79 @@ export function SshHostAdvancedFields({
           ) : null}
           <div className="flex items-start justify-between gap-4 py-1 text-xs">
             <div className="min-w-0 flex-1 space-y-0.5">
-              <Label className="text-xs font-medium">
-                {t(
-                  'auto.components.settings.SshTargetForm.allowRemoteCliControl',
-                  'Allow this host to control Topo browser tabs in its workspaces'
-                )}
-              </Label>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Label className="text-xs font-medium">
+                  {t(
+                    'auto.components.settings.SshTargetForm.allowRemoteCliControl',
+                    'Browser tab control'
+                  )}
+                </Label>
+                {showBrowserRoutingPaused ? (
+                  <Badge variant="compactMuted">
+                    {t(
+                      'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedBadge',
+                      'Paused'
+                    )}
+                  </Badge>
+                ) : null}
+              </div>
               <p className="text-muted-foreground">
                 {t(
                   'auto.components.settings.SshTargetForm.allowRemoteCliControlHelp',
-                  "On by default for new hosts. Agents and topo commands on this host can open, read and use Topo browser tabs on this desktop, only in this host's workspaces and only while it is connected. Tabs it controls show its name. Terminals started on this host by an older Topo also need this on to run topo orchestration commands. It cannot read your files, clipboard or cookies."
+                  'Lets agents on this host use browser tabs in its workspaces. No access to files, clipboard, or cookies.'
                 )}
               </p>
+              {showBrowserRoutingPaused ? (
+                <div
+                  role="note"
+                  className="mt-1.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground"
+                >
+                  <span>
+                    {browserRoutingPausedByDevice === 'host'
+                      ? t(
+                          'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedHost',
+                          'Paused while this host uses this device.'
+                        )
+                      : t(
+                          'auto.components.settings.SshTargetForm.allowRemoteCliControlPausedGlobal',
+                          'Paused by "This device" routing.'
+                        )}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="inlineText"
+                    disabled={disabled}
+                    onClick={() => {
+                      if (browserRoutingPausedByDevice === 'host' && targetId != null) {
+                        const current =
+                          useAppStore.getState().settings
+                            ?.browserSshWorkspaceRoutingDisabledTargetIds ?? []
+                        if (!current.includes(targetId)) {
+                          return
+                        }
+                        void appStoreActions.updateSettings({
+                          browserSshWorkspaceRoutingDisabledTargetIds: current.filter(
+                            (id) => id !== targetId
+                          )
+                        })
+                        return
+                      }
+                      onOpenRoutingSettings?.()
+                      appStoreActions.openSettingsTarget({
+                        pane: 'browser',
+                        repoId: null,
+                        sectionId: BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
+                      })
+                      appStoreActions.openSettingsPage()
+                    }}
+                  >
+                    {browserRoutingPausedByDevice === 'host' && targetId != null
+                      ? t('settings.browser.sshWorkspaceRouting.useHost', 'Use SSH host')
+                      : t('browser.sshEgress.settingsLink', 'Routing settings')}
+                  </Button>
+                </div>
+              ) : null}
             </div>
             <Switch
               checked={form.allowRemoteCliControl}
@@ -199,7 +292,7 @@ export function SshHostAdvancedFields({
               }
               aria-label={t(
                 'auto.components.settings.SshTargetForm.allowRemoteCliControl',
-                'Allow this host to control Topo browser tabs in its workspaces'
+                'Browser tab control'
               )}
             />
           </div>

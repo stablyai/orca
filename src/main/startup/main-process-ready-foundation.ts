@@ -19,6 +19,7 @@ import { createProfileStateStoreForStartup } from '../persistence/profile-state/
 import { getProfileUserDataPath } from '../topo-profiles/profile-storage-paths'
 import { initializeBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import { scheduleSecretProtectionGapReport } from '../host/deferred-secret-protection-report'
+import { scheduleWindowsToastActivatorRegistration } from '../ipc/notifications/windows-toast-activator-registration'
 import { initSshHostKeyStoreFile } from '../ssh/host-keys/ssh-host-key-store'
 import { initTopodHeldFenceTokenFile } from '../managed-server/activation/topod-held-fence-tokens'
 import { neutralizeLegacyTerminalShimDir } from '../pty/shell-startup/legacy-terminal-shim-dir'
@@ -96,6 +97,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   if (process.platform === 'win32') {
     app.setAppUserModelId(app.isPackaged ? identity.appUserModelId : process.execPath)
   }
+  scheduleWindowsToastActivatorRegistration()
   // Post-ready naming preserves packaged Keychain identity; dev already renamed before ready.
   app.setName(identity.appName)
   // Older builds put an unread count on the dock icon; clear any that is still showing.

@@ -238,7 +238,7 @@ export async function acquireAcpStructuredSession(input: {
     acquisitionGeneration: generation,
     spec,
     cwd: launch.cwd,
-    visualsScratchFolder: spawnedLaunch.visualsScratchFolder,
+    ...childState.acpSpawnedChildFields(spawnedLaunch, connection.kept),
     topoCliCommand: spawnedLaunch.env.TOPO_CLI_COMMAND,
     windowsPathext: childState.readWindowsPathext(spawnedLaunch.env),
     hasActiveWorkerDispatch: () => deps.hasActiveWorkerDispatch?.(sessionId) === true,

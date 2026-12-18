@@ -460,6 +460,7 @@
     "hostStatus": {
       "continuedOutside": "已在此聊天之外继续",
       "continuedOutsideRewound": "已在此聊天之外继续。上方较早的回复已不在此对话的历史记录中",
+      "continuedInNewHome": "已在新的主聊天中继续",
       "antigravityOutdated": "您的 Antigravity CLI 版本低于 1.5.15。当此对话进入空闲状态时，后台子智能体可能会被停止；已完成的后台命令可能要在您发送下一条消息后才会显示。请运行 \"agy update\"，然后开始新的对话。",
       "antigravityUpdated": "Antigravity CLI 已更新。开始新对话即可使用新版本。",
       "historyItemTooLarge": "聊天的这一部分过大，无法显示",
@@ -566,6 +567,10 @@
       "accountSwitch": "本轮将在 {{from}} 上完成，你的下一条消息将使用 {{to}}",
       "antigravityNativeAccountChanged": "本机 Antigravity 账户已更改。请在“账户”中重新选择账户，再启动 agy。",
       "accountNotMoved": "无法将此聊天切换到 {{to}}：{{reason}}",
+      "accountSwitchFromUnknown": "本轮将使用之前的账户完成，你的下一条消息将使用 {{to}}",
+      "accountSwitchToUnknown": "本轮将在 {{from}} 上完成，你的下一条消息将使用所选账户",
+      "accountSwitchBothUnknown": "本轮将使用之前的账户完成，你的下一条消息将使用所选账户",
+      "accountNotMovedToUnknown": "无法将此聊天切换到所选账户：{{reason}}",
       "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
       "signIn": "登录",
       "signInHint": "在运行此聊天的电脑上打开终端",
@@ -899,14 +904,7 @@
       "windowWeeklyModel": "模型每周",
       "switchAccount": "切换账号",
       "accounts": "账户",
-      "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体",
-      "autoContinueCancelFailed": "无法取消自动继续。请重试",
-      "autoContinueCancel": "不要继续",
-      "statusResetAt": "已于 {{time}} 重置",
-      "statusResetsAt": "将于 {{time}} 重置",
-      "statusContinuesShortly": "Topo 即将继续",
-      "statusContinuesThen": "届时 Topo 将继续",
-      "statusWontContinue": "Topo 不会自动继续"
+      "accountUnavailable": "此聊天无法切换到其他账户。请将其移交给其他智能体"
     },
     "useImageUpload": {
       "imageCountLimit": "每条消息最多可附加 {{max}} 张图片。请移除其他图片或拆分这张截图。",
@@ -2295,15 +2293,7 @@
         "failed": "失败",
         "unexpected": "意外停止",
         "stopping": "正在停止…",
-        "workerCount_one": "{{count}} 个工作者",
-        "workerCount_other": "{{count}} 个工作者",
-        "taskCount_one": "{{count}} 个任务",
-        "taskCount_other": "{{count}} 个任务",
-        "failedCount": "{{count}} 个失败",
-        "needsYouCount": "{{count}} 个需要你",
-        "runningCount": "{{count}} 个运行中",
-        "workersRegion": "工作者",
-        "stopOnComputer": "请在工作者运行的电脑上停止或清除它们"
+        "unavailable": "状态未知"
       },
       "steer": {
         "notAnswered": "未回复",
@@ -2794,6 +2784,10 @@
       "emptyFile": "空文件",
       "imageLabel": "{{title}} 图像"
     },
+    "filePreviewShare": {
+      "preparing": "正在准备分享文件…",
+      "retry": "重试分享"
+    },
     "filePreviewEditableSource": {
       "editorLabel": "{{title}} 编辑器"
     },
@@ -3077,6 +3071,8 @@
       "terminals_other": "{{count}} 个终端",
       "upToDate": "已是最新",
       "alreadyCurrent": "Topo 已是最新版本",
+      "olderThanClient": "版本低于此应用",
+      "olderThanHost": "版本低于 {{host}}",
       "serverUpdateAnyway": "仍要更新 {{server}} 吗？",
       "updateAnyway": "仍然更新",
       "notNow": "暂不",
@@ -4556,7 +4552,6 @@
     },
     "workerAutoClose": {
       "keepOpen": "保持打开",
-      "running": "完成2分钟后关闭",
       "finished": "{{countdown}}后关闭",
       "badge": "工作者",
       "badgeTooltip": "编排工作者"

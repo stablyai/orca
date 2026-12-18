@@ -1,6 +1,6 @@
 ---
 title: Quick Open & Jump Palette
-description: Navigate files with Quick Open (Cmd-P), search tabs, history, and URLs in the new-tab omnibox, and jump across worktrees with Cmd-J.
+description: Navigate files with Quick Open (Cmd-P), search tabs, history, and URLs in the new-tab omnibox, and jump across worktrees with the Jump Palette.
 ---
 
 import { Callout } from '@/components/docs/prose'
@@ -21,7 +21,15 @@ The **+** omnibox also searches this worktree's browser history. Matching visits
 
 Type a web search instead of a path or URL to open it in the worktree browser with your [Default Search Engine](/docs/settings). A single token still ranks file matches first; a multi-word phrase promotes the search row. Prefix the query with `?` to skip file and tab matching and search immediately.
 
-## Worktree Jump Palette (Cmd-J)
+## Worktree Jump Palette
+
+Click **Search** at the top of the sidebar to open the palette. New profiles use `Cmd-K` on macOS and `Ctrl-K` on Windows / Linux.
+
+<Callout>
+  Profiles created before this default may still use `Cmd-J` (macOS) or `Ctrl-Shift-J` (Windows /
+  Linux). To check or change your shortcut, look for **Search everything** in [Settings →
+  Shortcuts](/docs/settings#shortcuts).
+</Callout>
 
 Jump across worktrees and tabs in one search. The palette opens with the sidebar's current host and project scope, including individual repository selections. The placeholder in the empty input reads _repo/worktree_ — type either half and Topo filters accordingly. Typing can still find non-archived worktrees hidden by the sidebar's other visibility toggles, but it keeps that host and repository scope. Slack-style emoji shortcodes (`:rocket:`) use the same suggestion popover as workspace naming.
 
@@ -39,5 +47,3 @@ Results include:
 When a typed query hits **both** open tabs and worktrees, the palette interleaves a short preview of each section so neither primary list is buried. If a section has more matches, click **See more** in its _N more_ row to reveal 20 additional entries at a time. Changing the query resets the expanded sections. Single-section results keep a full hard-capped list.
 
 When the query does not match an existing worktree, the palette offers a **Create worktree** row using the typed text as the name. Existing matches stay selected first, so pressing Enter still jumps when a real result is available.
-
-<Callout>Shortcut bindings are remappable under [Settings → Shortcuts](/docs/settings).</Callout>

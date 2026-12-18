@@ -38,7 +38,7 @@ type NativeChatModelComboboxProps = {
   readOnlyReason: string | null
   /** A write is in flight; the rows take no pick until it settles, and the search stays usable. */
   busy: boolean
-  /** Called for a model other than the current one; the list stays as it is. */
+  /** Called for every pick, the current model too; the caller decides whether it writes. The list stays as it is. */
   onSelect: (value: string) => void
   /** The chat host's own CLI, too old for models on Topo's list. */
   cliUpdate?: SessionOptionsCliUpdate
@@ -109,11 +109,7 @@ export function NativeChatModelCombobox({
         legacy={Boolean(searching && choice.legacy)}
         current={current}
         disabled={readOnly}
-        onSelect={() => {
-          if (!current) {
-            onSelect(choice.value)
-          }
-        }}
+        onSelect={() => onSelect(choice.value)}
       />
     )
   }

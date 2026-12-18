@@ -92,7 +92,9 @@ function classifyEndpointKind(endpoint: string, tunneled: boolean): ConnectionRo
     case 'loopback':
       // A loopback endpoint on a tunneled server is the local end of its SSH tunnel.
       return tunneled ? 'ssh-tunnel' : 'loopback'
+    // Tailscale's IPv4 peers sit in the CGNAT range that classifies as vpn.
     case 'tailscale':
+    case 'vpn':
       return 'tailscale'
     case 'lan':
       return 'lan'

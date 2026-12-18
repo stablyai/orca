@@ -17,7 +17,7 @@ import {
   restartImpactShown,
   startImpactRead
 } from './host-topo-restart-impact'
-import { claimSnapshotRead, sameSnapshot, startSnapshotRead } from './host-topo-update-snapshot'
+import { claimSnapshotRead, snapshotChange, startSnapshotRead } from './host-topo-update-snapshot'
 import { runHostTopoUpdateRecheck } from './host-topo-update-recheck'
 import {
   connectedClient,
@@ -65,11 +65,10 @@ function showSnapshot(
     return
   }
   // Reopening Edit computer on an unchanged computer publishes nothing.
-  write(
-    hostId,
-    (update) => (sameSnapshot(update.snapshot, snapshot) ? update : { ...update, snapshot }),
-    owner
-  )
+  const change = snapshotChange(read(hostId).snapshot, snapshot)
+  if (change) {
+    write(hostId, (update) => ({ ...update, snapshot }), owner, change === 'steps')
+  }
 }
 
 function ownerOf(hostId: string): HostTopoUpdateOwner {
@@ -84,7 +83,8 @@ function ownerOf(hostId: string): HostTopoUpdateOwner {
 function write(
   hostId: string,
   next: (update: HostTopoUpdate) => HostTopoUpdate,
-  owner: HostTopoUpdateOwner = ownerOf(hostId)
+  owner: HostTopoUpdateOwner = ownerOf(hostId),
+  keyOnly = false
 ): void {
   if (owners.get(hostId) !== owner) {
     return
@@ -93,7 +93,7 @@ function write(
   const updated = next(current)
   if (updated !== current) {
     hosts.set(hostId, updated)
-    listeners.notify([hostId])
+    listeners.notify([hostId], keyOnly)
   }
 }
 

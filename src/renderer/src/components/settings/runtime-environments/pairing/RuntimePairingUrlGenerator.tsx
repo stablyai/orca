@@ -46,9 +46,9 @@ export function RuntimePairingUrlGenerator({
   onAccessGrantRevoked
 }: RuntimePairingUrlGeneratorProps): React.JSX.Element {
   const t = useTranslate()
-  const [networkInterfaces, setNetworkInterfaces] = useState<{ name: string; address: string }[]>(
-    []
-  )
+  const [networkInterfaces, setNetworkInterfaces] = useState<
+    { name: string; address: string; tailscale?: boolean }[]
+  >([])
   const [selectedAddress, setSelectedAddress] = useState(runtimePairingLinkCache.selectedAddress)
   const [intent, setIntent] = useState<RuntimePairingIntent>(runtimePairingLinkCache.intent)
   const [generatedAddress, setGeneratedAddress] = useState<string | null>(

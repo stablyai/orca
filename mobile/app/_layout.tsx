@@ -42,6 +42,7 @@ import { appUpdateChecker, isRetiredGithubAndroidApp } from '../src/app-update/a
 import { hotUpdater } from '../src/app-update/hot-updater-client'
 import { AppMoveScreen } from '../src/app-move/AppMoveScreen'
 import { SideSafeArea } from '../src/layout/side-safe-area'
+import { useBelowTopBarGestureResponseDistance } from '../src/navigation/below-top-bar-gesture-response-distance'
 import { BotLinkRouter } from '../src/bots/BotLinkRouter'
 import { SideRailProvider } from '../src/layout/side-rail'
 import { useFollowDeviceUiLocale } from '../src/i18n/use-follow-device-ui-locale'
@@ -115,6 +116,7 @@ function NotificationViewingTracker() {
 function RootLayout() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
+  const belowTopBar = useBelowTopBarGestureResponseDistance()
   const colorScheme = useMobileColorScheme()
   useFollowDeviceUiLocale()
   const openNotificationRoute = useOpenNotificationRoute()
@@ -281,7 +283,11 @@ function RootLayout() {
                     <Stack.Screen name="troubleshoot-issue" options={{ headerShown: false }} />
                     <Stack.Screen name="connection-log" options={{ headerShown: false }} />
                     <Stack.Screen name="about" options={{ headerShown: false }} />
-                    <Stack.Screen name="h" options={{ headerShown: false }} />
+                    {/* A session with nothing under it in the host stack (a bot opened from Home) pops this screen instead. */}
+                    <Stack.Screen
+                      name="h"
+                      options={{ headerShown: false, gestureResponseDistance: belowTopBar }}
+                    />
                     <Stack.Screen
                       name="new-workspace"
                       options={{

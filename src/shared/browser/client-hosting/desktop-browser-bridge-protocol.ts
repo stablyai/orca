@@ -40,15 +40,46 @@ export const DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE = 'desktop_browser_bridge
 export const DESKTOP_BROWSER_BRIDGE_SCOPE_CODE = 'desktop_browser_bridge_out_of_scope'
 export const DESKTOP_BROWSER_BRIDGE_UNROUTED_CODE = 'desktop_browser_bridge_unrouted'
 
-export const DESKTOP_BROWSER_BRIDGE_SETTING_LABEL =
-  'Allow this host to control Topo browser tabs in its workspaces'
+export const DESKTOP_BROWSER_BRIDGE_SETTING_LABEL = 'Browser tab control'
 
 /** The desktop also withholds the bridge while this host's pages browse from the desktop's own network. */
 export const DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL = 'Settings › Browser › SSH workspaces'
-export const DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL =
-  'Hosts browsing from this device instead'
 
-export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Topo desktop is sharing its browser with this host. On your desktop, open this host's SSH settings and turn on "${DESKTOP_BROWSER_BRIDGE_SETTING_LABEL}", make sure ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} is "SSH host" and this host isn't listed under "${DESKTOP_BROWSER_BRIDGE_ROUTING_OPT_OUT_LABEL}", and keep the host connected. The desktop needs a Topo version that supports it.`
+export const DESKTOP_BROWSER_BRIDGE_UNAVAILABLE_MESSAGE = `No Topo desktop is sharing its browser with this host. On your desktop, open this host's SSH settings and turn on "${DESKTOP_BROWSER_BRIDGE_SETTING_LABEL}", make sure ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} is "SSH host" (and click "Use SSH host" next to this host if listed), and keep the host connected. The desktop needs a Topo version that supports it.`
+
+export const DESKTOP_BROWSER_BRIDGE_SET_UNROUTED_STATUS_METHOD =
+  'desktopBrowserBridge.setUnroutedStatus'
+
+export const DesktopBrowserBridgeUnroutedReason = lazyZodSchema(() =>
+  z.enum(['global', 'host', 'both'])
+)
+export type DesktopBrowserBridgeUnroutedReason = z.infer<typeof DesktopBrowserBridgeUnroutedReason>
+
+export const DesktopBrowserBridgeSetUnroutedStatusParams = lazyZodSchema(() =>
+  z.object({
+    reason: DesktopBrowserBridgeUnroutedReason.nullable()
+  })
+)
+export type DesktopBrowserBridgeSetUnroutedStatusParams = z.infer<
+  typeof DesktopBrowserBridgeSetUnroutedStatusParams
+>
+
+export function desktopBrowserBridgeUnroutedMessage(
+  reason?: DesktopBrowserBridgeUnroutedReason
+): string {
+  const prefix =
+    "This host's browser tabs browse from your desktop's own network, so its topo CLI cannot use them. Your host permission is still on;"
+  if (reason === 'global') {
+    return `${prefix} set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" to restore browser control.`
+  }
+  if (reason === 'host') {
+    return `${prefix} under ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL}, click "Use SSH host" next to this host to restore browser control.`
+  }
+  if (reason === 'both') {
+    return `${prefix} set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" and click "Use SSH host" next to this host to restore browser control.`
+  }
+  return `${prefix} set ${DESKTOP_BROWSER_BRIDGE_ROUTING_SETTING_LABEL} to "SSH host" and, if this host is listed there, click "Use SSH host" to restore browser control.`
+}
 
 const PAGE_TOOLS_METHODS = [
   'browser.pdf',

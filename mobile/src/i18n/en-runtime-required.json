@@ -663,6 +663,20 @@
       "checks_one": "{{count}} check",
       "checks_other": "{{count}} checks"
     },
+    "liveLine": {
+      "waitingOnCommands_one": "Waiting on {{count}} command",
+      "waitingOnCommands_other": "Waiting on {{count}} commands",
+      "waitingOnTasks_one": "Waiting on {{count}} background task",
+      "waitingOnTasks_other": "Waiting on {{count}} background tasks"
+    },
+    "liveRail": {
+      "commandCount_one": "{{count}} command",
+      "commandCount_other": "{{count}} commands",
+      "taskCount_one": "{{count}} task",
+      "taskCount_other": "{{count}} tasks",
+      "workerCount_one": "{{count}} worker",
+      "workerCount_other": "{{count}} workers"
+    },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
       "turnedOff_other": "Look around turned off: the last {{count}} looks failed. Turn it back on in Settings."
@@ -679,7 +693,11 @@
     },
     "notice": {
       "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
+      "accountNotMovedToUnknown": "Couldn't move this chat to the selected account: {{reason}}",
       "accountSwitch": "Finishing this turn on {{from}}. Your next message uses {{to}}.",
+      "accountSwitchBothUnknown": "Finishing this turn on the previous account. Your next message uses the selected account.",
+      "accountSwitchFromUnknown": "Finishing this turn on the previous account. Your next message uses {{to}}.",
+      "accountSwitchToUnknown": "Finishing this turn on {{from}}. Your next message uses the selected account.",
       "antigravityNativeAccountChanged": "The native Antigravity account changed. Select the account again in Accounts before launching agy.",
       "codexModelRerouted": "Codex switched models: {{from}} → {{to}}.",
       "modelFallback": "Claude switched models: {{from}} → {{to}}.",
@@ -861,12 +879,6 @@
       "turnDiff": {
         "changed_one": "Changed {{count}} file",
         "changed_other": "Changed {{count}} files"
-      },
-      "workerDock": {
-        "taskCount_one": "{{count}} task",
-        "taskCount_other": "{{count}} tasks",
-        "workerCount_one": "{{count}} worker",
-        "workerCount_other": "{{count}} workers"
       }
     },
     "worktreeAgentList": {

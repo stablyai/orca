@@ -10,7 +10,10 @@ import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import type { NativeChatWebLinkSource } from '../../native-chat/links/actions/use-native-chat-link-actions'
 import type { AppState } from '@/store/types'
-import type { RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
+import { routeBotOpen, type RoutableBotHome } from '@/lib/workspace/ownership/route-bot-open'
+import { isCurrentTabWindowWorkspace } from '@/lib/workspace/ownership/window-ownership-client'
+import { isHttpLinkBackgroundOpen } from '@/lib/browser/navigation/http-link-browser-placement'
+import { showBrowserOpenFailure } from '@/lib/browser/workspace/workspace-browser-open-failure-toast'
 import { useBotGroupFileContexts } from '../BotGroupTranscriptOwner'
 import { createBotItemOwnerRoute } from './bot-item-file-open'
 
@@ -71,10 +74,21 @@ export function useBotItemFileContext(bot: RoutableBotHome, sourceTabId = '') {
     }
     const ownerBot = { id, hostId, folderWorkspaceId }
     const openInOwnerWindow = createBotItemOwnerRoute(ownerBot, false)
+    const openWebInOwnerWindow = (url: string) => {
+      if (isCurrentTabWindowWorkspace(folderWorkspaceKey(folderWorkspaceId), hostId)) {
+        return false
+      }
+      const background = isHttpLinkBackgroundOpen(useAppStore.getState())
+      return routeBotOpen(ownerBot, { kind: 'web', url, background }, (ok) => {
+        if (!ok) {
+          showBrowserOpenFailure(null)
+        }
+      })
+    }
     return {
       ...context,
       ownerBot,
-      fileLinkContext: { ...context.fileLinkContext, openInOwnerWindow }
+      fileLinkContext: { ...context.fileLinkContext, openInOwnerWindow, openWebInOwnerWindow }
     }
   }, [context, room, id, hostId, folderWorkspaceId])
 }

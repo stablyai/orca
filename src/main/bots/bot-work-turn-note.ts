@@ -28,7 +28,7 @@ export function botWorkTurnNote({ row, worker, workspace }: BotWorkCheck): strin
   const send = (dispatchId: string) =>
     `\`${BOT_TOPO_CLI} orchestration send --to dispatch:${dispatchId}\``
   if (!worker) {
-    return `[Topo: this conversation's code work belongs to worker dispatch:${row.dispatchId}, whose state can't be read now. Send follow-ups on this work to it with ${send(row.dispatchId)}; a new, unrelated request may start a new worker.]`
+    return `[Topo: this conversation's worker is dispatch:${row.dispatchId}, whose state can't be read now. Send code follow-ups on its work to it with ${send(row.dispatchId)} rather than starting a second worker; handle quick questions or small, clear local file edits/renames yourself; a new, unrelated code task may start a new worker.]`
   }
   const where = workspace ? ` in ${cleanBotWorkText(workspace.name)}` : ''
   const on = worker.hostName ? ` on ${cleanBotWorkText(worker.hostName)}` : ''
@@ -38,7 +38,7 @@ export function botWorkTurnNote({ row, worker, workspace }: BotWorkCheck): strin
     const worktree = worker.worktreeId
       ? ` --worktree ${quotePosixShellUnlessPlain(`id:${worker.worktreeId}`)}`
       : ''
-    return `[Topo: this conversation's code work belongs to ${who}. Its server takes no follow-ups for it, so start a new worker in its workspace: \`${BOT_TOPO_CLI} orchestration worker-start --on ${quotePosixDoubleQuotedUnlessPlain(cleanBotWorkText(worker.hostName ?? worker.host))}${worktree} --spec '...'\`.]`
+    return `[Topo: this conversation's worker was ${who}. Its server takes no follow-ups for it, so for code follow-ups start a new worker in its workspace: \`${BOT_TOPO_CLI} orchestration worker-start --on ${quotePosixDoubleQuotedUnlessPlain(cleanBotWorkText(worker.hostName ?? worker.host))}${worktree} --spec '...'\`.]`
   }
-  return `[Topo: this conversation's code work belongs to ${who}. Send follow-ups on this work to it with ${send(worker.dispatchId)}; a new, unrelated request may start a new worker.]`
+  return `[Topo: this conversation's worker is ${who}. Send code follow-ups on its work to it with ${send(worker.dispatchId)} rather than starting a second worker; handle quick questions or small, clear local file edits/renames yourself without messaging it (unless it is actively editing those exact files or you are asked to tell it); a new, unrelated code task may start a new worker.]`
 }

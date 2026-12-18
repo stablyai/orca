@@ -476,6 +476,7 @@
     "hostStatus": {
       "continuedOutside": "Разговор продолжен вне этого чата.",
       "continuedOutsideRewound": "Разговор продолжен вне этого чата. Предыдущие ответы выше больше не входят в его историю.",
+      "continuedInNewHome": "Разговор продолжен в новом главном чате.",
       "antigravityOutdated": "Версия Antigravity CLI ниже 1.5.15. Фоновый субагент может быть остановлен, когда этот чат простаивает, а завершённая фоновая команда может не отображаться до вашего следующего сообщения. Выполните \"agy update\" и начните новый чат.",
       "antigravityUpdated": "Antigravity CLI обновлён. Начните новый чат, чтобы использовать новую версию.",
       "historyItemTooLarge": "Эта часть чата слишком велика для отображения.",
@@ -580,6 +581,10 @@
       "accountSwitch": "Текущий ответ завершится под учётной записью {{from}}. Для следующего сообщения будет использоваться {{to}}.",
       "antigravityNativeAccountChanged": "Локальная учётная запись Antigravity изменилась. Перед запуском agy снова выберите учётную запись в разделе «Учётные записи».",
       "accountNotMoved": "Не удалось перенести этот чат в учётную запись {{to}}: {{reason}}",
+      "accountSwitchFromUnknown": "Текущий ответ завершится под прежней учётной записью. Для следующего сообщения будет использоваться {{to}}.",
+      "accountSwitchToUnknown": "Текущий ответ завершится под учётной записью {{from}}. Для следующего сообщения будет использоваться выбранная учётная запись.",
+      "accountSwitchBothUnknown": "Текущий ответ завершится под прежней учётной записью. Для следующего сообщения будет использоваться выбранная учётная запись.",
+      "accountNotMovedToUnknown": "Не удалось перенести этот чат на выбранную учётную запись: {{reason}}",
       "modelFallback": "Claude переключил модель: {{from}} → {{to}}.",
       "signIn": "Войти",
       "signInHint": "Открывает терминал на компьютере с этим чатом",
@@ -968,14 +973,7 @@
       "windowWeeklyModel": "на неделю для модели",
       "switchAccount": "Сменить аккаунт",
       "accounts": "Учётные записи",
-      "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту.",
-      "autoContinueCancelFailed": "Не удалось отменить автоматическое продолжение. Попробуйте ещё раз.",
-      "autoContinueCancel": "Не продолжать",
-      "statusResetAt": "Сброшено в {{time}}",
-      "statusResetsAt": "Сброс в {{time}}",
-      "statusContinuesShortly": "Topo скоро продолжит",
-      "statusContinuesThen": "Topo продолжит тогда",
-      "statusWontContinue": "Topo не продолжит автоматически"
+      "accountUnavailable": "Этот чат нельзя перенести в другую учётную запись. Передайте его другому агенту."
     },
     "useImageUpload": {
       "attachFailed": "Не удалось прикрепить",
@@ -2384,22 +2382,10 @@
         "idle": "В ожидании",
         "failed": "Ошибка",
         "stopping": "Останавливается…",
-        "failedCount": "С ошибкой: {{count}}",
-        "needsYouCount": "Требуют внимания: {{count}}",
-        "runningCount": "Выполняется: {{count}}",
         "coordinator": "Ожидает координатора",
         "saving": "Сохранение результата…",
         "unexpected": "Неожиданно остановлен",
-        "workersRegion": "Исполнители",
-        "stopOnComputer": "Останавливайте или убирайте исполнителей на компьютере, где они запущены",
-        "workerCount_one": "{{count}} исполнитель",
-        "workerCount_few": "{{count}} исполнителя",
-        "workerCount_many": "{{count}} исполнителей",
-        "workerCount_other": "{{count}} исполнителя",
-        "taskCount_one": "{{count}} задача",
-        "taskCount_few": "{{count}} задачи",
-        "taskCount_many": "{{count}} задач",
-        "taskCount_other": "{{count}} задачи"
+        "unavailable": "Статус неизвестен"
       },
       "steer": {
         "notAnswered": "Без ответа",
@@ -3240,6 +3226,8 @@
       "terminals_other": "{{count}} терминала",
       "upToDate": "Обновлений нет",
       "alreadyCurrent": "Установлена актуальная версия Topo",
+      "olderThanClient": "Старее этого приложения",
+      "olderThanHost": "Старее, чем {{host}}",
       "serverUpdateAnyway": "Всё равно обновить {{server}}?",
       "updateAnyway": "Всё равно обновить",
       "notNow": "Не сейчас",
@@ -4812,7 +4800,6 @@
       "badge": "Воркер",
       "badgeTooltip": "Воркер оркестрации",
       "keepOpen": "Не закрывать",
-      "running": "Закроется через 2 мин по завершении",
       "finished": "Закроется через {{countdown}}"
     },
     "terminalLayoutSheet": {

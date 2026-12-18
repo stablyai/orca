@@ -212,7 +212,7 @@ export function createCreateWorktree(
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()
           }
-          applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
+          const adoptedWorktree = applyCreatedWorktree(set, repoId, outcome.result, creationHostId)
           const created = get().getKnownWorktreeById(outcome.result.worktree.id, creationHostId)
           if (created) {
             holdCreatedSidebarWorkspace({ worktree: created })
@@ -228,7 +228,7 @@ export function createCreateWorktree(
             options?.hookTrustContext
           )
           showCreatedWorktreeBaseRefNotices(result, target, creationHostId, get)
-          return result
+          return { ...result, worktree: adoptedWorktree }
         } catch (error) {
           const message = error instanceof Error ? error.message : String(error)
           const shouldRetry =

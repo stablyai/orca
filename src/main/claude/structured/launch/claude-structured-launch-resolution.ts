@@ -1,9 +1,4 @@
-import { withTopoMcpPlugin, type ResolveTopoMcp } from './claude-topo-mcp-plugin'
-import {
-  claudeHarnessLaunchOptions,
-  withHarnessSystemPrompt,
-  type ClaudeInstructionResolvers
-} from './claude-harness-launch-options'
+import * as topoExtras from './claude-topo-launch-extras'
 import { claudeBotSessionOptions } from './claude-bot-session-options'
 import { withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import {
@@ -89,16 +84,16 @@ export type ClaudeStructuredLaunchPartDeps = {
   attachmentDirectory?: string
   /** Omit version-gated flags when support cannot be checked. */
   cliFlags?: Pick<ClaudeCliFlagSupport, 'check'>
-  /** Topo-managed MCP servers for the chat's workspace. */
-  resolveTopoMcp?: ResolveTopoMcp
   /** This host's setting for suggested next prompts, read at each spawn; absent means off. */
   promptSuggestions?: () => boolean
+  /** This host's opt-in to background compaction, read at each spawn. */
+  backgroundCompaction?: () => boolean
   /** Whether Claude wrote a transcript for this id; defaults to the transcript resolver. */
   hasTranscript?: (input: {
     providerSessionId: string
     claudeConfigDir: string
   }) => Promise<boolean>
-} & ClaudeInstructionResolvers
+} & topoExtras.ClaudeTopoLaunchDeps
 
 /** Share binary/env resolution with catalog probes; inherited env drift heals on refresh. */
 export async function resolveClaudeStructuredInvocation(
@@ -179,8 +174,7 @@ export function claudeStructuredLaunchPart(
       record.sessionId,
       probeLaunch
     )
-    const topoMcp = (await deps.resolveTopoMcp?.(record.location.workspaceId)) ?? null
-    const harness = await claudeHarnessLaunchOptions(deps, record)
+    const { topoMcp, harness } = await topoExtras.claudeTopoLaunchExtras(deps, record)
     const launchArgs = await deps.resolveLaunchArgs()
     const flags = await launchFlags
     const { thinkingDisplayArgs, visuals, promptSuggestions, refused } = flags
@@ -283,8 +277,8 @@ export function claudeStructuredLaunchPart(
           ...CLAUDE_STRUCTURED_BASE_OPTIONS,
           ...permission,
           ...discovery,
-          ...withTopoMcpPlugin(discovery.plugins, topoMcp),
-          ...withHarnessSystemPrompt(
+          ...topoExtras.withTopoMcpPlugin(discovery.plugins, topoMcp),
+          ...topoExtras.withHarnessSystemPrompt(
             await claudeBotSessionOptions(basis, linked.projects, delivered, flags),
             harness.append
           ),
@@ -310,6 +304,9 @@ export function claudeStructuredLaunchPart(
           deps.cliFlags ? deps.cliFlags.check(flag, probeLaunch, ...budget) : 'unknown',
         continuesChain,
         readOnly: basis.readOnly,
+        ...(deps.backgroundCompaction !== undefined
+          ? { backgroundCompaction: deps.backgroundCompaction() }
+          : {}),
         // A token this app's tool relay issued for this run ends with it, so the agent does too.
         ...(delivered.appBound ? { appBoundGrants: true as const } : {}),
         ...(sources.configuredProgram ? { configuredProgram: sources.configuredProgram } : {}),

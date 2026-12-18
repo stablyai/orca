@@ -156,8 +156,6 @@ export function FileExplorerRow({
           ref={setRowDragNode}
           // The OS-drop owner reads the target folder here at drop time.
           data-file-explorer-drop-dir={rowDropDir}
-          // Let wheel capture rescue scrolling Chromium swallows over draggable rows (file-explorer-drag-scroll-marker).
-          data-explorer-draggable="true"
           draggable
           onDragStart={(event) => {
             const paths =

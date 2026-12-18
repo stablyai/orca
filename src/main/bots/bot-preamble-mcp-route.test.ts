@@ -1,10 +1,10 @@
 // An MCP server the bot is asked to use isn't blocked by a signed-out native connector (#69097).
 import { describe, expect, it } from 'vitest'
 import { BOT_AGENTS } from '../../shared/bot-types'
-import { BOT_TOPO_CLI, botRulesSections } from './bot-preamble'
+import { botRulesSections } from './bot-preamble'
 import { withTeamSharingOn } from './team-share/team-sharing-switch.test-fixture'
 
-const OFFER = `${BOT_TOPO_CLI} bot connectors --offer <slack|linear|github|google>`
+const OFFER = 'topo bot connectors --offer <slack|linear|github|google>'
 
 /** The one line of `text` holding `needle`, so a clause is checked in its own bullet. */
 function bullet(text: string, needle: string): string {
@@ -15,33 +15,34 @@ function bullet(text: string, needle: string): string {
 
 function expectMcpRoute(): void {
   for (const agent of BOT_AGENTS) {
-    const { tools, rules, block } = botRulesSections(agent)
+    const { identity, block } = botRulesSections(agent)
 
-    expect(bullet(tools, OFFER)).toContain(
-      "isn't connected, unless it asks to use one of your MCP servers:"
-    )
+    const offerLine = bullet(identity, OFFER)
+    expect(offerLine).toContain('(unless asked to use an MCP server)')
+    expect(offerLine).toContain('never ask for a token or work around it.')
+    expect(offerLine).not.toContain('signed out here')
     expect(block).toContain(OFFER)
 
-    const signIn = bullet(rules, 'never work around it')
-    expect(signIn).toContain('never work around it and never ask for a token.')
-    expect(signIn).toContain(
-      `Using one of your MCP servers (\`${BOT_TOPO_CLI} bot tools\`) when asked to is not working around it`
-    )
-    expect(signIn).toContain('you pass on its own sign-in error.')
-    expect(signIn).not.toContain('signed out here')
+    const mcpLine = bullet(identity, 'MCP servers')
+    expect(mcpLine).toContain('skip native setup and are not working around signed-out connectors')
+    expect(mcpLine).toContain('`topo bot tools`')
+    expect(mcpLine).toContain('pass on its own sign-in error.')
 
-    const woken = bullet(rules, 'Never comment, review or post there')
-    expect(woken).toContain(`\`${BOT_TOPO_CLI} slack\` or an MCP server: that would answer twice`)
-    expect(woken).toContain('Labels, assignees, status and other edits there are fine')
+    const woken = bullet(identity, 'Never comment, review or post there')
+    expect(woken).toContain('`topo slack` or an MCP server: that answers twice')
 
-    const elsewhere = bullet(rules, 'Anywhere else, do the work')
-    expect(elsewhere).toContain(`(\`${BOT_TOPO_CLI} slack\` is always you, the bot)`)
-    expect(elsewhere).toContain(
-      'comment or message you write with `gh` or an MCP server for someone other than your owner'
-    )
-    expect(elsewhere).toContain(`\`${BOT_TOPO_CLI} linear\` adds it itself`)
-    expect(elsewhere).toContain(`\`${BOT_TOPO_CLI} slack\` never gets it`)
-    expect(elsewhere).not.toContain('(Slack is always you')
+    const work = bullet(identity, 'Everything else is work, done as your owner')
+    expect(work).toContain('GitHub with `gh` (`issue|pr view|checks|diff|edit|comment|review`')
+    expect(work).toContain('Linear with `topo linear` (`issue|search|list-issues|comment add')
+
+    const slack = bullet(identity, 'Slack is always you, the bot')
+    expect(slack).toContain('`topo slack`')
+    expect(slack).toContain('slack edit <ref>')
+
+    const attribution = bullet(identity, 'Attribution & reviews:')
+    expect(attribution).toContain('on `gh` or MCP writes for non-owners')
+    expect(attribution).toContain('`topo linear` adds it')
+    expect(attribution).toContain('`topo slack` never does')
   }
 }
 

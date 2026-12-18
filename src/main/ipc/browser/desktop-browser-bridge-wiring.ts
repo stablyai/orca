@@ -42,6 +42,11 @@ import { persistedStore } from '../ssh/ssh-ipc-context'
 import { isTeamBrowserUseBlocked } from '../../browser/browser-team-policy'
 import { TOPO_CLOUD_TEAM_POLICY_FLAGS } from '../../../shared/topo-profiles/topo-cloud-team-policy'
 import { onTeamFeatureBlockChanged } from '../../topo-profiles/cloud-auth/active-team-capabilities'
+import {
+  clearDesktopBrowserBridgeUnroutedStatusCache,
+  isSshTargetBrowsingRouted,
+  syncDesktopBrowserBridgeUnroutedStatuses
+} from './desktop-browser-bridge-unrouted-sync'
 
 const ATTACH_TIMEOUT_MS = 15_000
 const BRIDGE_CLIENT_ID = randomUUID()
@@ -131,6 +136,7 @@ export function installDesktopBrowserBridge(options: {
 }): void {
   if (manager) {
     manager.reconcile()
+    syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager())
     return
   }
   const { userDataPath, runtime, getMainWindow } = options
@@ -237,6 +243,10 @@ export function installDesktopBrowserBridge(options: {
     },
     log
   })
+  const reconcileAll = (): void => {
+    manager?.reconcile()
+    syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager())
+  }
   // Routing changes must immediately detach hosts and cancel pending commands.
   stopWatchingRoutingSettings?.()
   stopWatchingRoutingSettings =
@@ -245,27 +255,26 @@ export function installDesktopBrowserBridge(options: {
         'browserSshWorkspaceRoutingEnabled' in updates ||
         'browserSshWorkspaceRoutingDisabledTargetIds' in updates
       ) {
-        manager?.reconcile()
+        reconcileAll()
       }
     }) ?? null
   stopWatchingTeamPolicy?.()
-  stopWatchingTeamPolicy = onTeamFeatureBlockChanged(TOPO_CLOUD_TEAM_POLICY_FLAGS.browserUse, () =>
-    manager?.reconcile()
+  stopWatchingTeamPolicy = onTeamFeatureBlockChanged(
+    TOPO_CLOUD_TEAM_POLICY_FLAGS.browserUse,
+    reconcileAll
   )
   setDesktopBrowserBridgeControl({
-    reconcile: () => manager?.reconcile(),
-    resetEnvironment: (environmentId) => manager?.resetEnvironment(environmentId),
+    reconcile: reconcileAll,
+    resetEnvironment: (environmentId) => {
+      manager?.resetEnvironment(environmentId)
+      syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager(), environmentId)
+    },
+    onSharedControlReady: (environmentId) => {
+      syncDesktopBrowserBridgeUnroutedStatuses(options.getConnectionManager(), environmentId)
+    },
     dispose: disposeDesktopBrowserBridge
   })
-  manager.reconcile()
-}
-
-function isSshTargetBrowsingRouted(targetId: string): boolean {
-  const settings = persistedStore?.getSettings()
-  return (
-    settings?.browserSshWorkspaceRoutingEnabled !== false &&
-    !settings?.browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId)
-  )
+  reconcileAll()
 }
 
 export function disposeDesktopBrowserBridge(): void {
@@ -273,6 +282,7 @@ export function disposeDesktopBrowserBridge(): void {
   stopWatchingRoutingSettings = null
   stopWatchingTeamPolicy?.()
   stopWatchingTeamPolicy = null
+  clearDesktopBrowserBridgeUnroutedStatusCache()
   setDesktopBrowserBridgeControl(null)
   manager?.dispose()
   manager = null

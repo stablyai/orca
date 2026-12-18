@@ -1,4 +1,5 @@
 import { sharedCodexServerPool } from '../../app-server/shared-servers/codex-shared-server-pool'
+import type { CodexTopoLaunchDeps } from './codex-topo-launch-deps'
 import { waitForConfirmedCodexThreadUnload } from '../../app-server/codex-thread-closings'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
 import { deliverHostMcpServers } from '../../../mcp-servers/session-host-mcp-delivery'
@@ -59,7 +60,7 @@ import {
   type SavedProviderTurnReads
 } from '../../../native-chat/agent-session-journal/journal-provider-turn-saved'
 
-export type CodexStructuredLaunchPartDeps = {
+export type CodexStructuredLaunchPartDeps = CodexTopoLaunchDeps & {
   resolveLaunchArgs: () => Promise<string[]> | string[]
   savedSession: SavedProviderTurnReads
   /** The selected account's home, prepared for this start in `launchDirectory`; null keeps the record's. */
@@ -74,14 +75,8 @@ export type CodexStructuredLaunchPartDeps = {
   }) => Promise<StructuredAgentCommand> | StructuredAgentCommand
   /** Threads share pooled app-servers, which the terminal daemon doesn't run. */
   sharedServers?: () => boolean
-  /** Extra developer instructions for this chat, e.g. the Harness flow it drives; null adds none. */
-  resolveDeveloperInstructions?: (workspaceId: string, sessionId: string) => Promise<string | null>
-  /** The owner's second brain for this chat's workspace; null adds none. */
-  resolveBrainInstructions?: (workspaceId: string, sessionId: string) => Promise<string | null>
-  /** Topo-managed MCP servers for the chat's workspace, as `-c` overrides plus the env they read. */
-  resolveTopoMcp?: (
-    workspaceId: string
-  ) => Promise<{ configArgs: string[]; env: Record<string, string> } | null>
+  /** This host's opt-in to Codex async compaction, read at each thread start/resume. */
+  backgroundCompaction?: () => boolean
 }
 
 export type CodexStructuredInvocationDeps = Pick<
@@ -313,7 +308,10 @@ export function codexStructuredLaunchPart(
           : {}),
         ...(threadConfig ? { threadConfig } : {}),
         ...(basis.readOnly && threadConfig ? { readOnly: basis.readOnly } : {}),
-        ...(basis.readOnly ? { ephemeral: true as const } : {})
+        ...(basis.readOnly ? { ephemeral: true as const } : {}),
+        ...(!basis.readOnly && deps.backgroundCompaction?.() === true
+          ? { backgroundCompaction: true as const }
+          : {})
       },
       env: withNativeChatVisualsEnv(
         withSessionMcpToolsEnv(

@@ -13,9 +13,11 @@ let directory: string
 
 beforeEach(async () => {
   directory = await mkdtemp(join(tmpdir(), 'topo-antigravity-plugins-'))
+  vi.stubEnv('CLAUDE_CONFIG_DIR', '')
 })
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   route.runsInTopoHome = false
   await rm(directory, { recursive: true, force: true })
 })

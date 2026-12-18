@@ -1,4 +1,9 @@
 import { expect, it } from 'vitest'
+import {
+  AI_VAULT_TITLE_FIT,
+  type AiVaultSearchNamedSession
+} from '../../../shared/ai-vault/search/ai-vault-search-title-match'
+import type SyncDatabase from '../../sqlite/sync-database'
 import { addSyntheticSession, openSessionSearchHarness } from './session-search-engine-test-fixture'
 
 it('lists title and named matches ahead of message matches, by word start', async () => {
@@ -85,6 +90,71 @@ it('indexes titles written before the title index existed and keeps it current',
     expect(ids('renamed')).toEqual(['1'])
     index.db.prepare('DELETE FROM sessions WHERE id = 1').run()
     expect(indexed()).toBe(0)
+  } finally {
+    await index.close()
+  }
+})
+
+function addTitledSession(
+  db: SyncDatabase,
+  id: number,
+  title: string,
+  text: string,
+  day: number
+): void {
+  addSyntheticSession(db, {
+    id,
+    title,
+    text,
+    updatedAt: `2026-09-${String(day).padStart(2, '0')}T00:00:00.000Z`
+  })
+}
+
+it('lists the closest title first: the whole title, then its first words, then words anywhere', async () => {
+  const index = await openSessionSearchHarness('ss-title-fit')
+  try {
+    // The exact title is the oldest and its messages never say the word.
+    addTitledSession(index.db, 1, 'Agecom', 'unrelated', 1)
+    addTitledSession(index.db, 2, 'Agecom marketing video', 'agecom agecom agecom', 2)
+    addTitledSession(index.db, 3, 'agecom listing page', 'unrelated', 3)
+    addTitledSession(index.db, 4, 'DPA for agecom', 'agecom agecom agecom', 4)
+    addTitledSession(index.db, 5, 'Notes', 'agecom', 5)
+    addTitledSession(index.db, 6, 'somfy (fork)', 'somfy', 6)
+    addTitledSession(index.db, 7, 'Somfy', 'unrelated', 7)
+    const ids = (query: string, request = {}): string[] =>
+      index.engine.search({ query, ...request }).hits.map((hit) => hit.sessionId)
+
+    // Equally close titles keep the message score order.
+    expect(ids('agecom')).toEqual(['1', '2', '3', '4', '5'])
+    // A word still being typed starts the title.
+    expect(ids('agecom mark')[0]).toBe('2')
+    expect(ids('somfy')).toEqual(['7', '6'])
+    // Newest-first sort is unchanged.
+    expect(ids('agecom', { filters: { sort: 'newest' } })).toEqual(['5', '4', '3', '2', '1'])
+  } finally {
+    await index.close()
+  }
+})
+
+it('grades a named session by the name that matched, not only by its index title', async () => {
+  const index = await openSessionSearchHarness('ss-title-fit-named')
+  try {
+    // Session 1 is named "Agecom" in Topo; its index title is its first prompt.
+    addTitledSession(index.db, 1, 'Help me draft an email', 'agecom agecom agecom agecom', 3)
+    addTitledSession(index.db, 2, 'Agecom marketing video', 'unrelated', 2)
+    addTitledSession(index.db, 3, 'agecom listing page', 'unrelated', 1)
+    const ids = (named: AiVaultSearchNamedSession): string[] =>
+      index.engine
+        .search({ query: 'agecom', namedSessions: [named] })
+        .hits.map((hit) => hit.sessionId)
+
+    expect(ids({ agent: 'claude', sessionId: '1', fit: AI_VAULT_TITLE_FIT.whole })).toEqual([
+      '1',
+      '2',
+      '3'
+    ])
+    // An older caller sends no fit, so the name counts as words anywhere.
+    expect(ids({ agent: 'claude', sessionId: '1' })).toEqual(['2', '3', '1'])
   } finally {
     await index.close()
   }

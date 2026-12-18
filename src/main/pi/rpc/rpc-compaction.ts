@@ -22,13 +22,17 @@ export class PiRpcCompaction {
   private current?: PromiseWithResolvers<void>
   /** A /compact Topo sent is running: its failure is the request's rejection, not this end event. */
   requested = false
-  constructor(private readonly context: PiRpcContextUsage) {}
+  constructor(
+    private readonly context: PiRpcContextUsage,
+    private readonly hooks?: { onCompactionStart?: () => void; onCompactionEnd?: () => void }
+  ) {}
 
   get running(): boolean {
     return this.current !== undefined
   }
 
   start(): ProviderTimelineEvent[] {
+    this.hooks?.onCompactionStart?.()
     this.current ??= Promise.withResolvers()
     return [
       ...this.context.compacting(),
@@ -38,6 +42,7 @@ export class PiRpcCompaction {
 
   /** Pi's end event: its result on success, an error message on failure, `aborted` when stopped. */
   end(frame: Record<string, unknown>): ProviderTimelineEvent[] {
+    this.hooks?.onCompactionEnd?.()
     this.release()
     this.context.compacted(frame.result)
     const requested = this.requested
@@ -98,6 +103,7 @@ export async function compactPiRpcSession(
   session: PiRpcSession,
   command: StructuredAgentSessionCommandRun
 ): Promise<AgentSessionCommandAdmission> {
+  await session.backgroundCompaction.beforeTurnOrCompact()
   session.turns.beginCommand(command)
   session.turns.compaction.requested = true
   try {

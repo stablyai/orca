@@ -14,6 +14,7 @@ if (process.platform === 'win32') {
 
 if (process.platform === 'linux') {
   runNodeScript('config/scripts/native-build/linux/build-wayland-clipboard.mjs')
+  runNodeScript('config/scripts/native-build/build-worktree-cow-clone.mjs')
   process.exit(0)
 }
 
@@ -32,7 +33,8 @@ if (process.env.TOPO_REUSE_MACOS_NATIVE_HELPERS === '1') {
     'native/menu-bar-macos/.build/release/Topo Menu Bar.app/Contents/MacOS/topo-menu-bar',
     'native/notification-status-macos/.build/release/topo-notification-status',
     'native/process-footprint-macos/.build/release/topo-process-footprint',
-    'native/socket-owner-macos/.build/release/topo-socket-owner'
+    'native/socket-owner-macos/.build/release/topo-socket-owner',
+    'native/worktree-cow-clone/.build/topo-worktree-cow-clone'
   ]
   if (cachedOutputs.every((rel) => existsSync(path.join(repoRoot, rel)))) {
     console.log('[native-build] reusing cached macOS native helpers')
@@ -70,7 +72,8 @@ const exitCodes = await Promise.all(
     'build:process-footprint-macos',
     'build:fan-control-macos',
     'build:menu-bar-macos',
-    'build:socket-owner-macos'
+    'build:socket-owner-macos',
+    'build:worktree-cow-clone'
   ].map((scriptName) => runPnpmScript(scriptName))
 )
 clearTimeout(forceTimer)

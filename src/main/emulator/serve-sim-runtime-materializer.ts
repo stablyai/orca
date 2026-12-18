@@ -76,6 +76,13 @@ function isMaterializedRuntimeCurrent(bundledPackageDir: string, versionDir: str
     return false
   }
   try {
+    // Keyed by Topo's version, so a build bundling another serve-sim under the same version must recopy.
+    const bundledManifest = readFileSync(join(bundledPackageDir, 'package.json'), 'utf8')
+    if (
+      bundledManifest !== readFileSync(join(nodeModulesDir, 'serve-sim', 'package.json'), 'utf8')
+    ) {
+      return false
+    }
     return bundledDependencyLinks(bundledPackageDir, nodeModulesDir).every(
       ({ linkPath, targetPath }) => realpathSync(linkPath) === realpathSync(targetPath)
     )

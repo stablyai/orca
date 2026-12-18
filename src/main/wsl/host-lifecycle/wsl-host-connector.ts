@@ -18,6 +18,7 @@ import { resolveWslDistroName } from '../discovery/wsl-distro-registry-id'
 import type { WslHostConnector, WslHostReachability } from './wsl-host-connector-contract'
 import { readWslDistroTopodPublicKey } from './wsl-host-ssh-topod-conflict'
 import { WslTopodConnectionManager } from '../topod/wsl-topod-connection'
+import { connectWslHostLiveness } from './wsl-host-liveness-connect'
 import type {
   WslTopodConnection,
   WslTopodConnectionDependencies
@@ -214,7 +215,7 @@ export function createWslHostConnector(options: {
           if (switchedOff) {
             throw new Error(switchedOff.message)
           }
-          return liveness.connect(distro, options)
+          return connectWslHostLiveness(liveness, distro, options, Boolean(noBoot))
         })
         .finally(() => {
           if (livenessConnects.get(key)?.promise === connected) {

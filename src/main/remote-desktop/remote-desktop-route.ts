@@ -50,7 +50,8 @@ export function resolveRemoteDesktopRoute(
   }
   const kind = classifyRemotePairingHostname(hostname)
   // VNC frames are unencrypted; only networks that already encrypt or stay local may carry them directly.
-  if (kind === 'tailscale' || kind === 'lan') {
+  // A CGNAT (vpn) address is how Tailscale's IPv4 peers show up.
+  if (kind === 'tailscale' || kind === 'vpn' || kind === 'lan') {
     return { ok: true, route: { kind: 'direct', host: hostname } }
   }
   if (kind === 'loopback') {

@@ -2,6 +2,11 @@ import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MobileNativeChatEventRow } from './MobileNativeChatEventRow'
 
+vi.mock('./MobileNativeChatEventSheet', () => ({
+  // Like the drawer, its content draws only while it shows.
+  MobileNativeChatEventSheet: ({ visible, children }: { visible: boolean; children: unknown }) =>
+    visible ? children : null
+}))
 vi.mock('react-native', () => ({
   Pressable: 'Pressable',
   StyleSheet: { create: (styles: unknown) => styles, hairlineWidth: 1 },

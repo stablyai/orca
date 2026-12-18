@@ -24,6 +24,7 @@ import { defaultWslTopodEnvironmentId } from './wsl-topod-deploy'
 import { requireConfirmedRunning } from './wsl-topod-connection-errors'
 import { WslTopodLivenessSupervisor } from './wsl-topod-liveness-supervisor'
 import { withStopFencedWslLivenessTransport } from './wsl-topod-liveness-transport'
+import { assertBackgroundStillRunning } from './wsl-topod-background-stop-fences'
 import { openWslTopodWatch, unverifiableWslTopodWatch } from './wsl-topod-watch'
 import { isWslHostIdleStopped } from '../host-lifecycle/wsl-host-idle-stop'
 
@@ -72,6 +73,7 @@ export function createWslTopodLivenessSupervisor(options: {
     deferUntilRunning: deferUntilWslDistroRunning,
     requireRunning: async (distro) =>
       requireConfirmedRunning(await readSettledConfirmedRunningWslDistros(distro), distro),
+    assertStillRunning: assertBackgroundStillRunning,
     // Liveness is background work: the holder may re-spawn only into a distro that runs (E9).
     ensureHolder: (distro) =>
       options.holder.ensureHeld(distro, {

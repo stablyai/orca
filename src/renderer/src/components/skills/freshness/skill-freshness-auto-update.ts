@@ -1,6 +1,4 @@
-import { toast } from 'sonner'
 import type {
-  BundledSkillInstallResult,
   BundledSkillPlan,
   BundledSkillPlanEntry
 } from '../../../../../shared/skills/bundled/bundled-skill-plan'
@@ -8,20 +6,15 @@ import {
   holdsCurrentBundledSkillCopy,
   isBundledSkillAutoUpdateOp
 } from '../../../../../shared/skills/bundled/bundled-skill-summary'
-import {
-  bundledSkillOpBackupPaths,
-  bundledSkillOpPublished
-} from '../../../../../shared/skills/bundled/bundled-skill-backup-refusal'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import {
   bundledSkillTargetKey,
   type BundledSkillTarget
 } from '@/lib/skills/runtime/bundled-skill-target'
-import { translate } from '@/i18n/i18n'
 import { autoUpdateBundledSkillsOnTarget } from '@/runtime/skills/bundled/runtime-bundled-skills-client'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { skillBackupDirectory } from '../../../../../shared/skills/bundled/bundled-skill-locations'
 import { skillHostLabel } from './skill-backup-location'
+import { reportPreservedEdits, reportUncertainOutcome } from './skill-update-backup-warnings'
 import { getSkillUpdateRun, runAutomaticSkillUpdate } from './skill-update-run-store'
 
 // Why per skill and observed bytes: a failed or raced update re-plans identically and must fall back to the nudge, without blocking other skills.
@@ -55,78 +48,6 @@ function attemptKey(targetKey: string, entry: BundledSkillPlanEntry): string | n
   }
   const observed = ops.map((op) => [op.path, op.observed])
   return `${targetKey}:${entry.name}@${entry.digest}:${JSON.stringify(observed)}`
-}
-
-function warnAboutEdits(title: string, description: string): void {
-  toast.warning(title, { description, duration: Number.POSITIVE_INFINITY })
-}
-
-/**
- * A write that raced the update is kept aside; never let that pass as a silent success. A copy
- * whose backup was refused (it is on another drive) stays where the result says, with the edits.
- */
-export function reportPreservedEdits(result: BundledSkillInstallResult | null): void {
-  for (const skill of result?.skills ?? []) {
-    for (const op of skill.ops) {
-      const keptPath = op.backupRefusal?.path ?? op.strandedPath
-      if (keptPath) {
-        warnAboutEdits(
-          translate(
-            'auto.components.skills.skillFreshnessAutoUpdate.strandedTitle',
-            "Topo couldn't back up your edits to {{value0}}",
-            { value0: skill.name }
-          ),
-          translate(
-            'auto.components.skills.skillFreshnessAutoUpdate.strandedDescription',
-            'Your edits are still in {{value0}}. Copy them somewhere safe before updating again.',
-            { value0: keptPath }
-          )
-        )
-      }
-      // Backups that finished still count beside a later refusal.
-      const published = bundledSkillOpPublished(op)
-      for (const backupPath of bundledSkillOpBackupPaths(op)) {
-        warnAboutEdits(
-          translate(
-            'auto.components.skills.skillFreshnessAutoUpdate.preservedTitle',
-            'Your edits to {{value0}} were saved separately',
-            { value0: skill.name }
-          ),
-          published
-            ? translate(
-                'auto.components.skills.skillFreshnessAutoUpdate.preservedDescription',
-                'Topo updated the skill and saved your edits to {{value0}}.',
-                { value0: backupPath }
-              )
-            : translate(
-                'auto.components.skills.skillFreshnessAutoUpdate.preservedBackupOnly',
-                'Topo saved your edits to {{value0}}.',
-                { value0: backupPath }
-              )
-        )
-      }
-    }
-  }
-}
-
-/** A lost or timed-out reply may follow a committed swap, so its backups must not go unmentioned. */
-export function reportUncertainOutcome(
-  target: BundledSkillTarget,
-  plan: Pick<BundledSkillPlan, 'homeDirectory'>
-): void {
-  warnAboutEdits(
-    translate(
-      'auto.components.skills.skillFreshnessAutoUpdate.uncertainTitle',
-      "Topo couldn't confirm the skill update on {{value0}}",
-      { value0: skillHostLabel(target) }
-    ),
-    // A backup refused across drives leaves the edited copy in the skills folder instead.
-    translate(
-      'auto.components.skills.skillFreshnessAutoUpdate.uncertainDescriptionKept',
-      "Topo may have updated skills on {{value0}} but couldn't confirm the result. If you edited a skill during the update, your copy is in {{value1}} or still in the skills folder.",
-      { value0: skillHostLabel(target), value1: skillBackupDirectory(plan.homeDirectory) }
-    )
-  )
 }
 
 /**
@@ -186,6 +107,7 @@ export function autoUpdateUnmodifiedSkills(
   const names = recordOnly ? marking.map(({ name }) => name) : started
   if (names.length > 0) {
     // The host re-plans under its locks and re-checks each location right before writing.
+    const hostLabel = skillHostLabel(target)
     void runAutomaticSkillUpdate(target, names, () =>
       autoUpdateBundledSkillsOnTarget(target, names, { recordOnly })
     )
@@ -195,7 +117,7 @@ export function autoUpdateUnmodifiedSkills(
         // A record-only call writes no skill, so its failure has nothing to warn about.
         () => {
           if (!recordOnly) {
-            reportUncertainOutcome(target, plan)
+            reportUncertainOutcome(hostLabel, plan.homeDirectory)
           }
         }
       )

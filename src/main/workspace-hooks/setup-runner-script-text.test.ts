@@ -188,7 +188,7 @@ describe('buildWindowsRunnerScript', () => {
     [
       'a set with trailing blanks',
       'set NODE_ENV=production  \nnpm run build',
-      ['call set NODE_ENV=production', CHECK, 'call npm run build', CHECK]
+      ['set NODE_ENV=production', CHECK, 'call npm run build', CHECK]
     ],
     [
       'a || fallback opened with a same-line rem',
@@ -204,11 +204,11 @@ describe('buildWindowsRunnerScript', () => {
       'set, cd and goto :eof',
       'set FOO=bar\nif not defined BAZ set BAZ=qux\ncd ..\necho %FOO% %BAZ%\ngoto :eof\necho not-here',
       [
-        'call set FOO=bar',
+        'set FOO=bar',
         CHECK,
-        'if not defined BAZ call set BAZ=qux',
+        'if not defined BAZ set BAZ=qux',
         CHECK,
-        'call cd ..',
+        'cd ..',
         CHECK,
         'call echo %FOO% %BAZ%',
         CHECK,
@@ -235,7 +235,7 @@ describe('buildWindowsRunnerScript', () => {
       [
         'for /f "delims=" %%v in (',
         "'echo v1'",
-        ') do call set VER=%%v',
+        ') do set VER=%%v',
         CHECK,
         'call echo ver=%VER%',
         CHECK
@@ -354,6 +354,18 @@ describe('buildWindowsRunnerScript', () => {
       ]
     ],
     ['@npm i\ncall npm ci', ['@call npm i', CHECK, 'call npm ci', CHECK]],
+    [
+      'pushd "100%% done" && set "BASE=%%home%%" && set/install.cmd',
+      ['pushd "100%% done" && set "BASE=%%home%%" && call set/install.cmd', CHECK]
+    ],
+    [
+      'CD /d "%TARGET%" && set /a X=13%%5 && cd/d',
+      ['CD /d "%TARGET%" && set /a X=13%%5 && call cd/d', CHECK]
+    ],
+    [
+      'set^foo.cmd && chdir"bar".cmd && pushd/test.cmd',
+      ['call set^foo.cmd && call chdir"bar".cmd && call pushd/test.cmd', CHECK]
+    ],
     ['iffy.exe "a b"', ['call iffy.exe "a b"', CHECK]],
     ['echo a ^^\necho b', ['call echo a ^^', CHECK, 'call echo b', CHECK]],
     ['(\n) else for x ) else for y', ['(', ') else for x ) else for y', CHECK]]
@@ -389,7 +401,7 @@ describe('buildWindowsRunnerScript', () => {
         'for /f "tokens=2 delims=:." %%c in (\'chcp\') do set /a topo_code_page=%%c\r\n' +
         'if defined topo_code_page chcp 65001 >nul\r\n' +
         'call :topo_setup_script\r\nchcp %topo_code_page% >nul & exit /b %errorlevel%\r\n' +
-        ':topo_setup_script\r\ncall cd "C:\\Users\\J\u00f6rg"\r\n' +
+        ':topo_setup_script\r\ncd "C:\\Users\\J\u00f6rg"\r\n' +
         'if errorlevel 1 (exit /b) else if not errorlevel 0 exit /b\r\n'
     )
   })

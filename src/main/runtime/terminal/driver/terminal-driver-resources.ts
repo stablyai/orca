@@ -46,6 +46,7 @@ import { RuntimeWorktreeRemovalInFlight } from '../../workspaces/removal/runtime
 import { ServeBrowserTabs } from '../../browser/headless/serve-browser-tabs'
 import { readBrowserTabBar } from '../../browser/tabs/browser-tab-listing'
 import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-bridge/remote-cli-browser-scope'
+import { peekDesktopBrowserBridgeRegistry } from '../../desktop-browser-bridge/desktop-browser-bridge-registry'
 import {
   ownsBrowserTabBarWorkspace,
   resolveBrowserHostWorkspaceSelector
@@ -216,6 +217,8 @@ export abstract class TopoRuntimeWithTerminalDrivers extends TopoRuntimeWithFitO
       isSharedBrowserWorkspace: (readWorkspace) => isSharedBotWorkspace(this.store, readWorkspace),
       getPairedDeviceName: (pairedDeviceId) => this.getPairedDeviceNameFn(pairedDeviceId),
       getRuntimeBrowserPageRegistry: () => getRuntimeBrowserPageRegistry(this),
+      getDesktopBrowserBridgeUnroutedReason: () =>
+        peekDesktopBrowserBridgeRegistry(this)?.unroutedReason() ?? null,
       resolveBrowserNetworkExecutionHost: (worktree) =>
         this.resolveBrowserNetworkExecutionHostForWorktree(worktree),
       getAuthoritativeWindowId: () => this.getAuthoritativeWindowId(),

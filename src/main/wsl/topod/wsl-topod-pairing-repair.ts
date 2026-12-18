@@ -16,6 +16,11 @@ import { notifyManagedTopodPairingRepaired } from '../../managed-server/lifecycl
 import type { WslTopodHostTarget } from './wsl-topod-host-target'
 import { type WslTopodHostTransport, createWslTopodHostTransport } from './wsl-topod-host-transport'
 import type { WslTopodPairingRecovery } from './wsl-topod-pairing-identity'
+import {
+  assertBackgroundStillRunning,
+  assertNoHeldBackgroundStop,
+  isBackgroundFenced
+} from './wsl-topod-background-stop-fences'
 
 type WslTopodHostAccess = { target: WslTopodHostTarget; connection: WslTopodHostTransport }
 
@@ -38,10 +43,19 @@ export function liveWslTopodPairingRepairDeps(
         distro: (await record(environment.id)).distro,
         label: environment.name
       }
-      return { target, connection: createWslTopodHostTransport({ target }) }
+      const connection = createWslTopodHostTransport({ target })
+      // A no-boot connect's repair runs after its deploy: its stop fence, still held, gates every
+      // wsl.exe here, loop or direct, so a terminate heard meanwhile can't boot it (E9). Only then:
+      // a gated transport notes its loop's exits as stops, which a user's transport never does.
+      if (isBackgroundFenced(target.distro)) {
+        connection.gateSpawns(() => assertNoHeldBackgroundStop(target.distro))
+      }
+      return { target, connection }
     },
     readReadiness: async (access) => {
       try {
+        // A dial the terminate killed may precede this repair: a background one re-proves first.
+        await assertBackgroundStillRunning(access.target.distro)
         return await readActiveManagedTopodReadiness(access)
       } finally {
         access.connection.dispose()

@@ -247,7 +247,14 @@ function HarnessSwitcherBody({
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
   // A live write in flight holds further picks, rail ones too, which it would drop.
   const writing = live.some((row) => pendingIds.has(row.id))
-  const pick: AgentLaunchPickerDropdownPick = (agent, draft, entry) => {
+  const pick: AgentLaunchPickerDropdownPick = (
+    agent,
+    draft,
+    entry,
+    _surface,
+    _permissionPicked,
+    modelPicked
+  ) => {
     if (writing) {
       return
     }
@@ -287,7 +294,7 @@ function HarnessSwitcherBody({
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
     // Applied once the pick is saved, so a refused one changes nothing.
-    const writes = liveHarnessPick(picked, live, entry)
+    const writes = liveHarnessPick(picked, live, entry, modelPicked)
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
       if (saved) {
         writes.forEach(([row, next]) => onSetOption(row, next))

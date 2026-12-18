@@ -31,11 +31,13 @@ function isTypedTextSourceRow(row: RowEntry): boolean {
 export function useWorkItemSourcePresentation(
   foundation: Foundation,
   options?: {
+    excludedBranchNames?: ReadonlySet<string>
     linearUrlIntent?: ReturnType<typeof parseBoundedSmartWorkspaceLinearIssueUrlIntent>
     linearUrlIntentOwnsInput?: boolean
     linearQuery?: string
   }
 ) {
+  const excludedBranchNames = options?.excludedBranchNames
   const {
     jiraSource,
     branches,
@@ -104,6 +106,7 @@ export function useWorkItemSourcePresentation(
         selectedRepoId: selectedRepo?.id ?? null,
         value
       }),
+      excludedBranchNames,
       githubItems: getVisibleHeldProviderResults({
         items: githubItems,
         value,
@@ -146,6 +149,7 @@ export function useWorkItemSourcePresentation(
     branches,
     branchResultsSource,
     debouncedQuery,
+    excludedBranchNames,
     githubItems,
     githubUrlIntent,
     gitlabSourceAvailable,

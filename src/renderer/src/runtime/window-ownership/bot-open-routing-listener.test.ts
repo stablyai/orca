@@ -7,6 +7,7 @@ import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { readHostBots, refreshBotHost } from '@/lib/bot-catalog'
 import { useAppStore } from '@/store'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { createGlobalSettingsFixture } from '../../../../shared/settings/global-settings-test-fixture'
 import type {
@@ -15,6 +16,7 @@ import type {
 } from '../../../../shared/window-ownership/bot-open-request'
 import * as routing from '@/components/terminal-pane/links/files/terminal-file-open-routing'
 import { applyBotOpenRequest } from './bot-open-routing-listener'
+import * as browser from '@/lib/browser/navigation/http-link-routing'
 
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', async (orig) =>
   (
@@ -39,6 +41,28 @@ vi.mock('@/components/terminal-pane/host-files/terminal-host-workspace-file', ()
 }))
 
 const home = 'folder:fw-cos'
+it('opens a routed web link once in the current home and rejects a stale home', async () => {
+  const open = vi.spyOn(browser, 'openOwnedHttpLink').mockReturnValue('topo-browser')
+  const request: BotOpenRequest = {
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'web', url: 'https://example.org/pull/7', background: false }
+  }
+  await applyBotOpenRequest(request)
+  expect(open).toHaveBeenCalledWith(
+    'https://example.org/pull/7',
+    expect.objectContaining({
+      worktreeId: home,
+      forceInApp: true,
+      sourceOwner: { kind: 'local' }
+    })
+  )
+  expect(toast.error).not.toHaveBeenCalled()
+  await applyBotOpenRequest({ ...request, homeWorkspaceKey: 'folder:stale' })
+  expect(open).toHaveBeenCalledTimes(1)
+  expect(toast.error).toHaveBeenCalledTimes(1)
+})
 const folder = makeFolderWorkspace({
   id: fixtureCos.folderWorkspaceId,
   name: 'Home',
@@ -68,6 +92,42 @@ afterEach(() => {
   vi.restoreAllMocks()
   vi.clearAllMocks()
   useAppStore.setState(useAppStore.getInitialState(), true)
+})
+
+it('blocks a local Item URL before it reaches a selected paired twin of the bot folder', async () => {
+  const call = vi.fn().mockRejectedValue(new Error('Unexpected paired request'))
+  vi.stubGlobal('api', {
+    ...window.api,
+    runtimeEnvironments: {
+      call,
+      prepareBrowserClientHostPlacement: async () => ({ kind: 'server' })
+    }
+  })
+  onTestFinished(() => {
+    vi.unstubAllGlobals()
+  })
+  const status = createCompatibleRuntimeStatusResponse('paired').result
+  useAppStore.setState({
+    activeWorktreeId: home,
+    activeWorkspaceExecutionHostId: 'runtime:paired',
+    folderWorkspaces: [
+      folder,
+      { ...folder, executionHostId: 'runtime:paired', folderPath: '/srv/bot' }
+    ],
+    runtimeStatusByEnvironmentId: new Map([['paired', { status, checkedAt: 1 }]])
+  })
+  await applyBotOpenRequest({
+    botId: fixtureCos.id,
+    hostId: 'local',
+    homeWorkspaceKey: home,
+    target: { kind: 'web', url: 'https://example.org/private', background: false }
+  })
+  await vi.waitFor(() =>
+    expect(toast.error).toHaveBeenCalledWith(expect.any(String), {
+      description: 'Link open was blocked.'
+    })
+  )
+  expect(call).not.toHaveBeenCalled()
 })
 
 async function expectFocusedFile(name: string, contentType: 'editor' | 'browser') {

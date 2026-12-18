@@ -1,13 +1,20 @@
+import { mkdtempSync, rmSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/topo-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
+import {
+  createCodexAccountRecord,
+  createManagedAuth,
+  encodeJwtPart
+} from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
 import {
@@ -542,3 +549,71 @@ it.each(skipCases)(
     })
   }
 )
+
+it('skips a Codex login whose access token lapsed months ago, but still admits one that lapsed recently', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'topo-resolver-codex-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  const DAY = 24 * HOUR
+  const jwt = (payload: Record<string, unknown>) =>
+    [encodeJwtPart({ alg: 'none' }), encodeJwtPart(payload), ''].join('.')
+  const account = (id: string, accessExpiresAt?: number) =>
+    createCodexAccountRecord(
+      id,
+      `${id}@example.test`,
+      id,
+      createManagedAuth(
+        root,
+        id,
+        JSON.stringify({
+          auth_mode: 'chatgpt',
+          tokens: {
+            account_id: id,
+            access_token: accessExpiresAt ? jwt({ exp: accessExpiresAt / 1000 }) : 'opaque',
+            refresh_token: 'fixture-refresh',
+            id_token: jwt({
+              email: `${id}@example.test`,
+              'https://api.openai.com/auth': { chatgpt_account_id: id, workspace_account_id: id }
+            })
+          }
+        })
+      )
+    )
+  const accounts = [
+    account('a'),
+    account('dead', NOW - 180 * DAY),
+    account('recent', NOW - DAY),
+    account('live', NOW + DAY)
+  ]
+  const resolve = (activeId: string, order: string[]) =>
+    resolveNextHostAccount({
+      provider: 'codex',
+      settings: {
+        codexManagedAccounts: accounts.filter((entry) => order.includes(entry.id)),
+        providerAccountOrder: { codex: order }
+      },
+      observations: undefined,
+      cooldowns: undefined,
+      launchEnv: {},
+      activeAccount: { id: activeId, home: join(root, 'codex-accounts', activeId, 'home') },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      now: NOW
+    })
+  try {
+    await expect(resolve('a', ['a', 'dead', 'recent', 'live'])).resolves.toEqual({
+      candidate: { id: 'recent', label: 'recent@example.test' }
+    })
+    await expect(resolve('recent', ['a', 'recent', 'live', 'dead'])).resolves.toEqual({
+      candidate: { id: 'live', label: 'live@example.test' }
+    })
+    await expect(resolve('live', ['live', 'a'])).resolves.toEqual({
+      candidate: { id: 'a', label: 'a@example.test' }
+    })
+    await expect(resolve('a', ['a', 'dead'])).resolves.toEqual({
+      reason: 'not-signed-in',
+      skipped: [{ id: 'dead', reason: 'notSignedIn' }]
+    })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

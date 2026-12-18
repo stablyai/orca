@@ -208,6 +208,8 @@ describe('desktop: a server removed outside Settings stops redialing', () => {
     remove('same')
     await vi.waitFor(() => expect(fixture.held().has('same')).toBe(false), { timeout: 5_000 })
     await writeAndScan(() => saved.set('same', 2))
+    // Wait for the registry watch to open status for the re-added server before asserting socket reuse.
+    await vi.waitFor(() => expect(fixture.held().has('same')).toBe(true), { timeout: 5_000 })
 
     await expectStaysConnected('same')
   })

@@ -1,6 +1,6 @@
 import { TopoRuntimeWithMaybeHydrateHeadlessFromRenderer } from './headless-terminal-hydration'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
-import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { getLoadedHeadlessEmulator } from '../../../daemon/emulation/headless-emulator-loader'
 import { shouldForwardHeadlessTerminalQueryReply } from './headless-terminal-query-reply-policy'
 import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
 import { getTerminalViewAttributes } from '../view/terminal-view-attribute-store'
@@ -49,6 +49,7 @@ export abstract class TopoRuntimeWithCreatePtyHeadlessTerminalState extends Topo
     // When the owning daemon holds authoritative scrollback, avoid duplicating 5,000 rows (~5.7 MiB/terminal) in main.
     const providerOwnsScrollback =
       this.ptyController?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true
+    const HeadlessEmulator = getLoadedHeadlessEmulator()
     const emulator = new HeadlessEmulator({
       cols: dims.cols,
       rows: dims.rows,

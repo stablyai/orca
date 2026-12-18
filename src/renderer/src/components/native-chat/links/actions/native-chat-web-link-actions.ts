@@ -13,11 +13,14 @@ import {
   type HttpLinkDestination
 } from '@/lib/browser/navigation/http-link-destinations'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
+import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
+import type { NativeChatFileLinkContext } from './native-chat-file-link-context'
 
 export type NativeChatWebLinkDeps = {
   worktreeId: string
   sourceTabId?: string | null
   sourceOwner: HttpLinkSourceOwner
+  openWebInOwnerWindow?: NativeChatFileLinkContext['openWebInOwnerWindow']
   destinations: HttpLinkActionDestinations
   /** Off: a plain click opens the routed destination outright, as it did before actions existed. */
   actionsEnabled: boolean
@@ -38,10 +41,17 @@ type ChatLinkMouseEvent = Pick<
 
 export function openNativeChatWebLink(
   url: string,
-  deps: Pick<NativeChatWebLinkDeps, 'worktreeId' | 'sourceOwner' | 'sourceTabId'>,
+  deps: Pick<
+    NativeChatWebLinkDeps,
+    'worktreeId' | 'sourceOwner' | 'sourceTabId' | 'openWebInOwnerWindow'
+  >,
   destination: HttpLinkDestination | undefined,
   openInSourceGroup = false
 ): void {
+  if (destination === 'topo' && !openInSourceGroup && deps.openWebInOwnerWindow?.(url)) {
+    beginLinkOpenRequest()
+    return
+  }
   openRoutedHttpLink(url, {
     worktreeId: deps.worktreeId,
     ...(deps.sourceTabId ? { sourceTabId: deps.sourceTabId } : {}),

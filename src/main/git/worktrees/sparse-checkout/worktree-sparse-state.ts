@@ -91,7 +91,7 @@ const GIT_CONFIG_SECTION_HEADER = /^\[\s*([A-Za-z0-9.-]+)(\s+"(?:[^"\\]|\\.)*")?
 const GIT_CONFIG_ASSIGNMENT = /^([A-Za-z][A-Za-z0-9-]*)\s*(?:=\s*(.*))?$/
 
 // `section` and `key` must be lowercase: git config names are case-insensitive.
-function parseGitConfigFlag(
+export function parseGitConfigFlag(
   configContent: string,
   section: string,
   key: string

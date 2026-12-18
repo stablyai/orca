@@ -1,14 +1,35 @@
 import { afterEach, describe, expect, it } from 'vitest'
+import {
+  claudeDispatchMessageContent,
+  claudeDispatchInvokesSlashCommand
+} from '../../../../claude/structured/dispatch/claude-structured-dispatch-content'
+import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import {
+  automationResultNoteBody,
+  automationResultNoteClientMessageId
+} from '../../../../../shared/bots/bot-automation-result-note'
+import { projectQueuedMessageCards } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import { chatThatTookIt } from '../../../../bots/bot-automation-sessions'
+import { deliver, botMessageBody, type BotRunFields } from '../../../../bots/bot-chat-delivery'
+import { lookAroundPrompt } from '../../../../bots/bot-look-around-prompt'
+import { tidyUpPrompt } from '../../../../bots/bot-memory-tidy-up'
+import { tidyUpOpsPrompt } from '../../../../bots/bot-memory-tidy-up-ops-prompt'
+import { personSentAfter } from '../../../agent-session-journal/journal-sql-reads'
+import { createTestParams } from './structured-agent-session-create.test-fixture'
+import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
+import { messageWords } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import type { AgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_NOW,
+  hostTestOperationId,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD
 } from './structured-agent-session-host-test-data.test-fixture'
 import {
   createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER,
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
@@ -46,7 +67,10 @@ async function providerTurn(
       ...(outcome ? { outcome } : {}),
       ...(state === 'running' ? { state } : { state, completedAt: HOST_TEST_NOW })
     },
-    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+    {
+      fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence,
+      turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
   )
 }
 
@@ -135,4 +159,269 @@ describe("another agent's mail after a failed turn", () => {
     await eventually(async () => expect(await rig.queuePause()).toEqual({ reason: 'stopped' }))
     expect(await rig.handoff(followUp)).toBeUndefined()
   })
+})
+
+const run = {
+  memorySource: 'Automation Daily',
+  automationRun: {
+    runId: 'run-1',
+    automation: {
+      id: 'auto-1',
+      name: 'Daily',
+      enabled: true,
+      nextRunAt: 0,
+      updatedAt: 0,
+      dtstart: 0,
+      rrule: 'FREQ=DAILY',
+      workspaceId: 'folder:f1'
+    },
+    trigger: 'scheduled',
+    instructionsLength: 5
+  }
+} satisfies BotRunFields
+
+function relay(messageId: string, fields: BotRunFields) {
+  return deliver(rig.host, rig.host, 'bot-1', SESSION, 'check', undefined, { ...fields, messageId })
+}
+
+async function received(id: string) {
+  const inputs = () => rig.dispatch.mock.calls.filter(([call]) => call.clientMessageId === id)
+  await eventually(() => expect(inputs()).toHaveLength(1))
+  return messageWords(inputs()[0]![0].body)
+}
+
+async function publishedCards() {
+  const page = await rig.host.history({ sessionId: SESSION, direction: 'tail' })
+  if (!page.ok) {
+    throw new Error('history refused')
+  }
+  return projectQueuedMessageCards(page.page.queuedMessages, [], {
+    queuePaused: !!page.page.queuePause,
+    agentWorking: true
+  })
+}
+
+it.each(['resume', 'relay'])(
+  'runs past a stopped draft and releases it only on %s',
+  async (release) => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    const { working, followUp } = await personQueued()
+    const baseline = (await rig.submission(working))!.handedOverAt!
+    const body = botMessageBody('withdrawn before handover')
+    const withdrawn = hostTestOperationId()
+    await journal().appendSubmission({
+      clientMessageId: withdrawn,
+      fence: 1,
+      origin: 'client',
+      source: { kind: 'user' },
+      handoverRecorded: true,
+      body,
+      payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
+    })
+    expect(await rig.stop()).toMatchObject({ ok: true })
+    await providerTurn(working, 'interrupted')
+    await eventually(async () => expect(await rig.queuePause()).toEqual({ reason: 'stopped' }))
+    expect((await rig.submission(withdrawn))?.rejection).toMatchObject({ neverReachedAgent: true })
+    const first = hostTestOperationId()
+    const pending = relay(first, run)
+    expect(await received(first)).toMatch(/Topo sent this automation run[\s\S]*check/)
+    expect(await rig.queuePause()).toEqual({ reason: 'stopped' })
+    await rig.settleAccepted(first, 'daily')
+    await pending
+    expect((await rig.submission(first))?.source).toBeUndefined()
+    await providerTurn(first, 'running')
+    expect(await rig.queuePause()).toEqual({ reason: 'stopped' })
+    const next = hostTestOperationId()
+    const weekly =
+      release === 'relay'
+        ? { ...run, automationRun: { ...run.automationRun, runId: 'run-2' } }
+        : { memorySource: 'Automation Weekly' }
+    expect((await relay(next, weekly)).outcome.kind).toBe('queued')
+    expect(await journal().queuedMessages.get(next)).toMatchObject({ unattended: true })
+    if (release === 'relay') {
+      expect(await publishedCards()).toMatchObject([{ messageId: followUp, hold: 'queue-paused' }])
+    } else {
+      await journal().appendItem(
+        { provider: 'topo', clientMessageId: automationResultNoteClientMessageId('previous') },
+        automationResultNoteBody({
+          automationId: 'daily',
+          automationName: 'Daily',
+          botName: 'Scout',
+          runId: 'previous',
+          trigger: 'schedule',
+          outcome: 'finished',
+          result: 'reports are ready',
+          at: HOST_TEST_NOW
+        }),
+        {
+          fence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence,
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE
+        }
+      )
+    }
+    await providerTurn(first, 'completed')
+    await eventually(async () => expect((await rig.handoff(next))?.handedOverAt).toBeDefined())
+    const second = await rig.handoffId(next)
+    const update = await received(second)
+    expect(update).toContain(
+      release === 'relay' ? 'Topo sent this automation run' : 'Topo sent this background update'
+    )
+    expect(update).not.toContain('reports are ready')
+    expect(update).not.toContain('withdrawn before handover')
+    await rig.settleAccepted(second, 'weekly')
+    await providerTurn(second, 'completed')
+    expect(await journal().reads.latestPersonAcceptedAt()).toBe(baseline)
+    expect(await personSentAfter(journal().reads, baseline)).toBe(false)
+    expect(await rig.queuePause()).toEqual({ reason: 'stopped' })
+    expect(await rig.handoff(followUp)).toBeUndefined()
+    if (release === 'resume') {
+      expect(
+        await rig.host.queuedMessagesResume(QUEUED_RIG_CALLER, {
+          envelope: {
+            ...rig.envelope({}, 'agentSession.queuedMessagesResume', hostTestOperationId()),
+            expectedRuntimeFence: rig.store.requireWritableRecord(SESSION).lease.runtimeFence
+          }
+        })
+      ).toMatchObject({ ok: true })
+    } else {
+      const human = hostTestOperationId()
+      const sent = relay(human, { images: [{ path: '/fixture/image.png' }], quoted: [[0, 2]] })
+      expect(await received(human)).toBe('check')
+      await rig.settleAccepted(human, 'human')
+      await sent
+      await providerTurn(human, 'completed')
+      expect(await personSentAfter(journal().reads, baseline)).toBe(true)
+    }
+    await eventually(async () => expect((await rig.handoff(followUp))?.handedOverAt).toBeDefined())
+    const released = await received(await rig.handoffId(followUp))
+    expect(released).toContain('then fix the tests')
+    if (release === 'resume') {
+      expect(released).toContain('reports are ready')
+      expect(released).toContain('withdrawn before handover')
+    }
+    expect(await rig.queuePause()).toBeNull()
+  }
+)
+
+it.each(['stop', 'restart'])(
+  'keeps Resume for a lone automation queued before %s',
+  async (hold) => {
+    rig = await createQueuedMessageTestRig({ restartable: true })
+    const working = await rig.workingSend()
+    await rig.settleAccepted(working, 'working')
+    await providerTurn(working, 'running')
+    const id = hostTestOperationId()
+    expect((await relay(id, run)).outcome.kind).toBe('queued')
+    if (hold === 'restart') {
+      await rig.restartHostProcess()
+    } else {
+      expect(await rig.stop()).toMatchObject({ ok: true })
+      await providerTurn(working, 'interrupted')
+    }
+    const reason = hold === 'restart' ? 'restarted' : 'stopped'
+    expect(await publishedCards()).toMatchObject([{ messageId: id, hold: 'queue-paused' }])
+    expect(await rig.queuePause()).toEqual({ reason })
+    expect(await journal().queuedMessages.get(id)).toMatchObject({
+      state: 'waiting',
+      unattended: true
+    })
+    const result = await mail()
+    await received(result.sent!)
+    await rig.settleAccepted(result.sent!, 'report')
+    expect(await rig.queuePause()).toEqual({ reason })
+    expect(await rig.handoff(id)).toBeUndefined()
+    expect(await rig.resume()).toMatchObject({ ok: true })
+    await eventually(async () => expect((await rig.handoff(id))?.handedOverAt).toBeDefined())
+    expect(await received(await rig.handoffId(id))).toContain('Topo sent this automation run')
+  }
+)
+
+it('returns a run with its own id after failed startup', async () => {
+  rig = await createQueuedMessageTestRig()
+  const sessionId = 'session-failed-start'
+  rig.failNextStart(new AgentSessionAcquisitionRefusal('Offline', 'notSignedIn'))
+  const firstMessage = {
+    clientMessageId: hostTestOperationId(),
+    body: botMessageBody('check', run)
+  }
+  expect(
+    await rig.host.create(
+      { callerKey: 'bot:scout' },
+      createTestParams(firstMessage, {}, sessionId),
+      { firstMessage }
+    )
+  ).toMatchObject({ ok: true })
+  await eventually(async () =>
+    expect(
+      await rig.journal(sessionId).queuedMessages.get(firstMessage.clientMessageId)
+    ).toMatchObject({ state: 'returned', unattended: true, body: { origin: 'automation-run' } })
+  )
+})
+
+it('attributes bot openings and preserves human openings and pre-registration cancellation', async () => {
+  rig = await createQueuedMessageTestRig({ restartable: true })
+  async function open(name: string, text: string, bot = true, cancelled = false) {
+    const sessionId = `session-${name}`
+    const clientMessageId = hostTestOperationId()
+    const firstMessage = { clientMessageId, body: botMessageBody(text) }
+    const result = await rig.host.create(
+      { callerKey: bot ? 'bot:scout' : 'client-1' },
+      createTestParams(firstMessage, {}, sessionId),
+      { firstMessage, beforeDelivery: () => !cancelled }
+    )
+    expect(result).toMatchObject({ ok: true })
+    const submission = await rig.submission(clientMessageId, sessionId)
+    expect(submission?.origin).toBe(bot ? 'host' : 'client')
+    expect(submission?.source).toEqual(bot ? undefined : { kind: 'user' })
+    if (cancelled) {
+      expect(submission?.dispatchState).toBe('rejected')
+      expect(submission?.handedOverAt).toBeUndefined()
+    } else {
+      expect(await received(clientMessageId)).toContain(
+        bot ? 'Topo started this background run' : 'hello'
+      )
+    }
+  }
+  await open(
+    'look',
+    lookAroundPrompt({ focus: '', history: { open: [], started: [], dismissed: [] } })
+  )
+  await open('tidy', tidyUpPrompt({ memory: '', files: [], chats: [], today: '2026-12-14' }))
+  await open('ops', tidyUpOpsPrompt({ snapshot: [], files: [], chats: [] }))
+  await open('human', 'hello', false)
+  await open('withdraw', 'never send', true, true)
+})
+
+it('refuses a run while the queue still has room for a person', async () => {
+  rig = await createQueuedMessageTestRig()
+  await rig.workingSend()
+  for (let i = 0; i < 4; i++) {
+    expect(await rig.send('x'.repeat(200_000), 'queue-if-active').result).toMatchObject({
+      ok: true
+    })
+  }
+  const refused = await relay(hostTestOperationId(), run)
+  expect(refused.outcome).toMatchObject({
+    kind: 'refused',
+    refusal: { details: { reason: 'queueTooLarge' } }
+  })
+  expect(() => chatThatTookIt(refused)).toThrow()
+  expect((await relay(hostTestOperationId(), {})).outcome.kind).toBe('queued')
+})
+
+it('preserves a scheduled Claude command verbatim without making it personal', async () => {
+  rig = await createQueuedMessageTestRig({ agent: 'claude' })
+  const id = hostTestOperationId()
+  const pending = deliver(rig.host, rig.host, 'bot-1', SESSION, '/recap', undefined, {
+    ...run,
+    automationRun: { ...run.automationRun, instructionsLength: 6 },
+    messageId: id
+  })
+  await received(id)
+  const content = await claudeDispatchMessageContent(rig.dispatch.mock.calls[0]![0].body)
+  expect(claudeDispatchInvokesSlashCommand(content)).toBe(true)
+  expect(content).toEqual([{ type: 'text', text: '/recap' }])
+  await rig.settleAccepted(id, 'recap')
+  await pending
+  expect(await journal().reads.latestPersonAcceptedAt()).toBeNull()
 })

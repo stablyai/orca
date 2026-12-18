@@ -21,6 +21,7 @@ import {
   useManagedServerUpdate
 } from './host-managed-server-update'
 import { hasReachedAppVersion } from '../../../../../src/shared/app-lifecycle/identity/app-version'
+import { isRemoteServerCurrentButOlderThanClient } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
 import {
   discardHostTopoUpdate,
   downloadHostTopoUpdate,
@@ -91,6 +92,8 @@ function RelayedServerRow(props: {
   host: MobileRelayHost
   updateKey: string
   online: boolean
+  computerVersion: string | null
+  computerName: string
   update: HostTopoUpdate
   onOpenSheet: (key: string, name: string) => void
 }) {
@@ -103,7 +106,29 @@ function RelayedServerRow(props: {
   const entry = props.update.entry
   // Until its sheet closes, a finished update reads as done, like the sheet over it.
   if (entry?.phase === 'updated' || entry?.phase === 'current') {
-    const reached = entry.currentVersion ?? installed
+    const reached = entry.currentVersion?.trim() || installed
+    if (
+      isRemoteServerCurrentButOlderThanClient({
+        phase: entry.phase,
+        currentVersion: reached || null,
+        clientVersion: entry.clientVersion ?? props.computerVersion
+      })
+    ) {
+      const computerName = props.computerName.trim()
+      return (
+        <ListRow
+          title={props.host.label}
+          leading={<Server size={18} color={colors.textPrimary} />}
+          subtitle={reached}
+          subtitleNote={{
+            text: computerName
+              ? t('host.updates.olderThanHost', 'Older than {{host}}', { host: computerName })
+              : t('host.updates.olderThanClient', 'Older than this app'),
+            color: colors.textSecondary
+          }}
+        />
+      )
+    }
     return (
       <ListRow
         title={props.host.label}
@@ -371,6 +396,8 @@ export function useHostServerUpdates(props: {
         hostName={open?.name ?? ''}
         update={sheetUpdate}
         online={online}
+        clientVersion={props.computerVersion}
+        clientName={props.computerName}
         onClose={close}
         onDownload={() => open && void downloadHostTopoUpdate(connections, open.key, open.name)}
         onRecheck={() => open && void recheckHostTopoUpdate(connections, open.key, open.name)}

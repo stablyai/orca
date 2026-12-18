@@ -45,7 +45,7 @@ export function tidyUpOpsPrompt(input: {
 }): string {
   const { topics, archive } = memoryFilesText(input.files)
   return [
-    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. You have no tools in this run: everything you need is below, and Topo applies your reply.`,
+    `${TIDY_UP_PROMPT_OPENING} using your chats since your last tidy-up. Topo started this background run. You have no tools in this run: everything you need is below, and Topo applies your reply.`,
     '',
     'Your MEMORY.md is below as numbered lines, each starting with its ref, like L12#a3f9. Reply with only one JSON array of operations on those refs. Topo checks each one and skips any that do not fit. Reply [] if nothing should change.',
     '',

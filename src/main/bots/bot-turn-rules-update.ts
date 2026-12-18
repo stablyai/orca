@@ -19,7 +19,7 @@ export const botRulesKey = (rules: { block: string; name: string }): string =>
   fingerprint(`${KEY_VERSION}\n${rulesText(rules)}`)
 
 const COPY =
-  '[Topo rules update: your name and the Tools and Rules below replace the earlier ones in your instructions; nothing else changes.]'
+  '[Topo rules update: your name and the Topo instructions below replace all earlier Topo instructions (its Tools and Rules sections, or everything before SOUL.md); SOUL.md, MEMORY.md and the request are unchanged.]'
 
 /** What a launch knows of the block. */
 export type BotLaunchedRules = {

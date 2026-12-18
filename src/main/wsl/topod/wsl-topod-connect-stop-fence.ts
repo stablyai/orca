@@ -9,6 +9,8 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { WslDistroNotRunningError } from './wsl-topod-connection-errors'
 import type { WslTopodDeployOptions } from './wsl-topod-launch-contract'
+import { guardTransportCommands } from './wsl-topod-transport-guard'
+import { holdBackgroundStopFence, noteUserConnectRunning } from './wsl-topod-background-stop-fences'
 
 // A previous run's holder has no exit listener here; its process-table row is polled instead.
 export const ADOPTED_HOLDER_POLL_MS = 1_000
@@ -84,23 +86,18 @@ export function fenceTransportOnStop<T extends TopodHostTransport>(
   if ('gateSpawns' in transport && typeof transport.gateSpawns === 'function') {
     fence.onDispose(transport.gateSpawns(fence.assertNotStopped))
   }
-  const guarded =
-    <A extends unknown[], R>(run: (...args: A) => Promise<R>) =>
-    async (...args: A): Promise<R> => {
-      fence.assertNotStopped()
-      return run.apply(transport, args)
-    }
-  const overrides: PropertyDescriptorMap = {
-    exec: { value: guarded(transport.exec) },
-    writeFile: { value: guarded(transport.writeFile) },
-    uploadDirectory: { value: guarded(transport.uploadDirectory) }
+  return guardTransportCommands(transport, fence.assertNotStopped)
+}
+
+/** Runs a background sequence on `distro` holding a stop fence for it until `run` settles. */
+export async function whileBackgroundFenced<T>(distro: string, run: () => Promise<T>): Promise<T> {
+  const fence = openWslConnectStopFence(distro)
+  holdBackgroundStopFence(distro, fence)
+  try {
+    return await run()
+  } finally {
+    fence.dispose()
   }
-  const { execWithClosedStdin } = transport
-  if (execWithClosedStdin) {
-    overrides.execWithClosedStdin = { value: guarded(execWithClosedStdin) }
-  }
-  // Delegate rather than spread so prototype methods (and dispose) survive.
-  return Object.create(transport, overrides)
 }
 
 /** A holder spawn re-checks the fence too: it would boot a distro stopped since the check. */
@@ -126,7 +123,10 @@ export function fenceHolderOnStop(
   }
 }
 
-/** The deploy's transport, holder and re-check; a no-boot connect (with `requireRunning`) fences them. */
+/**
+ * The deploy's transport, holder and re-check; a no-boot connect (with `requireRunning`) fences them
+ * and holds its fence until `dispose`, which the connect calls once it ends.
+ */
 export function wslConnectDeploySpawns(
   distro: string,
   transport: TopodHostTransport,
@@ -140,6 +140,8 @@ export function wslConnectDeploySpawns(
     WslTopodDeployOptions,
     'holder' | 'createTransport' | 'requireRunning' | 'requireInstalled'
   >
+  /** Held until the whole connect ends (`dispose`), not just its deploy; null for a user connect. */
+  fence: WslConnectStopFence | null
   dispose: () => void
 } {
   // Why here: the launch connect's install refusal rides with its other no-boot deploy options.
@@ -147,10 +149,14 @@ export function wslConnectDeploySpawns(
   if (!requireRunning) {
     return {
       options: { holder, createTransport: () => transport, ...installed },
-      dispose: () => {}
+      fence: null,
+      // A user connect may boot the distro: a background sequence's held fence must not refuse the
+      // dials it shares with it (the listener) meanwhile.
+      dispose: noteUserConnectRunning(distro)
     }
   }
   const fence = openWslConnectStopFence(distro)
+  holdBackgroundStopFence(distro, fence)
   return {
     options: {
       holder: holder ? fenceHolderOnStop(holder, fence) : holder,
@@ -161,6 +167,7 @@ export function wslConnectDeploySpawns(
       },
       ...installed
     },
+    fence,
     dispose: fence.dispose
   }
 }

@@ -235,8 +235,8 @@ export function botGroupTurnContinued(
 }
 
 /** Any host send naming no sender and not a queued card: in a group seat, Topo's own continue of
- *  the work before it (after a usage limit or a restart, an idle compaction). Room deliveries name
- *  the person and mail its sender, so neither matches. */
+ *  the work before it (after a usage limit or a restart, an idle compaction). Room posts name the
+ *  person or omit origin, and mail names its sender. */
 export const botGroupTopoContinue = (
   submission: Pick<AgentJournalSubmission, 'origin' | 'source' | 'queuedMessageId'>
 ): boolean =>

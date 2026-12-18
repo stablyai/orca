@@ -477,3 +477,33 @@ it('makes an uncertain command turn unverifiable without manufacturing a failure
   expect(f.item('topo:command-turn%3Acommand')?.body).toMatchObject({ state: 'unverifiable' })
   expect(f.item('topo:command-result%3Acommand')).toBeUndefined()
 })
+
+it('keeps an unsent direct automation after restart without claiming a personal send', () => {
+  const f = fixture()
+  f.admit('daily', {
+    origin: 'host',
+    source: undefined,
+    body: { ...message('check'), origin: 'automation-run' }
+  })
+  const through = f.head()
+  f.restart()
+  f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'hostRestarted' } }, through)
+  expect(f.card('daily')).toMatchObject({
+    state: 'waiting',
+    unattended: true,
+    body: { origin: 'automation-run' }
+  })
+})
+
+it("keeps a room handoff unsent at restart as an unattended card, but not Topo's continue", () => {
+  const f = fixture()
+  f.admit('handoff', { origin: undefined, source: undefined })
+  f.admit('continue', { origin: 'host', source: undefined })
+  const through = f.head()
+  f.restart()
+  f.recover({ kind: 'hold-unsent', fence: 1, hold: { cause: 'hostRestarted' } }, through)
+  const card = f.card('handoff')!
+  expect(card).toMatchObject({ state: 'waiting', unattended: true })
+  expect(f.attempt('handoff')?.admittedPersonal).toBe(false)
+  expect(f.card('continue')).toBeUndefined()
+})

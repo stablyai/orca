@@ -43,6 +43,8 @@ export type WslTopodLivenessDependencies = {
   hasUserVisibleWork: (distro: string) => boolean | Promise<boolean>
   /** E9: recovery reconnects only into a distro confirmed running right before it spawns. */
   requireRunning?: (distro: string) => Promise<boolean>
+  /** Throws when a background sequence on `distro` heard, or now proves, a stop (recovery's arm). */
+  assertStillRunning?: (distro: string) => Promise<void>
   deferUntilRunning: (distro: string, key: string, task: () => unknown) => (() => void) | void
   /** C3's `ensureHeld`; called only while the distro is confirmed running, so it never boots. */
   ensureHolder?: (distro: string) => Promise<unknown>
@@ -122,6 +124,26 @@ export function deferSupervisedUntilRunning(
   entry.cancelDeferral = deps.wasIdleStopped?.(entry.distro)
     ? null
     : (deps.deferUntilRunning(entry.distro, `wsl-topod-liveness:${entry.key}`, verify) ?? null)
+}
+
+/**
+ * A confirmed stop: publish it once (holder and watch exit together), retire the listener, and
+ * stay down, even with visible work, until the user or a running distro (E9).
+ */
+export async function retireStoppedSupervised(
+  entry: Supervised,
+  deps: Pick<WslTopodLivenessDependencies, 'manager' | 'wasIdleStopped' | 'deferUntilRunning'>,
+  publish: (status: WslTopodConnectionStatus) => void,
+  verify: () => unknown
+): Promise<void> {
+  disarmSupervised(entry)
+  if (entry.state !== 'distro-stopped') {
+    publish({ state: 'distro-stopped', terminals: 'exited', recovering: false })
+  }
+  // Read before the retire: a connect starting during it must make the deferred verify a no-op.
+  const { generation } = entry
+  await deps.manager.retireListener(entry.distro)
+  deferSupervisedUntilRunning(entry, deps, () => entry.generation === generation && verify())
 }
 
 // Covers the exit settle and the re-read after it, with room for a slow running-list read.

@@ -1,4 +1,10 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import { deliver } from '../../../../../../bots/bot-chat-delivery'
+import { sendRunAgain } from '../../../bots-run-send-again'
+import { deliverTurn } from '../../../../../../bots/bot-group-delivery'
+import { makeBot } from '../../../../../../bots/bot-finished-chat-close.test-fixture'
+import { messageWords } from '../../../../../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { eventually } from '../../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { createOrchestrationRpcHarness } from '../../rpc-test-harness'
 import { runtimeBotGroups } from '../../../../../../bots/bot-group-runtime'
 import type { BotGroupTurn } from '../../../../../../../shared/bots/bot-group'
@@ -451,3 +457,124 @@ it.each([
     )
   }
 )
+
+it('keeps each room wake on its own operation without making it a personal send', async () => {
+  const { current, groups, owner, continueId, scope } = await roomTurnThenContinue()
+  await writeLeadTurn(current, 'continue-turn', 'completed', continueId)
+  vi.spyOn(groups.runtime.bots, 'enabled').mockReturnValue(true)
+  vi.spyOn(groups.runtime.bots, 'list').mockReturnValue([{ ...makeBot(), id: 'lead' }])
+  const automationRun = {
+    runId: 'daily',
+    automation: {
+      id: 'a',
+      name: 'Daily',
+      bot: { botId: 'lead' },
+      enabled: true,
+      nextRunAt: 0,
+      updatedAt: 0,
+      dtstart: 0,
+      rrule: 'FREQ=DAILY',
+      workspaceId: 'folder:f1'
+    },
+    trigger: 'scheduled' as const,
+    instructionsLength: 5
+  }
+  vi.spyOn(groups.runtime, 'listAutomationRuns').mockReturnValue([
+    {
+      id: 'daily',
+      automationId: 'a',
+      title: 'Daily',
+      scheduledFor: 0,
+      status: 'dispatched',
+      trigger: 'scheduled',
+      workspaceId: 'folder:f1',
+      sessionKind: 'chat',
+      chatSessionId: null,
+      terminalSessionId: null,
+      terminalPaneKey: null,
+      terminalPtyId: null,
+      outputSnapshot: null,
+      precheckResult: null,
+      usage: null,
+      error: null,
+      startedAt: null,
+      dispatchedAt: null,
+      createdAt: 0
+    }
+  ])
+  for (const kind of ['owner', 'run', 'replay', 'mention'] as const) {
+    const id = hostTestOperationId()
+    const turn = leadTurn(id)
+    const post = groups.store.append(
+      {
+        id: kind,
+        groupId: 'room',
+        createdAt: 2,
+        turns: [turn],
+        text: 'check',
+        ...(kind === 'mention'
+          ? {
+              author: { kind: 'bot' as const, id: 'other', name: 'Engineer' },
+              mentioned: true,
+              requester: { id: 'other', name: 'Engineer' },
+              rootRequestId: owner.id,
+              rootSequence: owner.sequence
+            }
+          : { author: { kind: 'owner' as const }, ...(kind === 'owner' ? {} : { automationRun }) })
+      },
+      new Map([[id, '']])
+    )
+    const sent = deliverTurn(groups, post, turn, kind === 'run' ? { automationRun } : undefined)
+    const input = () =>
+      current.dispatch.mock.calls.find(([call]) => call.clientMessageId === id)?.[0]
+    await eventually(() => expect(input()).toBeDefined())
+    const words = messageWords(input()!.body)
+    if (kind === 'mention') {
+      expect(words).toContain('Engineer mentioned you')
+      expect(words).toContain(owner.text)
+    } else if (kind !== 'owner') {
+      expect(words).toContain('automation "Daily"')
+    }
+    await current.settleAccepted(id, kind)
+    expect(await sent).toBeDefined()
+    expect((await current.submission(id))?.source?.kind).toBe(kind === 'owner' ? 'user' : undefined)
+    await writeLeadTurn(current, kind, 'running', id)
+    expect(await groups.captureLiveOperation(COORD)).toBe(id)
+    await expect(scope({ rootItemId: agentJournalSubmissionKey(id) })).resolves.toMatchObject({
+      rootRequestId: kind === 'mention' ? owner.id : post.id,
+      operationId: id
+    })
+    await writeLeadTurn(current, kind, 'completed', id)
+  }
+  const id = hostTestOperationId()
+  await current.journal().appendItem(
+    { provider: 'topo', clientMessageId: 'failed-run' },
+    {
+      kind: 'automation-run-not-started',
+      run: { ...automationRun, runId: 'failed' },
+      text: 'check',
+      at: HOST_TEST_NOW,
+      actsFor: [],
+      error: 'offline'
+    },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const retry = sendRunAgain(
+    {
+      host: current.host,
+      claim: () => true,
+      send: (text, fields) =>
+        deliver(current.host, current.host, 'lead', COORD, text, undefined, {
+          ...fields,
+          messageId: id
+        })
+    },
+    { botId: 'lead', sessionId: COORD, runId: 'failed' }
+  )
+  await eventually(async () => expect((await current.submission(id))?.handedOverAt).toBeDefined())
+  await current.settleAccepted(id, 'retry')
+  await retry
+  await writeLeadTurn(current, 'retry', 'running', id)
+  expect(await groups.captureLiveOperation(COORD)).toBeNull()
+  await expect(scope()).rejects.toThrow('cannot be verified')
+})

@@ -2,7 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { agentSessionRecordFixture } from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import {
+  agentSessionLeaseFixture,
+  agentSessionRecordFixture
+} from '../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import type { AgentSessionProviderHandleLink } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
@@ -29,7 +32,9 @@ import { structuredAgentSessionRideAlong } from './structured-agent-session-ride
 
 it('carries the earlier journal once for a replacement, including after it has been resumed', async () => {
   const stateDirectory = await mkdtemp(join(tmpdir(), 'topo-replacement-context-'))
-  const record = agentSessionRecordFixture()
+  const record = agentSessionRecordFixture(
+    agentSessionLeaseFixture({ sessionId: 'bot-group-member-replacement' })
+  )
   const { sessionId } = record
   const replacement: AgentSessionProviderHandleLink = {
     linkId: 'replacement',
@@ -113,6 +118,17 @@ it('carries the earlier journal once for a replacement, including after it has b
         await rideAlong.prepareCatchUp(signal)
         return rideAlong
       }
+      // Direct room resends have neither a personal source nor a host continuation origin.
+      const resend = { ...message('Review the build'), origin: 'automation-run' as const }
+      const roomWake = structuredAgentSessionRideAlong(
+        { sessionId, journal, record: () => record },
+        { ...submission('room-resend'), source: undefined },
+        resend
+      )
+      await roomWake.claim(2, scope)
+      await roomWake.prepareCatchUp()
+      expect(messageWords(roomWake.outgoing(resend))).toContain('[user] Earlier saved message')
+
       const abortedController = new AbortController()
       abortedController.abort()
       const cancelled = await claim('cancelled', message('Cancelled'), 2, abortedController.signal)

@@ -28,7 +28,12 @@ import { resolveWslTopodPairing } from './wsl-topod-pairing-identity'
 import * as pairing from './wsl-topod-connect-pairing'
 import { trackWslTopodHostEnvironment } from './wsl-topod-host-environments'
 import { listenWslTopodStdioBridgeOnPreferredPort } from './wsl-topod-stdio-bridge'
+import { refreshedWslTopodConnection } from './wsl-topod-connection-refresh'
 import { wslConnectDeploySpawns } from './wsl-topod-connect-stop-fence'
+import {
+  assertBackgroundStillRunning,
+  gateTransportOnBackgroundStops
+} from './wsl-topod-background-stop-fences'
 
 export type WslTopodConnectOptions = pairing.WslConnectPairingOptions & {
   environmentId?: string
@@ -196,120 +201,124 @@ export class WslTopodConnectionManager {
     const transport =
       this.dependencies.createTransport?.(target) ?? createWslTopodHostTransport({ target })
     const spawns = wslConnectDeploySpawns(distro, transport, this.dependencies, options)
-    // Relaunch stopped topod on each connect so distro restarts recover.
-    const launch = await (this.dependencies.deployAndLaunch ?? deployAndLaunchWslTopod)(distro, {
-      environmentId,
-      label,
-      intent: options.intent,
-      pastLiveTerminals: options.pastLiveTerminals,
-      pairedOffer: options.freshPairing ? null : await this.enrolledOffer(key, environmentId),
-      signal: options.signal,
-      // Only a connect that showed "Connecting" says what it waits for and which step it is on.
-      ...wslAddProgressReporter((pending) => {
-        if (!options.status && !options.requireRunning && !this.active.has(key) && stillCurrent()) {
-          this.dependencies.onChange?.(distro, null, pending)
-        }
-      }),
-      ...spawns.options
-    }).finally(spawns.dispose)
-    if (launch.outcome === 'deferred') {
-      throw new WslTopodLaunchDeferredError(launch)
-    }
-    if (this.generation(key) !== generation) {
-      throw new WslTopodConnectionSupersededError(distro)
-    }
-    const current = this.active.get(key)
-    const enrolled = () => this.enrolledOffer(key, environmentId)
-    const { paired, recovery, verifyIdentity } = await pairing.wslConnectPairing(
-      this.dependencies,
-      options,
-      { environmentId, distro, enrolled }
-    )
-    if (
-      current &&
-      current.connection.remotePort === launch.port &&
-      current.connection.environmentId === environmentId
-    ) {
-      const pairingOffer = await resolveWslTopodPairing(
-        launch,
-        current.connection.localPort,
-        paired,
-        verifyIdentity,
-        recovery
-      ).catch(async (error: unknown) => {
-        // Retire the rejected bridge or publishing its stale token would overwrite pairing repaired by the gate.
-        await this.drop(key, current)
-        throw error
-      })
-      if (this.generation(key) !== generation) {
+    // Past a dial killed unasked (a terminate's first sign), a background connect proves it runs.
+    const assertLive = async (): Promise<void> => {
+      if (!stillCurrent()) {
         throw new WslTopodConnectionSupersededError(distro)
       }
-      return this.refreshOffer(
-        key,
-        current,
-        launch,
-        pairingOffer,
-        options.status ? status.ready : null
-      )
+      spawns.fence?.assertNotStopped()
+      await assertBackgroundStillRunning(distro)
     }
-    // Port changes invalidate the old bridge; reuse its local port, else the recorded one, when possible.
-    const preferredLocalPort =
-      current?.connection.localPort ??
-      options.localPort ??
-      (await this.dependencies.recordedLocalPort?.(environmentId)) ??
-      0
-    if (current) {
-      await this.drop(key, current)
-      this.dependencies.onChange?.(distro, null, status.pending)
-    }
-    const forward = await listenWslTopodStdioBridgeOnPreferredPort(
-      transport,
-      {
-        environmentId,
-        distro,
-        remotePort: launch.port,
-        localPort: preferredLocalPort,
-        label: `Topo server in WSL: ${label}`
-      },
-      this.dependencies.listen
-    )
+    // Only a connect that showed "Connecting" says what it waits for and which step it is on.
+    const quietProgress = Boolean(options.status || options.requireRunning)
+    // A no-boot connect stays fenced until it ends: its listener's dials (pairing check) and a
+    // pairing repair spawn wsl.exe after the deploy, and a stop heard then must refuse them (E9).
     try {
-      if (this.generation(key) !== generation) {
-        throw new WslTopodConnectionSupersededError(distro)
+      // Relaunch stopped topod on each connect so distro restarts recover.
+      const launch = await (this.dependencies.deployAndLaunch ?? deployAndLaunchWslTopod)(distro, {
+        environmentId,
+        label,
+        intent: options.intent,
+        pastLiveTerminals: options.pastLiveTerminals,
+        pairedOffer: options.freshPairing ? null : await this.enrolledOffer(key, environmentId),
+        signal: options.signal,
+        ...wslAddProgressReporter((pending) => {
+          if (!quietProgress && !this.active.has(key) && stillCurrent()) {
+            this.dependencies.onChange?.(distro, null, pending)
+          }
+        }),
+        ...spawns.options
+      })
+      if (launch.outcome === 'deferred') {
+        throw new WslTopodLaunchDeferredError(launch)
       }
-      const pairingOffer = await resolveWslTopodPairing(
-        launch,
-        forward.entry.localPort,
-        paired,
-        verifyIdentity,
-        recovery
+      await assertLive()
+      const current = this.active.get(key)
+      const enrolled = () => this.enrolledOffer(key, environmentId)
+      const { paired, recovery, verifyIdentity } = await pairing.wslConnectPairing(
+        this.dependencies,
+        options,
+        { environmentId, distro, enrolled }
       )
-      if (this.generation(key) !== generation) {
-        throw new WslTopodConnectionSupersededError(distro)
+      if (
+        current &&
+        current.connection.remotePort === launch.port &&
+        current.connection.environmentId === environmentId
+      ) {
+        const pairingOffer = await resolveWslTopodPairing(
+          launch,
+          current.connection.localPort,
+          paired,
+          verifyIdentity,
+          recovery
+        ).catch(async (error: unknown) => {
+          // Retire the rejected bridge or publishing its stale token would overwrite pairing repaired by the gate.
+          await this.drop(key, current)
+          throw error
+        })
+        // A refused check dial reads as an unanswered bridge, which alone would not fail this.
+        await assertLive()
+        const announce = options.status ? status.ready : null
+        return this.refreshOffer(key, current, launch, pairingOffer, announce)
       }
-      const entry: ActiveWslTopodConnection = {
-        forward,
-        connection: {
-          distro,
+      // Port changes invalidate the old bridge; reuse its local port, else the recorded one, when possible.
+      const preferredLocalPort =
+        current?.connection.localPort ??
+        options.localPort ??
+        (await this.dependencies.recordedLocalPort?.(environmentId)) ??
+        0
+      if (current) {
+        await this.drop(key, current)
+        this.dependencies.onChange?.(distro, null, status.pending)
+      }
+      // Every dial (check, pairing, census, panes) honors a background sequence's held fence.
+      const forward = await listenWslTopodStdioBridgeOnPreferredPort(
+        gateTransportOnBackgroundStops(transport, distro),
+        {
           environmentId,
-          localPort: forward.entry.localPort,
+          distro,
           remotePort: launch.port,
-          fullVersion: launch.fullVersion,
-          pid: launch.pid,
-          linuxUser: launch.linuxUser,
-          defaultLinuxUser: launch.defaultLinuxUser,
-          pairingOffer,
-          deferredUpdate: launch.deferredUpdate ?? null,
-          close: () => this.closeEntry(key, entry)
+          localPort: preferredLocalPort,
+          label: `Topo server in WSL: ${label}`
+        },
+        this.dependencies.listen
+      )
+      try {
+        await assertLive()
+        const pairingOffer = await resolveWslTopodPairing(
+          launch,
+          forward.entry.localPort,
+          paired,
+          verifyIdentity,
+          recovery
+        )
+        await assertLive()
+        const entry: ActiveWslTopodConnection = {
+          forward,
+          connection: {
+            distro,
+            environmentId,
+            localPort: forward.entry.localPort,
+            remotePort: launch.port,
+            fullVersion: launch.fullVersion,
+            pid: launch.pid,
+            linuxUser: launch.linuxUser,
+            defaultLinuxUser: launch.defaultLinuxUser,
+            pairingOffer,
+            deferredUpdate: launch.deferredUpdate ?? null,
+            close: () => this.closeEntry(key, entry)
+          }
         }
+        this.active.set(key, entry)
+        trackWslTopodHostEnvironment(entry.connection, entry.connection)
+        this.dependencies.onChange?.(distro, entry.connection, status.ready)
+        return entry.connection
+      } catch (error) {
+        await forward.close()
+        throw error
       }
-      this.active.set(key, entry)
-      trackWslTopodHostEnvironment(entry.connection, entry.connection)
-      this.dependencies.onChange?.(distro, entry.connection, status.ready)
-      return entry.connection
-    } catch (error) {
-      await forward.close()
-      throw error
+    } finally {
+      spawns.dispose()
     }
   }
 
@@ -321,19 +330,13 @@ export class WslTopodConnectionManager {
     /** Reported even when nothing changed; null stays quiet then. */
     announce: WslTopodConnectionStatus | null
   ): WslTopodConnection {
-    const deferredUpdate = launch.deferredUpdate ?? null
-    const changed =
-      pairingOffer !== entry.connection.pairingOffer ||
-      launch.fullVersion !== entry.connection.fullVersion ||
-      launch.pid !== entry.connection.pid ||
-      JSON.stringify(deferredUpdate) !== JSON.stringify(entry.connection.deferredUpdate)
-    if (changed) {
-      const { fullVersion, pid } = launch
-      entry.connection = { ...entry.connection, pairingOffer, fullVersion, pid, deferredUpdate }
+    const refreshed = refreshedWslTopodConnection(entry.connection, launch, pairingOffer)
+    if (refreshed) {
+      entry.connection = refreshed
       this.active.set(key, entry)
     }
     trackWslTopodHostEnvironment(entry.connection, entry.connection)
-    if (changed || announce) {
+    if (refreshed || announce) {
       this.dependencies.onChange?.(entry.connection.distro, entry.connection, announce ?? READY)
     }
     return entry.connection

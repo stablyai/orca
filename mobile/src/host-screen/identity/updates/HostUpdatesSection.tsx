@@ -244,15 +244,20 @@ export function HostUpdatesSection(props: {
     return null
   }
   const updateSteps =
-    hostManualUpdateSteps(hostUpdateSupport, hostCapabilities, t, hostPlatform) ??
+    hostManualUpdateSteps(support, hostCapabilities, t, hostPlatform) ??
     // Arrived to update with nothing the phone can install: a desktop too old to take it from a
     // phone, or one whose updater hasn't found the version yet, updates from its own window.
-    (props.openUpdate &&
-    (!automatic || (!topoDue && topo.snapshot?.status.state !== 'not-available'))
-      ? t('host.edit.updateStepsDesktop', 'On the computer, open Topo and check for updates.')
+    (props.openUpdate && (!automatic || !topoDue)
+      ? support && support.installMode !== 'interactive'
+        ? t('host.edit.updateStepsServer', 'Update Topo on the server, then restart it.')
+        : t('host.edit.updateStepsDesktop', 'On the computer, open Topo and check for updates.')
       : null)
   if (listed.length === 0 && !topoDue && !servers.anyDue) {
-    const upToDate = topo.snapshot?.status.state === 'not-available'
+    const snapshotStatus = topo.snapshot?.status
+    const upToDate =
+      snapshotStatus?.state === 'not-available' &&
+      !snapshotStatus.delayedUpdate &&
+      support?.automatic === true
     return (
       <>
         <SettingsSection
