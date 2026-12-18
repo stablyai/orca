@@ -211,8 +211,12 @@ export default function WorktreeContextMenuView({ model }: { model: WorktreeCont
             openedFromAgentRow={openedFromAgentRow}
             agentPaneKey={agentPaneKey}
             agentRow={matchedRow}
-            // Keyboard-opened contextmenu events carry no pointer type.
-            openedFromKeyboard={openEvent instanceof PointerEvent && openEvent.pointerType === ''}
+            // Chromium reports Shift+F10 as a mouse context menu with no button.
+            openedFromKeyboard={
+              openEvent instanceof PointerEvent &&
+              (openEvent.pointerType === '' ||
+                (openEvent.pointerType === 'mouse' && openEvent.button === -1))
+            }
             workspaceClaim={openedWorkspaceClaim}
             windowDestinations={windowDestinations}
             onMenuOpenChange={handleMenuOpenChange}
