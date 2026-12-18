@@ -15848,7 +15848,7 @@
             "d00ebdc402": "AI로 {{value0}} 댓글 해결",
             "review": {
               "auto_retry": "Orca가 {{time}}에 다시 시도합니다.",
-              "open_review": "검토 열기",
+              "open_review": "리뷰 열기",
               "retry": "다시 시도"
             },
             "sync": {
@@ -15946,10 +15946,10 @@
             "a32fe6dba6": "GitHub가 이 PR과 스택에서 그 아래에 있는 모든 PR을 병합합니다.",
             "73e0e1819d": "스택을 대기열에 추가하는 중...",
             "e555a41d32": "스택 병합 중...",
-            "markingReady": "검토 준비 완료로 표시하는 중...",
-            "markReady": "검토 준비 완료로 표시",
+            "markingReady": "리뷰 준비 완료로 표시하는 중...",
+            "markReady": "리뷰 준비 완료로 표시",
             "draftMoreActions": "추가 {{value0}} 작업",
-            "readyToast": "{{value0}}을 검토 준비 완료로 표시했습니다.",
+            "readyToast": "{{value0}}을 리뷰 준비 완료로 표시했습니다.",
             "closeReview": "{{review}} 닫기",
             "closeReviewConfirmTitle": "{{review}}을(를) 닫을까요?",
             "reopenReviewConfirmTitle": "{{review}}을(를) 다시 열까요?",
@@ -15957,7 +15957,7 @@
             "reopenConfirm": "다시 열기",
             "closeReviewFailed": "{{review}}을 닫지 못했습니다",
             "reopenReviewFailed": "{{review}}을 다시 열지 못했습니다",
-            "markReadyFailed": "{{review}}을 검토 준비 완료로 표시하지 못했습니다"
+            "markReadyFailed": "{{review}}을 리뷰 준비 완료로 표시하지 못했습니다"
           },
           "PortsPanel": {
             "3ea4a02a8f": "취소",
@@ -16005,11 +16005,11 @@
             "c1b115c375": "선택한 워크스페이스가 없습니다.",
             "98e9a414f8": "브라우저를 열지 못했습니다.",
             "a00f3a2840": "포트를 새로고침하지 못했습니다.",
-            "97b562d21d": ":{{value0}}에서 프로세스가 중지되었습니다.",
+            "97b562d21d": ":{{value0}}의 프로세스를 중지했습니다",
             "9079776663": "저장",
             "9f475dc994": "전달 중...",
             "d7c83cfd24": "저장 중...",
-            "31e80cff2d": "원격 포트를 로컬 시스템으로 전달합니다.",
+            "31e80cff2d": "원격 포트를 로컬 컴퓨터로 전달합니다.",
             "10360598a4": "포트 전달 구성을 업데이트합니다.",
             "80206251c8": "포트 전달 편집",
             "3e13cb63ee": "알 수 없음",
@@ -16024,7 +16024,7 @@
             "1004af16ab": "{{value0}} 복사",
             "153d3a8026": "워크스페이스 호스트를 알 수 없음",
             "unknownProcess": "알 수 없는 프로세스",
-            "containerOrForwardedService": "컨테이너 또는 포워딩된 서비스",
+            "containerOrForwardedService": "컨테이너 또는 전달된 서비스",
             "unassigned": "할당되지 않음",
             "remotePortOutOfRange": "원격 포트는 1–65535 범위여야 합니다",
             "localPortOutOfRange": "로컬 포트는 1–65535 범위여야 합니다",
@@ -16032,9 +16032,9 @@
             "localPortRequiresPrivileges": "포트 {{port}}에는 관리자 권한이 필요합니다. 로컬 포트 ≥ 1024를 사용하세요."
           },
           "SearchFilters": {
-            "01e4671ccf": "제외할 파일(예: *.min.js, dist/**)",
+            "01e4671ccf": "예: *.min.js, dist/**",
             "0a6412a895": "제외할 파일",
-            "8a77efcbd1": "포함할 파일(예: *.ts, src/**)",
+            "8a77efcbd1": "예: *.ts, src/**",
             "a69ee1bd0e": "포함할 파일"
           },
           "SearchHeader": {
@@ -16237,9 +16237,9 @@
             "97e7124eac": "소스 제어를 새로고침할 수 없습니다. 다시 시도하세요.",
             "b8c2e1a904": "{{value0}} → {{value1}}",
             "a4e93c21d7": "현재 브랜치: {{value0}}",
-            "createPrIntentGenerateDetailsFailed": "검토 세부 정보를 생성할 수 없습니다. PR 생성을 다시 시도하세요.",
+            "createPrIntentGenerateDetailsFailed": "리뷰 세부 정보를 생성할 수 없습니다. PR 만들기를 다시 시도하세요.",
             "entryStageFailed": "'{{value0}}'을(를) 스테이징하지 못했습니다.",
-            "entryUnstageFailed": "'{{value0}}'을(를) 스테이징 해제하지 못했습니다.",
+            "entryUnstageFailed": "'{{value0}}'을(를) 언스테이징하지 못했습니다.",
             "entryDiscardFailed": "'{{value0}}'의 변경 사항을 버리지 못했습니다.",
             "entryDeleteFailed": "'{{value0}}'을(를) 삭제하지 못했습니다.",
             "entryFailedInWorkspace": "{{value1}}에서 {{value0}}",
@@ -16290,7 +16290,7 @@
             "rebaseContinue": "계속",
             "continueRebasePausedAgain": "다음 충돌에서 리베이스가 일시 중지됨",
             "continueRebaseFailed": "리베이스 계속 실패",
-            "rebaseAutostashConflict": "리베이스했습니다. 커밋하지 않은 변경 사항을 깔끔하게 다시 적용하지 못해 stash에 저장했습니다.",
+            "rebaseAutostashConflict": "리베이스했습니다. 커밋하지 않은 변경 사항을 깔끔하게 다시 적용하지 못해 스태시에 저장했습니다.",
             "rebaseStoppedByGit": "Git이 리베이스를 일시 중지했습니다",
             "continueRebaseUnconfirmed": "결과를 확인할 수 없습니다. 현재 상태를 표시하도록 소스 제어를 새로고침했습니다.",
             "noRebaseInProgress": "진행 중인 리베이스가 없습니다",
@@ -16338,7 +16338,7 @@
             "operationRunUnknown": "일시 중지된 실행을 확인할 수 없어 여기서는 중단할 수 없습니다. 소스 제어를 새로고침하거나 터미널에서 중단하세요.",
             "generateCommitFailed": "커밋 메시지를 생성하지 못했습니다",
             "loadCommitsFailed": "커밋을 불러오지 못했습니다",
-            "pullAutostashConflict": "풀했습니다. 커밋하지 않은 변경 사항을 깔끔하게 다시 적용하지 못해 stash에 저장했습니다."
+            "pullAutostashConflict": "풀했습니다. 커밋하지 않은 변경 사항을 깔끔하게 다시 적용하지 못해 스태시에 저장했습니다."
           },
           "SourceControlAgentActionDialog": {
             "8e856842d1": "선택한 에이전트를 시작할 수 없습니다.",
@@ -16509,7 +16509,7 @@
               "review": {
                 "detail": {
                   "positive": "Orca에는 확인할 수 없는 저장된 {{reviewLabel}} 정보가 있습니다.",
-                  "rate_limited": "{{provider}}가 요청을 일시적으로 제한하고 있어 Orca도 {{reviewLabel}} 상태를 확인할 수 없었습니다.",
+                  "rate_limited": "{{provider}}에서 요청을 일시적으로 제한하고 있어 Orca도 {{reviewLabel}} 상태를 확인할 수 없었습니다.",
                   "network": "이 환경에서 {{provider}}에 연결할 수 없어 Orca도 {{reviewLabel}} 상태를 확인할 수 없었습니다.",
                   "untyped": "Orca는 이 브랜치에 이미 {{reviewLabel}}이 있는지 확인할 수 없었습니다."
                 },
@@ -16539,7 +16539,7 @@
                 },
                 "paused": {
                   "title": "{{provider}} 새로고침 일시 중지됨",
-                  "body": "{{provider}}가 요청을 일시적으로 제한하고 있습니다. 표시된 API 할당량이 소진되지 않은 경우에도 발생할 수 있습니다."
+                  "body": "{{provider}}에서 요청을 일시적으로 제한하고 있습니다. 표시된 API 할당량이 소진되지 않은 경우에도 발생할 수 있습니다."
                 },
                 "network": {
                   "title": "{{provider}}에 연결할 수 없음",
@@ -16555,7 +16555,7 @@
                 },
                 "auth": {
                   "title": "{{provider}} 인증 실패",
-                  "body": "{{provider}}는 이 환경에서 사용 가능한 자격 증명을 인증할 수 없었습니다. {{provider}} 로그인 또는 환경 토큰을 확인한 후 다시 시도하세요."
+                  "body": "{{provider}}에서 이 환경에서 사용 가능한 자격 증명을 인증할 수 없었습니다. {{provider}} 로그인 또는 환경 토큰을 확인한 후 다시 시도하세요."
                 },
                 "permission": {
                   "title": "{{provider}} 접근 거부됨",
@@ -16563,7 +16563,7 @@
                 },
                 "repo": {
                   "title": "{{provider}} 저장소를 사용할 수 없음",
-                  "body": "{{provider}}는 현재 리모트와 계정의 저장소를 확인하거나 접근할 수 없었습니다. 리모트와 저장소 접근 권한을 확인한 후 다시 시도하세요."
+                  "body": "{{provider}}에서 현재 리모트와 계정의 저장소를 확인하거나 접근할 수 없었습니다. 리모트와 저장소 접근 권한을 확인한 후 다시 시도하세요."
                 },
                 "cli": {
                   "title": "{{provider}} CLI를 사용할 수 없음",
@@ -16661,13 +16661,13 @@
                   "04a3015a12": "병합 가능",
                   "53c6d3b7e9": "GitLab에 따르면 이 MR은 병합할 수 있지만 파이프라인이 아직 실행 중입니다.",
                   "65c847ad1e": "체크 대기 중",
-                  "b41fbc180c": "GitLab에서는 이 MR이 병합될 수 있지만 일부 파이프라인 작업이 실패했다고 말합니다.",
+                  "b41fbc180c": "GitLab에서 이 MR을 병합할 수 있지만 일부 파이프라인 작업이 실패했습니다.",
                   "49ac4fec10": "체크 실패",
                   "22b7e50621": "GitLab이 병합 충돌을 보고합니다.",
                   "96b05e374c": "충돌",
                   "d63bb6f76e": "이 MR은 아직 초안입니다.",
                   "b2715092c6": "초안",
-                  "2388413f28": "이 MR이 종료되었습니다.",
+                  "2388413f28": "이 MR이 닫혔습니다.",
                   "88d044c42f": "닫힘",
                   "ee482a2bad": "이 MR은 이미 병합되었습니다.",
                   "fae95ae20d": "병합됨",
@@ -16687,7 +16687,7 @@
                   "4ecc0d90ee": "차단됨",
                   "a0f3de7023": "GitLab에서는 이 MR이 차단되었다고 보고합니다.",
                   "804ecf93e8": "GitLab은 최종 병합 상태를 보고하지 않았습니다.",
-                  "a5c049afe4": "GitLab은 이 MR이 병합될 수 있다고 말합니다."
+                  "a5c049afe4": "GitLab에서 이 MR을 병합할 수 있는 상태입니다."
                 }
               }
             }
@@ -16912,7 +16912,7 @@
                   "16aee3a5c1": "커밋 진행 중…",
                   "e61b0d7a3c": "커밋을 게시하기 전에 브랜치를 체크아웃하세요.",
                   "1d47e850cf": "연결된 리뷰 브랜치에 업데이트 푸시",
-                  "c39d0c75c3": "연결된 검토 브랜치 대상을 사용할 수 없습니다.",
+                  "c39d0c75c3": "연결된 리뷰 브랜치 대상을 사용할 수 없습니다.",
                   "d37e68f61d": "리뷰를 위해 브랜치를 준비하는 중…",
                   "c72e5e65d1": "이 브랜치를 준비하고 {{value0}} 생성",
                   "b8e4f2a901": "원격 작업이 끝날 때까지 기다리세요.",
@@ -16986,8 +16986,8 @@
                   "cc5739bd1d": "커밋 메시지 생성 중…",
                   "4cbd0cd9d2": "커밋 진행 중…",
                   "e7876a2bde": "메시지를 생성하려면 파일을 하나 이상 스테이징하세요.",
-                  "0904be2505": "다시 생성하려면 메시지를 지웁니다.",
-                  "1ea9ba37aa": "설정 -> Git -> 소스 제어 AI에서 에이전트를 선택합니다."
+                  "0904be2505": "다시 생성하려면 메시지를 지우세요.",
+                  "1ea9ba37aa": "설정 -> Git -> 소스 제어 AI에서 에이전트를 선택하세요."
                 },
                 "completeMergeFailed": "병합을 완료하지 못했습니다"
               }
@@ -17248,7 +17248,7 @@
           },
           "AiVaultSessionSubagents": {
             "subagentsCount": "서브에이전트 ({{value0}})",
-            "messageCount": "{{value0}}개 메시지",
+            "messageCount": "메시지 {{value0}}개",
             "viewLog": "로그 보기"
           },
           "aiVaultSessionLogOpen": {
