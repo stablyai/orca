@@ -28,6 +28,8 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
+      // An agent's CLI: its frames are withheld while a filled saved password blocks the page.
+      agent?: boolean
     }
   ): Promise<void>
 }
@@ -137,6 +139,8 @@ const BROWSER_COMMAND_NAMES = [
   'browserDownload',
   'browserHighlight',
   'browserExec',
+  'browserPasswordLogins',
+  'browserPasswordLogin',
   'browserTabCreate',
   'browserOpenUrlOnClient',
   'browserTabSetProfile',

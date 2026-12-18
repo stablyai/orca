@@ -31,6 +31,10 @@ import {
 import { parseCdpKeyEvent } from '../../cdp/input/cdp-keyboard-us-layout'
 import { readRemoteCliAdmittedPage } from '../../routing/input-ownership/remote-cli-page-admission'
 import { AgentBrowserBridgeKeyCommands } from './agent-browser-bridge-key-commands'
+import {
+  assertBrowserPasswordAgentMayWait,
+  captureUnlessBrowserPasswordAgentFilled
+} from '../../../browser-passwords/browser-password-agent-page-guard'
 
 // Three queued waits should leave half the CLI snapshot budget for other work.
 const LONG_SELECTOR_WAIT_SLICE_MS = 10_000
@@ -182,6 +186,7 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
               ? (options ?? {})
               : { ...options, timeout: Math.min(remaining, LONG_SELECTOR_WAIT_SLICE_MS) }
           )
+          assertBrowserPasswordAgentMayWait(target.webContentsId, options)
           try {
             // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: agent-browser's wait --json answers the BrowserWaitResult shape.
             return (await this.execAgentBrowser(sessionName, args, {
@@ -295,15 +300,17 @@ export abstract class AgentBrowserBridgeInteractionCommands extends AgentBrowser
 
   async pdf(worktreeId?: string, browserPageId?: string): Promise<BrowserPdfResult> {
     // Native printing avoids helper CDP hangs and lays out undrawn pages without a paint hold.
-    return this.enqueueTargetedCommand(worktreeId, browserPageId, async (_sessionName, target) => {
-      const wc = this.getWebContents(target.webContentsId)
-      if (!wc) {
-        throw new BrowserError('browser_no_tab', 'Tab is no longer available')
-      }
-      const buffer = await readRemoteCliAdmittedPage(wc.id, () =>
-        wc.printToPDF({ printBackground: true, preferCSSPageSize: true })
-      )
-      return { data: buffer.toString('base64') }
-    })
+    return this.enqueueTargetedCommand(worktreeId, browserPageId, (_sessionName, target) =>
+      captureUnlessBrowserPasswordAgentFilled(target.webContentsId, '`pdf`', async () => {
+        const wc = this.getWebContents(target.webContentsId)
+        if (!wc) {
+          throw new BrowserError('browser_no_tab', 'Tab is no longer available')
+        }
+        const buffer = await readRemoteCliAdmittedPage(wc.id, () =>
+          wc.printToPDF({ printBackground: true, preferCSSPageSize: true })
+        )
+        return { data: buffer.toString('base64') }
+      })
+    )
   }
 }

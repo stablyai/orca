@@ -32,6 +32,7 @@ import {
   ExpectedPageUrlGuard,
   getRequestedPageUrl
 } from '../../cdp/input/browser-expected-page-url'
+import { assertBrowserPasswordAgentMayRead } from '../../../browser-passwords/browser-password-agent-page-guard'
 
 /** Keep JSON results stable across CLI payload versions. */
 export type BrowserDialogAnswer = { accepted: boolean; browserPageId?: string; checkedUrl?: string }
@@ -174,6 +175,9 @@ export abstract class AgentBrowserBridgeUtilityCommands extends AgentBrowserBrid
       worktreeId,
       browserPageId,
       async (sessionName, target) => {
+        // The page can write a filled password into the file it hands over; replies get scrubbed,
+        // a file the agent reads from disk cannot be.
+        assertBrowserPasswordAgentMayRead(target.webContentsId, '`download`')
         await mkdir(path.dirname(savePath), { recursive: true })
         const claim = this.browserManager.claimNextDownload(target.webContentsId, savePath)
         try {
