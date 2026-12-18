@@ -110,6 +110,7 @@ export function bindPanePtyExit(session: ConnectPanePtySession): void {
     }
     session.resetRendererOrderedSeqForPtyExit(ptyId)
     session.predictiveEcho?.reset()
+    session.tspPaneHost?.handlePtyExit()
     if (!isUnverifiedExit) {
       session.predictiveEcho?.setForegroundProgram(null)
     }

@@ -1,0 +1,111 @@
+// `json`: a raw value as a tree; small containers inline, larger ones folded (local state, no events).
+import { useState } from 'react'
+import { ChevronDown, ChevronRight } from 'lucide-react'
+import type { TspDocNode } from '../../../../../shared/tsp/tsp-document-contract'
+import { isTspRecord, readNumber } from '../../../../../shared/tsp/tsp-prop-readers'
+import { cn } from '@/lib/class-names'
+import { keepTerminalFocus } from './tsp-click-action'
+import { tspBoxDomProps, useTspBoxProps } from './use-tsp-box-props'
+
+const INLINE_LIMIT = 60
+
+function JsonScalar({ value }: { value: unknown }): React.JSX.Element {
+  if (typeof value === 'string') {
+    return <span className="text-chat-diff-added">{JSON.stringify(value)}</span>
+  }
+  if (typeof value === 'number' || typeof value === 'boolean') {
+    return <span className="text-chat-foreground-strong">{String(value)}</span>
+  }
+  return <span className="text-chat-foreground-faint">null</span>
+}
+
+function entriesOf(value: unknown): [string, unknown][] {
+  if (Array.isArray(value)) {
+    return value.map((item, index) => [String(index), item])
+  }
+  return isTspRecord(value) ? Object.entries(value) : []
+}
+
+function JsonValue({
+  name,
+  value,
+  open
+}: {
+  name?: string
+  value: unknown
+  open: number
+}): React.JSX.Element {
+  const container = Array.isArray(value) || isTspRecord(value)
+  const compact = container ? JSON.stringify(value) : ''
+  const fitsInline = container && compact.length <= INLINE_LIMIT
+  const [expanded, setExpanded] = useState(open > 0)
+  const key =
+    name !== undefined ? <span className="text-chat-foreground-faint">{name}: </span> : null
+  if (!container || fitsInline) {
+    return (
+      <div className="whitespace-pre-wrap [overflow-wrap:anywhere]">
+        {key}
+        {container ? <span>{compact}</span> : <JsonScalar value={value} />}
+      </div>
+    )
+  }
+  const entries = entriesOf(value)
+  const [opener, closer] = Array.isArray(value) ? ['[', ']'] : ['{', '}']
+  const Chevron = expanded ? ChevronDown : ChevronRight
+  return (
+    <div>
+      <button
+        type="button"
+        aria-expanded={expanded}
+        onMouseDown={keepTerminalFocus}
+        onClick={() => setExpanded(!expanded)}
+        className="-ml-4 flex items-center gap-0.5 rounded-sm text-left hover:bg-accent/20"
+      >
+        <Chevron aria-hidden className="size-3.5 shrink-0 text-chat-foreground-faint" />
+        <span>
+          {key}
+          {opener}
+          {expanded ? null : (
+            <span className="text-chat-foreground-faint">
+              {` ${entries.length} ${Array.isArray(value) ? 'items' : 'keys'} `}
+              {closer}
+            </span>
+          )}
+        </span>
+      </button>
+      {expanded ? (
+        <>
+          <div className={cn('border-l border-border pl-4')}>
+            {entries.map(([entryName, entry]) => (
+              <JsonValue key={entryName} name={entryName} value={entry} open={open - 1} />
+            ))}
+          </div>
+          <div>{closer}</div>
+        </>
+      ) : null}
+    </div>
+  )
+}
+
+function TspJsonElement({ node }: { node: TspDocNode }): React.JSX.Element {
+  const box = useTspBoxProps(node)
+  const open = readNumber(node.props, 'open') ?? 0
+  const value = node.props.value ?? null
+  const container = Array.isArray(value) || isTspRecord(value)
+  return (
+    <div
+      {...tspBoxDomProps(box)}
+      className="scrollbar-sleek min-w-0 overflow-x-auto rounded-lg border border-chat-code-border bg-chat-code-surface py-2 pr-3 pl-7 font-mono text-chat-code leading-relaxed text-chat-code-foreground"
+    >
+      {container ? (
+        entriesOf(value).map(([name, entry]) => (
+          <JsonValue key={name} name={name} value={entry} open={open} />
+        ))
+      ) : (
+        <JsonScalar value={value} />
+      )}
+    </div>
+  )
+}
+
+export const TSP_JSON_ELEMENTS = { json: TspJsonElement }
