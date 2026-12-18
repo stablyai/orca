@@ -17,7 +17,8 @@ import { isLaunchAccountFenced } from '../../../native-chat/agent-session-wire/p
 
 const state = vi.hoisted(() => {
   const reserved: readonly string[] = []
-  return { homeDir: '', reserved, moves: [] as unknown[] }
+  const moves: unknown[] = []
+  return { homeDir: '', reserved, moves }
 })
 
 vi.mock('../../history/resume/codex-thread-account-move', () => ({
@@ -123,19 +124,35 @@ describe('codexStructuredLaunchPart host-list name reservation', () => {
       observedAt: 1
     }
     const record = { ...agentSessionRecordFixture(), providerHandleChain: [link], accountHome: a }
-    const basis = {
+    const basis: StructuredAgentLaunchBasis = {
       record,
       start: { startedFor: 'retry', passive: false, current: () => true, accountFence: a },
       launchDirectory: async () => '/work',
+      baseEnvironment: async () => ({}),
+      launchEnv: () => ({}),
       environment: async () => ({}),
-      visuals: async () => null
-    } as unknown as StructuredAgentLaunchBasis
+      visuals: async () => null,
+      instructions: async () => null,
+      toolServers: async () => SessionMcpTools.none,
+      linkedSkills: async () => NO_LINKED_SKILLS,
+      ownSkills: async () => [],
+      linkedSkillsRefused: () => {},
+      commandSettings: () => ({}),
+      readOnly: null,
+      toolFree: false
+    }
     const run = codexStructuredLaunchPart({
       resolveLaunchArgs: () => [],
       savedSession: { hasProviderTurn: async () => true },
       resolveCommand: () => ({ command: 'codex', prefixArgs: [] }),
       prepareLaunchAccountHome: async () => b
-    })(basis, { sessionId: record.sessionId } as never)
+    })(basis, {
+      sessionId: record.sessionId,
+      workspaceId: record.location.workspaceId,
+      hostId: record.location.executionHostId,
+      agent: 'codex',
+      providerHandle: handle
+    })
     await expect(run).rejects.toSatisfy(isLaunchAccountFenced)
     expect(state.moves).toEqual([])
   })

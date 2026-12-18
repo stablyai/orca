@@ -429,14 +429,11 @@ it('refuses a restart continuation on a kept agent when a real switch happens af
   }
 })
 
-async function setupRetryingAntigravityRestart(cfg?: {
-  prepare?: () => Promise<AgyPreparedLogin>
+async function setupRetryingAntigravityRestart(
+  prepare = async (): Promise<AgyPreparedLogin> => ({ key: '', target: '' }),
   beforeSpawn?: (n: number) => void
-}) {
-  const chat = await openAntigravityChat(cfg?.prepare ?? (async () => ({ key: '', target: '' })), {
-    retry: true,
-    beforeSpawn: cfg?.beforeSpawn
-  })
+) {
+  const chat = await openAntigravityChat(prepare, { retry: true, beforeSpawn })
   expect(await chat.rig.send('finish the task').result).toMatchObject({ ok: true })
   await chat.request(chat.agents[0]!, PROMPT)
   await chat.rig.quitRestartHostProcess()
@@ -466,18 +463,14 @@ it('refuses an automatic retry wave without spawning when the saved Antigravity 
   const accounts = ['a', 'b'].map((id) => ({ id, email: `${id}@example.com` }))
   AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts })
   let prepares = 0
-  const { rig, agents, connects, done, selection } = await setupRetryingAntigravityRestart({
-    prepare: async () => {
+  const { rig, agents, connects, done, selection } = await setupRetryingAntigravityRestart(
+    async () => {
       prepares += 1
       const s = AGY_HOST_SELECTION.current() ?? ''
       return { key: s, target: s }
     },
-    beforeSpawn: (n) => {
-      if (n === 3) {
-        AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts })
-      }
-    }
-  })
+    (n) => void (n === 3 && AGY_HOST_SELECTION.note({ selectedAccountId: 'b', accounts }))
+  )
   await vi.advanceTimersByTimeAsync(60_000)
   const got = [await done, prepares, connects(), agents.length, selection()]
   expect(got).toEqual([false, 3, 2, 1, undefined])

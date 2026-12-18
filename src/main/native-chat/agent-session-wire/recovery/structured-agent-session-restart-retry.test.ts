@@ -16,7 +16,8 @@ const defer = () => Promise.withResolvers<void>()
 const home = (n: string) => ({ variable: 'CLAUDE_CONFIG_DIR' as const, path: `/claude-${n}` })
 const providerIdentity = { provider: 'claude' as const, sessionId: 't', uuid: 'u' }
 const tick = (ms: number) => vi.advanceTimersByTimeAsync(ms)
-const nextTick = () => new Promise((r) => setImmediate(r))
+const diskFails = (capsule: Harness['capsule'], method: 'failResume' | 'dismiss') =>
+  vi.spyOn(capsule, method).mockRejectedValueOnce(new Error('disk'))
 type Harness = Awaited<ReturnType<typeof createRestartHarness>>
 const openRigs: Awaited<ReturnType<typeof rigFixture.createQueuedMessageTestRig>>[] = []
 afterEach(async () => {
@@ -126,11 +127,10 @@ it.each('file dismiss stop takeover named all account'.split(' '))(
   async (action) => {
     const id = 'chat-worker'
     let manual: Promise<unknown> | undefined
-    const sessions = [{ sessionId: id, behavior: 'offline' as const, delayMs: 0 }]
     let h!: Harness
     await startAuto(
       {
-        sessions,
+        sessions: [{ sessionId: id, behavior: 'offline', delayMs: 0 }],
         answerWaitMs: 500,
         onPublishStatus: (_key, phase) => {
           if (!manual && phase === 'queued' && action === 'takeover' && h.attempts.length === 1) {
@@ -138,18 +138,11 @@ it.each('file dismiss stop takeover named all account'.split(' '))(
           }
         }
       },
-      {
-        before: (x) => {
-          h = x
-          if (action === 'file') {
-            vi.spyOn(x.capsule, 'failResume').mockRejectedValueOnce(new Error('disk'))
-          }
-        }
-      }
+      { before: (x) => void ((h = x), action === 'file' && diskFails(x.capsule, 'failResume')) }
     )
     const { restartResume: host, capsule, attempts, behaviors } = h
     if (action === 'dismiss') {
-      vi.spyOn(capsule, 'dismiss').mockRejectedValueOnce(new Error('disk'))
+      diskFails(capsule, 'dismiss')
       await expect(host.dismiss([id])).rejects.toThrow('disk')
     } else if (action === 'stop') {
       host.cancelStartRetry(id)
@@ -212,19 +205,18 @@ it('only retries automatic starts before handover, delivers after 135s outage, a
   const exhaustDone: boolean[] = []
   const exhaust = res('exhaust')?.then((v) => exhaustDone.push(v))
   const person = byId.get('chat-person')!
+  const personal = { clientMessageId: 'personal-message', fence: person.fence }
   await person.journal.appendSubmission({
-    clientMessageId: 'personal-message',
+    ...personal,
     payloadFingerprint: 'personal',
     body: data.hostTestMessage('do something else'),
-    fence: person.fence,
     handoverRecorded: true,
     origin: 'client'
   })
   await person.journal.resolveDispatch({
-    clientMessageId: 'personal-message',
+    ...personal,
     state: 'rejected',
-    ...agentSessionFailureWords(agentSessionFailureFact('startFailed'), { surface: 'rejection' }),
-    fence: person.fence
+    ...agentSessionFailureWords(agentSessionFailureFact('startFailed'), { surface: 'rejection' })
   })
   await restartResume.dismiss(['chat-dismissed'])
   restartResume.cancelStartRetry('chat-stopped')
@@ -245,11 +237,8 @@ it('only retries automatic starts before handover, delivers after 135s outage, a
   await restartResume.drain()
   await exhaust
   expect(attempts).toEqual(['chat-worker', 'chat-exhaust', 'chat-worker', 'chat-exhaust'])
-  expect([worker.entry.restartResume, await result, exhaustDone]).toEqual([
-    undefined,
-    true,
-    [false]
-  ])
+  const settled = [worker.entry.restartResume, await result, exhaustDone]
+  expect(settled).toEqual([undefined, true, [false]])
   await tick(600_000)
   const wSub = (await worker.journal.reads.submission(worker.clientMessageId!))?.dispatchState
   const pSub = (await person.journal.reads.submission('personal-message'))?.dispatchState
@@ -439,7 +428,7 @@ it.each(['slow-handover', 'hang', 'admission'] as const)(
       manual = h.restartResume.continueAfterRestart(manualIds, 'manual')
       await vi.waitFor(() => expect(h.activeSettlementWaits()).toBe(SLOTS))
       vi.advanceTimersByTime(1)
-      await nextTick()
+      await new Promise((r) => setImmediate(r))
     } else {
       h.behaviors.set(id, phase)
       vi.advanceTimersByTime(60_000)
