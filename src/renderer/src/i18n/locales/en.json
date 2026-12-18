@@ -35856,5 +35856,16 @@
   "forms": {
     "required": "This field is required.",
     "port": "Enter a port from 1 to 65535."
+  },
+  "quibo": {
+    "factoryLayout": {
+      "paletteTitle": "Quibo Factory Layout",
+      "paletteDescription": "Show workspaces on the left, the active agent in the center, and Source Control on the right.",
+      "verbs": {
+        "quiboFactory": "quibo factory",
+        "factoryLayout": "factory layout",
+        "threePanel": "three panel layout"
+      }
+    }
   }
 }
