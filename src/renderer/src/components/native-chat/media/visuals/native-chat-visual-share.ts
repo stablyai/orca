@@ -1,5 +1,6 @@
 // A shared visual must stand alone: its local images go in as data: URLs, read and checked on its host.
 
+import { canonicalArtifactFilePath } from '@/lib/files/artifacts/file-artifact-source-key'
 import { translate } from '@/i18n/i18n'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -35,10 +36,10 @@ export async function withSharedVisualImages(
     file.target.kind === 'local' &&
     !file.sessionId &&
     !/^[\\/]{2}/.test(file.path) &&
-    request.sourceKey === file.path
+    request.sourceKey === canonicalArtifactFilePath(file.path)
   ) {
     const { prepareLocalHtmlArtifact } = await import('@/components/artifacts/local-html-artifact')
-    return prepareLocalHtmlArtifact(request, file.path)
+    return prepareLocalHtmlArtifact(request, request.sourceKey)
   }
   // Visuals sit directly in the folder; their relative names resolve there.
   if (request.contentType !== 'text/html' || !address || /[\\/]/.test(address.relativePath)) {

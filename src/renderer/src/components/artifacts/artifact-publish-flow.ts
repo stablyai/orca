@@ -51,7 +51,7 @@ export function validateArtifactPublishRequest(
 export type PreparedArtifactRequest = {
   request: ArtifactWriteRequest
   notice: string
-  assetReview?: { headOffset?: number }
+  assetReview?: { applyBase?: (base: string) => Promise<string> }
 }
 
 export type ArtifactRequestSource = () => Promise<ArtifactWriteRequest | PreparedArtifactRequest>

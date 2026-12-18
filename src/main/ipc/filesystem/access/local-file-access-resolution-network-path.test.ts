@@ -98,20 +98,6 @@ describe('document images on a network share', () => {
   )
 })
 
-it('limits public artifact reads to the document folder even inside a registered repo', async () => {
-  const access = {
-    kind: 'document-resource',
-    documentPath: 'C:\\repo\\report\\index.html',
-    folderOnly: true
-  }
-  await expect(
-    resolveLocalFileRequestPath('C:\\repo\\report\\banner.png', access, store)
-  ).resolves.toBe('C:\\repo\\report\\banner.png')
-  await expect(resolveLocalFileRequestPath('C:\\repo\\private.png', access, store)).rejects.toThrow(
-    'Access denied'
-  )
-})
-
 const CHAT_IMAGE = { kind: 'chat-image' } as const
 
 describe('Windows reserved device names in automatic image loads', () => {

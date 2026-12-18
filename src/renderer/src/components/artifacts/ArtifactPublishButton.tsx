@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { ArrowRight, Loader2, Share2 } from 'lucide-react'
 import { ArtifactAssetReview } from './ArtifactAssetReview'
-import { withPublicBase } from './artifact-public-base'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -157,14 +156,14 @@ export function ArtifactPublishButton({
     setPublishing(true)
     try {
       const confirmed = held
-      const offset = confirmed?.assetReview?.headOffset
+      const applyBase = confirmed?.assetReview?.applyBase
       setHeld(null)
       const result = confirmed
         ? await publishArtifactFromSurface(async () =>
-            offset !== undefined && base
+            applyBase && base
               ? {
                   ...confirmed.request,
-                  content: withPublicBase(confirmed.request.content, offset, base)
+                  content: await applyBase(base)
                 }
               : confirmed.request
           )

@@ -27,7 +27,6 @@ import {
 type ArtifactCreateResponse = ArtifactListItem & { editToken: string }
 
 type ArtifactCreateOutcome = {
-  editToken: string
   intent: ArtifactCreateIntent
   result: ArtifactPublishResult
 }
@@ -88,21 +87,8 @@ export class ArtifactPublisher {
   ): Promise<ArtifactListItem> {
     return this.runForSource(request.sourceKey, auth, async () => {
       auth.assertCurrent()
-      const pending = await getArtifactCreateIntent(
-        auth.profileId,
-        this.userDataPath,
-        request.sourceKey,
-        auth.scope
-      )
+      const pending = await this.matchingIntent(request, auth)
       const created = await this.create(request, token, apiUrl, auth, idempotencyKey, pending)
-      if (pending && !artifactWriteBodiesMatch(pending.body, artifactWriteBody(request))) {
-        const item = await this.updateExisting(request, token, apiUrl, auth, {
-          slug: created.result.item.artifact.slug,
-          editToken: created.editToken
-        })
-        await this.removeCreateIntent(request, auth, created.intent)
-        return item
-      }
       await this.removeCreateIntent(request, auth, created.intent)
       return created.result.item
     })
@@ -117,24 +103,11 @@ export class ArtifactPublisher {
   ): Promise<ArtifactPublishResult> {
     return this.runForSource(request.sourceKey, auth, async () => {
       auth.assertCurrent()
-      const pending = await getArtifactCreateIntent(
-        auth.profileId,
-        this.userDataPath,
-        request.sourceKey,
-        auth.scope
-      )
+      const pending = await this.matchingIntent(request, auth)
       if (pending) {
         const created = await this.create(request, token, apiUrl, auth, idempotencyKey, pending)
-        if (artifactWriteBodiesMatch(pending.body, artifactWriteBody(request))) {
-          await this.removeCreateIntent(request, auth, created.intent)
-          return created.result
-        }
-        const item = await this.updateExisting(request, token, apiUrl, auth, {
-          slug: created.result.item.artifact.slug,
-          editToken: created.editToken
-        })
         await this.removeCreateIntent(request, auth, created.intent)
-        return { change: 'created', item }
+        return created.result
       }
       const record = await getArtifactShareRecord(
         auth.profileId,
@@ -209,6 +182,22 @@ export class ArtifactPublisher {
     })
   }
 
+  private async matchingIntent(request: ArtifactWriteRequest, auth: ArtifactPublishAuthContext) {
+    const pending = await getArtifactCreateIntent(
+      auth.profileId,
+      this.userDataPath,
+      request.sourceKey,
+      auth.scope
+    )
+    if (!pending || artifactWriteBodiesMatch(pending.body, artifactWriteBody(request))) {
+      return pending
+    }
+    // The current confirmation cannot authorize uploading an older bundle, even briefly.
+    auth.assertCanSend()
+    await this.removeCreateIntent(request, auth, pending)
+    return null
+  }
+
   private async create(
     request: ArtifactWriteRequest,
     token: string,
@@ -217,6 +206,7 @@ export class ArtifactPublisher {
     idempotencyKey: string,
     pending: ArtifactCreateIntent | null
   ): Promise<ArtifactCreateOutcome> {
+    const body = artifactWriteBody(request)
     const replaying = pending !== null
     const intent =
       pending ??
@@ -226,9 +216,12 @@ export class ArtifactPublisher {
         request.sourceKey,
         auth.scope,
         idempotencyKey,
-        artifactWriteBody(request),
+        body,
         auth.assertCanSend
       ))
+    if (!artifactWriteBodiesMatch(intent.body, body)) {
+      throw new Error('Artifact recovery record changed during publication.')
+    }
     if (replaying) {
       // A replay skips the guarded intent write, so it checks the sign-out fence here.
       auth.assertCanSend()
@@ -237,7 +230,7 @@ export class ArtifactPublisher {
     try {
       response = await artifactRequest<ArtifactCreateResponse>(apiUrl, token, '', {
         method: 'POST',
-        body: intent.body,
+        body,
         idempotencyKey: intent.idempotencyKey,
         rateLimitReplay: auth.rateLimitReplay
       })
@@ -268,7 +261,6 @@ export class ArtifactPublisher {
       auth.assertCurrent
     )
     return {
-      editToken: response.editToken,
       intent,
       result: {
         change: 'created',

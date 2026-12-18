@@ -58,3 +58,58 @@ it('terminates cyclic CSS imports and reports files that cannot be included', as
   expect(r.omitted).toEqual(new Set(['./a.css', 'large.mp4']))
   expect(r.content).toContain('data:text/css;base64,')
 })
+
+it('resolves missing imports and URLs from each captured stylesheet without reading again', async () => {
+  const files = new Map([
+    ['css/site.css', '@import "./sub/theme.css";'],
+    [
+      'css/sub/theme.css',
+      '@import "./missing.css?theme=dark";a{background:url(../x.png?v=2#sprite)}'
+    ]
+  ])
+  const result = await bundleHtmlAssets(
+    '<!doctype html><link rel="stylesheet" href="css/site.css">',
+    'index.html',
+    async (path) => (files.has(path) ? new TextEncoder().encode(files.get(path)) : null)
+  )
+  files.clear()
+  const content = await result.applyBase?.('https://example.org/demo/')
+  expect(content).toMatch(/^<!doctype html><base href="https:\/\/example.org\/demo\/">/)
+  const sheet = atob(content!.split('base64,')[1].split('"')[0])
+  const nested = atob(sheet.split('base64,')[1].split('"')[0])
+  expect(nested).toBe(
+    '@import "https://example.org/demo/css/sub/missing.css?theme=dark";a{background:url(https://example.org/demo/css/x.png?v=2#sprite)}'
+  )
+})
+
+it('offers a base for dynamic-only HTML and inserts it after rewritten start tags', async () => {
+  const dynamic = await bundleHtmlAssets(
+    '<script>fetch("demo.json")</script>',
+    'index.html',
+    async () => null
+  )
+  expect(await dynamic.applyBase?.('https://example.org/')).toMatch(/^<base href=/)
+  const page = await bundleHtmlAssets(
+    '<html style="background:url(x.png)"><head></head>',
+    'index.html',
+    async () => new Uint8Array([1])
+  )
+  expect(await page.applyBase?.('https://example.org/')).toContain(
+    'url(data:image/png;base64,AQ==)"><head><base href='
+  )
+  const existing = await bundleHtmlAssets('<base href="/app/">', 'index.html', async () => null)
+  expect(existing.applyBase).toBeUndefined()
+})
+
+it('lists a rejected stylesheet’s dependencies only if independently embedded', async () => {
+  const link = '<link rel="stylesheet" href="a.css">'
+  const read = async (path: string) =>
+    path === 'a.css' ? new TextEncoder().encode('a{background:url(x.png)}') : new Uint8Array(190)
+  for (const image of ['', '<img src="x.png">']) {
+    const tags = link + image
+    const html = tags.padEnd(10 * 1024 * 1024 - 400, ' ')
+    const result = await bundleHtmlAssets(html, 'index.html', read)
+    expect(result.omitted.has('a.css')).toBe(true)
+    expect([...result.included]).toEqual(image ? ['x.png'] : [])
+  }
+})

@@ -1,3 +1,4 @@
+import type { ArtifactAssetRead } from '../../../shared/artifacts/artifact-asset'
 import type { WatchWorktreeResult } from '../../../shared/file-watch/watch-worktree-result'
 import type { PathExistenceResult } from '../../../shared/file-access/path-existence-batch'
 import type { PathStat } from '../../../shared/file-access/path-stat'
@@ -59,6 +60,7 @@ export type FilesystemApi = {
   fs: {
     getPathForFile?: (file: File) => string
     prepareDroppedPaths: (args: PrepareDroppedPathsRequest) => Promise<PreparedDroppedPaths>
+    readArtifactAsset: (args: ArtifactAssetRead) => Promise<Uint8Array | null>
     readFileChunk: (args: {
       filePath: string
       connectionId?: string

@@ -20,7 +20,7 @@ export function ArtifactAssetReview({
   const base = publicAssetBase(site)
   return (
     <div className="space-y-2">
-      {held.assetReview?.headOffset !== undefined && (
+      {held.assetReview?.applyBase && (
         <label className="block space-y-1 text-xs text-muted-foreground">
           <span>
             {t(

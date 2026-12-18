@@ -206,11 +206,7 @@ function parseLocalFileAccess(access: unknown): LocalFileAccess | undefined {
     'documentPath' in access &&
     typeof access.documentPath === 'string'
   ) {
-    return {
-      kind: 'document-resource',
-      documentPath: access.documentPath,
-      folderOnly: 'folderOnly' in access && access.folderOnly === true
-    }
+    return { kind: 'document-resource', documentPath: access.documentPath }
   }
   return undefined
 }
@@ -278,10 +274,6 @@ export async function resolveLocalRequestPath(
   const automaticLoad = fileAccess.kind === 'document-resource' || fileAccess.kind === 'chat-image'
   if (automaticLoad && isRefusedAutomaticLoadPath(resolve(targetPath))) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
-  }
-  // Publishing must stay inside the document folder, even when the workspace grants wider access.
-  if (fileAccess.kind === 'document-resource' && fileAccess.folderOnly) {
-    return kindRule(targetPath)
   }
   // The default textual root check refuses outside paths without contacting shares.
   const insideRoots = await resolveDesktopAuthorizedPath(targetPath, store, options).catch(

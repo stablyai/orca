@@ -1,35 +1,11 @@
 import { parse, type DefaultTreeAdapterTypes } from 'parse5'
 import valueParser from 'postcss-value-parser'
+import { artifactAssetMime } from '../../../../shared/artifacts/artifact-asset'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   artifactContentByteLength
 } from '../../../../shared/artifacts/artifacts'
-
-const types = new Map(
-  Object.entries({
-    css: 'text/css',
-    js: 'text/javascript',
-    mjs: 'text/javascript',
-    png: 'image/png',
-    jpg: 'image/jpeg',
-    jpeg: 'image/jpeg',
-    gif: 'image/gif',
-    webp: 'image/webp',
-    avif: 'image/avif',
-    svg: 'image/svg+xml',
-    ico: 'image/x-icon',
-    ttf: 'font/ttf',
-    otf: 'font/otf',
-    woff: 'font/woff',
-    woff2: 'font/woff2',
-    mp4: 'video/mp4',
-    webm: 'video/webm',
-    ogg: 'audio/ogg',
-    mp3: 'audio/mpeg',
-    wav: 'audio/wav',
-    vtt: 'text/vtt'
-  })
-)
+import { publicBaseTag, publicCssUrl } from './artifact-public-base'
 
 type AssetReader = (path: string, maxBytes: number) => Promise<Uint8Array | null>
 type Element = DefaultTreeAdapterTypes.Element
@@ -49,14 +25,14 @@ function resolveAsset(ref: string, parent: string) {
       continue
     }
     const name = decodeURIComponent(segment)
-    if (/^\.|[\\/:%\p{Cc}\p{Cf}]|[. ]$/u.test(name)) {
+    if (name.includes('/')) {
       return null
     }
     parts.push(name)
   }
   const path = parts.join('/')
-  const mime = types.get(path.split('.').pop()?.toLowerCase() ?? '')
-  if (!mime || !parts.at(-1)?.includes('.')) {
+  const mime = artifactAssetMime(path)
+  if (!mime) {
     return null
   }
   const hash = fragment.length
@@ -83,6 +59,38 @@ function local(ref: string) {
 }
 
 export async function bundleHtmlAssets(html: string, fileName: string, read: AssetReader) {
+  const snapshots = new Map<string, Uint8Array>()
+  const reviewed = await renderBundle(html, fileName, async (path, limit) => {
+    const bytes = await read(path, limit)
+    if (bytes) {
+      snapshots.set(path, bytes)
+    }
+    return bytes
+  })
+  for (const path of snapshots.keys()) {
+    if (!reviewed.included.has(path)) {
+      snapshots.delete(path)
+    }
+  }
+  async function applyBase(base: string): Promise<string> {
+    const result = await renderBundle(
+      html,
+      fileName,
+      async (path) => snapshots.get(path) ?? null,
+      base
+    )
+    if (
+      result.included.size !== snapshots.size ||
+      [...result.omitted].some((ref) => !reviewed.omitted.has(ref))
+    ) {
+      throw new RangeError('The public URL leaves too little space for the reviewed assets.')
+    }
+    return result.content
+  }
+  return { ...reviewed, applyBase: reviewed.hasBase ? undefined : applyBase }
+}
+
+async function renderBundle(html: string, fileName: string, read: AssetReader, publicBase = '') {
   const included = new Set<string>()
   const omitted = new Set<string>()
   function skip(ref: string): void {
@@ -91,9 +99,10 @@ export async function bundleHtmlAssets(html: string, fileName: string, read: Ass
   const edits: Edit[] = []
   let room = ARTIFACT_MAX_CONTENT_BYTES - artifactContentByteLength(html)
   let readBudget = room
-  const cache = new Map<string, string | null>()
+  const cache = new Map<string, { url: string; paths: Set<string> } | null>()
   const elements: Element[] = []
-  const stack: DefaultTreeAdapterTypes.Node[] = [parse(html, { sourceCodeLocationInfo: true })]
+  const document = parse(html, { sourceCodeLocationInfo: true })
+  const stack: DefaultTreeAdapterTypes.Node[] = [document]
   while (stack.length) {
     const node = stack.pop()
     if (!node) {
@@ -111,14 +120,24 @@ export async function bundleHtmlAssets(html: string, fileName: string, read: Ass
   const base = elements
     .find((e) => e.tagName === 'base' && e.attrs.some((a) => a.name === 'href'))
     ?.attrs.find((a) => a.name === 'href')?.value
-  if (base) {
+  if (base !== undefined) {
     if (local(base)) {
       skip(`base href=${base}`)
     }
-    return { content: html, included, omitted, headOffset: undefined }
+    return { content: html, included, omitted, hasBase: true }
   }
 
-  async function asset(raw: string, parent = '', depth = 0): Promise<string> {
+  if (publicBase) {
+    const start =
+      elements.find((el) => el.tagName === 'head')?.sourceCodeLocation?.startTag?.endOffset ??
+      elements.find((el) => el.tagName === 'html')?.sourceCodeLocation?.startTag?.endOffset ??
+      document.childNodes.find((node) => node.nodeName === '#documentType')?.sourceCodeLocation
+        ?.endOffset ??
+      0
+    edits.push({ start, end: start, value: publicBaseTag(publicBase) })
+  }
+
+  async function asset(raw: string, parent = '', depth = 0, accepted = included): Promise<string> {
     const ref = raw.trim()
     if (!local(ref)) {
       return raw
@@ -128,43 +147,49 @@ export async function bundleHtmlAssets(html: string, fileName: string, read: Ass
         ref.length > 1024 || ref.startsWith('/') || depth > 6 ? null : resolveAsset(ref, parent)
       if (resolved) {
         const { path, mime, hash } = resolved
-        let url = cache.get(path)
-        if (url === undefined && cache.size < 256 && room > 128) {
+        let entry = cache.get(path)
+        if (entry === undefined && cache.size < 256 && room > 128) {
           cache.set(path, null)
           const bytes = await read(path, Math.min(readBudget, Math.floor(((room - 64) * 3) / 4)))
           if (bytes) {
             readBudget -= bytes.length
+            const paths = new Set([path])
+            let url: string
             if (mime === 'text/css') {
               const css = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
               // Nested data URLs are already counted in the encoded stylesheet.
               const before = room
-              const rewritten = await rewriteCss(css, path, depth + 1)
-              room = before
-              url = dataUrl(new TextEncoder().encode(rewritten), mime)
+              try {
+                const rewritten = await rewriteCss(css, path, depth + 1, paths)
+                url = dataUrl(new TextEncoder().encode(rewritten), mime)
+              } finally {
+                room = before
+              }
             } else {
               url = dataUrl(bytes, mime)
             }
-            if (url.length > room) {
-              omitted.add(path)
-              return raw
+            if (url.length <= room) {
+              entry = { url, paths }
+              cache.set(path, entry)
             }
-            cache.set(path, url)
           }
         }
-        if (url && url.length + hash.length <= room) {
-          room -= url.length + hash.length
-          included.add(path)
-          return url + hash
+        if (entry && entry.url.length + hash.length <= room) {
+          room -= entry.url.length + hash.length
+          for (const dependency of entry.paths) {
+            accepted.add(dependency)
+          }
+          return entry.url + hash
         }
       }
     } catch {
       // Invalid encoding, refused access and stale files stay out of the public copy.
     }
     skip(ref)
-    return raw
+    return publicCssUrl(ref, parent, publicBase)
   }
 
-  async function rewriteCss(css: string, parent = '', depth = 0) {
+  async function rewriteCss(css: string, parent = '', depth = 0, accepted = included) {
     const parsed = valueParser(css)
     const targets: valueParser.Node[] = []
     let importing = false
@@ -183,7 +208,14 @@ export async function bundleHtmlAssets(html: string, fileName: string, read: Ass
       importing = node.type === 'word' && node.value.toLowerCase() === '@import'
     })
     for (const token of targets) {
-      token.value = await asset(token.value, parent, depth)
+      const value = await asset(token.value, parent, depth, accepted)
+      if (publicBase && parent && value.startsWith('https:') && value !== token.value) {
+        room -= value.length
+        if (room < 0) {
+          throw new RangeError('Stylesheet exceeds the artifact size limit.')
+        }
+      }
+      token.value = value
     }
     return parsed.toString()
   }
@@ -273,7 +305,5 @@ export async function bundleHtmlAssets(html: string, fileName: string, read: Ass
     offset = end
   }
   chunks.push(html.slice(offset))
-  const headOffset = elements.find((el) => el.tagName === 'head')?.sourceCodeLocation?.startTag
-    ?.endOffset
-  return { content: chunks.join(''), included, omitted, headOffset }
+  return { content: chunks.join(''), included, omitted, hasBase: false }
 }

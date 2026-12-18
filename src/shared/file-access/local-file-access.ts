@@ -3,7 +3,7 @@ export type LocalFileAccess =
   /** A single file the user named (gesture or persisted tab): read in place, regular files only. */
   | { kind: 'user-file' }
   /** A resource a document's content references (images): limited to that document's roots or folder. */
-  | { kind: 'document-resource'; documentPath: string; folderOnly?: boolean }
+  | { kind: 'document-resource'; documentPath: string }
   /** An image a chat transcript or composer shows: any local image file; a network share only inside a project. */
   | { kind: 'chat-image' }
   /** A document the user opened: renaming it to any path, or adding files in its own folder. */

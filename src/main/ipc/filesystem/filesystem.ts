@@ -10,6 +10,7 @@ import {
 import { registerLazyFilesystemSecondaryHandlers } from './lazy-filesystem-secondary-handlers'
 
 const FILESYSTEM_READ_CHANNELS = [
+  'fs:readArtifactAsset',
   'fs:readFileChunk',
   'fs:readDir',
   'fs:readFile',

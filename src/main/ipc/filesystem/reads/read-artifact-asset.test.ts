@@ -1,0 +1,51 @@
+import { link, mkdir, mkdtemp, rename, rm, symlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import * as fileIO from '../../../filesystem/local-file-io/local-regular-file-read'
+import { readArtifactAsset } from './read-artifact-asset'
+
+let folder: string
+beforeEach(async () => {
+  folder = await mkdtemp(join(tmpdir(), 'orca-local-html-'))
+  await mkdir(join(folder, 'img'))
+  await writeFile(join(folder, 'index.html'), '<img src="img/x.png">')
+  await writeFile(join(folder, 'img', 'x.png'), 'original')
+})
+afterEach(async () => {
+  vi.restoreAllMocks()
+  await rm(folder, { recursive: true, force: true })
+})
+
+function read(relativePath: string, maxBytes = 8) {
+  return readArtifactAsset({ documentPath: join(folder, 'index.html'), relativePath, maxBytes })
+}
+
+it('reads only bounded regular assets beside a standalone document', async () => {
+  expect(await read('img/x.png')).toEqual(new TextEncoder().encode('original'))
+  expect(await read('img/x.png', 7)).toBeNull()
+  expect(await read('img/../img/x.png')).toBeNull()
+  await link(join(folder, 'img', 'x.png'), join(folder, 'other.png'))
+  expect(await read('other.png')).toBeNull()
+})
+
+it.skipIf(process.platform === 'win32')(
+  'refuses links to files and directories within the folder',
+  async () => {
+    await symlink('img', join(folder, 'alias'))
+    await symlink('img/x.png', join(folder, 'alias.png'))
+    expect(await read('alias/x.png')).toBeNull()
+    expect(await read('alias.png')).toBeNull()
+  }
+)
+
+it('rejects a same-size replacement even when the open handle can still read the original', async () => {
+  const readBytes = fileIO.readFileHandleBytes
+  vi.spyOn(fileIO, 'readFileHandleBytes').mockImplementationOnce(async (...args) => {
+    const path = join(folder, 'img', 'x.png')
+    await rename(path, join(folder, 'moved.png'))
+    await writeFile(path, 'replaced')
+    return readBytes(...args)
+  })
+  expect(await read('img/x.png')).toBeNull()
+})
