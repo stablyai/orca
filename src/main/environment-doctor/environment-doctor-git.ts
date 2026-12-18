@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import type { EnvironmentDoctorCheck } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { getGitCurrentBranchName } from '../../shared/git/refs/git-current-branch'
+import { gitProxyBypassConfigArgs } from '../git/command-runner/git-environment/git-proxy-bypass-args'
 import {
   check,
   PROBE_TIMEOUT_MS,
@@ -22,8 +23,14 @@ export type GitCheckoutProbe =
 type GitRunner = (args: string[], timeoutMs?: number) => Promise<EnvironmentDoctorCommandResult>
 
 function gitRunner(cwd: string, deps: EnvironmentDoctorDeps): GitRunner {
-  return (args, timeoutMs = PROBE_TIMEOUT_MS) =>
-    runSafely(deps, 'git', args, { cwd, timeoutMs, guardGitPrompts: true })
+  return (args, timeoutMs = PROBE_TIMEOUT_MS) => {
+    const bypass = gitProxyBypassConfigArgs()
+    return runSafely(deps, 'git', bypass.length ? [...bypass, ...args] : args, {
+      cwd,
+      timeoutMs,
+      guardGitPrompts: true
+    })
+  }
 }
 
 /** One rev-parse resolves the checkout root, so a doctor started in a subfolder reads the repo's files. */

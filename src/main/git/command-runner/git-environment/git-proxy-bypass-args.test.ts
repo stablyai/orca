@@ -45,6 +45,15 @@ it('keeps the argument fragment within the Windows command-line budget', () => {
   expect(args.length).toBeLessThan(600 * 4)
 })
 
+it('compresses alternate IPv6 spellings in per-URL keys', () => {
+  setNetworkProxySettingsSource(() => ({
+    httpProxyUrl: 'http://proxy.example:3128',
+    httpProxyBypassRules: 'https://[2001:0db8:0:0:0:0:0:1]:8443'
+  }))
+
+  expect(gitProxyBypassConfigArgs()).toEqual(['-c', 'http.https://[2001:db8::1]:8443.proxy='])
+})
+
 it('reads Settings once for the environment and its arguments', () => {
   let reads = 0
   setNetworkProxySettingsSource(() => {

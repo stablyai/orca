@@ -191,6 +191,18 @@ function isValidBypassHost(host: string): boolean {
   return /^[A-Za-z0-9._-]+$/.test(host) || /^\[[0-9A-Fa-f:.]+\]$/.test(host)
 }
 
+/** Compress alternate IPv6 spellings so the Git key and the destination can match. */
+function canonicalBypassHost(host: string): string {
+  if (!host.startsWith('[')) {
+    return host
+  }
+  try {
+    return new URL(`http://${host}`).hostname
+  } catch {
+    return host
+  }
+}
+
 /** `*`, CIDR, IP and domain patterns are safe NO_PROXY entries; bare hosts widen to subdomains there. */
 function parseChromiumBypassRules(rules: string | null | undefined): ParsedChromiumBypassRule[] {
   const parsed: ParsedChromiumBypassRule[] = []
@@ -219,13 +231,17 @@ function parseChromiumBypassRules(rules: string | null | undefined): ParsedChrom
       continue
     }
     if (bracketed || /^\d{1,3}(?:\.\d{1,3}){3}$/.test(host)) {
-      if (!isValidBypassHost(host)) {
+      const canonicalHost = canonicalBypassHost(host)
+      if (!isValidBypassHost(canonicalHost)) {
         continue
       }
       if (scheme || port) {
-        parsed.push({ kind: 'exact', target: { scheme, host, port } })
+        parsed.push({ kind: 'exact', target: { scheme, host: canonicalHost, port } })
       } else {
-        parsed.push({ kind: 'no-proxy', entry: bracketed ? host.slice(1, -1) : host })
+        parsed.push({
+          kind: 'no-proxy',
+          entry: bracketed ? canonicalHost.slice(1, -1) : canonicalHost
+        })
       }
       continue
     }

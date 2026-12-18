@@ -76,12 +76,13 @@ describe('chromiumBypassRulesToExactTargets', () => {
   it('returns host, port and scheme rules NO_PROXY cannot match exactly', () => {
     expect(
       chromiumBypassRulesToExactTargets(
-        'corp.example;corp.example:80;https://api.example;http://10.1.2.3;https://a=b;[::1]:8443;*.internal;*.internal:8443;.internal:8443'
+        'corp.example;corp.example:80;https://api.example;http://10.1.2.3;https://a=b;https://[2001:0db8:0:0:0:0:0:1]:8443;[::1]:8443;*.internal;*.internal:8443;.internal:8443'
       )
     ).toEqual([
       { scheme: null, host: 'corp.example', port: '80' },
       { scheme: 'https', host: 'api.example', port: null },
       { scheme: 'http', host: '10.1.2.3', port: null },
+      { scheme: 'https', host: '[2001:db8::1]', port: '8443' },
       { scheme: null, host: '[::1]', port: '8443' }
     ])
   })
