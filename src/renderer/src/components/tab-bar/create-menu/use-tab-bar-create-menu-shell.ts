@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import { EmptyPanelMenuFocus } from '@/components/floating-terminal/focus/empty-panel-menu-focus'
 import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   reserveMenuTerminalFocus,
@@ -27,6 +28,8 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
   const [newTabMenuOpen, setNewTabMenuOpen] = useState(false)
   useTabCreateMenuOpenBodyFlag(newTabMenuOpen)
 
+  const transferToPanel = useContext(EmptyPanelMenuFocus)
+  const panelRequest = useRef<AbortController | null>(null)
   const pendingFocusRef = useRef<PendingFocus | null>(null)
   const activeRequest = useRef<AbortController | null>(null)
 
@@ -50,10 +53,14 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
     [cancelFocus]
   )
 
-  const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback(
-    (): void => queueFocusAfterNewTabMenuClose(reserveMenuTerminalFocus(undefined, worktreeId)),
-    [queueFocusAfterNewTabMenuClose, worktreeId]
-  )
+  const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback((): void => {
+    const focus = reserveMenuTerminalFocus(undefined, worktreeId)
+    queueFocusAfterNewTabMenuClose(focus)
+    if (transferToPanel) {
+      transferToPanel(focus.request)
+      panelRequest.current = focus.request
+    }
+  }, [queueFocusAfterNewTabMenuClose, transferToPanel, worktreeId])
 
   const queueTerminalTabFocusAfterNewTabMenuClose = useCallback(
     (tabId: string): void =>
@@ -106,7 +113,7 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
 
   const clearPendingNewTabMenuFocusOnUnmount = useCallback(
     (node: HTMLDivElement | null): void => {
-      if (node === null) {
+      if (node === null && activeRequest.current !== panelRequest.current) {
         cancelFocus()
       }
     },

@@ -37,8 +37,7 @@ import type {
 } from './terminal-create-contracts'
 import {
   restoreActiveWorkspaceSelection,
-  selectWebRuntimeSessionWorktree,
-  type WebRuntimeSessionWorkspaceSelectionRollback
+  selectWebRuntimeSessionWorktree
 } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-selection'
 import {
   createdTerminalLeafId,
@@ -74,12 +73,12 @@ export async function createWebRuntimeSessionTerminalResult(
   const intentOwner = captureWebSessionIntentOwner(environmentId)
   const callEnvironment = captureRuntimeEnvironmentCall(environmentId, intentOwner.pairingRevision)
 
-  let workspaceSelectionRollback: WebRuntimeSessionWorkspaceSelectionRollback | null = null
-  if (args.selectWorktree !== false) {
-    workspaceSelectionRollback = selectWebRuntimeSessionWorktree(args.worktreeId, environmentId)
-  }
+  const workspaceSelectionRollback =
+    args.selectWorktree === false
+      ? null
+      : selectWebRuntimeSessionWorktree(args.worktreeId, environmentId)
   const selection =
-    args.activate !== false ? captureTerminalCreateSelection(args.worktreeId) : undefined
+    args.activate !== false ? captureTerminalCreateSelection(args.worktreeId, args) : undefined
   let selectionWatch: AbortController | undefined
   let hostCreated = false
   let createdTabId: string | undefined

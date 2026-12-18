@@ -19,9 +19,11 @@ export function AgentRowAwareMenuContent({
   worktreeId,
   openedFromKeyboard,
   onClose,
+  onCloseAutoFocus,
   children,
   ...props
-}: React.ComponentProps<typeof DropdownMenuContent> & {
+}: Omit<React.ComponentProps<typeof DropdownMenuContent>, 'onCloseAutoFocus'> & {
+  onCloseAutoFocus: (event: Event) => 'parent-picker' | void
   agentRow: AgentRowMenuTarget | null
   worktreeId: string
   openedFromKeyboard: boolean
@@ -40,8 +42,8 @@ export function AgentRowAwareMenuContent({
       }}
       onCloseAutoFocus={(event) => {
         const canceled = event.defaultPrevented
-        props.onCloseAutoFocus?.(event)
-        if (canceled) {
+        const handoff = onCloseAutoFocus(event)
+        if (canceled || handoff === 'parent-picker') {
           return
         }
         const active = document.activeElement

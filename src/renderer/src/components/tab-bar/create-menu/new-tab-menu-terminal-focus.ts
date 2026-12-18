@@ -6,13 +6,15 @@ import {
 import { useAppStore } from '@/store/index'
 import {
   activeTerminalId,
+  isMenuTerminalSelection,
   trackMenuTerminalSelection
 } from '@/components/terminal-pane/input/focus/terminal-menu-selection'
+import {
+  registerMenuTerminalCreate,
+  waitForMenuTerminalSurface
+} from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 
 export { activeTerminalId }
-
-const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
-const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
 
 export type MenuFocusAction = (options: {
   request: AbortController
@@ -23,41 +25,79 @@ export type ReservedMenuFocus = { request: AbortController; focus: MenuFocusActi
 export function reserveMenuTerminalFocus(tabId?: string, worktreeId?: string): ReservedMenuFocus {
   const request = reserveTerminalFocus()
   const { signal } = request
-  const selectedTab = trackMenuTerminalSelection(worktreeId, tabId, signal)
-  const focus: MenuFocusAction = ({ shouldFocus }) => {
-    if (!shouldFocus()) {
-      request.abort()
+  const cancel = (): void => request.abort()
+  let canFocus: (() => boolean) | undefined
+  let creating = false
+  let stopCreate: (() => void) | undefined
+  let selected: string | undefined
+  let timeout: number | undefined
+  let stopWaiting: (() => void) | undefined
+
+  function deliver(): void {
+    const target = selected
+    const shouldFocus = canFocus
+    if (signal.aborted || !target) {
       return
     }
-    const expiresAt = Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS
-    let retry: number | undefined
-    const clearRetry = (): void => window.clearTimeout(retry)
-    const cancel = (): void => request.abort()
-    // A host snapshot can select the new tab before scrollback hydration mounts its pane.
-    const focusWhenReady = (): void => {
-      if (signal.aborted) {
-        return
-      }
-      const target = selectedTab()
-      if (target && target !== activeTerminalId(worktreeId)) {
-        cancel()
-      } else if (target && terminalSurfaceReady(target)) {
-        document.removeEventListener('focusin', cancel, true)
-        signal.removeEventListener('abort', clearRetry)
-        const leaf = useAppStore.getState().terminalLayoutsByTabId[target]?.activeLeafId
-        focusTerminalTabSurface(target, leaf, {
-          request,
-          shouldFocus: () => activeTerminalId(worktreeId) === target && shouldFocus()
-        })
-      } else if (Date.now() < expiresAt) {
-        retry = window.setTimeout(focusWhenReady, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
-      } else {
-        cancel()
-      }
+    if (activeTerminalId(worktreeId) !== target) {
+      cancel()
+      return
     }
+    if (creating || !shouldFocus || !terminalSurfaceReady(target)) {
+      return
+    }
+    stopWaiting?.()
+    document.removeEventListener('focusin', cancel, true)
+    const leaf = useAppStore.getState().terminalLayoutsByTabId[target]?.activeLeafId
+    focusTerminalTabSurface(target, leaf, {
+      request,
+      shouldFocus: () =>
+        isMenuTerminalSelection(target) && activeTerminalId(worktreeId) === target && shouldFocus()
+    })
+  }
+
+  const select = (id: string): void => {
+    stopCreate?.()
+    selected = id
+    window.clearTimeout(timeout)
+    stopWaiting = waitForMenuTerminalSurface(id, signal, deliver)
+    deliver()
+  }
+  const stopSelection = trackMenuTerminalSelection(worktreeId, tabId, signal, select)
+  if (!tabId) {
+    stopCreate = registerMenuTerminalCreate(worktreeId, signal, () => {
+      stopCreate?.()
+      stopSelection()
+      // Wait for this command’s mirrored ID instead of following an unrelated tab change.
+      creating = true
+      window.clearTimeout(timeout)
+      return (created) => {
+        if (signal.aborted || !creating) {
+          return
+        }
+        creating = false
+        if (!created || activeTerminalId(worktreeId) !== created) {
+          cancel()
+          return
+        }
+        trackMenuTerminalSelection(worktreeId, created, signal, select)
+      }
+    })
+  }
+
+  const focus: MenuFocusAction = ({ shouldFocus }) => {
+    if (!shouldFocus()) {
+      cancel()
+      return
+    }
+    canFocus = shouldFocus
     document.addEventListener('focusin', cancel, { capture: true, signal })
-    signal.addEventListener('abort', clearRetry, { once: true })
-    focusWhenReady()
+    if (!selected && !creating) {
+      // A refused or undispatched command has no receipt to settle its reservation.
+      timeout = window.setTimeout(cancel, 5000)
+      signal.addEventListener('abort', () => window.clearTimeout(timeout), { once: true })
+    }
+    deliver()
   }
   return { request, focus }
 }

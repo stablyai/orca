@@ -14,6 +14,7 @@ import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isTerminalTabParked } from '../parking/output-watchers/terminal-parked-watcher-registry'
 import { prepareTerminalPaneMount } from './terminal-pane-mount-preparation'
 import { createTerminalPaneManagerOptions } from './terminal-pane-manager-options'
+import { notifyMenuTerminalSurface } from '../input/focus/terminal-menu-handoff'
 import { isMenuTerminalSelection } from '../input/focus/terminal-menu-selection'
 import { restoreTerminalPaneLayout } from '../layout/terminal-pane-layout-restore'
 import { runBootstrapSplitInMain } from '../layout/split/terminal-pane-bootstrap-split-in-main'
@@ -136,6 +137,11 @@ export function useTerminalPaneMountLifecycle(
     // Each resource transaction follows the manager identity; the commit reads live preferences.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [deps.tabId, deps.worktreeId, deps.cwd])
+  useLayoutEffect(() => {
+    if (manager && deps.isActive) {
+      notifyMenuTerminalSurface(deps.tabId)
+    }
+  }, [deps.isActive, deps.tabId, manager])
   if (matches && mount.failure) {
     throw mount.failure.error
   }

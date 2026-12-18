@@ -1,5 +1,6 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
+import { notifyMenuTerminalSurface } from '../input/focus/terminal-menu-handoff'
 import { isMenuTerminalSelection } from '../input/focus/terminal-menu-selection'
 import { applyExpandedLayoutTo } from './expand/expanded-pane-layout'
 import { replayTerminalLayout } from './terminal-layout-replay'
@@ -64,5 +65,6 @@ export function restoreTerminalPaneLayout(args: {
   } else {
     deps.setExpandedPane(null)
   }
+  notifyMenuTerminalSurface(deps.tabId)
   return restoredPaneByLeafId
 }

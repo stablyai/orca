@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { toast } from 'sonner'
+import { claimMenuTerminalCreate } from '@/components/terminal-pane/input/focus/terminal-menu-handoff'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import {
@@ -140,6 +141,13 @@ export function useTabAgentMenuLaunch({
         onFocusChat?.(result.surface.tabId)
       } else if (result.surface.kind !== 'local-terminal') {
         onFocusHostTerminal?.()
+        if (onFocusHostTerminal && result.terminalCompletion) {
+          const settle = claimMenuTerminalCreate(worktreeId)
+          void result.terminalCompletion.then(
+            ({ outcome, tabId }) => settle?.(outcome.status === 'created' ? (tabId ?? null) : null),
+            () => settle?.(null)
+          )
+        }
       } else {
         onFocusTerminal(result.surface.tabId)
       }

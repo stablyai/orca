@@ -1,11 +1,19 @@
+import { notifyMenuTerminalSurface } from './terminal-menu-handoff'
 import type { AppState } from '@/store/types'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { isFloatingWorkspaceId } from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
 
 type MenuTerminalSelectionStore = {
   read: () => AppState
-  subscribe: (listener: (state: AppState, prevState: AppState) => void) => () => void
+  subscribeKeys: (keys: readonly (keyof AppState)[], listener: () => void) => () => void
 }
+
+const SEAM_FLOATING_TERMINAL_FIELDS = [
+  'activeGroupIdByWorktree',
+  'groupsByWorktree',
+  'unifiedTabsByWorktree'
+] as const
+const SEAM_ACTIVE_TERMINAL_FIELDS = ['activeWorktreeId', 'activeTabType', 'activeTabId'] as const
 
 let selectionStore: MenuTerminalSelectionStore | null = null
 
@@ -41,26 +49,18 @@ export function isMenuTerminalSelection(tabId: string): boolean {
 export function trackMenuTerminalSelection(
   worktreeId: string | undefined,
   tabId: string | undefined,
-  signal?: AbortSignal
-): () => string | null {
+  signal?: AbortSignal,
+  onSelected?: (id: string) => void
+): () => void {
   if (!selectionStore) {
-    return () => null
+    return () => {}
   }
   const previous = activeTerminalId(worktreeId)
   let selected: string | null = null
-  const floating = isFloatingWorkspaceId(worktreeId)
-  const stop = selectionStore.subscribe((state, prevState) => {
-    const changed = floating
-      ? state.activeGroupIdByWorktree !== prevState.activeGroupIdByWorktree ||
-        state.groupsByWorktree !== prevState.groupsByWorktree ||
-        state.unifiedTabsByWorktree !== prevState.unifiedTabsByWorktree
-      : state.activeWorktreeId !== prevState.activeWorktreeId ||
-        state.activeTabType !== prevState.activeTabType ||
-        state.activeTabId !== prevState.activeTabId
-    if (changed) {
-      update()
-    }
-  })
+  const stop = selectionStore.subscribeKeys(
+    isFloatingWorkspaceId(worktreeId) ? SEAM_FLOATING_TERMINAL_FIELDS : SEAM_ACTIVE_TERMINAL_FIELDS,
+    update
+  )
 
   function update(): void {
     const active = activeTerminalId(worktreeId)
@@ -68,6 +68,7 @@ export function trackMenuTerminalSelection(
       if (active !== selected) {
         menuSelections.delete(selected)
         stop()
+        notifyMenuTerminalSurface(selected)
       }
       return
     }
@@ -79,6 +80,8 @@ export function trackMenuTerminalSelection(
       } else {
         menuSelections.add(active)
       }
+      onSelected?.(active)
+      onSelected = undefined
     }
   }
   signal?.addEventListener('abort', stop, { once: true })
@@ -86,5 +89,10 @@ export function trackMenuTerminalSelection(
   if (!signal && !selected) {
     stop()
   }
-  return () => selected
+  return () => {
+    if (!selected) {
+      signal?.removeEventListener('abort', stop)
+      stop()
+    }
+  }
 }

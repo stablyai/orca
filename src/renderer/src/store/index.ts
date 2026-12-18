@@ -196,7 +196,7 @@ registerStructuredSelectionCatalogStore({
 
 registerMenuTerminalSelectionStore({
   read: useAppStore.getState,
-  subscribe: useAppStore.subscribe
+  subscribeKeys: useAppStore.subscribeKeys
 })
 registerHttpLinkStoreAccessor(() => useAppStore.getState(), useAppStore.subscribe)
 registerHttpLinkGroupActionAvailability((request) =>

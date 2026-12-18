@@ -94,13 +94,13 @@ export function useWorktreeContextMenuLifecycle({
     })
 
   const handleCloseAutoFocus = useCallback(
-    (event: Event) => {
+    (event: Event): 'parent-picker' | void => {
       const canceled = event.defaultPrevented
       // Suppress Radix focus restoration to a hidden trigger that can scroll the virtual list after Sleep/Delete.
       event.preventDefault()
       if (pendingParentPickerRef.current) {
         settlePendingParentPicker(canceled)
-        return
+        return 'parent-picker'
       }
       if (canceled) {
         return
