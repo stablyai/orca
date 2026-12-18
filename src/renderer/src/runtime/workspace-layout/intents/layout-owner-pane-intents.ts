@@ -48,6 +48,27 @@ export function takePaneMountFocused(tabId: string, leafId: string): boolean {
   return true
 }
 
+const ownSplits = new Map<string, string>()
+
+/** The user's own split on a paired server, keyed by its source leaf: the reply naming the new leaf may land after the frame adding it. */
+export function expectOwnSplitPane(tabId: string, sourceLeafId: string): () => void {
+  remember(ownSplits, tabId, sourceLeafId)
+  return () => {
+    if (ownSplits.get(tabId) === sourceLeafId) {
+      ownSplits.delete(tabId)
+    }
+  }
+}
+
+export function takeOwnSplitPane(tabId: string, sourceLeafIds: readonly string[]): boolean {
+  const sourceLeafId = ownSplits.get(tabId)
+  if (sourceLeafId === undefined || !sourceLeafIds.includes(sourceLeafId)) {
+    return false
+  }
+  ownSplits.delete(tabId)
+  return true
+}
+
 /** Of these panes, how many no close of this window's is about to take. */
 export function panesLeftAfterPendingCloses(tabId: string, leafIds: readonly string[]): number {
   return leafIds.filter((leafId) => closing.get(leafId)?.tabId !== tabId).length
