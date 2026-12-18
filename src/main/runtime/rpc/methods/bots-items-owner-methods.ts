@@ -268,7 +268,9 @@ const MARK = defineMethod({
         const pruned = facts
           ? prunedBotItemActivityMarks(stored, marked, facts, Date.now())
           : stored
-        const marks = mergeBotItemActivityMarks(pruned, params.marks, itemsSeenOf(context, current))
+        // A phone clear cannot retire reads that an open desktop still needs with its older cursor.
+        const cursor = mobile ? 0 : itemsSeenOf(context, current)
+        const marks = mergeBotItemActivityMarks(pruned, params.marks, cursor)
         if (mobile && Object.keys(pruned).some((uid) => !Object.hasOwn(marks, uid))) {
           throw new Error('mobile_item_mark_limit')
         }
