@@ -4,6 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store'
+import { Button } from '@/components/ui/button'
 import { readBrowserClientHostId } from '@/runtime/browser/client-hosting/browser-client-host-identity'
 import { ensureBrowserClientHostOnRuntimeContact } from '@/runtime/browser/client-hosting/restored-client-hosted-browser-host-attach'
 import {
@@ -21,13 +22,18 @@ export function ClientHostedBrowserUnavailableNotice({
   runtimeEnvironmentId,
   worktreeId,
   reopenUrl,
-  placementHostClientId
+  placementHostClientId,
+  unsavedElsewhere = false,
+  onReopenHere
 }: {
   browserPageId: string
   runtimeEnvironmentId: string
   worktreeId: string
   reopenUrl: string
   placementHostClientId: string | null
+  /** The page is live in another window of this desktop, kept there to protect unsaved edits. */
+  unsavedElsewhere?: boolean
+  onReopenHere?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [detailsOpen, setDetailsOpen] = useState(false)
@@ -44,10 +50,14 @@ export function ClientHostedBrowserUnavailableNotice({
   // Reclaim hosting on mount too; a failed lease reconnect after contact returns has no later contact edge.
   useEffect(() => {
     const state = useAppStore.getState()
-    if (!onOtherDesktop && readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status) {
+    if (
+      !unsavedElsewhere &&
+      !onOtherDesktop &&
+      readRuntimeHostStatusEntry(runtimeEnvironmentId)?.status
+    ) {
       void ensureBrowserClientHostOnRuntimeContact(state, runtimeEnvironmentId)
     }
-  }, [onOtherDesktop, runtimeEnvironmentId])
+  }, [onOtherDesktop, runtimeEnvironmentId, unsavedElsewhere])
   const teammateName = useViewedTeammateName(worktreeId)
   // The page lives on another computer (a viewed teammate's, or ours behind a browserless server); say so.
   if (onOtherDesktop && (teammateName !== null || !runtimeCanHostPage)) {
@@ -56,6 +66,30 @@ export function ClientHostedBrowserUnavailableNotice({
         row={{ url: reopenUrl, hostAbsent: false, hostDeviceName: null }}
         teammate={teammateName === null ? undefined : { name: teammateName }}
       />
+    )
+  }
+  if (unsavedElsewhere) {
+    return (
+      <div className="absolute inset-0 scrollbar-sleek flex overflow-y-auto p-4 text-center">
+        <div className="m-auto flex max-w-sm flex-col items-center">
+          <Globe className="size-5 text-muted-foreground" />
+          <div className="mt-3 text-balance text-[15px] font-semibold leading-5 text-foreground">
+            {t(
+              'browser.clientHosted.unsavedInOtherWindowTitle',
+              'Unsaved changes in another window'
+            )}
+          </div>
+          <div className="mt-1 text-balance text-[13px] leading-5 text-muted-foreground">
+            {t(
+              'browser.clientHosted.unsavedInOtherWindowBody',
+              'Move this tab back to keep your edits, or reopen it here to start fresh.'
+            )}
+          </div>
+          <Button size="sm" variant="secondary" className="mt-4" onClick={onReopenHere}>
+            {t('browser.clientHosted.reopenHere', 'Reopen here')}
+          </Button>
+        </div>
+      </div>
     )
   }
   return (

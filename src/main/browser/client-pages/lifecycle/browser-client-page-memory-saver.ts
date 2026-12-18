@@ -30,6 +30,7 @@ import {
 import type { BrowserClientPageMemoryOwner } from './browser-client-page-memory-registry'
 import {
   ExecutionTracker,
+  hasUnsavedClientPageInRenderer,
   resolveWakePlan,
   startTrackedWakeEntry
 } from './browser-client-page-relocation'
@@ -124,7 +125,10 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     })
   }
 
-  wake(id: string, targetId?: number, expectedGen?: number): Promise<boolean> | null {
+  hasUnsavedPageInRenderer = (rendererId: number): boolean =>
+    hasUnsavedClientPageInRenderer(this.host.pages, rendererId)
+
+  wake(id: string, targetId?: number, expectedGen?: number, force?: boolean) {
     return resolveWakePlan(
       {
         waking: this.waking,
@@ -140,7 +144,9 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
       },
       id,
       targetId,
-      expectedGen
+      expectedGen,
+      false,
+      force
     )
   }
 
@@ -204,9 +210,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
     }
   }
 
-  holds(browserPageId: string): boolean {
-    return this.freed.has(browserPageId) || this.waking.has(browserPageId)
-  }
+  holds = (id: string): boolean => this.freed.has(id) || this.waking.has(id)
 
   private waitWaking(id: string, signal?: AbortSignal): Promise<void> {
     return waitWakingMap(this.waking, id, signal)

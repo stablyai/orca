@@ -4,6 +4,7 @@ import {
 } from '../../ipc/pty/delivery/pty-window-holder-bridge'
 import type { WindowClaimMutationResult } from '../../../shared/window-ownership/window-claim-mutations'
 import { collectMovedBotClaims } from '../../../shared/ui-chrome/bot-fold-carryover'
+import { hasUnsavedBrowserClientPageInRenderer as hasUnsavedPage } from '../../browser/client-pages/lifecycle/browser-client-page-memory-registry'
 import {
   MAIN_WINDOW_KEY,
   cloneWindowClaim,
@@ -138,6 +139,17 @@ export function commitOwnershipTransferSync(params: {
 
   // Re-compute next claims and diff synchronously against the live table (F1).
   const mutation = params.mutate(state.currentWindowClaims())
+  // A user move or close must not destroy a window whose This-device pages hold unsaved edits.
+  const byUser = params.reason === 'claim' || params.reason === 'release'
+  for (const key of mutation.windowsToClose) {
+    const guardedClose = params.reason === 'window-closed' && state.closingWindows.has(key)
+    if ((byUser || guardedClose) && hasUnsavedPage(ports.windows.getRendererId?.(key))) {
+      deliverHeldInputToCurrentOwners(state, ports, params.heldInputByPty, deliveredHeldPtys)
+      const notice = { workspaces: [], targetWindowKey: key, reason: 'unsaved_browser_page' }
+      ports.windows.sendMoveFailed(key, notice)
+      return { ok: false, code: 'commit_failed' }
+    }
+  }
   const plan = state.planMutation(ports, mutation.windows)
   // Per-batch live check (F1/F2): skip changes targeting not-yet-open or closing windows instead of failing unrelated batches.
   const applicableChanges = plan.diff.changes.filter(

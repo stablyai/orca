@@ -270,7 +270,7 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
   )
   registrar.handle(
     'browser:wakeClientPage',
-    (event, args: { browserPageId?: unknown; pageHostGeneration?: unknown }) => {
+    (event, args: { browserPageId?: unknown; pageHostGeneration?: unknown; force?: unknown }) => {
       const gen = args?.pageHostGeneration
       if (
         !isTrustedBrowserRenderer(event.sender) ||
@@ -280,7 +280,7 @@ export function registerBrowserGuestDiscardHandlers(registrar: IpcHandleRegistra
         return false
       }
       ensureBrowserClientPageRendererAttached(event.sender)
-      return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen)
+      return wakeBrowserClientPage(args.browserPageId, event.sender.id, gen, args.force === true)
     }
   )
   registrar.handle(

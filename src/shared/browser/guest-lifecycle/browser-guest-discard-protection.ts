@@ -25,6 +25,9 @@ export type BrowserGuestDiscardProtection = {
     | 'background-activity'
 }
 
+/** 'protected': the page stays in another window because moving it would discard unsaved edits. */
+export type BrowserClientPageWakeResult = boolean | 'protected'
+
 export type BrowserGuestDiscardProtectionChange = BrowserGuestDiscardProtection & {
   browserPageId: string
 }
@@ -81,7 +84,12 @@ export type BrowserGuestDiscardApi = {
     policyToken?: BrowserGuestIdleDiscardToken
   }) => Promise<boolean>
   /** Remakes a This-device page Memory Saver freed; false when it was not freed. */
-  wakeClientPage: (args: { browserPageId: string; pageHostGeneration?: number }) => Promise<boolean>
+  wakeClientPage: (args: {
+    browserPageId: string
+    pageHostGeneration?: number
+    /** Move the page here even though that discards its unsaved edits in another window. */
+    force?: boolean
+  }) => Promise<BrowserClientPageWakeResult>
   acknowledgeGuestRemoval: (args: {
     browserPageId: string
     webContentsId: number

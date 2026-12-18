@@ -11,6 +11,8 @@ export function ClientHostedBrowserPageStandIn({
   browserPageId,
   reopenUrl,
   placementHostClientId,
+  unsavedElsewhere,
+  onReopenHere,
   onOpenUrl
 }: {
   unavailable: boolean
@@ -20,6 +22,8 @@ export function ClientHostedBrowserPageStandIn({
   browserPageId: string
   reopenUrl: string
   placementHostClientId: string | null
+  unsavedElsewhere: boolean
+  onReopenHere: () => void
   onOpenUrl: (url: string) => void
 }): React.JSX.Element | null {
   const browserProfileId = useServerBrowserPageProfileId(browserPageId)
@@ -31,6 +35,8 @@ export function ClientHostedBrowserPageStandIn({
         worktreeId={worktreeId}
         reopenUrl={reopenUrl}
         placementHostClientId={placementHostClientId}
+        unsavedElsewhere={unsavedElsewhere}
+        onReopenHere={onReopenHere}
       />
     )
   }
