@@ -7,6 +7,7 @@ import { readAllListedHostBots, subscribeHostBots } from '../bots/host-bot-store
 import { useOpenBotHome } from '../bots/use-open-bot-home'
 import { loadHosts } from '../host-catalog/host-store'
 import { translate } from '../i18n/mobile-i18n'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import {
   finishShortcutSend,
   isShortcutSendOpened,
@@ -20,7 +21,7 @@ import { startShortcutBotSnapshot } from './shortcut-bot-snapshot'
 
 // Long enough for Home to read a just-connected computer's bots; past it, the send uses the saved bot.
 const LISTING_WAIT_MS = 10_000
-// Its Home Chat normally takes it within a second or two; past this the computer is offline.
+// Its Home Chat normally takes it within a second or two; past this it is offline or not ready.
 const CLAIM_WAIT_MS = 20_000
 
 type Listing = 'listed' | 'missing' | 'unknown'
@@ -64,48 +65,60 @@ function waitForListing(send: ShortcutSend, signal: AbortSignal): Promise<Listin
 export function ShortcutSendRouter() {
   const sends = useShortcutSends()
   const openBotHome = useOpenBotHome()
-  // Told once per send that its computer is offline, however many times it is retried.
-  const toldOffline = useRef(new Set<string>())
+  // Told once per send that it is waiting, however many times it is retried.
+  const toldWaiting = useRef(new Set<string>())
+  const { getKnownState } = useRpcClientContext()
   // Per send, not per head: opening one send moves the head on to the next.
   const claimWaits = useRef(new Map<string, () => void>())
 
   // Still unclaimed: the chat never loaded. It stays queued and is tried again once the computer's
   // bots are read, or on the next launch.
-  const waitForClaim = useCallback((send: ShortcutSend) => {
-    claimWaits.current.get(send.id)?.()
-    let stopRetry: (() => void) | null = null
-    const timer = setTimeout(() => {
-      if (!isShortcutSendOpened(send.id)) {
-        return
-      }
-      if (!toldOffline.current.has(send.id)) {
-        toldOffline.current.add(send.id)
-        Alert.alert(
-          translate('shortcuts.send.waitingTitle', 'Message waiting'),
-          translate(
-            'shortcuts.send.waiting',
-            'Orca can’t reach {{computer}} right now. Your message to {{bot}} will be sent when it connects.',
-            { computer: send.bot.computerName, bot: send.bot.name }
-          )
-        )
-      }
-      const key = hostBotsKey(send.bot.pairedHostId, send.bot.executionHostId)
-      const listedBefore = readAllListedHostBots().get(key)
-      stopRetry = subscribeHostBots(() => {
-        const listed = readAllListedHostBots().get(key)
-        if (listed && listed !== listedBefore) {
-          stop()
-          unmarkShortcutSendOpened(send.id)
+  const waitForClaim = useCallback(
+    (send: ShortcutSend) => {
+      claimWaits.current.get(send.id)?.()
+      let stopRetry: (() => void) | null = null
+      const timer = setTimeout(() => {
+        if (!isShortcutSendOpened(send.id)) {
+          return
         }
-      })
-    }, CLAIM_WAIT_MS)
-    const stop = () => {
-      clearTimeout(timer)
-      stopRetry?.()
-      claimWaits.current.delete(send.id)
-    }
-    claimWaits.current.set(send.id, stop)
-  }, [])
+        if (!toldWaiting.current.has(send.id)) {
+          toldWaiting.current.add(send.id)
+          const vars = { computer: send.bot.computerName, bot: send.bot.name }
+          Alert.alert(
+            translate('shortcuts.send.waitingTitle', 'Message waiting'),
+            // Connected but unclaimed: the bot's Home Chat hasn't started, e.g. its agent failed to start.
+            getKnownState(send.bot.pairedHostId) === 'connected'
+              ? translate(
+                  'shortcuts.send.botNotReady',
+                  '{{bot}} isn’t ready yet. Your message will be sent when its Home chat starts.',
+                  vars
+                )
+              : translate(
+                  'shortcuts.send.waiting',
+                  'Orca can’t reach {{computer}} right now. Your message to {{bot}} will be sent when it connects.',
+                  vars
+                )
+          )
+        }
+        const key = hostBotsKey(send.bot.pairedHostId, send.bot.executionHostId)
+        const listedBefore = readAllListedHostBots().get(key)
+        stopRetry = subscribeHostBots(() => {
+          const listed = readAllListedHostBots().get(key)
+          if (listed && listed !== listedBefore) {
+            stop()
+            unmarkShortcutSendOpened(send.id)
+          }
+        })
+      }, CLAIM_WAIT_MS)
+      const stop = () => {
+        clearTimeout(timer)
+        stopRetry?.()
+        claimWaits.current.delete(send.id)
+      }
+      claimWaits.current.set(send.id, stop)
+    },
+    [getKnownState]
+  )
 
   useEffect(() => {
     const waits = claimWaits.current
