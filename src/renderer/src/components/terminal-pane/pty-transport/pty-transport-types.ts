@@ -289,6 +289,7 @@ export type PtyTransport = {
   /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
   notifyErrorSurfaceDismissed?: () => void
   getPtyId: () => string | null
+  getPtyIncarnationId?: () => string | null
   /** A connect (spawn or reattach) is still awaiting its PTY id. */
   isConnectPending?: () => boolean
   getConnectionId?: () => string | null | undefined

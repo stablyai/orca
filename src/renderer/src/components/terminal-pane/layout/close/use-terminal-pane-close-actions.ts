@@ -3,6 +3,7 @@ import { useTerminalSelectionSearch } from '../../search/use-terminal-selection-
 import { useCallback, useEffect, useRef } from 'react'
 import { onActiveTerminalPaneCloseRequest } from './request-active-terminal-pane-close'
 import {
+  captureMountedLeafBinding,
   registerMountedTerminalLeafCloser,
   type CanCloseTerminalLeaf
 } from './mounted-terminal-leaf-close-registry'
@@ -250,15 +251,13 @@ export function useTerminalPaneCloseActions(controller: TerminalPaneBindingContr
       if (!manager || paneId == null) {
         return false
       }
-      const transport = paneTransportsRef.current.get(paneId)
-      const ptyId = transport?.getPtyId() ?? null
+      const binding = captureMountedLeafBinding(() => paneTransportsRef.current.get(paneId))
       const stillSplit = (): boolean =>
         managerRef.current === manager &&
         manager.getPanes().length > 1 &&
         manager.getLeafId(paneId) === leafId &&
-        paneTransportsRef.current.get(paneId) === transport &&
-        (transport?.getPtyId() ?? null) === ptyId &&
-        canClose(worktreeId, ptyId)
+        binding.isCurrent() &&
+        canClose(worktreeId, binding.ptyId)
       if (!stillSplit()) {
         return false
       }
