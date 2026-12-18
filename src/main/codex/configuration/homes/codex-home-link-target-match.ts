@@ -1,6 +1,6 @@
-import { realpathSync } from 'node:fs'
+import { realpath } from 'node:fs/promises'
 import { posix, win32 } from 'node:path'
-import { observe } from '../codex-path-observation'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 function normalizeLinkTarget(
   target: string,
@@ -30,45 +30,61 @@ export function linkTargetsMatch(
   )
 }
 
-type CanonicalDirectoryPath = string | null | 'indeterminate'
+type CanonicalDirectoryPath =
+  | { readonly kind: 'present'; readonly path: string }
+  | { readonly kind: 'absent' }
+  | { readonly kind: 'indeterminate' }
 
 export type ResolvedDirectoryPair = {
   readonly left: CanonicalDirectoryPath
   readonly right: CanonicalDirectoryPath
 }
 
-function canonicalDirectoryPath(dirPath: string): CanonicalDirectoryPath {
-  const resolved = observe(() => realpathSync(dirPath))
-  if (resolved.kind === 'present') {
-    return normalizeLinkTarget(resolved.value, null, process.platform)
+async function canonicalDirectoryPath(dirPath: string): Promise<CanonicalDirectoryPath> {
+  try {
+    const resolved = await realpath(dirPath)
+    return { kind: 'present', path: normalizeLinkTarget(resolved, null, process.platform) }
+  } catch (error) {
+    return isDefinitiveAbsence(error) ? { kind: 'absent' } : { kind: 'indeterminate' }
   }
-  return resolved.kind === 'absent' ? null : 'indeterminate'
 }
 
-export function resolveDirectoryPairSync(left: string, right: string): ResolvedDirectoryPair {
+export async function resolveDirectoryPair(
+  left: string,
+  right: string
+): Promise<ResolvedDirectoryPair> {
   const normalizedLeft = normalizeLinkTarget(left, null, process.platform)
   const normalizedRight = normalizeLinkTarget(right, null, process.platform)
   if (normalizedLeft === normalizedRight) {
-    return { left: normalizedLeft, right: normalizedRight }
+    return {
+      left: { kind: 'present', path: normalizedLeft },
+      right: { kind: 'present', path: normalizedRight }
+    }
   }
-  const leftReal = canonicalDirectoryPath(left)
-  if (leftReal === 'indeterminate') {
-    return { left: 'indeterminate', right: 'indeterminate' }
+  const leftReal = await canonicalDirectoryPath(left)
+  if (leftReal.kind === 'indeterminate') {
+    return { left: leftReal, right: leftReal }
   }
-  return { left: leftReal, right: canonicalDirectoryPath(right) }
+  return { left: leftReal, right: await canonicalDirectoryPath(right) }
 }
 
 export function isSameOrIndeterminateDirectoryPair(pair: ResolvedDirectoryPair): boolean {
-  if (pair.left === 'indeterminate' || pair.right === 'indeterminate') {
+  if (pair.left.kind === 'indeterminate' || pair.right.kind === 'indeterminate') {
     return true
   }
-  return pair.left !== null && pair.left === pair.right
+  return (
+    pair.left.kind === 'present' &&
+    pair.right.kind === 'present' &&
+    pair.left.path === pair.right.path
+  )
 }
 
-export function isSameOrIndeterminateDirectorySync(
+export async function isSameOrIndeterminateDirectory(
   left: string,
   right: string,
   resolvedPair?: ResolvedDirectoryPair
-): boolean {
-  return isSameOrIndeterminateDirectoryPair(resolvedPair ?? resolveDirectoryPairSync(left, right))
+): Promise<boolean> {
+  return isSameOrIndeterminateDirectoryPair(
+    resolvedPair ?? (await resolveDirectoryPair(left, right))
+  )
 }

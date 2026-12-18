@@ -122,7 +122,7 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
     cpSync(join(folderA, 'AGENTS.md'), join(managed, 'AGENTS.md'))
     markCopiedResource(managed, 'AGENTS.md', join(folderA, 'AGENTS.md'))
 
-    syncSystemCodexResourcesIntoManagedHome(managed, folderC)
+    await syncSystemCodexResourcesIntoManagedHome(managed, folderC)
 
     // Every directory slot present in C resolves to C (junction on Windows, symlink on POSIX).
     for (const slot of ['skills', 'plugins', 'themes', CODEX_BUNDLED_MARKETPLACES_ENTRY]) {
@@ -173,20 +173,20 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
     const managed = join(root, 'managed-copy')
     mkdirSync(managed, { recursive: true })
 
-    syncCodexGlobalInstructionsIntoManagedHome({
+    await syncCodexGlobalInstructionsIntoManagedHome({
       systemHomePath: folderA,
       managedHomePath: managed
     })
-    linkSystemCodexResource(folderA, managed, 'plugins', { preferCopy: true })
-    linkSystemCodexResource(folderB, managed, 'prompts', { preferCopy: true })
+    await linkSystemCodexResource(folderA, managed, 'plugins', { preferCopy: true })
+    await linkSystemCodexResource(folderB, managed, 'prompts', { preferCopy: true })
 
     // Re-run with C in copy-fallback mode.
-    syncCodexGlobalInstructionsIntoManagedHome({
+    await syncCodexGlobalInstructionsIntoManagedHome({
       systemHomePath: folderC,
       managedHomePath: managed
     })
-    linkSystemCodexResource(folderC, managed, 'plugins', { preferCopy: true })
-    linkSystemCodexResource(folderC, managed, 'prompts', { preferCopy: true })
+    await linkSystemCodexResource(folderC, managed, 'plugins', { preferCopy: true })
+    await linkSystemCodexResource(folderC, managed, 'prompts', { preferCopy: true })
 
     expect(lstatSync(join(managed, 'AGENTS.md')).isSymbolicLink()).toBe(false)
     expect(readFileSync(join(managed, 'AGENTS.md'), 'utf-8')).toBe('same instructions\n')
@@ -203,7 +203,7 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
 
   it.skipIf(process.platform === 'win32')(
     'keeps a matching win32 junction target with a trailing backslash without recreating it',
-    () => {
+    async () => {
       const root = makeRoot()
       const folderA = seedFolder(root, 'win-home', {
         'skills/s/SKILL.md': 'skill\n'
@@ -216,7 +216,7 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
       symlinkSync(junctionReadlink, targetSkills)
 
       vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
-      linkSystemCodexResource(folderA, managed, 'skills')
+      await linkSystemCodexResource(folderA, managed, 'skills')
 
       // Must match and leave the existing link untouched rather than unlinking and recreating it.
       expect(readlinkSync(targetSkills)).toBe(junctionReadlink)
@@ -225,7 +225,7 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
 
   it.skipIf(process.platform === 'win32')(
     'does nothing when source and managed homes resolve to the same canonical folder',
-    () => {
+    async () => {
       const root = makeRoot()
       const dotfiles = seedFolder(root, 'dotfiles', {
         'AGENTS.md': 'my dotfiles instructions\n'
@@ -236,8 +236,8 @@ describe('syncSystemCodexResourcesIntoManagedHome source switching', () => {
       const aliasHome = join(root, 'alias-home')
       symlinkSync(realHome, aliasHome)
 
-      linkSystemCodexResource(realHome, aliasHome, 'AGENTS.md')
-      syncSystemCodexResourcesIntoManagedHome(aliasHome, realHome)
+      await linkSystemCodexResource(realHome, aliasHome, 'AGENTS.md')
+      await syncSystemCodexResourcesIntoManagedHome(aliasHome, realHome)
 
       expect(readlinkSync(join(realHome, 'AGENTS.md'))).toBe(join(dotfiles, 'AGENTS.md'))
       expect(readFileSync(join(realHome, 'AGENTS.md'), 'utf-8')).toBe('my dotfiles instructions\n')

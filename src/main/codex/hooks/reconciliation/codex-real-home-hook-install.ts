@@ -9,7 +9,8 @@ import {
   assertHooksJsonGeneration,
   backupRealHomeHooksJsonOnce,
   HooksJsonChangedError,
-  isAddableHooksFile
+  isAddableHooksFile,
+  resolveRealHomeHooksBackupPath
 } from './codex-real-home-hooks-json'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
 import { removeSystemManagedHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -101,7 +102,7 @@ export async function reconcileCodexHookEntriesInHome(
             ? beforeStamp
             : await readSettledCodexHookHomeStamp(home, args.hashes, material)
         try {
-          const outcome = reconcilePass(home, args, options.pristineBackup, material)
+          const outcome = await reconcilePass(home, args, options.pristineBackup, material)
           if (outcome === 'pruned') {
             continue
           }
@@ -141,12 +142,12 @@ type ReconcilePassOutcome =
   | 'pruned'
 
 // Settlement also covers homes that cannot accept Orca's entry.
-function reconcilePass(
+async function reconcilePass(
   home: CodexHookHome,
   args: ReconcileArgs,
   pristineBackup: boolean,
   material: CodexManagedHookInstallMaterial
-): ReconcilePassOutcome {
+): Promise<ReconcilePassOutcome> {
   const { hooksJsonPath, tomlPath, keySourcePaths: sourcePaths } = home
   const hooksWritePath = resolveHooksJsonWritePath(hooksJsonPath)
   // Guard the exact bytes parsed so a concurrent save cannot be overwritten.
@@ -171,21 +172,29 @@ function reconcilePass(
     isOrcaCommand: createManagedCommandMatcher(getCodexManagedScriptFileName()),
     convertOlderForms: args.convertOlderForms
   })
-  const writeHooks = (nextHooks: Record<string, HookDefinition[]>): void => {
-    if (pristineBackup) {
-      backupRealHomeHooksJsonOnce(getOrcaUserDataPath(), previousRaw, home.homePath)
+  const resolveBackupPath = (): Promise<string | null> =>
+    pristineBackup && previousRaw !== null
+      ? resolveRealHomeHooksBackupPath(getOrcaUserDataPath(), home.homePath)
+      : Promise.resolve(null)
+  const writeHooks = (
+    nextHooks: Record<string, HookDefinition[]>,
+    backupPath: string | null
+  ): void => {
+    if (backupPath !== null) {
+      backupRealHomeHooksJsonOnce(backupPath, previousRaw)
     }
     assertHooksJsonGeneration(hooksJsonPath, hooksWritePath, previousRaw)
     writeHooksJson(hooksWritePath, { ...config, hooks: nextHooks }, { preserveMode: true })
   }
   if (plan.kind === 'prune') {
+    const backupPath = await resolveBackupPath()
     // Move shifted user approvals before writing Orca approvals into their former slots.
     mutateRealHomeHooksPreservingUserTrust({
       sourcePaths,
       tomlPath,
       beforeHooks: hooks,
       afterHooks: plan.hooks,
-      writeHooks: () => writeHooks(plan.hooks)
+      writeHooks: () => writeHooks(plan.hooks, backupPath)
     })
     return 'pruned'
   }
@@ -224,13 +233,14 @@ function reconcilePass(
     return 'settled-unchanged'
   }
 
+  const backupPath = changed ? await resolveBackupPath() : null
   writeManagedScript(material.scriptPath, material.script)
   writeCodexHookApprovalsBeforeEntries(
     tomlPath,
     approvals,
     () => {
       if (changed) {
-        writeHooks(plan.hooks)
+        writeHooks(plan.hooks, backupPath)
       }
     },
     hooksJsonPath

@@ -1,7 +1,8 @@
 // Perf contract (#71058): syncSystemCodexResourcesIntoManagedHome runs on every launch and
 // read-only app-server prepare. The same-folder guard must resolve the source and managed homes
-// once per sync (2 realpathSync calls), not repeat 2 calls per resource entry.
+// once per sync (2 realpath calls), not repeat 2 calls per resource entry.
 import * as fs from 'node:fs'
+import * as fsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -11,7 +12,7 @@ import {
   syncSystemCodexResourcesIntoManagedHome
 } from './codex-home-paths'
 
-vi.mock('node:fs', { spy: true })
+vi.mock('node:fs/promises', { spy: true })
 
 const roots: string[] = []
 
@@ -39,8 +40,8 @@ afterEach(() => {
   }
 })
 
-describe('syncSystemCodexResourcesIntoManagedHome realpathSync budget', () => {
-  it('calls realpathSync twice per sync regardless of how many resources exist', () => {
+describe('syncSystemCodexResourcesIntoManagedHome realpath budget', () => {
+  it('calls realpath twice per sync regardless of how many resources exist', async () => {
     const root = makeRoot()
     const sparseSource = seedFolder(root, 'source-1', {
       'AGENTS.md': 'sparse instructions\n'
@@ -62,27 +63,27 @@ describe('syncSystemCodexResourcesIntoManagedHome realpathSync budget', () => {
     fs.mkdirSync(sparseManaged, { recursive: true })
     fs.mkdirSync(fullManaged, { recursive: true })
 
-    vi.mocked(fs.realpathSync).mockClear()
-    syncSystemCodexResourcesIntoManagedHome(sparseManaged, sparseSource)
-    expect(fs.realpathSync).toHaveBeenCalledTimes(2)
+    vi.mocked(fsPromises.realpath).mockClear()
+    await syncSystemCodexResourcesIntoManagedHome(sparseManaged, sparseSource)
+    expect(fsPromises.realpath).toHaveBeenCalledTimes(2)
     expect(fs.readFileSync(join(sparseManaged, 'AGENTS.md'), 'utf-8')).toBe('sparse instructions\n')
 
-    vi.mocked(fs.realpathSync).mockClear()
-    syncSystemCodexResourcesIntoManagedHome(fullManaged, fullSource)
-    expect(fs.realpathSync).toHaveBeenCalledTimes(2)
+    vi.mocked(fsPromises.realpath).mockClear()
+    await syncSystemCodexResourcesIntoManagedHome(fullManaged, fullSource)
+    expect(fsPromises.realpath).toHaveBeenCalledTimes(2)
     expect(fs.lstatSync(join(fullManaged, 'skills')).isSymbolicLink()).toBe(true)
     expect(fs.readFileSync(join(fullManaged, 'AGENTS.md'), 'utf-8')).toBe('full instructions\n')
 
-    vi.mocked(fs.realpathSync).mockClear()
-    syncSystemCodexResourcesIntoManagedHome(fullManaged, fullSource)
-    expect(fs.realpathSync).toHaveBeenCalledTimes(2)
+    vi.mocked(fsPromises.realpath).mockClear()
+    await syncSystemCodexResourcesIntoManagedHome(fullManaged, fullSource)
+    expect(fsPromises.realpath).toHaveBeenCalledTimes(2)
 
-    vi.mocked(fs.realpathSync).mockClear()
-    syncCodexGlobalInstructionsIntoManagedHome({
+    vi.mocked(fsPromises.realpath).mockClear()
+    await syncCodexGlobalInstructionsIntoManagedHome({
       systemHomePath: fullSource,
       managedHomePath: wslManaged
     })
-    expect(fs.realpathSync).toHaveBeenCalledTimes(2)
+    expect(fsPromises.realpath).toHaveBeenCalledTimes(2)
     expect(fs.readFileSync(join(wslManaged, 'AGENTS.md'), 'utf-8')).toBe('full instructions\n')
   })
 })

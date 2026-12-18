@@ -63,12 +63,12 @@ export function clearCopiedResourceMarker(managedHomePath: string, entryName: st
   })
 }
 
-export function isOwnedFallbackCopyForSource(
+export async function isOwnedFallbackCopyForSource(
   managedHomePath: string,
   entryName: string,
   sourcePath: string
-): boolean {
-  const recorded = readCopiedResourceSourcePath(managedHomePath, entryName)
+): Promise<boolean> {
+  const recorded = await readCopiedResourceSource(managedHomePath, entryName)
   return recorded !== null && isSameCopySource(recorded, sourcePath)
 }
 

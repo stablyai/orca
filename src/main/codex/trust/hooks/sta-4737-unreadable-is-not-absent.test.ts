@@ -229,11 +229,11 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     return { sourcePath, targetPath }
   }
 
-  it('keeps the mirrored copy when the source is denied', () => {
+  it('keeps the mirrored copy when the source is denied', async () => {
     const { sourcePath, targetPath } = seedOwnedMirrorCopy()
     denials.deny(sourcePath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
+    await syncCodexGlobalInstructionsIntoManagedHome({
       systemHomePath: systemHome(),
       managedHomePath: runtimeHome()
     })
@@ -242,12 +242,12 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     expect(realFs.readFileSync(targetPath, 'utf-8')).toBe(MIRRORED)
   })
 
-  it('keeps the mirrored copy when the source becomes unreadable after stat', () => {
+  it('keeps the mirrored copy when the source becomes unreadable after stat', async () => {
     const { sourcePath, targetPath } = seedOwnedMirrorCopy()
     // Windows sharing violations can allow stat while denying content reads.
     denials.denyReads(sourcePath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
+    await syncCodexGlobalInstructionsIntoManagedHome({
       systemHomePath: systemHome(),
       managedHomePath: runtimeHome()
     })
@@ -255,12 +255,12 @@ describe('STA-4737 the resource sync must not delete a mirror whose source it co
     expect(realFs.readFileSync(targetPath, 'utf-8')).toBe(MIRRORED)
   })
 
-  it('keeps an unreadable owned target instead of refreshing it', () => {
+  it('keeps an unreadable owned target instead of refreshing it', async () => {
     const { sourcePath, targetPath } = seedOwnedMirrorCopy()
     realFs.writeFileSync(sourcePath, '# updated system instructions\n', 'utf-8')
     denials.deny(targetPath)
 
-    syncCodexGlobalInstructionsIntoManagedHome({
+    await syncCodexGlobalInstructionsIntoManagedHome({
       systemHomePath: systemHome(),
       managedHomePath: runtimeHome()
     })
