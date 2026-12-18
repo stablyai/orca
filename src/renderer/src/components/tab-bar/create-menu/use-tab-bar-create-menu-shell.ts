@@ -2,7 +2,7 @@ import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'r
 import { EmptyPanelMenuFocus } from '@/components/floating-terminal/focus/empty-panel-menu-focus'
 import {
   getOverlayFocusOwners,
-  subscribeOverlayFocusChanges
+  subscribeOverlayCloses
 } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   reserveMenuTerminalFocus,
@@ -121,7 +121,7 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
     }
     const { signal } = request
     const shouldFocus = (): boolean => !signal.aborted && getOverlayFocusOwners().length === 0
-    // Why: the account dialog restores focus a tick after it unmounts; that focusin would cancel the handoff.
+    // Why: the account dialog restores focus after its exit animation; that focusin would cancel the handoff.
     let scheduled = false
     const deliverAfterRestore = (): void => {
       if (scheduled) {
@@ -129,21 +129,24 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
       }
       scheduled = true
       stopWatching()
-      window.setTimeout(() => {
-        requestAnimationFrame(() => {
-          if (!signal.aborted) {
-            pending.focus({ request, shouldFocus })
-          }
-        })
-      }, 0)
+      window.clearTimeout(fallback)
+      requestAnimationFrame(() => {
+        if (!signal.aborted) {
+          pending.focus({ request, shouldFocus })
+        }
+      })
     }
-    const stopWatching = subscribeOverlayFocusChanges(() => {
-      if (getOverlayFocusOwners().length === 0) {
-        deliverAfterRestore()
-      }
-    })
-    signal.addEventListener('abort', stopWatching, { once: true })
-    if (getOverlayFocusOwners().length === 0) {
+    const stopWatching = subscribeOverlayCloses(deliverAfterRestore)
+    const fallback = window.setTimeout(deliverAfterRestore, 1000)
+    signal.addEventListener(
+      'abort',
+      () => {
+        stopWatching()
+        window.clearTimeout(fallback)
+      },
+      { once: true }
+    )
+    if (!document.querySelector('[role="dialog"]')) {
       deliverAfterRestore()
     }
   }, [])
