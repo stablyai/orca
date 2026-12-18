@@ -4,14 +4,20 @@ import {
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { statConfinedFile, type TerminalFileOpenDeps } from './terminal-file-open-deps'
+import {
+  reportTerminalFileOpenError,
+  statConfinedFile,
+  type TerminalFileOpenDeps
+} from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
+  getTerminalFileSystemOpenOwnerHostId,
   mapTerminalFilePath,
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
+import { resolveHostWorkspaceFile } from '../../host-files/terminal-host-workspace-file'
 import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
@@ -24,13 +30,17 @@ import {
 } from '@/lib/files/os-open/reveal-in-file-manager'
 import { useAppStore } from '@/store/index'
 import {
-  getLocalPathOpenOwnerForRoute,
-  isLocalPathOpenBlocked
-} from '@/lib/files/os-open/local-path-open-guard'
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../../shared/execution-host/execution-host'
+import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import '@/store/slices/editor/tabs/editor-open-target-group'
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
+import { showFileLinkOpenFailureToast } from '@/lib/files/open/file-link-open-failure-toast'
+import { isSshWorkspaceGrantRefusal } from '@/runtime/files/grants/runtime-terminal-artifact-grant'
+import { isMissingRuntimePathError } from '@/runtime/files/metadata/runtime-file-metadata-client'
+import { refuseStoppedWslHostFile } from '@/runtime/files/reads/runtime-file-wsl-host-open'
 import type { FileOpenFailure } from './terminal-file-open-failure'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
@@ -112,11 +122,9 @@ export function buildFileLinkActions(
   const worktreeRoot = deps.confineTo
     ? null
     : resolveKnownWorktreeRootPathLink(mappedPath, useAppStore.getState(), fileContext)
-  const canOpenWithSystemDefault = shouldOpenTerminalFileWithSystemDefault(fileContext)
-  // A WSL host's file on this Windows desktop opens in place, with no copy to download first.
-  const opensInPlace =
-    canOpenWithSystemDefault ||
-    (fileContext.sourceHostResolved && wslHostDefaultAppOwner(fileContext) !== null)
+  const canOpenLocalClientFile = shouldOpenTerminalFileWithSystemDefault(fileContext)
+  const systemOpenOwnerHostId = getTerminalFileSystemOpenOwnerHostId(fileContext)
+  const canOpenWithSystemDefault = systemOpenOwnerHostId !== null
   // Hover is synchronous: avoid a stat per link, so only a trailing separator marks a folder.
   const looksLikeFolder = options?.directoryHint === true || /[/\\]$/.test(mappedPath)
   const isMac = navigator.userAgent.includes('Mac')
@@ -143,7 +151,7 @@ export function buildFileLinkActions(
       : // Why: "Open folder" already opens it with the OS here, or reveals it remotely.
         looksLikeFolder
         ? null
-        : opensInPlace
+        : canOpenWithSystemDefault
           ? {
               label: t(
                 'auto.components.terminal.pane.TerminalLinkActionPopover.openWithDefaultApp',
@@ -169,39 +177,73 @@ export function buildFileLinkActions(
             }
   // Why: a paired web client has no local disk to save into.
   const downloadRow =
-    systemDefaultRow && !opensInPlace && !isPairedWebClientWindow()
+    systemDefaultRow && !canOpenWithSystemDefault && !isPairedWebClientWindow()
       ? {
           label: t('auto.components.terminal.pane.TerminalLinkActionPopover.download', 'Download…'),
           run: () => openDetectedFilePath(filePath, line, column, { ...deps, downloadOnly: true })
         }
       : null
-  // Omit remote reveal: rows have no disabled state and the file manager only shows local files.
-  const revealOwner = getLocalPathOpenOwnerForRoute({
-    runtimeEnvironmentId: deps.runtimeEnvironmentId
-  })
+  // Omit remote reveal: rows have no disabled state and the file manager only shows local or Windows-reachable WSL files.
+  const revealOwner =
+    sourceOwner?.kind === 'local'
+      ? LOCAL_EXECUTION_HOST_ID
+      : sourceOwner?.kind === 'runtime' && sourceOwner.runtimeEnvironmentId.trim()
+        ? toRuntimeExecutionHostId(sourceOwner.runtimeEnvironmentId.trim())
+        : 'unresolved'
   const canReveal =
     !worktreeRoot &&
-    canOpenWithSystemDefault &&
-    sourceOwner?.kind === 'local' &&
-    !isLocalPathOpenBlocked(revealOwner)
+    revealOwner === systemOpenOwnerHostId &&
+    !isRevealOrEditorOpenBlocked(revealOwner)
   // Why the shared reveal: it selects a folder (or a macOS .app bundle) in its parent, never opens it.
   const revealRow = canReveal
     ? {
         external: true,
         label: getRevealInFileManagerLabel(t),
         run: async () => {
-          if (deps.confineTo) {
-            const confinedStat = await statConfinedFile(
-              deps.confineTo,
-              mappedPath,
-              beginLinkOpenRequest(),
-              deps
-            )
-            if (!confinedStat) {
-              return
-            }
+          if (refuseStoppedWslHostFile(fileContext, mappedPath, true)) {
+            return
           }
-          await revealInFileManager(mappedPath, revealOwner)
+          const { confineTo, terminalHandle, relativeLinkPath } = deps
+          if (
+            confineTo &&
+            !(await statConfinedFile(confineTo, mappedPath, beginLinkOpenRequest(), deps))
+          ) {
+            return
+          }
+          if (revealOwner === LOCAL_EXECUTION_HOST_ID) {
+            return revealInFileManager(mappedPath, revealOwner)
+          }
+          const reportFailure =
+            deps.onOpenFailure ?? ((failure) => showFileLinkOpenFailureToast(mappedPath, failure))
+          const hostOptions = { terminalHandle, hostFileOnly: true, openWithSystemDefault: true }
+          try {
+            let resolved
+            if (relativeLinkPath && deps.runtimeEnvironmentId && terminalHandle) {
+              resolved = await resolveHostWorkspaceFile(fileContext, relativeLinkPath, {
+                ...hostOptions,
+                forceHostResolve: true,
+                cwd: deps.relativeLinkCwd
+              }).catch((liveError) => {
+                if (isMissingRuntimePathError(liveError) || isSshWorkspaceGrantRefusal(liveError)) {
+                  return null
+                }
+                throw liveError
+              })
+            }
+            if (!resolved) {
+              if (!/^~[\\/]/.test(mappedPath)) {
+                return await revealInFileManager(mappedPath, revealOwner)
+              }
+              resolved = await resolveHostWorkspaceFile(fileContext, mappedPath, hostOptions)
+            }
+            if (resolved?.kind !== 'host' && resolved?.kind !== 'grant') {
+              return reportFailure({ verdict: 'missing' })
+            }
+            await revealInFileManager(resolved.absolutePath, revealOwner)
+          } catch (error) {
+            const failureDeps = { onOpenFailure: reportFailure }
+            reportTerminalFileOpenError(error, () => true, failureDeps, fileContext, mappedPath)
+          }
         }
       }
     : null
@@ -226,12 +268,12 @@ export function buildFileLinkActions(
   const secondaryActions = [downloadRow, openInGroupRow, revealRow].filter((row) => row !== null)
   const canPreviewRemoteHtml =
     !worktreeRoot &&
-    !canOpenWithSystemDefault &&
+    !canOpenLocalClientFile &&
     !looksLikeFolder &&
     isHtmlFilePath(mappedPath) &&
     canShowWorkspaceFileBrowserAction(useAppStore.getState(), deps.worktreeId, mappedPath)
   const rows =
-    !worktreeRoot && canOpenWithSystemDefault && isHtmlFilePath(mappedPath)
+    !worktreeRoot && canOpenLocalClientFile && isHtmlFilePath(mappedPath)
       ? buildHttpLinkActions(
           localHtmlFileDestinations(),
           (browserDestination) =>
