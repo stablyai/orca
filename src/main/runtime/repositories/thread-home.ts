@@ -1,3 +1,4 @@
+import { THREAD_HOME_GROUP_PREFIX } from '../../../shared/folder-workspaces/thread-home'
 import type { RuntimeGroupFolderCreateInput } from '../workspaces/creation/runtime-group-folder-setup'
 import { mkdir, lstat } from 'node:fs/promises'
 import { join } from 'node:path'
@@ -14,12 +15,8 @@ export function threadHomePath() {
 
 export function isThreadHomeGroup(group: ProjectGroup, path: string) {
   return (
-    // Older profile readers round-trip an unknown group origin as manual.
     (group.createdFrom === 'thread-home' ||
-      (group.createdFrom === 'manual' &&
-        group.name === 'Home' &&
-        !group.parentGroupId &&
-        !group.hookSettings)) &&
+      (group.createdFrom === 'manual' && group.id.startsWith(THREAD_HOME_GROUP_PREFIX))) &&
     isRepoOnCatalogHost(group) &&
     typeof group.parentPath === 'string' &&
     normalizeRuntimePathForComparison(group.parentPath) === normalizeRuntimePathForComparison(path)

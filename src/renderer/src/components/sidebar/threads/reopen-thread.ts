@@ -1,3 +1,7 @@
+import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { translate } from '@/i18n/i18n'
@@ -79,8 +83,23 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
     }
     const resolveTarget = () => {
       const state = useAppStore.getState()
+      // The terminal launcher dispatches by workspace ID. Refuse an ambiguous or differently selected copy.
+      const owner = resolveOwner(state, { workspaceId: worktreeId })
+      const dispatchHost =
+        owner.kind !== 'resolved'
+          ? null
+          : owner.owner.endpoint.kind === 'environment'
+            ? toRuntimeExecutionHostId(owner.owner.endpoint.environmentId)
+            : owner.owner.at
+      const scope = parseWorkspaceKey(worktreeId)
+      const folder =
+        scope?.type === 'folder'
+          ? selectFolderWorkspaceOnHost(state, scope.folderWorkspaceId, host)
+          : undefined
       const workspace = state.getKnownWorktreeById(worktreeId, host)
       if (
+        dispatchHost !== host ||
+        (scope?.type === 'folder' && !folder) ||
         !workspace ||
         workspace.isArchived ||
         workspace.botOwner ||
@@ -93,13 +112,17 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
           )
         )
       }
-      return resolveAiVaultSessionLaunchTargetOrNotify({
+      const targetState = folder
+        ? { ...state, folderWorkspaces: [{ ...folder, executionHostId: host }] }
+        : state
+      const target = resolveAiVaultSessionLaunchTargetOrNotify({
         sessionFilePath: session.filePath,
         sessionExecutionHostId: host,
         activeWorktreeId: state.activeWorktreeId,
         targetWorktreeId: worktreeId,
-        targetState: state
+        targetState
       })
+      return target ? targetState : null
     }
     if (!resolveTarget()) {
       return
@@ -109,10 +132,10 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
       return
     }
     const prepared = await dropDeletedRemoteResumeCwd(resume)
-    if (superseded() || !resolveTarget()) {
+    const current = superseded() ? null : resolveTarget()
+    if (!current) {
       return
     }
-    const current = useAppStore.getState()
     const startup = buildAiVaultResumeStartupForWorktree({
       state: current,
       worktreeId,
@@ -122,8 +145,12 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
     await launchAiVaultSessionAndReveal(
       { agent: session.agent, worktreeId, ...startup },
       undefined,
-      () => !superseded()
+      () => !cancelled() && !intent.moved()
     )
+  } catch (error) {
+    if (!superseded()) {
+      throw error
+    }
   } finally {
     intent.stop()
   }

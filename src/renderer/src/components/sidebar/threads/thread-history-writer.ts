@@ -1,15 +1,23 @@
-import { saveChanges, type SavedThread } from './thread-record'
+import { readHistory, saveChanges, type SavedThread } from './thread-record'
 
 export function restoreCompletion(latest: SavedThread, record: SavedThread): SavedThread {
   return { ...latest, done: record.done, archived: record.archived, reopenedAt: record.reopenedAt }
 }
 
-export function createHistoryWriter(profile: string | null | undefined) {
+const writers = new Map<string, ReturnType<typeof createHistoryWriter>>()
+
+export function writerForProfile(profile: string) {
+  const writer = writers.get(profile) ?? createHistoryWriter(profile)
+  writers.set(profile, writer)
+  return writer
+}
+
+function createHistoryWriter(profile: string) {
   const pending = new Map<string, SavedThread | null>()
   const choices = new Map<string, SavedThread>()
   let tail = Promise.resolve()
   async function commit() {
-    if (!profile || !pending.size) {
+    if (!pending.size) {
       return
     }
     const batch = new Map(pending)
@@ -36,6 +44,18 @@ export function createHistoryWriter(profile: string | null | undefined) {
   }
   return {
     flush,
+    async load() {
+      await tail
+      const rows = new Map((await readHistory(profile)).map((row) => [row.key, row]))
+      for (const [key, row] of pending) {
+        if (row) {
+          rows.set(key, row)
+        } else {
+          rows.delete(key)
+        }
+      }
+      return rows
+    },
     write(rows: SavedThread[], removed: string[]) {
       for (const key of removed) {
         pending.set(key, null)
@@ -52,10 +72,12 @@ export function createHistoryWriter(profile: string | null | undefined) {
         await flush()
       } catch (error) {
         const latest = pending.get(row.key)
-        if (choices.get(row.key) !== row || !latest || latest.turn !== row.turn) {
+        if (choices.get(row.key) !== row || (latest && latest.turn !== row.turn)) {
           return
         }
-        pending.set(row.key, restoreCompletion(latest, record))
+        if (latest) {
+          pending.set(row.key, restoreCompletion(latest, record))
+        }
         throw error
       } finally {
         if (choices.get(row.key) === row) {
