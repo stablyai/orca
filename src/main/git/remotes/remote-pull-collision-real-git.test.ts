@@ -8,6 +8,7 @@ import {
   getUpstreamStatus,
   invalidateGitUpstreamStatusReads
 } from '../source-control/upstream/upstream'
+import { hasUpstreamPatchIdCollision } from '../../../shared/git/remotes/git-upstream-status'
 import { gitFastForward, gitPull } from './remote'
 
 let root = ''
@@ -246,7 +247,12 @@ describe('gitPull patch-id collision safety against real git', () => {
     git(other, ['push', '-q', 'origin', 'topic'])
     await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
     const localHead = git(work, ['rev-parse', 'HEAD'])
+    git(work, ['fetch', '-q'])
+    const exact = { divergedProbeMode: 'exact' as const }
+    expect(hasUpstreamPatchIdCollision(await getUpstreamStatus(work, undefined, exact))).toBe(true)
     git(work, ['config', 'pull.ff', 'only'])
+    // Pull refuses the twin merge, so the "Pull to merge both" advisory must not show.
+    expect(hasUpstreamPatchIdCollision(await getUpstreamStatus(work, undefined, exact))).toBe(false)
 
     const setups = [
       () => {},
