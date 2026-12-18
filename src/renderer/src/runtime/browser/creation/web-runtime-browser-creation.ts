@@ -32,6 +32,7 @@ import {
   readBrowserTabCreateResult
 } from './web-runtime-browser-create-replies'
 import {
+  awaitFrameDrawnTargetGroup,
   frameDrawnCreatePlace,
   settleFrameDrawnBrowserCreate,
   waitForLayoutFrame
@@ -101,6 +102,7 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
+    await awaitFrameDrawnTargetGroup(context)
     assertCurrentNavigationRequest(args)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
     context.createAttempted = true

@@ -154,7 +154,9 @@ export function createRequestedBrowserTab(
         ? { split: browserTabSplitTarget(store, worktreeId, data.split, data.splitFromTabId) }
         : {
             targetGroupId:
-              browserPaneGroupId ?? (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
+              browserPaneGroupId ??
+              data.targetGroupId ??
+              (data.activate ? undefined : activeBrowserUnifiedTab?.groupId)
           }),
       // A split open asked to see the page beside the caller: show it there, keeping focus.
       ...(browserPaneGroupId ? { showInGroup: true } : {}),

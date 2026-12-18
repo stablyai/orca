@@ -168,6 +168,7 @@ export class RuntimeBrowserTabCreation {
       }
       return createOffscreen()
     }
+    const { browserTabId, targetGroupId, afterTabId } = params
     const { browserPageId } = await createBrowserTabInRenderer(
       this.host,
       redactKagiSessionToken(url),
@@ -179,8 +180,8 @@ export class RuntimeBrowserTabCreation {
       undefined,
       params.split ? { direction: params.split, fromTabId: params.splitFromTabId } : undefined,
       undefined,
-      // A window's page joins, or follows, the tab a paired desktop named.
-      { browserTabId: params.browserTabId, afterTabId: params.afterTabId, hostId: worktree?.hostId }
+      // A window's page joins, or follows, the tab or group a paired desktop named.
+      { browserTabId, targetGroupId, afterTabId, hostId: worktree?.hostId }
     )
 
     // Wait for operability, but retain the created id if mounting times out.
