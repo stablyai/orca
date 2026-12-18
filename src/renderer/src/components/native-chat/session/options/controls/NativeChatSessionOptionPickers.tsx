@@ -22,6 +22,7 @@ import {
 } from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import type { NativeChatOptionPickerRequest } from './native-chat-option-picker-request'
+import { displayedEffort } from './native-chat-harness-switcher-effort'
 import { runSessionOptionSurfaceCall } from './native-chat-session-option-surface-call'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 import { useNativeChatPickerFocusReturn } from '../../../composer/focus/native-chat-picker-focus-return'
@@ -66,24 +67,18 @@ function withPendingValue(
     return descriptor
   }
   const { kind } = descriptor
-  if (kind.type === 'select' && typeof pending.value === 'string') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
+  const currentValue = pending.value
+  if (kind.type === 'select' && typeof currentValue === 'string') {
+    return { ...descriptor, valueSource: 'dispatched', kind: { ...kind, currentValue } }
   }
-  if (kind.type === 'boolean' && typeof pending.value === 'boolean') {
-    return {
-      ...descriptor,
-      valueSource: 'dispatched',
-      kind: { ...kind, currentValue: pending.value }
-    }
+  if (kind.type === 'boolean' && typeof currentValue === 'boolean') {
+    return { ...descriptor, valueSource: 'dispatched', kind: { ...kind, currentValue } }
   }
   return descriptor
 }
 
 function SessionOptionPopover(props: {
+  modelSwitchEffort?: string | null
   demandModelCatalog?: () => void
   checkCliUpdate?: () => void
   cliUpdate?: SessionOptionsCliUpdate
@@ -138,7 +133,10 @@ function SessionOptionPopover(props: {
   const focusReturn = useNativeChatPickerFocusReturn(props.focusComposer)
   const modelTitle = t('components.native-chat.composer.model', 'Model')
   const liveModelLabel = nativeChatModelPillLabel(model, say)
-  const effort = options.find((option) => option.id === 'effort')
+  const preview = props.modelSwitchEffort
+  const shown =
+    preview === undefined ? options : options.map((row) => displayedEffort(row, preview))
+  const effort = shown.find((option) => option.id === 'effort')
   const effortChoice =
     effort && effort.valueSource !== 'unknown' ? selectedNativeChatChoice(effort) : null
   const knownModel = model.valueSource !== 'unknown' && selectedNativeChatChoice(model)
@@ -151,7 +149,7 @@ function SessionOptionPopover(props: {
     harnessSwitch?.targetModelLabel ??
     targetSelection?.options?.model ??
     (pendingSwitch ? (pendingSwitch.model ?? shownAgentLabel ?? liveModelLabel) : liveModelLabel)
-  const liveOptionsLabel = nativeChatOptionValuesLabel(options, say)
+  const liveOptionsLabel = nativeChatOptionValuesLabel(shown, say)
   const optionsLabel = harnessSwitch
     ? harnessSwitchOptionsLabel(pendingSwitch, liveOptionsLabel, say)
     : liveOptionsLabel
@@ -304,6 +302,7 @@ function SessionOptionPopover(props: {
           open ? (
             <NativeChatHarnessSwitcherPopover
               harnessSwitch={harnessSwitch}
+              modelSwitchEffort={preview}
               model={model}
               options={options}
               pendingIds={pendingIds}
@@ -396,6 +395,7 @@ function NativeChatSessionOptionPickersInner({
   return (
     <div className="flex min-w-0 items-center text-chat-foreground-faint">
       <SessionOptionPopover
+        modelSwitchEffort={surface.modelSwitchEffort}
         demandModelCatalog={surface.demandModelCatalog}
         checkCliUpdate={surface.checkCliUpdate}
         cliUpdate={surface.cliUpdate}

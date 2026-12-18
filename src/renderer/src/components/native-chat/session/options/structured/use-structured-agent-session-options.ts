@@ -13,13 +13,19 @@ import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/a
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
 import {
   lockedStructuredAgentSessionOptionSnapshot,
+  structuredAgentSessionDescribedModel,
   structuredAgentSessionOptionSnapshot
 } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-snapshot'
 import {
   createStructuredAgentSessionOptionsWriteOwner,
   structuredAgentSessionOptionAvailability
 } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
-import { structuredAgentSessionShownSnapshot } from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
+import { catalogEffortLevels } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
+import { structuredAgentSessionOwnValue } from '../../../../../../../shared/agent-session/options/reconciliation/structured-agent-session-option-state'
+import {
+  structuredAgentSessionOptionView,
+  structuredAgentSessionShownSnapshot
+} from '../../../../../../../shared/agent-session/options/view/structured-agent-session-option-view'
 import { useHostModelCatalogUpgrade } from '../catalog/use-host-model-catalog-upgrade'
 import {
   sessionOptionsCliUpdateFromView,
@@ -45,6 +51,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const launchSeedOptions = matchingLaunch?.seedOptions
   const optionCatalog = useMemo(() => structuredAgentSessionSeedCatalog(agent), [agent])
   const {
+    switchingModel,
     optionView,
     takesSendOptions,
     optionState,
@@ -184,8 +191,29 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
     }
   }, [agent, target])
   const surfaceCliUpdate = useMemo(() => sessionOptionsCliUpdateFromView(cliUpdate), [cliUpdate])
+  let effort = switchingModel
+    ? structuredAgentSessionOwnValue(renderedView.record, 'effort')
+    : undefined
+  if (switchingModel && !effort && !optionState.optionsAnswerPresent) {
+    const explicit = matchingLaunch?.explicitOptions
+    const initial = structuredAgentSessionOptionView(optionState, launchSeedOptions, {}, explicit)
+    effort = structuredAgentSessionOwnValue(initial.record, 'effort')
+  }
+  // The snapshot may append a saved level the target model no longer offers.
+  const listed =
+    switchingModel && effort
+      ? structuredAgentSessionDescribedModel(renderedView, switchingModel)
+      : undefined
+  const modelSwitchEffort =
+    listed &&
+    listed.effortsKnown !== false &&
+    effort &&
+    !catalogEffortLevels(listed.options)?.includes(effort)
+      ? null
+      : effort
   const optionSurface = useMemo<SessionOptionsSurface>(
     () => ({
+      modelSwitchEffort,
       getSnapshot: () => optionSnapshot,
       demandModelCatalog,
       checkCliUpdate,
@@ -195,7 +223,15 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       invokeAction: async () => ({ snapshot: optionSnapshot }),
       subscribe: () => () => {}
     }),
-    [setOption, optionSnapshot, demandModelCatalog, checkCliUpdate, writer, surfaceCliUpdate]
+    [
+      setOption,
+      optionSnapshot,
+      demandModelCatalog,
+      checkCliUpdate,
+      writer,
+      surfaceCliUpdate,
+      modelSwitchEffort
+    ]
   )
 
   const steerInterrupts =

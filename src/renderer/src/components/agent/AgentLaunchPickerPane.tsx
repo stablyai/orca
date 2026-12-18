@@ -51,13 +51,13 @@ export function AgentLaunchPickerPane(
     open: true,
     discardOnUnmount: browsing
   })
-  // A model write can settle with a different effort. Edit from the same selection the composer shows.
+  // The running session owns pending picks as well as the final selection.
   const settled =
     props.variant === 'switcher' &&
     current &&
-    !props.optionWriteInFlight &&
     !props.disabled &&
-    selected?.choices.model === setup.draft.choices.model
+    (entry.agent === props.keptAgent ||
+      (!props.optionWriteInFlight && selected?.choices.model === setup.draft.choices.model))
       ? selected
       : undefined
   const getEditDraft = () => {

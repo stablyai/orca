@@ -10,7 +10,10 @@ import {
   settleStructuredAgentSessionBuiltinCatalog,
   type StructuredAgentSessionOptionState
 } from '../structured-agent-session-options'
-import type { StructuredSessionSelectionController } from '../selection/structured-agent-session-selection-operations'
+import type {
+  SelectionOperation,
+  StructuredSessionSelectionController
+} from '../selection/structured-agent-session-selection-operations'
 
 type ReadContext = {
   owner: readonly unknown[]
@@ -30,6 +33,7 @@ type ReadContext = {
 }
 
 type ReadSnapshot = {
+  failedModelRead?: SelectionOperation
   optionState: StructuredAgentSessionOptionState
   support: {
     result: AgentSessionOptionsResult
@@ -124,7 +128,10 @@ export function createStructuredAgentSessionOptionsReadOwner(
           }
           notify()
         }
-        if (isCurrentRead() && !dirty && retries < 2) {
+        if (!isCurrentRead() || dirty) {
+          return
+        }
+        if (retries < 2) {
           retries++
           retryTimer = setTimeout(() => {
             retryTimer = undefined
@@ -134,6 +141,13 @@ export function createStructuredAgentSessionOptionsReadOwner(
             dirty = true
             schedule()
           }, 250)
+        } else {
+          // End the visual preview without retiring an operation the host may have accepted.
+          const model = attached.controller.current('model')
+          if (model && completed.includes(model.identity) && snapshot.failedModelRead !== model) {
+            snapshot = { ...snapshot, failedModelRead: model }
+            notify()
+          }
         }
         return
       }
@@ -156,7 +170,11 @@ export function createStructuredAgentSessionOptionsReadOwner(
         structuralValuesEqualIgnoringUndefined(before.support.result, result)
           ? before.support
           : { result, owner: attached.owner, sessionId: attached.sessionId, fence: attached.fence }
-      if (optionState !== before.optionState || support !== before.support) {
+      if (
+        before.failedModelRead ||
+        optionState !== before.optionState ||
+        support !== before.support
+      ) {
         snapshot = { optionState, support }
       }
       attached.accepted?.()

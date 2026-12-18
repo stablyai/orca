@@ -1,3 +1,4 @@
+import { createContext } from 'react'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { agentSessionEffortLevels } from '../../../../../../../shared/agent-session/options/model-catalog/agent-session-effort-levels'
 import {
@@ -28,4 +29,20 @@ export function codexPickerOffersEffort(
   }
   const listed = entry.catalog.models.find((candidate) => candidate.id === picked.model)
   return agentSessionEffortLevels(listed)?.has(picked.effort) === true
+}
+
+export const ModelSwitchEffortContext = createContext<{ effort?: string | null } | null>(null)
+
+export function displayedEffort(row: SessionOptionDescriptor, preview?: string | null) {
+  const { kind } = row
+  if (
+    preview === undefined ||
+    row.id !== 'effort' ||
+    kind.type !== 'select' ||
+    kind.currentValue === 'arguments'
+  ) {
+    return row
+  }
+  const currentValue = kind.choices.find((choice) => choice.value === preview)?.value
+  return { ...row, kind: { ...kind, currentValue } }
 }

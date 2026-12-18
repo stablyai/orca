@@ -23,6 +23,8 @@ type NativeChatEffortSliderProps = {
   dimmed?: boolean
   /** A write is in flight: input waits, and the picked stop holds so the thumb does not jump back. */
   busy?: boolean
+  /** The parent may already supply the pending value. */
+  holdPick?: boolean
   className?: string
 }
 
@@ -56,6 +58,7 @@ export function NativeChatEffortSlider({
   disabled,
   dimmed,
   busy,
+  holdPick = true,
   className
 }: NativeChatEffortSliderProps): React.JSX.Element {
   const track = useRef<HTMLDivElement>(null)
@@ -96,7 +99,9 @@ export function NativeChatEffortSlider({
     if (!stop || (next === restIndex && stop.value === value && !dimmed)) {
       return
     }
-    setPicked({ index: next, from: value })
+    if (holdPick) {
+      setPicked({ index: next, from: value })
+    }
     onValueChange(stop.value)
   }
   const pointAt = (clientX: number): { f: number; index: number } => {

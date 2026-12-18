@@ -37,6 +37,7 @@ import {
   NativeChatModelCliUpdatePrompt,
   resolveModelCliUpdatePrompt
 } from './NativeChatModelCliUpdatePrompt'
+import { ModelSwitchEffortContext } from './native-chat-harness-switcher-effort'
 import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
 import {
   buildHarnessSwitcherChatEntries,
@@ -97,6 +98,7 @@ type NativeChatHarnessSwitcherPopoverProps = {
   model: SessionOptionDescriptor
   options: readonly SessionOptionDescriptor[]
   pendingIds: ReadonlySet<string>
+  modelSwitchEffort?: string | null
   cliUpdate?: SessionOptionsCliUpdate
   onActiveCliUpdated?: () => void
   onSetOption: (descriptor: SessionOptionDescriptor, value: SessionOptionValue) => void
@@ -110,6 +112,7 @@ function HarnessSwitcherBody({
   model,
   options,
   pendingIds,
+  modelSwitchEffort,
   cliUpdate,
   onActiveCliUpdated,
   onSetOption,
@@ -240,10 +243,16 @@ function HarnessSwitcherBody({
     () => resolveModelCliUpdatePrompt(displayedCliUpdate, listedModelIds, searchQuery),
     [displayedCliUpdate, listedModelIds, searchQuery]
   )
-  const value = useMemo(
-    () => harnessSwitcherValue(pickedTargetSelection, activeAgent, live),
-    [pickedTargetSelection, activeAgent, live]
-  )
+  const previewing = modelSwitchEffort !== undefined
+  const value = useMemo(() => {
+    const draft = harnessSwitcherValue(pickedTargetSelection, activeAgent, live)
+    // Neither the preview nor the catalog default is a pick while awaiting the host.
+    if (draft?.choices.options && !pickedTargetSelection && previewing) {
+      delete draft.choices.options.effort
+      draft.delegated = ['effort']
+    }
+    return draft
+  }, [pickedTargetSelection, activeAgent, live, previewing])
   // Every pick goes on the draft the next send carries; the running agent's also applies now.
   // The surface (Enter, Use) is ignored: the composer only closes, it never opens anything.
   // A pick resolves as a chat, never as the agent's preferred Terminal setup.
@@ -292,11 +301,14 @@ function HarnessSwitcherBody({
     }
     const choices = chat && entry ? agentPickerEffectiveChoices(entry, chat) : chat?.choices
     const defaults = chat && entry ? codexLiveSwitchDefaults(entry, chat, model, live) : {}
+    if (previewing) {
+      delete defaults.effort
+    }
     const picked = choices
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
     // Applied once the pick is saved, so a refused one changes nothing.
-    const writes = liveHarnessPick(picked, live, entry, modelPicked)
+    const writes = liveHarnessPick(picked, live, entry, modelPicked, previewing)
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
       if (saved) {
         writes.forEach(([row, next]) => onSetOption(row, next))
@@ -304,7 +316,7 @@ function HarnessSwitcherBody({
       return saved
     })
   }
-  return (
+  const dropdown = (
     <AgentLaunchPickerDropdown
       entries={chatEntries}
       agent={isTuiAgent(selectedAgent) ? selectedAgent : null}
@@ -348,6 +360,14 @@ function HarnessSwitcherBody({
         </>
       }
     />
+  )
+  const preview =
+    displayedAgent === activeAgent && selectedAgent === activeAgent ? modelSwitchEffort : undefined
+  const display = useMemo(() => ({ effort: preview }), [preview])
+  return (
+    <ModelSwitchEffortContext.Provider value={display}>
+      {dropdown}
+    </ModelSwitchEffortContext.Provider>
   )
 }
 

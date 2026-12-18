@@ -92,7 +92,8 @@ export function liveHarnessPick(
   picked: Record<string, string> | undefined,
   live: readonly SessionOptionDescriptor[],
   entry: AgentPickerEntry | undefined,
-  modelPicked = false
+  modelPicked = false,
+  previewingEffort = false
 ): [SessionOptionDescriptor, SessionOptionValue][] {
   return Object.entries(picked ?? {})
     .filter(([id]) => PICKED_IDS.has(id))
@@ -100,7 +101,7 @@ export function liveHarnessPick(
     .flatMap(([id, value]) => {
       const row = live.find((candidate) => candidate.id === id)
       // Why: a picked model passes even when shown; the popover's set writes it only if default or unknown.
-      const repick = modelPicked && id === 'model'
+      const repick = (modelPicked && id === 'model') || (previewingEffort && id === 'effort')
       if (!row || row.action || (descriptorValue(row) === value && !repick)) {
         return []
       }
