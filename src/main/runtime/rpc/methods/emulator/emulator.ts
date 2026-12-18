@@ -152,7 +152,8 @@ export const EMULATOR_METHODS = [
     params: EmulatorListDevicesParams,
     handler: async (params, context) => {
       const local = await context.runtime.emulatorListDevices(params)
-      return !params.includeShared || (context.callerScope && context.callerScope.kind !== 'owner')
+      const scope = context.callerScope?.kind
+      return !params.includeShared || scope === 'bot-share' || scope === 'mobile'
         ? local
         : [...local, ...sharedAndroidDevices.list()]
     }

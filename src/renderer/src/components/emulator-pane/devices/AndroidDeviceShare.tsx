@@ -1,7 +1,9 @@
+import { useTranslate } from '@/i18n/use-translate'
 import { useEffect, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 export function AndroidDeviceShare({ device }: { device: string }) {
+  const t = useTranslate()
   const environments = useAppStoreKey('runtimeEnvironments')
   const [selected, setSelected] = useState('')
   const [shared, setShared] = useState<string | null>(null)
@@ -40,7 +42,11 @@ export function AndroidDeviceShare({ device }: { device: string }) {
         })
       )
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Device sharing failed.')
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : t('emulator.share.failure', 'Device sharing failed.')
+      )
     } finally {
       setBusy(false)
     }
@@ -48,9 +54,9 @@ export function AndroidDeviceShare({ device }: { device: string }) {
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
       <label>
-        Share with{' '}
+        {t('emulator.share.with', 'Share with')}{' '}
         <select
-          aria-label="Paired server"
+          aria-label={t('emulator.share.server', 'Paired server')}
           disabled={busy || !!shared}
           value={shared || hub || ''}
           onChange={(event) => setSelected(event.target.value)}
@@ -67,9 +73,13 @@ export function AndroidDeviceShare({ device }: { device: string }) {
         disabled={busy || (!shared && !hub)}
         onClick={() => void toggle()}
       >
-        {shared ? 'Stop sharing' : 'Share device'}
+        {shared
+          ? t('emulator.share.stop', 'Stop sharing')
+          : t('emulator.share.start', 'Share device')}
       </button>
-      {!hub && <span>Pair a host in Settings → Remote Orca Servers.</span>}
+      {!hub && (
+        <span>{t('emulator.share.pair', 'Pair a host in Settings → Remote Orca Servers.')}</span>
+      )}
       {error && <span role="alert">{error}</span>}
     </div>
   )

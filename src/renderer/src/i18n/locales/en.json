@@ -30699,6 +30699,14 @@
     }
   },
   "emulator": {
+    "share": {
+      "with": "Share with",
+      "server": "Paired server",
+      "stop": "Stop sharing",
+      "start": "Share device",
+      "pair": "Pair a host in Settings → Remote Orca Servers.",
+      "failure": "Device sharing failed."
+    },
     "opening": {
       "when": "When opening",
       "description": "Only new emulator tabs on this computer use this setting.",
