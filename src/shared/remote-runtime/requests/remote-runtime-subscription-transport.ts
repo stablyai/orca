@@ -5,6 +5,7 @@ import {
   type PairedRuntimeConnection
 } from '../pairing/paired-runtime-connection'
 import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
+import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { serializeRemoteRuntimeRpcRequest } from '../remote-runtime-memory-limits'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
 import { dialRemoteRuntimeSubscription } from './remote-runtime-subscription-dial'
@@ -26,9 +27,48 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
   throwIfSignalAborted(options?.signal)
   const oneLink = oneLinks.remoteRuntimeOneLinkFor(connection)
   if (oneLink) {
+    let preflightGeneration: number | null = null
+    if (options?.beforeSubscribe) {
+      await options.beforeSubscribe((preflightMethod, preflightParams, preflightTimeoutMs) =>
+        oneLink.request(
+          preflightMethod,
+          preflightParams,
+          preflightTimeoutMs,
+          undefined,
+          options.signal,
+          {
+            beforeSend: () => {
+              const current = oneLink.socketGeneration.peek()
+              if (preflightGeneration !== null && current !== preflightGeneration) {
+                throw new RemoteRuntimeClientError(
+                  'remote_runtime_unavailable',
+                  'Remote Orca runtime reconnected during subscription preflight.'
+                )
+              }
+              preflightGeneration = current
+            }
+          }
+        )
+      )
+    }
     return await oneLink.subscribe(method, params, timeoutMs, callbacks, options?.signal, {
       binaryChannel: true,
       channelCapabilities: remoteRuntimeClientCapabilities(options?.clientCapabilities),
+      ...(options?.envelope?.executionHost
+        ? { executionHost: options.envelope.executionHost }
+        : {}),
+      ...(preflightGeneration !== null
+        ? {
+            beforeSend: () => {
+              if (oneLink.socketGeneration.peek() !== preflightGeneration) {
+                throw new RemoteRuntimeClientError(
+                  'remote_runtime_unavailable',
+                  'Remote Orca runtime reconnected before subscription started.'
+                )
+              }
+            }
+          }
+        : {}),
       idlePassive: options?.idlePassive
     })
   }
@@ -39,6 +79,7 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     deviceToken: pairedRuntimeConnectionToken(connection),
     method,
     params,
+    envelope: options?.envelope,
     idlePassive: options?.idlePassive
   })
   const deadline = performance.now() + timeoutMs

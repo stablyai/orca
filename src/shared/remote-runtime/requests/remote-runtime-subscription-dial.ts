@@ -78,10 +78,36 @@ export function dialRemoteRuntimeSubscription<TResult>({
         }),
       isSettled: () => terminalFailure || closing,
       serializedRequest,
+      deferInitialRequest: Boolean(options?.beforeSubscribe),
       requestId,
       send: (frame) => ws?.send(frame),
       fail: (error) => fail(error),
-      onAuthenticated: () => succeed(),
+      onAuthenticated: () => {
+        if (!options?.beforeSubscribe) {
+          succeed()
+          return
+        }
+        void options.beforeSubscribe(requestChannel.send).then(
+          () => {
+            if (!settled && !closing && !terminalFailure && ws?.readyState === WebSocket.OPEN) {
+              ws.send(handshake.channel.sealText(serializedRequest))
+              succeed()
+            }
+          },
+          (error: unknown) => {
+            if (settled || closing || terminalFailure) {
+              return
+            }
+            terminalFailure = settled = true
+            clearTimeout(timeout)
+            requestChannel.rejectAll(
+              new RemoteRuntimeClientError('remote_runtime_unavailable', String(error))
+            )
+            closeSocketAfterCleanup()
+            reject(error)
+          }
+        )
+      },
       resolvePendingRequest: (response) => requestChannel.resolveResponse(response),
       callbacks
     })
@@ -110,9 +136,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
       return socket
     }
 
-    const closeSocketAfterCleanup = (): void => {
-      closeRemoteRuntimeSocket(cleanupSocketListeners())
-    }
+    const closeSocketAfterCleanup = (): void => closeRemoteRuntimeSocket(cleanupSocketListeners())
 
     const timeout = setTimeout(() => {
       fail(
@@ -187,8 +211,9 @@ export function dialRemoteRuntimeSubscription<TResult>({
       if (settled) {
         close()
       } else {
-        settled = true
+        closing = settled = true
         clearTimeout(timeout)
+        requestChannel.rejectAll(new RemoteRuntimeClientError('request_aborted', 'Aborted.'))
         closeSocketAfterCleanup()
         reject(abortSignalReason(options!.signal!))
       }

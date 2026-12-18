@@ -24,12 +24,14 @@ import { RELAYED_WSL_WAKE_READ_METHOD } from '../../../shared/remote-runtime/rel
 
 import type {
   sendWebSocketRequest,
-  sendWebSocketRequestWithStatusPreflight
+  sendWebSocketRequestWithStatusPreflight,
+  subscribeWebSocket
 } from './websocket-transport'
 
 type WebSocketTransport = {
   sendWebSocketRequest: typeof sendWebSocketRequest
   sendWebSocketRequestWithStatusPreflight: typeof sendWebSocketRequestWithStatusPreflight
+  subscribeWebSocket?: typeof subscribeWebSocket
 }
 
 export class RemoteRuntimeCompatGate {
@@ -45,6 +47,29 @@ export class RemoteRuntimeCompatGate {
     private readonly relayed: RelayedWslRoute | null = null
   ) {}
 
+  private async resolveLiveConnection(
+    method: string,
+    fallback: PairedRuntimeConnection
+  ): Promise<PairedRuntimeConnection> {
+    // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
+    if (
+      this.environmentSelector &&
+      (await prepareRecipeVmEnvironmentCall(
+        this.userDataPath,
+        this.environmentSelector,
+        method
+      )) === 'reload'
+    ) {
+      // A resume re-pairs the VM's server: this and later requests use the saved pairing.
+      this.connectionAfterWake = await resolveRemoteConnection(
+        this.userDataPath,
+        null,
+        this.environmentSelector
+      )
+    }
+    return this.connectionAfterWake ?? fallback
+  }
+
   async send<TResult>(args: {
     transport: WebSocketTransport
     connection: PairedRuntimeConnection
@@ -57,23 +82,7 @@ export class RemoteRuntimeCompatGate {
     /** `orca status` on a relayed WSL host: a probe that never wakes it. */
     relayedStatusProbe?: boolean
   }): Promise<RuntimeRpcResponse<TResult>> {
-    // A recipe VM's server is gone while the VM sleeps; only the desktop that owns it can wake it.
-    if (
-      this.environmentSelector &&
-      (await prepareRecipeVmEnvironmentCall(
-        this.userDataPath,
-        this.environmentSelector,
-        args.method
-      )) === 'reload'
-    ) {
-      // A resume re-pairs the VM's server: this and later requests use the saved pairing.
-      this.connectionAfterWake = await resolveRemoteConnection(
-        this.userDataPath,
-        null,
-        this.environmentSelector
-      )
-    }
-    const connection = this.connectionAfterWake ?? args.connection
+    const connection = await this.resolveLiveConnection(args.method, args.connection)
     if (this.relayed) {
       return await this.sendRelayed(args, connection, this.relayed)
     }
@@ -220,6 +229,72 @@ export class RemoteRuntimeCompatGate {
     return (
       environments.find((saved) => saved.id === pairedEnvironmentId)?.name ?? pairedEnvironmentId
     )
+  }
+
+  async subscribe<TResult>(args: {
+    transport: Required<WebSocketTransport>
+    connection: PairedRuntimeConnection
+    method: string
+    params: unknown
+    timeoutMs: number
+    signal?: AbortSignal
+    callbacks: Parameters<typeof subscribeWebSocket<TResult>>[4]
+  }): Promise<{ unsubscribe: () => void }> {
+    const connection = await this.resolveLiveConnection(args.method, args.connection)
+    if (this.relayed) {
+      const route = this.relayed
+      const name = await this.readMachineName(route.pairedEnvironmentId)
+      const handle = await args.transport.subscribeWebSocket<TResult>(
+        connection,
+        args.method,
+        args.params,
+        args.timeoutMs,
+        args.callbacks,
+        {
+          signal: args.signal,
+          envelope: { executionHost: route.executionHost },
+          beforeSubscribe: async (sendRequest) => {
+            // Verify machine relay support on the same authenticated socket before routing.
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: status.get replies with RuntimeStatus.
+            const status = (await sendRequest(
+              'status.get',
+              undefined,
+              args.timeoutMs
+            )) as RuntimeRpcResponse<RuntimeStatus>
+            if (status.ok === false) {
+              throw new RuntimeRpcFailureError(status)
+            }
+            assertMachineRelays(status, name)
+            assertRuntimeCompatible(status.result)
+            recordRuntimeEnvironmentUsage(this.userDataPath, route.pairedEnvironmentId, {
+              runtimeId: status._meta.runtimeId
+            })
+            this.checked = true
+          }
+        }
+      )
+      return { unsubscribe: () => handle.close() }
+    }
+    if (!this.checked) {
+      const status = await this.send<RuntimeStatus>({
+        ...args,
+        method: 'status.get',
+        params: undefined
+      })
+      if (status.ok === false) {
+        throw new RuntimeRpcFailureError(status)
+      }
+      this.noteVerifiedStatus(status.result)
+    }
+    const handle = await args.transport.subscribeWebSocket<TResult>(
+      connection,
+      args.method,
+      args.params,
+      args.timeoutMs,
+      args.callbacks,
+      { signal: args.signal }
+    )
+    return { unsubscribe: () => handle.close() }
   }
 
   noteVerifiedStatus(status: RuntimeStatus): void {

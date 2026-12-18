@@ -4,7 +4,6 @@ import type {
   CliStatusResult,
   RuntimeStatus
 } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { runtimeHostConnectionState } from '../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   isDurableMutation,
   isOrchestrationMutation,
@@ -15,7 +14,6 @@ import type { PairedRuntimeConnection } from '../../shared/remote-runtime/pairin
 import { getDefaultUserDataPath } from './profile/metadata'
 import { getCliStatus, getOfflineRuntimeAdmission } from './status/status'
 import type { OfflineRuntimeAdmission } from './status/status'
-import { projectRemoteAppStatus } from '../../shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeRestartWait } from './connection/runtime-restart-wait'
 import { sendLocalRuntimeRequest } from './connection/local-runtime-send'
 import { attachMutationRecovery } from './connection/client-error-recovery'
@@ -46,8 +44,13 @@ import {
   loadRecordRuntimeEnvironmentUsage,
   loadRemoteRuntimeCompatGate,
   loadResolveRemoteConnection,
+  loadRuntimeClientSubscribe,
   loadWebSocketTransport
 } from './client-lazy-loaders'
+import type {
+  RuntimeStreamCallbacks,
+  RuntimeStreamSubscription
+} from './connection/runtime-client-subscribe'
 import { relayedWslRouteFor, type RelayedWslRoute } from './connection/relayed-wsl-route-id'
 
 export class RuntimeClient {
@@ -229,37 +232,8 @@ export class RuntimeClient {
         options?.probe ? { relayedStatusProbe: true } : undefined
       )
       ;(await this.getRemoteCompat()).noteVerifiedStatus(response.result)
-      const graphState = response.result.graphStatus
-      return {
-        id: response.id,
-        ok: true,
-        result: {
-          target: {
-            kind: 'environment',
-            environment: this.environmentSelector ?? 'pairing-code'
-          },
-          app: projectRemoteAppStatus(response.result),
-          runtime: {
-            state: graphState === 'ready' ? 'ready' : 'graph_not_ready',
-            reachable: true,
-            connectionState: runtimeHostConnectionState({
-              hasStatusEntry: true,
-              status: response.result
-            }),
-            runtimeId: response.result.runtimeId,
-            ...(response.result.appVersion ? { appVersion: response.result.appVersion } : {}),
-            ...(response.result.remoteUpdateSupport
-              ? { remoteUpdateSupport: response.result.remoteUpdateSupport }
-              : {}),
-            ...(response.result.capabilities ? { capabilities: response.result.capabilities } : {}),
-            ...(response.result.degradations ? { degradations: response.result.degradations } : {})
-          },
-          graph: {
-            state: graphState
-          }
-        },
-        _meta: response._meta
-      }
+      const { buildRemoteCliStatusResult } = await loadRuntimeClientSubscribe()
+      return buildRemoteCliStatusResult(this.environmentSelector, response)
     }
     return getCliStatus(this.userDataPath)
   }
@@ -301,6 +275,27 @@ export class RuntimeClient {
       )
     }
     return { capabilities, runtimeId: response._meta?.runtimeId }
+  }
+
+  async subscribe<TResult>(
+    method: string,
+    params: unknown,
+    callbacks: RuntimeStreamCallbacks<TResult>,
+    options?: { timeoutMs?: number; signal?: AbortSignal }
+  ): Promise<RuntimeStreamSubscription> {
+    const { subscribeRuntimeClient } = await loadRuntimeClientSubscribe()
+    return await subscribeRuntimeClient<TResult>({
+      isRemote: this.remoteSelected,
+      userDataPath: this.userDataPath,
+      fence: this.runtimeSourceFence,
+      getRemote: () =>
+        Promise.all([this.getRemoteCompat(), (this.remote ??= this.resolveRemote())]),
+      method,
+      params,
+      timeoutMs: options?.timeoutMs ?? this.requestTimeoutMs,
+      signal: options?.signal,
+      callbacks
+    })
   }
 
   async openOrca(timeoutMs = 15_000): Promise<RuntimeRpcSuccess<CliStatusResult>> {

@@ -18,6 +18,8 @@ type SubscriptionFrameRouterOptions<TResult> = {
   sealAuth: () => Promise<string>
   isSettled: () => boolean
   serializedRequest: string
+  /** Wait for caller preflight on the same authenticated socket before sealing and sending serializedRequest. */
+  deferInitialRequest?: boolean
   requestId: string
   send: (frame: string) => void
   fail: (error: RemoteRuntimeClientError) => void
@@ -109,7 +111,9 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
       return
     }
     this.state = 'ready'
-    this.options.send(this.options.handshake.channel.sealText(this.options.serializedRequest))
+    if (!this.options.deferInitialRequest) {
+      this.options.send(this.options.handshake.channel.sealText(this.options.serializedRequest))
+    }
     this.options.onAuthenticated()
   }
 
