@@ -166,7 +166,6 @@ export function updateEphemeralVmRuntimeStatus(
         ? { sshTargetId: args.sshTargetId }
         : {}),
     ...(args.recipeResult ? { recipeResult: args.recipeResult } : {}),
-    ...(args.failedStartUserData ? { failedStartUserData: args.failedStartUserData } : {}),
     updatedAt: args.updatedAt ?? Date.now()
   })
   writeEphemeralVmRuntimeStore(

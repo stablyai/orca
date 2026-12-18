@@ -12,12 +12,13 @@ export const OPENSHELL_SETTINGS_SECTION_ID = 'openshell'
 
 export function openOpenShellSettings(): void {
   const { openSettingsPage, openSettingsTarget } = useAppStore.getState()
-  openSettingsPage()
+  // Target first: from a secondary window, openSettingsPage forwards the current target to main.
   openSettingsTarget({
     pane: 'experimental',
     repoId: null,
     sectionId: OPENSHELL_SETTINGS_SECTION_ID
   })
+  openSettingsPage()
 }
 
 export async function decideOpenShellAccessRequest(
@@ -108,6 +109,14 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
     },
     () => useAppStore.getState().settings?.openShell?.enabled === true
   )
+  // Toasts never time out, so they go with the setting; re-enabling notifies still-pending requests.
+  const dismissAll = (): void => {
+    for (const chunkId of shown.keys()) {
+      toast.dismiss(`openshell-access-${chunkId}`)
+    }
+    shown.clear()
+    notified.clear()
+  }
   if (api.onRuntimesChanged) {
     unsubs.push(api.onRuntimesChanged(poller.refresh))
   }
@@ -117,10 +126,13 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
       const next = useAppStore.getState().settings?.openShell?.enabled === true
       if (next !== enabled) {
         enabled = next
+        if (!next) {
+          dismissAll()
+        }
         poller.refresh()
       }
     })
   )
-  unsubs.push(poller.stop)
+  unsubs.push(poller.stop, dismissAll)
   poller.refresh()
 }

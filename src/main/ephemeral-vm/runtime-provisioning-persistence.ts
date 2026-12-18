@@ -38,7 +38,8 @@ export function isEphemeralVmProvisionLive(instanceId: string): boolean {
 
 /** Persist the `provisioning` record before spawning create so a crash cannot leak an untracked VM. */
 export function beginEphemeralVmProvisioning(
-  args: ProvisionEphemeralVmRuntimeArgs
+  args: ProvisionEphemeralVmRuntimeArgs,
+  provisionUserData?: Record<string, string>
 ): EphemeralVmWriteAhead {
   const writeAhead: EphemeralVmWriteAhead = {
     instanceId: `orca-${randomUUID()}`,
@@ -55,6 +56,7 @@ export function beginEphemeralVmProvisioning(
   }
   upsertEphemeralVmRuntime(args.userDataPath, {
     ...baseRuntimeRecord(args, writeAhead),
+    ...(provisionUserData ? { provisionUserData } : {}),
     status: 'provisioning',
     updatedAt: writeAhead.createdAt
   })
@@ -95,13 +97,10 @@ export async function persistFailedEphemeralVmStart(
   }
   if (!start.recipeResult) {
     // Why: create may have allocated resources before failing; keep the row so the user can destroy it.
-    markProvisionFailed(
-      args.userDataPath,
-      writeAhead.instanceId,
-      { error: start.error, ...pickEphemeralVmFailureCode(start) },
-      undefined,
-      start.userData
-    )
+    markProvisionFailed(args.userDataPath, writeAhead.instanceId, {
+      error: start.error,
+      ...pickEphemeralVmFailureCode(start)
+    })
     return
   }
   const cleaned = await cleanupFailedEphemeralVmStart(args, {
@@ -188,14 +187,12 @@ function markProvisionFailed(
   userDataPath: string,
   runtimeId: string,
   failure: EphemeralVmFailure,
-  now = Date.now(),
-  failedStartUserData?: Record<string, string>
+  now = Date.now()
 ): EphemeralVmRuntimeRecord {
   // cleanupLastError is the row's displayed error, which older builds also render.
   return updateEphemeralVmRuntimeStatus(userDataPath, runtimeId, {
     status: 'failed',
     cleanupLastError: failure,
-    ...(failedStartUserData ? { failedStartUserData } : {}),
     updatedAt: now
   })
 }
