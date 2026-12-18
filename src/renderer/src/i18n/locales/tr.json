@@ -2144,6 +2144,7 @@
           "tab_characters": "sekme karakterleri",
           "command_line": "komut satırı",
           "about": "hakkında",
+          "orcaUpdates": "Orca Güncellemeleri",
           "aboutTitle": "Hakkında",
           "update": "güncelleme",
           "version": "sürüm",
@@ -2242,7 +2243,7 @@
         }
       },
       "about": {
-        "title": "Orca Güncellemeleri",
+        "title": "Güncellemeler",
         "version": "Orca {{version}}"
       },
       "inlineBlameTitle": "Satır içi Git blame",
@@ -3336,19 +3337,17 @@
       "bunAotRuntime": {
         "title": "Bun AOT çalışma zamanı",
         "description": "Daha hızlı başlangıç ve daha az bellek kullanımı için yerel bir çalışma zamanı indirin.",
-        "copy": "Daha hızlı başlangıç ve daha az bellek kullanımı için arka plan yardımcılarını yerel Bun AOT çalışma zamanında çalıştırır. Electron’a dönmek için kapatın; bu deneysel anahtar yeniden başlatma sonrasında gizlenecektir.",
+        "copy": "Arka plan yardımcılarını daha hızlı başlatmak ve daha az bellek kullanmak için Bun AOT (~88 MB) indirin. Uygulamak için yeniden başlatın. Electron'a dönmek için kapatın.",
         "active": "Bu oturumda etkin.",
         "toggleLabel": "Bun AOT çalışma zamanını aç/kapat",
         "restartBanner": "Çalışma zamanı değişikliğini uygulamak için Orca'yı yeniden başlatın.",
-        "restartDisableBanner": "Electron’a dönmek için Orca’yı yeniden başlatın. Bu deneysel anahtar yeniden başlatma sonrasında gizlenecektir.",
-        "hiddenOnCloseBanner": "Bu deney yeni katılımlar için duraklatıldığından Ayarlar’ı kapattıktan sonra bu anahtar gizlenecektir.",
         "restarting": "Yeniden başlatılıyor…",
         "restartNow": "Şimdi yeniden başlat",
         "dialog": {
           "disableTitle": "Standart çalışma zamanına dönmek için yeniden başlatın",
           "readyTitle": "Bun AOT çalışma zamanı hazır",
           "downloadTitle": "Bun AOT çalışma zamanı indiriliyor",
-          "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir. Bu deney yeni katılımlar için duraklatıldığından yeniden başlatma sonrasında bu anahtar gizlenecektir.",
+          "disableDesc": "Orca yeniden başlatıldığında standart Electron yardımcı çalışma zamanına geri dönecektir.",
           "readyDesc": "Arka plan yardımcılarını derlenmiş Bun AOT çalışma zamanıyla başlatmak için Orca'yı yeniden başlatın.",
           "downloadDesc": "Makineniz için yerel Bun AOT yardımcı ikili dosyası indiriliyor. Standart çalışma zamanında kalmak için istediğiniz zaman iptal edebilirsiniz."
         },
@@ -23024,8 +23023,6 @@
       },
       "agentSurface": {
         "chat": {
-          "shortLabel": "Sohbet",
-          "shortDescription": "Biçimlendirilmiş mesajlar ve farklar",
           "label": "Sohbet arayüzü",
           "description": "Ajanlar sohbette yanıt verir; mesajlar ve kod değişiklikleri biçimlendirilmiş olarak gösterilir.",
           "recommended": "Önerilen",
@@ -23033,7 +23030,6 @@
           "noneDetected": "Algılanan ajanlarınızın hiçbiri sohbet arayüzünde çalışmıyor."
         },
         "terminal": {
-          "shortDescription": "Her ajanın kendi CLI’ı",
           "label": "Terminal",
           "description": "Her ajanın kendi CLI'si, yayımlandığı haliyle. Tüm CLI ajanlarıyla çalışır."
         },
@@ -23635,7 +23631,13 @@
           "triedSearchWeb": "Web'de aramayı denedi",
           "task": "Görev",
           "scheduling": "Planlanıyor",
-          "scheduled": "Planlandı"
+          "scheduled": "Planlandı",
+          "checkingSubagents": "Alt ajanlar kontrol ediliyor",
+          "checkedSubagents": "Alt ajanlar kontrol edildi",
+          "stoppingSubagent": "Bir alt ajan durduruluyor",
+          "stoppedSubagent": "Bir alt ajan durduruldu",
+          "stoppingSubagents": "Tüm alt ajanlar durduruluyor",
+          "stoppedSubagents": "Tüm alt ajanlar durduruldu"
         },
         "runBrowserOne": "Tarayıcıyı kullandı",
         "runPlanOne": "Plan güncellendi",
@@ -28262,7 +28264,6 @@
       "signIn": "Oturum aç",
       "moreSignInOptions": "Diğer oturum açma seçenekleri",
       "copySignInLink": "Bunun yerine oturum açma bağlantısını kopyala",
-      "signInLinkCopied": "Oturum açma bağlantısı kopyalandı. Farklı bir hesapla oturum açmak için bağlantıyı gizli pencerede açın.",
       "signInLinkCopyFailed": "Bağlantı kopyalanamadı.",
       "switchSessions": {
         "title": "{{account}} hesabına geçildi",
@@ -34495,7 +34496,12 @@
         "qrGeneric": "{{service}} ile bağlantı kurulamadı.",
         "appAlreadyLinkedHost": "Bu {{service}} uygulaması {{host}} üzerinde zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
         "appAlreadyLinkedLocal": "Bu {{service}} uygulaması bu bilgisayarda zaten bağlı. Önce bağlantısını kesin veya ayrı bir uygulama kullanın.",
-        "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın."
+        "appAlreadyLinked": "Bu {{service}} uygulaması başka bir bilgisayarda zaten bağlı. Orada bağlantısını kesin veya ayrı bir uygulama kullanın.",
+        "manualGeneric": "{{service}} ile bağlantı kurulamadı. Yeniden deneyin.",
+        "apiRefused": "{{service}} bağlantıyı reddetti: {{reason}}",
+        "platformPolicy": "{{service}} bu uygulamayı engelledi (platform politikası).",
+        "botFeatureDisabled": "{{service}} Developer Console'da bu uygulama için bot özelliğini açın.",
+        "network": "{{service}} ile iletişim kurulamadı (ağ veya proxy)."
       },
       "whoCanAsk": {
         "peopleIn": "{{org}} içindeki kişiler",

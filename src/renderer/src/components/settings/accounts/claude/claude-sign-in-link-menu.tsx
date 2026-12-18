@@ -20,18 +20,19 @@ export function canOfferClaudeSignInLink(runtime: 'host' | 'wsl' | undefined): b
 /** With `copyLink`, copies the just-started sign-in's link once Claude hands it over. */
 export function withCopiedClaudeLink(
   copyLink: boolean,
-  signIn: Promise<ClaudeRateLimitAccountsState>
+  signIn: Promise<ClaudeRateLimitAccountsState>,
+  receive: (link: string) => void = copySignInLink
 ): Promise<ClaudeRateLimitAccountsState> {
   if (!copyLink) {
     return signIn
   }
   void window.api.claudeAccounts
     .waitForSignInLink()
-    .then(async (link) => {
+    .then((link) => {
       if (!link) {
         return
       }
-      await copySignInLink(link)
+      receive(link)
     })
     .catch((error: unknown) => {
       console.warn('Could not copy the Claude sign-in link:', error)

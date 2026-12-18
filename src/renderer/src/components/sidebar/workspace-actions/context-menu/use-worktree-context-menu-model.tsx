@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useRepoById } from '@/store/repos/use-repository-catalog'
@@ -21,12 +21,8 @@ import {
   type OpenedWorktreeDeleteTarget,
   useWorktreeContextMenuCommands
 } from './use-worktree-context-menu-commands'
-import {
-  useWorktreeParentPickerTransition,
-  type PendingParentPicker
-} from '../parenting/use-worktree-parent-picker-transition'
+import { useWorktreeContextMenuLifecycle } from './use-worktree-context-menu-lifecycle'
 import { useWorktreeContextMenuSecondaryActions } from './use-worktree-context-menu-secondary-actions'
-import { CLOSE_ALL_CONTEXT_MENUS_EVENT } from '@/lib/overlay-interaction/close-all-context-menus'
 import { getWorktreeContextMenuBatchLabels } from './workspace-batch-action-labels'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
@@ -79,12 +75,6 @@ export function useWorktreeContextMenuModel({
   )
   const [createGroupDialogOpen, setCreateGroupDialogOpen] = useState(false)
   const createGroupDialogActiveRef = useRef(false)
-  const [parentPicker, setParentPicker] = useState<PendingParentPicker | null>(null)
-  const [parentPickerOpen, setParentPickerOpen] = useState(false)
-  const pendingParentPickerRef = useRef<PendingParentPicker | null>(null)
-  const parentPickerFallbackTimerRef = useRef<number | null>(null)
-  const parentPickerUnmountTimerRef = useRef<number | null>(null)
-  const lifecycleStartedRef = useRef(false)
   const isDeleting = deleteState?.isDeleting ?? false
   const menuData = useWorktreeMenuData(menuOpen, worktree)
   const {
@@ -213,49 +203,15 @@ export function useWorktreeContextMenuModel({
     [folderWorkspaceId, onOpenChange, worktree.hostId, worktree.id, worktree.instanceId]
   )
 
-  useEffect(() => {
-    if (!onLifecycleComplete) {
-      return
-    }
-    if (menuOpen) {
-      lifecycleStartedRef.current = true
-    }
-    if (
-      !lifecycleStartedRef.current ||
-      menuOpen ||
-      createGroupDialogOpen ||
-      createGroupDialogActiveRef.current ||
-      parentPicker !== null ||
-      pendingParentPickerRef.current !== null
-    ) {
-      return
-    }
-    const timer = window.setTimeout(() => {
-      if (createGroupDialogActiveRef.current || pendingParentPickerRef.current !== null) {
-        return
-      }
-      lifecycleStartedRef.current = false
-      onLifecycleComplete?.()
-    }, 0)
-    return () => window.clearTimeout(timer)
-  }, [createGroupDialogOpen, menuOpen, onLifecycleComplete, parentPicker])
-
-  useEffect(() => {
-    if (!menuOpen) {
-      return
-    }
-    const closeMenu = (): void => setMenuOpenState(false)
-    window.addEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-    return () => window.removeEventListener(CLOSE_ALL_CONTEXT_MENUS_EVENT, closeMenu)
-  }, [menuOpen, setMenuOpenState])
-
-  useEffect(
-    () => () => {
-      window.clearTimeout(parentPickerFallbackTimerRef.current ?? undefined)
-      window.clearTimeout(parentPickerUnmountTimerRef.current ?? undefined)
-    },
-    []
-  )
+  const lifecycle = useWorktreeContextMenuLifecycle({
+    worktree,
+    scopeRef,
+    menuOpen,
+    setMenuOpenState,
+    createGroupDialogOpen,
+    createGroupDialogActiveRef,
+    onLifecycleComplete
+  })
 
   const commands = useWorktreeContextMenuCommands({
     getState: useAppStore.getState,
@@ -283,17 +239,6 @@ export function useWorktreeContextMenuModel({
     validParent,
     worktree
   })
-  const { handleOpenParentPicker, handleParentPickerOpenChange, openPendingParentPicker } =
-    useWorktreeParentPickerTransition({
-      fallbackTimerRef: parentPickerFallbackTimerRef,
-      pendingRef: pendingParentPickerRef,
-      scopeRef,
-      setMenuOpenState,
-      setParentPicker,
-      setParentPickerOpen,
-      unmountTimerRef: parentPickerUnmountTimerRef,
-      worktree
-    })
   const { handleRemoveParentLink, suppressOpeningPointerEvent } =
     useWorktreeContextMenuSecondaryActions({
       activeContextWorktrees,
@@ -301,30 +246,9 @@ export function useWorktreeContextMenuModel({
       updateWorktreeLineage
     })
 
-  const handleCloseAutoFocus = useCallback(
-    (event: Event) => {
-      // Suppress Radix focus restoration to a hidden trigger that can scroll the virtual list after Sleep/Delete.
-      event.preventDefault()
-      if (pendingParentPickerRef.current) {
-        window.setTimeout(openPendingParentPicker, 0)
-        return
-      }
-      const sidebar = scopeRef.current?.closest('[data-worktree-sidebar]')
-      if (!(sidebar instanceof HTMLElement)) {
-        return
-      }
-      const active = sidebar.ownerDocument.activeElement
-      // Why: an outside click, or a dialog opened by an item, already owns focus (#46550).
-      if (active && active !== sidebar.ownerDocument.body && !sidebar.contains(active)) {
-        return
-      }
-      sidebar.focus({ preventScroll: true })
-    },
-    [openPendingParentPicker]
-  )
-
   return {
     ...commands,
+    ...lifecycle,
     showsUnread,
     activeContextWorktrees,
     batchDeleteWorktrees,
@@ -343,9 +267,6 @@ export function useWorktreeContextMenuModel({
     eligibleParentCount,
     effectiveSelectedWorktrees,
     folderWorkspaceId,
-    handleCloseAutoFocus,
-    handleOpenParentPicker,
-    handleParentPickerOpenChange,
     handleRemoveParentLink,
     hasAnyContextLineage,
     hasParentLink,
@@ -355,8 +276,6 @@ export function useWorktreeContextMenuModel({
     menuOpen,
     menuPoint,
     onContextMenuSelect,
-    parentPicker,
-    parentPickerOpen,
     projectGroups,
     ptyIdsByTabId,
     removesProject,

@@ -20,18 +20,18 @@ const CONNECTION_FAILURE = new RegExp(
   'i'
 )
 
-// Anything shaped like a network location. React's production errors link to their own text.
+// Anything shaped like a network location.
 const NETWORK_LOCATION = new RegExp(
   [
     // A URL, user@host, an IPv4 or IPv6 address.
-    String.raw`\b(?!https:\/\/react\.dev\/errors\/)[a-z][a-z0-9+.-]*:\/\/[^\s"')]`,
+    String.raw`\b[a-z][a-z0-9+.-]*:\/\/[^\s"')]`,
     String.raw`(?<![\w.])[a-z0-9_][a-z0-9_.-]*@[\w[]`,
     String.raw`\b\d{1,3}(?:\.\d{1,3}){3}\b`,
     String.raw`\[[0-9a-f]*:[0-9a-f:.%\w]*\]|(?<![\w:])(?:[0-9a-f]{0,4}:){2,}[0-9a-f]{0,4}`,
     // A name on a private network (not a property chain such as `state.local.items`); a dotted name
     // before a port or path (not a division such as `e.width/2`); a name before a port.
     String.raw`(?<![\w.])[\w-]+(?:\.[\w-]+)*\.(?:local|lan|internal|ts\.net)\b(?!\.?[(\w])`,
-    String.raw`\b(?!react\.dev\/errors\/)[\w-]+(?:\.[\w-]+)+(?=:\d|\/(?![\d(]))`,
+    String.raw`\b[\w-]+(?:\.[\w-]+)+(?=:\d|\/(?![\d(]))`,
     String.raw`\b\w[\w-]*:\d{2,5}\b`,
     // One word in typographic quotes: how iOS names the server in its localized certificate errors.
     String.raw`[“”„«»‘‚‹「『]\s?[\w.-]+\s?[”“»«’›」』]`,
@@ -43,6 +43,15 @@ const NETWORK_LOCATION = new RegExp(
 export const WITHHELD_MESSAGE = '[message withheld: it may name a computer]'
 // The report keeps 240 characters of a message; nothing past this is read.
 const MAX_LINE = 500
+// React's production errors link to their own text. The link is kept; its arguments are runtime values.
+const REACT_ERROR_LINK = /https:\/\/react\.dev\/errors\/(\d+)(?:\?[^\s"')]*)?/g
+// What an engine or a class gives an error for a name; anything else is free text.
+const ERROR_NAME = /^[\w$.]{1,80}$/
+
+/** An error's name, or `Error` when the name is not shaped like one. */
+export function crashErrorName(name: unknown): string {
+  return typeof name === 'string' && ERROR_NAME.test(name) ? name : 'Error'
+}
 
 /**
  * The first line of an error's message, or a fixed marker when the line might name one of the user's
@@ -53,11 +62,14 @@ export function crashMessageLine(message: unknown, errorName: unknown = ''): str
     return undefined
   }
   // Later lines of a message are where callers append data.
-  const line = message.split(/\r?\n/, 1)[0]!.slice(0, MAX_LINE)
+  const line = message
+    .split(/\r?\n/, 1)[0]!
+    .slice(0, MAX_LINE)
+    .replace(REACT_ERROR_LINK, 'https://react.dev/errors/$1')
   // Native code reports the exception's class apart from its message.
   return CONNECTION_FAILURE.test(
     `${typeof errorName === 'string' ? errorName.slice(0, MAX_LINE) : ''} ${line}`
-  ) || NETWORK_LOCATION.test(line)
+  ) || NETWORK_LOCATION.test(line.replace(REACT_ERROR_LINK, ''))
     ? WITHHELD_MESSAGE
     : line
 }

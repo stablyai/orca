@@ -4,13 +4,7 @@ import type {
   ConnectorContextItem
 } from '../../shared/connectors/connector-cloud-contract'
 import { localConnectorContextItem } from '../local-connectors/admission'
-import {
-  buildNoteCard,
-  buildStatusCard,
-  prepareAnswerDelivery,
-  type LarkAnswerWorkSummary,
-  type LarkCard2
-} from './lark-cards'
+import { buildNoteCard, buildStatusCard, prepareAnswerDelivery, type LarkCard2 } from './lark-cards'
 import type { LarkTurnActivityState } from './lark-turn-progress'
 import { LarkApiError } from './lark-http-transport'
 import {
@@ -226,14 +220,9 @@ export async function deliverLarkAnswer(
     uuid?: string
     updateStatusCard?: (card: LarkCard2) => Promise<boolean>
     statusCardMessageId?: string
-    workSummary?: LarkAnswerWorkSummary
   }
 ): Promise<string | undefined> {
-  const delivery = prepareAnswerDelivery({
-    markdown,
-    footerText,
-    workSummary: options.workSummary
-  })
+  const delivery = prepareAnswerDelivery({ markdown, footerText })
   if (delivery.mode === 'card') {
     return deliverLarkCard(client, target, delivery.card, options)
   }
