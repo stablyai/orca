@@ -12,8 +12,36 @@ import {
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
-import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import {
+  useWorktreeCardRolledUpUnread,
+  WorktreeCardTitleStatusProvider
+} from './worktree-card-title-status'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
+
+// Mix tokens for background-independent dimming; scope to the parent so awake children stay bright.
+// Toggle the attributes, not the wrapper: waking or reading must not remount the title mid-rename.
+function WorktreeCardReadDim({
+  ownUnread,
+  sleeping,
+  dimRead,
+  children
+}: {
+  ownUnread: boolean
+  sleeping: boolean
+  dimRead: boolean
+  children: React.ReactNode
+}): React.JSX.Element {
+  // Unread stays at full brightness, even asleep, so it stands out against dimmed read cards.
+  const unread = useWorktreeCardRolledUpUnread() || ownUnread
+  return (
+    <div
+      data-worktree-sleeping-dim={sleeping && !unread ? '' : undefined}
+      data-worktree-read-dim={dimRead && !sleeping && !unread ? '' : undefined}
+    >
+      {children}
+    </div>
+  )
+}
 
 export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
   const {
@@ -71,7 +99,13 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
   const parentCardContent = newCardStyle ? (
     // One roll-up per card feeds the status lane, the title and the title's right-hand slot.
     <WorktreeCardTitleStatusProvider card={card} sleeping={isSleeping}>
-      {templateContent}
+      <WorktreeCardReadDim
+        ownUnread={card.showUnreadEmphasis && !isWindowMarker}
+        sleeping={isSleeping && !isDeleting}
+        dimRead={!isActiveSurface && !isDeleting && !isWindowMarker}
+      >
+        {templateContent}
+      </WorktreeCardReadDim>
     </WorktreeCardTitleStatusProvider>
   ) : (
     templateContent
@@ -146,15 +180,7 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
           </div>
         </div>
       )}
-      {newCardStyle ? (
-        // Mix tokens for background-independent sleep dimming; scope to the parent so awake children stay bright.
-        // Toggle the attribute, not the wrapper: waking must not remount the title mid-rename.
-        <div data-worktree-sleeping-dim={isSleeping && !isDeleting ? '' : undefined}>
-          {parentCardContent}
-        </div>
-      ) : (
-        parentCardContent
-      )}
+      {parentCardContent}
     </div>
   )
 

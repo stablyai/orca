@@ -86,7 +86,7 @@
                 { "el": "LineAgentMore", "when": "!vars.hasWindowMarker && place.compactLine" },
                 {
                   "el": "Title",
-                  "props": { "dimWhenRead": "=vars.v1", "tooltip": "=!vars.hoverDetails" }
+                  "props": { "tooltip": "=!vars.hoverDetails" }
                 },
                 {
                   "el": "RenameError",
