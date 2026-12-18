@@ -64,13 +64,14 @@ type LocalCommandSelection = {
 
 const localCommandSelections = new Map<string, LocalCommandSelection>()
 
-/** Spawning a bare command resolves relative or empty PATH entries against the child's cwd. */
+/** A bare command resolves relative, empty or driveless (`\tools`) PATH entries against the child's cwd. */
 export function commandPathNeedsCwd(env: NodeJS.ProcessEnv, platform = process.platform): boolean {
   const isWin = platform === 'win32'
   const pathApi = isWin ? path.win32 : path.posix
   return readDiscoveryPathEnv(env, platform)
     .split(isWin ? ';' : ':')
-    .some((dir) => !pathApi.isAbsolute(isWin ? stripWindowsPathQuotes(dir) : dir))
+    .map((dir) => (isWin ? stripWindowsPathQuotes(dir) : dir))
+    .some((dir) => !pathApi.isAbsolute(dir) || (isWin && pathApi.parse(dir).root.length === 1))
 }
 
 function selectionScope(options: ResolveCommandOptions): string {
