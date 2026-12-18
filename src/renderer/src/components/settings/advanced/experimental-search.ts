@@ -14,6 +14,11 @@ export function sharedCodexServersSettingAvailable(): boolean {
   return !isWebClientLocation()
 }
 
+/** Desktop-only: web clients lack the native preload runtime bridge. */
+export function bunAotRuntimeSettingAvailable(): boolean {
+  return !isWebClientLocation()
+}
+
 export const getExperimentalSearchEntry = createLocalizedCatalog(
   () =>
     ({
@@ -245,7 +250,9 @@ function isOptInOnlyExperimentKey(key: string): key is OptInOnlyExperimentKey {
 const getAvailableExperimentalSearchEntries = createLocalizedCatalog(
   (): [string, SettingsSearchEntry][] =>
     Object.entries(getExperimentalSearchEntry()).filter(
-      ([key]) => key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()
+      ([key]) =>
+        (key !== 'sharedCodexServers' || sharedCodexServersSettingAvailable()) &&
+        (key !== 'bunAotRuntime' || bunAotRuntimeSettingAvailable())
     )
 )
 

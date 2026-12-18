@@ -6,6 +6,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
+  bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
   sharedCodexServersSettingAvailable,
   type OptInOnlyExperimentVisibility
@@ -277,7 +278,9 @@ export function ExperimentalPane({
 
         <EphemeralVmsExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
-        <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        {bunAotRuntimeSettingAvailable() ? (
+          <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
+        ) : null}
 
         {showSlackQuestionCards ? (
           <SearchableSetting
