@@ -14,20 +14,23 @@ import {
 import { usePhonePanelNeedsYouAsks } from './items/phone-needs-you-asks'
 import type { BotItem } from '../../../src/shared/bots/bot-items'
 import type { BotChatTreeWorker } from '../../../src/shared/bots/bot-chat-tree'
-import { OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
+import { OptionPager } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
 import { MobileFileExplorerPanel } from '../files/explorer/MobileFileExplorerPanel'
 import { useNow } from '../hooks/use-now'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useBotItemsPageLanding } from './use-bot-items-page-landing'
+import {
+  type BotPanelOpen,
+  useBotItemsPageLanding,
+  useBotPanelPager
+} from './use-bot-items-page-landing'
 import { useMobileSessionKeyboardLift } from '../terminal/session/input-controls/use-mobile-session-keyboard-lift'
 import { layout, spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { MobileBotChatsTab } from './MobileBotActivityTab'
 import { MobileBotSettingsTab } from './MobileBotSettingsTab'
-import type { BotSettingsTarget } from './MobileBotSettingsRoot'
 import { useNavBarScrollDivider } from '../components/nav-bar/NavBar'
 import { SheetPageScroll } from '../components/nav-bar/sheet-page-scroll'
 import { MobileBotUpNext } from './MobileBotUpNext'
@@ -51,15 +54,7 @@ import { useBotAccessDecisionPage } from './MobileBotAccessDecision'
 import { useBotPanelAutomations } from './use-bot-panel-automations'
 import { useMobileBotChatDelete } from './MobileBotChatDelete'
 
-type PanelPage = 'settings' | 'access' | `item:${string}` | `automation:${string}`
-
-export type BotPanelOpen =
-  | { tab: 'items' }
-  | { item: string }
-  | { access: string }
-  /** Settings, on one of its pages. */
-  | { settings: BotSettingsTarget }
-  | { automation: string }
+export type { BotPanelOpen } from './use-bot-items-page-landing'
 
 export function MobileBotPanel(props: {
   /** What the page opens on. */
@@ -103,7 +98,9 @@ export function MobileBotPanel(props: {
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
-  const pager = useOptionPager<PanelPage>()
+  const direct = 'only' in props.open && props.open.only
+  const listShown = props.shown && !direct
+  const pager = useBotPanelPager(props.open, props.onClose)
   const { message, action, showToast } = useTransientToast()
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
@@ -136,7 +133,7 @@ export function MobileBotPanel(props: {
     hostKey: props.hostKey,
     botId: bot.id,
     chatIds: null,
-    showing: props.shown,
+    showing: listShown,
     reads: props.routeBot.itemReads
   })
   const walk = usePhoneBotItemWalk({ items, pager, showToast, opened: props.open })
@@ -152,13 +149,13 @@ export function MobileBotPanel(props: {
   const tree = usePhoneBotChatTree({
     client: props.client,
     botId: bot.id,
-    showing: props.shown,
+    showing: listShown,
     reads: props.routeBot.reads
   })
   const accessRequests = useBotAccessRequests({
     client: props.client,
     routeBot: props.routeBot,
-    visible: props.shown,
+    visible: props.shown && (!direct || 'access' in props.open),
     showToast
   })
   const access = useBotAccessDecisionPage(
@@ -168,7 +165,7 @@ export function MobileBotPanel(props: {
   )
   const deleteChat = useMobileBotChatDelete(props, automations.present, showToast)
   const { asks, count: needsYou } = usePhonePanelNeedsYouAsks({
-    client: props.shown && pager.page !== 'settings' ? props.client : null,
+    client: listShown && pager.page !== 'settings' ? props.client : null,
     panel: { ...props, accessRequests },
     chats: tree.kind === 'tree' ? tree.chats : null,
     items,
@@ -177,7 +174,7 @@ export function MobileBotPanel(props: {
   })
 
   const seenAtOpen = useBotItemsSeenAtOpen(
-    props.shown,
+    listShown,
     items.landed ? items.read : null,
     props.client,
     bot.id,
@@ -188,7 +185,7 @@ export function MobileBotPanel(props: {
     client: props.client,
     botId: bot.id,
     upNext: props.routeBot.activity?.upNext,
-    showing: props.shown,
+    showing: listShown,
     showToast,
     onStart: props.onStartSuggestion,
     refresh: props.routeBot.refresh,
@@ -391,6 +388,7 @@ export function MobileBotPanel(props: {
       />
     ) : null
 
+  const detail = pageNode && <View style={[styles.inset, styles.screen]}>{pageNode}</View>
   // The page stays outside the sheets' host, which moves its children into a Modal while one shows.
   return (
     <>
@@ -402,12 +400,7 @@ export function MobileBotPanel(props: {
           { paddingTop: props.docked ? 0 : insets.top, paddingBottom: insets.bottom + keyboardLift }
         ]}
       >
-        <OptionPager
-          pager={pager}
-          main={main}
-          page={pageNode && <View style={[styles.inset, styles.screen]}>{pageNode}</View>}
-          fill
-        />
+        {direct ? detail : <OptionPager pager={pager} main={main} page={detail} fill />}
         <TransientToast message={message} action={action} bottomInset={shownItem ? boxHeight : 0} />
       </View>
       <BottomDrawerModalHost>
