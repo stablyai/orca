@@ -1,5 +1,6 @@
 // Steers wait for cancellation, inject via extension, or overlap on dialects that yield in place.
 
+import { spellProviderTimelineKey } from '../../native-chat/agent-session-timeline/provider-timeline-identity'
 import type {
   AgentSessionCommandAdmission,
   StructuredAgentSessionCommandRun
@@ -121,6 +122,20 @@ export class AcpStructuredTurns {
     return this.flight.running
   }
 
+  /** A prompt can be active before an injected-identity dialect opens its journal turn. */
+  get liveTurnId(): string | null {
+    const prompt = this.flight.active
+    return (
+      this.deps.lane.openTurnId ??
+      (prompt
+        ? spellProviderTimelineKey(this.deps.lane.translator.providerSessionId, {
+            source: 'provider',
+            value: acpPromptTurnId(prompt.send.clientMessageId)
+          })
+        : null)
+    )
+  }
+
   /** Newest first, with the steers released into the active turn until that turn ends. Runs per
    *  update, so it walks the lists in place. */
   requestedRename(availableCommands?: readonly { name: string }[]): AcpRequestedRename | null {
@@ -221,10 +236,18 @@ export class AcpStructuredTurns {
     return withdrawn
   }
 
+  interruptActiveTurn(): void {
+    if (this.flight.active) {
+      this.flight.cancelForSteer('stop')
+    } else {
+      interruptAcpUnpromptedTurn(this.deps, 'interrupt')
+    }
+  }
+
   /** Earlier admitted steers retain their native queue and settlement while the host holds new input. */
   interruptForPermissionTransition(): void {
     if (!this.flight.active) {
-      interruptAcpUnpromptedTurn(this.deps)
+      interruptAcpUnpromptedTurn(this.deps, 'preempt')
       return
     }
     this.flight.interruptActive('stop')

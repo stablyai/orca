@@ -146,6 +146,64 @@ it('keeps held steers off a recycling child even on a late reply and withdraws t
   }
 })
 
+it.each(['already armed', 'later retry'])(
+  'preserves pending input without recycling after an interrupt: %s',
+  async (order) => {
+    vi.useFakeTimers()
+    const lane = antigravityLane((id) => turns.accept(id))
+    const first = Promise.withResolvers<{ stopReason: 'cancelled' | 'end_turn' }>()
+    const prompts: unknown[] = []
+    const recycle = vi.fn()
+    const turns = new AcpStructuredTurns({
+      connection: {
+        prompt: (content) => {
+          prompts.push(content)
+          return prompts.length === 1 ? first.promise : Promise.resolve({ stopReason: 'end_turn' })
+        },
+        cancel: async () => {},
+        requestExtension: async () => ({})
+      },
+      lane,
+      withdrawRequests: () => {},
+      withdrawPromptRequests: () => {},
+      agentName: 'Antigravity',
+      now: () => 10,
+      settle: () => {},
+      sessionLost: (error) => {
+        throw error
+      },
+      cancelGraceMs: 100,
+      onCancelTimeout: recycle
+    })
+    const send = (text: string) =>
+      turns.dispatch(
+        { clientMessageId: text, requestedAt: 1, prompt: [{ type: 'text', text }] },
+        'cancel'
+      )
+    try {
+      send('active')
+      if (order === 'already armed') {
+        send('next')
+        turns.interruptActiveTurn()
+      } else {
+        turns.interruptActiveTurn()
+        send('next')
+      }
+      await vi.advanceTimersByTimeAsync(100)
+      expect(recycle).not.toHaveBeenCalled()
+      first.resolve({ stopReason: 'cancelled' })
+      await turns.whenIdle()
+      expect(prompts).toEqual([
+        [{ type: 'text', text: 'active' }],
+        [{ type: 'text', text: 'next' }]
+      ])
+    } finally {
+      vi.useRealTimers()
+      lane.dispose()
+    }
+  }
+)
+
 it('does not reset an unprompted agent turn quiet timer on usage_update or empty metadata frames', async () => {
   vi.useFakeTimers()
   const ended = vi.fn()

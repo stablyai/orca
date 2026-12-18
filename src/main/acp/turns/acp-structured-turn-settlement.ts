@@ -94,9 +94,13 @@ export function sendAcpTurnPrompt(
 }
 
 export function interruptAcpUnpromptedTurn(
-  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'lane' | 'withdrawRequests'>
+  deps: Pick<AcpStructuredTurnsDeps, 'connection' | 'lane' | 'withdrawRequests'>,
+  intent: 'interrupt' | 'preempt'
 ): void {
-  if (deps.lane.openTurnId !== null && !deps.lane.agentTurn.endUnasked()) {
+  if (
+    deps.lane.openTurnId !== null &&
+    (intent === 'interrupt' || !deps.lane.agentTurn.endUnasked())
+  ) {
     deps.withdrawRequests()
     void deps.connection.cancel().catch(() => undefined)
     deps.lane.agentTurn.end('cancelled')

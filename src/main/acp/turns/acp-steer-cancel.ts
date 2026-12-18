@@ -51,6 +51,9 @@ export class AcpSteerCancel<TSend> {
         : this.active === send && this.reason === 'close' && reason === 'steer'
           ? 'close'
           : reason
+    if (this.reason !== 'steer') {
+      this.clearSteerTimeout()
+    }
     if (this.active !== send) {
       this.active = send
       this.activeOutsidePrompt = this.cancelOutsidePrompt()
@@ -58,20 +61,20 @@ export class AcpSteerCancel<TSend> {
         // Side-channel turns have their own abort/close ladder; recycling the idle ACP child won't stop them.
         return
       }
-      this.armSteerTimeout(reason, stillWaiting)
+      this.armSteerTimeout(stillWaiting)
       this.deps.connection.cancel().catch(() => {
         if (this.active === send) {
           this.active = null
         }
       })
     } else if (!this.activeOutsidePrompt) {
-      this.armSteerTimeout(reason, stillWaiting)
+      this.armSteerTimeout(stillWaiting)
     }
   }
 
-  private armSteerTimeout(reason: AcpPromptCancel, stillWaiting: () => boolean): void {
+  private armSteerTimeout(stillWaiting: () => boolean): void {
     const { onCancelTimeout, agentName, cancelGraceMs } = this.deps
-    if (reason === 'steer' && onCancelTimeout && !this.timer && this.state === 'idle') {
+    if (this.reason === 'steer' && onCancelTimeout && !this.timer && this.state === 'idle') {
       const delay = Math.max(0, cancelGraceMs ?? ACP_STOP_GRACE_MS)
       this.timer = setTimeout(() => {
         this.timer = null
@@ -100,6 +103,10 @@ export class AcpSteerCancel<TSend> {
     if (abortRecycle && this.state === 'recycling') {
       this.state = 'idle'
     }
+    this.clearSteerTimeout()
+  }
+
+  private clearSteerTimeout(): void {
     clearTimeout(this.timer ?? undefined)
     this.timer = null
   }

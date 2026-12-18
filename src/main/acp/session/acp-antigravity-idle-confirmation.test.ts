@@ -189,6 +189,26 @@ async function openAntigravityChat() {
 }
 
 describe('Antigravity ACP idle confirmation', () => {
+  it('interrupts an unprompted turn with a running tool and no pending request', async () => {
+    const chat = await openAntigravityChat()
+    await chat.finish()
+    chat.toolCall('active-tool', 'run_command', 'execute', 'in_progress')
+    await chat.waitForItem({ kind: 'tool-call', callId: 'active-tool' })
+    const turnId = (await chat.rig.host.currentWork(HOST_TEST_SESSION))?.activeTurnId()
+    expect(turnId).toBeTruthy()
+
+    await expect(
+      chat.rig.host.mutations.interruptTurn(
+        HOST_TEST_SESSION,
+        chat.rig.host.currentWork,
+        turnId ?? undefined
+      )
+    ).resolves.toEqual({ cancelled: true, turnId })
+    await chat.waitForItem({ kind: 'turn', turnId, state: 'interrupted' })
+    expect((await chat.request(CANCEL)).params).toEqual({ sessionId: SESSION })
+    expect(chat.adapter.hasOwnedAcquisition(HOST_TEST_SESSION)).toBe(true)
+  })
+
   it('holds background commands and schedules across non-cancel turn errors and releases on completion without pinning foreground calls', async () => {
     const chat = await openAntigravityChat()
     chat.toolCall('bg-cmd', 'run_command', 'execute', 'in_progress', {
