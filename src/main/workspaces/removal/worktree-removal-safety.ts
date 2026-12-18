@@ -8,6 +8,8 @@ import {
 } from '../../../shared/worktree/removal/removal'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import type { GitWorktreeExecOptions } from '../../git/worktrees/worktree-operation-options'
+import type { LocalProjectWorktreeGitOptions } from '../execution-host/project-runtime-git-options'
+import type { AcceptedCheckoutGuard } from './worktree-removal-gitdir-identity'
 import { lstat, stat, readFile, realpath } from 'node:fs/promises'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
 import type { GitWorktreeInfo } from '../../../shared/worktree/types'
@@ -163,6 +165,42 @@ export function assertWorktreeDoesNotContainRegisteredWorktree(
   if (nestedWorktree) {
     // Git remove --force deletes nested worktree files as untracked directories, leaving their registrations behind.
     throw new Error(`${NESTED_WORKTREE_REMOVAL_PREFIX} ${nestedWorktree.path}`)
+  }
+}
+
+// Teardown can add a nested worktree without changing the marker; re-list before deleting files.
+export async function assertNoNestedRegisteredWorktree(
+  repoPath: string,
+  canonicalWorktreePath: string,
+  localOptions: LocalProjectWorktreeGitOptions,
+  hasLocalOptions: boolean
+): Promise<void> {
+  const listingOptions = hasLocalOptions
+    ? { ...localOptions, includeCreatePreparations: true }
+    : { includeCreatePreparations: true }
+  const worktrees = await listWorktreesStrict(repoPath, listingOptions).catch(() => {
+    throw unconfirmedCheckoutAtPathError(canonicalWorktreePath)
+  })
+  try {
+    assertWorktreeDoesNotContainRegisteredWorktree(canonicalWorktreePath, worktrees)
+  } catch (error) {
+    throw new CheckoutIdentityRefusal(errorMessage(error))
+  }
+}
+
+export function verifyNestedWorktreeOnAcceptedCheckout(
+  guard: AcceptedCheckoutGuard,
+  repoPath: string,
+  worktreePath: string,
+  localOptions: LocalProjectWorktreeGitOptions,
+  hasLocalOptions: boolean
+): AcceptedCheckoutGuard {
+  return {
+    ...guard,
+    verify: async () => {
+      await guard.verify()
+      await assertNoNestedRegisteredWorktree(repoPath, worktreePath, localOptions, hasLocalOptions)
+    }
   }
 }
 
