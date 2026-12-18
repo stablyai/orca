@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { AgentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
 import { OrchestrationDb } from '../../orchestration/db/orchestration-db'
@@ -14,6 +14,8 @@ const SIBLING_PANE = `${WORKER_TAB}:22222222-2222-4222-8222-222222222222`
 const WORKER_PTY = 'pty-worker'
 const WORKER_INCARNATION = 'inc-worker-1'
 const SESSION_ID = 'agy-conv-1'
+
+const FIXED_NOW = 1_700_000_000_000
 
 let db: OrchestrationDb | undefined
 
@@ -124,7 +126,6 @@ async function expectWorkerTaskOpen(promise: Promise<unknown>) {
 
 describe('assertStructuredAdoptionTerminalWritersExited active worker guard', () => {
   it('refuses adoption while a closing, source, or matching pane holds an active local Dispatch and admits once settled', async () => {
-    const now = Date.now()
     const {
       db: orchestrationDb,
       runtime,
@@ -137,8 +138,8 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
         paneKey: WORKER_PANE,
         worktreeId: WORKTREE_ID,
         connectionId: null,
-        stateStartedAt: now,
-        receivedAt: now,
+        stateStartedAt: FIXED_NOW,
+        receivedAt: FIXED_NOW,
         providerSession: { key: 'session_id', id: SESSION_ID }
       }
     ])
@@ -191,5 +192,26 @@ describe('assertStructuredAdoptionTerminalWritersExited active worker guard', ()
         WORKER_PANE
       ])
     ).resolves.toBeUndefined()
+  })
+
+  it('skips orchestration DB lookup when no closing, source, or matching CLI pane needs inspection', async () => {
+    const unrelatedRows: AgentStatusIpcPayload[] = Array.from({ length: 100 }, (_, index) => ({
+      state: 'done',
+      prompt: '',
+      agentType: 'antigravity',
+      paneKey: `tab-other-${index}:33333333-3333-4333-8333-333333333333`,
+      worktreeId: WORKTREE_ID,
+      connectionId: null,
+      stateStartedAt: FIXED_NOW,
+      receivedAt: FIXED_NOW,
+      providerSession: { key: 'session_id', id: `other-conv-${index}` }
+    }))
+    const { runtime } = setupRuntimeWithWorkerPty(WORKER_INCARNATION, unrelatedRows)
+    const dbRead = vi.spyOn(runtime, 'getExistingOrchestrationDb')
+
+    await expect(
+      runtime.assertStructuredAdoptionTerminalWritersExited('antigravity', SESSION_ID)
+    ).resolves.toBeUndefined()
+    expect(dbRead).not.toHaveBeenCalled()
   })
 })

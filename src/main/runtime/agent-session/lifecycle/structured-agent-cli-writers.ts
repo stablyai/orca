@@ -28,20 +28,29 @@ export async function assertCliConversationWritersExited(
   sourcePaneKey?: string
 ): Promise<void> {
   const closing = new Set(closingPaneKeys)
-  const isActiveWorker = host.hasActiveWorkerDispatch?.()
-  if (isActiveWorker) {
-    for (const paneKey of closing) {
-      if (isActiveWorker(paneKey)) {
-        throw agentSessionRefusalError('agent_session_operation_invalid', {
-          reason: 'workerTaskOpen'
-        })
-      }
+  // Lazily open worker lookup only when a closing/source/matching pane is actually inspected, so
+  // ordinary native chat wakes with no matching CLI writers do zero fs/SQLite work.
+  let activeWorkerCheck: ((paneKey: string) => boolean) | null | undefined
+  let checkedWorkerPanes: Set<string> | undefined
+  const assertNotActiveWorker = (paneKey: string): void => {
+    if (checkedWorkerPanes?.has(paneKey)) {
+      return
     }
-    if (sourcePaneKey && isActiveWorker(sourcePaneKey)) {
+    ;(checkedWorkerPanes ??= new Set()).add(paneKey)
+    if (activeWorkerCheck === undefined) {
+      activeWorkerCheck = host.hasActiveWorkerDispatch?.() ?? null
+    }
+    if (activeWorkerCheck?.(paneKey)) {
       throw agentSessionRefusalError('agent_session_operation_invalid', {
         reason: 'workerTaskOpen'
       })
     }
+  }
+  for (const paneKey of closing) {
+    assertNotActiveWorker(paneKey)
+  }
+  if (sourcePaneKey) {
+    assertNotActiveWorker(sourcePaneKey)
   }
   // Only a closing pane needs resolving: with none, no row can be left out.
   const ptyOf = closing.size > 0 ? host.ptyResolver?.() : undefined
@@ -61,11 +70,7 @@ export async function assertCliConversationWritersExited(
     if (row.structuredHost || !namesCliConversation(row, agent, providerSessionId)) {
       continue
     }
-    if (isActiveWorker?.(row.paneKey)) {
-      throw agentSessionRefusalError('agent_session_operation_invalid', {
-        reason: 'workerTaskOpen'
-      })
-    }
+    assertNotActiveWorker(row.paneKey)
     const observation = host.observation(row)
     // No recorded process admits. A tmux or shared server outlives the pane it started in, so
     // closing that pane frees nothing.

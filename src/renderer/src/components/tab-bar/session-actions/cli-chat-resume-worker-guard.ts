@@ -21,9 +21,19 @@ export function tabHasUnsettledWorkerDispatch(
     const runtimeContext = isLocal
       ? state.runtimeAgentOrchestrationByPaneKey?.[candidate]
       : (remoteHostContexts?.[toHostSessionPaneKey(candidate)] ?? remoteHostContexts?.[candidate])
-    const orchestration =
-      runtimeContext ?? state.agentStatusByPaneKey?.get(candidate)?.orchestration
-    return hasUnsettledOrchestrationDispatch(orchestration)
+    if (hasUnsettledOrchestrationDispatch(runtimeContext)) {
+      return true
+    }
+    const rowOrchestration = state.agentStatusByPaneKey?.get(candidate)?.orchestration
+    // Settled runtime status overrides only the same Dispatch, never a newer unsettled one on the row.
+    if (
+      runtimeContext &&
+      rowOrchestration &&
+      runtimeContext.dispatchId === rowOrchestration.dispatchId
+    ) {
+      return false
+    }
+    return hasUnsettledOrchestrationDispatch(rowOrchestration)
   }
   if (paneHasUnsettled(paneKey)) {
     return true
