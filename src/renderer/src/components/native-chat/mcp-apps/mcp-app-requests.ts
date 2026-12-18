@@ -18,9 +18,10 @@ import type {
   AgentSessionMcpAppDocumentResult,
   AgentSessionMcpAppRequestResult
 } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-mcp-app-params'
-import type {
-  McpAppSnapshot,
-  McpAppToolResult
+import {
+  mcpAppUpgradeNotice,
+  type McpAppSnapshot,
+  type McpAppToolResult
 } from '../../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 
 export type McpAppRow = {
@@ -54,20 +55,8 @@ function pairingChanged(row: McpAppRow) {
   return pairingRevision(row) !== getRuntimeEnvironmentRevision(row.target.environmentId.trim())
 }
 
-const boundRows = new WeakSet<McpAppRow>()
-const boundSnapshots = new WeakSet<McpAppSnapshot>()
-
-function bindDocument(row: McpAppRow, read: Promise<McpAppSnapshot | null>) {
-  return read.then((snapshot) => {
-    if (snapshot && boundSnapshots.has(snapshot)) {
-      boundRows.add(row)
-    }
-    return snapshot
-  })
-}
-
-// Older hosts reject unknown fields. Only inspection and removal require positive proof.
-async function rowAccess(row: McpAppRow, operation: 'app' | 'context' | 'inspect' = 'app') {
+// Only the document read can negotiate by checking the generation in the reply.
+async function rowAccess(row: McpAppRow, operation: 'document' | 'app' | 'inspect' = 'app') {
   if (pairingChanged(row)) {
     throw new Error('The app host has changed.')
   }
@@ -81,15 +70,15 @@ async function rowAccess(row: McpAppRow, operation: 'app' | 'context' | 'inspect
   }
   const inspection = operation === 'inspect'
   const base = rowParams(row)
-  if (!inspection && boundRows.has(row)) {
-    return { params: { ...base, legacyRow: row.legacyRow }, options, supported: true }
-  }
-  if (!inspection && !row.legacyRow) {
-    return { params: base, options, supported: false }
+  if (operation === 'app' || (!inspection && !row.legacyRow)) {
+    return {
+      params: { ...base, ...(row.legacyRow && { legacyRow: row.legacyRow }) },
+      options,
+      supported: false
+    }
   }
   const id = row.target.kind === 'environment' ? row.target.environmentId.trim() : undefined
-  const capability =
-    operation === 'app' ? MCP_APP_ROW_CAPABILITY : MCP_APP_CONTEXT_INSPECTION_CAPABILITY
+  const capability = inspection ? MCP_APP_CONTEXT_INSPECTION_CAPABILITY : MCP_APP_ROW_CAPABILITY
   try {
     const proof = id === undefined ? null : await runtimeEnvironmentCapabilityProof(id, capability)
     const supported = proof
@@ -138,14 +127,17 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
   if (pairingChanged(row)) {
     return Promise.resolve(null)
   }
+  if (!row.viewId && !row.legacyRow) {
+    return Promise.resolve(mcpAppUpgradeNotice)
+  }
   const key = rowKey(row)
   const kept = keptDocuments.get(key)
   if (kept) {
     keptDocuments.delete(key)
     keptDocuments.set(key, kept)
-    return bindDocument(row, kept)
+    return kept
   }
-  const read = rowAccess(row).then(({ params, options }) =>
+  const read = rowAccess(row, 'document').then(({ params, options }) =>
     readMcpAppPages(row.revision, async (page) => {
       const answer = await callStructuredAgentSession<AgentSessionMcpAppDocumentResult>(
         row.target,
@@ -156,11 +148,11 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
       if (!answer.ok) {
         return answer
       }
-      if (answer.legacyRow && row.legacyRow) {
-        if (answer.legacyRow !== row.legacyRow) {
-          return { ok: false, reason: 'not-an-app' } as const
-        }
-        boundSnapshots.add(answer.snapshot)
+      if (!row.viewId && !answer.legacyRow) {
+        return { ok: true, snapshot: mcpAppUpgradeNotice } as const
+      }
+      if (answer.legacyRow !== row.legacyRow) {
+        return { ok: false, reason: 'not-an-app' } as const
       }
       return answer
     })
@@ -168,7 +160,7 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
   keptDocuments.set(key, read)
   const forget = () => keptDocuments.get(key) === read && keptDocuments.delete(key)
   read.then((snapshot) => {
-    if (!snapshot || snapshot.preview || snapshot.unavailable) {
+    if (!snapshot || snapshot === mcpAppUpgradeNotice || snapshot.preview || snapshot.unavailable) {
       forget()
     }
   }, forget)
@@ -179,7 +171,7 @@ export function readMcpAppDocument(row: McpAppRow): Promise<McpAppSnapshot | nul
     }
     keptDocuments.delete(oldest)
   }
-  return bindDocument(row, read)
+  return read
 }
 
 export async function checkMcpAppPreview(row: McpAppRow) {
@@ -254,7 +246,7 @@ async function contextRequest(
   params: AppContext | { inspect: true } | { removeIf: string }
 ): Promise<McpAppContextInspection | 'unsupported'> {
   const inspection = 'inspect' in params || 'removeIf' in params
-  const access = await rowAccess(row, inspection ? 'inspect' : 'context')
+  const access = await rowAccess(row, inspection ? 'inspect' : 'app')
   if (inspection && !access.supported) {
     return 'unsupported'
   }
