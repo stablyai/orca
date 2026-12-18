@@ -108,6 +108,9 @@ export function useMobileStructuredAgentOptions(args: {
     worktree: createdHere?.worktree,
     coherentCatalog: hostSupport?.coherentModelCatalog === true
   })
+  // Keep treating a chat this phone created as a new launch until the host reports it started:
+  // the created-session marker is forgotten after the first accepted options read.
+  const launchIsNew = createdHere !== undefined || optionState.sessionNeverStarted === true
 
   // Pre-1.4.225 hosts lack per-chat modes; show their actual global agent mode.
   const legacyHostPermissions =
@@ -182,9 +185,10 @@ export function useMobileStructuredAgentOptions(args: {
     sessionId,
     enabled,
     fence,
-    newLaunch: createdHere !== undefined,
+    newLaunch: launchIsNew,
     ...(createdHere ? { worktree: createdHere.worktree } : {}),
     hasTurn: args.hasTurn,
+    reportedUnpickedModel: launchIsNew && optionState.catalogSource === 'live',
     optionCatalog,
     activeOptionRecordRef,
     updateOptionState,
@@ -214,7 +218,7 @@ export function useMobileStructuredAgentOptions(args: {
       snapshot: readBaseOptionSnapshot(),
       ready: acceptsPicks,
       providerStarting,
-      existingChat: createdHere === undefined || args.hasTurn === true,
+      existingChat: !launchIsNew || args.hasTurn === true,
       isCurrentContext,
       queues: appliesOnAttach,
       flush: (isCurrent: () => boolean, queued?: boolean) => {
