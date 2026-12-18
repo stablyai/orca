@@ -1,5 +1,5 @@
 import { build } from 'esbuild'
-import { mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
+import { copyFileSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -11,6 +11,7 @@ import { ProfileStateWriteWorkerClient } from './profile-state-writer-worker-cli
 import { ProfileStateIdleWriterStop } from './profile-state-idle-writer-stop'
 import { profileStateWriterFailureOutcome } from './profile-state-writer-errors'
 import { ProfileStateWorkerAuthority } from '../profile-state-worker-authority'
+import { Store } from '../../loading-store/store'
 
 let bundleRoot: string
 let workerPath: string
@@ -282,6 +283,85 @@ describe('persistent profile state write worker', () => {
     })
   })
 
+  it.each(['profile-state-writer-exit', 'wal-shm-unsupported'])(
+    'stops admitting edits and reports once on a permanent lazy start failure (%s)',
+    async (code) => {
+      const f = fixture()
+      const failures: Error[] = []
+      const failingWorker =
+        code === 'profile-state-writer-exit'
+          ? script(f.root, 'process.exit(17)')
+          : script(
+              f.root,
+              `require('node:worker_threads').parentPort.postMessage({
+                id: 0, ok: false, error: {
+                  code: 'wal-shm-unsupported', message: 'Open failed', outcome: 'known-failure',
+                  cause: { message: 'disk I/O error', errcode: 5386 }
+                }
+              })`
+            )
+      const authority = new ProfileStateWorkerAuthority(f.initialization, {
+        workerPath: failingWorker,
+        onFailure: (error) => failures.push(error)
+      })
+      try {
+        const write = () => authority.writeSerializedState(Buffer.from('{}'))
+        await expect(write()).rejects.toMatchObject({ code })
+        expect(() => authority.assertWritable()).toThrow(failures[0])
+        await expect(write()).rejects.toBe(failures[0])
+        expect(failures).toHaveLength(1)
+      } finally {
+        await authority.close()
+      }
+    }
+  )
+
+  it('keeps a contended first open retryable and clears the save delay after recovery', async () => {
+    const f = fixture()
+    const busy = script(
+      f.root,
+      `
+      require('node:worker_threads').parentPort.postMessage({
+        id: 0, ok: false, error: {
+          code: 'unreadable', message: 'Open failed', outcome: 'known-failure',
+          cause: { message: 'database is locked', errcode: 5 }
+        }
+      })
+    `
+    )
+    const delays: boolean[] = []
+    const authority = new ProfileStateWorkerAuthority(f.initialization, {
+      workerPath: busy,
+      onSaveDelayChanged: (delayed) => delays.push(delayed)
+    })
+    try {
+      const write = () => authority.writeSerializedState(Buffer.from('{"settings":{"saved":true}}'))
+      await expect(write()).rejects.toMatchObject({ code: 'unreadable' })
+      expect(delays).toEqual([true])
+      writeFileSync(busy, `require(${JSON.stringify(workerPath)})`)
+      await write()
+      expect(delays).toEqual([true, false])
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { saved: true } })
+    } finally {
+      await authority.close()
+    }
+  })
+
+  it('fences the first lazy write against an intervening revision even during close', async () => {
+    const f = fixture()
+    const authority = new ProfileStateWorkerAuthority(f.initialization, { workerPath })
+    const other = new ProfileStateSqliteAuthority(f.path, f.profileId)
+    other.writeSerializedDomains([{ domain: 'settings', payload: '{"other":true}' }])
+    other.close()
+    const stale = authority.writeSerializedDomains([
+      { domain: 'settings', payload: '{"stale":true}' }
+    ])
+    const closed = authority.close()
+    await expect(stale).rejects.toMatchObject({ code: 'profile-state-revision-conflict' })
+    await closed
+    expect(readState(f.path, f.profileId)).toEqual({ settings: { other: true } })
+  })
+
   it('keeps assertWritable valid and reopens cleanly during an in-flight idle stop', async () => {
     const f = fixture()
     const originalClose = ProfileStateWriteWorkerClient.prototype.close
@@ -298,13 +378,112 @@ describe('persistent profile state write worker', () => {
         workerPath,
         writerIdleStopMs: 0
       })
-      await authority.ready
+      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"before":true}' }])
       await closeStarted.promise
       expect(() => authority.assertWritable()).not.toThrow()
-      await authority.writeSerializedDomains([{ domain: 'settings', payload: '{"reopened":true}' }])
-      await authority.close()
+      const write = authority.writeSerializedDomains([
+        { domain: 'settings', payload: '{"reopened":true}' }
+      ])
+      await Promise.all([write, authority.close()])
       expect(readState(f.path, f.profileId)).toEqual({ settings: { reopened: true } })
     } finally {
+      closeSpy.mockRestore()
+    }
+  })
+
+  it('falls back to in-process sqlite during Store flush when reopening the idle writer fails with missing bundle', async () => {
+    const f = fixture()
+    const ephemeralWorkerPath = join(f.root, 'ephemeral-writer.cjs')
+    copyFileSync(workerPath, ephemeralWorkerPath)
+    const originalClose = ProfileStateWriteWorkerClient.prototype.close
+    const closeFinished = Promise.withResolvers<void>()
+    const closeSpy = vi
+      .spyOn(ProfileStateWriteWorkerClient.prototype, 'close')
+      .mockImplementation(function (this: ProfileStateWriteWorkerClient, options) {
+        const closing = originalClose.call(this, options)
+        void closing.finally(() => closeFinished.resolve())
+        return closing
+      })
+    const failures: Error[] = []
+    let store: Store | undefined
+    try {
+      const authority = new ProfileStateWorkerAuthority(f.initialization, {
+        workerPath: ephemeralWorkerPath,
+        writerIdleStopMs: 0,
+        onFailure: (error) => failures.push(error)
+      })
+      await authority.assertCurrentRevision()
+      store = new Store({
+        dataFile: join(f.root, 'orca-state.json'),
+        profileStateAuthority: authority,
+        initialAuthorityState: {
+          authority,
+          serializedState: '{"settings":{"theme":"dark"}}'
+        }
+      })
+      await closeFinished.promise
+      // Simulate app.asar replaced on disk while the idle writer was stopped.
+      rmSync(ephemeralWorkerPath)
+
+      store.updateSettings({ theme: 'light' })
+      await store.flushPendingOrThrowAsync()
+      store.updateSettings({ terminalFontSize: 16 })
+      await store.flushPendingOrThrowAsync({ fullCheckpoint: true })
+      expect(failures).toEqual([])
+      await store.flushFinalOrThrowAsync()
+      expect(readState(f.path, f.profileId)).toMatchObject({
+        settings: { theme: 'light', terminalFontSize: 16 }
+      })
+    } finally {
+      await store?.freezeWritesAsync().catch(() => {})
+      closeSpy.mockRestore()
+    }
+  })
+
+  it('still enforces the revision conflict fence when falling back to in-process sqlite after bundle removal', async () => {
+    const f = fixture()
+    const ephemeralWorkerPath = join(f.root, 'ephemeral-writer-conflict.cjs')
+    copyFileSync(workerPath, ephemeralWorkerPath)
+    const originalClose = ProfileStateWriteWorkerClient.prototype.close
+    const closeFinished = Promise.withResolvers<void>()
+    const closeSpy = vi
+      .spyOn(ProfileStateWriteWorkerClient.prototype, 'close')
+      .mockImplementation(function (this: ProfileStateWriteWorkerClient, options) {
+        const closing = originalClose.call(this, options)
+        void closing.finally(() => closeFinished.resolve())
+        return closing
+      })
+    let store: Store | undefined
+    try {
+      const authority = new ProfileStateWorkerAuthority(f.initialization, {
+        workerPath: ephemeralWorkerPath,
+        writerIdleStopMs: 0
+      })
+      await authority.assertCurrentRevision()
+      store = new Store({
+        dataFile: join(f.root, 'orca-state.json'),
+        profileStateAuthority: authority,
+        initialAuthorityState: {
+          authority,
+          serializedState: '{"settings":{"theme":"dark"}}'
+        }
+      })
+      await closeFinished.promise
+      // Another process advances the database revision while the idle writer is stopped.
+      const external = new ProfileStateSqliteAuthority(f.path, f.profileId)
+      external.readInitialState().takeParsedState?.()
+      external.writeSerializedDomains([{ domain: 'settings', payload: '{"external":true}' }])
+      external.close()
+      rmSync(ephemeralWorkerPath)
+
+      store.updateSettings({ theme: 'light' })
+      await expect(store.flushPendingOrThrowAsync()).rejects.toMatchObject({
+        code: 'profile-state-revision-conflict'
+      })
+      await store.freezeWritesAsync()
+      expect(readState(f.path, f.profileId)).toEqual({ settings: { external: true } })
+    } finally {
+      await store?.freezeWritesAsync().catch(() => {})
       closeSpy.mockRestore()
     }
   })
