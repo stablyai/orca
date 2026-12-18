@@ -41,41 +41,54 @@ async function hasGitMarker(parent: string): Promise<boolean> {
   }
 }
 
-type DirectoryIdentity = { path: string; dev: bigint; ino: bigint }
+type DirectoryIdentity = { path: string; id: string }
+/** The Home folder, then the parents it was created through. */
+type HomeReservation = [folder: DirectoryIdentity, ...parents: DirectoryIdentity[]]
 
 async function identify(path: string): Promise<DirectoryIdentity> {
   const { dev, ino } = await inspectDirectory(path)
-  return { path, dev, ino }
+  return { path, id: `${dev}:${ino}` }
 }
 
-async function createHomeFolder(): Promise<string> {
+async function assertUntouched(reservation: HomeReservation): Promise<string> {
+  for (const { path, id } of reservation) {
+    if ((await identify(path)).id !== id) {
+      throw new Error(`Workspace folder changed at ${path}`)
+    }
+  }
+  const [{ path }] = reservation
+  if ((await readdir(path)).length > 0) {
+    throw new Error(`Expected an empty workspace folder at ${path}`)
+  }
+  return path
+}
+
+async function createHomeFolder(): Promise<HomeReservation> {
   const home = getAppEnvironment().getPath('home')
   if (!isAbsolute(home)) {
     throw new Error('Expected an absolute home directory')
   }
   try {
     const projects = defaultProjectsDirectory(home)
-    const anchored: DirectoryIdentity[] = []
+    const parents: DirectoryIdentity[] = []
     for (const parent of [dirname(projects), projects]) {
       const created = await createDirectory(parent)
-      anchored.push(await identify(parent))
+      parents.push(await identify(parent))
       if (!created && (await hasGitMarker(parent))) {
         throw new Error(`Existing Git checkout at ${parent}`)
       }
     }
-    const reserved = await reserveWorkspaceFolder(projects, 'Home')
+    const reservation: HomeReservation = [
+      await reserveWorkspaceFolder(projects, 'Home'),
+      ...parents
+    ]
     // No descriptor-relative mkdir exists here, so prove afterwards that neither parent was
-    // swapped during the reservation and that the folder made is the one at this path.
-    for (const before of [...anchored, reserved]) {
-      const after = await identify(before.path)
-      if (after.dev !== before.dev || after.ino !== before.ino) {
-        throw new Error(`Workspace folder changed at ${before.path}`)
-      }
-    }
-    return reserved.path
+    // swapped during the reservation and that no existing folder with files is adopted.
+    await assertUntouched(reservation)
+    return reservation
   } catch (error) {
     console.warn('[startup] Default projects directory unavailable, trying ~/Orca Home:', error)
-    return (await reserveWorkspaceFolder(home, 'Orca Home')).path
+    return [await reserveWorkspaceFolder(home, 'Orca Home')]
   }
 }
 
@@ -90,15 +103,27 @@ async function reserveWorkspaceFolder(parent: string, name: string): Promise<Dir
   return identify(await mkdtemp(join(parent, `${name}-`)))
 }
 
+function isDirectoryIdentity(value: unknown): value is DirectoryIdentity {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'path' in value &&
+    typeof value.path === 'string' &&
+    isAbsolute(value.path) &&
+    'id' in value &&
+    typeof value.id === 'string'
+  )
+}
+
+function isHomeReservation(value: unknown): value is HomeReservation {
+  return Array.isArray(value) && value.length > 0 && value.every(isDirectoryIdentity)
+}
+
 async function readReservedHomeFolder(reservationFile: string): Promise<string | undefined> {
   try {
-    const { path }: { path?: unknown } = JSON.parse(await readFile(reservationFile, 'utf-8'))
-    if (typeof path === 'string' && isAbsolute(path)) {
-      await inspectDirectory(path)
-      // Never adopt files: only the untouched folder of a launch that died before saving.
-      if ((await readdir(path)).length === 0) {
-        return path
-      }
+    const saved: unknown = JSON.parse(await readFile(reservationFile, 'utf-8'))
+    if (isHomeReservation(saved)) {
+      return await assertUntouched(saved)
     }
   } catch {
     // No usable reservation; a new folder is reserved.
@@ -107,12 +132,16 @@ async function readReservedHomeFolder(reservationFile: string): Promise<string |
 }
 
 // Folders this process created, so a failed profile creation removes only its own.
-const createdHomeFolders = new Set<string>()
+const createdHomeFolders = new Map<string, HomeReservation>()
 
-/** Remove the folder of a Home project that was never saved; one with content is kept. */
+/** Remove the folder of a Home project that was never saved; one changed since is kept. */
 export async function discardInitialHomeProject(home: Repo): Promise<void> {
-  if (createdHomeFolders.delete(home.path)) {
-    await rmdir(home.path).catch(() => {})
+  const reservation = createdHomeFolders.get(home.path)
+  if (reservation) {
+    createdHomeFolders.delete(home.path)
+    await assertUntouched(reservation)
+      .then(rmdir)
+      .catch(() => {})
   }
 }
 
@@ -122,8 +151,9 @@ export async function createInitialHomeProject(
 ): Promise<Repo | undefined> {
   let path = reservationFile && (await readReservedHomeFolder(reservationFile))
   if (!path) {
+    let reservation: HomeReservation
     try {
-      path = await createHomeFolder()
+      reservation = await createHomeFolder()
     } catch (error) {
       console.warn(
         '[startup] Could not create the Home workspace, using the home directory:',
@@ -131,10 +161,12 @@ export async function createInitialHomeProject(
       )
       return homeDirectoryProject()
     }
-    createdHomeFolders.add(path)
+    path = reservation[0].path
+    createdHomeFolders.set(path, reservation)
     if (reservationFile) {
-      await writeFile(reservationFile, JSON.stringify({ path }), 'utf-8').catch((error: unknown) =>
-        console.warn('[startup] Could not record the Home workspace reservation:', error)
+      await writeFile(reservationFile, JSON.stringify(reservation), 'utf-8').catch(
+        (error: unknown) =>
+          console.warn('[startup] Could not record the Home workspace reservation:', error)
       )
     }
   }

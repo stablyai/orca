@@ -5,7 +5,8 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
-  unlinkSync
+  unlinkSync,
+  writeFileSync
 } from 'node:fs'
 import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -15,6 +16,7 @@ import { installFakeAppEnvironment } from '../../../../../config/scripts/test-ru
 
 type SwapHooks = {
   beforeCreating?: (path: string) => void
+  afterCreating?: (path: string) => void
   afterInspecting?: (path: string) => void
 }
 const swap = vi.hoisted((): SwapHooks => ({}))
@@ -25,7 +27,8 @@ vi.mock('node:fs/promises', async (importActual) => {
     ...actual,
     mkdir: async (path: string) => {
       swap.beforeCreating?.(path)
-      return actual.mkdir(path)
+      await actual.mkdir(path)
+      swap.afterCreating?.(path)
     },
     lstat: async (path: string, options: { bigint: true }) => {
       const stat = await actual.lstat(path, options)
@@ -41,6 +44,7 @@ const home = mkdtempSync(join(tmpdir(), 'orca-home-anchor-'))
 
 afterEach(() => {
   swap.beforeCreating = undefined
+  swap.afterCreating = undefined
   swap.afterInspecting = undefined
   rmSync(home, { recursive: true, force: true })
 })
@@ -72,4 +76,42 @@ it('rejects a Home created through a parent that was swapped during the reservat
 
   expect(readdirSync(decoy)).toEqual(['Home'])
   expect(project?.path).toBe(join(home, 'Orca Home'))
+})
+
+it('never adopts an existing Home when the parent is restored before the first inspection', async () => {
+  mkdirSync(home, { recursive: true })
+  installFakeAppEnvironment({ getPath: () => home })
+  const projects = join(home, 'orca', 'projects')
+  const leaf = join(projects, 'Home')
+  mkdirSync(leaf, { recursive: true })
+  writeFileSync(join(leaf, 'private.txt'), 'existing')
+  swap.afterCreating = (path) => {
+    if (path === leaf) {
+      unlinkSync(projects)
+      renameSync(`${projects}.real`, projects)
+    }
+  }
+  swap.beforeCreating = (path) => {
+    if (path === leaf) {
+      renameSync(projects, `${projects}.real`)
+      mkdirSync(join(home, 'decoy'))
+      symlinkSync(join(home, 'decoy'), projects, 'junction')
+    }
+  }
+
+  expect((await createInitialHomeProject())?.path).toBe(join(home, 'Orca Home'))
+})
+
+it('does not reuse a reserved Home whose parent was redirected before the relaunch', async () => {
+  mkdirSync(home, { recursive: true })
+  installFakeAppEnvironment({ getPath: () => home })
+  const reservation = join(home, 'reservation')
+  const projects = join(home, 'orca', 'projects')
+  expect((await createInitialHomeProject(reservation))?.path).toBe(join(projects, 'Home'))
+
+  renameSync(projects, `${projects}.real`)
+  mkdirSync(join(home, 'decoy', 'Home'), { recursive: true })
+  symlinkSync(join(home, 'decoy'), projects, 'junction')
+
+  expect((await createInitialHomeProject(reservation))?.path).toBe(join(home, 'Orca Home'))
 })
