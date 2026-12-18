@@ -15,6 +15,9 @@ import type {
 } from '../../../shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../browser-error'
 import { parseShellArgs } from '../../../shared/shell-args'
+import { getActiveRpcCaller } from '../../runtime/rpc/callers/active-call'
+import { isAgentRpcCaller } from '../../runtime/rpc/callers/rpc-caller-identity'
+import { isTeamBrowserAgentCookieAccessBlocked } from '../browser-team-policy'
 import { assertAgentBrowserPassthroughStaysOnPage } from './protocol/agent-browser-passthrough-arguments'
 import {
   resolveCallerPassthroughPaths,
@@ -270,7 +273,10 @@ export class AgentBrowserBridge extends AgentBrowserBridgeInteractionCommands {
     caller?: AgentBrowserPassthroughCaller
   ): Promise<unknown> {
     const parsed = parseShellArgs(command.trim())
-    assertAgentBrowserPassthroughStaysOnPage(parsed)
+    assertAgentBrowserPassthroughStaysOnPage(parsed, {
+      blockCookies:
+        isTeamBrowserAgentCookieAccessBlocked() && isAgentRpcCaller(getActiveRpcCaller())
+    })
     const args = resolveCallerPassthroughPaths(parsed, caller)
     return this.enqueueTargetedCommand(
       worktreeId,
