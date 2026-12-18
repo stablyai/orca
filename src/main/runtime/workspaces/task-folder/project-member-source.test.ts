@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { resolveProjectGitMemberPath, type MemberStore } from './project-member-source'
+import { resolveProjectGitMember, type MemberStore } from './project-member-source'
 
 it('resolves only the requested Git member and enforces its host binding', () => {
   const root: Repo = {
@@ -61,9 +61,9 @@ it('resolves only the requested Git member and enforces its host binding', () =>
       }
     ]
   }
-  expect(resolveProjectGitMemberPath(store, root, 'api')).toBe('/src/api')
-  expect(resolveProjectGitMemberPath(store, root, 'docs')).toBeNull()
-  expect(resolveProjectGitMemberPath(store, root, 'missing')).toBeNull()
-  expect(() => resolveProjectGitMemberPath(store, root, 'other')).toThrow('not bound to this host')
-  expect(() => resolveProjectGitMemberPath(store, root, 'old')).toThrow('not registered')
+  expect(resolveProjectGitMember(store, root, 'api')?.sourcePath).toBe('/src/api')
+  expect(resolveProjectGitMember(store, root, 'docs')).toBeNull()
+  expect(resolveProjectGitMember(store, root, 'missing')).toBeNull()
+  expect(() => resolveProjectGitMember(store, root, 'other')).toThrow('not bound to this host')
+  expect(() => resolveProjectGitMember(store, root, 'old')).toThrow('not registered')
 })

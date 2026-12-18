@@ -13,18 +13,20 @@ import {
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import { resolveGitDir } from '../../source-control/resolve-git-dir'
 
+export type BranchSnapshotGitOptions = LocalGitExecOptions & { requireCheckoutRoot?: boolean }
+
 export type BranchSnapshotIdentity = {
   key: string
   commonDir: string
   gitDir: string
   checkoutKey: string
   cwd: string
-  git: LocalGitExecOptions
+  git: BranchSnapshotGitOptions
 }
 
 export async function resolveBranchSnapshotIdentity(
   cwd: string,
-  git: LocalGitExecOptions
+  git: BranchSnapshotGitOptions
 ): Promise<BranchSnapshotIdentity | null> {
   const routed = routeLocalGitOptions({ cwd, ...git })
   if (await blockedWslDistroForPath(cwd, routed.wslDistro)) {
@@ -45,6 +47,9 @@ export async function resolveBranchSnapshotIdentity(
   // Up to three touches each: the tripwire runs before every one.
   const adminRead = { ...routed, beforeTouch: unlessStopped }
   let commonDir = await touch(() => resolveGitCommonDirectory(hostRoot, adminRead))
+  if (git.requireCheckoutRoot && (!commonDir || commonDir === hostRoot)) {
+    return null
+  }
   while (!commonDir) {
     const parent = dirname(hostRoot)
     if (parent === hostRoot) {
@@ -64,8 +69,10 @@ export async function resolveBranchSnapshotIdentity(
   )
   const physicalGitDir = await touch(() => realpath(gitDir))
   const checkoutStat = await touch(() => stat(physicalGitDir, { bigint: true }))
+  // A member must not reuse an in-flight read that allows Git to discover a parent.
+  const scope = git.requireCheckoutRoot ? 'checkout:' : ''
   return {
-    key: `${runtime}\0${gitRepositoryPathKey(physicalCommonDir)}\0${commonStat.dev}:${commonStat.ino}:${commonStat.birthtimeNs}`,
+    key: `${scope}${runtime}\0${gitRepositoryPathKey(physicalCommonDir)}\0${commonStat.dev}:${commonStat.ino}:${commonStat.birthtimeNs}`,
     commonDir: physicalCommonDir,
     gitDir: physicalGitDir,
     checkoutKey: `${gitRepositoryPathKey(physicalGitDir)}\0${checkoutStat.dev}:${checkoutStat.ino}:${checkoutStat.birthtimeNs}`,

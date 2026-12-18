@@ -4,6 +4,7 @@ import type { BaseRefSearchResult } from '../../../../shared/repository/repo-typ
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import {
   resolveBranchSnapshotIdentity,
+  type BranchSnapshotGitOptions,
   type BranchSnapshotIdentity
 } from './branch-ref-snapshot-identity'
 import { BranchRefSnapshotStore, BranchSnapshotIdentityChanged } from './branch-ref-snapshot-store'
@@ -24,7 +25,7 @@ const snapshots = new BranchRefSnapshotStore({ subscribe: subscribeGitRefChanges
 
 async function withIdentity<T>(
   path: string,
-  git: LocalGitExecOptions,
+  git: BranchSnapshotGitOptions,
   read: (identity: BranchSnapshotIdentity, unlessStopped: UnlessStopped) => Promise<T>
 ): Promise<T> {
   return withRepositoryGitCause(
@@ -37,7 +38,7 @@ async function withIdentity<T>(
 
 async function readWithIdentity<T>(
   path: string,
-  git: LocalGitExecOptions,
+  git: BranchSnapshotGitOptions,
   read: (identity: BranchSnapshotIdentity, unlessStopped: UnlessStopped) => Promise<T>
 ): Promise<T> {
   // A WSL project's reads touch its share or run Git in its distro: once the distro may have
@@ -71,7 +72,7 @@ export function searchBranchRefSnapshot(
   path: string,
   query: string,
   limit: number,
-  git: LocalGitExecOptions = {},
+  git: BranchSnapshotGitOptions = {},
   remoteOnly = false
 ): Promise<BaseRefSearchResult[]> {
   return withIdentity(path, git, (identity) => snapshots.search(identity, query, limit, remoteOnly))

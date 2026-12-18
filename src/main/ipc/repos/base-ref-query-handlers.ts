@@ -14,14 +14,15 @@ import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import {
   getRepoExecutionHostId,
   getRepoRoutingConnectionId,
-  LOCAL_EXECUTION_HOST_ID,
+  isRepoOnCatalogHost,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import { getDefaultBaseRefAsync as getBaseRefDefault } from '../../git/refs/resolution/repo-default-base-ref'
 import { getRemoteCount } from '../../git/remotes/repo-remote-queries'
 import { searchBaseRefDetails } from '../../git/refs/resolution/repo-base-ref-search'
 import { getProjectRuntimeReadGitOptions } from '../../workspaces/execution-host/project-runtime-git-options'
-import { resolveProjectGitMemberPath } from '../../runtime/workspaces/task-folder/project-member-source'
+import { searchBranchRefSnapshot } from '../../git/refs/snapshot/branch-ref-snapshot'
+import { resolveProjectGitMember } from '../../runtime/workspaces/task-folder/project-member-source'
 import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 
 type BaseRefQueryArgs = {
@@ -98,20 +99,24 @@ async function searchBaseRefDetailsForRepo(
   if (getRepoRoutingConnectionId(repo)) {
     return []
   }
-  let path = repo.path
   if (args.memberId !== undefined) {
-    if (!args.memberId || getRepoExecutionHostId(repo) !== LOCAL_EXECUTION_HOST_ID) {
+    if (!args.memberId || !isRepoOnCatalogHost(repo)) {
       return []
     }
     // A disk member need not be a registered repository. Resolve its path on the host.
-    const memberPath = resolveProjectGitMemberPath(store, repo, args.memberId)
-    if (!memberPath) {
+    const member = resolveProjectGitMember(store, repo, args.memberId)
+    if (!member || (member.linkedRepo && !isRepoOnCatalogHost(member.linkedRepo))) {
       return []
     }
-    path = memberPath
+    // Disk members use the snapshot reader's path routing, including the UNC share's own distro.
+    const git = member.linkedRepo ? getProjectRuntimeReadGitOptions(store, member.linkedRepo) : {}
+    return searchBranchRefSnapshot(member.sourcePath, args.query, limit, {
+      ...git,
+      requireCheckoutRoot: true
+    })
   }
   return searchBaseRefDetails(
-    path,
+    repo.path,
     args.query,
     limit,
     true,

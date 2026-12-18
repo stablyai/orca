@@ -53,13 +53,13 @@ export function resolveMemberSource(
 }
 
 // A stale sibling must not block branch lookup for a valid member.
-export function resolveProjectGitMemberPath(
+export function resolveProjectGitMember(
   store: MemberStore,
   repo: Repo,
   memberId: string
-): string | null {
+): { sourcePath: string; linkedRepo?: Repo } | null {
   const member = projectForRepo(store, repo)?.members?.find(
     (entry) => entry.id === memberId && entry.kind === 'git'
   )
-  return member ? resolveMemberSource(store, repo, member).sourcePath : null
+  return member ? resolveMemberSource(store, repo, member) : null
 }

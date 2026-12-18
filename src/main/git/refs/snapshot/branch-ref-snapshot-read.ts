@@ -4,7 +4,7 @@ import {
   readSignedCachedRemoteNames,
   rememberSignedRemoteNames
 } from '../../remotes/remote-name-listing'
-import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
+import type { BranchSnapshotGitOptions } from './branch-ref-snapshot-identity'
 import { gitOptionsForWorktree as gitExecOptions } from '../../command-runner/git-runtime-options'
 import {
   BRANCH_REF_SNAPSHOT_ARGS,
@@ -23,9 +23,14 @@ export type BranchSnapshotRetention = {
   release(): void
 }
 
+// Pin both commands to the member, even if its .git disappears after identity resolution.
+function snapshotArgs(git: BranchSnapshotGitOptions, args: string[]): string[] {
+  return git.requireCheckoutRoot ? ['--git-dir=.git', ...args] : args
+}
+
 export async function readBranchRefSnapshot(
   path: string,
-  git: LocalGitExecOptions,
+  git: BranchSnapshotGitOptions,
   onRef: (ref: BranchRef) => boolean | void,
   maxRetainedBytes = BRANCH_SNAPSHOT_MAX_BYTES,
   retention?: BranchSnapshotRetention
@@ -70,7 +75,7 @@ export async function readBranchRefSnapshot(
 
 export async function readBranchRemoteNames(
   path: string,
-  git: LocalGitExecOptions
+  git: BranchSnapshotGitOptions
 ): Promise<string[]> {
   const listingOptions = {
     ...(git?.wslDistro ? { wslDistro: git.wslDistro } : {}),
@@ -83,7 +88,7 @@ export async function readBranchRemoteNames(
   if (cached !== null) {
     return cached
   }
-  const { stdout } = await gitExecFileAsync(['remote'], {
+  const { stdout } = await gitExecFileAsync(snapshotArgs(git, ['remote']), {
     ...gitExecOptions(path, git),
     maxBuffer: 1024 * 1024
   })
@@ -98,11 +103,11 @@ export async function readBranchRemoteNames(
 async function readRefLines(
   args: string[],
   path: string,
-  git: LocalGitExecOptions,
+  git: BranchSnapshotGitOptions,
   onLine: (line: string) => boolean | void
 ): Promise<void> {
   let carry = ''
-  await gitStreamStdout(args, {
+  await gitStreamStdout(snapshotArgs(git, args), {
     ...gitExecOptions(path, git),
     // The parser retains a bounded line/page when a population cannot be retained.
     maxBuffer: Number.MAX_SAFE_INTEGER,
