@@ -147,6 +147,8 @@ export class CodexSharedServer implements CodexSharedLeaseHost {
     options?: CodexForcedSkillsListOptions
   ): Promise<unknown> => this.skillsList.requestForced(cwd, run, options)
 
+  onSkillsChanged = (listener: () => void): (() => void) => this.skillsList.onChanged(listener)
+
   watchUnanswered = (method: string, threadId: string | null, request: Promise<unknown>): void =>
     this.unanswered.watch(method, threadId, request)
   trackTurnStart = (threadId: string, request: Promise<unknown>): void =>

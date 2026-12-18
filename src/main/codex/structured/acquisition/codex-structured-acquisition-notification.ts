@@ -5,6 +5,7 @@ import type { CodexAcquisitionWindow } from './codex-structured-acquisition-wind
 import type { CodexDispatchEchoes } from '../turns/codex-structured-dispatch-echo'
 import type { CodexStructuredNotificationRetry } from '../session-lifecycle/codex-structured-notification-retry'
 import { CODEX_RECEIPT_TIMED_METHODS } from '../session-lifecycle/codex-structured-session-state'
+import { CODEX_SKILLS_CHANGED_METHOD } from '../catalog/codex-skill-list'
 import {
   codexThreadIsActive,
   readCodexThreadId
@@ -23,9 +24,13 @@ export function codexAcquisitionNotificationHandler(input: {
     event: () => unknown,
     retainedBytes?: number
   ) => void
+  onSkillsChanged?: () => void
   now: () => number
 }): NonNullable<CodexAppServerConnectionHandlers['onNotification']> {
   return (method, params) => {
+    if (method === CODEX_SKILLS_CHANGED_METHOD && !input.acquisition.connection?.onSkillsChanged) {
+      input.onSkillsChanged?.()
+    }
     const observedAt = CODEX_RECEIPT_TIMED_METHODS.has(method) ? input.now() : undefined
     const itemBoundary = method === 'item/started' || method === 'item/completed'
     let dispatchSequenceAtReceipt: number | undefined

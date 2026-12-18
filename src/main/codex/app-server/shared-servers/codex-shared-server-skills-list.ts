@@ -41,10 +41,28 @@ export class CodexSharedServerSkillsList {
   private disposed = false
   private readonly inFlight = new Map<string, { generation: number; promise: Promise<unknown> }>()
   private readonly settled = new Map<string, { generation: number; answer: unknown }>()
+  private readonly listeners = new Set<() => void>()
+
+  onChanged(listener: () => void): () => void {
+    if (this.disposed) {
+      return () => undefined
+    }
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
 
   noteChanged(): void {
     this.generation += 1
     this.settled.clear()
+    for (const listener of Array.from(this.listeners)) {
+      try {
+        listener()
+      } catch {
+        // Isolate sibling leases on shared server notification.
+      }
+    }
   }
 
   async requestForced(
@@ -52,7 +70,8 @@ export class CodexSharedServerSkillsList {
     run: (timeoutMs: number | null) => Promise<unknown>,
     options?: CodexForcedSkillsListOptions
   ): Promise<unknown> {
-    const deadline = options && options.timeoutMs !== null ? Date.now() + options.timeoutMs : null
+    const deadline =
+      options && options.timeoutMs !== null ? performance.now() + options.timeoutMs : null
     for (;;) {
       const currentGeneration = this.generation
       if (currentGeneration > 0) {
@@ -73,14 +92,14 @@ export class CodexSharedServerSkillsList {
             !this.disposed &&
             error instanceof CodexAppServerTimeoutError &&
             options?.isActive() &&
-            (deadline === null || deadline - Date.now() > 0)
+            (deadline === null || deadline - performance.now() > 0)
           ) {
             continue
           }
           throw error
         }
       }
-      const remaining = deadline === null ? null : Math.max(1, deadline - Date.now())
+      const remaining = deadline === null ? null : Math.max(1, deadline - performance.now())
       const promise = run(remaining).then(
         (answer) => {
           if (this.inFlight.get(cwd)?.promise === promise) {
@@ -121,5 +140,6 @@ export class CodexSharedServerSkillsList {
     this.generation += 1
     this.inFlight.clear()
     this.settled.clear()
+    this.listeners.clear()
   }
 }

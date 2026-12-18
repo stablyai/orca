@@ -13,7 +13,6 @@ import { isCodexTurnOptionKey } from '../turns/codex-turn-option-keys'
 import { isNativeLocalLocation as supportsCodexStructuredLocation } from '../../../../shared/execution-host/execution-host'
 import { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 import * as opt from '../catalog/codex-structured-session-options'
-import { CODEX_SKILLS_CHANGED_METHOD } from '../catalog/codex-skill-list'
 import * as messageOptions from '../turns/codex-structured-message-options'
 import {
   CodexAcquisitionRegistry,
@@ -95,7 +94,10 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   commandsPending: NonNullable<SessionAdapter['commandsPending']> = (sessionId) =>
     this.sessions.get(sessionId)?.skillReport?.isPending() ?? false
   refreshCommands: NonNullable<SessionAdapter['refreshCommands']> = (sessionId) =>
-    this.sessions.get(sessionId)?.skillReport?.ensureFresh() ?? Promise.resolve()
+    this.sessions
+      .get(sessionId)
+      ?.skillReport?.ensureFresh()
+      .then(() => undefined) ?? Promise.resolve()
   onCommandsInvalidated: NonNullable<SessionAdapter['onCommandsInvalidated']> = (listener) => {
     this.commandsInvalidatedListeners.add(listener)
     return () => this.commandsInvalidatedListeners.delete(listener)
@@ -155,9 +157,6 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   ): CodexJournalTranslationAdmission {
     if (event.type === 'notification') {
       turnEnd.noteCodexTurnOpened(session, event.method, event.params)
-      if (event.method === CODEX_SKILLS_CHANGED_METHOD) {
-        session.skillReport?.markStale()
-      }
       cliFreshness.observeCodexNotificationModelNotFound(session, event.method, event.params)
     }
     const admission = session.translator?.handle(event) ?? { accepted: true }

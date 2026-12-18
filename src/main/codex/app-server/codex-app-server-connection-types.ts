@@ -60,6 +60,8 @@ export type CodexAppServerConnection = {
   resumeReading?: () => void
   /** Resolves true only after the child emitted `exit` or `close`; false is unproven. */
   close: () => Promise<boolean>
+  /** Notifies when the server reports skills/changed, bypassing paused per-chat queues. */
+  onSkillsChanged?: (listener: () => void) => () => void
   /** Prevents new chats from joining an outdated shared server; no-op on dedicated connections. */
   markOutdated?: () => void
   /** The last close's separate root and workload observations. */

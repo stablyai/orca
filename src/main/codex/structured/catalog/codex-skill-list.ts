@@ -88,11 +88,14 @@ export async function requestCodexSkillReport(
   connection: Pick<CodexAppServerConnection, 'request'> | CodexAppServerRpc,
   cwd: string,
   options: { forceReload?: boolean; timeoutMs?: number } = {}
-): Promise<AgentSessionSlashCommand[]> {
+): Promise<{ commands: AgentSessionSlashCommand[]; hasErrors: boolean }> {
   const answer = await connection.request(
     CODEX_SKILLS_LIST_METHOD,
     { cwds: [cwd], ...(options.forceReload ? { forceReload: true } : {}) },
     options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : undefined
   )
-  return [...codexReportCommandRows(), ...codexSkillRows(answer, cwd)]
+  return {
+    commands: [...codexReportCommandRows(), ...codexSkillRows(answer, cwd)],
+    hasErrors: codexSkillListHasErrors(answer, cwd)
+  }
 }

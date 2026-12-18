@@ -126,6 +126,12 @@ export async function acquireCodexStructuredSession(
           primaryThreadId: () => primaryThreadId,
           notificationRetries,
           deliver: input.deliver,
+          onSkillsChanged: () => {
+            const current = sessions.get(sessionId)
+            if (current?.connection === acquisition.connection) {
+              current.skillReport?.markStale()
+            }
+          },
           now: deps.now ?? Date.now
         }),
         onServerRequest: (request) =>

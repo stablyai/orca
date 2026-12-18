@@ -52,7 +52,10 @@ export class StructuredAgentSessionClientDelivery {
   private readonly turnCompletionFeed
   readonly requestFailures
   private readonly sendSettlement
-  private readonly commandReads = createStructuredAgentSessionCommandReads(() => this.deps())
+  private readonly commandReads = createStructuredAgentSessionCommandReads(
+    () => this.deps(),
+    (sessionId) => this.subscribers.republishCommands((id) => id === sessionId)
+  )
   private readonly journalObservers = new StructuredAgentSessionJournalObservers(
     (sessionId, error) =>
       this.deps().logger.warn('observing a journal publication failed', {

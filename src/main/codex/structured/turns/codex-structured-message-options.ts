@@ -159,12 +159,18 @@ export function createCodexDispatchSkillRefresh(
       remainingMs > 0 &&
       hasPickedSkills(body ?? fallbackBody),
     refresh: async () => {
-      tried = currentGeneration()
-      const startedAt = Date.now()
+      const startedAt = performance.now()
+      let attempted: number | null = null
       try {
-        await waitForPromiseWithSignal(ensureFresh({ budgetMs: Math.max(0, remainingMs) }), signal)
+        attempted = await waitForPromiseWithSignal(
+          ensureFresh({ budgetMs: Math.max(0, remainingMs), ...(signal ? { signal } : {}) }),
+          signal
+        )
       } finally {
-        remainingMs = Math.max(0, remainingMs - Math.max(0, Date.now() - startedAt))
+        if (attempted !== null) {
+          tried = attempted
+        }
+        remainingMs = Math.max(0, remainingMs - Math.max(0, performance.now() - startedAt))
       }
     }
   }

@@ -319,4 +319,114 @@ describe('picked-skill refresh at the Codex write boundary', () => {
     expect(steers).toHaveLength(2)
     await vi.waitFor(() => expect(report.isPending()).toBe(false))
   })
+
+  it('records the generation attempted during mid-flight invalidation and stops a cancelled send from starting follow-up refreshes', async () => {
+    // 1. Mid-flight G -> G+1 where G+1 fails records G+1 as tried so admission does not retry it.
+    let mode: 'hold-then-fail' | 'fail' | 'ok' = 'hold-then-fail'
+    const deferredFirst = Promise.withResolvers<unknown>()
+    let held: PromiseWithResolvers<unknown> | null = deferredFirst
+    const { report, calls } = liveReport(async () => {
+      if (mode === 'hold-then-fail' && held) {
+        const d = held
+        held = null
+        mode = 'fail'
+        return await d.promise
+      }
+      if (mode === 'fail') {
+        throw new Error('G+1 failure')
+      }
+      return skillsReply([KEPT])
+    })
+    const host = session(report)
+    report.markStale() // G = 1
+
+    const preparing = prepareCodexMessageDispatch(
+      host,
+      { sessionId: 's-turn', fence: 1, clientMessageId: 'm-gen', body: picked },
+      () => true
+    )
+    await vi.waitFor(() => expect(calls.count).toBe(1))
+    report.markStale() // G = 2 while G = 1 is in flight
+    deferredFirst.resolve(skillsReply([KEPT]))
+    const prepared = await preparing
+    expect(calls.count).toBe(2) // Tried G = 1 and G = 2; G = 2 failed.
+
+    let written: Record<string, unknown>[] = []
+    await admitCodexTurnPermission(
+      host,
+      async (enqueue) => enqueue('auto', false, picked),
+      (_permission, body) => {
+        written = turnInputFor(host, body ?? picked)
+        return { kind: 'sent', response: Promise.resolve('started') }
+      },
+      undefined,
+      prepared.skillRefresh
+    )
+    // Must not re-attempt G = 2.
+    expect(calls.count).toBe(2)
+    expect(written).not.toContainEqual(expect.objectContaining({ type: 'skill' }))
+
+    // A later G = 3 after preparation still refreshes once.
+    mode = 'ok'
+    report.markStale()
+    await admitCodexTurnPermission(
+      host,
+      async (enqueue) => enqueue('auto', false, picked),
+      (_permission, body) => {
+        written = turnInputFor(host, body ?? picked)
+        return { kind: 'sent', response: Promise.resolve('started') }
+      },
+      undefined,
+      prepared.skillRefresh
+    )
+    expect(calls.count).toBe(3)
+    expect(written).toContainEqual(keptItem)
+
+    // 2. Aborting the sole picked-skill send stops its demand loop from starting another forced list.
+    const heldAbort = Promise.withResolvers<unknown>()
+    let abortCalls = 0
+    const abortReport = new CodexSkillReport({
+      connection: {
+        request: () => {
+          abortCalls += 1
+          return abortCalls === 1 ? heldAbort.promise : Promise.resolve(skillsReply([KEPT]))
+        }
+      },
+      cwd: WORKSPACE,
+      sessionId: 's-abort-demand',
+      isCurrent: () => true,
+      publish: () => {}
+    })
+    const abortHost = session(abortReport)
+    abortReport.markStale() // G = 1
+    const ac = new AbortController()
+    const abortedPrep = prepareCodexMessageDispatch(
+      abortHost,
+      {
+        sessionId: 's-abort-demand',
+        fence: 1,
+        clientMessageId: 'm-abort-demand',
+        body: picked,
+        signal: ac.signal
+      },
+      () => true
+    ).catch((error: unknown) => error)
+
+    await vi.waitFor(() => expect(abortCalls).toBe(1))
+    abortReport.markStale() // G = 2 arrives while G = 1 is in flight
+    ac.abort()
+    expect(await abortedPrep).toBeInstanceOf(StructuredAgentSessionInputNotAdmitted)
+
+    // Resolving G = 1 must not start G = 2 because the cancelled send was the only waiter.
+    heldAbort.resolve(skillsReply([KEPT]))
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(abortCalls).toBe(1)
+    expect(abortReport.isStale()).toBe(true)
+
+    // A non-aborted waiter can still refresh G = 2 cleanly.
+    await abortReport.ensureFresh()
+    expect(abortCalls).toBe(2)
+    expect(abortReport.isStale()).toBe(false)
+  })
 })
