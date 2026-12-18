@@ -15957,7 +15957,13 @@
             "reopenConfirm": "重新打开",
             "closeReviewFailed": "无法关闭 {{review}}",
             "reopenReviewFailed": "无法重新打开 {{review}}",
-            "markReadyFailed": "无法将 {{review}} 标记为可供审核"
+            "markReadyFailed": "无法将 {{review}} 标记为可供审核",
+            "deleteBranch": "删除分支",
+            "deleteBranchConfirmTitle": "删除远程分支？",
+            "deleteBranchConfirmDescription": "这会删除远程上的 {{branch}}。你的本地分支和文件不会改变。",
+            "branchDeletedToast": "已删除 {{branch}}",
+            "branchAlreadyDeletedToast": "{{branch}} 已被删除",
+            "deleteBranchFailed": "无法删除远程分支"
           },
           "PortsPanel": {
             "3ea4a02a8f": "取消",

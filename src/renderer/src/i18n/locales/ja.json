@@ -15957,7 +15957,13 @@
             "reopenConfirm": "再オープン",
             "closeReviewFailed": "{{review}} のクローズに失敗しました",
             "reopenReviewFailed": "{{review}} の再オープンに失敗しました",
-            "markReadyFailed": "{{review}} をレビュー準備完了としてマークできませんでした"
+            "markReadyFailed": "{{review}} をレビュー準備完了としてマークできませんでした",
+            "deleteBranch": "ブランチを削除",
+            "deleteBranchConfirmTitle": "リモートブランチを削除しますか？",
+            "deleteBranchConfirmDescription": "リモートの {{branch}} を削除します。ローカルブランチとファイルは変更されません。",
+            "branchDeletedToast": "{{branch}} を削除しました",
+            "branchAlreadyDeletedToast": "{{branch}} はすでに削除されています",
+            "deleteBranchFailed": "リモートブランチを削除できませんでした"
           },
           "PortsPanel": {
             "3ea4a02a8f": "キャンセル",

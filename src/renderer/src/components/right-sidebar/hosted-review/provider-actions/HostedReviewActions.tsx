@@ -34,6 +34,8 @@ import {
   MergedReviewActions
 } from './HostedReviewStateActions'
 import { useHostedReviewActions, type HostedReviewActionInfo } from './use-hosted-review-actions'
+import { mergedBranchDeleteBase } from './merged-branch-delete-base'
+import { useDeleteMergedBranch } from './use-delete-merged-branch'
 import {
   RIGHT_SIDEBAR_MERGE_PRIMARY_BUTTON_CLASS,
   RIGHT_SIDEBAR_PRIMARY_BUTTON_LABEL_CLASS,
@@ -185,6 +187,16 @@ export default function HostedReviewActions({
     // Share the delete funnel so skip-confirm, main-worktree, and child-workspace safeguards cannot drift.
     runWorktreeDelete(worktree.id, worktree.hostId ? { expectedHostId: worktree.hostId } : {})
   }, [worktree.hostId, worktree.id])
+  const { deletingBranch, branchDeleted, handleDeleteBranch } = useDeleteMergedBranch({
+    connectionId: repo.connectionId,
+    worktree,
+    baseBranch: mergedBranchDeleteBase(review, githubPR)
+  })
+  // Unknown status still offers the action; a known missing upstream leaves nothing to delete.
+  const upstreamMissing = useAppStoreKey(
+    'remoteStatusesByWorktree',
+    (statuses) => statuses[worktree.id]?.hasUpstream === false
+  )
 
   if (review.state === 'draft' && (review.provider === 'github' || review.provider === 'gitlab')) {
     return (
@@ -358,6 +370,9 @@ export default function HostedReviewActions({
           isMainWorktree={worktree.isMainWorktree}
           isDeletingWorktree={isDeletingWorktree}
           onDeleteWorktree={handleDeleteWorktree}
+          canDeleteBranch={!branchDeleted && !upstreamMissing}
+          isDeletingBranch={deletingBranch}
+          onDeleteBranch={() => void handleDeleteBranch()}
         />
         <HostedReviewActionError message={actionError} />
       </div>

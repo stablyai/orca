@@ -1,6 +1,7 @@
 import {
   ChevronDown,
   CircleDot,
+  GitBranchMinus,
   GitMerge,
   GitPullRequestArrow,
   GitPullRequestClosed,
@@ -155,15 +156,28 @@ export function ClosedReviewActions({
 export function MergedReviewActions({
   isMainWorktree,
   isDeletingWorktree,
-  onDeleteWorktree
+  onDeleteWorktree,
+  canDeleteBranch,
+  isDeletingBranch,
+  onDeleteBranch
 }: {
   isMainWorktree: boolean
   isDeletingWorktree: boolean
   onDeleteWorktree: () => void
-}): React.JSX.Element {
+  canDeleteBranch: boolean
+  isDeletingBranch: boolean
+  onDeleteBranch: () => void
+}): React.JSX.Element | null {
   const t = useTranslate()
-  const deleteLabel = isMainWorktree
-    ? t('auto.components.sidebar.RemoveFolderDialog.b79b39d865', 'Remove Project')
+  // Removing the project is not a follow-up to a merge, so the main checkout offers the merged branch.
+  const deletesBranch = isMainWorktree
+  if (deletesBranch && !canDeleteBranch) {
+    return null
+  }
+  const isDeleting = deletesBranch ? isDeletingBranch : isDeletingWorktree
+  const DeleteIcon = deletesBranch ? GitBranchMinus : Trash2
+  const deleteLabel = deletesBranch
+    ? t('auto.components.right.sidebar.HostedReviewActions.deleteBranch', 'Delete Branch')
     : t('auto.components.right.sidebar.HostedReviewActions.e4aca40024', 'Delete Workspace')
   return (
     <Button
@@ -171,15 +185,15 @@ export function MergedReviewActions({
       variant="outline"
       size="xs"
       className="cursor-pointer border-destructive/30 text-[11px] text-destructive hover:bg-destructive/10 hover:text-destructive focus-visible:ring-destructive/20 disabled:cursor-not-allowed disabled:opacity-50"
-      onClick={onDeleteWorktree}
-      disabled={isDeletingWorktree}
+      onClick={deletesBranch ? onDeleteBranch : onDeleteWorktree}
+      disabled={isDeleting}
     >
-      {isDeletingWorktree ? (
+      {isDeleting ? (
         <LoaderCircle className="size-3.5 animate-spin" />
       ) : (
-        <Trash2 className="size-3.5" />
+        <DeleteIcon className="size-3.5" />
       )}
-      {isDeletingWorktree
+      {isDeleting
         ? t('auto.components.right.sidebar.HostedReviewActions.eefd50457e', 'Deleting...')
         : deleteLabel}
     </Button>

@@ -17042,7 +17042,13 @@
             "reopenConfirm": "Reopen",
             "closeReviewFailed": "Failed to close {{review}}",
             "reopenReviewFailed": "Failed to reopen {{review}}",
-            "markReadyFailed": "Failed to mark {{review}} ready for review"
+            "markReadyFailed": "Failed to mark {{review}} ready for review",
+            "deleteBranch": "Delete Branch",
+            "deleteBranchConfirmTitle": "Delete remote branch?",
+            "deleteBranchConfirmDescription": "This deletes {{branch}} on the remote. Your local branch and files do not change.",
+            "branchDeletedToast": "Deleted {{branch}}",
+            "branchAlreadyDeletedToast": "{{branch}} was already deleted",
+            "deleteBranchFailed": "Failed to delete the remote branch"
           },
           "PortsPanel": {
             "3ea4a02a8f": "Cancel",

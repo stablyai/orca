@@ -16841,7 +16841,13 @@
             "reopenConfirm": "Rouvrir",
             "closeReviewFailed": "Impossible de fermer la {{review}}",
             "reopenReviewFailed": "Impossible de rouvrir la {{review}}",
-            "markReadyFailed": "Impossible de marquer la {{review}} comme prête à être examinée"
+            "markReadyFailed": "Impossible de marquer la {{review}} comme prête à être examinée",
+            "deleteBranch": "Supprimer la branche",
+            "deleteBranchConfirmTitle": "Supprimer la branche distante ?",
+            "deleteBranchConfirmDescription": "Cela supprime {{branch}} sur le dépôt distant. Votre branche locale et vos fichiers ne changent pas.",
+            "branchDeletedToast": "{{branch}} supprimée",
+            "branchAlreadyDeletedToast": "{{branch}} était déjà supprimée",
+            "deleteBranchFailed": "Échec de la suppression de la branche distante"
           },
           "PortsPanel": {
             "3ea4a02a8f": "Annuler",

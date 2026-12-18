@@ -52,6 +52,7 @@ export class RuntimeGitCommands {
   readonly fastForwardRuntimeGit: RuntimeGitSyncCommands['fastForwardRuntimeGit']
   readonly rebaseRuntimeGitFromBase: RuntimeGitSyncCommands['rebaseRuntimeGitFromBase']
   readonly pushRuntimeGit: RuntimeGitSyncCommands['pushRuntimeGit']
+  readonly deleteRuntimeGitUpstreamBranch: RuntimeGitSyncCommands['deleteRuntimeGitUpstreamBranch']
   readonly commitRuntimeGit: RuntimeGitSyncCommands['commitRuntimeGit']
   readonly createRuntimeGitBranch: RuntimeGitSyncCommands['createRuntimeGitBranch']
   readonly cherryPickRuntimeGit: RuntimeGitSyncCommands['cherryPickRuntimeGit']
@@ -156,6 +157,8 @@ export class RuntimeGitCommands {
     this.rebaseRuntimeGitFromBase = async (...args) =>
       (await getSync()).rebaseRuntimeGitFromBase(...args)
     this.pushRuntimeGit = async (...args) => (await getSync()).pushRuntimeGit(...args)
+    this.deleteRuntimeGitUpstreamBranch = async (...args) =>
+      (await getSync()).deleteRuntimeGitUpstreamBranch(...args)
     this.commitRuntimeGit = async (...args) => (await getSync()).commitRuntimeGit(...args)
     this.createRuntimeGitBranch = async (...args) =>
       (await getSync()).createRuntimeGitBranch(...args)

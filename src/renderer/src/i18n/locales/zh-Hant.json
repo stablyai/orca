@@ -17027,7 +17027,13 @@
             "reopenConfirm": "重新開啟",
             "closeReviewFailed": "無法關閉 {{review}}",
             "reopenReviewFailed": "無法重新開啟 {{review}}",
-            "markReadyFailed": "無法將 {{review}} 標記為可供審查"
+            "markReadyFailed": "無法將 {{review}} 標記為可供審查",
+            "deleteBranch": "刪除分支",
+            "deleteBranchConfirmTitle": "刪除遠端分支？",
+            "deleteBranchConfirmDescription": "這會刪除遠端上的 {{branch}}。你的本機分支和檔案不會改變。",
+            "branchDeletedToast": "已刪除 {{branch}}",
+            "branchAlreadyDeletedToast": "{{branch}} 已被刪除",
+            "deleteBranchFailed": "無法刪除遠端分支"
           },
           "PortsPanel": {
             "3ea4a02a8f": "取消",

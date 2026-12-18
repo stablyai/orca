@@ -17027,7 +17027,13 @@
             "reopenConfirm": "Yeniden aç",
             "closeReviewFailed": "{{review}} kapatılamadı",
             "reopenReviewFailed": "{{review}} yeniden açılamadı",
-            "markReadyFailed": "{{review}} incelemeye hazır olarak işaretlenemedi"
+            "markReadyFailed": "{{review}} incelemeye hazır olarak işaretlenemedi",
+            "deleteBranch": "Dalı Sil",
+            "deleteBranchConfirmTitle": "Uzak dal silinsin mi?",
+            "deleteBranchConfirmDescription": "Bu işlem uzak depodaki {{branch}} dalını siler. Yerel dalınız ve dosyalarınız değişmez.",
+            "branchDeletedToast": "{{branch}} silindi",
+            "branchAlreadyDeletedToast": "{{branch}} zaten silinmiş",
+            "deleteBranchFailed": "Uzak dal silinemedi"
           },
           "PortsPanel": {
             "3ea4a02a8f": "İptal",

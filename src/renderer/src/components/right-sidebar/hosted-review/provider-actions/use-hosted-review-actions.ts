@@ -36,6 +36,7 @@ export type HostedReviewActionInfo = Pick<
       | 'mergeQueueRequired'
       | 'mergeStateStatus'
       | 'gitlabProject'
+      | 'baseRefName'
     >
   >
 

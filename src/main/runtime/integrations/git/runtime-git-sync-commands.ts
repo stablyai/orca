@@ -14,6 +14,10 @@ import type {
   GitPullResult
 } from '../../../../shared/git/status/git-status-types'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
+import type {
+  GitDeleteUpstreamBranchRequest,
+  GitDeleteUpstreamBranchResult
+} from '../../../../shared/git/remotes/git-upstream-branch-delete'
 import { materializeWorktreePushTargetRemote } from '../../../ipc/worktrees/worktree-remote'
 import { assertRuntimeReadWslDistroRunning } from './runtime-wsl-background-read-gate'
 import type { LocalGitProvider } from '../../../providers/git/local-provider'
@@ -244,6 +248,19 @@ export class RuntimeGitSyncCommands {
       forceWithLease: forceWithLease === true
     })
     return { ok: true }
+  }
+
+  async deleteRuntimeGitUpstreamBranch(
+    worktreeSelector: string,
+    request: GitDeleteUpstreamBranchRequest
+  ): Promise<GitDeleteUpstreamBranchResult> {
+    const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
+    requireLocalRuntimeGitRoute(target)
+    const { gitDeleteUpstreamBranch } = await import('../../../git/remotes/upstream-branch-delete')
+    return gitDeleteUpstreamBranch(target.worktree.path, request, {
+      ...localGitOptionsForTarget(target),
+      admissionTier: 'interactive'
+    })
   }
 
   async commitRuntimeGit(

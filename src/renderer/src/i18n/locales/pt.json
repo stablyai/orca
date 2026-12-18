@@ -14607,7 +14607,13 @@
             "reopenConfirm": "Reabrir",
             "closeReviewFailed": "Não foi possível fechar {{review}}",
             "reopenReviewFailed": "Não foi possível reabrir {{review}}",
-            "markReadyFailed": "Não foi possível marcar {{review}} como pronto para review"
+            "markReadyFailed": "Não foi possível marcar {{review}} como pronto para review",
+            "deleteBranch": "Excluir Branch",
+            "deleteBranchConfirmTitle": "Excluir branch remoto?",
+            "deleteBranchConfirmDescription": "Isso exclui {{branch}} no remoto. Seu branch local e seus arquivos não mudam.",
+            "branchDeletedToast": "{{branch}} excluído",
+            "branchAlreadyDeletedToast": "{{branch}} já tinha sido excluído",
+            "deleteBranchFailed": "Falha ao excluir o branch remoto"
           },
           "SourceControlAgentActionDialogForm": {
             "013c9ac04a": "Salvar para",

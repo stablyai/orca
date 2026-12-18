@@ -1,5 +1,8 @@
 import { defineMethod } from '../../../core'
-import { GitSwitchBranch } from '../../../../../../shared/rpc-contract/source-control/git-params'
+import {
+  GitDeleteUpstreamBranch,
+  GitSwitchBranch
+} from '../../../../../../shared/rpc-contract/source-control/git-params'
 
 export const GIT_BRANCH_METHODS = [
   defineMethod({
@@ -9,5 +12,16 @@ export const GIT_BRANCH_METHODS = [
     params: GitSwitchBranch,
     handler: async (params, { runtime }) =>
       runtime.switchRuntimeGitBranch(params.worktree, params.target)
+  }),
+  defineMethod({
+    name: 'git.deleteUpstreamBranch',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: GitDeleteUpstreamBranch,
+    handler: async (params, { runtime }) =>
+      runtime.deleteRuntimeGitUpstreamBranch(params.worktree, {
+        localBranch: params.localBranch,
+        baseBranch: params.baseBranch
+      })
   })
 ]

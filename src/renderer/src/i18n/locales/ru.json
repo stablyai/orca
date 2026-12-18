@@ -17561,7 +17561,13 @@
             "reopenConfirm": "Открыть снова",
             "closeReviewFailed": "Не удалось закрыть {{review}}",
             "reopenReviewFailed": "Не удалось открыть {{review}} снова",
-            "markReadyFailed": "Не удалось отметить {{review}} как готовый к проверке"
+            "markReadyFailed": "Не удалось отметить {{review}} как готовый к проверке",
+            "deleteBranch": "Удалить ветку",
+            "deleteBranchConfirmTitle": "Удалить удалённую ветку?",
+            "deleteBranchConfirmDescription": "Ветка {{branch}} будет удалена на удалённом сервере. Локальная ветка и файлы не изменятся.",
+            "branchDeletedToast": "Ветка {{branch}} удалена",
+            "branchAlreadyDeletedToast": "Ветка {{branch}} уже удалена",
+            "deleteBranchFailed": "Не удалось удалить удалённую ветку"
           },
           "PortsPanel": {
             "3ea4a02a8f": "Отмена",

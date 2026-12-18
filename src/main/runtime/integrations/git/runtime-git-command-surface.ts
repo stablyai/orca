@@ -29,6 +29,7 @@ type RuntimeGitCommandName =
   | 'fastForwardRuntimeGit'
   | 'rebaseRuntimeGitFromBase'
   | 'pushRuntimeGit'
+  | 'deleteRuntimeGitUpstreamBranch'
   | 'getRuntimeGitBranchDiff'
   | 'getRuntimeGitCommitDiff'
   | 'commitRuntimeGit'
@@ -91,6 +92,7 @@ export function installRuntimeGitCommandSurface(
     fastForwardRuntimeGit: commands.fastForwardRuntimeGit.bind(commands),
     rebaseRuntimeGitFromBase: commands.rebaseRuntimeGitFromBase.bind(commands),
     pushRuntimeGit: commands.pushRuntimeGit.bind(commands),
+    deleteRuntimeGitUpstreamBranch: commands.deleteRuntimeGitUpstreamBranch.bind(commands),
     getRuntimeGitBranchDiff: commands.getRuntimeGitBranchDiff.bind(commands),
     getRuntimeGitCommitDiff: commands.getRuntimeGitCommitDiff.bind(commands),
     commitRuntimeGit: commands.commitRuntimeGit.bind(commands),

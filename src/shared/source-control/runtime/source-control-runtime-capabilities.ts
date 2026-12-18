@@ -41,6 +41,10 @@ export const ANTIGRAVITY_HEADLESS_GENERATION_RUNTIME_CAPABILITY =
   'git.antigravity-headless-generation.v1' as const
 export const ANTIGRAVITY_HEADLESS_GENERATION_UPDATE_REQUIRED_MESSAGE =
   'This remote Orca server does not support Antigravity text generation. Update the remote server or choose another Source Control AI agent.'
+// Hosts with this capability serve git.deleteUpstreamBranch for a merged review's branch.
+export const GIT_DELETE_UPSTREAM_BRANCH_RUNTIME_CAPABILITY = 'git.deleteUpstreamBranch.v1' as const
+export const GIT_DELETE_UPSTREAM_BRANCH_UPDATE_REQUIRED_MESSAGE =
+  'Deleting the remote branch requires a newer Orca server. Update the server and try again.'
 // Older servers lack bitbucket.connect; clients refuse rather than save the credential on the wrong machine.
 export const BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY = 'bitbucket.credentials.v1' as const
 
@@ -60,5 +64,6 @@ export const SOURCE_CONTROL_RUNTIME_CAPABILITIES = [
   GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
-  BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY
+  BITBUCKET_CREDENTIALS_RUNTIME_CAPABILITY,
+  GIT_DELETE_UPSTREAM_BRANCH_RUNTIME_CAPABILITY
 ] as const

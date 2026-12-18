@@ -15957,7 +15957,13 @@
             "reopenConfirm": "다시 열기",
             "closeReviewFailed": "{{review}}을 닫지 못했습니다",
             "reopenReviewFailed": "{{review}}을 다시 열지 못했습니다",
-            "markReadyFailed": "{{review}}을 검토 준비 완료로 표시하지 못했습니다"
+            "markReadyFailed": "{{review}}을 검토 준비 완료로 표시하지 못했습니다",
+            "deleteBranch": "브랜치 삭제",
+            "deleteBranchConfirmTitle": "원격 브랜치를 삭제할까요?",
+            "deleteBranchConfirmDescription": "원격의 {{branch}}을(를) 삭제합니다. 로컬 브랜치와 파일은 변경되지 않습니다.",
+            "branchDeletedToast": "{{branch}} 삭제됨",
+            "branchAlreadyDeletedToast": "{{branch}}은(는) 이미 삭제되었습니다",
+            "deleteBranchFailed": "원격 브랜치를 삭제하지 못했습니다"
           },
           "PortsPanel": {
             "3ea4a02a8f": "취소",

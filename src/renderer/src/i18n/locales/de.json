@@ -17024,7 +17024,13 @@
             "reopenConfirm": "Erneut öffnen",
             "closeReviewFailed": "{{review}} konnte nicht geschlossen werden",
             "reopenReviewFailed": "{{review}} konnte nicht erneut geöffnet werden",
-            "markReadyFailed": "{{review}} konnte nicht als bereit für das Review markiert werden"
+            "markReadyFailed": "{{review}} konnte nicht als bereit für das Review markiert werden",
+            "deleteBranch": "Branch löschen",
+            "deleteBranchConfirmTitle": "Remote-Branch löschen?",
+            "deleteBranchConfirmDescription": "Dadurch wird {{branch}} auf dem Remote gelöscht. Dein lokaler Branch und deine Dateien bleiben unverändert.",
+            "branchDeletedToast": "{{branch}} gelöscht",
+            "branchAlreadyDeletedToast": "{{branch}} wurde bereits gelöscht",
+            "deleteBranchFailed": "Remote-Branch konnte nicht gelöscht werden"
           },
           "PortsPanel": {
             "3ea4a02a8f": "Abbrechen",

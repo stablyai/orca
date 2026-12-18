@@ -16212,7 +16212,13 @@
             "reopenConfirm": "Reabrir",
             "closeReviewFailed": "No se pudo cerrar {{review}}",
             "reopenReviewFailed": "No se pudo reabrir {{review}}",
-            "markReadyFailed": "No se pudo marcar {{review}} como disponible para revisión"
+            "markReadyFailed": "No se pudo marcar {{review}} como disponible para revisión",
+            "deleteBranch": "Eliminar rama",
+            "deleteBranchConfirmTitle": "¿Eliminar la rama remota?",
+            "deleteBranchConfirmDescription": "Esto elimina {{branch}} en el remoto. Tu rama local y tus archivos no cambian.",
+            "branchDeletedToast": "{{branch}} eliminada",
+            "branchAlreadyDeletedToast": "{{branch}} ya estaba eliminada",
+            "deleteBranchFailed": "No se pudo eliminar la rama remota"
           },
           "PortsPanel": {
             "3ea4a02a8f": "Cancelar",
