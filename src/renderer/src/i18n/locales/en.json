@@ -35824,8 +35824,6 @@
     "queued": "Queued",
     "checksPassed": "{{count}} passed",
     "checksCancelled": "{{count}} cancelled",
-    "checksLoading": "Checking status…",
-    "loadingFailureLog": "Loading failure output…",
     "rerunFailed": "Rerun failed",
     "conflictsInFiles_one": "Conflicts in {{count}} file",
     "conflictsInFiles_other": "Conflicts in {{count}} files",
@@ -35878,7 +35876,9 @@
     "reviewerCommented": "{{login}} commented",
     "addReviewers": "Add reviewers",
     "reviewersLoadFailed": "Couldn't load reviewers",
-    "showMoreCount": "Show {{count}} more"
+    "showMoreCount": "Show {{count}} more",
+    "checksLoadFailed": "Couldn't load checks",
+    "noChecks": "No checks"
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",
