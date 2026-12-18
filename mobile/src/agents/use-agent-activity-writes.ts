@@ -44,7 +44,11 @@ export async function sendAgentActivity(
     const chunk = paneKeys.slice(start, start + PANE_KEYS_PER_REQUEST)
     if ('cleared' in change) {
       agentActivityClearWrite.interpret(
-        await agentActivityClearWrite.request(client, { paneKeys: chunk }, requestOptions)
+        await agentActivityClearWrite.request(
+          client,
+          { paneKeys: chunk, ...(upToTimestamp !== undefined ? { upToTimestamp } : {}) },
+          requestOptions
+        )
       )
     } else {
       agentActivitySetReadWrite.interpret(
@@ -60,6 +64,18 @@ export async function sendAgentActivity(
       )
     }
   }
+}
+
+// The RPC applies one cutoff to every pane in a batch. A later turn on another pane is not evidence of a view.
+function activityBatches(rows: readonly AgentListRow[], change: AgentActivityChange) {
+  const batches = new Map<number | undefined, string[]>()
+  for (const row of rows) {
+    const cutoff = 'unread' in change && change.unread ? undefined : row.timeAt
+    const keys = batches.get(cutoff) ?? []
+    keys.push(row.entry.agent.paneKey)
+    batches.set(cutoff, keys)
+  }
+  return batches
 }
 
 /**
@@ -125,7 +141,6 @@ export function useAgentActivityWrites(
           queue.set(place, done)
           const { hostId, entry: agentEntry } = placeRows[0]
           const executionHost = agentEntry.executionHost?.id
-          const paneKeys = placeRows.map((row) => row.entry.agent.paneKey)
           try {
             const client = clientsRef.current.find((entry) => entry.hostId === hostId)?.client
             const generation = client?.getGeneration?.()
@@ -143,11 +158,18 @@ export function useAgentActivityWrites(
             ) {
               throw new Error('desktop not connected')
             }
-            await sendAgentActivity(
-              executionHost ? scopeRpcClientToExecutionHost(client, executionHost) : client,
-              paneKeys,
-              change
-            )
+            const target = executionHost
+              ? scopeRpcClientToExecutionHost(client, executionHost)
+              : client
+            for (const [upToTimestamp, paneKeys] of activityBatches(placeRows, change)) {
+              if (client.getGeneration?.() !== generation) {
+                throw new Error('desktop reconnected')
+              }
+              await sendAgentActivity(target, paneKeys, change, {
+                failWhenDisconnected: true,
+                upToTimestamp
+              })
+            }
             // The host's next list already carries the change; hold the guess until it lands.
             await refetchHost(hostId, executionHost)
             return null

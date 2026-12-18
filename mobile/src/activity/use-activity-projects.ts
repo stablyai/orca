@@ -26,6 +26,7 @@ import type {
 } from '../host-screen/host-screen-reply-schema'
 import { hostObserverOptions } from '../query/host-query'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { ActivityEntry } from './activity-entries'
 
 export type ActivityProject = Readonly<{
@@ -92,9 +93,12 @@ export function useActivityProjects(
     return places.map((place) => {
       const [hostId = '', execId] = place.split('\n')
       const exec = normalizeExecutionHostId(execId) ?? LOCAL_EXECUTION_HOST_ID
+      const client = byHost.get(hostId) ?? null
       return hostObserverOptions(
         exec === LOCAL_EXECUTION_HOST_ID ? hostRepoCatalogQuery : relayedHostRepoCatalogQuery,
-        byHost.get(hostId) ?? null,
+        client && exec !== LOCAL_EXECUTION_HOST_ID
+          ? scopeRpcClientToExecutionHost(client, exec)
+          : client,
         hostId,
         { exec },
         NO_HOST_LIST_INPUT

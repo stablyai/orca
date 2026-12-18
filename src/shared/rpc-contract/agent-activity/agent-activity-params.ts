@@ -17,7 +17,10 @@ export const AgentActivitySetReadParams = lazyZodSchema(() =>
 )
 
 export const AgentActivityClearParams = lazyZodSchema(() =>
-  z.object({ paneKeys: AgentActivityPaneKeys })
+  z.object({
+    paneKeys: AgentActivityPaneKeys,
+    upToTimestamp: z.number().finite().positive().optional()
+  })
 )
 
 /** The host's Dispatch context for each agent row it runs, keyed by the host's pane keys. */

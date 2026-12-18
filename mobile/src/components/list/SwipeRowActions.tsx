@@ -1,13 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native'
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode
-} from 'react'
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Dimensions, I18nManager, Pressable, Text } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
@@ -185,22 +177,20 @@ function SwipeRowActionsInner({
   const commit = trailingActions[0]?.onPress
   const height = useSharedValue(0)
   const collapsed = useSharedValue(-1)
-  const latestCommit = useRef<SwipeRowAction['onPress'] | undefined>(commit)
-  useLayoutEffect(() => {
-    latestCommit.current = commit
-    return () => {
-      latestCommit.current = undefined
-    }
-  }, [commit])
-  const runCommit = useCallback(() => {
-    latestCommit.current?.()
-    // A refused action leaves the row in the list, so it must come back into view.
-    setTimeout(() => {
-      collapsed.value = -1
-      offset.value = 0
-      exiting.value = false
-    }, COMMIT_RESTORE_MS)
-  }, [collapsed, exiting, offset])
+  // Schedule on release so filtering or recycling the row cannot cancel an accepted swipe.
+  const runCommit = useCallback(
+    (delay: number) => {
+      if (commit) {
+        setTimeout(commit, delay)
+      }
+      setTimeout(() => {
+        collapsed.value = -1
+        offset.value = 0
+        exiting.value = false
+      }, delay + COMMIT_RESTORE_MS)
+    },
+    [collapsed, commit, exiting, offset]
+  )
   const halfLine = useCallback(
     (x: number) => {
       'worklet'
@@ -262,14 +252,11 @@ function SwipeRowActionsInner({
                 duration: reduced.value ? 0 : COMMIT_EXIT_MS,
                 reduceMotion: ReduceMotion.Never
               }
+              runOnJS(runCommit)(timing.duration * 2)
               offset.value = withTiming(-rowWidth, timing, (slidOff) => {
                 if (slidOff) {
                   collapsed.value = height.value
-                  collapsed.value = withTiming(0, timing, (closed) => {
-                    if (closed) {
-                      runOnJS(runCommit)()
-                    }
-                  })
+                  collapsed.value = withTiming(0, timing)
                 }
               })
             } else {

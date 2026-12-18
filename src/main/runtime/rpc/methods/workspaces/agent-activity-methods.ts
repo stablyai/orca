@@ -153,17 +153,20 @@ export const AGENT_ACTIVITY_METHODS = [
     share: 'not-shared',
     params: AgentActivityClearParams,
     handler: async (params, context) => {
+      const { paneKeys, upToTimestamp } = params
       await applyOrMarkWithoutWindow(
         context,
-        { kind: 'clear', paneKeys: params.paneKeys },
-        (requestedAt, marks) => ({
-          // A window that cleared late already holds a cutoff at or past the request: leave it.
-          activityClearedAtByPaneKey: Object.fromEntries(
-            params.paneKeys
-              .filter((key) => (marks.activityClearedAtByPaneKey[key] ?? 0) < requestedAt)
-              .map((key) => [key, requestedAt])
-          )
-        })
+        { kind: 'clear', paneKeys, ...(upToTimestamp !== undefined ? { upToTimestamp } : {}) },
+        (requestedAt, marks) => {
+          const cutoff = Math.min(upToTimestamp ?? requestedAt, requestedAt)
+          return {
+            activityClearedAtByPaneKey: Object.fromEntries(
+              paneKeys
+                .filter((key) => (marks.activityClearedAtByPaneKey[key] ?? 0) < cutoff)
+                .map((key) => [key, cutoff])
+            )
+          }
+        }
       )
       return { applied: true }
     }
