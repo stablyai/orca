@@ -160,6 +160,23 @@ describe('TspSurfaceDocument ops', () => {
     expect(later).toEqual([])
   })
 
+  it('drops held commands whose target was removed before a view subscribed', () => {
+    const doc = seeded()
+    doc.applyFrame(
+      [
+        ['reveal', 't', 'end'],
+        ['scroll', 'dock', 'line-down'],
+        ['scroll', 'main', 'end']
+      ],
+      6
+    )
+    doc.applyFrame([['del', 't']], 7)
+    doc.closeLiveRegions()
+    const commands: TspViewCommand[] = []
+    doc.subscribeCommands((command) => commands.push(command))
+    expect(commands).toEqual([{ type: 'scroll', id: 'main', by: 'end' }])
+  })
+
   it('ignores unknown ops', () => {
     expect(seeded().applyFrame([['sparkle', 't']], 6)).toEqual({ ok: true })
   })

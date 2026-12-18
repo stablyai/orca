@@ -62,7 +62,7 @@ export class TspHostSession implements TspHostSessionView {
   readonly #now: () => number
   readonly #chunks = new TspChunkAssembler()
   readonly #blobs = new TspBlobStore()
-  readonly #surfaces = new TspSurfaceStack()
+  readonly #surfaces = new TspSurfaceStack((id) => this.#event({ ev: 'gone', sf: id, ids: [id] }))
   readonly #blobListeners = new Set<() => void>()
   readonly #programListeners = new Set<() => void>()
   #program: TspProgramInfo | null = null

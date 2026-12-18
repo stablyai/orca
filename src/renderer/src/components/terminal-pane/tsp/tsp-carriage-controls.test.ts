@@ -20,6 +20,7 @@ describe('settleCarriageSegments', () => {
     // A combining mark stays on its base cell; a wide grapheme takes two columns.
     expect(settle('e\u0301\bX')).toEqual([{ text: 'X' }])
     expect(settle('e\u0301z\rX')).toEqual([{ text: 'Xz' }])
+    expect(settle(`e${RED}\u0301\bX`)).toEqual([{ fg: 1, text: 'X' }])
     expect(settle('日本\rX')).toEqual([{ text: 'X 本' }])
     // Styles are per cell, not replayed history: output stays as long as the visible text.
     const repeated = settleCarriageSegments(parseAnsiSegments(`${`${RED}X`.repeat(8000)}\r`))
