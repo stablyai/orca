@@ -202,7 +202,7 @@ export async function handlePluginViewRequest(
         return runBuiltInAction(request)
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
-      case 'verify-editor-copy':
+      case 'verify-capture':
         return {
           requestId: request.requestId,
           ok: true,

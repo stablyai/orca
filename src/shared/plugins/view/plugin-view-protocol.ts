@@ -78,7 +78,8 @@ export type PluginViewRequestBody =
       colorScheme?: PluginViewColorScheme
       captureId?: string
     }
-  | { kind: 'verify-editor-copy'; captureId: string }
+  /** Verifies sampled pixels independently of capture cleanup. */
+  | { kind: 'verify-capture'; captureId: string }
   /** Puts back the width and theme a capture changed, and undoes editor capture `captureId`. */
   | { kind: 'end-capture'; captureId?: string }
   /** A plugin worker's `editor.open`: a workspace file, by path inside the workspace. */

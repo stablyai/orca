@@ -65,7 +65,7 @@ export type PluginShotResult = {
   pendingRequests?: number
   /** One result per `acts` entry, when acts were asked for. */
   actions?: PluginShotActResult[]
-  /** With acts: the panel's atoms were put back after the capture (false: its guest reloaded). */
+  /** With acts: whether the panel's atoms were put back; absent when unconfirmed. */
   restored?: boolean
 }
 
@@ -208,7 +208,8 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
       const { cursor } = deps.logsSince(pluginKey)
       const captureId = randomUUID()
       return withPaintingWhileHidden([contents, ...deps.guestsOf(pluginKey)], async () => {
-        let ended: PluginViewReply | null = null
+        let verdict: PluginViewReply | null = null
+        let restored: boolean | undefined
         const shot = await (async (): Promise<PluginShotResult | PluginShotNotShown> => {
           try {
             const reply = await requestPluginViewFromRenderer(
@@ -257,6 +258,11 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
                 ? { contents: guest, rect: drawn.guestRect, fromBitmap: deps.imageFromBitmap }
                 : undefined
             )
+            verdict = await requestPluginViewFromRenderer(
+              contents,
+              { kind: 'verify-capture', captureId },
+              OPEN_TIMEOUT_MS
+            ).catch(() => null)
             const logged = deps
               .logsSince(pluginKey, cursor)
               .lines.filter((line) => line.level === 'error')
@@ -280,21 +286,34 @@ export function createPluginViewDesktop(deps: PluginViewDesktopDeps): PluginView
               ...(drawn.actions ? { actions: drawn.actions } : {})
             }
           } finally {
-            ended = await requestPluginViewFromRenderer(
+            const ended = await requestPluginViewFromRenderer(
               contents,
               { kind: 'end-capture', captureId },
               OPEN_TIMEOUT_MS
             ).catch(() => null)
+            restored = ended?.ok ? ended.restored : undefined
           }
         })()
         if (!('png' in shot)) {
           return shot
         }
-        const { restored } = requireVerifiedCapture(ended, 'panel', {
-          panelActions: acts !== undefined
+        requireVerifiedCapture(verdict, 'panel', {
+          panelActions: acts !== undefined,
+          restored
         })
         // After --act: whether the panel's atoms were put back once the capture ended.
-        return acts ? { ...shot, restored: restored === true } : shot
+        if (!acts) {
+          return shot
+        }
+        return restored === undefined
+          ? {
+              ...shot,
+              errors: [
+                'Orca could not confirm whether the panel state was restored. Inspect the current panel state before repeating any actions.',
+                ...shot.errors
+              ].slice(0, MAX_ERRORS)
+            }
+          : { ...shot, restored }
       })
     }
   }

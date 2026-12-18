@@ -6,15 +6,15 @@ import type {
 } from '../../../shared/plugins/view/plugin-view-protocol'
 
 export function requireVerifiedCapture(
-  ended: PluginViewReply | null,
+  verdict: PluginViewReply | null,
   target: 'panel' | 'editor',
-  effects: { inPlaceActions?: number; panelActions?: boolean } = {}
+  effects: { inPlaceActions?: number; panelActions?: boolean; restored?: boolean } = {}
 ): Extract<PluginViewReply, { ok: true }> {
-  if (!ended?.ok || !ended.surfaceVerified) {
+  if (!verdict?.ok || !verdict.surfaceVerified) {
     if (effects.inPlaceActions && effects.inPlaceActions > 0) {
       throw editorCaptureAfterInputError(effects.inPlaceActions)
     }
-    const restored = ended?.ok ? (ended.restored ?? null) : null
+    const restored = effects.restored ?? null
     const restoration = !effects.panelActions
       ? ''
       : restored === true
@@ -36,7 +36,7 @@ export function requireVerifiedCapture(
       }
     )
   }
-  return ended
+  return verdict
 }
 
 export function editorCaptureAfterInputError(acted: number): PluginCliError {
