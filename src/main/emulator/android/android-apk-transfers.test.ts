@@ -38,6 +38,17 @@ it('rejects a replayed chunk and discards the partial transfer', async () => {
   expect(install).not.toHaveBeenCalled()
 })
 
+it('discards both overlapping writes before either can become an installable APK', async () => {
+  const uploads = new AndroidApkTransfers()
+  const send = (part: Parameters<typeof uploads.accept>[3]) =>
+    uploads.accept('phone', 'viewer', 'upload', part, async () => {})
+  await send({ action: 'start', size: 1 })
+  const chunk = { action: 'write', offset: 0, data: 'YQ==' } as const
+  const writes = await Promise.allSettled([send(chunk), send(chunk)])
+  expect(writes.map((result) => result.status)).toEqual(['rejected', 'rejected'])
+  await expect(send({ action: 'install' })).rejects.toThrow('expired')
+})
+
 it('drains an owner-side install on cancel even when the publisher lost its request', async () => {
   const uploads = new AndroidApkTransfers()
   const started = Promise.withResolvers<void>()

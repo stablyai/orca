@@ -102,7 +102,7 @@ export function registerEmulatorVideoStreamHandlers(
           }
           return
         }
-        const unsubscribe = scrcpyVideoRegistry.subscribe(args.deviceId, (videoEvent) => {
+        const unsubscribe = scrcpyVideoRegistry.subscribeLocal(args.deviceId, (videoEvent) => {
           if (owner.isDestroyed()) {
             return
           }

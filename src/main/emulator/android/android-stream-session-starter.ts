@@ -82,8 +82,8 @@ export const startAndroidStreamSession: StartAndroidStream = async ({
         onError: (message) => scrcpyVideoRegistry.stop(serial, message),
         onClose: () => scrcpyVideoRegistry.stop(serial),
         onClipboard: (text) => {
-          // An agent driving a device nobody has open must not replace the person's clipboard.
-          if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatched(serial)) {
+          // A remote viewer or relay alone must never replace the device owner's clipboard.
+          if (!hostClipboard?.enabled() || !scrcpyVideoRegistry.isWatchedLocally(serial)) {
             return false
           }
           return hostClipboard.write(text)

@@ -9,6 +9,7 @@ import {
   AndroidProjectParams
 } from '../../../../../shared/rpc-contract/emulator/emulator-params'
 import { defineMethod, type RpcContext } from '../../core'
+import { androidAudienceKey } from '../../../emulator/android-viewer-access'
 import { emulatorViewerOf } from '../../../emulator/emulator-viewers'
 import { sharedAndroidDevices } from '../../../../emulator/android/shared-android-devices'
 
@@ -30,7 +31,7 @@ async function inventory(context: RpcContext, project: AndroidProjectContext) {
       .filter((key): key is string => !!key)
   )
   return [...devices, ...sharedAndroidDevices.list()].filter((device) => {
-    const key = device.detail === 'avd' || device.detail === 'emulator' ? device.name : device.id
+    const key = androidAudienceKey(device)
     return (
       (settings.autoShareProjectEmulators !== false || !!settings.androidProjectDevices?.[key]) &&
       offersAndroidDevice(settings.androidProjectDevices?.[key], project, peer, projects)
@@ -128,7 +129,7 @@ export const PROJECT_ANDROID_METHODS = [
           pairedAndroidVideo: row.backend === 'android',
           focus: false
         },
-        emulatorViewerOf(context)
+        emulatorViewerOf(context, project)
       )
       return result.info ? { ...result, info: { ...result.info, displayName: row.name } } : result
     }

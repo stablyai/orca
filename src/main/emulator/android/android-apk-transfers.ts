@@ -13,6 +13,7 @@ type Upload = {
   busy: boolean
   cancelled: boolean
   staged: Promise<StagedApk>
+  detachViewer?: () => void
   installing?: Promise<void>
   timer?: NodeJS.Timeout
 }
@@ -36,10 +37,12 @@ export class AndroidApkTransfers {
     owner: string,
     id: string,
     part: AndroidApkPart,
-    install: (path: string) => Promise<void>
+    install: (path: string) => Promise<void>,
+    viewer?: AbortSignal
   ) {
     let upload = this.uploads.get(device)
     if (part.action === 'start') {
+      viewer?.throwIfAborted()
       if (upload || this.uploads.size >= 4) {
         throw new Error('Another APK transfer is in progress. Try again when it finishes.')
       }
@@ -54,6 +57,17 @@ export class AndroidApkTransfers {
         staged: stage()
       }
       this.uploads.set(device, upload)
+      if (viewer) {
+        const stop = () => {
+          if (this.uploads.get(device) === upload) {
+            void this.cancel(device).catch((error) =>
+              console.warn('Failed to clean up revoked APK', error)
+            )
+          }
+        }
+        viewer.addEventListener('abort', stop, { once: true })
+        upload.detachViewer = () => viewer.removeEventListener('abort', stop)
+      }
     }
     if (!upload || upload.owner !== owner || upload.id !== id) {
       throw new Error('The APK transfer expired or the device disconnected. Drop the APK again.')
@@ -63,6 +77,7 @@ export class AndroidApkTransfers {
       return
     }
     if (upload.busy || upload.cancelled) {
+      upload.cancelled = true
       throw new Error('The Android device is processing another APK request.')
     }
     upload.busy = true
@@ -129,6 +144,7 @@ export class AndroidApkTransfers {
       await upload.installing?.catch(() => {})
       return
     }
+    upload.detachViewer?.()
     this.uploads.delete(device)
     const staged = await upload.staged.catch(() => null)
     if (staged) {

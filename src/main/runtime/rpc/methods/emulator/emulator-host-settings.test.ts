@@ -1,3 +1,10 @@
+import { once } from 'node:events'
+import { randomUUID } from 'node:crypto'
+import WebSocket from 'ws'
+import { androidViewerAccess } from '../../../emulator/android-viewer-access'
+import { scrcpyVideoRegistry } from '../../../../emulator/scrcpy-video-registry'
+import { SHARED_ANDROID_METHODS } from './shared-android-devices'
+import { androidApkTransfers } from '../../../../emulator/android/android-apk-transfers'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -56,6 +63,92 @@ it('persists concurrent audience edits on the selected host and refuses non-desk
       ipad: { mode: 'hidden' }
     })
   } finally {
+    await closeTestStores()
+    rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+it('withdraws video, input and APK rights only from the excluded desktop on a live device', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'orca-viewers-'))
+  const device = { id: 'emulator-5554', name: 'Pixel', detail: 'emulator' }
+  const stop = new AbortController()
+  try {
+    const store = createSqliteTestStore(Store, { dataFile: join(dir, 'state.json') })
+    const rpc = new RpcDispatcher({
+      runtime: new OrcaRuntimeService(store),
+      methods: [...EMULATOR_HOST_SETTINGS_METHODS, ...SHARED_ANDROID_METHODS]
+    })
+    const request = (peer: string, method: string, params: unknown) =>
+      rpc.dispatch(
+        { id: randomUUID(), method, authToken: 'test', params },
+        {
+          callerScope: { kind: 'runtime-paired', grants: [] },
+          pairedDeviceId: peer,
+          clientCapabilities: [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
+        }
+      )
+    const audience = (peers: string[]) =>
+      request('admin', 'emulator.setDeviceAudience', {
+        device: 'Pixel',
+        rule: { mode: 'workspaces', workspaces: peers.map((peer) => ({ peer, workspace: 'demo' })) }
+      })
+    const transfer = randomUUID()
+    const upload = (peer: string, action: 'start' | 'cancel') =>
+      request(peer, 'emulator.androidApkUpload', {
+        device: device.id,
+        id: transfer,
+        part: { action, size: 1 }
+      })
+    expect((await audience(['one', 'two'])).ok).toBe(true)
+    scrcpyVideoRegistry.register(
+      device.id,
+      () => {},
+      async () => {}
+    )
+    scrcpyVideoRegistry.attachControl(device.id, { sendControl: () => true, videoSize: () => null })
+    const open = (peer: string) =>
+      scrcpyVideoRegistry.pairedUrl(device.id, androidViewerAccess(store, peer, device, 'demo'))
+    const url = await open('one')
+    const other = await open('two')
+    expect(url).not.toBe(other)
+    expect(new URL(url).port).toBe(new URL(other).port)
+    expect((await upload('one', 'start')).ok).toBe(false)
+    const first = await fetch(url, { signal: stop.signal })
+    const second = await fetch(other, { signal: stop.signal })
+    expect(scrcpyVideoRegistry.isWatchedLocally(device.id)).toBe(false)
+    const leave = scrcpyVideoRegistry.subscribeLocal(device.id, () => {})
+    expect(scrcpyVideoRegistry.isWatchedLocally(device.id)).toBe(true)
+    leave()
+    expect(scrcpyVideoRegistry.isWatchedLocally(device.id)).toBe(false)
+    const control = new WebSocket(
+      url.replace('http:', 'ws:').replace('stream.scrcpy', 'control.scrcpy')
+    )
+    await once(control, 'open')
+    const closed = once(control, 'close')
+    expect((await upload('outsider', 'start')).ok).toBe(false)
+    expect((await upload('one', 'start')).ok).toBe(true)
+    expect((await audience(['two'])).ok).toBe(true)
+    await closed
+    await expect(first.body?.getReader().read()).rejects.toThrow()
+    expect((await fetch(url)).status).toBe(404)
+    await expect(open('one')).rejects.toThrow('access')
+    expect((await upload('one', 'cancel')).ok).toBe(false)
+    expect((await audience(['one', 'two'])).ok).toBe(true)
+    expect(await open('one')).not.toBe(url)
+    expect((await fetch(url)).status).toBe(404)
+    expect((await upload('one', 'start')).ok).toBe(false)
+    expect((await upload('two', 'start')).ok).toBe(true)
+    scrcpyVideoRegistry.pushFrame(device.id, {
+      config: false,
+      keyFrame: true,
+      pts: '0',
+      bytes: Uint8Array.of(42).buffer
+    })
+    expect((await second.body?.getReader().read())?.value?.at(-1)).toBe(42)
+  } finally {
+    stop.abort()
+    scrcpyVideoRegistry.stop(device.id)
+    await androidApkTransfers.cancel(device.id)
     await closeTestStores()
     rmSync(dir, { recursive: true, force: true })
   }

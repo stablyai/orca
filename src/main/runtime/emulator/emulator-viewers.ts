@@ -3,6 +3,8 @@
 // watches, and a workspace teammate's forward reaches only the ports of a simulator they attached to.
 // A desktop still watches while it holds a connection to the simulator's stream, so a pane that went
 // without a word (its window reloaded or crashed while the desktop stayed connected) stops counting.
+import { androidViewerAccess } from './android-viewer-access'
+import type { AndroidProjectContext } from '../../../shared/emulator/android-project-sharing'
 import { scrcpyVideoRegistry } from '../../emulator/scrcpy-video-registry'
 import type { RpcContext } from '../rpc/core'
 import { holdsForwardConnection } from '../rpc/methods/workspace-ports/paired-forward-connections'
@@ -16,6 +18,7 @@ import type {
 export type EmulatorViewer = {
   /** The desktop that streams it; the host's own window and local callers are `host`. */
   device: string
+  androidAudience?: RuntimeEmulatorAttachParams['androidAudience']
   /** The socket it attached on, whose close ends its watch; absent for the host's own callers. */
   connectionId?: string
   /** Whether its attach may open or focus the simulator tab in the host's window. */
@@ -25,12 +28,23 @@ export type EmulatorViewer = {
 const HOST_EMULATOR_VIEWER: EmulatorViewer = { device: 'host', showsHostWindow: true }
 
 export function emulatorViewerOf(
-  context: Pick<RpcContext, 'pairedDeviceId' | 'connectionId' | 'callerScope'>
+  context: Pick<RpcContext, 'pairedDeviceId' | 'connectionId' | 'callerScope' | 'runtime'>,
+  project?: AndroidProjectContext
 ): EmulatorViewer {
   // A teammate's simulator tab is their own; nothing they open reaches the host's window.
   const showsHostWindow = context.callerScope?.kind !== 'bot-share'
-  return context.pairedDeviceId
-    ? { device: context.pairedDeviceId, connectionId: context.connectionId, showsHostWindow }
+  const peer = context.pairedDeviceId
+  return peer
+    ? {
+        device: peer,
+        connectionId: context.connectionId,
+        showsHostWindow,
+        androidAudience: {
+          peer,
+          access: (device, workspace) =>
+            androidViewerAccess(context.runtime.requireStore(), peer, device, workspace, project)
+        }
+      }
     : { ...HOST_EMULATOR_VIEWER, showsHostWindow }
 }
 
@@ -77,7 +91,13 @@ export class EmulatorViewers {
     params: RuntimeEmulatorAttachParams,
     viewer: EmulatorViewer = HOST_EMULATOR_VIEWER
   ): ReturnType<Commands['emulatorAttach']> {
-    const result = await (await this.commands()).emulatorAttach(params, viewer)
+    const pairedVideo = viewer.connectionId && params.pairedAndroidVideo
+    const { access, ...result } = await (
+      await this.commands()
+    ).emulatorAttach(
+      { ...params, androidAudience: pairedVideo ? viewer.androidAudience : undefined },
+      viewer
+    )
     if (result.info && params.worktree) {
       const worktreeId = await this.host.resolveEmulatorWorkspaceId(params.worktree)
       const { connectionId } = viewer
@@ -91,8 +111,11 @@ export class EmulatorViewers {
       }
       this.watching(worktreeId).set(connectionId ?? viewer.device, viewer.device)
     }
-    if (viewer.connectionId && params.pairedAndroidVideo && result.info?.backend === 'android') {
-      const streamUrl = await scrcpyVideoRegistry.pairedUrl(result.info.deviceUdid)
+    if (pairedVideo && result.info?.backend === 'android') {
+      if (!access || access.peer !== viewer.device) {
+        throw new Error('The Android device host did not authorize this viewer.')
+      }
+      const streamUrl = await scrcpyVideoRegistry.pairedUrl(result.info.deviceUdid, access)
       const wsUrl = streamUrl.replace(/^http:/, 'ws:').replace('/stream.scrcpy', '/control.scrcpy')
       return { ...result, info: { ...result.info, streamUrl, wsUrl } }
     }

@@ -33,9 +33,17 @@ export const SHARED_ANDROID_METHODS = [
     params: AndroidApkUploadParams,
     handler: async ({ device, id, part }, context) => {
       const owner = context.pairedDeviceId ?? 'host'
-      await (device.startsWith('shared-android:')
-        ? sharedAndroidDevices.get(device).upload(id, part, owner)
-        : receiveAndroidApk(device, owner, id, part))
+      if (device.startsWith('shared-android:')) {
+        await sharedAndroidDevices.get(device).upload(id, part, owner)
+      } else {
+        const viewer = context.pairedDeviceId
+          ? scrcpyVideoRegistry.activeViewer(device, owner)
+          : undefined
+        if (context.pairedDeviceId && !viewer && part.action !== 'cancel') {
+          throw new Error('Open this Android device on this desktop before uploading an APK.')
+        }
+        await receiveAndroidApk(device, owner, id, part, viewer)
+      }
       return { ok: true }
     }
   }),

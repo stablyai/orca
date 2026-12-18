@@ -1,3 +1,4 @@
+import { AndroidViewerGrants, type AndroidViewerAccess } from './android/android-viewer-grants'
 import { listenForPairedAndroidVideo } from './android/paired-android-video'
 import type { ScrcpyVideoMeta } from './android/scrcpy-video-frame-parser'
 import type { ScrcpyControlTarget } from './android/scrcpy-stream-session'
@@ -28,6 +29,8 @@ type RegistryEntry = {
   paired?: Promise<{ url: string; port: number; close(): void }>
   installer?: (path: string) => Promise<void>
   idleTimer?: NodeJS.Timeout
+  viewers?: AndroidViewerGrants
+  localViewers?: Set<ScrcpyVideoSubscriber>
   pairedPort?: number
   meta?: ScrcpyVideoMeta
   config?: ScrcpyVideoFrameMessage
@@ -96,6 +99,23 @@ export class ScrcpyVideoRegistry {
     }
   }
 
+  subscribeLocal(deviceId: string, subscriber: ScrcpyVideoSubscriber): () => void {
+    const entry = this.entries.get(deviceId)
+    const unsubscribe = this.subscribe(deviceId, subscriber)
+    if (entry) {
+      entry.localViewers ??= new Set()
+      entry.localViewers.add(subscriber)
+    }
+    return () => {
+      entry?.localViewers?.delete(subscriber)
+      unsubscribe()
+    }
+  }
+
+  isWatchedLocally(deviceId: string): boolean {
+    return !!this.entries.get(deviceId)?.localViewers?.size
+  }
+
   subscribe(deviceId: string, subscriber: ScrcpyVideoSubscriber): () => void {
     const entry = this.entries.get(deviceId)
     if (!entry) {
@@ -131,12 +151,24 @@ export class ScrcpyVideoRegistry {
     }, 60_000).unref()
   }
 
-  async pairedUrl(deviceId: string): Promise<string> {
+  activeViewer(deviceId: string, peer: string) {
+    return this.entries.get(deviceId)?.viewers?.active(peer)
+  }
+
+  async pairedUrl(deviceId: string, access?: AndroidViewerAccess): Promise<string> {
     const entry = this.entries.get(deviceId)
     if (!entry) {
       throw new Error('The Android video stream ended.')
     }
-    entry.paired ??= listenForPairedAndroidVideo(this, deviceId).catch((error: unknown) => {
+    const viewers = (entry.viewers ??= new AndroidViewerGrants())
+    entry.paired ??= listenForPairedAndroidVideo(
+      this,
+      deviceId,
+      undefined,
+      undefined,
+      'android',
+      viewers
+    ).catch((error: unknown) => {
       entry.paired = undefined
       throw error
     })
@@ -146,7 +178,7 @@ export class ScrcpyVideoRegistry {
     }
     entry.pairedPort = server.port
     this.expireUnwatched(deviceId, entry)
-    return server.url
+    return access ? new URL(`${viewers.issue(access)}/stream.scrcpy`, server.url).href : server.url
   }
 
   pairedPort(deviceId: string): number | undefined {
@@ -160,6 +192,7 @@ export class ScrcpyVideoRegistry {
     }
     clearTimeout(entry.idleTimer)
     this.entries.delete(deviceId)
+    entry.viewers?.close()
     void entry.paired?.then(
       (server) => server.close(),
       () => {}

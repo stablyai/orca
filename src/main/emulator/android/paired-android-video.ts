@@ -1,3 +1,4 @@
+import type { AndroidViewerGrants } from './android-viewer-grants'
 import { servePairedAndroidControl } from './paired-android-control'
 import { randomUUID } from 'node:crypto'
 import { createServer, type ServerResponse } from 'node:http'
@@ -9,18 +10,29 @@ export async function listenForPairedAndroidVideo(
   device: string,
   relayInput?: (input: string) => void,
   sharedScreenOn?: () => boolean | null,
-  backend: 'android' | 'ios' = 'android'
+  backend: 'android' | 'ios' = 'android',
+  grants?: AndroidViewerGrants
 ) {
   const path = `/${randomUUID()}/${backend === 'ios' ? 'stream.avcc' : 'stream.scrcpy'}`
   const viewers = new Set<ServerResponse>()
   const server = createServer((req, res) => {
-    if (req.method !== 'GET' || req.url !== path || req.headers.origin) {
+    if (req.method !== 'GET' || !req.url || req.headers.origin) {
       res.writeHead(404).end()
       return
     }
     if (viewers.size >= 8) {
       res.writeHead(503).end('This Android device already has eight viewers.')
       return
+    }
+    if (req.url !== path) {
+      const release =
+        req.url.endsWith('/stream.scrcpy') &&
+        grants?.watch(req.url.slice(0, -'/stream.scrcpy'.length), true, () => res.destroy())
+      if (!release) {
+        res.writeHead(404).end()
+        return
+      }
+      res.once('close', release)
     }
     req.socket.setKeepAlive(true, 15_000)
     // Send an ignored preview packet only when this viewer's socket has been idle.
@@ -77,7 +89,8 @@ export async function listenForPairedAndroidVideo(
     path.replace('/stream.scrcpy', '/control.scrcpy').replace('/stream.avcc', '/control.simulator'),
     control,
     relayInput,
-    sharedScreenOn ?? control?.readScreenOn?.bind(control)
+    sharedScreenOn ?? control?.readScreenOn?.bind(control),
+    grants
   )
   await new Promise<void>((resolve, reject) => {
     server.once('error', (error) => {

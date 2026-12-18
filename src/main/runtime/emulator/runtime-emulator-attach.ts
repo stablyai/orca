@@ -1,3 +1,4 @@
+import type { AndroidViewerAccess } from '../../emulator/android/android-viewer-grants'
 import type { EmulatorBridge } from '../../emulator/emulator-bridge'
 import { EmulatorError } from '../../emulator/emulator-errors'
 import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
@@ -18,12 +19,17 @@ export type RuntimeEmulatorAttachParams = {
   device?: string
   /** Request the H.264 transport for an Android session on a paired desktop. */
   pairedAndroidVideo?: boolean
+  androidAudience?: {
+    peer: string
+    access(device: ListedDevice, workspace?: string): AndroidViewerAccess
+  }
   backend?: EmulatorBackendKind
   worktree?: string
   focus?: boolean
   userInitiated?: boolean
 }
 type Result = {
+  access?: AndroidViewerAccess
   attached: boolean
   info?: EmulatorSessionInfo
   selectionRequired?: EmulatorSelectionRequired
@@ -78,7 +84,13 @@ export class RuntimeEmulatorAttach {
       return this.open(params, showsHostWindow)
     }
     const workspace = params.worktree
-    const key = JSON.stringify([params.device, params.backend, params.focus, showsHostWindow])
+    const key = JSON.stringify([
+      params.device,
+      params.backend,
+      params.focus,
+      showsHostWindow,
+      params.androidAudience?.peer
+    ])
     const pending = this.matchingStarts.get(workspace)
     if (params.device && pending?.key === key) {
       return pending.result
@@ -144,6 +156,29 @@ export class RuntimeEmulatorAttach {
         ? await this.host.resolveEmulatorWorkspaceId(params.worktree)
         : undefined
       assertCurrent()
+      let listed: Promise<ListedDevice[]> | undefined
+      const listAll = (): Promise<ListedDevice[]> => (listed ??= bridge.listAllDevices())
+      const authorize = async (id: string) => {
+        if (!params.androidAudience) {
+          return undefined
+        }
+        const rows = await listAll()
+        const row = rows.find((d) => d.id === id) ?? rows.find((d) => namesDevice(d, id))
+        assertCurrent()
+        if (!row) {
+          throw new Error('Refresh the device list and select a device.')
+        }
+        if (row.backend !== 'android') {
+          return undefined
+        }
+        const access = params.androidAudience.access(row, worktreeId)
+        if (!access.allowed()) {
+          throw new Error(
+            'This workspace does not have Android viewer access. Check sharing on the device host.'
+          )
+        }
+        return access
+      }
       let device = params.device
       if (!device && worktreeId) {
         // Another backend's session is someone else's (an agent's attach, say), streaming or not;
@@ -155,13 +190,13 @@ export class RuntimeEmulatorAttach {
         const active = await bridge.getReusableActiveForWorktree(worktreeId)
         assertCurrent()
         if (active) {
+          const access =
+            active.backend === 'android' ? await authorize(active.deviceUdid) : undefined
+          assertCurrent()
           notify(worktreeId, active, params.focus)
-          return { attached: true, info: active }
+          return { attached: true, info: active, access }
         }
       }
-      // Listing runs simctl and adb, so one attach lists at most once.
-      let listed: Promise<ListedDevice[]> | undefined
-      const listAll = (): Promise<ListedDevice[]> => (listed ??= bridge.listAllDevices())
       const explicit = device
       if (explicit && params.backend) {
         const named = (await listAll()).find((item) => namesDevice(item, explicit))
@@ -218,13 +253,15 @@ export class RuntimeEmulatorAttach {
           emulatorFailureText('noDeviceSpecified')
         )
       }
+      const access = params.androidAudience ? await authorize(device) : undefined
+      assertCurrent()
       if (worktreeId) {
         const reusable = await bridge.getReusableActiveForWorktree(worktreeId, device)
         assertCurrent()
         if (reusable) {
           remember()
           notify(worktreeId, reusable, params.focus)
-          return { attached: true, info: reusable }
+          return { attached: true, info: reusable, access }
         }
         // An agent may have attached another backend since the check above; never switch it away.
         const switching = bridge.getActiveForWorktree(worktreeId)
@@ -234,10 +271,16 @@ export class RuntimeEmulatorAttach {
         await bridge.stopActiveForSwitch(worktreeId)
         assertCurrent()
       }
+      if (access && !access.allowed()) {
+        throw new Error('Android viewer access was withdrawn.')
+      }
       const lease = await bridge.acquireHelperForDevice(device)
       const { info } = lease
       try {
         assertCurrent()
+        if (access && !access.allowed()) {
+          throw new Error('Android viewer access was withdrawn.')
+        }
         if (
           params.worktree &&
           worktreeId &&
@@ -262,7 +305,7 @@ export class RuntimeEmulatorAttach {
       if (worktreeId) {
         notify(worktreeId, info, params.focus)
       }
-      return { attached: true, info }
+      return { attached: true, info, access }
     } finally {
       if (ticket && this.pendingByWorkspace.get(params.worktree) === ticket) {
         this.pendingByWorkspace.delete(params.worktree)

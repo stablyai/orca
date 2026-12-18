@@ -1,3 +1,4 @@
+import type { AndroidViewerGrants } from './android-viewer-grants'
 import { pairedSimulatorInput } from '../../../shared/emulator/paired-simulator-input'
 import { startRemoteRuntimeSocketLiveness } from '../../../shared/remote-runtime/remote-runtime-socket-liveness'
 import { WebSocketServer } from 'ws'
@@ -29,7 +30,8 @@ export function servePairedAndroidControl(
   path: string,
   control: ScrcpyControlTarget | null,
   relayInput?: (input: string) => void,
-  readScreenOn?: () => boolean | null | Promise<boolean | null>
+  readScreenOn?: () => boolean | null | Promise<boolean | null>,
+  grants?: AndroidViewerGrants
 ) {
   const sockets = new WebSocketServer({
     noServer: true,
@@ -65,9 +67,19 @@ export function servePairedAndroidControl(
     timer = setTimeout(() => void pollScreen(), 2000).unref()
   }
   server.on('upgrade', (req, socket, head) => {
-    if (req.url !== path || req.headers.origin || sockets.clients.size >= 8) {
+    if (closed || !req.url || req.headers.origin || sockets.clients.size >= 8) {
       socket.destroy()
       return
+    }
+    if (req.url !== path) {
+      const release =
+        req.url.endsWith('/control.scrcpy') &&
+        grants?.watch(req.url.slice(0, -'/control.scrcpy'.length), false, () => socket.destroy())
+      if (!release) {
+        socket.destroy()
+        return
+      }
+      socket.once('close', release)
     }
     sockets.handleUpgrade(req, socket, head, (ws) => {
       clearTimeout(timer)
@@ -98,6 +110,9 @@ export function servePairedAndroidControl(
         }
       })
       ws.on('message', (data, binary) => {
+        if (closed || socket.destroyed) {
+          return
+        }
         try {
           if (binary && relayInput && path.endsWith('/control.simulator')) {
             if (!Buffer.isBuffer(data)) {
