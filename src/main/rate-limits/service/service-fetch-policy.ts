@@ -72,10 +72,6 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     })
   }
 
-  protected isClaudeOAuthUsageEnabled(): boolean {
-    return this.claudeOAuthUsageEnabledResolver?.() ?? true
-  }
-
   protected getProviderUsagePolicy(provider: GatedUsageProvider): ProviderUsagePolicy {
     return this.providerUsageGate.getPolicy(provider, this.usageViewers > 0)
   }
@@ -124,8 +120,8 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
   }
 
   protected claudeUsageWithoutOAuth(): ProviderRateLimits {
-    const reading = this.liveClaudeUsage
-    if (!reading || !this.matchesCurrentClaudeTarget(reading.usageMetadata?.readingAccount)) {
+    const reading = this.claudeReadingForTarget(this.liveClaudeUsage)
+    if (!reading) {
       return claudeOAuthUsageDisabledResult()
     }
     const live = withoutResetWindows(reading, Date.now())
@@ -172,7 +168,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     }
     this.lastClaudeCheckCompletedAt = fresh.updatedAt
     // Failed OAuth must preserve newer live display while forwarding Retry-After to the poll gate.
-    const current = this.state.claude
+    const current = this.claudeReadingForTarget(this.state.claude)
     if (
       fresh.status !== 'ok' &&
       fresh.status !== 'unavailable' &&
@@ -192,7 +188,7 @@ export abstract class RateLimitServiceFetchPolicy extends RateLimitServiceClaude
     if (keptLive) {
       return keptLive
     }
-    return this.applyFetchAlongsideLive(fresh, previous, current)
+    return this.applyFetchAlongsideLive(fresh, this.claudeReadingForTarget(previous), current)
   }
 
   /** Kept for the switcher, and a sign-out so automatic switching doesn't return to it. */

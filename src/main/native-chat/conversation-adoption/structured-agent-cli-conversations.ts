@@ -80,18 +80,20 @@ export function directoryTranscriptImport(directories: {
     admitTranscriptPath: async ({ store, transcriptPath }) =>
       (await admitTranscriptPath(store, transcriptPath))?.path ?? null,
     ...(directories.handleNamesTranscript ? { handleNamesTranscript: true } : {}),
-    accountHomeCandidates: async ({ settings, selectedAccountHome }) => {
+    accountHomeCandidates: ({ settings, selectedAccountHome }) => {
       if (!isLegacyAgentSessionAccountHome(selectedAccountHome)) {
         return []
       }
-      const paths = await directories.accountHomeCandidates({
+      const paths = directories.accountHomeCandidates({
         settings,
         selectedAccountHomePath: selectedAccountHome.path
       })
-      return paths
-        .map((path) => path.trim())
-        .filter((path) => path.length > 0)
-        .map((path) => ({ variable: selectedAccountHome.variable, path }))
+      const toHomes = (candidates: string[]) =>
+        candidates
+          .map((path) => path.trim())
+          .filter((path) => path.length > 0)
+          .map((path) => ({ variable: selectedAccountHome.variable, path }))
+      return Array.isArray(paths) ? toHomes(paths) : paths.then(toHomes)
     },
     findTranscript: (input) => directories.findTranscript(input)
   }

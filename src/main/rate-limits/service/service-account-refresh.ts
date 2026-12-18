@@ -330,10 +330,8 @@ export abstract class RateLimitServiceAccountRefresh extends RateLimitServiceCur
       this.updateState({ ...this.state, claude: providerDisabledUsageSnapshot('claude') })
       return this.getState()
     }
-    this.updateState({
-      ...this.state,
-      claude: this.withFetchingStatus(targetChanged ? null : this.state.claude, 'claude')
-    })
+    const previous = targetChanged ? null : this.claudeReadingForTarget(this.state.claude)
+    this.updateState({ ...this.state, claude: this.withFetchingStatus(previous, 'claude') })
     await this.fetchClaudeOnly({ force: true, allowDisabled: explicit })
     return this.getState()
   }

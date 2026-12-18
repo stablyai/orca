@@ -42,6 +42,7 @@ function historySource(settings: GlobalSettings): string {
 export function createDesktopProviderAccounts(store: Store, isQuitting: () => boolean) {
   let services: Services | undefined
   let pending: Promise<Services> | undefined
+  let queuedSettings: Partial<GlobalSettings> | undefined
   let disposed = false
   const stopped = () => disposed || isQuitting()
   const earlyExits = new BoundedMap<string, { sequence: number; at: number }>({ maxEntries: 256 })
@@ -73,6 +74,10 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
         earlyExits.clear()
         stopUI()
         stopWindows()
+        if (queuedSettings) {
+          services.applySettings(queuedSettings, store.getSettings())
+          queuedSettings = undefined
+        }
         for (const listener of listeners) {
           listener(services)
         }
@@ -81,6 +86,7 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       })
       .catch((error: unknown) => {
         coldClaudeSelections.length = 0
+        queuedSettings = undefined
         pending = services && Promise.resolve(services)
         throw error
       }))
@@ -112,7 +118,7 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       })
   }
 
-  // The target resolver loads with the services. Replay intervening edits to catch switches back.
+  // Only receipt revisions need intermediate selections. Services start on the latest target.
   const coldClaudeSelections: { settings: GlobalSettings; revision: number }[] = []
   let claudeSelectionRevision = 0
 
@@ -180,7 +186,8 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       'zcodePlanSite' in updates ||
       runtimeChanged
     ) {
-      onDemand((loaded) => loaded.applySettings(updates, settings))
+      queuedSettings = { ...queuedSettings, ...updates }
+      onDemand()
     }
   })
   const ui = store.getUI()

@@ -208,6 +208,7 @@ export abstract class RateLimitServiceProviderCycles extends RateLimitServiceFul
     ) {
       return
     }
+    this.discardFormerClaudeDistro()
     const latestClaudeProvenance = latestClaudeAuthPreparation?.provenance ?? 'system'
     const shouldApplyClaude =
       claudeGeneration === this.claudeFetchGeneration &&

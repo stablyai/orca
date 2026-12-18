@@ -223,6 +223,51 @@ it('recognizes a same-session reset when a differently cased refresh drains the 
   expect(limits.usageReading('claude')?.session?.usedPercent).toBe(5)
 })
 
+it.each([true, false])(
+  'withdraws the former default on a failed passive lookup (OAuth=%s)',
+  async (oauth) => {
+    let running = true
+    start(async () => running)
+    await settle()
+    post('Ubuntu', 88, 97)
+    expect(limits.usageReading('claude')?.weekly?.usedPercent).toBe(97)
+    limits.setClaudeOAuthUsageEnabledResolver(() => oauth)
+    catalog.distro = 'Debian'
+    running = false
+    post('Debian', 35)
+    await settle()
+    expect(limits.usageReading('claude')).toMatchObject({ session: null, weekly: null })
+    limits.setClaudeOAuthUsageEnabledResolver(() => false)
+    running = true
+    await limits.refreshClaudeForTarget(target, true)
+    expect(limits.usageReading('claude')).toMatchObject({
+      session: { usedPercent: 35 },
+      weekly: null,
+      usageMetadata: { readingAccount: { wslDistro: 'Debian' } }
+    })
+  }
+)
+
+it('does not restore stale windows when the default changes during a failed OAuth poll', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] })
+  let running = true
+  const auth = start(async () => running)
+  await settle()
+  post('Ubuntu', 88, 97)
+  expect(limits.usageReading('claude')?.weekly?.usedPercent).toBe(97)
+  vi.setSystemTime(Date.now() + 10 * 60_000)
+  limits.setClaudeOAuthUsageEnabledResolver(() => true)
+  running = false
+  let distro = 'Ubuntu'
+  limits.setClaudeAuthPreparationResolver((selection) => {
+    catalog.distro = distro
+    distro = 'Debian'
+    return auth.prepareForRateLimitFetch(selection)
+  })
+  const state = await limits.refreshClaudeForTarget(target, true)
+  expect(state.claude).toMatchObject({ status: 'error', session: null, weekly: null })
+})
+
 it('hides the former default while the new distro is stopped and replays its receipt on wake', async () => {
   let running = true
   start(async () => running)
