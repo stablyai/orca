@@ -188,17 +188,22 @@ function stripWindowsDevicePrefix(path: string): string {
 }
 
 /** Windows paths compare without case and without the `\\?\` prefix junctions can report. */
+export function canonicalClaudeProfilePath(
+  path: string,
+  platform: NodeJS.Platform = process.platform
+): string {
+  if (platform !== 'win32') {
+    return posix.resolve(path)
+  }
+  return win32.resolve(stripWindowsDevicePrefix(path)).toLowerCase()
+}
+
 export function sameClaudeProfilePath(
   left: string,
   right: string,
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  const pathApi = platform === 'win32' ? win32 : posix
-  const normal = (path: string): string => {
-    const resolved = pathApi.resolve(platform === 'win32' ? stripWindowsDevicePrefix(path) : path)
-    return platform === 'win32' ? resolved.toLowerCase() : resolved
-  }
-  return normal(left) === normal(right)
+  return canonicalClaudeProfilePath(left, platform) === canonicalClaudeProfilePath(right, platform)
 }
 
 // Any failure to read means "not proven the same", never an error that stops the release.
