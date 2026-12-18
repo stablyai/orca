@@ -44,7 +44,11 @@ export type MobileCrashReport = MobileCrashEnvironment & {
 export type MobileCrashReportInput = Pick<
   MobileCrashReport,
   'source' | 'processType' | 'reason' | 'desktopVersion' | 'pageBuildId'
-> & { details: Record<string, unknown> }
+> & {
+  details: Record<string, unknown>
+  /** The build that crashed, when it is not the one recording: a native crash is read at a later launch. */
+  crashedBuild?: { appVersion: string; appBuild: string }
+}
 
 /** The app kept running, so the report is offered where it happened instead of at the next launch. */
 export function isContainedMobileCrash(report: Pick<MobileCrashReport, 'reason'>): boolean {

@@ -9,6 +9,7 @@ import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
   type MobileCrashEnvironment,
+  type MobileCrashReportInput,
   type MobileCrashReport
 } from './mobile-crash-report'
 import { createMobileCrashStore, isRecord } from './mobile-crash-store'
@@ -158,7 +159,20 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value !== '' ? value : undefined
 }
 
-/** Saves what native code recorded about crashes outside JS; once, at launch. */
+// A version or build number as the platform reports it, not free text.
+const BUILD_FIELD = /^[\w.+-]{1,32}$/
+
+function crashedBuild(entry: Record<string, unknown>): MobileCrashReportInput['crashedBuild'] {
+  const { appVersion, appBuild } = entry
+  return typeof appVersion === 'string' &&
+    typeof appBuild === 'string' &&
+    BUILD_FIELD.test(appVersion) &&
+    BUILD_FIELD.test(appBuild)
+    ? { appVersion, appBuild }
+    : undefined
+}
+
+/** Saves what native code recorded about crashes outside JS; at launch, and on iOS whenever the app comes forward. */
 export function importNativeCrashes(): void {
   try {
     const entries: unknown = JSON.parse(OrcaCrashCapture?.takeNativeCrashes() ?? '[]')
@@ -170,17 +184,25 @@ export function importNativeCrashes(): void {
       if (
         Platform.OS === 'ios' &&
         /\bsignal 6\b/.test(text(entry.name) ?? '') &&
-        mobileCrashStore.takeNativeEcho()
+        typeof entry.from === 'number' &&
+        typeof entry.to === 'number' &&
+        mobileCrashStore.takeNativeEcho({ from: entry.from, to: entry.to })
       ) {
         continue
       }
+      const build = crashedBuild(entry)
       mobileCrashStore.record({
         source: 'mobile-native',
         processType: Platform.OS,
         reason: entry.kind === 'anr' ? 'not-responding' : 'native-crash',
+        ...(build ? { crashedBuild: build } : {}),
         details: {
           error_name: text(entry.name) ?? 'unknown',
-          error_message: crashMessageLine(entry.message, text(entry.name)),
+          error_message:
+            entry.kind === 'anr'
+              ? // Android's own wording, around the app's component name: nothing in it is a network location.
+                text(entry.message)?.split(/\r?\n/, 1)[0]
+              : crashMessageLine(entry.message, text(entry.name)),
           native_stack: text(entry.stack),
           thread: text(entry.thread)
         }

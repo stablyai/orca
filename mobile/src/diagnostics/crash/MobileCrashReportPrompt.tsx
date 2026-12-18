@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, Pressable, ScrollView, Text, View } from 'react-native'
+import { AppState, Platform, Pressable, ScrollView, Text, View } from 'react-native'
 import { ChevronDown, ChevronRight } from 'lucide-react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
@@ -75,7 +75,13 @@ export function MobileCrashReportPrompt() {
     importNativeCrashes()
     askNext()
     const unsubscribe = mobileCrashStore.subscribe(askNext)
-    const appState = AppState.addEventListener('change', askNext)
+    const appState = AppState.addEventListener('change', () => {
+      // iOS delivers a crash's diagnostics some time after launch; look again when the app comes forward.
+      if (Platform.OS === 'ios' && currentAppStateStatus() === 'active') {
+        importNativeCrashes()
+      }
+      askNext()
+    })
     return () => {
       unsubscribe()
       appState.remove()

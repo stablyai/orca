@@ -154,6 +154,16 @@ describe('mobile crash reports', () => {
     expect(offered).toEqual([held!.id])
     expect(store.pending().map((report) => report.id)).toEqual([held!.id])
     store.dismiss(held!.id)
+    // A native crash is read by a later launch, maybe of a newer build: it keeps the build that crashed.
+    const native = store.record({
+      source: 'mobile-native',
+      processType: 'android',
+      reason: 'native-crash',
+      crashedBuild: { appVersion: '0.0.39', appBuild: '211' },
+      details: { error_name: 'signal 11' }
+    })
+    expect(formatMobileCrashReportText(native!)).toContain('App version: 0.0.39 (211)')
+    store.dismiss(native!.id)
     // The same crash from a page the desktop rebuilt is a new one.
     expect(store.record({ ...page, pageBuildId: 'build-b' })).not.toBeNull()
   })
@@ -178,10 +188,14 @@ describe('mobile crash reports', () => {
     store.markPending(fatal!.id)
     expect(store.pending()).toEqual([])
 
-    // iOS reports each fatal's own abort as a native crash later, repeats included: once each.
+    // iOS reports each fatal's own abort as a native crash in a later period, repeats included: once each.
     expect(store.record({ ...fatalInput })).toBeNull()
-    expect(store.takeNativeEcho()).toBe(true)
-    expect(store.takeNativeEcho()).toBe(true)
-    expect(store.takeNativeEcho()).toBe(false)
+    const now = Date.now()
+    const period = { from: now + 60_000, to: now + 60_000 }
+    // A diagnostic for a period that ended before the errors is some other crash.
+    expect(store.takeNativeEcho({ from: now - 3_600_000, to: now - 1_800_000 })).toBe(false)
+    expect(store.takeNativeEcho(period)).toBe(true)
+    expect(store.takeNativeEcho(period)).toBe(true)
+    expect(store.takeNativeEcho(period)).toBe(false)
   })
 })
