@@ -44,8 +44,8 @@ export type StructuredAgentSessionCloseOptions = {
   runtime?: StructuredSessionSurfaceRuntime
   surface?: StructuredSessionSurface | null
   afterClose?: () => void
-  /** Stop is proven, but tab retirement and handover can still fail. */
-  onStopped?: () => void
+  /** Stop is proven, but tab retirement and handover can still fail. `failure`: its own cleanup already did. */
+  onStopped?: (failure?: string) => void
   // Last word in the session lane before Stop.
   admitClose?: (work: StructuredAgentSessionCloseWork) => boolean
   /** With admitClose, an accepted person send after this cut-off keeps the chat open. */
@@ -137,7 +137,7 @@ export async function closeStructuredAgentSessionChild(
         'The structured session is still attached after close.'
     }
   }
-  options.onStopped?.()
+  options.onStopped?.(closeFailure)
   await retireClosedChatTabs(host, sessionId, surface, options.runtime, options.chatGone)
   await handOver?.()
   return {

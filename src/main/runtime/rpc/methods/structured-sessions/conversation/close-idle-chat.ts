@@ -102,6 +102,7 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
   // Recheck under the session lane so a turn or question arriving during the read wins.
   let admitted = false
   let stopped = false
+  let cleanupFailed = false
   const partial = () => {
     const tabRetired = !open()
     return new OrchestrationError(
@@ -127,8 +128,9 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
         admitted = state.sessionId === sessionId && state.state === 'idle' && eligible()
         return admitted
       },
-      onStopped: () => {
+      onStopped: (failure) => {
         stopped = true
+        cleanupFailed = failure !== undefined
       }
     })
   } catch (error) {
@@ -147,7 +149,7 @@ export async function closeIdleChat(requestedId: string, ctx: RpcContext) {
       { sessionId: requestedId, liveSessionId: sessionId, outcome: 'unknown' }
     )
   }
-  if (open() || !host.deps.store.getConversation(sessionId)) {
+  if (cleanupFailed || open() || !host.deps.store.getConversation(sessionId)) {
     throw partial()
   }
   return {
