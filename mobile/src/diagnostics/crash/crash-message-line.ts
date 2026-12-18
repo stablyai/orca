@@ -48,15 +48,16 @@ const MAX_LINE = 500
  * The first line of an error's message, or a fixed marker when the line might name one of the user's
  * computers. Best effort: a bare name with nothing around it to mark it reads as any other word.
  */
-export function crashMessageLine(message: unknown, errorName = ''): string | undefined {
+export function crashMessageLine(message: unknown, errorName: unknown = ''): string | undefined {
   if (typeof message !== 'string' || message === '') {
     return undefined
   }
   // Later lines of a message are where callers append data.
   const line = message.split(/\r?\n/, 1)[0]!.slice(0, MAX_LINE)
   // Native code reports the exception's class apart from its message.
-  return CONNECTION_FAILURE.test(`${errorName.slice(0, MAX_LINE)} ${line}`) ||
-    NETWORK_LOCATION.test(line)
+  return CONNECTION_FAILURE.test(
+    `${typeof errorName === 'string' ? errorName.slice(0, MAX_LINE) : ''} ${line}`
+  ) || NETWORK_LOCATION.test(line)
     ? WITHHELD_MESSAGE
     : line
 }

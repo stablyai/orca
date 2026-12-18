@@ -53,7 +53,8 @@ export const mobileCrashStore = createMobileCrashStore({
   file: {
     read: () => {
       const [saved, copy] = reportFiles()
-      return wholeFile(saved!) ?? wholeFile(copy!)
+      // The copy is written first, so when both are whole it is never the older one.
+      return wholeFile(copy!) ?? wholeFile(saved!)
     },
     write: (text) => {
       const [saved, copy] = reportFiles()
