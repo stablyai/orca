@@ -165,7 +165,7 @@
     },
     "notifications": {
       "description": "アプリを閉じていても Agent の通知を受け取れます。Orca のプッシュ通知サービスと Apple または Google を通じて配信されます。",
-      "localOnlyDescription": "このアプリが Wi-Fi、VPN、またはリレー経由でコンピューターに接続している間、エージェントの通知を受け取ります。"
+      "localOnlyDescription": "このアプリが Wi-Fi、VPN、またはリレー経由でコンピュータに接続している間、Agent の通知を受け取ります。"
     },
     "pair": {
       "backToHome": "ホームに戻る",
