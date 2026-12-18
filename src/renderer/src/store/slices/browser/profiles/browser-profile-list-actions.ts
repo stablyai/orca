@@ -13,6 +13,7 @@ import {
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { isRemovedRuntimeHostId } from '../../../host-catalog/removed-runtime-host-rows'
 import {
+  bumpDefaultBrowserProfileEpoch,
   getBrowserProfileHostId,
   getBrowserProfilesForHost,
   getBrowserSettingsHostId,
@@ -90,8 +91,11 @@ export function createBrowserProfileListActions(
         const removed = isRemovedRuntimeHostId(hostId, get().removedRuntimeEnvironmentIds)
         if ((res === 'persisted' || res === 'invalid_profile') && !removed) {
           setDefaultBrowserProfileSynced(pHost, true)
-          if (res === 'invalid_profile' && getDefaultBrowserProfileEpoch(pHost) === epoch) {
-            await syncSaved(null)
+          if (getDefaultBrowserProfileEpoch(pHost) === epoch) {
+            bumpDefaultBrowserProfileEpoch(pHost)
+            if (res === 'invalid_profile') {
+              await syncSaved(null)
+            }
           }
         }
       } finally {

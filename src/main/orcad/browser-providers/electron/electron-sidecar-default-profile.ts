@@ -15,10 +15,13 @@ export class ElectronSidecarDefaultProfileCache {
   private generation = 0
   private setDefaultSeq = 0
   private pendingLookup: Promise<string | null> | null = null
-  reset(): void {
-    this.generation += 1
+  private invalidate(): void {
     this.epoch += 1
     this.value = undefined
+  }
+  reset(): void {
+    this.generation += 1
+    this.invalidate()
     this.pendingLookup = null
   }
   async trackRpc<T>(method: string, run: () => Promise<T>): Promise<T> {
@@ -27,6 +30,9 @@ export class ElectronSidecarDefaultProfileCache {
     }
     const { epoch, generation, setDefaultSeq } = this
     const mutating = method === 'browserProfileSetDefault' || method === 'browserProfileDelete'
+    if (method === 'browserProfileDelete') {
+      this.invalidate()
+    }
     try {
       const res = await run()
       if (generation !== this.generation) {
@@ -39,14 +45,12 @@ export class ElectronSidecarDefaultProfileCache {
       } else if (method === 'browserProfileList' && this.epoch === epoch) {
         this.value = readDefaultId(res)
       } else if (method === 'browserProfileDelete' && isObj(res) && res.deleted === true) {
-        this.epoch += 1
-        this.value = undefined
+        this.invalidate()
       }
       return res
     } catch (error) {
       if (generation === this.generation && mutating) {
-        this.epoch += 1
-        this.value = undefined
+        this.invalidate()
       }
       throw error
     }
@@ -67,7 +71,7 @@ export class ElectronSidecarDefaultProfileCache {
     metadata: RuntimeMetadata | null,
     isAvailable: boolean,
     request: SidecarRequest,
-    retried = false
+    retries = 2
   ): Promise<string | null> {
     if (this.value !== undefined || !metadata || !isAvailable) {
       return Promise.resolve(this.value ?? null)
@@ -86,10 +90,10 @@ export class ElectronSidecarDefaultProfileCache {
             return this.epoch === epoch ? (this.value = readDefaultId(res)) : this.value!
           }
           clear()
-          if (retried) {
+          if (retries <= 0) {
             throw new BrowserError('browser_unavailable', 'Default profile changed during lookup')
           }
-          return this.resolve(metadata, isAvailable, request, true)
+          return this.resolve(metadata, isAvailable, request, retries - 1)
         })
         .catch((error: unknown) => {
           const code = error instanceof BrowserError ? error.code : undefined

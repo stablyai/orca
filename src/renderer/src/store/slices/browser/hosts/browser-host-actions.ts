@@ -1,5 +1,4 @@
 import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
-import type { BrowserProfileSetDefaultResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { runKeyedSerializedOperation } from '../../../../../../shared/concurrency/keyed-serialized-operations'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -35,7 +34,7 @@ export function persistDefaultBrowserProfileOnHost(
     const parsed = parseExecutionHostId(hostId)
     if (parsed?.kind === 'runtime') {
       try {
-        await callRuntimeRpc<BrowserProfileSetDefaultResult>(
+        await callRuntimeRpc(
           { kind: 'environment', environmentId: parsed.environmentId },
           'browser.profileSetDefault',
           { profileId: normalized },
@@ -117,10 +116,8 @@ export function createBrowserHostActions(
       const normalized = !profileId || profileId === 'default' ? null : profileId
       const epoch = bumpDefaultBrowserProfileEpoch(hostId)
       const outcome = await persistDefaultBrowserProfileOnHost(hostId, normalized, epoch)
-      if (
-        (outcome !== 'persisted' && outcome !== 'unsupported') ||
-        getDefaultBrowserProfileEpoch(hostId) !== epoch
-      ) {
+      const ok = outcome === 'persisted' || outcome === 'unsupported'
+      if (!ok || getDefaultBrowserProfileEpoch(hostId) !== epoch) {
         return
       }
       bumpDefaultBrowserProfileEpoch(hostId)

@@ -233,16 +233,14 @@ export const forgetRemovedDefaultBrowserProfileHosts = (removed: ReadonlySet<str
     return
   }
   const hosts = syncedHosts()
-  const stale = [...hosts].filter((id) => isRemovedRuntimeHostId(id, removed))
-  stale.forEach((id) => hosts.delete(id))
-  if (stale.length > 0) {
+  const prev = hosts.size
+  hosts.forEach((id) => isRemovedRuntimeHostId(id, removed) && hosts.delete(id))
+  if (hosts.size !== prev) {
     saveSyncedHosts(hosts)
   }
-  defaultProfileEpochByHost.forEach((_, id) => {
-    if (isRemovedRuntimeHostId(id, removed)) {
-      defaultProfileEpochByHost.delete(id)
-    }
-  })
+  defaultProfileEpochByHost.forEach(
+    (_, id) => isRemovedRuntimeHostId(id, removed) && defaultProfileEpochByHost.delete(id)
+  )
 }
 
 /** Rewrites one host's default pick (null = Default) from the latest saved map. */
