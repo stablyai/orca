@@ -14,6 +14,7 @@ import {
 } from './environment-doctor-check'
 import { checkGit, probeGitCheckout, type GitCheckoutProbe } from './environment-doctor-git'
 import { checkSetup } from './environment-doctor-setup'
+import { checkOpenCodeLocalModel } from './environment-doctor-opencode'
 
 export type {
   EnvironmentDoctorCommandResult,
@@ -149,6 +150,9 @@ async function checkAgents(
   if (others.length > 0) {
     const names = others.map((agent) => tuiAgentDisplayName(agent) ?? agent)
     checks.push(check('agents', 'agent.cli', 'pass', `Also installed: ${names.join(', ')}.`))
+  }
+  if (agents.includes('opencode')) {
+    checks.push(...(await checkOpenCodeLocalModel(worktreePath, deps)))
   }
   return checks
 }
