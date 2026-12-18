@@ -69,6 +69,8 @@ export const RemoteOwnedWorkerState = lazyZodSchema(() =>
       agent: z.string().nullable(),
       // Absent from older servers. The workspace its worker runs in, and the server's Dispatch that
       // started it (a worker's own helper) or that it continues (a follow-up), so home places it.
+      dispatchedAt: z.string().min(1).max(64).nullish(),
+      completedAt: z.string().min(1).max(64).nullish(),
       worktreeId: z.string().min(1).nullish(),
       creatorDispatchId: z.string().min(1).nullish(),
       followUpOf: z.string().min(1).nullish()
