@@ -9,8 +9,12 @@ import {
 } from '../../../../shared/shell/launch/powershell-native-argument'
 import { POWERSHELL_PROGRAM_CALL_OPERATOR } from '../../../../shared/agent-launch/startup/powershell-call-operator'
 import { stripSubmitTerminator } from '../../../../shared/shell/launch/startup-command-staging'
-import { CMD_EXE_COMMAND_LINE_MAX_CHARS, resolveWindowsShellLaunchArgs } from './shell-args'
-import type { WindowsShellWslContext } from './shell-args'
+import {
+  CMD_EXE_COMMAND_LINE_MAX_CHARS,
+  isWindowsPowerShellShellPath,
+  resolveWindowsShellLaunchArgs
+} from './shell-args'
+import type { WindowsPowerShellStartupCommandStaging, WindowsShellWslContext } from './shell-args'
 import {
   resolveWindowsPowerShellSpawnChain,
   type WindowsPowerShellResolveOptions
@@ -22,6 +26,7 @@ export type WindowsShellSpawnAttempt = {
   effectiveCwd: string
   validationCwd: string
   startupCommandDeliveredInShellArgs: boolean
+  startupCommandStaging?: WindowsPowerShellStartupCommandStaging
   /** Set when this shell needs a different startup line than the requested one; deliver it instead. */
   startupCommand?: string
 }
@@ -79,21 +84,27 @@ function toAttempt(
   cwd: string,
   defaultCwd: string,
   wslContext: WindowsShellWslContext | undefined,
-  startupCommand: string | undefined
+  startupCommand: string | undefined,
+  startupCommandStaging: WindowsPowerShellStartupCommandStaging | undefined
 ): WindowsShellSpawnAttempt {
   const resolved = resolveWindowsShellLaunchArgs(
     shellPath,
     cwd,
     defaultCwd,
     wslContext,
-    startupCommand
+    startupCommand,
+    undefined,
+    startupCommandStaging
   )
   return {
     shellPath,
     shellArgs: resolved.shellArgs,
     effectiveCwd: resolved.effectiveCwd,
     validationCwd: resolved.validationCwd,
-    startupCommandDeliveredInShellArgs: resolved.startupCommandDeliveredInShellArgs === true
+    startupCommandDeliveredInShellArgs: resolved.startupCommandDeliveredInShellArgs === true,
+    ...(resolved.startupCommandStaging
+      ? { startupCommandStaging: resolved.startupCommandStaging }
+      : {})
   }
 }
 
@@ -107,26 +118,35 @@ export function buildWindowsPowerShellSpawnAttempts(args: {
   startupCommand?: string
   resolveOptions?: WindowsPowerShellResolveOptions
 }): WindowsShellSpawnAttempt[] {
-  const basename = pathWin32.basename(args.shellPath).toLowerCase()
-  if (basename !== 'pwsh.exe' && basename !== 'powershell.exe') {
+  if (!isWindowsPowerShellShellPath(args.shellPath)) {
     return []
   }
   const chain = resolveWindowsPowerShellSpawnChain(args.shellPath, args.resolveOptions)
-  return chain.map((candidate) => {
-    // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
-    const cmdStartupCommand =
-      args.startupCommand && pathWin32.basename(candidate).toLowerCase() === 'cmd.exe'
-        ? convertPowerShellStartupCommandToCmd(args.startupCommand)
-        : null
-    const attempt = toAttempt(
-      candidate,
-      args.cwd,
-      args.defaultCwd,
-      args.wslContext,
-      cmdStartupCommand ?? args.startupCommand
-    )
-    return cmdStartupCommand ? { ...attempt, startupCommand: cmdStartupCommand } : attempt
-  })
+  let startupCommandStaging: WindowsPowerShellStartupCommandStaging | undefined
+  try {
+    const attempts: WindowsShellSpawnAttempt[] = []
+    for (const candidate of chain) {
+      // The line was quoted for PowerShell; cmd.exe would pass its single quotes through literally.
+      const cmdStartupCommand =
+        args.startupCommand && pathWin32.basename(candidate).toLowerCase() === 'cmd.exe'
+          ? convertPowerShellStartupCommandToCmd(args.startupCommand)
+          : null
+      const attempt = toAttempt(
+        candidate,
+        args.cwd,
+        args.defaultCwd,
+        args.wslContext,
+        cmdStartupCommand ?? args.startupCommand,
+        startupCommandStaging
+      )
+      startupCommandStaging ??= attempt.startupCommandStaging
+      attempts.push(cmdStartupCommand ? { ...attempt, startupCommand: cmdStartupCommand } : attempt)
+    }
+    return attempts
+  } catch (error) {
+    startupCommandStaging?.cleanup()
+    throw error
+  }
 }
 
 /** The startup line for the attempt that spawned; a fallback shell may need its own quoting. */
