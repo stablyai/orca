@@ -12,10 +12,16 @@ export const PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS = {
   formGone: 'browserPasswords:guest:formGone',
   fieldFocused: 'browserPasswords:guest:fieldFocused',
   fieldBlurred: 'browserPasswords:guest:fieldBlurred',
-  fillResult: 'browserPasswords:guest:fillResult'
+  fillResult: 'browserPasswords:guest:fillResult',
+  agentFillResult: 'browserPasswords:guest:agentFillResult',
+  agentProbeResult: 'browserPasswords:guest:agentProbeResult',
+  agentDocumentResult: 'browserPasswords:guest:agentDocumentResult'
 } as const satisfies typeof BROWSER_PASSWORDS_GUEST_CHANNELS
 
 export const PRELOAD_BROWSER_PASSWORDS_TO_GUEST_CHANNELS = {
   enable: 'browserPasswords:toGuest:enable',
-  fill: 'browserPasswords:toGuest:fill'
+  fill: 'browserPasswords:toGuest:fill',
+  agentFill: 'browserPasswords:toGuest:agentFill',
+  agentProbe: 'browserPasswords:toGuest:agentProbe',
+  agentDocument: 'browserPasswords:toGuest:agentDocument'
 } as const satisfies typeof BROWSER_PASSWORDS_TO_GUEST_CHANNELS
