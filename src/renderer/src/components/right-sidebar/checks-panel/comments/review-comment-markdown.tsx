@@ -153,3 +153,12 @@ export const reviewCommentMarkdown: CommentMarkdownExtension = {
   sanitizeAttributes: {},
   components
 }
+
+const { picture, source, img } = components
+/** Only the image and link rules, for renderers that draw text, code and diagrams themselves. */
+export const reviewCommentMediaMarkdown: CommentMarkdownExtension = {
+  remarkPlugins: [],
+  sanitizeAttributes: {},
+  // Linked badges and icons stay clickable: the image rules above don't read the chat's link context.
+  components: { picture, source, img, a: compactCommentMarkdownComponents.a }
+}

@@ -93,6 +93,8 @@ type NativeChatMarkdownProps = Omit<
   fadeAnimates?: boolean
   /** False keeps Markdown images and embedded media as links instead of auto-loading URLs. */
   renderImages?: boolean
+  /** False reads GitHub text by GitHub's rules: no chat carousels, mentions, item or file: links. */
+  chatSyntax?: boolean
 }
 
 const NO_NAMES: readonly string[] = []
@@ -242,16 +244,13 @@ function createNativeChatImageExtension(
   slackMentions: boolean,
   slackPeople: SlackPeople | null,
   renderImages: boolean,
+  chatSyntax: boolean,
   documentVariant: boolean
 ): CommentMarkdownExtension {
   const Anchor = createDocumentCommentMarkdownComponents(onLinkClick, undefined, renderImages).a
-  const base = withFileDestinations(
-    visualExtension,
-    mentionNames,
-    everyone,
-    slackMentions,
-    slackPeople
-  )
+  const base = chatSyntax
+    ? withFileDestinations(visualExtension, mentionNames, everyone, slackMentions, slackPeople)
+    : { remarkPlugins: [], sanitizeAttributes: {}, components: {} }
   return {
     ...base,
     ...(documentVariant
@@ -329,6 +328,7 @@ export function NativeChatMarkdown({
   slackMentions = false,
   fadeAnimates = true,
   renderImages = true,
+  chatSyntax = true,
   extension: callerExtension,
   ...props
 }: NativeChatMarkdownProps): React.JSX.Element {
@@ -351,12 +351,14 @@ export function NativeChatMarkdown({
           slackMentions,
           slackPeople,
           renderImages,
+          chatSyntax,
           variant === 'document'
         ),
         callerExtension
       ),
     [
       callerExtension,
+      chatSyntax,
       everyone,
       mentionNames,
       onLinkClick,
@@ -382,7 +384,7 @@ export function NativeChatMarkdown({
   return (
     <NativeChatMarkdownCodeBlockContext.Provider value={codeBlockContext}>
       <CommentMarkdownCarouselImageContext.Provider
-        value={!renderImages ? false : renderNativeChatCarouselImage}
+        value={renderImages && chatSyntax ? renderNativeChatCarouselImage : false}
       >
         <CommentMarkdown
           {...props}
@@ -394,7 +396,7 @@ export function NativeChatMarkdown({
             variant === 'document' && githubRepo?.linkQualifiedGitHubReferences
           }
           onLinkClick={onLinkClick}
-          allowFileUriLinks={onLinkClick !== undefined}
+          allowFileUriLinks={chatSyntax && onLinkClick !== undefined}
           content={
             visualExtension && streaming
               ? withoutPendingNativeChatVisualDirectiveTail(content)
@@ -408,8 +410,8 @@ export function NativeChatMarkdown({
           fadeFrom={fadeFrom}
           renderMermaid={!streaming}
           keepMermaidSourceWhilePending
-          unknownHtmlAsText
-          singleTildeStrikethrough={false}
+          unknownHtmlAsText={chatSyntax}
+          singleTildeStrikethrough={!chatSyntax}
           data-word-fade={wordFadeArmed ? '' : undefined}
           data-block-fade={wordFadeArmed && streaming ? '' : undefined}
           className={cn('native-chat-markdown', className)}
