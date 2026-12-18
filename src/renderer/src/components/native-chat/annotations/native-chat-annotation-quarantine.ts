@@ -1,10 +1,18 @@
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
+function encodeQuarantineKey(key: string): string {
+  try {
+    return encodeURIComponent(key)
+  } catch {
+    return encodeURIComponent(JSON.stringify(key))
+  }
+}
+
 export function readNativeChatAnnotationRecord<T>(
   key: string,
   quarantinePrefix: string,
   validate: (value: unknown) => value is T,
-  onQuarantined?: () => void
+  onQuarantined?: (error?: unknown) => void
 ): T | undefined {
   const stored = localStorage.getItem(key)
   if (stored === null) {
@@ -20,13 +28,17 @@ export function readNativeChatAnnotationRecord<T>(
     return value
   }
   // Preserve unreadable data before removing an unchanged active record.
-  localStorage.setItem(
-    `${quarantinePrefix}${encodeURIComponent(key)}:${createBrowserUuid()}`,
-    stored
-  )
-  if (localStorage.getItem(key) === stored) {
-    localStorage.removeItem(key)
+  try {
+    localStorage.setItem(
+      `${quarantinePrefix}${encodeQuarantineKey(key)}:${createBrowserUuid()}`,
+      stored
+    )
+    if (localStorage.getItem(key) === stored) {
+      localStorage.removeItem(key)
+    }
+    onQuarantined?.()
+  } catch (error) {
+    onQuarantined?.(error)
   }
-  onQuarantined?.()
   return undefined
 }

@@ -173,4 +173,80 @@ describe('native chat annotation anchors', () => {
       startOffset: 7
     })
   })
+
+  it('excludes secret-marked content from annotation quotes while still resolving the passage', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const source = reply(root, 'secret-reply', ['Before '])
+    const secret = document.createElement('span')
+    secret.dataset.nativeChatSecret = ''
+    secret.className = 'select-none'
+    secret.style.userSelect = 'none'
+    secret.textContent = 'whsec_top_secret_token'
+    const after = document.createElement('span')
+    after.textContent = ' after'
+    source.append(secret, after)
+
+    const secretOnly = document.createRange()
+    secretOnly.selectNodeContents(secret)
+    expect(readNativeChatAnnotationAnchor(root, secretOnly)).toBeNull()
+
+    const across = document.createRange()
+    across.selectNodeContents(source)
+    const anchor = readNativeChatAnnotationAnchor(root, across)
+    expect(anchor).not.toBeNull()
+    expect(anchor?.quote).toBe('Before after')
+    expect(JSON.stringify(anchor)).not.toContain('whsec_top_secret_token')
+    if (!anchor) {
+      throw new Error('Missing anchor')
+    }
+    const resolved = resolveNativeChatAnnotationRange(root, anchor)
+    expect(resolved).not.toBeNull()
+    expect(resolved?.startContainer).toBe(source.firstChild?.firstChild)
+    expect(resolved?.endContainer).toBe(after.firstChild)
+
+    after.textContent = ' changed'
+    expect(resolveNativeChatAnnotationRange(root, anchor)).toBeNull()
+  })
+
+  it('serializes formulas as TeX like Add to chat without breaking passage resolution', () => {
+    const root = document.createElement('div')
+    document.body.append(root)
+    const source = reply(root, 'math-reply', ['Solve '])
+    const formula = document.createElement('span')
+    formula.dataset.mathSource = '$x^2 + 1$'
+    const mathml = document.createElement('span')
+    mathml.className = 'katex-mathml'
+    mathml.textContent = 'x^2 + 1'
+    const visual = document.createElement('span')
+    visual.className = 'katex-html'
+    visual.setAttribute('aria-hidden', 'true')
+    visual.textContent = 'x² + 1'
+    formula.append(mathml, visual)
+    const after = document.createElement('span')
+    after.textContent = ' now'
+    source.append(formula, after)
+
+    const across = document.createRange()
+    across.selectNodeContents(source)
+    const anchor = readNativeChatAnnotationAnchor(root, across)
+    expect(anchor?.quote).toBe('Solve $x^2 + 1$ now')
+    if (!anchor) {
+      throw new Error('Missing anchor')
+    }
+    const resolved = resolveNativeChatAnnotationRange(root, anchor)
+    expect(resolved).not.toBeNull()
+
+    const formulaOnly = document.createRange()
+    formulaOnly.selectNodeContents(visual)
+    const mathAnchor = readNativeChatAnnotationAnchor(root, formulaOnly)
+    expect(mathAnchor?.quote).toBe('$x^2 + 1$')
+    if (!mathAnchor) {
+      throw new Error('Missing math anchor')
+    }
+    expect(resolveNativeChatAnnotationRange(root, mathAnchor)).not.toBeNull()
+
+    formula.dataset.mathSource = '$y^2 + 1$'
+    expect(resolveNativeChatAnnotationRange(root, mathAnchor)).toBeNull()
+  })
 })

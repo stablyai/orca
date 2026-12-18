@@ -1,11 +1,70 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { structuredAgentSessionMessageText } from '../session/structured/delivery/structured-agent-session-message-hand-back'
 import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
-import { nativeChatAnnotationDeliveryStorage } from './native-chat-annotation-delivery'
+import {
+  isStaleUnissuedNativeChatAnnotationDelivery,
+  nativeChatAnnotationDeliveryStorage,
+  type NativeChatAnnotationDelivery
+} from './native-chat-annotation-delivery'
+
+type DeliveryCard = { messageId: string; state: 'waiting' | 'returned'; text?: string }
 
 type DeliveryState = {
   submissions: readonly AgentJournalSubmission[]
-  cards: readonly { messageId: string; state: 'waiting' | 'returned' }[]
+  cards: readonly DeliveryCard[]
+  journalItems?: readonly AgentJournalRenderItem[]
+}
+
+function latestSubmissionForDelivery(
+  submissions: readonly AgentJournalSubmission[],
+  messageId: string
+): AgentJournalSubmission | undefined {
+  return submissions
+    .filter((entry) => entry.queuedMessageId === messageId || entry.clientMessageId === messageId)
+    .sort(
+      (left, right) =>
+        right.submittedAt - left.submittedAt || (right.resolvedAt ?? 0) - (left.resolvedAt ?? 0)
+    )
+    .at(0)
+}
+
+function acceptedMessageText(
+  journalItems: readonly AgentJournalRenderItem[] | undefined,
+  submission: AgentJournalSubmission
+): string | undefined {
+  if (!journalItems) {
+    return undefined
+  }
+  const item = journalItems.find(
+    (entry) => entry.itemId === agentJournalSubmissionKey(submission.clientMessageId)
+  )
+  return item?.body.kind === 'message' ? structuredAgentSessionMessageText(item.body) : undefined
+}
+
+function acceptedDeliveryCarriesAnnotations(
+  delivery: NativeChatAnnotationDelivery,
+  submission: AgentJournalSubmission,
+  journalItems: readonly AgentJournalRenderItem[] | undefined
+): boolean {
+  if (!delivery.annotationText) {
+    return true
+  }
+  if (
+    delivery.payloadFingerprint !== undefined &&
+    submission.payloadFingerprint === delivery.payloadFingerprint
+  ) {
+    return true
+  }
+  const text = acceptedMessageText(journalItems, submission)
+  if (text !== undefined) {
+    return text.includes(delivery.annotationText)
+  }
+  return delivery.payloadFingerprint === undefined
 }
 
 export function reconcileNativeChatAnnotationDeliveries(
@@ -13,52 +72,66 @@ export function reconcileNativeChatAnnotationDeliveries(
   state: DeliveryState
 ): void {
   const store = getNativeChatAnnotationsStore(scopeKey)
-  for (const delivery of nativeChatAnnotationDeliveryStorage(scopeKey).read()) {
+  for (const delivery of nativeChatAnnotationDeliveryStorage(
+    scopeKey,
+    store.reportReadError
+  ).read()) {
     const card = state.cards.find((entry) => entry.messageId === delivery.messageId)
-    const submission = state.submissions
-      .filter(
-        (entry) =>
-          entry.queuedMessageId === delivery.messageId ||
-          entry.clientMessageId === delivery.messageId
-      )
-      .sort(
-        (left, right) =>
-          right.submittedAt - left.submittedAt || (right.resolvedAt ?? 0) - (left.resolvedAt ?? 0)
-      )
-      .at(0)
+    const submission = latestSubmissionForDelivery(state.submissions, delivery.messageId)
     if (card?.state === 'returned') {
       store.settleDelivery(delivery.messageId, 'returned')
     } else if (card?.state === 'waiting') {
-      store.settleDelivery(delivery.messageId, 'waiting')
+      const stripped =
+        card.text !== undefined &&
+        delivery.annotationText.length > 0 &&
+        !card.text.includes(delivery.annotationText)
+      store.settleDelivery(delivery.messageId, stripped ? 'returned' : 'waiting')
     } else if (submission?.dispatchState === 'accepted') {
-      store.settleDelivery(delivery.messageId, 'accepted')
+      store.settleDelivery(
+        delivery.messageId,
+        acceptedDeliveryCarriesAnnotations(delivery, submission, state.journalItems)
+          ? 'accepted'
+          : 'returned'
+      )
     } else if (submission?.dispatchState === 'rejected') {
       store.settleDelivery(delivery.messageId, 'returned')
     } else if (submission) {
       store.settleDelivery(delivery.messageId, 'waiting')
+    } else if (isStaleUnissuedNativeChatAnnotationDelivery(delivery)) {
+      store.settleDelivery(delivery.messageId, 'returned')
     }
   }
 }
 
 export function useNativeChatAnnotationDelivery(scopeKey: string, state: DeliveryState): void {
-  const { cards, submissions } = state
+  const { cards, submissions, journalItems } = state
   const store = getNativeChatAnnotationsStore(scopeKey)
   const snapshot = useSyncExternalStore(store.subscribe, store.getSnapshot, store.getSnapshot)
   const lastAttempt = useRef<string | undefined>(undefined)
   useEffect(() => {
     try {
-      const deliveries = nativeChatAnnotationDeliveryStorage(scopeKey).read()
+      const deliveries = nativeChatAnnotationDeliveryStorage(scopeKey, store.reportReadError).read()
       if (deliveries.length === 0) {
         lastAttempt.current = undefined
         return
       }
-      const stateKey = JSON.stringify([scopeKey, cards, submissions, snapshot.persistenceError])
+      const matchedTexts = deliveries.map((delivery) => {
+        const submission = latestSubmissionForDelivery(submissions, delivery.messageId)
+        return submission ? acceptedMessageText(journalItems, submission) : undefined
+      })
+      const stateKey = JSON.stringify([
+        scopeKey,
+        cards,
+        submissions,
+        matchedTexts,
+        snapshot.persistenceError
+      ])
       const attempt = JSON.stringify([stateKey, deliveries])
       if (lastAttempt.current === attempt) {
         return
       }
       lastAttempt.current = attempt
-      reconcileNativeChatAnnotationDeliveries(scopeKey, { cards, submissions })
+      reconcileNativeChatAnnotationDeliveries(scopeKey, { cards, submissions, journalItems })
     } catch {
       const stateKey = JSON.stringify([scopeKey, cards, submissions, snapshot.persistenceError])
       if (lastAttempt.current === stateKey) {
@@ -68,5 +141,5 @@ export function useNativeChatAnnotationDelivery(scopeKey: string, state: Deliver
       // Store persistence reports unavailable storage through the annotation tray.
       store.retryPersistence()
     }
-  }, [scopeKey, snapshot, cards, submissions, store])
+  }, [scopeKey, snapshot, cards, submissions, journalItems, store])
 }

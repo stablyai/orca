@@ -32,7 +32,10 @@ import type { NativeChatFileLinkContext } from './links/actions/native-chat-file
 
 export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
   Partial<
-    Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot' | 'revealFindRow'>
+    Pick<
+      NativeChatMessageListHandle,
+      'messageCopyText' | 'messageReplyBot' | 'revealFindRow' | 'revealMessageRow'
+    >
   >
 
 /** A screen's own context-menu rows; the surface supplies find, paste, and the transcript targets. */

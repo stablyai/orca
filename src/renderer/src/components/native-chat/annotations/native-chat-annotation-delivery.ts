@@ -1,11 +1,14 @@
+import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { readNativeChatAnnotationRecord } from './native-chat-annotation-quarantine'
 import { getNativeChatAnnotationsStore } from './native-chat-annotations-store'
 import { formatNativeChatQuote } from '../../../../../shared/native-chat/input/quotes/native-chat-quote-selection'
 import {
   isNativeChatAnnotation,
   isNativeChatAnnotationEditor,
+  isValidAnnotationKeyPart,
   nativeChatAnnotationEditorRevision,
-  nativeChatAnnotationRevision
+  nativeChatAnnotationRevision,
+  nativeChatAnnotationStorageError
 } from './native-chat-annotation-storage'
 import type {
   NativeChatAnnotation,
@@ -13,12 +16,67 @@ import type {
   NativeChatAnnotationsSnapshot
 } from './native-chat-annotations-store'
 
+export type NativeChatAnnotationUnissuedOwner = {
+  tabId: string
+  bootId: string
+}
+
 export type NativeChatAnnotationDelivery = {
   messageId: string
   notes: readonly NativeChatAnnotation[]
   editor?: NativeChatAnnotationEditor
   annotationText: string
+  payloadFingerprint?: string
+  unissued?: NativeChatAnnotationUnissuedOwner
   returned?: true
+}
+
+const TAB_ID_KEY = 'orca:native-chat-annotations:tab-id'
+const currentBootId = createBrowserUuid()
+
+export function currentNativeChatAnnotationTabBoot():
+  | NativeChatAnnotationUnissuedOwner
+  | undefined {
+  try {
+    if (typeof sessionStorage === 'undefined') {
+      return undefined
+    }
+    let tabId = sessionStorage.getItem(TAB_ID_KEY)
+    if (!tabId) {
+      tabId = createBrowserUuid()
+      sessionStorage.setItem(TAB_ID_KEY, tabId)
+    }
+    return { tabId, bootId: currentBootId }
+  } catch {
+    return undefined
+  }
+}
+
+export function isStaleUnissuedNativeChatAnnotationDelivery(
+  delivery: NativeChatAnnotationDelivery
+): boolean {
+  if (!delivery.unissued) {
+    return false
+  }
+  const current = currentNativeChatAnnotationTabBoot()
+  return (
+    current !== undefined &&
+    delivery.unissued.tabId === current.tabId &&
+    delivery.unissued.bootId !== current.bootId
+  )
+}
+
+function isUnissuedOwner(value: unknown): value is NativeChatAnnotationUnissuedOwner {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'tabId' in value &&
+    typeof value.tabId === 'string' &&
+    value.tabId.length > 0 &&
+    'bootId' in value &&
+    typeof value.bootId === 'string' &&
+    value.bootId.length > 0
+  )
 }
 
 function isDelivery(value: unknown): value is NativeChatAnnotationDelivery {
@@ -26,19 +84,25 @@ function isDelivery(value: unknown): value is NativeChatAnnotationDelivery {
     typeof value === 'object' &&
     value !== null &&
     'messageId' in value &&
-    typeof value.messageId === 'string' &&
-    value.messageId.length > 0 &&
+    isValidAnnotationKeyPart(value.messageId) &&
     'notes' in value &&
     Array.isArray(value.notes) &&
     value.notes.every(isNativeChatAnnotation) &&
     'annotationText' in value &&
     typeof value.annotationText === 'string' &&
+    (!('payloadFingerprint' in value) ||
+      value.payloadFingerprint === undefined ||
+      typeof value.payloadFingerprint === 'string') &&
+    (!('unissued' in value) || value.unissued === undefined || isUnissuedOwner(value.unissued)) &&
     (!('returned' in value) || value.returned === true) &&
     (!('editor' in value) || isNativeChatAnnotationEditor(value.editor))
   )
 }
 
-export function nativeChatAnnotationDeliveryStorage(scopeKey: string) {
+export function nativeChatAnnotationDeliveryStorage(
+  scopeKey: string,
+  onReadError?: (message: string) => void
+) {
   const prefix = `orca:native-chat-annotations:v2:${encodeURIComponent(scopeKey)}:delivery:`
   const quarantinePrefix = `orca:native-chat-annotations:v2:${encodeURIComponent(scopeKey)}:quarantine:`
   const keyFor = (id: string): string => `${prefix}${encodeURIComponent(id)}`
@@ -56,7 +120,14 @@ export function nativeChatAnnotationDeliveryStorage(scopeKey: string) {
           key,
           quarantinePrefix,
           (entry): entry is NativeChatAnnotationDelivery =>
-            isDelivery(entry) && key === keyFor(entry.messageId)
+            isDelivery(entry) && key === keyFor(entry.messageId),
+          (error) => {
+            onReadError?.(
+              error
+                ? nativeChatAnnotationStorageError(error)
+                : 'Saved annotations could not be read.'
+            )
+          }
         )
         if (value) {
           deliveries.push(value)
@@ -77,7 +148,7 @@ export function restoreNativeChatAnnotationMessage(
 ): string {
   const store = getNativeChatAnnotationsStore(scopeKey)
   try {
-    const delivery = nativeChatAnnotationDeliveryStorage(scopeKey)
+    const delivery = nativeChatAnnotationDeliveryStorage(scopeKey, store.reportReadError)
       .read()
       .find((entry) => entry.messageId === messageId)
     if (
@@ -150,6 +221,50 @@ export function formatNativeChatAnnotations(
     .join('\n\n')
 }
 
+export function markNativeChatAnnotationDeliveryIssued(
+  storage: ReturnType<typeof nativeChatAnnotationDeliveryStorage>,
+  messageId: string,
+  payloadFingerprint?: string
+): void {
+  const delivery = storage.read().find((entry) => entry.messageId === messageId)
+  if (!delivery) {
+    return
+  }
+  const { unissued: _unissued, ...rest } = delivery
+  const next: NativeChatAnnotationDelivery = {
+    ...rest,
+    ...(payloadFingerprint !== undefined ? { payloadFingerprint } : {})
+  }
+  if (delivery.unissued !== undefined || next.payloadFingerprint !== delivery.payloadFingerprint) {
+    storage.write(next)
+  }
+}
+
+export function settleNativeChatAnnotationDeliveryRecord(
+  storage: ReturnType<typeof nativeChatAnnotationDeliveryStorage>,
+  messageId: string,
+  outcome: 'accepted' | 'returned' | 'waiting',
+  consume: (notes: readonly NativeChatAnnotation[], editor?: NativeChatAnnotationEditor) => boolean
+): boolean {
+  const delivery = storage.read().find((entry) => entry.messageId === messageId)
+  if (!delivery) {
+    return true
+  }
+  if (outcome === 'accepted') {
+    if (!consume(delivery.notes, delivery.editor)) {
+      return false
+    }
+    removeSupersededNativeChatAnnotationDeliveries(storage, delivery)
+  } else if (
+    (delivery.returned === true) !== (outcome === 'returned') ||
+    (outcome === 'returned' && delivery.unissued !== undefined)
+  ) {
+    const { returned: _returned, unissued: _unissued, ...waiting } = delivery
+    storage.write(outcome === 'returned' ? { ...waiting, returned: true } : waiting)
+  }
+  return true
+}
+
 export function prepareNativeChatAnnotatedMessage(scopeKey: string | undefined, text: string) {
   const store = getNativeChatAnnotationsStore(scopeKey)
   const { notes, editor } = store.getSnapshot()
@@ -163,14 +278,23 @@ export function prepareNativeChatAnnotatedMessage(scopeKey: string | undefined, 
   return {
     hasAnnotations: entries.length > 0,
     text: annotations ? [text.trim(), annotations].filter(Boolean).join('\n\n') : text,
+    notes,
+    editor,
     consume: () => store.consume(notes, editor),
-    reserve: (messageId: string) =>
-      store.reserve({
+    reserve: (messageId: string, options?: { payloadFingerprint?: string; unissued?: boolean }) => {
+      const unissued = options?.unissued ? currentNativeChatAnnotationTabBoot() : undefined
+      return store.reserve({
         messageId,
         notes,
         annotationText: annotations,
-        ...(editor ? { editor } : {})
-      }),
-    release: (messageId: string) => store.settleDelivery(messageId, 'returned')
+        ...(editor ? { editor } : {}),
+        ...(options?.payloadFingerprint ? { payloadFingerprint: options.payloadFingerprint } : {}),
+        ...(unissued ? { unissued } : {})
+      })
+    },
+    markIssued: (messageId: string, payloadFingerprint?: string) =>
+      store.markDeliveryIssued(messageId, payloadFingerprint),
+    release: (messageId: string) => store.settleDelivery(messageId, 'returned'),
+    persistenceError: () => store.getSnapshot().persistenceError
   }
 }

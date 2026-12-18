@@ -123,7 +123,8 @@ export function useNativeChatStructuredComposerTransport(args: {
       : null)
   useNativeChatAnnotationDelivery(JSON.stringify(['structured', props.target, props.sessionId]), {
     cards: controller.queuedMessages.cards,
-    submissions: controller.submissions
+    submissions: controller.submissions,
+    journalItems: controller.liveJournalItems
   })
   const hostAgent = useHostStructuredAgent(props.target, props.agent)
   const acceptsImages = structuredAgentAcceptsImages(

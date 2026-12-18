@@ -1,4 +1,10 @@
 import { prepareNativeChatAnnotatedMessage } from '../../annotations/native-chat-annotation-delivery'
+import { getNativeChatAnnotationsStore } from '../../annotations/native-chat-annotations-store'
+import {
+  clearNativeChatPtyAnnotationRetry,
+  findNativeChatPtyAnnotationRetry,
+  rememberNativeChatPtyAnnotationRetry
+} from '../../annotations/native-chat-pty-annotation-retry'
 import type { NativeChatSendOptions } from '../../session/terminal/send/native-chat-input-clear'
 import { readNativeChatComposerDraft } from '../../drafts/native-chat-composer-draft-store'
 import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
@@ -81,7 +87,7 @@ export function useNativeChatPtyComposerSend(args: {
   clearSkillOrigin: () => void
   clearImageAttachments: () => void
   setNotice: (notice: string | null) => void
-}): (retry?: { text: string; imagePaths?: string[] }) => boolean {
+}): (retry?: { text: string; imagePaths?: string[]; pendingId?: string }) => boolean {
   return useCallback(
     (retry) => {
       let text = retry?.text ?? args.draft
@@ -121,6 +127,10 @@ export function useNativeChatPtyComposerSend(args: {
         !retry && args.annotationScopeKey && route === 'message'
           ? prepareNativeChatAnnotatedMessage(args.annotationScopeKey, text)
           : null
+      const retryAnnotations =
+        retry && args.annotationScopeKey && route === 'message'
+          ? findNativeChatPtyAnnotationRetry(args.annotationScopeKey, text, retry.pendingId)
+          : undefined
       text = annotated?.text ?? text
       if (!text.trim() && imagePaths.length === 0) {
         return false
@@ -128,6 +138,14 @@ export function useNativeChatPtyComposerSend(args: {
       if (reply) {
         text = withNativeChatReplyContext(text, reply, formatAgentTypeLabel(args.agent))
       }
+      const annotationConsumption =
+        annotated?.hasAnnotations && args.annotationScopeKey
+          ? {
+              scopeKey: args.annotationScopeKey,
+              notes: annotated.notes,
+              ...(annotated.editor ? { editor: annotated.editor } : {})
+            }
+          : retryAnnotations
       const { sendOptions: launchSendOptions } = resolveNativeChatLaunchDraftSend({
         launchDraft: args.launchDraft,
         launchDraftResolved: args.launchDraftResolved,
@@ -139,6 +157,7 @@ export function useNativeChatPtyComposerSend(args: {
         return false
       }
       let pendingId: string | undefined
+      let annotationsSettled = false
       const echoOptions: NativeChatSendOptions =
         args.agent === 'claude' && classification === 'chat'
           ? {
@@ -155,13 +174,18 @@ export function useNativeChatPtyComposerSend(args: {
               }
             }
           : launchSendOptions
-      const sendOptions = annotated?.hasAnnotations
+      const sendOptions = annotationConsumption
         ? {
             ...echoOptions,
             onWriteRejected: echoOptions.onWriteRejected ?? (() => {}),
             onDeliverySettled: (acknowledged: boolean) => {
               if (acknowledged) {
-                annotated.consume()
+                annotationsSettled = true
+                getNativeChatAnnotationsStore(annotationConsumption.scopeKey).consume(
+                  annotationConsumption.notes,
+                  annotationConsumption.editor
+                )
+                clearNativeChatPtyAnnotationRetry(pendingId, annotationConsumption.scopeKey, text)
               }
             }
           }
@@ -212,6 +236,12 @@ export function useNativeChatPtyComposerSend(args: {
             })
           }
         }
+      }
+      if (retry?.pendingId) {
+        clearNativeChatPtyAnnotationRetry(retry.pendingId)
+      }
+      if (annotationConsumption && !annotationsSettled) {
+        rememberNativeChatPtyAnnotationRetry(annotationConsumption, pendingId, text)
       }
       emitNativeChatMessageSent({
         agent: args.agent,

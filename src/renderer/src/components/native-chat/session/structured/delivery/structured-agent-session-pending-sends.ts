@@ -45,6 +45,8 @@ export type StructuredAgentSessionPendingSend = {
    *  reply under, or null if it took none. Its reply strip returns only while nothing has decided
    *  the chat's reply since; otherwise the words keep their quote. */
   replyCustody?: () => number | null
+  /** Fires right before the send RPC leaves the renderer with the final prepared body. */
+  onIssued?: (body: ReturnType<typeof structuredAgentSessionSendBody>) => void
 }
 
 type SessionSends = {

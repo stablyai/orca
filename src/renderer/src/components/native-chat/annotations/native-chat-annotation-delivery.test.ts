@@ -1,7 +1,15 @@
 // @vitest-environment happy-dom
 import { beforeEach, afterEach, expect, it, vi } from 'vitest'
 import { act, renderHook } from '@testing-library/react'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalRenderItem,
+  AgentJournalSubmission
+} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  agentSessionSendBodyFingerprint,
+  structuredAgentSessionSendBody
+} from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 
 let scope = ''
 let scopeIndex = 0
@@ -28,8 +36,9 @@ async function open() {
       restoreNativeChatAnnotationMessage(scope, messageId, text),
     reconcile: (
       submissions: AgentJournalSubmission[],
-      cards: { messageId: string; state: 'waiting' | 'returned' }[] = []
-    ) => reconcileNativeChatAnnotationDeliveries(scope, { submissions, cards }),
+      cards: { messageId: string; state: 'waiting' | 'returned'; text?: string }[] = [],
+      journalItems?: AgentJournalRenderItem[]
+    ) => reconcileNativeChatAnnotationDeliveries(scope, { submissions, cards, journalItems }),
     stored: nativeChatAnnotationStorage(scope),
     useDelivery: useNativeChatAnnotationDelivery
   }
@@ -313,4 +322,111 @@ it('bounds failed cleanup attempts while mounted and retries after the user rest
   expect(context.stored.read()).toEqual({ notes: [] })
   expect(context.store.getSnapshot().persistenceError).toBeUndefined()
   hook.unmount()
+})
+
+it('releases an unissued renderer-only reservation on reload while keeping issued deliveries waiting', async () => {
+  const first = await open()
+  first.store.add(anchor, 'Unissued note.')
+  const prepared = first.prepare('Waiting behind predecessor.')
+  expect(prepared.reserve('unissued-send', { unissued: true })).toBe(true)
+  expect(first.store.getSnapshot().notes).toEqual([])
+
+  vi.resetModules()
+  const reopened = await open()
+  reopened.reconcile([], [])
+  expect(reopened.store.getSnapshot().notes.map((n) => n.comment)).toEqual(['Unissued note.'])
+
+  // Once marked issued, a reload still waits for host cards or submissions.
+  const second = reopened.prepare('Issued send.')
+  expect(second.reserve('issued-send', { unissued: true })).toBe(true)
+  expect(second.markIssued('issued-send')).toBe(true)
+  vi.resetModules()
+  const afterIssuedReload = await open()
+  afterIssuedReload.reconcile([], [])
+  expect(afterIssuedReload.store.getSnapshot().notes).toEqual([])
+})
+
+it('preserves original annotations when a queued card edit removes the annotation block', async () => {
+  const sessionId = 'queue-edit-session'
+  const context = await open()
+  context.store.add(anchor, 'Keep me if edited out.')
+  const prepared = context.prepare('Original prompt.')
+  const originalBody = structuredAgentSessionSendBody(prepared.text, [])
+  const originalFp = agentSessionSendBodyFingerprint(sessionId, originalBody)
+  expect(prepared.reserve('queue-send', { payloadFingerprint: originalFp })).toBe(true)
+  expect(context.store.getSnapshot().notes).toEqual([])
+
+  // Editing the waiting card to strip the annotation block immediately restores the annotations.
+  context.reconcile(
+    [],
+    [{ messageId: 'queue-send', state: 'waiting', text: 'Edited prompt only.' }]
+  )
+  expect(context.store.getSnapshot().notes.map((n) => n.comment)).toEqual([
+    'Keep me if edited out.'
+  ])
+
+  // Accepting the edited card with the new fingerprint and body must not consume original annotations.
+  const editedBody = structuredAgentSessionSendBody('Edited prompt only.', [])
+  const editedFp = agentSessionSendBodyFingerprint(sessionId, editedBody)
+  const acceptedItem: AgentJournalRenderItem = {
+    itemId: agentJournalSubmissionKey('provider-edited'),
+    revision: 1,
+    sequence: 10,
+    observedAt: 10,
+    body: editedBody
+  }
+  context.reconcile(
+    [
+      submission('accepted', {
+        clientMessageId: 'provider-edited',
+        queuedMessageId: 'queue-send',
+        payloadFingerprint: editedFp
+      })
+    ],
+    [],
+    [acceptedItem]
+  )
+  expect(context.stored.read().notes.map((n) => n.comment)).toEqual(['Keep me if edited out.'])
+  expect(context.store.getSnapshot().notes.map((n) => n.comment)).toEqual([
+    'Keep me if edited out.'
+  ])
+})
+
+it('consumes original annotations when a queued card edit keeps the annotation block intact', async () => {
+  const sessionId = 'queue-edit-kept-session'
+  const context = await open()
+  context.store.add(anchor, 'Delivered after typo fix.')
+  const prepared = context.prepare('Origina prompt.')
+  const originalFp = agentSessionSendBodyFingerprint(
+    sessionId,
+    structuredAgentSessionSendBody(prepared.text, [])
+  )
+  expect(prepared.reserve('queue-send', { payloadFingerprint: originalFp })).toBe(true)
+
+  const editedText = prepared.text.replace('Origina prompt.', 'Original prompt.')
+  const editedBody = structuredAgentSessionSendBody(editedText, [])
+  const editedFp = agentSessionSendBodyFingerprint(sessionId, editedBody)
+  context.reconcile([], [{ messageId: 'queue-send', state: 'waiting', text: editedText }])
+  expect(context.store.getSnapshot().notes).toEqual([])
+
+  const acceptedItem: AgentJournalRenderItem = {
+    itemId: agentJournalSubmissionKey('provider-kept'),
+    revision: 1,
+    sequence: 11,
+    observedAt: 11,
+    body: editedBody
+  }
+  context.reconcile(
+    [
+      submission('accepted', {
+        clientMessageId: 'provider-kept',
+        queuedMessageId: 'queue-send',
+        payloadFingerprint: editedFp
+      })
+    ],
+    [],
+    [acceptedItem]
+  )
+  expect(context.stored.read().notes).toEqual([])
+  expect(context.store.getSnapshot().notes).toEqual([])
 })
