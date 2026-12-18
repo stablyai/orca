@@ -53,6 +53,8 @@ export type AgentTeamsTerminalApi = {
   focusTerminal(handle: string): Promise<RuntimeTerminalFocus>
   closeTerminal(handle: string): Promise<RuntimeTerminalClose>
   showTerminal(handle: string): Promise<RuntimeTerminalShow>
+  /** Synchronous liveness check so dead non-leader split sources are skipped before spawning. */
+  isTerminalLive?(handle: string): boolean
 }
 
 export type TeamPane = {
@@ -73,6 +75,7 @@ export type AgentTeam = {
   sessionName: string
   windowIndex: string
   tmuxValue: string
+  defaultShell: string
   baseEnv: Record<string, string>
   panes: Map<string, TeamPane>
   /** Handles of teammates whose split is still starting; they belong to the team already. */
@@ -84,4 +87,5 @@ export type AgentTeam = {
     lastColumnPane: string | null
   } | null
   previouslyFocusedPane: string | null
+  queue: Promise<void>
 }

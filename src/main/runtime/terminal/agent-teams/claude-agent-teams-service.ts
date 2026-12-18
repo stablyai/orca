@@ -15,6 +15,30 @@ import type {
   TeamPane
 } from './claude-agent-teams-types'
 
+const UNSERIALIZED_TMUX_COMMANDS = new Set([
+  '-V',
+  '-v',
+  'show-options',
+  'show-option',
+  'show',
+  'list-clients',
+  'lsc',
+  'resize-pane',
+  'resizep',
+  'set-option',
+  'set',
+  'set-window-option',
+  'setw',
+  'set-hook',
+  'refresh-client',
+  'attach-session',
+  'detach-client',
+  'source-file',
+  'wait-for',
+  'has-session',
+  'has'
+])
+
 export class ClaudeAgentTeamsService {
   private readonly teams = new Map<string, AgentTeam>()
   private dispatcherPromise: Promise<ClaudeAgentTeamsTmuxDispatcher> | null = null
@@ -79,13 +103,19 @@ export class ClaudeAgentTeamsService {
       sessionName: 'orca',
       windowIndex: '0',
       tmuxValue,
+      defaultShell:
+        args.baseEnv.SHELL?.trim() ||
+        (process.platform === 'win32'
+          ? args.baseEnv.ComSpec?.trim() || 'cmd.exe'
+          : process.env.SHELL?.trim() || '/bin/sh'),
       baseEnv: env,
       panes: new Map([[leaderPane, leader]]),
       startingHandles: new Set(),
       paneOrder: [leaderPane],
       nextPaneNumber: 2,
       mainVertical: null,
-      previouslyFocusedPane: null
+      previouslyFocusedPane: null,
+      queue: Promise.resolve()
     })
     return { teamId, token, leaderPane, env }
   }
@@ -134,10 +164,21 @@ export class ClaudeAgentTeamsService {
     api: AgentTeamsTerminalApi
   ): Promise<AgentTeamsTmuxCompatResponse> {
     try {
-      const team = this.resolveTeam(request)
+      const team = this.resolveAuthorizedTeam(request)
       const { command, args } = splitTmuxCommand(request.argv)
       const dispatcher = await this.getDispatcher()
-      const stdout = await dispatcher.dispatch(team, command, args, request.envPane, api)
+      const run = async (): Promise<string> => {
+        if (this.teams.get(request.teamId) !== team) {
+          throw new Error('stale or unauthorized agent team')
+        }
+        if (!team.panes.has(request.envPane)) {
+          throw new Error(`unknown pane: ${request.envPane}`)
+        }
+        return await dispatcher.dispatch(team, command, args, request.envPane, api)
+      }
+      const stdout = UNSERIALIZED_TMUX_COMMANDS.has(command)
+        ? await run()
+        : await this.enqueueTeamCommand(team, run)
       return { ok: true, stdout, stderr: '', exitCode: 0 }
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error)
@@ -145,14 +186,20 @@ export class ClaudeAgentTeamsService {
     }
   }
 
-  private resolveTeam(request: AgentTeamsTmuxCompatRequest): AgentTeam {
+  private resolveAuthorizedTeam(request: AgentTeamsTmuxCompatRequest): AgentTeam {
     const team = this.teams.get(request.teamId)
     if (!team || team.token !== request.token) {
       throw new Error('stale or unauthorized agent team')
     }
-    if (!team.panes.has(request.envPane)) {
-      throw new Error(`unknown pane: ${request.envPane}`)
-    }
     return team
+  }
+
+  private enqueueTeamCommand<T>(team: AgentTeam, run: () => Promise<T>): Promise<T> {
+    const next = team.queue.then(run, run)
+    team.queue = next.then(
+      () => undefined,
+      () => undefined
+    )
+    return next
   }
 }
