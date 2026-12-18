@@ -404,6 +404,10 @@ const TYPECHECK_INPUTS = [
   {
     config: 'src/packages/process-host/tsconfig.test.json',
     inputs: ['src/packages/process-host/']
+  },
+  {
+    config: 'src/packages/quibo/tsconfig.test.json',
+    inputs: ['src/packages/quibo/']
   }
 ]
 const TYPECHECK_ALL_PREFIXES = ['src/packages/', 'src/types/', 'config/tsconfig', 'tsconfig.json']
