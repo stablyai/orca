@@ -10,6 +10,7 @@ import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-o
 import type { WechatPollState } from '../../shared/connector-bot-wechat-contract'
 import type { Automation } from '../../shared/automations/automation-definition'
 import type { AutomationRunEvent } from '../../shared/automation-event-triggers'
+import type { WechatAutomationGate } from './wechat-bridge'
 
 export type WechatHostServiceDeps = {
   userDataPath: string
@@ -25,7 +26,11 @@ export type WechatHostServiceDeps = {
   onStateChanged?: () => void
   /** The host's automations and its run path, so wechat.message rules run on this host. */
   automations?: () => readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
-  runForEvent?: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
+  runForEvent?: (
+    automationId: string,
+    event: AutomationRunEvent,
+    gate?: WechatAutomationGate
+  ) => Promise<unknown>
   /** Test hooks: retry pacing only; the base URL comes from each credential. */
   connectRetryBaseMs?: number
   outboxRetryBaseMs?: number

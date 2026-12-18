@@ -154,10 +154,14 @@ export type EventStartGate = {
   created(run: AutomationRun): void
 }
 
+/** A connector's live-binding check: a source revoked after the event was submitted must stop
+ *  the run before it starts, even while the lane waits. */
+export type EventBindingGate = { live: () => boolean }
+
 /** The event was a message the bot answered: its turn, in this chat, ran it instead of a run of its own. */
 export type EventInTurn = { inTurn: { worktreeId: string; sessionId: string } | null }
 
-export type EventRunOptions = EventStartGate | EventInTurn
+export type EventRunOptions = EventStartGate | EventInTurn | EventBindingGate
 
 type EventAdmission = {
   run: AutomationRun
@@ -174,8 +178,16 @@ export async function runForEvent(
   if (gate && 'inTurn' in gate) {
     return await recordRunInTurn(ctx, automationId, event, gate.inTurn)
   }
+  // A binding gate carries no reserve of its own: re-check it at admission so a revoked source
+  // cannot start a run that was queued while the link was still live.
+  if (gate && 'live' in gate && !gate.live()) {
+    return null
+  }
   // Admit one event at a time, so two on one subject cannot both miss the run to fold into.
-  const admitted = await ctx.inLane(automationId, () => admitEvent(ctx, automationId, event, gate))
+  const startGate = gate && 'reserve' in gate ? gate : undefined
+  const admitted = await ctx.inLane(automationId, () =>
+    admitEvent(ctx, automationId, event, startGate)
+  )
   if (!admitted?.launch) {
     return admitted?.run ?? null
   }
@@ -215,7 +227,8 @@ async function admitEvent(
   if (repeated) {
     return { run: repeated }
   }
-  const reserved = refusal || !gate ? null : await gate.reserve(automation)
+  const startGate = gate && 'reserve' in gate ? gate : undefined
+  const reserved = refusal || !startGate ? null : await startGate.reserve(automation)
   if (reserved && !('event' in reserved)) {
     return null
   }
@@ -227,7 +240,7 @@ async function admitEvent(
     reserved?.runId
   )
   if (reserved) {
-    gate?.created(run)
+    startGate?.created(run)
   }
   return { run, launch: { automation, target } }
 }

@@ -33,8 +33,16 @@ export type WechatBridgeDeps = {
   outboxRetryBaseMs?: number
   /** The host's automations, so a wechat.message rule can be matched and run locally. */
   automations?: () => readonly Pick<Automation, 'id' | 'enabled' | 'bot' | 'on'>[]
-  runForEvent?: (automationId: string, event: AutomationRunEvent) => Promise<unknown>
+  runForEvent?: (
+    automationId: string,
+    event: AutomationRunEvent,
+    gate?: WechatAutomationGate
+  ) => Promise<unknown>
 }
+
+/** The runtime's admission re-check: a binding revoked after the bridge submitted must stop
+ *  the event before a run starts. */
+export type WechatAutomationGate = { live: () => boolean }
 
 /** The bridge only needs the router's shape; kept loose so tests can stub it. */
 type WechatRouterLike = {
@@ -195,8 +203,10 @@ export class WechatBridge {
         wechatBotId: app.wechatBotId,
         reason: delivery.reason
       })
+      // A refused start admits no conversation, so its message must not run automations either.
+      return 'refused'
     }
-    return delivery.outcome === 'refused' ? 'refused' : 'admitted'
+    return 'admitted'
   }
 
   /** A wechat.message rule this bot owns: the admitted message is its event, run like any
@@ -239,7 +249,11 @@ export class WechatBridge {
           actorId: routed.message.fromUserId,
           ...(routed.message.text ? { text: routed.message.text } : {})
         }
-        await run(automation.id, event)
+        await run(automation.id, event, {
+          live: () =>
+            (this.botGenerations.get(routed.app.wechatBotId) ?? 0) === generation &&
+            this.deps.listConnectedBotIds().includes(routed.app.wechatBotId)
+        })
           .then(() => {
             this.triggerRetries.delete(`${routed.app.wechatBotId}:${automation.id}:${event.key}`)
           })
@@ -297,7 +311,11 @@ export class WechatBridge {
           return
         }
         void this.deps
-          .runForEvent?.(automationId, event)
+          .runForEvent?.(automationId, event, {
+            live: () =>
+              (this.botGenerations.get(wechatBotId) ?? 0) === generation &&
+              this.deps.listConnectedBotIds().includes(wechatBotId)
+          })
           .then(() => {
             this.triggerRetries.delete(retryKey)
           })
@@ -317,7 +335,9 @@ export class WechatBridge {
     contextToken: string | undefined,
     delivery: { outcome: string }
   ): void {
-    if (delivery.outcome === 'refused' || !client) {
+    // The receipt is a reply to the inbound message: without its context token the send would
+    // leave the reply-only contract, so a token-less message gets no acknowledgment.
+    if (delivery.outcome === 'refused' || !client || !contextToken) {
       return
     }
     void client

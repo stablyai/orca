@@ -5,12 +5,16 @@
 import { createCipheriv, createHash, randomBytes } from 'node:crypto'
 import { createDecipheriv } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 
 /** The iLink gateway every bot token talks to. */
 export const WECHAT_ILINK_BASE_URL = 'https://ilinkai.weixin.qq.com'
+
+/** The outbound media ceiling: iLink rejects larger uploads, and the host must not buffer one
+ *  first. 64 MiB covers the protocol's media classes with headroom. */
+export const WECHAT_UPLOAD_MAX_BYTES = 64 * 1024 * 1024
 
 /** The CDN that stores uploaded media; distinct from the API gateway. */
 export const WECHAT_CDN_BASE_URL = 'https://novac2c.cdn.weixin.qq.com/c2c'
@@ -107,6 +111,14 @@ const SendMessageRespSchema = lazyZodSchema(() =>
   })
 )
 type SendMessageResp = z.infer<typeof SendMessageRespSchema>
+
+/** A sendmessage success must be an object: an HTTP 200 body of `[]` or null carries no
+ *  acceptance, and both send paths must not read it as one. */
+function validateSendMessageResp(parsed: unknown): void {
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new WechatApiError('sendMessage: unreadable response')
+  }
+}
 
 export type WeixinMessage = z.infer<typeof WeixinMessageSchema>
 export type GetUpdatesResponse = z.infer<typeof GetUpdatesRespSchema>
@@ -214,7 +226,7 @@ export class WechatApiClient {
     const resp = await this.post<SendMessageResp>(
       'ilink/bot/sendmessage',
       this.buildMessageBody(toUserId, [{ type: 1, text_item: { text } }], contextToken),
-      { timeoutMs: this.timeoutMs, label: 'sendMessage' }
+      { timeoutMs: this.timeoutMs, label: 'sendMessage', validate: validateSendMessageResp }
     )
     const failed =
       (resp.ret !== undefined && resp.ret !== 0) ||
@@ -301,7 +313,7 @@ export class WechatApiClient {
       const resp = await this.post<SendMessageResp>(
         'ilink/bot/sendmessage',
         this.buildMessageBody(toUserId, [item], contextToken),
-        { timeoutMs: this.timeoutMs, label: 'sendItems' }
+        { timeoutMs: this.timeoutMs, label: 'sendItems', validate: validateSendMessageResp }
       )
       // iLink signals failure with either `ret` or `errcode` depending on the endpoint; treat any
       // nonzero as an error so a session-timeout (-14) never masquerades as an empty send.
@@ -326,7 +338,20 @@ export class WechatApiClient {
     label: string
     abortSignal?: AbortSignal
   }): Promise<WechatUploadedMedia> {
+    // Bound the read itself: a huge file must not be buffered before iLink can reject it, and a
+    // file that grows after the stat check is still capped by the read limit.
+    const statResult = await stat(params.filePath)
+    if (statResult.size > WECHAT_UPLOAD_MAX_BYTES) {
+      throw new WechatApiError(
+        `${params.label}: file too large (${statResult.size} > ${WECHAT_UPLOAD_MAX_BYTES} bytes)`
+      )
+    }
     const plaintext = await readFile(params.filePath)
+    if (plaintext.length > WECHAT_UPLOAD_MAX_BYTES) {
+      throw new WechatApiError(
+        `${params.label}: file too large (${plaintext.length} > ${WECHAT_UPLOAD_MAX_BYTES} bytes)`
+      )
+    }
     const rawsize = plaintext.length
     const rawfilemd5 = createHash('md5').update(plaintext).digest('hex')
     const filesize = aesEcbPaddedSize(rawsize)
