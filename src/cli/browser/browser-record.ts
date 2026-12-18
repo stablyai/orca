@@ -1,7 +1,8 @@
-import { existsSync, statSync } from 'node:fs'
+import { statSync } from 'node:fs'
 import { dirname, extname } from 'node:path'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalPositiveIntegerFlag, getRequiredStringFlag } from '../arguments/flags'
+import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { printResult } from '../output/command-result-output'
 import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
 import { RuntimeClientError } from '../runtime/connection/types'
@@ -17,11 +18,12 @@ export const BROWSER_RECORD_HANDLERS: Record<string, CommandHandler> = {
     const command = buildRecordStartCommand(flags, cwd, client.isRemote)
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<RecordStartResult>('browser.exec', { command, ...target })
+    const stop = buildRecordStopHint(target.page, client.environmentSelector)
     printResult(
       result,
       json,
       (v) =>
-        `Recording at ${v.fps} fps to ${v.path}${client.isRemote ? ' on the Orca host' : ''}. Run orca record stop to save it.`
+        `Recording at ${v.fps} fps to ${v.path}${client.isRemote ? ' on the Orca host' : ''}. Run ${stop} to save it.`
     )
   },
   'record stop': async ({ flags, client, cwd, json }) => {
@@ -59,7 +61,7 @@ export function buildRecordStartCommand(
     throw new RuntimeClientError('invalid_argument', '--path must end in .webm or .mp4')
   }
   // agent-browser starts anyway and only fails at stop, after the take is lost.
-  if (!isRemote && !existsSync(dirname(path))) {
+  if (!isRemote && !statSync(dirname(path), { throwIfNoEntry: false })?.isDirectory()) {
     throw new RuntimeClientError('invalid_argument', `Folder does not exist: ${dirname(path)}`)
   }
   const fps = getOptionalPositiveIntegerFlag(flags, 'fps')
@@ -71,6 +73,18 @@ export function buildRecordStartCommand(
     quoteForParseShellArgs(path),
     ...(fps === undefined ? [] : [`--fps ${fps}`]),
     ...(flags.has('cursor') ? ['--cursor'] : [])
+  ].join(' ')
+}
+
+// The take lives in the page's session, so stop must reach the same page even if the routed tab moves.
+export function buildRecordStopHint(
+  page: string | undefined,
+  environment: string | null | undefined
+): string {
+  return [
+    'orca record stop',
+    ...(page === undefined ? [] : [`--page ${quoteCliCommandArgument(page)}`]),
+    ...(!environment ? [] : [`--environment ${quoteCliCommandArgument(environment)}`])
   ].join(' ')
 }
 
