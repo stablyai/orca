@@ -92,6 +92,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     limit: '--limit <n>            Maximum matching workspaces (default 50)'
   },
   'worktree create': {
+    'mute-notifications':
+      '--mute-notifications   Mute the new workspace: no banners, sounds, phone pushes or tray dot',
     branch: '--branch <name>        Git branch name to use instead of the prefixed default',
     reference:
       '--reference <url-or-jira-key> Attach an issue/review URL or Jira key; repeat for several',
@@ -224,7 +226,10 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
   },
   'worktree set': {
     unread: '--unread               Mark the workspace unread in the sidebar',
-    read: '--read                 Mark the workspace read, clearing the unread dot'
+    read: '--read                 Mark the workspace read, clearing the unread dot',
+    'mute-notifications':
+      '--mute-notifications   Mute banners, sounds, phone pushes and tray dot for the workspace',
+    'unmute-notifications': "--unmute-notifications Turn the workspace's notifications back on"
   },
   search: {
     query: '--query <text>         Search text; also accepted as the positional argument',
