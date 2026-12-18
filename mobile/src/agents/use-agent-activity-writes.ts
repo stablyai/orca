@@ -67,7 +67,10 @@ export async function sendAgentActivity(
 }
 
 // The RPC applies one cutoff to every pane in a batch. A later turn on another pane is not evidence of a view.
-function activityBatches(rows: readonly AgentListRow[], change: AgentActivityChange) {
+function* activityBatches(
+  rows: readonly AgentListRow[],
+  change: AgentActivityChange
+): Generator<[number | undefined, string[]]> {
   const batches = new Map<number | undefined, string[]>()
   for (const row of rows) {
     // Match withFallbackActivity even when a session boundary postdates the last event.
@@ -79,7 +82,11 @@ function activityBatches(rows: readonly AgentListRow[], change: AgentActivityCha
     keys.push(row.entry.agent.paneKey)
     batches.set(cutoff, keys)
   }
-  return batches
+  for (const [cutoff, keys] of batches) {
+    for (let start = 0; start < keys.length; start += PANE_KEYS_PER_REQUEST) {
+      yield [cutoff, keys.slice(start, start + PANE_KEYS_PER_REQUEST)]
+    }
+  }
 }
 
 /**

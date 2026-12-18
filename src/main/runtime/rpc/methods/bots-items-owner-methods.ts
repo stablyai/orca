@@ -202,6 +202,19 @@ const MARK = defineMethod({
   params: BotItemsOwnerMark,
   handler: async (params, context) => {
     ownerActor(context)
+    const mobile = context.callerScope?.kind === 'mobile'
+    const writes = mobile ? Object.entries(params.marks) : []
+    if (
+      mobile &&
+      (params.clearedThrough !== undefined ||
+        params.prune !== undefined ||
+        writes.length !== 1 ||
+        writes.some(
+          ([, mark]) => !mark?.cleared || mark.seen !== undefined || mark.unread !== undefined
+        ))
+    ) {
+      throw new Error('mobile_item_clear_required')
+    }
     // An item this call writes is the caller's to decide: never pruned in the same call.
     const prune = (params.prune ?? []).filter((uid) => !Object.hasOwn(params.marks, uid))
     return withBotItemMarkWrites(params.botId, async () => {
@@ -212,12 +225,24 @@ const MARK = defineMethod({
       const savedMarks = saved ? itemMarksOf(context, saved) : {}
       const marked = prune.filter((uid) => Object.hasOwn(savedMarks, uid))
       const host = context.runtime.botItems
-      const read = marked.length > 0 ? await readBotItemMarkFacts(host, params.botId, marked) : null
+      const verify = mobile ? writes.map(([uid]) => uid) : marked
+      const read = verify.length > 0 ? await readBotItemMarkFacts(host, params.botId, verify) : null
       let verified = marked.length === 0
       const bot = await context.runtime.bots.update(params.botId, (current) => {
         // Checked at the write: an item written while this waited (unsnoozed, back in Needs you) may no longer be
         // as read. Snoozes are told by the clock now.
         const facts = currentBotItemMarkFacts(read, host)
+        for (const [uid, mark] of writes) {
+          const item = facts?.get(uid)
+          if (
+            !item ||
+            item.status !== 'needs_you' ||
+            !mark?.cleared ||
+            mark.cleared > item.othersLastEventId
+          ) {
+            throw new Error('mobile_item_clear_unverified')
+          }
+        }
         verified ||= facts !== null
         // Pruned before the merge, so past the cap a mark that no longer decides anything makes room, not an
         // older one that still does. The call's own writes are never pruned, so nothing else changes.
