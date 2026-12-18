@@ -15,7 +15,10 @@ export function hostedReviewLabel(review: Pick<HostedReviewInfo, 'provider' | 'n
 }
 
 export function formatHostedReviewHeaderLabel(
-  review: Pick<HostedReviewInfo, 'provider' | 'number' | 'state' | 'status' | 'checksSummary'>,
+  review: Pick<
+    HostedReviewInfo,
+    'provider' | 'number' | 'state' | 'inMergeQueue' | 'status' | 'checksSummary'
+  >,
   t: Translate = translate
 ): string {
   const label = hostedReviewLabel(review)
@@ -27,6 +30,9 @@ export function formatHostedReviewHeaderLabel(
   }
   if (review.state === 'closed') {
     return `${label} · ${t('browser.newTab.state.closed', 'Closed')}`
+  }
+  if (review.state === 'open' && review.inMergeQueue) {
+    return `${label} · ${t('browser.newTab.state.inMergeQueue', 'In merge queue')}`
   }
   const outcome = review.status
     ? getProviderChecksOutcome(review.checksSummary, review.status)

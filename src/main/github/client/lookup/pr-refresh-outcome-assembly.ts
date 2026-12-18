@@ -74,6 +74,7 @@ export function assemblePRRefreshFoundOutcome(args: {
               : data.mergeQueueRequired
           }
         : {}),
+      ...(data.inMergeQueue !== undefined ? { inMergeQueue: data.inMergeQueue } : {}),
       ...(mergeMethodSettings ? { mergeMethodSettings } : {}),
       ...(viewerCanMerge !== undefined ? { viewerCanMerge } : {}),
       ...(data.mergeStateStatus !== undefined ? { mergeStateStatus: data.mergeStateStatus } : {}),

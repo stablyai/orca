@@ -37,6 +37,7 @@ export type WorktreeCardPrDisplay =
       number: number
       title: string
       state?: HostedReviewInfo['state']
+      inMergeQueue?: HostedReviewInfo['inMergeQueue']
       url?: string
       status?: HostedReviewInfo['status']
       checksSummary?: HostedReviewInfo['checksSummary']

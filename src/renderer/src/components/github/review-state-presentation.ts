@@ -1,4 +1,10 @@
-import { GitMerge, GitPullRequestClosed, GitPullRequestDraft, type LucideIcon } from 'lucide-react'
+import {
+  GitMerge,
+  GitPullRequestArrow,
+  GitPullRequestClosed,
+  GitPullRequestDraft,
+  type LucideIcon
+} from 'lucide-react'
 import type {
   CheckStatus,
   ProviderCheckSummary
@@ -14,6 +20,7 @@ export type ReviewStateForDisplay = HostedReviewState | 'unknown' | null | undef
 
 export type ReviewIconToneInput = {
   state?: HostedReviewState
+  inMergeQueue?: boolean
   status?: CheckStatus
   checksSummary?: ProviderCheckSummary
 }
@@ -33,7 +40,10 @@ export const DRAFT_REVIEW_STATE_TONE =
 export const CLOSED_REVIEW_STATE_TONE =
   'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300'
 
-export function getReviewStateTone(state: ReviewStateForDisplay): string {
+export const QUEUED_REVIEW_STATE_TONE =
+  'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+
+export function getReviewStateTone(state: ReviewStateForDisplay, inMergeQueue?: boolean): string {
   if (state === 'merged') {
     return MERGED_REVIEW_STATE_TONE
   }
@@ -44,13 +54,16 @@ export function getReviewStateTone(state: ReviewStateForDisplay): string {
     return CLOSED_REVIEW_STATE_TONE
   }
   if (state === 'open') {
-    return OPEN_REVIEW_STATE_TONE
+    return inMergeQueue ? QUEUED_REVIEW_STATE_TONE : OPEN_REVIEW_STATE_TONE
   }
   return 'border-border bg-background text-muted-foreground'
 }
 
 // Encode state in the glyph too; failing checks must not make a draft PR look closed.
-export function getReviewStateIcon(state: ReviewStateForDisplay): LucideIcon | null {
+export function getReviewStateIcon(
+  state: ReviewStateForDisplay,
+  inMergeQueue?: boolean
+): LucideIcon | null {
   if (state === 'merged') {
     return GitMerge
   }
@@ -59,6 +72,9 @@ export function getReviewStateIcon(state: ReviewStateForDisplay): LucideIcon | n
   }
   if (state === 'draft') {
     return GitPullRequestDraft
+  }
+  if (state === 'open' && inMergeQueue) {
+    return GitPullRequestArrow
   }
   return null
 }
@@ -78,7 +94,11 @@ export function getReviewChecksTone(status: CheckPresentationOutcome | undefined
 }
 
 export function getCheckTone(review: ReviewIconToneInput): string | null {
-  if ((review.state && review.state !== 'open') || (!review.state && review.status === 'success')) {
+  if (
+    (review.state && review.state !== 'open') ||
+    (review.state === 'open' && review.inMergeQueue) ||
+    (!review.state && review.status === 'success')
+  ) {
     return null
   }
   return getReviewChecksTone(
@@ -86,12 +106,14 @@ export function getCheckTone(review: ReviewIconToneInput): string | null {
   )
 }
 
-export function getStateTone(state: HostedReviewState | undefined): string {
+export function getStateTone(state: HostedReviewState | undefined, inMergeQueue?: boolean): string {
   if (state === 'merged') {
     return 'text-purple-600/70 dark:text-purple-400/80'
   }
   if (state === 'open') {
-    return 'text-emerald-600 dark:text-emerald-500/80'
+    return inMergeQueue
+      ? 'text-amber-600 dark:text-amber-400'
+      : 'text-emerald-600 dark:text-emerald-500/80'
   }
   return 'text-muted-foreground/80 dark:text-muted-foreground/75'
 }
@@ -100,5 +122,7 @@ export function getReviewIconTone(
   review: ReviewIconToneInput,
   { showChecks = true }: { showChecks?: boolean } = {}
 ): string {
-  return (showChecks ? getCheckTone(review) : null) ?? getStateTone(review.state)
+  return (
+    (showChecks ? getCheckTone(review) : null) ?? getStateTone(review.state, review.inMergeQueue)
+  )
 }

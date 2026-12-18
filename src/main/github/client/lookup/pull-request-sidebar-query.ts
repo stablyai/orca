@@ -24,6 +24,7 @@ const sidebarFields = (withWorkflowRun: boolean): string => `{
       ${prCheckRollupFields(undefined, false, withWorkflowRun)}
       stack { number size baseRefName }
       stackEntry { position }
+      mergeQueueEntry { state }
 }`
 
 const sidebarQuery = (
@@ -66,7 +67,8 @@ const pullRequestSchema = lazyZodSchema(() =>
     headRepository: z.object({ name: z.string() }).nullable(),
     commits: z.unknown(),
     stack: z.unknown().optional(),
-    stackEntry: z.unknown().optional()
+    stackEntry: z.unknown().optional(),
+    mergeQueueEntry: z.object({ state: z.string() }).nullable().optional()
   })
 )
 const stackSchema = lazyZodSchema(() =>
@@ -198,12 +200,16 @@ export async function parsePullRequestSidebarResponse(
   const stackErrors = errors.filter(
     ({ path }) => path?.[2] === 'stack' || path?.[2] === 'stackEntry'
   )
+  const mergeQueueErrors = errors.filter(({ path }) => path?.[2] === 'mergeQueueEntry')
   if (
     errors.some(
       ({ path }) =>
         path?.[0] !== 'repository' ||
         path[1] !== 'pullRequest' ||
-        (path[2] !== 'stack' && path[2] !== 'stackEntry' && path[2] !== 'commits')
+        (path[2] !== 'stack' &&
+          path[2] !== 'stackEntry' &&
+          path[2] !== 'mergeQueueEntry' &&
+          path[2] !== 'commits')
     )
   ) {
     if (response.failure) {
@@ -237,13 +243,18 @@ export async function parsePullRequestSidebarResponse(
   const validStack = stack.success && entry.success && entry.data.position <= stack.data.size
   const stackMetadataChecked =
     stackErrors.length === 0 && ((pr.stack === null && pr.stackEntry === null) || validStack)
-  const { commits: _commits, stackEntry: _stackEntry, ...metadata } = pr
+  const { commits: _commits, stackEntry: _stackEntry, mergeQueueEntry, ...metadata } = pr
+  const inMergeQueue =
+    mergeQueueErrors.length === 0 && mergeQueueEntry !== undefined
+      ? mergeQueueEntry !== null
+      : undefined
   return {
     ...metadata,
     baseRefOid: pr.baseRefOid ?? undefined,
     headRefOid: pr.headRefOid ?? undefined,
     statusCheckRollup: statusCheckRollup ?? [],
     checksUnavailable: statusCheckRollup === undefined,
+    ...(inMergeQueue !== undefined ? { inMergeQueue } : {}),
     stackMetadataChecked,
     stack:
       stackMetadataChecked && validStack

@@ -1,5 +1,5 @@
 import React from 'react'
-import { Ellipsis, GitMerge, Link, RefreshCw } from 'lucide-react'
+import { Ellipsis, Link, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -15,7 +15,8 @@ import {
 import type { HostedReviewInfo as ChecksPanelReview } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import type { ChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import { useTranslate } from '@/i18n/use-translate'
-import { PullRequestIcon, prStateColor } from './check-presentation'
+import { prStateColor } from './check-presentation'
+import { ReviewIcon as HostedReviewIcon } from '@/components/github/review-status-icon'
 import { HostedReviewUnlinkMenuItem } from '@/components/source-control/HostedReviewUnlinkMenuItem'
 
 type ChecksPanelReviewHeaderProps = {
@@ -41,7 +42,7 @@ export function ChecksPanelReviewHeader({
 }: ChecksPanelReviewHeaderProps): React.JSX.Element {
   const t = useTranslate()
   const reviewNumberLabel = review.provider === 'gitlab' ? `!${review.number}` : `#${review.number}`
-  const ReviewIcon = review.provider === 'gitlab' ? GitMerge : PullRequestIcon
+  const isQueued = review.state === 'open' && review.inMergeQueue === true
   const reviewHostLabel = review.provider === 'gitlab' ? 'GitLab' : 'GitHub'
   const moreActionsLabel =
     review.provider === 'gitlab'
@@ -62,7 +63,12 @@ export function ChecksPanelReviewHeader({
 
   return (
     <div className="flex items-center gap-2">
-      <ReviewIcon className="size-4 text-muted-foreground shrink-0" />
+      <HostedReviewIcon
+        review={review}
+        className="size-4 shrink-0"
+        showChecks={false}
+        aria-hidden="true"
+      />
       <button
         type="button"
         className="rounded px-0.5 text-[12px] font-semibold text-foreground underline decoration-border underline-offset-2 hover:text-foreground hover:decoration-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
@@ -74,10 +80,10 @@ export function ChecksPanelReviewHeader({
       <span
         className={cn(
           'text-[9px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded border',
-          prStateColor(review.state)
+          prStateColor(review.state, review.inMergeQueue)
         )}
       >
-        {review.state}
+        {isQueued ? t('browser.newTab.state.queued', 'queued') : review.state}
       </span>
       <div className="flex-1" />
       <button

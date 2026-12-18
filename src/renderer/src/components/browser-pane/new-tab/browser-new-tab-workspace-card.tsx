@@ -126,7 +126,7 @@ function LinkedItemRow({
           <span
             className={cn(
               'inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-2xs font-medium',
-              getReviewStateTone(live.state)
+              getReviewStateTone(live.state, live.inMergeQueue)
             )}
           >
             {reviewState}
