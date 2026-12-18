@@ -63,23 +63,29 @@ function stampEntry(info: BigIntStats, exact: boolean): Entry {
   }
 }
 
-export function sameCheckoutStamp(a?: CheckoutStamp, b?: CheckoutStamp): boolean {
-  if (!a || !b) {
-    return a === b
+export function compareCheckoutStamps(
+  before?: CheckoutStamp,
+  after?: CheckoutStamp
+): 'stable' | 'changed' | 'confirm' {
+  if (!before || !after) {
+    return before === after ? 'stable' : 'changed'
   }
-  if (a.size !== b.size) {
-    return false
+  if (before.size !== after.size) {
+    return 'changed'
   }
-  for (const [path, before] of a) {
-    const after = b.get(path)
-    if (!after || before.key !== after.key) {
-      return false
+  let confirm = false
+  for (const [path, entry] of before) {
+    const next = after.get(path)
+    if (!next || entry.key !== next.key) {
+      return 'changed'
     }
-    // A directory rename changes ctime alone. Child activity, such as index.lock, also
-    // changes mtime and can legitimately affect more than one directory in the chain.
-    if (before.changed !== after.changed && before.modified === after.modified) {
-      return false
+    if (entry.modified !== next.modified) {
+      // A rename also changes the parent. Ignore isolated writes in shared ancestors.
+      const parent = dirname(path)
+      confirm ||= before.get(parent)?.modified !== after.get(parent)?.modified
+    } else if (entry.changed !== next.changed) {
+      return 'changed'
     }
   }
-  return true
+  return confirm ? 'confirm' : 'stable'
 }

@@ -1,4 +1,5 @@
 import { isDeepStrictEqual } from 'node:util'
+import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import {
@@ -20,6 +21,14 @@ export const BRANCH_SNAPSHOT_MAX_BYTES = 64 * 1024 * 1024
 export type BranchRefSnapshot = {
   refs: readonly BranchRef[]
 }
+
+export type BranchSearchPage = {
+  page: BaseRefSearchResult[]
+  project: (ref: BranchRef) => BaseRefSearchResult | null
+  limit: number
+}
+
+export type BranchCaptureEvidence = BranchRefSnapshot | BranchSearchPage | string[]
 
 export type BranchSnapshotRetention = {
   reserve(bytes: number): boolean
@@ -104,23 +113,28 @@ export async function readBranchRemoteNames(
 export async function matchesBranchCapture(
   path: string,
   git: BranchSnapshotGitOptions,
-  captured: BranchRefSnapshot | string[]
+  captured: BranchCaptureEvidence
 ): Promise<boolean> {
   if (Array.isArray(captured)) {
     return isDeepStrictEqual(captured, await readBranchRemoteNames(path, git))
   }
+  const rows = 'refs' in captured ? captured.refs : captured.page
+  const page = 'page' in captured ? captured : null
   let index = 0
   let matches = true
   await readBranchRefSnapshot(
     path,
     git,
     (ref) => {
-      matches &&= isDeepStrictEqual(ref, captured.refs[index++])
-      return !matches
+      const row = page ? page.project(ref) : ref
+      if (row) {
+        matches &&= isDeepStrictEqual(row, rows[index++])
+      }
+      return !matches || (page !== null && index >= page.limit)
     },
     0
   )
-  return matches && index === captured.refs.length
+  return matches && index === rows.length
 }
 
 async function readRefLines(

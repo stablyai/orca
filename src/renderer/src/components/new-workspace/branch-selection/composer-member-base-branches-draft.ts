@@ -1,4 +1,5 @@
 export type MemberDraft = {
+  expanded?: boolean
   memberBaseBranches?: Record<string, string>
   selectedGitMemberIds?: string[]
 }
@@ -24,7 +25,7 @@ export function getComposerMemberDraft(projectId: string | null | undefined): Me
   return (projectId && drafts.get(projectId)) || EMPTY_DRAFT
 }
 
-export function restoreComposerMemberDraft(projectId: string, draft: MemberDraft): void {
+export function setComposerMemberDraft(projectId: string, draft: MemberDraft): void {
   drafts.set(projectId, draft)
   emitChange()
 }
@@ -41,14 +42,12 @@ export function setComposerMemberBaseBranch(
   } else {
     delete next[memberId]
   }
-  drafts.set(projectId, { ...current, memberBaseBranches: next })
-  emitChange()
+  setComposerMemberDraft(projectId, { ...current, memberBaseBranches: next })
 }
 
 export function setComposerGitMembers(projectId: string, selectedGitMemberIds: string[]): void {
   const current = getComposerMemberDraft(projectId)
-  drafts.set(projectId, { ...current, selectedGitMemberIds })
-  emitChange()
+  setComposerMemberDraft(projectId, { ...current, selectedGitMemberIds })
 }
 
 export function clearComposerMemberBaseBranches(projectId: string | null | undefined): void {

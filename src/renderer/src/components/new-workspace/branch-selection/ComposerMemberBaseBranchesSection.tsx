@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useLayoutEffect, useMemo, useSyncExternalStore } from 'react'
 import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react'
 import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
 import type { ProjectMember } from '../../../../../shared/project/project-types'
@@ -16,13 +16,17 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   clearComposerMemberBaseBranches,
   getComposerMemberDraft,
-  restoreComposerMemberDraft,
   setComposerMemberBaseBranch,
+  setComposerMemberDraft,
   setComposerGitMembers,
   subscribeComposerMemberBaseBranches
 } from './composer-member-base-branches-draft'
 import { MemberBaseBranchPicker } from './MemberBaseBranchPicker'
-import { readMemberPreferences, saveMemberPreferences } from './composer-member-preferences'
+import {
+  readMemberPreferences,
+  reconcileMemberDraft,
+  saveMemberPreferences
+} from './composer-member-preferences'
 
 type ComposerMemberBaseBranchesSectionProps = {
   projectId: string | null | undefined
@@ -96,12 +100,12 @@ export function ComposerMemberBaseBranchesSection({
   }, [resolvedProject, anchorRepo, repoId])
 
   const activeProjectId = resolvedProject?.id ?? null
-  const [expanded, setExpanded] = useState(false)
   const drafts = useSyncExternalStore(
     subscribeComposerMemberBaseBranches,
     () => getComposerMemberDraft(activeProjectId),
     () => getComposerMemberDraft(null)
   )
+  const expanded = drafts.expanded ?? false
   const defaultPlaceholder = t('settings.project.members.defaultBasePlaceholder', 'Default')
   const local =
     !isVm &&
@@ -123,16 +127,19 @@ export function ComposerMemberBaseBranchesSection({
     if (!key || !activeProjectId) {
       return
     }
+    const memberIds = gitMembers.map((member) => member.id)
     if (emptyDraft) {
-      const { expanded: wasExpanded, ...saved } = readMemberPreferences(
-        key,
-        gitMembers.map((member) => member.id),
-        anchor?.id
-      )
-      setExpanded(wasExpanded)
-      restoreComposerMemberDraft(activeProjectId, saved)
+      setComposerMemberDraft(activeProjectId, readMemberPreferences(key, memberIds, anchor?.id))
     } else if (getComposerMemberDraft(activeProjectId) === drafts) {
-      saveMemberPreferences(key, { ...drafts, expanded })
+      const current = reconcileMemberDraft(drafts, memberIds, anchor?.id)
+      if (current !== drafts) {
+        setComposerMemberDraft(activeProjectId, {
+          ...current,
+          expanded: expanded || current.selectedGitMemberIds?.length === 0
+        })
+        return
+      }
+      saveMemberPreferences(key, { ...current, expanded })
     }
   }, [activeProjectId, anchor, drafts, emptyDraft, expanded, gitMembers, key])
 
@@ -151,7 +158,7 @@ export function ComposerMemberBaseBranchesSection({
         variant="ghost"
         size="toolbar"
         aria-expanded={expanded}
-        onClick={() => setExpanded((current) => !current)}
+        onClick={() => setComposerMemberDraft(activeProjectId, { ...drafts, expanded: !expanded })}
         className="w-full justify-between"
       >
         <span className="flex min-w-0 items-center gap-1.5">

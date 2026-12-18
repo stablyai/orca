@@ -17,6 +17,7 @@ import {
 } from '@/lib/workspace/creation/workspace-create-error-format'
 import { toast } from 'sonner'
 import { scheduleComposerCreateHandoff } from '@/lib/workspace/creation/composer-create-handoff'
+import { reconcileMemberDraft } from '@/components/new-workspace/branch-selection/composer-member-preferences'
 import { getComposerMemberDraft } from '@/components/new-workspace/branch-selection/composer-member-base-branches-draft'
 
 import type { ComposerModel } from '../composer-model'
@@ -164,7 +165,16 @@ export function useQuickSubmitAction(input: QuickSubmitActionInput) {
         useAppStore.getState().projectHostSetups.find((entry) => entry.repoId === repoId)
           ?.projectId ??
         null
-      const memberDraft = getComposerMemberDraft(activeProjectId)
+      const draft = getComposerMemberDraft(activeProjectId)
+      const memberDraft = draft.selectedGitMemberIds
+        ? reconcileMemberDraft(
+            draft,
+            liveStore.projects
+              .find((project) => project.id === activeProjectId)
+              ?.members?.filter((member) => member.kind === 'git')
+              .map((member) => member.id) ?? []
+          )
+        : draft
       if (memberDraft.selectedGitMemberIds?.length === 0) {
         return
       }

@@ -124,7 +124,7 @@ it('keeps a member read on the admitted checkout when a link switches to a non-r
   }
 })
 
-it.each(['.git', 'ancestor', 'gitfile link'] as const)(
+it.each(['.git', 'ancestor', 'ancestor with sibling activity', 'gitfile link'] as const)(
   'rejects refs when the %s was swapped and restored during capture',
   async (part) => {
     const root = await mkdtemp(join(tmpdir(), 'orca-member-swap-'))
@@ -153,14 +153,16 @@ it.each(['.git', 'ancestor', 'gitfile link'] as const)(
       const admitted = await memberIdentity(member)
       await rename(from, saved)
       await rename(to, from)
-      const refs: string[] = []
-      await readBranchRefSnapshot(admitted.cwd, admitted.git, (ref) => {
-        refs.push(ref.refName)
-      })
+      const { snapshot } = await readBranchRefSnapshot(admitted.cwd, admitted.git, () => {})
       await rename(from, to)
       await rename(saved, from)
-      expect(refs).toEqual(['refs/heads/replacement'])
-      await expect(owners.validate(admitted)).rejects.toBeInstanceOf(BranchSnapshotIdentityChanged)
+      if (part === 'ancestor with sibling activity') {
+        await writeFile(join(original, 'unrelated'), '')
+      }
+      expect(snapshot?.refs.map((ref) => ref.refName)).toEqual(['refs/heads/replacement'])
+      await expect(owners.validate(admitted, undefined, snapshot)).rejects.toBeInstanceOf(
+        BranchSnapshotIdentityChanged
+      )
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -175,9 +177,10 @@ it.skipIf(process.platform === 'win32')(
     try {
       init(member, 'original')
       const admitted = await memberIdentity(member)
+      const { snapshot } = await readBranchRefSnapshot(admitted.cwd, admitted.git, () => {})
       await writeFile(join(member, 'unrelated.txt'), '')
       const owners = new BranchSnapshotOwners({ subscribe: () => () => {} })
-      await expect(owners.validate(admitted)).resolves.toBeUndefined()
+      await expect(owners.validate(admitted, undefined, snapshot)).resolves.toBeUndefined()
     } finally {
       await rm(root, { recursive: true, force: true })
     }

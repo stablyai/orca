@@ -2,6 +2,32 @@ import type { MemberDraft } from './composer-member-base-branches-draft'
 
 type Preferences = MemberDraft & { expanded: boolean }
 
+// Use the same catalog for a restored selection, a live edit and the creation handoff.
+export function reconcileMemberDraft(
+  draft: MemberDraft,
+  memberIds: readonly string[],
+  requiredId?: string
+): MemberDraft {
+  const selected = draft.selectedGitMemberIds
+  const members = new Set(memberIds)
+  const included = selected && new Set(selected)
+  const selectedGitMemberIds = memberIds.filter(
+    (id) => !included || id === requiredId || included.has(id)
+  )
+  const overrides = Object.entries(draft.memberBaseBranches ?? {})
+  const retained = overrides.filter(
+    ([id, ref]) => members.has(id) && typeof ref === 'string' && ref.trim()
+  )
+  if (
+    selected?.length === selectedGitMemberIds.length &&
+    selectedGitMemberIds.every((id, index) => selected[index] === id) &&
+    retained.length === overrides.length
+  ) {
+    return draft
+  }
+  return { selectedGitMemberIds, memberBaseBranches: Object.fromEntries(retained) }
+}
+
 export function readMemberPreferences(
   key: string,
   memberIds: readonly string[],
@@ -21,19 +47,19 @@ export function readMemberPreferences(
     ) {
       return defaults
     }
-    const memberBaseBranches = Object.fromEntries(
-      Object.entries(saved.memberBaseBranches ?? {}).filter(
-        ([id, ref]) => memberIds.includes(id) && typeof ref === 'string' && ref.trim()
-      )
+    const branches = saved.memberBaseBranches
+    const draft = reconcileMemberDraft(
+      {
+        selectedGitMemberIds: selected,
+        memberBaseBranches:
+          branches && typeof branches === 'object' && !Array.isArray(branches) ? branches : {}
+      },
+      memberIds,
+      requiredId
     )
-    // Never silently widen a previous selection if the project membership changed.
-    const selectedGitMemberIds = selected
-      ? memberIds.filter((id) => id === requiredId || selected.includes(id))
-      : defaults.selectedGitMemberIds
     return {
-      expanded: saved.expanded === true || selectedGitMemberIds.length === 0,
-      selectedGitMemberIds,
-      memberBaseBranches
+      ...draft,
+      expanded: saved.expanded === true || draft.selectedGitMemberIds?.length === 0
     }
   } catch {
     return defaults

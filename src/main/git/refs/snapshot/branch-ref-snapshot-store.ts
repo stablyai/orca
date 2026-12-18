@@ -13,7 +13,11 @@ import {
   projectBranchRefs,
   type BranchRef
 } from './branch-ref-snapshot-data'
-import { BRANCH_SNAPSHOT_MAX_BYTES, readBranchRefSnapshot } from './branch-ref-snapshot-read'
+import {
+  BRANCH_SNAPSHOT_MAX_BYTES,
+  readBranchRefSnapshot,
+  type BranchSearchPage
+} from './branch-ref-snapshot-read'
 export { BranchSnapshotIdentityChanged } from './branch-ref-snapshot-owners'
 
 /** One physical capture per owner; each caller projects its own page or local list. */
@@ -30,9 +34,10 @@ export class BranchRefSnapshotStore {
     identity: BranchSnapshotIdentity,
     request: string,
     onRef: (ref: BranchRef) => boolean | void,
-    page: BaseRefSearchResult[],
+    search: BranchSearchPage | null,
     locals: BranchRef[] | null
   ): Promise<Capture> {
+    const page = search?.page ?? []
     const admitted = owner?.generation
     // A post-fence caller waits for the physical old read, but never consumes that generation.
     if (owner?.flight && owner.flight.generation !== admitted) {
@@ -58,7 +63,7 @@ export class BranchRefSnapshotStore {
       lease
     )
       .then(async (result): Promise<Capture> => {
-        await this.cache.validate(identity, owner ?? undefined, result.snapshot)
+        await this.cache.validate(identity, owner ?? undefined, result.snapshot ?? search)
         if (owner && !owner.disposed && owner.generation === generation) {
           owner.snapshot = result.snapshot
           owner.oversized ||= result.oversized
@@ -95,7 +100,7 @@ export class BranchRefSnapshotStore {
         locals.push(ref)
       }
     }
-    const capture = await this.capture(owner, identity, 'locals', collect, [], locals)
+    const capture = await this.capture(owner, identity, 'locals', collect, null, locals)
     if (capture.snapshot && owner?.snapshot === capture.snapshot && owner.localRefs) {
       return owner.localRefs
     }
@@ -140,7 +145,8 @@ export class BranchRefSnapshotStore {
       }
       return page.length >= limit
     }
-    const capture = await this.capture(owner, identity, request, collect, page, null)
+    const search = { page, project, limit }
+    const capture = await this.capture(owner, identity, request, collect, search, null)
     if (capture.snapshot) {
       return projectBranchRefs(capture.snapshot.refs, remotes, query, limit, remoteOnly)
     }
@@ -148,7 +154,7 @@ export class BranchRefSnapshotStore {
       return capture.page
     }
     await readBranchRefSnapshot(identity.cwd, identity.git, collect, 0)
-    await this.cache.validate(identity, owner ?? undefined)
+    await this.cache.validate(identity, owner ?? undefined, search)
     return page
   }
 
