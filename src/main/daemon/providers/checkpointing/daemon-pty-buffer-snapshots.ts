@@ -4,6 +4,7 @@ import { boundSnapshot } from './daemon-durable-history-snapshot'
 import { DaemonPtySessionControl } from '../adapter/daemon-pty-session-control'
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
 import {
+  FENCED_CONTROL_PROTOCOL_VERSION,
   focusLossReportSupport,
   REPAINT_REQUEST_PROTOCOL_VERSION
 } from '../../protocol/daemon-protocol-version'
@@ -14,6 +15,7 @@ import type {
   TerminalVisibleProjectionSnapshot
 } from '../../protocol/terminal-snapshot'
 import type {
+  PtyControlTarget,
   PtyProviderBufferSnapshot,
   PtyProviderBufferSnapshotOptions
 } from '../../../providers/pty/provider-contract'
@@ -200,14 +202,35 @@ export abstract class DaemonPtyBufferSnapshots extends DaemonPtySessionControl {
     }
   }
 
-  async clearBuffer(id: string): Promise<void> {
-    await this.client.request('clearScrollback', { sessionId: id })
-    this.markSessionDirty(id)
+  clearBuffer(id: string, target: PtyControlTarget): Promise<void> {
+    return this.updateBuffer('clearScrollback', id, target)
   }
 
-  async resetInputModes(id: string): Promise<void> {
-    await this.client.request('resetInputModes', { sessionId: id })
-    this.markSessionDirty(id)
+  resetInputModes(id: string, target: PtyControlTarget): Promise<void> {
+    return this.updateBuffer('resetInputModes', id, target)
+  }
+
+  private async updateBuffer(
+    operation: 'clearScrollback' | 'resetInputModes',
+    id: string,
+    target: PtyControlTarget
+  ) {
+    const payload = this.controlPayload(id, target)
+    const incarnation = this.getPtyRoute(id)?.incarnationId
+    try {
+      await this.client.request(operation, payload)
+    } catch (error) {
+      if (
+        this.protocolVersion < FENCED_CONTROL_PROTOCOL_VERSION &&
+        isUnknownRequestTypeError(error)
+      ) {
+        return
+      }
+      throw error
+    }
+    if (this.getPtyRoute(id)?.incarnationId === incarnation) {
+      this.markSessionDirty(id)
+    }
   }
 
   async reportFocusLost(id: string): Promise<void> {

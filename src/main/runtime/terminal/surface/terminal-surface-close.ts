@@ -140,6 +140,7 @@ export function closeTerminalSurfaceInWorkspaceSession(
 
 /** How one close commits; `reason` is recorded only when the close resolves to the whole tab. */
 export type TerminalSurfaceCloseOptions = {
+  ownerMatches?: () => boolean
   allowMissing?: boolean
   force?: boolean
   reason?: RuntimeSessionTabCloseReason

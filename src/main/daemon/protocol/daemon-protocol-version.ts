@@ -1,5 +1,5 @@
 // Why: daemons survive app updates, so wire behavior must be version-gated.
-// v76 fences writes and graceful shutdown to the requested PTY incarnation.
+// v76 fences writes, controls and graceful shutdown to the requested PTY incarnation.
 // v75 moves new terminals onto a fresh daemon and detached orca-terminal-host (pty-host-v2) with Unix PTY pixel reporting.
 // v74 bounds unendable detached relay work by the detached cap (`providerRelayUnendableCap`).
 // v73 sends openWorkTracked on relayAttach so flagless older daemons are treated as untracked.
@@ -36,6 +36,7 @@
 // stay attachable.
 export const PROTOCOL_VERSION = 76
 export const GRACEFUL_FENCED_TERMINATION_PROTOCOL_VERSION = 76
+export const FENCED_CONTROL_PROTOCOL_VERSION = 76
 export const FENCED_WRITE_PROTOCOL_VERSION = 76
 export const RUST_PTY_HANDOVER_PROTOCOL_VERSION = 75
 export const IDLE_FENCED_TERMINATION_PROTOCOL_VERSION = 67

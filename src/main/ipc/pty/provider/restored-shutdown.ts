@@ -41,9 +41,16 @@ export async function resolveRestoredPtyIncarnation(
   const saved = binding?.incarnationId
   const route = provider.getPtyRoute?.(id)
   const expected = ptyIncarnationById.get(id) ?? saved ?? route?.incarnationId
+  const targetOwnerOnly =
+    routedOnly && !!route && route.incarnationId === expected && hasAttachedPtyIdentity(id)
   let rows
   try {
-    rows = await provider.listProcesses({ ptyIds: [id], includeUnrouted: !routedOnly, deadlineMs })
+    rows = await provider.listProcesses({
+      ptyIds: [id],
+      includeUnrouted: !targetOwnerOnly,
+      targetOwnerOnly,
+      deadlineMs
+    })
   } catch {
     // A failed inventory, even "Session not found", is not proof of a successful shutdown.
     throw new TerminalSessionOwnerUnverifiedError(id)
@@ -53,6 +60,8 @@ export async function resolveRestoredPtyIncarnation(
   if (
     owners.length !== 1 ||
     !owners[0].incarnationId ||
+    (targetOwnerOnly && !hasAttachedPtyIdentity(id)) ||
+    (routedOnly && owners[0].exiting) ||
     (saved && saved !== expected) ||
     (route && route.incarnationId !== expected) ||
     (routedOnly && (candidates.length !== 1 || owners[0].routed === false))

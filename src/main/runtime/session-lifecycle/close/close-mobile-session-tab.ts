@@ -51,6 +51,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
     const worktreeId =
       explicitWorktreeId ?? (await this.resolveWorkspaceSelector(worktreeSelector)).id
     this.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(worktreeId)
+    const sameTerminal = this.capturePublishedTerminalClose(worktreeId, tabId)
     const observedPtyIds = await this.refreshMobileSessionPtyRecords()
     if (graphFence !== undefined) {
       this.assertRendererGraphFence(graphFence)
@@ -164,22 +165,38 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           return refusedMobileSessionTabClose('retirement-owner')
         }
       }
+      const refused = (reason: 'stale-terminal' | 'live-host-pty' = 'live-host-pty') => {
+        this.republishMobileSessionTabsSnapshot(worktreeId)
+        return refusedMobileSessionTabClose(reason, { snapshotRepublished: true })
+      }
+      if (!sameTerminal()) {
+        return refused('stale-terminal')
+      }
       if (await this.closeMobileRowInMainLayout(worktreeId, tabId, tab, options)) {
         return finishCommittedClose()
       }
-      // Headless parents need local kill/de-persist or relay acknowledgments resurrect them; renderer-owned parents retain its pin guard/durable close.
-      if (closingWholeParent && !this.tabs.has(tab.parentTabId)) {
-        await this.closeHeadlessMobileTerminalTab(worktreeId, snapshot, tab, {
-          allowMissingPersistedTab: Boolean(ptyCloseAuthority),
+      const retireHeadless = async (
+        published = snapshot,
+        row = tab,
+        authority = ptyCloseAuthority,
+        allowMissingPersistedTab = !!authority
+      ) => {
+        const committed = await this.closeHeadlessMobileTerminalTab(worktreeId, published, row, {
+          allowMissingPersistedTab,
           force: options.force,
           reason: options.reason,
           killPtys:
             options.localPtyTeardownOwnedExternally !== true &&
             (options.reason === undefined || options.reason === 'user'),
-          ...(ptyCloseAuthority ? { authorizedPty: ptyCloseAuthority.pty } : {})
+          authorizedPty: authority?.pty
         })
-        this.notifyRendererOfHeadlessTerminalClose(worktreeId, tab.parentTabId)
-        return finishCommittedClose()
+        if (committed) {
+          this.notifyRendererOfHeadlessTerminalClose(worktreeId, row.parentTabId)
+        }
+        return committed
+      }
+      if (closingWholeParent && !this.tabs.has(tab.parentTabId)) {
+        return (await retireHeadless()) ? finishCommittedClose() : refused()
       }
       if (closingWholeParent && windowOwns(worktreeId) && this.notifier?.closeTerminalTab) {
         // Commit the acknowledged identity even if renderer flush rebased its omission.
@@ -209,8 +226,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
         const remainingSnapshot = this.mobileSessionTabsByWorktree.get(worktreeId)
         const retirement = acknowledgeRetirement()
         if (!retirement.matches) {
-          this.republishMobileSessionTabsSnapshot(worktreeId)
-          return refusedMobileSessionTabClose('stale-terminal', { snapshotRepublished: true })
+          return refused('stale-terminal')
         }
         const remainingTab = remainingSnapshot?.tabs.find(
           (candidate): candidate is RuntimeMobileSessionTerminalTab =>
@@ -221,17 +237,12 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           remainingTab &&
           this.isRuntimeOwnedHeadlessMobileTab(worktreeId, remainingTab)
         ) {
-          const remainingPtyCloseAuthority = options.expectedPtyCloseAuthority
+          const authority = options.expectedPtyCloseAuthority
             ? this.resolvePtyTabCloseSurfaceAuthority(options.expectedPtyCloseAuthority)
             : null
-          // Relay recovery may acknowledge an absent renderer tab; HUB still retires its SSH surface.
-          await this.closeHeadlessMobileTerminalTab(worktreeId, remainingSnapshot, remainingTab, {
-            // The renderer may already have durably removed it.
-            allowMissingPersistedTab: true,
-            force: options.force,
-            ...(remainingPtyCloseAuthority ? { authorizedPty: remainingPtyCloseAuthority.pty } : {})
-          })
-          this.notifyRendererOfHeadlessTerminalClose(worktreeId, tab.parentTabId)
+          if (!(await retireHeadless(remainingSnapshot, remainingTab, authority, true))) {
+            return refused()
+          }
         } else if (retirement.hasPersistedTab) {
           // Cover acknowledged tabs absent from renderer inventory; concurrent durable removal is idempotent.
           await this.closeTerminalSurface(
@@ -241,8 +252,7 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           )
         }
         if (!acknowledgeRetirement().matches) {
-          this.republishMobileSessionTabsSnapshot(worktreeId)
-          return refusedMobileSessionTabClose('stale-terminal', { snapshotRepublished: true })
+          return refused('stale-terminal')
         }
         this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, tab.parentTabId)
         return finishCommittedClose()
@@ -253,22 +263,15 @@ export abstract class OrcaRuntimeWithCloseMobileSessionTab extends OrcaRuntimeWi
           !this.notifier?.closeTerminal ||
           this.isRuntimeOwnedHeadlessMobileTab(worktreeId, tab)
         ) {
-          await this.closeHeadlessMobileTerminalTab(worktreeId, snapshot, tab, {
-            force: options.force,
-            ...(ptyCloseAuthority ? { authorizedPty: ptyCloseAuthority.pty } : {})
-          })
-          this.notifyRendererOfHeadlessTerminalClose(worktreeId, tab.parentTabId)
-          return finishCommittedClose()
+          return (await retireHeadless()) ? finishCommittedClose() : refused()
         }
         this.notifier.closeTerminal(tab.parentTabId, worktreeId)
         this.clearRuntimeSessionOwnershipForMobileTab(worktreeId, snapshot, tab.parentTabId)
         return delegatedMobileSessionTabClose()
       }
-      if (!(await this.closeMobileSessionTerminalPane(worktreeId, tab))) {
-        this.republishMobileSessionTabsSnapshot(worktreeId)
-        return refusedMobileSessionTabClose('live-host-pty', { snapshotRepublished: true })
-      }
-      return finishCommittedClose()
+      return (await this.closeMobileSessionTerminalPane(worktreeId, tab))
+        ? finishCommittedClose()
+        : refused()
     } else if (tab.type === 'browser') {
       const closed = await this.closeMobileBrowserSessionTab(
         worktreeId,

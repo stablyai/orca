@@ -9,7 +9,7 @@ import type {
   RuntimeSessionTabCloseReason
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { parseAppSshPtyId } from '../../../../shared/remote-runtime/ssh/ssh-pty-id'
+import { prepareHeadlessTerminalClose } from '../../session-lifecycle/close/closed-tab-terminal'
 import { retireMobileSessionTabSelection } from '../layout/mobile-session-tab-selection'
 import { paneTitlesForDesktopWindow } from '../publication/desktop-pane-title-forwarding'
 import { appendRetiredTerminalSurfaceProofs } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-retirement-proof-ledger'
@@ -54,7 +54,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
       force?: boolean
       reason?: RuntimeSessionTabCloseReason
     } = {}
-  ): Promise<void> {
+  ): Promise<boolean> {
     const closedParentTabId = tab.parentTabId
     const retirementProofs = snapshot.tabs.flatMap((candidate) => {
       if (candidate.type !== 'terminal' || candidate.parentTabId !== closedParentTabId) {
@@ -68,18 +68,51 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
       return proof ? [proof] : []
     })
     const acknowledgeRetirement = this.captureTerminalTabRetirement(worktreeId, closedParentTabId)
-    const liveTerminalOf = this.liveTerminalsOfClosedTab(worktreeId, snapshot, closedParentTabId)
-    const projectedPtyIds = await this.closeTerminalSurface(
-      worktreeId,
-      { kind: 'tab', tabId: closedParentTabId },
-      {
-        allowMissing: options.allowMissingPersistedTab,
-        force: options.force,
-        reason: options.reason
+    const { hasPersistedTab } = acknowledgeRetirement()
+    const unchanged = () => acknowledgeRetirement().matches
+    const plan =
+      options.killPtys === false
+        ? null
+        : prepareHeadlessTerminalClose({
+            worktreeId,
+            tabId: closedParentTabId,
+            force: options.force,
+            authorizedPty: options.authorizedPty,
+            snapshot,
+            latest: () => this.mobileSessionTabsByWorktree.get(worktreeId),
+            sessions: () =>
+              this.store
+                ? this.getWorkspaceSessionHostIdsForTab(worktreeId, closedParentTabId).flatMap(
+                    (id) => this.store?.getWorkspaceSession?.(id) ?? []
+                  )
+                : [],
+            find: this.liveTerminalsOfClosedTab(worktreeId),
+            unchanged
+          })
+    const ownerMatches = plan?.current ?? unchanged
+    if ((plan && !(await plan.stopLocal(this.ptyController))) || !ownerMatches()) {
+      return false
+    }
+    let projectedPtyIds: string[]
+    try {
+      projectedPtyIds = await this.closeTerminalSurface(
+        worktreeId,
+        { kind: 'tab', tabId: closedParentTabId },
+        {
+          allowMissing: options.allowMissingPersistedTab || (!!plan && hasPersistedTab),
+          force: options.force,
+          reason: options.reason,
+          ownerMatches
+        }
+      )
+    } catch (error) {
+      if (error instanceof Error && error.message === 'terminal_pane_owner_changed') {
+        return false
       }
-    )
-    if (!acknowledgeRetirement().matches) {
-      throw new Error('terminal_pane_owner_changed')
+      throw error
+    }
+    if (!ownerMatches()) {
+      return false
     }
     // Renderer frames may add other tabs while the durable close is in flight.
     snapshot = this.mobileSessionTabsByWorktree.get(worktreeId) ?? snapshot
@@ -88,41 +121,13 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
       options.authorizedPty.runtimeSessionOwned = false
       this.setPairedRendererSessionOwnership(options.authorizedPty.ptyId, false)
     }
-    // Persisted local provider ids may be reused after restart; only dormant SSH relay ids remain exact stop authority.
-    const ptyIdsToKill = new Set(projectedPtyIds.filter((ptyId) => parseAppSshPtyId(ptyId)))
-    for (const candidate of snapshot.tabs) {
-      if (candidate.type !== 'terminal' || candidate.parentTabId !== closedParentTabId) {
-        continue
-      }
-      const authorizedPty =
-        options.authorizedPty &&
-        this.getMobileTerminalLeafPtyIds(candidate).includes(options.authorizedPty.ptyId)
-          ? options.authorizedPty
-          : null
-      const livePty = liveTerminalOf(candidate) ?? authorizedPty
-      const ptyId = livePty?.ptyId ?? candidate.ptyId
-      const hasOtherOwner = snapshot.tabs.some(
-        (other) =>
-          other.type === 'terminal' &&
-          other.parentTabId !== closedParentTabId &&
-          other.ptyId === ptyId
-      )
-      if (ptyId && !hasOtherOwner && (livePty || parseAppSshPtyId(ptyId))) {
-        // Include live serve bindings from the authoritative snapshot before their debounced durable write, or split close leaks processes.
-        ptyIdsToKill.add(ptyId)
-      }
+    // Detached SSH leases still need a durable tombstone even when no provider is connected.
+    for (const ptyId of plan?.ssh(projectedPtyIds) ?? []) {
+      this.ptyController?.kill(ptyId)
     }
-    if (options.killPtys !== false) {
-      for (const ptyId of ptyIdsToKill) {
-        this.ptyController?.kill(ptyId)
-      }
-    }
-    const nextTabs = snapshot.tabs.filter((candidate) => {
-      if (candidate.type !== 'terminal' || candidate.parentTabId !== closedParentTabId) {
-        return true
-      }
-      return false
-    })
+    const nextTabs = snapshot.tabs.filter(
+      (candidate) => candidate.type !== 'terminal' || candidate.parentTabId !== closedParentTabId
+    )
     // Close is no handover: retain the publisher epoch or clients fence the renderer's next frame.
     const nextSnapshot = retireMobileSessionTabSelection(
       {
@@ -146,6 +151,7 @@ export abstract class OrcaRuntimeWithCloseHeadlessMobileTerminalTab extends Orca
       ])
     )
     this.emitMobileSessionTabsSnapshot(this.storeMobileSessionSnapshot(worktreeId, nextSnapshot))
+    return true
   }
 
   async moveMobileSessionTab(

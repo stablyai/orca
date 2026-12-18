@@ -15,7 +15,7 @@ import {
 } from '../../../../shared/workspace-layout/old-client/old-client-session-tabs-projection'
 import { startedMainTerminalSurfaces } from '../../terminal/surface/main-terminal-surfaces'
 import { OrcaRuntimeWithMainLayoutRenames } from './main-layout-renames'
-import { liveTerminalsOfTab } from '../../session-lifecycle/close/closed-tab-terminal'
+import type { RuntimeMobileSessionTerminalTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
 import type { CommandOf } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import { isPaneColumnSplitDropNoOp } from '../../../../shared/workspace-layout/tab-groups/pane-column-split-drop-no-op'
@@ -28,15 +28,9 @@ export abstract class OrcaRuntimeWithMainLayoutTabMoves extends OrcaRuntimeWithM
     >
   ): ReturnType<OrcaRuntimeWithPruneMobileSessionTabGroupLayout['toMobileSessionTabsResult']>
 
-  /** A closed tab's rows' live terminals, read before main's close drops their panes. */
-  protected liveTerminalsOfClosedTab(
-    worktreeId: string,
-    snapshot: RuntimeMobileSessionTabsSnapshot,
-    tabId: string
-  ): ReturnType<typeof liveTerminalsOfTab> {
-    return liveTerminalsOfTab(snapshot, tabId, (row) =>
+  protected liveTerminalsOfClosedTab(worktreeId: string) {
+    return (row: RuntimeMobileSessionTerminalTab) =>
       this.findPtyForMobileTerminalTab(worktreeId, row)
-    )
   }
 
   /** Main's layout of a workspace, from its routed partition; undefined when main holds none. */

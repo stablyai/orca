@@ -253,6 +253,14 @@ export abstract class OrcaRuntimeWithCreatePtyHeadlessTerminalState extends Orca
     }
   }
 
+  captureHeadlessTerminalIdentity(ptyId: string): () => boolean {
+    const state = this.headlessTerminals.get(ptyId)
+    const generation = this.getPtyLifecycleGeneration(ptyId)
+    return () =>
+      this.headlessTerminals.get(ptyId) === state &&
+      this.getPtyLifecycleGeneration(ptyId) === generation
+  }
+
   // Public: desktop-initiated clears (ipc/pty.ts) must also drop this mobile
   // mirror or a resubscribing mobile client resurrects the cleared scrollback.
   async clearHeadlessTerminalBuffer(ptyId: string, current?: () => boolean): Promise<void> {

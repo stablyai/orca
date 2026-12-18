@@ -1,4 +1,4 @@
-import { savedPtyBinding } from '../provider/restored-shutdown'
+import { hasAttachedPtyIdentity, savedPtyBinding } from '../provider/restored-shutdown'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { SSH_PROVIDER_UNREGISTERED_REASON } from '../../../../shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { shutdownPtyTarget } from '../provider/shutdown-detect'
@@ -83,6 +83,17 @@ function dispatchKill(
   const connectionId = getPtySshConnectionId(ptyId)
   const saved = connectionId ? undefined : savedPtyBinding(ptyId, store)
   const incarnation = ptyIncarnationById.get(ptyId)
+  const canStopAttached = () => {
+    const provider = tryGetProviderForPty(ptyId)
+    return (
+      !!paneCurrent &&
+      !!incarnation &&
+      expectedIncarnationId === incarnation &&
+      hasAttachedPtyIdentity(ptyId) &&
+      provider?.getPtyRoute?.(ptyId)?.incarnationId === incarnation &&
+      provider.supportsFencedTermination?.(ptyId) === true
+    )
+  }
   const supported = () => {
     if (connectionId !== null) {
       return true
@@ -92,7 +103,7 @@ function dispatchKill(
       expectedIncarnationId ?? incarnation ?? saved?.incarnationId
     )
     // Only callers awaiting the stop can handle a refusal after owner resolution.
-    return support === null ? !!paneCurrent : support !== false
+    return support === null ? !!paneCurrent : support !== false || canStopAttached()
   }
   const startup = deps.getLocalPtyProviderStartupPromise(resolvePtyExecutionHost(ptyId))
   if (saved === null || (!startup && !supported())) {
@@ -145,6 +156,7 @@ function dispatchKill(
     }
     return shutdownPtyTarget(deps, provider, ptyId, connectionId, {
       immediate: false,
+      ...(canStopAttached() ? { allowAttachedGracefulShutdown: true } : {}),
       expectedIncarnationId,
       validateOwner
     }).then((result) => complete(result !== 'failed'), reportStopFailure)

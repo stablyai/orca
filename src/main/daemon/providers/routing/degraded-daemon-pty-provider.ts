@@ -244,9 +244,10 @@ export class DegradedDaemonPtyProvider
     exit: { replacedByRestart?: true; cause?: TerminalExitCause } = {}
   ): void {
     for (const id of this.getSessionIdsRoutedTo('current-daemon')) {
+      const incarnationId = this.resolver.getRouteIncarnation(id)
       this.ownerRecovery.forgetRoute(id)
       // Restart also kills listed sessions the adapter never tracked as active.
-      this.listeners.emitExit({ id, code, ...exit })
+      this.listeners.emitExit({ id, code, ...(incarnationId ? { incarnationId } : {}), ...exit })
     }
   }
 

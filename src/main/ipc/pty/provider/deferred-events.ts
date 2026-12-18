@@ -1,6 +1,6 @@
 import { PTY_RENDERER_IN_FLIGHT_HIGH_WATER_CHARS } from '../delivery/constants'
 import { isCurrentPtyExit, ptyIncarnationById, ptyOwnership } from './ownership-state'
-import { localProviderGeneration, resolvePtyExecutionHost } from './registry'
+import { localProvider, localProviderGeneration, resolvePtyExecutionHost } from './registry'
 import type { PtyProviderListeners } from './subscribe'
 
 type Exit = Parameters<PtyProviderListeners['exit']>[0]
@@ -10,7 +10,7 @@ type Recovery = {
   exitQueued?: boolean
   synthetic?: () => void
   replaySynthetic?: boolean
-  current: () => boolean
+  current: (restartExit?: boolean) => boolean
   gap?: Gap
   exit?: Exit
 }
@@ -41,8 +41,15 @@ export function deferProviderEvents(
     const tracked = ptyIncarnationById.has(id)
     const record: Recovery = {
       incarnationId,
-      current: () => {
-        if (generation !== localProviderGeneration || host !== resolvePtyExecutionHost(id)) {
+      current: (restartExit = false) => {
+        if (host !== resolvePtyExecutionHost(id)) {
+          return false
+        }
+        // Only owner-checked restart exits may outlive a provider swap. A new route owns its own teardown.
+        if (generation !== localProviderGeneration && !restartExit) {
+          return false
+        }
+        if (restartExit && (localProvider.hasPty?.(id) || localProvider.getPtyRoute?.(id))) {
           return false
         }
         const live = ptyIncarnationById.get(id)
@@ -60,17 +67,18 @@ export function deferProviderEvents(
   function defer(
     record: Recovery,
     deliver: (listeners: PtyProviderListeners) => void,
-    recover?: (record: Recovery) => void
+    recover?: (record: Recovery) => void,
+    restartExit?: true
   ): void {
     void load()
       .then(
         ({ listeners }) => {
-          if (record.current()) {
+          if (record.current(restartExit)) {
             deliver(listeners)
           }
         },
         () => {
-          if (recover && record.current()) {
+          if (recover && record.current(restartExit)) {
             recover(record)
           }
         }
@@ -122,7 +130,8 @@ export function deferProviderEvents(
         (live) => live.exit(payload),
         (missed) => {
           missed.exit = payload
-        }
+        },
+        event.replacedByRestart
       )
     },
     background(event) {
@@ -175,18 +184,15 @@ export function deferProviderEvents(
     },
     replay(live: PtyProviderListeners) {
       for (const record of pending.values()) {
-        if (!record.current()) {
-          continue
-        }
         try {
-          if (record.gap) {
+          if (record.gap && record.current()) {
             live.background(record.gap)
           }
         } catch (error) {
           reportError(error)
         }
         try {
-          if (record.exit && record.current()) {
+          if (record.exit && record.current(record.exit.replacedByRestart)) {
             live.exit(record.exit)
           } else if (record.replaySynthetic) {
             record.synthetic?.()

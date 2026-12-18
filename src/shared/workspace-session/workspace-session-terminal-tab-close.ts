@@ -61,23 +61,35 @@ export function pruneGroupLayout(
   return { ...node, first, second }
 }
 
-function collectTabPtyIds(
+export function collectTabPtyIds(
   session: WorkspaceSessionState,
   tabId: string,
-  rowPtyId?: string | null
+  rowPtyId?: string | null,
+  ids = new Set<string>()
 ): Set<string> {
-  const ids = new Set<string>()
-  if (rowPtyId) {
-    ids.add(rowPtyId)
-  }
-  for (const ptyId of Object.values(session.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId ?? {})) {
-    ids.add(ptyId)
-  }
-  const remoteSessionId = session.remoteSessionIdsByTabId?.[tabId]
-  if (remoteSessionId) {
-    ids.add(remoteSessionId)
+  const leaves = session.terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId
+  const remote = session.remoteSessionIdsByTabId?.[tabId]
+  for (const id of [rowPtyId, ...Object.values(leaves ?? {}), remote]) {
+    if (id) {
+      ids.add(id)
+    }
   }
   return ids
+}
+
+export function collectOtherTabPtyIds(
+  session: WorkspaceSessionState,
+  tabId: string,
+  otherPtyIds = new Set<string>()
+): Set<string> {
+  for (const tabs of Object.values(session.tabsByWorktree)) {
+    for (const tab of tabs) {
+      if (tab.id !== tabId) {
+        collectTabPtyIds(session, tab.id, tab.ptyId, otherPtyIds)
+      }
+    }
+  }
+  return otherPtyIds
 }
 
 export function findUnifiedTerminalTabs(
@@ -197,16 +209,7 @@ export function closeTerminalTabInWorkspaceSession(
   }
 
   const closingPtyIds = collectTabPtyIds(session, tabId, terminalRow?.ptyId)
-  const otherPtyIds = new Set<string>()
-  for (const tabs of Object.values(session.tabsByWorktree)) {
-    for (const tab of tabs) {
-      if (tab.id !== tabId) {
-        for (const ptyId of collectTabPtyIds(session, tab.id, tab.ptyId)) {
-          otherPtyIds.add(ptyId)
-        }
-      }
-    }
-  }
+  const otherPtyIds = collectOtherTabPtyIds(session, tabId)
   const ptyIdsToKill = [...closingPtyIds].filter((ptyId) => !otherPtyIds.has(ptyId))
   const closedVisibleIds = new Set(unifiedTerminalTabs.map((tab) => tab.id))
   closedVisibleIds.add(tabId)

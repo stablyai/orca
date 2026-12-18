@@ -84,25 +84,26 @@ export function createMobileTerminalPtyLookup(
       worktrees = null
     },
     findPty(worktreeId, tab, options = {}) {
+      const matches = (pty: RuntimePtyWorktreeRecord | undefined) =>
+        pty &&
+        pty.worktreeId === worktreeId &&
+        (!tab.incarnationId || tab.incarnationId === pty.incarnationId)
+          ? pty
+          : null
       const snapshotPtyId = tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[tab.leafId] ?? null
       if (snapshotPtyId) {
-        const pty = source.getById(snapshotPtyId)
+        const pty = matches(source.getById(snapshotPtyId))
         if (!pty) {
           return null
         }
         const paneKey = getPaneKey(tab)
         const recorded = readPaneOf()(pty)
         // Persisted PTY ids can collide after restart; require matching spawn-time pane identity before exposing them.
-        if (
-          pty.worktreeId === worktreeId &&
-          recorded.tabId === tab.parentTabId &&
-          recorded.paneKey === paneKey
-        ) {
+        if (recorded.tabId === tab.parentTabId && recorded.paneKey === paneKey) {
           return pty
         }
         if (
           options.allowWorktreeOnlyMatch === true &&
-          pty.worktreeId === worktreeId &&
           recorded.tabId === null &&
           recorded.paneKey === null
         ) {
@@ -115,18 +116,18 @@ export function createMobileTerminalPtyLookup(
         tabPaneIndexKey(tab.parentTabId, `${tab.parentTabId}:${tab.leafId}`)
       )
       if (tab.leafId !== `pane:${FIRST_PANE_ID}`) {
-        return primary?.pty ?? null
+        return matches(primary?.pty)
       }
       const legacy = index.get(
         tabPaneIndexKey(tab.parentTabId, `${tab.parentTabId}:${FIRST_PANE_ID}`)
       )
       if (!primary) {
-        return legacy?.pty ?? null
+        return matches(legacy?.pty)
       }
       if (!legacy) {
-        return primary.pty
+        return matches(primary.pty)
       }
-      return primary.order <= legacy.order ? primary.pty : legacy.pty
+      return matches(primary.order <= legacy.order ? primary.pty : legacy.pty)
     }
   }
 }

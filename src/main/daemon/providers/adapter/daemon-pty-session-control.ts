@@ -4,6 +4,7 @@ import {
 } from '../../history/restoration/cold-restore-payload-cache'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { FinalCheckpointWaitExpiredError } from './daemon-pty-lifecycle-errors'
+import { stopAttachedDaemonSession } from './daemon-attached-graceful-stop'
 import { DaemonPtySessionAccess } from './daemon-pty-session-access'
 import { isPtyFencedTerminationOutcome } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
 import { GRACEFUL_FENCED_TERMINATION_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
@@ -43,13 +44,44 @@ export abstract class DaemonPtySessionControl extends DaemonPtySessionAccess {
   }
 
   async shutdown(id: string, opts: Parameters<IPtyProvider['shutdown']>[1]): Promise<void> {
+    const expected = opts.expectedIncarnationId
     if (
-      opts.expectedIncarnationId !== undefined &&
-      (!opts.expectedIncarnationId ||
-        !supportsDaemonFencedTermination(this.protocolVersion) ||
-        (!opts.immediate && !this.supportsGracefulFencedShutdown()))
+      expected !== undefined &&
+      (!expected || !supportsDaemonFencedTermination(this.protocolVersion))
     ) {
       throw new TerminalSessionOwnerUnverifiedError(id)
+    }
+    if (expected && !opts.immediate && !this.supportsGracefulFencedShutdown()) {
+      const generation = this.client.getAuthenticatedConnectionGeneration()
+      const validate = () => {
+        opts.validateOwner?.()
+        if (
+          !opts.allowAttachedGracefulShutdown ||
+          !opts.validateOwner ||
+          generation === null ||
+          opts.keepHistory ||
+          this.disconnectOnlyPromise ||
+          this.pendingSpawnOperationsBySessionId.has(id) ||
+          this.pendingClaimSpawnOperations.size ||
+          this.sessionsAwaitingDaemonRecovery.has(id) ||
+          !this.hasPty(id) ||
+          this.getPtyRoute(id)?.incarnationId !== expected ||
+          this.client.getAuthenticatedConnectionGeneration() !== generation ||
+          (opts.deadlineMs !== undefined && Date.now() >= opts.deadlineMs)
+        ) {
+          throw new TerminalSessionOwnerUnverifiedError(id)
+        }
+      }
+      validate()
+      return this.withHistorySpawnLock(id, async () => {
+        await stopAttachedDaemonSession(this.client, id, expected, validate, opts.deadlineMs)
+        opts.onExitConfirmed?.()
+        const live = this.ptyInventory.currentIncarnation(id)
+        if (live && live !== expected) {
+          throw new TerminalSessionOwnerUnverifiedError(id)
+        }
+        await this.completeShutdownWithHistoryLock(id, opts)
+      })
     }
     if (opts.keepHistory && this.disconnectOnlyPromise) {
       throw new Error('Cannot keep history after daemon disconnect has started')

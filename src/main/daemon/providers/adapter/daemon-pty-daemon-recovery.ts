@@ -153,7 +153,7 @@ export abstract class DaemonPtyDaemonRecovery extends DaemonPtyCheckpointPersist
     sessionId: string,
     operation: () => Promise<T>
   ): Promise<T> {
-    if (!this.historyManager) {
+    if (!this.historyManager && this.supportsGracefulFencedShutdown()) {
       return await operation()
     }
     const previous = this.historySpawnLocks.get(sessionId) ?? Promise.resolve()

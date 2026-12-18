@@ -113,18 +113,29 @@ export class DaemonRequestRouter {
       case 'setColorQueryReplyColors':
         setPtyOwnerHostColors(request.payload.colors)
         return {}
+      case 'signal':
+      case 'clearScrollback':
+      case 'resetInputModes':
       case 'write': {
-        const { sessionId, data, expectedIncarnationId } = request.payload
+        const { sessionId, expectedIncarnationId } = request.payload
         if (expectedIncarnationId !== undefined) {
           const live = this.options.host.sessionIncarnation(sessionId)
-          if (live === undefined) {
+          if (live === undefined && request.type === 'write') {
             this.sendSessionLostEvent(client, sessionId)
           }
           if (live !== expectedIncarnationId) {
             throw new TerminalSessionOwnerUnverifiedError(sessionId)
           }
         }
-        return this.write(client, sessionId, data)
+        if (request.type === 'write') {
+          return this.write(client, sessionId, request.payload.data)
+        }
+        if (request.type === 'signal') {
+          this.options.host.signal(sessionId, request.payload.signal)
+        } else {
+          this.options.host[request.type](sessionId)
+        }
+        return {}
       }
       case 'resize':
         return this.resize(
@@ -155,9 +166,6 @@ export class DaemonRequestRouter {
           return handleDaemonFencedTermination(request.payload, this.options)
         }
         return handleDaemonTerminalKill(clientId, request.payload, this.options)
-      case 'signal':
-        this.options.host.signal(request.payload.sessionId, request.payload.signal)
-        return {}
       case 'detach':
         this.options.attachments.detachSessionForClient(request.payload.sessionId, clientId)
         this.options.log.log('session-detached', { sessionId: request.payload.sessionId })
@@ -190,12 +198,6 @@ export class DaemonRequestRouter {
         }
         return {}
       }
-      case 'clearScrollback':
-        this.options.host.clearScrollback(request.payload.sessionId)
-        return {}
-      case 'resetInputModes':
-        this.options.host.resetInputModes(request.payload.sessionId)
-        return {}
       case 'reportFocusLost':
       case 'requestRepaint':
         this.options.host[request.type](request.payload.sessionId)

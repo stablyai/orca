@@ -1,6 +1,6 @@
 import type { ApplyTerminalMirror } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import type { Store } from '../../../persistence/loading-store/store'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtyControlTarget } from '../../../providers/pty/provider-contract'
 import { resolveRestoredPtyIncarnation } from './restored-shutdown'
 import { tryGetProviderForPty } from './registry'
 
@@ -8,7 +8,7 @@ export async function dispatchRoutedPtyControl(
   id: string,
   store: Store | undefined,
   current: () => boolean,
-  dispatch: (provider: IPtyProvider) => void | Promise<void>,
+  dispatch: (provider: IPtyProvider, target: PtyControlTarget) => Promise<void>,
   apply?: ApplyTerminalMirror
 ): Promise<boolean> {
   const provider = tryGetProviderForPty(id)
@@ -29,6 +29,10 @@ export async function dispatchRoutedPtyControl(
     const live = provider.getPtyRoute?.(id)
     return current() && live?.provider === route.provider && live.incarnationId === incarnation
   }
-  await dispatch(provider)
+  try {
+    await dispatch(provider, { expectedIncarnationId: incarnation })
+  } catch {
+    return false
+  }
   return valid() && (!apply || (await apply(valid)))
 }

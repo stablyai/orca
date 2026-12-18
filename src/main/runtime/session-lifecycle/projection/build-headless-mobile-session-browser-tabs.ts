@@ -4,7 +4,6 @@ import { runtimeBrowserEngineSessionTabs } from '../../browser/installation/runt
 import { buildRuntimeClientBrowserTabs } from './build-runtime-client-browser-tabs'
 import { getBrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry-instance'
 import type { OrcaRuntimeWithStoredMobileSnapshotHasStalePreservedTab as BrowserOwnership } from '../../session-tabs/restoration/mobile-session-publication-preservation'
-import { OrcaRuntimeWithPersistTerminalSurfaceRetirements } from '../../session-tabs/terminal-retirement/terminal-surface-retirements'
 import type {
   RuntimeMobileSessionBrowserTab,
   RuntimeMobileSessionTerminalTab
@@ -13,16 +12,14 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { stopMobileTerminalPane } from '../close/stop-mobile-terminal-pane'
+import { captureMobileTerminalPane } from '../close/stop-mobile-terminal-pane'
 import { getRuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'
 import { holdAgentSessionInventory } from '../../session-tabs/inventory/structured-agent-session-inventory-hold'
 import type { Tab } from '../../../../shared/workspace-layout/tab-groups/tab-types'
 import {
   captureTerminalCloseRequest,
-  resolveTerminalCloseTarget,
-  type PaneCloseResolution,
-  type RendererTerminalClose,
-  type TerminalSurfaceCloseOptions
+  type TerminalSurfaceCloseOptions,
+  type RendererTerminalClose
 } from '../../terminal/surface/terminal-surface-close'
 import type {
   TerminalPaneCloseTarget,
@@ -36,21 +33,11 @@ import {
   projectHeadlessServerBrowserTab
 } from './headless-browser-tab-persisted-props'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
-import { captureAcknowledgedTerminalTabRetirement } from '../../terminal/surface/workspace-session-terminal-tab-retirement-identity'
 import { closeLeafOrTab } from '../../../persistence/terminal-topology/terminal-topology-commit'
+import { RuntimeTerminalCloseIdentity } from '../../session-tabs/terminal-retirement/terminal-close-identity'
 import { markAgentLaunchesClosedByUser } from '../../../agent-launch/agent-launch-pane-attachment'
 
-export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs extends OrcaRuntimeWithPersistTerminalSurfaceRetirements {
-  protected abstract terminalCloseLeafIds(
-    worktreeId: string,
-    target: TerminalSurfaceCloseTarget
-  ): string[]
-  protected abstract retireClosedCoordinatorPanes(
-    worktreeId: string,
-    tabId: string,
-    leafIds: readonly string[]
-  ): void
-
+export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs extends RuntimeTerminalCloseIdentity {
   protected abstract getRendererOwnedBrowserPageIds(
     ...args: Parameters<BrowserOwnership['getRendererOwnedBrowserPageIds']>
   ): ReturnType<BrowserOwnership['getRendererOwnedBrowserPageIds']>
@@ -104,25 +91,23 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     return tab ? { color: tab.color, isPinned: tab.isPinned } : null
   }
 
-  protected captureTerminalTabRetirement(worktreeId: string, tabId: string) {
-    const originalHostId = this.getWorkspaceSessionHostIdForTab(worktreeId, tabId)
-    return captureAcknowledgedTerminalTabRetirement(worktreeId, tabId, () => {
-      const resolvedHostId = this.getWorkspaceSessionHostIdForTab(worktreeId, tabId)
-      const resolvedSession = this.store?.getWorkspaceSession?.(resolvedHostId)
-      // Emptying the last tab may reroute the worktree to its catalog host.
-      const hostId = resolvedSession?.tabsByWorktree[worktreeId]?.some((tab) => tab.id === tabId)
-        ? resolvedHostId
-        : originalHostId
-      return {
-        hostId,
-        session: this.store?.getWorkspaceSession?.(hostId) ?? null,
-        snapshot: this.mobileSessionTabsByWorktree.get(worktreeId),
-        incarnationOf: (ptyId) => this.ptysById.get(ptyId)?.incarnationId
-      }
-    })
+  /** The desktop renderer's close intent: it already guarded, removed and killed; this only reports. */
+  async closeTerminalSurfaceFromRenderer({ worktreeId, target, reason }: RendererTerminalClose) {
+    const options = { allowMissing: true, force: true, closedByLayoutOwner: true, reason }
+    await this.closeTerminalSurface(worktreeId, target, options)
   }
 
-  /** Commit explicit-close membership removal durably in the owning host partition before callers publish and kill. */
+  protected abstract terminalCloseLeafIds(
+    worktreeId: string,
+    target: TerminalSurfaceCloseTarget
+  ): string[]
+  protected abstract retireClosedCoordinatorPanes(
+    worktreeId: string,
+    tabId: string,
+    leafIds: readonly string[]
+  ): void
+
+  /** Persist the close in each owning partition before publishing the new layout. */
   protected async closeTerminalSurface(
     worktreeId: string,
     target: TerminalSurfaceCloseTarget,
@@ -141,7 +126,9 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     let refusal: Error | undefined
     const closingLeafIds = this.terminalCloseLeafIds(worktreeId, target)
     const hostIds = () => this.getWorkspaceSessionHostIdsForTab(worktreeId, target.tabId)
-    const fenced = acknowledgeTabRetirement !== null
+    const ownerMatches = () =>
+      options.ownerMatches?.() !== false &&
+      (!acknowledgeTabRetirement || acknowledgeTabRetirement().matches)
     try {
       refusal = await store.runDurableMutation(
         closeLeafOrTab({
@@ -153,9 +140,9 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
             target,
             hostIds(),
             { getWorkspaceSession: (hostId) => store.getWorkspaceSession!(hostId) },
-            fenced
+            acknowledgeTabRetirement !== null
           ),
-          ownerMatches: () => !acknowledgeTabRetirement || acknowledgeTabRetirement().matches,
+          ownerMatches,
           hostIds,
           getSession: (hostId) => store.getWorkspaceSession!(hostId),
           setSession: (session, hostId) => store.setWorkspaceSession!(session, hostId),
@@ -170,52 +157,30 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     if (refusal) {
       throw refusal
     }
+    if (options.ownerMatches?.() === false) {
+      throw new Error('terminal_pane_owner_changed')
+    }
     this.retireClosedCoordinatorPanes(worktreeId, target.tabId, closingLeafIds)
     return ptyIdsToKill
-  }
-
-  /** The desktop renderer's close intent: it already guarded, removed and killed; this only reports. */
-  async closeTerminalSurfaceFromRenderer({ worktreeId, target, reason }: RendererTerminalClose) {
-    const options = { allowMissing: true, force: true, closedByLayoutOwner: true, reason }
-    await this.closeTerminalSurface(worktreeId, target, options)
-  }
-
-  /** Resolves a close main started against the copy of the tab's panes its layout owner holds. */
-  protected resolveTerminalCloseTarget(
-    worktreeId: string,
-    target: TerminalSurfaceCloseTarget
-  ): PaneCloseResolution | 'tab' {
-    const graphLeafIds: string[] = []
-    for (const leaf of this.leaves.values()) {
-      if (leaf.tabId === target.tabId) {
-        graphLeafIds.push(leaf.leafId)
-      }
-    }
-    return resolveTerminalCloseTarget(target, {
-      rendererListsTab: this.tabs.has(target.tabId),
-      snapshotRows: (this.mobileSessionTabsByWorktree.get(worktreeId)?.tabs ?? []).filter(
-        (row): row is RuntimeMobileSessionTerminalTab =>
-          row.type === 'terminal' && row.parentTabId === target.tabId
-      ),
-      graphLeafIds,
-      sessionLayout:
-        this.getWorkspaceSessionForWorktree(worktreeId)?.terminalLayoutsByTabId?.[target.tabId]
-    })
   }
 
   /** Commit only this pane's membership removal, then notify the renderer; absent panes commit nothing and the tab is untouched. */
   protected async closeTerminalPane(
     worktreeId: string,
-    target: TerminalPaneCloseTarget
+    target: TerminalPaneCloseTarget,
+    ownerMatches?: () => boolean
   ): Promise<void> {
     // An explicit close (a phone's, the CLI's): a launch still starting or delivering there stops.
     markAgentLaunchesClosedByUser(worktreeId, target)
     try {
-      await this.closeTerminalSurface(worktreeId, target, { allowMissing: true })
+      await this.closeTerminalSurface(worktreeId, target, { allowMissing: true, ownerMatches })
     } catch (error) {
       if (!(error instanceof Error) || error.message !== 'workspace_session_unavailable') {
         throw error
       }
+    }
+    if (ownerMatches?.() === false) {
+      throw new Error('terminal_pane_owner_changed')
     }
     // Exit may never arrive; leaf-addressed retirement and renderer exit handling are mutually idempotent.
     this.retireClosedTerminalLeafFromMobileSnapshot(worktreeId, target.tabId, target.leafId)
@@ -228,17 +193,29 @@ export abstract class OrcaRuntimeWithBuildHeadlessMobileSessionBrowserTabs exten
     tab: RuntimeMobileSessionTerminalTab
   ): Promise<boolean> {
     const { parentTabId: tabId, leafId } = tab
-    const stopped = await stopMobileTerminalPane(
-      this.ptyController,
-      () => this.findPtyForMobileTerminalTab(worktreeId, tab),
-      () => tab.ptyId ?? tab.parentLayout?.ptyIdsByLeafId?.[leafId],
-      this.tabs.has(tabId)
+    const pane = captureMobileTerminalPane(
+      tab,
+      () => this.mobileSessionTabsByWorktree.get(worktreeId),
+      (row) => this.findPtyForMobileTerminalTab(worktreeId, row),
+      () =>
+        this.store
+          ? this.getWorkspaceSessionHostIdsForTab(worktreeId, tabId).flatMap(
+              (id) => this.store?.getWorkspaceSession?.(id) ?? []
+            )
+          : []
     )
-    if (!stopped) {
+    if (!(await pane.stop(this.ptyController, this.tabs.has(tabId))) || !pane.current()) {
       return false
     }
-    await this.closeTerminalPane(worktreeId, { kind: 'pane', tabId, leafId })
-    return true
+    try {
+      await this.closeTerminalPane(worktreeId, { kind: 'pane', tabId, leafId }, pane.current)
+      return true
+    } catch (error) {
+      if (error instanceof Error && error.message === 'terminal_pane_owner_changed') {
+        return false
+      }
+      throw error
+    }
   }
 
   private retireClosedTerminalLeafFromMobileSnapshot(

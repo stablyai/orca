@@ -70,7 +70,11 @@ export function createPtySessionController(deps: PtyRuntimeControllerDeps): PtyS
         ptyId,
         deps.store,
         current,
-        async (provider) => {
+        (provider, target) => provider[operation](ptyId, target),
+        async (valid) => {
+          if ((apply && !(await apply(valid))) || !valid()) {
+            return false
+          }
           // Reset both views so mobile resubscribe cannot restore stale state.
           deps.invalidateHiddenRendererPtyTail?.(ptyId)
           const window = deps.resolvePtyHolderWindow?.(ptyId)
@@ -81,13 +85,8 @@ export function createPtySessionController(deps: PtyRuntimeControllerDeps): PtyS
                 : 'pty:resetInputModes:request'
             window.webContents.send(channel, { ptyId })
           }
-          try {
-            await provider[operation](ptyId)
-          } catch {
-            /* best effort: the renderer reset still applies with older providers */
-          }
-        },
-        apply
+          return true
+        }
       )
     } finally {
       release()

@@ -1,8 +1,15 @@
 import { isUnknownRequestTypeError } from '../../endpoint/identity/daemon-endpoint-errors'
-import { GET_SIZE_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import type { PtyControlTarget } from '../../../providers/pty/provider-contract'
+import {
+  FENCED_CONTROL_PROTOCOL_VERSION,
+  GET_SIZE_PROTOCOL_VERSION
+} from '../../protocol/daemon-protocol-version'
 import { readDaemonAppliedPtySize, type DaemonAppliedPtySize } from './daemon-pty-applied-size'
 import { DaemonPtySessionInput } from './daemon-pty-session-input'
-import { SessionNotFoundError } from '../../protocol/daemon-errors'
+import {
+  SessionNotFoundError,
+  TerminalSessionOwnerUnverifiedError
+} from '../../protocol/daemon-errors'
 import type { ListSessionsResult } from '../../protocol/daemon-rpc-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { readDaemonSessionListing } from '../routing/daemon-unlisted-session'
@@ -79,8 +86,23 @@ export abstract class DaemonPtySessionAccess extends DaemonPtySessionInput {
     return readDaemonSessionListing(this.client, id, LIVENESS_PROBE_TIMEOUT_MS)
   }
 
-  async sendSignal(id: string, signal: string): Promise<void> {
-    await this.client.request('signal', { sessionId: id, signal })
+  protected controlPayload(sessionId: string, target: PtyControlTarget) {
+    const route = this.getPtyRoute(sessionId)
+    const expectedIncarnationId = target?.expectedIncarnationId ?? route?.incarnationId
+    if (!route || !expectedIncarnationId || route.incarnationId !== expectedIncarnationId) {
+      throw new TerminalSessionOwnerUnverifiedError(sessionId)
+    }
+    if (this.protocolVersion >= FENCED_CONTROL_PROTOCOL_VERSION) {
+      return { sessionId, expectedIncarnationId }
+    }
+    if (!this.hasPty(sessionId)) {
+      throw new TerminalSessionOwnerUnverifiedError(sessionId)
+    }
+    return { sessionId }
+  }
+
+  async sendSignal(id: string, signal: string, target: PtyControlTarget): Promise<void> {
+    await this.client.request('signal', { ...this.controlPayload(id, target), signal })
   }
 
   async getCwd(id: string): Promise<string> {

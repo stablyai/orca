@@ -153,6 +153,7 @@ export type SignalRequest = {
   type: 'signal'
   payload: {
     sessionId: string
+    expectedIncarnationId?: string
     signal: string
   }
 }
@@ -191,6 +192,7 @@ export type TerminalBufferActionRequest = {
   type: 'clearScrollback' | 'resetInputModes'
   payload: {
     sessionId: string
+    expectedIncarnationId?: string
   }
 }
 

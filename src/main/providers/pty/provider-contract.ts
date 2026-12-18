@@ -134,6 +134,8 @@ export type PtySpawnOptions = {
 
 type PtyProbeOptions = { signal?: AbortSignal }
 
+export type PtyControlTarget = { expectedIncarnationId: string }
+
 export type PtyRoute<Provider = IPtyProvider> = { provider: Provider; incarnationId: string }
 
 export type IPtyProvider = {
@@ -205,6 +207,7 @@ export type IPtyProvider = {
       immediate?: boolean
       keepHistory?: boolean
       validateOwner?: () => void
+      allowAttachedGracefulShutdown?: true
       /** An acknowledged request alone does not certify that a process exited. */
       onExitConfirmed?: () => void
       deadlineMs?: number
@@ -214,12 +217,12 @@ export type IPtyProvider = {
       expectedOwnerClientInstanceId?: string
     }
   ): Promise<void>
-  sendSignal(id: string, signal: string): Promise<void>
+  sendSignal(id: string, signal: string, target: PtyControlTarget): Promise<void>
   getCwd(id: string): Promise<string>
   getInitialCwd(id: string): Promise<string>
-  clearBuffer(id: string): Promise<void>
+  clearBuffer(id: string, target: PtyControlTarget): Promise<void>
   /** Grounds the host's own terminal models (Reset Terminal); renderers ground themselves. */
-  resetInputModes(id: string): Promise<void>
+  resetInputModes(id: string, target: PtyControlTarget): Promise<void>
   /** Sends ESC [ O to a ?1004 program once no viewer is left to blur; hosts that own no viewers omit it. */
   reportFocusLost?(id: string): Promise<void>
   /** Redraws the program without input; hosts that cannot leave it alone. */

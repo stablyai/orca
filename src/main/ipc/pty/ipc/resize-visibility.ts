@@ -1,5 +1,5 @@
 import type { IpcMainEvent } from 'electron'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { ApplyTerminalMirror } from '../../../runtime/terminal/lifecycle/runtime-pty-controller-contract'
 import { dispatchRoutedPtyControl } from '../provider/routed-control'
 import type { PtyRuntimeControllerDeps } from '../runtime/controller-deps'
 import { installPtyRendererGeometry } from './renderer-geometry'
@@ -169,7 +169,8 @@ export function installPtyResizeVisibilityIpc(
   async function control(
     event: IpcMainEvent,
     id: string,
-    dispatch: (provider: IPtyProvider) => void | Promise<void>
+    dispatch: Parameters<typeof dispatchRoutedPtyControl>[3],
+    apply?: ApplyTerminalMirror
   ): Promise<void> {
     if (typeof id !== 'string' || !id) {
       return
@@ -179,6 +180,7 @@ export function installPtyResizeVisibilityIpc(
       return
     }
     const generation = slot.documentGeneration
+    const sameTerminal = apply && runtime?.captureHeadlessTerminalIdentity(id)
     const startup = getStartup?.(resolvePtyExecutionHost(id))
     const { current, release } = session.inputQueue.watchControl(id, startup)
     try {
@@ -189,10 +191,12 @@ export function installPtyResizeVisibilityIpc(
         id,
         session.store,
         () =>
+          sameTerminal?.() !== false &&
           slot.documentGeneration === generation &&
           ptyWindowHolders.resolveLiveSlot(id) === slot &&
           current(),
-        dispatch
+        dispatch,
+        apply
       )
     } finally {
       release()
@@ -201,26 +205,27 @@ export function installPtyResizeVisibilityIpc(
 
   ipcMain.removeAllListeners('pty:signal')
   ipcMain.on('pty:signal', (event, args: { id: string; signal: string }) => {
-    void control(event, args?.id, (provider) => provider.sendSignal(args.id, args.signal)).catch(
-      () => {}
-    )
+    void control(event, args?.id, (provider, target) =>
+      provider.sendSignal(args.id, args.signal, target)
+    ).catch(() => {})
   })
 
-  ipcMain.removeAllListeners('pty:clearBuffer')
-  ipcMain.on('pty:clearBuffer', (event, args: { id: string }) => {
-    void control(event, args?.id, (provider) => {
-      invalidateHiddenRendererPtyTail(session, args.id)
-      provider.clearBuffer(args.id).catch(() => {})
-      runtime?.clearHeadlessTerminalBuffer(args.id).catch(() => {})
-    }).catch(() => {})
-  })
-
-  ipcMain.removeAllListeners('pty:resetInputModes')
-  ipcMain.on('pty:resetInputModes', (event, args: { id: string }) => {
-    void control(event, args?.id, (provider) => {
-      invalidateHiddenRendererPtyTail(session, args.id)
-      provider.resetInputModes(args.id).catch(() => {})
-      runtime?.resetHeadlessTerminalInputModes(args.id).catch(() => {})
-    }).catch(() => {})
-  })
+  for (const operation of ['clearBuffer', 'resetInputModes'] as const) {
+    const channel = `pty:${operation}`
+    ipcMain.removeAllListeners(channel)
+    ipcMain.on(channel, (event, args: { id: string }) => {
+      void control(
+        event,
+        args?.id,
+        (provider, target) => provider[operation](args.id, target),
+        async (current) => {
+          invalidateHiddenRendererPtyTail(session, args.id)
+          await (operation === 'clearBuffer'
+            ? runtime?.clearHeadlessTerminalBuffer(args.id, current)
+            : runtime?.resetHeadlessTerminalInputModes(args.id, current))
+          return current()
+        }
+      ).catch(() => {})
+    })
+  }
 }

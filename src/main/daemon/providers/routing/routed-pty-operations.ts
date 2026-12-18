@@ -59,6 +59,7 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
       (opts.deadlineMs !== undefined && Date.now() >= opts.deadlineMs) ||
       owner.kind !== 'owner' ||
       (!opts.immediate &&
+        !opts.allowAttachedGracefulShutdown &&
         owner.provider.supportsGracefulFencedShutdown &&
         !owner.provider.supportsGracefulFencedShutdown(id, opts.expectedIncarnationId)) ||
       this.resolver.getVerifiedRoute(id) !== owner.provider ||
@@ -76,8 +77,8 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
   resumeProducer = (id: string): void => this.providerFor(id).resumeProducer?.(id)
   setPtyBackgrounded = (id: string, background: boolean): void =>
     this.providerFor(id).setPtyBackgrounded?.(id, background)
-  sendSignal = async (id: string, signal: string): Promise<void> =>
-    this.providerFor(id).sendSignal(id, signal)
+  sendSignal: IPtyProvider['sendSignal'] = (id, signal, target) =>
+    this.providerFor(id).sendSignal(id, signal, target)
   getCwd = (id: string): Promise<string> => this.providerFor(id).getCwd(id)
   getInitialCwd = (id: string): Promise<string> => this.providerFor(id).getInitialCwd(id)
   getAppliedSize = async (id: string): Promise<{ cols: number; rows: number } | null> =>
@@ -86,8 +87,10 @@ export abstract class RoutedPtyOperations<T extends IPtyProvider> {
     (await this.providerFor(id).getBufferSnapshot?.(id, opts)) ?? null
   supportsVisibleProjectionSnapshot = (id: string): boolean =>
     this.providerFor(id).supportsVisibleProjectionSnapshot?.(id) === true
-  clearBuffer = async (id: string): Promise<void> => this.providerFor(id).clearBuffer(id)
-  resetInputModes = async (id: string): Promise<void> => this.providerFor(id).resetInputModes(id)
+  clearBuffer: IPtyProvider['clearBuffer'] = (id, target) =>
+    this.providerFor(id).clearBuffer(id, target)
+  resetInputModes: IPtyProvider['resetInputModes'] = (id, target) =>
+    this.providerFor(id).resetInputModes(id, target)
   reportFocusLost = async (id: string): Promise<void> => this.providerFor(id).reportFocusLost?.(id)
   requestRepaint = async (id: string): Promise<void> => this.providerFor(id).requestRepaint?.(id)
   closeStartupQueryAuthority = async (id: string): Promise<number> =>
