@@ -5,8 +5,7 @@ import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
-  ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
 } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { startsInChatLineage } from '../../../rpc/methods/orchestration/worker/start/worker-chat-lineage'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
@@ -121,8 +120,8 @@ export async function startRemoteOwnedWorker(
   const { params, coordinator, bindRun, helperCreator, taskDeps, existingTask, withRun } =
     await prepareWorkerStart(startParams, ctx)
   const server = await runtime.resolveOrchestrationWorkerServer(params.on!)
-  const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, () =>
-    serverSupports(runtime, server, ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY)
+  const launch = await prepareRemoteOwnedRetryLaunch(params, server.name, (capability) =>
+    serverSupports(runtime, server, capability)
   )
   // Carries cross-store parent (`new-child`) and durable `botOwner` (`new-child` / `new-top-level`).
   const remoteLinkage = await resolveRemoteOwnedWorktreeLinkage(
@@ -194,10 +193,11 @@ export async function startRemoteOwnedWorker(
       retryWorktree: params,
       model: options.model,
       effort: options.effort,
-      send: ({ model, effort }) =>
+      serviceTier: options.serviceTier,
+      send: ({ model, effort, serviceTier }) =>
         callRemoteOwnedServer(runtime, link, {
           method: 'orchestration.workerStart',
-          params: { ...baseParams, model, effort },
+          params: { ...baseParams, model, effort, serviceTier },
           timeoutMs: budgets.attachDeadlineMs,
           requestId: forward.key,
           whileLink: ['open']
