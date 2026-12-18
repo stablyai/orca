@@ -3,7 +3,8 @@ import { homedir } from 'node:os'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { isWorkspaceBoardAvailable } from '../../../shared/settings/workspace-board-availability'
-import { createInitialHomeWorkspaceState } from '../../persistence/loading-store/profile-loading/initial-home-workspace'
+import { createInitialFolderWorkspaceState } from '../../../shared/folder-workspaces/initial-folder-workspace-state'
+import { createInitialHomeProject } from '../../persistence/loading-store/profile-loading/initial-home-workspace'
 import { LoadedCohortMigrationOperations } from '../../persistence/loading-store/profile-loading/loaded-cohort-migrations'
 import { acquireProfileStateRuntimeAdmission } from '../../persistence/profile-state/access/profile-state-access'
 import '../../persistence/profile-state/database/profile-state-database'
@@ -15,12 +16,12 @@ import {
   getProfileUserDataPath
 } from '../profile-storage-paths'
 
-export function initializeNewOrcaProfileState(
+export async function initializeNewOrcaProfileState(
   profileId: string,
   telemetry: GlobalSettings['telemetry'],
   userDataPath = getProfileUserDataPath(),
   creator?: Pick<GlobalSettings, 'workspaceBoardAvailable'>
-): void {
+): Promise<void> {
   if (!isSqliteAvailable()) {
     throw new Error('Creating profile state requires the bundled Orca runtime.')
   }
@@ -49,12 +50,12 @@ export function initializeNewOrcaProfileState(
         : cohorts.migrateTelemetry(defaults, false),
       false
     )
-    const initialState = createInitialHomeWorkspaceState(
-      cohorts.seedDeleteOrcaChatsWithWorkspace(
-        cohorts.seedWorktreeCardStyle(inheritWorkspaceBoard(initial, creator), undefined),
-        undefined
-      )
+    const seeded = cohorts.seedDeleteOrcaChatsWithWorkspace(
+      cohorts.seedWorktreeCardStyle(inheritWorkspaceBoard(initial, creator), undefined),
+      undefined
     )
+    const home = await createInitialHomeProject()
+    const initialState = home ? createInitialFolderWorkspaceState(seeded, home) : seeded
     const migrated = migrateProfileStateToSqlite({
       dataFile,
       databaseFile,

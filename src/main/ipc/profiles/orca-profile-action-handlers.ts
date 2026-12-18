@@ -128,12 +128,12 @@ export function registerOrcaProfileActionHandlers(
 ): void {
   ipc.handle(
     'orcaProfiles:createLocal',
-    (_event, args?: CreateLocalOrcaProfileArgs): CreateLocalOrcaProfileResult => {
+    async (_event, args?: CreateLocalOrcaProfileArgs): Promise<CreateLocalOrcaProfileResult> => {
       if (isSignInRequiredByManagedPolicy()) {
         throw new Error('local_profile_disabled_by_managed_policy')
       }
       const result = createLocalOrcaProfile(args)
-      initializeNewOrcaProfileState(
+      await initializeNewOrcaProfileState(
         result.profile.id,
         store.getSettings().telemetry,
         undefined,

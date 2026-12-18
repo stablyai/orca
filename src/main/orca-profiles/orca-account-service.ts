@@ -150,11 +150,11 @@ export class OrcaAccountService {
   /** `onCreated` runs before the account hooks, for per-profile setup the caller owns. */
   async createCloudLinked(
     args: CreateCloudLinkedOrcaProfileArgs,
-    onCreated?: (profileId: string) => void
+    onCreated?: (profileId: string) => void | Promise<void>
   ): Promise<CreateCloudLinkedOrcaProfileResult> {
     const result = await createCloudLinkedOrcaProfile(this.userDataPath(), args)
     if (result.status === 'created') {
-      onCreated?.(result.profile.id)
+      await onCreated?.(result.profile.id)
       this.hooks.onAuthMutation?.()
     }
     return result

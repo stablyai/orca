@@ -1,3 +1,4 @@
+import { join } from 'node:path'
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { expect } from '@stablyai/playwright-test'
@@ -218,9 +219,9 @@ async function assertLiveHomeTerminal(electronApp: ElectronApplication, orcaPage
           normalizePath(match[1].replace(/[\r\n]/g, ''))
         )
       },
-      { message: 'fresh Home terminal should report exactly the home directory' }
+      { message: 'fresh terminal should start in the Home project' }
     )
-    .toContain(normalizePath(homePath))
+    .toContain(normalizePath(join(homePath, 'orca', 'projects', 'Home')))
 }
 
 for (const arm of ['control', 'treatment'] as const) {
