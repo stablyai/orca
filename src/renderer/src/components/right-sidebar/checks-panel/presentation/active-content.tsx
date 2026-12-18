@@ -213,9 +213,9 @@ export function ChecksPanelActiveContent({
         model={model}
         details={details}
         detailsLoading={detailsLoading}
+        detailsError={detailsError}
         coldChecks={coldChecks}
-        unresolvedCommentCount={unresolvedCommentGroups.length}
-        onReviewersChanged={reloadDetails}
+        onReloadDetails={reloadDetails}
         statusRow={
           <PullRequestStatusRow
             review={activeReview}

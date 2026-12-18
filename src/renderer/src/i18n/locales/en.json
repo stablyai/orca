@@ -35868,7 +35868,17 @@
     "statusRefreshFailed": "Couldn't refresh status",
     "writePermissionDenied": "You don't have permission to change this {{review}}.",
     "writeUnreachable": "Can't reach {{host}}.",
-    "writeFailureDetails": "Details"
+    "writeFailureDetails": "Details",
+    "branchLabel": "Branch",
+    "labelsLabel": "Labels",
+    "labelsLoadFailed": "Couldn't load labels",
+    "reviewerApproved": "{{login}} approved",
+    "reviewerChangesRequested": "{{login}} requested changes",
+    "reviewerRequested": "Review requested from {{login}}",
+    "reviewerCommented": "{{login}} commented",
+    "addReviewers": "Add reviewers",
+    "reviewersLoadFailed": "Couldn't load reviewers",
+    "showMoreCount": "Show {{count}} more"
   },
   "projectSetup": {
     "absolutePath": "Project path must be an absolute path",
