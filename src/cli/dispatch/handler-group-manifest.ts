@@ -178,6 +178,7 @@ export const HANDLER_GROUPS: readonly HandlerGroup[] = [
       'emulator kill',
       'emulator shutdown',
       'emulator install',
+      'emulator reverse',
       'emulator launch',
       'emulator permissions',
       'emulator ax',
