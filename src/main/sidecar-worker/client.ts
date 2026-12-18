@@ -40,10 +40,12 @@ class Connection {
       detached: false,
       stdio: 'pipe'
     })
-    child.once('error', () => this.stop('failure'))
+    child.on('error', () => this.stop('failure'))
     if (!child.stdin || !child.stdout || !child.stderr) {
       // Node can report fd exhaustion asynchronously without creating pipes.
-      child.kill('SIGKILL')
+      if (child.pid) {
+        child.kill('SIGKILL')
+      }
       throw new Error('Worker pipes unavailable')
     }
     this.child = child
