@@ -198,12 +198,13 @@ export async function signOutCurrentOrcaProfile(
 
 export async function createCloudLinkedOrcaProfile(
   userDataPath: string,
-  args: CreateCloudLinkedOrcaProfileArgs
+  args: CreateCloudLinkedOrcaProfileArgs,
+  initialize?: (profileId: string) => void | Promise<void>
 ): Promise<CreateCloudLinkedOrcaProfileResult> {
   const active = ensureActiveOrcaProfile(userDataPath)
   const currentAuth = () => getCurrentOrcaProfileAuthStatus(userDataPath)
   if (isOrcaCloudDevAuthEnabled()) {
-    const result = createDevCloudLinkedOrcaProfile(active, userDataPath, args)
+    const result = await createDevCloudLinkedOrcaProfile(active, userDataPath, args, initialize)
     if (result.status !== 'created') {
       return {
         status: 'reconnect-required',
@@ -237,10 +238,11 @@ export async function createCloudLinkedOrcaProfile(
       return { status: 'reconnect-required', auth: currentAuth() }
     }
     const created = operation.value
-    const list = createCloudLinkedOrcaProfileRecord(
+    const list = await createCloudLinkedOrcaProfileRecord(
       created.cloud,
       { name: args.name, capabilities: created.capabilities },
-      userDataPath
+      userDataPath,
+      initialize
     )
     signInCloudSession(list.profile.id, userDataPath, created)
     return {

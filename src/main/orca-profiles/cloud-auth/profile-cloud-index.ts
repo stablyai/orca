@@ -83,16 +83,18 @@ function reconcileCurrentArtifactCloudCleanup(
   completeArtifactCloudCleanupIfCommitted(profileId, userDataPath, currentCloud)
 }
 
-export function createCloudLinkedOrcaProfileRecord(
+export async function createCloudLinkedOrcaProfileRecord(
   cloud: OrcaProfileCloudSummary,
   args: { name?: string; capabilities?: OrcaCloudCapabilities },
-  userDataPath: string
-): CreateCloudLinkedOrcaProfileRecordResult {
+  userDataPath: string,
+  initialize?: (profileId: string) => void | Promise<void>
+): Promise<CreateCloudLinkedOrcaProfileRecordResult> {
+  const id = `cloud-${randomUUID()}`
+  await initialize?.(id)
   const index = loadOrCreateProfileIndex(userDataPath)
   const now = Date.now()
   const fallbackName = cloud.activeOrgName ?? cloud.displayName ?? cloud.email
   const name = sanitizeProfileName(args.name, fallbackName)
-  const id = `cloud-${randomUUID()}`
   const profile: OrcaProfileSummary = {
     id,
     name,

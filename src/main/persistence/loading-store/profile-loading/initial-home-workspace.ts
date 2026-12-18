@@ -21,6 +21,33 @@ async function createDirectory(path: string): Promise<boolean> {
   }
 }
 
+async function inspectDirectory(path: string) {
+  const stat = await lstat(path, { bigint: true })
+  if (!stat.isDirectory()) {
+    throw new Error(`Expected a directory at ${path}`)
+  }
+  if (
+    process.platform !== 'win32' &&
+    process.getuid &&
+    (stat.uid !== BigInt(process.getuid()) || (stat.mode & 0o022n) !== 0n)
+  ) {
+    throw new Error(`Expected a private workspace parent at ${path}`)
+  }
+  return stat
+}
+
+async function hasGitMarker(parent: string): Promise<boolean> {
+  try {
+    await lstat(join(parent, '.git'))
+    return true
+  } catch (error) {
+    if (isErrnoCode(error, 'ENOENT')) {
+      return false
+    }
+    throw error
+  }
+}
+
 async function createHomeFolder(): Promise<string> {
   const home = getAppEnvironment().getPath('home')
   if (!isAbsolute(home)) {
@@ -28,26 +55,24 @@ async function createHomeFolder(): Promise<string> {
   }
   try {
     const projects = defaultProjectsDirectory(home)
-    // An automatic first launch must not follow a redirected project tree.
+    const parents: { parent: string; before: { dev: bigint; ino: bigint } }[] = []
     for (const parent of [dirname(projects), projects]) {
-      if (await createDirectory(parent)) {
-        continue
-      }
-      if (!(await lstat(parent)).isDirectory()) {
-        throw new Error(`Expected a directory at ${parent}`)
-      }
-      // A checkout or linked worktree would capture files created in the new workspace.
-      const marker = await lstat(join(parent, '.git')).catch((error: unknown) => {
-        if (isErrnoCode(error, 'ENOENT')) {
-          return undefined
-        }
-        throw error
-      })
-      if (marker) {
+      const created = await createDirectory(parent)
+      const before = await inspectDirectory(parent)
+      parents.push({ parent, before })
+      if (!created && (await hasGitMarker(parent))) {
         throw new Error(`Existing Git checkout at ${parent}`)
       }
     }
-    return await reserveWorkspaceFolder(projects, 'Home')
+    const path = await reserveWorkspaceFolder(projects, 'Home')
+    // Check for parent replacement across the asynchronous reservation.
+    for (const { parent, before } of parents) {
+      const after = await inspectDirectory(parent)
+      if (after.dev !== before.dev || after.ino !== before.ino) {
+        throw new Error(`Workspace parent changed at ${parent}`)
+      }
+    }
+    return path
   } catch (error) {
     console.warn('[startup] Default projects directory unavailable, trying ~/Orca Home:', error)
     return reserveWorkspaceFolder(home, 'Orca Home')
@@ -59,10 +84,13 @@ async function reserveWorkspaceFolder(parent: string, name: string): Promise<str
   for (let index = 1; index <= 20; index++) {
     const path = join(parent, index === 1 ? name : `${name} ${index}`)
     if (await createDirectory(path)) {
+      await inspectDirectory(path)
       return path
     }
   }
-  return mkdtemp(join(parent, `${name}-`))
+  const path = await mkdtemp(join(parent, `${name}-`))
+  await inspectDirectory(path)
+  return path
 }
 
 export async function createInitialHomeProject(): Promise<Repo | undefined> {
