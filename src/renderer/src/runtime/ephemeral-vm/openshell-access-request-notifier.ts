@@ -1,5 +1,6 @@
 import { toast } from 'sonner'
 import { useAppStore } from '../../store'
+import { subscribeAppStoreKeys } from '../../store/use-app-store-keys'
 import { translate } from '@/i18n/i18n'
 import type {
   OpenShellAccessRequest,
@@ -110,9 +111,12 @@ export function registerOpenShellAccessRequestNotifier(unsubs: (() => void)[]): 
   if (api.onRuntimesChanged) {
     unsubs.push(api.onRuntimesChanged(poller.refresh))
   }
+  let enabled = useAppStore.getState().settings?.openShell?.enabled === true
   unsubs.push(
-    useAppStore.subscribe((state, previous) => {
-      if (state.settings?.openShell?.enabled !== previous.settings?.openShell?.enabled) {
+    subscribeAppStoreKeys(['settings'], () => {
+      const next = useAppStore.getState().settings?.openShell?.enabled === true
+      if (next !== enabled) {
+        enabled = next
         poller.refresh()
       }
     })
