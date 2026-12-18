@@ -7,8 +7,10 @@ import { ClaudeProfileEnvironment } from '../../claude-accounts/profiles/routing
 import { ClaudeObservedConfigDirs } from '../../claude-accounts/profiles/routing/claude-observed-config-dirs'
 import {
   installClaudeObservedConfigDirs,
-  installClaudeProfileEnvironment
+  installClaudeProfileEnvironment,
+  readyClaudeProfileEnvironment
 } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { setDesktopClaudeSkillHome } from '../../skills/providers/desktop-claude-skill-home'
 import { claudeStatusLineTarget } from '../../agent-hooks/observations/claude-statusline-target'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import {
@@ -210,6 +212,9 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
         new ClaudeProfileEnvironment({ dataRoot: userData }),
         async () => (await loadProviderAccountServices()).claudeRuntimeAuth.router
       )
+      setDesktopClaudeSkillHome(async () =>
+        (await readyClaudeProfileEnvironment())?.systemDefaultHome()
+      )
       installClaudeObservedConfigDirs(
         new ClaudeObservedConfigDirs(userData, () => store.getSettings())
       )
@@ -253,6 +258,7 @@ export function createDesktopProviderAccounts(store: Store, isQuitting: () => bo
       disposed = true
       earlyExits.clear()
       stopSettings()
+      setDesktopClaudeSkillHome(undefined)
       installClaudeProfileEnvironment(undefined)
       installClaudeObservedConfigDirs(undefined)
       services?.stopUsagePolicySync()

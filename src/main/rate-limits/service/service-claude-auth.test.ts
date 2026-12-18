@@ -10,6 +10,11 @@ import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { RateLimitService } from './rate-limit-service'
 
+vi.mock('../../wsl/discovery/distro-catalog', async (original) => ({
+  ...(await original<object>()),
+  getDefaultWslDistro: () => 'Ubuntu'
+}))
+
 const home = resolve('selected')
 const auth: ClaudeRuntimeAuthPreparation = {
   configDir: home,

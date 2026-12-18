@@ -1,19 +1,16 @@
 import { RateLimitServiceResultPolicy } from './service-result-policy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import {
-  isSystemDefaultClaudeAuth,
   type MiniMaxResolvedConfig,
   type ZcodePlanResolvedConfig,
   type DeepSeekResolvedConfig,
   type OpenCodeGoResolvedConfig,
   toErrorMessage
 } from './service-types'
-import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type {
   CodexAccountSelectionTarget,
   NormalizedCodexAccountSelectionTarget
 } from '../../../shared/agent-accounts/codex/codex-selection-lane'
-import type { NormalizedClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
 import type {
   ProviderRateLimits,
   RateLimitState,
@@ -79,15 +76,6 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
     return this.credentialChangeWatcher.watchHost(provider, runtime, homeOrConfigDir, signal)
   }
 
-  protected clearAccountObservationState(provider: 'claude' | 'codex'): void {
-    this.usageReadingAccounts[provider] = undefined
-    this.credentialChangeWatcher.clear(provider)
-    if (provider === 'claude') {
-      this.lastClaudeAuthSnapshot = null
-      this.liveClaudeUsage = null
-    }
-  }
-
   protected trackWatchedProviderSettlement(
     provider: CredentialWatchedProvider,
     reading: ProviderRateLimits
@@ -125,13 +113,6 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
   protected isSameCodexTarget(
     left: NormalizedCodexAccountSelectionTarget,
     right: NormalizedCodexAccountSelectionTarget
-  ): boolean {
-    return left.runtime === right.runtime && left.wslDistro === right.wslDistro
-  }
-
-  protected isSameClaudeTarget(
-    left: NormalizedClaudeAccountSelectionTarget,
-    right: NormalizedClaudeAccountSelectionTarget
   ): boolean {
     return left.runtime === right.runtime && left.wslDistro === right.wslDistro
   }
@@ -231,21 +212,6 @@ export abstract class RateLimitServiceFetchTargets extends RateLimitServiceResul
 
     // Return the redeemed target even if global selection changed mid-request.
     return { ...stateBeforeReset, codex: scopedCodex, codexTarget: target }
-  }
-
-  protected shouldAllowClaudePtyFallback(
-    authPreparation: ClaudeRuntimeAuthPreparation | undefined
-  ): boolean {
-    // Hidden Windows PTYs are less reliable; keep this supplement disabled.
-    if (process.platform === 'win32') {
-      return false
-    }
-    // System Default may read OAuth but must not launch Claude auth/browser flows.
-    return !isSystemDefaultClaudeAuth(authPreparation)
-  }
-
-  protected shouldAllowClaudeUsagePanelSupplement(): boolean {
-    return process.platform !== 'win32'
   }
 
   protected async resolveOpenCodeGoConfig(): Promise<OpenCodeGoResolvedConfig> {

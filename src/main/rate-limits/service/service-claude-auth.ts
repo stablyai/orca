@@ -1,3 +1,5 @@
+import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
+import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
 import { RateLimitServiceLiveUsage, matchesClaudeUsageAccount } from './service-live-usage'
 import type { ClaudeRuntimeAuthPreparation } from '../../claude-accounts/runtime-auth/runtime-auth-types'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
@@ -14,12 +16,29 @@ import type { RateLimitRuntimeTarget } from '../../../shared/agent-usage/rate-li
 import {
   type ClaudeAuthPreparationResolver,
   type ClaudeOAuthUsageEnabledResolver,
+  isSystemDefaultClaudeAuth,
   normalizeClaudeConfigDir
 } from './service-types'
 
+const MAX_PENDING_CLAUDE_RECEIPTS = 64
+
+type PendingClaudeReceipts = {
+  receipts: { event: ClaudeStatusLineRateLimits; source: RateLimitRuntimeTarget }[]
+  lookup?: NormalizedClaudeAccountSelectionTarget
+}
+
+function currentClaudeTarget(
+  target: NormalizedClaudeAccountSelectionTarget
+): NormalizedClaudeAccountSelectionTarget {
+  return target.runtime === 'wsl' && !target.wslDistro
+    ? { runtime: 'wsl', wslDistro: getDefaultWslDistro({ cachedOnly: true }) }
+    : target
+}
+
 function matchesClaudeTarget(
   target: NormalizedClaudeAccountSelectionTarget,
-  source: RateLimitRuntimeTarget | undefined
+  source: RateLimitRuntimeTarget | undefined,
+  allowDiscovery = false
 ): boolean {
   if (target.runtime === 'host') {
     return !source || (source.runtime === 'host' && !source.wslDistro)
@@ -27,15 +46,13 @@ function matchesClaudeTarget(
   return (
     source?.runtime === 'wsl' &&
     !!source.wslDistro &&
-    (!target.wslDistro || source.wslDistro.toLowerCase() === target.wslDistro.toLowerCase())
+    ((allowDiscovery && !target.wslDistro) ||
+      localAccountRuntimeTargetKey(target) === localAccountRuntimeTargetKey(source))
   )
 }
 
 export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsage {
-  protected pendingClaudeReceipts?: {
-    event: ClaudeStatusLineRateLimits
-    source: RateLimitRuntimeTarget
-  }[]
+  protected pendingClaudeReceipts?: PendingClaudeReceipts
 
   setClaudeAuthPreparationResolver(resolver: ClaudeAuthPreparationResolver): void {
     this.claudeAuthPreparationResolver = resolver
@@ -58,10 +75,35 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     this.inactiveClaudeAccountsGeneration += 1
   }
 
-  protected override clearAccountObservationState(provider: 'claude' | 'codex'): void {
-    super.clearAccountObservationState(provider)
+  protected isSameClaudeTarget(
+    left: NormalizedClaudeAccountSelectionTarget,
+    right: NormalizedClaudeAccountSelectionTarget
+  ): boolean {
+    return localAccountRuntimeTargetKey(left) === localAccountRuntimeTargetKey(right)
+  }
+
+  protected shouldAllowClaudePtyFallback(
+    authPreparation: ClaudeRuntimeAuthPreparation | undefined
+  ): boolean {
+    // Hidden Windows PTYs are less reliable; keep this supplement disabled.
+    if (process.platform === 'win32') {
+      return false
+    }
+    // System Default may read OAuth but must not launch Claude auth/browser flows.
+    return !isSystemDefaultClaudeAuth(authPreparation)
+  }
+
+  protected shouldAllowClaudeUsagePanelSupplement(): boolean {
+    return process.platform !== 'win32'
+  }
+
+  protected clearAccountObservationState(provider: 'claude' | 'codex'): void {
+    this.usageReadingAccounts[provider] = undefined
+    this.credentialChangeWatcher.clear(provider)
     if (provider === 'claude') {
       this.pendingClaudeReceipts = undefined
+      this.lastClaudeAuthSnapshot = null
+      this.liveClaudeUsage = null
     }
   }
 
@@ -69,39 +111,60 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     event: ClaudeStatusLineRateLimits,
     source = claudeStatusLineTarget(event.paneKey)
   ): void {
-    const target = this.claudeFetchTarget
-    if (this.publicationStopped || !source || !matchesClaudeTarget(target, source)) {
+    if (this.publicationStopped || !source) {
       return
     }
-    if (this.lastClaudeAuthSnapshot) {
-      this.acceptRawClaudeRateLimits(event, source)
+    const target = currentClaudeTarget(this.claudeFetchTarget)
+    if (!matchesClaudeTarget(target, source, true)) {
       return
     }
+    if (
+      this.lastClaudeAuthSnapshot &&
+      matchesClaudeTarget(target, this.lastClaudeAuthSnapshot.readingAccount)
+    ) {
+      this.acceptLiveClaudeRateLimits(event)
+      return
+    }
+    if (!this.claudeAuthPreparationResolver) {
+      return
+    }
+    const pending: PendingClaudeReceipts = (this.pendingClaudeReceipts ??= { receipts: [] })
+    if (pending.receipts.length >= MAX_PENDING_CLAUDE_RECEIPTS) {
+      pending.receipts.shift()
+    }
+    pending.receipts.push({ event, source })
+    void this.resolvePendingClaudeReceipts(pending, target)
+  }
+
+  private async resolvePendingClaudeReceipts(
+    pending: PendingClaudeReceipts,
+    target: NormalizedClaudeAccountSelectionTarget
+  ): Promise<void> {
     const resolve = this.claudeAuthPreparationResolver
-    if (!resolve) {
+    if (!resolve || (pending.lookup && this.isSameClaudeTarget(pending.lookup, target))) {
       return
     }
-    if (this.pendingClaudeReceipts) {
-      this.pendingClaudeReceipts.push({ event, source })
-      return
+    pending.lookup = target
+    try {
+      const auth = await resolve(this.claudeFetchTarget)
+      if (this.pendingClaudeReceipts === pending && pending.lookup === target) {
+        this.applyClaudeAuthSnapshot(auth)
+      }
+    } catch (error) {
+      console.warn('[rate-limits] Failed to prepare Claude status-line attribution:', error)
+    } finally {
+      // A failed lookup leaves the receipts for a refresh or the next post.
+      if (this.pendingClaudeReceipts === pending && pending.lookup === target) {
+        pending.lookup = undefined
+        const current = currentClaudeTarget(this.claudeFetchTarget)
+        if (
+          !this.isSameClaudeTarget(target, current) &&
+          pending.receipts.some(({ source }) => matchesClaudeTarget(current, source))
+        ) {
+          void this.resolvePendingClaudeReceipts(pending, current)
+        }
+      }
     }
-    // Refreshing the same selection supersedes a poll, but its receipts still belong to it.
-    const batch = [{ event, source }]
-    this.pendingClaudeReceipts = batch
-    void resolve(target)
-      .then((auth) => {
-        if (this.pendingClaudeReceipts === batch) {
-          this.applyClaudeAuthSnapshot(auth)
-        }
-      })
-      .catch((error: unknown) => {
-        console.warn('[rate-limits] Failed to prepare Claude status-line attribution:', error)
-      })
-      .finally(() => {
-        if (this.pendingClaudeReceipts === batch) {
-          this.pendingClaudeReceipts = undefined
-        }
-      })
   }
 
   protected rememberClaudeAuthSnapshot(
@@ -120,13 +183,13 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
   }
 
   private applyClaudeAuthSnapshot(authPreparation: ClaudeRuntimeAuthPreparation | undefined): void {
-    const claudeTarget = this.claudeFetchTarget
-    // A stopped distro can wake before the next poll. Leave any receipt resolution in flight.
-    if (
-      authPreparation?.usageError ||
-      !matchesClaudeTarget(claudeTarget, authPreparation?.readingAccount)
-    ) {
+    const claudeTarget = currentClaudeTarget(this.claudeFetchTarget)
+    if (authPreparation?.usageError) {
       this.lastClaudeAuthSnapshot = null
+      return
+    }
+    // The default can change during a poll, even without a settings change.
+    if (!matchesClaudeTarget(claudeTarget, authPreparation?.readingAccount)) {
       return
     }
     const snapshot = {
@@ -152,8 +215,10 @@ export abstract class RateLimitServiceClaudeAuth extends RateLimitServiceLiveUsa
     const pending = this.pendingClaudeReceipts
     if (pending) {
       this.pendingClaudeReceipts = undefined
-      for (const { event, source } of pending) {
-        this.acceptRawClaudeRateLimits(event, source)
+      for (const { event, source } of pending.receipts) {
+        if (matchesClaudeTarget(claudeTarget, source)) {
+          this.acceptLiveClaudeRateLimits(event)
+        }
       }
     }
   }

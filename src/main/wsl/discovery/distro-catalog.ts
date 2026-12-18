@@ -36,16 +36,12 @@ import {
 } from './wsl-installation'
 
 let wslDistroCache: string[] | null = null
-
 let wslDistroListInFlight: Promise<string[]> | null = null
 
 // Empty and failed probes stay retryable, with capped backoff to avoid repeatedly spawning wsl.exe.
 let wslDistroListRetryAfterMs = 0
-
 let wslDistroListEmptyStreak = 0
-
 let wslDistroProbeSequence = 0
-
 let wslDistroCacheSequence = 0
 
 // Why: a missing WSL install never becomes a distro list. Caching the absence stops the 5-minute wsl.exe retry.
@@ -100,17 +96,11 @@ function cacheWslDistroList(rawDistros: string[], probeSequence: number): string
 }
 
 function shouldReuseCachedWslDistros(): boolean {
-  return (
-    wslDistroCache !== null && (wslDistroCache.length > 0 || Date.now() < wslDistroListRetryAfterMs)
-  )
+  return !!wslDistroCache && (wslDistroCache.length > 0 || Date.now() < wslDistroListRetryAfterMs)
 }
 
 export function listWslDistros(): string[] {
-  if (wslInstallationAbsent) {
-    return wslDistroCache ?? []
-  }
-
-  if (shouldReuseCachedWslDistros()) {
+  if (wslInstallationAbsent || shouldReuseCachedWslDistros()) {
     return wslDistroCache ?? []
   }
 
@@ -118,7 +108,6 @@ export function listWslDistros(): string[] {
     wslDistroCache = []
     return wslDistroCache
   }
-
   if (Date.now() < wslDistroListRetryAfterMs) {
     return wslDistroCache ?? []
   }
@@ -174,7 +163,6 @@ export async function listWslDistrosAsync(): Promise<string[]> {
     wslDistroCache = []
     return wslDistroCache
   }
-
   if (Date.now() < wslDistroListRetryAfterMs) {
     return wslDistroCache ?? []
   }
@@ -267,8 +255,8 @@ export function getCachedWslDistros(): string[] | null {
   return wslDistroCache
 }
 
-export function getDefaultWslDistro(): string | null {
-  return listWslDistros()[0] ?? null
+export function getDefaultWslDistro(options?: { cachedOnly?: boolean }): string | null {
+  return (options?.cachedOnly ? wslDistroCache : listWslDistros())?.[0] ?? null
 }
 
 /** Cache successful distro-home probes as Windows UNC paths. */

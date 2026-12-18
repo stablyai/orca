@@ -9,6 +9,7 @@ import {
 } from '../../hermes/hermes-default-home'
 import { qwenTrustConfigDir } from '../../qwen-code/qwen-config-dir'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
+import { desktopClaudeSkillHome } from './desktop-claude-skill-home'
 import type { SkillProviderRootOverrides } from './skill-provider-destinations'
 
 const PROVIDER_ROOT_MAX_LENGTH = 32_768
@@ -89,6 +90,18 @@ export function resolveQwenCodeSkillsRoot(
       ? candidate
       : join(homeDir, '.qwen')
   return join(configDir, 'skills')
+}
+
+export async function resolveHostSkillProviderRoots(
+  homeDirectory: string,
+  claudeConfigDirectory?: string | null
+): Promise<SkillProviderRootOverrides> {
+  // The login shell can set CLAUDE_CONFIG_DIR before desktop account services load.
+  const home = await desktopClaudeSkillHome?.()
+  return withClaudeSkillProviderRoot(
+    resolveEnvironmentSkillProviderRoots(process.env, homeDirectory),
+    home ?? claudeConfigDirectory
+  )
 }
 
 export function withClaudeSkillProviderRoot(

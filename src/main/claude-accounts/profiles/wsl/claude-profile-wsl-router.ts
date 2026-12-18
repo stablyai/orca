@@ -5,6 +5,7 @@ import {
   CLAUDE_PROFILE_POINTER_ENV,
   CLAUDE_PROFILE_SETUP_FAILED_MESSAGE
 } from '../../../../shared/agent-accounts/claude/claude-profile-routing'
+import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/local-account-runtime'
 import { WSL_CLAUDE_PROFILE_HELPER_FILENAME } from '../../../../shared/remote-runtime/orcad-distribution/remote-bundle-artifacts'
 import { parseWslUncPath, toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
 import { getWslHomeAsync, listRunningWslDistrosAsync } from '../../../wsl/discovery/distro-catalog'
@@ -47,21 +48,18 @@ export class ClaudeWslProfileRouter {
 
   private accountIn(distro: string): boolean {
     const key = getClaudeWslSelectionKey(distro)
-    return this.args
-      .getSettings()
-      .claudeManagedAccounts.some(
-        (account) =>
-          account.managedAuthRuntime === 'wsl' &&
-          getClaudeWslSelectionKey(account.wslDistro) === key
-      )
+    const { claudeManagedAccounts } = this.args.getSettings()
+    return claudeManagedAccounts.some(
+      (account) =>
+        account.managedAuthRuntime === 'wsl' && getClaudeWslSelectionKey(account.wslDistro) === key
+    )
   }
 
   /** Startup must not boot stopped distros, nor one a list still names while it stops (E9). */
   async runningDistros(): Promise<string[]> {
     // No WSL account means nothing to publish: skip the `wsl.exe` list (#28000).
-    if (
-      !this.args.getSettings().claudeManagedAccounts.some((a) => a.managedAuthRuntime === 'wsl')
-    ) {
+    const { claudeManagedAccounts } = this.args.getSettings()
+    if (!claudeManagedAccounts.some((a) => a.managedAuthRuntime === 'wsl')) {
       return []
     }
     const running = await listRunningWslDistrosAsync({ requireConfirmed: true })
@@ -214,10 +212,11 @@ export class ClaudeWslProfileRouter {
     readingAccountId: string | null = profile?.accountId ?? null
   ): ClaudeRuntimeAuthPreparation {
     const configHome = profile?.home ?? posix.join(home, '.claude')
+    const target = { runtime: 'wsl', wslDistro: distro } as const
+    const key = localAccountRuntimeTargetKey(target)
     return {
       configDir: toWindowsWslPath(configHome, distro),
-      runtime: 'wsl',
-      wslDistro: distro,
+      ...target,
       wslLinuxConfigDir: configHome,
       envPatch: {
         [CLAUDE_PROFILE_POINTER_ENV]: `~/${wslClaudeProfilePointer(this.args.dataRoot)}`,
@@ -225,8 +224,8 @@ export class ClaudeWslProfileRouter {
           ? { CLAUDE_CONFIG_DIR: profile.home, [CLAUDE_INJECTED_CONFIG_DIR_ENV]: profile.home }
           : {})
       },
-      provenance: profile ? `profile:${profile.accountId}:wsl:${distro}` : `wsl:${distro}:system`,
-      readingAccount: { accountId: readingAccountId, runtime: 'wsl', wslDistro: distro }
+      provenance: profile ? `profile:${profile.accountId}:${key}` : `${key}:system`,
+      readingAccount: { accountId: readingAccountId, ...target }
     }
   }
 

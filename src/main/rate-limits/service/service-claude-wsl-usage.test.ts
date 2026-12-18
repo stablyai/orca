@@ -56,16 +56,22 @@ afterEach(() => {
   installClaudeObservedConfigDirs(undefined)
 })
 
-it.each([46, 85])(
-  'isolates Debian from a previous Ubuntu session at %i percent',
-  async (percent) => {
+it.each([
+  { percent: 46, unavailable: true },
+  { percent: 85, unavailable: true },
+  { percent: 85, unavailable: false }
+])(
+  'isolates Debian from Ubuntu at $percent percent (intervening unavailable poll=$unavailable)',
+  async ({ percent, unavailable }) => {
     let running = true
     start(async () => running)
     await settle()
     post('Ubuntu', percent, 87)
     expect(limits.usageReading('claude')?.weekly?.usedPercent).toBe(87)
-    running = false
-    await limits.refreshClaudeForTarget(target, true)
+    if (unavailable) {
+      running = false
+      await limits.refreshClaudeForTarget(target, true)
+    }
     catalog.distro = 'Debian'
     running = true
     post('Debian', 54)
@@ -135,3 +141,51 @@ it.each([{ runtime: 'host' }, { runtime: 'wsl', wslDistro: 'Debian' }] as const)
     })
   }
 )
+
+it('ignores auth for the former default while the new distro resolves', async () => {
+  const ubuntu = Promise.withResolvers<boolean>()
+  const debian = Promise.withResolvers<boolean>()
+  let probe = ubuntu.promise
+  start(() => probe)
+  catalog.distro = 'Debian'
+  probe = debian.promise
+  post('Debian', 54)
+  ubuntu.resolve(true)
+  await settle()
+  debian.resolve(true)
+  await settle()
+  expect(limits.usageReading('claude')).toMatchObject({
+    session: { usedPercent: 54 },
+    usageMetadata: { readingAccount: { wslDistro: 'Debian' } }
+  })
+})
+
+it.each([true, false])(
+  'keeps usage when a refresh changes only casing after receipt auth (running=%s)',
+  async (running) => {
+    const refresh = Promise.withResolvers<boolean>()
+    let probe = Promise.resolve(false)
+    start(() => probe)
+    await settle()
+    limits.setClaudeFetchTarget({ ...target, wslDistro: 'ubuntu' })
+    probe = Promise.resolve(running)
+    post('Ubuntu', 46)
+    probe = refresh.promise
+    const poll = limits.refreshClaudeForTarget({ ...target, wslDistro: 'Ubuntu' }, true)
+    await settle()
+    refresh.resolve(true)
+    await poll
+    expect(limits.usageReading('claude')?.session?.usedPercent).toBe(46)
+  }
+)
+
+it('retains a receipt until the default is known even if the initial lookup failed', async () => {
+  catalog.distro = null
+  start(async () => true)
+  post('Ubuntu', 46)
+  await settle()
+  expect(limits.usageReading('claude')?.session).toBeNull()
+  catalog.distro = 'Ubuntu'
+  await limits.refreshClaudeForTarget(target, true)
+  expect(limits.usageReading('claude')?.session?.usedPercent).toBe(46)
+})

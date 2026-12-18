@@ -13,7 +13,7 @@ import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { SkillInstallDestinationAuthority } from '../../../skills/install/skill-install-destinations'
 import {
-  resolveEnvironmentSkillProviderRoots,
+  resolveHostSkillProviderRoots,
   resolveWslSkillProviderRoots,
   withClaudeSkillProviderRoot
 } from '../../../skills/providers/skill-provider-runtime-roots'
@@ -83,15 +83,16 @@ export async function resolveSkillProviderRoots(
   if (destination.scope !== 'global') {
     return {}
   }
-  const roots = destination.wslDistro
-    ? await resolveWslSkillProviderRoots(destination.wslDistro)
-    : resolveEnvironmentSkillProviderRoots()
-  const config = host.getClaudeConfigDirectory?.(
-    destination.wslDistro
-      ? { runtime: 'wsl', wslDistro: destination.wslDistro }
-      : { runtime: 'host' }
+  if (!destination.wslDistro) {
+    return resolveHostSkillProviderRoots(
+      destination.homeDirectory,
+      host.getClaudeConfigDirectory?.({ runtime: 'host' })
+    )
+  }
+  return withClaudeSkillProviderRoot(
+    await resolveWslSkillProviderRoots(destination.wslDistro),
+    host.getClaudeConfigDirectory?.({ runtime: 'wsl', wslDistro: destination.wslDistro })
   )
-  return withClaudeSkillProviderRoot(roots, config)
 }
 
 export async function resolveSkillDiscoveryProviderRoots(

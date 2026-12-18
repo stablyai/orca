@@ -18,6 +18,7 @@ import * as versions from '../../claude/cli-capabilities/claude-hook-event-versi
 import { syncClaudeCodeThemeConfigDirs } from '../../claude/theme-sync/claude-code-theme-sync'
 import { claudeProfileTranscriptDirs } from '../../claude-usage/transcript-file-discovery'
 import { createCodexSessionMigrationScheduler } from '../../codex/history/backfill/codex-session-migration-scheduler'
+import { resolveHostSkillProviderRoots } from '../../skills/providers/skill-provider-runtime-roots'
 import { Store } from '../../persistence/loading-store/store'
 import { createDesktopProviderAccounts } from './desktop-provider-accounts'
 
@@ -89,6 +90,13 @@ it('discovers login-shell and newly created profile history without starting acc
   expect(claudeProfileTranscriptDirs()).toEqual(expect.arrayContaining([projects, transcripts]))
   await mkdir(added, { recursive: true })
   expect(claudeProfileTranscriptDirs()).toContain(added)
+  expect(accounts.current).toBeUndefined()
+})
+
+it('waits for the login-shell Claude skill root without loading accounts', async () => {
+  const roots = resolveHostSkillProviderRoots(root, join(root, '.claude'))
+  shell.resolve({ CLAUDE_CONFIG_DIR: join(root, 'login') })
+  expect((await roots).claude).toBe(join(root, 'login', 'skills'))
   expect(accounts.current).toBeUndefined()
 })
 

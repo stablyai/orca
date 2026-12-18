@@ -3,7 +3,6 @@ import { withoutResetWindows } from './service-result-policy'
 import { LIVE_CLAUDE_INGEST_DEDUPE_MS, normalizeClaudeConfigDir } from './service-types'
 import type {
   ProviderRateLimits,
-  RateLimitRuntimeTarget,
   RateLimitWindow,
   UsageReadingAccount
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
@@ -42,21 +41,6 @@ export function matchesClaudeUsageAccount(
 export abstract class RateLimitServiceLiveUsage extends RateLimitServiceFetchTargets {
   private readonly claudeSessionReports = new ClaudeLiveUsageSessionReports()
   protected resolveLiveUsageAccount: LiveUsageAccountResolver = () => undefined
-
-  protected acceptRawClaudeRateLimits(
-    event: ClaudeStatusLineRateLimits,
-    source: RateLimitRuntimeTarget
-  ): void {
-    // An unnamed default WSL target must still resolve to the reporting pane's distro.
-    const account = this.lastClaudeAuthSnapshot?.readingAccount
-    if (
-      source.runtime !== (account?.runtime ?? 'host') ||
-      source.wslDistro?.toLowerCase() !== account?.wslDistro?.toLowerCase()
-    ) {
-      return
-    }
-    this.acceptLiveClaudeRateLimits(event)
-  }
 
   protected acceptLiveClaudeRateLimits(
     event: ClaudeStatusLineRateLimits,

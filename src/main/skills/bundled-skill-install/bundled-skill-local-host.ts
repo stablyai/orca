@@ -8,10 +8,7 @@ import {
   readUserClaudeConfigDir,
   resolveClaudeDefaultHome
 } from '../../claude-accounts/profiles/claude-profile-paths'
-import {
-  resolveEnvironmentSkillProviderRoots,
-  withClaudeSkillProviderRoot
-} from '../providers/skill-provider-runtime-roots'
+import { resolveHostSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
 import type { BundledSkillServiceInput } from './bundled-skill-installation'
 import type { BundledSkillTargetRequest } from './bundled-skill-targets'
 
@@ -45,8 +42,8 @@ export async function localBundledSkillInput(options: {
     agents,
     providerRootOverrides:
       destination.scope === 'global'
-        ? withClaudeSkillProviderRoot(
-            resolveEnvironmentSkillProviderRoots(process.env, destination.homeDirectory),
+        ? await resolveHostSkillProviderRoots(
+            destination.homeDirectory,
             options.claudeConfigDirectory ??
               resolveClaudeDefaultHome(
                 destination.homeDirectory,
