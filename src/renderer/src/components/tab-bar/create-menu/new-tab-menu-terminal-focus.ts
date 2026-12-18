@@ -1,10 +1,18 @@
 import {
   focusTerminalTabSurface,
-  reserveTerminalFocus
+  reserveTerminalFocus,
+  terminalSurfaceReady
 } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { useAppStore } from '@/store/index'
-import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import {
+  activeTerminalId,
+  trackMenuTerminalSelection
+} from '@/components/terminal-pane/input/focus/terminal-menu-selection'
+
+export { activeTerminalId }
+
+const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
+const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
 
 export type MenuFocusAction = (options: {
   request: AbortController
@@ -12,33 +20,44 @@ export type MenuFocusAction = (options: {
 }) => void
 export type ReservedMenuFocus = { request: AbortController; focus: MenuFocusAction }
 
-export function activeTerminalId(worktreeId?: string): string | null {
-  const state = useAppStore.getState()
-  if (worktreeId && isFloatingWorkspaceId(worktreeId)) {
-    const tab = selectActiveTabForWorktree(state, worktreeId)
-    return tab?.contentType === 'terminal' ? tab.entityId : null
+export function reserveMenuTerminalFocus(tabId?: string, worktreeId?: string): ReservedMenuFocus {
+  const request = reserveTerminalFocus()
+  const { signal } = request
+  const selectedTab = trackMenuTerminalSelection(worktreeId, tabId, signal)
+  const focus: MenuFocusAction = ({ shouldFocus }) => {
+    if (!shouldFocus()) {
+      request.abort()
+      return
+    }
+    const expiresAt = Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS
+    let retry: number | undefined
+    const clearRetry = (): void => window.clearTimeout(retry)
+    const cancel = (): void => request.abort()
+    // A host snapshot can select the new tab before scrollback hydration mounts its pane.
+    const focusWhenReady = (): void => {
+      if (signal.aborted) {
+        return
+      }
+      const target = selectedTab()
+      if (target && target !== activeTerminalId(worktreeId)) {
+        cancel()
+      } else if (target && terminalSurfaceReady(target)) {
+        document.removeEventListener('focusin', cancel, true)
+        signal.removeEventListener('abort', clearRetry)
+        const leaf = useAppStore.getState().terminalLayoutsByTabId[target]?.activeLeafId
+        focusTerminalTabSurface(target, leaf, {
+          request,
+          shouldFocus: () => activeTerminalId(worktreeId) === target && shouldFocus()
+        })
+      } else if (Date.now() < expiresAt) {
+        retry = window.setTimeout(focusWhenReady, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
+      } else {
+        cancel()
+      }
+    }
+    document.addEventListener('focusin', cancel, { capture: true, signal })
+    signal.addEventListener('abort', clearRetry, { once: true })
+    focusWhenReady()
   }
-  if (worktreeId && worktreeId !== state.activeWorktreeId) {
-    return null
-  }
-  return state.activeTabType === 'terminal' ? state.activeTabId : null
-}
-
-export function focusMenuTerminal(
-  tabId: string,
-  worktreeId: string | undefined,
-  { request, shouldFocus }: Parameters<MenuFocusAction>[0]
-): void {
-  const leaf = useAppStore.getState().terminalLayoutsByTabId[tabId]?.activeLeafId
-  focusTerminalTabSurface(tabId, leaf, {
-    request,
-    shouldFocus: () => activeTerminalId(worktreeId) === tabId && shouldFocus()
-  })
-}
-
-export function reserveMenuTerminalFocus(tabId: string, worktreeId?: string): ReservedMenuFocus {
-  return {
-    request: reserveTerminalFocus(),
-    focus: (options) => focusMenuTerminal(tabId, worktreeId, options)
-  }
+  return { request, focus }
 }

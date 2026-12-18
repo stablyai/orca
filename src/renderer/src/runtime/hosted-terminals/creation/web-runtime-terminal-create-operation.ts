@@ -15,10 +15,12 @@ import { runRemoteAgentSessionLaunch } from './agent-launch/remote-agent-session
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { resolveWebRuntimeSessionEnvironmentId } from '../../web-session-tabs-sync/workspace-selection/web-runtime-session-workspace-routing'
+import { trackMenuTerminalSelection } from '@/components/terminal-pane/input/focus/terminal-menu-selection'
 import { recordWebSessionFocusIntent } from '../../web-session-tabs-sync/navigation/web-session-focus-intent'
 import {
   forgetWebSessionTerminalPlacement,
   recordWebSessionTerminalPlacement,
+  webTerminalMirroredTabId,
   webTerminalPlacementParentTabId
 } from '../placement/web-session-terminal-placement'
 import {
@@ -78,6 +80,7 @@ export async function createWebRuntimeSessionTerminalResult(
   }
   const selection =
     args.activate !== false ? captureTerminalCreateSelection(args.worktreeId) : undefined
+  let selectionWatch: AbortController | undefined
   let hostCreated = false
   let createdTabId: string | undefined
   let createdLeafId: string | undefined
@@ -239,6 +242,12 @@ export async function createWebRuntimeSessionTerminalResult(
       })
     }
     if (args.activate !== false && createdTabId && matchesWebSessionIntentOwner(intentOwner)) {
+      // The snapshot itself may activate the terminal before placement settles.
+      if (args.autoFocus === false) {
+        selectionWatch = new AbortController()
+        const tabId = webTerminalMirroredTabId(createdTabId)
+        trackMenuTerminalSelection(args.worktreeId, tabId, selectionWatch.signal)
+      }
       // Intent lets reconciliation focus this new terminal instead of sticky-keeping the previous tab.
       recordWebSessionFocusIntent(intentOwner, args.worktreeId, createdTabId, createdLeafId)
     }
@@ -283,5 +292,7 @@ export async function createWebRuntimeSessionTerminalResult(
       ...(createdTabId ? { hostTabId: createdTabId } : {}),
       ...(hostCreated ? {} : { hostFailed: true as const })
     }
+  } finally {
+    selectionWatch?.abort()
   }
 }

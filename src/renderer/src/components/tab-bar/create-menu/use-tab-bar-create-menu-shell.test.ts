@@ -13,11 +13,24 @@ import {
   captureTerminalCreateSelection,
   settleCreatedTerminal
 } from '@/runtime/hosted-terminals/placement/web-runtime-terminal-placement-settlement'
+import { restoreTerminalPaneLayout } from '@/components/terminal-pane/layout/terminal-pane-layout-restore'
+import { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { singlePaneLayoutSnapshot } from '@/store/terminals/layout/terminal-single-pane-layout'
 import { useTabBarCreateMenuShell } from './use-tab-bar-create-menu-shell'
 
 vi.mock(import('@/lib/workspace/activation/worktree-activation'), async (original) => ({
   ...(await original()),
   activateAndRevealWorkspace: () => ({ primaryTabId: null })
+}))
+
+// Give xterm a focusable helper when its pane opens without requiring canvas in Happy DOM.
+vi.mock(import('@/lib/pane-manager/pane-lifecycle'), async (original) => ({
+  ...(await original()),
+  openTerminal: (pane) => {
+    const input = pane.container.appendChild(document.createElement('textarea'))
+    input.className = 'xterm-helper-textarea'
+    pane.terminal.focus = () => input.focus()
+  }
 }))
 
 const initial = useAppStore.getState()
@@ -29,6 +42,7 @@ afterEach(() => {
   cleanup()
   document.body.replaceChildren()
   vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 it('drops canceled New Tab focus without replaying it on the next close', () => {
@@ -218,16 +232,25 @@ it('keeps local creation and terminal search under the menu’s cancellation', (
   expect(document.activeElement).toBe(next)
 })
 
-it.each(['g', undefined])(
-  'selects a late hosted terminal without taking focus (group %s)',
-  async (targetGroupId) => {
+it.each([
+  { targetGroupId: 'g', close: 'canceled' },
+  { targetGroupId: undefined, close: 'canceled then blurred' },
+  { targetGroupId: 'g', close: 'unclaimed' }
+])(
+  'preserves the menu handoff through a late hosted pane mount ($close)',
+  async ({ targetGroupId, close }) => {
+    vi.stubGlobal('api', { ui: {} })
     const { menu, cancel } = setupMenu()
     setFrameDrawnServerWorkspaces('server', new Set([worktreeId]))
     menu.queueNewActiveTerminalFocusAfterNewTabMenuClose()
     const selection = captureTerminalCreateSelection(worktreeId)
-    const input = cancel()
+    const input = close === 'unclaimed' ? null : cancel()
+    if (!input) {
+      menu.handleNewTabMenuCloseAutoFocus(new Event('close'), false)
+    } else if (close === 'canceled then blurred') {
+      input.blur()
+    }
     const id = 'web-terminal-new'
-    terminalTarget(id)
     const state = useAppStore.getState()
     useAppStore.setState({
       groupsByWorktree: {
@@ -240,14 +263,37 @@ it.each(['g', undefined])(
         ]
       }
     })
-    await settleCreatedTerminal(
-      'server',
-      { worktreeId, targetGroupId, autoFocus: false },
-      'new',
-      selection
-    )
+    const args = { worktreeId, targetGroupId, autoFocus: false }
+    await settleCreatedTerminal('server', args, 'new', selection)
     expect(useAppStore.getState().activeTabId).toBe(id)
-    vi.runAllTimers()
-    expect(document.activeElement).toBe(input)
+    vi.advanceTimersByTime(200)
+    const root = document.body.appendChild(document.createElement('div'))
+    root.dataset.terminalTabId = id
+    const manager = new PaneManager(root, { linkOpenHint: () => '' })
+    try {
+      restoreTerminalPaneLayout({
+        manager,
+        ptyDeps: { mountFollowsTerminalPark: false },
+        deps: {
+          tabId: id,
+          isActive: true,
+          initialLayoutRef: { current: singlePaneLayoutSnapshot('leaf') },
+          containerRef: { current: root },
+          managerRef: { current: manager },
+          expandedStyleSnapshotRef: { current: new Map() },
+          paneTitlesRef: { current: {} },
+          setPaneTitles: () => {},
+          setExpandedPane: () => {}
+        }
+      })
+      const owner = close === 'canceled' ? input : document.body
+      expect(document.activeElement).toBe(owner)
+      vi.runAllTimers()
+      expect(document.activeElement).toBe(
+        close === 'unclaimed' ? root.querySelector('textarea') : owner
+      )
+    } finally {
+      manager.destroy()
+    }
   }
 )

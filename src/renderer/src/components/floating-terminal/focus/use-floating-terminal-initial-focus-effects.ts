@@ -1,4 +1,5 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
+import { isMenuTerminalSelection } from '@/components/terminal-pane/input/focus/terminal-menu-selection'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
@@ -14,8 +15,11 @@ export function useFloatingTerminalInitialFocusEffects({
   panelRef,
   open
 }: FloatingTerminalInitialFocusInput): void {
+  const wasOpen = useRef(false)
   useEffect(() => {
-    if (!open || !activeTerminalId) {
+    const opening = open && !wasOpen.current
+    wasOpen.current = open
+    if (!open || !activeTerminalId || (!opening && isMenuTerminalSelection(activeTerminalId))) {
       return
     }
     focusTerminalTabSurface(activeTerminalId, null, {

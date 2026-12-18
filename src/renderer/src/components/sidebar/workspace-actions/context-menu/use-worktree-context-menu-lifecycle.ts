@@ -83,6 +83,7 @@ export function useWorktreeContextMenuLifecycle({
   const { handleOpenParentPicker, handleParentPickerOpenChange, settlePendingParentPicker } =
     useWorktreeParentPickerTransition({
       fallbackTimerRef: parentPickerFallbackTimerRef,
+      menuOpen,
       pendingRef: pendingParentPickerRef,
       scopeRef,
       setMenuOpenState,

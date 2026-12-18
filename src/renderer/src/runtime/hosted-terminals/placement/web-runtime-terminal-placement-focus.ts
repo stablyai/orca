@@ -1,6 +1,7 @@
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
 import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { trackMenuTerminalSelection } from '@/components/terminal-pane/input/focus/terminal-menu-selection'
 import { useAppStore } from '@/store/index'
 
 export function focusCreatedTerminalIfActive(
@@ -9,11 +10,11 @@ export function focusCreatedTerminalIfActive(
   autoFocus: boolean | undefined,
   groupId = tab.groupId
 ): void {
-  if (
-    autoFocus === false ||
-    typeof window === 'undefined' ||
-    typeof requestAnimationFrame !== 'function'
-  ) {
+  if (autoFocus === false) {
+    trackMenuTerminalSelection(worktreeId, tab.entityId)
+    return
+  }
+  if (typeof window === 'undefined' || typeof requestAnimationFrame !== 'function') {
     return
   }
   const shouldFocus = (): boolean => {

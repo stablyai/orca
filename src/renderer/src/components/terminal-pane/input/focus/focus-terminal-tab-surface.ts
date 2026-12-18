@@ -42,6 +42,15 @@ function focusTerminalHelper(helper: HTMLElement, options: FocusTerminalTabSurfa
   }
 }
 
+export function terminalSurfaceReady(tabId: string): boolean {
+  const tab = `[data-terminal-tab-id="${cssAttributeString(tabId)}"]:not([inert])`
+  return (
+    document.querySelector(
+      `${tab}[data-terminal-chat-view="true"], ${tab} .xterm-helper-textarea`
+    ) !== null
+  )
+}
+
 // Wait two frames for a fresh tab's xterm textarea to mount.
 function scheduleTerminalFocus(focus: () => void, reserved?: AbortController): void {
   const request = reserved ?? reserveTerminalFocus()

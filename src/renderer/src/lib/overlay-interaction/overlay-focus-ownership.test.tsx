@@ -19,7 +19,11 @@ import {
   RuntimeServersPageProvider,
   useRuntimeServersPage
 } from '@/components/settings/runtime-environments/runtime-servers-page-context'
-import { markOverlayExitInterrupted, restoreFocusOnClose } from './overlay-focus-ownership'
+import {
+  handleOverlayCloseAutoFocus,
+  markOverlayExitInterrupted,
+  restoreFocusOnClose
+} from './overlay-focus-ownership'
 
 afterEach(() => {
   document.documentElement.classList.remove('window-hidden')
@@ -223,7 +227,7 @@ it('retires a suspended app rail return on replacement and unmount', () => {
   expect(vi.getTimerCount()).toBe(0)
 })
 
-it('completes a canceled parent transition once without replaying the fallback', () => {
+it('keeps Set Parent cancellable until the menu releases focus', () => {
   vi.useFakeTimers()
   const worktree = makeWorktree({ id: 'repo::/sample', repoId: 'repo' })
   const scopeRef = { current: document.createElement('div') }
@@ -244,9 +248,19 @@ it('completes a canceled parent transition once without replaying the fallback',
   )
   act(() => result.current.handleOpenParentPicker())
   rerender(false)
-  const canceled = new Event('close', { cancelable: true })
-  canceled.preventDefault()
-  act(() => result.current.handleCloseAutoFocus(canceled))
+  act(() => vi.advanceTimersByTime(80))
+  expect(result.current.parentPicker).toBeNull()
+  const owner = document.createElement('div')
+  const input = document.body.appendChild(document.createElement('input'))
+  input.focus()
+  markOverlayExitInterrupted(owner)
+  owner.addEventListener('close', (event) =>
+    handleOverlayCloseAutoFocus(event, result.current.handleCloseAutoFocus)
+  )
+  act(() => {
+    owner.dispatchEvent(new Event('close', { cancelable: true }))
+  })
+  input.remove()
   act(() => {
     vi.runAllTimers()
   })

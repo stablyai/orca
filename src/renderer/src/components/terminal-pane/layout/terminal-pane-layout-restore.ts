@@ -1,4 +1,6 @@
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
+import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
+import { isMenuTerminalSelection } from '../input/focus/terminal-menu-selection'
 import { applyExpandedLayoutTo } from './expand/expanded-pane-layout'
 import { replayTerminalLayout } from './terminal-layout-replay'
 import type { UseTerminalPaneLifecycleDeps } from '../mounting/terminal-pane-lifecycle-types'
@@ -8,13 +10,28 @@ import { replayLayoutWithOneShotParkIntent } from '../parking/one-shot-park-repl
 
 export function restoreTerminalPaneLayout(args: {
   manager: PaneManager
-  deps: UseTerminalPaneLifecycleDeps
-  ptyDeps: PtyConnectionDeps
+  deps: Pick<
+    UseTerminalPaneLifecycleDeps,
+    | 'tabId'
+    | 'isActive'
+    | 'initialLayoutRef'
+    | 'managerRef'
+    | 'containerRef'
+    | 'expandedStyleSnapshotRef'
+    | 'setExpandedPane'
+    | 'setPaneTitles'
+    | 'paneTitlesRef'
+  >
+  ptyDeps: Pick<PtyConnectionDeps, 'mountFollowsTerminalPark'>
 }): Map<string, number> {
   const { manager, deps, ptyDeps } = args
   const { initialLayoutRef, isActive, managerRef } = deps
+  const focus =
+    isActive &&
+    !isMenuTerminalSelection(deps.tabId) &&
+    !shouldPreserveEditableFocus(document.activeElement)
   const restoredPaneByLeafId = replayLayoutWithOneShotParkIntent(ptyDeps, () =>
-    replayTerminalLayout(manager, initialLayoutRef.current, isActive)
+    replayTerminalLayout(manager, initialLayoutRef.current, focus)
   )
   const restoredTitles = mapRestoredPaneTitlesByPaneId(
     initialLayoutRef.current.titlesByLeafId,
@@ -32,7 +49,7 @@ export function restoreTerminalPaneLayout(args: {
     manager.getPanes()[0]?.id ??
     null
   if (restoredActivePaneId !== null) {
-    manager.setActivePane(restoredActivePaneId, { focus: isActive })
+    manager.setActivePane(restoredActivePaneId, { focus })
   }
   const restoredExpandedPaneId = initialLayoutRef.current.expandedLeafId
     ? (restoredPaneByLeafId.get(initialLayoutRef.current.expandedLeafId) ?? null)

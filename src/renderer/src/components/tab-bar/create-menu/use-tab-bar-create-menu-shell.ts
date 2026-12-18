@@ -1,17 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { reserveTerminalFocus } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
 import { getOverlayFocusOwners } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
-  activeTerminalId,
-  focusMenuTerminal,
   reserveMenuTerminalFocus,
   type MenuFocusAction,
   type ReservedMenuFocus
 } from './new-tab-menu-terminal-focus'
 import { useTabCreateMenuOpenBodyFlag } from './use-tab-create-menu-body-flag'
-
-const NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS = 50
-const NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS = 5000
 
 export type NewTabMenuFocus = MenuFocusAction | ReservedMenuFocus
 
@@ -56,41 +50,10 @@ export function useTabBarCreateMenuShell(worktreeId?: string): TabBarCreateMenuS
     [cancelFocus]
   )
 
-  const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback((): void => {
-    const previousActiveTabId = activeTerminalId(worktreeId)
-    queueFocusAfterNewTabMenuClose({
-      request: reserveTerminalFocus(),
-      focus: (options) => {
-        const { signal } = options.request
-        // Paired web/SSH tab creation waits for a new terminal in the host snapshot.
-        const expiresAt = Date.now() + NEW_TAB_MENU_TERMINAL_FOCUS_TIMEOUT_MS
-        let retry: number | undefined
-        const clearRetry = (): void => window.clearTimeout(retry)
-        const focusWhenReady = (): void => {
-          if (signal.aborted) {
-            return
-          }
-          const tabId = activeTerminalId(worktreeId)
-          if (tabId && tabId !== previousActiveTabId) {
-            document.removeEventListener('focusin', cancelFocus, true)
-            signal.removeEventListener('abort', clearRetry)
-            focusMenuTerminal(tabId, worktreeId, options)
-          } else if (Date.now() < expiresAt) {
-            retry = window.setTimeout(focusWhenReady, NEW_TAB_MENU_TERMINAL_FOCUS_RETRY_MS)
-          } else {
-            cancelFocus()
-          }
-        }
-        // Watch for claims while waiting instead of scanning the entire document on every retry.
-        if (!options.shouldFocus()) {
-          return
-        }
-        document.addEventListener('focusin', cancelFocus, { capture: true, signal })
-        signal.addEventListener('abort', clearRetry, { once: true })
-        focusWhenReady()
-      }
-    })
-  }, [cancelFocus, queueFocusAfterNewTabMenuClose, worktreeId])
+  const queueNewActiveTerminalFocusAfterNewTabMenuClose = useCallback(
+    (): void => queueFocusAfterNewTabMenuClose(reserveMenuTerminalFocus(undefined, worktreeId)),
+    [queueFocusAfterNewTabMenuClose, worktreeId]
+  )
 
   const queueTerminalTabFocusAfterNewTabMenuClose = useCallback(
     (tabId: string): void =>

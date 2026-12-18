@@ -14,6 +14,7 @@ import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import { isTerminalTabParked } from '../parking/output-watchers/terminal-parked-watcher-registry'
 import { prepareTerminalPaneMount } from './terminal-pane-mount-preparation'
 import { createTerminalPaneManagerOptions } from './terminal-pane-manager-options'
+import { isMenuTerminalSelection } from '../input/focus/terminal-menu-selection'
 import { restoreTerminalPaneLayout } from '../layout/terminal-pane-layout-restore'
 import { runBootstrapSplitInMain } from '../layout/split/terminal-pane-bootstrap-split-in-main'
 import { installTerminalPaneMountEvents } from './terminal-pane-mount-events'
@@ -213,13 +214,14 @@ function mountTerminalPane(
     ptyDeps
   })
 
+  const focusOnMount = deps.isActive && !isMenuTerminalSelection(deps.tabId)
   runBootstrapSplitInMain({
     manager,
     worktreeId: deps.worktreeId,
     tabId: deps.tabId,
     ptyDeps,
     issueCommandSplit: deps.issueCommandSplit,
-    isActive: deps.isActive
+    isActive: focusOnMount
   })
 
   if (deps.issueCommandSplit) {
@@ -229,7 +231,7 @@ function mountTerminalPane(
   preparation.syncCanExpandState()
   preparation.syncPaneCount()
   preparation.applyAppearance(manager)
-  queueResizeAll(deps.isActive)
+  queueResizeAll(focusOnMount)
   deps.persistLayoutSnapshot()
   scheduleRuntimeGraphSync()
   const removeMountEvents = installTerminalPaneMountEvents({
