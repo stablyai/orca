@@ -16,24 +16,12 @@ export type InstalledBundleRecoveryVerdict =
   | { status: 'incomplete'; reason: 'missing-files' | 'version-mismatch' }
   | { status: 'stale' }
 
-type IdentitySample =
-  | { status: 'present'; identity: string }
-  | { status: 'missing' }
-  | { status: 'unknown' }
+type IdentitySample = { status: 'present'; identity: string } | { status: 'missing' | 'unknown' }
 
 // Package managers (Homebrew casks, deb/rpm) can swap the bundle under a running Orca: renderer
 // files then come from the new build while this main process still runs the old one. The renderer
 // lives in app.asar.unpacked, but those installers replace app.asar with it, so app.asar stands in.
 let launchIdentity: Promise<IdentitySample> | undefined
-
-function isMissingFileError(error: unknown): boolean {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
-}
 
 async function readPathIdentity(filePath: string): Promise<IdentitySample> {
   if (!filePath) {
@@ -47,7 +35,8 @@ async function readPathIdentity(filePath: string): Promise<IdentitySample> {
       identity: `${stats.dev}:${stats.ino}:${stats.size}:${stats.mtimeNs}`
     }
   } catch (error) {
-    return isMissingFileError(error) ? { status: 'missing' } : { status: 'unknown' }
+    const code = typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+    return { status: code === 'ENOENT' || code === 'ENOTDIR' ? 'missing' : 'unknown' }
   }
 }
 
@@ -114,7 +103,6 @@ export async function inspectInstalledBundleForRecovery(options?: {
     readPathIdentity(path.join(unpackedDir, 'out', 'renderer', 'index.html')),
     readPathIdentity(options?.execPath ?? process.execPath)
   ])
-  // Positive missing evidence returns immediately without waiting on version reads or launch state.
   if (
     currentAsar.status === 'missing' ||
     rendererHtml.status === 'missing' ||
@@ -122,13 +110,11 @@ export async function inspectInstalledBundleForRecovery(options?: {
   ) {
     return { status: 'incomplete', reason: 'missing-files' }
   }
-
   const [atLaunch, asarVersion, unpackedVersion] = await Promise.all([
     launchIdentity ?? Promise.resolve(null),
     readAsarPackageVersion(appPath),
     readUnpackedPackageVersion(path.join(unpackedDir, 'out', 'package.json'))
   ])
-
   if (asarVersion !== null && unpackedVersion !== null && asarVersion !== unpackedVersion) {
     return { status: 'incomplete', reason: 'version-mismatch' }
   }

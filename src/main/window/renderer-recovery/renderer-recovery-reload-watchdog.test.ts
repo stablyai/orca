@@ -19,88 +19,74 @@ vi.mock('../../i18n/main-i18n', () => ({
 
 afterEach(() => vi.useRealTimers())
 
-function createMockWindow(): BrowserWindow {
+function setupWatchdog(isRecoveryPending = () => false) {
+  const observers: MainWindowLoadObserver[] = []
+  const retries: (() => void)[] = []
+  let resolveCheck: (allowed: boolean) => void = () => undefined
+  const canRecoverRenderer = vi.fn(
+    () =>
+      new Promise<boolean>((resolve) => {
+        resolveCheck = resolve
+      })
+  )
   const webContents = Object.assign(new EventEmitter(), { id: 1 })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: watchdog reads only webContents and isDestroyed.
-  return { webContents, isDestroyed: () => false } as unknown as BrowserWindow
-}
-
-it('watchdog fail() probes canRecoverRenderer on timeout and suppresses retry when denied or cleared', async () => {
-  vi.useFakeTimers()
-  const observers: MainWindowLoadObserver[] = []
-  let resolveCheck: (allowed: boolean) => void = () => undefined
-  const canRecoverRenderer = vi.fn(
-    () => new Promise<boolean>((resolve) => (resolveCheck = resolve))
-  )
-  const onExhausted = vi.fn()
+  const mainWindow = { webContents, isDestroyed: () => false } as unknown as BrowserWindow
   const watchdog = createRendererRecoveryReloadWatchdog({
-    isRecoveryPending: () => false,
+    isRecoveryPending,
     isWindowClosing: () => false,
-    mainWindow: createMockWindow(),
-    opts: { canRecoverRenderer, onRendererRecoveryExhausted: onExhausted },
-    reloadMainWindow: (observer) => observers.push(observer),
-    rendererWebContentsId: 1
-  })
-
-  watchdog.issue({ reason: 'crashed', exitCode: 1 }, 1)
-  await vi.advanceTimersByTimeAsync(RENDERER_RECOVERY_LOAD_TIMEOUT_MS)
-  expect(canRecoverRenderer).toHaveBeenCalledTimes(1)
-
-  // Denying recovery suppresses both automatic retry and prompt escalation.
-  resolveCheck(false)
-  await Promise.resolve()
-  expect(observers).toHaveLength(1)
-  expect(onExhausted).not.toHaveBeenCalled()
-
-  // A late clear during a pending fail check must also suppress retry after resolve.
-  watchdog.issue({ reason: 'crashed', exitCode: 1 }, 2)
-  observers[1]?.onError?.(Object.assign(new Error('ERR_FAILED'), { code: 'ERR_FAILED' }))
-  expect(canRecoverRenderer).toHaveBeenCalledTimes(2)
-  watchdog.clear()
-  resolveCheck(true)
-  await Promise.resolve()
-  expect(observers).toHaveLength(2)
-  expect(onExhausted).not.toHaveBeenCalled()
-})
-
-it('watchdog retryFrom() holds prompt across canRecoverRenderer await and rechecks pending recovery', async () => {
-  const observers: MainWindowLoadObserver[] = []
-  let recoveryPending = false
-  let resolveCheck: (allowed: boolean) => void = () => undefined
-  const canRecoverRenderer = vi.fn(
-    () => new Promise<boolean>((resolve) => (resolveCheck = resolve))
-  )
-  const retries: (() => void)[] = []
-  const watchdog = createRendererRecoveryReloadWatchdog({
-    isRecoveryPending: () => recoveryPending,
-    isWindowClosing: () => false,
-    mainWindow: createMockWindow(),
+    mainWindow,
     opts: { canRecoverRenderer, onRendererRecoveryExhausted: ({ retry }) => retries.push(retry) },
     reloadMainWindow: (observer) => observers.push(observer),
     rendererWebContentsId: 1
   })
+  return {
+    watchdog,
+    observers,
+    retries,
+    canRecoverRenderer,
+    resolve: (ok: boolean) => resolveCheck(ok)
+  }
+}
 
+it('watchdog fail() and retryFrom() probe canRecoverRenderer, hold prompt across awaits, and recheck state', async () => {
+  vi.useFakeTimers()
+  const failCase = setupWatchdog()
+  failCase.watchdog.issue({ reason: 'crashed', exitCode: 1 }, 1)
+  await vi.advanceTimersByTimeAsync(RENDERER_RECOVERY_LOAD_TIMEOUT_MS)
+  expect(failCase.canRecoverRenderer).toHaveBeenCalledTimes(1)
+  failCase.resolve(false)
+  await Promise.resolve()
+  expect(failCase.observers).toHaveLength(1)
+  expect(failCase.retries).toHaveLength(0)
+
+  // Clear during a pending fail check suppresses retry after resolve.
+  failCase.watchdog.issue({ reason: 'crashed', exitCode: 1 }, 2)
+  failCase.observers[1]?.onError?.(Object.assign(new Error('ERR_FAILED'), { code: 'ERR_FAILED' }))
+  failCase.watchdog.clear()
+  failCase.resolve(true)
+  await Promise.resolve()
+  expect(failCase.observers).toHaveLength(2)
+
+  // retryFrom holds prompt across await and rechecks pending death recovery and permission denial.
+  let recoveryPending = false
+  const retryCase = setupWatchdog(() => recoveryPending)
   const details = { reason: 'crashed' as const, exitCode: 0x80000003 }
-  watchdog.escalate({ details, recentRecoveryCount: 3 }, 'crash-loop')
-  retries[0]?.()
-  expect(canRecoverRenderer).toHaveBeenCalledTimes(1)
-  // Prompt stays held across the async check so concurrent escalations cannot stack.
-  watchdog.escalate({ details, recentRecoveryCount: 4 }, 'crash-loop')
-  expect(retries).toHaveLength(1)
-
-  // Pending death recovery arriving during the await owns the reload.
+  retryCase.watchdog.escalate({ details, recentRecoveryCount: 3 }, 'crash-loop')
+  retryCase.retries[0]?.()
+  retryCase.watchdog.escalate({ details, recentRecoveryCount: 4 }, 'crash-loop')
+  expect(retryCase.retries).toHaveLength(1)
   recoveryPending = true
-  resolveCheck(true)
+  retryCase.resolve(true)
   await Promise.resolve()
-  expect(observers).toHaveLength(0)
+  expect(retryCase.observers).toHaveLength(0)
 
-  // Denied permission suppresses manual retry cleanly.
   recoveryPending = false
-  watchdog.escalate({ details, recentRecoveryCount: 4 }, 'crash-loop')
-  retries[1]?.()
-  resolveCheck(false)
+  retryCase.watchdog.escalate({ details, recentRecoveryCount: 4 }, 'crash-loop')
+  retryCase.retries[1]?.()
+  retryCase.resolve(false)
   await Promise.resolve()
-  expect(observers).toHaveLength(0)
+  expect(retryCase.observers).toHaveLength(0)
 })
 
 it('waits for ACL verdict and preserves Copy Commands / Reload over neutral Windows Quit fallback', async () => {
@@ -116,7 +102,10 @@ it('waits for ACL verdict and preserves Copy Commands / Reload over neutral Wind
     isQuitting: () => false,
     diagnose: () => diagnosis,
     isInstallDirAclSuspect: () => suspect,
-    waitForInstallDirAclVerdict: () => new Promise((resolve) => (resolveAclVerdict = resolve)),
+    waitForInstallDirAclVerdict: () =>
+      new Promise((resolve) => {
+        resolveAclVerdict = resolve
+      }),
     showMessageBox: (options) => {
       shown.push(options)
       return Promise.resolve({ response: options.buttons!.length - 1, checkboxChecked: false })

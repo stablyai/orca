@@ -17,12 +17,10 @@ export type InstalledBundleRestartGateDeps = {
 }
 
 export type InstalledBundleRestartGate = {
-  /** Probes on failure and returns whether ordinary renderer recovery may proceed. */
   onRendererFailure: () => Promise<boolean>
-  /** Joins any in-flight check (or starts one) before issuing a reload or escalation. */
   canRecoverRenderer: () => Promise<boolean>
   requestRestart: () => Promise<void>
-  /** Releases replaced-bundle reload hold on quit veto; keeps terminalHold latched. */
+  /** Releases replaced-bundle reload hold; keeps terminalHold latched. */
   onQuitAborted: () => void
   onReloadHoldReleased: (listener: () => void) => () => void
   isReloadSuppressed: () => boolean
@@ -30,8 +28,9 @@ export type InstalledBundleRestartGate = {
 }
 
 /**
- * Coordinates replaced, missing, and stale installed-bundle recovery across the process so
- * relaunch registers at most once and broken installs never crash-loop on Reload.
+ * A main renderer that dies after the bundle on disk was replaced cannot be reloaded: the new
+ * renderer meets the old main process and dies or loads blank again. Only a restart recovers.
+ * One gate per process, shared with the focus prompt, so a relaunch is registered at most once.
  */
 export function createInstalledBundleRestartGate(
   deps: InstalledBundleRestartGateDeps
@@ -76,7 +75,6 @@ export function createInstalledBundleRestartGate(
     triggerTerminalPrompt(kind)
   }
 
-  // Bound inconclusive I/O and ignore late completions of a hung stat after timeout.
   const inspectBounded = (): Promise<InstalledBundleRecoveryVerdict> =>
     new Promise((resolve) => {
       let settled = false
@@ -111,7 +109,6 @@ export function createInstalledBundleRestartGate(
       latchTerminalHold(verdict.status)
       return false
     }
-    // After a vetoed restart the registered relaunch waits for the user's own quit; do not force another.
     if (relaunchRegistered) {
       return true
     }
@@ -130,7 +127,7 @@ export function createInstalledBundleRestartGate(
       )
       return true
     }
-    // Resolve from the disk verdict without awaiting cleanup so a quit veto is never dropped.
+    // Resolve from disk verdict without awaiting cleanup so a quit veto is never dropped.
     void deps.quitForRelaunch().catch((error: unknown) => {
       quitting = false
       releaseReloadHold()
@@ -171,7 +168,7 @@ export function createInstalledBundleRestartGate(
     if (quitting || deps.isQuitting()) {
       return
     }
-    // Latch before async revalidation so concurrent Restart clicks or deaths cannot race.
+    // Latch before async revalidation so concurrent clicks or deaths cannot race.
     quitting = true
     const verdict = await inspectBounded()
     if (verdict.status === 'incomplete') {
@@ -192,7 +189,6 @@ export function createInstalledBundleRestartGate(
       }
       relaunchRegistered = true
     }
-    // Stays latched until the quit is vetoed: cleanup can resolve long before the quit lands.
     try {
       await deps.quitForRelaunch()
     } catch (error) {
@@ -208,7 +204,7 @@ export function createInstalledBundleRestartGate(
     onQuitAborted: () => {
       quitting = false
       if (terminalHold) {
-        // Keep terminalHold latched; reset the prompt latch so later demand reoffers Quit without a modal loop.
+        // Keep terminalHold latched; reset prompt latch to reoffer on demand without a modal loop.
         terminalPromptShown = false
         return
       }

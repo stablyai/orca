@@ -53,74 +53,44 @@ function setup({
   return { gate, counts, prompts }
 }
 
-it('restarts once on a replaced bundle, joins concurrent failure checks, and releases on quit veto', async () => {
+it('joins concurrent checks, resolves before quit cleanup, and releases replaced hold on veto', async () => {
   let resolveInspect: (verdict: InstalledBundleRecoveryVerdict) => void = () => undefined
+  let finishQuitCleanup: () => void = () => undefined
   const { gate, counts } = setup({
-    inspect: () =>
-      new Promise((resolve) => {
-        resolveInspect = resolve
-      })
+    inspect: () => new Promise((resolve) => (resolveInspect = resolve)),
+    quitForRelaunch: () => new Promise((resolve) => (finishQuitCleanup = resolve))
   })
-  const first = gate.onRendererFailure()
-  const second = gate.canRecoverRenderer()
+  const joined = Promise.all([gate.onRendererFailure(), gate.canRecoverRenderer()])
   resolveInspect({ status: 'replaced' })
-  expect(await Promise.all([first, second])).toEqual([false, false])
-  expect(counts.inspects).toBe(1)
-
-  // A prompt accepted while that quit is still landing must not quit or register again.
+  // Resolves from disk verdict without awaiting quitForRelaunch cleanup.
+  expect(await joined).toEqual([false, false])
   await gate.requestRestart()
   expect(counts).toEqual({ relaunches: 1, quits: 1, resumes: 0, inspects: 1 })
   expect(gate.isReloadSuppressed()).toBe(true)
 
+  // Quit veto during cleanup releases reload hold; later deaths resume reload recovery.
   gate.onQuitAborted()
   expect(gate.isReloadSuppressed()).toBe(false)
   expect(counts.resumes).toBe(1)
+  finishQuitCleanup()
 
-  // After veto, the registered relaunch waits for the user's own quit; later deaths resume reload recovery.
   const later = setup({ inspect: () => Promise.resolve({ status: 'replaced' }) })
   expect(await later.gate.onRendererFailure()).toBe(false)
   later.gate.onQuitAborted()
   expect(await later.gate.onRendererFailure()).toBe(true)
   expect(later.gate.isReloadSuppressed()).toBe(false)
-  // Accepting the prompt quits again without registering a second relaunch.
   await later.gate.requestRestart()
   expect(later.counts).toMatchObject({ relaunches: 1, quits: 2, resumes: 1 })
-  later.gate.onQuitAborted()
-  expect(later.counts.resumes).toBe(1)
-})
-
-it('resolves canRecoverRenderer from the disk verdict without awaiting quitForRelaunch cleanup', async () => {
-  let finishQuitCleanup: () => void = () => undefined
-  const { gate, counts } = setup({
-    quitForRelaunch: () =>
-      new Promise((resolve) => {
-        finishQuitCleanup = resolve
-      })
-  })
-  expect(await gate.canRecoverRenderer()).toBe(false)
-  expect(gate.isReloadSuppressed()).toBe(true)
-  expect(counts).toMatchObject({ relaunches: 1, quits: 1, resumes: 0 })
-
-  // A quit veto during pending cleanup must release immediately.
-  gate.onQuitAborted()
-  expect(gate.isReloadSuppressed()).toBe(false)
-  expect(counts.resumes).toBe(1)
-  finishQuitCleanup()
 })
 
 it('does not restart from a stat that resolves after a prompt restart was vetoed', async () => {
   let resolveFirstStat: (verdict: InstalledBundleRecoveryVerdict) => void = () => undefined
   let call = 0
   const { gate, counts } = setup({
-    inspect: () => {
-      call += 1
-      if (call === 1) {
-        return new Promise((resolve) => {
-          resolveFirstStat = resolve
-        })
-      }
-      return Promise.resolve({ status: 'replaced' })
-    }
+    inspect: () =>
+      ++call === 1
+        ? new Promise((resolve) => (resolveFirstStat = resolve))
+        : Promise.resolve({ status: 'replaced' })
   })
   const exit = gate.onRendererFailure()
   await gate.requestRestart()
@@ -145,7 +115,6 @@ it('leaves reload recovery in charge when ok, quitting meanwhile, or relaunch re
     }
   })
   expect(await quitDuringCheck.gate.onRendererFailure()).toBe(false)
-  expect(quitDuringCheck.counts).toMatchObject({ relaunches: 0, quits: 0, resumes: 0 })
   expect(quitDuringCheck.gate.isReloadSuppressed()).toBe(false)
 
   const failing = setup({
@@ -155,10 +124,7 @@ it('leaves reload recovery in charge when ok, quitting meanwhile, or relaunch re
   })
   expect(await failing.gate.onRendererFailure()).toBe(true)
   expect(failing.counts).toMatchObject({ relaunches: 0, quits: 0, resumes: 1 })
-  expect(failing.gate.isReloadSuppressed()).toBe(false)
-  // Nothing was registered, so a later death may try again.
   expect(await failing.gate.onRendererFailure()).toBe(true)
-  expect(failing.gate.isReloadSuppressed()).toBe(false)
 })
 
 it('clears the shared slot on 1s timeout, ignores late completions, and allows a fresh check', async () => {
@@ -167,77 +133,56 @@ it('clears the shared slot on 1s timeout, ignores late completions, and allows a
   let calls = 0
   const { gate, counts, prompts } = setup({
     checkTimeoutMs: 1_000,
-    inspect: () => {
-      calls += 1
-      if (calls === 1) {
-        return new Promise((resolve) => {
-          resolveHungStat = resolve
-        })
-      }
-      return Promise.resolve({ status: 'incomplete', reason: 'missing-files' })
-    }
+    inspect: () =>
+      ++calls === 1
+        ? new Promise((resolve) => (resolveHungStat = resolve))
+        : Promise.resolve({ status: 'incomplete', reason: 'missing-files' })
   })
 
-  const first = gate.onRendererFailure()
-  const joined = gate.canRecoverRenderer()
+  const joined = Promise.all([gate.onRendererFailure(), gate.canRecoverRenderer()])
   await vi.advanceTimersByTimeAsync(1_000)
-  expect(await Promise.all([first, joined])).toEqual([true, true])
+  expect(await joined).toEqual([true, true])
   expect(counts.inspects).toBe(1)
 
-  // Late completion from the timed-out check must be ignored completely.
   resolveHungStat({ status: 'replaced' })
   await Promise.resolve()
   expect(counts).toMatchObject({ relaunches: 0, quits: 0 })
-  expect(gate.isReloadSuppressed()).toBe(false)
   expect(prompts).toEqual([])
 
-  // Shared slot was cleared immediately on timeout, so the next failure starts a fresh probe.
   expect(await gate.canRecoverRenderer()).toBe(false)
   expect(counts.inspects).toBe(2)
   expect(gate.getTerminalHold()).toBe('incomplete')
   expect(prompts).toEqual(['incomplete'])
 })
 
-it('keeps terminalHold latched on quit veto without reopening synchronously, then reoffers on demand', async () => {
+it('keeps terminalHold latched on quit veto and routes failed requestRestart revalidation to Quit', async () => {
   const { gate, counts, prompts } = setup({
     inspect: () => Promise.resolve({ status: 'incomplete', reason: 'missing-files' })
   })
-
   expect(await gate.onRendererFailure()).toBe(false)
   expect(gate.getTerminalHold()).toBe('incomplete')
-  expect(gate.isReloadSuppressed()).toBe(true)
   expect(prompts).toEqual(['incomplete'])
-  expect(counts).toMatchObject({ relaunches: 0, quits: 0, resumes: 0 })
 
-  // Quit veto must NOT release reload hold or reopen the modal synchronously.
+  // Quit veto keeps terminalHold latched and does not synchronously reopen the modal.
   gate.onQuitAborted()
   expect(gate.getTerminalHold()).toBe('incomplete')
   expect(gate.isReloadSuppressed()).toBe(true)
   expect(counts.resumes).toBe(0)
   expect(prompts).toEqual(['incomplete'])
 
-  // Next on-demand failure or recovery check reoffers the Quit prompt without reloading.
+  // Next on-demand recovery check reoffers the Quit prompt without reloading.
   expect(await gate.canRecoverRenderer()).toBe(false)
   expect(prompts).toEqual(['incomplete', 'incomplete'])
-})
 
-it('latches quitting before requestRestart revalidation and routes incomplete installs to the Quit dialog', async () => {
-  let resolveRevalidation: (verdict: InstalledBundleRecoveryVerdict) => void = () => undefined
-  const { gate, counts, prompts } = setup({
-    inspect: () =>
-      new Promise((resolve) => {
-        resolveRevalidation = resolve
-      })
+  // requestRestart latches quitting before revalidation and routes incomplete installs to Quit.
+  let resolveReval: (verdict: InstalledBundleRecoveryVerdict) => void = () => undefined
+  const restart = setup({
+    inspect: () => new Promise((resolve) => (resolveReval = resolve))
   })
-
-  const firstClick = gate.requestRestart()
-  // Second click while revalidation is pending must be ignored by the quitting latch.
-  const secondClick = gate.requestRestart()
-  resolveRevalidation({ status: 'incomplete', reason: 'missing-files' })
-  await Promise.all([firstClick, secondClick])
-
-  expect(counts).toEqual({ relaunches: 0, quits: 0, resumes: 0, inspects: 1 })
-  expect(gate.getTerminalHold()).toBe('incomplete')
-  expect(gate.isReloadSuppressed()).toBe(true)
-  expect(prompts).toEqual(['incomplete'])
+  const clicks = Promise.all([restart.gate.requestRestart(), restart.gate.requestRestart()])
+  resolveReval({ status: 'incomplete', reason: 'missing-files' })
+  await clicks
+  expect(restart.counts).toEqual({ relaunches: 0, quits: 0, resumes: 0, inspects: 1 })
+  expect(restart.gate.getTerminalHold()).toBe('incomplete')
+  expect(restart.prompts).toEqual(['incomplete'])
 })

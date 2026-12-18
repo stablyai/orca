@@ -1,11 +1,14 @@
 import type { MessageBoxOptions, MessageBoxReturnValue } from 'electron'
 import { translateMain } from '../../i18n/main-i18n'
 import type { InstallDirAclPoisonDiagnosis } from '../../startup/windows-install-permissions/windows-install-dir-acl-recovery'
-import type { RecoveryExhaustionCause } from '../main-window/main-window-contracts'
+import type { RecoveryExhaustionCause } from './renderer-recovery-reload-watchdog'
 import type { RendererLaunchProbeResult } from './renderer-launch-failure-probe'
 import type { RendererLivenessAtDeath } from './renderer-liveness-at-death'
 
 const WINDOWS_STATUS_BREAKPOINT = 0x80000003
+
+export type RendererRecoveryPromptFailure = RecoveryExhaustionCause
+export type InstalledBundleTerminalPromptKind = 'incomplete' | 'stale'
 
 /** Tracks single-window packaged Windows pre-document 0x80000003 + ERR_FAILED streaks. */
 export function createWindowsPreDocumentCrashSignatureTracker(options: {
@@ -13,10 +16,10 @@ export function createWindowsPreDocumentCrashSignatureTracker(options: {
   platform: NodeJS.Platform
 }) {
   const enabled = options.isPackaged && options.platform === 'win32'
-  let consecutivePreDocBreakpoints = 0
+  let streak = 0
   let sawErrFailed = false
   const reset = (): void => {
-    consecutivePreDocBreakpoints = 0
+    streak = 0
     sawErrFailed = false
   }
   return {
@@ -33,33 +36,60 @@ export function createWindowsPreDocumentCrashSignatureTracker(options: {
       if (!enabled) {
         return
       }
-      if (
+      const isPreDocBreakpoint =
         details.reason === 'crashed' &&
         typeof details.exitCode === 'number' &&
         details.exitCode >>> 0 === WINDOWS_STATUS_BREAKPOINT &&
-        liveness.rendererDocumentLoaded === false
-      ) {
-        consecutivePreDocBreakpoints += 1
-        return
+        !liveness.rendererDocumentLoaded
+      if (isPreDocBreakpoint) {
+        streak += 1
+      } else {
+        reset()
       }
-      reset()
     },
     matchesExhaustedSignature: (cause: RecoveryExhaustionCause | undefined): boolean =>
       enabled &&
       (cause === undefined || cause === 'crash-loop' || cause === 'reload-stalled') &&
-      consecutivePreDocBreakpoints >= 2 &&
+      streak >= 2 &&
       sawErrFailed
   }
 }
 
-export type RendererRecoveryPromptFailure = RecoveryExhaustionCause
-export type InstalledBundleTerminalPromptKind = 'incomplete' | 'stale'
-
-export type InstalledBundleTerminalPromptDeps = {
+export async function presentInstalledBundleTerminalPrompt(deps: {
   kind: InstalledBundleTerminalPromptKind
   isQuitting: () => boolean
   showMessageBox: (options: MessageBoxOptions) => Promise<MessageBoxReturnValue>
   quit: () => void
+}): Promise<void> {
+  if (deps.isQuitting()) {
+    return
+  }
+  const incomplete = deps.kind === 'incomplete'
+  const { response } = await deps.showMessageBox({
+    type: 'error',
+    buttons: [translateMain('rendererRecovery.quit', 'Quit')],
+    defaultId: 0,
+    cancelId: 0,
+    title: translateMain('rendererRecovery.title', 'Orca keeps failing to load'),
+    message: incomplete
+      ? translateMain(
+          'rendererRecovery.incompleteInstallMessage',
+          'Orca’s installation is incomplete.'
+        )
+      : translateMain('rendererRecovery.windowOpenFailedMessage', 'Orca couldn’t open its window.'),
+    detail: incomplete
+      ? translateMain(
+          'rendererRecovery.incompleteInstallDetail',
+          'Wait for any update to finish, then open Orca again. If it still won’t open, reinstall Orca.'
+        )
+      : translateMain(
+          'rendererRecovery.windowOpenFailedDetail',
+          'Open Orca again. If it keeps failing, reinstall Orca.'
+        )
+  })
+  if (response === 0 && !deps.isQuitting()) {
+    deps.quit()
+  }
 }
 
 export type RendererRecoveryPromptDeps = {
@@ -67,7 +97,6 @@ export type RendererRecoveryPromptDeps = {
   failure?: RendererRecoveryPromptFailure
   /** Shown with failure 'low-commit'. */
   availableCommitMB?: number
-  /** Packaged Windows exhausted recovery after consecutive pre-document 0x80000003 crashes + ERR_FAILED. */
   windowsPreDocumentCrashSignature?: boolean
   isQuitting: () => boolean
   diagnose: () => InstallDirAclPoisonDiagnosis | null
@@ -79,47 +108,6 @@ export type RendererRecoveryPromptDeps = {
   copyToClipboard: (text: string) => void | Promise<void>
   reload: () => void
   quit: () => void
-}
-
-export async function presentInstalledBundleTerminalPrompt(
-  deps: InstalledBundleTerminalPromptDeps
-): Promise<void> {
-  if (deps.isQuitting()) {
-    return
-  }
-  const content =
-    deps.kind === 'incomplete'
-      ? {
-          message: translateMain(
-            'rendererRecovery.incompleteInstallMessage',
-            'Orca’s installation is incomplete.'
-          ),
-          detail: translateMain(
-            'rendererRecovery.incompleteInstallDetail',
-            'Wait for any update to finish, then open Orca again. If it still won’t open, reinstall Orca.'
-          )
-        }
-      : {
-          message: translateMain(
-            'rendererRecovery.windowOpenFailedMessage',
-            'Orca couldn’t open its window.'
-          ),
-          detail: translateMain(
-            'rendererRecovery.windowOpenFailedDetail',
-            'Open Orca again. If it keeps failing, reinstall Orca.'
-          )
-        }
-  const { response } = await deps.showMessageBox({
-    type: 'error',
-    buttons: [translateMain('rendererRecovery.quit', 'Quit')],
-    defaultId: 0,
-    cancelId: 0,
-    title: translateMain('rendererRecovery.title', 'Orca keeps failing to load'),
-    ...content
-  })
-  if (response === 0 && !deps.isQuitting()) {
-    deps.quit()
-  }
 }
 
 export async function presentRendererRecoveryPrompt(
@@ -140,12 +128,7 @@ export async function presentRendererRecoveryPrompt(
     }
     // Keep ACL Copy Commands and post-repair Reload whenever install-dir ACL is poisoned or suspect.
     if (deps.diagnose() === null && !deps.isInstallDirAclSuspect?.()) {
-      await presentInstalledBundleTerminalPrompt({
-        kind: 'stale',
-        isQuitting: deps.isQuitting,
-        showMessageBox: deps.showMessageBox,
-        quit: deps.quit
-      })
+      await presentInstalledBundleTerminalPrompt({ ...deps, kind: 'stale' })
       return
     }
   }

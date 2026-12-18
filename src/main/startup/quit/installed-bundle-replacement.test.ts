@@ -135,18 +135,19 @@ it('does not report a bundle missing mid-install, since a restart could not rela
   })
 })
 
-it('treats current ENOENT as incomplete even when the launch sample also missed', async () => {
-  const { inspectInstalledBundleForRecovery } = await launchFromBundle(null)
-  expect(await inspectInstalledBundleForRecovery()).toEqual({
+it('reports missing files (including missing at launch, missing HTML, or missing exe) as incomplete', async () => {
+  const missingBoth = await launchFromBundle(null)
+  expect(await missingBoth.inspectInstalledBundleForRecovery()).toEqual({
     status: 'incomplete',
     reason: 'missing-files'
   })
-})
 
-it('reports missing unpacked renderer HTML or missing executable as incomplete', async () => {
   const missingHtml = await launchFromBundle(
     buildAsar({ 'package.json': '{"version":"1.4.255"}' }),
-    { indexHtml: false, unpackedVersion: '1.4.255' }
+    {
+      indexHtml: false,
+      unpackedVersion: '1.4.255'
+    }
   )
   expect(await missingHtml.inspectInstalledBundleForRecovery()).toEqual({
     status: 'incomplete',
@@ -157,71 +158,42 @@ it('reports missing unpacked renderer HTML or missing executable as incomplete',
     unpackedVersion: '1.4.255'
   })
   expect(
-    await intact.inspectInstalledBundleForRecovery({
-      execPath: join(intact.dir, 'missing-orca.exe')
-    })
-  ).toEqual({
+    await intact.inspectInstalledBundleForRecovery({ execPath: join(intact.dir, 'missing.exe') })
+  ).toEqual({ status: 'incomplete', reason: 'missing-files' })
+})
+
+it('classifies same-version rename, split disk versions, permanent mismatch, and coherent files', async () => {
+  const v255 = buildAsar({ 'package.json': '{"version":"1.4.255"}' })
+  const sameVer = await launchFromBundle(v255, { unpackedVersion: '1.4.255' })
+  expect(await sameVer.inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
+  const rebuilt = join(sameVer.dir, 'app.asar.rebuilt')
+  writeFileSync(rebuilt, buildAsar({ README: 'rebuilt', 'package.json': '{"version":"1.4.255"}' }))
+  renameSync(rebuilt, appState.appPath)
+  expect(await sameVer.inspectInstalledBundleForRecovery()).toEqual({ status: 'replaced' })
+
+  const split = await launchFromBundle(v255, { unpackedVersion: '1.4.256' })
+  expect(await split.inspectInstalledBundleForRecovery()).toEqual({
     status: 'incomplete',
-    reason: 'missing-files'
+    reason: 'version-mismatch'
   })
-})
-
-it('detects a same-version rename as replaced when disk files stay coherent', async () => {
-  const { dir, inspectInstalledBundleForRecovery } = await launchFromBundle(
-    buildAsar({ 'package.json': '{"version":"1.4.255"}' }),
-    { unpackedVersion: '1.4.255' }
-  )
-  expect(await inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
-
-  const staged = join(dir, 'app.asar.rebuilt')
-  writeFileSync(
-    staged,
-    buildAsar({ README: 'rebuilt same version', 'package.json': '{"version":"1.4.255"}' })
-  )
-  renameSync(staged, appState.appPath)
-
-  expect(await inspectInstalledBundleForRecovery()).toEqual({ status: 'replaced' })
-})
-
-it('reports split disk versions between app.asar and app.asar.unpacked as incomplete', async () => {
-  const { dir, inspectInstalledBundleForRecovery } = await launchFromBundle(
-    buildAsar({ 'package.json': '{"version":"1.4.255"}' }),
-    { unpackedVersion: '1.4.256' }
-  )
-
-  expect(await inspectInstalledBundleForRecovery()).toEqual({
+  const partial = join(split.dir, 'app.asar.partial')
+  writeFileSync(partial, buildAsar({ extra: '123', 'package.json': '{"version":"1.4.255"}' }))
+  renameSync(partial, appState.appPath)
+  expect(await split.inspectInstalledBundleForRecovery()).toEqual({
     status: 'incomplete',
     reason: 'version-mismatch'
   })
 
-  // Even after a witnessed rename of app.asar, split disk versions remain incomplete.
-  const staged = join(dir, 'app.asar.partial')
-  writeFileSync(staged, buildAsar({ extra: '123', 'package.json': '{"version":"1.4.255"}' }))
-  renameSync(staged, appState.appPath)
-  expect(await inspectInstalledBundleForRecovery()).toEqual({
-    status: 'incomplete',
-    reason: 'version-mismatch'
-  })
-})
-
-it('reports permanent launch version mismatch without a witnessed swap as stale', async () => {
-  const stale = await launchFromBundle(buildAsar({ 'package.json': '{"version":"1.4.256"}' }), {
+  const v256 = buildAsar({ 'package.json': '{"version":"1.4.256"}' })
+  const stale = await launchFromBundle(v256, {
     runningVersion: '1.4.255',
     unpackedVersion: '1.4.256'
   })
   expect(await stale.inspectInstalledBundleForRecovery()).toEqual({ status: 'stale' })
 
-  // Without the optional CLI stamp alone, disk files stay ok rather than guessing stale.
-  const noStamp = await launchFromBundle(buildAsar({ 'package.json': '{"version":"1.4.256"}' }), {
-    runningVersion: '1.4.255'
-  })
+  // Missing optional CLI stamp alone or coherent matching files without a launch sample stay ok.
+  const noStamp = await launchFromBundle(v256, { runningVersion: '1.4.255' })
   expect(await noStamp.inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
-
-  // Coherent matching files after a missed launch sample stay ok.
-  const coherent = await launchFromBundle(buildAsar({ 'package.json': '{"version":"1.4.255"}' }), {
-    runningVersion: '1.4.255',
-    unpackedVersion: '1.4.255',
-    recordLaunch: false
-  })
+  const coherent = await launchFromBundle(v255, { unpackedVersion: '1.4.255', recordLaunch: false })
   expect(await coherent.inspectInstalledBundleForRecovery()).toEqual({ status: 'ok' })
 })
