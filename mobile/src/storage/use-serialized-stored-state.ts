@@ -16,7 +16,7 @@ export function useSerializedStoredState<T>(
 
   const refresh = useCallback(() => {
     const refreshSeq = writeSeqRef.current
-    const pending = (sharedQueue ?? localQueue.current).pending
+    const pending = sharedQueue?.pending
     void (pending ? pending.done.then(load) : load()).then((stored) => {
       if (pendingWritesRef.current > 0 || refreshSeq !== writeSeqRef.current) {
         return
