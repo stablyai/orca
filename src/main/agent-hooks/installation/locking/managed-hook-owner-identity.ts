@@ -156,14 +156,10 @@ export async function readBootIdentity(): Promise<string | undefined> {
 
   if (process.platform === 'darwin') {
     try {
-      const { stdout } = await promisify(execFile)(
-        '/usr/sbin/sysctl',
-        ['-n', 'kern.bootsessionuuid'],
-        {
-          encoding: 'utf8',
-          timeout: 1_000
-        }
-      )
+      const { stdout } = await promisify(execFile)('sysctl', ['-n', 'kern.bootsessionuuid'], {
+        encoding: 'utf8',
+        timeout: 1_000
+      })
       const bootSessionId = stdout.trim()
       return bootSessionId || undefined
     } catch {
@@ -198,28 +194,6 @@ export async function readManagedHookProcessIdentity(
     return await selfProcessIdentityPromise
   }
   return await readProcessIdentity(pid)
-}
-
-/** A shared home and host token do not imply that the same PID names the same process. */
-export function sameLinuxPidNamespace(owner: string, local: string): boolean {
-  const namespace = /^linux:(pid:\[\d+\]):/
-  const recorded = namespace.exec(owner)?.[1]
-  return recorded !== undefined && recorded === namespace.exec(local)?.[1]
-}
-
-/** Older macOS writers may not find sysctl. Missing boot evidence cannot prove PID reuse. */
-export function managedHookProcessChanged(recorded: string, current: string | null): boolean {
-  if (current === null) {
-    return true
-  }
-  if (recorded.startsWith('darwin:unknown-boot:') || current.startsWith('darwin:unknown-boot:')) {
-    // LC_ALL=C ps lstart is 24 characters. The command following it can change while running.
-    const start = /^darwin:[^:]+:(.{24})/
-    const previous = start.exec(recorded)?.[1]
-    const observed = start.exec(current)?.[1]
-    return previous !== undefined && observed !== undefined && previous !== observed
-  }
-  return current !== recorded
 }
 
 async function readProcessIdentity(pid: number): Promise<string | null | undefined> {
@@ -269,10 +243,7 @@ async function readProcessIdentity(pid: number): Promise<string | null | undefin
     }
   }
 
-  // Match the legacy lock writer's PATH visibility on rollback, without running a PATH shim.
-  if (process.platform !== 'darwin' || process.env.PATH?.split(':').includes('/usr/sbin')) {
-    bootIdentityPromise ??= readBootIdentity()
-  }
+  bootIdentityPromise ??= readBootIdentity()
   const bootIdentity = await bootIdentityPromise
   try {
     const { stdout } = await promisify(execFile)(

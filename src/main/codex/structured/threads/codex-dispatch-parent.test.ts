@@ -1,29 +1,15 @@
-import { randomUUID } from 'node:crypto'
-import { link, mkdir, mkdtemp, readFile, rename, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { withManagedHookInstallLock } from '../../../agent-hooks/installation/locking/managed-hook-install-lock'
-import { ownerFileName } from '../../../agent-hooks/installation/locking/managed-hook-lock-records'
-import {
-  readManagedHookHostIdentity,
-  readManagedHookProcessIdentity
-} from '../../../agent-hooks/installation/locking/managed-hook-owner-identity'
 import { codexSharedServerSpec } from '../../app-server/shared-servers/codex-shared-server-key'
-import { processStartIdentity } from '../../../node-runtime/managed-runtime-release-users'
 import { withOrcaChatOriginator } from '../launch/codex-dispatch-launch'
 import { openCodexThread } from './codex-structured-thread-open'
-
-vi.mock('../../../node-runtime/managed-runtime-release-users', () => ({
-  processStartIdentity: vi.fn(async () => 'clock-tick:200')
-}))
 
 async function dispatchFixture(during?: (method: string) => void | Promise<void>) {
   const home = await mkdtemp(join(tmpdir(), 'orca-dispatch-'))
   onTestFinished(() => rm(home, { force: true, recursive: true }))
   const directory = join(home, '.orca-dispatch')
-  const lock = join(directory, '.orca', 'managed-hook-install.lock')
-  const marker = join(directory, 'parent')
   const parents = new Map<string, Record<string, unknown>>()
   const subscriptions = new Set<string>()
   const children: string[] = []
@@ -66,7 +52,7 @@ async function dispatchFixture(during?: (method: string) => void | Promise<void>
     }
   }
   const launch = { cwd: home, codexHome: home, resumeThreadId: null }
-  return { connection, launch, parents, subscriptions, children, marker, lock, directory }
+  return { connection, launch, parents, subscriptions, children, directory }
 }
 
 it('keeps simultaneous dispatches attached to one clean parent and never copies a later conversation', async () => {
@@ -96,22 +82,16 @@ it('keeps simultaneous dispatches attached to one clean parent and never copies 
   expect(next.thread?.attachedToThreadId).not.toBe(parent)
 })
 
-it('uses the server environment for the marker unless an explicit account home wins', async () => {
-  const { connection, launch, marker } = await dispatchFixture()
-  const shellHome = join(launch.cwd, 'shell')
-  vi.stubEnv('HOME', launch.cwd)
-  vi.stubEnv('USERPROFILE', launch.cwd)
-  onTestFinished(() => {
-    vi.unstubAllEnvs()
-  })
-  const bot = { ...launch, botChat: true, env: { CODEX_HOME: shellHome } }
+it('isolates parents by effective home and ignores legacy markers and lock paths', async () => {
+  const { connection, launch, directory } = await dispatchFixture()
+  await writeFile(directory, 'untouched')
+  const bot = { ...launch, botChat: true, env: { CODEX_HOME: join(launch.cwd, 'shell') } }
   const first = await openCodexThread(connection, { ...bot, codexHome: null }, 1000)
   const second = await openCodexThread(connection, bot, 1000)
-  expect(await readFile(join(shellHome, '.orca-dispatch', 'parent'), 'utf8')).toBe(
-    first.thread?.attachedToThreadId
-  )
-  expect(await readFile(marker, 'utf8')).toBe(second.thread?.attachedToThreadId)
+  const again = await openCodexThread(connection, { ...bot, codexHome: null }, 1000)
   expect(first.thread?.attachedToThreadId).not.toBe(second.thread?.attachedToThreadId)
+  expect(again.thread?.attachedToThreadId).toBe(first.thread?.attachedToThreadId)
+  expect(await readFile(directory, 'utf8')).toBe('untouched')
 })
 
 it('uses the Windows child spelling for attached launches and respects deleted homes', () => {
@@ -162,131 +142,146 @@ it('anchors relative homes to the actual pooled or dedicated server directory', 
   const shared = await pooled([])
   const configured = await pooled(['-c', 'web_search="disabled"'])
   const dedicated = await openCodexThread(connection, bot, 1000)
-  const readMarker = (cwd: string) =>
-    readFile(join(cwd, 'relative', '.orca-dispatch', 'parent'), 'utf8')
-  expect(await readMarker(launch.cwd)).toBe(shared)
-  expect(await readMarker(bot.cwd)).toBe(configured)
+  const byAbsoluteHome = await openCodexThread(
+    connection,
+    { ...bot, codexHome: join(launch.cwd, 'relative') },
+    1000
+  )
+  expect(byAbsoluteHome.thread?.attachedToThreadId).toBe(shared)
   expect(dedicated.thread?.attachedToThreadId).toBe(configured)
   expect(shared).not.toBe(configured)
 })
 
-it('never falls back to a visible thread when private dispatch storage is unavailable', async () => {
-  const { directory, connection, launch, parents, children } = await dispatchFixture()
-  await writeFile(directory, 'occupied')
-  for (const settings of [
-    { botChat: true },
-    { commandEnv: { ORCA_TERMINAL_HANDLE: 'structworker_a' } }
-  ]) {
-    await expect(
-      openCodexThread(connection, { ...launch, ...settings }, 1000)
-    ).rejects.toMatchObject({ code: 'EEXIST' })
-  }
-  expect(parents.size).toBe(0)
-  expect(children).toEqual([])
-  expect(await readFile(directory, 'utf8')).toBe('occupied')
-})
-
-it('reclaims a reused PID only after confirming a different process start', async () => {
-  const { directory, lock, connection, launch, parents } = await dispatchFixture()
-  const parent = join(directory, '.orca')
-  await mkdir(parent, { recursive: true })
-  const local = await readManagedHookProcessIdentity(process.pid)
-  // Seed a legacy record from another runtime, without this process's local release proof.
-  const owner = {
-    token: randomUUID(),
-    pid: process.pid,
-    hostIdentity: await readManagedHookHostIdentity(),
-    processIdentity: local?.startsWith('linux:')
-      ? local.replace(/:\d+$/, ':0')
-      : 'previous-process',
-    startedAt: 'clock-tick:100'
-  }
-  const witness = join(parent, ownerFileName(owner.token))
-  await writeFile(witness, JSON.stringify(owner))
-  await link(witness, lock)
-  const bot = { ...launch, botChat: true }
-  const readStart = vi.mocked(processStartIdentity)
-  if (process.platform === 'linux') {
-    for (const pid of [process.pid, 2147483647]) {
-      await writeFile(
-        lock,
-        JSON.stringify({ ...owner, pid, processIdentity: 'linux:pid:[0]:boot:100' })
-      )
-      await expect(openCodexThread(connection, bot, 0)).rejects.toThrow('Timed out waiting')
-      expect(parents.size).toBe(0)
+it('cancels a queued start without opening a thread or blocking another home', async () => {
+  const gate = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  const { launch, connection, parents, children } = await dispatchFixture(async (method) => {
+    if (method === 'thread/fork' && parents.size === 1) {
+      entered.resolve()
+      await gate.promise
     }
-    await writeFile(lock, JSON.stringify(owner))
+  })
+  const bot = { ...launch, botChat: true }
+  const first = openCodexThread(connection, bot, 1000)
+  await entered.promise
+  try {
+    const ctl = new AbortController()
+    const pending = openCodexThread(connection, bot, 1000, ctl.signal)
+    ctl.abort(new Error('queued cancellation'))
+    await expect(pending).rejects.toThrow('queued cancellation')
+    const other = await openCodexThread(
+      connection,
+      { ...bot, codexHome: join(launch.cwd, 'other') },
+      1000
+    )
+    expect(other.thread?.attachedToThreadId).toBeTypeOf('string')
+  } finally {
+    gate.resolve()
   }
-  for (const observed of [null, 'clock-tick:100']) {
-    readStart.mockResolvedValue(observed)
-    await expect(openCodexThread(connection, bot, 0)).rejects.toThrow('Timed out waiting')
-    expect(parents.size).toBe(0)
-  }
-  readStart.mockResolvedValue('clock-tick:200')
-  await openCodexThread(connection, bot, 1000)
-  expect(parents.size).toBe(1)
-  await expect(readFile(lock)).rejects.toMatchObject({ code: 'ENOENT' })
+  const active = await first
+  const last = await openCodexThread(connection, bot, 1000)
+  expect(last.thread?.attachedToThreadId).toBe(active.thread?.attachedToThreadId)
+  expect(children).toHaveLength(3)
 })
 
-it('releases a newly subscribed parent even when the start is cancelled before its reply', async () => {
-  const controller = new AbortController()
-  const reason = new Error('start cancelled')
-  const { connection, launch, subscriptions, children, marker } = await dispatchFixture(
-    (method) => {
-      if (method === 'thread/start') {
-        controller.abort(reason)
+it('never reuses a source after an uncertain fork, including a late reply', async () => {
+  const { launch, connection, children } = await dispatchFixture()
+  const bot = { ...launch, botChat: true }
+  const first = await openCodexThread(connection, bot, 1000)
+  const gate = Promise.withResolvers<void>()
+  const entered = Promise.withResolvers<void>()
+  const settled = Promise.withResolvers<void>()
+  const slow = {
+    request: async (method: string, args?: Record<string, unknown>) => {
+      if (method === 'thread/fork') {
+        entered.resolve()
+        await gate.promise
       }
+      const reply = await connection.request(method, args)
+      if (method === 'thread/fork') {
+        settled.resolve()
+      }
+      return reply
     }
-  )
-  const bot = { ...launch, botChat: true }
-  await expect(openCodexThread(connection, bot, null, controller.signal)).rejects.toBe(reason)
+  }
+  const ctl = new AbortController()
+  const pending = openCodexThread(slow, bot, null, ctl.signal)
+  await entered.promise
+  ctl.abort(new Error('cancelled fork'))
+  await expect(pending).rejects.toThrow('cancelled fork')
+  const successor = await openCodexThread(connection, bot, 1000)
+  expect(successor.thread?.attachedToThreadId).not.toBe(first.thread?.attachedToThreadId)
+  gate.resolve()
+  await settled.promise
+  const next = await openCodexThread(connection, bot, 1000)
+  expect(next.thread?.attachedToThreadId).toBe(successor.thread?.attachedToThreadId)
+  expect(children).toEqual([
+    first.thread?.attachedToThreadId,
+    successor.thread?.attachedToThreadId,
+    first.thread?.attachedToThreadId,
+    successor.thread?.attachedToThreadId
+  ])
+})
+
+it('cleans up a cancelled start when the parent arrives late and never forks it', async () => {
+  const controller = new AbortController()
+  const released = Promise.withResolvers<void>()
+  const { connection, launch, subscriptions, children } = await dispatchFixture((method) => {
+    if (method === 'thread/start') {
+      controller.abort(new Error('cancelled start'))
+    }
+  })
+  const host = {
+    async request(method: string, args?: Record<string, unknown>) {
+      const result = await connection.request(method, args)
+      if (method === 'thread/unsubscribe') {
+        released.resolve()
+      }
+      return result
+    }
+  }
+  await expect(
+    openCodexThread(host, { ...launch, botChat: true }, null, controller.signal)
+  ).rejects.toThrow('cancelled start')
+  await released.promise
   expect(subscriptions.size).toBe(0)
   expect(children).toEqual([])
-  await expect(readFile(marker)).rejects.toMatchObject({ code: 'ENOENT' })
 })
 
-it('leaves an aged live lock intact and never starts a cancelled waiter after release', async () => {
-  const { directory, lock, connection, launch, parents } = await dispatchFixture()
+it.each([
+  { id: 'child', attachedToThreadId: 'other' },
+  { id: '', attachedToThreadId: '1' }
+])('discards the parent after a malformed fork reply %o', async (thread) => {
+  const { connection, launch, parents } = await dispatchFixture()
   const bot = { ...launch, botChat: true }
-  await withManagedHookInstallLock(directory, undefined, async (assertOwned) => {
-    // Two launch environments may disagree about the boot ID of a still-live owner.
-    const owner = JSON.parse(await readFile(lock, 'utf8'))
-    await writeFile(lock, JSON.stringify({ ...owner, processIdentity: 'unknown-boot' }))
-    await utimes(lock, new Date(0), new Date(0))
-    const signal = AbortSignal.timeout(100)
-    // An individual RPC's budget does not bound the wait for another launch.
-    await expect(openCodexThread(connection, bot, 1, signal)).rejects.toMatchObject({
-      name: 'TimeoutError'
-    })
-    await assertOwned()
-  })
-  expect(parents.size).toBe(0)
-  await openCodexThread(connection, bot, null)
-  expect(parents.size).toBe(1)
+  const malformed = {
+    async request(method: string, args?: Record<string, unknown>) {
+      return method === 'thread/fork' ? { thread } : connection.request(method, args)
+    }
+  }
+  await expect(openCodexThread(malformed, bot, 1000)).rejects.toThrow('did not attach')
+  const next = await openCodexThread(connection, bot, 1000)
+  expect(parents.size).toBe(2)
+  expect(next.thread?.attachedToThreadId).toBe('2')
 })
 
-it.each(['thread/turns/list', 'thread/unsubscribe'])(
-  'preserves the new owner and never forks if ownership changes during %s',
+it.each(['thread/start', 'thread/fork'])(
+  'does not fall back to a visible chat when %s fails',
   async (boundary) => {
-    let successor = ''
-    const { connection, launch, lock, marker, subscriptions, children } = await dispatchFixture(
-      async (method) => {
-        if (method === boundary) {
-          const owner = JSON.parse(await readFile(lock, 'utf8'))
-          successor = JSON.stringify({ ...owner, token: 'new-owner' })
-          await rename(lock, `${lock}.displaced`)
-          await writeFile(lock, successor)
-          await writeFile(marker, 'successor')
-        }
+    let fail = true
+    const { launch, connection, parents, children } = await dispatchFixture((method) => {
+      if (fail && method === boundary) {
+        fail = false
+        throw new Error('request failed')
       }
-    )
-    await expect(openCodexThread(connection, { ...launch, botChat: true }, null)).rejects.toThrow(
-      'Lost ownership'
-    )
-    expect(await readFile(marker, 'utf8')).toBe('successor')
-    expect(await readFile(lock, 'utf8')).toBe(successor)
-    expect(subscriptions.size).toBe(0)
+    })
+    const bot = { ...launch, botChat: true }
+    await expect(openCodexThread(connection, bot, 1000)).rejects.toThrow('request failed')
     expect(children).toEqual([])
+    const before = parents.size
+    const retry = await openCodexThread(connection, bot, 1000)
+    expect(parents.size).toBe(before + 1)
+    expect(retry.thread?.attachedToThreadId).toBeTypeOf('string')
   }
 )
 

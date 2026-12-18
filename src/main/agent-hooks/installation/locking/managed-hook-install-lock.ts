@@ -10,7 +10,6 @@ import {
   tryCreateManagedHookLock,
   type ManagedHookLockOwner
 } from './managed-hook-lock-records'
-import { inspectLockProcess } from './managed-hook-lock-process'
 import {
   readManagedHookHostIdentity,
   readManagedHookProcessIdentity
@@ -18,29 +17,6 @@ import {
 
 const LOCK_WAIT_TIMEOUT_MS = 10_000
 const LOCK_RETRY_MS = 20
-
-type InstallLock = {
-  assertOwned: () => Promise<void>
-  release: () => Promise<void>
-}
-
-type InstallLockOptions = {
-  waitTimeoutMs?: number
-  startedAt?: string | null
-  canReclaim?: (owner: ManagedHookLockOwner) => Promise<boolean>
-}
-
-async function abandonedLock(
-  owner: ManagedHookLockOwner,
-  processIdentity: string,
-  canReclaim: InstallLockOptions['canReclaim']
-): Promise<boolean> {
-  const state = await inspectLockProcess(owner, processIdentity, {
-    tokenActive: isManagedHookLockOwnerActive(owner.token),
-    canReclaim: canReclaim ? () => canReclaim(owner) : undefined
-  })
-  return state === 'abandoned'
-}
 
 async function releaseInstallLock(
   lockPath: string,
@@ -71,17 +47,17 @@ async function acquireInstallLock(
   home: string,
   signal?: AbortSignal,
   suppliedHostIdentity?: string,
-  { waitTimeoutMs = LOCK_WAIT_TIMEOUT_MS, startedAt, canReclaim }: InstallLockOptions = {}
-): Promise<InstallLock> {
+  waitTimeoutMs = LOCK_WAIT_TIMEOUT_MS
+): Promise<() => Promise<void>> {
   const lockParent = join(home, '.orca')
   const lockPath = join(lockParent, 'managed-hook-install.lock')
   await mkdir(lockParent, { recursive: true })
   const hostIdentity = suppliedHostIdentity ?? (await readManagedHookHostIdentity())
+  await cleanupManagedHookLockFiles(lockParent, hostIdentity)
   const processIdentity = await readManagedHookProcessIdentity(process.pid)
   if (typeof processIdentity !== 'string') {
     throw new Error('Could not identify the managed-hook installer process')
   }
-  await cleanupManagedHookLockFiles(lockParent, hostIdentity, processIdentity)
   const deadline = Date.now() + waitTimeoutMs
 
   while (true) {
@@ -90,20 +66,11 @@ async function acquireInstallLock(
       lockParent,
       lockPath,
       hostIdentity,
-      processIdentity,
-      startedAt
+      processIdentity
     )
     if (owner) {
-      return {
-        async assertOwned() {
-          const current = await inspectManagedHookLock(lockPath)
-          if (current.kind !== 'owned' || current.owner.token !== owner.token) {
-            throw new Error(`Lost ownership of ${lockPath}`)
-          }
-        },
-        release: () =>
-          releaseInstallLock(lockPath, lockParent, owner, hostIdentity, processIdentity)
-      }
+      return async () =>
+        await releaseInstallLock(lockPath, lockParent, owner, hostIdentity, processIdentity)
     }
 
     const state = await inspectManagedHookLock(lockPath)
@@ -116,37 +83,45 @@ async function acquireInstallLock(
       throw new Error('Managed-hook install lock belongs to another host')
     }
 
-    if (state.kind === 'owned' && (await abandonedLock(state.owner, processIdentity, canReclaim))) {
-      const removal = await removeManagedHookLock(
-        lockPath,
-        lockParent,
-        state.owner,
-        hostIdentity,
-        processIdentity
-      )
-      if (removal === 'removed') {
-        if (Date.now() >= deadline) {
-          throw new Error('Timed out waiting for another managed-hook install to finish')
+    if (state.kind === 'owned') {
+      const currentIdentity = await readManagedHookProcessIdentity(state.owner.pid)
+      if (currentIdentity === undefined) {
+        throw new Error('Could not verify the managed-hook lock owner process')
+      }
+      const abandonedOwnLock =
+        state.owner.pid === process.pid &&
+        currentIdentity === processIdentity &&
+        !isManagedHookLockOwnerActive(state.owner.token)
+      if (
+        currentIdentity === null ||
+        currentIdentity !== state.owner.processIdentity ||
+        abandonedOwnLock
+      ) {
+        const removal = await removeManagedHookLock(
+          lockPath,
+          lockParent,
+          state.owner,
+          hostIdentity,
+          processIdentity
+        )
+        if (removal === 'removed') {
+          if (Date.now() >= deadline) {
+            throw new Error('Timed out waiting for another managed-hook install to finish')
+          }
+          continue
         }
-        continue
-      }
-      if (removal === 'foreign') {
-        throw new Error('Managed-hook install lock recovery belongs to another host')
-      }
-      if (removal === 'unverifiable') {
-        throw new Error('Managed-hook install lock has an unverifiable recovery claim')
+        if (removal === 'foreign') {
+          throw new Error('Managed-hook install lock recovery belongs to another host')
+        }
+        if (removal === 'unverifiable') {
+          throw new Error('Managed-hook install lock has an unverifiable recovery claim')
+        }
       }
     }
     if (Date.now() >= deadline) {
       throw new Error('Timed out waiting for another managed-hook install to finish')
     }
-    try {
-      await delay(LOCK_RETRY_MS, undefined, { signal })
-    } catch (error) {
-      // timers/promises wraps the startup's cancellation reason in an AbortError.
-      signal?.throwIfAborted()
-      throw error
-    }
+    await delay(LOCK_RETRY_MS, undefined, { signal })
   }
 }
 
@@ -154,15 +129,20 @@ async function acquireInstallLock(
 export async function withManagedHookInstallLock<T>(
   home: string,
   signal: AbortSignal | undefined,
-  run: (assertOwned: InstallLock['assertOwned']) => Promise<T>,
+  run: () => Promise<T>,
   hostIdentity?: string,
-  options?: InstallLockOptions
+  options?: { waitTimeoutMs?: number }
 ): Promise<T> {
-  const lock = await acquireInstallLock(home, signal, hostIdentity, options)
+  const release = await acquireInstallLock(
+    home,
+    signal,
+    hostIdentity,
+    options?.waitTimeoutMs ?? LOCK_WAIT_TIMEOUT_MS
+  )
   try {
     signal?.throwIfAborted()
-    return await run(lock.assertOwned)
+    return await run()
   } finally {
-    await lock.release()
+    await release()
   }
 }

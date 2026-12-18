@@ -24,7 +24,7 @@ export function withOrcaChatOriginator(
   const env = { ...launch.env }
   const remove = new Set([...(launch.envToDelete ?? []), 'CODEX_INTERNAL_ORIGINATOR_OVERRIDE'])
   if (platform === 'win32') {
-    // Node passes the first sorted spelling to a Windows child. Give the server and marker
+    // Node passes the first sorted spelling to a Windows child. Give the server and parent cache
     // one spelling, and prevent a deleted key from coming back through an inherited alias.
     const aliases = Object.keys(env)
       .filter((key) => key.toUpperCase() === 'CODEX_HOME')

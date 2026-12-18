@@ -1,11 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { link, lstat, readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  inspectLockProcess,
-  lockProcess,
-  type ManagedHookLockProcess
-} from './managed-hook-lock-process'
+import { readManagedHookProcessIdentity } from './managed-hook-owner-identity'
 
 const UUID_PATTERN = '[\\da-f]{8}-[\\da-f]{4}-[1-5][\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}'
 const OWNER_FILE_PATTERN = new RegExp(
@@ -26,14 +22,19 @@ const CLAIM_RECORD_PATTERN = new RegExp(
 )
 const activeOwnerTokens = new Set<string>()
 
-export type ManagedHookLockOwner = ManagedHookLockProcess & {
+export type ManagedHookLockOwner = {
   token: string
-  startedAt?: string
+  pid: number
+  hostIdentity: string
+  processIdentity: string
 }
 
-export type ManagedHookLockClaim = ManagedHookLockProcess & {
+export type ManagedHookLockClaim = {
   ownerToken: string
   claimToken: string
+  pid: number
+  hostIdentity: string
+  processIdentity: string
 }
 
 export type ManagedHookLockState =
@@ -79,8 +80,7 @@ export function parseOwner(value: string, token: string): ManagedHookLockOwner |
       typeof owner.hostIdentity !== 'string' ||
       owner.hostIdentity.length === 0 ||
       typeof owner.processIdentity !== 'string' ||
-      owner.processIdentity.length === 0 ||
-      (owner.startedAt !== undefined && typeof owner.startedAt !== 'string')
+      owner.processIdentity.length === 0
     ) {
       return null
     }
@@ -151,29 +151,23 @@ export async function tryCreateManagedHookLock(
   lockParent: string,
   lockPath: string,
   hostIdentity: string,
-  processIdentity: string,
-  startedAt?: string | null
+  processIdentity: string
 ): Promise<ManagedHookLockOwner | null> {
   const token = randomUUID()
-  const owner = {
-    token,
-    ...lockProcess(hostIdentity, processIdentity),
-    ...(startedAt ? { startedAt } : {})
-  }
+  const owner = { token, pid: process.pid, hostIdentity, processIdentity }
   const ownerPath = join(lockParent, ownerFileName(token))
   const draftPath = join(lockParent, ownerDraftFileName(token))
   await writeFile(draftPath, JSON.stringify(owner), { encoding: 'utf8', flag: 'wx', mode: 0o600 })
   try {
     // Publish the owner name only after its complete record is written.
     await rename(draftPath, ownerPath)
-    // Another local waiter can observe the link before the link promise settles.
-    activeOwnerTokens.add(token)
     try {
       // Hard links publish complete metadata without replacing an existing lock.
       await link(ownerPath, lockPath)
+      // Mark active before a same-process contender can mistake this owner for an abandoned release.
+      activeOwnerTokens.add(token)
       return owner
     } catch (error) {
-      activeOwnerTokens.delete(token)
       if (hasCode(error, 'EEXIST')) {
         return null
       }
@@ -193,12 +187,7 @@ export async function tryCreateManagedHookLock(
   }
 }
 
-async function cleanOwnerEntry(
-  path: string,
-  token: string,
-  hostIdentity: string,
-  processIdentity: string
-): Promise<void> {
+async function cleanOwnerEntry(path: string, token: string, hostIdentity: string): Promise<void> {
   const stats = await lstat(path)
   if (stats.nlink !== 1) {
     return
@@ -207,7 +196,11 @@ async function cleanOwnerEntry(
   if (!owner || owner.hostIdentity !== hostIdentity) {
     return
   }
-  if ((await inspectLockProcess(owner, processIdentity)) === 'abandoned') {
+  const currentIdentity = await readManagedHookProcessIdentity(owner.pid)
+  if (
+    currentIdentity === null ||
+    (typeof currentIdentity === 'string' && currentIdentity !== owner.processIdentity)
+  ) {
     await unlink(path)
   }
 }
@@ -215,16 +208,22 @@ async function cleanOwnerEntry(
 async function cleanLockEntry(
   entry: string,
   lockParent: string,
-  hostIdentity: string,
-  processIdentity: string
+  hostIdentity: string
 ): Promise<void> {
   const path = join(lockParent, entry)
   const ownerToken = OWNER_FILE_PATTERN.exec(entry)?.[1] ?? OWNER_DRAFT_PATTERN.exec(entry)?.[1]
   if (ownerToken) {
-    await cleanOwnerEntry(path, ownerToken, hostIdentity, processIdentity)
+    await cleanOwnerEntry(path, ownerToken, hostIdentity)
     return
   }
-  // Inspect each pair once, through its claim record. A lone witness cannot identify its claimant.
+  const claimedMatch = CLAIMED_OWNER_PATTERN.exec(entry)
+  if (claimedMatch?.[1] && claimedMatch[2] && (await lstat(path)).nlink === 1) {
+    await unlink(path)
+    await removeFileIfPresent(
+      join(lockParent, claimRecordFileName(claimedMatch[1], claimedMatch[2]))
+    )
+    return
+  }
   const claimMatch = CLAIM_RECORD_PATTERN.exec(entry)
   if (!claimMatch?.[1] || !claimMatch[2]) {
     return
@@ -233,30 +232,26 @@ async function cleanLockEntry(
   if (!claim || claim.hostIdentity !== hostIdentity) {
     return
   }
-  const witness = join(lockParent, claimedOwnerFileName(claim.ownerToken, claim.claimToken))
-  let detached = false
   try {
-    if ((await lstat(witness)).nlink !== 1) {
-      return
-    }
-    detached = true
+    await lstat(join(lockParent, claimedOwnerFileName(claim.ownerToken, claim.claimToken)))
+    return
   } catch (error) {
     if (!hasCode(error, 'ENOENT')) {
       throw error
     }
   }
-  if ((await inspectLockProcess(claim, processIdentity)) === 'abandoned') {
-    if (detached) {
-      await removeFileIfPresent(witness)
-    }
+  const currentIdentity = await readManagedHookProcessIdentity(claim.pid)
+  if (
+    currentIdentity === null ||
+    (typeof currentIdentity === 'string' && currentIdentity !== claim.processIdentity)
+  ) {
     await unlink(path)
   }
 }
 
 export async function cleanupManagedHookLockFiles(
   lockParent: string,
-  hostIdentity: string,
-  processIdentity: string
+  hostIdentity: string
 ): Promise<void> {
   let entries: string[]
   try {
@@ -267,7 +262,7 @@ export async function cleanupManagedHookLockFiles(
   await Promise.all(
     entries.map(async (entry) => {
       try {
-        await cleanLockEntry(entry, lockParent, hostIdentity, processIdentity)
+        await cleanLockEntry(entry, lockParent, hostIdentity)
       } catch (error) {
         if (!hasCode(error, 'ENOENT')) {
           console.warn('[agent-hooks] Failed to clean managed-hook lock file', error)

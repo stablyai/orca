@@ -4,15 +4,8 @@ import { rename } from 'node:fs/promises'
 
 const WINDOWS_RENAME_RETRY_DELAYS_MS = [50, 100, 150, 200, 250]
 
-export async function renameWithWindowsRetry(
-  source: string,
-  target: string,
-  beforeAttempt?: () => Promise<void>
-): Promise<void> {
+export async function renameWithWindowsRetry(source: string, target: string): Promise<void> {
   for (let attempt = 0; ; attempt += 1) {
-    if (beforeAttempt) {
-      await beforeAttempt()
-    }
     try {
       await rename(source, target)
       return
