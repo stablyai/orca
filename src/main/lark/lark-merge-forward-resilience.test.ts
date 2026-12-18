@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
 import { setSecretStore } from '../../shared/secure-storage/secret-store'
 import { makeTestBot } from '../bots/bot.test-fixture'
+import { ConversationChain } from '../external-conversations/external-conversation-chain'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
@@ -315,6 +316,185 @@ describe('Lark merge_forward resilience and deadline fencing', () => {
     expect(srv.resourceRequests).toEqual([])
     expect(srv.ops).toEqual([])
     expect(readdirSync(storeDir)).toEqual([])
+  })
+
+  it('invalidates queued seam deliveries and router DMs when replacing an active connection in place', async () => {
+    const messagesById: Record<string, Record<string, unknown>[]> = {
+      om_fwd_in_place: [
+        {
+          message_id: 'om_fwd_in_place',
+          msg_type: 'merge_forward',
+          create_time: '1700000010000',
+          body: { content: 'Merged and Forwarded Message' }
+        },
+        {
+          message_id: 'om_fwd_in_place_img',
+          upper_message_id: 'om_fwd_in_place',
+          msg_type: 'image',
+          create_time: '1700000009000',
+          sender: { id: 'ou_owner_lin', sender_type: 'user' },
+          body: { content: JSON.stringify({ image_key: 'img_in_place_1' }) }
+        }
+      ]
+    }
+    server = new FakeLarkServer()
+    server.registerApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_v1',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      messagesById
+    })
+    server.addResource('om_fwd_in_place_img', 'img_in_place_1', {
+      bytes: PNG,
+      contentType: 'image/png'
+    })
+    await server.start()
+
+    const store = new AgentSessionAttachmentStore(storeDir, { hasSession: () => true })
+    setAgentSessionAttachmentStore(store)
+
+    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
+    const chainAbort = new AbortController()
+    const chain = new ConversationChain(chainAbort.signal)
+    const delivered: { deliveryId: string; text: string }[] = []
+    let releaseHead!: () => void
+    let markHeadEntered!: () => void
+    const headEntered = new Promise<void>((resolve) => {
+      markHeadEntered = resolve
+    })
+    const headGate = new Promise<void>((resolve) => {
+      releaseHead = resolve
+    })
+    const dmExternalId = `${APP_SCOUT}:oc_dm_lin`
+    const headDone = chain.enqueue(dmExternalId, async () => {
+      markHeadEntered()
+      await headGate
+      return { outcome: 'accepted' as const }
+    })
+    await headEntered
+
+    let queuedInSeam!: () => void
+    const seamQueued = new Promise<void>((resolve) => {
+      queuedInSeam = resolve
+    })
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test seam exercises real ConversationChain signal abort on in-place reconnect.
+    const seam = {
+      watch: () => () => {},
+      linkedChat: () => ({ sessionId: 'sess_dm_lin', bot: { kind: 'bot', botId: bot.id } }),
+      start: async (
+        _host: unknown,
+        key: { externalId: string },
+        deliveryId: string,
+        input: { prompt: string },
+        options?: { signal?: AbortSignal }
+      ) => ({
+        conversation: key,
+        initial: await chain.enqueue(
+          key.externalId,
+          async () => {
+            delivered.push({ deliveryId, text: input.prompt })
+            return { outcome: 'accepted' as const }
+          },
+          options?.signal
+        )
+      }),
+      send: async (
+        _host: unknown,
+        key: { externalId: string },
+        deliveryId: string,
+        msg: { text: string },
+        options?: { signal?: AbortSignal }
+      ) => {
+        queuedInSeam()
+        return chain.enqueue(
+          key.externalId,
+          async () => {
+            delivered.push({ deliveryId, text: msg.text })
+            return { outcome: 'accepted' as const }
+          },
+          options?.signal
+        )
+      }
+    } as unknown as ExternalConversationSeam
+
+    service = new LarkHostService({
+      userDataPath: dir,
+      domainOverride: server.baseUrl,
+      seam: () => seam,
+      host: () => ({}),
+      getBots: () => [bot],
+      isEnabled: () => true
+    })
+    await service.credentialStore.saveApp({
+      botId: bot.id,
+      appId: APP_SCOUT,
+      appSecret: 'sec_v1',
+      region: 'feishu',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      ownerOpenId: 'ou_owner_lin',
+      ownerName: 'Lin'
+    })
+    await service.start()
+    await server.waitForClient(APP_SCOUT)
+
+    // 1) Forwarded DM stages its image and queues behind the active lane head in ExternalConversationSeam.
+    const fwdHandled = service.router.handleMessage({
+      appId: APP_SCOUT,
+      messageId: 'om_fwd_in_place',
+      chatId: 'oc_dm_lin',
+      chatType: 'p2p',
+      msgType: 'merge_forward',
+      content: 'Merged and Forwarded Message',
+      senderOpenId: 'ou_owner_lin',
+      senderType: 'user',
+      mentions: []
+    })
+    await seamQueued
+    expect(readdirSync(storeDir)).toHaveLength(1)
+
+    // 2) A follow-up DM queues behind it in LarkRouter's per-chat queue under the old connection.
+    const queuedDmHandled = service.router.handleMessage({
+      appId: APP_SCOUT,
+      messageId: 'om_dm_behind_in_place',
+      chatId: 'oc_dm_lin',
+      chatType: 'p2p',
+      msgType: 'text',
+      content: JSON.stringify({ text: 'stale queued DM' }),
+      senderOpenId: 'ou_owner_lin',
+      senderType: 'user',
+      mentions: []
+    })
+
+    // Replace the active connection in place (same appId, rotated secret / updated owner).
+    server.registerApp({
+      appId: APP_SCOUT,
+      appSecret: 'sec_v2',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      messagesById
+    })
+    const replaced = await service.credentialStore.saveApp({
+      botId: bot.id,
+      appId: APP_SCOUT,
+      appSecret: 'sec_v2',
+      region: 'feishu',
+      botOpenId: 'ou_bot_scout',
+      botName: 'Scout',
+      ownerOpenId: 'ou_owner_lin',
+      ownerName: 'Lin'
+    })
+    await service.connectApp(replaced)
+    await server.waitForClient(APP_SCOUT)
+
+    // Release the lane head; neither the queued forward nor the queued router DM may deliver.
+    releaseHead()
+    await Promise.all([headDone, fwdHandled, queuedDmHandled])
+
+    expect(delivered).toEqual([])
+    expect(readdirSync(storeDir)).toEqual([])
+    chainAbort.abort('connectors_disabled')
   })
 
   it('rejects malformed HTTP 200 getMessage responses so history marks incomplete and inbound falls back', async () => {

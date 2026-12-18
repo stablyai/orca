@@ -330,3 +330,33 @@ it('expires an incomplete upload one idle period after its last write, freeing i
     await stage(`b${index}.png`)
   }
 })
+
+it('releaseStoredFile removes unclaimed files and preserves claimed or failed-lookup files', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-attachment-release-'))
+  roots.push(root)
+  const storeRoot = agentSessionAttachmentStoreRoot(root)
+  let lookupMode: 'unclaimed' | 'claimed' | 'error' = 'unclaimed'
+  const store = new AgentSessionAttachmentStore(storeRoot, {
+    hasSession: () => true,
+    claimingSessions: async () => {
+      if (lookupMode === 'error') {
+        throw new Error('journal temporarily unavailable')
+      }
+      return lookupMode === 'claimed' ? ['session-1'] : []
+    }
+  })
+
+  const unclaimed = await store.storeFile('unclaimed.txt', Buffer.from('drop me'))
+  await store.releaseStoredFile(unclaimed)
+  expect(await exists(unclaimed)).toBe(false)
+
+  lookupMode = 'claimed'
+  const claimed = await store.storeFile('claimed.txt', Buffer.from('keep claimed'))
+  await store.releaseStoredFile(claimed)
+  expect(await exists(claimed)).toBe(true)
+
+  lookupMode = 'error'
+  const errored = await store.storeFile('errored.txt', Buffer.from('keep on error'))
+  await store.releaseStoredFile(errored)
+  expect(await exists(errored)).toBe(true)
+})

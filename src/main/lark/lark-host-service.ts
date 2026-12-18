@@ -191,6 +191,9 @@ export class LarkHostService {
     }
     const { appId, appSecret, region } = credential
     this.clearRetryTimer(appId)
+    if (this.appsCache.has(appId) || this.clients.has(appId)) {
+      this.resetAppRuntime(appId)
+    }
     this.appsCache.set(appId, credential)
     if (!credential.ownerOpenId) {
       this.router.ensurePairingCode(appId)
@@ -274,16 +277,19 @@ export class LarkHostService {
     this.connectRetryTimers.delete(appId)
   }
 
-  private teardownAppMemory(appId: string): void {
-    this.clearRetryTimer(appId)
-    ;[this.connectAttempts, this.approvalRecheckAt, this.appsCache, this.clients].forEach((m) =>
-      m.delete(appId)
-    )
-    this.wsManager.disconnectApp(appId)
+  private resetAppRuntime(appId: string): void {
+    this.approvalRecheckAt.delete(appId)
     this.placeNames.clearApp(appId)
     invalidateLarkDirectory(appId)
     this.router.clearAppMemory(appId)
     this.bridge.clearApp(appId)
+  }
+
+  private teardownAppMemory(appId: string): void {
+    this.clearRetryTimer(appId)
+    ;[this.connectAttempts, this.appsCache, this.clients].forEach((m) => m.delete(appId))
+    this.wsManager.disconnectApp(appId)
+    this.resetAppRuntime(appId)
   }
 
   private scheduleConnectRetry(app: LarkAppCredential): void {

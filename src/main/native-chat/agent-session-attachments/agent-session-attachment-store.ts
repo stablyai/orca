@@ -212,7 +212,11 @@ export class AgentSessionAttachmentStore {
   /** Removes an unclaimed `storeFile` artifact discarded by its caller before handoff. */
   async releaseStoredFile(filePath: string): Promise<void> {
     const parsed = parseAgentSessionAttachmentStorePath(this.rootDir, filePath)
-    if (parsed && (await this.claimingSessions(filePath).catch(() => [])).length === 0) {
+    if (!parsed) {
+      return
+    }
+    const claimed = await this.claimingSessions(filePath).catch(() => null)
+    if (claimed?.length === 0) {
       await removeQuietly(join(this.rootDir, parsed.uploadId))
     }
   }

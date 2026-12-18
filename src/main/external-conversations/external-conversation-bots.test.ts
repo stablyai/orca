@@ -416,6 +416,79 @@ describe('botChatFor connector ownership across bots', () => {
     expect(await movedBot).toEqual({ outcome: 'refused', reason: 'conversation_cancelled' })
     expect(deliveredTo.some((d) => d.sessionId === 'session-beta-owned')).toBe(false)
     expect(findLink(store, CONNECTOR_KEY)?.link.bot?.botId).toBe(BOT_B)
+
+    // 4) Reset fallback: if another bot claims the key during await rebuildOnReset, refuse without hijacking it.
+    store.updateFolderWorkspace?.(FOLDER_B, { externalConversations: [] })
+    store.updateFolderWorkspace?.(FOLDER_A, { externalConversations: [linkForBotA] })
+    const openSpy = vi.spyOn(bots, 'open')
+    let releaseResetHold!: () => void
+    let resetHoldEntered!: () => void
+    const resetHoldStarted = new Promise<void>((resolve) => {
+      resetHoldEntered = resolve
+    })
+    const resetHoldGate = new Promise<void>((resolve) => {
+      releaseResetHold = resolve
+    })
+    const resetHoldDone = seam.queued(CONNECTOR_KEY, async () => {
+      resetHoldEntered()
+      await resetHoldGate
+    })
+    await resetHoldStarted
+
+    let releaseRebuild!: () => void
+    let rebuildEntered!: () => void
+    const rebuildStarted = new Promise<void>((resolve) => {
+      rebuildEntered = resolve
+    })
+    const rebuildGate = new Promise<void>((resolve) => {
+      releaseRebuild = resolve
+    })
+
+    const resetFallback = deliverLocalMessage(
+      seam,
+      host,
+      CONNECTOR_KEY,
+      'msg-5',
+      {
+        agent: 'claude',
+        target: { kind: 'bot', botId: BOT_A },
+        prompt: 'stale before reset'
+      },
+      false,
+      async () => {
+        rebuildEntered()
+        await rebuildGate
+        return {
+          agent: 'claude',
+          target: { kind: 'bot', botId: BOT_A },
+          prompt: 'rebuilt for bot A'
+        }
+      }
+    )
+    // Remove Bot A's link so send hits external_conversation_not_found and enters rebuildOnReset.
+    store.updateFolderWorkspace?.(FOLDER_A, { externalConversations: [] })
+    releaseResetHold()
+    await resetHoldDone
+    await rebuildStarted
+
+    // While Bot A is rebuilding, Bot B takes ownership of CONNECTOR_KEY.
+    store.updateFolderWorkspace?.(FOLDER_B, {
+      externalConversations: [
+        {
+          ...CONNECTOR_KEY,
+          sessionId: 'session-beta-claimed-mid-reset',
+          agent: 'claude',
+          paneKey: chatPaneKey('session-beta-claimed-mid-reset'),
+          bot: { kind: 'bot', botId: BOT_B },
+          createdAt: 1_700_000_006_000
+        }
+      ]
+    })
+    releaseRebuild()
+    expect(await resetFallback).toEqual({ outcome: 'refused', reason: 'conversation_cancelled' })
+    expect(openSpy).not.toHaveBeenCalled()
+    expect(findLink(store, CONNECTOR_KEY)?.link.bot?.botId).toBe(BOT_B)
+    expect(findLink(store, CONNECTOR_KEY)?.link.sessionId).toBe('session-beta-claimed-mid-reset')
   })
 
   it('preserves old links with no bot field, bot-chat links, and item-ask button presses', async () => {

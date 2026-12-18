@@ -57,7 +57,7 @@ function commitLarkHistoryMergeForwardRetryState(
   }
 }
 
-type ExpansionOutcome = 'ok' | 'permanent' | 'transient'
+type ExpansionOutcome = 'ok' | 'permanent' | 'transient' | 'skipped'
 
 function isPermanentMergeForwardError(error: unknown): boolean {
   return (
@@ -114,6 +114,10 @@ function buildNextRetryState(params: {
     targetIds.add(id)
     const outcome = params.outcomes.get(id) ?? 'transient'
     if (outcome === 'ok') {
+      continue
+    }
+    if (outcome === 'skipped') {
+      nextPending.set(id, params.prevPending.get(id) ?? 0)
       continue
     }
     if (outcome === 'permanent') {
@@ -210,7 +214,7 @@ export async function expandLarkHistoryMergeForwards(input: {
       allForwards,
       targets,
       newestWindow,
-      outcomes: new Map(),
+      outcomes: new Map(targets.map((entry) => [entry.msg.messageId, 'skipped' as const])),
       prevPending,
       prevRetired,
       maxRetries

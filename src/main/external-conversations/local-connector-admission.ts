@@ -56,7 +56,23 @@ export async function deliverLocalMessage(
     if (options?.signal?.aborted) {
       return refused(refusalOf(options.signal))
     }
-    return (await seam.start(host, key, id, fresh, options)).initial
+    const owner = fresh.target.botId ? seam.linkedChat?.(key)?.bot?.botId : undefined
+    if (owner && owner !== fresh.target.botId) {
+      return refused('conversation_cancelled')
+    }
+    const startOptions = {
+      ...(options?.signal ? { signal: options.signal } : {}),
+      ...(fresh.target.botId ? { expectedBotId: fresh.target.botId } : {})
+    }
+    return (
+      await seam.start(
+        host,
+        key,
+        id,
+        fresh,
+        Object.keys(startOptions).length > 0 ? startOptions : undefined
+      )
+    ).initial
   }
   return (await seam.start(host, key, id, input, options)).initial
 }

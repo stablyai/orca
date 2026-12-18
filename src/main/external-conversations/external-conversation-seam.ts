@@ -194,11 +194,17 @@ export class ExternalConversationSeam {
     key: ConversationKey,
     deliveryId: string,
     input: ConnectorStartInput,
-    options?: Pick<SeamSendOptions, 'signal'>
+    options?: Pick<SeamSendOptions, 'signal' | 'expectedBotId'>
   ): Promise<ConversationStart> {
     const { agent, target, prompt, ...message } = input
     const payload = { ...message, text: prompt, deliveryId }
     const run = async (signal: AbortSignal): Promise<Delivery> => {
+      const currentOwner = options?.expectedBotId
+        ? findLink(this.deps.store, key)?.link.bot?.botId
+        : undefined
+      if (currentOwner && currentOwner !== options?.expectedBotId) {
+        return refused('conversation_cancelled')
+      }
       const chat = isBotAgent(agent)
         ? await botChatFor(this.deps.store, host.bots, key, target, payload, signal)
         : refused('unsupported_agent')

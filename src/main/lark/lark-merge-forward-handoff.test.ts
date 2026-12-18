@@ -16,7 +16,10 @@ import {
   MAX_MERGE_FORWARD_MESSAGE_CHARS,
   MAX_MERGE_FORWARD_TOTAL_CHARS
 } from './lark-merge-forward-format'
-import { MAX_HISTORY_MERGE_FORWARD_RETRIES } from './lark-merge-forward-history'
+import {
+  expandLarkHistoryMergeForwards,
+  MAX_HISTORY_MERGE_FORWARD_RETRIES
+} from './lark-merge-forward-history'
 import { LarkRestClient } from './lark-rest-client'
 import type { LarkRouter, LarkRoutedMessage } from './lark-router'
 import { LarkStateStore } from './lark-state-store'
@@ -675,5 +678,100 @@ describe('Lark merge_forward handoff, retry reservation, and cleanup invariants'
     expect(readdirSync(storeDir)).toEqual([])
     bridge.stopWatching()
     stateStore.close()
+  })
+
+  it('does not count skipped remainingMs <= 0 lookups toward maxRetries or prematurely retire the forward', async () => {
+    const bot = makeTestBot({ id: 'bot-scout', name: 'Scout' })
+    const app = makeAppCredential(bot.id)
+    const stateStore = new LarkStateStore(':memory:')
+    let getMessageCalls = 0
+    const client = new LarkRestClient({
+      appId: APP_SCOUT,
+      appSecret: 'sec',
+      region: 'feishu',
+      fetchImpl: async (input) => {
+        const url = String(input)
+        if (url.endsWith('/open-apis/auth/v3/tenant_access_token/internal')) {
+          return new Response(JSON.stringify({ code: 0, tenant_access_token: 'tok', expire: 7200 }))
+        }
+        getMessageCalls += 1
+        return new Response(
+          JSON.stringify({
+            code: 0,
+            data: {
+              items: [
+                {
+                  message_id: 'om_f_budget',
+                  msg_type: 'merge_forward',
+                  body: { content: 'Merged' }
+                },
+                {
+                  message_id: 'om_f_budget_child',
+                  upper_message_id: 'om_f_budget',
+                  msg_type: 'text',
+                  create_time: '1700000000500',
+                  sender: { id: 'ou_owner_lin', sender_type: 'user' },
+                  body: { content: JSON.stringify({ text: 'recovered after tight budget' }) }
+                }
+              ]
+            }
+          })
+        )
+      }
+    })
+    const threadKey = `${APP_SCOUT}:omt_tight_budget`
+    try {
+      // Exceed MAX_HISTORY_MERGE_FORWARD_RETRIES consecutive turns where remainingMs <= 0 (skipped).
+      for (let i = 0; i < MAX_HISTORY_MERGE_FORWARD_RETRIES + 2; i += 1) {
+        const entries = [
+          {
+            msg: { messageId: 'om_f_budget', msgType: 'merge_forward' },
+            text: 'Merged and Forwarded Message'
+          }
+        ]
+        const res = await expandLarkHistoryMergeForwards({
+          entries,
+          client,
+          app,
+          bot,
+          stateStore,
+          names: new Map(),
+          maxTotalChars: 2000,
+          deadlineAt: Date.now() + 10,
+          maxCount: 3,
+          threadKey
+        })
+        expect(res.incomplete).toBe(true)
+        expect(res.retryState?.pending.get('om_f_budget')).toBe(0)
+        expect(res.retryState?.retired.size).toBe(0)
+        res.commitRetryState?.()
+      }
+      expect(getMessageCalls).toBe(0)
+
+      // Once enough budget remains, the forward is still pending (not retired) and expands cleanly.
+      const finalEntries = [
+        {
+          msg: { messageId: 'om_f_budget', msgType: 'merge_forward' },
+          text: 'Merged and Forwarded Message'
+        }
+      ]
+      const recovered = await expandLarkHistoryMergeForwards({
+        entries: finalEntries,
+        client,
+        app,
+        bot,
+        stateStore,
+        names: new Map(),
+        maxTotalChars: 2000,
+        deadlineAt: Date.now() + 5_000,
+        maxCount: 3,
+        threadKey
+      })
+      expect(getMessageCalls).toBe(1)
+      expect(recovered.incomplete).toBe(false)
+      expect(finalEntries[0]!.text).toContain('recovered after tight budget')
+    } finally {
+      stateStore.close()
+    }
   })
 })
