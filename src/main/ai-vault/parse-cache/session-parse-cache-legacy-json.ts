@@ -41,7 +41,8 @@ function readLegacyEntries(text: string): [string, PersistedSessionParseCacheEnt
   }
   return parsed.entries.flatMap((item: unknown) => {
     const entry = parsePersistedSessionParseCacheRow(item)
-    return entry === null ? [] : [entry]
+    // Database repairs run before import; reparse legacy Codex rows with current cwd semantics.
+    return entry === null || entry[1].session?.agent === 'codex' ? [] : [entry]
   })
 }
 
