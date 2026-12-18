@@ -3,6 +3,7 @@ import type { MainThreadHangWatchdogHandle } from '../hang-watchdog/main-thread-
 import { writeHttp1CompatibilityMarker } from './network-compatibility/http1-compatibility-marker'
 import { syncMacMenuBarIcon } from './main-window/main-window-actions'
 import { destroySystemTray } from '../tray/system-tray'
+import { loadBrowserHub } from '../browser/hub/browser-hub-loader'
 
 /** Main's native effects of settings changes: the pre-ready HTTP/1 marker, extensions and menu-bar icon. */
 export function followNativeSettingChanges(
@@ -23,8 +24,12 @@ export function followNativeSettingChanges(
     }
     if ('browserExtensionsEnabled' in updates) {
       const enabled = settings.browserExtensionsEnabled !== false
-      void import('../browser/extensions/browser-extension-startup')
-        .then(({ switchBrowserExtensionSupport }) => switchBrowserExtensionSupport(enabled))
+      // Extension sessions attach to the hub's browser profiles.
+      void Promise.all([
+        import('../browser/extensions/browser-extension-startup'),
+        loadBrowserHub()
+      ])
+        .then(([{ switchBrowserExtensionSupport }]) => switchBrowserExtensionSupport(enabled))
         .catch((error: unknown) =>
           console.warn('[browser-extensions] Could not switch browser extension support:', error)
         )

@@ -12,17 +12,19 @@ import {
   type AntigravityWorkspaceSelector
 } from './session-scanner-antigravity-metadata'
 
-const SUMMARY_TABLE = 'conversation_summaries'
-const MAX_ID_LENGTH = 512
+export const SUMMARY_TABLE = 'conversation_summaries'
+export const MAX_ID_LENGTH = 512
 const MAX_PATH_LENGTH = 4096
 const MAX_WORKSPACE_URIS_JSON_BYTES = 16_384
-const ID_QUERY_CHUNK = 200
+export const ID_QUERY_CHUNK = 200
 const MAX_PARENT_HOPS = 32
 const MAX_CACHED_ANCESTORS = 4_096
 
 export type OpenedAntigravitySummaryDb = {
   db: SyncDatabase
   hasParent: boolean
+  hasWorkspaceUris: boolean
+  hasTitle: boolean
   ancestorCache: Map<string, string | null>
   /** Pre-normalized selector for this install's home/temp roots. */
   selectWorkspace: AntigravityWorkspaceSelector
@@ -30,11 +32,7 @@ export type OpenedAntigravitySummaryDb = {
 }
 
 function hasSummarySchema(db: SyncDatabase): boolean {
-  return (
-    tableExists(db, SUMMARY_TABLE) &&
-    columnExists(db, SUMMARY_TABLE, 'conversation_id') &&
-    columnExists(db, SUMMARY_TABLE, 'workspace_uris')
-  )
+  return tableExists(db, SUMMARY_TABLE) && columnExists(db, SUMMARY_TABLE, 'conversation_id')
 }
 
 /** Open a scan-scoped read-only handle once per database; returns `null` when the schema is absent. */
@@ -45,10 +43,18 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
       db.close()
       return null
     }
+    const hasWorkspaceUris = columnExists(db, SUMMARY_TABLE, 'workspace_uris')
+    const hasTitle = columnExists(db, SUMMARY_TABLE, 'title')
+    if (!hasWorkspaceUris && !hasTitle) {
+      db.close()
+      return null
+    }
     const hasParent = columnExists(db, SUMMARY_TABLE, 'parent_conversation_id')
     return {
       db,
       hasParent,
+      hasWorkspaceUris,
+      hasTitle,
       ancestorCache: new Map(),
       selectWorkspace: createAntigravityWorkspaceSelector(antigravityHomePathsForScanRoot(dbPath)),
       close: () => {
@@ -69,6 +75,17 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
   }
 }
 
+export function boundedConversationIds(conversationIds: readonly string[]): string[] {
+  const requested = new Set<string>()
+  for (const rawId of conversationIds) {
+    const id = extractString(rawId)
+    if (id && id.length <= MAX_ID_LENGTH) {
+      requested.add(id)
+    }
+  }
+  return [...requested]
+}
+
 /**
  * Look up workspaces by primary key (plus bounded ancestor hops) against an open read-only DB.
  * Uses `octet_length` in SQL so embedded NUL bytes cannot bypass field size bounds, and caches
@@ -77,17 +94,14 @@ export function openAntigravitySummaryDb(dbPath: string): OpenedAntigravitySumma
 export function queryAntigravitySummaryWorkspaces(
   opened: Pick<
     OpenedAntigravitySummaryDb,
-    'db' | 'hasParent' | 'ancestorCache' | 'selectWorkspace'
+    'db' | 'hasParent' | 'hasWorkspaceUris' | 'ancestorCache' | 'selectWorkspace'
   >,
   conversationIds: readonly string[]
-): [string, string][] {
-  const requested = new Set<string>()
-  for (const rawId of conversationIds) {
-    const id = extractString(rawId)
-    if (id && id.length <= MAX_ID_LENGTH) {
-      requested.add(id)
-    }
+): [string, string][] | null {
+  if (!opened.hasWorkspaceUris) {
+    return null
   }
+  const requested = new Set(boundedConversationIds(conversationIds))
   if (requested.size === 0) {
     return []
   }
@@ -207,7 +221,7 @@ export function readAntigravitySummaryWorkspacesByIds(
   return readOpenCodeDatabase({
     dbPath,
     read: (db) => {
-      if (!hasSummarySchema(db)) {
+      if (!hasSummarySchema(db) || !columnExists(db, SUMMARY_TABLE, 'workspace_uris')) {
         return null
       }
       const hasParent = columnExists(db, SUMMARY_TABLE, 'parent_conversation_id')
@@ -215,6 +229,7 @@ export function readAntigravitySummaryWorkspacesByIds(
         {
           db,
           hasParent,
+          hasWorkspaceUris: true,
           ancestorCache: new Map(),
           selectWorkspace: createAntigravityWorkspaceSelector(
             antigravityHomePathsForScanRoot(dbPath)

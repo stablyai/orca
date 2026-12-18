@@ -3,11 +3,22 @@ import type { AgentJournalItemBody } from '../../shared/agent-session/journal/ag
 import type { ConnectorMessageAsker } from '../../shared/connector-message-asker'
 import { OWNER_ACTS_FOR, type BotRequestAsker } from '../../shared/bots/bot-acts-for'
 import { storedConnectorAsker } from '../../shared/connector-message-asker'
+import {
+  slackPlaceOfConversation,
+  type SlackConversationLike
+} from '../../shared/connectors/slack-place'
 import type { ConversationOpener } from '../external-conversations/external-conversation-types'
 
-// Every source's conversation id starts with its workspace (the cloud's botConversationId).
-export function workspaceOf(externalId: string): string | null {
-  return externalId.split(':')[0] || null
+/** The workspace of a conversation: validated Slack team id for Slack (never an opaque `trigger:`
+ *  prefix), and the leading structured segment for other sources. */
+export function workspaceOfConversation(conversation: SlackConversationLike): string | null {
+  if (conversation.source === 'slack') {
+    return slackPlaceOfConversation(conversation)?.teamId ?? null
+  }
+  if (conversation.externalId.startsWith('trigger:')) {
+    return null
+  }
+  return conversation.externalId.split(':')[0] || null
 }
 
 export function stampedPerson(
@@ -47,7 +58,7 @@ export function connectorOpenerActsFor(opener: ConversationOpener): BotRequestAs
   const { key, asker, memorySource } = opener
   const stored = asker ? storedConnectorAsker(key.source, asker) : undefined
   return stored
-    ? [stampedPerson(stored, workspaceOf(key.externalId))]
+    ? [stampedPerson(stored, workspaceOfConversation(key))]
     : memorySource
       ? [...OWNER_ACTS_FOR]
       : [{ kind: 'unknown' }]

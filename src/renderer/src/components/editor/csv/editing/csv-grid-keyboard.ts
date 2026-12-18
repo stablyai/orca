@@ -3,6 +3,7 @@ import type { CsvCellSelection } from '../grid/csv-cell-selection'
 import { editorShortcutMatches } from '../../commands/editor-shortcuts'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keyTokenFromInput } from '../../../../../../shared/keybindings/input-key-identities'
+import { canReadCsvClipboardProgrammatically } from './clipboard/useCsvClipboard'
 
 export function csvGridKeyDown(
   event: KeyboardEvent<HTMLDivElement>,
@@ -50,6 +51,10 @@ export function csvGridKeyDown(
   const modifier = platform === 'darwin' ? event.metaKey : event.ctrlKey
   const key = modifier && !event.altKey ? keyTokenFromInput(event, platform) : null
   if (key === 'C' || key === 'V' || key === 'A') {
+    // Let the browser's native paste event deliver clipboardData when programmatic read is unavailable.
+    if (key === 'V' && !canReadCsvClipboardProgrammatically()) {
+      return
+    }
     event.preventDefault()
     if (key === 'C') {
       void copy()

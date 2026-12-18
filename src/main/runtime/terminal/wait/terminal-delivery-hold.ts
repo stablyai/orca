@@ -1,5 +1,6 @@
 import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
 import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
+import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
 import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
 import { piComposerHoldsDraft } from '../../../../shared/terminal/input/pi-composer'
 import {
@@ -21,7 +22,7 @@ export function isPtyActivelyTyping(facts: TerminalRunFactsRegister, ptyId: stri
   return lastTypedAt !== null && Date.now() - lastTypedAt < ACTIVE_TYPING_HOLD_MS
 }
 
-// Why: OpenCode, Pi, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
+// Why: OpenCode, Pi, OMP, and Antigravity use custom or ASCII `>` composers outside `❯`/`›`/`»`.
 function hasComposerDraft(
   agent: TerminalAgent | null,
   context: TerminalCursorContext | null
@@ -34,6 +35,9 @@ function hasComposerDraft(
   }
   if (context && agent === 'antigravity') {
     return antigravityComposerHoldsDraft(context)
+  }
+  if (agent === 'omp') {
+    return !!(readOmpComposerDraft(context) ?? readTerminalComposerTypedText(context))
   }
   return !!readTerminalComposerTypedText(context)
 }

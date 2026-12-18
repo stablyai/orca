@@ -12,6 +12,7 @@ import {
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { isLocalHookConnectionId } from '../../../../shared/agent-hook-listener/transport/wsl-hook-relay-contract'
+import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 
 type RuntimeWorktreeSummaryPathCandidate = { summary: RuntimeWorktreePsSummary; order: number }
 /** One candidate per host, first registration first. */
@@ -209,4 +210,24 @@ function runtimeWorktreeSummaryPathKey(
       ? worktreeRetentionPathComparisonKey(worktreePath, platform)
       : worktreePathComparisonKey(worktreePath, platform)
   return `${repoId}\0${key}`
+}
+
+/** Mark active workspaces: local-only with host stamp when main owns layout; per-partition when switch is off. */
+export function markActiveWorktreePsSummaries(
+  sessionsByHostId: ReadonlyMap<ExecutionHostId, WorkspaceSessionState>,
+  readSession: (hostId?: ExecutionHostId) => WorkspaceSessionState | undefined,
+  getSummary: RuntimeWorktreePsSummaryLookup
+): void {
+  const localSession =
+    sessionsByHostId.get(LOCAL_EXECUTION_HOST_ID) ?? readSession(LOCAL_EXECUTION_HOST_ID)
+  if (!localSession?.activeWorktreeId) {
+    return
+  }
+  const summary = getSummary(
+    localSession.activeWorktreeId,
+    localSession.activeWorkspaceExecutionHostId ?? LOCAL_EXECUTION_HOST_ID
+  )
+  if (summary) {
+    summary.isActive = true
+  }
 }

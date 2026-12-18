@@ -230,7 +230,7 @@ export function FieldNoteLine({ note }: { note: FieldNote }): React.JSX.Element 
   return (
     <p
       role="alert"
-      className="mt-1.5 flex items-start gap-1.5 px-0.5 text-xs leading-snug text-destructive"
+      className="mt-1.5 flex items-start gap-1.5 text-xs leading-snug text-destructive"
     >
       <CircleAlert className="mt-px size-3.5 shrink-0" />
       {failureMessage(note.failure, note.agent ? getAgentLabel(note.agent) : '')}

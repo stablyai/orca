@@ -3,7 +3,9 @@ import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-ses
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { targetBotChatLatest } from '@/lib/agent-session/open/bot-link-item-target'
 import { botTarget, callBotRpc, type BotOnHost, type BotRef } from '@/lib/bot-hosts'
+import { readHostBots } from '@/lib/bot-catalog-snapshot'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { isFromOwnerRouting, routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { showChatOpenUnavailable } from '@/lib/agent-session/open/chat-open-failure-toast'
 import { translate } from '@/i18n/i18n'
 import {
@@ -17,6 +19,7 @@ import {
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
+import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { revealWorkerPane } from '@/lib/open-orchestration-worker'
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
@@ -41,7 +44,8 @@ function admitHome(bot: BotHome): ReturnType<typeof activateAndRevealFolderWorks
   return activateAndRevealFolderWorkspaceWithOutcome(bot.folderWorkspaceId, {
     executionHostId: bot.hostId,
     // Bots are not rows of the workspace list, so there is nothing there to reveal.
-    revealInSidebar: false
+    revealInSidebar: false,
+    ...(isFromOwnerRouting() ? { fromOwnerRouting: true } : {})
   })
 }
 
@@ -96,13 +100,30 @@ export async function openBotChatTab(
   intent: ChatOpenIntent = clickBotOpen()
 ): Promise<boolean> {
   const retry = (): Promise<boolean> => openBotChatTab(bot, sessionId)
-  if (
-    !isBotGroupMemberSession(sessionId) &&
-    !intent.moved() &&
-    focusOpenSessionInTwinRow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId)
-  ) {
-    intent.stop()
-    return true
+  if (!isBotGroupMemberSession(sessionId)) {
+    const botId =
+      'id' in bot && typeof bot.id === 'string'
+        ? bot.id
+        : readHostBots(bot.hostId).find(
+            (entry) => entry.folderWorkspaceId === bot.folderWorkspaceId
+          )?.id
+    if (
+      botId &&
+      routeBotOpen(
+        { id: botId, hostId: bot.hostId, folderWorkspaceId: bot.folderWorkspaceId },
+        { kind: 'chat', sessionId }
+      )
+    ) {
+      intent.stop()
+      return true
+    }
+    if (
+      !intent.moved() &&
+      focusOpenSessionInTwinRow(folderWorkspaceKey(bot.folderWorkspaceId), sessionId)
+    ) {
+      intent.stop()
+      return true
+    }
   }
   if (isBotGroupMemberSession(sessionId)) {
     const moved = intent.moved()
@@ -168,7 +189,7 @@ function shownChatTab(workspaceId: string, sessionId: string): { id: string } | 
     return null
   }
   const state = useAppStore.getState()
-  if (state.activeView !== 'terminal' || state.activeWorktreeId !== workspaceId) {
+  if (!selectWorkspaceShown(state, workspaceId)) {
     return null
   }
   const tab = selectFocusedChatTab(state, workspaceId)

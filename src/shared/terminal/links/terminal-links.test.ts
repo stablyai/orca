@@ -13,18 +13,7 @@ import {
   resolveTerminalFileLink,
   toWorktreeRelativePath
 } from './terminal-links'
-
-// Every reading a host that checks files is offered.
-function allReadings(lineText: string) {
-  const { links, guesses } = extractTerminalFileLinkReadings(lineText)
-  return [...links, ...guesses]
-}
-
-function readingsAt(lineText: string, column: number) {
-  return allReadings(lineText)
-    .filter((link) => column >= link.startIndex && column < link.endIndex)
-    .map(({ pathText, line, column }) => ({ pathText, line, column }))
-}
+import { allReadings, readingsAt } from './terminal-file-link-readings.test-support'
 
 function pathTexts(lineText: string): string[] {
   return allReadings(lineText).map((link) => link.pathText)
@@ -34,7 +23,8 @@ describe('terminal path helpers', () => {
   describe('shared terminal file-link tap conformance', () => {
     // Desktop offers every reading at the tap and lets the host's existence check choose.
     it.each(TERMINAL_FILE_LINK_TAP_CONFORMANCE_CASES)('$name', (testCase) => {
-      const readings = readingsAt(testCase.lineText, columnForTerminalFileLinkTap(testCase))
+      const { lineText, windowsHost } = testCase
+      const readings = readingsAt(lineText, columnForTerminalFileLinkTap(testCase), windowsHost)
       if (testCase.expected) {
         expect(readings).toContainEqual(testCase.expected)
       } else {
@@ -90,6 +80,27 @@ describe('terminal path helpers', () => {
     expect(isPathInsideWorktree('E:\\notes\\a.md', 'D:\\')).toBe(false)
   })
 
+  describe('Unicode spellings of a worktree path', () => {
+    const nfc = '/Users/\uD55C\uAE00/repo'
+    const nfd = nfc.normalize('NFD')
+    const fold = { foldUnicode: true }
+
+    it('folds NFC and NFD spellings only when the host asks and keeps the real suffix', () => {
+      const suffixNfc = '\uD55C\uAE00/a.ts'
+      const suffixNfd = suffixNfc.normalize('NFD')
+      expect(suffixNfd.length).toBe(suffixNfc.length + 4)
+      for (const [file, root, suffix] of [
+        [`${nfd}/${suffixNfd}`, nfc, suffixNfd],
+        [`${nfc}/${suffixNfc}`, nfd, suffixNfc]
+      ]) {
+        expect(isPathInsideWorktree(file, root, fold)).toBe(true)
+        expect(toWorktreeRelativePath(file, root, fold)).toBe(suffix)
+        expect(isPathInsideWorktree(file, root)).toBe(false)
+        expect(toWorktreeRelativePath(file, root, { foldUnicode: false })).toBeNull()
+      }
+    })
+  })
+
   describe('extractTerminalFileLinks bare-filename tokens', () => {
     it('does not treat regular URL hosts as local file paths', () => {
       expect(
@@ -103,6 +114,14 @@ describe('terminal path helpers', () => {
       const paths = pathTexts('./src/file.ts is the entry point')
       expect(paths).toContain('./src/file.ts')
       expect(paths).not.toContain('file.ts')
+    })
+
+    it('links a grep location whose match text starts with an already-matched path', () => {
+      expect(pathTexts('notes.txt:3:/usr/local/bin/tool.ts:4 /usr/lib/a.ts:9:x')).toEqual([
+        'notes.txt',
+        '/usr/local/bin/tool.ts',
+        '/usr/lib/a.ts'
+      ])
     })
 
     it('links compiler and test-runner locations that end in a colon', () => {
@@ -141,6 +160,22 @@ describe('terminal path helpers', () => {
         { pathText: 'src/a.ts', line: null, column: null, displayText: 'src/a.ts:0:0' }
       ])
     })
+  })
+
+  it('hit-tests the location but not the match text in root-level grep output', async () => {
+    const terminal = new Terminal({ cols: 80, rows: 2, allowProposedApi: true })
+    try {
+      await new Promise<void>((resolve) => terminal.write('notes.txt:3:needle', resolve))
+      const linksAt = (x: number) =>
+        findTerminalFileLinksAtBufferPosition(terminal.buffer.active, { x, y: 1 }, terminal.cols)
+      expect(linksAt(11).links).toMatchObject([
+        { pathText: 'notes.txt', line: 3, column: null, displayText: 'notes.txt:3' }
+      ])
+      expect(linksAt(12)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+      expect(linksAt(13)).toEqual({ links: [], guesses: [], repoRootGuesses: [] })
+    } finally {
+      terminal.dispose()
+    }
   })
 
   it('reads the line from Python traceback frames', () => {
@@ -194,6 +229,259 @@ describe('terminal path helpers', () => {
       { pathText: '/home/u/app/Foo.java', line: 12, column: 5 }
     ])
   })
+
+  it.each([
+    ['ERROR in ./src/index.js 3:0-24', 10, './src/index.js', 3],
+    ['WARNING in ./src/a.ts 12:5-14:2', 12, './src/a.ts', 12],
+    [' @ ./src/index.js 1:0-21', 4, './src/index.js', 1],
+    ['saved ./out/a.json 12:30:01', 8, './out/a.json', null]
+  ])('reads the line webpack prints after %s', (lineText, column, pathText, line) => {
+    expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: null })
+  })
+
+  it.each([
+    ['Error: File: test.m Line: 3 Column: 5', 16, 'test.m', 3, 5],
+    ['Error: File: /home/u/proj/run.m Line: 12 Column: 7', 18, '/home/u/proj/run.m', 12, 7],
+    ['Error: File: C:\\My Docs\\run.m Line: 3 Column: 5', 20, 'C:\\My Docs\\run.m', 3, 5],
+    ['see test.m Line: 3 in the file', 5, 'test.m', null, null]
+  ])(
+    'reads the line and column MATLAB prints after %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['src/Check.agda:12.5-10: Not in scope', 8, 'src/Check.agda', 12, 5],
+    ['/home/u/app/Main.agda:3.1-4.7: error', 12, '/home/u/app/Main.agda', 3, 1],
+    ['C:\\src\\Main.agda:7.2', 8, 'C:\\src\\Main.agda', 7, 2],
+    ['src/check.agda:12,5-10: Not in scope', 8, 'src/check.agda', 12, 5],
+    ['src/Check.lagda.md:12.5-10: error', 8, 'src/Check.lagda.md', 12, 5],
+    ['see a.ts:12,15 lines', 5, 'a.ts', 12, null]
+  ])(
+    'reads the column Agda prints after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['src/main.vala:12.5-12.9: error: bad', 3, 'src/main.vala', 12, 5],
+    ['C:\\src\\Main.vala:3.2-3.5: error', 5, 'C:\\src\\Main.vala', 3, 2],
+    ['src/parser.y:12.5-14: error: unexpected', 3, 'src/parser.y', 12, 5],
+    ['/home/u/app/grammar.yy:3.1-4.9: error', 10, '/home/u/app/grammar.yy', 3, 1],
+    ['src/main.sml:3.5-3.10 Error: unbound variable', 3, 'src/main.sml', 3, 5],
+    ['/home/u/app/Main.fun:12.7 Error: syntax error', 12, '/home/u/app/Main.fun', 12, 7],
+    ['see src/a.ts:12.5 here', 5, 'src/a.ts', 12, null],
+    ['src/main.vala:12,15: error', 3, 'src/main.vala', 12, null],
+    ['src/parser.y:12,15: error', 3, 'src/parser.y', 12, null]
+  ])(
+    'reads the column Vala, Bison and SML/NJ print after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  src/a.scss 12:3  root stylesheet', 3, 'src/a.scss', 12, 3],
+    ['  src/a.sass 7:1  root stylesheet', 3, 'src/a.sass', 7, 1],
+    ['  src/a.ts 12:3  elsewhere', 3, 'src/a.ts', 12, null],
+    ['src/a.scss 12:3  root stylesheet'.padEnd(100), 3, 'src/a.scss', 12, 3],
+    ['ERROR in ./src/a.css 12:5'.padEnd(100), 12, './src/a.css', 12, null]
+  ])(
+    'reads the column Dart Sass prints after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  At Foo.java:[line 12]', 6, 'Foo.java', 12, null],
+    [
+      'H C NP: Possible null pointer  At /home/u/app/Foo.java:[lines 12-14]',
+      48,
+      '/home/u/app/Foo.java',
+      12,
+      null
+    ],
+    ['  At Foo.java:[line x]', 6, 'Foo.java', null, null]
+  ])(
+    'reads the line SpotBugs prints after the path in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['[ERROR] /home/u/app/A.kt: (12, 5) Unresolved reference: x', 12, '/home/u/app/A.kt', 12, 5],
+    ['e: C:\\src\\app\\A.kt: (3, 14): Unresolved reference: x', 8, 'C:\\src\\app\\A.kt', 3, 14],
+    ['Changed src/a.ts: (12) files', 9, 'src/a.ts', null, null],
+    ['e: /src/A.kt: (99999999999999999999, 5): x', 5, '/src/A.kt', null, null]
+  ])(
+    'reads the line and column kotlinc prints after %s',
+    (lineText, column, pathText, line, col) => {
+      expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: col })
+    }
+  )
+
+  it.each([
+    ['  in "/home/u/app/ci.yaml", line 12, column 5', 8, '/home/u/app/ci.yaml', 12, 5],
+    [
+      "The error appears to be in '/home/u/app/play.yml': line 12, column 5, but may",
+      30,
+      '/home/u/app/play.yml',
+      12,
+      5
+    ],
+    ['/home/u/app/a.js: line 12, col 5, Missing semicolon.', 3, '/home/u/app/a.js', 12, 5],
+    ['see src/a.ts line 3, column 5x', 5, 'src/a.ts', 3, null],
+    ['  in "/home/u/app/ci.yaml", line 12, column 5x', 8, '/home/u/app/ci.yaml', 12, null],
+    [
+      '  in "/home/u/app/ci.yaml", line 12, column 99999999999999999999',
+      8,
+      '/home/u/app/ci.yaml',
+      12,
+      null
+    ]
+  ])(
+    'reads the column printed after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['  File "src/a.ml", line 12, characters 5-10:', 8, 'src/a.ml', 12, 6],
+    ['File "./src/a.v", line 3, characters 0-4:', 6, './src/a.v', 3, 1],
+    ['File "src/a.ml", line 12, characters 5x:', 8, 'src/a.ml', 12, null],
+    ['File "bin/main.ml", lines 5-7, characters 2-10:', 8, 'bin/main.ml', 5, 3],
+    ['File "bin/main.ml", lines 5-7:', 8, 'bin/main.ml', 5, null]
+  ])(
+    'reads the column OCaml, Reason and Coq print after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['src/Main.hx:12: characters 5-10 : error', 2, 'src/Main.hx', 12, 5],
+    ['src/Main.hx:12: character 5 : error', 2, 'src/Main.hx', 12, 5],
+    ['At C:\\src\\a.ps1:12 char:5', 5, 'C:\\src\\a.ps1', 12, 5],
+    ['see src/a.ts:12: characters are cool', 5, 'src/a.ts', 12, null],
+    ['see src/a.ts:12 char:x', 5, 'src/a.ts', 12, null],
+    ['res/style.css:12: characters 5-10', 3, 'res/style.css', 12, 5],
+    ['At src/style.scss:12 char:5', 5, 'src/style.scss', 12, 5],
+    ['src/main.vala:12: characters 5-10', 3, 'src/main.vala', 12, 5],
+    ['src/parser.y:12 char:5', 3, 'src/parser.y', 12, 5]
+  ])(
+    'reads the column Haxe and PowerShell print after the line in %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['./x.fish (line 12): Expected a command', 3, './x.fish', 12],
+    [
+      '~/.config/fish/config.fish (line 3): Unexpected end of string',
+      5,
+      '~/.config/fish/config.fish',
+      3
+    ],
+    ['see ./x.fish (line 12) later', 4, './x.fish', null],
+    ['see ./x.fish (line x):', 4, './x.fish', null]
+  ])(
+    'reads the line fish prints after a script path in %s',
+    (lineText, hoverColumn, pathText, line) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column: null })
+    }
+  )
+
+  it.each([
+    [
+      'SyntaxError: /home/u/app/a.js: Unexpected token, expected "," (12:5)',
+      13,
+      '/home/u/app/a.js',
+      12,
+      6
+    ],
+    [
+      '[error] /home/u/app/a.js: SyntaxError: Unexpected token (12:5)',
+      9,
+      '/home/u/app/a.js',
+      12,
+      5
+    ],
+    ['/home/u/app/a.js: Unexpected token (2:0)', 3, '/home/u/app/a.js', 2, 1],
+    ['see /home/u/app/a.js: note (12:5) tail', 8, '/home/u/app/a.js', null, null],
+    ['/home/u/app/a.js: line 12, col 5, Unexpected token (3:4)', 3, '/home/u/app/a.js', 12, 5]
+  ])(
+    'reads the location Babel and Prettier print after %s',
+    (lineText, hoverColumn, pathText, line, column) => {
+      expect(readingsAt(lineText, hoverColumn)).toContainEqual({ pathText, line, column })
+    }
+  )
+
+  it.each([
+    ['boom at a.pl line 3.', 9, 'a.pl', 3],
+    ['boom at /home/u/lib/Foo.pm line 42, <STDIN> line 1.', 12, '/home/u/lib/Foo.pm', 42],
+    ['PHP Warning:  Undefined variable $y in /home/u/a.php on line 12', 41, '/home/u/a.php', 12],
+    ['Breakpoint 1 at 0x1155: file a.c, line 3.', 30, 'a.c', 3],
+    ['Assertion failed: (x > 0), function main, file a.c, line 12.', 48, 'a.c', 12],
+    ['./deploy.sh: line 7: foo: command not found', 3, './deploy.sh', 7],
+    ['/home/u/app/script.groovy: 5: unexpected token: }', 3, '/home/u/app/script.groovy', 5],
+    ['script.groovy: 12: Apparent variable', 2, 'script.groovy', 12],
+    ['see src/a.ts lines 3', 5, 'src/a.ts', null],
+    ['see src/a.ts linear 3', 5, 'src/a.ts', null],
+    ['see src/a.ts line 3x', 5, 'src/a.ts', null]
+  ])(
+    'reads the line Perl, PHP, shells and Groovy print after %s',
+    (lineText, column, pathText, line) => {
+      expect(readingsAt(lineText, column)).toContainEqual({ pathText, line, column: null })
+    }
+  )
+
+  it.each([
+    ['src/a.cpp(12): error C2065: undeclared identifier', 3, 'src/a.cpp', 12, null],
+    ['C:\\src\\Program.cs(12,25): error CS0103: no such name', 4, 'C:\\src\\Program.cs', 12, 25],
+    ['src/a.cs(7): warning CS0168: unused', 3, 'src/a.cs', 7, null],
+    ['C:\\My App\\src\\a.cs(5,2): warning CS0168', 4, 'C:\\My App\\src\\a.cs', 5, 2],
+    ['see notes.txt (12)', 5, 'notes.txt', null, null],
+    ['app/(shop)/page.tsx', 2, 'app/(shop)/page.tsx', null, null],
+    ['foo.ts(12) bar', 2, 'foo.ts', null, null],
+    ['src/a.cs(12,9007199254740993): x', 3, 'src/a.cs', 12, null],
+    ['src/a.cs(9007199254740993): x', 3, 'src/a.cs(9007199254740993', null, null],
+    ['/home/u/app/a.nim(12, 5) Error: undeclared identifier', 3, '/home/u/app/a.nim', 12, 5],
+    ['/home/u/app/a.nim(3, 1) Hint: x is declared but not used', 3, '/home/u/app/a.nim', 3, 1],
+    ['/home/u/app/a.pas(12,5) Error: Identifier not found', 3, '/home/u/app/a.pas', 12, 5],
+    ['C:\\src\\Program.vb(12,5) : error BC30451: not declared', 4, 'C:\\src\\Program.vb', 12, 5],
+    ['/home/u/main.bicep(12,5) : Error BCP057: not found', 3, '/home/u/main.bicep', 12, 5],
+    ['Program.vb(3) : error BC30002: Type not defined', 2, 'Program.vb', 3, null],
+    ['see math.ts(12, 5) for details', 5, 'math.ts', null, null],
+    ['/home/u/app/src/A.hs:(12,5)-(14,9): error: [GHC-83865]', 3, '/home/u/app/src/A.hs', 12, 5],
+    ['  f :: Int (bound at src/A.hs:(3,1)-(4,9))', 21, 'src/A.hs', 3, 1],
+    ['see src/a.hs:(12,5) for details', 5, 'src/a.hs', null, null],
+    ['src/main.js (3:7)', 2, 'src/main.js', 3, 8],
+    ['[plugin babel] src/a.js (12:5): Unexpected token', 15, 'src/a.js', 12, 6],
+    ['/home/u/src/a.js (12:0)', 3, '/home/u/src/a.js', 12, 1],
+    // MSBuild's diagnostic origin may span a range; the link opens at its start.
+    ['C:\\src\\Program.cs(12-14): warning CS0168: unused', 4, 'C:\\src\\Program.cs', 12, null],
+    ['/home/u/src/Program.cs(12-14): warning CS0168', 3, '/home/u/src/Program.cs', 12, null],
+    ['C:\\src\\Program.cs(12-14,5): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12-14,5): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5-9): error CS1002', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5-9): error CS1002', 3, '/home/u/src/Program.cs', 12, 5],
+    ['C:\\src\\Program.cs(12,5,12,9): error CS0103', 4, 'C:\\src\\Program.cs', 12, 5],
+    ['/home/u/src/Program.cs(12,5,12,9): error CS0103', 3, '/home/u/src/Program.cs', 12, 5],
+    ['see math.ts(12,5,12,9) for details', 5, 'math.ts', null, null],
+    ['see a.js (12:x)', 5, 'a.js', null, null]
+  ])(
+    'reads the line and column MSVC, dotnet, VB, Bicep, Nim, FreePascal, GHC and Rollup print after %s',
+    (lineText, column, pathText, line, lineColumn) => {
+      const readings = readingsAt(lineText, column).filter((link) => link.pathText === pathText)
+      expect(readings).toEqual([{ pathText, line, column: lineColumn }])
+    }
+  )
 
   it('reads the line and column printed after a quoted path', () => {
     // Why every reading: a click keeps the first reading of a path, so none may drop the line.
@@ -258,6 +546,14 @@ describe('terminal path helpers', () => {
       expect(
         extractTerminalFileLinks('docs/café/report.pdf').map((link) => link.displayText)
       ).toEqual(['docs/café/report.pdf'])
+    })
+
+    it.each([
+      ['@scope/pkg/src/a.ts:3', { pathText: '@scope/pkg/src/a.ts', line: 3 }],
+      [' FAIL  @scope/pkg/src/a.test.ts > adds', { pathText: '@scope/pkg/src/a.test.ts' }],
+      ['(@scope/pkg/a.ts)', { pathText: '@scope/pkg/a.ts' }]
+    ] as const)('offers the scoped-package reading of %s', (line, expected) => {
+      expect(allReadings(line)).toContainEqual(expect.objectContaining(expected))
     })
 
     it('does not linkify root-only or relative trailing separator tokens', () => {
@@ -344,24 +640,29 @@ describe('terminal path helpers', () => {
     }
   )
 
-  it.each(['file:///D:/tmp/test.md#L11-L13', 'file:///D:/tmp/test.md#L11-13'])(
-    'reads the start line of file URL line-range fragment %s',
-    (target) => {
-      const osc = classifyTerminalOscLinkTarget(target, {
-        windowsPathsFirst: true,
-        allowUncHost: false
-      })
-      expect(osc).toMatchObject({
-        kind: 'file-url',
-        target: { filePath: 'D:/tmp/test.md', line: 11 }
-      })
-    }
-  )
+  it.each([
+    'file:///D:/tmp/test.md#L11-L13',
+    'file:///D:/tmp/test.md#L11-13',
+    'file:///D:/tmp/test.md:10#L11-L13'
+  ])('reads the start line of file URL line-range fragment %s', (target) => {
+    const osc = classifyTerminalOscLinkTarget(target, {
+      windowsPathsFirst: true,
+      allowUncHost: false
+    })
+    expect(osc).toMatchObject({
+      kind: 'file-url',
+      target: { filePath: 'D:/tmp/test.md', line: 11 }
+    })
+  })
 
   it.each([
     ['file:///tmp/report%3A12', '/tmp/report:12', null, null],
-    ['file:///tmp/report%3A12:8:3', '/tmp/report:12', 8, 3]
-  ])('keeps an encoded colon in file URL %s as filename text', (target, filePath, line, column) => {
+    ['file:///tmp/report%3A12:8:3', '/tmp/report:12', 8, 3],
+    ['file:///tmp/report%3A12:8:3#L20C5', '/tmp/report:12', 20, 5],
+    ['file:///tmp/a.ts:10#L20C5', '/tmp/a.ts', 20, 5],
+    ['file:///tmp/a.ts:10:3#L20', '/tmp/a.ts', 20, null],
+    ['file:///tmp/:10#L20', '/tmp/:10', 20, null]
+  ])('resolves filename colons and the line of file URL %s', (target, filePath, line, column) => {
     const osc = classifyTerminalOscLinkTarget(target, {
       windowsPathsFirst: false,
       allowUncHost: false
@@ -373,7 +674,8 @@ describe('terminal path helpers', () => {
     ['file:///tmp/mod.py:1:0', 1, null],
     ['file:///tmp/mod.py:0:5', null, null],
     ['file:///tmp/mod.py#L10C0', 10, null],
-    ['file:///tmp/mod.py#L0', null, null]
+    ['file:///tmp/mod.py#L0', null, null],
+    ['file:///tmp/mod.py:10#L0', 10, null]
   ])('drops 0-based positions from file URL %s', (target, line, column) => {
     const osc = classifyTerminalOscLinkTarget(target, {
       windowsPathsFirst: false,

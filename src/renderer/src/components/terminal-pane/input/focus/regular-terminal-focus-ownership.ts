@@ -1,5 +1,8 @@
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import {
+  cancelAllPendingTerminalImeInputContextRefocus,
+  cancelPendingTerminalImeInputContextRefocusIn,
+  hasPendingTerminalImeInputContextRefocus,
   isDocumentBodyOrNull,
   isTerminalImeInputContextRefocusPending,
   refreshTerminalImeInputContext,
@@ -8,54 +11,28 @@ import {
 } from '../ime/terminal-ime-input-context-refresh'
 
 export type TerminalInputFocusSync = (focused: boolean) => void
-export const REGULAR_TERMINAL_INPUT_FOCUSED_ATTRIBUTE = 'data-regular-terminal-input-focused'
 
 export function isXtermHelperTextarea(target: EventTarget | null): target is HTMLElement {
   return target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')
 }
 
-let regularTerminalInputFocused = false
-// Why: xterm regains DOM focus on window activation, so the attribute would turn the titlebar
-// no-drag under the activating click (Windows then selects text). Hold drag until page input.
-let awaitingInputAfterWindowBlur = false
-let windowActivationTracked = false
+let windowMoveReleaseTracked = false
+let windowMoveCancelEpoch = 0
 
-function applyRegularTerminalInputFocusAttribute(): void {
-  document.documentElement.toggleAttribute(
-    REGULAR_TERMINAL_INPUT_FOCUSED_ATTRIBUTE,
-    regularTerminalInputFocused && !awaitingInputAfterWindowBlur
-  )
-}
-
-export function trackWindowActivationForTerminalDragRegions(): void {
-  if (windowActivationTracked) {
+// Drag regions swallow the press, so main reports a window drag; blurring hands Cmd+= back to UI zoom.
+export function trackWindowMoveTerminalFocusRelease(): void {
+  if (windowMoveReleaseTracked || typeof window === 'undefined') {
     return
   }
-  windowActivationTracked = true
-  awaitingInputAfterWindowBlur = !document.hasFocus()
-  window.addEventListener('blur', () => {
-    awaitingInputAfterWindowBlur = true
-    applyRegularTerminalInputFocusAttribute()
-  })
-  // Presses on drag regions never reach the page, so only client-area input ends the hold.
-  const onPageInput = (): void => {
-    if (!awaitingInputAfterWindowBlur) {
-      return
+  windowMoveReleaseTracked = true
+  window.api?.ui?.onWindowWillMove?.(() => {
+    windowMoveCancelEpoch += 1
+    cancelAllPendingTerminalImeInputContextRefocus()
+    const active = document.activeElement
+    if (isXtermHelperTextarea(active)) {
+      active.blur()
     }
-    awaitingInputAfterWindowBlur = false
-    applyRegularTerminalInputFocusAttribute()
-  }
-  window.addEventListener('pointerdown', onPageInput, true)
-  window.addEventListener('keydown', onPageInput, true)
-}
-
-export function setRegularTerminalInputFocusAttribute(focused: boolean): void {
-  if (typeof document === 'undefined') {
-    return
-  }
-  trackWindowActivationForTerminalDragRegions()
-  regularTerminalInputFocused = focused
-  applyRegularTerminalInputFocusAttribute()
+  })
 }
 
 // Why: returning from a browser guest gives the helper no text-field relatedTarget, yet macOS keeps
@@ -94,17 +71,28 @@ export function releaseTerminalFocusForOutsidePointerDown(args: {
   activeElement: Element | null
   pointerTarget: EventTarget | null
   syncFocused: TerminalInputFocusSync
+  /** Skip redundant contains/closest walks when the caller already verified an outside non-focus-keeping press. */
+  outsideVerified?: boolean
 }): boolean {
   const activeHelper = getPaneOwnedActiveHelperTextarea(args.container, args.activeElement)
-  if (!activeHelper) {
+  const hasPendingIme = hasPendingTerminalImeInputContextRefocus()
+  if (!activeHelper && !hasPendingIme) {
     return false
   }
 
   if (
-    (isNode(args.pointerTarget) && args.container.contains(args.pointerTarget)) ||
-    isFocusKeepingPress(args.pointerTarget)
+    !args.outsideVerified &&
+    ((isNode(args.pointerTarget) && args.container.contains(args.pointerTarget)) ||
+      isFocusKeepingPress(args.pointerTarget))
   ) {
     return false
+  }
+
+  const cancelledImeHelper = hasPendingIme
+    ? cancelPendingTerminalImeInputContextRefocusIn(args.container)
+    : null
+  if (!activeHelper) {
+    return cancelledImeHelper !== null
   }
 
   args.syncFocused(false)
@@ -133,6 +121,9 @@ export function resyncTerminalFocusForWindowFocus(args: {
   syncFocused: TerminalInputFocusSync
   /** Reclaim the exact helper released on blur only if reactivation leaves body/null focused. */
   releasedHelper?: HTMLElement | null
+  /** Notified when a deferred next-frame reclaim is scheduled vs when its frame settles. */
+  onDeferredReclaimScheduled: (helper: HTMLElement, cancel: () => void) => void
+  onDeferredReclaimSettled: () => void
   /** Override the macOS check (tests). Defaults to the navigator user agent. */
   isMac?: boolean
   /** Override the refocus scheduler (tests). Defaults to requestAnimationFrame. */
@@ -162,16 +153,19 @@ export function resyncTerminalFocusForWindowFocus(args: {
 
   // Reclaim next frame only without a newer owner; macOS also blurs first to rebuild stale NSTextInputContext.
   if (needsProgrammaticFocus) {
+    const moveEpoch = windowMoveCancelEpoch
     const schedule = args.scheduleRefocus ?? scheduleNextFrame
-    schedule(() => {
-      if (!reclaimedHelper.isConnected) {
+    const cancel = schedule(() => {
+      args.onDeferredReclaimSettled()
+      if (windowMoveCancelEpoch !== moveEpoch || !reclaimedHelper.isConnected) {
         syncFocusAfterFailedReclaim(reclaimedHelper.ownerDocument.activeElement, args.syncFocused)
         return
       }
       const active = reclaimedHelper.ownerDocument.activeElement
       if (
         active === reclaimedHelper ||
-        isDocumentBodyOrNull(active, reclaimedHelper.ownerDocument)
+        (isDocumentBodyOrNull(active, reclaimedHelper.ownerDocument) &&
+          !hasPendingTerminalImeInputContextRefocus())
       ) {
         reclaimedHelper.focus()
         // The reclaim's focusin may start an input-context refresh, which blurs until next frame.
@@ -187,6 +181,7 @@ export function resyncTerminalFocusForWindowFocus(args: {
       }
       syncFocusAfterFailedReclaim(active, args.syncFocused)
     })
+    args.onDeferredReclaimScheduled(reclaimedHelper, cancel)
     return true
   }
 
@@ -212,8 +207,8 @@ export function syncFocusAfterFailedReclaim(
   activeElement: Element | null,
   syncFocused: TerminalInputFocusSync
 ): void {
-  // Older deferred reclaim cannot overwrite a newer xterm focusin ownership publication.
-  if (!isXtermHelperTextarea(activeElement)) {
+  // Older deferred reclaim cannot overwrite a newer xterm focusin or another pane's in-flight IME refresh.
+  if (!isXtermHelperTextarea(activeElement) && !hasPendingTerminalImeInputContextRefocus()) {
     syncFocused(false)
   }
 }

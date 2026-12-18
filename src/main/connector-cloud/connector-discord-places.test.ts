@@ -5,7 +5,7 @@ import {
   BotSchema,
   botDiscordServers,
   botHasConnector,
-  normalizePersistedBots,
+  partitionPersistedBots,
   type Bot
 } from '../../shared/bot-types'
 import { DISCORD_WORKSPACE } from '../../shared/connector-bot-discord-contract'
@@ -67,7 +67,7 @@ describe('Discord connector persistence and hello projection', () => {
       discordServers: [{ guildId: 'not-a-snowflake', guildName: 'Broken' }]
     })
 
-    const [parsedLegacy, parsedMalformed] = normalizePersistedBots([legacy, malformed])
+    const [parsedLegacy, parsedMalformed] = partitionPersistedBots([legacy, malformed], []).bots
     expect(parsedLegacy).toBeDefined()
     expect(parsedLegacy.discordServers).toBeUndefined()
     expect(botDiscordServers(parsedLegacy)).toEqual([])

@@ -7,6 +7,7 @@ import { buildWslExecArgs } from '../../../../../shared/shell/wsl/wsl-login-shel
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { resolveWslExecutablePathAsync } from '../../../../wsl/execution/wsl-executable-path'
 import { resolveWslInteropSpawnCwdAsync } from '../../../../wsl/execution/wsl-interop-spawn-directory'
+import { waitForWslProcessesInCloseGrace } from '../../../../wsl/execution/wsl-command-channel'
 import { admitWslTranscriptPath } from '../../../../native-chat/transcript-filesystem/wsl-transcript-running-admission'
 import { noteWslDistroMayHaveStopped } from '../../../../wsl/discovery/wsl-background-distro-gate'
 import { createOpenCodeSqliteProcessClient } from './session-scanner-opencode-sqlite-process-client'
@@ -44,6 +45,35 @@ export function configureOpenCodeWslReaders(entries: readonly OpenCodeWslRuntime
       runtimes.set(key, entry)
     }
   }
+}
+
+/** Add or upgrade WSL readers for title lookups without evicting other distros or downgrading ready clients. */
+export function mergeOpenCodeWslReaders(entries: readonly OpenCodeWslRuntime[]): void {
+  for (const entry of entries) {
+    const key = entry.distro.toLowerCase()
+    const prev = runtimes.get(key)
+    if (prev?.executable && !entry.executable) {
+      continue
+    }
+    if (
+      prev?.executable !== entry.executable ||
+      prev?.readerPath !== entry.readerPath ||
+      prev?.error !== entry.error
+    ) {
+      clients.get(key)?.dispose()
+      clients.delete(key)
+      runtimes.set(key, entry)
+    }
+  }
+}
+
+/** Process exit: retire every reader and let each wsl.exe end its WSL session before Windows kills it. */
+export async function closeOpenCodeWslReaders(): Promise<void> {
+  for (const client of clients.values()) {
+    client.dispose()
+  }
+  clients.clear()
+  await waitForWslProcessesInCloseGrace()
 }
 
 export function openCodeWslPath(path: string): ReturnType<typeof parseWslUncPath> {

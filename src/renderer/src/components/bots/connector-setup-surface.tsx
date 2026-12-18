@@ -122,6 +122,8 @@ export function ConnectorSetupDialog({
   waiting,
   pillResumeLabel,
   pillAboveWorkspace = false,
+  contentClassName,
+  onOpenAutoFocus,
   children
 }: {
   open: boolean
@@ -135,6 +137,8 @@ export function ConnectorSetupDialog({
   waiting: boolean
   pillResumeLabel?: string
   pillAboveWorkspace?: boolean
+  contentClassName?: string
+  onOpenAutoFocus?: React.ComponentProps<typeof DialogContent>['onOpenAutoFocus']
   children: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -163,7 +167,11 @@ export function ConnectorSetupDialog({
         />
       ) : null}
       {/* It ends on who signed in and who gets access: a trust decision. */}
-      <DialogContent surface="security" className={cn('sm:max-w-lg', aside.away && 'hidden')}>
+      <DialogContent
+        surface="security"
+        className={cn('sm:max-w-lg', contentClassName, aside.away && 'hidden')}
+        onOpenAutoFocus={onOpenAutoFocus}
+      >
         {open ? children : null}
       </DialogContent>
     </Dialog>

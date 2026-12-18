@@ -1,6 +1,5 @@
 import { useCardBot } from '@/lib/bot-catalog'
 import { Wrench } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { botToolSubtitle, botToolTitle } from '../../../../shared/bots/bot-tool-labels'
@@ -44,7 +43,6 @@ export function NativeChatToolAddedCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const say = sayWith(t)
-  useTranslation()
   const { botId, tool } = added
   const { bot: cardBot, ref: bot } = useCardBot(botId)
   const { view } = useBotTools(bot)

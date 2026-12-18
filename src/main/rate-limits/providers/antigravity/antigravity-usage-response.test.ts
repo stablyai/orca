@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { parseAntigravityUsageEnvelope } from './antigravity-usage-response'
+import { parseAntigravityUsageEnvelope, stdoutShowsModelTurn } from './antigravity-usage-response'
 
 it('reads agy zero-value reset times on unused windows as no reset time', () => {
   const bucket = (id: string, window: string, reset_time: string) => ({
@@ -34,4 +34,13 @@ it('reads agy zero-value reset times on unused windows as no reset time', () => 
     { id: 'gemini-5h', resetsAt: null }
   ])
   expect(reading?.session?.resetsAt).toBeNull()
+})
+
+it('treats denied_actions envelopes as a billed model turn (#13023)', () => {
+  expect(
+    stdoutShowsModelTurn(
+      'jetski: auto-denied\n{"status":"SUCCESS","response":"","denied_actions":[{"action":"command","display_name":"RunCommand"}]}\n'
+    )
+  ).toBe(true)
+  expect(stdoutShowsModelTurn('{"status":"SUCCESS","denied_actions":[]}\n')).toBe(false)
 })

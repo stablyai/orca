@@ -1,15 +1,26 @@
+import { mkdtempSync, rmSync } from 'node:fs'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
+import { installFakeAppEnvironment } from '../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
 import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
 import { claudeStateFile } from '../../claude-accounts/sign-in/claude-account-folder'
+import {
+  createCodexAccountRecord,
+  createManagedAuth,
+  encodeJwtPart
+} from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import { agentSessionRecordFixture } from '../../native-chat/testing/agent-session-record-test-fixture'
 import { withSignOutVerdict } from '../../rate-limits/service/service-result-policy'
+import {
+  activeCooldownKeys,
+  clearFallbackCooldownsAfterReadings
+} from '../../../shared/settings/account-fallback-cooldowns'
 import {
   hostCooldownAccountKey,
   resolveNextHostAccount,
@@ -162,21 +173,70 @@ it('selects later accounts in order wrapping around, honors cooldowns and fresh 
         })
       ).resolves.toMatchObject({ id: 'a' })
 
-      const staleSpentC = indexAccountUsageObservations(null, [
-        { accountId: 'c', rateLimits: sessionReading('c', 100, 2, NOW - 10 * HOUR) }
-      ])
-      await expect(
+      const pickFromB = (
+        observations: Parameters<typeof selectNextHostAccount>[0]['observations'],
+        cooldowns?: Record<string, number>
+      ) =>
         selectNextHostAccount({
           provider: 'claude',
           settings,
-          observations: staleSpentC,
-          cooldowns: undefined,
+          observations,
+          cooldowns,
           launchEnv: {},
           activeAccount: { id: 'b', home: homeOf('b') },
           affectedChats: affected,
           now: NOW
         })
-      ).resolves.toMatchObject({ id: 'c' })
+      // Usage only falls at a reset: an old reading still vetoes until its spent window resets...
+      const staleSpentC = (resetHours: number) =>
+        indexAccountUsageObservations(null, [
+          {
+            accountId: 'c',
+            rateLimits: sessionReading('c', 100, resetHours, NOW - 10 * HOUR)
+          }
+        ])
+      const c = settings.claudeManagedAccounts!.find((account) => account.id === 'c')!
+      c.lastAuthenticatedAt = NOW - 20 * HOUR
+      await expect(pickFromB(staleSpentC(2))).resolves.toMatchObject({ id: 'a' })
+      // A spent weekly window with no reset beside it does not hide the session's known reset.
+      const unknownWeekly = sessionReading('c', 100, 2, NOW - 10 * HOUR)
+      unknownWeekly.weekly = {
+        usedPercent: 100,
+        resetsAt: null,
+        windowMinutes: 10080,
+        resetDescription: null
+      }
+      await expect(
+        pickFromB(
+          indexAccountUsageObservations(null, [{ accountId: 'c', rateLimits: unknownWeekly }])
+        )
+      ).resolves.toMatchObject({ id: 'a' })
+      // ...and not after it, or once the account signed in again since the reading.
+      await expect(pickFromB(staleSpentC(-1))).resolves.toMatchObject({ id: 'c' })
+      c.lastAuthenticatedAt = NOW
+      await expect(pickFromB(staleSpentC(2))).resolves.toMatchObject({ id: 'c' })
+
+      // A later account known to have room beats an earlier unknown or stale one.
+      const roomOnA = (updatedAt: number) =>
+        indexAccountUsageObservations(null, [
+          { accountId: 'a', rateLimits: sessionReading('a', 40, 2, updatedAt) }
+        ])
+      await expect(pickFromB(roomOnA(NOW))).resolves.toMatchObject({ id: 'a' })
+      await expect(pickFromB(roomOnA(NOW - 10 * HOUR))).resolves.toMatchObject({ id: 'c' })
+
+      const until = NOW + 4 * HOUR
+      const room = indexAccountUsageObservations(null, [
+        { accountId: 'c', rateLimits: sessionReading('c', 0, 2, NOW) }
+      ])
+      settings.accountFallbackCooldowns = { claude: { c: until } }
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'c' })
+      settings.accountFallbackCooldowns = undefined
+      await expect(pickFromB(room, { c: until })).resolves.toMatchObject({ id: 'a' })
+      settings.accountCooldowns = settings.accountFallbackCooldowns = { claude: { c: until } }
+      expect([
+        activeCooldownKeys(settings, 'claude', room, NOW),
+        clearFallbackCooldownsAfterReadings(settings, 'claude', room)?.accountCooldowns
+      ]).toEqual([[], { claude: {} }])
     }
   )
 })
@@ -406,15 +466,29 @@ const skipCases: {
   cooldowns?: Record<string, number>
   missingTranscript?: boolean
   expected: string
+  skipped?: { id: string; reason: string }[]
 }[] = [
   { label: 'no-other-account', ids: ['a'], expected: 'no-other-account' },
-  { label: 'all-paused', ids: ['a', 'b'], paused: ['b'], expected: 'all-paused' },
-  { label: 'not-signed-in', ids: ['a', 'b'], removeCreds: 'b', expected: 'not-signed-in' },
+  {
+    label: 'all-paused',
+    ids: ['a', 'b'],
+    paused: ['b'],
+    expected: 'all-paused',
+    skipped: [{ id: 'b', reason: 'paused' }]
+  },
+  {
+    label: 'not-signed-in',
+    ids: ['a', 'b'],
+    removeCreds: 'b',
+    expected: 'not-signed-in',
+    skipped: [{ id: 'b', reason: 'notSignedIn' }]
+  },
   {
     label: 'all-cooling-down',
     ids: ['a', 'b'],
     cooldowns: { b: NOW + HOUR },
-    expected: 'all-cooling-down'
+    expected: 'all-cooling-down',
+    skipped: [{ id: 'b', reason: 'coolingDown' }]
   },
   {
     label: 'history-cannot-move',
@@ -427,20 +501,28 @@ const skipCases: {
     ids: ['a', 'b', 'c'],
     paused: ['b'],
     cooldowns: { c: NOW + HOUR },
-    expected: 'all-cooling-down'
+    expected: 'all-cooling-down',
+    skipped: [
+      { id: 'b', reason: 'paused' },
+      { id: 'c', reason: 'coolingDown' }
+    ]
   },
   {
     label: 'precedence paused over not-signed-in',
     ids: ['a', 'b', 'c'],
     paused: ['b'],
     removeCreds: 'c',
-    expected: 'all-paused'
+    expected: 'all-paused',
+    skipped: [
+      { id: 'b', reason: 'paused' },
+      { id: 'c', reason: 'notSignedIn' }
+    ]
   }
 ]
 
 it.each(skipCases)(
   'resolveNextHostAccount returns skip reason: $label',
-  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected }) => {
+  async ({ ids, paused, removeCreds, cooldowns, missingTranscript, expected, skipped }) => {
     await withClaudeAccounts(ids, ids, async ({ homeOf, transcriptPath, settings }) => {
       if (removeCreds) {
         await rm(join(homeOf(removeCreds), '.credentials.json'), { force: true })
@@ -463,7 +545,75 @@ it.each(skipCases)(
         ],
         now: NOW
       })
-      expect(result).toEqual({ reason: expected })
+      expect(result).toEqual({ reason: expected, ...(skipped ? { skipped } : {}) })
     })
   }
 )
+
+it('skips a Codex login whose access token lapsed months ago, but still admits one that lapsed recently', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'orca-resolver-codex-'))
+  installFakeAppEnvironment({ getPath: () => root })
+  const DAY = 24 * HOUR
+  const jwt = (payload: Record<string, unknown>) =>
+    [encodeJwtPart({ alg: 'none' }), encodeJwtPart(payload), ''].join('.')
+  const account = (id: string, accessExpiresAt?: number) =>
+    createCodexAccountRecord(
+      id,
+      `${id}@example.test`,
+      id,
+      createManagedAuth(
+        root,
+        id,
+        JSON.stringify({
+          auth_mode: 'chatgpt',
+          tokens: {
+            account_id: id,
+            access_token: accessExpiresAt ? jwt({ exp: accessExpiresAt / 1000 }) : 'opaque',
+            refresh_token: 'fixture-refresh',
+            id_token: jwt({
+              email: `${id}@example.test`,
+              'https://api.openai.com/auth': { chatgpt_account_id: id, workspace_account_id: id }
+            })
+          }
+        })
+      )
+    )
+  const accounts = [
+    account('a'),
+    account('dead', NOW - 180 * DAY),
+    account('recent', NOW - DAY),
+    account('live', NOW + DAY)
+  ]
+  const resolve = (activeId: string, order: string[]) =>
+    resolveNextHostAccount({
+      provider: 'codex',
+      settings: {
+        codexManagedAccounts: accounts.filter((entry) => order.includes(entry.id)),
+        providerAccountOrder: { codex: order }
+      },
+      observations: undefined,
+      cooldowns: undefined,
+      launchEnv: {},
+      activeAccount: { id: activeId, home: join(root, 'codex-accounts', activeId, 'home') },
+      affectedChats: [],
+      skipHistoryCheck: true,
+      now: NOW
+    })
+  try {
+    await expect(resolve('a', ['a', 'dead', 'recent', 'live'])).resolves.toEqual({
+      candidate: { id: 'recent', label: 'recent@example.test' }
+    })
+    await expect(resolve('recent', ['a', 'recent', 'live', 'dead'])).resolves.toEqual({
+      candidate: { id: 'live', label: 'live@example.test' }
+    })
+    await expect(resolve('live', ['live', 'a'])).resolves.toEqual({
+      candidate: { id: 'a', label: 'a@example.test' }
+    })
+    await expect(resolve('a', ['a', 'dead'])).resolves.toEqual({
+      reason: 'not-signed-in',
+      skipped: [{ id: 'dead', reason: 'notSignedIn' }]
+    })
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})

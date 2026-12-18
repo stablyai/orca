@@ -243,6 +243,7 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
       exit() {},
       ackWanted() {},
       disconnected() {},
+      hostStopped() {},
       unbound() {}
     })
 

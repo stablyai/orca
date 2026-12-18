@@ -11,15 +11,13 @@ import type {
 import type { WorktreeTerminalStopOptions } from './worktree-terminal-stop-options'
 import type { WorktreeTerminalMutationKind } from '../../workspaces/lifecycle/worktree-terminal-mutation-lock'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { cloneWorkspaceSessionState } from '../../../persistence/restoring-sessions/session-owner-fields'
-import { rollbackWorkspaceSessionAfterFailedAsyncWrite } from '../../../persistence/restoring-sessions/workspace-session-write-rollback'
+import { commitWorkspaceSessionEditOnStore } from './commit-workspace-session-edit'
 import {
   getWorktreeExecutionHostId,
   parseExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
 import type { WorktreePtyHostFence } from '../../workspaces/removal/worktree-pty-host-fence'
 import { collectWorktreePtyIds } from './worktree-pty-collection'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../../shared/workspace-layout/layout-owner-switch'
 import { withMainBoundLeaves } from '../surface/main-terminal-surfaces'
 import { mainHoldsTerminal } from '../surface/main-pane-verdict'
 import { summarizeWorktreePtyStopVerdict } from '../../workspaces/removal/worktree-pty-stop-verdict'
@@ -69,10 +67,8 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         includeAgentSenders: false
       })
       const targetPtyIds = collectWorktreePtyIds(
-        // Switch point: main's bound terminals too, registered or not.
-        ORCA_LAYOUT_OWNER_IS_MAIN
-          ? withMainBoundLeaves(this, this.leaves.values())
-          : this.leaves.values(),
+        // Main's bound terminals too, registered or not.
+        withMainBoundLeaves(this, this.iterBoundLeaves()),
         this.ptysById,
         worktree.id,
         hostFence,
@@ -80,11 +76,7 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         true
       )
       // Main-bound terminals can survive inventory gaps; only certified exits count them stopped.
-      const mainBound = new Set(
-        [...targetPtyIds].filter(
-          (ptyId) => ORCA_LAYOUT_OWNER_IS_MAIN && mainHoldsTerminal(this, ptyId)
-        )
-      )
+      const mainBound = new Set([...targetPtyIds].filter((ptyId) => mainHoldsTerminal(this, ptyId)))
       const parentTabIds = [
         ...new Set(
           listTabs.tabs.flatMap((tab) => (tab.type === 'terminal' ? [tab.parentTabId] : []))
@@ -129,42 +121,33 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
     hostId: WorkspaceSessionPartitionId,
     edit: (session: WorkspaceSessionState) => WorkspaceSessionState | Error | null
   ): Promise<void> {
-    if (
-      !this.store?.getWorkspaceSession ||
-      !this.store.setWorkspaceSession ||
-      !this.store.runDurableMutation
-    ) {
-      throw new Error('workspace_session_unavailable')
-    }
-    const refusal = await this.store.runDurableMutation<Error | undefined>(() => {
-      // SAFETY: Keep the original late lookup and failure if this capability disappears.
-      const session = cloneWorkspaceSessionState(this.store!.getWorkspaceSession!(hostId))
-      const next = edit(session)
-      if (next instanceof Error) {
-        return { value: next, persist: false }
-      }
-      if (!next) {
-        return { value: undefined, persist: false }
-      }
-      // SAFETY: Keep the original late lookup and failure if this capability disappears.
-      this.store!.setWorkspaceSession!(next, hostId)
-      // SAFETY: Keep the original late lookup and failure if this capability disappears.
-      const staged = cloneWorkspaceSessionState(this.store!.getWorkspaceSession!(hostId))
-      return {
-        value: undefined,
-        rollback: () => {
-          // SAFETY: Keep the original late lookup and failure if this capability disappears.
-          const current = this.store!.getWorkspaceSession!(hostId)
-          const rolledBack = rollbackWorkspaceSessionAfterFailedAsyncWrite(session, staged, current)
-          if (rolledBack !== current) {
-            // SAFETY: Keep the original late lookup and failure if this capability disappears.
-            this.store!.setWorkspaceSession!(rolledBack, hostId)
-          }
+    await commitWorkspaceSessionEditOnStore(
+      () => {
+        const store = this.store
+        const read = store?.getWorkspaceSession?.bind(store)
+        const writeFull = store?.setWorkspaceSession?.bind(store)
+        const runDurableMutation = store?.runDurableMutation?.bind(store)
+        if (!read || !writeFull || !runDurableMutation) {
+          return null
         }
+        const writePatch = store?.patchWorkspaceSession?.bind(store)
+        return {
+          read,
+          writeFull,
+          ...(writePatch ? { writePatch } : {}),
+          runDurableMutation
+        }
+      },
+      hostId,
+      edit
+    )
+  }
+
+  private *iterBoundLeaves(): Iterable<{ worktreeId: string; ptyId: string | null }> {
+    for (const group of this.leavesByPtyId.values()) {
+      for (const leaf of group) {
+        yield leaf
       }
-    })
-    if (refusal) {
-      throw refusal
     }
   }
 
@@ -191,10 +174,8 @@ export abstract class OrcaRuntimeWithStopTerminalsForWorktree extends OrcaRuntim
         ? options
         : this.getWorktreeHostFence(worktree)
     const ptyIds = collectWorktreePtyIds(
-      // Switch point: main's bound terminals too, registered or not.
-      ORCA_LAYOUT_OWNER_IS_MAIN
-        ? withMainBoundLeaves(this, this.leaves.values())
-        : this.leaves.values(),
+      // Main's bound terminals too, registered or not.
+      withMainBoundLeaves(this, this.iterBoundLeaves()),
       this.ptysById,
       worktree.id,
       hostFence,

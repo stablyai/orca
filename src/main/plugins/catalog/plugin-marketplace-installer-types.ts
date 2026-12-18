@@ -26,6 +26,8 @@ export type PluginMarketplaceInstallPreview = {
   vmRecipeIdentities?: PluginVmRecipeIdentities
   /** The catalog now points at a different repository than the installed copy came from. */
   repositoryMoved?: true
+  /** The release's repository claim, as an install records it: catalog metadata, not authorship. */
+  authorRepository?: string
 }
 
 /** `repositoryMoved`: this replaced an install that came from a different repository. */

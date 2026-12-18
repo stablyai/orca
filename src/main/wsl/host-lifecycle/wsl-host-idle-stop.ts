@@ -4,10 +4,13 @@ import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-sta
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import { defaultWslOrcadEnvironmentId } from '../orcad/wsl-orcad-environment-id'
 
-// orcad's shutdown deadline is 15 s; a wake waits this long at most for the old process to go.
+// orcad arms its 15 s shutdown deadline before it sends the idle-stop close, so the old process
+// is gone at most this long after that close; a wake waits out only what is left of it.
 const OLD_ORCAD_EXIT_WAIT_MS = 16_000
 
 type IdleStop = {
+  /** Monotonic: the first close of this stop fixes it, so a late wake waits only the remainder. */
+  exitDeadline: number
   /** Resolves once liveness saw the stopped orcad exit, so a wake cannot reach the dying one. */
   exited: PromiseWithResolvers<void>
   /** The one wake in flight, which every later user call joins. */
@@ -20,7 +23,11 @@ const clearedListeners = new Set<(environmentId: string) => void>()
 /** The host's own close said idle stop; that close was an answer, so it is no lost contact. */
 export function noteWslHostIdleStop(environmentId: string): void {
   if (!idleStopped.has(environmentId)) {
-    idleStopped.set(environmentId, { exited: Promise.withResolvers<void>(), waking: null })
+    idleStopped.set(environmentId, {
+      exitDeadline: performance.now() + OLD_ORCAD_EXIT_WAIT_MS,
+      exited: Promise.withResolvers<void>(),
+      waking: null
+    })
   }
   clearRuntimeEnvironmentContactLoss(environmentId)
 }
@@ -51,9 +58,13 @@ export async function waitForIdleStoppedOrcadExit(environmentId: string): Promis
   if (!stop) {
     return
   }
+  const remainingMs = stop.exitDeadline - performance.now()
+  if (remainingMs <= 0) {
+    return
+  }
   let timer: ReturnType<typeof setTimeout> | undefined
   const waited = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, OLD_ORCAD_EXIT_WAIT_MS)
+    timer = setTimeout(resolve, remainingMs)
   })
   await Promise.race([stop.exited.promise, waited])
   clearTimeout(timer)

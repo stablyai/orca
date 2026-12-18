@@ -169,8 +169,8 @@ function SenderName({
 }
 
 /** An agent message row's first sender name as plain words, then +N for the rest; a name this chat
- *  can open is a button that opens it, underlined on hover. `spoken` false leaves plain names to
- *  the row button's own words. */
+ *  can open is a button that opens it. `spoken` false leaves plain names to the row button's own
+ *  words. */
 export function NativeChatAgentMessageSenderNames({
   from,
   shown,
@@ -272,7 +272,7 @@ function RowSenderName({
         name: name ?? unnamedSenderLabel(t)
       })}
       title={title}
-      className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
+      className={`${NATIVE_CHAT_READABLE_SHARE} rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
       onClick={() =>
         void openAgentMessageSender(from, sender, chatWorktreeId, target, dispatchId, name)
       }

@@ -1,28 +1,26 @@
 import { readFile } from 'node:fs/promises'
-import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
-import { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
-import type { UsageWorktreeSource } from './usage-worktree-metadata'
+import type { UsageCacheSnapshotWriter } from '../cache/usage-cache-snapshot-writer'
+import type {
+  UsageFolderWorkspaceRef,
+  UsageProjectGroupHostRef,
+  UsageWorktreeSource
+} from './usage-worktree-metadata'
 
-type HistoryStore = Pick<UsageWorktreeSource, 'getRepos' | 'getAllWorktreeMeta'> & {
+type HistoryStore = Pick<
+  UsageWorktreeSource,
+  'getRepos' | 'getFolderWorkspaces' | 'getProjectGroups' | 'getAllWorktreeMeta'
+> & {
   onWorktreeMetaWritten: (listener: (write: { worktreeId: string }) => void) => () => void
 }
 
 const PERSIST_DEBOUNCE_MS = 250
 
-const historyFileSchema = lazyZodSchema(() =>
-  z.object({
-    schemaVersion: z.literal(1),
-    worktrees: z.array(z.tuple([z.string(), z.string()]))
-  })
-)
-
 /** Remembers every worktree Orca has had, so removing one keeps its sessions in the Orca usage scope. */
 export class UsageWorktreeHistory implements UsageWorktreeSource {
   private readonly displayNames = new Map<string, string>()
-  private readonly writer: UsageCacheSnapshotWriter
+  private writerLoad: Promise<UsageCacheSnapshotWriter> | null = null
   private readonly loaded: Promise<void>
   private readonly unsubscribe: () => void
   private persistTimer: ReturnType<typeof setTimeout> | null = null
@@ -32,9 +30,8 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
 
   constructor(
     private readonly store: HistoryStore,
-    file: string
+    private readonly file: string
   ) {
-    this.writer = new UsageCacheSnapshotWriter('[usage-worktree-history]', () => file)
     const allMeta = store.getAllWorktreeMeta()
     for (const worktreeId in allMeta) {
       if (Object.hasOwn(allMeta, worktreeId)) {
@@ -76,6 +73,14 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     return this.store.getRepos()
   }
 
+  getFolderWorkspaces(): UsageFolderWorkspaceRef[] {
+    return this.store.getFolderWorkspaces?.() ?? []
+  }
+
+  getProjectGroups(): UsageProjectGroupHostRef[] {
+    return this.store.getProjectGroups?.() ?? []
+  }
+
   getAllWorktreeMeta(): Record<string, Pick<WorktreeMeta, 'displayName'>> {
     return this.store.getAllWorktreeMeta()
   }
@@ -94,9 +99,9 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
     while (this.dirty) {
       this.dirty = false
       this.writeNow()
-      await this.writer.flush()
+      await this.flushWriter()
     }
-    await this.writer.flush()
+    await this.flushWriter()
   }
 
   dispose(): void {
@@ -151,9 +156,29 @@ export class UsageWorktreeHistory implements UsageWorktreeSource {
       return
     }
     // Serialized when the write runs, so writes queued behind a slow disk hold no snapshot.
-    void this.writer
-      .write(() => JSON.stringify({ schemaVersion: 1, worktrees: [...this.displayNames] }))
+    void this.writer()
+      .then((writer) =>
+        writer.write(() => JSON.stringify({ schemaVersion: 1, worktrees: [...this.displayNames] }))
+      )
       .catch(() => {})
+  }
+
+  // Lazy: the writer lives in the usage service's chunk, which idle startup never otherwise loads.
+  private writer(): Promise<UsageCacheSnapshotWriter> {
+    return (this.writerLoad ??= import('../cache/usage-cache-snapshot-writer').then(
+      ({ UsageCacheSnapshotWriter }) =>
+        new UsageCacheSnapshotWriter('[usage-worktree-history]', () => this.file)
+    ))
+  }
+
+  /** Never rejects; queued failures are already logged. */
+  private flushWriter(): Promise<void> {
+    return (
+      this.writerLoad?.then(
+        (writer) => writer.flush(),
+        () => {}
+      ) ?? Promise.resolve()
+    )
   }
 }
 
@@ -172,6 +197,28 @@ async function readHistoryFile(file: string): Promise<Map<string, string> | null
     // Unparseable: start over so the history can heal.
     return new Map()
   }
-  const parsed = historyFileSchema.safeParse(json)
-  return parsed.success ? new Map(parsed.data.worktrees) : null
+  if (
+    !json ||
+    typeof json !== 'object' ||
+    !('schemaVersion' in json) ||
+    json.schemaVersion !== 1 ||
+    !('worktrees' in json) ||
+    !Array.isArray(json.worktrees)
+  ) {
+    return null
+  }
+  // Validate while indexing so startup never clones the entire history.
+  const names = new Map<string, string>()
+  for (const entry of json.worktrees) {
+    if (
+      !Array.isArray(entry) ||
+      entry.length !== 2 ||
+      typeof entry[0] !== 'string' ||
+      typeof entry[1] !== 'string'
+    ) {
+      return null
+    }
+    names.set(entry[0], entry[1])
+  }
+  return names
 }

@@ -8,6 +8,7 @@ import {
 } from '../../runtime/agent-session/lifecycle/structured-agent-session-tab-authority.test-support'
 import { showBotSessionTab } from '../bot-session-tab-show'
 import { chatTabCommandsSettled } from '../../runtime/terminal/layout/session-layout-apply.test-fixture'
+import { bindPaneFirst } from '../../runtime/terminal/layout/bind-first-pane.test-fixture'
 import { botShareAsker } from './bot-share-chats'
 import { readBotConversationActsFor } from '../bot-conversation-acts-for'
 import { setRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
@@ -402,9 +403,11 @@ it('renames a teammate’s terminal in a worker workspace through the host windo
   })
   // A live terminal the window has not published a tab row for yet.
   const tabId = '33333333-3333-4333-8333-333333333333'
+  const leafId = '44444444-4444-4444-8444-444444444444'
+  bindPaneFirst(r.runtime, { worktreeId: r.workspace, tabId, leafId, ptyId: 'pty-worker' })
   r.runtime.registerPty('pty-worker', r.workspace, null, {
     tabId,
-    leafId: '44444444-4444-4444-8444-444444444444',
+    leafId,
     terminalHandle: 'term_worker'
   })
   try {

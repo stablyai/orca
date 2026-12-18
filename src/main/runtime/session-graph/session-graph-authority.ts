@@ -9,8 +9,8 @@ import { WORKSPACE_ON_OTHER_RUNTIME } from '../../../shared/remote-runtime/proto
 import type { OrcaRuntimeWithResolveBrowserNetworkExecutionHostForWorktree as ResolveBrowserNetworkExecutionHostForWorktreeMethods } from '../terminal/launch/terminal-workspace-scope'
 import { OrcaRuntimeWithHasTerminalsForWorktree } from './session-graph-reload-lifecycle'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { ORCA_LAYOUT_OWNER_IS_MAIN } from '../../../shared/workspace-layout/layout-owner-switch'
 import { startedMainTerminalSurfaces } from '../terminal/surface/main-terminal-surfaces'
+import { windowStatusReplicaPool } from './window-status-replica-pool'
 import type { FolderWorkspace } from '../../../shared/folder-workspaces/folder-workspace-types'
 import {
   assertFolderWorkspacePathUsable,
@@ -20,6 +20,7 @@ import {
 import {
   blockedWslDistroForPath,
   runAsWslUserAct,
+  WslBridgeOfflineError,
   wslDistroForPath
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslDistroHoldMessage } from '../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
@@ -46,12 +47,29 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
   }
 
   protected getAvailableAuthoritativeWindowId(): number | null {
+    const surface = getRuntimeDesktopSurface()
     const windowId = this.authoritativeWindowId
-    return windowId !== null && getRuntimeDesktopSurface().hasWindow(windowId) ? windowId : null
+    if (windowId !== null && surface.hasWindow(windowId)) {
+      return windowId
+    }
+    for (const candidateId of this.windowPublishers.entries.keys()) {
+      if (candidateId !== HEADLESS_RUNTIME_WINDOW_ID && surface.hasWindow(candidateId)) {
+        return candidateId
+      }
+    }
+    return null
   }
 
   protected hasAuthoritativeWindow(): boolean {
     return this.getAvailableAuthoritativeWindowId() !== null
+  }
+
+  isAuthoritativeWindowLive(windowId: number | null): boolean {
+    const liveWindowId = this.getAvailableAuthoritativeWindowId()
+    if (liveWindowId === null || liveWindowId === HEADLESS_RUNTIME_WINDOW_ID) {
+      return false
+    }
+    return windowId === null || liveWindowId === windowId
   }
 
   protected abstract floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree
@@ -64,6 +82,17 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     ResolveBrowserNetworkExecutionHostForWorktreeMethods['resolveBrowserNetworkExecutionHostForWorktree']
   >
 
+  private clearRendererTerminalGraphState(): void {
+    this.terminalIdentity.clearTabs()
+    this.terminalIdentity.clearLeaves()
+    this.leavesByPtyId.clear()
+    this.terminalIdentity.clearHandles()
+    this.terminalIdentity.clearLeafBindings()
+    this.clearPtyIncarnationHandles()
+    this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
+    this.refreshWritableFlags()
+  }
+
   protected transitionGraphReloadToTerminalState(windowId: number): void {
     if (this.shouldRestoreHeadlessGraph(windowId)) {
       this.restoreHeadlessGraphAuthority()
@@ -72,46 +101,38 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
     this.graphStatus = 'unavailable'
     this.setTerminalSideEffectConsumerAvailable(false)
     this.rememberDetachedPreAllocatedLeaves()
-    this.terminalIdentity.clearTabs()
-    this.terminalIdentity.clearLeaves()
-    this.leavesByPtyId.clear()
-    this.terminalIdentity.clearHandles()
-    this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
-    this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
-    this.refreshWritableFlags()
+    this.clearRendererTerminalGraphState()
     this.releaseUnseededPhoneFrames()
     this.releaseAgentSenderHistoryIfUnobserved()
   }
 
   protected shouldRestoreHeadlessGraph(windowId: number): boolean {
-    return windowId !== HEADLESS_RUNTIME_WINDOW_ID && this.headlessGraphFallbackAvailable
+    return (
+      !this.isFrozenForQuit() &&
+      windowId !== HEADLESS_RUNTIME_WINDOW_ID &&
+      this.headlessGraphFallbackAvailable
+    )
   }
 
   protected restoreHeadlessGraphAuthority(): void {
     this.terminalIdentity.advanceRendererEpoch()
+    this.windowPublishers.clearForHeadless()
     this.authoritativeWindowId = HEADLESS_RUNTIME_WINDOW_ID
     this.graphStatus = 'ready'
     this.rendererGeneration = null
     this.setTerminalSideEffectConsumerAvailable(false)
-    this.terminalIdentity.clearTabs()
-    this.terminalIdentity.clearLeaves()
-    this.leavesByPtyId.clear()
-    this.terminalIdentity.clearHandles()
-    this.terminalIdentity.clearLeafBindings()
-    this.clearPtyIncarnationHandles()
-    this.terminalWaiters.rejectRendererBound('terminal_handle_stale')
-    this.refreshWritableFlags()
+    this.clearRendererTerminalGraphState()
     this.markSessionTabsInventoryPublished()
     this.releaseUnseededPhoneFrames()
+    windowStatusReplicaPool(this).clear()
     this.releaseAgentSenderHistoryIfUnobserved()
-    if (ORCA_LAYOUT_OWNER_IS_MAIN) {
-      this.headlessGraphFallbackAvailable = true
-      const surfaces = startedMainTerminalSurfaces(this)
-      // The window's view no longer leads: every workspace falls back to clients or the saved view.
-      surfaces?.refreshOwnedRows()
-      surfaces?.republish({ force: true })
-    }
+
+    this.headlessGraphFallbackAvailable = true
+    const surfaces = startedMainTerminalSurfaces(this)
+    surfaces?.clearWindowContributions()
+    // The window's view no longer leads: every workspace falls back to clients or the saved view.
+    surfaces?.refreshOwnedRows()
+    surfaces?.republish({ force: true })
   }
 
   /** A reloading graph keeps main-created tabs; only an unavailable one cannot hold a run terminal. */
@@ -196,6 +217,9 @@ export abstract class OrcaRuntimeWithTransitionGraphReloadToTerminalState extend
       } else {
         // Background work holds with Start, before any physical folder check.
         const blocked = await blockedWslDistroForPath(workspace.folderPath)
+        if (blocked?.state === 'offline') {
+          throw new WslBridgeOfflineError(blocked.distro)
+        }
         if (blocked) {
           throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
         }

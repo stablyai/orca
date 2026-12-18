@@ -2,7 +2,7 @@ import { app, BrowserWindow, screen, type Rectangle, type WebContents } from 'el
 import { desktopPreloadPath, desktopRendererHtmlPath } from '../window/desktop-bundle-paths'
 import { installPrivilegedWindowNavigationPolicy } from '../window/security/privileged-window-navigation'
 import { windowMaterialOptions } from '../window/presentation/window-material-options'
-import { sendToTrustedUIRenderer } from '../ipc/ui'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import type { TrayAgentPanelSource } from './tray-agent-panel-source'
 import type {
   TrayAgentPanelMenuAction,
@@ -94,7 +94,7 @@ function publish(): void {
 
 // The main window computes unread verdicts only while told the panel is open; they cost a list build per update.
 function broadcastOpen(open: boolean): void {
-  sendToTrustedUIRenderer('trayPanel:openChanged', open)
+  sendToAllFullWindows('trayPanel:openChanged', open)
 }
 
 function startStreaming(): void {

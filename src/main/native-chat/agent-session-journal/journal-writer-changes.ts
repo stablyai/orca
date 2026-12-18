@@ -22,6 +22,7 @@ export type JournalPromptDispatch = {
 export type JournalWriterPublication = {
   resetPrompts?: true
   promptDispatches?: JournalPromptDispatch[]
+  /** Whole in the writer; the copy posted to main is bounded (history catch-up messages are `journalPreviewSkeleton`s), so read bodies from the journal. */
   items: AgentJournalRenderItem[]
   insertedItemIds?: string[]
   cards: QueuedMessageRow[]

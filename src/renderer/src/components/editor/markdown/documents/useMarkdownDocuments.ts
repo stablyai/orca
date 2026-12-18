@@ -27,6 +27,7 @@ import {
   getLatestMarkdownMembershipChangeAt,
   useMarkdownDocumentWatchRefresh
 } from './use-markdown-document-watch-refresh'
+import { appStoreActions } from '@/store/actions'
 
 type OpenMarkdownDocumentOptions = {
   anchor?: string | null
@@ -71,8 +72,8 @@ export function useMarkdownDocuments(
   const worktreeId = activeFile.worktreeId
   // PTY metadata churn must not wake every document-link controller unless the routing path changed.
   const worktreePath = useAppStore((s) => selectMarkdownDocumentWorktreePath(s, worktreeId))
-  const openFile = useAppStore((s) => s.openFile)
-  const openMarkdownPreview = useAppStore((s) => s.openMarkdownPreview)
+  const openFile = appStoreActions.openFile
+  const openMarkdownPreview = appStoreActions.openMarkdownPreview
   const connectionId = useAppStore((state) => getConnectionIdFromState(state, worktreeId))
   const scopeKey = JSON.stringify([
     activeFile.runtimeEnvironmentId,
@@ -148,7 +149,8 @@ export function useMarkdownDocuments(
         settledListingRef.current = { requestId, documents }
         setSnapshot({ key: scopeKey, documents })
       } catch (err) {
-        const capacityExceeded = readIpcErrorDetail(err) === MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE
+        const errorDetail = readIpcErrorDetail(err)
+        const capacityExceeded = errorDetail === MARKDOWN_DOCUMENT_LISTING_ERROR_MESSAGE
         if (!capacityExceeded) {
           console.error('Failed to list markdown documents:', err)
         }
@@ -159,12 +161,11 @@ export function useMarkdownDocuments(
         // The index is optional when opening or saving a Markdown file.
         if (!capacityExceeded) {
           toast.error(
-            err instanceof Error
-              ? err.message
-              : translate(
-                  'auto.components.editor.useMarkdownDocuments.listFailed',
-                  'Failed to list Markdown documents.'
-                )
+            errorDetail ??
+              translate(
+                'auto.components.editor.useMarkdownDocuments.listFailed',
+                'Failed to list Markdown documents.'
+              )
           )
         }
         settledListingRef.current = null

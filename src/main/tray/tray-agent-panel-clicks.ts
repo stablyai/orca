@@ -8,7 +8,7 @@ import {
   toggleTrayAgentPanel
 } from './tray-agent-panel-window'
 import type { TrayAgentPanelMenuItem } from '../../shared/tray-agent-panel/tray-agent-panel-ipc'
-import { safeMenuAction } from './tray-menu-items'
+import { safeMenuAction } from './system-tray-menu'
 
 /** The panel footer is the classic menu: same labels, same actions, same platform/serve filtering. */
 export function configureTrayAgentPanelMenu(

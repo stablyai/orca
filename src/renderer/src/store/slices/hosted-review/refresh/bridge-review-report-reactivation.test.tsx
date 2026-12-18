@@ -55,11 +55,11 @@ describe('visible PR report after the window turns active again', () => {
     seedStore(useAppStore, {
       repos: [repo],
       worktreesByRepo: { bridge: [worktree] },
-      visibleReviewCardWorktreeIds: [worktree.id],
       reportVisibleGitHubPRRefreshCandidates: async (ids: string[]) => {
         reports.push(ids)
       }
     })
+    useAppStore.getState().setVisibleReviewCardWorktreeIds([worktree.id])
     renderHook(() => useVisibleReviewRefreshReporting())
     await act(async () => {})
     expect(reports.at(-1)).toEqual(['bridge::wt'])

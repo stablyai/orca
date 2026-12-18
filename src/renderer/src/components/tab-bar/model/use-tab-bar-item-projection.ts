@@ -1,6 +1,6 @@
 import { useStructuredChatTabNames } from '@/runtime/native-chat/naming/structured-chat-name-observation'
 import { useMemo, useState } from 'react'
-import { useAppStore } from '../../../store/index'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import type { GitFileStatus } from '../../../../../shared/git/status/git-status-types'
 import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
@@ -171,8 +171,10 @@ export function useTabBarItemProjection({
     [activeVisibleTabId, orderedItems]
   )
   // Collide across the whole worktree (matching getNextTerminalOrdinal and mobile projections) so labels stay stable across groups.
-  const worktreeTerminalTabs = useAppStore(
-    (s) => s.tabsByWorktree[props.worktreeId] ?? EMPTY_TERMINAL_TABS
+  const worktreeTerminalTabs = useAppStoreEntry(
+    'tabsByWorktree',
+    props.worktreeId,
+    (value) => value ?? EMPTY_TERMINAL_TABS
   )
   const disambiguatedTerminalTitles = useMemo(
     () =>

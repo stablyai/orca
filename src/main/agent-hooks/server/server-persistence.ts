@@ -64,6 +64,10 @@ export abstract class AgentHookServerPersistence extends AgentHookServerStatusFi
 
   /** Quit, stop and hook-disable: one bounded lock wait, then the failure is reported. */
   flushStatusPersistSync(): boolean {
+    // Never overwrite last-status.db with an empty snapshot when hooks are disabled and unhydrated.
+    if (!this.statusHooksEnabled && !this.statusPersistTimer) {
+      return true
+    }
     this.cancelStatusPersistTimer()
     if (!this.lastStatusFilePath) {
       return true

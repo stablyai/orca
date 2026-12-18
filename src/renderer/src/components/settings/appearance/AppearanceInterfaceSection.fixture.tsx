@@ -19,7 +19,7 @@ export const macMenuBar = defineFixture({
         applyTheme={() => {}}
         fontSuggestions={[]}
         isDesktopMac
-        isDesktopWindows={false}
+        supportsSystemTray={false}
       />
     </SettingsGroup>
   ),
@@ -39,7 +39,7 @@ export const languageMenu = defineFixture({
         applyTheme={() => {}}
         fontSuggestions={[]}
         isDesktopMac={false}
-        isDesktopWindows={false}
+        supportsSystemTray={false}
       />
     </SettingsGroup>
   ),

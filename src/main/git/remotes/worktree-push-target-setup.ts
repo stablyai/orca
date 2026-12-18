@@ -3,7 +3,9 @@ import {
   findGitRemoteNameByFetchUrl,
   parseGitRemoteFetchUrls
 } from '../../../shared/git/remotes/git-remote-url-index'
+import { resolveConfiguredRemoteBranchName } from '../refs/snapshot/branch-ref-snapshot-data'
 import { getGitCurrentBranchName } from '../../../shared/git/refs/git-current-branch'
+import { probeExactRefs, probeExactRefsViaForEachRef } from '../refs/resolution/exact-ref-probe'
 import { sameGitHubRemoteUrl, type GitRemoteExec } from './worktree-push-target-cleanup'
 import { parseGitHubRemoteIdentity } from '../../github/repositories/github-remote-identity-parsing'
 import {
@@ -52,7 +54,7 @@ export async function remoteAlreadyMatchesUrl(
   remoteUrl: string
 ): Promise<boolean> {
   try {
-    const { stdout } = await execGit(['remote', 'get-url', remoteName], repoPath)
+    const { stdout } = await execGit(['remote', 'get-url', '--', remoteName], repoPath)
     return sameGitHubRemoteUrl(stdout.trim(), remoteUrl)
   } catch {
     return false
@@ -67,18 +69,35 @@ export async function resolveCheckedOutBranchName(
   return getGitCurrentBranchName((args) => execGit(args, repoPath))
 }
 
+function parseRemoteNamesFromVerbose(remotesVerbose: string): Set<string> | undefined {
+  const names = new Set<string>()
+  for (const line of remotesVerbose.split(/\r?\n/)) {
+    if (!line) {
+      continue
+    }
+    const tabIndex = line.indexOf('\t')
+    if (tabIndex <= 0) {
+      return undefined
+    }
+    names.add(line.slice(0, tabIndex).trim())
+  }
+  return names.size ? names : undefined
+}
+
 export async function ensureUniqueRemoteName(
   execGit: GitRemoteExec,
   repoPath: string,
-  preferred: string
+  preferred: string,
+  knownRemotes?: ReadonlySet<string>
 ): Promise<string> {
-  const { stdout } = await execGit(['remote'], repoPath)
-  const existing = new Set(
-    stdout
-      .split(/\r?\n/)
-      .map((line) => line.trim())
-      .filter(Boolean)
-  )
+  const existing =
+    knownRemotes ??
+    new Set(
+      (await execGit(['remote'], repoPath)).stdout
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter(Boolean)
+    )
   if (!existing.has(preferred)) {
     return preferred
   }
@@ -89,6 +108,32 @@ export async function ensureUniqueRemoteName(
     }
   }
   throw new Error(`Could not find an available remote name for ${preferred}.`)
+}
+
+/** A conflict can also come from a different remote, a child ref, or a longer remote name. */
+export async function findTrackedPushTargetRemoteUrl(
+  execGit: GitRemoteExec,
+  repoPath: string,
+  target: GitPushTarget
+): Promise<string | null> {
+  const fetchUrls = parseGitRemoteFetchUrls(await readRemotesVerbose(execGit, repoPath))
+  const targetUrl = target.remoteUrl ?? fetchUrls.get(target.remoteName)
+  if (!targetUrl) {
+    return null
+  }
+  const remotes = new Set(fetchUrls.keys())
+  const refs: string[] = []
+  for (const [name, url] of fetchUrls) {
+    if (!sameGitHubRemoteUrl(url, targetUrl)) {
+      continue
+    }
+    const ref = `refs/remotes/${name}/${target.branchName}`
+    if (resolveConfiguredRemoteBranchName(ref, remotes) === target.branchName) {
+      refs.push(ref)
+    }
+  }
+  const { presentRefs } = await probeExactRefsViaForEachRef((args) => execGit(args, repoPath), refs)
+  return presentRefs.length ? targetUrl : null
 }
 
 export async function prepareWorktreePushTargetWithExec(
@@ -116,13 +161,24 @@ export async function prepareWorktreePushTargetWithExec(
       // Reused remotes may still track every fork branch; keep this branch within the bounded refspec.
       await ensureRemoteTracksBranchNarrowly(execGit, repoPath, remoteName, target.branchName)
     } else {
-      if (!(await isKnownPushTargetHost(remotesVerbose, remoteUrl, isAuthenticatedGitHubHost))) {
+      let checkedAuth = false
+      const known = await isKnownPushTargetHost(remotesVerbose, remoteUrl, (host) => {
+        checkedAuth = true
+        return isAuthenticatedGitHubHost(host)
+      })
+      if (!known) {
         throw new Error('Invalid PR push target remote URL.')
       }
-      remoteName = await ensureUniqueRemoteName(execGit, repoPath, target.remoteName)
+      remoteName = await ensureUniqueRemoteName(
+        execGit,
+        repoPath,
+        target.remoteName,
+        // A separate auth check may have taken long enough for the remote list to change.
+        checkedAuth ? undefined : parseRemoteNamesFromVerbose(remotesVerbose)
+      )
       // Restrict branches and tags at creation so even transient config cannot import the whole fork.
       await execGit(
-        ['remote', 'add', '-t', target.branchName, '--no-tags', remoteName, target.remoteUrl],
+        ['remote', 'add', '-t', target.branchName, '--no-tags', '--', remoteName, target.remoteUrl],
         repoPath
       )
       remoteAddedHere = true
@@ -133,7 +189,7 @@ export async function prepareWorktreePushTargetWithExec(
         await execGit(['config', `remote.${remoteName}.orca-created`, 'true'], repoPath)
       } catch (error) {
         // Failed provenance setup must roll back or cleanup cannot reclaim the half-configured remote.
-        await execGit(['remote', 'remove', remoteName], repoPath).catch(() => {})
+        await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
         throw error
       }
       remoteCreated = true
@@ -142,13 +198,18 @@ export async function prepareWorktreePushTargetWithExec(
 
   try {
     await execGit(
-      ['fetch', remoteName, buildNarrowForkFetchRefspec(remoteName, target.branchName)],
+      [
+        'fetch',
+        '--end-of-options',
+        remoteName,
+        buildNarrowForkFetchRefspec(remoteName, target.branchName)
+      ],
       repoPath
     )
   } catch (error) {
     // Failed creation has no future removal event; roll back only this call's remote, preserving reused siblings.
     if (remoteAddedHere) {
-      await execGit(['remote', 'remove', remoteName], repoPath).catch(() => {})
+      await execGit(['remote', 'remove', '--', remoteName], repoPath).catch(() => {})
     }
     throw error
   }
@@ -181,9 +242,23 @@ export async function configureCreatedWorktreePushTargetWithExec(
   branchName: string,
   target: GitPushTarget
 ): Promise<GitPushTarget> {
-  await execGit(
-    ['branch', '--set-upstream-to', `${target.remoteName}/${target.branchName}`, branchName],
-    worktreePath
-  )
+  try {
+    await execGit(
+      ['branch', `--set-upstream-to=${target.remoteName}/${target.branchName}`, '--', branchName],
+      worktreePath
+    )
+  } catch (error) {
+    // Fork targets were just fetched, so a missing tracking ref means the fork branch is gone.
+    if (target.remoteUrl) {
+      throw error
+    }
+    // A pull head can exist without a local tracking ref. Push and pull already use the explicit
+    // target, and the first push sets the upstream with --set-upstream.
+    const ref = `refs/remotes/${target.remoteName}/${target.branchName}`
+    const { absentRefs } = await probeExactRefs((args) => execGit(args, worktreePath), [ref])
+    if (absentRefs.length === 0) {
+      throw error
+    }
+  }
   return target
 }
