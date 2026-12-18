@@ -11,6 +11,7 @@ export type WindowShortcutDispatchContext = {
   isAutoRepeat: boolean
   floatingTerminalInputFocused: boolean
   floatingPanelFocused: boolean
+  sandboxedFrameFocused?: boolean
   voice: Pick<VoiceSettings, 'enabled' | 'dictationMode' | 'dictationHoldToRecord'> | undefined
 }
 
@@ -44,8 +45,13 @@ export function resolveWindowShortcutDispatch(
       return 'pass'
     }
     const dictationMode = dictationShortcutMode(context.voice)
-    // Hold and Auto own both chord and double-tap presses so renderer keyup can end a hold.
-    if (dictationMode !== 'toggle') {
+    // Hold and Auto use renderer keyup, except sandboxed frames isolate key events from the outer renderer.
+    const toggles =
+      dictationMode === 'toggle' ||
+      (dictationMode === 'auto' &&
+        context.sandboxedFrameFocused === true &&
+        input.doubleTapModifier !== undefined)
+    if (!toggles) {
       return 'pass'
     }
     return isAutoRepeat ? 'consume' : 'dispatch'

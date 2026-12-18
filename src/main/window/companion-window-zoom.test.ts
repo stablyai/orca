@@ -245,4 +245,49 @@ describe('companion window zoom chords', () => {
     expect(pressKey(full, '=', 'Equal')).toBe(false)
     expect(pressKey(full, 'k', 'KeyK')).toBe(false)
   })
+
+  it('dispatches Auto DoubleTap+Shift dictation while a sandboxed iframe is focused in a secondary full window', () => {
+    const autoVoiceSettings: NativeSettingsProjection = {
+      ...nativeSettings,
+      getSettings: () => {
+        const defaults = getDefaultSettings('')
+        return {
+          ...defaults,
+          voice: {
+            ...defaults.voice,
+            enabled: true,
+            dictationMode: 'toggle',
+            dictationHoldToRecord: true
+          }
+        }
+      }
+    }
+    const full = track(
+      openAppWindow({
+        kind: 'workspace',
+        html: 'index.html',
+        restore: 'none',
+        title: () => 'Orca',
+        size: { width: 800, height: 600, minWidth: 400, minHeight: 300 },
+        nativeSettings: autoVoiceSettings,
+        getKeybindings: () => ({ 'voice.dictation': ['DoubleTap+Shift'] })
+      })
+    )
+    const contents = full.webContents
+    ipcMain.emit('ui:setSandboxedFrameFocused', { sender: contents }, true)
+
+    const tapShift = (): boolean => {
+      const down = new Event('before-input-event', { cancelable: true })
+      const up = new Event('before-input-event', { cancelable: true })
+      const shift = { key: 'Shift', code: 'ShiftLeft' }
+      contents.emit('before-input-event', down, { ...shift, type: 'keyDown', shift: true })
+      contents.emit('before-input-event', up, { ...shift, type: 'keyUp', shift: false })
+      expect(up.defaultPrevented).toBe(false)
+      return down.defaultPrevented
+    }
+
+    expect(tapShift()).toBe(false)
+    expect(tapShift()).toBe(true)
+    expect(contents.send).toHaveBeenCalledWith('ui:dictationKeyDown')
+  })
 })

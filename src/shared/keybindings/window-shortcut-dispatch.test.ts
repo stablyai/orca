@@ -77,4 +77,52 @@ describe('resolveWindowShortcutDispatch', () => {
       })
     ).toBe('pass')
   })
+
+  it('dispatches Auto double-tap dictation while a sandboxed frame has focus', () => {
+    const dictation: WindowShortcutAction = { type: 'dictationKeyDown' }
+    const auto: WindowShortcutDispatchContext = {
+      ...base,
+      voice: { enabled: true, dictationMode: 'toggle', dictationHoldToRecord: true }
+    }
+    const hold: WindowShortcutDispatchContext = {
+      ...base,
+      voice: { enabled: true, dictationMode: 'hold', dictationHoldToRecord: false }
+    }
+
+    expect(
+      resolveWindowShortcutDispatch(dictation, {
+        ...auto,
+        input: { doubleTapModifier: 'Shift' },
+        sandboxedFrameFocused: true
+      })
+    ).toBe('dispatch')
+    expect(
+      resolveWindowShortcutDispatch(dictation, {
+        ...auto,
+        input: { doubleTapModifier: 'Shift' },
+        sandboxedFrameFocused: true,
+        isAutoRepeat: true
+      })
+    ).toBe('consume')
+    expect(
+      resolveWindowShortcutDispatch(dictation, {
+        ...auto,
+        sandboxedFrameFocused: true
+      })
+    ).toBe('pass')
+    expect(
+      resolveWindowShortcutDispatch(dictation, {
+        ...hold,
+        input: { doubleTapModifier: 'Shift' },
+        sandboxedFrameFocused: true
+      })
+    ).toBe('pass')
+    expect(
+      resolveWindowShortcutDispatch(dictation, {
+        ...auto,
+        input: { doubleTapModifier: 'Shift' },
+        sandboxedFrameFocused: false
+      })
+    ).toBe('pass')
+  })
 })

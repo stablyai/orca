@@ -18,6 +18,7 @@ export type MainWindowFocusLifecycle = {
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
   isRendererProcessGone: () => boolean
+  isSandboxedFrameFocused: () => boolean
   isShortcutRecorderFocused: () => boolean
   isTerminalInputFocused: () => boolean
   /** Relays powerMonitor 'resume' so a suspend-frozen recovery-reload timer does not fire against an unbudgeted load. */
@@ -208,6 +209,7 @@ export function installMainWindowFocusLifecycle(args: {
     isFloatingTerminalInputFocused: focusMirror.isFloatingTerminalInputFocused,
     isMarkdownEditorFocused: focusMirror.isMarkdownEditorFocused,
     isRendererProcessGone: () => rendererProcessGone,
+    isSandboxedFrameFocused: focusMirror.isSandboxedFrameFocused,
     isShortcutRecorderFocused: focusMirror.isShortcutRecorderFocused,
     isTerminalInputFocused: focusMirror.isTerminalInputFocused,
     notifySystemResume: recoveryReloadWatchdog.notifySystemResume

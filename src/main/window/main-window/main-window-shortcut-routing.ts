@@ -53,6 +53,7 @@ export function installMainWindowShortcutRouting(args: {
       isAutoRepeat,
       floatingTerminalInputFocused: focus.isFloatingTerminalInputFocused(),
       floatingPanelFocused: focus.isFloatingPanelFocused(),
+      sandboxedFrameFocused: focus.isSandboxedFrameFocused(),
       voice: nativeSettings?.getSettings().voice
     })
     if (dispatch === 'pass') {

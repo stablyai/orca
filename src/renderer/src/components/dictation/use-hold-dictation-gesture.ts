@@ -22,6 +22,7 @@ import { getKeybindingContext } from '../terminal/workbench/terminal-workspace-m
 type HoldDictationGestureOptions = {
   canStartDictation: () => boolean
   isDictationUnderway: () => boolean
+  cancelPendingStart?: () => boolean
   keybindings: KeybindingOverrides
   voice: GlobalSettings['voice'] | undefined
   terminalShortcutPolicy: GlobalSettings['terminalShortcutPolicy'] | undefined
@@ -135,6 +136,7 @@ function createHoldDictationReleaseMatcher(event: KeyboardEvent): HoldDictationR
 export function useHoldDictationGesture({
   canStartDictation,
   isDictationUnderway,
+  cancelPendingStart,
   keybindings,
   voice,
   terminalShortcutPolicy,
@@ -149,6 +151,7 @@ export function useHoldDictationGesture({
   const stop = useEffectEvent(() => void stopDictation())
   const canStart = useEffectEvent(() => canStartDictation())
   const isUnderway = useEffectEvent(() => isDictationUnderway())
+  const cancelPending = useEffectEvent(() => cancelPendingStart?.() === true)
   // Main forwards Hold and Auto presses, so the terminal shortcut policy it would apply is applied here.
   const matchesShortcut = useEffectEvent(
     (e: KeyboardEvent, doubleTapModifier?: PhysicalModifierToken) =>
@@ -208,14 +211,15 @@ export function useHoldDictationGesture({
       )
     }
 
-    // Losing the release (blur, hidden, mode change) ends the press; without a release time, key repeat times it.
+    // Losing the release ends the press; without a release time, key repeat times chords and elapsed time times double-taps.
     const endHold = (releasedAt: number | null = null): void => {
       const hold = activeHoldRef.current
       if (!hold) {
         return
       }
       activeHoldRef.current = null
-      const held = (releasedAt ?? hold.lastDownAt) - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
+      const endAt = releasedAt ?? (hold.isDoubleTap ? performance.now() : hold.lastDownAt)
+      const held = endAt - hold.pressedAt >= AUTO_HOLD_THRESHOLD_MS
       if (mode === 'hold' || (hold.startedDictation && held)) {
         stop()
       }
@@ -245,6 +249,11 @@ export function useHoldDictationGesture({
       if (!e.repeat) {
         if (getKeybindingContext(e.target) === 'terminal') {
           notifyTerminalCapture()
+        }
+        if (mode === 'auto' && cancelPending()) {
+          // A second press while the model check runs takes the first one back.
+          activeHoldRef.current = null
+          return
         }
         if (mode === 'auto' && isUnderway()) {
           // A tap started this dictation; the next press ends it.
@@ -277,9 +286,9 @@ export function useHoldDictationGesture({
     const handleKeyUp = (e: KeyboardEvent): void => {
       if (isShortcutRecorderEvent(e.target)) {
         doubleTapDetector.reset()
-        return
+      } else {
+        processDoubleTap(e, 'keyUp')
       }
-      processDoubleTap(e, 'keyUp')
       const hold = activeHoldRef.current
       if (hold && (hold.matchesRelease(e) || (!hold.isDoubleTap && matchesShortcut(e)))) {
         // macOS drops the primary key's keyup while Cmd is held, but bare Cmd still emits keyup.

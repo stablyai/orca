@@ -35,6 +35,14 @@ export function useDictationSpeechModelSetup(
     pendingStartRef.current = null
   }, [])
 
+  const cancelPendingStart = useCallback((): boolean => {
+    if (pendingStartRef.current === null) {
+      return false
+    }
+    invalidatePendingStart()
+    return true
+  }, [invalidatePendingStart])
+
   // An unmounted controller (voice turned off) must never open the mic from a check it started.
   useEffect(() => invalidatePendingStart, [invalidatePendingStart])
 
@@ -84,5 +92,12 @@ export function useDictationSpeechModelSetup(
     [isIdle, setPillAnchor]
   )
 
-  return { setupTarget, closeSetup, hasPendingStart, invalidatePendingStart, readyToRecord }
+  return {
+    setupTarget,
+    closeSetup,
+    hasPendingStart,
+    invalidatePendingStart,
+    cancelPendingStart,
+    readyToRecord
+  }
 }
