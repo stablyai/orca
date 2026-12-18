@@ -1,3 +1,4 @@
+import { TerminalUpdateAdmissionClosedError } from '../../../runtime/terminal/stop/terminal-update-admission'
 import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
 import { isAbortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWorkspaceRestoreWaitTimeoutError } from '../../checkpoints/rewind-checkpoint-workspace-scope'
@@ -67,6 +68,15 @@ export async function dispatchSafely(
   } catch (error) {
     if (error instanceof StructuredAgentSessionInputNotAdmitted) {
       throw error
+    }
+    if (error instanceof TerminalUpdateAdmissionClosedError) {
+      return {
+        state: 'rejected',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact('notDelivered', { neverReachedAgent: true }),
+          { ...ctx.failureTextContext, surface: 'rejection' }
+        )
+      }
     }
     // This signal affects preparation only; its original reason proves no provider write.
     if (isAbortSignalReason(signal, error)) {

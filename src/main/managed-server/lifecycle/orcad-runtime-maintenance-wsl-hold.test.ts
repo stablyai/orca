@@ -1,3 +1,11 @@
+import {
+  assertManagedOrcadConnected,
+  managedOrcadDisconnectRevision
+} from './orcad-managed-update-disconnect'
+import {
+  clearSshUserDisconnected,
+  recordSshUserDisconnected
+} from '../../ssh/connection/ssh-user-disconnect'
 import { EventEmitter } from 'node:events'
 import { PassThrough } from 'node:stream'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -5,6 +13,7 @@ import type { OrcadRemoteContext } from '../install/orcad-remote-context'
 
 const mocks = vi.hoisted(() => ({
   deployOrcad: vi.fn(),
+  countFirst: vi.fn(async () => ({})),
   execCommand: vi.fn(),
   spawnProcess: vi.fn(),
   listConfirmedRunningWslDistros: vi.fn(),
@@ -51,7 +60,7 @@ vi.mock('./orcad-managed-update-failure-memory', () => ({
 }))
 vi.mock('./orcad-terminal-census-client', () => ({ collectManagedTerminalCensus: vi.fn() }))
 vi.mock('../activation/orcad-fenced-stop', () => ({
-  updateTerminalCounts: () => ({ countFirst: async () => ({}) })
+  updateTerminalCounts: () => ({ countFirst: mocks.countFirst })
 }))
 vi.mock('./orcad-maintenance-pairing-refresh', () => ({
   refreshMaintainedOrcadPairing: async () => ({ id: 'env-1' })
@@ -98,14 +107,22 @@ function contextFor(host: string, overrides: TargetOverrides): OrcadRemoteContex
   } as unknown as OrcadRemoteContext
 }
 
-function runUpdate(host: string, overrides: TargetOverrides = {}, signal?: AbortSignal) {
+function runUpdate(
+  host: string,
+  overrides: TargetOverrides = {},
+  signal?: AbortSignal,
+  args?: Pick<
+    Parameters<typeof runManagedOrcadUpdate>[3],
+    'offer' | 'checkConnection' | 'onTransportChanged'
+  >
+) {
   const managed = { environment: { id: 'env-1' }, deployment: { remotePort: 1 } }
   return runManagedOrcadUpdate(
     '/tmp/user-data',
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only environment.id and deployment.remotePort are read.
     managed as unknown as Parameters<typeof runManagedOrcadUpdate>[1],
     contextFor(host, overrides),
-    { localOrcadDir: '/tmp/orcad', signal }
+    { localOrcadDir: '/tmp/orcad', signal, ...args }
   )
 }
 
@@ -127,6 +144,39 @@ describe('runManagedOrcadUpdate WSL keep-alive', () => {
     vi.clearAllMocks()
   })
 
+  it('keeps healthy transport for an already-current offer', async () => {
+    const onTransportChanged = vi.fn()
+    mocks.deployOrcad.mockResolvedValue({ outcome: 'already-active', fullVersion: 'v2' })
+    await expect(
+      runUpdate('build-box.example.com', {}, undefined, {
+        offer: {
+          sshTargetId: 't1',
+          sshTargetGeneration: 1,
+          pairingRevision: 1,
+          disconnectRevision: '[0,0]',
+          bundledVersion: 'v2',
+          incumbentVersion: 'v1'
+        },
+        onTransportChanged
+      })
+    ).resolves.toMatchObject({ outcome: 'already-current' })
+    expect(onTransportChanged).not.toHaveBeenCalled()
+  })
+
+  it('does not deploy if Disconnect and reconnect land while its census is pending', async () => {
+    const revision = managedOrcadDisconnectRevision('env-1', 't1')
+    mocks.countFirst.mockImplementationOnce(async () => {
+      recordSshUserDisconnected('t1')
+      clearSshUserDisconnected('t1')
+      return {}
+    })
+    await expect(
+      runUpdate('build-box.example.com', {}, undefined, {
+        checkConnection: () => assertManagedOrcadConnected('env-1', 't1', revision)
+      })
+    ).rejects.toThrow('disconnected')
+    expect(mocks.deployOrcad).not.toHaveBeenCalled()
+  })
   it('holds a loopback WSL distro for the deploy and releases it afterwards', async () => {
     let heldDuringDeploy = false
     mocks.deployOrcad.mockImplementation(async () => {

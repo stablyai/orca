@@ -1,3 +1,8 @@
+import {
+  assertManagedOrcadConnected,
+  managedOrcadDisconnectRevision
+} from './orcad-managed-update-disconnect'
+import { getOrcadUpdateTransportRepair } from './orcad-update-transport-repair'
 import type { OrcadManagedRuntimeStatus } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import { runTargetLifecycle } from '../../ipc/ssh/ssh-target-lifecycle-queue'
 import type { OrcadActivationTransaction } from '../activation/orcad-activation-transaction'
@@ -22,9 +27,16 @@ export async function getManagedOrcadRuntimeStatus(
   options: { terminalCensus?: boolean } = {}
 ): Promise<OrcadManagedRuntimeStatus> {
   const { environment, deployment } = await requireManagedOrcadEnvironment(userDataPath, selector)
-  const { status, record, serverTarget } = await runTargetLifecycle(
+  const { status, record, serverTarget, disconnectRevision } = await runTargetLifecycle(
     deployment.sshTargetId,
     async () => {
+      const disconnectRevision = managedOrcadDisconnectRevision(
+        environment.id,
+        deployment.sshTargetId
+      )
+      if (options.terminalCensus === false) {
+        assertManagedOrcadConnected(environment.id, deployment.sshTargetId)
+      }
       const context = await resolveLinkedOrcadContext(environment, deployment, signal)
       const record = context.activationRecord
       const transaction = await readOrcadActivationTransaction({
@@ -49,20 +61,36 @@ export async function getManagedOrcadRuntimeStatus(
         migration: migrationStatus(userDataPath, environment.id),
         deferredUpdate: currentManagedOrcadUpdateDeferral(environment.id, record)
       }
-      return { status, record, serverTarget: context.serverTarget }
+      return { status, record, serverTarget: context.serverTarget, disconnectRevision }
     }
   )
   // Outside the host queue: hashing the local template must not hold up host actions.
   // A local template fault hides only the offer, never the host's status.
   const candidateVersion = await bundledManagedOrcadVersion(serverTarget).catch(() => null)
+  const availableUpdate = availableManagedOrcadUpdate({
+    record,
+    candidateVersion,
+    appVersion: getAppEnvironment().getVersion(),
+    deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
+  })
+  const offersRepair =
+    record.active === candidateVersion &&
+    getOrcadUpdateTransportRepair(userDataPath, environment.id) !== undefined
   return {
     ...status,
-    availableUpdate: availableManagedOrcadUpdate({
-      record,
-      candidateVersion,
-      appVersion: getAppEnvironment().getVersion(),
-      deferredCandidateVersion: status.deferredUpdate?.candidateVersion ?? null
-    })
+    availableUpdate: offersRepair ? candidateVersion : availableUpdate,
+    ...(candidateVersion && (availableUpdate || status.deferredUpdate || offersRepair)
+      ? {
+          updateOffer: {
+            sshTargetId: status.sshTargetId,
+            disconnectRevision,
+            sshTargetGeneration: deployment.sshTargetGeneration,
+            pairingRevision: environment.pairingRevision ?? environment.createdAt,
+            bundledVersion: candidateVersion,
+            incumbentVersion: record.active
+          }
+        }
+      : {})
   }
 }
 

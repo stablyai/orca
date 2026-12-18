@@ -31,6 +31,8 @@ import {
   StructuredAgentSessionStartupExpiredError
 } from '../startup/structured-agent-session-startup-attempt-contract'
 
+export { createChatSessionCounts } from '../observations/structured-agent-session-active-chat-count'
+
 export class StructuredAgentSessionHostRuntimeState {
   private readonly eventSinks = new Map<string, DeferredStructuredAgentSessionEventSink>()
   readonly deliveryOrder = new StructuredAgentSessionDeliveryOrder()
@@ -96,7 +98,7 @@ export class StructuredAgentSessionHostRuntimeState {
     return this.startFlights.has(sessionId) || this.deliveryActive?.(sessionId) === true
   }
 
-  private executing(sessionId: string): boolean {
+  executing(sessionId: string): boolean {
     const session = this.sessions.get(sessionId)
     const child = session?.child
     return (

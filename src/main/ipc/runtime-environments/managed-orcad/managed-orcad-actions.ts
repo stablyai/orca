@@ -1,4 +1,9 @@
 import {
+  finishOrcadUpdateTransportRepair,
+  getOrcadUpdateTransportRepair,
+  noteOrcadUpdateTransportRepair
+} from '../../../managed-server/lifecycle/orcad-update-transport-repair'
+import {
   cancelManagedOrcadStop,
   forgetManagedOrcadEnvironment,
   forgetRedundantManagedOrcadEnvironment,
@@ -62,22 +67,12 @@ export function createManagedOrcadActions(
       getManagedOrcadRuntimeStatus(userDataPath(), selector, undefined, options),
     update: (selector, force, pastLiveTerminals, endInProcessTerminals) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
-        const result = await updateManagedOrcadEnvironment(userDataPath(), {
+        return applyManagedOrcadUpdate(options, {
           selector,
           force,
-          ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
-          ...(endInProcessTerminals === true ? { endInProcessTerminals } : {})
+          pastLiveTerminals,
+          endInProcessTerminals
         })
-        if (result.outcome === 'updated') {
-          await options.invalidateTransport(result.environment.id)
-        }
-        if (result.outcome !== 'deferred') {
-          const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
-          if (targetId) {
-            options.clearHostServerNotes(targetId, result.environment.id)
-          }
-        }
-        return result
       }),
     rollback: (selector) =>
       asExplicitServerAction(userDataPath(), selector, async () => {
@@ -172,6 +167,31 @@ async function reconnectRestartedManagedOrcad(
 }
 
 /** A user's Update, Rollback, Recover or Restart is a Connect: it re-arms automatic starts and lifts a Disconnect. */
+
+export async function applyManagedOrcadUpdate(
+  options: ManagedOrcadActionOptions,
+  args: Parameters<typeof updateManagedOrcadEnvironment>[1]
+) {
+  const userDataPath = options.getUserDataPath()
+  const result = await updateManagedOrcadEnvironment(userDataPath, {
+    ...args,
+    onTransportChanged: (id) => noteOrcadUpdateTransportRepair(userDataPath, id)
+  })
+  if (result.outcome !== 'deferred') {
+    const id = result.environment.id
+    const repair = getOrcadUpdateTransportRepair(userDataPath, id)
+    if (repair) {
+      await options.invalidateTransport(id)
+      finishOrcadUpdateTransportRepair(userDataPath, id, repair)
+    }
+    const targetId = getOrcadSshDeployment(result.environment)?.sshTargetId
+    if (targetId) {
+      options.clearHostServerNotes(targetId, id)
+    }
+  }
+  return result
+}
+
 async function asExplicitServerAction<T>(
   userDataPath: string,
   selector: string,

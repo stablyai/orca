@@ -34,6 +34,7 @@ export type JournalWorkReadResult =
       working: boolean
       activeTurn: boolean
       actionablePrompt: boolean
+      goalContinues: boolean
       newestTurnCompletedAt: number | undefined
     }
   | {

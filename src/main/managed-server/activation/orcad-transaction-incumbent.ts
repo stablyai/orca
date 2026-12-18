@@ -1,3 +1,5 @@
+import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
+import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
@@ -102,6 +104,31 @@ export async function stopTransactionIncumbent(
       `${ORCAD_SLOT_STOP_WAIT_SECONDS}s (${stopped}).`,
     stopMayBeUnderway
   }
+}
+
+/** The incumbent rechecks its own deadline at delivery. Leave the terminal daemon running. */
+export async function stopFencedTransactionIncumbent(
+  options: OrcadSlotOptions & { beforeIncumbentStop?: () => void },
+  request: OrcadManagedStopRequest,
+  lock: OrcadActivationLockControl,
+  stillFenced: () => boolean
+): ReturnType<typeof stopTransactionIncumbent> {
+  const stop = await settleOrcadDecommissionStop(options, request, () => {
+    try {
+      // The Windows transport stages the request before it is sent.
+      options.beforeIncumbentStop?.()
+      return stillFenced()
+    } catch {
+      return false
+    }
+  })
+  if (stop.state === 'exited') {
+    return null
+  }
+  if (stop.state === 'unsettled') {
+    lock.retain()
+  }
+  return { reason: stop.reason, stopMayBeUnderway: stop.state === 'unsettled' }
 }
 
 export async function restartAfterSnapshotFailure(

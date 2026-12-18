@@ -6,7 +6,7 @@ import { StructuredConversationCommandController as CommandController } from '..
 
 import { createStartupRecovery } from '../recovery/structured-agent-session-restart-reconcile'
 import { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
-import { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
+import * as sessionRuntime from './structured-agent-session-host-runtime-state'
 import { structuredAgentSessionEntryDelegates } from '../acquisition/structured-agent-session-entry-delegates'
 import { claimStructuredAgentSessionAgent as claimAgent } from '../startup/structured-agent-session-agent-start'
 import * as mutationWiring from './structured-agent-session-host-mutation-wiring'
@@ -54,7 +54,7 @@ export class StructuredAgentSessionHost {
     (id, readers) => this.runtimeState?.currentEventSink(id)?.liveText(readers) ?? []
   )
   private readonly tasks = new StructuredAgentSessionTaskQueue()
-  private readonly runtimeState: StructuredAgentSessionHostRuntimeState
+  private readonly runtimeState: sessionRuntime.StructuredAgentSessionHostRuntimeState
   private readonly startup: ReturnType<typeof createStartupRecovery>
   readonly reconcileRestartLeases = () => this.startup.reconcileRestartLeases()
   private readonly lifetime: HostTypes.StructuredAgentSessionConversationLifetime
@@ -80,7 +80,7 @@ export class StructuredAgentSessionHost {
       this.clientDelivery,
       () => this.lifetime.signal
     )
-    this.runtimeState = new StructuredAgentSessionHostRuntimeState(
+    this.runtimeState = new sessionRuntime.StructuredAgentSessionHostRuntimeState(
       deps,
       this.sessions,
       (id, e) => this.eventRecovery.recoverAfterSinkFailure(id, e),
@@ -142,7 +142,7 @@ export class StructuredAgentSessionHost {
 
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
   loadedSessionIds = this.sessions.loadedSessionIds
-  chatSessionCount = (): number => this.runtimeState.startFlights.countWith(this.loadedSessionIds())
+  chatSessionCounts = sessionRuntime.createChatSessionCounts(() => this.collaborators())
   readonly reads = createStructuredAgentSessionConversationReads(() => ({
     ...this.lifetimeContext(),
     serialize: this.serialize,

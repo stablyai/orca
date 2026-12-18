@@ -31,7 +31,7 @@ export function createOrcadActivationTransaction(options: {
 }
 
 export function withOrcadActivationIncumbentStopped(
-  transaction: OrcadActivateTransaction,
+  { stopRequest: _stopRequest, ...transaction }: OrcadActivateTransaction,
   now: Date
 ): OrcadActivateTransaction {
   return {

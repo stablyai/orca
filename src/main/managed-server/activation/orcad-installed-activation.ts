@@ -8,16 +8,14 @@ import {
   writeOrcadActivationRecord
 } from './orcad-activation-record-store'
 import { launchAndJudgeOrcadSlot } from './orcad-candidate-launch-verdict'
-import { recountLostInProcessCount } from './orcad-update-plan'
 import {
   asksCandidateForLiveDaemons,
   awaitsCandidateDaemonProbe,
   censusForLockedRecord,
-  countedLockedRecord,
   orcadUpdatePlanner,
   type OrcadUpdatePlan
 } from './orcad-activation-census'
-import { runFencedStop } from './orcad-fenced-stop'
+import { stopOrcadForActivation } from './orcad-activation-stop'
 import { ORCAD_LOG_FILENAME } from '../install/orcad-remote-host-support'
 import {
   ORCAD_SNAPSHOT_SPACE_INSUFFICIENT_CODE,
@@ -46,8 +44,7 @@ import { orcadSlotDir, type OrcadSlotIdentity } from './orcad-recovery-slot'
 import {
   resolveTransactionIncumbent,
   restartAfterSnapshotFailure,
-  restoreAfterRejectedCandidate,
-  stopTransactionIncumbent
+  restoreAfterRejectedCandidate
 } from './orcad-transaction-incumbent'
 import { withOrcadLogTail } from '../install/orcad-remote-log-tail'
 import { orcadCandidateLaunchFailureCode } from '../../orcad/diagnostics/orcad-host-unavailable'
@@ -166,40 +163,25 @@ export async function activateInstalledOrcad(
     options = withoutAbortSignal(options)
   }
   if (incumbent) {
-    // Recount immediately before stop; the initial census may predate a long upload.
-    const fenced = await runFencedStop({
-      recountCensus: () =>
-        countedLockedRecord(options, record)
-          ? options.recountCensus()
-          : Promise.reject(new Error('not the incumbent this update counted')),
-      releaseIncumbentAdmission: options.releaseIncumbentAdmission,
-      now: () => now().getTime(),
-      refuse: (recounted) => {
-        const plan =
-          recountLostInProcessCount(census, recounted) ?? planFor(recounted, hostDaemonProtocols)
-        return plan.action === 'defer' ? deferred(plan) : null
-      },
-      prepare: () => writeOrcadActivationTransaction(options, transaction),
+    const fenced = await stopOrcadForActivation({
+      options,
+      incumbent,
+      transaction,
+      census,
+      lock,
+      now,
+      planFor: (recounted) => planFor(recounted, hostDaemonProtocols),
+      deferred,
       stale: () =>
         notActivated(
           'orcad_update_terminal_census_unavailable',
-          'The terminal count went stale before the current server could be stopped, so nothing ' +
-            'was stopped. Orca will try the update again.'
+          'The server could not prove that its update admission fence is still active. Check again.'
         ),
-      stop: () => {
-        beginMutating()
-        // A stop that signalled a live process proves the incumbent was serving after all.
-        return stopTransactionIncumbent(
-          options,
-          incumbent,
-          lock,
-          () => {
-            leaveStopped = false
-          },
-          remoteDir
-        )
+      beginMutating,
+      onSignalled: () => {
+        leaveStopped = false
       },
-      stopMayHaveBeenSent: (unstopped) => unstopped === null || unstopped.stopMayBeUnderway
+      remoteDir
     })
     if ('refused' in fenced) {
       return fenced.refused

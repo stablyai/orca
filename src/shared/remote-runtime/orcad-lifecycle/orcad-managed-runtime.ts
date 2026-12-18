@@ -171,7 +171,17 @@ export type OrcadManagedCancelStopResult =
   | { outcome: 'already-stopped' }
   | OrcadManagedRefusal
 
+export type OrcadManagedUpdateOffer = {
+  sshTargetId: string
+  sshTargetGeneration: number
+  disconnectRevision: string
+  pairingRevision: number
+  bundledVersion: string
+  incumbentVersion: string | null
+}
+
 export type OrcadManagedRuntimeStatus = {
+  updateOffer?: OrcadManagedUpdateOffer
   environmentId: string
   sshTargetId: string
   activeVersion: string | null

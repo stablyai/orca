@@ -6,8 +6,7 @@ import { readJournalSqlStatusState } from './journal-sql-status-state'
 import { readJournalSqlStatusIndicators } from './journal-sql-status-indicators'
 import { latestRequestBoundary, usageLimitCutForBoundary } from './journal-sql-status-cuts'
 import { readJournalSqlSignedOutContinue } from './journal-sql-signed-out-continue'
-import { readJournalSqlGoalRows } from './journal-sql-item-reads'
-import { agentSessionThreadGoalStartsTurns } from '../../../shared/agent-session/thread-goals/agent-session-thread-goal'
+import { journalSqlGoalContinues } from './journal-sql-goal-continues'
 
 /** Status, cuts and current work share one ready snapshot and one captured live authority. */
 export function readJournalSqlObserver(
@@ -25,12 +24,7 @@ export function readJournalSqlObserver(
     ),
     work.diedTurn()
   )
-  // A dead generation starts no next turn, so its active goal cannot hold completion.
-  const goalContinues =
-    work.liveFence !== null &&
-    agentSessionThreadGoalStartsTurns(
-      readJournalSqlGoalRows(context.scope.db, context.scope.prefix)[0]
-    )
+  const goalContinues = journalSqlGoalContinues(context, work.liveFence)
   const latest = latestRequestBoundary(context, 0)
   const usageLimitCut = usageLimitCutForBoundary(context, latest, 0)
   return {

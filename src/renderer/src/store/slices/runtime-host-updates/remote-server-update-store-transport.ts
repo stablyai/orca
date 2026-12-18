@@ -100,13 +100,19 @@ export function createTransport(
             managed(() =>
               managedOrcad.getStatus({ selector: environmentId, terminalCensus: false })
             ),
-          updateManaged: (environmentId, pastLiveTerminals) =>
-            managed(() =>
+          updateManaged: (environmentId, pastLiveTerminals, offer) => {
+            const pairing = pairings?.get(environmentId)
+            if (pairing !== undefined && offer?.pairingRevision !== pairing) {
+              return Promise.reject(new Error('The server changed. Check for updates again.'))
+            }
+            return managed(() =>
               managedOrcad.update({
                 selector: environmentId,
-                ...(pastLiveTerminals ? { pastLiveTerminals } : {})
+                ...(pastLiveTerminals ? { pastLiveTerminals } : {}),
+                ...(offer ? { offer } : {})
               })
-            ),
+            )
+          },
           describeManagedOutcome: (result, held) =>
             held
               ? forceUpdateMessage(

@@ -6,7 +6,6 @@ import { subscribeTurnContextFeeds } from './structured-agent-session-turn-conte
 import { subscribeAccountRecoveryFeed } from './account-recovery-turn-feed'
 import { bindAtRestCommandContexts } from '../../../native-chat/agent-session-wire/options/at-rest-command-context'
 import { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
-import { StructuredAgentSessionAdapterRouter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-router'
 import { StructuredAgentRegistry } from '../../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import {
   createStructuredAgentSessionProviderNaming,
@@ -41,6 +40,7 @@ import { createStructuredAgentSessionDispatchFollowUps } from '../lifecycle/stru
 import type { CatalogOwner } from '../model-catalog/structured-agent-model-catalog-wiring'
 import type { StructuredAgentSessionRuntimeDeps } from './structured-agent-session-runtime-contract'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { OrcadChatUpdateAdapterRouter } from './orcad-chat-update-adapter-router'
 import { observePRWatchCommittedRows } from '../lifecycle/pr-watch-runtime'
 
 export async function installOnJournal(
@@ -78,7 +78,7 @@ export async function installOnJournal(
     ({ definition, createAdapter }) => ({ definition, adapter: createAdapter(context) })
   )
   const agents = new StructuredAgentRegistry(registrations)
-  const adapter = new StructuredAgentSessionAdapterRouter(agents, async () => {
+  const adapter = new OrcadChatUpdateAdapterRouter(agents, async () => {
     await Promise.all(registrations.map((registration) => registration.adapter.closeAll()))
   })
   const providerNaming = createStructuredAgentSessionProviderNaming({

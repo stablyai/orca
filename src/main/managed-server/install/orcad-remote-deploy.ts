@@ -53,7 +53,9 @@ export type OrcadDeployOptions = {
   /** WSL only: a same-version deploy skips its fence; the caller's wake re-checks under its own. */
   sameVersionFencedByCaller?: boolean
   /** Recount under fence just before stopping the same incumbent; uploads may outdate initial counts and failures stay unverifiable. */
-  recountCensus: () => Promise<OrcadTerminalCensus>
+  recountCensus: (admissionFenceId?: string) => Promise<OrcadTerminalCensus>
+  beforeIncumbentStop?: () => void
+  expectedCandidateVersion?: string
   /** Best-effort reopen when incumbent keeps serving; admission also expires server-side. */
   releaseIncumbentAdmission: () => Promise<void>
   force?: OrcadUpdateForce
@@ -115,6 +117,12 @@ export async function deployOrcad(
       input.localOrcadDir ?? (await materializeOrcadArtifact(target, { signal: input.signal }))
   }
   const fullVersion = readLocalFullVersion(options.localOrcadDir)
+  if (
+    options.expectedCandidateVersion !== undefined &&
+    options.expectedCandidateVersion !== fullVersion
+  ) {
+    throw new Error('The bundled build changed. Check for updates again.')
+  }
   const remoteDir = computeRemoteInstallDir(ORCAD_INSTALL_MODEL, options.remoteHome, fullVersion)
   const held = async (): Promise<OrcadDeployResult> => {
     const { cleared, ...refusal } = await orcadActivationFenceRefusal(options, 'update')

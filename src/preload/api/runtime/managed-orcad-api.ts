@@ -8,6 +8,7 @@ import type {
   OrcadManagedDeployResult,
   OrcadManagedForgetResult,
   OrcadManagedPastLiveTerminals,
+  OrcadManagedUpdateOffer,
   OrcadManagedPendingMigrationRow,
   OrcadManagedRecoveryResult,
   OrcadManagedRestartResult,
@@ -38,6 +39,7 @@ export type ManagedOrcadPreloadApi = {
     selector: string
     force?: boolean
     pastLiveTerminals?: OrcadManagedPastLiveTerminals
+    offer?: OrcadManagedUpdateOffer
   }) => Promise<OrcadManagedDeployResult>
   rollback: (args: { selector: string }) => Promise<OrcadManagedRollbackResult>
   recover: (args: {
