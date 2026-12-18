@@ -32,6 +32,8 @@ import {
 import { detectTerminalFileUriLinks } from './terminal-file-uri-link'
 import { createTerminalLineSuffixReader } from './terminal-file-link-line-suffix'
 import { detectTerminalMarkdownFileLinks } from './terminal-markdown-file-links'
+import { readGrepContextLineLinks } from './terminal-grep-context-line-link'
+import { detectGitBraceRenameLinks } from './terminal-git-brace-rename-links'
 
 export type ParsedTerminalFileLink = {
   pathText: string
@@ -141,6 +143,10 @@ function detectLocalPathLinks(
     if (link) {
       paths.push(link)
     }
+    // Why: grep prints the path first on a context line, so only a line-start word is read as one.
+    if (rawStart === 0) {
+      spacedPaths.push(...readGrepContextLineLinks(match[0]))
+    }
     // Why: a path inside an earlier `$` path shares its end; rereading would rescan the rest of the word.
     const dollarPaths =
       hasDollar && rawStart >= dollarPathEndIndex
@@ -207,7 +213,7 @@ export type TerminalFileLinkReadings = {
   links: ParsedTerminalFileLink[]
   /** A path continued across the following words or cut before glued prose; act on one only after the host finds it exists. */
   guesses: ParsedTerminalFileLink[]
-  /** Guesses git printed relative to the repository root (diff headers), not the cwd. */
+  /** Guesses git printed relative to the repository root (diff headers, `{old => new}` renames), not the cwd. */
   repoRootGuesses: ParsedTerminalFileLink[]
 }
 
@@ -240,7 +246,9 @@ export function extractTerminalFileLinkReadings(
           : (toParsedTerminalFileLink(range) ?? [])
       )
     ].map(withLine),
-    repoRootGuesses: repoRootPaths.map(withLine)
+    repoRootGuesses: [...repoRootPaths, ...detectGitBraceRenameLinks(markdown.remainingText)].map(
+      withLine
+    )
   }
 }
 
