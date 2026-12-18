@@ -5,6 +5,7 @@ import {
   isWindowsExtensionlessPath,
   pathEnvRelativeTo
 } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
+import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 
 /** An MCP server as a bot or an agent's config file names it. */
 export type AcpMcpServerSource =
@@ -52,10 +53,13 @@ export async function withAbsoluteMcpCommands(
   const isPath = (name: string): boolean =>
     process.platform === 'win32' ? name.toLowerCase() === 'path' : name === 'PATH'
   const childPathEnv = pathEnvRelativeTo(
-    Object.entries(env).find(([name]) => isPath(name))?.[1],
+    readEnvironmentVariable(env, 'PATH', process.platform),
     cwd
   )
-  const homePath = process.platform === 'win32' ? env.USERPROFILE : env.HOME
+  const homePath =
+    process.platform === 'win32'
+      ? readEnvironmentVariable(env, 'USERPROFILE', process.platform)
+      : env.HOME
   const resolved = await Promise.all(
     servers.map(async (server) => {
       if (!isStdioMcpServer(server)) {
