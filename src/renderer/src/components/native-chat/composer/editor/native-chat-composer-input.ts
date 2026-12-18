@@ -1,3 +1,4 @@
+import type { AttachmentPoint } from './native-chat-prompt-text-position'
 import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
 import {
   agentReferenceToken,
@@ -13,6 +14,17 @@ import {
   replaceMentionRange
 } from '../../../../../../shared/native-chat/input/composer/native-chat-composer-autocomplete'
 
+export type AttachmentInsertion = {
+  point: AttachmentPoint
+  active: () => boolean
+  dispose: () => void
+  focusIfUnchanged: () => void
+  besideText: (insert: () => void) => void
+  reserve: () => AttachmentInsertion
+  insert: (paths: string[], placements?: AttachmentInsertion[]) => boolean
+  image: (id: string) => boolean
+}
+
 /** Text coordinates keep transport, attachments, and picker logic independent of the editor. */
 export type NativeChatComposerInput = Pick<
   HTMLTextAreaElement,
@@ -25,6 +37,7 @@ export type NativeChatComposerInput = Pick<
   | 'setSelectionRange'
 > & {
   /** Follows a surviving character through edits; null means it was replaced or deleted. */
+  captureInsertion?: () => AttachmentInsertion | undefined
   trackTextPosition?: (offset: number, onChange: (offset: number | null) => void) => () => void
   insertAgentReferences?: (references: OrchestrationAgentReference[]) => void
   contains?: (node: Node | null) => boolean

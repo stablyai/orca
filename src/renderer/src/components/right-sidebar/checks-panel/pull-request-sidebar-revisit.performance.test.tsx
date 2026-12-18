@@ -10,7 +10,7 @@
 
 import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { workItemDetailsCache } from '@/components/github-item-dialog/load-item-details/work-item-details-cache'
 import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import { useAppStore } from '@/store/index'
@@ -60,6 +60,11 @@ function renderPanelProbe(
 let container: HTMLDivElement
 let root: Root
 const initialStoreState = useAppStore.getState()
+
+// Load the on-demand GitHub actions chunk up front; fake timers cannot advance a real import.
+beforeAll(async () => {
+  await import('@/store/github/github-async-actions')
+})
 
 beforeEach(() => {
   vi.useFakeTimers()
