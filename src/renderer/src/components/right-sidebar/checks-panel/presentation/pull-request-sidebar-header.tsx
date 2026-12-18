@@ -5,10 +5,7 @@ import {
   Copy,
   Ellipsis,
   ExternalLink,
-  GitMerge,
-  GitPullRequest,
   GitPullRequestClosed,
-  GitPullRequestDraft,
   Link,
   LoaderCircle,
   Pencil,
@@ -39,18 +36,13 @@ import {
 } from '../../../terminal-pane/links/terminal-link-open-hints'
 import { resolveChecksPanelHostedReviewModifierDestination } from '../review-actions/checks-panel-hosted-review-click-routing'
 import type { ChecksPanelActiveContentModel } from './active-content-props'
+import { getPullRequestStateIcon } from './pull-request-state-icon'
 
 export const formatPullRequestHeaderAge = (
   rel: string | null,
   t: (key: string, fallback: string, vars?: Record<string, string>) => string
 ) => (rel ? t('pullRequestSidebar.updatedAge', 'Updated {{time}}', { time: rel }) : null)
 
-const STATE_INFO = {
-  merged: [GitMerge, 'text-purple-600 dark:text-purple-400'],
-  closed: [GitPullRequestClosed, 'text-destructive'],
-  draft: [GitPullRequestDraft, 'text-muted-foreground'],
-  open: [GitPullRequest, 'text-status-success']
-} as const
 const SPIN = 'animate-spin motion-reduce:animate-none'
 
 export function PullRequestSidebarHeader(props: {
@@ -103,8 +95,7 @@ export function PullRequestSidebarHeader(props: {
     (review.url ? parseGitHubItemRepository(review.url) : null)
   const repoSlug =
     typeof slugRef === 'string' ? slugRef : slugRef && `${slugRef.owner}/${slugRef.repo}`
-  const [BaseIcon, tone] = STATE_INFO[review.state]
-  const StateIcon = review.state === 'open' && isGitLab ? GitMerge : BaseIcon
+  const [StateIcon, tone] = getPullRequestStateIcon(review.state, review.provider)
   const moreLabel = isGitLab
     ? t('auto.components.right.sidebar.ChecksPanel.gitlabMoreActions', 'More MR actions')
     : t('auto.components.right.sidebar.ChecksPanel.653c105ecc', 'More PR actions')
