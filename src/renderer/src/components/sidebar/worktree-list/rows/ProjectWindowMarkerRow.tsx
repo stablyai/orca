@@ -328,9 +328,10 @@ export const ProjectWindowMarkerRowView = React.memo(function ProjectWindowMarke
 export function renderProjectWindowMarkerVirtualRow(args: {
   readonly row: ProjectWindowMarkerRow
   readonly vItem: VirtualItem
+  readonly hostInset: number
   readonly measureVirtualRowElement: (element: HTMLDivElement | null) => void
 }): React.JSX.Element {
-  const { row, vItem, measureVirtualRowElement } = args
+  const { row, vItem, hostInset, measureVirtualRowElement } = args
   return (
     <div
       key={vItem.key}
@@ -341,7 +342,11 @@ export function renderProjectWindowMarkerVirtualRow(args: {
       data-index={vItem.index}
       ref={measureVirtualRowElement}
       className="absolute left-0 right-0 top-0 py-0.5"
-      style={{ transform: getVirtualRowTransform(vItem.start) }}
+      style={
+        hostInset > 0
+          ? { transform: getVirtualRowTransform(vItem.start), paddingLeft: hostInset }
+          : { transform: getVirtualRowTransform(vItem.start) }
+      }
     >
       <ProjectWindowMarkerRowView row={row} />
     </div>

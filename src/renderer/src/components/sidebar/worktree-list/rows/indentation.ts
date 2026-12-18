@@ -28,6 +28,9 @@ export const WORKTREE_SECTION_HEADER_PADDING_LEFT = PROJECT_GROUP_HEADER_BASE_PA
 export const PINNED_SECTION_HEADER_PADDING_LEFT = 12
 export const PROJECT_GROUP_HEADER_INDENT = 10
 export const MAX_PROJECT_GROUP_HEADER_DEPTH = 6
+// Why: shifts hosted content past the 15px host spine so card surfaces (4px margin) clear it cleanly.
+export const HOST_SECTION_INSET = 16
+export const HOST_SECTION_SPINE_X = 15
 
 function clampDepth(depth: number): number {
   return Math.max(0, Math.floor(Number.isFinite(depth) ? depth : 0))

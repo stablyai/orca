@@ -20,6 +20,8 @@ const LazyNewExternalWorktreesInboxLine = lazyWithRetry(
 type NoticeRowFrameProps = {
   vItem: VirtualItem
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
+  hostInset: number
+  basePaddingLeft?: number
   className?: string
   children: React.ReactNode
 }
@@ -28,6 +30,8 @@ type NoticeRowFrameProps = {
 function NoticeRowFrame({
   vItem,
   measureVirtualRowElement,
+  hostInset,
+  basePaddingLeft = 0,
   className = 'absolute left-0 right-0 top-0',
   children
 }: NoticeRowFrameProps): React.JSX.Element {
@@ -40,7 +44,14 @@ function NoticeRowFrame({
       data-index={vItem.index}
       ref={measureVirtualRowElement}
       className={className}
-      style={{ transform: getVirtualRowTransform(vItem.start) }}
+      style={
+        hostInset > 0
+          ? {
+              transform: getVirtualRowTransform(vItem.start),
+              paddingLeft: basePaddingLeft + hostInset
+            }
+          : { transform: getVirtualRowTransform(vItem.start) }
+      }
     >
       {children}
     </div>
@@ -50,6 +61,7 @@ function NoticeRowFrame({
 export function renderImportedWorktreesVirtualRow(args: {
   row: Extract<Row, { type: 'imported-worktrees-card' }>
   vItem: VirtualItem
+  hostInset: number
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
   actionStateByProjectId: ReadonlyMap<string, ImportedWorktreeCardActionState>
   onShow: (projectId: string) => void
@@ -60,6 +72,7 @@ export function renderImportedWorktreesVirtualRow(args: {
     <NoticeRowFrame
       key={args.vItem.key}
       vItem={args.vItem}
+      hostInset={args.hostInset}
       measureVirtualRowElement={args.measureVirtualRowElement}
     >
       {line}
@@ -102,6 +115,7 @@ export function renderImportedWorktreesVirtualRow(args: {
 export function renderNewExternalWorktreesInboxVirtualRow(args: {
   row: Extract<Row, { type: 'new-external-worktrees-inbox' }>
   vItem: VirtualItem
+  hostInset: number
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
   actionState: NewExternalWorktreesInboxActionState | undefined
   onReview: (repo: Extract<Row, { type: 'new-external-worktrees-inbox' }>['repo']) => void
@@ -112,6 +126,7 @@ export function renderNewExternalWorktreesInboxVirtualRow(args: {
     <NoticeRowFrame
       key={args.vItem.key}
       vItem={args.vItem}
+      hostInset={args.hostInset}
       measureVirtualRowElement={args.measureVirtualRowElement}
     >
       <React.Suspense fallback={null}>
@@ -133,12 +148,15 @@ export function renderNewExternalWorktreesInboxVirtualRow(args: {
 export function renderPendingCreationVirtualRow(args: {
   row: Extract<Row, { type: 'pending-creation' }>
   vItem: VirtualItem
+  hostInset: number
   measureVirtualRowElement: (element: HTMLDivElement | null) => void
 }): React.JSX.Element {
   return (
     <NoticeRowFrame
       key={args.vItem.key}
       vItem={args.vItem}
+      hostInset={args.hostInset}
+      basePaddingLeft={8}
       measureVirtualRowElement={args.measureVirtualRowElement}
       className="absolute left-0 right-0 top-0 px-2 pb-1.5"
     >

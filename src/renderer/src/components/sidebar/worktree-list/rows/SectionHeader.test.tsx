@@ -104,6 +104,7 @@ function renderHeader(args: {
         hasStickyHost: false,
         stickyPush: null,
         hasHeaderTopSpacing: false,
+        hostInset: 0,
         collapsibleHeaderKeys:
           args.collapsibleHeaderKeys ?? new Set([args.row.collapseKey ?? args.row.key]),
         measureVirtualRowElement: vi.fn()

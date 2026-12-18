@@ -3361,6 +3361,18 @@ html.native-shell .app-layout {
   }
 }
 
+/* Host section spine: quieter than lineage connectors (22%) so tree elbows read cleanly above it. */
+[data-worktree-host-spine] {
+  background-color: color-mix(in srgb, var(--worktree-sidebar-foreground) 12%, transparent);
+}
+
+@media (forced-colors: active) {
+  [data-worktree-host-spine] {
+    forced-color-adjust: none;
+    background-color: GrayText;
+  }
+}
+
 /* Lineage connectors: quiet enough to sit behind cards, strong enough to read the tree at a glance. */
 [data-worktree-lineage-guides] {
   --worktree-lineage-guide-color: color-mix(
