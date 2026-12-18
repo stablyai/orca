@@ -2,9 +2,15 @@ import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { runNativeChatCliFork } from '../../tab-bar/session-actions/native-chat-cli-fork-run'
+import type { NativeChatCliForkSubject } from '@/lib/agent-session/resume/cli-fork/native-chat-cli-fork-preparation'
 import { resolveTabSessionHistorySubject } from '../../tab-bar/session-actions/tab-session-history-switch'
 import { pasteAgentLaunchPromptOnceReady } from '@/lib/agent-session/launch/prompt/launch-agent-tab-prompt-paste'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
+import {
+  chatCallIdentityEnv,
+  endChatCallIdentity,
+  issueChatCallIdentity
+} from './native-chat-call-identity'
 
 const VOICE_CALL_COMMAND = '/voice call'
 // Claude Code's call keys: ctrl+x then m mutes or unmutes.
@@ -22,6 +28,8 @@ type CliCall = {
   phase: NativeChatCliVoiceCallPhase
   terminalTabId: string | null
   ended: boolean
+  /** The token naming the call's chat, which ends with the call. */
+  identity: string | null
   stopWatching: () => void
 }
 
@@ -51,6 +59,9 @@ function endCall(sessionId: string, call: CliCall): void {
   }
   call.ended = true
   call.stopWatching()
+  if (call.identity) {
+    endChatCallIdentity(sessionId, call.identity)
+  }
   if (calls.get(sessionId) === call) {
     calls.delete(sessionId)
     changed()
@@ -77,14 +88,35 @@ export function startNativeChatCliVoiceCall(target: NativeChatCliVoiceCallTarget
     phase: 'connecting',
     terminalTabId: null,
     ended: false,
+    identity: null,
     stopWatching: () => {}
   }
   calls.set(sessionId, call)
   changed()
-  void runNativeChatCliFork({
+  void placeCall(target, subject, call)
+  return true
+}
+
+async function placeCall(
+  target: NativeChatCliVoiceCallTarget,
+  subject: NativeChatCliForkSubject,
+  call: CliCall
+): Promise<void> {
+  const { sessionId } = target
+  const tab = { id: target.tabId, worktreeId: target.worktreeId }
+  const identity = await issueChatCallIdentity(sessionId, subject.request.executionHostScope)
+  if (call.ended) {
+    if (identity) {
+      endChatCallIdentity(sessionId, identity)
+    }
+    return
+  }
+  call.identity = identity
+  await runNativeChatCliFork({
     subject,
     tab,
     agent: 'claude',
+    ...(identity ? { launchEnv: chatCallIdentityEnv(identity) } : {}),
     onLaunched: (terminal) => {
       call.terminalTabId = terminal.tabId
       if (call.ended) {
@@ -131,7 +163,6 @@ export function startNativeChatCliVoiceCall(target: NativeChatCliVoiceCallTarget
       }
     }
   })
-  return true
 }
 
 export function hangUpNativeChatCliVoiceCall(sessionId: string): boolean {

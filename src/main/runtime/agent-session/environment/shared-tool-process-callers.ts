@@ -53,6 +53,35 @@ export function forgetKeptSharedToolCallers(owner: string): void {
   }
 }
 
+/** Each chat's voice call, by its session: the token its copy in a terminal trades for the chat. */
+const chatCalls = new Map<string, string>()
+
+/**
+ * A token naming `caller` for the copy of a chat that places its voice call: the copy runs in a
+ * terminal, which never inherits a chat's identity, so it trades this instead. One per chat; a new
+ * call's token ends the last one.
+ */
+export function issueChatCallToken(
+  sessionId: string,
+  caller: Readonly<Record<string, string>>
+): string {
+  endChatCallToken(sessionId)
+  const token = randomBytes(32).toString('base64url')
+  const key = hashToken(token)
+  callers.set(key, { ...caller })
+  chatCalls.set(sessionId, key)
+  return token
+}
+
+/** The chat's call hung up: its token names no one from now on. A later call's token stays. */
+export function endChatCallToken(sessionId: string, token?: string): void {
+  const key = chatCalls.get(sessionId)
+  if (key !== undefined && (token === undefined || key === hashToken(token))) {
+    chatCalls.delete(sessionId)
+    callers.delete(key)
+  }
+}
+
 /** The caller identity a token was issued for; null for a token this run never issued or ended. */
 export function sharedToolProcessCaller(token: string): Readonly<Record<string, string>> | null {
   return callers.get(hashToken(token)) ?? null

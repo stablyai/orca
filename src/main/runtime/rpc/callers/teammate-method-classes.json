@@ -716,6 +716,8 @@
     "agentHooks.getClaudeSideloadPolicy",
     "agentHooks.prepareCodexForWslPane",
     "agentHooks.status",
+    "agentSession.chatCallToken",
+    "agentSession.endChatCallToken",
     "agentSession.restartContinue",
     "agentSession.restartLaunchSettled",
     "agentSession.restartResumable",
