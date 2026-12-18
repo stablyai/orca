@@ -306,7 +306,7 @@ export default function SidebarThreads({
                   selected={selectedKey === thread.paneKey}
                   open={open}
                   action={
-                    record && history.canSetDone ? (
+                    record && history.canSetDone(record.key) ? (
                       <ThreadDoneButton
                         done={done}
                         label={[action, thread.paneTitle].join(' ')}

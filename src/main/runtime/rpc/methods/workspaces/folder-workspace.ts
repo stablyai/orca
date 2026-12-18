@@ -1,3 +1,4 @@
+import { THREAD_HOME_REQUEST } from '../../../../../shared/folder-workspaces/thread-home'
 import { defineMethod } from '../../core'
 import { resolveRpcWorkspaceCreatorProvenance } from '../../callers/workspace-creator-context'
 import { terminalImageViewerSupported } from '../../../terminal/launch/terminal-image-viewer-env'
@@ -39,6 +40,9 @@ export const FOLDER_WORKSPACE_METHODS = [
     share: 'not-shared',
     params: FolderWorkspaceCreate,
     handler: async (params, context) => {
+      if (params.projectGroupId === THREAD_HOME_REQUEST && context.clientKind === 'mobile') {
+        throw new Error('folder_workspace_project_group_not_found')
+      }
       const viewerSupported = terminalImageViewerSupported(context)
       return context.runtime.createFolderWorkspace({
         ...params,

@@ -43,6 +43,7 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
   }
   const initial = useAppStore.getState()
   const intent = watchChatOpenIntent()
+  let delegated = false
   const superseded = () => {
     const current = useAppStore.getState()
     return (
@@ -78,6 +79,8 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
       )
     }
     if (session.structuredSession) {
+      // The structured opener takes over the intent and reports its own failures.
+      delegated = true
       await openChat(session)
       return
     }
@@ -148,7 +151,7 @@ export async function reopenThread(row: SavedThread, cancelled: () => boolean) {
       () => !cancelled() && !intent.moved()
     )
   } catch (error) {
-    if (!superseded()) {
+    if (delegated || !superseded()) {
       throw error
     }
   } finally {
