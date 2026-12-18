@@ -219,7 +219,7 @@ export function installSecondaryFullWindowInputRouting(
       return
     }
     event.preventDefault()
-    contents.send('terminal:zoom', zoomDirection)
+    contents.send('terminal:zoom', zoomDirection, 'wheel')
   })
 
   return () => {

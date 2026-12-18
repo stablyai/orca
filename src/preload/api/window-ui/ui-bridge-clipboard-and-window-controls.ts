@@ -95,9 +95,14 @@ export const uiClipboardAndWindowControlsApi = {
   replyAgentPaneActivity: (reply: AgentPaneActivityReply): void => {
     ipcRenderer.send('ui:agentPaneActivityReply', reply)
   },
-  onTerminalZoom: (callback: (direction: 'in' | 'out' | 'reset') => void): (() => void) => {
-    const listener = (_event: Electron.IpcRendererEvent, direction: 'in' | 'out' | 'reset') =>
-      callback(direction)
+  onTerminalZoom: (
+    callback: (direction: 'in' | 'out' | 'reset', source?: 'wheel') => void
+  ): (() => void) => {
+    const listener = (
+      _event: Electron.IpcRendererEvent,
+      direction: 'in' | 'out' | 'reset',
+      source?: unknown
+    ) => callback(direction, source === 'wheel' ? 'wheel' : undefined)
     return subscribeToIpc('terminal:zoom', listener)
   },
   readClipboardText: (options?: ReadClipboardTextOptions): Promise<string> =>

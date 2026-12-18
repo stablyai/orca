@@ -241,6 +241,6 @@ export function installMainWindowShortcutRouting(args: {
       return
     }
     event.preventDefault()
-    mainWindow.webContents.send('terminal:zoom', zoomDirection)
+    mainWindow.webContents.send('terminal:zoom', zoomDirection, 'wheel')
   })
 }

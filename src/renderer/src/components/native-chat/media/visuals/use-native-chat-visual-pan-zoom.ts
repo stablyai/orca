@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { getPinchZoomFactor } from '../../../editor/viewer-viewport/image-viewer-zoom'
 import { clampArtifactZoom } from '../../../artifacts/artifact-zoom'
-import {
-  claimNativeChatVisualWheelZoom,
-  enterNativeChatVisual
-} from './native-chat-visual-wheel-zoom-claim'
+import { enterNativeChatVisual } from './native-chat-visual-pointer'
 
 type Point = { x: number; y: number }
 
@@ -45,9 +42,10 @@ export function useNativeChatVisualPanZoom({
   onPointerMove: (event: React.PointerEvent<HTMLDivElement>) => void
   onPointerUp: (event: React.PointerEvent<HTMLDivElement>) => void
   /** Ctrl+wheel or pinch reported from inside the frame, at an unscaled point in the frame's box. */
-  zoomAtPagePoint: (deltaY: number, deltaMode: number, page: Point) => void
+  zoomAtFramePoint: (deltaY: number, deltaMode: number, point: Point) => void
 } {
   const viewportRef = useRef<HTMLDivElement | null>(null)
+  const hoveredRef = useRef(false)
   const overlayRef = useRef<HTMLDivElement | null>(null)
   const [width, setWidth] = useState(0)
   // Stored as a page point so button zooms keep the same spot centered without adjusting state.
@@ -70,14 +68,16 @@ export function useNativeChatVisualPanZoom({
     }
     const observer = new ResizeObserver(() => setWidth(viewport.clientWidth))
     observer.observe(viewport)
-    // Lets app zoom commands wait for this visual's claim on a Ctrl+wheel over it.
+    // App wheel-zoom commands yield to the visual under the pointer; frame zoom requests need it there.
     let leave: (() => void) | null = null
     const onEnter = (): void => {
+      hoveredRef.current = true
       if (leave === null) {
         leave = enterNativeChatVisual()
       }
     }
     const onLeave = (): void => {
+      hoveredRef.current = false
       leave?.()
       leave = null
     }
@@ -94,7 +94,6 @@ export function useNativeChatVisualPanZoom({
   // Zoom keeping `page` (unscaled page coordinates) under the same viewport point. Stable: reads only refs.
   const zoomAtPagePoint = useCallback(
     (deltaY: number, deltaMode: number, page: Point): { zoom: number; focus: Point } => {
-      claimNativeChatVisualWheelZoom()
       const latest = latestRef.current
       const next = clampArtifactZoom(
         latest.zoom * getPinchZoomFactor(deltaY, deltaMode),
@@ -142,12 +141,22 @@ export function useNativeChatVisualPanZoom({
     return () => overlay.removeEventListener('wheel', onWheel)
   }, [overlayActive, zoomAtPagePoint])
 
+  // A visual's scripts can post zoom requests at will; honor them only under the real pointer.
+  const zoomAtFramePoint = useCallback(
+    (deltaY: number, deltaMode: number, point: Point): void => {
+      if (hoveredRef.current) {
+        zoomAtPagePoint(deltaY, deltaMode, point)
+      }
+    },
+    [zoomAtPagePoint]
+  )
+
   return {
     viewportRef,
     overlayRef,
     offset,
     dragging,
-    zoomAtPagePoint,
+    zoomAtFramePoint,
     onPointerDown: (event) => {
       if (event.button !== SECONDARY_BUTTON) {
         return

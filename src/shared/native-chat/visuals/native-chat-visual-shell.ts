@@ -74,7 +74,7 @@ export const nativeChatVisualGuestTheme = (
   colorScheme: theme.colorScheme
 })
 
-function bootstrapScript(channel: string): string {
+function bootstrapScript(channel: string, hostZoom: boolean): string {
   const constants = JSON.stringify({
     channel,
     size: NATIVE_CHAT_VISUAL_SIZE_TYPE,
@@ -84,6 +84,7 @@ function bootstrapScript(channel: string): string {
     pong: NATIVE_CHAT_VISUAL_PONG_TYPE,
     scroll: NATIVE_CHAT_VISUAL_READER_SCROLL_TYPE,
     zoom: NATIVE_CHAT_VISUAL_ZOOM_TYPE,
+    hostZoom,
     maxHeight: NATIVE_CHAT_VISUAL_MAX_HEIGHT
   })
   // Check wheel boundaries before default scrolling, then honor visual handlers that cancel the event.
@@ -161,7 +162,7 @@ window.addEventListener('wheel', function (event) {
   }, 0)
 }, { capture: true, passive: true })
 // Ctrl+wheel and trackpad pinch zoom this visual at the pointer, in viewport (not document) coordinates: the host scales the frame box.
-window.addEventListener('wheel', function (event) {
+if (C.hostZoom) window.addEventListener('wheel', function (event) {
   if (!event.ctrlKey || !event.deltaY) return
   event.preventDefault()
   send({ type: C.zoom, deltaY: event.deltaY, deltaMode: event.deltaMode, x: event.clientX, y: event.clientY })
@@ -237,6 +238,8 @@ export function buildNativeChatVisualDocument(args: {
   theme: NativeChatVisualTheme
   /** Only true when no local host images were resolved for this page; defaults false (fail-closed). */
   allowExternalOrigins?: boolean
+  /** The host zooms this visual on Ctrl+wheel/pinch; hosts that don't relay `orca-visual-zoom` leave it to the platform. */
+  hostZoom?: boolean
 }): string {
   const scheme = args.theme.colorScheme === 'dark' ? 'dark' : 'light'
   const allowExternal = args.allowExternalOrigins === true
@@ -254,7 +257,7 @@ ${INERT_BASE}
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <style id="orca-visual-theme">${nativeChatVisualThemeCss(args.theme)}</style>
 <style>${BASE_CSS}</style>
-${scriptOpen}${bootstrapScript(args.channel)}</script>
+${scriptOpen}${bootstrapScript(args.channel, args.hostZoom === true)}</script>
 </head>
 ${args.html}`
 }

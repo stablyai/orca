@@ -97,7 +97,8 @@ export function NativeChatVisualFrame({
         html: visual.html,
         channel,
         theme: themeRef.current,
-        allowExternalOrigins
+        allowExternalOrigins,
+        hostZoom: true
       })
     }
   }, [allowExternalOrigins, visual.html])
@@ -107,7 +108,7 @@ export function NativeChatVisualFrame({
     overlayRef,
     offset,
     dragging,
-    zoomAtPagePoint,
+    zoomAtFramePoint,
     onPointerDown,
     onPointerMove,
     onPointerUp
@@ -162,7 +163,7 @@ export function NativeChatVisualFrame({
         return
       }
       if (message.kind === 'zoom') {
-        zoomAtPagePoint(message.deltaY, message.deltaMode, { x: message.x, y: message.y })
+        zoomAtFramePoint(message.deltaY, message.deltaMode, { x: message.x, y: message.y })
         return
       }
       if (message.kind === 'reader-scroll') {
@@ -199,7 +200,7 @@ export function NativeChatVisualFrame({
         clearTimeout(deferred)
       }
     }
-  }, [built.channel, zoomAtPagePoint])
+  }, [built.channel, zoomAtFramePoint])
 
   // A frame rebuilt for a new revision, hidden, or unmounted owes no answer.
   useEffect(
