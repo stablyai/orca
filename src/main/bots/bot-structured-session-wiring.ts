@@ -99,6 +99,7 @@ export function botStructuredSessionWiring(
     | 'prepareSessionLaunch'
     | 'onProviderSwitched'
     | 'resolveDefaultTargetSelection'
+    | 'configuredPermissionMode'
     | 'turnContext'
     | 'readOnlySession'
     | 'quietTurnEnd'

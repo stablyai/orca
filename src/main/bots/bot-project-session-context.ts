@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import type { NewChatPermissionSettings } from '../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
 import { botHomeOfSession } from '../../shared/bots/bot-home-of'
 import type { Bot } from '../../shared/bot-types'
@@ -19,9 +20,10 @@ import type { BotProjectRuntimeEnvStore } from './bot-project-runtime-env'
 export type BotSessionStore = BotProjectRuntimeEnvStore & {
   getBots?: () => readonly Bot[]
   getRepos: () => readonly Repo[]
-  getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] & {
-    agentWorkspaceTrustEnabled?: boolean
-  }
+  getSettings?: () => Parameters<typeof botEffectiveLaunchOptions>[0] &
+    NewChatPermissionSettings & {
+      agentWorkspaceTrustEnabled?: boolean
+    }
 }
 
 const MAX_PROJECT_INSTRUCTIONS_BYTES = 32_768

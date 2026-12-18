@@ -7,6 +7,7 @@ import { parseRelayedWslHostEnvironmentId } from '../../../../shared/remote-runt
 import { prepareBrowserClientHostPlacement } from '../../../browser/client-hosts/lifecycle/browser-client-host-placement-preparation'
 import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtime-environment-manual-disconnect'
 import { getRuntimeEnvironmentStatus } from '../status/runtime-environment-status-probe'
+import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
 
 const RELAYED_WSL_HOST_PLACEMENT = Object.freeze({ kind: 'server' as const })
 
@@ -27,8 +28,12 @@ export async function prepareRuntimeEnvironmentBrowserPlacement(
   }
   const initialEnvironment = await resolveEnvironment(userDataPath, args.selector)
   requireConnected(initialEnvironment.id)
-  const { closePairedRuntimeBrowserClientHostEnvironment, startPairedRuntimeBrowserClientHost } =
-    await import('../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime')
+  // A paired host's pages are this desktop's guests, so the hub owns their sessions.
+  const [{ closePairedRuntimeBrowserClientHostEnvironment, startPairedRuntimeBrowserClientHost }] =
+    await Promise.all([
+      import('../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'),
+      loadBrowserHub()
+    ])
   const placement = await prepareBrowserClientHostPlacement({
     selector: initialEnvironment.id,
     expectedPairingRevision: args.expectedPairingRevision,
