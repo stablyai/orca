@@ -10,13 +10,20 @@ import { lazyZodSchema, unwrapLazyZodSchema } from '../../schema/lazy-zod-schema
 
 const NEXT = PLUGIN_MANIFEST_V2_SINCE
 
-export type PluginImageKind = 'icon' | 'cover' | 'screenshot' | 'theme-background'
+export type PluginImageKind =
+  | 'icon'
+  | 'cover'
+  | 'screenshot'
+  | 'theme-background'
+  | 'theme-composer'
 
 type PluginImageRule = {
   formats: readonly PluginImageFormat[]
   maxBytes: number
   minWidth: number
   minHeight: number
+  maxWidth?: number
+  maxHeight?: number
   square?: boolean
 }
 
@@ -42,6 +49,14 @@ export const PLUGIN_IMAGE_RULES: Record<PluginImageKind, PluginImageRule> = {
     maxBytes: 2048 * 1024,
     minWidth: 640,
     minHeight: 360
+  },
+  'theme-composer': {
+    formats: ['png', 'webp'],
+    maxBytes: 256 * 1024,
+    minWidth: 1,
+    minHeight: 1,
+    maxWidth: 2048,
+    maxHeight: 256
   }
 }
 export const PLUGIN_SCREENSHOT_LIMIT = 6
@@ -62,6 +77,13 @@ export function pluginImageRuleError(
   }
   if (info.width < rule.minWidth || info.height < rule.minHeight) {
     return `${kind} must be at least ${rule.minWidth}×${rule.minHeight}`
+  }
+  if (
+    rule.maxWidth &&
+    rule.maxHeight &&
+    (info.width > rule.maxWidth || info.height > rule.maxHeight)
+  ) {
+    return `${kind} must be at most ${rule.maxWidth}×${rule.maxHeight}`
   }
   if (rule.square && info.width !== info.height) {
     return `${kind} must be square`

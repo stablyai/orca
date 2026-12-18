@@ -159,6 +159,31 @@ An app theme may add one image painted behind the window's translucent surfaces:
   in one tab stays opaque.
 - Orca releases without background images ignore the field (`validate:plugin` on them reports it).
 
+### Native chat composer decoration
+
+An app theme can put a non-interactive image strip along the top edge of the docked message
+box. The strip moves with the composer, independent of the window background and its opacity.
+It uses the `data` profile and has no access to the draft.
+
+```json
+{
+  "base": "dark",
+  "tokens": { "--background": "#1b1430", "--foreground": "#e8e0ff" },
+  "composerDecoration": {
+    "path": "images/ridge.webp",
+    "spritePath": "images/sleigh.png"
+  }
+}
+```
+
+- Both files must be static PNG or WebP images inside the plugin, at most 2048×256 and
+  256 KiB each. Transparent pixels let the chat show through.
+- `path` tiles horizontally at 24–40 CSS pixels high. Make its left and right edges meet.
+- `spritePath` is optional. A single image (4:1 recommended) moves across the strip from
+  left to right. Reduced motion keeps it centered. Reduce Visual Effects hides the strip.
+- A joined tray or usage card takes precedence. The strip also stays out of compact panes,
+  launch prompts and queued-message edits. Missing artwork never blocks typing.
+
 ## Terminal themes
 
 ```json

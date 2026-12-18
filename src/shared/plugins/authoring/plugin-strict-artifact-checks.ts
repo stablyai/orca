@@ -48,14 +48,19 @@ function iconSvgErrors(read: PluginArtifactTextReader, themeText: string | null)
   })
 }
 
-// Why: Orca skips a missing background image silently at runtime, so authors hear about it here.
-function themeBackgroundErrors(read: PluginArtifactTextReader, themeText: string | null): string[] {
+// Why: Orca skips missing theme art silently at runtime, so authors hear about it here.
+function themeMediaErrors(read: PluginArtifactTextReader, themeText: string | null): string[] {
   if (themeText === null) {
     return []
   }
   try {
-    const background = parsePluginAppThemeArtifact(themeText, 'strict').background
-    return [background?.path, background?.videoPath].flatMap((path) =>
+    const { background, composerDecoration } = parsePluginAppThemeArtifact(themeText, 'strict')
+    return [
+      background?.path,
+      background?.videoPath,
+      composerDecoration?.path,
+      composerDecoration?.spritePath
+    ].flatMap((path) =>
       path !== undefined && read(path) === null ? [`${path}: file not found`] : []
     )
   } catch {
@@ -146,15 +151,15 @@ export function strictPluginArtifactErrors(
       (error) => `contributes.iconThemes "${theme.id}" (${theme.path}): ${error}`
     )
   )
-  const backgroundErrors = c.themes.flatMap((theme) =>
-    themeBackgroundErrors(read, read(theme.path)).map(
+  const mediaErrors = c.themes.flatMap((theme) =>
+    themeMediaErrors(read, read(theme.path)).map(
       (error) => `contributes.themes "${theme.id}" (${theme.path}): ${error}`
     )
   )
   return [
     ...themeErrors,
     ...svgErrors,
-    ...backgroundErrors,
+    ...mediaErrors,
     ...packErrors,
     ...syntaxErrors,
     ...vmRecipeErrors

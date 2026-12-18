@@ -224,6 +224,7 @@ export function NativeChatComposerField({
   const card = useRef<HTMLDivElement>(null)
   const joined = useNativeChatDockJoinedCard('composer')
   const joinedCard = docked ? joined : null
+  const showArt = docked && joinedCard === null && notices.length === 0
 
   return (
     <div
@@ -260,6 +261,7 @@ export function NativeChatComposerField({
             className="mb-1.5"
           />
           {joinedCard}
+          {showArt && <div aria-hidden="true" className="native-chat-composer-decoration" />}
           <div
             ref={card}
             data-native-chat-dock-pinned={launch ? undefined : ''}

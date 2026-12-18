@@ -3,7 +3,7 @@ import {
   PLUGIN_IMAGE_SCHEME,
   parsePluginImageUrl
 } from '../../../shared/plugins/images/plugin-image-url'
-import { pluginThemeBackgroundFile } from '../contributions/plugin-theme-background-image'
+import { pluginThemeMediaFile } from '../contributions/plugin-theme-background-image'
 import { readCheckedPluginImage, type CheckedPluginImage } from './plugin-image-read'
 import { readCheckedPluginThemeVideo } from './plugin-theme-video-read'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
@@ -25,7 +25,7 @@ function isCurrentContent(plugin: ValidDiscoveredPlugin, contentHash: string): b
   return contentHash === (plugin.isDev ? 'dev' : plugin.contentHash)
 }
 
-/** An installed plugin's declared image or theme background, re-checked on every read like at install. */
+/** An installed plugin's declared image or theme media, re-checked on every read. */
 async function readInstalledImage(
   plugin: ValidDiscoveredPlugin,
   contentHash: string,
@@ -40,13 +40,13 @@ async function readInstalledImage(
   if (declared) {
     return readCheckedPluginImage(plugin.rootDir, declared.kind, declared.path)
   }
-  const themeBackground = await pluginThemeBackgroundFile(plugin, slot)
-  if (!themeBackground) {
+  const media = await pluginThemeMediaFile(plugin, slot)
+  if (!media) {
     return null
   }
-  return themeBackground.video
-    ? readCheckedPluginThemeVideo(plugin.rootDir, themeBackground.path)
-    : readCheckedPluginImage(plugin.rootDir, 'theme-background', themeBackground.path)
+  return media.kind === 'video'
+    ? readCheckedPluginThemeVideo(plugin.rootDir, media.path)
+    : readCheckedPluginImage(plugin.rootDir, media.kind, media.path)
 }
 
 export function createPluginImageRequestHandler(
