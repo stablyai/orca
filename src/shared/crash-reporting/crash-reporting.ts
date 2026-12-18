@@ -205,7 +205,8 @@ export function formatCrashReportText(
     ],
     report,
     notes,
-    diagnosticBundle
+    diagnosticBundle,
+    report
   )
 }
 
@@ -214,12 +215,16 @@ export function formatCrashReportTextWithHeader(
   header: string[],
   report: Pick<CrashReportRecord, 'details' | 'breadcrumbs'>,
   notes?: string,
-  diagnosticBundle?: CrashReportDiagnosticBundle
+  diagnosticBundle?: CrashReportDiagnosticBundle,
+  // The desktop's exit-code and minidump signature; a phone's report has neither.
+  signatureSubject?: Parameters<typeof appendCrashReportSignatureLines>[1]
 ): string {
   const lines = ['[Crash Report]', '', ...header]
 
   appendUserNotesLines(lines, notes)
-  appendCrashReportSignatureLines(lines, report)
+  if (signatureSubject) {
+    appendCrashReportSignatureLines(lines, signatureSubject)
+  }
   appendBoundaryAttributionLines(lines, report.details)
   appendDiagnosticBundleLines(lines, diagnosticBundle, sanitizeCrashReportString)
 
