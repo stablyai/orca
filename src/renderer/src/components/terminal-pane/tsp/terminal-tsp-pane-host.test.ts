@@ -93,12 +93,14 @@ describe('TerminalTspPaneHost', () => {
     expect(order).toEqual(['hello', 'da1', 'hello', 'da1'])
   })
 
-  it('refuses a successor hello however it is spelled or chunked while the setting is off', async () => {
+  it('refuses a successor hello however it is spelled, chunked or versioned while the setting is off', async () => {
     const successors = [
       // JSON escape for the `l`s.
       `\x1b_tsp;q;{"q":"he\\u006c\\u006co","v":[1]}\x1b\\`,
       // Split across two chunks, so neither part names hello.
-      `\x1b_tsp;q;c=h;m=1;{"q":"hel\x1b\\\x1b_tsp;q;c=h;lo","v":[1]}\x1b\\`
+      `\x1b_tsp;q;c=h;m=1;{"q":"hel\x1b\\\x1b_tsp;q;c=h;lo","v":[1]}\x1b\\`,
+      // A protocol version this host does not speak.
+      `\x1b_tsp;q;{"q":"hello","v":[2]}\x1b\\`
     ]
     for (const successor of successors) {
       const { terminal, order, host, enabled } = setup()

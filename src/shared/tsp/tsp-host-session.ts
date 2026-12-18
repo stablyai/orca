@@ -230,11 +230,11 @@ export class TspHostSession implements TspHostSessionView {
     }
     this.#active = true
     if (query.q === 'hello') {
-      if (!query.v.includes(TSP_VERSION)) {
-        return
-      }
       if (this.#options.admitProgram?.() === false) {
         return this.reset()
+      }
+      if (!query.v.includes(TSP_VERSION)) {
+        return
       }
       this.#setProgram({ app: query.app, version: query.ver, features: query.features })
       const { term, kinds, features } = this.#options
