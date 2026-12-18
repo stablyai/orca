@@ -2214,7 +2214,7 @@ body[data-modal-overlay-open]
 }
 
 /* Keep live status updates on a thin layer instead of repainting the bottom workspace tile. */
-.app-layout[data-has-active-workspace] > [data-orca-status-bar] {
+.app-layout > [data-orca-status-bar] {
   will-change: opacity;
 }
 
@@ -2264,8 +2264,14 @@ html.native-shell .app-layout {
   height: 100%;
 }
 
+/* On Landing, keep the status bar's stacking order without allocating a separate layer. */
+html.native-shell .app-layout[data-landing] > [data-orca-status-bar] {
+  will-change: auto;
+  isolation: isolate;
+}
+
 /* Sharing the page's tiles relies on a non-scrolling native shell with no positioned ancestors. */
-html.native-shell .app-shell-frame > [data-floating-terminal-toggle],
+html.native-shell .app-layout[data-landing] > .app-shell-frame > [data-floating-terminal-toggle],
 html.native-shell body > .status-bar-change-notice-card {
   position: absolute;
 }
