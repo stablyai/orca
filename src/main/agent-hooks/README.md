@@ -116,8 +116,8 @@ Claude chats (bots included) don't use the hook script: their launch registers C
 included, carry the chat's `workspaceId` and `chatId`, and honour `deny` with the same 6 s budget.
 Other chat agents (Codex, ACP agents, pi) report from the chat's saved tool calls
 (`plugins/hooks/chat-tool-plugin-hooks.ts`): `before` once a call is seen running, `after` once it
-finishes, or both at once for a call first written already finished; history (catch-up, forks,
-crash recovery) is never reported.
+finishes, or both at once for a call first seen already finished, each once; history (catch-up,
+a replaced timeline, forks, crash recovery) is never reported.
 
 SSH and WSL agents post to a relay on their host, which answers locally and forwards status
 only, so their tool calls are not hooked yet.
