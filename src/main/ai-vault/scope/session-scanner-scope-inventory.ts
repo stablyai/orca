@@ -11,6 +11,7 @@ import type { CwdBucketLayout } from './session-cwd-bucket-layouts'
 import type { FileWithMtime } from '../session-scanner-types'
 import {
   cachedProjectDirCwd,
+  hasMixedProjectCwds,
   cwdBucketScopePrefixes,
   listProjectDirs,
   collectBucketFiles,
@@ -19,12 +20,12 @@ import {
 } from './session-scanner-scope-discovery'
 
 const TRANSCRIPT_EXTENSIONS = new Set(['.jsonl'])
+type BucketMatch = 'confirmed' | 'moved' | 'shared' | 'unknown'
 export type CwdBucketInventory = {
   layout: CwdBucketLayout
   // With no recency pass behind it, files a cwd probe can't place are kept for the parse to decide.
   scopeOnly: boolean
-  // Unverified buckets need a per-session cwd check after parsing.
-  directories: { paths: string[]; unverified: boolean }[]
+  directories: { directory: string; paths: string[]; match: BucketMatch }[]
   issues: { before: number; issue: AiVaultScanIssue }[]
 }
 
@@ -92,15 +93,25 @@ export async function inventoryCwdBucketFiles(
       )
       for (const directory of directories) {
         await yieldScanInventory(index++, args.signal)
-        let unverified = false
+        let match: BucketMatch = 'confirmed'
         if (layout.agent === 'claude') {
           const cwd = await cachedProjectDirCwd(directory, record, layout.agent, args.signal)
           if (!inScope(cwd, directory)) {
-            // A moved transcript still starts with its old cwd; the parser can find its new one.
-            if (!args.scopeOnly && (!cwd || claudeProjectBuckets(cwd).has(basename(directory)))) {
+            const bucket = basename(directory)
+            if (cwd && !claudeProjectBuckets(cwd).has(bucket)) {
+              // A moved transcript can start at its old cwd.
+              match = 'moved'
+            } else if (
+              prefixes.has(bucket.toLowerCase()) ||
+              (!args.scopeOnly &&
+                (await hasMixedProjectCwds(directory, record, layout.agent, args.signal)))
+            ) {
+              match = 'shared'
+            } else if (args.scopeOnly) {
+              match = 'unknown'
+            } else {
               continue
             }
-            unverified = true
           }
         }
         const paths: string[] = []
@@ -116,7 +127,7 @@ export async function inventoryCwdBucketFiles(
           throwIfAiVaultScanCancelled(args.signal)
           recordRefusal(record, directory, err, layout.agent)
         }
-        inventory.directories.push({ paths, unverified })
+        inventory.directories.push({ directory, paths, match })
       }
     } finally {
       close()
@@ -135,26 +146,46 @@ export async function selectCwdBucketFiles(
 ): Promise<FileWithMtime[]> {
   const { layout } = inventory
   const collected = new Map<string, FileWithMtime>()
-  // Bounded apart so files the parse may reject never push out ones already known to be in scope.
   const unverified = new Map<string, FileWithMtime>()
+  const supplemental = new Map<string, FileWithMtime>()
+  const targets = {
+    confirmed: collected,
+    moved: unverified,
+    shared: inventory.scopeOnly ? unverified : supplemental,
+    unknown: unverified
+  }
   const record: IssueSink = (issue) => recordSessionScanIssue(args.issues, issue)
   const inScope = createAiVaultScopeCwdMatcher(args.scopePaths)
+  // A dedicated workspace scan already admits every unknown file until the budget fills.
+  const crowded =
+    inventory.scopeOnly &&
+    inventory.directories.reduce(
+      (total, dir) => total + (dir.match === 'confirmed' ? 0 : dir.paths.length),
+      0
+    ) > args.limit
   let issueIndex = 0
   for (let index = 0; index <= inventory.directories.length; index++) {
     await yieldScanInventory(index, args.signal)
     while (inventory.issues[issueIndex]?.before === index) {
       record(inventory.issues[issueIndex++].issue)
     }
-    const directory = inventory.directories[index]
-    if (!directory) {
+    const bucket = inventory.directories[index]
+    if (!bucket) {
       break
     }
+    const { match } = bucket
+    const reserve =
+      crowded &&
+      match !== 'confirmed' &&
+      (match !== 'unknown' ||
+        (await hasMixedProjectCwds(bucket.directory, record, layout.agent, args.signal)))
     await collectBucketFiles({
-      paths: directory.paths,
+      paths: bucket.paths,
       agent: layout.agent,
       inScope: layout.agent !== 'claude' ? inScope : undefined,
       issues: record,
-      collected: directory.unverified ? unverified : collected,
+      collected: targets[match],
+      ...(reserve ? { supplemental } : {}),
       ...(inventory.scopeOnly ? { unknown: unverified } : {}),
       limit: args.limit,
       excludedFilePaths: args.excludedFilePaths,
@@ -163,7 +194,17 @@ export async function selectCwdBucketFiles(
   }
   inventory.directories.length = 0
   inventory.issues.length = 0
-  return [...collected.values(), ...unverified.values()].sort(
-    (left, right) => right.mtimeMs - left.mtimeMs
-  )
+  const newestFirst = (left: FileWithMtime, right: FileWithMtime): number =>
+    right.mtimeMs - left.mtimeMs
+  // Only use spare parse slots so a shared bucket can never displace a previous result.
+  const selected = [...collected.values(), ...unverified.values()]
+  for (const file of [...supplemental.values()].sort(newestFirst)) {
+    if (selected.length >= 2 * args.limit) {
+      break
+    }
+    if (!unverified.has(file.path)) {
+      selected.push(file)
+    }
+  }
+  return selected.sort(newestFirst)
 }

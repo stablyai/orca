@@ -16,6 +16,7 @@ import {
   toWindowsWslUncPathSpellings
 } from '../../../shared/file-access/wsl-paths'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
+import { BoundedMap } from '../../../shared/collections/bounded-map'
 import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
 import type { FileWithMtime } from '../session-scanner-types'
 import { extractString } from '../../../shared/text/trimmed-string'
@@ -27,11 +28,12 @@ import { noteAiVaultScanFileFound } from '../scan-lifecycle/ai-vault-scan-progre
 // Limit representative probing when a bucket contains transcripts without cwd records.
 const REPRESENTATIVE_CWD_LINE_LIMIT = 200
 const REPRESENTATIVE_FILE_LIMIT = 3
+const MIXED_CWD_PROBE_BYTES = 8 * 1024
 const TRANSCRIPT_EXTENSIONS = new Set(['.jsonl'])
 
 // Bucket encodings are lossy; retain Claude’s cache and verify other transcripts individually.
-const PROJECT_DIR_CWD_CACHE_MAX = 2048
-const projectDirCwdCache = new Map<string, string>()
+type ProjectDirSample = { cwd: string; remaining: string[]; mixed: boolean }
+const projectDirCwdCache = new BoundedMap<string, ProjectDirSample>({ maxEntries: 2048 })
 export type IssueSink = (issue: AiVaultScanIssue, error?: unknown) => void
 
 export function resetProjectDirCwdCacheForTests(): void {
@@ -57,23 +59,19 @@ export async function cachedProjectDirCwd(
   signal?: AbortSignal
 ): Promise<string | null> {
   const cached = projectDirCwdCache.get(projectDir)
-  if (cached !== undefined) {
-    // Refresh recency so hot in-scope dirs outlive one-off ones at the cap.
-    projectDirCwdCache.delete(projectDir)
-    projectDirCwdCache.set(projectDir, cached)
-    return cached
+  if (cached) {
+    return cached.cwd
   }
-  const cwd = await readProjectDirCwd(projectDir, issues, agent, signal)
-  if (cwd) {
-    if (projectDirCwdCache.size >= PROJECT_DIR_CWD_CACHE_MAX) {
-      const oldest = projectDirCwdCache.keys().next()
-      if (!oldest.done) {
-        projectDirCwdCache.delete(oldest.value)
-      }
+  const files = await newestTranscriptsInDir(projectDir, issues, agent, signal)
+  for (const [index, file] of files.entries()) {
+    const cwd = await readFirstCwd(file, issues, agent, signal)
+    if (!cwd) {
+      continue
     }
-    projectDirCwdCache.set(projectDir, cwd)
+    projectDirCwdCache.set(projectDir, { cwd, remaining: files.slice(index + 1), mixed: false })
+    return cwd
   }
-  return cwd
+  return null
 }
 
 export function cwdBucketScopePrefixes(
@@ -131,20 +129,26 @@ export async function listProjectDirs(
     .map((entry) => join(rootDir, entry.name))
 }
 
-async function readProjectDirCwd(
+// Only probe the rest of the bounded sample before rejecting a bucket on one session's cwd.
+export async function hasMixedProjectCwds(
   projectDir: string,
   issues: IssueSink,
   agent: AiVaultAgent,
   signal?: AbortSignal
-): Promise<string | null> {
-  const files = await newestTranscriptsInDir(projectDir, issues, agent, signal)
-  for (const file of files.slice(0, REPRESENTATIVE_FILE_LIMIT)) {
-    const cwd = await readFirstCwd(file, issues, agent, signal)
-    if (cwd) {
-      return cwd
+): Promise<boolean> {
+  const sample = projectDirCwdCache.get(projectDir)
+  if (!sample) {
+    return false
+  }
+  for (const file of sample.remaining) {
+    const cwd = await readFirstCwd(file, issues, agent, signal, MIXED_CWD_PROBE_BYTES)
+    if (cwd && cwd !== sample.cwd) {
+      sample.mixed = true
+      break
     }
   }
-  return null
+  sample.remaining.length = 0
+  return sample.mixed
 }
 
 async function newestTranscriptsInDir(
@@ -189,9 +193,11 @@ async function readFirstCwd(
   filePath: string,
   issues: IssueSink,
   agent: AiVaultAgent,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  byteLimit?: number
 ): Promise<string | null> {
-  const input = openTranscriptReadStream(filePath, { encoding: 'utf-8' }, 'scan', signal)
+  const end = byteLimit === undefined ? undefined : byteLimit - 1
+  const input = openTranscriptReadStream(filePath, { encoding: 'utf-8', end }, 'scan', signal)
   const lines = createInterface({ input, crlfDelay: Infinity })
   let read = 0
   try {
@@ -224,6 +230,7 @@ export async function collectBucketFiles(args: {
   inScope?: ReturnType<typeof createAiVaultScopeCwdMatcher>
   issues: IssueSink
   collected: Map<string, FileWithMtime>
+  supplemental?: Map<string, FileWithMtime>
   // Files whose first lines name no cwd go here, bounded on their own, instead of being dropped.
   unknown?: Map<string, FileWithMtime>
   limit: number
@@ -256,12 +263,16 @@ export async function collectBucketFiles(args: {
         dev: fileStat.dev,
         ino: fileStat.ino
       })
-      addBoundedFile(collected, args.limit, {
+      const file = {
         path,
         mtimeMs: fileStat.mtimeMs,
         modifiedAt: fileStat.mtime.toISOString(),
         sizeBytes: fileStat.size
-      })
+      }
+      addBoundedFile(collected, args.limit, file)
+      if (args.supplemental) {
+        addBoundedFile(args.supplemental, args.limit, file)
+      }
     } catch (err) {
       throwIfAiVaultScanCancelled(args.signal)
       args.issues({ agent: args.agent, path, ...scanIssueTextFromError(err) })
