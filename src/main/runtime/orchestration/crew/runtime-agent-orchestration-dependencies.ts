@@ -16,6 +16,12 @@ import type {
 
 export abstract class OrcaRuntimeWithAgentOrchestrationDependencies extends OrcaRuntimeWithPersonSessionTabWrites {
   abstract retrySleptMailboxWakes(): void
+  /** Mail arrived while a terminal was not taking input: retry eligibility on a bounded schedule. */
+  protected abstract armParkedMailProbe(
+    ptyId: string,
+    handle: string,
+    reservedTypes?: ReadonlySet<string>
+  ): void
   /** Whether a shell, not the pane's agent, is in front; see OrchestrationMailboxDeliveryTarget. */
   protected abstract mailForegroundShellProbe(ptyId: string): ForegroundShellProbe | null
   protected abstract requestSleptMailboxWake(
