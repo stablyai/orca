@@ -61,35 +61,39 @@ export function createNativeChatSteerChordPreviewHook({
     const [chord, setChord] = useState<'up' | 'down' | 'held'>('up')
     const phaseRef = useRef<'up' | 'down' | 'held'>('up')
     const spentRef = useRef(false)
-    const [hold] = useState<NativeChatSteerChordHold>(() => ({
-      spent: () => spentRef.current,
-      spend: () => {
-        spentRef.current = true
-      }
-    }))
-    const held = chord === 'held'
-    const steersHead = chordSteersHead && steerHead !== undefined
-    const enabled = alternateSend !== undefined || steersHead
-    const enabledRef = useRef(enabled)
-    useEffect(() => {
-      enabledRef.current = enabled
-      if (!enabled && phaseRef.current !== 'up') {
-        phaseRef.current = 'up'
-        setChord('up')
-      }
-    }, [enabled])
-    useEffect(() => {
-      const element = root.current
-      if (!(element instanceof HTMLElement)) {
-        return
-      }
-      const mac = chordKey === 'Meta'
+    const [{ hold, release }] = useState(() => {
       const release = (): void => {
         if (phaseRef.current !== 'up') {
           phaseRef.current = 'up'
           setChord('up')
         }
       }
+      // A spent hold previews nothing until the modifier is pressed again.
+      const hold: NativeChatSteerChordHold = {
+        spent: () => spentRef.current,
+        spend: () => {
+          spentRef.current = true
+          release()
+        }
+      }
+      return { hold, release }
+    })
+    const held = chord === 'held'
+    const steersHead = chordSteersHead && steerHead !== undefined
+    const enabled = alternateSend !== undefined || steersHead
+    const enabledRef = useRef(enabled)
+    useEffect(() => {
+      enabledRef.current = enabled
+      if (!enabled) {
+        release()
+      }
+    }, [enabled, release])
+    useEffect(() => {
+      const element = root.current
+      if (!(element instanceof HTMLElement)) {
+        return
+      }
+      const mac = chordKey === 'Meta'
       const resetHold = (): void => {
         spentRef.current = false
         release()
@@ -154,7 +158,7 @@ export function createNativeChatSteerChordPreviewHook({
         document.removeEventListener('visibilitychange', onHidden)
         resetHold()
       }
-    }, [root, chordKey])
+    }, [root, chordKey, release])
 
     useEffect(() => {
       if (chord !== 'down') {
@@ -182,9 +186,9 @@ export function createNativeChatSteerChordPreviewHook({
       if (preview === 'steer-queued') {
         steerHead?.()
       } else if (preview) {
-        // Clicking Queue keeps the hold, so Enter on the emptied draft must not steer what was just queued.
+        // Clicking Queue spends the hold, so Enter on the emptied draft must not steer what was just queued.
         if (preview === 'queue') {
-          spentRef.current = true
+          hold.spend()
         }
         sendAlternate()
       }

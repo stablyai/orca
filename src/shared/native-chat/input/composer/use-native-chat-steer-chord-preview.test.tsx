@@ -221,17 +221,21 @@ describe('createNativeChatSteerChordPreviewHook', () => {
     expect(hold.spent()).toBe(false)
   })
 
-  it('spends the hold when the previewed Queue is clicked, but not Steer', () => {
+  it('spends the hold and ends the preview when the previewed Queue is clicked, but not Steer', () => {
     const { root, editor } = createComposerDom()
     const rootRef = { current: root }
     const sendAlternate = vi.fn()
-    const initialProps: { alternateSend: 'queue' | 'steer' } = { alternateSend: 'queue' }
+    const steerHead = vi.fn(() => true)
+    const initialProps: { alternateSend: 'queue' | 'steer'; hasDraft: boolean } = {
+      alternateSend: 'queue',
+      hasDraft: true
+    }
     const { result, rerender } = renderHook(
-      ({ alternateSend }: { alternateSend: 'queue' | 'steer' }) =>
+      ({ alternateSend, hasDraft }: { alternateSend: 'queue' | 'steer'; hasDraft: boolean }) =>
         useSteerChordPreview(
           rootRef,
-          { alternateSend, hasDraft: true, chordSteersHead: true },
-          () => true,
+          { alternateSend, hasDraft, chordSteersHead: !hasDraft },
+          steerHead,
           sendAlternate,
           false,
           'Meta'
@@ -246,17 +250,31 @@ describe('createNativeChatSteerChordPreviewHook', () => {
     })
     expect(result.current.preview).toBe('queue')
     act(() => result.current.runPreview())
+    rerender({ alternateSend: 'queue', hasDraft: false })
     expect(sendAlternate).toHaveBeenCalledTimes(1)
+    expect(result.current.preview).toBeNull()
     expect(result.current.hold.spent()).toBe(true)
+    // Cmd+Enter on the emptied draft while the same hold continues must not steer.
+    act(() => {
+      editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true, repeat: true }))
+    })
+    act(() => {
+      vi.advanceTimersByTime(NATIVE_CHAT_STEER_CHORD_HOLD_MS)
+    })
+    expect(result.current.preview).toBeNull()
+    act(() => result.current.runPreview())
+    expect(steerHead).not.toHaveBeenCalled()
 
     act(() => {
       editor.dispatchEvent(keyEvent('keyup', { key: 'Meta' }))
       editor.dispatchEvent(keyEvent('keydown', { key: 'Meta', metaKey: true }))
     })
-    rerender({ alternateSend: 'steer' })
     act(() => {
       vi.advanceTimersByTime(NATIVE_CHAT_STEER_CHORD_HOLD_MS)
     })
+    expect(result.current.preview).toBe('steer-queued')
+
+    rerender({ alternateSend: 'steer', hasDraft: true })
     expect(result.current.preview).toBe('steer')
     act(() => result.current.runPreview())
     expect(result.current.hold.spent()).toBe(false)
