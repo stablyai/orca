@@ -235,9 +235,11 @@ afterEach(() => {
 describe('useMobileSessionBot cold intent & workspace reset (STA-21488 & STA-21491)', () => {
   it('opens Items when paneKey=bot-items arrives before routeBot/host settles (STA-21488)', () => {
     const handlePanelTap = vi.fn()
+    const setActivePanel = vi.fn()
     mockRouteRequest = { value: 'bot-items' }
     mockRouteBot = null
-    const baseScope = makeBotScope({ worktreeId: 'wt-1', handlePanelTap })
+    const opts = { worktreeId: 'wt-1', canDockPanel: true, handlePanelTap, setActivePanel }
+    const baseScope = makeBotScope(opts)
 
     function SessionHarness({
       scope,
@@ -261,6 +263,7 @@ describe('useMobileSessionBot cold intent & workspace reset (STA-21488 & STA-214
         createElement(SessionHarness, { scope: { ...baseScope }, publishedHost: () => null })
       )
     })
+    expect(setActivePanel).not.toHaveBeenCalled()
     expect(handlePanelTap).toHaveBeenCalledWith(
       'items',
       expect.objectContaining({ at: expect.any(String), restored: '1' })

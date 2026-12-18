@@ -119,8 +119,6 @@ export const MobileSessionContentRow = memo(function MobileSessionContentRow({
           hostId={hostId}
           worktreeId={worktreeId}
           name={worktreeName || ''}
-          itemsOpen={controller.botPanel}
-          itemsSlot={controller.botItemsPageSlot}
           availableWidth={sessionContentRowWidth}
           onRequestClose={() => setActivePanel(null)}
         />

@@ -58,8 +58,6 @@ export function MobileSessionHeader({
     routeBot,
     botStatus,
     itemsOnPhone,
-    activePanel,
-    handlePanelTap,
     openBotPanel,
     terminalResume,
     connState,
@@ -167,7 +165,6 @@ export function MobileSessionHeader({
       {botItems ? (
         <NavBarButton
           icon={botItems.needsYou > 0 ? ItemsNeedYouIcon : ItemsIcon}
-          active={activePanel === 'items'}
           accessibilityLabel={
             botItems.needsYou > 0
               ? t('session.header.itemsNeedYou', 'Items, {{count}} need you', {
@@ -175,10 +172,7 @@ export function MobileSessionHeader({
                 })
               : t('session.header.items', 'Items')
           }
-          // Docked and open, it closes again as the sidebar row does.
-          onPress={press(() =>
-            activePanel === 'items' ? handlePanelTap('items') : openBotPanel({ tab: 'items' })
-          )}
+          onPress={press(() => openBotPanel({ tab: 'items' }))}
         />
       ) : (
         <NavBarButton

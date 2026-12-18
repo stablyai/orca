@@ -16,7 +16,6 @@ import {
   useShowBotItemsPage,
   type BotItemsPageView
 } from './bot-items-page-host'
-import type { BotPanelOpen } from './MobileBotPanel'
 
 /** Whether this screen is the one in front of its stack. */
 function useInFront(): boolean {
@@ -66,24 +65,6 @@ export function MobileBotItemsScreen() {
   // In front, the session's mic beneath serves an item's comment.
   useShowBotItemsPage(key, shown)
   return page
-}
-
-/** The docked page, in the session's side column on a wide screen. */
-export function MobileBotItemsDock(props: {
-  hostId: string
-  worktreeId: string
-  slot?: string
-  open: BotPanelOpen
-  onClose: () => void
-}) {
-  const executionHost = useWorkspaceExecutionHost()
-  const key = botItemsPageKey(props.hostId, props.worktreeId, executionHost, props.slot)
-  return useDrawnPage(key, {
-    open: props.open,
-    close: props.onClose,
-    docked: true,
-    shown: useInFront()
-  })
 }
 
 /** The page as the session last published it. The session republishes as it renders; covered, the page
