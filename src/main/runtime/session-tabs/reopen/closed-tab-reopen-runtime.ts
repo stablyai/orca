@@ -4,7 +4,6 @@ import { OrcaRuntimeWithRelayHostNotices } from '../../construction/orca-runtime
 import type { RuntimeSessionTabsReopenClosedResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
 import type {
-  LayoutCommandRunOptions,
   RuntimeLayoutApplyRun,
   WindowLayoutCommand,
   WindowLayoutCommandFollowUps
@@ -39,7 +38,10 @@ export abstract class OrcaRuntimeWithClosedTabReopen extends OrcaRuntimeWithRela
 
   protected applySplitWorkspaceCommand(
     command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'admit' | 'visibility' | 'onApplied' | 'durable'>
+    run?: Pick<
+      RuntimeLayoutApplyRun,
+      'admit' | 'visibility' | 'onApplied' | 'durable' | 'workspaceHostId'
+    >
   ): Promise<LayoutApplyReply> {
     return this.applyLayoutCommand(
       command,

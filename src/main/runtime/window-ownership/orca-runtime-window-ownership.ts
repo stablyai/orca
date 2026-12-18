@@ -1,14 +1,15 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
-  normalizeExecutionHostId
+  normalizeExecutionHostId,
+  type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
 } from '../../../shared/window-ownership/window-claims'
+import { isWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
 import type { Worktree } from '../../../shared/worktree/types'
-import { onOwnershipItemGone } from '../../persistence/window-ownership-item-gone'
 import { OrcaRuntimeWithClosedTabReopen } from '../session-tabs/reopen/closed-tab-reopen-runtime'
 import { structuredAgentSessionHostTabId } from '../../../shared/agent-session/view/structured-agent-session-host-tab-id'
 import type { FocusEditorTabOptions } from '../client/events/runtime-notifier-contract'
@@ -20,10 +21,7 @@ import { resumeQuitAbortedRuntimeProjection } from '../terminal/surface/main-ter
 import { RemoteServerLayoutManager } from '../workspace-layout/remote-server-layout-client'
 import { createRuntimeWindowOwnershipCatalog } from './runtime-window-ownership-catalog'
 import {
-  prunePendingWorktreesForItemGone,
   prunePendingWorktreesFromScan,
-  watchBotsDisabledForOwnership,
-  watchFallbackOwnershipRows,
   type CatalogBotGroupRef
 } from './runtime-window-ownership-bot-catalog'
 import { WindowOwnershipService } from './window-ownership'
@@ -31,7 +29,13 @@ import { RuntimeSplitWorkspaces } from './runtime-split-workspace-layout'
 import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
 import type { BrowserOwnerWindowTarget } from '../browser/commands/browser-command-contracts'
 import { resolveBrowserTargetOwnerWindowKey } from './browser-target-window-owner'
-import { applyPureClientRemoteLayoutCommand } from './runtime-pure-client-layout-command'
+import { resolvePureClientFallbackWorkspaceIdentity } from './pure-client-workspace-identity'
+import {
+  applyPureClientRemoteLayoutCommand,
+  isPureClientSplitLayoutCommand
+} from './runtime-pure-client-layout-command'
+import { bindWindowOwnershipMembershipWatches } from './runtime-window-ownership-watches'
+import type { WorkspaceIdentityHostHint } from './workspace-identity-resolution'
 import type {
   RuntimeLayoutApplyRun,
   WindowLayoutCommand
@@ -57,7 +61,7 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     sessionHostOf: (key) => this.tryGetWorkspaceSessionHostIdForWorktree(key),
     readPartition: (hostId) => this.getOwnershipLayoutStream().readPartition(hostId),
     remoteLayouts: () => this.remoteServerLayouts,
-    resolveWorkspace: (key) => this.resolveWorkspaceIdentity(key),
+    resolveWorkspace: (key, hostHint) => this.resolveWorkspaceIdentity(key, hostHint),
     apply: (command, run) => this.applySplitWorkspaceCommand(command, run)
   })
   private ownStoreInstallationId: string | undefined
@@ -91,7 +95,8 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     this.remoteServerLayouts.partitions.onExclusionChanged((hostId) =>
       this.getOwnershipLayoutStream().invalidatePartitionExclusion(hostId)
     )
-    this.windowOwnership.groups.resolveLayoutWorkspace = (key) => this.resolveWorkspaceIdentity(key)
+    this.windowOwnership.groups.resolveLayoutWorkspace = (key, hostHint) =>
+      this.resolveWorkspaceIdentity(key, hostHint)
     this.windowOwnership.setPorts({
       layout: {
         publishOwnerChange: (workspaces) => {
@@ -121,59 +126,19 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     for (const pty of this.ptysById.values()) {
       this.onPtyWorkspaceAssigned(pty)
     }
-
-    let stopMembershipWatches: (() => void) | null = null
-    this.windowOwnership.setOnHasClaimsChanged((hasClaims) => {
-      stopMembershipWatches?.()
-      stopMembershipWatches = null
-      if (!hasClaims) {
-        this.pendingCreatedWorktrees.clear()
-        return
-      }
-      const workspaceRows = this.getOwnershipWorkspaceRows()
-      let unsubRows: (() => void) | undefined
-      if (workspaceRows) {
-        unsubRows = workspaceRows.revision.onChange(() => {
-          this.prunePendingCreatedWorktreesFromScan()
-          this.windowOwnership.scheduleMembershipReconcile()
-        })
-        void workspaceRows.ready()
-      } else {
-        unsubRows = watchFallbackOwnershipRows({
-          listResolvedWorktrees: () => this.listResolvedWorktrees(),
-          hasResolvedWorktrees: () => Boolean(this.resolvedWorktrees.peek()),
-          onRefreshed: () => this.prunePendingCreatedWorktreesFromScan(),
-          onScheduleReconcile: () => this.windowOwnership.scheduleMembershipReconcile(),
-          onClientEvent: (listener, options) => this.onClientEvent(listener, options),
-          store: this.store
-        })
-      }
-      const unsubPaired = this.getOwnershipPairedServerRows()?.revision.onChange(() =>
-        this.windowOwnership.scheduleMembershipReconcile()
-      )
-      const unsubGone = onOwnershipItemGone((event) => {
-        prunePendingWorktreesForItemGone(this.pendingCreatedWorktrees, event)
-        this.windowOwnership.itemGone(event)
-      })
-      const unsubBotsOff = watchBotsDisabledForOwnership({
-        onClientEvent: (listener, options) => this.onClientEvent(listener, options),
-        isBotsEnabled: () => this.bots.enabled(),
-        onBotsDisabled: () => {
-          void this.windowOwnership.dropAllBotClaims()
-        }
-      })
-      // S5 prunes and §3.4's chip rebroadcast run after layout writes, only while windows hold claims.
-      const onCommitted = (): void => this.windowOwnership.groups.noteLayoutCommitted()
-      const unsubLayout = this.getOwnershipLayoutStream().onLayoutOperationCommitted(onCommitted)
-      const unsubRemoteLayout = this.remoteServerLayouts.onLayoutCommitted(onCommitted)
-      stopMembershipWatches = () => {
-        unsubRows?.()
-        unsubPaired?.()
-        unsubGone()
-        unsubBotsOff()
-        unsubLayout()
-        unsubRemoteLayout()
-      }
+    bindWindowOwnershipMembershipWatches({
+      windowOwnership: this.windowOwnership,
+      remoteServerLayouts: this.remoteServerLayouts,
+      pendingCreatedWorktrees: this.pendingCreatedWorktrees,
+      getOwnershipLayoutStream: () => this.getOwnershipLayoutStream(),
+      getOwnershipWorkspaceRows: () => this.getOwnershipWorkspaceRows(),
+      getOwnershipPairedServerRows: () => this.getOwnershipPairedServerRows(),
+      prunePendingCreatedWorktreesFromScan: () => this.prunePendingCreatedWorktreesFromScan(),
+      listResolvedWorktrees: () => this.listResolvedWorktrees(),
+      hasResolvedWorktrees: () => Boolean(this.resolvedWorktrees.peek()),
+      onClientEvent: (listener, options) => this.onClientEvent(listener, options),
+      getStore: () => this.store,
+      isBotsEnabled: () => this.bots.enabled()
     })
   }
 
@@ -218,17 +183,49 @@ export abstract class OrcaRuntimeWithWindowOwnership extends OrcaRuntimeWithClos
     }
   }
 
+  override resolveWorkspaceIdentity(
+    worktreeId: string,
+    hostHint?: ExecutionHostId | WorkspaceIdentityHostHint | null
+  ): WorkspaceIdentity {
+    const resolved = super.resolveWorkspaceIdentity(worktreeId, hostHint)
+    if (hostHint != null || isWorktreeHostIdentity(worktreeId)) {
+      return resolved
+    }
+    return resolvePureClientFallbackWorkspaceIdentity(
+      {
+        remoteServerLayouts: this.remoteServerLayouts,
+        windowOwnership: this.windowOwnership,
+        getStore: () => this.store,
+        readLocalLayoutPartition: () =>
+          this.getOwnershipLayoutStream().readPartition(LOCAL_EXECUTION_HOST_ID),
+        getLocalResolvedWorktrees: () =>
+          this.getOwnershipWorkspaceRows()?.resolvedWorktrees() ??
+          this.resolvedWorktrees.peek()?.worktrees,
+        hasPendingLocalWorktree: (identity) => this.pendingCreatedWorktrees.has(identity)
+      },
+      resolved
+    )
+  }
+
   /** Apply a window command; on a split workspace S6/S7 route it and placement follows the owner (§4). */
   applyLayoutCommand(
     command: WindowLayoutCommand,
     run?: RuntimeLayoutApplyRun
   ): Promise<LayoutApplyReply> {
+    if (
+      run?.workspaceHostId !== undefined &&
+      (!isPureClientSplitLayoutCommand(command) ||
+        !this.remoteServerLayouts.isPureClientHost(run.workspaceHostId))
+    ) {
+      return Promise.resolve({ ok: false, code: 'host_not_owned' })
+    }
     return (
       this.splitWorkspaces.route(command, run) ??
       applyPureClientRemoteLayoutCommand(
         this.remoteServerLayouts,
-        (key) => this.resolveWorkspaceIdentity(key),
-        command
+        (key) => this.resolveWorkspaceIdentity(key, run?.workspaceHostId),
+        command,
+        run?.workspaceHostId
       ) ??
       this.applyRoutedLayoutCommand(command, this.splitWorkspaces.withOwnerPlacement(command, run))
     )

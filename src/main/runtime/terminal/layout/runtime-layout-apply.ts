@@ -1,4 +1,7 @@
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import {
+  parseExecutionHostId,
+  type ExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import type {
   CommandOf,
@@ -39,7 +42,9 @@ export type LayoutCommandRunOptions = NonNullable<
 export type RuntimeLayoutApplyRun = Pick<
   LayoutCommandRunOptions,
   'admit' | 'visibility' | 'onApplied' | 'onEffects' | 'durable'
->
+> & {
+  readonly workspaceHostId?: ExecutionHostId
+}
 
 /** Main's records that follow a committed command. */
 export type WindowLayoutCommandFollowUps = {

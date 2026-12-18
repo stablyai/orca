@@ -1,7 +1,6 @@
 // Main's side of a split workspace for the runtime: its layout reads, in-write applies, and a sender's share.
 
-import type { WorkspaceSessionPartitionId } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
 import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
@@ -10,12 +9,6 @@ import type {
   LayoutApplyReply,
   UntitledTab
 } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { LoadedWorkspaceLayoutRead } from '../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import {
-  getExecutionHostIdFromWorktreeHostIdentity,
-  getWorktreeIdFromHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
-import type { RemoteSplitWorkspaceLayouts } from '../workspace-layout/remote-server-layout-client'
 import { startSpan } from '../../observability/tracer'
 import {
   currentWindowWriteAttribution,
@@ -23,86 +16,15 @@ import {
   windowWriteTraceAttributes,
   type WindowWriteAttribution
 } from '../../observability/window-write-attribution'
-import type {
-  LayoutCommandRunOptions,
-  WindowLayoutCommand
-} from '../terminal/layout/runtime-layout-apply'
-import { buildWorkspaceTabOverview } from './window-hidden-tabs-overview'
-import type { WindowOwnershipService } from './window-ownership'
-import type { WindowOwnershipLayoutPort } from './window-ownership-ports'
+import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
+import { isPureClientSplitLayoutCommand } from './runtime-pure-client-layout-command'
+import {
+  splitWorkspaceLayoutPort,
+  type SplitWorkspaceLayoutDeps,
+  type SplitWorkspaceLayoutRun
+} from './runtime-split-workspace-layout-port'
 
-export type SplitWorkspaceLayoutDeps = {
-  readonly ownership: WindowOwnershipService
-  readonly sessionHostOf: (workspaceKey: string) => WorkspaceSessionPartitionId | null
-  readonly readPartition: (hostId: WorkspaceSessionPartitionId) => LoadedWorkspaceLayoutRead | null
-  readonly remoteLayouts?: () => RemoteSplitWorkspaceLayouts | null
-  readonly resolveWorkspace: (workspaceKey: string) => WorkspaceIdentity
-  readonly apply: (
-    command: WindowLayoutCommand,
-    run?: Pick<LayoutCommandRunOptions, 'visibility' | 'onApplied' | 'durable'>
-  ) => Promise<LayoutApplyReply>
-}
-
-/** The layout port's reads and in-write applies, over main's own layout stream. */
-export function splitWorkspaceLayoutPort(
-  deps: SplitWorkspaceLayoutDeps
-): Pick<
-  WindowOwnershipLayoutPort,
-  | 'readWorkspace'
-  | 'hasLayoutPartition'
-  | 'activeTabOfGroup'
-  | 'tabLabel'
-  | 'readWorkspaceTabOverview'
-  | 'applyInCommit'
-> {
-  const partitionOf = (ws: WorkspaceIdentity) => {
-    const hostId = deps.sessionHostOf(getWorktreeIdFromHostIdentity(ws))
-    return hostId ? deps.readPartition(hostId) : null
-  }
-  const pureRemoteOf = (ws: WorkspaceIdentity): RemoteSplitWorkspaceLayouts | null => {
-    const remote = deps.remoteLayouts?.() ?? null
-    const hostId = remote ? getExecutionHostIdFromWorktreeHostIdentity(ws) : null
-    // COMPAT(paired-legacy-mirror): servers without layout.remoteClient.v1 fall through to runtime:* partitions on disk.
-    return remote && hostId && remote.isPureClientHost(hostId) ? remote : null
-  }
-  return {
-    readWorkspace: (ws) => {
-      const r = pureRemoteOf(ws)
-      return r
-        ? r.readWorkspace(ws)
-        : partitionOf(ws)?.layout.workspaces[getWorktreeIdFromHostIdentity(ws)]
-    },
-    hasLayoutPartition: (ws) => {
-      const r = pureRemoteOf(ws)
-      return r ? r.hasLayoutPartition(ws) : partitionOf(ws) != null
-    },
-    activeTabOfGroup: (ws, groupId) =>
-      pureRemoteOf(ws)
-        ? undefined
-        : partitionOf(ws)?.desktopView.groups[getWorktreeIdFromHostIdentity(ws)]?.[groupId]
-            ?.activeTabId,
-    tabLabel: (ws, tabId) => {
-      const r = pureRemoteOf(ws)
-      if (r) {
-        return r.tabLabel(ws, tabId)
-      }
-      const key = getWorktreeIdFromHostIdentity(ws)
-      const p = partitionOf(ws)
-      const tab = p?.layout.workspaces[key]?.tabs.find((entry) => entry.id === tabId)
-      return tab?.customTitle?.trim() || p?.facts.tabLabels[key]?.[tabId]?.trim() || null
-    },
-    readWorkspaceTabOverview: (ws, opts) =>
-      pureRemoteOf(ws)?.readWorkspaceTabOverview(ws) ??
-      buildWorkspaceTabOverview(ws, partitionOf(ws), opts),
-    // Paired servers do not know desktop window shares; desktop main enforces group ownership via commit().
-    applyInCommit: (ws, command, commit, visibility) => {
-      const r = pureRemoteOf(ws)
-      return r
-        ? r.applyInCommit(ws, command, commit)
-        : deps.apply(command, { onApplied: commit, ...(visibility ? { visibility } : {}) })
-    }
-  }
-}
+export { splitWorkspaceLayoutPort, type SplitWorkspaceLayoutDeps, type SplitWorkspaceLayoutRun }
 
 /**
  * §4: a window that draws part of a split workspace sends commands in its share. Phones and the CLI,
@@ -113,12 +35,13 @@ export function senderVisibility(
   deps: SplitWorkspaceLayoutDeps,
   command: WindowLayoutCommand,
   windowKey: string | undefined,
-  base: LayoutClientVisibility | undefined
+  base: LayoutClientVisibility | undefined,
+  workspaceHostId?: ExecutionHostId
 ): LayoutClientVisibility | undefined {
   if (!('workspace' in command) || windowKey === undefined) {
     return base
   }
-  const ws = deps.resolveWorkspace(command.workspace)
+  const ws = deps.resolveWorkspace(command.workspace, workspaceHostId)
   if (!deps.ownership.groups.isSplitWorkspace(ws)) {
     return base
   }
@@ -146,7 +69,8 @@ const OPENS: ReadonlySet<WindowLayoutCommand['type']> = new Set([
  */
 export function ownerPlacementVisibility(
   deps: SplitWorkspaceLayoutDeps,
-  command: WindowLayoutCommand
+  command: WindowLayoutCommand,
+  workspaceHostId?: ExecutionHostId
 ): LayoutClientVisibility | undefined {
   if (
     !OPENS.has(command.type) ||
@@ -157,18 +81,19 @@ export function ownerPlacementVisibility(
   ) {
     return undefined
   }
-  const ws = deps.resolveWorkspace(command.workspace)
+  const ws = deps.resolveWorkspace(command.workspace, workspaceHostId)
   return deps.ownership.groups.isSplitWorkspace(ws)
-    ? senderVisibility(deps, command, deps.ownership.ownerOf(ws), undefined)
+    ? senderVisibility(deps, command, deps.ownership.ownerOf(ws), undefined, workspaceHostId)
     : undefined
 }
 
 function windowOwnsWorkspaceOrShare(
   deps: SplitWorkspaceLayoutDeps,
   windowKey: string,
-  workspaceKey: string
+  workspaceKey: string,
+  workspaceHostId?: ExecutionHostId
 ): boolean {
-  const ws = deps.resolveWorkspace(workspaceKey)
+  const ws = deps.resolveWorkspace(workspaceKey, workspaceHostId)
   return (
     deps.ownership.ownerOf(ws) === windowKey ||
     deps.ownership.shareOf(windowKey, ws).kind !== 'none'
@@ -211,8 +136,12 @@ export async function applyClientLayoutCommand(
   command: WindowLayoutCommand,
   windowKey: string | undefined,
   base: LayoutClientVisibility | undefined,
-  durable = false
+  durable = false,
+  workspaceHostId?: ExecutionHostId
 ): Promise<LayoutApplyReply> {
+  if (workspaceHostId !== undefined && !isPureClientSplitLayoutCommand(command)) {
+    return { ok: false, code: 'host_not_owned' }
+  }
   const attribution = writerAttributionForWindow(windowKey)
   let gatedCommand: WindowLayoutCommand = command
   let refusedRenames: UntitledTab[] | undefined
@@ -271,16 +200,20 @@ export async function applyClientLayoutCommand(
                 }
         }
       }
-    } else if (!windowOwnsWorkspaceOrShare(deps, windowKey, command.workspace)) {
+    } else if (!windowOwnsWorkspaceOrShare(deps, windowKey, command.workspace, workspaceHostId)) {
       traceRejectedLayoutWrite(command.type, attribution)
       return { ok: false, code: 'window_not_owned' }
     }
   }
 
-  const visibility = senderVisibility(deps, gatedCommand, windowKey, base)
-  const run = { ...(visibility ? { visibility } : {}), ...(durable ? { durable: true } : {}) }
+  const visibility = senderVisibility(deps, gatedCommand, windowKey, base, workspaceHostId)
+  const run: SplitWorkspaceLayoutRun = {
+    ...(visibility ? { visibility } : {}),
+    ...(durable ? { durable: true } : {}),
+    ...(workspaceHostId ? { workspaceHostId } : {})
+  }
   const reply = await runWithWindowWriteAttribution(attribution, () =>
-    deps.apply(gatedCommand, visibility || durable ? run : undefined)
+    deps.apply(gatedCommand, visibility || durable || workspaceHostId ? run : undefined)
   )
   if (refusedRenames && reply.ok) {
     return {
@@ -307,27 +240,33 @@ export class RuntimeSplitWorkspaces {
     command: WindowLayoutCommand,
     windowKey: string | undefined,
     base: LayoutClientVisibility | undefined,
-    durable = false
+    durable = false,
+    workspaceHostId?: ExecutionHostId
   ): Promise<LayoutApplyReply> {
-    return applyClientLayoutCommand(this.deps, command, windowKey, base, durable)
+    return applyClientLayoutCommand(this.deps, command, windowKey, base, durable, workspaceHostId)
   }
 
   /** S6/S7 for every sender; the ownership commit's own apply (`onApplied`) is already routed. */
   route(
     command: WindowLayoutCommand,
-    run: Pick<LayoutCommandRunOptions, 'visibility' | 'onApplied'> | undefined
+    run: Pick<SplitWorkspaceLayoutRun, 'visibility' | 'onApplied' | 'workspaceHostId'> | undefined
   ): Promise<LayoutApplyReply> | null {
     return run?.onApplied || command.type === 'renameTabs'
       ? null
-      : this.deps.ownership.groups.routeLayoutCommand(command, run?.visibility)
+      : this.deps.ownership.groups.routeLayoutCommand(
+          command,
+          run?.visibility,
+          run?.workspaceHostId
+        )
   }
 
   /** A windowless sender's open with no group lands in the owner's groups of a split workspace. */
-  withOwnerPlacement<R extends { visibility?: LayoutClientVisibility }>(
+  withOwnerPlacement<R extends Pick<SplitWorkspaceLayoutRun, 'visibility' | 'workspaceHostId'>>(
     command: WindowLayoutCommand,
     run: R | undefined
   ): R | { visibility?: LayoutClientVisibility } {
-    const visibility = run?.visibility ?? ownerPlacementVisibility(this.deps, command)
+    const visibility =
+      run?.visibility ?? ownerPlacementVisibility(this.deps, command, run?.workspaceHostId)
     return { ...run, ...(visibility ? { visibility } : {}) }
   }
 }

@@ -259,7 +259,8 @@ export const LAYOUT_APPLY_METHODS = [
         withCallerClientHost(params.command, pairedDeviceId),
         windowKey,
         visibility,
-        params.durable === true
+        params.durable === true,
+        params.workspaceHostId
       )
     }
   }),
