@@ -4,7 +4,6 @@ export type GitUpstreamDivergedProbeMode = 'exact' | 'fast'
 
 export type DivergedUpstreamProbe = {
   behindCommitsArePatchEquivalent?: boolean
-  hasPatchIdCollision?: boolean
   // Tip OIDs so rebase markers and fast polls notice any ref movement on either side.
   headOid?: string
   upstreamOid?: string

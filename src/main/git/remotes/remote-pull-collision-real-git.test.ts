@@ -8,7 +8,7 @@ import {
   getUpstreamStatus,
   invalidateGitUpstreamStatusReads
 } from '../source-control/upstream/upstream'
-import { gitFastForward, gitPull } from './remote'
+import { gitFastForward, gitFetch, gitPull } from './remote'
 
 let root = ''
 let work = ''
@@ -61,47 +61,53 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-describe('gitPull patch-id collision safety against real git', () => {
-  it('merges unfetched whitespace twins under pull.rebase=true so the local commit is kept in a conflict', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
+describe('Pull and Sync against real git', () => {
+  async function seedSpacingOnlyTwin(): Promise<string> {
     const other = cloneTopic()
     await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
     git(other, ['push', '-q', 'origin', 'topic'])
-
     await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
+    return git(other, ['rev-parse', 'HEAD'])
+  }
+
+  it('reports spacing-only twins as ordinary divergence and lets Pull follow the configured rebase', async () => {
+    git(work, ['config', 'pull.rebase', 'true'])
+    const remoteHead = await seedSpacingOnlyTwin()
+    const localHead = git(work, ['rev-parse', 'HEAD'])
+
+    await gitFetch(work)
+    expect(await getUpstreamStatus(work)).toEqual({
+      hasUpstream: true,
+      upstreamName: 'origin/topic',
+      ahead: 1,
+      behind: 1,
+      behindCommitsArePatchEquivalent: false,
+      headOid: localHead,
+      upstreamOid: remoteHead
+    })
+
+    await gitPull(work)
+    expect(git(work, ['rev-parse', 'HEAD'])).toBe(remoteHead)
+  })
+
+  it('stops a twin Pull with both versions in a merge conflict when no pull policy is set', async () => {
+    await seedSpacingOnlyTwin()
+
+    await expect(gitPull(work)).rejects.toThrow()
+    expect(git(work, ['diff', '--name-only', '--diff-filter=U'])).toBe('file.txt')
+    const conflicted = await readFile(join(work, 'file.txt'), 'utf8')
+    expect(conflicted).toContain('name = "AB"')
+    expect(conflicted).toContain('name = "A B"')
+  })
+
+  it('lets git refuse a twin Pull under pull.ff=only without moving HEAD', async () => {
+    git(work, ['config', 'pull.ff', 'only'])
+    await seedSpacingOnlyTwin()
     const localHead = git(work, ['rev-parse', 'HEAD'])
 
     await expect(gitPull(work)).rejects.toThrow()
     expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
-    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
-      git(other, ['rev-parse', 'HEAD'])
-    )
-    const contents = await readFile(join(work, 'file.txt'), 'utf8')
-    expect(contents).toContain('name = "AB"')
-    expect(contents).toContain('name = "A B"')
-  })
-
-  it('merges already-fetched whitespace twins without an extra fetch', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    git(work, ['fetch', '-q'])
-    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
-
-    const original = gitExec.gitExecFileAsync
-    const commands: string[][] = []
-    vi.spyOn(gitExec, 'gitExecFileAsync').mockImplementation((args, options) => {
-      commands.push([...args])
-      return original(args, options)
-    })
-
-    await expect(gitPull(work)).rejects.toThrow()
-    expect(commands.some((args) => args[0] === 'fetch')).toBe(false)
-    expect(commands.some((args) => args[0] === 'pull' && args.includes('--no-rebase'))).toBe(true)
-    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
-      git(other, ['rev-parse', 'HEAD'])
-    )
+    expect(git(work, ['status', '--porcelain'])).toBe('')
   })
 
   it('keeps ordinary pull.rebase=true pulls unchanged when commits do not collide', async () => {
@@ -142,101 +148,5 @@ describe('gitPull patch-id collision safety against real git', () => {
     git(other, ['push', '-q', 'origin', 'topic'])
     await gitFastForward(work)
     expect(git(work, ['rev-parse', 'HEAD'])).toBe(git(other, ['rev-parse', 'HEAD']))
-  })
-
-  it('falls back to merge when the exact-diff probe overflows maxBuffer after a patch-id match', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
-
-    const original = gitExec.gitExecFileAsync
-    vi.spyOn(gitExec, 'gitExecFileAsync').mockImplementation((args, options) => {
-      if (args[0] === 'log') {
-        const overflow = Object.assign(new Error('stdout maxBuffer length exceeded'), {
-          code: 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER'
-        })
-        return Promise.reject(overflow)
-      }
-      return original(args, options)
-    })
-
-    await expect(gitPull(work)).rejects.toThrow()
-    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
-      git(other, ['rev-parse', 'HEAD'])
-    )
-  })
-
-  it('fetches and merges when a configured upstream has no local tracking ref yet', async () => {
-    git(work, ['config', 'pull.rebase', 'true'])
-    const other = cloneTopic()
-    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    // Remove the local tracking ref while keeping branch.topic.remote/merge configured.
-    git(work, ['update-ref', '-d', 'refs/remotes/origin/topic'])
-    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
-    const localHead = git(work, ['rev-parse', 'HEAD'])
-
-    await expect(gitPull(work)).rejects.toThrow()
-    expect(git(work, ['rev-parse', 'HEAD'])).toBe(localHead)
-    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
-      git(other, ['rev-parse', 'HEAD'])
-    )
-  })
-
-  it('skips collision pre-fetch when pull.rebase is disabled, while honoring branch.<name>.rebase=true', async () => {
-    git(work, ['config', 'pull.rebase', 'false'])
-    const other = cloneTopic()
-    await commitFile(other, 'remote.txt', 'remote\n', 'remote change')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    await commitFile(work, 'local.txt', 'local\n', 'local change')
-
-    const original = gitExec.gitExecFileAsync
-    const commands: string[][] = []
-    vi.spyOn(gitExec, 'gitExecFileAsync').mockImplementation((args, options) => {
-      commands.push([...args])
-      return original(args, options)
-    })
-
-    await gitPull(work)
-    expect(commands.some((args) => args[0] === 'fetch')).toBe(false)
-
-    // branch.topic.rebase=true overrides pull.rebase=false and still protects whitespace twins.
-    git(work, ['config', 'branch.topic.rebase', 'true'])
-    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
-
-    await expect(gitPull(work)).rejects.toThrow()
-    expect(git(work, ['rev-parse', '--verify', 'MERGE_HEAD'])).toBe(
-      git(other, ['rev-parse', 'HEAD'])
-    )
-  })
-
-  it('reports twins as pushing to the upstream only when git push would land there', async () => {
-    const other = cloneTopic()
-    await commitFile(other, 'file.txt', 'name = "A B"\n', 'remote A B')
-    git(other, ['push', '-q', 'origin', 'topic'])
-    await commitFile(work, 'file.txt', 'name = "AB"\n', 'local AB')
-    git(work, ['fetch', '-q', 'origin'])
-
-    const same = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
-    expect(same).toMatchObject({ hasPatchIdCollision: true, pushesToUpstream: true })
-
-    git(work, ['remote', 'add', 'fork', remote])
-    git(work, ['config', 'branch.topic.pushRemote', 'fork'])
-    invalidateGitUpstreamStatusReads()
-    const fork = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
-    expect(fork.hasPatchIdCollision).toBe(true)
-    expect(fork.pushesToUpstream).toBeUndefined()
-
-    // A recorded base on the upstream makes plain Push refuse, so Force Push alone is not offered either.
-    git(work, ['config', '--unset', 'branch.topic.pushRemote'])
-    git(work, ['config', 'branch.topic.base', 'origin/topic'])
-    invalidateGitUpstreamStatusReads()
-    const refused = await getUpstreamStatus(work, undefined, { divergedProbeMode: 'exact' })
-    expect(refused.hasPatchIdCollision).toBe(true)
-    expect(refused.pushesToUpstream).toBeUndefined()
   })
 })

@@ -143,65 +143,28 @@ async function walkDivergedUpstream(
   worktreePath: string,
   headOid: string,
   upstreamOid: string,
-  options: UpstreamGitExecOptions,
-  onExactDiffRead?: () => void
+  options: UpstreamGitExecOptions
 ): Promise<DivergedUpstreamProbe> {
   const baseExecOptions = toUpstreamGitExecOptions(worktreePath, options)
-  let ranExactDiffRead = false
   try {
-    const { rightCommitsHaveExactLeftTwins, leftHasPatchIdCollision } = await analyzeExactDiffTwins(
-      (argv, execOptions) => {
-        if (argv[0] === 'log') {
-          ranExactDiffRead = true
-          onExactDiffRead?.()
-        }
-        return gitExecFileAsync(argv, {
+    const rightCommitsHaveExactLeftTwins = await analyzeExactDiffTwins(
+      (argv, execOptions) =>
+        gitExecFileAsync(argv, {
           ...baseExecOptions,
           ...(execOptions?.stdin !== undefined ? { stdin: execOptions.stdin } : {}),
           ...(execOptions?.encoding ? { encoding: execOptions.encoding } : {})
-        })
-      },
+        }),
       headOid,
       upstreamOid
     )
-    return {
-      behindCommitsArePatchEquivalent: rightCommitsHaveExactLeftTwins,
-      ...(leftHasPatchIdCollision ? { hasPatchIdCollision: true } : {}),
-      headOid,
-      upstreamOid
-    }
+    return { behindCommitsArePatchEquivalent: rightCommitsHaveExactLeftTwins, headOid, upstreamOid }
   } catch (error) {
     // Overflow is deterministic for this commit pair; memoize false instead of re-overflowing every poll.
     if (isMaxBufferOverflowError(error)) {
-      return {
-        behindCommitsArePatchEquivalent: false,
-        // A truncated cherry walk cannot certify either tip for a later Pull.
-        ...(ranExactDiffRead ? { hasPatchIdCollision: true, headOid, upstreamOid } : {})
-      }
+      return { behindCommitsArePatchEquivalent: false, headOid, upstreamOid }
     }
     throw error
   }
-}
-
-export async function hasCurrentCollisionFreeProbe(
-  worktreePath: string,
-  options: UpstreamGitExecOptions,
-  headOid: string,
-  upstreamOid: string
-): Promise<boolean> {
-  const routed = routeLocalGitOptions({ ...options, cwd: worktreePath })
-  const scope = await readDivergedProbeScopeBounded(worktreePath, routed)
-  if (scope === null) {
-    return false
-  }
-  const entry = divergedUpstreamProbes.get(JSON.stringify([scope, headOid, upstreamOid]))
-  return (
-    !!entry &&
-    Date.now() - entry.storedAtMs < DIVERGED_PROBE_MAX_AGE_MS &&
-    entry.probe.headOid === headOid &&
-    entry.probe.upstreamOid === upstreamOid &&
-    !entry.probe.hasPatchIdCollision
-  )
 }
 
 export async function probeDivergedUpstream(
@@ -210,10 +173,6 @@ export async function probeDivergedUpstream(
   options: UpstreamGitExecOptions = {}
 ): Promise<DivergedUpstreamProbe> {
   const probeMode = options.divergedProbeMode ?? 'exact'
-  let sawPatchIdMatch = false
-  const markPatchIdMatch = (): void => {
-    sawPatchIdMatch = true
-  }
   try {
     const routed = routeLocalGitOptions({ ...options, cwd: worktreePath })
     const scopeOptions = routed.wslDistro ? { wslDistro: routed.wslDistro } : {}
@@ -243,13 +202,7 @@ export async function probeDivergedUpstream(
       return { headOid: tips.headOid, upstreamOid: tips.upstreamOid }
     }
     if (scope === null) {
-      return await walkDivergedUpstream(
-        worktreePath,
-        tips.headOid,
-        tips.upstreamOid,
-        options,
-        markPatchIdMatch
-      )
+      return await walkDivergedUpstream(worktreePath, tips.headOid, tips.upstreamOid, options)
     }
     const cacheKey = JSON.stringify([scope, tips.headOid, tips.upstreamOid])
     const existing = divergedUpstreamProbes.get(cacheKey)
@@ -264,13 +217,7 @@ export async function probeDivergedUpstream(
       tips.headOid,
       tips.upstreamOid,
       async () => ({
-        probe: await walkDivergedUpstream(
-          worktreePath,
-          tips.headOid,
-          tips.upstreamOid,
-          options,
-          markPatchIdMatch
-        ),
+        probe: await walkDivergedUpstream(worktreePath, tips.headOid, tips.upstreamOid, options),
         storedAtMs: Date.now()
       })
     )
@@ -279,10 +226,7 @@ export async function probeDivergedUpstream(
     if (probeMode === 'fast') {
       return {}
     }
-    // Transient errors stay uncached; if a patch-id match was already seen, keep Sync from running pull --rebase.
-    return {
-      behindCommitsArePatchEquivalent: false,
-      ...(sawPatchIdMatch ? { hasPatchIdCollision: true } : {})
-    }
+    // Transient errors stay uncached.
+    return { behindCommitsArePatchEquivalent: false }
   }
 }

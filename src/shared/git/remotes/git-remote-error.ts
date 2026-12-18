@@ -22,7 +22,7 @@ const DIVERGENT_PULL_RECONCILIATION_PATTERN =
 const RECONCILIATION_PULL_ARG_PATTERN =
   /^(--rebase|--no-rebase|--ff-only|--ff|--no-ff|--merge|-r)(=|$)/
 // Why: --no-rebase (historical merge default) predates the 2.25 baseline, so this fallback is safe on every supported Git.
-export const MERGE_RECONCILIATION_PULL_ARGS = ['--no-rebase']
+const MERGE_RECONCILIATION_PULL_ARGS = ['--no-rebase']
 
 export function stripCredentialsFromMessage(message: string): string {
   const spans: string[] = []
@@ -220,7 +220,7 @@ export function isDivergentPullReconciliationError(error: unknown): boolean {
 }
 
 // Why: if the pull already specifies a reconcile strategy, the caller's choice must win over the merge fallback.
-export function pullArgsSpecifyReconciliation(pullArgs: string[]): boolean {
+function pullArgsSpecifyReconciliation(pullArgs: string[]): boolean {
   return pullArgs.some((arg) => RECONCILIATION_PULL_ARG_PATTERN.test(arg))
 }
 
