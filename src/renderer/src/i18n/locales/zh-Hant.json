@@ -17953,7 +17953,8 @@
                   "rebaseFromNamedBase": "以 {{baseRef}} 為基準進行變基",
                   "rebaseDirtyHint": "嘗試變基；git 可能要求先提交或儲藏本機變更",
                   "statusStashFirst": "請先儲藏",
-                  "statusPullFirst": "請先拉取"
+                  "statusPullFirst": "請先拉取",
+                  "statusFfOnly": "僅允許 fast-forward"
                 }
               },
               "primary": {
@@ -17997,7 +17998,8 @@
                   "f0c6e2a581": "此分支尚未準備好建立 {{value0}}。",
                   "8f9a0b1c2d": "沒有可提交的內容。分支已是最新狀態。",
                   "h3i4j5k607": "正在檢查此分支是否可以建立 {{value0}}…",
-                  "nothingToCommit": "沒有可提交的內容"
+                  "nothingToCommit": "沒有可提交的內容",
+                  "pullFfOnly": "你的 git pull 已設為僅允許 fast-forward。"
                 }
               },
               "branch": {
@@ -27259,7 +27261,8 @@
     "diverged": {
       "title": "分支已分歧",
       "body": "{{upstream}} 上有你的提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
-      "afterRebase": "變基後請強制推送以更新 {{upstream}}。"
+      "afterRebase": "變基後請強制推送以更新 {{upstream}}。",
+      "ffOnly": "{{upstream}} 上有你這次提交的另一個版本。請在終端機合併，或強制推送以保留你的版本。"
     },
     "pull": {
       "pending": "正在拉取…"
@@ -27590,6 +27593,7 @@
       },
       "authenticationFailed": "身分驗證失敗。請檢查遠端憑證。",
       "divergedTwinsPull": "{{upstream}} 上有你這次提交的另一個版本。拉取以合併兩者，或強制推送以保留你的版本。",
+      "divergedTwinsFfOnly": "{{upstream}} 上有你這次提交的另一個版本。請在終端機合併，或強制推送以保留你的版本。",
       "divergedTwinsForcePush": "變基後請強制推送以更新 {{upstream}}。"
     },
     "submodule": {

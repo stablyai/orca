@@ -16881,7 +16881,8 @@
                   "rebaseFromNamedBase": "{{baseRef}} からリベース",
                   "rebaseDirtyHint": "リベースを試行します。git が先にローカルの変更のコミットまたは stash を要求する場合があります",
                   "statusStashFirst": "先に stash",
-                  "statusPullFirst": "先にプル"
+                  "statusPullFirst": "先にプル",
+                  "statusFfOnly": "fast-forward のみ"
                 }
               },
               "primary": {
@@ -16925,7 +16926,8 @@
                   "f0c6e2a581": "このブランチはまだ {{value0}} の準備ができていません。",
                   "8f9a0b1c2d": "コミットするものがありません。ブランチは最新です。",
                   "h3i4j5k607": "このブランチが {{value0}} を作成できるか確認中…",
-                  "nothingToCommit": "コミットする内容はありません"
+                  "nothingToCommit": "コミットする内容はありません",
+                  "pullFfOnly": "git pull が fast-forward のみに設定されています。"
                 }
               },
               "branch": {
@@ -27226,7 +27228,8 @@
     "diverged": {
       "title": "ブランチが分岐しています",
       "body": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、強制プッシュして自分のものを残してください。",
-      "afterRebase": "リベース後に {{upstream}} を更新するには強制プッシュしてください。"
+      "afterRebase": "リベース後に {{upstream}} を更新するには強制プッシュしてください。",
+      "ffOnly": "{{upstream}} にはこのコミットの別バージョンがあります。ターミナルでマージするか、フォースプッシュして自分の版を残してください。"
     },
     "pull": {
       "pending": "プル中…"
@@ -27557,6 +27560,7 @@
       },
       "authenticationFailed": "認証に失敗しました。リモートの認証情報を確認してください。",
       "divergedTwinsPull": "{{upstream}} にはこのコミットの別バージョンがあります。プルして両方をマージするか、フォースプッシュして自分の版を残してください。",
+      "divergedTwinsFfOnly": "{{upstream}} にはこのコミットの別バージョンがあります。ターミナルでマージするか、フォースプッシュして自分の版を残してください。",
       "divergedTwinsForcePush": "リベース後に {{upstream}} を更新するには、フォースプッシュしてください。"
     },
     "submodule": {

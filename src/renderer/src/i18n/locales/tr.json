@@ -17951,7 +17951,8 @@
                   "titleContinueRebase": "Duraklatılmış rebase’e devam et",
                   "rebaseFromNamedBase": "{{baseRef}} üzerinden rebase et",
                   "rebaseDirtyHint": "Rebase etmeyi deneyin; git önce yerel değişiklikleri commit'lemenizi veya stash etmenizi gerektirebilir",
-                  "statusPullFirst": "Önce Pull yapın"
+                  "statusPullFirst": "Önce Pull yapın",
+                  "statusFfOnly": "Yalnızca fast-forward"
                 }
               },
               "primary": {
@@ -17995,7 +17996,8 @@
                   "f0c6e2a581": "Bu branch henüz bir {{value0}} için hazır değil.",
                   "8f9a0b1c2d": "Commit edilecek bir şey yok. Branch güncel.",
                   "h3i4j5k607": "Bu branch'in bir {{value0}} oluşturup oluşturamayacağı kontrol ediliyor…",
-                  "nothingToCommit": "Commit edilecek bir şey yok"
+                  "nothingToCommit": "Commit edilecek bir şey yok",
+                  "pullFfOnly": "git pull ayarınız yalnızca fast-forward olarak yapılandırılmış."
                 }
               },
               "branch": {
@@ -27242,7 +27244,8 @@
     "diverged": {
       "title": "Dal ayrıştı",
       "body": "{{upstream}} commit'inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendinizinkini korumak için Force Push yapın.",
-      "afterRebase": "Rebase sonrasında {{upstream}} dalını güncellemek için Force Push yapın."
+      "afterRebase": "Rebase sonrasında {{upstream}} dalını güncellemek için Force Push yapın.",
+      "ffOnly": "{{upstream}} commit’inizin başka bir sürümünü içeriyor. Terminalde birleştirin veya kendi sürümünüzü korumak için Force Push yapın."
     },
     "pull": {
       "pending": "Pull yapılıyor…"
@@ -27573,6 +27576,7 @@
       },
       "authenticationFailed": "Kimlik doğrulanamadı. Remote kimlik bilgilerinizi kontrol edin.",
       "divergedTwinsPull": "{{upstream}} commit’inizin başka bir sürümünü içeriyor. İkisini birleştirmek için Pull, kendi sürümünüzü korumak için Force Push yapın.",
+      "divergedTwinsFfOnly": "{{upstream}} commit’inizin başka bir sürümünü içeriyor. Terminalde birleştirin veya kendi sürümünüzü korumak için Force Push yapın.",
       "divergedTwinsForcePush": "Rebase sonrası {{upstream}} dalını güncellemek için Force Push yapın."
     },
     "submodule": {

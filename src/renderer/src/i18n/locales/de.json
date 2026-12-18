@@ -17950,7 +17950,8 @@
                   "statusSyncFirst": "Zuerst synchronisieren",
                   "statusUnsupported": "Nicht unterstützt",
                   "statusStashFirst": "Zuerst stashen",
-                  "statusPullFirst": "Zuerst pullen"
+                  "statusPullFirst": "Zuerst pullen",
+                  "statusFfOnly": "Nur Fast-Forward"
                 }
               },
               "primary": {
@@ -17994,7 +17995,8 @@
                   "f0c6e2a581": "Dieser Branch ist noch nicht bereit für einen {{value0}}.",
                   "8f9a0b1c2d": "Nichts zu committen. Branch ist aktuell.",
                   "h3i4j5k607": "Es wird geprüft, ob für diesen Branch ein {{value0}} erstellt werden kann…",
-                  "nothingToCommit": "Nichts zu committen"
+                  "nothingToCommit": "Nichts zu committen",
+                  "pullFfOnly": "Dein git pull ist auf Nur-Fast-Forward eingestellt."
                 }
               },
               "branch": {
@@ -27256,7 +27258,8 @@
     "diverged": {
       "title": "Branch ist auseinandergelaufen",
       "body": "{{upstream}} enthält eine andere Version deines Commits. Pullen, um beide zusammenzuführen, oder Push erzwingen, um deine zu behalten.",
-      "afterRebase": "Push erzwingen, um {{upstream}} nach dem Rebase zu aktualisieren."
+      "afterRebase": "Push erzwingen, um {{upstream}} nach dem Rebase zu aktualisieren.",
+      "ffOnly": "{{upstream}} hat eine andere Version deines Commits. Führe sie in einem Terminal zusammen oder nutze „Push erzwingen“, um deine zu behalten."
     },
     "pull": {
       "pending": "Wird gepullt…"
@@ -27587,6 +27590,7 @@
       },
       "authenticationFailed": "Authentifizierung fehlgeschlagen. Die Zugangsdaten für das Remote prüfen.",
       "divergedTwinsPull": "{{upstream}} hat eine andere Version deines Commits. Pulle, um beide zusammenzuführen, oder nutze „Push erzwingen“, um deine zu behalten.",
+      "divergedTwinsFfOnly": "{{upstream}} hat eine andere Version deines Commits. Führe sie in einem Terminal zusammen oder nutze „Push erzwingen“, um deine zu behalten.",
       "divergedTwinsForcePush": "Nutze „Push erzwingen“, um {{upstream}} nach dem Rebase zu aktualisieren."
     },
     "submodule": {

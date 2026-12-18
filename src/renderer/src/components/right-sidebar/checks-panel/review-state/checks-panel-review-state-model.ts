@@ -13,9 +13,10 @@ export type ChecksPanelWorkflowAction =
   | 'push_and_create'
   | 'publish_branch'
   | 'sync_branch'
-  // Diverged twins: Pull primary with Force Push as the outline alternative.
+  // Diverged twins: Pull primary with Force Push as the outline alternative, or Force Push outline alone when pull.ff=only.
   | 'pull_branch'
   | 'force_push_branch'
+  | 'force_push_branch_outline'
   | 'authenticate'
   | null
 
@@ -68,7 +69,7 @@ export type ChecksPanelReviewStateInput = {
   hasCurrentBranch: boolean
   requiresForcePushWithLease?: boolean
   /** Upstream holds another version of a local commit; force_push only after Orca's own rebase. */
-  divergedTwins?: { action: 'pull' | 'force_push'; upstream: string }
+  divergedTwins?: { action: 'pull' | 'force_push' | 'ff_only'; upstream: string }
 }
 
 export const HARD_REFRESH_ERROR_TYPES = new Set<PRRefreshErrorType>([

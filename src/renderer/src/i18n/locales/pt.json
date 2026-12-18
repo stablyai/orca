@@ -369,6 +369,7 @@
       },
       "authenticationFailed": "Falha na autenticação. Verifique suas credenciais de acesso ao remoto.",
       "divergedTwinsPull": "{{upstream}} tem outra versão do seu commit. Faça Pull para mesclar as duas ou Force Push para manter a sua.",
+      "divergedTwinsFfOnly": "{{upstream}} tem outra versão do seu commit. Faça o merge em um terminal ou Force Push para manter a sua.",
       "divergedTwinsForcePush": "Faça Force Push para atualizar {{upstream}} após o rebase."
     },
     "submodule": {
@@ -486,7 +487,8 @@
     "diverged": {
       "title": "O branch divergiu",
       "body": "{{upstream}} tem outra versão do seu commit. Faça Pull para mesclar as duas ou Force Push para manter a sua.",
-      "afterRebase": "Faça Force Push para atualizar {{upstream}} após o rebase."
+      "afterRebase": "Faça Force Push para atualizar {{upstream}} após o rebase.",
+      "ffOnly": "{{upstream}} tem outra versão do seu commit. Faça o merge em um terminal ou Force Push para manter a sua."
     },
     "pull": {
       "pending": "Fazendo pull…"
@@ -14078,7 +14080,8 @@
                   "statusSyncFirst": "Sincronize antes",
                   "statusUnsupported": "Não suportado",
                   "statusStashFirst": "Faça stash antes",
-                  "statusPullFirst": "Faça Pull primeiro"
+                  "statusPullFirst": "Faça Pull primeiro",
+                  "statusFfOnly": "Apenas fast-forward"
                 }
               },
               "primary": {
@@ -14122,7 +14125,8 @@
                   "f0c6e2a581": "Esta branch ainda não está pronta para um(a) {{value0}}.",
                   "8f9a0b1c2d": "Nada para fazer commit. A branch está atualizada.",
                   "h3i4j5k607": "Verificando se esta branch pode criar um(a) {{value0}}…",
-                  "nothingToCommit": "Nada para fazer commit"
+                  "nothingToCommit": "Nada para fazer commit",
+                  "pullFfOnly": "Seu git pull está configurado apenas para fast-forward."
                 }
               },
               "branch": {

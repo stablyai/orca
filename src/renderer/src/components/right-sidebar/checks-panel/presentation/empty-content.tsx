@@ -254,17 +254,16 @@ export function ChecksPanelEmptyContent({
       reviewRecoveryLabelIsRefresh
     const reviewShowOpenReview =
       reviewState.recovery.includes('open_review') && Boolean(reviewState.openReviewUrl)
-    const reviewShowSyncBranch = reviewState.workflowAction === 'sync_branch'
-    const reviewShowPullBranch = reviewState.workflowAction === 'pull_branch'
-    // Pull path keeps Force Push as the outline alternative.
+    const { workflowAction } = reviewState
+    const reviewShowPullBranch = workflowAction === 'pull_branch'
+    const forcePushOutline = workflowAction === 'force_push_branch_outline'
     const reviewShowForcePushBranch =
-      reviewState.workflowAction === 'force_push_branch' || reviewShowPullBranch
-    // Keep recovery actions independent so preserved composers still expose Retry after transient failures.
+      workflowAction === 'force_push_branch' || forcePushOutline || reviewShowPullBranch
     const reviewShowActionRow =
       canPublishBranch ||
-      reviewShowSyncBranch ||
+      workflowAction === 'sync_branch' ||
       reviewShowForcePushBranch ||
-      (reviewShowOpenReview && Boolean(reviewState.openReviewUrl)) ||
+      reviewShowOpenReview ||
       reviewShowRetryOrRefresh
     return (
       <div className="px-4 py-6">
@@ -275,12 +274,12 @@ export function ChecksPanelEmptyContent({
         )}
         <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
         <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
-        {!refreshFailure && reviewState.detail ? (
+        {!refreshFailure && reviewState.detail && (
           <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
-        ) : null}
-        {!refreshFailure && reviewStateAutoRetryText ? (
+        )}
+        {!refreshFailure && reviewStateAutoRetryText && (
           <div className="mt-1 text-xs text-muted-foreground">{reviewStateAutoRetryText}</div>
-        ) : null}
+        )}
         {!operationInProgress && createComposerOpen ? (
           <div className="mt-4 border-t border-border pt-3">
             <CreateHostedReviewComposer
@@ -342,9 +341,10 @@ export function ChecksPanelEmptyContent({
           <div className="mt-3 flex flex-wrap gap-2">
             <ChecksPanelBranchActionButtons
               canPublishBranch={canPublishBranch}
-              reviewShowSyncBranch={reviewShowSyncBranch}
+              reviewShowSyncBranch={workflowAction === 'sync_branch'}
               reviewShowPullBranch={reviewShowPullBranch}
               reviewShowForcePushBranch={reviewShowForcePushBranch}
+              forcePushOutline={forcePushOutline}
               isPublishingBranch={isPublishingBranch}
               isSyncingBranch={isSyncingBranch}
               isPullingBranch={isPullingBranch}

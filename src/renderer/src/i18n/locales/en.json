@@ -17968,7 +17968,8 @@
                   "rebaseFromNamedBase": "Rebase from {{baseRef}}",
                   "rebaseDirtyHint": "Try rebasing; git may require committing or stashing local changes first",
                   "statusStashFirst": "Stash first",
-                  "statusPullFirst": "Pull first"
+                  "statusPullFirst": "Pull first",
+                  "statusFfOnly": "Fast-forward only"
                 }
               },
               "primary": {
@@ -18012,7 +18013,8 @@
                   "f0c6e2a581": "This branch is not ready for a {{value0}} yet.",
                   "8f9a0b1c2d": "Nothing to commit. Branch is up to date.",
                   "h3i4j5k607": "Checking whether this branch can create a {{value0}}…",
-                  "nothingToCommit": "Nothing to commit"
+                  "nothingToCommit": "Nothing to commit",
+                  "pullFfOnly": "Your git pull is set to fast-forward only."
                 }
               },
               "branch": {
@@ -27277,7 +27279,8 @@
     "diverged": {
       "title": "Branch has diverged",
       "body": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
-      "afterRebase": "Force Push to update {{upstream}} after rebasing."
+      "afterRebase": "Force Push to update {{upstream}} after rebasing.",
+      "ffOnly": "{{upstream}} has another version of your commit. Merge it in a terminal, or Force Push to keep yours."
     },
     "pull": {
       "pending": "Pulling…"
@@ -27570,6 +27573,7 @@
       },
       "authenticationFailed": "Authentication failed. Check your remote credentials.",
       "divergedTwinsPull": "{{upstream}} has another version of your commit. Pull to merge both, or Force Push to keep yours.",
+      "divergedTwinsFfOnly": "{{upstream}} has another version of your commit. Merge it in a terminal, or Force Push to keep yours.",
       "divergedTwinsForcePush": "Force Push to update {{upstream}} after rebasing."
     },
     "submodule": {

@@ -17165,7 +17165,8 @@
                   "statusSyncFirst": "Sincroniza primero",
                   "statusUnsupported": "No compatible",
                   "statusStashFirst": "Haz stash primero",
-                  "statusPullFirst": "Haz Pull primero"
+                  "statusPullFirst": "Haz Pull primero",
+                  "statusFfOnly": "Solo fast-forward"
                 }
               },
               "primary": {
@@ -17209,7 +17210,8 @@
                   "f0c6e2a581": "Esta rama aún no está lista para una solicitud de revisión ({{value0}}).",
                   "8f9a0b1c2d": "No hay nada para hacer commit. La rama está actualizada.",
                   "h3i4j5k607": "Comprobando si esta rama puede crear una solicitud de revisión ({{value0}})…",
-                  "nothingToCommit": "Nada que confirmar"
+                  "nothingToCommit": "Nada que confirmar",
+                  "pullFfOnly": "Tu git pull está configurado solo para fast-forward."
                 }
               },
               "branch": {
@@ -28509,7 +28511,8 @@
     "diverged": {
       "title": "La rama ha divergido",
       "body": "{{upstream}} tiene otra versión de tu commit. Haz Pull para combinar ambas o Force Push para conservar la tuya.",
-      "afterRebase": "Haz Force Push para actualizar {{upstream}} después del rebase."
+      "afterRebase": "Haz Force Push para actualizar {{upstream}} después del rebase.",
+      "ffOnly": "{{upstream}} tiene otra versión de tu commit. Combínala en una terminal o haz Force Push para conservar la tuya."
     },
     "pull": {
       "pending": "Haciendo pull…"
@@ -28844,6 +28847,7 @@
       },
       "authenticationFailed": "Falló la autenticación. Comprueba tus credenciales del remoto.",
       "divergedTwinsPull": "{{upstream}} tiene otra versión de tu commit. Haz Pull para combinar ambas o Force Push para conservar la tuya.",
+      "divergedTwinsFfOnly": "{{upstream}} tiene otra versión de tu commit. Combínala en una terminal o haz Force Push para conservar la tuya.",
       "divergedTwinsForcePush": "Haz Force Push para actualizar {{upstream}} después del rebase."
     },
     "submodule": {

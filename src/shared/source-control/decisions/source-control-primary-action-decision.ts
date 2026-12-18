@@ -169,14 +169,14 @@ export function resolveSourceControlPrimaryActionDecision(
         requiresForceWithLease: true
       }
     }
-    if (inputs.divergedTwinsNextStep === 'pull') {
-      const count = upstreamStatus.behind
+    if (inputs.divergedTwinsNextStep === 'pull' || inputs.divergedTwinsNextStep === 'ff_only') {
+      const ffOnly = inputs.divergedTwinsNextStep === 'ff_only'
       return {
         kind: 'pull',
         labelIntent: 'pull',
-        titleIntent: 'pull_count',
-        disabled: false,
-        count
+        titleIntent: ffOnly ? 'pull_ff_only' : 'pull_count',
+        disabled: ffOnly,
+        count: upstreamStatus.behind
       }
     }
     if (!pullSuppressed) {

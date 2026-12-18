@@ -66,6 +66,24 @@ describe('Checks panel diverged twins', () => {
     ).toBe('force_push_branch')
   })
 
+  it('hides Pull and keeps Force Push outline-only on ff-only twins unless Orca rebase resolves on upstream', () => {
+    const ffOnlyTwins = { ...twins, pullFastForwardOnly: true }
+    expect(stateFor(ffOnlyTwins, null)).toMatchObject({
+      title: 'Branch has diverged',
+      description:
+        'origin/topic has another version of your commit. Merge it in a terminal, or Force Push to keep yours.',
+      workflowAction: 'force_push_branch_outline'
+    })
+    expect(stateFor({ ...ffOnlyTwins, headOid: 'moved' }).workflowAction).toBe(
+      'force_push_branch_outline'
+    )
+    expect(stateFor(ffOnlyTwins)).toMatchObject({
+      title: 'Branch has diverged',
+      description: 'Force Push to update origin/topic after rebasing.',
+      workflowAction: 'force_push_branch'
+    })
+  })
+
   it('keeps exact copies and ordinary divergence on their existing states', () => {
     expect(
       stateFor({ ...twins, hasPatchIdCollision: false, behindCommitsArePatchEquivalent: true })
