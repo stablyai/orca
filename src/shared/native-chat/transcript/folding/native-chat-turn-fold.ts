@@ -172,8 +172,7 @@ function deriveTurnFoldRow(message: NativeChatMessage): Omit<NativeChatTurnFoldR
   return {
     ...facts,
     goalCheckAnswer: message.goalCheckAnswer === true,
-    beforeDelivery:
-      message.beforeDelivery === true && speaks && !isQuietBotResult(content.markdown),
+    beforeDelivery: message.beforeDelivery && speaks && !isQuietBotResult(content.markdown),
     toolRun: message.role === 'assistant' && !content.hasText && content.tools.length > 0,
     replyEnd: speaks ? (content.tools.length > 0 ? 'work' : 'words') : undefined
   }
@@ -225,7 +224,7 @@ export function nativeChatTurnAnswerRows(
   const previousDrawn = new Map<string, number>()
   const lastThought = new Map<string, number>()
   const beforeMarker = new Map<number, number>()
-  const toolAfterDelivery = new Map<number, number>()
+  const nextTool = new Map<number, number>()
   const retainReply = (index: number) => {
     answers.add(index)
     const report = reportBeforeMarker(rows, beforeMarker, index)
@@ -259,8 +258,9 @@ export function nativeChatTurnAnswerRows(
       if (previous !== undefined && row.quietMarker && latest.has(row.turnKey)) {
         beforeMarker.set(index, previous)
       }
-      if (row.toolRun && previous !== undefined && rows[previous]?.beforeDelivery) {
-        toolAfterDelivery.set(previous, index)
+      const afterDelivery = row.toolRun && answer !== undefined && rows[answer].beforeDelivery
+      if (afterDelivery && previous !== undefined) {
+        nextTool.set(previous, index)
       }
       // Back-to-back replies within a turn all stay visible; a reply that work follows folds.
       if (previous !== undefined && rows[previous]?.replyEnd === 'words' && row.replyEnd) {
@@ -286,9 +286,8 @@ export function nativeChatTurnAnswerRows(
   }
   for (const index of latest.values()) {
     retainReply(index)
-    // A delivery without another reply leaves its trailing tool run visible.
-    const run = toolAfterDelivery.get(index)
-    if (run !== undefined) {
+    // Without another reply, keep the tool summary even when reasoning splits a run.
+    for (let run = nextTool.get(index); run !== undefined; run = nextTool.get(run)) {
       answers.add(run)
     }
   }
