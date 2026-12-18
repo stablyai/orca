@@ -130,6 +130,23 @@ export const BotChatOpen = lazyZodSchema(() =>
   })
 )
 
+/** `orca bot call`: the calling chat rings its owner; with `wait`, answers once they pick up or not. */
+export const BotCall = lazyZodSchema(() =>
+  z.object({
+    callerSessionId: OptionalString,
+    message: z.string().trim().min(1).max(500, 'Keep the message under 500 characters').optional(),
+    wait: OptionalBoolean
+  })
+)
+
+/** The owner's answer to a ringing call, from the window that rang. */
+export const BotCallAnswer = lazyZodSchema(() =>
+  z.object({
+    callId: requiredString('Missing call id'),
+    outcome: z.enum(['accepted', 'declined', 'missed'])
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */

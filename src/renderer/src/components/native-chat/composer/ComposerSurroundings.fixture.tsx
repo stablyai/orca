@@ -4,6 +4,7 @@ import { setRendererUiLanguage } from '@/i18n/i18n'
 import type { StructuredPromptItem } from '../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { NativeChatStructuredPromptCard } from '../prompts/NativeChatStructuredPromptCard'
 import { NativeChatComposerTabStrip } from './controls/NativeChatComposerTabStrip'
+import { NativeChatVoiceCallRow } from '../voice-call/NativeChatVoiceCallBar'
 import { workerDockFixturePane } from '../tools/tasks/dock/worker-dock-pane-fixture'
 import {
   FindBar,
@@ -37,7 +38,21 @@ type Scene = {
   zh?: boolean | 'zh-Hant'
   /** Override which tray rows appear (for 1-row, 2-row, 4-row stack coverage). */
   trayRows?: { tasks?: boolean; goal?: boolean; mcp?: boolean; queue?: boolean }
+  /** A live voice call's row, above the goal as in a chat. */
+  call?: boolean
 }
+
+const callRow = (
+  <NativeChatVoiceCallRow
+    call={{
+      phase: 'listening',
+      heard: 'Can you check whether the release notes mention the composer layout fix',
+      muted: false,
+      hangUp: () => {},
+      toggleMute: () => {}
+    }}
+  />
+)
 
 const mcpRow = (
   <NativeChatComposerTabStrip layout="row" data-native-chat-mcp-tray="">
@@ -159,7 +174,8 @@ function scene(
     stopped = true,
     prompt,
     zh = false,
-    trayRows
+    trayRows,
+    call = false
   }: Scene
 ) {
   const showTasks = trayRows ? Boolean(trayRows.tasks) : !bare
@@ -187,7 +203,12 @@ function scene(
                     ? 'queue'
                     : undefined,
                 {
-                  goal: showGoal ? goal : undefined,
+                  goal: (
+                    <>
+                      {call ? callRow : null}
+                      {showGoal ? goal : null}
+                    </>
+                  ),
                   mcp: showMcp ? mcpRow : undefined,
                   find: bare ? undefined : (rootRef) => <FindBar rootRef={rootRef} />,
                   queued: 2,
@@ -271,3 +292,6 @@ export const trayFourRows720 = scene(720, {
   stopped: false,
   trayRows: { tasks: true, goal: true, mcp: true, queue: true }
 })
+export const call320 = scene(320, { usage: back, stopped: false, call: true })
+export const call390 = scene(390, { usage: back, stopped: false, call: true })
+export const call720 = scene(720, { usage: back, stopped: false, call: true })
