@@ -83,6 +83,8 @@ class MobileNativeChatHostPreference {
   // The read order of the newest report that landed; events take a fresh slot.
   private lastReportOrder = 0
   private lastReportConnection = { version: 0, generation: 0 }
+  // A write no report has confirmed yet; kept here so a reopened editor stays locked.
+  private unverifiedWrite: (() => boolean) | null = null
 
   constructor(
     private readonly client: RpcClient,
@@ -125,6 +127,18 @@ class MobileNativeChatHostPreference {
   reportedSince = (): (() => boolean) => {
     const order = this.readVersion
     return () => this.reportedOnThisConnectionAfter(order)
+  }
+
+  /** Holds a write as unverified until a report sent after it lands; pass `reportedSince()` from its start. */
+  holdUnverified = (reportedAfterWrite: () => boolean): void => {
+    this.unverifiedWrite = reportedAfterWrite
+  }
+
+  isUnverified = (): boolean => {
+    if (this.unverifiedWrite?.()) {
+      this.unverifiedWrite = null
+    }
+    return this.unverifiedWrite !== null
   }
 
   private reportedOnThisConnectionAfter(order: number): boolean {

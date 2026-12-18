@@ -44,30 +44,37 @@ export function useHostChatQueueFollowUps(
   const [pick, setPick] = useState<boolean | null>(null)
   const [unverified, setUnverified] = useState(false)
   const latestWrite = useRef(0)
-  // Only a current-connection report sent after the unverified write began clears the lock; any
-  // report from a replacement preference is fresh, so it clears it too.
-  const verifiedBy = useRef<{ owner: object; reportedAfterWrite: () => boolean } | null>(null)
 
   useEffect(() => {
-    if (!preference) {
+    if (!client || !preference) {
       return undefined
     }
     const settleOnReport = (): void => {
-      // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: settles against the host's report stream, an external system.
       setPick(null)
-      const pending = verifiedBy.current
-      if (!pending || pending.owner !== preference || pending.reportedAfterWrite()) {
-        verifiedBy.current = null
-        // oxlint-disable-next-line react-doctor/no-adjust-state-on-prop-change -- Why: settles against the host's report stream, an external system.
+      if (!preference.isUnverified()) {
         setUnverified(false)
       }
     }
-    // A report that arrived while this screen was out of focus had no listener to settle it.
-    if (verifiedBy.current?.owner === preference && verifiedBy.current.reportedAfterWrite()) {
-      settleOnReport()
+    // An earlier editor's write may still be unverified; the retained value can't settle it, a fresh read can.
+    const held = preference.isUnverified()
+    setUnverified(held)
+    if (held) {
+      invalidateHostSettingsCache(client)
+      const answer = preference.beginAnswer()
+      void nativeChatQueueFollowUpsRead
+        .request(hostReadClient(client))
+        .then((reply) => {
+          const read = nativeChatQueueFollowUpsRead.interpret(reply)
+          if (read.accepted && read.value !== null) {
+            answer(read.value)
+          }
+        })
+        .catch(() => {
+          // Still unverified: the lock stays until the computer reports.
+        })
     }
     return preference.onReport(settleOnReport)
-  }, [preference])
+  }, [client, preference])
 
   const write = useCallback(
     async (next: boolean): Promise<HostChatQueueWriteOutcome> => {
@@ -91,7 +98,7 @@ export function useHostChatQueueFollowUps(
       // A report sent any time after the write began shows the current value, so it settles the write.
       const reportedAfterWrite = preference.reportedSince()
       const markUnverified = (): void => {
-        verifiedBy.current = { owner: preference, reportedAfterWrite }
+        preference.holdUnverified(reportedAfterWrite)
         setUnverified(true)
       }
       setPick(next)
