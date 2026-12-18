@@ -29,10 +29,7 @@ export function MobileHomeMoreTab(props: {
   const artifactHosts = useArtifactHosts(props.connectedHosts, open)
   const artifactPicker = useConnectedHostPicker(artifactHosts)
   const [artifactHostId, setArtifactHostId] = useState<string | null>(null)
-  const artifactHost = artifactHosts.find((host) => host.id === artifactHostId)
-  if (artifactHostId && !artifactHost) {
-    setArtifactHostId(null)
-  }
+  const artifactHost = props.connectedHosts.find((host) => host.id === artifactHostId)
   const router = useRouter()
   const openTasks = useOpenMobileTasks()
   const tasksDisabled = props.connectedHosts.length === 0
@@ -101,7 +98,7 @@ export function MobileHomeMoreTab(props: {
           ]
         ]}
       />
-      {artifactHost ? (
+      {artifactHostId ? (
         <MobileArtifacts host={artifactHost} onClose={() => setArtifactHostId(null)} />
       ) : null}
       <PickerModal

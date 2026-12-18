@@ -10247,6 +10247,8 @@
     "emptyHint": "HTML and Markdown files you publish from Orca will appear here.",
     "retryMore": "Try loading more again",
     "more": "Load more artifacts",
-    "expired": "Link expired"
+    "expired": "Link expired",
+    "offline": "Computer disconnected",
+    "reconnect": "Reconnect your computer to see its artifacts."
   }
 }

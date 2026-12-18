@@ -28,7 +28,14 @@ import { runRpcOperation } from '../transport/rpc/rpc-operation'
 import { artifactList, type MobileArtifact } from './artifact-list'
 import { ArtifactViewer } from './ArtifactViewer'
 
-export function MobileArtifacts({ host, onClose }: { host: HostProfile; onClose: () => void }) {
+export function MobileArtifacts({
+  host,
+  onClose
+}: {
+  host: HostProfile | undefined
+  onClose: () => void
+}) {
+  const t = useMobileTranslation()
   const [selected, select] = useState<MobileArtifact | null>(null)
   const colors = useMobileColors()
   const insets = useWindowSafeAreaInsets()
@@ -59,7 +66,20 @@ export function MobileArtifacts({ host, onClose }: { host: HostProfile; onClose:
             accessibilityElementsHidden={!!selected}
             importantForAccessibility={selected ? 'no-hide-descendants' : 'auto'}
           >
-            <ArtifactLibrary visible={!selected} host={host} onClose={onClose} onSelect={select} />
+            {host ? (
+              <ArtifactLibrary
+                visible={!selected}
+                host={host}
+                onClose={onClose}
+                onSelect={select}
+              />
+            ) : selected ? null : (
+              <MobileStateView
+                title={t('artifacts.offline', 'Computer disconnected')}
+                message={t('artifacts.reconnect', 'Reconnect your computer to see its artifacts.')}
+                action={{ label: t('artifacts.close', 'Close artifacts'), onPress: onClose }}
+              />
+            )}
           </View>
           {selected ? (
             <View
@@ -96,7 +116,8 @@ function ArtifactLibrary({
   const queryKey = ['mobile-artifacts', host.id, clientId]
   const query = useInfiniteQuery({
     queryKey,
-    enabled: !!client,
+    enabled: visible && !!client,
+    staleTime: Infinity,
     gcTime: 0,
     retry: false,
     refetchOnReconnect: false,
