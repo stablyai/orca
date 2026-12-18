@@ -1,4 +1,3 @@
-import { RemoteEmulatorSharing } from './RemoteEmulatorSharing'
 import { useEffect, useRef } from 'react'
 import { useRuntimeEnvironmentConfirmations } from './use-runtime-environment-confirmations'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
@@ -171,8 +170,6 @@ export function RuntimeEnvironmentsPane({
           isDefault={activeValue === LOCAL_RUNTIME_VALUE && environments.length > 0}
         />
       ) : null}
-
-      {allowLocalRuntime && canGeneratePairingUrl && <RemoteEmulatorSharing settings={settings} />}
 
       {/* Default-host deep links land on the list, where each row's menu changes the default. */}
       <div data-settings-section="default-runtime" className="scroll-mt-8 space-y-2">

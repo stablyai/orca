@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { EmulatorHostPreferences } from '../../../../../../shared/emulator/emulator-host-preferences'
 import { getEmulatorOpeningMode } from '../../../../../../shared/emulator/emulator-opening-preferences'
 import { SettingsRow } from '../../form-controls/SettingsFormControls'
 import { MOBILE_EMULATOR_SETTING_ANCHORS } from './mobile-emulator-search'
@@ -9,10 +9,10 @@ import { simulatorRuntimeLabel } from '@/lib/simulator/launch/simulator-runtime-
 
 type Device = { name: string; udid: string; runtime?: string; isAvailable?: boolean }
 type Props = {
-  settings: GlobalSettings
+  settings: EmulatorHostPreferences
   devices: Device[]
   enabled: boolean
-  updateSettings: (updates: Partial<GlobalSettings>) => Promise<void>
+  updateSettings: (updates: Partial<EmulatorHostPreferences>) => Promise<void>
 }
 export function EmulatorOpeningSettings({ settings, devices, enabled, updateSettings }: Props) {
   const t = useTranslate()

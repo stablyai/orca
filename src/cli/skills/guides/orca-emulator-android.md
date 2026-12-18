@@ -51,7 +51,7 @@ Orca returns a clear message when the SDK is missing
 
 ## Share a phone or running AVD through a paired host
 
-A paired server lists its own authorized USB devices in its workspace’s device picker. Select a device there to connect. To relay a client device to other desktops through a server, attach it on its owner, choose the destination in the emulator pane, and confirm **Share device**. Choose **Stop sharing** to disconnect relay viewers.
+A paired server lists its own authorized USB devices in its workspace’s device picker. Select a device there to connect. To relay a client device to other desktops through a server, open Remote hosts → Emulator sharing on its owner, choose the device and relay server, and confirm **Share device**. Choose **Stop sharing** to disconnect relay viewers.
 
 From a local workspace, open the emulator picker and expand **Shared devices**. Each entry names its device host. Selecting a device opens a viewer over the paired connection. Drop a local APK on the viewer to install it. **Disconnect from device** closes your viewer while other desktops can keep using theirs.
 
@@ -110,6 +110,21 @@ commands target it. Pass a selector only to override that or reach a second devi
 - `ORCA emulator devices` is global and lists every backend; the other verbs route to the
   backend that owns the resolved device.
 
+## Choose the host before using ADB
+
+Record the build workspace, the computer running ADB, the optional relay server, and the device ID from that server’s current inventory. A relay ID is temporary and is valid only on the hub that issued it. After a reconnect, list devices again. The owner and build host may be different.
+
+| Task                                                                         | Command                                                                                                        |
+| ---------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| Find attached and explicitly relayed devices                                 | `ORCA emulator devices --environment <host-or-hub> --json`                                                     |
+| Open a specific device                                                       | `ORCA emulator attach --environment <host-or-hub> --device <id> --json`                                        |
+| Install an APK from the CLI machine on an attached or relayed Android viewer | `ORCA emulator install ./app-debug.apk --upload --environment <host-or-hub> --device <id> --json`              |
+| List a handset’s ADB reverse mappings                                        | `ORCA emulator reverse --environment <adb-owner> --device <serial> --json`                                     |
+| Reach Metro or another dev server listening on the ADB host                  | `ORCA emulator reverse --environment <adb-owner> --device <serial> --device-port 8081 --host-port 8081 --json` |
+| Remove that mapping                                                          | `ORCA emulator reverse --environment <adb-owner> --device <serial> --device-port 8081 --remove --json`         |
+
+The host TCP port is on the ADB owner. If the dev server runs on the build host, arrange the project’s normal connection to it first. A reverse mapping does not tunnel between computers. Record whether the command created the mapping. On cleanup remove only mappings your run created. Use the owner and serial for launch, logcat, permission and ADB commands. For a relay-only grant, the viewer and APK upload are available through the hub. Request additional access through Settings when needed.
+
 ## Constraints
 
 - All coordinates are normalized 0..1 with a top-left origin, never pixels. Orca scales them
@@ -125,7 +140,7 @@ commands target it. Pass a selector only to override that or reach a second devi
   `begin`, `move`, or `end`: send `begin`, then any `move` points, then `end`. There is no
   delay or duration field. With a stream Orca follows every point; without one, adb swipes
   straight from the first point to the last. Either way it is one finger, not multi-touch.
-- Run `kill` when you are done. A helper left running holds the device until Orca quits.
+- Stop helpers your run started once its viewers have left. A shared device can have other active viewers.
 
 ## Examples
 

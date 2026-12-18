@@ -120,3 +120,7 @@ ORCA emulator kill --device "iPhone 16 Pro" --json
 
 See also: `orca-emulator-android` for Android devices, `orca-cli` for terminals, worktrees,
 and the built-in browser, and `orca-computer-use` for desktop UI outside the simulator.
+
+## Devices on another host
+
+List devices on the simulator owner or relay with `ORCA emulator devices --environment <host> --json`. Open the reported ID with `ORCA emulator attach --environment <host> --device <id> --json`. Relay IDs expire when the owner stops sharing. Use the paired viewer for streamed touch and keyboard input. Use the simulator owner's environment for AX, rotation and lifecycle commands. Coordinate shutdown with other viewers.

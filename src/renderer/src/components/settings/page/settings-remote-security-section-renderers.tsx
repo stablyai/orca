@@ -1,3 +1,5 @@
+import { HostEmulatorSettings } from '../mobile/emulator/HostEmulatorSettings'
+import { getSettingsHostServerName } from './settings-render-context'
 import { DeveloperPermissionsPane } from '../developer-permissions/DeveloperPermissionsPane'
 import { PrivacyPane } from '../privacy/PrivacyPane'
 import { RuntimeEnvironmentsPane } from '../runtime-environments/catalog/RuntimeEnvironmentsPane'
@@ -31,6 +33,14 @@ export function renderServersSettingsSection(
         searchEntries={navigation.getSectionSearchEntries('servers')}
         fullWidthDescriptionOnNarrow
       >
+        {mounted && !model.isWebClient && (
+          <HostEmulatorSettings
+            page="sharing"
+            settings={model.settings}
+            scope={model.settingsHostScope}
+            hostName={getSettingsHostServerName(model, t)}
+          />
+        )}
         {mounted ? (
           <RuntimeEnvironmentsPane
             settings={model.settings}

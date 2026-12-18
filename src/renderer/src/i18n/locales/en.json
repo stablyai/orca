@@ -30715,7 +30715,7 @@
       "relayed": "Hosted on {{host}} · shared through {{hub}}",
       "thisHost": "this computer",
       "unknownHost": "another paired computer",
-      "with": "Share with",
+      "with": "Relay through",
       "wake": "Wake screen",
       "server": "Paired server",
       "stop": "Stop sharing",
@@ -30800,10 +30800,10 @@
       "unavailableDevices": "Unavailable devices"
     },
     "project": {
-      "heading": "Devices shared by this computer",
+      "heading": "Device access",
       "description": "Choose who can discover and open each device. Specific hosts and workspaces lets you approve requests individually.",
       "refresh": "Refresh requesting workspaces",
-      "match": "Matching Git projects",
+      "match": "Use host default (matching Git projects)",
       "select": "Selected Git projects",
       "exact": "Specific hosts and workspaces",
       "hidden": "Hidden from paired workspace pickers",
@@ -30821,6 +30821,14 @@
       "defaultOff": "Use host default (off)",
       "paired": "All paired desktops",
       "hostFilter": "Filter paired hosts"
+    },
+    "host": {
+      "loading": "Loading device settings…",
+      "sharing": "Emulator sharing on {{host}}",
+      "audience": "Who can use this device",
+      "relayConsent": "Start a relay from the Orca desktop connected to this device.",
+      "manage": "Manage device sharing on this host",
+      "empty": "Connect an Android device or create a simulator on this host to configure access."
     }
   },
   "ephemeralVm": {

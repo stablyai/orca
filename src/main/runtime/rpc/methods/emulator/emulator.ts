@@ -1,3 +1,5 @@
+import { AndroidReverseParams } from '../../../../../shared/rpc-contract/emulator/android-reverse-params'
+import { EMULATOR_HOST_SETTINGS_METHODS } from './emulator-host-settings'
 import { PROJECT_ANDROID_METHODS } from './project-android-devices'
 import { sharedAndroidDevices } from '../../../../emulator/android/shared-android-devices'
 import { SHARED_ANDROID_METHODS } from './shared-android-devices'
@@ -41,6 +43,30 @@ const InstallParams = lazyZodSchema(() =>
 )
 
 export const EMULATOR_METHODS = [
+  ...EMULATOR_HOST_SETTINGS_METHODS,
+  defineMethod({
+    name: 'emulator.androidReverse',
+    permission: 'host-admin',
+    share: 'not-shared',
+    params: AndroidReverseParams,
+    handler: async (params, { runtime }) => {
+      if (runtime.requireStore().getSettings().mobileEmulatorEnabled === false) {
+        throw new Error('Mobile emulator support is disabled on this host.')
+      }
+      const { discoverAndroidSdkFromHost, setConfiguredAndroidSdkPath } =
+        await import('../../../../emulator/android/android-sdk-host-discovery')
+      const { execFileAndroidCommandRunner } =
+        await import('../../../../emulator/android/android-command-runner')
+      const { androidReversePort } =
+        await import('../../../../emulator/android/android-reverse-port')
+      setConfiguredAndroidSdkPath(runtime.requireStore().getSettings().androidSdkPath ?? null)
+      const sdk = discoverAndroidSdkFromHost()
+      if (!sdk) {
+        throw new Error('Set up Android platform tools on the device host.')
+      }
+      return androidReversePort(execFileAndroidCommandRunner, sdk, params)
+    }
+  }),
   ...PROJECT_ANDROID_METHODS,
   ...SHARED_ANDROID_METHODS,
   defineMethod({

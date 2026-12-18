@@ -1,3 +1,4 @@
+import { assertEmulatorSettingsDesktop } from './emulator-host-settings'
 import { isRepoOnCatalogHost } from '../../../../../shared/execution-host/execution-host'
 import {
   offersAndroidDevice,
@@ -44,9 +45,7 @@ export const PROJECT_ANDROID_METHODS = [
     share: 'not-shared',
     params: null,
     handler: (_, context) => {
-      if (context.pairedDeviceId) {
-        throw new Error('Manage workspace sharing on the device host.')
-      }
+      assertEmulatorSettingsDesktop(context)
       return [...recentWorkspaces.values()]
     }
   }),

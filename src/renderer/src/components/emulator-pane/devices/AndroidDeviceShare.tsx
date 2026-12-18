@@ -1,3 +1,5 @@
+import { SettingsSearchableSelect } from '../../settings/form-controls/SettingsSearchableSelect'
+import { Button } from '../../ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useEffect, useRef, useState } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -71,30 +73,31 @@ export function AndroidDeviceShare({
   }
   return (
     <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2 text-xs">
-      <label>
-        {t('emulator.share.with', 'Share with')}{' '}
-        <select
-          aria-label={t('emulator.share.server', 'Paired server')}
-          disabled={busy || !!shared}
-          value={shared || hub || ''}
-          onChange={(event) => setSelected(event.target.value)}
-        >
-          {environments.map((env) => (
-            <option key={env.id} value={env.id}>
-              {env.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <button
-        className="rounded border px-2 py-1"
+      <span>{t('emulator.share.with', 'Relay through')}</span>
+      <SettingsSearchableSelect
+        compact
+        ariaLabel={t('emulator.share.server', 'Paired server')}
+        disabled={busy || !!shared}
+        value={shared || hub || ''}
+        groups={[
+          { key: 'servers', options: environments.map((h) => ({ value: h.id, label: h.name })) }
+        ]}
+        searchPlaceholder={t(
+          'auto.components.settings.SettingsSearchableSelect.searchHosts',
+          'Search hosts…'
+        )}
+        onValueChange={setSelected}
+      />
+      <Button
+        size="xs"
+        variant="outline"
         disabled={busy || (!shared && !hub)}
         onClick={() => void toggle()}
       >
         {shared
           ? t('emulator.share.stop', 'Stop sharing')
           : t('emulator.share.start', 'Share device')}
-      </button>
+      </Button>
       {!hub && (
         <span>{t('emulator.share.pair', 'Pair a host in Settings → Remote Orca Servers.')}</span>
       )}

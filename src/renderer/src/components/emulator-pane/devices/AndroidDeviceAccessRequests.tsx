@@ -9,9 +9,16 @@ import { androidProjectContext } from '@/lib/simulator/runtime/paired-android-pr
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 
-export function AndroidDeviceAccessRequests({ worktreeId }: { worktreeId: string }) {
+export function AndroidDeviceAccessRequests({
+  worktreeId,
+  hostId
+}: {
+  worktreeId: string
+  hostId?: string
+}) {
   const [query, setQuery] = useState('')
-  const hosts = useAppStoreKey('runtimeEnvironments')
+  const environments = useAppStoreKey('runtimeEnvironments')
+  const hosts = hostId ? environments.filter((h) => h.id === hostId) : environments
   const t = useTranslate()
   const pending = useRef(new Set<string>())
   const [requested, setRequested] = useState<string[]>([])

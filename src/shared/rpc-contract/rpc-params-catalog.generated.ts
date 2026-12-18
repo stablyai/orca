@@ -476,6 +476,8 @@ import {
   ConnectorSlackMirrorStatus,
   ConnectorWakeReplyPlace
 } from './connectors/connector-params'
+import { AndroidReverseParams } from './emulator/android-reverse-params'
+import { EmulatorHostUpdate, EmulatorRuleChange } from './emulator/emulator-host-settings-params'
 import {
   AndroidApkReceiptParams,
   AndroidApkUploadParams,
@@ -1861,6 +1863,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'diagnostics.memory': DiagnosticsMemoryParams,
   'emulator.androidApkReceipt': AndroidApkReceiptParams,
   'emulator.androidApkUpload': AndroidApkUploadParams,
+  'emulator.androidReverse': AndroidReverseParams,
   'emulator.androidShareScreenState': SharedAndroidScreenParams,
   'emulator.androidShareSource': SharedAndroidDeviceParams,
   'emulator.attach': AttachParamsOfEmulatorParams,
@@ -1870,6 +1873,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.checkInput': ListParams,
   'emulator.exec': ExecParams,
   'emulator.gesture': GestureParams,
+  'emulator.hostPreferences': null,
   'emulator.kill': KillParams,
   'emulator.launch': LaunchParams,
   'emulator.list': ListParams,
@@ -1883,6 +1887,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.requestProjectAccess': AndroidProjectParams,
   'emulator.requestingWorkspaces': null,
   'emulator.rotate': RotateParams,
+  'emulator.setDeviceAudience': EmulatorRuleChange,
   'emulator.shareAndroid': PublishAndroidDeviceParams,
   'emulator.sharedAndroidButton': SharedAndroidButtonParams,
   'emulator.sharedAndroidDevices': null,
@@ -1891,6 +1896,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'emulator.tap': TapParams,
   'emulator.type': TypeParams,
   'emulator.unregisterActive': EmulatorUnregisterActiveParams,
+  'emulator.updateHostPreferences': EmulatorHostUpdate,
   'environment.doctor': EnvironmentDoctorParams,
   'files.browseServerDir': ServerDirectoryBrowse,
   'files.commitUpload': FileCommitUpload,

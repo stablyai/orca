@@ -9,6 +9,14 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
     allowedFlags: [...GLOBAL_FLAGS, 'device', 'name']
   },
   {
+    path: ['emulator', 'reverse'],
+    summary: 'Manage TCP port mappings from one Android device to its ADB host',
+    usage:
+      'orca emulator reverse --device <adb-serial> [--device-port <port> --host-port <port> | --device-port <port> --remove] [--environment <device-host>] [--json]',
+    booleanFlags: ['remove'],
+    allowedFlags: [...GLOBAL_FLAGS, 'device', 'device-port', 'host-port', 'remove']
+  },
+  {
     path: ['emulator', 'list'],
     summary: "List the worktree's attached emulator sessions (iOS and Android)",
     usage: 'orca emulator list [--worktree <selector>] [--json]',
@@ -97,9 +105,9 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
   {
     path: ['emulator', 'install'],
     summary: 'Install an APK onto the target Android device',
-    booleanFlags: ['on-client'],
+    booleanFlags: ['on-client', 'upload'],
     usage:
-      'orca emulator install <apkPath> [--on-client --environment <build-host> --worktree <selector> --device <id>] [--reinstall] [--device <id>] [--json]',
+      'orca emulator install <apkPath> [--upload --environment <device-host-or-hub> --device <id>] [--on-client --environment <build-host> --worktree <selector> --device <id>] [--reinstall] [--device <id>] [--json]',
     allowedFlags: [
       ...GLOBAL_FLAGS,
       'device',
@@ -107,7 +115,8 @@ export const EMULATOR_COMMAND_SPECS: CommandSpec[] = [
       'worktree',
       'path',
       'reinstall',
-      'on-client'
+      'on-client',
+      'upload'
     ],
     positionalArgs: ['path']
   },

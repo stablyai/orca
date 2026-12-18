@@ -2,6 +2,10 @@ type EmulatorDeviceRow = {
   backend?: 'ios' | 'android'
   id?: string
   name?: string
+  ownerHost?: string
+  detail?: string
+  availabilityError?: string
+  isAvailable?: boolean
   state?: string
 }
 
@@ -13,7 +17,11 @@ export function formatEmulatorDevices(value: unknown): string {
   return devices
     .map((device) => {
       const platform = device.backend === 'android' ? 'Android' : 'iOS'
-      return `${platform.padEnd(8)} ${(device.state ?? '').padEnd(9)} ${device.name ?? ''}  (${device.id ?? ''})`
+      const location =
+        device.detail === 'shared' ? ` · shared from ${device.ownerHost ?? 'paired host'}` : ''
+      const reason =
+        device.isAvailable === false ? ` · ${device.availabilityError || 'Unavailable'}` : ''
+      return `${platform.padEnd(8)} ${(device.state ?? '').padEnd(9)} ${device.name ?? ''}  (${device.id ?? ''})${location}${reason}`
     })
     .join('\n')
 }

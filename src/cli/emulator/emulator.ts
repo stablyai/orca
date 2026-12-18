@@ -1,10 +1,10 @@
+import { emulatorReverse } from './emulator-reverse'
 import { listEmulatorDevices } from './list-emulator-devices'
-import { installClientApk } from './install-client-apk'
+import { installEmulatorApk } from './install-emulator-apk'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatLogcat } from './emulator-logcat-format'
 import { parseEmulatorPermissionRequest } from './emulator-permissions-args'
 import { printResult } from '../output/command-result-output'
-import { resolveRepoPathArgument } from '../projects/repo-path-arguments'
 import {
   getOptionalPositiveIntegerFlag,
   getPresentNonBlankStringFlag,
@@ -110,13 +110,16 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
     )
   },
   'emulator devices': listEmulatorDevices,
+  'emulator reverse': emulatorReverse,
   'emulator attach': async ({ flags, client, cwd, json }) => {
     const { device, worktree } = await getEmulatorCommandTarget(flags, cwd, client)
     const focus = flags.get('focus') === true
     // Cold boots and wedged-simulator recovery can exceed the normal RPC timeout.
     const res = await client.call(
-      'emulator.attach',
-      { device, worktree, focus },
+      device && /^shared-(android|ios):/.test(device)
+        ? 'emulator.openSharedAndroid'
+        : 'emulator.attach',
+      device && /^shared-(android|ios):/.test(device) ? { device } : { device, worktree, focus },
       { timeoutMs: EMULATOR_ATTACH_RPC_TIMEOUT_MS }
     )
     printResult(res, json, (r: unknown) => {
@@ -221,35 +224,7 @@ export const EMULATOR_HANDLERS: Record<string, CommandHandler> = {
       return `Shut down ${result.deviceUdid || target.device || 'emulator'}`
     })
   },
-  'emulator install': async ({ flags, client, cwd, json }) => {
-    const target = await getEmulatorCommandTarget(flags, cwd, client)
-    if (flags.get('on-client') === true) {
-      const path = getRequiredStringFlag(flags, 'path')
-      const res = await installClientApk(
-        client,
-        getRequiredStringFlag(flags, 'worktree'),
-        path,
-        getRequiredStringFlag(flags, 'device'),
-        flags.get('reinstall') === true
-      )
-      printResult(res, json, () => `Installed ${path} on the client device`)
-      return
-    }
-    const apkPath = resolveRepoPathArgument(
-      getRequiredStringFlag(flags, 'path'),
-      cwd,
-      client.isRemote,
-      'Remote emulator install'
-    )
-    const res = await client.call('emulator.install', {
-      path: apkPath,
-      reinstall: flags.get('reinstall') === true,
-      device: target.device,
-      emulator: target.emulator,
-      worktree: target.worktree
-    })
-    printResult(res, json, () => `Installed ${apkPath}`)
-  },
+  'emulator install': installEmulatorApk,
   'emulator launch': async ({ flags, client, cwd, json }) => {
     const packageName = getRequiredStringFlag(flags, 'package')
     // A blank --activity must fail: dropped, it launches the app's default activity instead.

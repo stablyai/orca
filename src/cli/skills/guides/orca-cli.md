@@ -419,3 +419,4 @@ This guide covers worktrees, terminals, and handoffs on its own. At a gate below
 | Running as a bot made to take over a bot from another app (OpenClaw, Hermes, OpenBot, an export): what to read, the plan | `references/bot-import.md` |
 | Creating, loading, installing, updating, approving, or publishing an Orca plugin, or adding a plugin catalog | `references/plugins.md` |
 | Mobile emulator taps, gestures, typing, buttons, camera, or permissions | invoke the `orca-emulator` skill |
+| Discover, share or install onto devices on another host | invoke `orca-emulator-android` for Android or `orca-emulator` for iOS; retain the device owner, hub and device ID from discovery |
