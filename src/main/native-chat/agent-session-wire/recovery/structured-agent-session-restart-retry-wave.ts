@@ -9,6 +9,13 @@ import {
 import type { ContinuationSubmission } from './structured-agent-session-continuation-verdict'
 import type { RecoveryDismissal } from '../../../runtime/agent-session/records/agent-session-recovery-capsule-entries'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
+import type { RestartSelection } from '../providers/structured-agent-session-adapter'
+
+export type HostSessionRestartFields = {
+  restartSelection?: RestartSelection
+  /** The account a restart retry's send was admitted for; it settles with that send. */
+  retryFence?: { messageId: string; cardId?: string; home: AgentSessionAccountHome }
+}
 
 export type RestartStartRetry = {
   result: PromiseWithResolvers<boolean>

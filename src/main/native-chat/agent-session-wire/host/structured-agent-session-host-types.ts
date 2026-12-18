@@ -64,7 +64,7 @@ import type { AgentSessionAttachParams } from '../acquisition/structured-agent-s
 import type { StructuredAgentSessionStatusSink } from '../observations/structured-agent-session-status-ownership'
 
 import type { StructuredAgentSessionLogger } from './structured-agent-session-logger'
-import type { HostSessionRestartFields } from './structured-agent-session-host-restart-types'
+import type { HostSessionRestartFields } from '../recovery/structured-agent-session-restart-retry-wave'
 import type { StructuredAgentId } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
 import type { StructuredAgentSessionStartupLimits } from '../startup/structured-agent-session-startup-attempt-contract'
