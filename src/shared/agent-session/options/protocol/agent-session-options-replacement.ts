@@ -6,6 +6,8 @@ export type AgentSessionOptionsReplacement = {
   sessionId: string
   fence: number
   now: number
+  expectedUpdatedAt?: number
+  expectedOptions?: Readonly<Record<string, string>>
 } & (
   | {
       options: Readonly<Record<string, string>>

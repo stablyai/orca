@@ -31,11 +31,7 @@ import {
 } from './structured-agent-session-provider-handoff'
 import { hostSupportsTargetAgent } from './structured-agent-session-provider-switch-commit'
 
-type StageOpts = {
-  now?: () => number
-  publish?: () => void
-  botSync?: true
-}
+type StageOpts = { now?: () => number; publish?: () => void; botSync?: true }
 
 export function resolveAdmittedTargetSelection(
   params: {
@@ -65,15 +61,9 @@ export function resolveAdmittedTargetSelection(
     params.usageLimitContinuationOfTurnItemId === undefined &&
     params.failedTurnContinuationOfTurnItemId === undefined &&
     staged !== undefined
-  const targetSelection = incoming
-    ? extStaged
-      ? { ...extStaged }
-      : incoming
-    : inheritedFromStaged
-      ? extStaged
-        ? { ...extStaged }
-        : origin.stripTargetMeta(staged)
-      : undefined
+  const base =
+    incoming ?? (inheritedFromStaged && staged ? origin.stripTargetMeta(staged) : undefined)
+  const targetSelection = base ? (extStaged ? { ...extStaged } : base) : undefined
   return { targetSelection, inheritedFromStaged }
 }
 
@@ -163,10 +153,13 @@ export async function stageTargetOnRecord(
     const cmd = { kind: 'staged-target-selection' as const, targetSelection: ts, ...dim, now }
     await deps.store.updateRecord(sessionId, cmd)
     const s = opts?.publish ? null : ctx.sessions.get(sessionId)
-    const pub =
-      opts?.publish ??
-      (s ? () => ctx.publish(sessionId, s.journal) : () => ctx.publishWorkChanged(sessionId))
-    pub()
+    if (opts?.publish) {
+      opts.publish()
+    } else if (s) {
+      ctx.publish(sessionId, s.journal)
+    } else {
+      ctx.publishWorkChanged(sessionId)
+    }
     return ok(ts)
   }
   const ex = rec.stagedTargetSelection
@@ -175,13 +168,8 @@ export async function stageTargetOnRecord(
     return clearDim ? commit(ex, null) : ok(ex)
   }
   if (target === null || target.agent === rec.provider) {
-    const dim = opts?.botSync
-      ? clearDim
-        ? null
-        : undefined
-      : ps.isExternalStagedTarget(ex)
-        ? now
-        : undefined
+    const botDim = clearDim ? null : undefined
+    const dim = opts?.botSync ? botDim : ps.isExternalStagedTarget(ex) ? now : undefined
     return !ex && dim === undefined ? ok(null) : commit(null, dim)
   }
   const refusal = refuseUnsupportedTargetPick(deps, rec, target.agent)
@@ -222,8 +210,7 @@ export async function stageBotLaunchTargets(
   const warn = (m: string, sessionId: string, error: unknown) =>
     ctx.deps.logger.warn(m, { scope: 'bot-launch-sync', sessionId, error })
   for (const e of targets ?? []) {
-    const publish = () => ctx.publishRecordNotes(e.sessionId)
-    const o = { publish, botSync: true as const }
+    const o = { publish: () => ctx.publishRecordNotes(e.sessionId), botSync: true as const }
     await ctx
       .serialize(e.sessionId, async () => {
         const res = await stageTargetOnRecord(ctx, e.sessionId, e.targetSelection, changedBy, o)
@@ -244,34 +231,50 @@ export async function flushPendingModelChange(
   host: FlushHost,
   sessionId: string,
   session: hostTypes.StructuredAgentSessionHostSession,
-  cur: AgentSessionRecord
+  initial: AgentSessionRecord
 ): Promise<void> {
-  const p = cur.pendingModelChange
-  const idle = cur.lease.claimStatus === 'released' && cur.lease.ownerProcess === null
   const work = { store: host.deps.store, sessions: host.sessions }
-  if (!p || (cur.lease.claimStatus !== 'live' && !idle)) {
-    return
-  }
-  const st = (await readHostStructuredAgentSessionWork(work, sessionId, { kind: 'state' })).state
-  if (st.activeTurn !== null) {
-    return
-  }
-  const fence = cur.lease.runtimeFence
-  const id = {
-    provider: 'orca' as const,
-    clientMessageId: ps.modelSwitchDividerItemId(fence, p.changedBy.at)
-  }
-  const has = await hasConversationHistorySinceClear(session.journal, fence)
-  const wrote = has && !(await session.journal.reads.itemBody(agentJournalItemKey(id)))
-  if (wrote) {
-    const body = recOpts.modelSwitchStatusBody(cur.provider, p)
-    await session.journal.appendItem(id, body, { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
-  }
-  const now = host.deps.now?.() ?? Date.now()
-  const opts = { sessionId, fence, options: cur.options ?? {}, pendingModelChange: null, now }
-  await host.deps.store.replaceSessionOptions(opts)
-  if (wrote) {
-    host.clientDelivery.subscribers.publish(sessionId, session.journal)
+  let cur: AgentSessionRecord | null | undefined = initial
+  let published = false
+  try {
+    for (let i = 0; i < 3 && cur; i += 1) {
+      const p = cur.pendingModelChange
+      const { claimStatus, ownerProcess, runtimeFence: fence } = cur.lease
+      const okL = claimStatus === 'live' || (claimStatus === 'released' && ownerProcess === null)
+      const st =
+        p && okL
+          ? (await readHostStructuredAgentSessionWork(work, sessionId, { kind: 'state' })).state
+          : null
+      if (!p || !st || st.activeTurn !== null) {
+        return
+      }
+      const curOpts = cur.options ?? {}
+      const has = await hasConversationHistorySinceClear(session.journal, fence)
+      const latest = host.deps.store.getRecord(sessionId)
+      const same =
+        latest?.updatedAt === cur.updatedAt &&
+        recOpts.shallowOptionsEqual(latest.options ?? {}, curOpts)
+      if (!same) {
+        cur = latest
+        continue
+      }
+      const clientMessageId = ps.modelSwitchDividerItemId(fence, p.changedBy.at)
+      const id = { provider: 'orca' as const, clientMessageId }
+      if (has && !(await session.journal.reads.itemBody(agentJournalItemKey(id)))) {
+        const body = recOpts.modelSwitchStatusBody(cur.provider, p)
+        await session.journal.appendItem(id, body, { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE })
+        published = true
+      }
+      const now = Math.max(host.deps.now?.() ?? Date.now(), cur.updatedAt + 1)
+      const guard = { expectedUpdatedAt: cur.updatedAt, expectedOptions: curOpts }
+      const opts = { sessionId, fence, options: curOpts, pendingModelChange: null, now, ...guard }
+      const saved = await host.deps.store.replaceSessionOptions(opts)
+      cur = saved?.pendingModelChange ? (host.deps.store.getRecord(sessionId) ?? saved) : null
+    }
+  } finally {
+    if (published) {
+      host.clientDelivery.subscribers.publish(sessionId, session.journal)
+    }
   }
 }
 
