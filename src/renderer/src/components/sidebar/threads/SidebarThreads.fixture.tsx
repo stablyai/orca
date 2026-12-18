@@ -32,6 +32,7 @@ export const rows = defineFixture({
           <ThreadCard
             key={thread.paneKey}
             thread={thread}
+            home={thread === home}
             selected={index === 0}
             open={() => {}}
             action={<ThreadDoneButton done={false} label="Mark as done" onClick={() => {}} />}

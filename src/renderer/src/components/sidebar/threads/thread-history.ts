@@ -1,9 +1,9 @@
+import { createHistoryWriter, restoreCompletion } from './thread-history-writer'
 import { useEffect, useMemo, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   readHistory,
-  saveChanges,
   describe,
   closedThread,
   mergeThread,
@@ -33,6 +33,7 @@ export function useThreadHistory(
     rows: Map<string, SavedThread>
   }>(() => ({ profile, rows: new Map() }))
   const [loaded, setLoaded] = useState<{ profile: typeof profile; writable: boolean } | null>(null)
+  const pending = useMemo(() => createHistoryWriter(profile), [profile])
   const ready = !persistent || loaded?.profile === profile
   const writable = persistent && loaded?.profile === profile && loaded?.writable === true
   useEffect(() => {
@@ -58,10 +59,11 @@ export function useThreadHistory(
       disposed = true
     }
   }, [profile, persistent])
+  const identityThreads = useMemo(() => [...live, ...allThreads], [live, allThreads])
   const reported = useAppStoreKey(
     'agentConversationsByPaneKey',
     useShallow((conversations) =>
-      live.map((thread) => {
+      identityThreads.map((thread) => {
         const identity = conversations[thread.paneKey]
         return identity?.worktreeId === thread.worktree.id &&
           identity.agent === thread.agentType &&
@@ -89,7 +91,7 @@ export function useThreadHistory(
   }, [live, reported])
   const excluded = useMemo(() => {
     const keys = new Set<string>()
-    for (const thread of allThreads) {
+    for (const [index, thread] of allThreads.entries()) {
       if (
         store.runtimeAgentOrchestrationByPaneKey[thread.paneKey] ||
         thread.paneEntry?.orchestration ||
@@ -97,14 +99,14 @@ export function useThreadHistory(
         thread.latestEvent?.entry.orchestration ||
         thread.events.some((event) => event.entry.orchestration)
       ) {
-        const row = describe(thread, undefined)
+        const row = describe(thread, reported[live.length + index])
         if (row) {
           keys.add(row.key)
         }
       }
     }
     return keys
-  }, [allThreads, store.runtimeAgentOrchestrationByPaneKey])
+  }, [allThreads, store.runtimeAgentOrchestrationByPaneKey, reported, live.length])
 
   const merged = useMemo(() => {
     const rows = history.profile === profile ? history.rows : new Map<string, SavedThread>()
@@ -181,6 +183,11 @@ export function useThreadHistory(
     }
   }, [history, profile, active, store, isBot, excluded, now])
   useEffect(() => {
+    if (writable) {
+      void pending.flush().catch((error) => console.warn('Could not retry thread history', error))
+    }
+  }, [pending, writable, now])
+  useEffect(() => {
     const { updates, removed } = merged
     if (!ready || (!updates.length && !removed.length)) {
       return
@@ -196,27 +203,35 @@ export function useThreadHistory(
       return { profile, rows }
     })
     if (writable) {
-      void saveChanges(profile, updates, removed).catch((error) =>
-        console.warn('Could not save thread history', error)
-      )
+      void pending
+        .write(updates, removed)
+        .catch((error) => console.warn('Could not save thread history', error))
     }
-  }, [merged, profile, writable, ready])
+  }, [merged, profile, writable, ready, pending])
   async function setDone(paneKey: string, done: boolean) {
     const record = merged.records.get(paneKey)
-    if (!ready || !record) {
+    if (!ready || !record || (persistent && !writable)) {
       return
     }
     const row = { ...record, archived: undefined, done, reopenedAt: done ? undefined : Date.now() }
     setHistory((previous) => ({ ...previous, rows: new Map(previous.rows).set(row.key, row) }))
     if (writable) {
       try {
-        await saveChanges(profile, [row], [])
+        await pending.choose(row, record)
       } catch (error) {
         setHistory((previous) => {
-          if (previous.profile !== profile || previous.rows.get(row.key) !== row) {
+          const latest = previous.rows.get(row.key)
+          if (
+            previous.profile !== profile ||
+            !latest ||
+            latest.done !== row.done ||
+            latest.reopenedAt !== row.reopenedAt ||
+            latest.turn !== row.turn
+          ) {
             return previous
           }
-          return { profile, rows: new Map(previous.rows).set(record.key, record) }
+          const restored = restoreCompletion(latest, record)
+          return { profile, rows: new Map(previous.rows).set(record.key, restored) }
         })
         throw error
       }
@@ -227,6 +242,7 @@ export function useThreadHistory(
     doneThreads: merged.doneThreads,
     records: merged.records,
     ready,
+    canSetDone: !persistent || writable,
     setDone
   }
 }

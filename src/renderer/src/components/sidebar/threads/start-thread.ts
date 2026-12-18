@@ -72,6 +72,13 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
   if (cancelled() || !worktreeId) {
     return
   }
+  // Resolve inventory for the selected copy before changing the user's actual selection.
+  const destinationId = worktreeId
+  const launchState = () => ({
+    ...useAppStore.getState(),
+    activeWorktreeId: destinationId,
+    activeWorkspaceExecutionHostId: host.id
+  })
   const selected = useAppStore.getState().getKnownWorktreeById(worktreeId, host.id)
   if (
     !selected ||
@@ -79,14 +86,14 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     selected.isBare ||
     selected.botOwner ||
     selected.orchestrationProvenance ||
-    getResolvedExecutionHostIdForWorktree(useAppStore.getState(), worktreeId) !== host.id
+    getResolvedExecutionHostIdForWorktree(launchState(), worktreeId) !== host.id
   ) {
     throw new Error(
       translate('threads.unavailable', 'That workspace is unavailable. Choose another workspace.')
     )
   }
-  const target = getDetectionTargetIdentityForWorktree(useAppStore.getState(), worktreeId)
-  const agent = await resolveDefaultAgentForWorktreeNewTab(useAppStore.getState, worktreeId)
+  const target = getDetectionTargetIdentityForWorktree(launchState(), worktreeId)
+  const agent = await resolveDefaultAgentForWorktreeNewTab(launchState, worktreeId)
   const state = useAppStore.getState()
   if (
     superseded() ||
@@ -115,8 +122,8 @@ export async function startThread(destination: ThreadDestination, cancelled: () 
     current.botOwner ||
     current.orchestrationProvenance ||
     current.path !== selected.path ||
-    target !== getDetectionTargetIdentityForWorktree(state, worktreeId) ||
-    getResolvedExecutionHostIdForWorktree(state, worktreeId) !== host.id
+    target !== getDetectionTargetIdentityForWorktree(launchState(), worktreeId) ||
+    getResolvedExecutionHostIdForWorktree(launchState(), worktreeId) !== host.id
   ) {
     throw new Error(translate('threads.moved', 'Workspace host changed. Try again.'))
   }

@@ -161,11 +161,14 @@ export function mergeThread(
   now: number,
   named: boolean
 ): SavedThread {
-  const prior = old ?? provisional
+  const prior =
+    provisional && old && provisional.turn && provisional.turn > (old.turn || old.at)
+      ? provisional
+      : (old ?? provisional)
   const newTurn = !!prior && !!row.turn && row.turn > (prior.turn || prior.at)
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
   const done = newTurn ? false : (prior?.done ?? prior?.archived ?? false)
-  const at = Math.max(prior?.at ?? 0, row.at)
+  const at = Math.max(old?.at ?? 0, prior?.at ?? 0, row.at)
   const title = prior && prior.at > row.at && !newTurn && !named ? prior.title : row.title
   const reopenedAt = newTurn ? now : prior?.reopenedAt
   if (
