@@ -17,7 +17,7 @@ import { MobileHomeTabEmpty } from '../tabs/MobileHomeTabEmpty'
 import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
-import { useHomeWorkspaceView } from './use-home-workspace-view'
+import type { useHomeWorkspaceView } from './use-home-workspace-view'
 import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
 
 const COMPUTER_GROUP = 'computer'
@@ -35,8 +35,7 @@ export function MobileHomeWorkspaces(props: {
   query: string
   search: string
   onQueryChange: (query: string) => void
-  /** A computer still dialing, or connected with its first read pending. */
-  awaitingDesktop: boolean
+  workspaceView: ReturnType<typeof useHomeWorkspaceView>
   tabTitle: MobileHomeTabTitleState
   refreshControl: ReactElement<RefreshControlProps>
   contentContainerStyle: StyleProp<ViewStyle>
@@ -47,8 +46,15 @@ export function MobileHomeWorkspaces(props: {
   const styles = useThemedStyles(stylesSheet)
   const { data, search } = props
   const hosts = data.sortedHosts
-  const worktreeInfo = useWhileActive(data.worktreeInfo, props.active)
-  const { value, settings } = useHomeWorkspaceView()
+  const liveInfo = useMemo(
+    () =>
+      Object.fromEntries(
+        Object.entries(data.worktreeInfo).filter(([id]) => data.hostStates[id] === 'connected')
+      ),
+    [data.worktreeInfo, data.hostStates]
+  )
+  const worktreeInfo = useWhileActive(liveInfo, props.active)
+  const { value, settings } = props.workspaceView
   const [optionsOpen, setOptionsOpen] = useState(false)
   const listed = useHomeWorkspaceSections({
     hosts,
@@ -145,8 +151,16 @@ export function MobileHomeWorkspaces(props: {
         />
       )
     }
-    if (!hosts.some((host) => worktreeInfo[host.id]?.workspaces)) {
-      return props.awaitingDesktop ? (
+    const shown = hosts.filter(
+      (host) => !visibleComputerIds || visibleComputerIds.includes(host.id)
+    )
+    if (!shown.some((host) => worktreeInfo[host.id]?.workspaces)) {
+      const waiting = shown.some((host) =>
+        data.hostStates[host.id] === 'connected'
+          ? !worktreeInfo[host.id]?.catalogUnavailable
+          : !data.unreachableHosts.has(host.id)
+      )
+      return waiting ? (
         <MobileStateView loading title={t('homeWorkspaces.loading', 'Loading workspaces…')} />
       ) : (
         <WorkspacesEmpty

@@ -28,6 +28,7 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
+import { useHomeWorkspaceView } from '../workspaces/use-home-workspace-view'
 import { MobileHomeWorkspaces } from '../workspaces/MobileHomeWorkspaces'
 import type { HomeSessionsSegment } from './use-home-sessions-segment'
 import { useSerializedStoredState } from '../../storage/use-serialized-stored-state'
@@ -79,6 +80,7 @@ export function MobileHomeAgentsTab(props: {
   const { refresh } = stored
   useEffect(() => refresh(), [refresh])
   const view = stored.value
+  const workspaceView = useHomeWorkspaceView()
   const { segment } = props
   const [query, setQuery] = useState('')
   const [pickedHost, setPickedHost] = useState<string | null>(null)
@@ -348,7 +350,7 @@ export function MobileHomeAgentsTab(props: {
           query={query}
           search={filterQuery}
           onQueryChange={onQueryChange}
-          awaitingDesktop={awaitingDesktop}
+          workspaceView={workspaceView}
           tabTitle={tabTitle}
           refreshControl={refreshControl}
           contentContainerStyle={listContentStyle}

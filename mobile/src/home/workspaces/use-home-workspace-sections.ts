@@ -1,6 +1,9 @@
 import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
 import { useCallback, useMemo } from 'react'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
+import {
+  folderWorkspaceKey,
+  workspaceKeyOfRow
+} from '../../../../src/shared/workspace/identity/workspace-scope'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
@@ -69,15 +72,16 @@ function useComputerRepos(
 ): Readonly<Record<string, readonly SectionRepo[]>> {
   const queries = useMemo(
     () =>
-      homeHosts.map((host) =>
-        hostObserverOptions(
+      homeHosts.map((host) => ({
+        refetchInterval: 60_000,
+        ...hostObserverOptions(
           hostRepoCatalogQuery,
           host.client,
           host.hostId,
           HOST_LIST_TARGET,
           NO_HOST_LIST_INPUT
         )
-      ),
+      })),
     [homeHosts]
   )
   const combine = useCallback(
@@ -132,7 +136,11 @@ export function useHomeWorkspaceSections(args: {
       // Scope lineage before planning. Keep folder: prefixes and restore wire IDs before rendering.
       const scope = (id: string) => `${id}\u0000${host.id}`
       const listed = (worktreeInfo[host.id]?.workspaces ?? []).map((row) => {
-        const edge = row.workspaceLineage
+        const edge =
+          row.workspaceLineage ??
+          (!row.hostId || row.hostId === LOCAL_EXECUTION_HOST_ID
+            ? worktreeInfo[host.id]?.workspaceLineage?.[workspaceKeyOfRow(row.worktreeId)]
+            : undefined)
         const scoped = {
           ...row,
           worktreeId: scope(row.worktreeId),
