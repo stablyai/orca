@@ -29,7 +29,10 @@ import { deliverTerminalAgentLaunchPrompt } from './agent-launch-terminal-prompt
 import { AgentLaunchSessionAlreadyExistsError } from '../../../../../shared/agent-launch/contracts/agent-launch-session-already-exists'
 import { AGENT_SESSION_CREATE_MESSAGE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
 import { createOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
-import { toAgentLaunchPreferences } from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
+import {
+  toAgentLaunchPreferences,
+  toTerminalSessionOptionValues
+} from '../../../../../shared/agent-launch/choices/agent-launch-preferences'
 import { paneIdentity } from '../../../terminal/identity/runtime-terminal-pane-identity'
 import {
   trackTerminalSpawnDispatch,
@@ -203,6 +206,8 @@ export function agentLaunchSurfaceFactory(
         ...(cwd ? { cwd } : {}),
         // The model the user picked outranks configured args here too, as it does on a chat.
         ...(launchPreferences ? { launchPreferences } : {}),
+        // Why: the launch plan applies every saved option (e.g. Fast mode), not just model, effort and mode.
+        ...(options ? { sessionOptions: toTerminalSessionOptionValues(options, agent) } : {}),
         // A live reserved pane would be attached, not launched into, so the runtime refuses it.
         ...(paneKey ? { ...paneIdentity(paneKey), requireFreshPane: true } : {}),
         ...(attributedLaunchSource ? { launchSource: attributedLaunchSource } : {}),

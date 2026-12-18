@@ -48,6 +48,16 @@ export function agentLaunchFolderWorkspaceCreator(
       startupLaunchPreferences: startupAgent
         ? toAgentLaunchPreferences(options, startupAgent)
         : undefined,
+      // As the desktop sends them: the startup plan applies every saved option, not just the preferences.
+      ...(startupAgent && options
+        ? {
+            startupSessionOptions: Object.fromEntries(
+              Object.entries(options).filter(
+                (entry): entry is [string, string] => typeof entry[1] === 'string'
+              )
+            )
+          }
+        : {}),
       startupAccountEnv: accountEnv ? { ...accountEnv } : undefined,
       onWorkspaceCreated,
       onStartupTerminalCreated: (terminal) => {
