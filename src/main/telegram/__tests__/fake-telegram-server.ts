@@ -1,6 +1,11 @@
 // Deterministic offline fake Telegram Bot API + Managed Bots pairing server for CI tests.
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
-import type { TelegramBotFullInfo, TelegramChatMember, TelegramUpdate } from '../telegram-api-types'
+import type {
+  TelegramBotFullInfo,
+  TelegramChat,
+  TelegramChatMember,
+  TelegramUpdate
+} from '../telegram-api-types'
 import {
   FakeTelegramPairingStore,
   parseJsonObject,
@@ -42,6 +47,7 @@ type FakeBotSlot = {
   faults: Map<string, FakeTelegramFault[]>
   files: Map<string, { path: string; bytes: Uint8Array }>
   admins: Map<number, TelegramChatMember[]>
+  chats: Map<number, TelegramChat>
 }
 
 export class FakeTelegramServer {
@@ -102,7 +108,8 @@ export class FakeTelegramServer {
       waiters: [],
       faults: new Map(),
       files: new Map(),
-      admins: new Map()
+      admins: new Map(),
+      chats: new Map()
     })
   }
 
@@ -134,6 +141,10 @@ export class FakeTelegramServer {
   }
   setChatAdministrators(token: string, chatId: number, admins: TelegramChatMember[]): void {
     this.bots.get(token)?.admins.set(chatId, admins)
+  }
+  /** A chat the bot is in; getChat answers "chat not found" for any other. */
+  setChat(token: string, chat: TelegramChat): void {
+    this.bots.get(token)?.chats.set(chat.id, chat)
   }
   addDownloadableFile(token: string, fileId: string, filePath: string, bytes: Uint8Array): void {
     this.bots.get(token)?.files.set(fileId, { path: filePath, bytes })
@@ -287,6 +298,13 @@ export class FakeTelegramServer {
         ok: true,
         result: bot.admins.get(Number(body.chat_id ?? 0)) ?? []
       })
+    }
+    if (method === 'getChat') {
+      const chat = bot.chats.get(Number(body.chat_id ?? 0))
+      const description = 'Bad Request: chat not found'
+      return chat
+        ? sendJsonResponse(res, 200, { ok: true, result: chat })
+        : sendJsonResponse(res, 400, { ok: false, error_code: 400, description })
     }
     return sendJsonResponse(res, 200, { ok: true, result: true })
   }

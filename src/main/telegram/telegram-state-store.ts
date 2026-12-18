@@ -30,6 +30,7 @@ const MAX_THREADS_PER_BOT = 1_000
 const MAX_MESSAGE_IDS_PER_THREAD = 200
 const MAX_SEEN_PEOPLE_PER_BOT = 2_000
 const MAX_GROUPS_PER_BOT = 256
+const MAX_POSTED_MESSAGES_PER_BOT = 2_000
 const DEFAULT_PERSIST_DEBOUNCE_MS = 50
 
 export const defaultTelegramStatePath = (userDataPath?: string): string =>
@@ -257,6 +258,20 @@ export class TelegramStateStore {
       this.schedulePersist()
     }
   }
+
+  /** Telegram lets a bot delete other people's messages in a DM, so `orca telegram` edits and deletes
+   *  only what it recorded here as its own. */
+  async recordPostedMessage(id: string, chatId: number, messageId: number): Promise<void> {
+    await this.load()
+    const bot = this.ensureBot(id)
+    bot.postedMessages = [...(bot.postedMessages ?? []), `${chatId}:${messageId}`].slice(
+      -MAX_POSTED_MESSAGES_PER_BOT
+    )
+    this.schedulePersist()
+  }
+
+  isPostedMessage = (telegramBotId: string, chatId: number, messageId: number): boolean =>
+    this.state.bots[telegramBotId]?.postedMessages?.includes(`${chatId}:${messageId}`) ?? false
 
   async purgeBot(telegramBotId: string): Promise<void> {
     await this.load()

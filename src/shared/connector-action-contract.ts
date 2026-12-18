@@ -2,6 +2,7 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 import { SlackCardSchema } from './connector-slack-card'
+import { BOT_TELEGRAM_ACTION_METHOD_NAMES } from './telegram-actions-contract'
 
 // POST {v:1, botId, verb, ref?, args}: a bot reacts, reads, posts, edits, deletes, finds, checks or sets in a source.
 export const CONNECTOR_ACTIONS_PATH = '/v1/connector/actions'
@@ -14,7 +15,8 @@ export const CONNECTOR_POST_METHOD_NAMES = [
   'connector.reply',
   'connector.react',
   'connector.leaveThread',
-  'connector.wakeReplyPlace'
+  'connector.wakeReplyPlace',
+  ...BOT_TELEGRAM_ACTION_METHOD_NAMES
 ] as const
 
 // A cloud without edit, delete or attach refuses them itself, as unsupported; set goes only to a cloud listing `set`.

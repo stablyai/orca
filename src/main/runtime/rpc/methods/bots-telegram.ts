@@ -44,16 +44,18 @@ const updateBot =
 const pairingClient = (ctx: RpcContext) =>
   createTelegramPairingClient({ cloud: () => ctx.runtime.getConnectorCloud() })
 
-const telegramRpc = createLocalConnectorRpc<RpcContext, TelegramHostService, TelegramBotCredential>(
-  {
-    offError: BOT_TELEGRAM_OFF,
-    isEnabled: telegramConnectorOn,
-    getHost: (ctx) => ctx.runtime.telegramHost,
-    getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
-    overwriteCredentials: (filePath, cred) =>
-      new TelegramCredentialStore(filePath).overwriteWithBot(cred)
-  }
-)
+export const telegramRpc = createLocalConnectorRpc<
+  RpcContext,
+  TelegramHostService,
+  TelegramBotCredential
+>({
+  offError: BOT_TELEGRAM_OFF,
+  isEnabled: telegramConnectorOn,
+  getHost: (ctx) => ctx.runtime.telegramHost,
+  getLifecycle: (ctx) => ctx.runtime.telegramHostLifecycle,
+  overwriteCredentials: (filePath, cred) =>
+    new TelegramCredentialStore(filePath).overwriteWithBot(cred)
+})
 
 export const BOT_TELEGRAM_METHODS = [
   defineMethod({

@@ -11,6 +11,7 @@ import {
   type TelegramUserProfilePhotos,
   type TelegramWebhookInfo
 } from './telegram-api-types'
+import { TelegramChatActionsApi } from './telegram-chat-actions-api'
 import {
   buildTelegramReplyParameters,
   DEFAULT_TELEGRAM_REQUEST_TIMEOUT_MS,
@@ -51,6 +52,7 @@ type TelegramMediaUploadCommon = {
   parseMode?: TelegramParseMode
   messageThreadId?: number
   replyToMessageId?: number
+  explicitReply?: boolean
   signal?: AbortSignal
   timeoutMs?: number
 }
@@ -68,11 +70,9 @@ function uploadLimitError(method: 'sendPhoto' | 'sendDocument', label: string): 
   })
 }
 
-export class TelegramBotApiClient {
-  private readonly transport: TelegramHttpTransport
-
+export class TelegramBotApiClient extends TelegramChatActionsApi {
   constructor(options: TelegramBotApiClientOptions) {
-    this.transport = new TelegramHttpTransport(options)
+    super(new TelegramHttpTransport(options))
   }
 
   getMe(signal?: AbortSignal): Promise<TelegramBotFullInfo> {
@@ -143,6 +143,7 @@ export class TelegramBotApiClient {
     parseMode?: TelegramParseMode
     messageThreadId?: number
     replyToMessageId?: number
+    explicitReply?: boolean
     replyMarkup?: TelegramInlineKeyboardMarkup
     disableWebPagePreview?: boolean
     signal?: AbortSignal
