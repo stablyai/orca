@@ -84,9 +84,20 @@ export function resolveWorkerStartRun(
     }
     return { bindRun: () => (binding ??= bindCurrentOrNew()) }
   }
+  const canCreateRun =
+    args.coordinator !== null && db.resolveCreatorDepth(dispatchCreator) === ROOT_DISPATCH_DEPTH
   throw fenced(
-    'worker-start needs the coordinator bound to the Run, or a worker on an active Dispatch in it.'
+    `worker-start needs the coordinator bound to the Run, or a worker on an active Dispatch in it. ${unboundRunNext(args, canCreateRun)}`
   )
+}
+
+function unboundRunNext(args: { runId?: string; objective?: string }, canCreateRun: boolean) {
+  if (args.runId) {
+    return `--run ${args.runId} is not bound to this caller: run \`orca orchestration run-use --id ${args.runId}\`, then retry.`
+  }
+  return canCreateRun && !args.objective
+    ? 'Bind the Run with `orca orchestration run-use --id <run_id>`, or pass --spec instead of --task to start a new Run.'
+    : 'Bind the Run with `orca orchestration run-use --id <run_id>`, then retry.'
 }
 
 /** Workers may start only their own helpers; caller options remain separate from private placement. */
