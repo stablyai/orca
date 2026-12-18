@@ -13,7 +13,9 @@ const serverStart = vi.fn(async () => {})
 type CapturedServerOptions = { onShutdownRequested?: () => void; onRpcShutdown?: () => void }
 let capturedServerOptions: CapturedServerOptions | null = null
 
-vi.mock('../memory/host-malloc-tunables-claim', () => ({}))
+vi.mock('../memory/host-malloc-tunables', () => ({
+  claimHostMallocTunables: vi.fn()
+}))
 vi.mock('../ipc/pty/host-env/inherited-orca-identity-env', () => ({
   dropInheritedOrcaIdentityEnv: vi.fn()
 }))

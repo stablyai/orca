@@ -1,4 +1,5 @@
-import '../memory/host-malloc-tunables-claim'
+import { claimHostMallocTunables } from '../memory/host-malloc-tunables'
+import { withHostProcessBootstrap } from '../ipc/pty/host-env/host-process-bootstrap'
 import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
@@ -36,7 +37,10 @@ function canHostProviderSpawn(): boolean {
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
-  dropInheritedOrcaIdentityEnv()
+  withHostProcessBootstrap('daemon-relay-entry', (host) => {
+    claimHostMallocTunables(host)
+    dropInheritedOrcaIdentityEnv(host)
+  })
   process.stderr.on('error', () => {})
   setDaemonProcessName()
 

@@ -1,0 +1,32 @@
+id: no-top-level-process-env-mutation
+valid:
+  - |
+    function main() {
+      delete process.env.FOO
+      process.env.BAR = '1'
+      withHostProcessBootstrap('daemon-entry', (host) => {
+        claimHostMallocTunables(host)
+        dropInheritedOrcaIdentityEnv(host)
+      })
+    }
+  - |
+    const init = () => {
+      delete process.env[KEY]
+    }
+  - |
+    const value = process.env.ORCA_PANE_KEY
+invalid:
+  - 'delete process.env.ORCA_PANE_KEY'
+  - 'delete process.env[ORCA_PANE_KEY]'
+  - "process.env.ORCA_PANE_KEY = ''"
+  - "process.env[KEY] = '1'"
+  - 'if (cond) { delete process.env.ORCA_PANE_KEY }'
+  - 'dropInheritedOrcaIdentityEnv(host)'
+  - 'claimHostMallocTunables(host)'
+  - "withHostProcessBootstrap('daemon-entry', () => {})"
+---
+id: host-process-bootstrap-entry-only
+valid:
+  - 'stripInheritedOrcaIdentityEnv(childEnv)'
+invalid:
+  - "withHostProcessBootstrap('daemon-entry', (host) => dropInheritedOrcaIdentityEnv(host))"

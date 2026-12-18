@@ -2,7 +2,12 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import { auditBuiltOutMainEntries } from '../../../build-plugins/built-main-entry-isolation'
+import {
+  auditBuiltCliOutMainEntries,
+  auditBuiltOutMainEntries
+} from '../../../build-plugins/built-main-entry-isolation'
+import { smokeLoadCliEntriesPreserveEnv } from '../../../build-plugins/plain-node-entry-smoke-guard'
+import { CLI_MAIN_ENTRY_NAMES } from '../../../build-plugins/cli-main-entry-names'
 import { MAIN_BUILD_ENTRY_POINTS } from '../../../build-plugins/main-build-entry-points'
 import {
   GUARDED_ENTRY_NAMES,
@@ -81,11 +86,65 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ])
   })
 
+  it('rejects CLI entries reaching pure daemon-only chunks while allowing shared daemon chunks', () => {
+    const outMain = makeTempOutMain()
+    writeFileSync(
+      join(outMain, 'clean-cli.js'),
+      'module.exports = require("./chunks/node-daemon-startup-1234.js");'
+    )
+    writeFileSync(join(outMain, 'chunks', 'node-daemon-startup-1234.js'), 'module.exports = {};')
+
+    writeFileSync(
+      join(outMain, 'leaking-cli.js'),
+      'module.exports = require("./chunks/node-cli-abcd.js");'
+    )
+    writeFileSync(
+      join(outMain, 'chunks', 'node-cli-abcd.js'),
+      'module.exports = require("./node-daemon-efgh.js");'
+    )
+    writeFileSync(
+      join(outMain, 'chunks', 'node-daemon-efgh.js'),
+      'module.exports = require("./node-daemon-emulation-ijkl.js");'
+    )
+    writeFileSync(join(outMain, 'chunks', 'node-daemon-emulation-ijkl.js'), 'module.exports = {};')
+
+    expect(auditBuiltCliOutMainEntries(outMain, ['clean-cli'])).toEqual([])
+    expect(auditBuiltCliOutMainEntries(outMain, ['leaking-cli'])).toEqual([
+      'leaking-cli: reaches daemon-only chunk chunks/node-daemon-efgh.js',
+      'leaking-cli: reaches daemon-only chunk chunks/node-daemon-emulation-ijkl.js'
+    ])
+  })
+
+  it('rejects built CLI entries that delete inherited Orca identity or malloc tunables at import time', async () => {
+    const outMain = makeTempOutMain()
+    writeFileSync(join(outMain, 'clean-cli.js'), 'module.exports = { ok: true };')
+    writeFileSync(
+      join(outMain, 'scrubbing-pane-cli.js'),
+      'delete process.env.ORCA_PANE_KEY; module.exports = {};'
+    )
+    writeFileSync(
+      join(outMain, 'scrubbing-malloc-cli.js'),
+      'delete process.env.GLIBC_TUNABLES; module.exports = {};'
+    )
+
+    const timings = { timeoutMs: 10_000, killGraceMs: 1_000 }
+    await expect(
+      smokeLoadCliEntriesPreserveEnv(outMain, ['clean-cli'], timings)
+    ).resolves.toBeUndefined()
+    await expect(
+      smokeLoadCliEntriesPreserveEnv(outMain, ['clean-cli', 'scrubbing-pane-cli'], timings)
+    ).rejects.toThrow(/CLI_ENV_MUTATED scrubbing-pane-cli ORCA_PANE_KEY/)
+    await expect(
+      smokeLoadCliEntriesPreserveEnv(outMain, ['scrubbing-malloc-cli'], timings)
+    ).rejects.toThrow(/CLI_ENV_MUTATED scrubbing-malloc-cli GLIBC_TUNABLES/)
+  })
+
   it('verifies every guarded entry in built out/main when present on disk', () => {
     const outMainDir = resolve('out/main')
     if (!existsSync(join(outMainDir, 'index.js'))) {
       return
     }
     expect(auditBuiltOutMainEntries(outMainDir, GUARDED_ENTRY_NAMES)).toEqual([])
+    expect(auditBuiltCliOutMainEntries(outMainDir, CLI_MAIN_ENTRY_NAMES)).toEqual([])
   })
 })

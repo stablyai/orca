@@ -1,4 +1,5 @@
-import '../memory/host-malloc-tunables-claim'
+import { claimHostMallocTunables } from '../memory/host-malloc-tunables'
+import { withHostProcessBootstrap } from '../ipc/pty/host-env/host-process-bootstrap'
 import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
@@ -53,7 +54,10 @@ import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
 
 async function main(): Promise<void> {
-  dropInheritedOrcaIdentityEnv()
+  withHostProcessBootstrap('daemon-entry', (host) => {
+    claimHostMallocTunables(host)
+    dropInheritedOrcaIdentityEnv(host)
+  })
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
   setDaemonProcessName()

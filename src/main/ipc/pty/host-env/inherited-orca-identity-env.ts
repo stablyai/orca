@@ -19,6 +19,7 @@ import {
   ORCHESTRATION_COMPATIBILITY_HOST_KIND_ENV
 } from '../../../../shared/orchestration/orchestration-compatibility-evidence'
 import { AGENT_PANE_HOOK_ENV_KEYS, ORCA_AGENT_SESSION_CALLER_ENV_KEYS } from './spawn-env-keys'
+import type { HostProcessBootstrap } from './host-process-bootstrap'
 
 export { REMOTE_RUNTIME_SELECTOR_ENV_KEYS }
 
@@ -57,10 +58,8 @@ export const INHERITED_ORCA_IDENTITY_ENV_KEYS = [
 /** Also a user's own override (claude-agent-teams-shim-env.ts), so dropped only beside a team's id. */
 export const INHERITED_ORCA_TEAM_ENV_KEYS = ['ORCA_AGENT_TEAMS_SHIM_BIN'] as const
 
-/** Run by each host process before it starts any child, so every spawn path starts from a clean env.
- *  Call it from the host entry body, never at import time: shared chunks also load into the CLI.
- *  The built Electron main runs the same drop from its banner (config/build-plugins). */
-export function dropInheritedOrcaIdentityEnv(env: NodeJS.ProcessEnv = process.env): void {
+/** Strips inherited Orca child identity from an explicit child-spawn env map (never `process.env` by default). */
+export function stripInheritedOrcaIdentityEnv(env: NodeJS.ProcessEnv): void {
   if (env[AGENT_TEAMS_TEAM_ID_ENV]) {
     for (const key of INHERITED_ORCA_TEAM_ENV_KEYS) {
       delete env[key]
@@ -69,4 +68,10 @@ export function dropInheritedOrcaIdentityEnv(env: NodeJS.ProcessEnv = process.en
   for (const key of INHERITED_ORCA_IDENTITY_ENV_KEYS) {
     delete env[key]
   }
+}
+
+/** Run by each host process entry before it starts any child, gated by `HostProcessBootstrap` so shared
+ *  chunks loaded into the CLI cannot call it at import time. Electron main runs the same drop in its banner. */
+export function dropInheritedOrcaIdentityEnv(host: HostProcessBootstrap): void {
+  stripInheritedOrcaIdentityEnv(host.env)
 }

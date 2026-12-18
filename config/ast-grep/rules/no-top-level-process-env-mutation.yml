@@ -1,0 +1,55 @@
+# Prevent import-time process.env mutation in shared modules: Rolldown chunks can load into the CLI
+# and erase ORCA_PANE_KEY or user malloc tunables before a command runs (#71704).
+id: no-top-level-process-env-mutation
+language: typescript
+severity: error
+files:
+  - 'src/main/**/*.ts'
+  - 'src/shared/**/*.ts'
+  - 'src/cli/**/*.ts'
+ignores:
+  - '**/*.test.ts'
+  - '**/*.spec.ts'
+  - '**/test-harness*.ts'
+  - '**/*test-support*.ts'
+  - '**/*test-fixture*.ts'
+  # Standalone worker/CLI/Electron-only modules that intentionally claim one-shot launch env vars.
+  - 'src/cli/runtime/app-launch/packaged-cli-interpreter.ts'
+  - 'src/main/plugins/workers/plugin-host-entry.ts'
+  - 'src/main/updater/serve-update-handoff.ts'
+  - 'src/main/orcad/host-lifecycle/orcad-lifecycle.ts'
+message: Do not mutate process.env or run host bootstrap env scrubbers at module top level (#71704). Call them inside an explicit host entry function body instead.
+rule:
+  all:
+    - any:
+        - pattern: delete process.env.$KEY
+        - pattern: delete process.env[$KEY]
+        - pattern: process.env.$KEY = $VAL
+        - pattern: process.env[$KEY] = $VAL
+        - pattern: withHostProcessBootstrap($$$)
+        - pattern: dropInheritedOrcaIdentityEnv($$$)
+        - pattern: claimHostMallocTunables($$$)
+    - not:
+        inside:
+          stopBy: end
+          any:
+            - kind: function_declaration
+            - kind: function_expression
+            - kind: arrow_function
+            - kind: method_definition
+---
+id: host-process-bootstrap-entry-only
+language: typescript
+severity: error
+files:
+  - 'src/**/*.ts'
+ignores:
+  - '**/*.test.ts'
+  - '**/*.spec.ts'
+  - 'src/main/ipc/pty/host-env/host-process-bootstrap.ts'
+  - 'src/main/daemon/daemon-entry.ts'
+  - 'src/main/daemon/daemon-relay-entry.ts'
+  - 'src/main/orcad/main.ts'
+message: withHostProcessBootstrap may only be called from an explicit host process entry (daemon-entry, daemon-relay-entry, or orcad/main), never from shared libraries or CLI code (#71704).
+rule:
+  pattern: withHostProcessBootstrap($$$)

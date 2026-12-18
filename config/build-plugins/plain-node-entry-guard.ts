@@ -1,10 +1,21 @@
 import { WORKER_THREAD_ENTRY_NAMES } from './worker-thread-entry-names'
-import { spawn } from 'node:child_process'
 import { isBuiltin } from 'node:module'
-import { join } from 'node:path'
 import type { Plugin, Rollup } from 'vite'
-import { ELECTRON_REQUIRE_RE, MAIN_ONLY_CHUNK_RE } from './built-main-entry-isolation'
+import {
+  ELECTRON_REQUIRE_RE,
+  isDaemonOnlyChunkFile,
+  MAIN_ONLY_CHUNK_RE,
+  SHARED_DAEMON_CHUNK_NAMES
+} from './built-main-entry-isolation'
 import { CLI_MAIN_ENTRY_NAMES } from './cli-main-entry-names'
+import {
+  DEFAULT_SMOKE_TIMINGS,
+  smokeLoadCliEntriesPreserveEnv,
+  smokeLoadDaemonEntry,
+  type SmokeTimings
+} from './plain-node-entry-smoke-guard'
+
+export type { SmokeTimings }
 
 type NormalizedInputOptions = Rollup.NormalizedInputOptions
 type NormalizedOutputOptions = Rollup.NormalizedOutputOptions
@@ -12,7 +23,7 @@ type OutputBundle = Rollup.OutputBundle
 type OutputChunk = Rollup.OutputChunk
 
 // A shared-chunk Electron import killed plain-Node daemons in v1.4.129-rc.1 (#7642).
-// Scan every reachable fork/worker chunk for Electron requires; smoke-load daemon-entry to verify module resolution.
+// Scan every reachable fork/worker chunk for Electron requires; smoke-load daemon-entry and CLI entries.
 
 // Plain-Node processes and CLI modules cannot load Electron's API.
 const PLAIN_NODE_ENTRY_NAMES = [
@@ -141,6 +152,24 @@ function packageOfSpecifier(specifier: string): string {
   return specifier.startsWith('@') ? parts.slice(0, 2).join('/') : parts[0]!
 }
 
+function assertCliEntryAvoidsDaemonOnlyChunks(
+  entryName: string,
+  entry: OutputChunk,
+  byFileName: Map<string, OutputChunk>
+): void {
+  for (const chunk of collectReachableChunks(entry, byFileName)) {
+    const normalizedFileName = chunk.fileName.replaceAll('\\', '/')
+    const isDaemonOnlyName =
+      chunk.name.startsWith('node-daemon') && !SHARED_DAEMON_CHUNK_NAMES.has(chunk.name)
+    if (isDaemonOnlyName || isDaemonOnlyChunkFile(normalizedFileName)) {
+      throw new Error(
+        `[plain-node-entry-guard] CLI entry "${entryName}" reaches daemon-only chunk ` +
+          `"${normalizedFileName}". Keep CLI entries isolated from daemon-only chunks (#71704).`
+      )
+    }
+  }
+}
+
 function assertDaemonExternalsAreMirrored(
   entry: OutputChunk,
   byFileName: Map<string, OutputChunk>
@@ -162,114 +191,11 @@ function assertDaemonExternalsAreMirrored(
   }
 }
 
-// Owned by the argv parser in src/main/daemon/launch/daemon-command-arguments.ts — keep in sync.
-const DAEMON_USAGE_PREFIX = 'Usage: daemon-entry'
-
-export type SmokeTimings = {
-  timeoutMs: number
-  // daemon-entry traps SIGTERM and awaits a native shutdown, so the deadline
-  // needs an uncatchable follow-up to stay a deadline.
-  killGraceMs: number
-}
-
-const DEFAULT_SMOKE_TIMINGS: SmokeTimings = { timeoutMs: 15_000, killGraceMs: 2_000 }
-
-// Bound the wait for stderr to flush after exit; a grandchild inheriting stdio
-// can hold the pipes open long after the child is gone.
-const SMOKE_STDERR_DRAIN_MS = 250
-
-type SmokeResult = {
-  status: number | null
-  signal: NodeJS.Signals | null
-  stderr: string
-  error?: Error
-  timedOut: boolean
-}
-
-// spawnSync timeout waits after SIGTERM; trapped signals can hang builds, so escalate asynchronously to SIGKILL.
-function runDaemonEntry(entryPath: string, timings: SmokeTimings): Promise<SmokeResult> {
-  return new Promise((resolve) => {
-    const child = spawn(process.execPath, [entryPath], { stdio: ['ignore', 'ignore', 'pipe'] })
-    let stderr = ''
-    let timedOut = false
-    let settled = false
-    let forceKillTimer: NodeJS.Timeout | undefined
-    let drainTimer: NodeJS.Timeout | undefined
-
-    child.stderr.setEncoding('utf8')
-    child.stderr.on('data', (chunk: string) => {
-      stderr += chunk
-    })
-
-    const deadlineTimer = setTimeout(() => {
-      timedOut = true
-      child.kill('SIGTERM')
-      forceKillTimer = setTimeout(() => child.kill('SIGKILL'), timings.killGraceMs)
-    }, timings.timeoutMs)
-
-    const finish = (status: number | null, signal: NodeJS.Signals | null, error?: Error): void => {
-      if (settled) {
-        return
-      }
-      settled = true
-      clearTimeout(deadlineTimer)
-      clearTimeout(forceKillTimer)
-      clearTimeout(drainTimer)
-      resolve({ status, signal, stderr, error, timedOut })
-    }
-
-    child.on('error', (error: Error) => finish(null, null, error))
-    // 'close' gives the full stderr; 'exit' is the fallback so a held-open pipe
-    // cannot outlast the process itself.
-    child.on('close', (status, signal) => finish(status, signal))
-    child.on('exit', (status, signal) => {
-      drainTimer = setTimeout(() => finish(status, signal), SMOKE_STDERR_DRAIN_MS)
-    })
-  })
-}
-
-// Smoke proves plain-Node graph resolution; static scan catches Electron leaks because dev node_modules can make require("electron") succeed.
-async function smokeLoadDaemonEntry(outputDir: string, timings: SmokeTimings): Promise<void> {
-  const entryPath = join(outputDir, 'daemon-entry.js')
-  const result = await runDaemonEntry(entryPath, timings)
-  if (result.error) {
-    throw new Error(
-      `[plain-node-entry-guard] could not smoke-load daemon-entry.js under plain Node: ` +
-        `${result.error.message}`
-    )
-  }
-  // Almost always means the daemon stopped rejecting an empty argv and started
-  // listening instead.
-  if (result.timedOut) {
-    throw new Error(
-      `[plain-node-entry-guard] daemon-entry.js did not exit within ${timings.timeoutMs}ms on an ` +
-        `empty argv under plain Node, so the smoke killed it.`
-    )
-  }
-  if (result.signal) {
-    throw new Error(
-      `[plain-node-entry-guard] daemon-entry.js was killed by ${result.signal} under plain Node.`
-    )
-  }
-  const stderr = result.stderr
-  if (/Cannot find module|MODULE_NOT_FOUND/.test(stderr)) {
-    throw new Error(
-      `[plain-node-entry-guard] daemon-entry.js failed to load under plain Node:\n${stderr}`
-    )
-  }
-  if (result.status === 0 || !stderr.includes(DAEMON_USAGE_PREFIX)) {
-    throw new Error(
-      `[plain-node-entry-guard] daemon-entry.js did not reject an empty argv under plain Node ` +
-        `(expected a non-zero exit and the "${DAEMON_USAGE_PREFIX}" error, got exit ` +
-        `${result.status}). stderr:\n${stderr}`
-    )
-  }
-}
-
 export function createPlainNodeEntryGuardPlugin(
   smokeTimings: SmokeTimings = DEFAULT_SMOKE_TIMINGS
 ): Plugin {
   let daemonOutputDir: string | undefined
+  let cliSmokeTarget: { outputDir: string; entryNames: string[] } | undefined
 
   return {
     name: 'orca-plain-node-entry-guard',
@@ -319,6 +245,15 @@ export function createPlainNodeEntryGuardPlugin(
         }
       }
 
+      const cliEntriesPresent: string[] = []
+      for (const entryName of CLI_MAIN_ENTRY_NAMES) {
+        const entry = entryByName.get(entryName)
+        if (entry) {
+          assertCliEntryAvoidsDaemonOnlyChunks(entryName, entry, byFileName)
+          cliEntriesPresent.push(entryName)
+        }
+      }
+
       const daemonEntry = entryByName.get('daemon-entry')
       if (daemonEntry) {
         assertDaemonExternalsAreMirrored(daemonEntry, byFileName)
@@ -327,12 +262,20 @@ export function createPlainNodeEntryGuardPlugin(
       if (entryByName.has('daemon-entry') && options.dir) {
         daemonOutputDir = options.dir
       }
+      if (cliEntriesPresent.length > 0 && options.dir) {
+        cliSmokeTarget = { outputDir: options.dir, entryNames: cliEntriesPresent }
+      }
     },
     async closeBundle() {
       if (daemonOutputDir) {
         const outputDir = daemonOutputDir
         daemonOutputDir = undefined
         await smokeLoadDaemonEntry(outputDir, smokeTimings)
+      }
+      if (cliSmokeTarget) {
+        const target = cliSmokeTarget
+        cliSmokeTarget = undefined
+        await smokeLoadCliEntriesPreserveEnv(target.outputDir, target.entryNames, smokeTimings)
       }
     }
   }
