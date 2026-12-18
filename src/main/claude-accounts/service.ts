@@ -184,7 +184,12 @@ export class ClaudeAccountService {
 
   removeAccount(accountId: string): Promise<ClaudeRateLimitAccountsState> {
     this.supersedePendingLogin()
-    return this.mutateAccounts(() => this.trackSelection(() => this.selection.remove(accountId)))
+    return this.mutateAccounts(() =>
+      this.trackSelection(async () => {
+        this.registration.discardStagedReauth(accountId)
+        return this.selection.remove(accountId)
+      })
+    )
   }
 
   // Outside the mutation queue: a pending sign-in can hold it for minutes, and this
