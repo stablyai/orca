@@ -48,6 +48,8 @@ type StagedClaudeReauth = {
 /** Publish accounts only after login, so abandoned sign-ins never appear in the list. */
 export class ClaudeAccountRegistration {
   private readonly stagedReauths = new Map<string, StagedClaudeReauth>()
+  // A split sign-in begun before its row was removed must not clean up or publish under that ID.
+  private readonly removedAccountIds = new Set<string>()
 
   constructor(
     private readonly deps: {
@@ -110,6 +112,9 @@ export class ClaudeAccountRegistration {
 
   async cancel(signIn: Omit<ClaudeAccountSignIn, 'configDir'>): Promise<void> {
     invalidateClaudeLoginRenewalChecks()
+    if (this.removedAccountIds.has(signIn.accountId)) {
+      return
+    }
     if (await this.cleanupStagedReauth(signIn.accountId)) {
       return
     }
@@ -123,6 +128,9 @@ export class ClaudeAccountRegistration {
     notSignedInMessage = CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE
   ): Promise<ClaudeRateLimitAccountsState> {
     const { store, rateLimits, runtimeAuth, selection } = this.deps
+    if (this.removedAccountIds.has(signIn.accountId)) {
+      throw new Error('This Claude account was removed. Add it again to sign in.')
+    }
     const saved = selection.findAccount(signIn.accountId)
     const target = saved ? getClaudeSelectionTargetForAccount(saved) : signInTarget(signIn)
     const staged = this.stagedReauths.get(signIn.accountId)
@@ -271,6 +279,7 @@ export class ClaudeAccountRegistration {
     } finally {
       if (!this.deps.selection.findAccount(accountId)) {
         this.forgetStagedReauth(accountId)
+        this.removedAccountIds.add(accountId)
       }
     }
   }

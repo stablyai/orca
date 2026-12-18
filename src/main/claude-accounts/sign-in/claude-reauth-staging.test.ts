@@ -168,4 +168,14 @@ it('isolates refused/failed re-auth and merges mcpOAuth only on same-account re-
   expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth).toEqual({
     accessToken: 'tok-b3'
   })
+  // A split re-auth outliving its row's removal must neither delete nor publish under that ID.
+  await service.beginSignIn({ accountId: 'b', runtime: 'host' })
+  await service.removeAccount('b', 'b@example.test')
+  writeLogin(home('b'), oauth('b'), { claudeAiOauth: { accessToken: 'left-behind' } })
+  await service.cancelSignIn({ accountId: 'b', runtime: 'host' })
+  expect(readJson(join(home('b'), '.credentials.json')).claudeAiOauth.accessToken).toBe(
+    'left-behind'
+  )
+  await expect(service.finishSignIn({ accountId: 'b', runtime: 'host' })).rejects.toThrow()
+  expect(settings.claudeManagedAccounts.map((account) => account.id)).toEqual(['a'])
 })
