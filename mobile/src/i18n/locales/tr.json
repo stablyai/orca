@@ -10167,14 +10167,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}}, {{bot}} adlı bota soru sormak istiyor",
-      "state": "Erişim isteği"
+      "title": "{{person}}, {{bot}} adlı bota soru sormak istiyor"
     },
     "options": {
+      "localClear": "Burada temizlendi. Diğer cihazlarla eşitleme doğrulanamadı.",
       "clearRead": "Okunanları temizle"
-    },
-    "sections": {
-      "updates": "Güncellemeler"
     },
     "empty": {
       "itemsFailed": "Bazı bot öğeleri yüklenemedi",
@@ -10187,8 +10184,7 @@
       "body": "İlginizi bekleyen ajanlar, tamamlanan turlar ve bot istekleri burada görünür."
     },
     "filter": {
-      "unread": "Okunmamış",
-      "all": "Tümü"
+      "unread": "Okunmamış"
     }
   },
   "homeSessions": {

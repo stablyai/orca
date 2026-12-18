@@ -10194,14 +10194,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} wants to ask {{bot}}",
-      "state": "Access request"
+      "title": "{{person}} wants to ask {{bot}}"
     },
     "options": {
+      "localClear": "Cleared here. Sync with other devices wasn’t confirmed.",
       "clearRead": "Clear read"
-    },
-    "sections": {
-      "updates": "Updates"
     },
     "empty": {
       "itemsFailed": "Couldn’t load some bot items",
@@ -10214,8 +10211,7 @@
       "body": "Agents that need you, finished turns and bot asks show up here."
     },
     "filter": {
-      "unread": "Unread",
-      "all": "All"
+      "unread": "Unread"
     }
   },
   "artifacts": {

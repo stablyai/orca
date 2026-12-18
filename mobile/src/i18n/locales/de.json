@@ -10189,14 +10189,11 @@
   },
   "activity": {
     "access": {
-      "title": "{{person}} möchte {{bot}} eine Frage stellen",
-      "state": "Zugriffsanfrage"
+      "title": "{{person}} möchte {{bot}} eine Frage stellen"
     },
     "options": {
+      "localClear": "Hier entfernt. Die Synchronisierung mit anderen Geräten wurde nicht bestätigt.",
       "clearRead": "Gelesene entfernen"
-    },
-    "sections": {
-      "updates": "Updates"
     },
     "empty": {
       "itemsFailed": "Einige Bot-Einträge konnten nicht geladen werden",
@@ -10209,8 +10206,7 @@
       "body": "Hier siehst du Agenten, die deine Aufmerksamkeit brauchen, abgeschlossene Durchgänge und Anfragen von Bots."
     },
     "filter": {
-      "unread": "Ungelesen",
-      "all": "Alle"
+      "unread": "Ungelesen"
     }
   },
   "homeSessions": {
