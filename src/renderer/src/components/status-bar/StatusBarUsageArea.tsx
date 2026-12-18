@@ -1,6 +1,6 @@
-import React, { useId, useRef } from 'react'
+import React, { useId, useRef, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { BarChart3, Loader2, RefreshCw } from 'lucide-react'
 import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/RecoverableRenderErrorBoundary'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
@@ -9,6 +9,10 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
+import type { UsageHostView } from './usage/UsagePopoverHeader'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
+import { isRuntimeHostContactRevoked } from '../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { cn } from '@/lib/class-names'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
@@ -50,6 +54,17 @@ export function StatusBarUsageArea({
   controller: StatusBarController
 }): React.JSX.Element {
   const t = useTranslate()
+  const [hostView, setHostView] = useState<UsageHostView>('focused')
+  const webClient = isWebClientLocation()
+  const hasPairedHosts = useAppStoreFields(
+    ['runtimeEnvironments', 'runtimeStatusByEnvironmentId'],
+    (state) =>
+      !webClient &&
+      state.runtimeEnvironments.some(
+        (environment) =>
+          !isRuntimeHostContactRevoked(state.runtimeStatusByEnvironmentId?.get(environment.id))
+      )
+  )
   const [usageAreaRef, usageWidths] = useUsageRowWidths()
   const {
     anyFetching,
@@ -106,15 +121,15 @@ export function StatusBarUsageArea({
       data-usage-area=""
       className={cn(
         'relative flex flex-1 items-center overflow-clip [overflow-clip-margin:3px] text-[11px]',
-        hasVisibleUsageMeters ? 'min-w-16' : 'min-w-0'
+        hasVisibleUsageMeters || hasPairedHosts ? 'min-w-16' : 'min-w-0'
       )}
     >
       <div data-usage-row="" className="flex shrink-0 items-center gap-3">
-        {isEmptyUsageState ? (
+        {isEmptyUsageState && !hasPairedHosts ? (
           showEmptyUsageCta ? (
             <StatusBarUsageEmptyCta remoteOwner={remoteOwner} />
           ) : null
-        ) : usageSurface === 'menu' ? (
+        ) : usageSurface === 'menu' || hasPairedHosts ? (
           <StatusBarUsageChangeNotices hasVisibleUsageMeters={hasVisibleUsageMeters}>
             <DropdownMenu
               open={usageMenuOpen}
@@ -141,13 +156,13 @@ export function StatusBarUsageArea({
                       {alertDescription}
                     </span>
                   ) : null}
-                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
-                  {/* A picked machine with no usage still needs something to click. */}
-                  {rosterProviders.length === 0 ? (
-                    <span className="text-muted-foreground">
+                  {!hasVisibleUsageMeters ? (
+                    <>
+                      <BarChart3 className="size-3.5" />
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
-                    </span>
+                    </>
                   ) : null}
+                  {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
                   {shownProviders.map((p) => (
                     <ClippedRowProviderSegment
                       key={p.provider}
@@ -221,6 +236,8 @@ export function StatusBarUsageArea({
                       </div>
                     }
                     controller={controller}
+                    hostView={hasPairedHosts ? hostView : undefined}
+                    onHostViewChange={setHostView}
                   />
                 </RecoverableRenderErrorBoundary>
               </DropdownMenuContent>
