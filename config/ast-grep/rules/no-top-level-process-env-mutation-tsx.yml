@@ -1,0 +1,196 @@
+id: no-top-level-process-env-mutation-tsx
+language: tsx
+severity: error
+files:
+  - 'src/main/**/*.tsx'
+  - 'src/shared/**/*.tsx'
+  - 'src/cli/**/*.tsx'
+ignores:
+  - '**/*.test.tsx'
+  - '**/*.spec.tsx'
+  - '**/test-harness*.tsx'
+  - '**/*test-support*.tsx'
+  - '**/*test-fixture*.tsx'
+message: Shared chunks may load into the CLI. Move process.env writes into an explicit host entry function (#71704).
+utils:
+  transparent:
+    any:
+      - kind: parenthesized_expression
+      - kind: as_expression
+      - kind: satisfies_expression
+      - kind: non_null_expression
+  process-import:
+    kind: import_statement
+    has: { field: source, regex: '^.(node:)?process.$' }
+  process-reference:
+    any:
+      - pattern: globalThis.process
+      - kind: identifier
+        all:
+          - pattern: $PROC
+          - any:
+              - regex: '^process$'
+              - inside:
+                  stopBy: end
+                  kind: program
+                  has:
+                    matches: process-import
+                    has:
+                      kind: import_clause
+                      has:
+                        any:
+                          - { kind: identifier, pattern: $PROC }
+                          - { kind: namespace_import, has: { pattern: $PROC } }
+          - not:
+              inside:
+                stopBy: end
+                kind: statement_block
+                has:
+                  kind: lexical_declaration
+                  has: { kind: variable_declarator, has: { field: name, pattern: $PROC } }
+  process-object:
+    any:
+      - matches: process-reference
+      - matches: transparent
+        has: { stopBy: { not: { matches: transparent } }, matches: process-reference }
+  direct-environment:
+    all:
+      - any:
+          - { kind: member_expression, has: { field: property, regex: '^env$' } }
+          - { kind: subscript_expression, has: { field: index, regex: '^[''"`]env[''"`]$' } }
+      - has: { field: object, matches: process-object }
+  binding:
+    any:
+      - pattern: $ENV
+      - kind: object_pattern
+        has:
+          any:
+            - { kind: shorthand_property_identifier_pattern, pattern: $ENV }
+            - { kind: pair_pattern, has: { field: value, pattern: $ENV } }
+  scope:
+    any:
+      - kind: program
+      - kind: statement_block
+        has:
+          any: [{ kind: lexical_declaration }, { kind: variable_declaration }]
+          has: { kind: variable_declarator, has: { field: name, matches: binding } }
+      - any: [{ kind: arrow_function }, { kind: function_expression }]
+        has:
+          any:
+            - { kind: identifier, pattern: $ENV }
+            - kind: formal_parameters
+              has: { has: { field: pattern, matches: binding } }
+  env-alias:
+    kind: variable_declarator
+    any:
+      - all:
+          - has: { field: name, pattern: $ENV }
+          - has:
+              field: value
+              any:
+                - matches: direct-environment
+                - matches: transparent
+                  has: { stopBy: { not: { matches: transparent } }, matches: direct-environment }
+      - all:
+          - has: { field: value, matches: process-object }
+          - has:
+              field: name
+              kind: object_pattern
+              has:
+                any:
+                  - { kind: shorthand_property_identifier_pattern, regex: '^env$', pattern: $ENV }
+                  - kind: pair_pattern
+                    all:
+                      - has: { field: key, regex: '^env$' }
+                      - has: { field: value, pattern: $ENV }
+  env-import:
+    matches: process-import
+    has:
+      stopBy: end
+      kind: import_specifier
+      has: { field: name, regex: '^env$' }
+      any:
+        - has: { field: alias, pattern: $ENV }
+        - regex: '^env$'
+          has: { field: name, pattern: $ENV }
+  environment-value:
+    any:
+      - matches: direct-environment
+      - kind: identifier
+        all:
+          - pattern: $ENV
+          # Resolve the closest binding before checking its initializer or import source.
+          - inside: { stopBy: end, matches: scope, pattern: $SCOPE }
+          - inside:
+              stopBy: end
+              pattern: $SCOPE
+              has:
+                any:
+                  - matches: env-import
+                  - any: [{ kind: lexical_declaration }, { kind: variable_declaration }]
+                    has: { matches: env-alias }
+  environment:
+    any:
+      - matches: environment-value
+      - matches: transparent
+        has: { stopBy: { not: { matches: transparent } }, matches: environment-value }
+  target:
+    any:
+      - matches: direct-environment
+      - any: [{ kind: member_expression }, { kind: subscript_expression }]
+        has: { field: object, matches: environment }
+  write-target:
+    any:
+      - matches: target
+      - matches: transparent
+        has: { stopBy: { not: { matches: transparent } }, matches: target }
+  invoked:
+    inside:
+      kind: call_expression
+      field: function
+      stopBy: { not: { matches: transparent } }
+  deferred:
+    any:
+      - kind: function_declaration
+      - kind: generator_function_declaration
+      - kind: generator_function
+      - any: [{ kind: statement_block }, { kind: formal_parameters }]
+        inside: { kind: method_definition }
+      - any: [{ kind: arrow_function }, { kind: function_expression }]
+        not:
+          any:
+            - matches: invoked
+            - inside:
+                kind: member_expression
+                field: object
+                stopBy: { not: { matches: transparent } }
+                has: { field: property, regex: '^(call|apply)$' }
+                matches: invoked
+rule:
+  all:
+    - any:
+        - kind: unary_expression
+          regex: '^delete\b'
+          has: { field: argument, matches: write-target }
+        - any: [{ kind: assignment_expression }, { kind: augmented_assignment_expression }]
+          has: { field: left, matches: write-target }
+        - kind: call_expression
+          all:
+            - has: { field: function, pattern: Object.assign }
+            - has:
+                field: arguments
+                has:
+                  nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                  matches: environment
+        - pattern: withHostProcessBootstrap($$$)
+        - pattern: dropInheritedOrcaIdentityEnv($$$)
+        - pattern: claimHostMallocTunables($$$)
+    - not:
+        any:
+          - inside: { stopBy: end, matches: deferred }
+          - inside:
+              stopBy: end
+              kind: public_field_definition
+              field: value
+              not:
+                regex: '^((public|protected|private|readonly|override|declare|abstract|accessor)\s+)*static\b'

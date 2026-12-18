@@ -138,6 +138,32 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ])
   })
 
+  it.each([
+    'export {} from "./chunks/node-daemon-12345678.js"',
+    'export * from "./chunks/node-daemon-12345678.js#private"',
+    'import "./chunks/node-daemon-12345678.js?load"',
+    'import "./%63hunks/node-daemon-12345678.js?load#private"',
+    'import(/* chunk */ "./chunks/node-daemon-12345678.js")',
+    'require(/* chunk */ "./chunks/node-daemon-12345678.js")'
+  ])('follows a transitive chunk request through %s', (source) => {
+    const dir = makeTempOutMain()
+    writeFileSync(join(dir, 'cli.js'), 'import "./bridge.js"')
+    writeFileSync(join(dir, 'bridge.js'), source)
+    writeFileSync(join(dir, 'chunks', 'node-daemon-12345678.js'), '')
+    expect(auditBuiltCliOutMainEntries(dir, ['cli'])).toEqual([
+      'cli: reaches daemon-only chunk chunks/node-daemon-12345678.js'
+    ])
+  })
+
+  it('keeps encoded parent paths outside the built graph', () => {
+    const dir = makeTempOutMain()
+    const root = join(dir, 'main')
+    mkdirSync(root)
+    writeFileSync(join(root, 'worker.js'), 'import "./%2e%2e/outside.js?load"')
+    writeFileSync(join(dir, 'outside.js'), 'import "electron"')
+    expect(auditBuiltOutMainEntries(root, ['worker'])).toEqual([])
+  })
+
   it('rejects built CLI entries that delete inherited Orca identity or malloc tunables at import time', async () => {
     const outMain = makeTempOutMain()
     writeFileSync(join(outMain, 'clean-cli.js'), 'module.exports = { ok: true };')
@@ -163,7 +189,33 @@ describe('main-build worker and plain-Node entry isolation', () => {
   })
 
   it.each([
-    ['process.exit(0)', /failed to complete.*exit 0/],
+    ['process.exit(0)', /CLI_ENV_FORCED_EXIT cli 0/],
+    [
+      "process.once('beforeExit', () => setImmediate(() => process.exit(0)))",
+      /CLI_ENV_FORCED_EXIT cli 0/
+    ],
+    [
+      `process.once('beforeExit', () => setImmediate(() => {
+        process.once('exit', () => delete process.env.ORCA_PANE_KEY)
+      }))`,
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
+    [
+      `const old = process.env.ORCA_PANE_KEY
+      if (old) {
+        process.nextTick(() => delete process.env.ORCA_PANE_KEY)
+        queueMicrotask(() => { process.env.ORCA_PANE_KEY = old })
+      }`,
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
+    [
+      `const old = process.env.ORCA_PANE_KEY
+      if (old) {
+        queueMicrotask(() => delete process.env.ORCA_PANE_KEY)
+        setImmediate(() => { process.env.ORCA_PANE_KEY = old })
+      }`,
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
     ['process.exitCode = 7', /exit 7/],
     ['queueMicrotask(() => delete process.env.ORCA_PANE_KEY)', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
     [

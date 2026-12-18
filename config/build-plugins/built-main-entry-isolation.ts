@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, relative, resolve, sep } from 'node:path'
-import { parseSync } from 'vite'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { type ESTree, parseSync, Visitor } from 'vite'
 
 // Subpaths (electron/main) and node:electron are as unloadable as the bare module under plain Node.
 export const ELECTRON_REQUIRE_RE =
@@ -25,46 +26,61 @@ export function isDaemonOnlyChunkFile(relFileName: string): boolean {
   return !name || !SHARED_DAEMON_CHUNK_NAMES.has(name)
 }
 
-const RELATIVE_LOAD_RE = /\b(?:require|import)\(\s*([`'"])(\.[^`'"]+)\1\s*\)/g
+function literalRequest(node: ESTree.Argument | undefined): string | undefined {
+  if (node?.type === 'Literal' && typeof node.value === 'string') {
+    return node.value
+  }
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) {
+    return node.quasis[0]?.value.cooked ?? undefined
+  }
+  return undefined
+}
 
-function resolveRelativeJsTarget(fromFile: string, specifier: string): string | null {
-  const base = resolve(dirname(fromFile), specifier)
+function resolveRelativeJsTarget(base: string, root: string): string | undefined {
   for (const candidate of [base, `${base}.js`, join(base, 'index.js')]) {
-    if (existsSync(candidate) && statSync(candidate).isFile()) {
+    if (candidate.startsWith(root + sep) && existsSync(candidate) && statSync(candidate).isFile()) {
       return candidate
     }
   }
-  return null
+  return undefined
 }
 
 function readChunk(file: string, root: string) {
   const source = readFileSync(file, 'utf8')
-  const { staticImports, staticExports } = parseSync(file, source).module
-  const requests = new Set(staticImports.map((item) => item.moduleRequest.value))
-  for (const declaration of staticExports) {
-    for (const { moduleRequest } of declaration.entries) {
-      if (moduleRequest) {
-        requests.add(moduleRequest.value)
-      }
+  const targets = new Set<string>()
+  let electron = false
+  function addRequest(request: string | undefined, kind: 'esm' | 'require') {
+    if (!request) {
+      return
     }
-  }
-  for (const [, , specifier] of source.matchAll(RELATIVE_LOAD_RE)) {
-    if (specifier) {
-      requests.add(specifier)
-    }
-  }
-  const targets: string[] = []
-  let electron = ELECTRON_REQUIRE_RE.test(source)
-  for (const request of requests) {
     if (!request.startsWith('.')) {
       electron ||= /^(?:node:)?electron(?:\/|$)/.test(request)
-      continue
+      return
     }
-    const target = resolveRelativeJsTarget(file, request)
-    if (target?.endsWith('.js') && target.startsWith(root + sep)) {
-      targets.push(target)
+    const base =
+      kind === 'esm'
+        ? fileURLToPath(new URL(request, pathToFileURL(file)))
+        : resolve(dirname(file), request)
+    const target = resolveRelativeJsTarget(base, root)
+    if (target?.endsWith('.js')) {
+      targets.add(target)
     }
   }
+
+  // The module summary omits empty re-exports, which still evaluate their source.
+  new Visitor({
+    ImportDeclaration: (node) => addRequest(node.source.value, 'esm'),
+    ExportNamedDeclaration: (node) => addRequest(node.source?.value, 'esm'),
+    ExportAllDeclaration: (node) => addRequest(node.source.value, 'esm'),
+    ImportExpression: (node) => addRequest(literalRequest(node.source), 'esm'),
+    CallExpression(node) {
+      const { callee } = node
+      const name = callee.type === 'MemberExpression' && !callee.computed ? callee.property : callee
+      if (name.type === 'Identifier' && name.name === 'require') {
+        addRequest(literalRequest(node.arguments[0]), 'require')
+      }
+    }
+  }).visit(parseSync(file, source).program)
   return { targets, electron }
 }
 

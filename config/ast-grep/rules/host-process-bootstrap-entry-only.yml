@@ -1,0 +1,232 @@
+id: host-process-bootstrap-entry-only
+language: typescript
+severity: error
+ignores:
+  - 'tests/**'
+  - '**/__tests__/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+  - 'src/main/ipc/pty/host-env/host-process-bootstrap.ts'
+  - 'src/main/daemon/daemon-entry.ts'
+  - 'src/main/daemon/daemon-relay-entry.ts'
+  - 'src/main/orcad/main.ts'
+message: Only daemon-entry, daemon-relay-entry and orcad/main may acquire a host process bootstrap token (#71704).
+utils:
+  transparent:
+    any:
+      - kind: parenthesized_expression
+      - kind: as_expression
+      - kind: satisfies_expression
+      - kind: non_null_expression
+      - kind: type_assertion
+  factory:
+    any:
+      - regex: '(^|\.)createRequire$'
+      - kind: identifier
+        all:
+          - pattern: $MAKE
+          - inside:
+              stopBy: end
+              kind: program
+              has:
+                kind: import_statement
+                all:
+                  - has: { field: source, regex: '^.(node:)?module.$' }
+                  - has:
+                      stopBy: end
+                      kind: import_specifier
+                      all:
+                        - has: { field: name, regex: '^createRequire$' }
+                        - has: { field: alias, pattern: $MAKE }
+  loader:
+    any:
+      - regex: '^(import|require|module\.require|require\.resolve)$'
+      - kind: call_expression
+        has:
+          field: function
+          any:
+            - matches: factory
+            - regex: '^(module\.)?require\.bind$'
+  loader-reference:
+    any:
+      - matches: loader
+      - kind: identifier
+        all:
+          - pattern: $LOAD
+          - inside:
+              stopBy: end
+              any: [{ kind: program }, { kind: statement_block }]
+              has:
+                kind: lexical_declaration
+                has:
+                  kind: variable_declarator
+                  all:
+                    - has: { field: name, pattern: $LOAD }
+                    - has:
+                        field: value
+                        any:
+                          - matches: loader
+                          - matches: transparent
+                            has: { stopBy: { not: { matches: transparent } }, matches: loader }
+  module-call:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - matches: loader-reference
+        - matches: transparent
+          has: { stopBy: { not: { matches: transparent } }, matches: loader-reference }
+  safe-export:
+    any:
+      - regex: '^export\s+type\b'
+      - has:
+          kind: export_clause
+          has: { kind: export_specifier }
+          not:
+            has: { kind: export_specifier, not: { regex: '^type\s+' } }
+  safe-import:
+    any:
+      - regex: '^import\s+type\s+'
+      - has:
+          kind: import_clause
+          not: { has: { kind: identifier } }
+          has:
+            kind: named_imports
+            has: { kind: import_specifier }
+            not:
+              has:
+                kind: import_specifier
+                not: { regex: '^(type\s+|assertLiveHostProcessBootstrap$)' }
+rule:
+  any:
+    - pattern: withHostProcessBootstrap($$$)
+    - all:
+        - any: [{ kind: string }, { kind: template_string }]
+        - regex: '(^.|[/\\])host-process-bootstrap(\.[cm]?[jt]sx?)?([?#].*)?.$'
+        - any:
+            - inside:
+                field: source
+                any:
+                  - kind: export_statement
+                    not: { matches: safe-export }
+                  - kind: import_require_clause
+                  - kind: import_statement
+                    not: { matches: safe-import }
+            - inside:
+                stopBy: { not: { matches: transparent } }
+                kind: arguments
+                inside: { matches: module-call }
+---
+id: host-process-bootstrap-entry-only-tsx
+language: tsx
+severity: error
+ignores:
+  - 'tests/**'
+  - '**/__tests__/**'
+  - '**/*.test.*'
+  - '**/*.spec.*'
+message: Only daemon-entry, daemon-relay-entry and orcad/main may acquire a host process bootstrap token (#71704).
+utils:
+  transparent:
+    any:
+      - kind: parenthesized_expression
+      - kind: as_expression
+      - kind: satisfies_expression
+      - kind: non_null_expression
+  factory:
+    any:
+      - regex: '(^|\.)createRequire$'
+      - kind: identifier
+        all:
+          - pattern: $MAKE
+          - inside:
+              stopBy: end
+              kind: program
+              has:
+                kind: import_statement
+                all:
+                  - has: { field: source, regex: '^.(node:)?module.$' }
+                  - has:
+                      stopBy: end
+                      kind: import_specifier
+                      all:
+                        - has: { field: name, regex: '^createRequire$' }
+                        - has: { field: alias, pattern: $MAKE }
+  loader:
+    any:
+      - regex: '^(import|require|module\.require|require\.resolve)$'
+      - kind: call_expression
+        has:
+          field: function
+          any:
+            - matches: factory
+            - regex: '^(module\.)?require\.bind$'
+  loader-reference:
+    any:
+      - matches: loader
+      - kind: identifier
+        all:
+          - pattern: $LOAD
+          - inside:
+              stopBy: end
+              any: [{ kind: program }, { kind: statement_block }]
+              has:
+                kind: lexical_declaration
+                has:
+                  kind: variable_declarator
+                  all:
+                    - has: { field: name, pattern: $LOAD }
+                    - has:
+                        field: value
+                        any:
+                          - matches: loader
+                          - matches: transparent
+                            has: { stopBy: { not: { matches: transparent } }, matches: loader }
+  module-call:
+    kind: call_expression
+    has:
+      field: function
+      any:
+        - matches: loader-reference
+        - matches: transparent
+          has: { stopBy: { not: { matches: transparent } }, matches: loader-reference }
+  safe-export:
+    any:
+      - regex: '^export\s+type\b'
+      - has:
+          kind: export_clause
+          has: { kind: export_specifier }
+          not:
+            has: { kind: export_specifier, not: { regex: '^type\s+' } }
+  safe-import:
+    any:
+      - regex: '^import\s+type\s+'
+      - has:
+          kind: import_clause
+          not: { has: { kind: identifier } }
+          has:
+            kind: named_imports
+            has: { kind: import_specifier }
+            not:
+              has:
+                kind: import_specifier
+                not: { regex: '^(type\s+|assertLiveHostProcessBootstrap$)' }
+rule:
+  any:
+    - pattern: withHostProcessBootstrap($$$)
+    - all:
+        - any: [{ kind: string }, { kind: template_string }]
+        - regex: '(^.|[/\\])host-process-bootstrap(\.[cm]?[jt]sx?)?([?#].*)?.$'
+        - any:
+            - inside:
+                field: source
+                any:
+                  - kind: export_statement
+                    not: { matches: safe-export }
+                  - kind: import_require_clause
+                  - kind: import_statement
+                    not: { matches: safe-import }
+            - inside:
+                stopBy: { not: { matches: transparent } }
+                kind: arguments
+                inside: { matches: module-call }

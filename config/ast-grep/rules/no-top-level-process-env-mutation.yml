@@ -19,257 +19,185 @@ ignores:
   - 'src/main/orcad/host-lifecycle/orcad-lifecycle.ts'
 message: Shared chunks may load into the CLI. Move process.env writes into an explicit host entry function (#71704).
 utils:
-  direct-environment:
+  transparent:
     any:
-      - pattern: process.env
-      - pattern: globalThis.process.env
-      - pattern: process['env']
-      - pattern: process["env"]
-  environment:
+      - kind: parenthesized_expression
+      - kind: as_expression
+      - kind: satisfies_expression
+      - kind: non_null_expression
+      - kind: type_assertion
+  process-import:
+    kind: import_statement
+    has: { field: source, regex: '^.(node:)?process.$' }
+  process-reference:
+    any:
+      - pattern: globalThis.process
+      - kind: identifier
+        all:
+          - pattern: $PROC
+          - any:
+              - regex: '^process$'
+              - inside:
+                  stopBy: end
+                  kind: program
+                  has:
+                    matches: process-import
+                    has:
+                      kind: import_clause
+                      has:
+                        any:
+                          - { kind: identifier, pattern: $PROC }
+                          - { kind: namespace_import, has: { pattern: $PROC } }
+          - not:
+              inside:
+                stopBy: end
+                kind: statement_block
+                has:
+                  kind: lexical_declaration
+                  has: { kind: variable_declarator, has: { field: name, pattern: $PROC } }
+  process-object:
+    any:
+      - matches: process-reference
+      - matches: transparent
+        has: { stopBy: { not: { matches: transparent } }, matches: process-reference }
+  direct-environment:
+    all:
+      - any:
+          - { kind: member_expression, has: { field: property, regex: '^env$' } }
+          - { kind: subscript_expression, has: { field: index, regex: '^[''"`]env[''"`]$' } }
+      - has: { field: object, matches: process-object }
+  binding:
+    any:
+      - pattern: $ENV
+      - kind: object_pattern
+        has:
+          any:
+            - { kind: shorthand_property_identifier_pattern, pattern: $ENV }
+            - { kind: pair_pattern, has: { field: value, pattern: $ENV } }
+  scope:
+    any:
+      - kind: program
+      - kind: statement_block
+        has:
+          any: [{ kind: lexical_declaration }, { kind: variable_declaration }]
+          has: { kind: variable_declarator, has: { field: name, matches: binding } }
+      - any: [{ kind: arrow_function }, { kind: function_expression }]
+        has:
+          any:
+            - { kind: identifier, pattern: $ENV }
+            - kind: formal_parameters
+              has: { has: { field: pattern, matches: binding } }
+  env-alias:
+    kind: variable_declarator
+    any:
+      - all:
+          - has: { field: name, pattern: $ENV }
+          - has:
+              field: value
+              any:
+                - matches: direct-environment
+                - matches: transparent
+                  has: { stopBy: { not: { matches: transparent } }, matches: direct-environment }
+      - all:
+          - has: { field: value, matches: process-object }
+          - has:
+              field: name
+              kind: object_pattern
+              has:
+                any:
+                  - { kind: shorthand_property_identifier_pattern, regex: '^env$', pattern: $ENV }
+                  - kind: pair_pattern
+                    all:
+                      - has: { field: key, regex: '^env$' }
+                      - has: { field: value, pattern: $ENV }
+  env-import:
+    matches: process-import
+    has:
+      stopBy: end
+      kind: import_specifier
+      has: { field: name, regex: '^env$' }
+      any:
+        - has: { field: alias, pattern: $ENV }
+        - regex: '^env$'
+          has: { field: name, pattern: $ENV }
+  environment-value:
     any:
       - matches: direct-environment
       - kind: identifier
         all:
           - pattern: $ENV
+          # Resolve the closest binding before checking its initializer or import source.
+          - inside: { stopBy: end, matches: scope, pattern: $SCOPE }
           - inside:
               stopBy: end
-              kind: program
+              pattern: $SCOPE
               has:
                 any:
-                  - kind: lexical_declaration
-                    regex: '^const\b'
-                    has:
-                      kind: variable_declarator
-                      all:
-                        - has: { field: name, pattern: $ENV }
-                        - has: { field: value, matches: direct-environment }
-                  - kind: import_statement
-                    all:
-                      - has: { field: source, regex: '^.(node:)?process.$' }
-                      - has:
-                          stopBy: end
-                          kind: import_specifier
-                          has: { field: name, regex: '^env$' }
-                          any:
-                            - has: { field: alias, pattern: $ENV }
-                            - regex: '^env$'
-                              has: { field: name, pattern: $ENV }
+                  - matches: env-import
+                  - any: [{ kind: lexical_declaration }, { kind: variable_declaration }]
+                    has: { matches: env-alias }
+  environment:
+    any:
+      - matches: environment-value
+      - matches: transparent
+        has: { stopBy: { not: { matches: transparent } }, matches: environment-value }
   target:
     any:
       - matches: direct-environment
-      - any:
-          - kind: member_expression
-          - kind: subscript_expression
+      - any: [{ kind: member_expression }, { kind: subscript_expression }]
         has: { field: object, matches: environment }
+  write-target:
+    any:
+      - matches: target
+      - matches: transparent
+        has: { stopBy: { not: { matches: transparent } }, matches: target }
+  invoked:
+    inside:
+      kind: call_expression
+      field: function
+      stopBy: { not: { matches: transparent } }
   deferred:
     any:
       - kind: function_declaration
-      - kind: method_definition
       - kind: generator_function_declaration
       - kind: generator_function
-      - any:
-          - kind: arrow_function
-          - kind: function_expression
+      - any: [{ kind: statement_block }, { kind: formal_parameters }]
+        inside: { kind: method_definition }
+      - any: [{ kind: arrow_function }, { kind: function_expression }]
         not:
-          inside:
-            kind: call_expression
-            field: function
-            stopBy: { not: { kind: parenthesized_expression } }
+          any:
+            - matches: invoked
+            - inside:
+                kind: member_expression
+                field: object
+                stopBy: { not: { matches: transparent } }
+                has: { field: property, regex: '^(call|apply)$' }
+                matches: invoked
 rule:
   all:
     - any:
         - kind: unary_expression
           regex: '^delete\b'
-          has: { field: argument, matches: target }
-        - any:
-            - kind: assignment_expression
-            - kind: augmented_assignment_expression
-          has: { field: left, matches: target }
+          has: { field: argument, matches: write-target }
+        - any: [{ kind: assignment_expression }, { kind: augmented_assignment_expression }]
+          has: { field: left, matches: write-target }
         - kind: call_expression
           all:
             - has: { field: function, pattern: Object.assign }
-            - has: { field: arguments, has: { nthChild: 1, matches: environment } }
+            - has:
+                field: arguments
+                has:
+                  nthChild: { position: 1, ofRule: { not: { kind: comment } } }
+                  matches: environment
         - pattern: withHostProcessBootstrap($$$)
         - pattern: dropInheritedOrcaIdentityEnv($$$)
         - pattern: claimHostMallocTunables($$$)
     - not:
         any:
-          - inside:
-              stopBy: end
-              matches: deferred
+          - inside: { stopBy: end, matches: deferred }
           - inside:
               stopBy: end
               kind: public_field_definition
               field: value
               not:
                 regex: '^((public|protected|private|readonly|override|declare|abstract|accessor)\s+)*static\b'
----
-id: no-top-level-process-env-mutation-tsx
-language: tsx
-severity: error
-files:
-  - 'src/main/**/*.tsx'
-  - 'src/shared/**/*.tsx'
-  - 'src/cli/**/*.tsx'
-ignores:
-  - '**/*.test.tsx'
-  - '**/*.spec.tsx'
-  - '**/test-harness*.tsx'
-  - '**/*test-support*.tsx'
-  - '**/*test-fixture*.tsx'
-message: Shared chunks may load into the CLI. Move process.env writes into an explicit host entry function (#71704).
-utils:
-  direct-environment:
-    any:
-      - pattern: process.env
-      - pattern: globalThis.process.env
-      - pattern: process['env']
-      - pattern: process["env"]
-  environment:
-    any:
-      - matches: direct-environment
-      - kind: identifier
-        all:
-          - pattern: $ENV
-          - inside:
-              stopBy: end
-              kind: program
-              has:
-                any:
-                  - kind: lexical_declaration
-                    regex: '^const\b'
-                    has:
-                      kind: variable_declarator
-                      all:
-                        - has: { field: name, pattern: $ENV }
-                        - has: { field: value, matches: direct-environment }
-                  - kind: import_statement
-                    all:
-                      - has: { field: source, regex: '^.(node:)?process.$' }
-                      - has:
-                          stopBy: end
-                          kind: import_specifier
-                          has: { field: name, regex: '^env$' }
-                          any:
-                            - has: { field: alias, pattern: $ENV }
-                            - regex: '^env$'
-                              has: { field: name, pattern: $ENV }
-  target:
-    any:
-      - matches: direct-environment
-      - any:
-          - kind: member_expression
-          - kind: subscript_expression
-        has: { field: object, matches: environment }
-  deferred:
-    any:
-      - kind: function_declaration
-      - kind: method_definition
-      - kind: generator_function_declaration
-      - kind: generator_function
-      - any:
-          - kind: arrow_function
-          - kind: function_expression
-        not:
-          inside:
-            kind: call_expression
-            field: function
-            stopBy: { not: { kind: parenthesized_expression } }
-rule:
-  all:
-    - any:
-        - kind: unary_expression
-          regex: '^delete\b'
-          has: { field: argument, matches: target }
-        - any:
-            - kind: assignment_expression
-            - kind: augmented_assignment_expression
-          has: { field: left, matches: target }
-        - kind: call_expression
-          all:
-            - has: { field: function, pattern: Object.assign }
-            - has: { field: arguments, has: { nthChild: 1, matches: environment } }
-        - pattern: withHostProcessBootstrap($$$)
-        - pattern: dropInheritedOrcaIdentityEnv($$$)
-        - pattern: claimHostMallocTunables($$$)
-    - not:
-        any:
-          - inside:
-              stopBy: end
-              matches: deferred
-          - inside:
-              stopBy: end
-              kind: public_field_definition
-              field: value
-              not:
-                regex: '^((public|protected|private|readonly|override|declare|abstract|accessor)\s+)*static\b'
----
-id: host-process-bootstrap-entry-only
-language: typescript
-severity: error
-ignores:
-  - 'tests/**'
-  - '**/__tests__/**'
-  - '**/*.test.*'
-  - '**/*.spec.*'
-  - 'src/main/ipc/pty/host-env/host-process-bootstrap.ts'
-  - 'src/main/daemon/daemon-entry.ts'
-  - 'src/main/daemon/daemon-relay-entry.ts'
-  - 'src/main/orcad/main.ts'
-message: Only daemon-entry, daemon-relay-entry and orcad/main may acquire a host process bootstrap token (#71704).
-rule:
-  any:
-    - pattern: withHostProcessBootstrap($$$)
-    - all:
-        - any:
-            - kind: string
-            - kind: template_string
-        - regex: '(^.|[/\\])host-process-bootstrap(\.[cm]?[jt]sx?)?.$'
-        - any:
-            - inside:
-                field: source
-                any:
-                  - kind: export_statement
-                  - kind: import_require_clause
-                  - kind: import_statement
-                    # Consumers may validate tokens but cannot obtain the factory.
-                    not:
-                      regex: '^import\s+(type\s+|\{\s*assertLiveHostProcessBootstrap\s*(,\s*type\s+HostProcessBootstrap\s*)?,?\s*\})'
-            - inside:
-                kind: arguments
-                inside:
-                  kind: call_expression
-                  has: { field: function, regex: '^(import|require|module\.require)$' }
----
-id: host-process-bootstrap-entry-only-tsx
-language: tsx
-severity: error
-ignores:
-  - 'tests/**'
-  - '**/__tests__/**'
-  - '**/*.test.*'
-  - '**/*.spec.*'
-message: Only daemon-entry, daemon-relay-entry and orcad/main may acquire a host process bootstrap token (#71704).
-rule:
-  any:
-    - pattern: withHostProcessBootstrap($$$)
-    - all:
-        - any:
-            - kind: string
-            - kind: template_string
-        - regex: '(^.|[/\\])host-process-bootstrap(\.[cm]?[jt]sx?)?.$'
-        - any:
-            - inside:
-                field: source
-                any:
-                  - kind: export_statement
-                  - kind: import_require_clause
-                  - kind: import_statement
-                    # Consumers may validate tokens but cannot obtain the factory.
-                    not:
-                      regex: '^import\s+(type\s+|\{\s*assertLiveHostProcessBootstrap\s*(,\s*type\s+HostProcessBootstrap\s*)?,?\s*\})'
-            - inside:
-                kind: arguments
-                inside:
-                  kind: call_expression
-                  has: { field: function, regex: '^(import|require|module\.require)$' }

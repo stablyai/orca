@@ -147,23 +147,35 @@ export function createCliPreservedEnvSentinels(): Record<string, string> {
 const CLI_ENV_SMOKE_SCRIPT = String.raw`
 const { writeSync } = require('node:fs')
 const { file, name, keys, expected, completion } = JSON.parse(process.argv[1])
+const realExit = process.exit
+function fail(message) {
+  process.off('exit', finish)
+  writeSync(2, message + '\n')
+  realExit(1)
+}
+process.exit = (code) => fail('CLI_ENV_FORCED_EXIT ' + name + ' ' + code)
 function verifyEnv() {
   for (const key of keys) {
     if (process.env[key] !== expected[key]) {
-      throw new Error('CLI_ENV_MUTATED ' + name + ' ' + key)
+      fail('CLI_ENV_MUTATED ' + name + ' ' + key)
     }
   }
 }
+function finish() {
+  verifyEnv()
+  writeSync(1, '\n' + completion + '\n')
+}
 require(file)
 verifyEnv()
-setImmediate(() => {
+process.nextTick(verifyEnv)
+queueMicrotask(verifyEnv)
+setImmediate(verifyEnv)
+process.on('beforeExit', () => {
   verifyEnv()
-  // A forced exit skips beforeExit, even if the entry scheduled it for a later turn.
-  process.once('beforeExit', () => {
-    process.once('exit', () => {
-      verifyEnv()
-      writeSync(1, '\n' + completion + '\n')
-    })
+  // A drain can schedule more work and install more exit listeners.
+  queueMicrotask(() => {
+    process.off('exit', finish)
+    process.once('exit', finish)
   })
 })
 `
