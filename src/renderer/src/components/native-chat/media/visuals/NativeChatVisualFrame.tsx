@@ -222,11 +222,7 @@ export function NativeChatVisualFrame({
   }, [built.channel, theme])
 
   return (
-    <div
-      ref={viewportRef}
-      className="relative w-full overflow-hidden transition-[height] duration-150 ease-out"
-      style={{ height: height * Math.min(zoom, 1) }}
-    >
+    <div ref={viewportRef} className="relative w-full overflow-hidden" style={{ height }}>
       <iframe
         key={built.channel}
         ref={frameRef}

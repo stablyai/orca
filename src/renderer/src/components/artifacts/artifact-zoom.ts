@@ -1,6 +1,7 @@
-const ARTIFACT_ZOOM_LEVELS = [0.5, 0.67, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const
+// Zoom in only: below actual size, narrow pages float in empty space.
+const ARTIFACT_ZOOM_LEVELS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const
 
-export const ARTIFACT_ZOOM_MIN = 0.5
+export const ARTIFACT_ZOOM_MIN = 1
 export const ARTIFACT_ZOOM_MAX = 3
 
 /** The next browser-style zoom stop in `direction`, or the bound at either end. */
