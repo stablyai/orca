@@ -20,7 +20,7 @@ function orcadProfileWriterIdlePolicy() {
   if (
     desktopCoreWslStartup ||
     (process.platform !== 'linux' && process.platform !== 'win32') ||
-    process.env.ORCA_ORCAD_IDLE_PROFILE_WRITER === '0'
+    process.env.ORCA_ORCAD_IDLE_PROFILE_WRITER !== '1'
   ) {
     return {}
   }
