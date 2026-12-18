@@ -14,13 +14,12 @@ import { forgetAiVaultSessionResult } from '../scanning/ai-vault-session-result-
 import '../session-list/ai-vault-session-filters'
 import { agentLabel } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import {
-  aiVaultSessionDeleteTarget,
   aiVaultSessionHostUpdateRequiredReason,
   aiVaultSessionRuntimeEnvironmentId,
   type AiVaultSessionDeleteHost
 } from './ai-vault-session-deletability'
 import {
-  closeAiVaultSessionTabs,
+  captureAiVaultSessionDelete,
   executeAiVaultSessionDeleteWithTabClose
 } from './ai-vault-session-delete-tabs'
 
@@ -87,6 +86,7 @@ export function useAiVaultSessionDeleteAction({
   const deleteChat = useDeleteOrcaChat()
   const runDelete = useCallback(
     async (session: AiVaultSession) => {
+      const { environmentId, pairingRevision, closeTabs } = captureAiVaultSessionDelete(session)
       const chat = session.structuredSession
       if (chat) {
         if (
@@ -96,14 +96,13 @@ export function useAiVaultSessionDeleteAction({
             pairingRevision: session.hostPairingRevision
           })
         ) {
-          closeAiVaultSessionTabs(session)
+          closeTabs()
           forgetAiVaultSessionResult(session.id)
           onDeleted?.(session)
           void refresh({ force: true })
         }
         return
       }
-      const { environmentId, pairingRevision } = aiVaultSessionDeleteTarget(session)
       const hostLabel = selectExecutionHostDisplayLabel(
         useAppStore.getState(),
         session.executionHostId
@@ -137,6 +136,7 @@ export function useAiVaultSessionDeleteAction({
       try {
         const result = await executeAiVaultSessionDeleteWithTabClose({
           session,
+          closeTabs,
           requestDelete: () =>
             window.api.aiVault.deleteSession({
               agent: session.agent,
