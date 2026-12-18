@@ -11,12 +11,13 @@ import {
 
 export async function suspendEphemeralVmWorkspace(
   store: Store,
-  workspaceId: string
+  workspaceId: string,
+  expectedVmId?: string
 ): Promise<boolean> {
   const userDataPath = app.getPath('userData')
   const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
   const runtime = readRuntime()
-  if (!runtime) {
+  if (!runtime || (expectedVmId !== undefined && runtime.id !== expectedVmId)) {
     return false
   }
   const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)

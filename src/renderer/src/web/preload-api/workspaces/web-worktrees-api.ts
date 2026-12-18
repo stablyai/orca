@@ -16,6 +16,7 @@ import type {
 import { readRetiredNameRegistryForRepo } from '../../../../../shared/worktree/naming/retired-name-cache'
 import { EMPTY_RETIRED_NAME_REGISTRY } from '../../../../../shared/worktree/naming/retired-name-registry'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
+import { RuntimeRpcCallError } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import {
   getRemoteRuntimeStatus,
   callRuntimeResult,
@@ -189,21 +190,15 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
               // Why: the host stops the workspace's chats too, which can take up to two minutes.
               WEB_WORKSPACE_SLEEP_TIMEOUT_MS
             )
-            // Failures stay on the success wire so unverifiable survives RPC.
             const outcome = webWorktreeSleepOutcome(worktreeId, reply)
             ended(outcome.failure === undefined)
             return outcome
           } catch (error) {
             ended(false)
+            const data = error instanceof RuntimeRpcCallError ? error.response.error.data : null
             return webWorktreeSleepOutcome(worktreeId, {
-              failure: error instanceof Error ? error.message : String(error),
-              chatFailed: false,
-              receipts: [],
-              ...(error instanceof Error &&
-              'unverifiable' in error &&
-              (error as Error & { unverifiable?: unknown }).unverifiable === true
-                ? { unverifiable: true }
-                : {})
+              ...(data && typeof data === 'object' ? data : {}),
+              failure: error instanceof Error ? error.message : String(error)
             })
           }
         })

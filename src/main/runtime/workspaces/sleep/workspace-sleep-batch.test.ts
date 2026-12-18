@@ -36,15 +36,16 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
   const log: string[] = []
   const lifecycle = new WorkspaceLifecycleQueue()
   const lookup = deferred()
+  let vmId = 'original-vm'
   const stopped = { stopped: 0, stoppedPtyIds: [], livePtyIds: [], postStopVerified: true }
   const platform: WorkspaceSleepPlatform = {
     callEnvironment: async (_environmentId, method) => {
       log.push(`${method} ${ENV}`)
       return { id: 'rpc', ok: true, result: stopped, _meta: { runtimeId: 'env-1' } }
     },
-    ownsVm: () => opts.ownsVm === true,
-    suspendVm: async (worktreeId) => {
-      if (opts.ownsVm) {
+    vmId: () => (opts.ownsVm ? vmId : undefined),
+    suspendVm: async (worktreeId, expectedVmId) => {
+      if (opts.ownsVm && (expectedVmId === undefined || expectedVmId === vmId)) {
         log.push(`suspend ${worktreeId}`)
         return true
       }
@@ -85,7 +86,10 @@ async function coordinator(opts: { ownsVm?: boolean } = {}) {
     })
     return hold.resolve
   }
-  return { sleeps, log, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue }
+  const replaceVm = () => {
+    vmId = 'replacement-vm'
+  }
+  return { sleeps, log, lifecycle, platform, resolveLookups: lookup.resolve, holdQueue, replaceVm }
 }
 
 describe('WorkspaceSleepCoordinator admission', () => {
@@ -206,5 +210,42 @@ describe('WorkspaceSleepCoordinator admission', () => {
     // Vitest may report a rejected mocked load under its own message.
     expect(String(rejection)).toMatch(/chunk_load_failed|mocking a module/)
     expect(lifecycle.hints()).toEqual({})
+  })
+
+  it('settles a hostGone batch without suspending when a queued sleep hits a close fence', async () => {
+    const { sleeps, log, lifecycle, resolveLookups } = await coordinator({ ownsVm: true })
+    const close = deferred()
+    const closed = lifecycle.submit(workspaceLifecycleKey('runtime:env-1', ENV), {
+      kind: 'close',
+      run: () => close.promise,
+      outcome: () => 'unverifiable'
+    })
+    const batch = sleeps.sleep({ targets: [target(ENV), target(A)], hostGone: true })
+    resolveLookups()
+    load.resolve()
+    close.resolve()
+    await closed
+
+    const outcomes = await batch
+    expect(outcomes.map((outcome) => outcome.failure)).toEqual([
+      'workspace_lifecycle_paused',
+      undefined
+    ])
+    expect(log).toEqual([`stop ${A}`])
+  })
+
+  it('keeps a replacement VM running when it attaches during a queued hostGone sleep', async () => {
+    const { sleeps, log, holdQueue, resolveLookups, replaceVm } = await coordinator({
+      ownsVm: true
+    })
+    const release = holdQueue(A)
+    const batch = sleeps.sleep({ targets: [target(A)], hostGone: true })
+    replaceVm()
+    resolveLookups()
+    load.resolve()
+    release()
+    await batch
+
+    expect(log).toEqual([`stop ${A}`])
   })
 })

@@ -6,6 +6,7 @@ import type {
 import type { WorkspaceCreationsSnapshot } from '../../../../shared/sidebar-list/feed-facts/workspace-creations'
 import {
   WORKSPACE_DELETED_ERROR,
+  WORKSPACE_LIFECYCLE_PAUSED_ERROR,
   attemptLifecycleCommand,
   boundToSubmitter,
   type LifecycleAttempt,
@@ -162,10 +163,6 @@ export class WorkspaceLifecycleQueue {
     return [...this.queues].flatMap(([key, queue]) => (queue.paused ? [key] : []))
   }
 
-  pausedKind(key: string): WorkspaceLifecycleKind | undefined {
-    return this.queues.get(key)?.paused?.kind
-  }
-
   private enqueue<T>(key: string, command: LifecycleCommand<T>, seq: number): Promise<T> {
     const queue = this.queueFor(key)
     const pendingDelete = queue.entries.find((entry) => entry.kind === 'delete')
@@ -192,7 +189,7 @@ export class WorkspaceLifecycleQueue {
       )
     } else if (command.kind === 'sleep' && command.force === true) {
       if (forcedSleepFencedByPause(queue.paused?.kind, command)) {
-        return Promise.reject(new Error('workspace_lifecycle_paused'))
+        return Promise.reject(new Error(WORKSPACE_LIFECYCLE_PAUSED_ERROR))
       }
       queue.entries = cancelQueuedEntries(
         queue.entries,
@@ -286,7 +283,7 @@ export class WorkspaceLifecycleQueue {
             queue.entries.splice(queue.entries.indexOf(head), 1)
             head.settle({
               outcome: 'settled',
-              error: new Error('workspace_lifecycle_paused'),
+              error: new Error(WORKSPACE_LIFECYCLE_PAUSED_ERROR),
               threw: true
             })
             this.revision.bump()
