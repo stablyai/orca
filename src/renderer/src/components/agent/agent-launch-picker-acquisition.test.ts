@@ -1,9 +1,11 @@
 import { expect, it } from 'vitest'
 import {
+  currentAgentPickerAcquisition,
   demandAgentPickerModelEfforts,
   observeAgentPickerAcquisition,
   retryAgentPickerCatalog
 } from './agent-launch-picker-acquisition'
+import { projectAgentPickerEntries } from './agent-picker-catalog-jobs'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
 import {
   agentPickerDraft,
@@ -26,6 +28,13 @@ const catalog = (id: string): AgentPickerEntry['catalog'] => ({
   models: [{ id, label: id, isDefault: false, efforts: [] }]
 })
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
 
 it('a Refresh of a settled catalog shows what the listing it started found', async () => {
   // As the host answers: a read that doesn't wait gets the saved catalog while the relist runs.
@@ -292,4 +301,85 @@ it('a failed launch support read keeps the listed default once host settings alr
   expect(state.modelDisabled).toBe(false)
   expect(state.currentModel).toBe('gemini-4-neon')
   stop()
+})
+
+it('keeps a settled support value visible while a reopen re-read is pending', () => {
+  const entry: AgentPickerEntry = { ...ENTRY, structuredDefaultsPending: true }
+  const support = { options: { effort: 'high' } }
+  const [queued] = projectAgentPickerEntries(
+    [entry],
+    [entry],
+    new Map([[0, { state: 'queued', hasSettled: true, value: support }]]),
+    false
+  )
+  expect(queued.structuredDefaultsPending).toBe(false)
+  expect(queued.structured.options).toEqual({ effort: 'high' })
+  const [reopened] = projectAgentPickerEntries(
+    [entry],
+    [entry],
+    new Map([[0, { state: 'pending', hasSettled: true, value: support }]]),
+    true
+  )
+  expect(reopened.structuredDefaultsPending).toBe(false)
+  expect(reopened.structured.options).toEqual({ effort: 'high' })
+})
+
+it('reopens with the last settled catalog and launch support while fresh reads run', async () => {
+  const remoteEntry: AgentPickerEntry = {
+    ...ENTRY,
+    agent: 'pi',
+    label: 'Pi',
+    structuredDefaultsPending: true
+  }
+  const key = 'reopen-settled-entries'
+  let shown: AgentPickerEntry[] = []
+  const firstCatalog = deferred<AgentPickerEntry['catalog']>()
+  const firstSupport = deferred<AgentPickerEntry['structured']>()
+  const stopFirst = observeAgentPickerAcquisition(
+    key,
+    [remoteEntry],
+    {
+      catalog: () => firstCatalog.promise,
+      support: () => firstSupport.promise
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'pi' }
+  )
+  firstCatalog.resolve(catalog('model-a'))
+  firstSupport.resolve({ options: { effort: 'high' } })
+  await settle()
+  expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe('model-a')
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  stopFirst()
+
+  const seeded = currentAgentPickerAcquisition(key, [remoteEntry])
+  expect(seeded?.[0].catalog.origin !== 'unknown' && seeded?.[0].catalog.models[0].id).toBe(
+    'model-a'
+  )
+  expect(seeded?.[0].structuredDefaultsPending).toBe(false)
+
+  const secondCatalog = deferred<AgentPickerEntry['catalog']>()
+  const secondSupport = deferred<AgentPickerEntry['structured']>()
+  const stopSecond = observeAgentPickerAcquisition(
+    key,
+    [remoteEntry],
+    {
+      catalog: () => secondCatalog.promise,
+      support: () => secondSupport.promise
+    },
+    { publish: (entries) => (shown = entries), selected: () => 'pi' }
+  )
+  // The previous settled answers keep the setup controls usable until the fresh reads land.
+  expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe('model-a')
+  expect(shown[0].catalogRead).toBe('pending')
+  expect(shown[0].structuredDefaultsPending).toBe(false)
+  const reopened = agentLaunchSetupState(shown[0], agentPickerDraft(shown[0], 'chat'))
+  expect(reopened.modelDisabled).toBe(false)
+
+  secondCatalog.resolve(catalog('model-b'))
+  secondSupport.resolve({ options: { effort: 'low' } })
+  await settle()
+  expect(shown[0].catalog.origin !== 'unknown' && shown[0].catalog.models[0].id).toBe('model-b')
+  expect(shown[0].catalogRead).toBe('settled')
+  expect(shown[0].structured.options).toEqual({ effort: 'low' })
+  stopSecond()
 })

@@ -145,6 +145,47 @@ export function agentPickerCatalogFailure(error: unknown): 'unsupported' | 'fail
 export type AgentPickerSupportRead = {
   state: 'queued' | 'pending' | 'settled' | 'failed'
   value?: AgentPickerEntry['structured']
+  /** A prior read settled successfully; its value stays visible while a reopen re-read runs. */
+  hasSettled?: true
+}
+
+function retainedSupport(
+  read: AgentPickerSupportRead | undefined
+): Partial<Pick<AgentPickerSupportRead, 'hasSettled' | 'value'>> {
+  return read?.hasSettled
+    ? {
+        hasSettled: true,
+        ...(read.value !== undefined ? { value: read.value } : {})
+      }
+    : {}
+}
+
+export function requeueSupportRead(read: AgentPickerSupportRead): AgentPickerSupportRead {
+  return { state: 'queued', ...retainedSupport(read) }
+}
+
+export function requeueSupportReads(
+  supports: Map<number, AgentPickerSupportRead>,
+  queued: Set<number>
+): void {
+  for (const [i, read] of supports) {
+    if (read.state === 'settled' || read.state === 'failed') {
+      supports.set(i, requeueSupportRead(read))
+      queued.add(i)
+    }
+  }
+}
+
+export function startedSupportRead(
+  previous: AgentPickerSupportRead | undefined
+): AgentPickerSupportRead {
+  return { state: 'pending', ...retainedSupport(previous) }
+}
+
+export function failedSupportRead(
+  previous: AgentPickerSupportRead | undefined
+): AgentPickerSupportRead {
+  return { state: 'failed', ...retainedSupport(previous) }
 }
 export function projectAgentPickerEntries(
   defaults: readonly AgentPickerEntry[],
@@ -168,6 +209,13 @@ function projectAgentPickerSupportRead(
   read: AgentPickerSupportRead,
   reopen: boolean
 ): Pick<AgentPickerEntry, 'structured' | 'structuredDefaultsPending' | 'structuredDefaultsUnread'> {
+  // A reopen reads launch support again, but keeps the last settled result until it lands.
+  if (read.hasSettled && (read.state !== 'settled' || reopen)) {
+    return {
+      structured: read.value || entry.structured,
+      structuredDefaultsPending: !read.value && entry.structuredDefaultsPending !== false
+    }
+  }
   // A reopen reads launch support again, so a completed read stands only until then.
   if (read.state === 'queued' || read.state === 'pending' || reopen) {
     return { structured: entry.structured, structuredDefaultsPending: true }
