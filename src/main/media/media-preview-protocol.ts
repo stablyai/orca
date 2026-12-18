@@ -36,11 +36,9 @@ import {
 import { readRegisteredPairingRevision } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
 import {
   grants,
-  localPreviewVersionKey,
   mintPreviewUrl,
   remotePreviewReader,
   remotePreviewVersion,
-  remotePreviewVersionKey,
   revokeGrant,
   type LocalPreviewTarget,
   type PreviewGrant,
@@ -183,14 +181,6 @@ async function handleRemotePreviewRequest(
     await read((remote) =>
       assertRemotePreviewRasterHeader(grant.preview, remote, size, controller.signal)
     )
-    if (grant.preview.kind === 'image') {
-      // A fresh stat, not one reused from mint: a later Download or Copy pins to the version served.
-      // A failed stat falls back to the reused one rather than failing the display.
-      const served = await read((remote) => statRemotePreviewFile(remote, controller.signal)).catch(
-        () => version.snapshot
-      )
-      grant.shownVersion = remotePreviewVersionKey(served)
-    }
     return await createMediaRangeResponse(request, grant.mimeType, {
       size,
       read: (offset, length) =>
@@ -238,7 +228,6 @@ export async function handleMediaPreviewRequest(request: Request): Promise<Respo
       await handle.close()
       throw error
     }
-    grant.shownVersion = localPreviewVersionKey(stats)
     return await createMediaRangeResponse(request, mimeType, {
       size: stats.size,
       read: async (offset, length) => {

@@ -65,27 +65,27 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
   const pieces: Uint8Array<ArrayBuffer>[] = []
   let version: string | undefined
   for (let offset = 0; ;) {
-    // The first range is of the version on screen, and every later one of that same version.
+    // Every range is of the version the first one read, so a file replaced mid-save can't tear it.
     const length = Math.min(PREVIEW_RANGE_READ_MAX_BYTES, PREVIEW_IMAGE_MAX_BYTES + 1 - offset)
     const piece = await window.api.fs.readPreviewRange({
       url: src,
       offset,
       length,
       version,
-      shown: true
+      pin: true
     })
     version = piece.version
     pieces.push(new Uint8Array(piece.bytes))
     offset += piece.bytes.byteLength
     if (offset > PREVIEW_IMAGE_MAX_BYTES) {
-      // Grown past what the viewer would show; the PNG fallback saves what is shown.
+      // Past what the viewer would show; the caller falls back to a PNG render.
       throw new Error('Image too large to save as is')
     }
     if (piece.bytes.byteLength < length) {
       // The grant's type comes from the file name; the name's extension follows the bytes instead.
       const type = sniffedImageType(pieces[0])
       if (!type) {
-        // Not an image the browser shows (e.g. a replaced file); the PNG fallback saves what is shown.
+        // Not an image the browser shows; the caller falls back to a PNG render.
         throw new Error('Unrecognized image bytes')
       }
       return new Blob(pieces, { type })
@@ -96,9 +96,9 @@ async function readPreviewImageBlob(src: string): Promise<Blob> {
 /** The original bytes; null saves the PNG of what is shown, 'unreadable' a web image without CORS. */
 async function fetchImageBlob(src: string): Promise<Blob | 'unreadable' | null> {
   if (src.startsWith('orca-media:')) {
-    // A revoked grant can still be on screen; the PNG fallback saves what is shown.
+    // Unreadable bytes fall back to a PNG render, which reloads the URL and fails if that can't load.
     return readPreviewImageBlob(src).catch((error: unknown) => {
-      // A replaced file must fail the download, not save a render of different bytes.
+      // A file replaced mid-read fails the download rather than saving a mix of two versions.
       if (error instanceof Error && error.message.includes(PREVIEW_RANGE_VERSION_CHANGED_MESSAGE)) {
         throw error
       }
@@ -118,7 +118,7 @@ async function fetchImageBlob(src: string): Promise<Blob | 'unreadable' | null> 
   const type = sniffedImageType(
     new Uint8Array(await blob.slice(0, PREVIEW_RANGE_READ_MAX_BYTES).arrayBuffer())
   )
-  // A server can answer the save with other bytes than it showed; those save as the PNG of what is shown.
+  // A server can answer the save with non-image bytes; then the PNG render reloads the URL, failing if it can't.
   return type ? new Blob([blob], { type }) : null
 }
 

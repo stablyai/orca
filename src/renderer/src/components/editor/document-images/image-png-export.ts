@@ -85,7 +85,7 @@ async function readOrcaMediaBlob(src: string): Promise<Blob> {
       offset: total,
       length,
       version,
-      shown: true
+      pin: true
     })
     version = read.version
     const piece = read.bytes

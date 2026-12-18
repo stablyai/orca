@@ -30,8 +30,6 @@ export type PreviewGrant = {
   mimeType: string
   senderId: number
   key: string
-  /** The file version the viewer was last served, so a save is of the image on screen. */
-  shownVersion?: string
   // Why: a seek or prefetch burst opens several ranges at once; one stat answers all of them.
   stat?: { at: number; version: Promise<RemotePreviewVersion> }
   // Why: likewise one renewal answers a burst that found a granted file's grant lapsed.

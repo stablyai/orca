@@ -13,7 +13,7 @@ vi.mock('../wsl/filesystem/wsl-unc-access-gate', () => ({
   guardWslUncPathAccess: vi.fn((_path: string, access: () => Promise<unknown>) => access())
 }))
 
-import { handleMediaPreviewRequest, readLocalFilePreview } from './media-preview-protocol'
+import { readLocalFilePreview } from './media-preview-protocol'
 import { readPreviewGrantRange } from './preview-grant-range-read'
 import { PREVIEW_RANGE_VERSION_CHANGED_MESSAGE } from '../../shared/file-preview/preview-range-read-limit'
 
@@ -88,18 +88,16 @@ describe('readPreviewGrantRange', () => {
     ).rejects.toThrow('Preview is no longer available')
   })
 
-  it('pins a save to the version the viewer was served, not a later replacement', async () => {
+  it('rejects a later range once the file was replaced after the first', async () => {
     const url = await mint('shot.png', ONE_BY_ONE_PNG)
-    const served = await handleMediaPreviewRequest(new Request(url))
-    expect(served.status).toBe(200)
-    await served.arrayBuffer()
+    const first = await readPreviewGrantRange(sender, { url, offset: 0, length: 8, pin: true })
 
     const replacement = join(directory, 'next.png')
     await writeFile(replacement, Buffer.concat([ONE_BY_ONE_PNG, Buffer.from('extra')]))
     await rename(replacement, join(directory, 'shot.png'))
 
     await expect(
-      readPreviewGrantRange(sender, { url, offset: 0, length: 1024, shown: true })
+      readPreviewGrantRange(sender, { url, offset: 8, length: 1024, version: first.version })
     ).rejects.toThrow(PREVIEW_RANGE_VERSION_CHANGED_MESSAGE)
   })
 })

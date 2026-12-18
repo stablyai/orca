@@ -96,13 +96,13 @@ export type FilesystemApi = {
       fileIdentity?: string
     }>
     /** A PDF or image preview's bytes, for the renderer that minted its orca-media URL only.
-     *  Passing a returned `version`, or `shown` for the version on screen, rejects once the file has changed. */
+     *  `pin` proves the range is of the returned `version`; passing that back rejects once the file has changed. */
     readPreviewRange: (args: {
       url: string
       offset: number
       length: number
       version?: string
-      shown?: boolean
+      pin?: boolean
     }) => Promise<{ bytes: Uint8Array; version: string }>
     grantRuntimeFilePreview: (args: RemoteFilePreviewAddress) => Promise<{
       content: string

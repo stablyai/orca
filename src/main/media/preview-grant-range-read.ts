@@ -28,8 +28,8 @@ export type PreviewRangeRequest = {
   offset: number
   length: number
   version?: unknown
-  /** Pins the first range to the version the viewer was served, so a save is of what is on screen. */
-  shown?: unknown
+  /** Proves this range's bytes are of the returned version; a save passes it so its ranges can't tear. */
+  pin?: unknown
 }
 
 function assertPinnedVersion(version: string, expected: unknown): string {
@@ -44,7 +44,7 @@ function assertPinnedVersion(version: string, expected: unknown): string {
  */
 export async function readPreviewGrantRange(
   sender: PreviewSender,
-  { url, offset, length, version, shown }: PreviewRangeRequest
+  { url, offset, length, version, pin }: PreviewRangeRequest
 ): Promise<PreviewRange> {
   if (
     !Number.isSafeInteger(offset) ||
@@ -61,15 +61,14 @@ export async function readPreviewGrantRange(
     throw new Error('Preview is no longer available')
   }
   const { token, grant } = found
-  const expectedVersion = version ?? (shown === true ? grant.shownVersion : undefined)
   // Only a caller that keeps a version pays for proving it; PDF ranges stay as they were.
-  const proves = version !== undefined || shown === true
+  const proves = version !== undefined || pin === true
   if ('remote' in grant.target) {
     // A closed window stops its remote chunk reads instead of draining them.
     const lifetime = abortWhenRendererGone(sender)
     try {
       const current = await remotePreviewVersion(grant)
-      const pinned = assertPinnedVersion(remotePreviewVersionKey(current.snapshot), expectedVersion)
+      const pinned = assertPinnedVersion(remotePreviewVersionKey(current.snapshot), version)
       const read = remotePreviewReader(grant, current)
       const bytes = await read((remote) =>
         readRemotePreviewRange(remote, offset, length, current.snapshot.size, lifetime.signal)
@@ -94,7 +93,7 @@ export async function readPreviewGrantRange(
   }
   const { handle, stats } = await openLocalPreviewGrantFile(grant, grant.target, grant.store)
   try {
-    const pinned = assertPinnedVersion(localPreviewVersionKey(stats), expectedVersion)
+    const pinned = assertPinnedVersion(localPreviewVersionKey(stats), version)
     // Filled past short reads: callers take a range shorter than asked for as the file's end.
     const bytes = await readFileHandleBytes(
       handle,

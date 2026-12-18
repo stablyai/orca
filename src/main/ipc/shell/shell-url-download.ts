@@ -29,12 +29,24 @@ function saveDialogName(suggested: string, item: DownloadItem): string | null {
   if (!name || name === '.' || name === '..') {
     return null
   }
-  // A title like `Shot 2026.11.25` has a dot but no extension, so only an image one is kept.
+  // A title like `Shot 2026.11.25` has a dot but no extension, so only an image one is kept,
+  // and only when the server's name doesn't give the bytes another image type.
   const extension = extname(item.getFilename())
-  return IMAGE_FILE_NAME_EXTENSION.test(name) ||
-    name.toLowerCase().endsWith(extension.toLowerCase())
-    ? name
-    : `${name}${extension}`
+  const own = imageExtension(name)
+  if (own) {
+    const served = imageExtension(item.getFilename())
+    return !served || served === own
+      ? name
+      : `${name.replace(IMAGE_FILE_NAME_EXTENSION, '')}${extension}`
+  }
+  return name.toLowerCase().endsWith(extension.toLowerCase()) ? name : `${name}${extension}`
+}
+
+function imageExtension(name: string): string | undefined {
+  return IMAGE_FILE_NAME_EXTENSION.exec(name)?.[1]
+    .toLowerCase()
+    .replace('jpeg', 'jpg')
+    .replace('tiff', 'tif')
 }
 
 function countWaiting(key: string, delta: number): void {
