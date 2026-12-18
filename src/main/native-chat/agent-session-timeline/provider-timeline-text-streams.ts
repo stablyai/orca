@@ -133,6 +133,10 @@ export class ProviderTimelineTextStreams {
         this.streams.set(stream.key, stream)
         this.byId.set(stream.id, stream)
       }
+      const held = stream.named ? this.coalescer.snapshot(stream.id) : undefined
+      if (held && held.observedBytes === held.text.length && text.startsWith(held.text)) {
+        this.coalescer.forget(stream.id)
+      }
       this.coalescer.append(stream.id, text)
       const snapshot = this.coalescer.snapshot(stream.id)
       if (stream.queuedLength === 0 && snapshot && snapshot.text.trim().length > 0) {
