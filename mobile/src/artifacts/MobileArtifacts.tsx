@@ -1,4 +1,3 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
 import { PanelsTopLeft, Files, FileText, RefreshCw, SearchX, X } from 'lucide-react-native'
 import { useMemo, useState } from 'react'
 import { SectionList, Keyboard, Modal, StyleSheet, View } from 'react-native'
@@ -23,10 +22,9 @@ import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { radii, spacing } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
-import { useHostClient } from '../transport/connection/host-client-hooks'
-import { runRpcOperation } from '../transport/rpc/rpc-operation'
-import { artifactList, type MobileArtifact } from './artifact-list'
-import { checkArtifactAvailability, type ArtifactOffer } from './use-artifact-hosts'
+import type { MobileArtifact } from './artifact-list'
+import { useArtifactLibrary } from './use-artifact-library'
+import type { ArtifactOffer } from './use-artifact-hosts'
 import { ArtifactViewer } from './ArtifactViewer'
 
 export function MobileArtifacts({
@@ -117,46 +115,7 @@ function ArtifactLibrary({
   const now = useNow(60_000, visible)
   const { contentMaxWidth } = useResponsiveLayout()
   const [search, setSearch] = useState('')
-  const { client, clientId } = useHostClient(host.id)
-  const queryClient = useQueryClient()
-  const queryKey = ['mobile-artifacts', host.id, clientId]
-  const query = useInfiniteQuery({
-    queryKey,
-    enabled: visible && !!client,
-    staleTime: Infinity,
-    gcTime: 0,
-    retry: false,
-    refetchOnReconnect: false,
-    refetchOnWindowFocus: false,
-    initialPageParam: '',
-    queryFn: async ({ pageParam, signal }) => {
-      if (!client) {
-        throw new Error('Disconnected')
-      }
-      if (!isCurrent(host.id, client)) {
-        const session = await checkArtifactAvailability(client)
-        if (
-          !session ||
-          signal.aborted ||
-          client.getState() !== 'connected' ||
-          session.connectedAt !== client.getLastConnectedAt() ||
-          session.generation !== client.getGeneration?.()
-        ) {
-          throw new Error('Artifacts unavailable')
-        }
-      }
-      return runRpcOperation(client, artifactList, pageParam ? { cursor: pageParam } : {}, {
-        signal,
-        failWhenDisconnected: true,
-        timeoutMs: 65000
-      })
-    },
-    getNextPageParam: (page, _pages, _last, cursors) => {
-      const cursor = page.status === 'ok' && page.value.nextCursor
-      return cursor && !cursors.includes(cursor) ? cursor : undefined
-    }
-  })
-  const pages = query.data?.pages
+  const { query, pages, refresh } = useArtifactLibrary(host.id, visible, isCurrent)
   const unavailable = pages?.find((page) => page.status !== 'ok')?.status
   const items = useMemo(() => {
     const bySlug = new Map<string, MobileArtifact>()
@@ -194,17 +153,6 @@ function ArtifactLibrary({
     }
     return sections.filter((section) => section.data.length > 0)
   }, [items, needle, t, today])
-  const refresh = () => {
-    if (query.isFetching) {
-      return
-    }
-    // Refresh starts a new cursor chain instead of replaying every previously loaded page.
-    if (pages && pages.length > 1) {
-      void queryClient.resetQueries({ queryKey, exact: true })
-    } else {
-      void query.refetch({ cancelRefetch: false })
-    }
-  }
   const retry = t('artifacts.retry', 'Try again')
   const failed = query.isError && !query.isFetchNextPageError
   return (
