@@ -26,7 +26,8 @@ export async function pathStatFingerprint(hostPath: string): Promise<string> {
 /** Verify `targetPath`'s parent directory resolves inside `rootDir` (rejecting symlink escapes). */
 export async function assertParentContainedInRoot(
   rootDir: string,
-  targetPath: string
+  targetPath: string,
+  mode?: 'rollback'
 ): Promise<void> {
   const realRoot = await realpath(rootDir)
   let current = path.dirname(targetPath)
@@ -34,6 +35,9 @@ export async function assertParentContainedInRoot(
     try {
       const realParent = await realpath(current)
       const rel = path.relative(realRoot, realParent)
+      if (mode === 'rollback' && rel !== path.relative(rootDir, current)) {
+        throw new Error(`Rollback parent was redirected: ${targetPath}`)
+      }
       if (
         rel === '' ||
         (!path.isAbsolute(rel) && rel !== '..' && !rel.startsWith(`..${path.sep}`))

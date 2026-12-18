@@ -20,7 +20,7 @@ export async function checkpointDirectorySuffix(cwd: string): Promise<string> {
     repo.worktreeRoot,
     await realpath(repo.gitDir),
     await realpath(repo.commonDir),
-    `${info.dev}:${info.ino}`
+    `${info.dev}:${info.ino}:${info.birthtimeNs}`
   ]
   const hash = createHash('sha256').update(JSON.stringify(identity)).digest('hex').slice(0, 24)
   return `-dir-${hash}`

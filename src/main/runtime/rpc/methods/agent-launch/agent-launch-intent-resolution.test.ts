@@ -11,6 +11,7 @@ import { isLocalBotHomeDirectory } from '../../../../workspaces/cleanup/chat-his
 import { computeAgentLaunchFingerprint } from '../../../../../shared/agent-launch/contracts/agent-launch-operation'
 import { composeWorktreeId } from '../../../../../shared/worktree/id'
 import { agentSessionRecordFixture } from '../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { portableRewindContextId } from '../../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
   AgentLaunch,
   type AgentLaunchParams
@@ -89,7 +90,7 @@ describe('workspace-relative chat launches', () => {
     }
   })
 
-  it('rechecks a pinned folder on resume if it was replaced by a link outside the workspace', async () => {
+  it('refuses to resume through a redirected pin, even inside the workspace', async () => {
     const { root, api, sibling, runtime } = await workspace()
     const { intent, decidedMode } = await resolveUnlaunchedIntent(
       launch('services/api'),
@@ -108,9 +109,13 @@ describe('workspace-relative chat launches', () => {
         record
       )
     await expect(resume()).resolves.toBe(api)
-    await rm(api, { recursive: true })
-    await symlink(sibling, api, 'junction')
-    await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
+    const web = join(root, 'web')
+    await mkdir(web)
+    for (const destination of [sibling, web]) {
+      await rm(api, { recursive: true })
+      await symlink(destination, api, 'junction')
+      await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
+    }
   })
 
   it('rechecks cold probes and resumed chats against the saved local workspace during a scan failure', async () => {
@@ -160,6 +165,16 @@ describe('workspace-relative chat launches', () => {
     await expect(resume({ ...record, providerHandleChain: [] })).rejects.toThrow(
       'catalog unavailable'
     )
+    const rewound = {
+      ...record,
+      providerHandleChain: [],
+      providerContextBoundary: {
+        operationId: portableRewindContextId('rewind'),
+        afterFence: record.lease.runtimeFence,
+        clearedAt: 1000
+      }
+    }
+    await expect(resume(rewound)).resolves.toBe(api)
     failure = 'selector_not_found'
     folder.executionHostId = 'ssh:elsewhere'
     await expect(probe()).rejects.toThrow('selector_not_found')
@@ -169,6 +184,7 @@ describe('workspace-relative chat launches', () => {
     await symlink(sibling, api, 'junction')
     await expect(probe()).resolves.toEqual({ cwd: resolveHiddenProbeCwd(), workspaceCwd: null })
     await expect(resume()).rejects.toMatchObject({ reason: 'launchFolderMissing' })
+    await expect(resume(rewound)).rejects.toMatchObject({ reason: 'launchFolderMissing' })
   })
 
   it('requires Git ownership to recover a pinned fork without worktree metadata', async () => {

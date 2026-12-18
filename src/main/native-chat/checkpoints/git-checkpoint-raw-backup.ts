@@ -49,16 +49,27 @@ export class RawWorkspaceBackup {
 
   private constructor(
     readonly backupDir: string,
-    private readonly startedAtNs: bigint
+    private readonly startedAtNs: bigint,
+    private readonly verifyDirectory?: () => Promise<void> | undefined
   ) {}
 
-  static async create(parentDir: string, operationId: string): Promise<RawWorkspaceBackup> {
+  static async create(
+    parentDir: string,
+    operationId: string,
+    verifyDirectory?: () => Promise<void> | undefined
+  ): Promise<RawWorkspaceBackup> {
     const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
     const dir = path.join(parentDir, `orca-rewind-backup-${safeOp}-${randomUUID().slice(0, 8)}`)
     await mkdir(dir, { recursive: true })
     // Stamp the start with the workspace's own filesystem clock (same device): Windows file times
     // run ~1 ms ahead of Date.now(), which flagged files written just before rewind as edited.
-    return new RawWorkspaceBackup(dir, (await lstat(dir, { bigint: true })).mtimeNs)
+    const { mtimeNs } = await lstat(dir, { bigint: true })
+    return new RawWorkspaceBackup(dir, mtimeNs, verifyDirectory)
+  }
+
+  private async verifyTarget(target: Pick<EntryLocation, 'hostBaseDir' | 'hostPath'>) {
+    await this.verifyDirectory?.()
+    await assertParentContainedInRoot(target.hostBaseDir, target.hostPath, 'rollback')
   }
 
   /** Record a file/symlink/directory (or blocking ancestor) before `git restore` overwrites it. */
@@ -79,24 +90,17 @@ export class RawWorkspaceBackup {
       return
     }
     const { hostBaseDir, hostPath } = resolved
-    const loc: EntryLocation = {
+    const loc = {
+      ...resolved,
       baseDir,
-      hostBaseDir,
       relPath,
-      hostPath,
       wslDistro,
-      ...(commitOid ? { commitOid } : {})
-    }
-    const extra = {
-      ...(expectedBlobOid ? { expectedBlobOid } : {}),
-      ...(blockingAncestor ? { blockingAncestor: true } : {})
+      commitOid,
+      expectedBlobOid,
+      blockingAncestor
     }
     if (!blockingAncestor && (await this.captureBlockingAncestor(baseDir, relPath, wslDistro))) {
-      this.entries.set(hostPath, {
-        ...loc,
-        kind: 'absent',
-        ...(expectedBlobOid ? { expectedBlobOid } : {})
-      })
+      this.entries.set(hostPath, { ...loc, kind: 'absent' })
       return
     }
     let info: Awaited<ReturnType<typeof lstat>>
@@ -106,17 +110,13 @@ export class RawWorkspaceBackup {
       if (isAbsentFsError(error)) {
         await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
       }
-      this.entries.set(hostPath, {
-        ...loc,
-        kind: 'absent',
-        ...(expectedBlobOid ? { expectedBlobOid } : {})
-      })
+      this.entries.set(hostPath, { ...loc, kind: 'absent' })
       return
     }
     const preFingerprint = `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
     if (info.isSymbolicLink()) {
       const target = await readlink(hostPath)
-      this.entries.set(hostPath, { ...loc, kind: 'symlink', target, preFingerprint, ...extra })
+      this.entries.set(hostPath, { ...loc, kind: 'symlink', target, preFingerprint })
       return
     }
     if (info.isDirectory()) {
@@ -142,14 +142,7 @@ export class RawWorkspaceBackup {
       const backupPath = path.join(this.backupDir, `blob-${++this.counter}`)
       await copyFileNoFollow(hostPath, backupPath)
       const mode = Number(info.mode & 0o7777n)
-      this.entries.set(hostPath, {
-        ...loc,
-        kind: 'file',
-        backupPath,
-        mode,
-        preFingerprint,
-        ...extra
-      })
+      this.entries.set(hostPath, { ...loc, kind: 'file', backupPath, mode, preFingerprint })
       return
     }
     throw new Error(`Unsupported filesystem entry during restore backup: ${relPath}`)
@@ -210,7 +203,7 @@ export class RawWorkspaceBackup {
     if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.startedAtNs) {
       throw new Error(`Untracked file was modified after rewind started: ${relPath}`)
     }
-    await assertParentContainedInRoot(hostBaseDir, hostPath)
+    await this.verifyTarget(resolved)
     const backupPath = path.join(this.backupDir, `clean-${++this.counter}`)
     await rename(hostPath, backupPath)
     const recordMoved = () => {
@@ -247,7 +240,9 @@ export class RawWorkspaceBackup {
         )
         await (occupied
           ? Promise.resolve(recordMoved())
-          : rename(backupPath, hostPath).catch(recordMoved))
+          : this.verifyTarget(resolved)
+              .then(() => rename(backupPath, hostPath))
+              .catch(recordMoved))
         throw new Error(`Refused to replace concurrently modified directory: ${relPath}`)
       }
     }
@@ -291,20 +286,22 @@ export class RawWorkspaceBackup {
           )
           continue
         }
-        await assertParentContainedInRoot(entry.hostBaseDir, entry.hostPath)
+        await this.verifyTarget(entry)
         if (entry.kind === 'absent') {
           await rm(entry.hostPath, { recursive: true, force: true })
           continue
         }
         await mkdir(path.dirname(entry.hostPath), { recursive: true })
-        await assertParentContainedInRoot(entry.hostBaseDir, entry.hostPath)
+        await this.verifyTarget(entry)
         await rm(entry.hostPath, { recursive: true, force: true })
+        await this.verifyTarget(entry)
         if (entry.kind === 'moved') {
           await rename(entry.backupPath, entry.hostPath)
         } else if (entry.kind === 'symlink') {
           await symlink(entry.target, entry.hostPath)
         } else {
           await copyFile(entry.backupPath, entry.hostPath)
+          await this.verifyTarget(entry)
           await chmod(entry.hostPath, entry.mode)
         }
       } catch (error) {

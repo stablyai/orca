@@ -9,6 +9,7 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { resolveLocalGitCommonDir } from './git-checkpoint-repo-probe'
+import { verifyCheckpointDirectory } from './git-checkpoint-directory'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 import { hasGitCheckpointRef, restoreGitCheckpoint } from './git-checkpoint-restore'
 import {
@@ -73,7 +74,9 @@ export async function executeRewindCheckpointRestore(input: {
   const backupRoot = await resolveSameDeviceBackupRoot(row)
   let backup: RawWorkspaceBackup | null = null
   try {
-    backup = await RawWorkspaceBackup.create(backupRoot, input.operationId)
+    backup = await RawWorkspaceBackup.create(backupRoot, input.operationId, () =>
+      verifyCheckpointDirectory(row.cwd, row.checkpointRef)
+    )
     const restored = await restoreGitCheckpoint(target, row.checkpointRef, { backup })
     if (!restored) {
       throw new Error('checkpoint ref became unavailable during restore')

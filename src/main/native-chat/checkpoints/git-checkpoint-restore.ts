@@ -248,6 +248,7 @@ async function restoreGitCheckpointWithContext(
       await runWithTempApprovedDirBackup(
         {
           hasBackup: Boolean(options.backup),
+          verifyDirectory,
           topLevel,
           relPaths: allRestorePaths,
           approvedDirs,

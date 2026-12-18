@@ -89,7 +89,7 @@ async function existingSessionFolders(
   }
   try {
     if (pinned !== undefined && !floatingPin) {
-      return await canonicalWorkspaceDirectory(root, pinned)
+      return await canonicalWorkspaceDirectory(root, pinned, 'pinned')
     }
     return (await stat(root)).isDirectory() ? { cwd: root, workspaceRoot: root } : null
   } catch (error) {
@@ -131,7 +131,11 @@ export async function resolveAgentSessionLaunchDirectory(
   const pinned = record.launchDirectory !== undefined
   const folders = pinned
     ? await existingSessionFolders(deps, record, {
-        allowSavedRoot: record.providerHandleChain.length > 0
+        // Portable rewinds and forks keep conversation history without a provider handle.
+        allowSavedRoot:
+          record.providerHandleChain.length > 0 ||
+          record.providerContextBoundary !== undefined ||
+          record.forkedFrom?.portable === true
       })
     : null
   const resolved = pinned ? (folders?.cwd ?? null) : await sessionWorkspaceRoot(deps, record)

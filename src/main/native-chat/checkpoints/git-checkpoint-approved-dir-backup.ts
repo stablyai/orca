@@ -9,6 +9,7 @@ import { RawWorkspaceBackup, type ApprovedDirectorySnapshot } from './git-checkp
 export async function runWithTempApprovedDirBackup<T>(
   input: {
     hasBackup: boolean
+    verifyDirectory: () => Promise<void> | undefined
     topLevel: string
     relPaths: readonly string[]
     approvedDirs: ReadonlyMap<string, ApprovedDirectorySnapshot>
@@ -26,7 +27,11 @@ export async function runWithTempApprovedDirBackup<T>(
     input.wslDistro && process.platform === 'win32'
       ? toWindowsWslUncPath('/tmp', input.wslDistro)
       : input.backupParent
-  const tempBackup = await RawWorkspaceBackup.create(parent, `dir-${input.token.slice(0, 8)}`)
+  const tempBackup = await RawWorkspaceBackup.create(
+    parent,
+    `dir-${input.token.slice(0, 8)}`,
+    input.verifyDirectory
+  )
   try {
     for (const relPath of input.relPaths) {
       const resolved = resolveContainedHostTarget(input.topLevel, relPath, input.wslDistro)

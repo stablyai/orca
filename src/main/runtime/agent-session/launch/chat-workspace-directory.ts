@@ -1,5 +1,5 @@
 import { access, constants, realpath, stat } from 'node:fs/promises'
-import { isAbsolute, join, relative, sep, win32 } from 'node:path'
+import { isAbsolute, join, win32 } from 'node:path'
 import type { AgentLaunchTarget } from '../../../../shared/agent-launch/contracts/agent-launch-intent'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
@@ -19,6 +19,7 @@ import {
 } from '../../workspaces/catalog/workspace-selector-candidates'
 import { readRuntimeWorktreeMetadata } from '../../workspaces/catalog/runtime-listing-metadata'
 import { isRuntimeFolderWorkspaceIdForRepo } from '../../workspaces/catalog/runtime-folder-workspace'
+import { isCanonicalPathContained } from '../../workspaces/task-folder/task-folder-symlink'
 import { isFloatingWorkspaceId } from '../../../../shared/workspace/identity/floating-workspace-worktree'
 import { AgentLaunchSurfaceUnavailableError } from '../../../agent-launch/agent-launch-surface-refusal'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
@@ -123,11 +124,15 @@ export type ChatLaunchDirectory = { cwd: string; workspaceRoot: string }
 
 export async function canonicalWorkspaceDirectory(
   root: string,
-  directory: string
+  directory: string,
+  mode: 'select' | 'pinned'
 ): Promise<ChatLaunchDirectory | null> {
   const [base, folder] = await Promise.all([realpath(root), realpath(directory)])
-  const rel = relative(base, folder)
-  if (isAbsolute(rel) || rel === '..' || rel.startsWith(`..${sep}`)) {
+  if (!isCanonicalPathContained(folder, base)) {
+    return null
+  }
+  // New pins are canonical. Older chats can name the same folder through an external alias.
+  if (mode === 'pinned' && directory !== folder && isCanonicalPathContained(directory, base)) {
     return null
   }
   return (await stat(folder)).isDirectory() ? { cwd: folder, workspaceRoot: base } : null
@@ -143,11 +148,12 @@ export async function chatSupportDirectory(
   }
   const folder = await canonicalWorkspaceDirectory(
     worktree.taskFolderRoot ?? worktree.path,
-    hostLaunchDirectory
+    hostLaunchDirectory,
+    'pinned'
   )
   if (!folder) {
     throw new AgentLaunchSurfaceUnavailableError(
-      'The chat folder is no longer inside the workspace.'
+      'The chat folder moved or is no longer inside the workspace.'
     )
   }
   return folder.cwd
@@ -180,7 +186,9 @@ export async function resolveChatWorkspaceDirectory(
       '--cwd must be a workspace-relative path without ".." segments.'
     )
   }
-  const folder = await canonicalWorkspaceDirectory(root, join(root, cwd)).catch(() => null)
+  const folder = await canonicalWorkspaceDirectory(root, join(root, cwd), 'select').catch(
+    () => null
+  )
   if (!folder) {
     throw new AgentLaunchSurfaceUnavailableError(
       '--cwd must name an accessible directory inside the workspace.'
