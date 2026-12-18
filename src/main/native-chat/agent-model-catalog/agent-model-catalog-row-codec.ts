@@ -74,7 +74,7 @@ function parseChoice(value: unknown): AgentSessionOptionChoice | null {
   return { value: choice, label, ...(description ? { description } : {}) }
 }
 
-function parseModel(value: unknown): AgentSessionModelOption | null {
+function parseModel(value: unknown, claude: boolean): AgentSessionModelOption | null {
   const row = asRecord(value)
   const id = text(row?.id)
   const label = text(row?.label)
@@ -93,6 +93,17 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
   const description = text(row.description)
   const defaultEffort = text(row.defaultEffort)
   const resolvedModel = text(row.resolvedModel)
+  const chatEfforts = Array.isArray(row.chatEfforts)
+    ? row.chatEfforts
+        .map(parseChoice)
+        .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
+    : undefined
+  const supportsUltracode =
+    typeof row.supportsUltracode === 'boolean'
+      ? row.supportsUltracode
+      : claude && chatEfforts?.some((choice) => choice.value === 'ultracode')
+        ? true
+        : undefined
   return {
     id,
     label,
@@ -111,19 +122,15 @@ function parseModel(value: unknown): AgentSessionModelOption | null {
       ? { supportsAutoMode: row.supportsAutoMode }
       : {}),
     ...(serviceTiers ? { serviceTiers } : {}),
-    ...(Array.isArray(row.chatEfforts)
-      ? {
-          chatEfforts: row.chatEfforts
-            .map(parseChoice)
-            .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
-        }
-      : {})
+    ...(chatEfforts ? { chatEfforts } : {}),
+    ...(supportsUltracode !== undefined ? { supportsUltracode } : {})
   }
 }
 
 function parseListing(
   value: unknown,
-  pool: AgentModelCatalogInternPool
+  pool: AgentModelCatalogInternPool,
+  claude: boolean
 ): AgentModelCatalogListing | null {
   const row = asRecord(value)
   if (
@@ -135,7 +142,7 @@ function parseListing(
   ) {
     return null
   }
-  const models = row.models.map(parseModel)
+  const models = row.models.map((model) => parseModel(model, claude))
   if (models.some((model) => model === null)) {
     return null
   }
@@ -191,9 +198,12 @@ export function parseCatalogEntry(
   const verifiedAt = typeof row.verifiedAt === 'number' ? row.verifiedAt : undefined
   const unavailable = row.unavailable === true ? true : undefined
   const configured = parsePersistedConfigured(row.configured)
-  const independent = row.agent === 'claude' || row.agent === 'codex'
-  const rawDiscovered = parseListing(row.discovered, pool)
-  const discovered = independent ? (rawDiscovered ?? parseListing(row.live, pool)) : rawDiscovered
+  const claude = row.agent === 'claude'
+  const independent = claude || row.agent === 'codex'
+  const rawDiscovered = parseListing(row.discovered, pool, claude)
+  const discovered = independent
+    ? (rawDiscovered ?? parseListing(row.live, pool, claude))
+    : rawDiscovered
   const restoredConfigured = independent && discovered?.complete !== true ? null : configured
   const restoredDiscovered =
     independent && discovered && restoredConfigured
@@ -206,7 +216,7 @@ export function parseCatalogEntry(
     row.agent,
     row.fingerprint,
     restoredDiscovered,
-    independent ? null : parseListing(row.live, pool),
+    independent ? null : parseListing(row.live, pool, claude),
     restoredConfigured,
     inputStamp,
     unavailable,

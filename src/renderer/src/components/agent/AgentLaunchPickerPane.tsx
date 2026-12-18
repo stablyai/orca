@@ -164,6 +164,7 @@ export function AgentLaunchPickerPane(
       onSearchQueryChange={props.onSearchQueryChange}
       suppressEmptySearch={props.suppressEmptySearch}
       modelListHeader={props.modelListHeader}
+      liveUltracode={entry.agent === props.keptAgent ? props.liveUltracode : undefined}
       frame={props.frame}
       searchSlot={props.searchSlot}
       effortSlot={props.effortSlot}

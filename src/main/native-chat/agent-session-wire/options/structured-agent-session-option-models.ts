@@ -2,8 +2,13 @@
 
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import {
+  AGENT_SESSION_ACCEPTED_INPUT_KEYS,
+  type AgentSessionAcceptedInputSources,
+  type AgentSessionOptionsResult
+} from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { unlistedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
+import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import type { AgentModelCatalogLiveListing } from '../../agent-model-catalog/agent-model-catalog-entry'
 
 export type StructuredAgentSessionOptionProjection = {
@@ -84,8 +89,68 @@ export function confirmedCurrentOptions(
   confirmed = reported.confirmed
 ): AgentSessionOptionsResult['current']['confirmed'] {
   return confirmed?.filter((key) =>
-    key === 'model' || key === 'effort' || key === 'fastMode' || key === 'serviceTier'
+    key === 'model' ||
+    key === 'effort' ||
+    key === 'ultracode' ||
+    key === 'fastMode' ||
+    key === 'serviceTier'
       ? current[key] === reported[key]
       : false
   )
+}
+
+export function withoutStructuredAgentSessionEffortControls({
+  effortsKnown: _unknown,
+  chatEfforts: _chatEfforts,
+  supportsUltracode: _ultracode,
+  ...row
+}: AgentSessionModelOption): AgentSessionModelOption {
+  return { ...row, efforts: [] }
+}
+
+export function structuredAgentSessionCurrentUltracode(
+  agent: string,
+  model: string | undefined,
+  { inventory, fallback }: StructuredAgentSessionRestingOptions,
+  value: boolean | undefined
+): boolean | undefined {
+  const models = inventory.origin === 'unknown' ? fallback : inventory.models
+  return agent === 'claude' &&
+    model &&
+    listedModelDescribing(models, undefined, model)?.supportsUltracode === true
+    ? value
+    : undefined
+}
+
+export function structuredAgentSessionInputMetadata({
+  current,
+  reported,
+  selected,
+  saved,
+  displayDefault
+}: {
+  current: AgentSessionOptionsResult['current']
+  reported: AgentSessionOptionsResult['current']
+  selected: AgentSessionOptionsResult['current']
+  saved: Readonly<Record<string, string>>
+  displayDefault: string | undefined
+}): Pick<AgentSessionOptionsResult['current'], 'acceptedInputSources' | 'defaulted'> {
+  // Unsaved defaults are shown while the agent's own config decides what runs.
+  const defaultedBy = (key: 'model' | 'effort') =>
+    key === 'model' && !reported.model
+      ? displayDefault !== undefined || selected.defaulted?.includes(key) === true
+      : reported.defaulted?.includes(key) === true
+  const defaulted = (['model', 'effort'] as const).filter(
+    (key) => saved[key] === undefined && defaultedBy(key)
+  )
+  const acceptedInputSources: AgentSessionAcceptedInputSources = {}
+  for (const key of AGENT_SESSION_ACCEPTED_INPUT_KEYS) {
+    if (current[key] !== undefined && saved[key] !== undefined) {
+      acceptedInputSources[key] = 'saved'
+    }
+  }
+  if (saved.fastMode === undefined && selected.fastMode === false) {
+    acceptedInputSources.fastMode = 'policy'
+  }
+  return { acceptedInputSources, defaulted }
 }

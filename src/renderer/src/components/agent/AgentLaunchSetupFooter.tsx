@@ -194,6 +194,11 @@ export function optionEdit(
     : { kind: 'choice', patch: { options: { [option.id]: String(value) } } }
 }
 
+type LiveUltracodeControl = {
+  descriptor: SessionOptionDescriptor
+  onSet: (value: SessionOptionValue) => void
+}
+
 /** Unified select-mode footer tray (effort, permission, open-as) with no horizontal borders. */
 export function AgentLaunchSetupSelectFooter({
   entry,
@@ -206,6 +211,7 @@ export function AgentLaunchSetupSelectFooter({
   optionWriteInFlight,
   density = 'model',
   effortSlot,
+  liveUltracode,
   onEdit,
   children
 }: {
@@ -220,15 +226,24 @@ export function AgentLaunchSetupSelectFooter({
   density?: 'model' | 'switcher'
   /** The column beside the models; effort and speed go there, so the tray holds only the rest. */
   effortSlot?: HTMLElement | null
+  liveUltracode?: LiveUltracodeControl
   onEdit: (edit: AgentPickerEdit) => void
   children?: ReactNode
 }): React.JSX.Element | null {
   if (density === 'switcher') {
+    const live = liveUltracode?.descriptor
+    const rows = live
+      ? [
+          ...optionRows.filter((row) => row.id !== live.id),
+          { ...live, settable: live.settable && !disabled }
+        ]
+      : optionRows
     return (
       <div className="flex h-[38px] shrink-0 flex-col justify-center border-t border-border px-2.5">
         <AgentLaunchSetupOptionBar
           {...{ entry, currentModel, optionWriteInFlight, onEdit }}
-          optionRows={installed ? optionRows : []}
+          optionRows={installed ? rows : []}
+          liveUltracode={liveUltracode}
           alwaysShow
         />
       </div>
@@ -295,6 +310,7 @@ export function AgentLaunchSetupOptionBar({
   currentModel,
   alwaysShow,
   optionWriteInFlight,
+  liveUltracode,
   onEdit
 }: {
   entry: AgentPickerEntry
@@ -302,6 +318,7 @@ export function AgentLaunchSetupOptionBar({
   currentModel: string | undefined
   alwaysShow?: boolean
   optionWriteInFlight?: boolean
+  liveUltracode?: LiveUltracodeControl
   onEdit: (edit: AgentPickerEdit) => void
 }): React.JSX.Element | null {
   if (!optionRows.length && !alwaysShow) {
@@ -320,6 +337,11 @@ export function AgentLaunchSetupOptionBar({
           layout="inline"
           onSet={(option, value) => {
             if (optionWriteInFlight) {
+              return
+            }
+            // Keep this chat's Ultracode write out of the launch draft.
+            if (option.id === liveUltracode?.descriptor.id) {
+              liveUltracode.onSet(value)
               return
             }
             const edit = optionEdit(entry, option, value, currentModel)

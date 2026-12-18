@@ -38,6 +38,8 @@ import {
   resolveModelCliUpdatePrompt
 } from './NativeChatModelCliUpdatePrompt'
 import { useHarnessSwitcherEntries } from './use-harness-switcher-entries'
+import { ULTRACODE_EFFORT } from './native-chat-effort-levels'
+import { harnessEffortLevel } from './native-chat-harness-switcher-effort'
 import {
   buildHarnessSwitcherChatEntries,
   harnessSwitcherValue,
@@ -176,10 +178,15 @@ function HarnessSwitcherBody({
   )
   const live = useMemo(() => [model, ...options], [model, options])
   const effort = options.find((row) => row.id === 'effort')
-  const effortLevel =
-    effort?.kind.type === 'select' && effort.valueSource !== 'unknown'
-      ? effort.kind.currentValue
+  const ultracode =
+    activeAgent === 'claude' && selectedAgent === activeAgent
+      ? (options.find((row) => row.id === 'ultracode' && row.kind.type === 'boolean') ??
+        (effort?.kind.type === 'select' &&
+        effort.kind.choices.some((choice) => choice.value === ULTRACODE_EFFORT)
+          ? effort
+          : undefined))
       : undefined
+  const effortLevel = harnessEffortLevel(activeAgent, effort)
   const chatEntries = useMemo(
     () =>
       buildHarnessSwitcherChatEntries(
@@ -296,7 +303,9 @@ function HarnessSwitcherBody({
       ? switchOptionsFromChoices({ ...choices, options: { ...defaults, ...choices.options } })
       : undefined
     // Applied once the pick is saved, so a refused one changes nothing.
-    const writes = liveHarnessPick(picked, live, entry, modelPicked)
+    const writes = liveHarnessPick(picked, live, entry, modelPicked).filter(
+      ([row]) => row !== ultracode
+    )
     lastSwitch.current = harnessSwitch.switchTo(agent).then((saved) => {
       if (saved) {
         writes.forEach(([row, next]) => onSetOption(row, next))
@@ -323,6 +332,11 @@ function HarnessSwitcherBody({
       onPaneChange={onPaneChange}
       onSearchQueryChange={setSearchQuery}
       suppressEmptySearch={promptMatch !== null}
+      liveUltracode={
+        ultracode
+          ? { descriptor: ultracode, onSet: (value) => onSetOption(ultracode, value) }
+          : undefined
+      }
       modelListHeader={
         displayedCliUpdate && promptMatch ? (
           <NativeChatModelCliUpdatePrompt

@@ -32,12 +32,12 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
-import { claudeTakesFlagSettings, setClaudeStructuredOption } from './claude-structured-options'
+import { applyClaudeMessageFlags } from './claude-structured-message-flags'
+import { setClaudeStructuredOption } from './claude-structured-options'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import {
   applyKeptClaudeModeOwed,
   askKeptBypassLeavingPlan,
-  keptCliRefusedFlagSettings,
   sendKeptPickMadeLeavingPlan
 } from '../../relay/claude-kept-permission'
 import {
@@ -70,31 +70,7 @@ export async function applyClaudeMessageOptions(
   }
 
   throwIfSignalAborted(signal)
-  // Saved choices stay saved for a CLI that can apply them; this one runs on its own.
-  const takesFlagSettings =
-    (options.effort !== undefined || options.fastMode !== undefined) &&
-    (await claudeTakesFlagSettings(session))
-  throwIfSignalAborted(signal)
-  const effort = takesFlagSettings ? options.effort : undefined
-  if (effort && session.appliedInputOptions.get('effort') !== effort) {
-    await waitForPromiseWithSignal(
-      setClaudeStructuredOption(session, { key: 'effort', value: effort }, timeoutMs).catch(
-        (error: unknown) => keptCliRefusedFlagSettings(session, error)
-      ),
-      signal
-    )
-  }
-
-  throwIfSignalAborted(signal)
-  const fastMode = takesFlagSettings ? options.fastMode : undefined
-  if (fastMode !== undefined && session.appliedInputOptions.get('fastMode') !== fastMode) {
-    await waitForPromiseWithSignal(
-      setClaudeStructuredOption(session, { key: 'fastMode', value: fastMode }, timeoutMs).catch(
-        (error: unknown) => keptCliRefusedFlagSettings(session, error)
-      ),
-      signal
-    )
-  }
+  await applyClaudeMessageFlags(session, options, timeoutMs, signal)
   throwIfSignalAborted(signal)
   await waitForPromiseWithSignal(applyKeptClaudeModeOwed(session, timeoutMs), signal)
   if (options.interactionMode !== undefined) {

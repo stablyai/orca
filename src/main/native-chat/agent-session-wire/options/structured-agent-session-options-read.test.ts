@@ -478,7 +478,7 @@ it('reconciles unsupported saved effort and blocks cross-model live effort leaka
   expect((await cold.read()).current.effort).toBe('xhigh')
 })
 
-it('reconciles unsupported Claude effort while keeping chatEfforts', async () => {
+it('restores old Claude Ultracode picks on supported models', async () => {
   const levels = (values: string[]) => values.map((value) => ({ value, label: value }))
   const claudeModels = [
     {
@@ -487,6 +487,7 @@ it('reconciles unsupported Claude effort while keeping chatEfforts', async () =>
       label: 'Opus',
       isDefault: false,
       efforts: levels(['low', 'medium', 'high', 'xhigh', 'max']),
+      supportsUltracode: true,
       chatEfforts: [{ value: 'ultracode', label: 'Ultracode' }]
     },
     {
@@ -506,6 +507,7 @@ it('reconciles unsupported Claude effort while keeping chatEfforts', async () =>
   const haikuRead = await haikuHost.read()
   expect(haikuRead.current.model).toBe('haiku')
   expect(haikuRead.current.effort).toBeUndefined()
+  expect(haikuRead.current.ultracode).toBeUndefined()
   expect(haikuRead.current.acceptedInputSources).toEqual({ model: 'saved', fastMode: 'policy' })
 
   const opusHost = optionRefreshHost({
@@ -514,11 +516,16 @@ it('reconciles unsupported Claude effort while keeping chatEfforts', async () =>
     definition: CLAUDE_STRUCTURED_AGENT
   })
   opusHost.models = claudeModels
-  expect((await opusHost.read()).current).toMatchObject({
+  const opusRead = await opusHost.read()
+  expect(opusRead.current).toMatchObject({
     model: 'opus',
-    effort: 'ultracode',
-    acceptedInputSources: { model: 'saved', effort: 'saved' }
+    effort: 'xhigh',
+    ultracode: true,
+    acceptedInputSources: { model: 'saved', effort: 'saved', ultracode: 'saved' }
   })
+  expect(opusRead.models.find((row) => row.id === 'opus')?.chatEfforts).toEqual([
+    { value: 'ultracode', label: 'Ultracode' }
+  ])
 })
 
 it("keeps a live Claude alias model's reported effort with no saved effort", async () => {

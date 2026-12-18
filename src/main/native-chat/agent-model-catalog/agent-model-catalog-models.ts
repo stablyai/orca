@@ -33,7 +33,8 @@ export function mergedAgentModelCatalogModels(
     const {
       efforts: keptEfforts,
       effortsKnown,
-      chatEfforts
+      chatEfforts,
+      supportsUltracode
     } = modelSpecificEfforts
       ? model.effortsKnown === false && olderModel
         ? olderModel
@@ -58,11 +59,14 @@ export function mergedAgentModelCatalogModels(
       declaredDefaultEffort: _declaration,
       effortsKnown: _known,
       chatEfforts: _newerChatEfforts,
+      supportsUltracode: _newerUltracode,
       ...rest
     } = model
     return {
       ...rest,
       ...(chatEfforts && efforts === keptEfforts ? { chatEfforts } : {}),
+      // The switch replaces the Ultracode effort, so it travels with that menu.
+      ...(supportsUltracode !== undefined && efforts === keptEfforts ? { supportsUltracode } : {}),
       // Efforts stay unknown only when neither listing knows this model's menu.
       ...(effortsKnown === false ? { effortsKnown } : {}),
       // Without discovery/configuration, live flags are the only available default evidence.

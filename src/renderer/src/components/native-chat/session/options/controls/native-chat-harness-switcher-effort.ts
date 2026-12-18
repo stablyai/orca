@@ -4,6 +4,27 @@ import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor
 } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import { ULTRACODE_EFFORT } from './native-chat-effort-levels'
+
+export function harnessEffortLevel(
+  agent: string,
+  row?: SessionOptionDescriptor
+): string | undefined {
+  if (row?.kind.type !== 'select' || row.valueSource === 'unknown') {
+    return undefined
+  }
+  const value = row.kind.currentValue
+  return agent === 'claude' && value === ULTRACODE_EFFORT ? undefined : value
+}
+
+export function harnessEffortChoices(agent: string, row?: SessionOptionDescriptor) {
+  if (row?.kind.type !== 'select') {
+    return []
+  }
+  return agent === 'claude'
+    ? row.kind.choices.filter((choice) => choice.value !== ULTRACODE_EFFORT)
+    : row.kind.choices
+}
 
 // After an account switch Codex can report only the saved level while the picker still lists the model.
 export function codexPickerOffersEffort(

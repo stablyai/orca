@@ -24,6 +24,7 @@ import {
   prepareClaudeStructuredSessionAcquisitionOptions,
   readClaudeStructuredSessionSettings
 } from '../launch/claude-structured-session-acquisition-options'
+import { claudeModelsWithoutUltracode } from '../launch/claude-structured-catalog-listing'
 import {
   claudeStructuredSessionOptionsFrom,
   observeClaudeSettingsApplied,
@@ -216,7 +217,8 @@ function claudeStartedReportedOptions(
   session: ClaudeSession,
   catalog: unknown[]
 ): Pick<ClaudeOpenFacts, 'reportedOptions'> {
-  const { current } = claudeStructuredSessionOptionsFrom(session, catalog)
+  const { current, models } = claudeStructuredSessionOptionsFrom(session, catalog)
+  session.modelsWithoutUltracode = claudeModelsWithoutUltracode(models)
   const { model: _projected, ...rest } = current
   const model = claudeExecutionObservations(session).model
   const observed = { ...rest, ...(model ? { model } : {}) }

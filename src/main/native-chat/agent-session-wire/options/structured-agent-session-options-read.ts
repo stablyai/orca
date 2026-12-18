@@ -16,14 +16,14 @@ import {
 import { structuredAgentSessionThreadGoalReport } from '../operations/structured-agent-session-thread-goal'
 // Saved choices, catalog defaults and actual execution reports remain separate facts.
 
-import type {
-  AgentSessionOptionsResult,
-  AgentSessionAcceptedInputSources
-} from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { journalOpenReadRefusal } from '../../agent-session-journal/replay/journal-open-failure'
 import {
   confirmedCurrentOptions,
   structuredAgentSessionCapabilityView,
+  structuredAgentSessionCurrentUltracode,
+  structuredAgentSessionInputMetadata,
+  withoutStructuredAgentSessionEffortControls,
   type StructuredAgentSessionLiveOptions,
   type StructuredAgentSessionRestingOptions as RestingOptions
 } from './structured-agent-session-option-models'
@@ -31,6 +31,7 @@ import { structuredAgentSessionImmediatePermission } from './structured-agent-se
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { readStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-read'
 import { fillUnknownModelEfforts } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-efforts'
+import { withLegacyUltracodeEffortLifted } from '../../../../shared/agent-session/options/claude-ultracode-saved-options'
 
 /** A live child's own answer, or the answer at rest; the goal, usage and rewind either way. */
 export async function readStructuredAgentSessionOptions(
@@ -161,7 +162,10 @@ export async function readStructuredAgentSessionOptions(
           (row) => row.isDefault
         )?.id
       : undefined
-  const stored = record?.options ?? {}
+  const stored =
+    agent === 'claude'
+      ? withLegacyUltracodeEffortLifted(record?.options ?? {})
+      : (record?.options ?? {})
   const { effort: storedEffort, ...choices } =
     agents.definition(agent)?.restingOptions.listedSelection?.(stored, options.models) ?? stored
   const model = choices.model ?? (options.current.model || selected.current.model || displayDefault)
@@ -180,6 +184,12 @@ export async function readStructuredAgentSessionOptions(
       (model === options.current.model
         ? options.current.effort
         : savedEffectiveEffort({ model, effort: options.current.effort }, agent, restingOptions)),
+    ultracode: structuredAgentSessionCurrentUltracode(
+      agent,
+      model,
+      restingOptions,
+      live?.effortFixed ? undefined : (selected.current.ultracode ?? options.current.ultracode)
+    ),
     // A running model's Fast says nothing about another selected model, which keeps its own default.
     fastMode:
       selected.current.fastMode ??
@@ -196,23 +206,13 @@ export async function readStructuredAgentSessionOptions(
         ? selected.current.serviceTier
         : (options.current.serviceTier ?? selected.current.serviceTier)
   }
-  // Unsaved defaults are shown, never sent: the agent's own config decides what an unpicked chat runs.
-  const defaultedBy = (key: 'model' | 'effort') =>
-    key === 'model' && !options.current.model
-      ? displayDefault !== undefined || selected.current.defaulted?.includes(key) === true
-      : options.current.defaulted?.includes(key) === true
-  const defaulted = (['model', 'effort'] as const).filter(
-    (key) => saved[key] === undefined && defaultedBy(key)
-  )
-  const acceptedInputSources: AgentSessionAcceptedInputSources = {}
-  for (const key of ['model', 'effort', 'fastMode', 'serviceTier', 'interactionMode'] as const) {
-    if (current[key] !== undefined && saved[key] !== undefined) {
-      acceptedInputSources[key] = 'saved'
-    }
-  }
-  if (saved.fastMode === undefined && selected.current.fastMode === false) {
-    acceptedInputSources.fastMode = 'policy'
-  }
+  const inputMetadata = structuredAgentSessionInputMetadata({
+    current,
+    reported: options.current,
+    selected: selected.current,
+    saved,
+    displayDefault
+  })
   const confirmed = confirmedCurrentOptions(current, projected ?? options.current)
   if (independent) {
     const { inventory, fallback, listedModelIds } = restingOptions
@@ -263,19 +263,13 @@ export async function readStructuredAgentSessionOptions(
           : 'unsupported',
     ...(supportsSessionAccountUsage(record) ? { accountUsage: true as const } : {}),
     ...(live?.effortFixed
-      ? {
-          models: options.models.map(({ effortsKnown: _unknown, ...row }) => ({
-            ...row,
-            efforts: []
-          }))
-        }
+      ? { models: options.models.map(withoutStructuredAgentSessionEffortControls) }
       : {}),
     current: {
       ...current,
-      acceptedInputSources,
+      ...inputMetadata,
       reportedModel: undefined,
       ...(reportedEffort !== undefined ? { reportedEffort } : {}),
-      defaulted,
       confirmed,
       ...(options.current.fastModeState ? { fastModeState: options.current.fastModeState } : {}),
       ...(confirmed?.length ? { confirmed } : {}),

@@ -27,6 +27,12 @@ import type {
 import { structuredStatusSummariesEqual } from './structured-agent-session-status-summary-equality'
 import { structuredAgentRuntimeMetadata } from '../../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { structuredAgentSessionAwaitsAnswer } from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
+import { withLegacyUltracodeEffortLifted } from '../../../../shared/agent-session/options/claude-ultracode-saved-options'
+
+export function structuredAgentSessionStatusOptions(record: AgentSessionConversationView | null) {
+  const options = record?.options ?? {}
+  return record?.provider === 'claude' ? withLegacyUltracodeEffortLifted(options) : options
+}
 
 export function structuredAgentSessionStatusSummary({
   sessionId,
@@ -69,10 +75,8 @@ export function structuredAgentSessionStatusSummary({
   const model = normalizeOptionalField(record?.options?.model, AGENT_MODEL_MAX_LENGTH)
   const permissionMode = record?.permissionMode
   // Published so another device's pick moves the client's option stamp.
-  const effort = record?.options?.effort
-  const fastMode = record?.options?.fastMode
-  const serviceTier = record?.options?.serviceTier
-  const interactionMode = record?.options?.interactionMode
+  const { effort, ultracode, fastMode, serviceTier, interactionMode } =
+    structuredAgentSessionStatusOptions(record)
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
     : undefined
@@ -112,6 +116,7 @@ export function structuredAgentSessionStatusSummary({
         }
       : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
@@ -199,6 +204,7 @@ export function renamedStructuredStatusSummary(
     sleptAt: _sleptAt,
     model: prevModel,
     effort: prevEffort,
+    ultracode: prevUltracode,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
     interactionMode: prevInteractionMode,
@@ -208,7 +214,9 @@ export function renamedStructuredStatusSummary(
   const model = record
     ? normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
     : prevModel
-  const effort = record ? record.options?.effort : prevEffort
+  const options = structuredAgentSessionStatusOptions(record)
+  const effort = record ? options.effort : prevEffort
+  const ultracode = record ? options.ultracode : prevUltracode
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
   const interactionMode = record
@@ -223,6 +231,7 @@ export function renamedStructuredStatusSummary(
     ...(typeof record?.sleptAt === 'number' ? { sleptAt: record.sleptAt } : {}),
     ...(model ? { model } : {}),
     ...(effort ? { effort } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
     ...(interactionMode ? { interactionMode } : {}),

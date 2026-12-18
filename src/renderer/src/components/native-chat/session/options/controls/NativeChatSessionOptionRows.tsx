@@ -61,6 +61,9 @@ function withEarlierRows(
 const isEffortLevels = (descriptor: SessionOptionDescriptor): boolean =>
   descriptor.category === 'thought_level' && descriptor.kind.type === 'select' && !descriptor.action
 
+const isUltracodeChip = (descriptor: SessionOptionDescriptor): boolean =>
+  descriptor.id === 'ultracode' && descriptor.kind.type === 'boolean' && !descriptor.action
+
 /** Speed renders as one chip (Fast on/off, or a tier list), so it shares the effort row. */
 const isSpeedChip = (descriptor: SessionOptionDescriptor): boolean =>
   !descriptor.action &&
@@ -156,8 +159,9 @@ function OptionRow(props: {
   }
   // Every agent's speed is one button: Fast on/off for two modes, a list for more.
   const speed = speedButtonTiers(descriptor)
+  const ultracode = isUltracodeChip(descriptor)
   const speedButton =
-    descriptor.kind.type === 'boolean' && descriptor.id === 'fastMode' ? (
+    descriptor.kind.type === 'boolean' && (descriptor.id === 'fastMode' || ultracode) ? (
       <Toggle
         variant="chip"
         size="xs"
@@ -165,8 +169,8 @@ function OptionRow(props: {
         disabled={off}
         onPressedChange={onSet}
       >
-        <Zap className="size-3" />
-        {say('fast')}
+        {ultracode ? null : <Zap className="size-3" />}
+        {say(ultracode ? 'ultracode' : 'fast')}
       </Toggle>
     ) : speed && descriptor.kind.type === 'select' ? (
       <NativeChatSessionSpeedButton
@@ -306,8 +310,6 @@ export function NativeChatSessionOptionRows({
         {reason}
       </div>
     ) : null
-  const reasonRow = (descriptor: SessionOptionDescriptor): React.ReactNode =>
-    reasonLine(unshownReason(descriptor))
   const renderEffort = (
     descriptor: SessionOptionDescriptor,
     part: 'slider' | 'ultracode'
@@ -336,16 +338,16 @@ export function NativeChatSessionOptionRows({
           onSet={(value) => onSet(descriptor, value)}
           onAction={() => onAction(descriptor)}
         />
-        {chip ? null : reasonRow(descriptor)}
+        {chip ? null : reasonLine(unshownReason(descriptor))}
       </div>
     </NativeChatSessionOptionWriteGroup>
   )
   const effortRows = rows.filter(isEffortLevels)
-  // Menu rows other than effort and speed stack below the footer; inline shows every row in it.
-  const footerRows =
-    layout === 'inline' ? rows.filter((row) => !isEffortLevels(row)) : rows.filter(isSpeedChip)
-  const restRows =
-    layout === 'inline' ? [] : rows.filter((row) => !isEffortLevels(row) && !isSpeedChip(row))
+  const footerRows = rows.filter((row) =>
+    layout === 'inline' ? !isEffortLevels(row) : isSpeedChip(row) || isUltracodeChip(row)
+  )
+  const ultracodeRow = footerRows.find(isUltracodeChip)
+  const restRows = rows.filter((row) => !isEffortLevels(row) && !footerRows.includes(row))
   const hasFooter = layout === 'inline' || effortRows.length > 0 || footerRows.length > 0
   const footer = (
     <div
@@ -371,12 +373,16 @@ export function NativeChatSessionOptionRows({
           <NativeChatEffortChipPlaceholder kind="ultracode" />
         </div>
         <div className="flex items-center justify-end gap-1.5">
-          {effortRows.map((descriptor) => (
-            <Fragment key={`${descriptor.id}:ultracode`}>
-              {renderEffort(descriptor, 'ultracode')}
-            </Fragment>
-          ))}
-          {footerRows.map((descriptor) => renderRow(descriptor, true))}
+          {ultracodeRow
+            ? renderRow(ultracodeRow, true)
+            : effortRows.map((descriptor) => (
+                <Fragment key={`${descriptor.id}:ultracode`}>
+                  {renderEffort(descriptor, 'ultracode')}
+                </Fragment>
+              ))}
+          {footerRows
+            .filter((row) => row !== ultracodeRow)
+            .map((descriptor) => renderRow(descriptor, true))}
         </div>
       </div>
     </div>

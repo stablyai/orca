@@ -17,6 +17,7 @@ import type {
 } from '../../../../shared/agent-session/agent-session-wire'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import {
+  structuredAgentSessionStatusOptions,
   structuredSummaryConversationNaming,
   structuredSummaryHostProgram
 } from './structured-agent-session-status-summary'
@@ -41,6 +42,7 @@ export function savedStructuredAgentSessionStatus(
   const outcome =
     turn?.state === 'open' || (!turn && markerAt !== undefined) ? 'cancellation' : turn?.outcome
   const model = normalizeOptionalField(record.options?.model, AGENT_MODEL_MAX_LENGTH)
+  const { ultracode } = structuredAgentSessionStatusOptions(record)
   const interactionMode = record.options?.interactionMode
   const launchDirectory = agentSessionPinnedLaunchDirectory(record)
   const reply = turn?.reply && (botSession ? quietBotResultText(turn.reply).trim() : turn.reply)
@@ -55,6 +57,7 @@ export function savedStructuredAgentSessionStatus(
     ...(outcome ? { turnOutcome: outcome } : {}),
     ...(at !== undefined ? { statusStartedAt: at } : {}),
     ...(model ? { model } : {}),
+    ...(ultracode ? { ultracode } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(record.stagedTargetSelection
       ? { stagedTargetSelection: record.stagedTargetSelection }

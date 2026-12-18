@@ -237,6 +237,7 @@ export function structuredAgentSessionSendSelection(
 const MESSAGE_SELECTION_OPTION_IDS = [
   'model',
   'effort',
+  'ultracode',
   'fastMode',
   'serviceTier',
   'interactionMode'
@@ -250,6 +251,10 @@ export function structuredAgentSessionMessageSelection(
   const snapshot = structuredAgentSessionOptionSnapshot(view)
   for (const id of MESSAGE_SELECTION_OPTION_IDS) {
     const descriptor = snapshot.find((entry) => entry.id === id)
+    // Only hosts that offer the switch take it; an older host refuses the unknown key.
+    if (id === 'ultracode' && !descriptor) {
+      continue
+    }
     if (view.acceptedInputSources !== undefined) {
       if (!view.acceptedInputSources[id]) {
         continue

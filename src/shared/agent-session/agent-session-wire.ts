@@ -240,11 +240,6 @@ export type AgentSessionStatusSummary = {
   fallbackModel?: string
   /** Live steering mode when negotiated dynamically (e.g. Hermes /steer); moving it makes clients re-read options. */
   steering?: 'inject' | 'queue'
-  /** The chat's saved effort, Fast and speed picks, encoded; another device's pick moves them so a
-   *  client re-reads options. Absent from older hosts. */
-  effort?: string
-  fastMode?: string
-  serviceTier?: string
   /** Saved next-turn intent; moves clients' option stamps without a turn or model change. */
   interactionMode?: 'default' | 'plan'
   /** Passive next-turn agent pick staged on the record; inherited by non-composer wakes. Absent from older hosts. */
@@ -309,7 +304,9 @@ export type AgentSessionStatusSummary = {
   updatedAt: number
   /** Date the lead status by its own lifecycle edge, never updatedAt (child rows change it). Missing/older-host dates leave readers tracking time themselves. */
   statusStartedAt?: number
-} & AgentSessionStatusPermissionFields
+} & AgentSessionStatusPermissionFields &
+  /** Another device's saved picks trigger an options refresh. Older hosts omit these fields. */
+  Partial<Record<'effort' | 'ultracode' | 'fastMode' | 'serviceTier', string>>
 
 /** `failedAt` dates the run, so a repeat failure with the same message still republishes. */
 export type AgentSessionNamingError = {

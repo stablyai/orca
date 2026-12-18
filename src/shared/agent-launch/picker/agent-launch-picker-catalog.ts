@@ -93,7 +93,8 @@ export function agentPickerEntryOptions(
       options = options.filter((option) => option.id !== 'serviceTier' && option.id !== 'fastMode')
     }
     for (const option of dynamic) {
-      if (!options.some((existing) => existing.id === option.id)) {
+      // Ultracode belongs to an open chat; a new chat always starts with it off.
+      if (option.id !== 'ultracode' && !options.some((existing) => existing.id === option.id)) {
         const mapping = getAgentSessionOptionLaunchCatalog(entry.agent)?.unknownModelOptions?.find(
           (seed) => seed.id === option.id
         )
@@ -146,7 +147,17 @@ export function agentPickerModelMenu(
   surface: AgentPickerSurface = entry.defaultSurface ?? 'terminal',
   saved?: Readonly<Record<string, string>>
 ) {
-  return modelMenuOptions(entry.catalog, {
+  const catalog =
+    entry.agent === 'claude' && entry.catalog.origin !== 'unknown'
+      ? {
+          ...entry.catalog,
+          models: entry.catalog.models.map(({ supportsUltracode: _chatOnly, ...model }) => ({
+            ...model,
+            chatEfforts: model.chatEfforts?.filter((choice) => choice.value !== 'ultracode')
+          }))
+        }
+      : entry.catalog
+  return modelMenuOptions(catalog, {
     agent: entry.agent,
     surface: entry.textGeneration ? 'textGeneration' : surface,
     seed: getAgentSessionOptionLaunchCatalog(entry.agent) ?? { models: [], modelApply: {} },
