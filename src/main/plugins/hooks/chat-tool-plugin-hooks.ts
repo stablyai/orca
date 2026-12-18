@@ -36,6 +36,10 @@ export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRe
         }
       : null
 
+  // An ACP call's arguments can arrive after it starts: the latest row wins, the start fills gaps.
+  const latest = (started: ToolCallPayload, now: ToolCallPayload | null): ToolCallPayload =>
+    now ? { ...now, input: now.input ?? started.input } : started
+
   const observe = (chatId: string, commit: JournalWriterCommit | undefined): void => {
     const items = commit?.publication?.items
     if (!commit || !items?.length || commit.forkInstalled || commit.openRecovery) {
@@ -55,7 +59,11 @@ export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRe
       const calls = open.get(chatId)
       if (item.body.kind === 'tool-call' && item.body.state === 'running') {
         const event = payload(chatId, record, item)
-        if (!event || calls?.has(item.itemId)) {
+        const started = calls?.get(item.itemId)
+        if (started && event) {
+          calls?.set(item.itemId, latest(started, event))
+        }
+        if (!event || started) {
           continue
         }
         const next = calls ?? new Map<string, ToolCallPayload>()
@@ -77,7 +85,7 @@ export function createChatToolPluginHooks(readRecord: (chatId: string) => ChatRe
       }
       const output = item.body.kind === 'tool-call' ? item.body.output : undefined
       notifyPluginHook('agent.tool.after', {
-        ...started,
+        ...latest(started, payload(chatId, record, item)),
         ...(output !== undefined ? { output } : {})
       })
     }

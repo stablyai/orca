@@ -1,0 +1,67 @@
+import { afterEach, expect, it } from 'vitest'
+import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { JournalWriterCommit } from '../../native-chat/agent-session-journal/journal-writer-changes'
+import { createChatToolPluginHooks } from './chat-tool-plugin-hooks'
+import { setPluginHookRunner } from './plugin-hook-dispatch'
+
+const record = {
+  provider: 'gemini',
+  location: {
+    executionHostId: 'local',
+    wslDistro: null,
+    workspaceId: 'w1',
+    workspaceKind: 'folder'
+  }
+} as const
+
+function commit(body: AgentJournalToolCallItem, revision: number): JournalWriterCommit {
+  return {
+    publication: {
+      items: [{ itemId: 'tool:1', revision, body, sequence: revision, observedAt: revision }],
+      cards: [],
+      receipts: []
+    },
+    cursor: { epoch: 'e', sequence: revision },
+    inputChanged: false,
+    keys: [],
+    items: [],
+    inputKeys: [],
+    effects: []
+  }
+}
+
+afterEach(() => setPluginHookRunner(null))
+
+it('reports the arguments an ACP call received after it started', async () => {
+  const seen: [string, unknown][] = []
+  setPluginHookRunner({
+    wants: () => true,
+    run: (event, payload) => {
+      seen.push([event, payload])
+      return Promise.resolve({ kind: 'continue', payload })
+    }
+  })
+  const hooks = createChatToolPluginHooks(() => record)
+  const call = { kind: 'tool-call', name: 'read', callId: 'c1' } as const
+  const output = { head: 'ok', byteLength: 2, digest: 'd', truncated: false }
+
+  hooks.observe('chat-1', commit({ ...call, input: undefined, state: 'running' }, 1))
+  hooks.observe('chat-1', commit({ ...call, input: { path: '/a' }, state: 'completed', output }, 2))
+  await new Promise((resolve) => setTimeout(resolve, 0))
+
+  expect(seen.map(([event, payload]) => [event, payload])).toEqual([
+    ['agent.tool.before', expect.objectContaining({ tool: 'read', input: null })],
+    [
+      'agent.tool.after',
+      {
+        agent: 'gemini',
+        workspaceId: 'w1',
+        chatId: 'chat-1',
+        tool: 'read',
+        input: { path: '/a' },
+        callId: 'c1',
+        output
+      }
+    ]
+  ])
+})

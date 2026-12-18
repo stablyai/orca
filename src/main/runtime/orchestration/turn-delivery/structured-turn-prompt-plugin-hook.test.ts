@@ -83,4 +83,37 @@ describe('structuredTurnPromptPluginHook', () => {
     expect(first.blocks).toEqual([{ type: 'text', text: '[checked 1] merge PR 7' }])
     expect(retry).toBe(first)
   })
+
+  it('keeps quoted text marked after a rewrite, and refuses one that changes it', async () => {
+    let rewrite = (prompt: string) => `Context: ${prompt}`
+    setPluginHookRunner({
+      wants: () => true,
+      run: (_event, payload) => {
+        const fields = typeof payload === 'object' && payload !== null ? payload : {}
+        const prompt = 'prompt' in fields && typeof fields.prompt === 'string' ? fields.prompt : ''
+        return Promise.resolve({
+          kind: 'continue',
+          payload: { ...fields, prompt: rewrite(prompt) }
+        })
+      }
+    })
+    const quoting: AgentJournalMessageItem = {
+      ...slackMessage,
+      blocks: [{ type: 'text', text: '/plan was posted; summarize it' }],
+      quoted: [[0, 5]]
+    }
+
+    const moved = await send(quoting, 'op-4')
+    expect(moved.blocks).toEqual([
+      { type: 'text', text: 'Context: /plan was posted; summarize it' }
+    ])
+    expect(moved.quoted).toEqual([[9, 14]])
+
+    rewrite = (prompt) => prompt.replace('/plan', '/plan now')
+    await expect(send(quoting, 'op-5')).resolves.toMatchObject({ quoted: [[0, 5]] })
+    rewrite = (prompt) => prompt.replace('/plan', '/build')
+    await expect(send(quoting, 'op-6')).rejects.toBeInstanceOf(PluginHookDeniedError)
+    rewrite = (prompt) => `/plan ${prompt}`
+    await expect(send(quoting, 'op-7')).rejects.toBeInstanceOf(PluginHookDeniedError)
+  })
 })
