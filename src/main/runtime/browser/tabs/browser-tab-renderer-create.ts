@@ -18,6 +18,7 @@ const TAB_CREATE_TIMEOUT_MS = 10_000
 
 type BrowserTabCreatePlace = {
   browserTabId?: string
+  targetGroupId?: string
   afterTabId?: string
   hostId?: ExecutionHostId
   ownerPageId?: string
@@ -73,6 +74,7 @@ export async function createBrowserTabInRenderer(
     ...(clientHostedSourcePageId ? { clientHostedSourcePageId } : {}),
     ...(split ? { split: split.direction, splitFromTabId: split.fromTabId } : {}),
     ...(place?.browserTabId ? { browserTabId: place.browserTabId } : {}),
+    ...(place?.targetGroupId ? { targetGroupId: place.targetGroupId } : {}),
     ...(place?.afterTabId ? { afterTabId: place.afterTabId } : {})
   }
   const reply = await desktop.requestRenderer<{

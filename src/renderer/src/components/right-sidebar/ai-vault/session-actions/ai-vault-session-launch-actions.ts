@@ -4,28 +4,22 @@ import {
   resolveAiVaultSessionLaunchTargetOrNotify
 } from './ai-vault-session-launch-feedback'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useContext, useRef, useState } from 'react'
 import { toast } from 'sonner'
+import { ConfirmationDialogContext } from '@/components/dismiss/confirmation/confirmation-dialog-context'
 import {
   buildAiVaultResumeCopyCommandForWorktree,
   buildAiVaultResumeStartupForWorktree
 } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
-import {
-  assertAiVaultCopiedSessionLaunchAllowed,
-  buildAiVaultCliForkStartupForWorktree,
-  captureAiVaultCliForkOwner,
-  readAiVaultCliForkLaunchSettings
-} from '@/lib/agent-session/resume/history/ai-vault-session-fork-startup'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { useAppStore } from '@/store/index'
 import {
   dropDeletedRemoteResumeCwd,
-  prepareAiVaultSessionForFork,
   prepareAiVaultSessionForResume,
   prepareAiVaultSessionForTerminalResume
 } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { translate } from '@/i18n/i18n'
-import { describeAiVaultCliForkFailure } from './ai-vault-session-cli-fork'
+import { describeAiVaultCliForkFailure, launchAiVaultCliFork } from './ai-vault-session-cli-fork'
 import { loadDatabaseAiVaultSessionContinuation } from './ai-vault-session-continuation'
 import { prepareAiVaultSessionContinuation } from '../../../../../../shared/ai-vault/resume/ai-vault-session-continuation'
 import { isAiVaultDatabaseSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-session-handoff'
@@ -59,6 +53,7 @@ export function useAiVaultSessionLaunchActions({
   targetState: AiVaultSessionResumeTargetState
   agentCmdOverrides?: Partial<Record<AiVaultAgent, string | null>>
 }) {
+  const confirm = useContext(ConfirmationDialogContext)
   // An open dialog whose request is null is still saving the conversation on its host.
   const [continuation, setContinuation] = useState<{
     request: AgentSessionContinuationRequest | null
@@ -116,6 +111,7 @@ export function useAiVaultSessionLaunchActions({
     [buildResumeCommand]
   )
 
+  const pendingResumes = useRef(new Set<string>())
   const launchInTerminal = useCallback(
     (
       session: AiVaultSession,
@@ -133,6 +129,18 @@ export function useAiVaultSessionLaunchActions({
       if (!targetId) {
         return
       }
+      // Opening native chat in a new CLI forks a copy. Only resume requests share a launch.
+      const pending = session.structuredSession ? null : pendingResumes.current
+      const key = JSON.stringify([
+        session.executionHostId,
+        session.agent,
+        session.id,
+        targetId.worktreeId
+      ])
+      if (pending?.has(key)) {
+        return
+      }
+      pending?.add(key)
       void prepareStartup(targetId.worktreeId)
         .then((startup) =>
           launchAiVaultSessionAndReveal(
@@ -143,6 +151,7 @@ export function useAiVaultSessionLaunchActions({
         .catch((error: unknown) =>
           notifyAiVaultSessionPreparationFailure(error, session.agent, describeFailure)
         )
+        .finally(() => pending?.delete(key))
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )
@@ -169,37 +178,26 @@ export function useAiVaultSessionLaunchActions({
   // Native chat keeps the conversation it owns; the terminal gets a copy (see the fork builder).
   const handleResumeInNewCli = useCallback(
     (session: AiVaultSession, targetWorktreeId: string): void => {
-      const prepareStartup = async (worktreeId: string): Promise<AiVaultResumeStartup> => {
-        const owner = captureAiVaultCliForkOwner(session.executionHostId)
-        const state = useAppStore.getState()
-        assertAiVaultCopiedSessionLaunchAllowed({ state, worktreeId, session })
-        const settings = await readAiVaultCliForkLaunchSettings({
-          owner,
-          localSettings: state.settings
-        })
-        const prepared = await prepareAiVaultSessionForFork(session)
-        const target = await dropDeletedRemoteResumeCwd(prepared.session)
-        const startup = buildAiVaultCliForkStartupForWorktree({
-          state: useAppStore.getState(),
-          worktreeId,
-          session: target,
-          copied: prepared.copied,
-          owner,
-          settings
-        })
-        if (!startup) {
-          throw new Error(
-            translate(
-              'auto.components.right.sidebar.AiVaultPanel.resumeInNewCliUnavailable',
-              'This session cannot be opened in the CLI.'
-            )
-          )
-        }
-        return startup
+      const targetId = resolveAiVaultSessionLaunchTargetOrNotify({
+        sessionFilePath: session.filePath,
+        sessionExecutionHostId: session.executionHostId,
+        activeWorktreeId: activeWorktreeId ?? activeWorktree?.id ?? null,
+        targetWorktreeId,
+        targetState
+      })
+      if (!targetId) {
+        return
       }
-      launchInTerminal(session, targetWorktreeId, prepareStartup, describeAiVaultCliForkFailure)
+      void launchAiVaultCliFork({ session, worktreeId: targetId.worktreeId, confirm }).catch(
+        (error: unknown) =>
+          notifyAiVaultSessionPreparationFailure(
+            error,
+            session.agent,
+            describeAiVaultCliForkFailure
+          )
+      )
     },
-    [launchInTerminal]
+    [activeWorktree?.id, activeWorktreeId, confirm, targetState]
   )
 
   const handleResumeInNewChat = useCallback(

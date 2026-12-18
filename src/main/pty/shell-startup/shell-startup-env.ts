@@ -41,9 +41,12 @@ export function parseAssignedValue(
       continue
     }
     // Strip only unquoted trailing comments before unquoting the value.
-    const value = stripTrailingComment(match[2])
+    const uncommented = stripTrailingComment(match[2])
+    const leading = syntax === 'fish-set' ? undefined : leadingShellWord(uncommented)
+    const value = leading?.word ?? uncommented
+    const prefixesCommand = leading !== undefined && /^[ \t]+[^ \t;&|]/.test(leading.rest)
     // Why: a bare `NAME=a b` runs `b` with NAME set for that command only; it never sets the shell parameter.
-    if (syntax === 'parameter' && !match[1] && !isSingleShellWord(value)) {
+    if (syntax === 'parameter' && !match[1] && (prefixesCommand || !isSingleShellWord(value))) {
       continue
     }
     const defaultWord = syntax === 'fish-set' ? undefined : selfDefault.exec(value)?.[2]
@@ -142,6 +145,36 @@ const SHELL_WORD_SEGMENT = /'[^']*'|"[^"\\]*"|[^'"\s\\]+/gy
 
 function isSingleShellWord(value: string): boolean {
   return (value.match(SHELL_WORD_SEGMENT) ?? []).join('') === value
+}
+
+function countChar(text: string, char: string): number {
+  return text.split(char).length - 1
+}
+
+/**
+ * An assigned value ends at an unquoted blank (space/tab) or control operator (`;` `&` `|`):
+ * `export A=x;`, `A=x;` and `export A=x B=y` all set A to `x`. Returns the word and the text after
+ * it, or undefined where that can't be read simply (escapes, an open quote, a `${...}` split by a
+ * space) so the caller keeps the whole value as before.
+ */
+function leadingShellWord(value: string): { word: string; rest: string } | undefined {
+  const segment = /'[^']*'|"[^"\\]*"|[^'" \t\\;&|]+/y
+  let end = 0
+  while (segment.exec(value) !== null) {
+    end = segment.lastIndex
+  }
+  const word = value.slice(0, end)
+  const rest = value.slice(end)
+  if (
+    word === '' ||
+    !/^[ \t;&|]/.test(rest) ||
+    countChar(word, '{') !== countChar(word, '}') ||
+    countChar(word, '(') !== countChar(word, ')') ||
+    countChar(word, '`') % 2 === 1
+  ) {
+    return undefined
+  }
+  return { word, rest }
 }
 
 function expandShellWord(value: string, home: string): string {
