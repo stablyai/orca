@@ -235,6 +235,9 @@ export async function maintainDirectoryLock(
       void (async () => {
         try {
           const current = await stat(ownershipPath)
+          if (released || compromised) {
+            return
+          }
           const inoChanged = initialIno > 0 && current.ino > 0 && current.ino !== initialIno
           const mtimeUnexpected = Math.abs(current.mtimeMs - expectedMtimeMs) > MTIME_TOLERANCE_MS
           if (inoChanged || mtimeUnexpected) {

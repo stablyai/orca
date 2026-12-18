@@ -48,8 +48,8 @@ export function useEmulatorScreenKeyboard({
 }: UseEmulatorScreenKeyboardArgs) {
   const captureActiveRef = useRef(false)
   const pasteRequestIdRef = useRef(0)
-  // True once main has put the simulator's hardware layout on the Mac's, so physical keys type what the Mac key shows.
-  const physicalKeysRef = useRef(false)
+  // Relays forward physical keys using the owner's simulator layout, without changing it.
+  const physicalKeysRef = useRef(worktreeId === null)
   const printableAsTextRef = useRef(false)
   const layoutSyncIdRef = useRef(0)
   const [keyboardCaptureActive, setKeyboardCaptureActive] = useState(false)

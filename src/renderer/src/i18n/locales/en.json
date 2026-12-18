@@ -30831,7 +30831,8 @@
       "unavailable": "Unavailable",
       "relayConsent": "Start a relay from the Orca desktop connected to this device.",
       "manage": "Manage device sharing on this host",
-      "empty": "Connect an Android device or create a simulator on this host to configure access."
+      "empty": "Connect an Android device or create a simulator on this host to configure access.",
+      "audienceTrust": "Paired desktop administrators can change these rules. Other hosts report their own project and workspace names. Choose specific hosts to limit access. Stop relays separately on the device owner."
     },
     "sharedSimulator": {
       "textUnavailable": "Shared simulators support individual keys only. Paste and composed text are unavailable."

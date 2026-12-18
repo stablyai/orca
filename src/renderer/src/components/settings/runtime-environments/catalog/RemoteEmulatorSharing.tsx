@@ -92,6 +92,12 @@ export function RemoteEmulatorSharing({
         checked={settings.autoShareProjectEmulators !== false}
         onChange={(value) => void update({ autoShareProjectEmulators: value })}
       />
+      <p className="text-xs text-muted-foreground">
+        {t(
+          'emulator.host.audienceTrust',
+          'Paired desktop administrators can change these rules. Other hosts report their own project and workspace names. Choose specific hosts to limit access. Stop relays separately on the device owner.'
+        )}
+      </p>
       <div className="flex items-center justify-between gap-3 pt-3">
         <h4 className="text-sm font-medium">
           {hostName

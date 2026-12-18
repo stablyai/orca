@@ -435,7 +435,11 @@ orca emulator devices --environment <relay-host> --json
 orca emulator attach --environment <relay-host> --device <shared-id>
 ```
 
-Drop a local APK on the Android viewer to install it. Relayed iOS simulators accept touches and individual key presses. Paste and composed text are unavailable in those viewers.
+Drop a local APK on the Android viewer to install it. Relayed iOS simulators accept touches and physical keys using the simulator’s keyboard layout. Paste and composed text are unavailable in those viewers.
+
+Only pair trusted administrators. Paired desktop administrators can edit device rules remotely, including from the desktop requesting access. The device host resolves projects for its own workspaces. Other desktops report their project and workspace names. Those names help discovery and do not prove repository access. **Specific hosts and workspaces** also checks the paired desktop identity.
+
+A rule change closes excluded direct Android viewers and cancels staged uploads. Remote direct APK uploads require a live viewer on the same paired desktop. An install already submitted to ADB may finish. These settings leave existing host administration permissions and explicitly confirmed relays in place.
 
 **Disconnect from device** closes that viewer. **Stop sharing** on the owner closes the relay for all viewers.
 
