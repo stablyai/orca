@@ -35,15 +35,20 @@ fn waits_stay_flat_as_sibling_and_watched_file_writes_grow_tenfold() {
     assert_eq!(counts(), (0, 0), "idle");
 
     for n in [1_000, 10_000] {
+        let (waits, settles) = counts();
         for i in 0..n {
             std::fs::write(dist.join(format!("sibling-{n}-{i}.js")), "x").unwrap();
         }
-        thread::sleep(Duration::from_millis(400));
+        // Outlast a full window so the next phase starts idle.
+        thread::sleep(MAX_SETTLE + Duration::from_millis(400));
         assert!(rx.try_recv().is_err(), "sibling writes must not report");
-        let (waits, settles) = counts();
-        // Windows reads the folder; only an overflowed 64 KiB buffer may open a window.
+        let (waits, settles) = (counts().0 - waits, counts().1 - settles);
+        // Windows reads the folder; a burst costs a few doubling windows, not a wake per write.
         if cfg!(windows) {
-            assert!(settles <= n / 250, "{n} siblings: {settles} settles");
+            assert!(
+                settles <= 8 && waits <= 3 * settles + 2,
+                "{n} siblings: {waits} waits, {settles} settles"
+            );
         } else {
             assert_eq!((waits, settles), (0, 0), "{n} siblings");
         }

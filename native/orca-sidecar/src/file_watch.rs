@@ -1,5 +1,5 @@
 //! `file` mode: one OS watch on one regular file, never a recursive or parent-folder subscription
-//! (Windows has no per-file API, so it reads the parent folder non-recursively and filters by name).
+//! (Windows has no per-file API, so it reads the parent folder non-recursively and stats the file).
 
 use crate::protocol::{NdjsonEmitter, WatcherEvent, WatcherToHostMessage};
 use std::io;
@@ -553,9 +553,8 @@ mod os {
     use crate::windows_watcher::{
         open_dir_handle, CancelIoEx, CreateEventW, GetLastError, GetOverlappedResult, HandleGuard,
         Overlapped, ReadDirectoryChangesW, ResetEvent, SetEvent, WaitForMultipleObjects,
-        DIR_BUFFER_BYTES, ERROR_IO_PENDING, ERROR_NOTIFY_ENUM_DIR, FILE_ACTION_REMOVED,
-        FILE_ACTION_RENAMED_OLD_NAME, FILE_LIST_DIRECTORY, FILE_NOTIFY_FILTER, WAIT_OBJECT_0,
-        WAIT_TIMEOUT,
+        DIR_BUFFER_BYTES, ERROR_IO_PENDING, ERROR_NOTIFY_ENUM_DIR, FILE_LIST_DIRECTORY,
+        FILE_NOTIFY_FILTER, WAIT_OBJECT_0, WAIT_TIMEOUT,
     };
     use std::io;
     use std::path::Path;
@@ -579,7 +578,6 @@ mod os {
         failed_reads: u8,
         overlapped: Box<Overlapped>,
         buffer: Vec<u8>,
-        name: String,
     }
 
     // SAFETY: the raw pointers are owned kernel HANDLEs or point into this struct's own heap
@@ -617,7 +615,6 @@ mod os {
                 failed_reads: 0,
                 overlapped: Box::new(overlapped(std::ptr::null_mut())),
                 buffer: vec![0u8; DIR_BUFFER_BYTES],
-                name: String::new(),
             };
             Ok((watcher, Waker(stop_event)))
         }
@@ -675,10 +672,9 @@ mod os {
         /// The read is issued before the caller's verifying stat, so no later write is missed.
         pub fn arm(&mut self, path: &Path) -> io::Result<bool> {
             self.disarm();
-            let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            let (Some(parent), Some(_)) = (path.parent(), path.file_name()) else {
                 return Err(io::Error::from(io::ErrorKind::InvalidInput));
             };
-            self.name = name.to_string_lossy().to_uppercase();
             let native = match std::fs::canonicalize(parent) {
                 Ok(native) => native,
                 Err(err) if is_missing(&err) => return Ok(false),
@@ -692,35 +688,6 @@ mod os {
                 return Err(err);
             }
             Ok(true)
-        }
-
-        /// `Some(removed)` if a record could be the file: its name in any case, or an 8.3 short name.
-        fn scan(&self, len: usize) -> Option<bool> {
-            let buf = &self.buffer[..len.min(self.buffer.len())];
-            let word =
-                |at: usize| u32::from_le_bytes([buf[at], buf[at + 1], buf[at + 2], buf[at + 3]]);
-            let (mut offset, mut found) = (0usize, None);
-            while offset + 12 <= buf.len() {
-                let (next, action) = (word(offset) as usize, word(offset + 4));
-                let end = (offset + 12)
-                    .saturating_add(word(offset + 8) as usize)
-                    .min(buf.len());
-                let (pairs, _) = buf[offset + 12..end].as_chunks::<2>();
-                let units = pairs.iter().map(|b| u16::from_le_bytes(*b));
-                let upper = char::decode_utf16(units.clone())
-                    .flat_map(|c| c.unwrap_or(char::REPLACEMENT_CHARACTER).to_uppercase());
-                if upper.eq(self.name.chars()) {
-                    let gone = matches!(action, FILE_ACTION_REMOVED | FILE_ACTION_RENAMED_OLD_NAME);
-                    found = Some(found.unwrap_or(false) || gone);
-                } else if units.clone().any(|unit| unit == u16::from(b'~')) {
-                    found = Some(found.unwrap_or(false));
-                }
-                if next == 0 {
-                    break;
-                }
-                offset = offset.saturating_add(next);
-            }
-            found
         }
 
         pub fn wait(&mut self, timeout: Option<Duration>) -> Wake {
@@ -745,30 +712,15 @@ mod os {
             };
             self.pending = false;
             // SAFETY: GetLastError has no preconditions.
-            if ok == 0 && unsafe { GetLastError() } != ERROR_NOTIFY_ENUM_DIR {
-                // Delete-pending folders answer ERROR_ACCESS_DENIED; release them now.
-                self.disarm();
-                self.failed_reads += 1;
-                if self.failed_reads >= 3 {
-                    return Wake::Failed("folder read keeps failing".into());
-                }
-                return Wake::Change(true);
+            let failed = ok == 0 && unsafe { GetLastError() } != ERROR_NOTIFY_ENUM_DIR;
+            self.failed_reads = if failed { self.failed_reads + 1 } else { 0 };
+            if self.failed_reads >= 3 {
+                return Wake::Failed("folder read keeps failing".into());
             }
-            self.failed_reads = 0;
-            // Zero bytes means the record buffer overflowed.
-            let found = if ok == 0 || transferred == 0 {
-                Some(false)
-            } else {
-                self.scan(transferred as usize)
-            };
-            if let Some(gone) = found {
-                return Wake::Change(gone);
-            }
-            if self.start_read().is_err() {
-                self.disarm();
-                return Wake::Change(true);
-            }
-            Wake::Idle
+            // Records, an overflow or a failed read all just mean "stat": the window closes the
+            // folder handle (releasing a delete-pending folder), so a neighbour burst costs a few
+            // windows rather than one wake per write.
+            Wake::Change(false)
         }
     }
 
