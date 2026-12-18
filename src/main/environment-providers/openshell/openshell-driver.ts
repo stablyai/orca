@@ -50,9 +50,9 @@ export function openShellSandboxName(instanceId: string): string {
 
 /** The command a user runs to delete a runtime's sandbox by hand, on the gateway that created it. */
 export function openShellCleanupCommand(
-  runtime: Pick<EphemeralVmRuntimeRecord, 'id' | 'recipeResult' | 'failedStartUserData'>
+  runtime: Pick<EphemeralVmRuntimeRecord, 'id' | 'recipeResult' | 'provisionUserData'>
 ): string {
-  const userData = runtime.recipeResult?.userData ?? runtime.failedStartUserData ?? {}
+  const userData = runtime.recipeResult?.userData ?? runtime.provisionUserData ?? {}
   const name = readString(userData.resourceId) ?? openShellSandboxName(runtime.id)
   const gateway = readString(userData.gateway)
   return [
@@ -67,11 +67,33 @@ export function openShellCleanupCommand(
 export class OpenShellDriver {
   readonly id = OPENSHELL_DRIVER_ID
 
+  /** The active gateway read by prepareCreate, which create then pins. */
+  private preparedGateway = ''
+
   constructor(
     private readonly recipe: OrcaVmRecipe,
     private readonly repoPath: string,
     private readonly settings: OpenShellSettings
   ) {}
+
+  async prepareCreate(signal?: AbortSignal): Promise<Record<string, string> | undefined> {
+    const configured = this.settings.gateway.trim()
+    if (configured) {
+      return { gateway: configured }
+    }
+    try {
+      const env = openShellEnv('')
+      const cli = await resolveOpenShell(env, this.repoPath)
+      this.preparedGateway = await readConnectedGateway(
+        createCommandRunner(env, createStepLog(), signal),
+        cli
+      )
+      return { gateway: this.preparedGateway }
+    } catch {
+      // runCreate reports the missing CLI or disconnected gateway with its own message.
+      return undefined
+    }
+  }
 
   async runCreate(
     args: StepArgs<EphemeralVmRecipeStartArgs>
@@ -85,7 +107,7 @@ export class OpenShellDriver {
     }
     const log = createStepLog(args.onStderr)
     const name = openShellSandboxName(instanceId)
-    const gateway = this.settings.gateway.trim()
+    const gateway = this.settings.gateway.trim() || this.preparedGateway
     let env = openShellEnv(gateway)
     let run = createCommandRunner(env, log, args.signal)
     let openshell: string | null = null
@@ -152,8 +174,6 @@ export class OpenShellDriver {
         stderr: log.text(),
         exitCode: error instanceof OpenShellStepError ? error.exitCode : null,
         signal: null,
-        // If that delete failed, destroy retries it on the gateway that owns the sandbox.
-        ...(gatewayUsed ? { userData: { resourceId: name, gateway: gatewayUsed } } : {}),
         ...failure
       }
     }
@@ -172,7 +192,7 @@ export class OpenShellDriver {
     args: StepArgs<EphemeralVmRecipeCleanupArgs>
   ): Promise<EphemeralVmRecipeCleanupResult> {
     const log = createStepLog(args.onStderr)
-    const userData = args.recipeResult?.userData ?? args.failedStartUserData ?? {}
+    const userData = args.recipeResult?.userData ?? args.provisionUserData ?? {}
     const name =
       readString(userData.resourceId) ??
       (args.context.instanceId ? openShellSandboxName(args.context.instanceId) : null)
