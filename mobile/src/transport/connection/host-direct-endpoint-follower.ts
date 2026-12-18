@@ -2,6 +2,7 @@ import {
   PAIRING_GET_DIRECT_ENDPOINTS_METHOD,
   PairingGetDirectEndpointsResultSchema
 } from '../../../../src/shared/remote-runtime/pairing/pairing-direct-endpoints-contract'
+import { isTailscaleEndpoint } from '../../../../src/shared/remote-runtime/remote-runtime-tailscale-hint'
 import {
   directEndpointCandidates,
   directEndpointListedByHost,
@@ -57,6 +58,7 @@ export function createHostDirectEndpointFollower(args: {
   client: StableLogicalRpcClient
   hostId: string
   saved: HostDirectEndpointFields
+  onAdvertisedEndpoints?: (endpoints: readonly string[]) => void
   openDirect: (endpoint: string) => RpcClient
   /** Background work can wait: the resume nudge asks again. */
   isForeground: () => boolean
@@ -143,13 +145,23 @@ export function createHostDirectEndpointFollower(args: {
     missedAt = args.now()
   }
   const read = async (): Promise<void> => {
+    const attempt = connection
     const reply = await pairingDirectEndpointsRead.request(client, {})
+    if (stopped || attempt !== connection || !args.isForeground()) {
+      return
+    }
     if (isPairingRelayRpcUnavailable(reply)) {
       // Older desktops lack the method; ask again only after the next connection.
       unsupported = true
       return
     }
     const { endpoints } = pairingDirectEndpointsRead.interpret(reply)
+    if (args.onAdvertisedEndpoints) {
+      args.onAdvertisedEndpoints(endpoints)
+      if (!isTailscaleEndpoint(saved.endpoint)) {
+        return
+      }
+    }
     if (!syncedWithStorage || directEndpointListedByHost(saved, endpoints)) {
       adoptSaved(await markHostDirectEndpointListed(hostId, endpoints))
       syncedWithStorage = true
@@ -158,7 +170,7 @@ export function createHostDirectEndpointFollower(args: {
     if (missedAt !== null && args.now() - missedAt < FAILED_REPLACEMENT_RETRY_MS) {
       return
     }
-    crossing = args.onRelay()
+    crossing = !args.onAdvertisedEndpoints && args.onRelay()
     const candidates = directEndpointCandidates(saved, endpoints, { crossPaths: crossing })
     if (candidates.length > 0) {
       await tryReplacements(candidates)
@@ -172,7 +184,7 @@ export function createHostDirectEndpointFollower(args: {
     if (
       stopped ||
       unsupported ||
-      (answered && saved.directEndpointOrigin !== 'host') ||
+      (answered && !args.onAdvertisedEndpoints && saved.directEndpointOrigin !== 'host') ||
       !args.isForeground() ||
       client.getState() !== 'connected'
     ) {
@@ -206,7 +218,7 @@ export function createHostDirectEndpointFollower(args: {
       verifying?.abort()
       nextReplacement = 0
       missedAt = null
-      if (args.onRelay()) {
+      if (args.onRelay() || args.onAdvertisedEndpoints) {
         refresh()
       }
     },

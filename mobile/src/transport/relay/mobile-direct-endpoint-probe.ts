@@ -8,17 +8,23 @@ export function directPathForEndpoint(endpoint: string): Exclude<MobileConnectio
 
 // Allow one redial to distinguish an access-point flap from a dead LAN without holding the recovery mutex for the full bound.
 const RECONNECT_GRACE_MS = 2_000
+type RedialPolicy = 'once' | 'until-timeout'
 
 function waitForAuthenticatedSession(
   session: RpcClient,
   timeoutMs: number,
-  signal?: AbortSignal
+  signal: AbortSignal | undefined,
+  redial: RedialPolicy
 ): Promise<void> {
   if (signal?.aborted) {
     return Promise.reject(new Error('probe cancelled'))
   }
-  if (session.getState() === 'connected') {
+  const initialState = session.getState()
+  if (initialState === 'connected') {
     return Promise.resolve()
+  }
+  if (initialState === 'auth-failed') {
+    return Promise.reject(new Error('probe session auth-failed'))
   }
   return new Promise((resolve, reject) => {
     let timer: ReturnType<typeof setTimeout> | null = null
@@ -33,6 +39,9 @@ function waitForAuthenticatedSession(
       if (state === 'connected') {
         finish()
         resolve()
+        return
+      }
+      if (state === 'reconnecting' && redial === 'until-timeout') {
         return
       }
       if (state === 'reconnecting' && !graceTimer) {
@@ -76,7 +85,8 @@ function waitForAuthenticatedSession(
 export async function openAuthenticatedDirectEndpoint(
   openDirect: () => RpcClient,
   timeoutMs: number,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  options: { redial?: RedialPolicy; onAuthFailed?: () => void } = {}
 ): Promise<RpcClient | null> {
   if (signal?.aborted) {
     return null
@@ -88,9 +98,13 @@ export async function openAuthenticatedDirectEndpoint(
     return null
   }
   try {
-    await waitForAuthenticatedSession(client, timeoutMs, signal)
+    await waitForAuthenticatedSession(client, timeoutMs, signal, options.redial ?? 'once')
   } catch {
+    const authFailed = client.getState() === 'auth-failed'
     client.close()
+    if (authFailed && !signal?.aborted) {
+      options.onAuthFailed?.()
+    }
     return null
   }
   if (signal?.aborted) {

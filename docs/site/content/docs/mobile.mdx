@@ -61,6 +61,8 @@ On supported paired computers, open **New workspace** and choose **Add project�
 1. Prefer **Orca Relay** for pairing when it is available — sign-in is required for Relay only. The local network address picker is optional on Relay (expand it when you want a LAN fast path); LAN pairing still needs an address.
 1. The pairing exchange establishes a device token for that phone; keep desktop reachable on the path you chose. With updated clients and desktop, the code stops working once the paired device saves its own sign-in; existing paired devices are unaffected.
 
+If you use a public `wss://` tunnel or Tailscale, select that address on the desktop before scanning the code. The iOS and Android apps reuse the address in the code. Once the phone authenticates the computer at a LAN address advertised by that computer, it prefers LAN, then the paired address, then Orca Relay if available. You don't need to enter a second address on the phone.
+
 To pair a phone with a **Remote Orca Server** from desktop Settings, select the server in the Settings host picker, open **Settings → Mobile**, and choose how the phone reaches that server. **Relay** works over cellular or any Wi‑Fi but requires the server to be signed in to Orca; **Local only** requires the phone to share the server's network or Tailscale path. Generate the QR code there, then use **Pair** on the phone. The same screen lists paired phones and lets you revoke one.
 
 Closing the desktop app drops a direct/LAN session until you reopen it. Relay-backed pairing follows the desktop Relay connection — reopen desktop if the host goes offline.
@@ -134,7 +136,7 @@ To create a folder workspace over a folder-backed project group, choose the grou
 On the hosts list, tap the host card's **⋯** button (or long-press the card) and choose **Edit host**.
 
 - **Name** — display name on this phone only. This overrides the desktop's machine name; clear it to use the desktop name again.
-- **Address** — IP, `host:port`, or `ws://` / `wss://`. Missing port keeps the current port (or defaults to `6768`). Address edits only change where this phone connects; they do **not** re-pair. Use this when the same desktop is reachable at a different path (for example home LAN vs Tailscale).
+- **Address** — IP, `host:port`, or `ws://` / `wss://`. Missing port keeps the current port (or defaults to `6768`). Address edits only change where this phone connects; they do **not** re-pair. Changing the address manually clears the learned LAN address and overrides automatic LAN preference.
 
 Saving an address change reconnects to the new endpoint. Pairing token stays the same.
 

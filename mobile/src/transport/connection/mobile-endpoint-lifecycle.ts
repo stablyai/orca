@@ -5,6 +5,7 @@ import type { HostProfile } from '../../host-catalog/host-profile'
 import type { MobileRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
 import { connect } from '../rpc/direct-rpc-connect'
 import { MobileEndpointSupervisor } from './mobile-endpoint-supervisor'
+import { MobileDirectFallback } from './mobile-direct-fallback'
 import { connectMobileRelayRpcSession } from '../relay/mobile-relay-rpc-session'
 import { resolveRelayEndpoint } from '../../../../src/shared/remote-runtime/relay/client/relay-director-resolve'
 import {
@@ -12,6 +13,8 @@ import {
   writeMobileRelayCredentialBundle
 } from '../../host-credentials/mobile-relay-credential-bundle'
 import { setRelayRouting } from '../../host-catalog/host-store'
+import { isLocalNetworkEndpoint, pairedRemotePath } from '../hosts/host-direct-routes'
+import { rememberGatewayLanEndpoint } from '../../host-catalog/host-direct-endpoint-persistence'
 import { setHostReachesOffLan } from '../../host-descriptors/direct-pairing-installations'
 import {
   lastGoodPathWasDirectHere,
@@ -52,27 +55,57 @@ export function startMobileEndpointLifecycle(
   let foreground = true
   let held = true
   let owner: EndpointOwner
-  // The desktop may move its direct address mid-session; the saved endpoint follows once the new one answers.
-  const directEndpoints = createHostDirectEndpointFollower({
+  const openDirect = (endpoint: string) => openHostDirect(initialHost, endpoint, onLog)
+  const remotePath = pairedRemotePath(initialHost)
+  const fallback = remotePath
+    ? new MobileDirectFallback(
+        logical,
+        initialHost.gatewayLanEndpoint ?? null,
+        () => directEndpoints.directEndpoint(),
+        openDirect,
+        remotePath
+      )
+    : undefined
+  const directEndpoints: HostDirectEndpointFollower = createHostDirectEndpointFollower({
     client: logical,
     hostId: initialHost.id,
     saved: initialHost,
-    openDirect: (endpoint) => openHostDirect(initialHost, endpoint, onLog),
+    openDirect,
     isForeground: () => foreground,
     onRelay: () => logical.getActivePath() === 'relay',
+    onAdvertisedEndpoints: fallback
+      ? (endpoints) => {
+          if (fallback.updateLanEndpoints(endpoints) && owner instanceof MobileEndpointSupervisor) {
+            owner.onDirectEndpointsChanged()
+          }
+        }
+      : undefined,
     now: Date.now
   })
+  const onConnected = () => {
+    if (fallback && logical.getActivePath() === 'lan') {
+      const endpoint = logical.getActiveEndpoint?.()
+      if (endpoint) {
+        const host = { ...initialHost, endpoint: directEndpoints.directEndpoint() }
+        void rememberGatewayLanEndpoint(host, endpoint).catch(() => {})
+      }
+    }
+    directEndpoints.onConnected()
+  }
   const unsubscribeDirectEndpoints = logical.onStateChange((state) => {
     if (state === 'connected') {
-      directEndpoints.onConnected()
+      onConnected()
     }
   })
+
+  const supervisorFor = (relay: MobileRelayEndpoint) =>
+    createSupervisor(logical, initialHost, directEndpoints, fallback, relay, onLog)
 
   const startSupervisor = async (relay: MobileRelayEndpoint): Promise<void> => {
     if (stopped) {
       return
     }
-    const supervisor = createSupervisor(logical, initialHost, directEndpoints, relay, onLog)
+    const supervisor = supervisorFor(relay)
     owner.stop()
     owner = supervisor
     // Upgraded to Relay in place: this host now reaches off its network.
@@ -83,7 +116,7 @@ export function startMobileEndpointLifecycle(
   }
 
   if (initialHost.relay) {
-    owner = createSupervisor(logical, initialHost, directEndpoints, initialHost.relay, onLog)
+    owner = supervisorFor(initialHost.relay)
     void owner.start()
   } else {
     owner = new MobileRelayDirectUpgradeController(logical, initialHost, {
@@ -97,12 +130,19 @@ export function startMobileEndpointLifecycle(
     })
     void owner.start()
   }
+  if (fallback && logical.getState() === 'connected') {
+    onConnected()
+  }
 
   return {
     setForeground(next, fromBackground) {
+      const resumed = !foreground && next
       foreground = next
+      fallback?.setForeground(next)
       if (!next) {
         directEndpoints.cancel()
+      } else if (resumed && fallback) {
+        directEndpoints.refresh()
       }
       owner.setForeground(next, fromBackground)
     },
@@ -111,6 +151,7 @@ export function startMobileEndpointLifecycle(
     },
     setHeld(next) {
       held = next
+      fallback?.setHeld(next)
       owner.setHeld?.(next)
     },
     nudge(reason) {
@@ -118,7 +159,11 @@ export function startMobileEndpointLifecycle(
       // sync or a later supervisor swap would start with a stale background flag.
       if (reason !== 'network-change') {
         foreground = true
+        fallback?.setForeground(true)
         directEndpoints.refresh()
+      } else if (foreground && fallback && owner instanceof MobileRelayDirectUpgradeController) {
+        directEndpoints.refresh()
+        fallback.onNetworkHint()
       }
       owner.nudge(reason)
     },
@@ -126,15 +171,27 @@ export function startMobileEndpointLifecycle(
       stopped = true
       unsubscribeDirectEndpoints()
       directEndpoints.stop()
+      fallback?.stop()
       owner.stop()
     }
   }
 }
 
-function openHostDirect(host: HostProfile, endpoint: string, onLog: ConnectionLogSink) {
+export function openHostDirect(
+  host: HostProfile,
+  endpoint: string,
+  onLog: ConnectionLogSink,
+  previouslyConnected?: boolean
+) {
+  const remotePath = pairedRemotePath(host)
   return connect(endpoint, host.deviceToken, host.publicKeyB64, {
-    onLog,
+    discoveredLan: remotePath !== null && isLocalNetworkEndpoint(endpoint),
+    onLog:
+      endpoint === host.endpoint && remotePath === 'fallback'
+        ? (entry) => onLog({ ...entry, path: 'fallback' })
+        : onLog,
     hostId: host.id,
+    previouslyConnected,
     prepareDeviceKeyAuth: (allowDeviceKey) =>
       prepareMobileDeviceKeyAuthSession({
         hostId: host.id,
@@ -148,10 +205,12 @@ function createSupervisor(
   logical: StableLogicalRpcClient,
   host: HostProfile,
   directEndpoints: HostDirectEndpointFollower,
+  directFallback: MobileDirectFallback | undefined,
   relay: MobileRelayEndpoint,
   onLog: ConnectionLogSink
 ): MobileEndpointSupervisor {
   return new MobileEndpointSupervisor(logical, host.id, relay, {
+    directFallback,
     openDirect: () => openHostDirect(host, directEndpoints.directEndpoint(), onLog),
     // Getters: each return probe reads the saved endpoint, which follows a moved desktop.
     get directPath() {
@@ -161,7 +220,10 @@ function createSupervisor(
       return directProbeTimeoutMsForEndpoint(directEndpoints.directEndpoint())
     },
     get directUnavailable() {
-      return skipsDirectEndpoint({ ...host, endpoint: directEndpoints.directEndpoint() })
+      return (
+        !directFallback &&
+        skipsDirectEndpoint({ ...host, endpoint: directEndpoints.directEndpoint() })
+      )
     },
     openRelay: (relay, credential, confirmReqId, onHostCloseReason) =>
       connectMobileRelayRpcSession({

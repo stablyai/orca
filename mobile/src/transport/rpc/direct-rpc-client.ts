@@ -96,6 +96,7 @@ export class DirectRpcClient implements RpcClient {
       endpoint,
       deviceToken,
       serverPublicKeyB64,
+      discoveredLan: options.discoveredLan,
       prepareDeviceKeyAuth: options.prepareDeviceKeyAuth,
       getCurrentSocket: () => this.socketSession?.socket ?? null,
       getState: () => this.getState(),
@@ -146,6 +147,8 @@ export class DirectRpcClient implements RpcClient {
     this.streams.updateTerminalViewport(...args)
 
   getState = (): ConnectionState => this.connectionState.get()
+
+  getActiveEndpoint = (): string | null => (this.getState() === 'connected' ? this.endpoint : null)
 
   getReconnectAttempt = (): number => this.reconnect.getAttempt()
 

@@ -24,6 +24,7 @@ type SocketSessionOptions = {
   endpoint: string
   deviceToken: string
   serverPublicKeyB64: string
+  discoveredLan?: boolean
   prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
   shouldPreferBearerToken?: () => boolean
   onDeviceKeyFallbackToToken?: () => void
@@ -180,7 +181,13 @@ export class RpcClientSocketSession {
 
   // Before v2 ready, old hosts answer 4001 to an unsupported hello; treat it as auth failure only after prior v2 proof.
   private classifyClose(closeCode: number | undefined): number | undefined {
-    if (this.framingKind !== 'v2' || this.readyAccepted || closeCode !== UNAUTHORIZED_CLOSE_CODE) {
+    if (closeCode !== UNAUTHORIZED_CLOSE_CODE) {
+      return closeCode
+    }
+    if (this.options.discoveredLan && !this.authenticated) {
+      return undefined
+    }
+    if (this.readyAccepted || this.framingKind !== 'v2') {
       return closeCode
     }
     const policy = this.options.framingPolicy
@@ -241,6 +248,10 @@ export class RpcClientSocketSession {
             return
           }
           this.deadlines.clearHandshake()
+          if (this.options.discoveredLan && !this.readyAccepted) {
+            this.options.onForcedClose(this)
+            return
+          }
           const disposition = keyAuth?.onAuthRejected(error) ?? 'reject'
           if (disposition === 'fallback-to-token') {
             this.options.onDeviceKeyFallbackToToken?.()

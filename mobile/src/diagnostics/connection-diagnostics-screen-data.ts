@@ -81,17 +81,24 @@ export async function readHydratedConnectionLog(
 export async function readConnectionDiagnosticsSnapshot(
   context: Pick<
     RpcClientContextValue,
-    'getState' | 'getReconnectAttempt' | 'getLastConnectedAt' | 'getActivePath' | 'getPendingPath'
+    | 'getState'
+    | 'getReconnectAttempt'
+    | 'getLastConnectedAt'
+    | 'getActivePath'
+    | 'getPendingPath'
+    | 'getAllClients'
   >,
   store: Pick<ConnectionLogStore, 'hydrate' | 'get'>,
   hostId: string
 ) {
   const entries = await readHydratedConnectionLog(store, hostId)
+  const client = context.getAllClients().find((entry) => entry.hostId === hostId)?.client
   return {
     state: context.getState(hostId),
     reconnectAttempts: context.getReconnectAttempt(hostId),
     lastConnectedAt: context.getLastConnectedAt(hostId),
     activePath: context.getActivePath(hostId),
+    activeEndpoint: client?.getActiveEndpoint?.(),
     pendingPath: context.getPendingPath(hostId),
     entries
   }

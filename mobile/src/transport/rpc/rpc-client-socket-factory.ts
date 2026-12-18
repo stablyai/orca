@@ -12,6 +12,7 @@ type SocketFactoryOptions = {
   endpoint: string
   deviceToken: string
   serverPublicKeyB64: string
+  discoveredLan?: boolean
   prepareDeviceKeyAuth?: PrepareMobileDeviceKeyAuth
   getCurrentSocket: () => WebSocket | null
   getState: () => ConnectionState
@@ -67,6 +68,7 @@ export class RpcClientSocketFactory {
       endpoint: this.options.endpoint,
       deviceToken: this.options.deviceToken,
       serverPublicKeyB64: this.options.serverPublicKeyB64,
+      discoveredLan: this.options.discoveredLan,
       prepareDeviceKeyAuth: this.options.prepareDeviceKeyAuth,
       shouldPreferBearerToken: () => this.fallbackToBearerToken,
       onDeviceKeyFallbackToToken: () => {

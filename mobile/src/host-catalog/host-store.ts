@@ -290,7 +290,12 @@ export async function updateHostNameAndEndpoint(
       updates.endpoint === undefined
         ? current
         : // A typed endpoint is the user's, even if it matches the saved one; the desktop never rewrites it.
-          { ...current, endpoint: updates.endpoint, directEndpointOrigin: 'manual' }
+          {
+            ...current,
+            endpoint: updates.endpoint,
+            directEndpointOrigin: 'manual',
+            gatewayLanEndpoint: undefined
+          }
     if (updates.personalName !== undefined) {
       updated = withPersonalName(updated, updates.personalName, hosts)
     }

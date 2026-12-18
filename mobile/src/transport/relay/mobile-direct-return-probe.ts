@@ -5,6 +5,7 @@ import { isDirectMeaningfullyFaster, sampleRoundTripMs } from './mobile-direct-p
 import type { RpcClient } from '../rpc/rpc-client-contract'
 import type { ScheduleTimer } from '../../platform/timer-scheduler'
 import type { MobileConnectionPath } from '../connection/stable-logical-rpc-client'
+import type { MobileDirectFallback } from '../connection/mobile-direct-fallback'
 
 const DIRECT_PROBE_INTERVAL_MS = 15_000
 // After a network change the relay redial holds the mutex for about a second.
@@ -35,6 +36,7 @@ export class DirectReturnProbe {
       openDirect: () => RpcClient
       directPath: Exclude<MobileConnectionPath, 'relay'>
       directProbeTimeoutMs: number
+      directFallback?: MobileDirectFallback
     },
     private readonly hooks: {
       hysteresis: MobileEndpointHysteresis
@@ -92,12 +94,19 @@ export class DirectReturnProbe {
   // Backgrounding: no scheduled probe, and samples taken before it no longer count as consecutive.
   pause(): void {
     this.clear()
+    this.abort()
     this.hooks.hysteresis.resetStreak()
   }
 
   // Abort an in-flight probe without stopping future scheduled probes (e.g. when relay recovery needs the mutex).
   abort(): void {
     this.activeProbe?.abort()
+  }
+
+  yieldToRelay(forceReplacement: boolean): void {
+    if (forceReplacement || !this.deps.directFallback) {
+      this.abort()
+    }
   }
 
   stop(): void {
@@ -124,11 +133,20 @@ export class DirectReturnProbe {
     this.hooks.beginOperation()
     let successful: Awaited<ReturnType<typeof openAuthenticatedDirectEndpoint>> = null
     try {
-      successful = await openAuthenticatedDirectEndpoint(
-        this.deps.openDirect,
-        this.deps.directProbeTimeoutMs,
-        controller.signal
-      )
+      let path = this.deps.directPath
+      if (this.deps.directFallback) {
+        const candidate = await this.deps.directFallback.openBestDirect(controller.signal)
+        if (candidate) {
+          successful = candidate.client
+          path = candidate.path
+        }
+      } else {
+        successful = await openAuthenticatedDirectEndpoint(
+          this.deps.openDirect,
+          this.deps.directProbeTimeoutMs,
+          controller.signal
+        )
+      }
       if (this.stopped || controller.signal.aborted) {
         return
       }
@@ -150,9 +168,14 @@ export class DirectReturnProbe {
       // Migration owns the candidate, including closing it if cutover is canceled.
       successful = null
       try {
-        await this.hooks.migrate(candidate, this.deps.directPath, () => this.stopped)
+        await this.hooks.migrate(candidate, path, () => this.stopped || controller.signal.aborted)
       } catch (error) {
-        if (this.stopped) {
+        if (this.stopped || controller.signal.aborted) {
+          return
+        }
+        if (this.deps.directFallback) {
+          this.hooks.onProbeResult(false)
+          this.hooks.hysteresis.recordDirectFailure(this.deps.now())
           return
         }
         throw error
