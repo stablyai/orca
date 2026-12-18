@@ -15,12 +15,7 @@ import {
   NATIVE_CHAT_IDLE_STOP_NEVER
 } from '../../../src/shared/native-chat/settings/native-chat-idle-stop'
 import { useFocusedSettingsHostClients } from './settings-host-client-connections'
-import {
-  SettingsEmptyRow,
-  SettingsNote,
-  SettingsScreen,
-  SettingsSection
-} from './settings-screen-frame'
+import { SettingsEmptyRow, SettingsScreen, SettingsSection } from './settings-screen-frame'
 import {
   HOST_CHAT_SWITCH_KEYS,
   type HostChatSettingKey,
@@ -29,6 +24,7 @@ import {
 } from './host-chat-settings-model'
 import { hostChatSettingsRead, hostChatSettingWrite } from './host-chat-settings-operations'
 import { useHostChatQueueFollowUps } from './host-chat-queue-follow-ups'
+import { WriteFailedNote, WriteUnconfirmedNote } from './host-chat-settings-write-notes'
 import {
   isCleanupOptOut,
   useHostWorkspaceSettingsSections
@@ -120,7 +116,9 @@ export default function HostChatSettingsScreen({
   const [settings, setSettings] = useState<HostChatSettings | null>(null)
   const [readAttempt, setReadAttempt] = useState(0)
   const [readFailed, setReadFailed] = useState(false)
-  const [writeNotice, setWriteNotice] = useState<'failed' | 'unconfirmed' | null>(null)
+  const [writeNotice, setWriteNotice] = useState<
+    'failed' | 'unconfirmed' | 'unconfirmedReported' | null
+  >(null)
   // Resends a refused change or a lost cleanup opt-out: a reread showing Off can't establish it.
   const [retryWrite, setRetryWrite] = useState<{
     key: HostChatSettingKey
@@ -327,7 +325,8 @@ export default function HostChatSettingsScreen({
                       void mutate(async () => {
                         const result = await queueFollowUps.write(next)
                         if (result !== 'saved') {
-                          setWriteNotice(result === 'refused' ? 'failed' : 'unconfirmed')
+                          // Its reread runs unawaited, so the switch shows the last reported value.
+                          setWriteNotice(result === 'refused' ? 'failed' : 'unconfirmedReported')
                         }
                       })
                     }
@@ -362,7 +361,11 @@ export default function HostChatSettingsScreen({
                 writeNotice === 'failed' ? (
                   <WriteFailedNote t={t} />
                 ) : (
-                  <WriteUnconfirmedNote t={t} stale={readFailed} />
+                  <WriteUnconfirmedNote
+                    t={t}
+                    reported={writeNotice === 'unconfirmedReported'}
+                    stale={readFailed}
+                  />
                 )
               }
             >
@@ -376,38 +379,15 @@ export default function HostChatSettingsScreen({
             </SettingsSection>
           ) : writeNotice === 'failed' ? (
             <WriteFailedNote t={t} />
-          ) : writeNotice === 'unconfirmed' ? (
-            <WriteUnconfirmedNote t={t} stale={readFailed} />
+          ) : writeNotice !== null ? (
+            <WriteUnconfirmedNote
+              t={t}
+              reported={writeNotice === 'unconfirmedReported'}
+              stale={readFailed}
+            />
           ) : null}
         </>
       )}
     </SettingsScreen>
-  )
-}
-
-function WriteFailedNote({ t }: { t: Translate }) {
-  return (
-    <SettingsNote error>
-      {t(
-        'settings.hostChatSettings.writeFailed',
-        'This computer didn’t save the change. Try again.'
-      )}
-    </SettingsNote>
-  )
-}
-
-function WriteUnconfirmedNote({ t, stale }: { t: Translate; stale: boolean }) {
-  return (
-    <SettingsNote error>
-      {stale
-        ? t(
-            'settings.hostChatSettings.writeUnconfirmedStale',
-            'This computer didn’t confirm the change, and its settings couldn’t be reloaded. Reopen this screen to check.'
-          )
-        : t(
-            'settings.hostChatSettings.writeUnconfirmed',
-            'This computer didn’t confirm the change. Showing the settings it reports now.'
-          )}
-    </SettingsNote>
   )
 }
