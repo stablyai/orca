@@ -18,9 +18,11 @@ export function parseGhosttyConfig(content: string): Record<string, string | str
     // Ghostty only treats whole-line `#` prefixes as comments, so mid-value hashes stay literal.
     let value = eqIndex === -1 ? 'true' : line.slice(eqIndex + 1).trim()
 
+    // Include paths use quotes after the optional prefix, or to escape a literal leading '?'.
     if (
-      (value.startsWith('"') && value.endsWith('"')) ||
-      (value.startsWith("'") && value.endsWith("'"))
+      key !== 'config-file' &&
+      ((value.startsWith('"') && value.endsWith('"')) ||
+        (value.startsWith("'") && value.endsWith("'")))
     ) {
       value = value.slice(1, -1)
     }
