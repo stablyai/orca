@@ -182,6 +182,35 @@ describe('RewindCheckpointService', () => {
     expect(await restarted.preflightRestoreForRewind(input)).toBe('checkpoint-unavailable')
   })
 
+  it('restores a nested checkout after index-only changes and skips an empty submodule', async () => {
+    const cwd = await realpath(await createRepo())
+    if (!(await hasStableFolderIdentity(await stat(cwd, { bigint: true })))) {
+      return
+    }
+    const origin = await createRepo()
+    const child = await createRepo()
+    const modules = ['-c', 'protocol.file.allow=always', 'submodule']
+    await git(origin, [...modules, 'add', child, 'nested'])
+    await git(origin, ['commit', '-m', 'nested'])
+    await git(cwd, [...modules, 'add', origin, 'lib'])
+    await git(cwd, [...modules, 'add', child, 'empty'])
+    await git(cwd, ['commit', '-m', 'submodules'])
+    await git(cwd, ['submodule', 'deinit', '-f', 'empty'])
+    await git(cwd, [...modules, 'update', '--init', '--recursive', 'lib'])
+    const service = new RewindCheckpointService(createSqliteStorage().storage, silentLogger)
+    const input = { sessionId: 'scoped', itemId: 'turn', isWorkspaceBusy: notBusy }
+    await service.captureTurnBaseline({ ...input, cwd, bindDirectory: true, wslDistro: null })
+    const lib = path.join(cwd, 'lib')
+    const file = path.join(lib, 'nested', 'tracked.txt')
+    await git(lib, ['rm', '--cached', 'nested'])
+    await writeFile(file, 'after')
+    expect(await service.restoreForRewind({ ...input, operationId: 'rewind' })).toEqual({
+      ok: true
+    })
+    expect(await readFile(file, 'utf8')).toBe('v1\n')
+    expect(await git(lib, ['ls-files', 'nested'])).toBe('')
+  })
+
   it('protects a replacement submodule worktree sharing the same checkpoint refs', async () => {
     const cwd = await realpath(await createRepo())
     const source = await createRepo()

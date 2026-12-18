@@ -56,10 +56,14 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
 
   constructor(private readonly source: AtRestCommandSource) {}
 
-  private discard(entry: Entry): void {
+  private discard(entry: Entry, notify = true): void {
     this.entries.delete(entry.key)
     entry.attempt?.abort()
     entry.settled.forEach((done) => done())
+    if (notify) {
+      const retired = (r: AgentSessionRecord) => this.source.accepts(r) && this.key(r) === entry.key
+      this.listeners.forEach((listener) => listener({ retired }))
+    }
   }
 
   retireContext = (workspaceId?: string): void => {
@@ -70,7 +74,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
     const matches = (id: string) => workspaceId === undefined || id === workspaceId
     for (const entry of this.entries.values()) {
       if (matches(entry.workspaceId)) {
-        this.discard(entry)
+        this.discard(entry, false)
       }
     }
     queueMicrotask(() => {
@@ -158,7 +162,8 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
       // A selected account changes through retireContext, not per chat.
       this.source.resolveAccountHome ? null : record.accountHome,
       record.location.workspaceId,
-      agentSessionPinnedLaunchDirectory(record)
+      agentSessionPinnedLaunchDirectory(record),
+      record.launchDirectoryIsCanonical === true
     ])
   }
 
@@ -288,9 +293,7 @@ export class AtRestCommandCatalog implements StructuredAgentSessionAtRestCommand
             return
           }
           entry.commands = commands
-          for (const listener of this.listeners) {
-            listener()
-          }
+          this.listeners.forEach((listener) => listener())
         },
         (error: unknown) => {
           if (!owns()) {

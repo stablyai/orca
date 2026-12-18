@@ -262,10 +262,10 @@ export type RollbackCandidateEntry = {
 /** Verify whether a backed-up path can be safely overwritten during rollback without clobbering concurrent edits. */
 export async function canSafelyOverwriteForRollback(
   entry: RollbackCandidateEntry
-): Promise<'overwrite' | 'already-original' | 'conflict'> {
+): Promise<'overwrite' | 'publish' | 'already-original' | 'conflict'> {
   const currentFingerprint = await pathStatFingerprint(entry.hostPath)
-  if (entry.kind === 'moved' && !entry.expectedBlobOid) {
-    return currentFingerprint === 'absent' ? 'overwrite' : 'conflict'
+  if (entry.kind === 'moved' && currentFingerprint === 'absent') {
+    return 'publish'
   }
   if ((entry.kind === 'file' || entry.kind === 'symlink') && entry.blockingAncestor) {
     if (currentFingerprint === entry.preFingerprint) {
@@ -284,9 +284,6 @@ export async function canSafelyOverwriteForRollback(
   }
   if (entry.kind === 'absent' && currentFingerprint === 'absent') {
     return 'already-original'
-  }
-  if (entry.kind === 'moved' && currentFingerprint === 'absent') {
-    return 'overwrite'
   }
   if (!entry.expectedBlobOid) {
     return 'conflict'

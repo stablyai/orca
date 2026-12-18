@@ -4,6 +4,7 @@ import { isAbsentFsError } from './git-checkpoint-attributes-guard'
 import {
   createBackupDirectory,
   restoreBackupFile,
+  restoreMovedPath,
   type BackupDirectoryCheck
 } from './git-checkpoint-directory'
 import {
@@ -55,7 +56,7 @@ export class RawWorkspaceBackup {
     operationId: string,
     verifyDirectory?: BackupDirectoryCheck
   ): Promise<RawWorkspaceBackup> {
-    const directory = await createBackupDirectory(parentDir, operationId, !!verifyDirectory)
+    const directory = await createBackupDirectory(parentDir, operationId)
     return new RawWorkspaceBackup(directory, verifyDirectory)
   }
 
@@ -237,14 +238,7 @@ export class RawWorkspaceBackup {
         movedSnapshot.hasBareGitRepo ||
         movedSnapshot.digest !== approvedDir.treeSnapshot
       ) {
-        const missing = await lstat(hostPath).then(() => false, isAbsentFsError)
-        if (missing) {
-          await this.verifyTarget(resolved)
-          await rename(backupPath, hostPath)
-          if (this.entries.get(hostPath) === moved) {
-            this.entries.delete(hostPath)
-          }
-        }
+        // Rollback owns the move and will refuse a destination that reappeared.
         throw new Error(`Refused to replace concurrently modified directory: ${relPath}`)
       }
     }
@@ -296,10 +290,12 @@ export class RawWorkspaceBackup {
         }
         await mkdir(path.dirname(entry.hostPath), { recursive: true })
         await this.verifyTarget(entry)
-        await rm(entry.hostPath, { recursive: true, force: true })
-        await this.verifyTarget(entry)
+        if (verdict === 'overwrite') {
+          await rm(entry.hostPath, { recursive: !!entry.blockingAncestor, force: true })
+          await this.verifyTarget(entry)
+        }
         await (entry.kind === 'moved'
-          ? rename(entry.backupPath, entry.hostPath)
+          ? restoreMovedPath(entry.backupPath, entry.hostPath)
           : symlink(entry.target, entry.hostPath))
       } catch (error) {
         pending.push(entry)

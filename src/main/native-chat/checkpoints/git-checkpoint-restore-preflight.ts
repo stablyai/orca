@@ -1,4 +1,4 @@
-import { lstat } from 'node:fs/promises'
+import { lstat, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { fsErrorCode } from './git-checkpoint-attributes-guard'
 import {
@@ -14,6 +14,7 @@ import {
 import { snapshotDirectoryTree, snapshotPolicyFilesForPath } from './git-checkpoint-file-identity'
 import { chunkPathspecs, listUnionLfsFilteredPaths } from './git-checkpoint-lfs-filters'
 import {
+  isHostPathContainedIn,
   isSafeWslHostPosixPath,
   resolveContainedHostTarget
 } from './git-checkpoint-path-containment'
@@ -23,6 +24,7 @@ import {
   listCheckpointGitlinkPaths,
   listPopulatedSubmodules
 } from './git-checkpoint-restore-inspect'
+import { CHECKPOINT_DIRECTORY_SUFFIX } from './rewind-checkpoint-schema'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
@@ -274,21 +276,35 @@ export async function preflightSubmoduleCheckpoints(
     listCheckpointGitlinkPaths(target, commitOid)
   ])
   const allSubmodules = new Set([...submodules, ...expectedGitlinks])
+  const scoped = CHECKPOINT_DIRECTORY_SUFFIX.test(checkpointRef)
   const submodulesToRestore: { cwd: string; required: boolean; commitOid: string }[] = []
   for (const subCwd of allSubmodules) {
     if (wslDistro && subCwd.startsWith('/') && !isSafeWslHostPosixPath(subCwd)) {
       throw new Error(`Cannot restore checkpoint: unsafe WSL submodule path "${subCwd}".`)
     }
-    const required = expectedGitlinks.has(subCwd)
-    const subCommitOid = await resolveCheckpointCommit(
-      { ...target, cwd: subCwd },
-      checkpointRef
-    ).catch(() => null)
+    if (scoped) {
+      // An uninitialized submodule resolves its parent's ref. The binding detects lost checkouts.
+      if (!(await hasGitEntry(subCwd))) {
+        continue
+      }
+      if (!isHostPathContainedIn(target.cwd, subCwd) || (await realpath(subCwd)) !== subCwd) {
+        throw new Error(`Unsafe submodule checkout: ${subCwd}`)
+      }
+    }
+    const required = scoped || expectedGitlinks.has(subCwd)
+    const child = { ...target, cwd: subCwd }
+    const subCommitOid = await resolveCheckpointCommit(child, checkpointRef).catch(() => null)
     if (required && !subCommitOid) {
       throw new Error(`Missing submodule checkpoint ref for ${subCwd}`)
     }
     if (subCommitOid) {
       submodulesToRestore.push({ cwd: subCwd, required, commitOid: subCommitOid })
+      if (scoped) {
+        // The live index can omit any level of the saved tree.
+        for (const nested of await listCheckpointGitlinkPaths(child, subCommitOid)) {
+          allSubmodules.add(nested)
+        }
+      }
     }
   }
   return submodulesToRestore

@@ -1,6 +1,17 @@
 import { createHash } from 'node:crypto'
 import type { BigIntStats } from 'node:fs'
-import { link, lstat, mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
+import {
+  link,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  symlink,
+  writeFile
+} from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
@@ -34,7 +45,7 @@ export async function hasStableFolderIdentity(info: BigIntStats): Promise<boolea
   return proc?.birthtimeNs === 0n
 }
 
-export async function createBackupDirectory(parent: string, operationId: string, scoped: boolean) {
+export async function createBackupDirectory(parent: string, operationId: string) {
   const safeOp = operationId.replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 32)
   await mkdir(parent, { recursive: true })
   const dir = await mkdtemp(join(parent, `orca-rewind-backup-${safeOp}-`))
@@ -54,7 +65,7 @@ export async function createBackupDirectory(parent: string, operationId: string,
   let batch = 0
   // Flush the plan before each mutation. Paths in these files are for manual recovery only.
   const record = async (entries: RollbackCandidateEntry[], phase: 'plan' | 'pending') => {
-    if (!scoped || !entries.length) {
+    if (!entries.length) {
       return
     }
     await verify()
@@ -72,12 +83,32 @@ export async function createBackupDirectory(parent: string, operationId: string,
   return { dir, startedAt: original.mtimeNs, verify, record, cleanup }
 }
 
+function logCleanupFailure(error: unknown) {
+  console.warn('Failed to remove temporary rewind files', error)
+}
+
+export async function restoreMovedPath(backupPath: string, hostPath: string) {
+  const info = await lstat(backupPath)
+  if (info.isDirectory()) {
+    // POSIX rename can replace an empty directory. Claim the name first.
+    if (process.platform !== 'win32') {
+      await mkdir(hostPath, { mode: 0o700 })
+    }
+    await rename(backupPath, hostPath)
+  } else {
+    await (info.isSymbolicLink()
+      ? symlink(await readlink(backupPath), hostPath)
+      : link(backupPath, hostPath))
+    await rm(backupPath).catch(logCleanupFailure)
+  }
+}
+
 /** Stage on the destination volume. A hard link publishes all bytes or refuses a late arrival. */
 export async function restoreBackupFile(
   entry: RollbackCandidateEntry & { backupPath: string; mode: number },
   verifyTarget: () => Promise<void>
 ) {
-  const stage = await createBackupDirectory(dirname(entry.hostPath), 'stage', false)
+  const stage = await createBackupDirectory(dirname(entry.hostPath), 'stage')
   try {
     const file = join(stage.dir, 'file')
     await copyFileNoFollow(entry.backupPath, file, entry.mode)
@@ -93,7 +124,7 @@ export async function restoreBackupFile(
     await verifyTarget()
     await link(file, entry.hostPath)
   } finally {
-    await stage.cleanup()
+    await stage.cleanup().catch(logCleanupFailure)
   }
 }
 

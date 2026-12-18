@@ -9,7 +9,7 @@ import {
   resolveCheckpointGitCommonDir
 } from './git-checkpoint-repo-probe'
 import { captureGitCheckpoint } from './git-checkpoint-capture'
-import { checkpointDirectorySuffix, verifiedCheckpoint } from './git-checkpoint-directory'
+import { checkpointDirectorySuffix, hasGitCheckpointRef } from './git-checkpoint-directory'
 import { copyGitCheckpointRefIfUnchanged } from './git-checkpoint-restore'
 import {
   ADMISSION_CAP_ROWS_PER_SESSION,
@@ -164,7 +164,7 @@ export async function executeRewindCheckpointCapture(input: {
   }
   let isRepo: boolean
   try {
-    isRepo = await isGitCheckpointRepository(target)
+    isRepo = await waitForPromiseWithSignal(isGitCheckpointRepository(target), input.signal)
   } catch (error) {
     if (
       isNotGitRepositoryError(error) ||
@@ -184,7 +184,7 @@ export async function executeRewindCheckpointCapture(input: {
   }
   const suffix =
     input.bindDirectory && !checkpointWslDistro(cwd, wslDistro)
-      ? await checkpointDirectorySuffix(target)
+      ? await waitForPromiseWithSignal(checkpointDirectorySuffix(target), input.signal)
       : ''
   baseRow.checkpointRef += suffix
   const { checkpointRef } = baseRow
@@ -204,7 +204,7 @@ export async function executeRewindCheckpointCapture(input: {
       () => false
     ))
   const captured = reuse ? latest : await captureGitCheckpoint(target, checkpointRef)
-  if (suffix && !(await verifiedCheckpoint(target, checkpointRef))) {
+  if (suffix && !(await hasGitCheckpointRef(target, checkpointRef))) {
     throw new Error('The captured checkpoint is missing.')
   }
   timeouts.clear(lockKey)

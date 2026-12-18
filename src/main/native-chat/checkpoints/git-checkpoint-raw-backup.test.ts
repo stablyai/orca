@@ -103,7 +103,7 @@ it('keeps the live file when the original cannot be staged for rollback', async 
   roots.push(root)
   const file = path.join(root, 'file')
   await writeFile(file, 'local edits')
-  const backup = await RawWorkspaceBackup.create(root, 'op', async () => {})
+  const backup = await RawWorkspaceBackup.create(root, 'op')
   await backup.capturePath(root, 'file', null, checkpointBlob)
   await backup.verifyPreRestoreUnchanged()
   const [entry] = JSON.parse(await readFile(path.join(backup.backupDir, 'recovery-1.json'), 'utf8'))
@@ -111,6 +111,25 @@ it('keeps the live file when the original cannot be staged for rollback', async 
   await writeFile(file, 'checkpoint')
   expect((await backup.rollback()).failed).toBe(1)
   expect(await readFile(file, 'utf8')).toBe('checkpoint')
+  const pending = await readFile(path.join(backup.backupDir, 'recovery.json'), 'utf8')
+  expect(JSON.parse(pending)).toEqual([entry])
+})
+
+it('keeps a late arrival when rolling back an untracked file', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
+  roots.push(root)
+  const file = path.join(root, 'file')
+  await writeFile(file, 'original')
+  const backup = await RawWorkspaceBackup.create(root, 'op', async (phase) => {
+    if (phase === 'rollback' && !(await lstat(file).catch(() => null))) {
+      await writeFile(file, 'late', { flag: 'wx' })
+    }
+  })
+  await backup.moveOutPath(root, 'file')
+  expect((await backup.rollback()).failed).toBe(1)
+  expect(await readFile(file, 'utf8')).toBe('late')
+  const [entry] = JSON.parse(await readFile(path.join(backup.backupDir, 'recovery.json'), 'utf8'))
+  expect(await readFile(entry.backupPath, 'utf8')).toBe('original')
 })
 
 it('keeps an edit that lands between removing a checkpoint file and publishing the original', async () => {
