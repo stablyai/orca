@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, statSync } from 'node:fs'
-import { dirname, join, relative, resolve, sep } from 'node:path'
+import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { type ESTree, parseSync, Visitor } from 'vite'
 
@@ -18,11 +18,11 @@ export const SHARED_DAEMON_CHUNK_NAMES: ReadonlySet<string> = new Set([
 // Pure daemon-only chunks (`node-daemon-<hash>.js`, `node-daemon-emulation-<hash>.js`) must stay
 // unreachable from CLI entries so daemon-only modules cannot execute inside the CLI (#71704).
 export function isDaemonOnlyChunkFile(relFileName: string): boolean {
-  if (!/^chunks\/node-daemon-[^/]+\.js$/.test(relFileName)) {
+  if (!/^chunks\/node-daemon-[^/]+\.[cm]?js$/.test(relFileName)) {
     return false
   }
   // Rolldown's eight-character base64url hash can itself contain a hyphen.
-  const name = /^chunks\/(.+)-[\w-]{8}\.js$/.exec(relFileName)?.[1]
+  const name = /^chunks\/(.+)-[\w-]{8}\.[cm]?js$/.exec(relFileName)?.[1]
   return !name || !SHARED_DAEMON_CHUNK_NAMES.has(name)
 }
 
@@ -36,9 +36,38 @@ function literalRequest(node: ESTree.Argument | undefined): string | undefined {
   return undefined
 }
 
-function resolveRelativeJsTarget(base: string, root: string): string | undefined {
+function memberName(member: ESTree.MemberExpression): string | undefined {
+  const { property } = member
+  if (!member.computed && property.type === 'Identifier') {
+    return property.name
+  }
+  return property.type === 'Literal' && typeof property.value === 'string'
+    ? property.value
+    : undefined
+}
+
+function requireRequest(argument: ESTree.Argument | undefined): string | undefined {
+  if (argument?.type === 'CallExpression') {
+    const { callee } = argument
+    if (
+      callee.type === 'MemberExpression' &&
+      callee.object.type === 'Identifier' &&
+      callee.object.name === 'require' &&
+      memberName(callee) === 'resolve'
+    ) {
+      return literalRequest(argument.arguments[0])
+    }
+  }
+  return literalRequest(argument)
+}
+
+function resolveLocalJsTarget(base: string, root: string): string | undefined {
   for (const candidate of [base, `${base}.js`, join(base, 'index.js')]) {
-    if (candidate.startsWith(root + sep) && existsSync(candidate) && statSync(candidate).isFile()) {
+    const rel = relative(root, candidate)
+    if (rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
+      continue
+    }
+    if (/\.[cm]?js$/.test(candidate) && existsSync(candidate) && statSync(candidate).isFile()) {
       return candidate
     }
   }
@@ -48,21 +77,24 @@ function resolveRelativeJsTarget(base: string, root: string): string | undefined
 function readChunk(file: string, root: string) {
   const source = readFileSync(file, 'utf8')
   const targets = new Set<string>()
+  const loaders = new Set(['require'])
   let electron = false
   function addRequest(request: string | undefined, kind: 'esm' | 'require') {
     if (!request) {
       return
     }
-    if (!request.startsWith('.')) {
+    const fileUrl = /^file:/i.test(request)
+    if (!fileUrl && !request.startsWith('.') && !isAbsolute(request)) {
       electron ||= /^(?:node:)?electron(?:\/|$)/.test(request)
       return
     }
+    // Native drive-letter paths would otherwise be parsed as URL schemes.
     const base =
-      kind === 'esm'
+      fileUrl || (kind === 'esm' && !/^[a-z]:/i.test(request))
         ? fileURLToPath(new URL(request, pathToFileURL(file)))
         : resolve(dirname(file), request)
-    const target = resolveRelativeJsTarget(base, root)
-    if (target?.endsWith('.js')) {
+    const target = resolveLocalJsTarget(base, root)
+    if (target) {
       targets.add(target)
     }
   }
@@ -73,11 +105,25 @@ function readChunk(file: string, root: string) {
     ExportNamedDeclaration: (node) => addRequest(node.source?.value, 'esm'),
     ExportAllDeclaration: (node) => addRequest(node.source.value, 'esm'),
     ImportExpression: (node) => addRequest(literalRequest(node.source), 'esm'),
+    VariableDeclarator({ id, init }) {
+      if (id.type !== 'Identifier' || init?.type !== 'CallExpression') {
+        return
+      }
+      const { callee } = init
+      if (
+        (callee.type === 'Identifier' && callee.name === 'createRequire') ||
+        (callee.type === 'MemberExpression' && memberName(callee) === 'createRequire')
+      ) {
+        loaders.add(id.name)
+      }
+    },
     CallExpression(node) {
       const { callee } = node
-      const name = callee.type === 'MemberExpression' && !callee.computed ? callee.property : callee
-      if (name.type === 'Identifier' && name.name === 'require') {
-        addRequest(literalRequest(node.arguments[0]), 'require')
+      if (
+        (callee.type === 'Identifier' && loaders.has(callee.name)) ||
+        (callee.type === 'MemberExpression' && memberName(callee) === 'require')
+      ) {
+        addRequest(requireRequest(node.arguments[0]), 'require')
       }
     }
   }).visit(parseSync(file, source).program)

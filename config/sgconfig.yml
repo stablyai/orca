@@ -2,6 +2,8 @@
 # Rule ids are per language, so each rule file holds a TypeScript and a TSX document.
 ruleDirs:
   - ast-grep/rules
+utilDirs:
+  - ast-grep/utils
 testConfigs:
   - testDir: ast-grep/rule-tests
 # The TypeScript grammar parses plain JavaScript; TSX would misread `<T>(x) => x` generics.

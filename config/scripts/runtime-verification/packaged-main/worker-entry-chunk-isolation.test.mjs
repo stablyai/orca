@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   auditBuiltCliOutMainEntries,
@@ -144,7 +145,10 @@ describe('main-build worker and plain-Node entry isolation', () => {
     'import "./chunks/node-daemon-12345678.js?load"',
     'import "./%63hunks/node-daemon-12345678.js?load#private"',
     'import(/* chunk */ "./chunks/node-daemon-12345678.js")',
-    'require(/* chunk */ "./chunks/node-daemon-12345678.js")'
+    'require(/* chunk */ "./chunks/node-daemon-12345678.js")',
+    'module["require"]("./chunks/node-daemon-12345678.js")',
+    'const load = require("node:module").createRequire(__filename); load("./chunks/node-daemon-12345678.js")',
+    'require(require.resolve("./chunks/node-daemon-12345678.js"))'
   ])('follows a transitive chunk request through %s', (source) => {
     const dir = makeTempOutMain()
     writeFileSync(join(dir, 'cli.js'), 'import "./bridge.js"')
@@ -155,40 +159,99 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ])
   })
 
-  it('keeps encoded parent paths outside the built graph', () => {
+  it('follows file URLs, absolute paths and JS module bridges inside the build root', () => {
+    const dir = makeTempOutMain()
+    const target = join(dir, 'chunks', 'node-daemon-12345678.js')
+    writeFileSync(target, '')
+    writeFileSync(join(dir, 'url.js'), `export {} from "${pathToFileURL(target).href}?q#h"`)
+    writeFileSync(join(dir, 'absolute.js'), `require(${JSON.stringify(target)})`)
+    writeFileSync(join(dir, 'esm.js'), 'import "./bridge.mjs"')
+    writeFileSync(join(dir, 'bridge.mjs'), 'import "./bridge.cjs"')
+    writeFileSync(join(dir, 'bridge.cjs'), 'require("./chunks/node-daemon-12345678.js")')
+    expect(auditBuiltCliOutMainEntries(dir, ['url', 'absolute', 'esm'])).toEqual([
+      'url: reaches daemon-only chunk chunks/node-daemon-12345678.js',
+      'absolute: reaches daemon-only chunk chunks/node-daemon-12345678.js',
+      'esm: reaches daemon-only chunk chunks/node-daemon-12345678.js'
+    ])
+  })
+
+  it('excludes encoded parent paths, file URLs and absolute paths outside the root', () => {
     const dir = makeTempOutMain()
     const root = join(dir, 'main')
+    const outside = join(dir, 'outside.js')
     mkdirSync(root)
-    writeFileSync(join(root, 'worker.js'), 'import "./%2e%2e/outside.js?load"')
-    writeFileSync(join(dir, 'outside.js'), 'import "electron"')
+    writeFileSync(
+      join(root, 'worker.js'),
+      `
+      import "./%2e%2e/outside.js?load"
+      import("${pathToFileURL(outside).href}")
+      require(${JSON.stringify(outside)})
+    `
+    )
+    writeFileSync(outside, 'import "electron"')
     expect(auditBuiltOutMainEntries(root, ['worker'])).toEqual([])
   })
 
-  it('rejects built CLI entries that delete inherited Orca identity or malloc tunables at import time', async () => {
-    const outMain = makeTempOutMain()
-    writeFileSync(join(outMain, 'clean-cli.js'), 'module.exports = { ok: true };')
+  it('accepts CLI entries that only change unrelated keys and child copies', async () => {
+    const dir = makeTempOutMain()
     writeFileSync(
-      join(outMain, 'scrubbing-pane-cli.js'),
-      'delete process.env.ORCA_PANE_KEY; module.exports = {};'
+      join(dir, 'cli.js'),
+      `
+      const child = { ...process.env }
+      delete child.ORCA_PANE_KEY
+      process.env.UNRELATED = "value"
+      process.on("exit", () => delete process.env.UNRELATED)
+    `
     )
-    writeFileSync(
-      join(outMain, 'scrubbing-malloc-cli.js'),
-      'delete process.env.GLIBC_TUNABLES; module.exports = {};'
-    )
-
-    const timings = { timeoutMs: 10_000, killGraceMs: 1_000 }
-    await expect(
-      smokeLoadCliEntriesPreserveEnv(outMain, ['clean-cli'], timings)
-    ).resolves.toBeUndefined()
-    await expect(
-      smokeLoadCliEntriesPreserveEnv(outMain, ['clean-cli', 'scrubbing-pane-cli'], timings)
-    ).rejects.toThrow(/CLI_ENV_MUTATED scrubbing-pane-cli ORCA_PANE_KEY/)
-    await expect(
-      smokeLoadCliEntriesPreserveEnv(outMain, ['scrubbing-malloc-cli'], timings)
-    ).rejects.toThrow(/CLI_ENV_MUTATED scrubbing-malloc-cli GLIBC_TUNABLES/)
+    await smokeLoadCliEntriesPreserveEnv(dir, ['cli'], { timeoutMs: 10_000, killGraceMs: 1_000 })
   })
 
   it.each([
+    ['delete process.env.ORCA_PANE_KEY', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
+    ['delete process.env.GLIBC_TUNABLES', /CLI_ENV_MUTATED cli GLIBC_TUNABLES/],
+    [
+      `const env = process.env
+      if (env.ORCA_PANE_KEY && env.ORCA_TERMINAL_HANDLE && env.ORCA_AGENT_SESSION_ID &&
+          !env.ORCA_AGENT_TEAMS_TEAM_ID) delete env.ORCA_PANE_KEY`,
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
+    [
+      `const env = process.env
+      if (env.ORCA_AGENT_TEAMS_SHIM_BIN && !env.ORCA_AGENT_TEAMS_TEAM_ID)
+        delete env.ORCA_AGENT_TEAMS_SHIM_BIN`,
+      /CLI_ENV_MUTATED cli ORCA_AGENT_TEAMS_SHIM_BIN/
+    ],
+    [
+      `const { GLIBC_TUNABLES: user, ORCA_HOST_MALLOC_TUNABLES: marker } = process.env
+      if (user && marker && user !== marker) delete process.env.GLIBC_TUNABLES`,
+      /CLI_ENV_MUTATED cli GLIBC_TUNABLES/
+    ],
+    [
+      `process.once('beforeExit', async () => {
+        await 0
+        await 0
+        process.once('exit', () => delete process.env.ORCA_PANE_KEY)
+      })`,
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
+    [
+      `const key = process.platform === 'win32' ? 'orca_pane_key' : 'ORCA_PANE_KEY'
+      const old = process.env[key]
+      if (old) {
+        queueMicrotask(() => process.nextTick(() => delete process.env[key]))
+        setImmediate(() => { process.env[key] = old })
+      }`,
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
+    [
+      'if (process.env.ORCA_PANE_KEY) process.env.ORCA_PANE_KEY = process.env.ORCA_PANE_KEY',
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
+    [
+      `const descriptor = Object.getOwnPropertyDescriptor(process.env, 'ORCA_PANE_KEY')
+      if (descriptor) Object.defineProperty(process.env, 'ORCA_PANE_KEY', descriptor)`,
+      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
+    ],
     ['process.exit(0)', /CLI_ENV_FORCED_EXIT cli 0/],
     [
       "process.once('beforeExit', () => setImmediate(() => process.exit(0)))",
@@ -200,22 +263,6 @@ describe('main-build worker and plain-Node entry isolation', () => {
       }))`,
       /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
     ],
-    [
-      `const old = process.env.ORCA_PANE_KEY
-      if (old) {
-        process.nextTick(() => delete process.env.ORCA_PANE_KEY)
-        queueMicrotask(() => { process.env.ORCA_PANE_KEY = old })
-      }`,
-      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
-    ],
-    [
-      `const old = process.env.ORCA_PANE_KEY
-      if (old) {
-        queueMicrotask(() => delete process.env.ORCA_PANE_KEY)
-        setImmediate(() => { process.env.ORCA_PANE_KEY = old })
-      }`,
-      /CLI_ENV_MUTATED cli ORCA_PANE_KEY/
-    ],
     ['process.exitCode = 7', /exit 7/],
     ['queueMicrotask(() => delete process.env.ORCA_PANE_KEY)', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
     [
@@ -224,7 +271,7 @@ describe('main-build worker and plain-Node entry isolation', () => {
     ],
     ['process.env.ORCA_PANE_KEY ??= "oops"', /CLI_ENV_MUTATED cli ORCA_PANE_KEY/],
     [
-      'if (!process.env.ORCA_HOST_MALLOC_TUNABLES) delete process.env.GLIBC_TUNABLES',
+      'if (process.env.GLIBC_TUNABLES && !process.env.ORCA_HOST_MALLOC_TUNABLES) delete process.env.GLIBC_TUNABLES',
       /CLI_ENV_MUTATED cli GLIBC_TUNABLES/
     ],
     [

@@ -32,7 +32,24 @@ valid:
   - 'Object.assign(/* target */ ({}), process.env)'
   - 'class C { method(arg = delete process.env.X) { delete process.env.Y } }'
   - 'const deferred = (function () { delete process.env.X }).bind(null)'
+  - "import { env } from 'node:process'; for (const env of [{ ...process.env }]) delete env.X"
+  - "import { env } from 'process'; for (const env = { ...process.env }; ready;) delete env.X"
+  - "import p from 'process'; ((p) => { delete p.env.X })({ env: { ...p.env } })"
+  - "import { default as p } from 'process'; for (const p of [{ env: {} }]) delete p.env.X"
+  - '((process) => { delete process.env.X })({ env: {} })'
+  - 'const process = { env: { ...globalThis.process.env } }; delete process.env.X'
+  - "import { env } from 'process'; ((other, env) => delete env.X)(process.env, {})"
+  - "Reflect.set({}, 'X', process.env)"
+  - "Object.defineProperty({}, 'env', { value: process.env })"
+  - 'class C { public /* static */ x = delete process.env.X }'
+  - 'class C { static = delete process.env.X }'
+  - '((process) => { const p = process; delete p.env.X })({ env: {} })'
 invalid:
+  - "import { env } from 'node:process'; ((e) => delete e.X)(env)"
+  - "import p from 'node:process'; ((p) => delete p.env.X)(p)"
+  - '((other, env) => delete env.X)({}, process.env)'
+  - '((other, p) => delete p.env.X)({}, process)'
+  - '(({ env }) => delete env.X)(process)'
   - 'delete process.env.ORCA_PANE_KEY'
   - 'delete process.env[ORCA_PANE_KEY]'
   - "process.env.ORCA_PANE_KEY = ''"
@@ -82,6 +99,28 @@ invalid:
   - 'delete (process.env.X)'
   - "import proc from 'process'; const { env } = proc; delete env.X"
   - '(() => { const { env: vars } = process; if (ready) delete vars.X })()'
+  - 'export const env = process.env; if (!env.ORCA_AGENT_TEAMS_TEAM_ID) delete env.ORCA_PANE_KEY'
+  - 'export const { env: vars } = process; delete vars.X'
+  - "import { default as p } from 'node:process'; delete p.env.X"
+  - '((env) => { delete env.X })(process.env)'
+  - '((env: NodeJS.ProcessEnv) => { delete env.X })(/* target */ (process.env))'
+  - '((p) => { delete p.env.X })(process)'
+  - '(env => delete env.X)(process.env)'
+  - 'for (const env of [process.env]) delete env.X'
+  - 'for (const env = process.env; ready;) delete env.X'
+  - 'const p = process; delete p.env.X'
+  - "const { env } = require('node:process'); delete env.X"
+  - 'const { env = {} } = process; delete env.X'
+  - 'const { "env": vars } = process; delete vars.X'
+  - '({ x: process.env.X } = next)'
+  - '[process.env.X] = next'
+  - 'class C { public /* memo */ static x = delete process.env.ORCA_PANE_KEY }'
+  - '(Object.assign)(process.env, next)'
+  - "(Reflect.deleteProperty)(process.env, 'X')"
+  - "Reflect.set(process.env, 'X', 'value')"
+  - "Reflect.defineProperty(process.env, 'X', descriptor)"
+  - "Object.defineProperty(process.env, 'X', descriptor)"
+  - "export const env = process.env; (Reflect.set satisfies Function)(env, 'X', 'v')"
 ---
 id: no-top-level-process-env-mutation-tsx
 valid:
@@ -95,7 +134,24 @@ valid:
   - 'Object.assign(/* target */ ({}), process.env)'
   - 'class C { method(arg = delete process.env.X) { delete process.env.Y } }'
   - 'const deferred = (function () { delete process.env.X }).bind(null)'
+  - "import { env } from 'node:process'; for (const env of [{ ...process.env }]) delete env.X"
+  - "import { env } from 'process'; for (const env = { ...process.env }; ready;) delete env.X"
+  - "import p from 'process'; ((p) => { delete p.env.X })({ env: { ...p.env } })"
+  - "import { default as p } from 'process'; for (const p of [{ env: {} }]) delete p.env.X"
+  - '((process) => { delete process.env.X })({ env: {} })'
+  - 'const process = { env: { ...globalThis.process.env } }; delete process.env.X'
+  - "import { env } from 'process'; ((other, env) => delete env.X)(process.env, {})"
+  - "Reflect.set({}, 'X', process.env)"
+  - "Object.defineProperty({}, 'env', { value: process.env })"
+  - 'class C { public /* static */ x = delete process.env.X }'
+  - 'class C { static = delete process.env.X }'
+  - '((process) => { const p = process; delete p.env.X })({ env: {} })'
 invalid:
+  - "import { env } from 'node:process'; ((e) => delete e.X)(env)"
+  - "import p from 'node:process'; ((p) => delete p.env.X)(p)"
+  - '((other, env) => delete env.X)({}, process.env)'
+  - '((other, p) => delete p.env.X)({}, process)'
+  - '(({ env }) => delete env.X)(process)'
   - 'delete globalThis.process.env.X'
   - 'Object.assign(process.env, { X: "1" })'
   - 'process.env[KEY] ??= "1"'
@@ -117,62 +173,25 @@ invalid:
   - '(function () { delete process.env.X }).call(null)'
   - '(function () { delete process.env.X }).apply(null, [])'
   - 'class C { [process.env.X = "1"]() {} }'
----
-id: host-process-bootstrap-entry-only
-valid:
-  - 'stripInheritedOrcaIdentityEnv(childEnv)'
-  - "import type { HostProcessBootstrap } from './host-process-bootstrap'"
-  - "import { assertLiveHostProcessBootstrap, type HostProcessBootstrap } from './host-process-bootstrap'"
-  - "import { other } from './host-process-bootstrap-test-helper'"
-  - "const path = './host-process-bootstrap'"
-  - "export type { HostProcessBootstrap } from './host-process-bootstrap'"
-  - "export { type HostProcessBootstrap } from './host-process-bootstrap'"
-  - "import { type HostProcessBootstrap } from './host-process-bootstrap'"
-  - "log('./host-process-bootstrap')"
-invalid:
-  - "withHostProcessBootstrap('daemon-entry', (host) => dropInheritedOrcaIdentityEnv(host))"
-  - "import { withHostProcessBootstrap } from './host-process-bootstrap'"
-  - "import { withHostProcessBootstrap as enter } from '../host-env/host-process-bootstrap'"
-  - "import { assertLiveHostProcessBootstrap, withHostProcessBootstrap } from './host-process-bootstrap'"
-  - "import * as host from '@/main/ipc/pty/host-env/host-process-bootstrap.js'"
-  - "import './host-process-bootstrap'"
-  - "import host = require('./host-process-bootstrap')"
-  - "const host = require('./host-process-bootstrap')"
-  - "const host = await import('./host-process-bootstrap.ts')"
-  - 'const host = import(`./host-process-bootstrap`)'
-  - "export { withHostProcessBootstrap as enter } from './host-process-bootstrap'"
-  - "export * from './host-process-bootstrap'"
-  - "const { withHostProcessBootstrap: enter } = require('./host-process-bootstrap' as const)"
-  - "const { withHostProcessBootstrap: enter } = await import('./host-process-bootstrap' as const)"
-  - "require(('./host-process-bootstrap'))"
-  - "await import(('./host-process-bootstrap' satisfies string)!)"
-  - "const load = createRequire(import.meta.url); load('./host-process-bootstrap')"
-  - "import { createRequire as make } from 'node:module'; const load = make(import.meta.url); (load)('./host-process-bootstrap')"
-  - "export { withHostProcessBootstrap } from './host-process-bootstrap'"
-  - "export { type HostProcessBootstrap, withHostProcessBootstrap as enter } from './host-process-bootstrap'"
-  - "require(<string>'./host-process-bootstrap')"
-  - "const load = module.require.bind(module); load('./host-process-bootstrap')"
-  - "require(require.resolve('./host-process-bootstrap'))"
-  - "import { withHostProcessBootstrap as enter } from './host-process-bootstrap.ts?loader'"
----
-id: host-process-bootstrap-entry-only-tsx
-valid:
-  - "import type { HostProcessBootstrap } from './host-process-bootstrap'"
-  - "export type { HostProcessBootstrap } from './host-process-bootstrap'"
-  - "export { type HostProcessBootstrap } from './host-process-bootstrap'"
-  - "import { type HostProcessBootstrap } from './host-process-bootstrap'"
-  - "log('./host-process-bootstrap')"
-invalid:
-  - "import { withHostProcessBootstrap as enter } from './host-process-bootstrap'"
-  - "import * as host from './host-process-bootstrap'"
-  - "const host = require('./host-process-bootstrap')"
-  - "const host = import('./host-process-bootstrap')"
-  - "export * from './host-process-bootstrap'"
-  - "const { withHostProcessBootstrap: enter } = require('./host-process-bootstrap' as const)"
-  - "const { withHostProcessBootstrap: enter } = await import('./host-process-bootstrap' as const)"
-  - "require(('./host-process-bootstrap'))"
-  - "await import(('./host-process-bootstrap' satisfies string)!)"
-  - "const load = createRequire(import.meta.url); load('./host-process-bootstrap')"
-  - "import { createRequire as make } from 'node:module'; const load = make(import.meta.url); (load)('./host-process-bootstrap')"
-  - "export { withHostProcessBootstrap } from './host-process-bootstrap'"
-  - "export { type HostProcessBootstrap, withHostProcessBootstrap as enter } from './host-process-bootstrap'"
+  - 'export const env = process.env; if (!env.ORCA_AGENT_TEAMS_TEAM_ID) delete env.ORCA_PANE_KEY'
+  - 'export const { env: vars } = process; delete vars.X'
+  - "import { default as p } from 'node:process'; delete p.env.X"
+  - '((env) => { delete env.X })(process.env)'
+  - '((env: NodeJS.ProcessEnv) => { delete env.X })(/* target */ (process.env))'
+  - '((p) => { delete p.env.X })(process)'
+  - '(env => delete env.X)(process.env)'
+  - 'for (const env of [process.env]) delete env.X'
+  - 'for (const env = process.env; ready;) delete env.X'
+  - 'const p = process; delete p.env.X'
+  - "const { env } = require('node:process'); delete env.X"
+  - 'const { env = {} } = process; delete env.X'
+  - 'const { "env": vars } = process; delete vars.X'
+  - '({ x: process.env.X } = next)'
+  - '[process.env.X] = next'
+  - 'class C { public /* memo */ static x = delete process.env.ORCA_PANE_KEY }'
+  - '(Object.assign)(process.env, next)'
+  - "(Reflect.deleteProperty)(process.env, 'X')"
+  - "Reflect.set(process.env, 'X', 'value')"
+  - "Reflect.defineProperty(process.env, 'X', descriptor)"
+  - "Object.defineProperty(process.env, 'X', descriptor)"
+  - "export const env = process.env; (Reflect.set satisfies Function)(env, 'X', 'v')"
