@@ -34,22 +34,46 @@ type AcpResumeCursorSession = Pick<
   | 'syncResumeCursor'
 >
 
-export function assertAcpOpenModelList(
+type AcpOpenModelListSource = {
+  launch: Pick<AcpStructuredLaunch, 'args' | 'cwd' | 'env'>
+  connection: Pick<AcpStructuredConnection, 'pid' | 'kept'>
+  signal: AbortSignal
+}
+
+export async function assertAcpOpenModelList(
   spec: Pick<AcpStructuredLaunch['spec'], 'agent' | 'dialect'>,
-  kept: boolean,
-  options: Pick<AcpStructuredOptions, 'read'>
-): void {
-  if (!kept && spec.dialect.needsModelList && options.read().models.length === 0) {
-    throw new AgentSessionStartFailure(
-      new Error(`${spec.agent} listed no models`),
-      'never',
-      agentSessionFailureFact('startFailed', {
-        detail: spec.dialect.emptyModelListMessage
-          ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
-          : undefined
-      })
-    )
+  options: Pick<AcpStructuredOptions, 'read'>,
+  source: AcpOpenModelListSource,
+  launchedAtMs?: number
+): Promise<void> {
+  if (source.connection.kept || !spec.dialect.needsModelList || options.read().models.length > 0) {
+    return
   }
+  const classifier = spec.dialect.classifyEmptyModelList
+  const signal = source.signal
+  const transient =
+    classifier !== undefined &&
+    !signal.aborted &&
+    (await classifier({
+      args: source.launch.args ?? [],
+      cwd: source.launch.cwd,
+      env: source.launch.env,
+      pid: source.connection.pid,
+      launchedAtMs,
+      signal
+    }).catch(() => null)) === 'transient' &&
+    !signal.aborted
+  throw new AgentSessionStartFailure(
+    new Error(`${spec.agent} listed no models`),
+    transient ? 'safe' : 'never',
+    agentSessionFailureFact('startFailed', {
+      detail: spec.dialect.emptyModelListMessage
+        ? providerDiagnostic(spec.dialect.emptyModelListMessage, 'person')
+        : undefined
+    }),
+    undefined,
+    transient ? 'bounded-jitter' : undefined
+  )
 }
 
 export async function completeAcpHandshakeLink(
@@ -63,6 +87,8 @@ export async function completeAcpHandshakeLink(
       'optionWriteTimeoutMs' | 'now' | 'mintLinkId' | 'logger'
     >
     signal: AbortSignal
+    /** When this child launched; the empty-list classifier ignores older logs. */
+    launchedAtMs?: number
   },
   started: AcpSessionStarted,
   takeover: Parameters<typeof buildAcpHandshakeLink>[0]['takeover']
@@ -74,7 +100,7 @@ export async function completeAcpHandshakeLink(
   if (started.kind === 'new' && launch.launchModel) {
     options.adoptLaunchModel(launch.launchModel)
   }
-  assertAcpOpenModelList(spec, kept, options)
+  await assertAcpOpenModelList(spec, options, input, input.launchedAtMs)
   const bound = {
     agent: spec.agent,
     timeoutMs: deps.optionWriteTimeoutMs ?? ACP_OPTION_WRITE_TIMEOUT_MS,

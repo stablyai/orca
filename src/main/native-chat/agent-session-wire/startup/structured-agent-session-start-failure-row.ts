@@ -12,6 +12,8 @@ import type { StructuredAgentSessionHostSession } from '../host/structured-agent
 import type { StructuredAgentSessionResumeOutcome } from './structured-agent-session-agent-start'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionWriteNoticeEnglish } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
 import { failedProviderChildStart } from '../host/structured-agent-session-provider-child'
 import { settleRestartSelection } from '../delivery/structured-agent-session-input-readiness'
@@ -174,4 +176,17 @@ export async function failedStructuredAgentSessionInputContinuation(
     })
   }
   return { kind: 'failed' as const, fence, outcome: { state: 'rejected' as const, ...words } }
+}
+
+export function failedStructuredAgentSessionStart(): Extract<
+  StructuredAgentSessionResumeOutcome,
+  { ok: false }
+> {
+  return {
+    ok: false,
+    refusal: refuseUnclassified(
+      'agent_session_owner_restart_failed',
+      agentSessionWriteNoticeEnglish(['restartFailed'])
+    )
+  }
 }

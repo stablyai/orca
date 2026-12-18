@@ -5,8 +5,6 @@ import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
 } from '../../../../shared/concurrency/abort-signal-reason'
-import { refuseUnclassified } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { agentSessionWriteNoticeEnglish } from '../../../../shared/agent-session/failures/agent-session-refusal-notice'
 import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
 import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionAttachContext } from '../acquisition/structured-agent-session-attach-context'
@@ -21,21 +19,22 @@ import {
   type StructuredAgentSessionStartFlightChild
 } from './structured-agent-session-start-flight'
 import { structuredAgentSessionStartReplay } from './structured-agent-session-start-replay'
-import {
-  isStructuredAgentSessionStartupContractBreach,
-  isStructuredAgentSessionStartupExpired
-} from './structured-agent-session-startup-attempt-contract'
-import type { AgentSessionStartFailure } from './structured-agent-session-start-failure'
 import type { AgentSessionAccountHome } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { refusedStructuredAgentSessionStart } from './structured-agent-session-start-eligibility'
 import {
+  failedStructuredAgentSessionStart,
   refusedStructuredAgentSessionStart as failedStart,
   recordStructuredAgentSessionStartFailure
 } from './structured-agent-session-start-failure-row'
 import { structuredAgentSessionStartFailure } from './structured-agent-session-failure-text'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
-import { providerChildExitProven } from '../host/structured-agent-session-provider-child'
 import { fallBackFromRefusedAuto } from './structured-agent-session-refused-auto-fallback'
+import {
+  stoppedStructuredAgentSessionStart,
+  structuredAgentSessionOpenFailure
+} from './structured-agent-session-open-failure'
+import { structuredAgentSessionStartRetryDelayMs } from './structured-agent-session-start-retry-delay'
+
+export { failedStructuredAgentSessionStart } from './structured-agent-session-start-failure-row'
 
 export function registerStructuredAgentSessionStart(
   context: StructuredAgentSessionAttachContext,
@@ -133,7 +132,10 @@ export function registerStructuredAgentSessionStart(
         }
         attempts.abandon(sessionId, attemptId)
         if (!fellBack) {
-          await waitForPromiseWithSignal(delay(100 * 2 ** number), acquire.signal)
+          await waitForPromiseWithSignal(
+            delay(structuredAgentSessionStartRetryDelayMs(result.retryBackoff, number)),
+            acquire.signal
+          )
           throwIfSignalAborted(acquire.signal)
         }
         // Rechecked here, where the next attempt starts, so the backoff cannot hide an account switch.
@@ -242,19 +244,6 @@ async function recordStructuredAgentSessionFlightFailure(
   )
 }
 
-export function failedStructuredAgentSessionStart(): Extract<
-  StructuredAgentSessionResumeOutcome,
-  { ok: false }
-> {
-  return {
-    ok: false,
-    refusal: refuseUnclassified(
-      'agent_session_owner_restart_failed',
-      agentSessionWriteNoticeEnglish(['restartFailed'])
-    )
-  }
-}
-
 export async function structuredAgentSessionStartStillQueued(
   session: Pick<StructuredAgentSessionHostSession, 'journal'> | undefined,
   startedFor: string | undefined
@@ -274,50 +263,4 @@ export async function structuredAgentSessionStartStillQueued(
         input?.unadmitted === true &&
         input.signal?.aborted !== true))
   )
-}
-
-/** A safe verdict replays only once this child's exit is proven; no verdict replays nothing. */
-function structuredAgentSessionOpenFailure(
-  session: Pick<StructuredAgentSessionHostSession, 'child' | 'lastEndedChild'> | undefined,
-  {
-    child,
-    failure
-  }: {
-    child: StructuredAgentSessionProviderChildIdentity | null
-    failure?: AgentSessionStartFailure
-  }
-): StructuredAgentSessionResumeOutcome {
-  const exitProven = providerChildExitProven(session, child)
-  // A verdict replayed at most once needs no exit proof to end as its own answer.
-  if (
-    !child ||
-    !failure ||
-    (failure.retry === 'safe' && !exitProven && failure.replayOnce === undefined)
-  ) {
-    return refusedStructuredAgentSessionStart(
-      'agent_session_ownership_unknown',
-      { reason: 'ownerUnproven' },
-      'The previous agent process could not be verified as stopped.'
-    )
-  }
-  return {
-    ...failedStructuredAgentSessionStart(),
-    startKey: child.generation,
-    failure: failure.fact,
-    ...(failure.replayOnce === undefined ? {} : { replayOnce: failure.replayOnce }),
-    retry: failure.retry === 'safe' && exitProven
-  }
-}
-
-/** The deadline keeps its own outcome; a broken adapter contract fails the start; anything else
- *  stopping it is cancellation. */
-function stoppedStructuredAgentSessionStart(
-  reason: unknown
-): Extract<StructuredAgentSessionResumeOutcome, { ok: false }> {
-  const base = failedStructuredAgentSessionStart()
-  return isStructuredAgentSessionStartupExpired(reason)
-    ? { ...base, expired: true }
-    : isStructuredAgentSessionStartupContractBreach(reason)
-      ? { ...base, failure: agentSessionFailureFact('providerStartFailed') }
-      : { ...base, aborted: true }
 }

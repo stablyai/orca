@@ -60,7 +60,7 @@ export class AntigravityOAuthNetworkError extends Error {
 
 export type AntigravityAcpLogTarget = { kind: 'file'; path: string } | { kind: 'dir'; path: string }
 
-function sanitizeNetworkCause(raw: string): string {
+export function sanitizeAntigravityNetworkCause(raw: string): string {
   const bounded = sliceAtCodeUnitLimit(raw, MAX_RAW_CAUSE_CHARS)
   const withoutPostUrl = bounded.replace(GO_POST_URL_ERROR_PREFIX, '')
   const plain = stripAnsiEscapeSequences(withoutPostUrl).replace(
@@ -79,19 +79,21 @@ function sanitizeNetworkCause(raw: string): string {
   return `${sliceAtCodeUnitLimit(redacted, MAX_DETAIL_CHARS - 1).trimEnd()}…`
 }
 
-/** Reads the latest agy ACP boot section in `text` for a Google OAuth token refresh network error. */
-export function parseAntigravityOAuthNetworkErrorFromLog(text: string): { detail: string } | null {
+/** Lines from agy's latest boot boundary on; an earlier boot cannot explain this launch. */
+export function latestAntigravityLogSectionLines(text: string): string[] {
   const lines = text.split(/\r?\n/)
-  let start = 0
   for (let index = lines.length - 1; index >= 0; index -= 1) {
     if (BOOT_BOUNDARY_LINE.test(lines[index]!)) {
-      start = index
-      break
+      return lines.slice(index)
     }
   }
+  return lines
+}
+
+/** Reads the latest agy ACP boot section in `text` for a Google OAuth token refresh network error. */
+export function parseAntigravityOAuthNetworkErrorFromLog(text: string): { detail: string } | null {
   let matched: string | null = null
-  for (let index = start; index < lines.length; index += 1) {
-    const line = lines[index]!
+  for (const line of latestAntigravityLogSectionLines(text)) {
     if (OAUTH_SUPERSEDED_LINE.test(line)) {
       matched = null
       continue
@@ -104,7 +106,7 @@ export function parseAntigravityOAuthNetworkErrorFromLog(text: string): { detail
   if (matched === null) {
     return null
   }
-  return { detail: sanitizeNetworkCause(matched) }
+  return { detail: sanitizeAntigravityNetworkCause(matched) }
 }
 
 function readGoFlagValue(
@@ -226,21 +228,24 @@ async function pickNewestLogFile(
   return newest?.path ?? null
 }
 
-/** Checks the launched `agy acp` server log for a Google OAuth token refresh network error. */
-export async function readAntigravityOAuthNetworkError(input: {
-  args: readonly string[]
-  cwd: string
-  env: Readonly<Record<string, string | undefined>>
-  pid?: number
-  launchedAtMs?: number
-  platform?: NodeJS.Platform
-}): Promise<{ detail: string } | null> {
+/** Reads the newest agy ACP server log for this launch, or an explicit `--log-file`. */
+export async function readAntigravityAcpLogText(
+  input: {
+    args: readonly string[]
+    cwd: string
+    env: Readonly<Record<string, string | undefined>>
+    pid?: number
+    launchedAtMs?: number
+    platform?: NodeJS.Platform
+  },
+  options: { requireLaunchProcess?: true } = {}
+): Promise<string | null> {
   const target = resolveAntigravityAcpLogTarget(input)
   const minMtimeMs =
     input.launchedAtMs === undefined ? undefined : input.launchedAtMs - LAUNCH_MTIME_GRACE_MS
   if (target.kind === 'file') {
     const tail = await readRegularLogTail(target.path, minMtimeMs)
-    return tail ? parseAntigravityOAuthNetworkErrorFromLog(tail.text) : null
+    return tail ? tail.text : null
   }
   const entries = await fs.readdir(target.path).catch(() => null)
   if (!entries) {
@@ -260,7 +265,7 @@ export async function readAntigravityOAuthNetworkError(input: {
       .slice(0, MAX_FALLBACK_LOG_STATS)
     chosen = await pickNewestLogFile(target.path, pidMatches, minMtimeMs)
   }
-  if (!chosen && minMtimeMs !== undefined) {
+  if (!chosen && minMtimeMs !== undefined && options.requireLaunchProcess !== true) {
     // Fallback when agy ran behind a shim/wrapper whose PID differs from agy's own PID.
     const recentCandidates = [...serverLogs].sort().toReversed().slice(0, MAX_FALLBACK_LOG_STATS)
     chosen = await pickNewestLogFile(target.path, recentCandidates, minMtimeMs)
@@ -269,7 +274,20 @@ export async function readAntigravityOAuthNetworkError(input: {
     return null
   }
   const tail = await readRegularLogTail(chosen)
-  return tail ? parseAntigravityOAuthNetworkErrorFromLog(tail.text) : null
+  return tail ? tail.text : null
+}
+
+/** Checks the launched `agy acp` server log for a Google OAuth token refresh network error. */
+export async function readAntigravityOAuthNetworkError(input: {
+  args: readonly string[]
+  cwd: string
+  env: Readonly<Record<string, string | undefined>>
+  pid?: number
+  launchedAtMs?: number
+  platform?: NodeJS.Platform
+}): Promise<{ detail: string } | null> {
+  const text = await readAntigravityAcpLogText(input)
+  return text ? parseAntigravityOAuthNetworkErrorFromLog(text) : null
 }
 
 /** Reclassifies an agy `-32000` error when its ACP log proves a Google OAuth refresh network error. */

@@ -1,5 +1,6 @@
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { appendFileSync, mkdirSync, utimesSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
@@ -15,7 +16,7 @@ import { StructuredAgentSessionAdapterRouter } from '../../native-chat/agent-ses
 import { StructuredAgentRegistry } from '../../native-chat/agent-session-wire/providers/structured-agent-registry'
 import { ANTIGRAVITY_LOST_MODELS_MESSAGE } from '../acp-dialects/antigravity-executor-error'
 import type { ModelInfo, SessionConfigOption } from '../generated/acp-protocol.generated'
-import { FakeAcpChild } from '../process/testing/acp-scripted-connection.test-fixture'
+import { FakeAcpChild, PID } from '../process/testing/acp-scripted-connection.test-fixture'
 import { AcpScriptedAgent } from '../process/testing/acp-scripted-agent.test-support'
 import { acpStructuredAgentDefinition } from './acp-structured-agent-definitions'
 import { AcpStructuredSessionAdapter } from './acp-structured-session-adapter'
@@ -24,6 +25,7 @@ import { resolveAcpLaunchResume } from './start/acp-session-reopen-failure'
 type StubOpenBehavior = {
   includeNeon?: boolean
   emptyCatalog?: boolean
+  logFailure?: 'loadCodeAssist-eof' | 'permission-denied'
   failResume?: boolean
   poisonOnPrompt?: number
   mediaBudgetOnPrompt?: number
@@ -198,6 +200,20 @@ async function createAntigravityRestartRig(input: {
     connect: (connectInput, options) => {
       const openIndex = openCount++
       const behavior = input.openBehavior(openIndex)
+      if (behavior.logFailure) {
+        const logDir = join(rigRef?.root ?? tmpdir(), '.gemini', 'antigravity-cli', 'log')
+        mkdirSync(logDir, { recursive: true })
+        const logFile = join(logDir, `acp-server-20261218_000000-${PID}.log`)
+        const cause =
+          behavior.logFailure === 'loadCodeAssist-eof'
+            ? 'Post "https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist": EOF'
+            : 'PERMISSION_DENIED (code 403)'
+        appendFileSync(
+          logFile,
+          `I1218 02:04:31.000000       1 serve.go:30] Starting ACP server (pid 1)\nE1218 02:04:32.368304     205 errorreport.go:287] failed to resolve user tier from LoadCodeAssist: ${cause}\n`
+        )
+        utimesSync(logFile, new Date(2_000_000_000_000), new Date(2_000_000_000_000))
+      }
       const includeNeon = behavior.includeNeon ?? false
       const live = {
         sessionId: '',
@@ -702,6 +718,55 @@ describe('Antigravity keeps chat model across session restarts', () => {
         })
       })
     )
+  })
+
+  it('retries a transient loadCodeAssist empty catalog with a fresh agy and sends the first message once', async () => {
+    const chat = await createAntigravityRestartRig({
+      openBehavior: (openIndex) =>
+        openIndex < 2 ? { emptyCatalog: true, logFailure: 'loadCodeAssist-eof' } : {}
+    })
+
+    await chat.sendAndComplete('First message after transient EOF')
+    expect(chat.agents).toHaveLength(3)
+    const [, failed, started] = chat.agents
+    for (const refused of [chat.agents[0]!, failed!]) {
+      expect(refused.frames.some(({ method }) => method === 'session/prompt')).toBe(false)
+    }
+    expect(failed!.frames.filter(({ method }) => method === 'session/new')).toHaveLength(1)
+    expect(started!.frames.filter(({ method }) => method === 'session/new')).toHaveLength(1)
+    const prompts = started!.frames.filter(({ method }) => method === 'session/prompt')
+    expect(prompts).toHaveLength(1)
+    expect(prompts[0]!.params).toMatchObject({
+      prompt: [{ type: 'text', text: 'First message after transient EOF' }]
+    })
+    expect(chat.promptExecutions).toEqual([expect.objectContaining({ openIndex: 2 })])
+  })
+
+  it('does not retry a permanent or permission-denied empty catalog on a new chat', async () => {
+    for (const [logFailure, label] of [
+      [undefined, 'permanent'],
+      ['permission-denied', 'permission']
+    ] as const) {
+      const chat = await createAntigravityRestartRig({
+        openBehavior: () => ({ emptyCatalog: true, ...(logFailure ? { logFailure } : {}) })
+      })
+      const { items } = await chat.sendExpectReturned(`First message ${label} empty catalog`)
+      expect(chat.agents).toHaveLength(2)
+      expect(chat.agents[0]!.frames.some(({ method }) => method === 'session/prompt')).toBe(false)
+      expect(chat.promptExecutions).toHaveLength(0)
+      expect(items).toContainEqual(
+        expect.objectContaining({
+          body: expect.objectContaining({
+            kind: 'status',
+            tone: 'error',
+            failure: {
+              kind: 'startFailed',
+              detail: { text: ANTIGRAVITY_LOST_MODELS_MESSAGE, audience: 'person' }
+            }
+          })
+        })
+      )
+    }
   })
 
   it('old data: chats with historical mcp-servers-changed in lossKeys keep their model on later reopens and do not strip unlisted pinned models', async () => {

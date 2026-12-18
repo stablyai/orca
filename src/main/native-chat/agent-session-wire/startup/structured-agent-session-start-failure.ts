@@ -44,6 +44,10 @@ export type AgentSessionStartAnswer = (
 /** The closed names of start verdicts a send's start may replay once: logged, never free text. */
 export type AgentSessionStartReplayKey = 'claude-no-login'
 
+/** Host backoff between start attempts when a verdict asks for it; absent keeps the original
+ *  100ms·2ⁿ schedule. */
+export type AgentSessionStartRetryBackoff = 'bounded-jitter'
+
 export class AgentSessionStartFailure extends Error {
   readonly fact: SubmissionRejectionFact
 
@@ -53,7 +57,8 @@ export class AgentSessionStartFailure extends Error {
     cause: unknown,
     readonly retry: AgentSessionStartRetry,
     fact?: SubmissionRejectionFact,
-    readonly replayOnce?: AgentSessionStartReplayKey
+    readonly replayOnce?: AgentSessionStartReplayKey,
+    readonly retryBackoff?: AgentSessionStartRetryBackoff
   ) {
     super(cause instanceof Error ? cause.message : String(cause), { cause })
     this.name = 'AgentSessionStartFailure'

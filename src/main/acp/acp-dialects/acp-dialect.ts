@@ -19,12 +19,12 @@ import type {
 import type { ProviderTimelineRequestBody } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import type { AcpAgentError } from '../transport/acp-errors'
 import type { AcpHiddenCommands } from './acp-context-report-dialect'
+import type { AcpEmptyModelListClassifier } from '../launch/acp-empty-model-list'
 import type { AcpSessionSteering } from './acp-steering-dialect'
 import type {
   StructuredAgentListedSelection,
   StructuredAgentSwitchedEffort
 } from '../../native-chat/agent-session-wire/providers/structured-agent-definition'
-import type { AgentSessionModelOption } from '../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type {
   AvailableCommand,
   ClientCapabilities,
@@ -37,6 +37,9 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import type { AcpAdvertisedEfforts } from './acp-advertised-efforts'
+
+export type { AcpAdvertisedEfforts }
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -44,16 +47,6 @@ export const pendingAcpResolution = {
   resolvedBy: null,
   resolvedAt: null
 } as const
-
-export type AcpAdvertisedEfforts = Pick<
-  AgentSessionModelOption,
-  | 'efforts'
-  | 'chatEfforts'
-  | 'effortsKnown'
-  | 'defaultEffort'
-  | 'declaredDefaultEffort'
-  | 'levelVariants'
->
 
 type AcpListedModel = { id: string; label: string; description?: string }
 export type AcpListedModelChoice = AcpListedModel & { levelVariants?: true }
@@ -244,6 +237,8 @@ export type AcpDialect = AcpHiddenCommands & {
   needsModelList?: true
   /** User-facing detail when `needsModelList` rejects an open with no models. */
   emptyModelListMessage?: string
+  /** Classifies an open whose model list came back empty: `transient` lets the host retry the start. */
+  classifyEmptyModelList?: AcpEmptyModelListClassifier
   /** Model listing switches models to learn each one's effort menu: every model, or only demanded ones. */
   probesModelEfforts?: 'eager' | 'on-demand'
   /** Reversible mapping between DSH-like empty wire effort values and Orca's nonempty option ids. */
