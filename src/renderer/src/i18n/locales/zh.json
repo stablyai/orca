@@ -29691,6 +29691,7 @@
       "alreadyPairedUnreadable": "此服务器已作为“{{name}}”配对，但此版本的 Orca 无法读取其已保存的设置",
       "nameTaken": "名为“{{name}}”的服务器已存在",
       "idNeedsNewerOrca": "具有此 ID 的服务器已存在，其格式需要更新版本的 Orca",
+      "localCheckFailed": "Orca 无法检查已保存的服务器。请检查本地设置存储并重试",
       "hostSaveFailed": "Orca 已验证主机，但无法保存。请检查本地设置存储并重试",
       "repairSaveFailed": "Orca 已验证服务器，但无法保存新的配对。请检查本地设置存储并重试",
       "repairCloudWorkspace": "此服务器属于一个云工作区，该工作区恢复运行时会再次与其配对"

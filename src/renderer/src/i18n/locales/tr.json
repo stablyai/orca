@@ -29725,6 +29725,7 @@
       "alreadyPairedUnreadable": "Bu sunucu zaten \"{{name}}\" olarak eşleştirilmiş, ancak sunucunun kayıtlı ayarları Orca'nın bu sürümünde okunamıyor.",
       "nameTaken": "\"{{name}}\" adlı bir sunucu zaten var.",
       "idNeedsNewerOrca": "Bu kimliğe sahip bir sunucu, Orca'nın daha yeni bir sürümünü gerektiren bir biçimde zaten var.",
+      "localCheckFailed": "Orca kayıtlı sunucuları kontrol edemedi. Yerel ayar depolamasını kontrol edip yeniden deneyin.",
       "hostSaveFailed": "Orca sunucuyu doğruladı ancak sunucu kaydedilemedi. Yerel ayar depolamasını kontrol edip yeniden deneyin.",
       "repairSaveFailed": "Orca sunucuyu doğruladı ancak yeni eşleştirme kaydedilemedi. Yerel ayar depolamasını kontrol edip yeniden deneyin.",
       "repairCloudWorkspace": "Bu sunucu, devam ettirildiğinde onu yeniden eşleştiren bir bulut çalışma alanına ait."

@@ -119,6 +119,11 @@ const COPY: Record<RemoteServerPairingFailureCode, (name: string | null) => stri
       'runtime.remoteServerPairingErrors.idNeedsNewerOrca',
       REMOTE_SERVER_PAIRING_FAILURE_COPY.idNeedsNewerOrca
     ),
+  localCheckFailed: () =>
+    translate(
+      'runtime.remoteServerPairingErrors.localCheckFailed',
+      REMOTE_SERVER_PAIRING_FAILURE_COPY.localCheckFailed
+    ),
   hostSaveFailed: () =>
     translate(
       'runtime.remoteServerPairingErrors.hostSaveFailed',

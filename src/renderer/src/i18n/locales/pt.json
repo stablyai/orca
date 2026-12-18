@@ -30256,6 +30256,7 @@
       "alreadyPairedUnreadable": "Este servidor já está pareado como \"{{name}}\", mas esta versão do Orca não consegue ler as configurações salvas.",
       "nameTaken": "Já existe um servidor chamado \"{{name}}\".",
       "idNeedsNewerOrca": "Já existe um servidor com este ID em um formato que exige uma versão mais recente do Orca.",
+      "localCheckFailed": "O Orca não conseguiu verificar os servidores salvos. Verifique o armazenamento local de configurações e tente novamente.",
       "hostSaveFailed": "O Orca verificou o host, mas não conseguiu salvá-lo. Verifique o armazenamento local de configurações e tente novamente.",
       "repairSaveFailed": "O Orca verificou o servidor, mas não conseguiu salvar o novo pareamento. Verifique o armazenamento local de configurações e tente novamente.",
       "repairCloudWorkspace": "Este servidor pertence a um espaço de trabalho na nuvem, que o pareia novamente ao ser retomado."

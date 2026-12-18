@@ -30328,6 +30328,7 @@
       "alreadyPairedUnreadable": "Este servidor ya está emparejado como \"{{name}}\", pero esta versión de Orca no puede leer sus ajustes guardados.",
       "nameTaken": "Ya existe un servidor llamado \"{{name}}\".",
       "idNeedsNewerOrca": "Ya existe un servidor con este ID en un formato que requiere una versión más reciente de Orca.",
+      "localCheckFailed": "Orca no pudo comprobar los servidores guardados. Comprueba el almacenamiento local de ajustes y vuelve a intentarlo.",
       "hostSaveFailed": "Orca verificó el host, pero no pudo guardarlo. Comprueba el almacenamiento local de ajustes y vuelve a intentarlo.",
       "repairSaveFailed": "Orca verificó el servidor, pero no pudo guardar el nuevo emparejamiento. Comprueba el almacenamiento local de ajustes y vuelve a intentarlo.",
       "repairCloudWorkspace": "Este servidor pertenece a un espacio de trabajo en la nube, que lo vuelve a emparejar al reanudarse."

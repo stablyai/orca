@@ -57,11 +57,13 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
       : 'Choose a local name with --name <name> and supply the server pairing code with --pairing-code <code>.'
     const name = getRequiredStringFlag(flags, 'name', usage)
     refuseReservedEnvironmentName(name)
-    const pairingCode = await exchangeCliPairingCode(
-      getRequiredStringFlag(flags, 'pairing-code', usage)
-    )
+    const userDataPath = getDefaultUserDataPath()
+    const pairingCode = await exchangeCliPairingCode(userDataPath, {
+      name,
+      pairingCode: getRequiredStringFlag(flags, 'pairing-code', usage)
+    })
     const environment = redactRuntimeEnvironment(
-      await addEnvironmentFromPairingCode(getDefaultUserDataPath(), {
+      await addEnvironmentFromPairingCode(userDataPath, {
         name,
         pairingCode
       })

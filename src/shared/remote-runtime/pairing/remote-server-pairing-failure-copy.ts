@@ -31,6 +31,8 @@ export const REMOTE_SERVER_PAIRING_FAILURE_COPY = {
   nameTaken: 'A server named "{{name}}" already exists.',
   idNeedsNewerOrca:
     'A server with this id already exists in a format that needs a newer version of Orca.',
+  localCheckFailed:
+    'Orca could not check saved servers. Check local settings storage and try again.',
   hostSaveFailed:
     'Orca verified the host but could not save it. Check local settings storage and try again.',
   repairSaveFailed:

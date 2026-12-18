@@ -29789,6 +29789,7 @@
       "alreadyPairedUnreadable": "이 서버는 이미 \"{{name}}\"(으)로 페어링되어 있지만 이 버전의 Orca에서는 저장된 설정을 읽을 수 없습니다.",
       "nameTaken": "\"{{name}}\" 이름의 서버가 이미 있습니다.",
       "idNeedsNewerOrca": "이 ID의 서버가 더 최신 버전의 Orca가 필요한 형식으로 이미 존재합니다.",
+      "localCheckFailed": "Orca가 저장된 서버를 확인하지 못했습니다. 로컬 설정 저장소를 확인한 후 다시 시도하세요.",
       "hostSaveFailed": "Orca가 호스트를 확인했지만 저장하지 못했습니다. 로컬 설정 저장소를 확인한 후 다시 시도하세요.",
       "repairSaveFailed": "Orca가 서버를 확인했지만 새 페어링을 저장하지 못했습니다. 로컬 설정 저장소를 확인한 후 다시 시도하세요.",
       "repairCloudWorkspace": "이 서버는 클라우드 워크스페이스에 속해 있으며 워크스페이스가 재개되면 다시 페어링됩니다."

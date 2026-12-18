@@ -1,6 +1,7 @@
 import { pairedRuntimeConnectionFromOffer } from '../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   addOrUpdateEnvironmentFromPairingCode,
+  parseRemotePairingCode,
   resolveEnvironment,
   updateEnvironmentFromPairingCode
 } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
@@ -43,8 +44,12 @@ type VerifiedPairingCode = {
 
 /** Proves a pairing link reaches a compatible host that accepts it, without saving anything. */
 async function verifyPairingCode(
+  userDataPath: string,
   pairingCode: string,
-  allowLoopback: boolean | undefined
+  allowLoopback: boolean | undefined,
+  preflight:
+    | { kind: 'addOrUpdate'; name: string }
+    | { kind: 'repair'; selector: string; hostKey: string }
 ): Promise<VerifiedPairingCode | RemotePairingFailure> {
   const parsed = parseHostAccessLink(pairingCode)
   if (!parsed.ok) {
@@ -56,6 +61,20 @@ async function verifyPairingCode(
       kind: 'host-unreachable',
       message: 'This access link points back to this device.'
     }
+  }
+  // Host key persists across restarts; runtimeId does not.
+  if (preflight.kind === 'repair' && parsed.value.pairing.publicKeyB64 !== preflight.hostKey) {
+    return {
+      ok: false,
+      kind: 'different-server',
+      message: 'This pairing link is for a different server.'
+    }
+  }
+  // Even the first status probe activates a pending link on the host. Recheck these guards at save.
+  try {
+    await parseRemotePairingCode(userDataPath, pairingCode, preflight)
+  } catch (error) {
+    return pairingSaveFailure(error, 'localCheckFailed')
   }
   try {
     const response = await sendRemoteRuntimeRequestOnSocket<RuntimeStatus>(
@@ -95,7 +114,10 @@ export async function verifyAndAddRuntimeEnvironmentFromPairingCode(
   userDataPath: string,
   args: VerifyAndAddRuntimeEnvironmentArgs
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
-  const verified = await verifyPairingCode(args.pairingCode, args.allowLoopback)
+  const verified = await verifyPairingCode(userDataPath, args.pairingCode, args.allowLoopback, {
+    kind: 'addOrUpdate',
+    name: args.name
+  })
   if (!verified.ok) {
     return verified
   }
@@ -132,25 +154,30 @@ export async function verifyAndRepairRuntimeEnvironmentFromPairingCode(
   userDataPath: string,
   args: { selector: string; pairingCode: string }
 ): Promise<VerifyAndAddRuntimeEnvironmentResult> {
-  const existing = await resolveEnvironment(userDataPath, args.selector)
-  if (isEphemeralVmRuntimeEnvironment(existing)) {
-    return pairingSaveFailure(null, 'repairCloudWorkspace')
+  let existing: Awaited<ReturnType<typeof resolveEnvironment>>
+  let hostKey: string
+  try {
+    existing = await resolveEnvironment(userDataPath, args.selector)
+    if (isEphemeralVmRuntimeEnvironment(existing)) {
+      return pairingSaveFailure(null, 'repairCloudWorkspace')
+    }
+    hostKey = getPreferredPairingOffer(existing).publicKeyB64
+  } catch (error) {
+    return pairingSaveFailure(error, 'localCheckFailed')
   }
   // SSH tunnel pairings legitimately use loopback links.
   const verified = await verifyPairingCode(
+    userDataPath,
     args.pairingCode,
-    existing.connectionDependency === 'ssh-tunnel'
+    existing.connectionDependency === 'ssh-tunnel',
+    {
+      kind: 'repair',
+      selector: existing.id,
+      hostKey
+    }
   )
   if (!verified.ok) {
     return verified
-  }
-  // Host key persists across restarts; runtimeId does not.
-  if (verified.link.pairing.publicKeyB64 !== getPreferredPairingOffer(existing).publicKeyB64) {
-    return {
-      ok: false,
-      kind: 'different-server',
-      message: 'This pairing link is for a different server.'
-    }
   }
   const pairingCode = await exchangeRemotePairingTicket({
     pairingCode: args.pairingCode,

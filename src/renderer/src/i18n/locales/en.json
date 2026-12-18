@@ -30096,6 +30096,7 @@
       "alreadyPairedUnreadable": "This server is already paired as \"{{name}}\", whose saved settings this version of Orca cannot read.",
       "nameTaken": "A server named \"{{name}}\" already exists.",
       "idNeedsNewerOrca": "A server with this id already exists in a format that needs a newer version of Orca.",
+      "localCheckFailed": "Orca could not check saved servers. Check local settings storage and try again.",
       "hostSaveFailed": "Orca verified the host but could not save it. Check local settings storage and try again.",
       "repairSaveFailed": "Orca verified the server but could not save the new pairing. Check local settings storage and try again.",
       "repairCloudWorkspace": "This server belongs to a cloud workspace, which pairs it again when it resumes."
