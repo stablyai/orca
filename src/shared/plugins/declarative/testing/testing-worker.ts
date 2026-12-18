@@ -82,7 +82,10 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
     hostCall: (method, params) => host.worker.call(method, params),
     postToPanels: (post) => void posts.push(post),
     log: (message) => void logs.push(message),
-    grantedCapabilities: host.capabilities
+    grantedCapabilities: host.capabilities,
+    // As the mock host: the plugin under test is a development plugin, so `host.has` answers for
+    // proposed methods and a feature-detecting worker tests the path it takes in `orca plugin dev`.
+    allowProposed: true
   })
   // A panel's storage or settings write reaches the worker's `onDidChange`, as in Orca.
   const stopListening = host.onDataChange((area, key) => {

@@ -38,6 +38,13 @@ export const AgentSendParams = lazyZodSchema(() =>
   })
 )
 
+/** `agent.clear` and `agent.compact`: the chat's own /clear or /compact. */
+export const AgentConversationCommandParams = lazyZodSchema(() =>
+  z.object({
+    id: requiredString('Missing agent ID')
+  })
+)
+
 export const AgentWaitParams = lazyZodSchema(() =>
   z.object({
     requestId: z

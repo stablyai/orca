@@ -26,3 +26,18 @@ describe('commands.register', () => {
     )
   })
 })
+
+describe('mountWorker', () => {
+  it("answers host.has for proposed methods, as Orca does for a development plugin's worker", async () => {
+    let detected: boolean | undefined
+    await mountWorker(
+      {
+        default(orca: PluginWorkerOrcaApi) {
+          detected = orca.host.has('agent.clear')
+        }
+      },
+      { host: createMockHost({}, ['agent:control']), events: [], commands: [], hooks: [] }
+    )
+    expect(detected).toBe(true)
+  })
+})

@@ -15085,6 +15085,7 @@
             "terminalRead": "Read the output of your terminals, including SSH",
             "workspaceWrite": "Open your workspaces and files, and run built-in commands",
             "agentLaunch": "Start agents in your workspaces, including SSH",
+            "agentControl": "Clear your chat agents' conversations when they are idle, and compact them, as /clear and /compact do; a working chat queues a compact behind its turn",
             "appearanceWrite": "Publish and select desktop application, editor and terminal colors",
             "workspaceCreate": "Create workspaces (new Git branches and worktrees) in your projects, local and SSH; a project's setup script runs as its settings say",
             "automationRead": "Read your automations: their names, prompts, agents, projects, workspaces and schedules",

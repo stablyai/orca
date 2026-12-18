@@ -138,10 +138,13 @@ export async function performSend(
     source?: AgentSessionMessageSource
     options?: Readonly<Record<string, string>>
     selection?: Readonly<Record<string, string>>
+    /** Runs in the journal lane right before the submission commits; a throw refuses the send. */
+    admitting?: () => void
   },
   userClient?: 'desktop' | 'mobile',
   telemetryOwnerKey?: string
 ): Promise<TurnOutcome<AgentSessionSendResult>> {
+  const { admitting, ...fields } = input
   const existing = await ctx.journal.reads.submission(input.clientMessageId)
   if (existing && existing.payloadFingerprint !== input.payloadFingerprint) {
     return invalid(
@@ -159,6 +162,7 @@ export async function performSend(
   if ('refusal' in captured) {
     return { ok: false, refusal: captured.refusal }
   }
+  let refused: { error: unknown } | undefined
   try {
     if (!input.body.command) {
       rememberNativeChatPrompt(
@@ -170,24 +174,35 @@ export async function performSend(
       )
     }
     const submission = {
-      ...input,
+      ...fields,
       options: captured.options,
       fence: ctx.fence,
       handoverRecorded: true as const
     }
     const sending = ctx.journal.holdSending()
     try {
-      await (ctx.forkInstall
-        ? ctx.journal.write({ kind: 'submission', input: submission }, () => ({
-            receipt: ctx.operationReceipt,
-            forkInstall: ctx.forkInstall
-          }))
+      await (ctx.forkInstall || admitting
+        ? ctx.journal.write({ kind: 'submission', input: submission }, () => {
+            try {
+              admitting?.()
+            } catch (error) {
+              refused = { error }
+              throw error
+            }
+            return {
+              receipt: ctx.operationReceipt,
+              ...(ctx.forkInstall ? { forkInstall: ctx.forkInstall } : {})
+            }
+          })
         : ctx.journal.appendSubmission(submission, undefined, ctx.operationReceipt))
     } finally {
       sending()
     }
   } catch (error) {
     forgetNativeChatPrompt(ctx.journal, input.clientMessageId)
+    if (refused) {
+      throw refused.error
+    }
     return agentSessionAdmissionWriteRefusal(ctx, error)
   }
   return {

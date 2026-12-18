@@ -76,7 +76,9 @@ export const AGENT_CONVERSATION_REFUSAL_CODES = {
   unavailable: 'agent_unavailable',
   noTranscript: 'agent_no_transcript',
   terminalUnsupported: 'agent_terminal_unsupported',
-  sendUnkeyed: 'agent_send_unkeyed'
+  sendUnkeyed: 'agent_send_unkeyed',
+  commandUnsupported: 'agent_command_unsupported',
+  commandFailed: 'agent_command_failed'
 } as const
 
 export const AGENT_WAIT_DEFAULT_MS = 60_000
@@ -133,3 +135,23 @@ export type AgentWaitVerdict =
     }
   | { status: 'fenced'; reason: string }
   | { status: 'refused'; reason: string; message?: string }
+
+/** `orca agent clear|compact`. `done` states: `completed`, a clear that committed; `started`, a
+ *  compaction the agent took, which finishes later in the chat; `queued`, a compaction queued behind
+ *  the chat's working turn, as its composer queues one; `unknown`, taken but not yet confirmed to
+ *  run. `refused`: nothing in the conversation changed (busy, a pending prompt, no /compact, or the
+ *  agent rejected the command). */
+export type AgentConversationCommandResult =
+  | {
+      status: 'done'
+      orcaSessionId: string
+      command: 'clear' | 'compact'
+      state: 'completed' | 'started' | 'queued' | 'unknown'
+    }
+  | {
+      status: 'refused'
+      orcaSessionId: string
+      command: 'clear' | 'compact'
+      code: string
+      message: string
+    }
