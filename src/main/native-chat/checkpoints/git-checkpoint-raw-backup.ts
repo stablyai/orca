@@ -1,7 +1,7 @@
 import { isUtf8 } from 'node:buffer'
-import { lstat, mkdir, readlink, rename, rm, symlink } from 'node:fs/promises'
+import { link, lstat, mkdir, readlink, rename, rm, symlink, unlink } from 'node:fs/promises'
 import path from 'node:path'
-import { isAbsentFsError } from './git-checkpoint-attributes-guard'
+import { statIfPresent } from './git-checkpoint-attributes-guard'
 import {
   createBackupDirectory,
   restoreBackupFile,
@@ -46,6 +46,7 @@ export class RawWorkspaceBackup {
   private readonly entries = new Map<string, BackupEntry>()
   private readonly verified = new Set<string>()
   private counter = 0
+  private checkedLinks = false
 
   private constructor(
     private readonly directory: Awaited<ReturnType<typeof createBackupDirectory>>,
@@ -105,13 +106,9 @@ export class RawWorkspaceBackup {
       this.entries.set(hostPath, { ...loc, kind: 'absent' })
       return
     }
-    let info: Awaited<ReturnType<typeof lstat>>
-    try {
-      info = await lstat(hostPath, { bigint: true })
-    } catch (error) {
-      if (isAbsentFsError(error)) {
-        await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
-      }
+    const info = await statIfPresent(hostPath)
+    if (!info) {
+      await this.captureBlockingAncestor(baseDir, relPath, wslDistro)
       this.entries.set(hostPath, { ...loc, kind: 'absent' })
       return
     }
@@ -203,22 +200,28 @@ export class RawWorkspaceBackup {
       commitOid,
       expectedBlobOid
     }
-    await this.directory.record([moved], 'plan')
+    const plan = await this.directory.record([moved], 'plan')
     await this.verifyTarget(resolved, 'move')
-    let info: Awaited<ReturnType<typeof lstat>>
-    try {
-      info = await lstat(hostPath, { bigint: true })
-    } catch (error) {
-      if (isAbsentFsError(error)) {
-        return 'missing'
-      }
-      throw error
+    const info = await statIfPresent(hostPath)
+    if (!info) {
+      return 'missing'
     }
     if (
       approvedDir &&
       (!info.isDirectory() || `${info.dev}:${info.ino}` !== approvedDir.rootIdentity)
     ) {
       throw new Error(`Refused to move replaced directory during restore: ${relPath}`)
+    }
+    // A same-volume rename can succeed where exclusive rollback via link would fail.
+    if (info.isFile() && !this.checkedLinks && plan) {
+      await link(plan, `${plan}.check`)
+      await unlink(`${plan}.check`)
+      this.checkedLinks = true
+      await this.verifyTarget(resolved, 'move')
+      const current = await lstat(hostPath, { bigint: true })
+      if (current.ino !== info.ino || current.ctimeNs !== info.ctimeNs || !current.isFile()) {
+        throw new Error(`Untracked file changed before rewind: ${relPath}`)
+      }
     }
     // Use the filesystem's own clock. NTFS file times can run ahead of Date.now().
     if (!expectedBlobOid && info.isFile() && info.mtimeNs > this.directory.startedAt) {
@@ -281,23 +284,24 @@ export class RawWorkspaceBackup {
             `Skipped rollback for unproven/concurrently modified path: ${entry.hostPath}`
           )
         }
-        await this.verifyTarget(entry)
+        const verifyTarget = () => this.verifyTarget(entry)
+        await verifyTarget()
         if (entry.kind === 'absent') {
           await rm(entry.hostPath, { recursive: true, force: true })
           continue
         }
         if (entry.kind === 'file') {
-          await restoreBackupFile(entry, () => this.verifyTarget(entry))
+          await restoreBackupFile(entry, verifyTarget)
           continue
         }
         await mkdir(path.dirname(entry.hostPath), { recursive: true })
-        await this.verifyTarget(entry)
+        await verifyTarget()
         if (verdict === 'overwrite') {
           await rm(entry.hostPath, { recursive: !!entry.blockingAncestor, force: true })
-          await this.verifyTarget(entry)
+          await verifyTarget()
         }
         await (entry.kind === 'moved'
-          ? restoreMovedPath(entry.backupPath, entry.hostPath)
+          ? restoreMovedPath(entry, verifyTarget)
           : symlink(entry.target, entry.hostPath))
       } catch (error) {
         pending.push(entry)

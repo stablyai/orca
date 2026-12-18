@@ -81,6 +81,42 @@ it('recovers original bytes after Git goes offline but never through a redirecte
   expect(await readFile(path.join(api, 'file'), 'utf8')).toBe('api edits')
 })
 
+it('ignores the outer checkout only when the nested Git marker is missing', async () => {
+  const root = await realpath(await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-')))
+  roots.push(root)
+  const cwd = path.join(root, 'lib')
+  const marker = path.join(cwd, '.git')
+  const file = path.join(cwd, 'file')
+  await promisify(execFile)('git', ['init', '--quiet', root])
+  await promisify(execFile)('git', [
+    'init',
+    '--quiet',
+    '--separate-git-dir',
+    path.join(root, 'admin'),
+    cwd
+  ])
+  if (!(await hasStableFolderIdentity(await lstat(cwd, { bigint: true })))) {
+    return
+  }
+  const ref = `refs/orca/test${await checkpointDirectorySuffix({ cwd })}`
+  const backup = await RawWorkspaceBackup.create(
+    root,
+    'op',
+    await verifyCheckpointDirectory({ cwd }, ref)
+  )
+  await writeFile(file, 'edits')
+  await backup.capturePath(cwd, 'file', null, checkpointBlob)
+  await backup.verifyPreRestoreUnchanged()
+  await writeFile(file, 'checkpoint')
+  await rename(marker, path.join(root, 'offline'))
+  await writeFile(marker, 'gitdir: ../unknown\n')
+  expect((await backup.rollback()).failed).toBe(1)
+  expect(await readFile(file, 'utf8')).toBe('checkpoint')
+  await rm(marker)
+  expect((await backup.rollback()).failed).toBe(0)
+  expect(await readFile(file, 'utf8')).toBe('edits')
+})
+
 it('leaves the untracked file in place when its recovery map cannot be saved', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'orca-raw-backup-'))
   roots.push(root)

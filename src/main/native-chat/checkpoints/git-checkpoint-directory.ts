@@ -16,12 +16,14 @@ import { dirname, join } from 'node:path'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import { findEnclosingGitDir } from '../../git/source-control/resolve-git-dir'
+import { statIfPresent } from './git-checkpoint-attributes-guard'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import {
   canSafelyOverwriteForRollback,
   copyFileNoFollow,
   type RollbackCandidateEntry
 } from './git-checkpoint-file-identity'
+import { isHostPathContainedIn } from './git-checkpoint-path-containment'
 import { resolveCheckpointCommit } from './git-checkpoint-repo-probe'
 import { listPopulatedSubmodules } from './git-checkpoint-restore-inspect'
 import { preflightSubmoduleCheckpoints } from './git-checkpoint-restore-preflight'
@@ -70,11 +72,13 @@ export async function createBackupDirectory(parent: string, operationId: string)
     }
     await verify()
     const name = phase === 'pending' ? 'recovery.json' : `recovery-${++batch}.json`
-    await writeFile(join(dir, name), JSON.stringify(entries), {
+    const file = join(dir, name)
+    await writeFile(file, JSON.stringify(entries), {
       flag: 'wx',
       mode: 0o600,
       flush: true
     })
+    return file
   }
   const cleanup = async () => {
     await verify()
@@ -87,8 +91,16 @@ function logCleanupFailure(error: unknown) {
   console.warn('Failed to remove temporary rewind files', error)
 }
 
-export async function restoreMovedPath(backupPath: string, hostPath: string) {
+export async function restoreMovedPath(
+  entry: RollbackCandidateEntry & { backupPath: string },
+  verifyTarget: () => Promise<void>
+) {
+  const { backupPath, hostPath } = entry
   const info = await lstat(backupPath)
+  // Removing a read-only backup link on Windows can also clear the original's read-only flag.
+  if (process.platform === 'win32' && info.isFile() && !(info.mode & 0o200)) {
+    return restoreBackupFile({ ...entry, mode: info.mode & 0o7777 }, verifyTarget)
+  }
   if (info.isDirectory() || (process.platform === 'win32' && info.isSymbolicLink())) {
     // POSIX rename can replace an empty directory. Claim the name first.
     if (process.platform !== 'win32') {
@@ -112,22 +124,35 @@ export async function restoreBackupFile(
   verifyTarget: () => Promise<void>
 ) {
   const stage = await createBackupDirectory(dirname(entry.hostPath), 'stage')
+  const file = join(stage.dir, 'file')
+  let published = false
+  const cleanup = () => stage.cleanup().catch(logCleanupFailure)
   try {
-    const file = join(stage.dir, 'file')
-    await copyFileNoFollow(entry.backupPath, file, entry.mode)
-    // Refuse filesystems without hard links before removing the current file.
-    await link(file, join(stage.dir, 'check'))
-    await verifyTarget()
-    if ((await canSafelyOverwriteForRollback(entry)) !== 'overwrite') {
-      throw new Error(`Rollback target changed while preparing the file: ${entry.hostPath}`)
-    }
-    await verifyTarget()
-    await rm(entry.hostPath, { recursive: true, force: true })
-    await stage.verify()
-    await verifyTarget()
-    await link(file, entry.hostPath)
+    await copyFileNoFollow(entry.backupPath, file, async (handle) => {
+      await handle.chmod(entry.mode)
+      await handle.sync()
+      if (entry.kind !== 'moved') {
+        // Refuse filesystems without hard links before removing the current file.
+        await link(file, join(stage.dir, 'check'))
+        await verifyTarget()
+        if ((await canSafelyOverwriteForRollback(entry)) !== 'overwrite') {
+          throw new Error(`Rollback target changed while preparing the file: ${entry.hostPath}`)
+        }
+        await verifyTarget()
+        await rm(entry.hostPath, { recursive: !!entry.blockingAncestor, force: true })
+      }
+      await stage.verify()
+      await verifyTarget()
+      await link(file, entry.hostPath)
+      published = true
+      await cleanup()
+      // Windows cleanup can make a read-only hard link writable.
+      await handle.chmod(entry.mode)
+    })
   } finally {
-    await stage.cleanup().catch(logCleanupFailure)
+    if (!published) {
+      await cleanup()
+    }
   }
 }
 
@@ -141,7 +166,7 @@ async function stableDirectory(dir: string) {
 
 // The chat directory can survive a replacement of its enclosing checkout or Git metadata.
 async function checkoutIdentity(cwd: string, savedRoot: string | null = null) {
-  const [physical, repo, folder] = await Promise.all([
+  const [physical, found, folder] = await Promise.all([
     realpath(cwd),
     findEnclosingGitDir(cwd),
     stableDirectory(cwd)
@@ -149,6 +174,18 @@ async function checkoutIdentity(cwd: string, savedRoot: string | null = null) {
   if (physical !== cwd) {
     throw new Error('Cannot verify the chat folder for file rewind.')
   }
+  const expected = savedRoot ?? found?.worktreeRoot
+  const info = expected && (await statIfPresent(join(expected, '.git')))
+  const marker = info ? `${folderIdentity(info)}:${info.isFile() ? info.mtimeNs : ''}` : null
+  // A missing submodule marker makes Git discover the enclosing checkout instead.
+  const repo =
+    savedRoot &&
+    marker === null &&
+    found &&
+    found.worktreeRoot !== savedRoot &&
+    isHostPathContainedIn(found.worktreeRoot, savedRoot)
+      ? null
+      : found
   const worktreeRoot = repo?.worktreeRoot ?? savedRoot
   const root = worktreeRoot && worktreeRoot !== cwd ? await stableDirectory(worktreeRoot) : folder
   const gitIdentity = async (dir: string) => {
@@ -157,7 +194,7 @@ async function checkoutIdentity(cwd: string, savedRoot: string | null = null) {
   }
   const git = repo && (await gitIdentity(repo.gitDir))
   const common = repo && repo.commonDir !== repo.gitDir ? await gitIdentity(repo.commonDir) : git
-  return { worktreeRoot, identity: [folder, root, git, common] }
+  return { worktreeRoot, marker, identity: [folder, root, git, common] }
 }
 
 async function checkpointBinding(target: CheckpointGitTarget, modules?: readonly string[]) {
@@ -221,6 +258,8 @@ export async function verifyCheckpointDirectory(
       }
       const current = await checkoutIdentity(dir, previous.worktreeRoot)
       if (
+        (current.marker !== previous.marker &&
+          !(phase === 'rollback' && current.marker === null)) ||
         current.identity.some(
           (value, i) => value !== previous.identity[i] && !(phase === 'rollback' && value === null)
         )

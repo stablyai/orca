@@ -1,6 +1,6 @@
 import { constants as fsConstants } from 'node:fs'
 import { createHash } from 'node:crypto'
-import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
+import { lstat, open, readdir, readlink, realpath, type FileHandle } from 'node:fs/promises'
 import path from 'node:path'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import { checkpointWslDistro } from './git-checkpoint-env'
@@ -65,11 +65,11 @@ export async function assertParentContainedInRoot(
   throw new Error(`Parent directory depth exceeded for ${targetPath}`)
 }
 
-/** Copy into a private, exclusively created file and apply its mode through the same handle. */
+/** Keep the exclusive handle open through publication so chmod cannot follow a replacement. */
 export async function copyFileNoFollow(
   sourcePath: string,
   destPath: string,
-  restoreMode?: number
+  publish?: (file: FileHandle) => Promise<void>
 ): Promise<void> {
   const flags = fsConstants.O_RDONLY | (fsConstants.O_NOFOLLOW ?? 0)
   const src = await open(sourcePath, flags)
@@ -88,10 +88,7 @@ export async function copyFileNoFollow(
         }
         await dst.writeFile(buf.subarray(0, bytesRead))
       }
-      if (restoreMode !== undefined) {
-        await dst.chmod(restoreMode)
-        await dst.sync()
-      }
+      await publish?.(dst)
     } finally {
       await dst.close()
     }
