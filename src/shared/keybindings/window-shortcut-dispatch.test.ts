@@ -48,6 +48,12 @@ describe('resolveWindowShortcutDispatch', () => {
   it('toggles dictation only when the shortcut mode toggles on keydown', () => {
     const dictation: WindowShortcutAction = { type: 'dictationKeyDown' }
     expect(resolveWindowShortcutDispatch(dictation, base)).toBe('dispatch')
+    expect(
+      resolveWindowShortcutDispatch(dictation, {
+        ...base,
+        input: { doubleTapModifier: 'Shift' }
+      })
+    ).toBe('dispatch')
     expect(resolveWindowShortcutDispatch(dictation, { ...base, voice: undefined })).toBe('pass')
     const auto: WindowShortcutDispatchContext = {
       ...base,
@@ -59,6 +65,16 @@ describe('resolveWindowShortcutDispatch', () => {
         ...auto,
         input: { doubleTapModifier: 'Shift' }
       })
-    ).toBe('dispatch')
+    ).toBe('pass')
+    const hold: WindowShortcutDispatchContext = {
+      ...base,
+      voice: { enabled: true, dictationMode: 'hold', dictationHoldToRecord: false }
+    }
+    expect(
+      resolveWindowShortcutDispatch(dictation, {
+        ...hold,
+        input: { doubleTapModifier: 'Shift' }
+      })
+    ).toBe('pass')
   })
 })

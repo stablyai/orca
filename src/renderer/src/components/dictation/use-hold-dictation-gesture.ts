@@ -1,8 +1,17 @@
 import { useCallback, useEffect, useEffectEvent, useRef } from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
+import {
+  ModifierDoubleTapDetector,
+  modifierFromKeyEvent,
+  toModifierDoubleTapEvent,
+  type DetectedDoubleTap
+} from '../../../../shared/keybindings/modifier-double-tap-detector'
 import { normalizeTerminalShortcutPolicy } from '../../../../shared/keybindings/effective'
-import type { KeybindingOverrides } from '../../../../shared/keybindings/types'
+import type {
+  KeybindingOverrides,
+  PhysicalModifierToken
+} from '../../../../shared/keybindings/types'
 import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { dictationShortcutMode } from '../../../../shared/speech/dictation/dictation-shortcut-mode'
@@ -28,6 +37,7 @@ type ActiveHold = {
   /** Latest keydown for this press, key repeat included. */
   lastDownAt: number
   startedDictation: boolean
+  isDoubleTap: boolean
 }
 
 // Auto: a press held this long records until release; a shorter tap leaves dictation running.
@@ -92,6 +102,12 @@ function getReleasedPrimaryCode(event: KeyboardEvent): string | null {
   return event.code
 }
 
+function createDoubleTapReleaseMatcher(
+  modifier: PhysicalModifierToken
+): HoldDictationReleaseMatcher {
+  return (releaseEvent) => modifierFromKeyEvent(releaseEvent.code, releaseEvent.key) === modifier
+}
+
 function createHoldDictationReleaseMatcher(event: KeyboardEvent): HoldDictationReleaseMatcher {
   const primaryKey = getReleasedPrimaryKey(event)
   const primaryCode = getReleasedPrimaryCode(event)
@@ -134,11 +150,19 @@ export function useHoldDictationGesture({
   const canStart = useEffectEvent(() => canStartDictation())
   const isUnderway = useEffectEvent(() => isDictationUnderway())
   // Main forwards Hold and Auto presses, so the terminal shortcut policy it would apply is applied here.
-  const matchesShortcut = useEffectEvent((e: KeyboardEvent) =>
-    keybindingMatchesAction('voice.dictation', e, getShortcutPlatform(), keybindings, {
-      context: getKeybindingContext(e.target),
-      terminalShortcutPolicy
-    })
+  const matchesShortcut = useEffectEvent(
+    (e: KeyboardEvent, doubleTapModifier?: PhysicalModifierToken) =>
+      keybindingMatchesAction(
+        'voice.dictation',
+        doubleTapModifier ? { doubleTapModifier } : e,
+        getShortcutPlatform(),
+        keybindings,
+        {
+          // Bare modifiers emit no terminal bytes, so double-tap shortcuts stay active in terminal-first mode.
+          context: doubleTapModifier ? 'app' : getKeybindingContext(e.target),
+          terminalShortcutPolicy
+        }
+      )
   )
   const notifyTerminalCapture = useEffectEvent(() => {
     if (normalizeTerminalShortcutPolicy(terminalShortcutPolicy) === 'orca-first') {
@@ -156,6 +180,34 @@ export function useHoldDictationGesture({
       return
     }
 
+    const doubleTapDetector = new ModifierDoubleTapDetector()
+
+    const isShortcutRecorderEvent = (target: EventTarget | null): boolean =>
+      target instanceof Element && target.closest('[data-shortcut-recorder-active]') !== null
+
+    const processDoubleTap = (
+      e: KeyboardEvent,
+      type: 'keyDown' | 'keyUp'
+    ): DetectedDoubleTap | null => {
+      if (textInputOwnsComposition(e)) {
+        doubleTapDetector.reset()
+        return null
+      }
+      return doubleTapDetector.process(
+        toModifierDoubleTapEvent({
+          type,
+          code: e.code,
+          key: e.key,
+          shift: e.shiftKey,
+          control: e.ctrlKey,
+          alt: e.altKey,
+          meta: e.metaKey,
+          isAutoRepeat: e.repeat
+        }),
+        performance.now()
+      )
+    }
+
     // Losing the release (blur, hidden, mode change) ends the press; without a release time, key repeat times it.
     const endHold = (releasedAt: number | null = null): void => {
       const hold = activeHoldRef.current
@@ -170,10 +222,22 @@ export function useHoldDictationGesture({
     }
 
     const handleKeyDown = (e: KeyboardEvent): void => {
-      if (textInputOwnsComposition(e) || !matchesShortcut(e)) {
+      if (isShortcutRecorderEvent(e.target)) {
+        doubleTapDetector.reset()
         return
       }
-      if (e.target instanceof Element && e.target.closest('[data-shortcut-recorder-active]')) {
+      const detectedDoubleTap = processDoubleTap(e, 'keyDown')
+      if (textInputOwnsComposition(e)) {
+        return
+      }
+      const activeDoubleTapRepeat =
+        e.repeat &&
+        activeHoldRef.current?.isDoubleTap === true &&
+        activeHoldRef.current.matchesRelease(e)
+      const matchedDoubleTap =
+        detectedDoubleTap !== null && matchesShortcut(e, detectedDoubleTap.modifier)
+      const matchedChord = !matchedDoubleTap && matchesShortcut(e)
+      if (!activeDoubleTapRepeat && !matchedDoubleTap && !matchedChord) {
         return
       }
       e.preventDefault()
@@ -190,10 +254,13 @@ export function useHoldDictationGesture({
         }
         const now = performance.now()
         activeHoldRef.current = {
-          matchesRelease: createHoldDictationReleaseMatcher(e),
+          matchesRelease: matchedDoubleTap
+            ? createDoubleTapReleaseMatcher(detectedDoubleTap.modifier)
+            : createHoldDictationReleaseMatcher(e),
           pressedAt: now,
           lastDownAt: now,
-          startedDictation: false
+          startedDictation: false,
+          isDoubleTap: matchedDoubleTap
         }
       }
       const hold = activeHoldRef.current
@@ -208,27 +275,39 @@ export function useHoldDictationGesture({
     }
 
     const handleKeyUp = (e: KeyboardEvent): void => {
+      if (isShortcutRecorderEvent(e.target)) {
+        doubleTapDetector.reset()
+        return
+      }
+      processDoubleTap(e, 'keyUp')
       const hold = activeHoldRef.current
-      if (hold && (matchesShortcut(e) || hold.matchesRelease(e))) {
-        // macOS drops the key's keyup while Cmd is held, so no keyup under Cmd times the key.
+      if (hold && (hold.matchesRelease(e) || (!hold.isDoubleTap && matchesShortcut(e)))) {
+        // macOS drops the primary key's keyup while Cmd is held, but bare Cmd still emits keyup.
         const cmdHidesKeyUp =
-          getShortcutPlatform() === 'darwin' && (e.metaKey || getReleasedModifier(e) === 'meta')
+          !hold.isDoubleTap &&
+          getShortcutPlatform() === 'darwin' &&
+          (e.metaKey || getReleasedModifier(e) === 'meta')
         endHold(cmdHidesKeyUp ? null : performance.now())
       }
     }
 
     const handleVisibilityChange = (): void => {
       if (document.visibilityState !== 'visible') {
+        doubleTapDetector.reset()
         endHold()
       }
     }
-    const handleBlur = (): void => endHold()
+    const handleBlur = (): void => {
+      doubleTapDetector.reset()
+      endHold()
+    }
 
     addAppKeyListener('keydown', handleKeyDown)
     addAppKeyListener('keyup', handleKeyUp)
     window.addEventListener('blur', handleBlur)
     document.addEventListener('visibilitychange', handleVisibilityChange)
     return () => {
+      doubleTapDetector.reset()
       endHold()
       removeAppKeyListener('keydown', handleKeyDown)
       removeAppKeyListener('keyup', handleKeyUp)

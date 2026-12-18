@@ -44,11 +44,8 @@ export function resolveWindowShortcutDispatch(
       return 'pass'
     }
     const dictationMode = dictationShortcutMode(context.voice)
-    // A double tap has no release to hold, so Auto toggles on it.
-    const toggles =
-      dictationMode === 'toggle' ||
-      (dictationMode === 'auto' && input.doubleTapModifier !== undefined)
-    if (!toggles) {
+    // Hold and Auto own both chord and double-tap presses so renderer keyup can end a hold.
+    if (dictationMode !== 'toggle') {
       return 'pass'
     }
     return isAutoRepeat ? 'consume' : 'dispatch'

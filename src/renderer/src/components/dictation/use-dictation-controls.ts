@@ -31,7 +31,7 @@ export function useDictationControls(
   const enabled = voice?.enabled === true || phase !== 'idle'
   const mainShortcut = voice?.enabled === true && voice.dictationMode !== 'hold'
 
-  // Main intercepts Toggle presses and Auto double taps so the chord never reaches xterm.
+  // Main intercepts Toggle presses and embedded browser guest dictation shortcuts.
   useEffect(() => {
     if (!mainShortcut) {
       return
