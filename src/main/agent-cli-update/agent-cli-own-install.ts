@@ -20,6 +20,7 @@ import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { acpLaunchSpecFor } from '../acp/launch/acp-launch-registry'
 import { agentCliPackageManager, type AgentCliPackageManager } from './agent-cli-package-manager'
 import { systemPackageFor } from './agent-cli-system-package'
+import { nixConfigurationPackage } from './agent-cli-nix-configuration'
 import {
   isMiseBinary,
   isMiseShim,
@@ -58,7 +59,7 @@ export type OwnAgentCli = {
   version: { prefixArgs: readonly string[]; env: Record<string, string> }
   /** The folder holding the installed file, when this account can't write to it. */
   unwritableDirectory?: string
-  /** Set when mise, Volta or a Linux system package manager owns the installed file. */
+  /** Set when mise, Volta, a Nix configuration or a Linux system package manager owns the installed file. */
   managedPackage?: ManagedPackage
 }
 
@@ -154,7 +155,14 @@ export async function findOwnAgentCli(
   const managedPackage =
     volta?.managedPackage ??
     (await miseToolFor(realPath, findMise, env)) ??
-    (await systemPackageOf(realPath))
+    (managedElsewhere(realPath)
+      ? null
+      : ((await nixConfigurationPackage(
+          program,
+          realPath,
+          // The PATH the command was found on, as the lookup falls back to Orca's own.
+          effectivePathEnv ?? process.env.PATH ?? process.env.Path ?? ''
+        )) ?? (await systemPackageOf(realPath))))
   const packageManager = await agentCliPackageManager(program, realPath, env)
   return {
     program,
@@ -169,7 +177,7 @@ export async function findOwnAgentCli(
 }
 
 async function systemPackageOf(realPath: string): Promise<ManagedPackage | null> {
-  const found = managedElsewhere(realPath) ? null : await systemPackageFor(realPath)
+  const found = await systemPackageFor(realPath)
   return found && { ...found, candidateVersion: async () => found.candidateVersion }
 }
 
