@@ -211,4 +211,36 @@ describe('Grok chat window usage', () => {
     )
     expect(result).toMatchObject({ status: 'known', inputTokens: 2_000, cacheReadTokens: 85_000 })
   })
+
+  it('names the last session that answered in the window, not a newer empty link', async () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the collector reads only getRecord's provider and chain.
+    vi.mocked(readAgentSessionRecordStore).mockReturnValue({
+      getRecord: () => ({
+        provider: 'grok',
+        providerHandleChain: [
+          { handle: { nativeId: 'grok-answered' } },
+          { handle: { nativeId: 'grok-silent' } }
+        ]
+      })
+    } as unknown as ReturnType<typeof readAgentSessionRecordStore>)
+    const start = Date.parse('2099-02-01T00:00:00Z')
+    recordChatResponseUsage('grok-answered', start + 100, {
+      inputTokens: 1_000,
+      cacheReadInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 10
+    })
+    const result = await collectAgentWindowUsage(
+      'grok',
+      {
+        worktreeId: null,
+        terminalSessionId: null,
+        startedAt: start,
+        completedAt: start + 40_000,
+        chatSessionId: 'chat-1'
+      },
+      { claudeUsage: null, codexUsage: null }
+    )
+    expect(result).toMatchObject({ status: 'known', providerSessionId: 'grok-answered' })
+  })
 })

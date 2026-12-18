@@ -61,8 +61,9 @@ export function sumAntigravityTranscriptUsage(
 
 const TRANSCRIPT_READ_TIMEOUT_MS = 30_000
 
-/** Null when no transcript for the conversation is found. Looks where the chat's agy wrote it: the
- *  chat's own session slot under Orca's data, then its account home, as Orca's chat view does. */
+/** Null when no transcript for the conversation exists; rejects when one could not be read. Looks
+ *  where the chat's agy wrote it: the chat's own session slot under Orca's data, then its account
+ *  home, as Orca's chat view does. */
 export async function readAntigravityWindowUsage(
   chat: StructuredAgentSessionGoneRun['record'],
   conversationId: string,
@@ -76,13 +77,14 @@ export async function readAntigravityWindowUsage(
     chat,
     conversationId,
     AbortSignal.timeout(TRANSCRIPT_READ_TIMEOUT_MS)
-  ).catch(() => null)
-  if (found?.kind !== 'found') {
+  )
+  if (found.kind === 'missing') {
     return null
   }
+  if (found.kind !== 'found') {
+    throw new Error('Antigravity transcript is too large to read')
+  }
   // One source per conversation: a full transcript repeats the compact one's steps.
-  const parts = await Promise.all(found.source.files.map((path) => readFile(path, 'utf8'))).catch(
-    () => null
-  )
-  return parts ? sumAntigravityTranscriptUsage(parts.join('\n'), from, to) : null
+  const parts = await Promise.all(found.source.files.map((path) => readFile(path, 'utf8')))
+  return sumAntigravityTranscriptUsage(parts.join('\n'), from, to)
 }
