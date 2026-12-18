@@ -20,6 +20,15 @@ export function artifactSharingDisabledError(host: string): {
 export const ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE =
   "Your team doesn't allow publishing artifacts. Ask a team admin to change this."
 
+export class ArtifactSharingBlockedByTeamError extends Error {
+  readonly code = ARTIFACT_SHARING_DISABLED_CODE
+
+  constructor() {
+    super(ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE)
+    this.name = 'ArtifactSharingBlockedByTeamError'
+  }
+}
+
 export class ArtifactSharingDisabledError extends Error {
   readonly code = ARTIFACT_SHARING_DISABLED_CODE
   readonly data: { nextSteps: string[] }

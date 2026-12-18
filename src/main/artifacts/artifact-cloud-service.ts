@@ -10,7 +10,7 @@ import type {
   ArtifactWriteRequest
 } from '../../shared/artifacts/artifacts'
 import {
-  ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE,
+  ArtifactSharingBlockedByTeamError,
   assertArtifactSharingAllowed
 } from '../../shared/artifacts/artifact-sharing-gate'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
@@ -209,7 +209,7 @@ export class ArtifactCloudService {
   ): Promise<ArtifactCloudOperation<T>> {
     const assertAllowed = (): void => {
       if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
-        throw new Error(ARTIFACT_SHARING_TEAM_BLOCKED_MESSAGE)
+        throw new ArtifactSharingBlockedByTeamError()
       }
       assertArtifactSharingAllowed(this.isSharingEnabled)
     }

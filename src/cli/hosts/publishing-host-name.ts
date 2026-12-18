@@ -1,5 +1,5 @@
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
-import { RuntimeClientError } from '../runtime/connection/types'
+import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 import {
   SHARING_UNAVAILABLE_ON_HOST_CODE,
   sharingUnavailableOnHostError,
@@ -48,6 +48,12 @@ export function withOldHostRecovery(
         feature,
         await readPublishingHostName(ctx)
       )
+      if (error instanceof RuntimeRpcFailureError) {
+        throw new RuntimeRpcFailureError({
+          ...error.response,
+          error: { ...error.response.error, message, data: { nextSteps } }
+        })
+      }
       throw new RuntimeClientError(SHARING_UNAVAILABLE_ON_HOST_CODE, message, { nextSteps })
     }
   }
