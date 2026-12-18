@@ -16,8 +16,10 @@ import {
   BrowserAnnotateToolMenuItems,
   type BrowserChromeElementTools,
   type BrowserChromeMarkupTool,
-  type BrowserChromeNoteActions
+  type BrowserChromeNoteActions,
+  type BrowserChromeScreenshotToChat
 } from './browser-annotate-tool-button'
+import { BrowserScreenshotToChatButton } from './browser-screenshot-to-chat-button'
 import { MarkupDrawButton } from '../../annotate/markup-tools/MarkupDrawButton'
 
 const BASE_FOLD_STAGES: readonly BrowserChromeFoldStage[] = [
@@ -53,6 +55,7 @@ export function BrowserChromeToolbar({
   extensionActions,
   elementTools,
   markup,
+  screenshotToChat,
   notes,
   shareControl,
   overflowMenu,
@@ -75,6 +78,8 @@ export function BrowserChromeToolbar({
   /** Null where the page can't run the element picker; the row then offers Draw alone. */
   elementTools: BrowserChromeElementTools | null
   markup: BrowserChromeMarkupTool
+  /** One-click capture into the workspace's chat composer; omitted on previews without one. */
+  screenshotToChat?: BrowserChromeScreenshotToChat
   notes?: BrowserChromeNoteActions | null
   /** Share beside a document chip, which can't hold a nested button the way the address field does. */
   shareControl?: React.ReactNode
@@ -153,6 +158,7 @@ export function BrowserChromeToolbar({
             tools={elementTools}
             markup={markup}
             notes={notes}
+            screenshotToChat={screenshotToChat}
             showTourAnchors={showTourAnchors}
           />
         ) : (
@@ -164,6 +170,12 @@ export function BrowserChromeToolbar({
           />
         )
       ) : null}
+      {screenshotToChat ? (
+        <BrowserScreenshotToChatButton
+          screenshotToChat={screenshotToChat}
+          disabled={markup.disabled}
+        />
+      ) : null}{' '}
       <span
         className="flex shrink-0 items-center"
         // Keep the browsing tour's annotate step anchored to ⋯ when the annotate button itself is folded.
@@ -183,6 +195,9 @@ export function BrowserChromeToolbar({
               markup={markup}
               notes={notes}
               includeAnnotate={annotateFolded}
+              {...(screenshotToChat
+                ? { onScreenshotToChat: () => void screenshotToChat.captureScreenshotToChat() }
+                : {})}
             />
           )
         })}

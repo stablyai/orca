@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Check, Copy, Crosshair, PenTool, SquareMousePointer, Trash2 } from 'lucide-react'
+import { Camera, Check, Copy, Crosshair, PenTool, SquareMousePointer, Trash2 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -45,6 +45,12 @@ export type BrowserChromeNoteActions = {
   onClear: () => void
 }
 
+/** Capture the pane's viewport into the workspace's chat composer. */
+export type BrowserChromeScreenshotToChat = {
+  captureScreenshotToChat: () => Promise<void>
+  capturing: boolean
+}
+
 function MenuToolRow({
   icon: Icon,
   label,
@@ -84,6 +90,7 @@ export function BrowserAnnotateToolMenuItems({
   notes,
   includeAnnotate = false,
   onDraw,
+  onScreenshotToChat,
   afterGrab
 }: {
   /** Null where the page can't run the element picker; only Draw is offered. */
@@ -94,6 +101,8 @@ export function BrowserAnnotateToolMenuItems({
   /** Show the Annotate row too when the annotate button is folded out of the toolbar. */
   includeAnnotate?: boolean
   onDraw?: () => void
+  /** Screenshot-to-chat row appended after Draw; omitted where no chat composer exists. */
+  onScreenshotToChat?: () => void
   /** A row between Grab and Draw, so menus keep the palette's Grab, Annotate, Draw order. */
   afterGrab?: React.ReactNode
 }): React.JSX.Element {
@@ -131,6 +140,13 @@ export function BrowserAnnotateToolMenuItems({
         disabled={markup.disabled}
         onSelect={onDraw ?? markup.onToggle}
       />
+      {onScreenshotToChat ? (
+        <MenuToolRow
+          icon={Camera}
+          label={t('browser.toolbar.screenshotToChat', 'Screenshot to chat')}
+          onSelect={onScreenshotToChat}
+        />
+      ) : null}
       {showNotes && notes ? (
         <>
           <DropdownMenuSeparator />
@@ -155,11 +171,13 @@ export function BrowserAnnotateToolButton({
   tools,
   markup,
   notes,
+  screenshotToChat,
   showTourAnchors
 }: {
   tools: BrowserChromeElementTools
   markup: BrowserChromeMarkupTool
   notes?: BrowserChromeNoteActions | null
+  screenshotToChat?: BrowserChromeScreenshotToChat
   showTourAnchors: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -266,6 +284,9 @@ export function BrowserAnnotateToolButton({
               tools={tools}
               markup={markup}
               onDraw={startDraw}
+              onScreenshotToChat={
+                screenshotToChat ? () => void screenshotToChat.captureScreenshotToChat() : undefined
+              }
               afterGrab={
                 <MenuToolRow
                   icon={SquareMousePointer}
