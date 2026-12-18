@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs'
+import { access } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
@@ -72,7 +73,8 @@ export async function initializeNewOrcaProfileState(
         })
       })
     } catch (error) {
-      if (home) {
+      // A failure after publication leaves a saved profile that still opens this folder.
+      if (home && (await isMissing(databaseFile))) {
         await discardInitialHomeProject(home)
       }
       throw error
@@ -81,6 +83,13 @@ export async function initializeNewOrcaProfileState(
   } finally {
     admission.release()
   }
+}
+
+function isMissing(path: string): Promise<boolean> {
+  return access(path).then(
+    () => false,
+    (error: NodeJS.ErrnoException) => error.code === 'ENOENT'
+  )
 }
 
 /** A person who already has the Workspace board keeps it in each profile they create. */
