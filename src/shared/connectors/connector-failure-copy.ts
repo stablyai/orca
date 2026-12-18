@@ -51,8 +51,9 @@ export function connectorFailureSentence(
         return `${account} is out of usage for now. Try again later.`
       }
       const until = zonedResetTime(resetsAt, at, failure.timeZone)
+      const model = failure.usageLimit?.model
       return WEEKLY_WINDOWS.has(failure.usageLimit?.window ?? '')
-        ? `${account} hit its weekly limit until ${until}. Send again then.`
+        ? `${account} hit its weekly${model ? ` ${model}` : ''} limit until ${until}. Send again then.`
         : `${account} is out of usage until ${until}. Send again then.`
     }
     case 'not_set_up':
