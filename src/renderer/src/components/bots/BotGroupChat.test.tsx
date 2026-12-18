@@ -90,12 +90,16 @@ const readerMode = vi.hoisted(
     latestSessions: ReadonlyMap<string, BotGroupSession> | null
     dockRenders: number
     sessionListeners: Map<string, (event: unknown) => void>
+    recipientId: string | null
+    readOptionsBySession: Map<string, boolean | undefined>
   } => ({
     mode: 'real',
     captured: null,
     latestSessions: null,
     dockRenders: 0,
-    sessionListeners: new Map()
+    sessionListeners: new Map(),
+    recipientId: null,
+    readOptionsBySession: new Map()
   })
 )
 
@@ -113,7 +117,11 @@ vi.mock('./BotGroupTranscriptOwner', () => ({
   useBotGroupFileContexts: () => new Map()
 }))
 vi.mock('./use-bot-group-composer-room', () => ({
-  useBotGroupComposerRoom: () => ({ room: undefined, mentionNames: [], recipientId: null }),
+  useBotGroupComposerRoom: () => ({
+    room: undefined,
+    mentionNames: [],
+    recipientId: readerMode.recipientId
+  }),
   useBotGroupRoomNotices: () => ({ notices: [], setError: () => {} })
 }))
 vi.mock('./use-bot-group-composer-transport', () => ({
@@ -243,11 +251,13 @@ vi.mock('./BotGroupSessionReader', async (importOriginal) => {
         report('absent-session', null)
       }
     })
+    readerMode.readOptionsBySession.set(props.turn.sessionId, props.readOptions)
     return (
       <actual.BotGroupSessionReader
         target={props.target}
         turn={props.turn}
         visible={props.visible}
+        readOptions={props.readOptions}
         report={forwardReport}
       />
     )
@@ -265,6 +275,8 @@ afterEach(() => {
   readerMode.latestSessions = null
   readerMode.dockRenders = 0
   readerMode.sessionListeners.clear()
+  readerMode.recipientId = null
+  readerMode.readOptionsBySession.clear()
   resetStructuredAgentSessionReadOwnersForTests()
   vi.restoreAllMocks()
 })
@@ -367,5 +379,22 @@ it('does not throw React #185 when mounting a group with many bots emitting stag
     }
   })
   expect(consoleError).not.toHaveBeenCalled()
+  view.unmount()
+})
+
+it('only enables option reads for the chosen recipient in a multi-bot group', async () => {
+  readerMode.mode = 'real'
+  readerMode.recipientId = 'large-bot-2'
+  const view = render(
+    <BotGroupChat roomId="large-group" tabId="tab-large" isVisible={true} isFocusedGroup={true} />
+  )
+  await waitFor(() => {
+    expect(readerMode.readOptionsBySession.size).toBe(LARGE_BOT_COUNT)
+  })
+  for (const member of largeGroup.members) {
+    expect(readerMode.readOptionsBySession.get(member.sessionId)).toBe(
+      member.sessionId === 'large-session-2'
+    )
+  }
   view.unmount()
 })
