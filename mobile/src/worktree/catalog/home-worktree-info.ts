@@ -46,8 +46,8 @@ export type HostWorktreeInfo = {
   agents?: readonly HomeAgentEntry[]
   /** This connection's rows and folder records from its latest list read, for its bots' workers. */
   rows?: readonly Worktree[]
-  /** The live rows the workspace list shows: unarchived, without bot homes. */
-  workspaces?: readonly Worktree[]
+  botHomeWorktreeIds?: readonly string[]
+  wslWorkspaces?: readonly { hostId: ExecutionHostId; rows: readonly Worktree[] }[]
   workspaceLineage?: Readonly<Record<string, WorkspaceLineage>>
   /** This connection's unread rows, by worktree id. */
   unreadWorktreeIds?: readonly string[]
@@ -134,7 +134,7 @@ export function homeWorktreeInfo(
     ...(live && data.catalog
       ? {
           rows: data.catalog.worktrees,
-          workspaces: listedWorkspaces(data.catalog.worktrees, data.botHomeWorktreeIds)
+          botHomeWorktreeIds: data.botHomeWorktreeIds
         }
       : {}),
     ...(live && data.folderRecords?.records
@@ -145,13 +145,11 @@ export function homeWorktreeInfo(
   }
 }
 
-function listedWorkspaces(
-  rows: readonly Worktree[],
-  botHomeIds: readonly string[] = []
-): readonly Worktree[] {
-  const botHomes = new Set(botHomeIds)
+// Project only while browsing Workspaces. Counts and Sessions already consume the raw catalog.
+export function listedWorkspaces(info: HostWorktreeInfo): Worktree[] {
+  const botHomes = new Set(info.botHomeWorktreeIds)
   const listed: Worktree[] = []
-  for (const row of rows) {
+  for (const row of info.rows ?? []) {
     if (row.isArchived === true || row.botHome === true || botHomes.has(row.worktreeId)) {
       continue
     }
@@ -173,6 +171,17 @@ function listedWorkspaces(
       branch: typeof row.branch === 'string' ? row.branch : '',
       path: typeof row.path === 'string' ? row.path : ''
     })
+  }
+  for (const host of info.wslWorkspaces ?? []) {
+    const seen = new Set(
+      listed.filter((row) => row.hostId === host.hostId).map((row) => row.worktreeId)
+    )
+    for (const row of host.rows) {
+      if (!seen.has(row.worktreeId)) {
+        listed.push({ ...row, hostId: host.hostId })
+        seen.add(row.worktreeId)
+      }
+    }
   }
   return listed
 }

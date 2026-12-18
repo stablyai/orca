@@ -1,5 +1,5 @@
-import { useQueries, type QueryObserverResult } from '@tanstack/react-query'
-import { useCallback, useMemo } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
 import {
   folderWorkspaceKey,
   workspaceKeyOfRow
@@ -11,19 +11,12 @@ import {
 import { resolveHostDisplay } from '../../../../src/shared/execution-host/host-display-resolution'
 import { indexHiddenProjects } from '../../../../src/shared/project/catalog/hidden-projects'
 import { summarizeActiveWorkspaceFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
-import {
-  HOST_LIST_TARGET,
-  hostRepoCatalogQuery,
-  NO_HOST_LIST_INPUT,
-  type HostRepoCatalog
-} from '../../host-screen/catalog/host-list-queries'
+import { cachedHostRepos, type HostRepoCatalog } from '../../host-screen/catalog/host-list-queries'
 import { classifyLegacyHostName } from '../../host-catalog/host-name-identity'
 import type { HostProfile } from '../../host-catalog/host-profile'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { hostObserverOptions } from '../../query/host-query'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { getMobileWorkspaceLineageGroupKey } from '../../worktree/agent-lineage/mobile-workspace-lineage'
-import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
+import { listedWorkspaces, type HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import { buildProjectSectionCatalog } from '../../worktree/project-sections/project-section-catalog'
 import { buildFilterRepos } from '../../worktree/repositories/workspace-filter-repos'
 import type { WorktreeHostContextOf } from '../../worktree/row-presentation/worktree-host-context-labels'
@@ -36,8 +29,6 @@ import type {
 } from '../../worktree/workspace-list/workspace-list-types'
 import { rowFiltersForView } from '../../worktree/workspace-list/workspace-view-settings'
 import type { HomeWorkspaceView } from './home-workspace-view'
-
-type HomeHost = { hostId: string; client: RpcClient | null }
 
 const NO_PINS = new Set<string>()
 
@@ -52,8 +43,8 @@ export function homeComputerTitle(host: HostProfile): string {
 }
 
 // Image icons need the host's data URLs, which only its own list fetches; the rest draw as is.
-function catalogRepos(catalog: HostRepoCatalog | undefined): SectionRepo[] {
-  return (catalog?.catalog ?? []).map((repo) => ({
+function catalogRepos(catalog: HostRepoCatalog['catalog'] | null): SectionRepo[] {
+  return (catalog ?? []).map((repo) => ({
     id: repo.id,
     displayName: repo.displayName,
     path: repo.path ?? repo.id,
@@ -65,48 +56,12 @@ function catalogRepos(catalog: HostRepoCatalog | undefined): SectionRepo[] {
   }))
 }
 
-/** Each connected computer's repos, as its own list reads them. */
-function useComputerRepos(
-  homeHosts: readonly HomeHost[],
-  subscribed: boolean
-): Readonly<Record<string, readonly SectionRepo[]>> {
-  const queries = useMemo(
-    () =>
-      homeHosts.map((host) => ({
-        refetchInterval: 60_000,
-        ...hostObserverOptions(
-          hostRepoCatalogQuery,
-          host.client,
-          host.hostId,
-          HOST_LIST_TARGET,
-          NO_HOST_LIST_INPUT
-        )
-      })),
-    [homeHosts]
-  )
-  const combine = useCallback(
-    (results: QueryObserverResult<HostRepoCatalog>[]) =>
-      Object.fromEntries(homeHosts.map(({ hostId }, at) => [hostId, results[at]?.data])),
-    [homeHosts]
-  )
-  const catalogs = useQueries({ queries, combine, subscribed })
-  return useMemo(
-    () =>
-      Object.fromEntries(
-        Object.entries(catalogs).map(([hostId, catalog]) => [hostId, catalogRepos(catalog)])
-      ),
-    [catalogs]
-  )
-}
-
 /** Home's workspace sections: every shown computer's rows, planned as one desktop's list is. */
 export function useHomeWorkspaceSections(args: {
   hosts: readonly HostProfile[]
-  homeHosts: readonly HomeHost[]
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   value: HomeWorkspaceView
   search: string
-  active: boolean
 }) {
   const t = useMobileTranslation()
   const { hosts, worktreeInfo, value, search } = args
@@ -117,7 +72,7 @@ export function useHomeWorkspaceSections(args: {
       .map((host) => host.id)
     return ids.length && ids.length < hosts.length ? ids : null
   }, [hosts, value.visibleComputerIds])
-  const reposByComputer = useComputerRepos(args.homeHosts, args.active)
+  const queryClient = useQueryClient()
 
   const shown = useMemo(
     () =>
@@ -135,7 +90,11 @@ export function useHomeWorkspaceSections(args: {
     for (const host of shown) {
       // Scope lineage before planning. Keep folder: prefixes and restore wire IDs before rendering.
       const scope = (id: string) => `${id}\u0000${host.id}`
-      const listed = (worktreeInfo[host.id]?.workspaces ?? []).map((row) => {
+      const info = worktreeInfo[host.id]
+      if (!info?.rows) {
+        continue
+      }
+      const listed = listedWorkspaces(info).map((row) => {
         const edge =
           row.workspaceLineage ??
           (!row.hostId || row.hostId === LOCAL_EXECUTION_HOST_ID
@@ -176,8 +135,11 @@ export function useHomeWorkspaceSections(args: {
   }, [shown, worktreeInfo])
 
   const allRepos = useMemo(
-    () => shown.flatMap((host) => reposByComputer[host.id] ?? []),
-    [shown, reposByComputer]
+    () =>
+      [...rowsByComputer.keys()].flatMap((id) =>
+        catalogRepos(cachedHostRepos<HostRepoCatalog['catalog'][number]>(queryClient, id))
+      ),
+    [rowsByComputer, queryClient]
   )
   const repoHostIdByRepoId = useMemo(
     () => new Map(allRepos.map((repo) => [repo.id, getRepoExecutionHostId(repo)])),
@@ -191,10 +153,13 @@ export function useHomeWorkspaceSections(args: {
     () => indexHiddenProjects(projectCatalog.repos, LOCAL_EXECUTION_HOST_ID),
     [projectCatalog.repos]
   )
-  const uniqueRepos = useMemo(() => buildFilterRepos(allRepos, rows, t), [allRepos, rows, t])
   const repoById = useMemo(
     () => buildSectionRepoMap(projectCatalog.repos, rows, t),
     [projectCatalog.repos, rows, t]
+  )
+  const uniqueRepos = useMemo(
+    () => buildFilterRepos([...repoById.values()], rows, t),
+    [repoById, rows, t]
   )
   // Rows name their computer once more than one is listed, unless their section already does.
   const nameComputers = shown.length > 1 && !groupByComputer
@@ -237,7 +202,7 @@ export function useHomeWorkspaceSections(args: {
     }
     return shown.flatMap((host): Section[] => {
       // A computer that hasn't answered has no rows to count, so it gets no header.
-      if (!worktreeInfo[host.id]?.workspaces) {
+      if (!worktreeInfo[host.id]?.rows) {
         return []
       }
       const data = plan(rowsByComputer.get(host.id) ?? [], 'none').flatMap(

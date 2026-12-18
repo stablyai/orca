@@ -58,11 +58,9 @@ export function MobileHomeWorkspaces(props: {
   const [optionsOpen, setOptionsOpen] = useState(false)
   const listed = useHomeWorkspaceSections({
     hosts,
-    homeHosts: data.homeHosts,
     worktreeInfo,
     value,
-    search,
-    active: props.active
+    search
   })
   const openMobileSession = useOpenMobileSession()
   const { computerOf } = listed
@@ -154,7 +152,7 @@ export function MobileHomeWorkspaces(props: {
     const shown = hosts.filter(
       (host) => !visibleComputerIds || visibleComputerIds.includes(host.id)
     )
-    if (!shown.some((host) => worktreeInfo[host.id]?.workspaces)) {
+    if (!shown.some((host) => worktreeInfo[host.id]?.rows)) {
       const waiting = shown.some((host) =>
         data.hostStates[host.id] === 'connected'
           ? !worktreeInfo[host.id]?.catalogUnavailable

@@ -112,10 +112,11 @@ export function MobileHomeAgentsTab(props: {
   )
   // An unpaired computer's filter falls back to every computer.
   const hostFilter = hosts.some((host) => host.id === pickedHost) ? pickedHost : null
-  const activeAgentList = useWhileActive(data.agentList, props.active)
+  const activeAgentList = useWhileActive(data.agentList, props.active && segment === 'sessions')
+  const sessionQuery = useWhileActive(filterQuery, segment === 'sessions')
   const list = useMemo(
-    () => buildAgentList(activeAgentList, { view, hostFilter, query: filterQuery }),
-    [activeAgentList, view, hostFilter, filterQuery]
+    () => buildAgentList(activeAgentList, { view, hostFilter, query: sessionQuery }),
+    [activeAgentList, view, hostFilter, sessionQuery]
   )
   const nameDesktops = hosts.length > 1 && hostFilter === null
   // Bulk actions reach every row the list holds, never only the shown slice.
