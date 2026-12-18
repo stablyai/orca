@@ -157,6 +157,8 @@ it.each([
   ['Check .NO_REPLY', 'Check .NO_REPLY'],
   ['See foo.NO_REPLY.ts', 'See foo.NO_REPLY.ts'],
   ['    Done.NO_REPLY', '    Done.NO_REPLY'],
+  ['Answer\n\n    Done.NO_REPLY', 'Answer\n\n    Done.NO_REPLY'],
+  ['Answer\n    Done.NO_REPLY', 'Answer\n    Done.'],
   ['\tDone.NO_REPLY', '\tDone.NO_REPLY'],
   ['```ts\nDone.NO_REPLY', '```ts\nDone.NO_REPLY'],
   ['```ts\nconst x = 1\n```\nDone.NO_REPLY', '```ts\nconst x = 1\n```\nDone.'],

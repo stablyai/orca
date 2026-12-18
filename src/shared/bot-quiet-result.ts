@@ -58,8 +58,29 @@ function isIndentedCodeLine(line: string): boolean {
   return false
 }
 
+// Indented code cannot interrupt a paragraph: require start of message or a blank line above the run.
+function isIndentedCodeBlock(message: string, start: number, line: string): boolean {
+  if (!isIndentedCodeLine(line)) {
+    return false
+  }
+  let pos = start
+  while (pos > 0) {
+    const prevEnd = pos - 1
+    const prevStart = message.lastIndexOf('\n', prevEnd - 1) + 1
+    const prev = message.slice(prevStart, prevEnd).trimEnd()
+    if (!prev) {
+      return true
+    }
+    if (!isIndentedCodeLine(prev)) {
+      return false
+    }
+    pos = prevStart
+  }
+  return true
+}
+
 function isLineInCodeBlock(message: string, start: number, line: string): boolean {
-  if (isIndentedCodeLine(line)) {
+  if (isIndentedCodeBlock(message, start, line)) {
     return true
   }
   if (!message.includes('```') && !message.includes('~~~')) {
