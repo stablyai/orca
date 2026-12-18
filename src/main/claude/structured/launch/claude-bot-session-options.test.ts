@@ -1,11 +1,12 @@
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { claudeProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
 import { SessionMcpTools } from '../../../mcp-servers/session-mcp-tools'
 import { NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
+import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import {
   CLAUDE_MCP_CONFIG_FLAG,
   createClaudeCliFlagSupport
@@ -209,4 +210,37 @@ it('clears stale Claude needs-auth cache entries for bot-own MCP servers unless 
   expect(deliveredLaunch.launch.options.mcpServers).toHaveProperty('atlassian')
   await forgetClaudeNeedsAuth(accountHome, ['unrelated'])
   expect(JSON.parse(readFileSync(cacheFile, 'utf8'))).toEqual({ keep: { timestamp: 2 } })
+})
+
+function autoCompactOptions(basis: {
+  readOnly?: ReadOnlySessionMode
+  autoCompactPercent?: number
+}) {
+  return claudeBotSessionOptions(
+    { instructions: async () => null, ...basis },
+    [],
+    SessionMcpTools.none,
+    { refused: { envToDelete: [], mcpConfig: false }, mcpServersDelivery: 'argv' }
+  )
+}
+
+describe('claudeBotSessionOptions auto compact', () => {
+  it('passes the threshold in flag settings, where settings files cannot override it', async () => {
+    expect((await autoCompactOptions({ autoCompactPercent: 40 })).settings).toEqual({
+      env: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '40' }
+    })
+  })
+
+  it('keeps a reply-only run’s hooks off when it adds the threshold', async () => {
+    expect(
+      (await autoCompactOptions({ readOnly: 'reply-only', autoCompactPercent: 55 })).settings
+    ).toEqual({
+      disableAllHooks: true,
+      env: { CLAUDE_AUTOCOMPACT_PCT_OVERRIDE: '55' }
+    })
+  })
+
+  it('adds no settings when the bot keeps Claude Code’s own threshold', async () => {
+    expect((await autoCompactOptions({})).settings).toBeUndefined()
+  })
 })

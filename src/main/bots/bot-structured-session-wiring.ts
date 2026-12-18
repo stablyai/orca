@@ -13,6 +13,7 @@ import type { NewChatPermissionSettings } from '../../shared/agent-launch/permis
 import type { BotChatRow } from '../../shared/bots/bot-chat-row'
 import { createBotLookupIndex } from '../../shared/bots/bot-lookup-index'
 import type { BotLookAroundStore } from './bot-look-around-store'
+import { readOnlySessionMode } from './bot-look-around-policy'
 import type { BotTurnNoteRead } from './bot-active-work'
 import {
   createSessionLaunchedToolsStore,
@@ -41,6 +42,7 @@ import {
 import { linkedSkillsSection, NO_LINKED_SKILLS } from '../native-chat/native-chat-skill-roots'
 import type { Repo } from '../../shared/repository/repo-types'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
+import { botSessionAutoCompactPercent } from '../../shared/bots/bot-launch'
 import {
   getBotProjectDisabledSkills,
   mergeBotEffectiveSkillRepoIds,
@@ -102,6 +104,7 @@ export function botStructuredSessionWiring(
     | 'launchTools'
     | 'resolveSessionLinkedSkills'
     | 'resolveSessionOwnSkills'
+    | 'sessionAutoCompactPercent'
     | 'prepareSessionLinkedSkills'
     | 'reportSessionLinkedSkills'
     | 'prepareSessionLaunch'
@@ -118,12 +121,7 @@ export function botStructuredSessionWiring(
   const botById = (botId: string) => lookup.byId(botId)
   const botOfRecord = (r: Pick<AgentSessionRecord, 'location'>) =>
     lookup.byHome(r.location.workspaceId)
-  const readOnlySession = (id: string): 'look-around' | 'reply-only' | null =>
-    deps.lookAround.botOfLook(id) !== null
-      ? 'look-around'
-      : deps.lookAround.botOfTidyUp(id) !== null
-        ? 'reply-only'
-        : null
+  const readOnlySession = (id: string) => readOnlySessionMode(deps.lookAround, id)
   const ownSkills = createBotOwnSkillsTurnSync({
     botById,
     botOfRecord,
@@ -272,6 +270,7 @@ export function botStructuredSessionWiring(
           })
         : []
     },
+    sessionAutoCompactPercent: (record) => botSessionAutoCompactPercent(botOfRecord(record)),
     prepareSessionLinkedSkills: async (record) => {
       const bot = botOfRecord(record)
       return bot ? (await syncLinkedSkills(bot)).linked : NO_LINKED_SKILLS

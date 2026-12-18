@@ -25,6 +25,17 @@ export const LOOK_AROUND_REFUSAL =
  *  (a tidy-up, whose inputs are all in its prompt) gets no tools, hooks or Orca commands at all. */
 export type ReadOnlySessionMode = 'look-around' | 'reply-only'
 
+export function readOnlySessionMode(
+  runs: { botOfLook(id: string): string | null; botOfTidyUp(id: string): string | null },
+  sessionId: string
+): ReadOnlySessionMode | null {
+  return runs.botOfLook(sessionId) !== null
+    ? 'look-around'
+    : runs.botOfTidyUp(sessionId) !== null
+      ? 'reply-only'
+      : null
+}
+
 /** A reply-only run needs no tools at all, so every agent runs it tool-free: launches that can't
  *  turn tools off refuse every request and are stopped at their first tool call. */
 export function toolFreeSession(mode: ReadOnlySessionMode | null): boolean {

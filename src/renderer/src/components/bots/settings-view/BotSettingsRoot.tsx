@@ -57,6 +57,8 @@ import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from
 import { BotItemsSettingsGroup } from './BotItemsSettingsGroup'
 import { BotProjectBindingGroup } from './BotProjectBindingGroup'
 import { appStoreActions } from '@/store/actions'
+import { BotAutoCompactRow } from './BotAutoCompactRow'
+import { botAutoCompactSupported } from '../../../../../shared/bots/bot-launch'
 
 type Update = (updates: BotUpdateParams['updates']) => Promise<Bot | null>
 
@@ -348,6 +350,9 @@ export function BotSettingsRoot({
           page="permissions"
           onOpen={() => open('permissions')}
         />
+        {botAutoCompactSupported(bot.agent) ? (
+          <BotAutoCompactRow bot={bot} update={update} />
+        ) : null}
         <SettingsInsetRow
           icon={bot.hostId === 'local' ? <Laptop /> : <Server />}
           title={t('bots.settingsView.computer', 'Computer')}

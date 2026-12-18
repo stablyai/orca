@@ -19,6 +19,7 @@ import { botToolRelay } from '../../../bots/tool-relay/bot-tool-relay'
 import { syncBotLaunchOptions } from '../../../bots/bot-launch-sync'
 import { normalizeBotProjectUpdate } from '../../../../shared/bots/bot-project-context'
 import { sameBotAgentSetup } from '../../../../shared/bots/bot-agent-setup'
+import { botAutoCompactSupported } from '../../../../shared/bots/bot-launch'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOT_TELEGRAM_OFF } from '../../../../shared/connector-bot-telegram-contract'
 import { telegramConnectorOn } from '../../../telegram/telegram-switch'
@@ -66,6 +67,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     throw new InvalidArgumentError(
       'Only the owner can change connector bindings through bots.update.'
     )
+  }
+  if (typeof u.autoCompactPercent === 'number') {
+    const saved = context.runtime.bots.list().find((entry) => entry.id === params.botId)
+    const agent = u.agent ?? saved?.agent
+    if (agent !== undefined && !botAutoCompactSupported(agent)) {
+      throw new InvalidArgumentError('Auto compact needs a Claude Code bot.')
+    }
   }
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
