@@ -893,6 +893,7 @@
     "browser.profileList",
     "browser.profileListSourceSites",
     "browser.profileRefreshCookies",
+    "browser.profileSetDefault",
     "browser.screencast.reclaimForDesktop",
     "computer.capabilities",
     "computer.click",

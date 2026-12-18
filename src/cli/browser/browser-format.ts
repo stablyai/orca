@@ -172,9 +172,14 @@ export function formatBrowserProfileList(result: BrowserProfileListResult): stri
   if (result.profiles.length === 0) {
     return 'No browser profiles found.'
   }
+  const hasExplicitDefault = result.defaultProfileId !== undefined
+  const defaultProfileId = result.defaultProfileId ?? 'default'
   return result.profiles
     .map((profile) => {
-      const marker = profile.scope === 'default' ? '* ' : '  '
+      const isDefault = hasExplicitDefault
+        ? profile.id === defaultProfileId
+        : profile.scope === 'default'
+      const marker = isDefault ? '* ' : '  '
       const source = profile.source?.browserFamily ?? 'none'
       return `${marker}${profile.id}  ${profile.label}  ${profile.scope}  source:${source}`
     })

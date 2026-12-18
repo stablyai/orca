@@ -6,6 +6,7 @@ import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { SettingsGroup, SettingsGroupNestedRows } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
 import {
+  bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
   sharedCodexServersSettingAvailable,
   type OptInOnlyExperimentVisibility
@@ -280,7 +281,7 @@ export function ExperimentalPane({
 
         <FleetExperimentalSetting settings={settings} updateSettings={updateSettings} />
 
-        {optInOnlyExperimentRows.bunAotRuntime ? (
+        {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
