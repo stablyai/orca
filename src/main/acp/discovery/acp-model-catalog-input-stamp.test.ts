@@ -80,6 +80,28 @@ describe('ACP model catalog stamp follows the files an agent lists models from',
       files: () => [join(home, '.kimi-code', 'config.toml')]
     },
     {
+      name: 'goose',
+      agent: 'goose',
+      env: (): Record<string, string> => ({ HOME: home, USERPROFILE: home }),
+      files: () =>
+        ['config.yaml', 'secrets.yaml'].map((name) =>
+          process.platform === 'win32'
+            ? join(home, 'AppData', 'Roaming', 'Block', 'goose', 'config', name)
+            : join(home, '.config', 'goose', name)
+        )
+    },
+    {
+      name: 'goose with GOOSE_PATH_ROOT',
+      agent: 'goose',
+      env: (): Record<string, string> => ({
+        HOME: home,
+        USERPROFILE: home,
+        GOOSE_PATH_ROOT: join(home, 'goose-root')
+      }),
+      files: () =>
+        ['config.yaml', 'secrets.yaml'].map((name) => join(home, 'goose-root', 'config', name))
+    },
+    {
       name: 'dsh',
       agent: 'dsh',
       env: (): Record<string, string> => ({ HOME: home, DSH_HOME: join(home, '.dsh') }),
