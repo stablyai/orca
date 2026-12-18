@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
+import { isTaskProvider, type TaskProvider } from '../work-items/task-providers'
 import { isNonEmptyString, isPlainObject, parseExactHostId } from './window-claim-codec'
 
 export const MAIN_WINDOW_APP_VIEWS = [
@@ -32,6 +33,8 @@ export type OpenInMainWindowRequest = {
   readonly settingsTarget?: unknown
   readonly automationRunNavigation?: MainWindowAutomationRunNavigation
   readonly automationBotFilter?: MainWindowAutomationBotFilter
+  readonly taskPreselectedRepoId?: string
+  readonly taskSource?: TaskProvider
 }
 
 const MAIN_WINDOW_APP_VIEW_SET: ReadonlySet<string> = new Set(MAIN_WINDOW_APP_VIEWS)
@@ -89,10 +92,30 @@ export function parseOpenInMainWindowRequest(raw: unknown): OpenInMainWindowRequ
   if (raw.automationBotFilter !== undefined && !automationBotFilter) {
     return null
   }
+  const taskPreselectedRepoId =
+    raw.taskPreselectedRepoId !== undefined
+      ? isNonEmptyString(raw.taskPreselectedRepoId)
+        ? raw.taskPreselectedRepoId
+        : null
+      : undefined
+  if (raw.taskPreselectedRepoId !== undefined && !taskPreselectedRepoId) {
+    return null
+  }
+  const taskSource =
+    raw.taskSource !== undefined
+      ? isTaskProvider(raw.taskSource)
+        ? raw.taskSource
+        : null
+      : undefined
+  if (raw.taskSource !== undefined && !taskSource) {
+    return null
+  }
   return {
     view,
     ...(settingsTarget !== undefined ? { settingsTarget } : {}),
     ...(automationRunNavigation ? { automationRunNavigation } : {}),
-    ...(automationBotFilter ? { automationBotFilter } : {})
+    ...(automationBotFilter ? { automationBotFilter } : {}),
+    ...(taskPreselectedRepoId ? { taskPreselectedRepoId } : {}),
+    ...(taskSource ? { taskSource } : {})
   }
 }

@@ -53,6 +53,21 @@ export function useTaskPageRepoSelection(model: TaskPageStoreBindingsModel) {
     [eligibleRepos, pageData.preselectedRepoId, settings?.defaultRepoSelection]
   )
   const [repoSelection, setRepoSelection] = useState<ReadonlySet<string>>(resolvedInitialSelection)
+  const lastPageDataRef = useRef(pageData)
+  useEffect(() => {
+    if (pageData === lastPageDataRef.current) {
+      return
+    }
+    lastPageDataRef.current = pageData
+    const preselectedRepoId = pageData.preselectedRepoId
+    if (!preselectedRepoId || !eligibleRepos.some((repo) => repo.id === preselectedRepoId)) {
+      return
+    }
+    const nextSelection = new Set([preselectedRepoId])
+    setRepoSelection((current) =>
+      areStringSetsEqual(current, nextSelection) ? current : nextSelection
+    )
+  }, [eligibleRepos, pageData])
   const taskPickerGroups = useMemo(
     () => getTaskProjectPickerGroups(eligibleRepos, repoSelection),
     [eligibleRepos, repoSelection]

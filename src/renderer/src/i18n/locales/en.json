@@ -10303,6 +10303,7 @@
         },
         "repoHeaderProjectActions": {
           "hideNonOrcaWorktrees": "Hide non-Orca worktrees",
+          "openTasks": "Open Tasks",
           "showHiddenWorktrees": "Show hidden worktrees"
         },
         "useWorktreeCardLinkedDetails": {

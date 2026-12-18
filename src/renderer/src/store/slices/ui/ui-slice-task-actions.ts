@@ -45,7 +45,11 @@ export function createUiTaskActions(set: UISliceSet, get: UISliceGet): Partial<U
     newWorkspaceDraft: null,
     openTaskPage: (data = {}, options = {}) => {
       if (!isMainWindow()) {
-        routeAppViewToMainWindow({ view: 'tasks' })
+        routeAppViewToMainWindow({
+          view: 'tasks',
+          ...(data.preselectedRepoId ? { taskPreselectedRepoId: data.preselectedRepoId } : {}),
+          ...(data.taskSource ? { taskSource: data.taskSource } : {})
+        })
         return
       }
       if (options.recordTasksInteraction !== false) {

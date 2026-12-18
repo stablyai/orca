@@ -17,7 +17,12 @@ function applyMainWindowViewRequest(request: OpenInMainWindowRequest): void {
       store.openSettingsPage()
       return
     case 'tasks':
-      store.openTaskPage()
+      store.openTaskPage({
+        ...(request.taskPreselectedRepoId
+          ? { preselectedRepoId: request.taskPreselectedRepoId }
+          : {}),
+        ...(request.taskSource ? { taskSource: request.taskSource } : {})
+      })
       return
     case 'automations':
       if (request.automationRunNavigation) {
