@@ -256,6 +256,9 @@ importers:
       node-pty:
         specifier: ^1.1.0
         version: 1.1.0(patch_hash=bae3ac6257fa0578a0b8de6787fb7ac1cbc934e3d08e981bff02bb3c637b126b)
+      pty-ts:
+        specifier: ^0.1.2
+        version: 0.1.2(node-pty@1.1.0(patch_hash=bae3ac6257fa0578a0b8de6787fb7ac1cbc934e3d08e981bff02bb3c637b126b))
       serve-sim:
         specifier: 0.1.47
         version: 0.1.47(patch_hash=35fbf11ff1b4c94f4b1253d9922fed45f9f170bd7f19d4a0999df7c8c2316bc0)(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(@types/react@19.3.3)(react@19.3.1))(react@19.3.1)(typescript@7.0.2)
@@ -6894,6 +6897,18 @@ packages:
   proxy-addr@2.0.8:
     resolution: {integrity: sha512-5nnx0yGyVUcY6t9RnWcARWtwT9F1D8O9rt08htPvnd49W1IgZtmLkhu9WfMzQj1cFxjHIO6connUNVW5k7AVyQ==}
     engines: {node: '>= 0.10'}
+
+  pty-ts@0.1.2:
+    resolution: {integrity: sha512-olSEHMJbmiOoESd8K8ZVR63TkX78u8vOGi72bEZcgZuxyBrkDcE1UkXFFF4/jDpV0xZyrXle6KYO6VzPINaXcg==}
+    engines: {node: '>=22.6'}
+    peerDependencies:
+      '@types/node-pty': '*'
+      node-pty: ^1.0.0
+    peerDependenciesMeta:
+      '@types/node-pty':
+        optional: true
+      node-pty:
+        optional: true
 
   pump@3.0.4:
     resolution: {integrity: sha512-VS7sjc6KR7e1ukRFhQSY5LM2uBWAUPiOPa/A3mkKmiMwSmRFUITt0xuj+/lesgnCv+dPIEYlkzrcyXgquIHMcA==}
@@ -13786,6 +13801,10 @@ snapshots:
     dependencies:
       forwarded: 0.2.0
       ipaddr.js: 1.9.1
+
+  pty-ts@0.1.2(node-pty@1.1.0(patch_hash=bae3ac6257fa0578a0b8de6787fb7ac1cbc934e3d08e981bff02bb3c637b126b)):
+    optionalDependencies:
+      node-pty: 1.1.0(patch_hash=bae3ac6257fa0578a0b8de6787fb7ac1cbc934e3d08e981bff02bb3c637b126b)
 
   pump@3.0.4:
     dependencies:
