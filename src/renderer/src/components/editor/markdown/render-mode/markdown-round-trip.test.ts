@@ -322,6 +322,31 @@ describe('rich markdown round trip', () => {
   })
 })
 
+describe('rich markdown reference definitions', () => {
+  it('links a reference to the first definition of its label', () => {
+    expect(roundTripMarkdown('[guide]\n\n[guide]:./first.md\n[GUIDE]:./second.md\n')).toBe(
+      '[guide](./first.md)'
+    )
+  })
+
+  it('keeps a definition-shaped paragraph line as text instead of a definition', () => {
+    expect(roundTripMarkdown('foo\n[guide]:./paragraph.md\n\n[guide]:./real.md\n\n[guide]\n')).toBe(
+      'foo\n[guide](./real.md):./paragraph.md\n\n[guide](./real.md)'
+    )
+  })
+
+  it('keeps a title written on the line after the destination', () => {
+    expect(roundTripMarkdown('[a]: ./a.md\n"A title"\n\n[a]\n')).toBe('[a](./a.md "A title")')
+  })
+
+  // The skipped line is paragraph text in CommonMark, so its [guide] is a link like any other.
+  it('skips a definition whose bare destination has unbalanced parentheses', () => {
+    expect(roundTripMarkdown('[guide]:./broken(\n\n[guide]:./first.md\n\n[guide]\n')).toBe(
+      '[guide](./first.md):./broken(\n\n[guide](./first.md)'
+    )
+  })
+})
+
 describe('rich markdown code fence length', () => {
   function reopenedBlocks(markdown: string): { type: string; text: string }[] {
     const editor = createTestEditor(markdown)
