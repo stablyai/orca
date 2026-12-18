@@ -17,7 +17,7 @@ import {
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS
 } from './workspace-layout-beside'
-import { editorFileKey, editorTabNamesFile } from '../editor-tabs/workspace-layout-editor-tab-file'
+import { editorFileKey, editorTabFile } from '../editor-tabs/workspace-layout-editor-tab-file'
 import type { LoadedWorkspaceLayout } from './workspace-layout-load-types'
 import { collectLayoutLeafIdsInOrder } from '../terminal-topology/terminal-pane-tree'
 import { paneKeyOf, tabsInOrder, type WorkspaceLayout } from '../workspace-layout-model'
@@ -102,13 +102,19 @@ function saveWorkspace(
   }
   if (workspace.editorFiles) {
     // Tabs own preview state; persist the file’s copy only when at least one tab is preview.
-    const previewTabs = workspace.tabs.filter((tab) => tab.kind === 'editor' && tab.isPreview)
+    const previewFiles = new Set(
+      workspace.tabs.flatMap((tab) => {
+        if (tab.kind !== 'editor' || !tab.isPreview) {
+          return []
+        }
+        const file = editorTabFile(workspace, tab.entityId)
+        return file ? [file] : []
+      })
+    )
     session.openFilesByWorktree[key] = workspace.editorFiles.map((file): PersistedOpenFile => ({
       ...file,
       worktreeId,
-      ...(previewTabs.some((tab) => editorTabNamesFile(workspace, tab.entityId, file))
-        ? { isPreview: true }
-        : {}),
+      ...(previewFiles.has(file) ? { isPreview: true } : {}),
       ...view.editorDrafts[key]?.[editorFileKey(file)]
     }))
   }

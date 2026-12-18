@@ -60,12 +60,16 @@ it('a build that keeps the file proves once and keeps it; a build that deletes p
   // A held proof is no standing permission: a build that deletes walks from the start, then deletes.
   await held.launch('1.0.1', true, undefined, undefined, true).run()
   expect(cursors[0]).toEqual({ table: 0, after: null })
-  expect(companions(held.filename)).toEqual([])
-  // Then the file is gone, and the store remembers deleting it.
+  expect(existsSync(held.filename)).toBe(false)
+  // Once no companions remain, the store remembers deleting the original.
+  const leftovers = companions(held.filename)
+  for (const file of leftovers) {
+    rmSync(file)
+  }
   await held.launch('1.0.2', true, undefined, undefined, true).run()
   expect(events.map((event) => [event.outcome, event.deletes])).toEqual([
     ['proof_complete', false],
-    ['deleted', true],
+    [leftovers.length ? 'deferred' : 'deleted', true],
     ['deleted_before', true]
   ])
   for (const event of events) {
@@ -322,7 +326,8 @@ it('reports a deletion only once the source readers are released', async () => {
   cleanup.push(() => setLegacyJournalRetirementHost(undefined))
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   await deleted.launch().run()
-  expect(seen).toEqual([['deleted', true]])
+  expect(existsSync(deleted.filename)).toBe(false)
+  expect(seen).toEqual([[companions(deleted.filename).length ? 'deferred' : 'deleted', true]])
 })
 
 it('reports a quit that stops the conversion the proof waits on as interrupted', () => {

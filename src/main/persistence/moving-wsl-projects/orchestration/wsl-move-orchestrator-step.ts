@@ -218,7 +218,8 @@ export async function runWslMoveOrchestratorStep(
   if (lapsed !== record) {
     record = commit(lapsed)
   }
-  // Stage 2 is off unless the remote policy turns it on; the checks above still run for every wake.
+  // Stage 2 is off unless its rollout (in code, or a cached policy) reaches this install; the checks
+  // above still run for every wake.
   // The user's own move waiting on a retry (a window reload, busy terminals) is not Stage 2.
   if (trigger !== 'user' && !record.userAsked && !ports.autoMovesBridgeProjects()) {
     return

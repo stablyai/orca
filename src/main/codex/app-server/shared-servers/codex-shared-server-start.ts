@@ -102,9 +102,12 @@ export async function startCodexSharedServer(
       if (!initialized && exit?.expected === false) {
         initializeExit = { error, exit }
       }
+      const expectedDaemonStop =
+        !exit?.endedBy && (exit?.relayStop === 'idle-stopped' || exit?.relayStop === 'cap-stopped')
       if (
         initialized &&
         (exit?.expected !== true || exit.endedBy !== undefined) &&
+        !expectedDaemonStop &&
         !server.exited &&
         !providerRelayQuitting() &&
         !server.keep.toDaemon &&
@@ -129,7 +132,10 @@ export async function startCodexSharedServer(
     server.keep.serverStartTimeMs = (await readProcessStartTimeMs(connection.pid)) ?? undefined
   }
   try {
-    await initializeCodexAppServerConnection(connection, INITIALIZE_TIMEOUT_MS)
+    server.initializeResult = await initializeCodexAppServerConnection(
+      connection,
+      INITIALIZE_TIMEOUT_MS
+    )
     initialized = true
   } catch (error) {
     // A server that never initialized serves nobody; the next chat gets a fresh one.

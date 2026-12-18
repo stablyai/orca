@@ -1,6 +1,7 @@
-import { mkdtemp, rm, utimes } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
@@ -8,9 +9,25 @@ vi.mock('./session-scanner-orca-journal-worker', async (importOriginal) =>
     await importOriginal()
   )
 )
+vi.mock('../opencode/reader-transport/session-scanner-opencode-sqlite-shared-client', async () => {
+  const { OpenCodeSqliteWorkerClient } =
+    await import('../opencode/reader-transport/session-scanner-opencode-sqlite-worker-client')
+  const { handleOpenCodeSqliteRequest } =
+    await import('../opencode/reader-transport/session-scanner-opencode-sqlite-dispatch')
+  const { inProcessWorker } = await import('../../../worker-threads/in-process-worker.test-fixture')
+  const client = new OpenCodeSqliteWorkerClient({
+    workerFactory: inProcessWorker(handleOpenCodeSqliteRequest).factory
+  })
+  return { getNativeOpenCodeSqliteClient: async () => client }
+})
 import { disposeRealOrcaJournalWorker } from './session-scanner-orca-journal-worker.test-fixture'
+import { prepareAiVaultSessionContinuation } from '../../../../shared/ai-vault/resume/ai-vault-session-continuation'
+import { aiVaultSessionLogFilePath } from '../../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import Database from '../../../sqlite/sync-database'
+import { antigravitySessionSlotRoots } from '../../../antigravity/antigravity-session-slot-lookup'
+import { antigravitySessionSlotDir } from '../../../antigravity/antigravity-session-store'
+import { closeCachedAntigravitySummaryDb } from '../antigravity/session-scanner-antigravity-summaries-db-cache'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { SessionSearchDirectoryListings } from '../../../ai-vault-search/discovery/session-search-directory-listings'
 import { registerSessionSearchIndexConsumer } from '../../../ai-vault-search/indexing/session-search-index-consumer'
@@ -75,6 +92,7 @@ describe('Orca journal discovery for isolated-slot Antigravity chats', () => {
   })
 
   afterEach(async () => {
+    closeCachedAntigravitySummaryDb()
     resetSessionParseCacheForTests()
     resetTranscriptConsumersForTests()
     setStructuredAgentSessionHost(null)
@@ -267,5 +285,224 @@ describe('Orca journal discovery for isolated-slot Antigravity chats', () => {
         ])
       }
     })
+  })
+
+  it('keeps pre-/new isolated-slot Antigravity conversations discoverable, workspace-scoped, and searchable without duplicating active chats', async () => {
+    const userData = join(root, 'ud')
+    const cwd = join(root, 'bot')
+    const chatId = '832199e5-dead-4eef-b001-000000006836'
+    const t = 1_775_000_000_000
+    await mkdir(cwd, { recursive: true })
+    const roots = {
+      ...isolatedScanRoots(root),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(userData)
+    }
+    const slotDir = antigravitySessionSlotDir(userData, chatId)
+    const brain = join(slotDir, 'brain')
+    const before = await writeExternalTranscript(brain, 'conv-before', 'syzygy before', t + 10_000)
+    const after = await writeExternalTranscript(brain, 'conv-after', 'apogee after', t + 20_000)
+    const sdb = new Database(join(slotDir, 'conversation_summaries.db'))
+    const uri = JSON.stringify([pathToFileURL(cwd).href])
+    sdb.exec(
+      "CREATE TABLE conversation_summaries (conversation_id TEXT PRIMARY KEY, workspace_uris TEXT NOT NULL, title TEXT, parent_conversation_id TEXT NOT NULL DEFAULT '', last_modified_time DATETIME NOT NULL DEFAULT '')"
+    )
+    const ins = sdb.prepare(
+      "INSERT INTO conversation_summaries VALUES (?, ?, ?, '', '2026-12-14T10:00:00Z')"
+    )
+    ins.run('conv-before', uri, 'Before /new')
+    ins.run('conv-after', uri, 'After /new')
+    sdb.close()
+    const list = async (opts: Parameters<typeof scanAiVaultSessions>[0]) =>
+      projectStructuredAiVaultSessions(
+        await scanAiVaultSessions({ ...roots, ...opts }),
+        OPENS_EVERY_STRUCTURED_CHAT
+      )
+    const seed = async (nativeId: string | null, text: string, seq: number) => {
+      const base = antigravityChat(chatId, cwd, nativeId ?? 'conv-before')
+      const record = nativeId ? base : { ...base, providerHandleChain: [] }
+      await rm(roots.orcaJournalDbPath, { force: true })
+      const msg = { itemId: `m${seq}`, ordinal: seq, role: 'user' as const, text }
+      seedJournalDb(roots.orcaJournalDbPath, [
+        { record, lastActivityAt: t + seq * 10_000, lastSequence: seq, messages: [msg] }
+      ])
+      if (!nativeId) {
+        const jdb = new Database(roots.orcaJournalDbPath)
+        jdb
+          .prepare(
+            "INSERT INTO journal_items(session_id, epoch, item_id, ordinal, revision, sequence, sequence_index, owner_fence, hidden, root, kind, context_clear, payload_json) VALUES (?, 'epoch-1', 'c1', 2, 1, 2, 0, 1, 0, 1, 'status', 1, '{}')"
+          )
+          .run(chatId)
+        jdb.close()
+      }
+      installChats([record])
+    }
+    await seed(null, 'syzygy before', 1)
+    const scoped = await list({ scopePaths: [cwd], scopeOnly: true })
+    expect(scoped.sessions.map((s) => s.sessionId)).toEqual(['conv-after', 'conv-before'])
+    expect(scoped.sessions[1]).toMatchObject({ title: 'Before /new', cwd, filePath: before })
+    expect(scoped.sessions[1]?.structuredSession).toBeUndefined()
+    await seed('conv-after', 'apogee after', 3)
+    resetSessionParseCacheForTests()
+    const listed = await list({ limit: 10, limitPerAgent: 10 })
+    expect(listed.sessions.map((s) => s.sessionId)).toEqual(['conv-after', 'conv-before'])
+    expect(listed.sessions[0]?.structuredSession?.sessionId).toBe(chatId)
+    expect(listed.sessions[1]?.structuredSession).toBeUndefined()
+    await withSearchStore('search-agy-slot.sqlite', async (store, db) => {
+      const listings = new SessionSearchDirectoryListings()
+      await runSessionSearchPass({ store, roots, full: true, recentPerAgent: 10, listings })
+      expect(search(db, 'syzygy')).toEqual([{ sessionId: 'conv-before', filePath: before }])
+      expect(search(db, 'apogee')).toEqual([{ sessionId: 'conv-after', filePath: after }])
+    })
+  })
+
+  it('exposes native log, full hand-off, and top-level artifacts for active single-conversation isolated slots (STA-29631, STA-29632)', async () => {
+    const userData = join(root, 'ud-active')
+    const cwd = join(root, 'repo-active')
+    const chatId = '832199e5-dead-4eef-b001-000000029632'
+    const convId = 'conv-active-single'
+    const quietTime = 1_750_000_000_000
+    await mkdir(cwd, { recursive: true })
+    const roots = {
+      ...isolatedScanRoots(root),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(userData, { userHome: root })
+    }
+    const slotDir = antigravitySessionSlotDir(userData, chatId)
+    const brain = join(slotDir, 'brain')
+    const convDir = join(brain, convId)
+    const transcriptPath = await writeExternalTranscript(
+      brain,
+      convId,
+      'Active isolated slot conversation',
+      quietTime
+    )
+    const planPath = join(convDir, 'implementation_plan.md')
+    await writeFile(join(convDir, '.hidden-meta'), 'ignore')
+    await writeFile(planPath, '# Plan')
+    const quietDate = new Date(quietTime)
+    await utimes(join(convDir, '.system_generated', 'logs'), quietDate, quietDate)
+    await utimes(convDir, quietDate, quietDate)
+    await utimes(brain, quietDate, quietDate)
+
+    const chat = antigravityChat(chatId, cwd, convId)
+    seedJournalDb(roots.orcaJournalDbPath, [
+      {
+        record: chat,
+        lastActivityAt: quietTime,
+        lastSequence: 6,
+        messages: [
+          { itemId: 'm1', ordinal: 1, role: 'user', text: 'Active isolated slot conversation' }
+        ]
+      }
+    ])
+    installChats([chat])
+
+    const scanProjected = async () =>
+      projectStructuredAiVaultSessions(
+        await scanAiVaultSessions({ ...roots, limit: 10, limitPerAgent: 10 }),
+        OPENS_EVERY_STRUCTURED_CHAT
+      )
+
+    // Cold scan and warm cached rescan both emit the native JSONL and artifact path.
+    for (const pass of ['cold', 'warm'] as const) {
+      const listed = await scanProjected()
+      expect(listed.sessions, pass).toHaveLength(1)
+      const session = listed.sessions[0]!
+      expect(session.filePath, pass).toBe(transcriptPath)
+      expect(session.cwd, pass).toBe(cwd)
+      expect(aiVaultSessionLogFilePath(session), pass).toBe(transcriptPath)
+      expect(
+        prepareAiVaultSessionContinuation({
+          session,
+          targetWorktreeId: chat.location.workspaceId,
+          targetWorkspacePath: cwd
+        }).source.transcriptPath,
+        pass
+      ).toBe(transcriptPath)
+      expect(session.antigravityArtifactPath, pass).toBe(planPath)
+    }
+
+    // Live mutation: adding a lexicographically earlier artifact and removing all artifacts both invalidate cache.
+    const alphaPath = join(convDir, 'alpha_notes.md')
+    await writeFile(alphaPath, '# Alpha')
+    const afterAdd = await scanProjected()
+    expect(afterAdd.sessions[0]?.antigravityArtifactPath).toBe(alphaPath)
+
+    await rm(alphaPath)
+    await rm(planPath)
+    const afterRemove = await scanProjected()
+    expect(afterRemove.sessions[0]?.antigravityArtifactPath).toBeUndefined()
+  })
+
+  it('matches Antigravity journal coverage by exact conversation ID rather than transcript filename substrings (STA-29630)', async () => {
+    const roots = isolatedScanRoots(root)
+    const cwd = join(root, 'repo-exact-id')
+    const t = 1_750_000_000_000
+    await writeExternalTranscript(roots.antigravityBrainDir, 'real-native-conv', 'Native turn', t)
+    const substringIdChat = antigravityChat(
+      '832199e5-dead-4eef-b001-000000029630',
+      cwd,
+      'transcript'
+    )
+    seedJournalDb(roots.orcaJournalDbPath, [
+      {
+        record: substringIdChat,
+        lastActivityAt: t + 10_000,
+        lastSequence: 4,
+        messages: [{ itemId: 'm1', ordinal: 1, role: 'user', text: 'Journal-only turn' }]
+      }
+    ])
+    installChats([substringIdChat])
+
+    const listed = projectStructuredAiVaultSessions(
+      await scanAiVaultSessions({ ...roots, limit: 10, limitPerAgent: 10 }),
+      OPENS_EVERY_STRUCTURED_CHAT
+    )
+    expect(listed.sessions.map((session) => session.sessionId)).toEqual([
+      'transcript',
+      'real-native-conv'
+    ])
+  })
+
+  it('retains the journal row in a capped scan when an active slot has only an empty chunks directory', async () => {
+    const userData = join(root, 'ud-empty-chunks')
+    const cwd = join(root, 'repo-empty-chunks')
+    const chatId = '832199e5-dead-4eef-b001-000000029639'
+    const convId = 'conv-empty-chunks'
+    const t = 1_750_000_000_000
+    await mkdir(cwd, { recursive: true })
+    const roots = {
+      ...isolatedScanRoots(root),
+      antigravitySessionSlotsDirs: antigravitySessionSlotRoots(userData, { userHome: root })
+    }
+    await writeExternalTranscript(roots.antigravityBrainDir, 'ext-cap-1', 'External 1', t)
+    await writeExternalTranscript(roots.antigravityBrainDir, 'ext-cap-2', 'External 2', t + 1_000)
+    await mkdir(
+      join(
+        antigravitySessionSlotDir(userData, chatId),
+        'brain',
+        convId,
+        '.system_generated',
+        'logs',
+        'chunks'
+      ),
+      { recursive: true }
+    )
+    const chat = antigravityChat(chatId, cwd, convId)
+    seedJournalDb(roots.orcaJournalDbPath, [
+      {
+        record: chat,
+        lastActivityAt: t + 10_000,
+        lastSequence: 4,
+        messages: [{ itemId: 'm1', ordinal: 1, role: 'user', text: 'Active empty chunks chat' }]
+      }
+    ])
+    installChats([chat])
+
+    const listed = projectStructuredAiVaultSessions(
+      await scanAiVaultSessions({ ...roots, limit: 2, limitPerAgent: 2 }),
+      OPENS_EVERY_STRUCTURED_CHAT
+    )
+    expect(listed.sessions.map((session) => session.sessionId)).toEqual([convId, 'ext-cap-2'])
+    expect(isOrcaJournalSessionPath(listed.sessions[0]!.filePath)).toBe(true)
   })
 })

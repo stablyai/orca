@@ -2,9 +2,11 @@ import { useState } from 'react'
 import { Globe, Monitor, Server } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store/index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import {
   BROWSER_CLIENT_HOSTED_REMOTE_SETTINGS_TARGET_ID,
   BROWSER_SSH_WORKSPACE_ROUTING_SETTINGS_TARGET_ID
@@ -43,12 +45,16 @@ function EgressIndicatorButton({
   egress,
   description,
   detail,
+  statusNote,
+  quickAction,
   settingsSectionId
 }: {
   icon: React.ReactNode
   egress: 'ssh' | 'local' | 'remote'
   description: string
   detail: string
+  statusNote?: string
+  quickAction?: { label: string; onClick: () => void }
   settingsSectionId: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -85,26 +91,60 @@ function EgressIndicatorButton({
         className="w-72 p-3"
         onClick={(event) => event.stopPropagation()}
       >
-        <div className="text-sm font-medium text-foreground">{description}</div>
-        <div className="mt-1 text-xs leading-5 text-muted-foreground">{detail}</div>
-        <Button
-          type="button"
-          variant="link"
-          size="xs"
-          className="mt-1.5 h-auto px-0"
-          data-testid="ssh-egress-indicator-settings"
-          onClick={() => {
-            setOpen(false)
-            openSettingsTarget({
-              pane: 'browser',
-              repoId: null,
-              sectionId: settingsSectionId
-            })
-            openSettingsPage()
-          }}
+        <div className="text-sm font-medium break-words text-foreground">{description}</div>
+        <div className="mt-1 text-xs leading-5 break-words text-muted-foreground">{detail}</div>
+        {statusNote ? (
+          <div
+            role="note"
+            className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground"
+          >
+            <span
+              aria-hidden="true"
+              className="size-1.5 shrink-0 rounded-full bg-muted-foreground"
+            />
+            <span>{statusNote}</span>
+          </div>
+        ) : null}
+        <div
+          className={cn(
+            'flex items-center justify-between gap-2',
+            statusNote || quickAction ? 'mt-2 border-t border-border/60 pt-2' : 'mt-1.5'
+          )}
         >
-          {t('browser.sshEgress.settingsLink', 'Routing settings')}
-        </Button>
+          <Button
+            type="button"
+            variant="link"
+            size="inlineText"
+            className="shrink-0"
+            data-testid="ssh-egress-indicator-settings"
+            onClick={() => {
+              setOpen(false)
+              openSettingsTarget({
+                pane: 'browser',
+                repoId: null,
+                sectionId: settingsSectionId
+              })
+              openSettingsPage()
+            }}
+          >
+            {t('browser.sshEgress.settingsLink', 'Routing settings')}
+          </Button>
+          {quickAction ? (
+            <Button
+              type="button"
+              variant="link"
+              size="inlineText"
+              className="min-w-0 shrink"
+              data-testid="ssh-egress-indicator-use-host"
+              onClick={() => {
+                setOpen(false)
+                quickAction.onClick()
+              }}
+            >
+              <span className="truncate">{quickAction.label}</span>
+            </Button>
+          ) : null}
+        </div>
       </PopoverContent>
     </Popover>
   )
@@ -118,15 +158,20 @@ export function SshEgressIndicator({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const executionHostId = useAppStore((s) => getExecutionHostIdForWorktree(s, worktreeId))
-  const sshTargetLabels = useAppStore((s) => s.sshTargetLabels)
-  const hostSettingOverrides = useAppStore((s) => s.settings?.hostSettingOverrides)
-  const browserSshWorkspaceRoutingEnabled = useAppStore(
-    (s) => s.settings?.browserSshWorkspaceRoutingEnabled
+  const sshTargetLabels = useAppStoreKey('sshTargetLabels')
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
   )
-  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStore(
-    (s) => s.settings?.browserSshWorkspaceRoutingDisabledTargetIds
+  const browserSshWorkspaceRoutingEnabled = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingEnabled
   )
-  const runtimeEnvironments = useAppStore((s) => s.runtimeEnvironments)
+  const browserSshWorkspaceRoutingDisabledTargetIds = useAppStoreKey(
+    'settings',
+    (settings) => settings?.browserSshWorkspaceRoutingDisabledTargetIds
+  )
+  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const host = parseExecutionHostId(executionHostId)
   const environment =
     host?.kind === 'runtime'
@@ -154,6 +199,11 @@ export function SshEgressIndicator({
   if (hostLabel === null) {
     return <Globe className="size-3.5 shrink-0 text-muted-foreground" />
   }
+  const globalDisabled = browserSshWorkspaceRoutingEnabled === false
+  const hostDisabled =
+    targetId != null && browserSshWorkspaceRoutingDisabledTargetIds?.includes(targetId) === true
+  const showQuickUseHost =
+    !routed && routeEligibility != null && targetId != null && hostDisabled && !globalDisabled
   return (
     <EgressIndicatorButton
       icon={routed ? <Server className="size-3.5" /> : <Monitor className="size-3.5" />}
@@ -163,17 +213,46 @@ export function SshEgressIndicator({
           ? t('browser.sshEgress.routedTooltip', 'Browsing through {{value0}}', {
               value0: hostLabel
             })
-          : t('browser.sshEgress.localTooltip', 'Browsing from this device, not {{value0}}', {
-              value0: hostLabel
-            })
+          : routeEligibility
+            ? t('browser.sshEgress.localSshTitle', 'Browsing from this device')
+            : t('browser.sshEgress.localTooltip', 'Browsing from this device, not {{value0}}', {
+                value0: hostLabel
+              })
       }
       detail={
         routed
-          ? t(
-              'browser.sshEgress.routedDetail',
-              "Network traffic and DNS go through the workspace's SSH host."
-            )
-          : t('browser.sshEgress.localDetail', 'Pages load from this machine and its network.')
+          ? t('browser.sshEgress.routedDetail', 'Traffic and DNS route through {{value0}}.', {
+              value0: hostLabel
+            })
+          : routeEligibility
+            ? t('browser.sshEgress.localSshDetail', "Uses this device's network, not {{value0}}.", {
+                value0: hostLabel
+              })
+            : t('browser.sshEgress.localDetail', 'Pages load from this machine and its network.')
+      }
+      statusNote={
+        !routed && routeEligibility
+          ? t('browser.sshEgress.localSshAgentControlPaused', 'Agent browser control paused.')
+          : undefined
+      }
+      quickAction={
+        showQuickUseHost
+          ? {
+              label: t('browser.sshEgress.useHost', 'Use {{value0}}', { value0: hostLabel }),
+              onClick: () => {
+                const current =
+                  useAppStore.getState().settings?.browserSshWorkspaceRoutingDisabledTargetIds ?? []
+                if (!current.includes(targetId)) {
+                  return
+                }
+                void appStoreActions.updateSettings({
+                  browserSshWorkspaceRoutingDisabledTargetIds: current.filter(
+                    (id) => id !== targetId
+                  )
+                })
+              }
+            }
+          : undefined
       }
       settingsSectionId={
         routeEligibility
@@ -241,10 +320,14 @@ export function RemoteRuntimeEgressIndicator({
   presentation: 'client-hosted' | 'streamed'
 }): React.JSX.Element {
   const t = useTranslate()
-  const hostSettingOverrides = useAppStore((s) => s.settings?.hostSettingOverrides)
-  const environmentName = useAppStore(
-    (s) =>
-      s.runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
+  )
+  const environmentName = useAppStoreKey(
+    'runtimeEnvironments',
+    (runtimeEnvironments) =>
+      runtimeEnvironments.find((environment) => environment.id === runtimeEnvironmentId)?.name
   )
   const hostLabel = runtimeHostLabel(
     { hostSettingOverrides },

@@ -74,28 +74,6 @@ export function laterVersion(running: string, convertedBy: string | null): boole
   )
 }
 
-/** The WAL a saved retirement proved absorbed, so a removal cut short after the main file can finish. */
-export function absorbedWal(
-  saved: string | null
-): { size: string; ino?: string; mtimeNs?: string } | undefined {
-  try {
-    const record: unknown = saved ? JSON.parse(saved) : null
-    if (!isRecord(record) || record.phase !== 'retiring' || typeof record.proof !== 'string') {
-      return undefined
-    }
-    const proof: unknown = JSON.parse(record.proof)
-    const wal = isRecord(proof) && isRecord(proof.wal) ? proof.wal : undefined
-    return wal?.kind === 'nonempty' &&
-      typeof wal.size === 'string' &&
-      typeof wal.ino === 'string' &&
-      typeof wal.mtimeNs === 'string'
-      ? { size: wal.size, ino: wal.ino, mtimeNs: wal.mtimeNs }
-      : undefined
-  } catch {
-    return undefined
-  }
-}
-
 /** This store saved that it was deleting the original: written durably before the unlink. */
 export function deletedBefore(saved: string | null): boolean {
   try {

@@ -1,6 +1,6 @@
 import { isTerminalInputPaused } from '../../../runtime/terminal/input/terminal-input-admission'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
-import type { PtyRendererDelivery } from '../session'
+import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { isPtyWriteUnavailableError } from '../../../providers/pty/write-unavailable-error'
@@ -19,20 +19,6 @@ import {
 } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import { windowHearsPty } from '../../../runtime/client/events/window-relay-guard'
 
-export function isMainWindowPtyIpcEvent(
-  event: IpcMainEvent | IpcMainInvokeEvent,
-  mainWindow: PtyRendererDelivery | undefined
-): boolean {
-  const mainWebContents = mainWindow?.webContents
-  return (
-    !!mainWindow &&
-    !!mainWebContents &&
-    event.sender === mainWebContents &&
-    !mainWindow.isDestroyed() &&
-    !(typeof mainWebContents.isDestroyed === 'function' && mainWebContents.isDestroyed())
-  )
-}
-
 export type PtyWritePayload = {
   id: string
   data: string
@@ -44,28 +30,24 @@ export type PtyWritePayload = {
 export type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
 
 export function createPtyWriteInput(deps: {
-  mainWindow?: PtyRendererDelivery
+  ptyWindowHolders: PtyWindowHolderRegistry
   runtime?: OrcaRuntimeService
 }): {
   writePtyInput: (args: PtyWritePayload) => boolean | Promise<boolean>
   writePtyInputAccepted: (args: PtyWritePayload) => boolean | Promise<boolean>
   isPtyWritePayload: (value: unknown) => value is PtyWritePayload
   isPtyViewportClaimPayload: (value: unknown) => value is PtyViewportClaimPayload
-  isPtyWriteEventFromMainWindow: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean
+  isHoldingWindowForPty: (event: IpcMainEvent | IpcMainInvokeEvent, ptyId: string) => boolean
+  isTrustedPtyWindowEvent: (event: IpcMainEvent | IpcMainInvokeEvent) => boolean
 } {
-  const { mainWindow, runtime } = deps
+  const { ptyWindowHolders, runtime } = deps
 
   const sendPtyWriteUnavailable = (id: string): void => {
-    if (
-      !mainWindow ||
-      mainWindow.isDestroyed() ||
-      (typeof mainWindow.webContents.isDestroyed === 'function' &&
-        mainWindow.webContents.isDestroyed()) ||
-      !windowHearsPty(id)
-    ) {
+    const slot = ptyWindowHolders.resolveLiveSlot(id)
+    if (!slot || !windowHearsPty(id)) {
       return
     }
-    mainWindow.webContents.send('pty:writeUnavailable', { id })
+    slot.webContents.send('pty:writeUnavailable', { id })
   }
 
   const reportUnavailablePtyWrite = (id: string, error: unknown): void => {
@@ -220,8 +202,13 @@ export function createPtyWriteInput(deps: {
     (value as { cols: number }).cols > 0 &&
     (value as { rows: number }).rows > 0
 
-  const isPtyWriteEventFromMainWindow = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
-    isMainWindowPtyIpcEvent(event, mainWindow)
+  const isHoldingWindowForPty = (
+    event: IpcMainEvent | IpcMainInvokeEvent,
+    ptyId: string
+  ): boolean => ptyWindowHolders.isHoldingWindowEvent(event, ptyId)
+
+  const isTrustedPtyWindowEvent = (event: IpcMainEvent | IpcMainInvokeEvent): boolean =>
+    ptyWindowHolders.resolveSlotForSender(event.sender) !== null
 
   const noteRendererPtyInput = (args: PtyWritePayload): void => {
     lastInputAtByPty.set(args.id, performance.now())
@@ -300,6 +287,7 @@ export function createPtyWriteInput(deps: {
     writePtyInputAccepted,
     isPtyWritePayload,
     isPtyViewportClaimPayload,
-    isPtyWriteEventFromMainWindow
+    isHoldingWindowForPty,
+    isTrustedPtyWindowEvent
   }
 }

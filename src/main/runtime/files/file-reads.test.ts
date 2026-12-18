@@ -167,10 +167,11 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
   })
   expect(
     await reads.readFileExplorerChunk('id:folder:bot', 'linked-dir/resume.md', 0, 10, allowLinks)
-  ).toEqual({
+  ).toMatchObject({
     contentBase64: Buffer.from('# External').toString('base64'),
     bytesRead: 10,
-    eof: false
+    eof: false,
+    size: 17
   })
 
   if (process.platform !== 'win32') {

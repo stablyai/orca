@@ -16,6 +16,12 @@ import { notifyManagedOrcadPairingRepaired } from '../../managed-server/lifecycl
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { type WslOrcadHostTransport, createWslOrcadHostTransport } from './wsl-orcad-host-transport'
 import type { WslOrcadPairingRecovery } from './wsl-orcad-pairing-identity'
+import {
+  assertBackgroundStillRunning,
+  assertNoBackgroundStopAtSpawn,
+  isBackgroundFenced,
+  proveBackgroundRunningNow
+} from './wsl-orcad-background-stop-fences'
 
 type WslOrcadHostAccess = { target: WslOrcadHostTarget; connection: WslOrcadHostTransport }
 
@@ -38,10 +44,23 @@ export function liveWslOrcadPairingRepairDeps(
         distro: (await record(environment.id)).distro,
         label: environment.name
       }
-      return { target, connection: createWslOrcadHostTransport({ target }) }
+      // A no-boot connect's repair runs after its deploy, under its still-held stop fence (E9). A
+      // terminate nothing has reported yet leaves no note or mark, so each wsl.exe first reads the
+      // running list; no command loop, whose sync start can't await that read (repairs are rare).
+      const background = isBackgroundFenced(target.distro)
+      const connection = createWslOrcadHostTransport({ target, commandLoops: !background })
+      if (background) {
+        connection.gateSpawns(
+          () => assertNoBackgroundStopAtSpawn(target.distro),
+          () => proveBackgroundRunningNow(target.distro)
+        )
+      }
+      return { target, connection }
     },
     readReadiness: async (access) => {
       try {
+        // A dial the terminate killed may precede this repair: a background one re-proves first.
+        await assertBackgroundStillRunning(access.target.distro)
         return await readActiveManagedOrcadReadiness(access)
       } finally {
         access.connection.dispose()

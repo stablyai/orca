@@ -77,6 +77,7 @@ export type UiWindowApi = {
   setTerminalInputFocused: (focused: boolean) => void
   setFloatingFocus: (state: { panelFocused: boolean; terminalFocused: boolean }) => void
   setShortcutRecorderFocused: (focused: boolean) => void
+  setSandboxedFrameFocused: (focused: boolean) => void
   onRichMarkdownContextCommand: (
     callback: (payload: RichMarkdownContextMenuCommandPayload) => void
   ) => () => void
@@ -87,11 +88,15 @@ export type UiWindowApi = {
   maximize: () => void
   isMaximized: () => Promise<boolean>
   onMaximizeChanged: (callback: (isMaximized: boolean) => void) => () => void
-  /** Focused, shown and not minimized, from the window itself. */
+  /** Focused, shown and not minimized, from the owning window itself. */
   isWindowActive: () => Promise<boolean>
   onWindowActiveChanged: (callback: (active: boolean) => void) => () => void
+  /** Shown and not minimized (includes unfocused visible windows), from the owning window itself. */
+  isWindowShown?: () => Promise<boolean>
+  onWindowShownChanged?: (callback: (shown: boolean) => void) => () => void
   requestClose: () => void
   popupMenu: () => void
+  openSettings: () => void
   onWindowCloseRequested: (callback: (data: { isQuitting: boolean }) => void) => () => void
   confirmWindowClose: () => void
   /** The user kept the window after a close request, which also cancels a pending quit. */

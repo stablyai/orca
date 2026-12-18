@@ -130,6 +130,53 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     }
   })
 
+  it('applies permissions using record.provider even when a Home runs a different agent than bot.agent', async () => {
+    let saved = makeTestBot({
+      id: 'bot-1',
+      agent: 'codex',
+      folderWorkspaceId: 'home-bot-1',
+      chatSessionId: 'home-chat'
+    })
+    const location = {
+      ...HOST_TEST_LOCATION,
+      workspaceId: folderWorkspaceKey(saved.folderWorkspaceId),
+      workspaceKind: 'folder' as const
+    }
+    const cur = await createQueuedMessageTestRig({
+      agent: 'claude',
+      sessionId: 'home-chat',
+      restartable: true,
+      location,
+      attach: { options: { permissionMode: 'ask' } }
+    })
+    try {
+      vi.spyOn(Date, 'now').mockReturnValue(HOST_TEST_NOW)
+      setStructuredAgentSessionHost(cur.host)
+      const update = async (
+        _id: string,
+        edit: BotHostUpdates | ((c: Bot) => BotHostUpdates | null)
+      ) => {
+        const u = typeof edit === 'function' ? edit(saved) : edit
+        saved = u ? { ...applyBotUpdates(saved, u), updatedAt: saved.updatedAt + 1 } : saved
+        return saved
+      }
+      const runtime = {
+        bots: { list: () => [saved], update, setHomePermissionFollowed: async () => {} },
+        ensureStructuredAgentSessionHost: async () => undefined,
+        requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'auto' }) })
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: narrow RpcContext subset exercised by updateBot.
+      const owner = { runtime } as unknown as RpcContext
+
+      await updateBot({ botId: 'bot-1', updates: { permissionMode: 'full-access' } }, owner)
+      expect(cur.store.getRecord('home-chat')?.permissionMode).toBe('full-access')
+    } finally {
+      vi.restoreAllMocks()
+      setStructuredAgentSessionHost(null)
+      await cur.dispose()
+    }
+  })
+
   it("moves a Default bot's Home chat with the Settings default, but not a mode picked in it", async () => {
     const { permissionMode: _pinned, ...bot } = makeTestBot({
       id: 'bot-1',
@@ -299,6 +346,74 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
 
       expect(records.get('home-a')?.permissionMode).toBe('ask')
       expect(bots[0]?.homePermissionFollowed).toEqual({ 'home-a': 'ask' })
+    } finally {
+      setStructuredAgentSessionHost(null)
+    }
+  })
+
+  it('keeps following Settings defaults after provider handoff converts an unsupported mode, while still marking manual picks', async () => {
+    const records = new Map([
+      [
+        'home-converted',
+        { provider: 'codex', permissionMode: 'ask', lease: { runtimeFence: null } }
+      ],
+      ['home-picked', { provider: 'codex', permissionMode: 'auto', lease: { runtimeFence: null } }]
+    ])
+    const host = {
+      deps: {
+        store: {
+          readOnly: false,
+          deletedChats: { hasSession: () => false },
+          isSessionUnreadable: () => false,
+          getRecord: (id: string) => records.get(id)
+        }
+      },
+      mutations: {
+        setOption: async (
+          _caller: unknown,
+          params: { envelope: { sessionId: string }; value: string }
+        ) => {
+          records.get(params.envelope.sessionId)!.permissionMode = params.value
+          return { ok: true }
+        }
+      }
+    }
+    const homeBot = (id: string, chatSessionId: string): Bot => {
+      const { permissionMode: _pinned, ...bot } = makeTestBot({
+        id,
+        agent: 'claude',
+        chatSessionId
+      })
+      return { ...bot, homePermissionFollowed: { [chatSessionId]: 'accept-edits' } }
+    }
+    let bots: Bot[] = [
+      homeBot('bot-converted', 'home-converted'),
+      homeBot('bot-picked', 'home-picked')
+    ]
+    const runtime = {
+      bots: {
+        list: () => bots,
+        setHomePermissionFollowed: async (byBot: ReadonlyMap<string, BotHomeFollowChanges>) => {
+          bots = bots.map((bot) => {
+            const changes = byBot.get(bot.id)
+            return changes ? { ...bot, homePermissionFollowed: homesFollowed(bot, changes) } : bot
+          })
+        }
+      },
+      ensureStructuredAgentSessionHost: async () => undefined,
+      requireStore: () => ({ getSettings: () => ({ agentPermissionDefault: 'full-access' }) })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the host subset the sync reads.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    try {
+      await syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0]
+      )
+      expect(records.get('home-converted')?.permissionMode).toBe('full-access')
+      expect(bots[0]?.homePermissionFollowed).toEqual({ 'home-converted': 'full-access' })
+      expect(records.get('home-picked')?.permissionMode).toBe('auto')
+      expect(bots[1]?.homePermissionFollowed).toEqual({ 'home-picked': 'picked' })
     } finally {
       setStructuredAgentSessionHost(null)
     }

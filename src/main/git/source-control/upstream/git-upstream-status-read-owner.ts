@@ -1,4 +1,5 @@
 import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
+import type { GitUpstreamDivergedProbeMode } from '../../../../shared/git/remotes/git-upstream-status'
 import type { GitPushTarget } from '../../../../shared/worktree/types'
 import {
   InFlightPromiseDedupe,
@@ -25,12 +26,14 @@ export class GitUpstreamStatusReadOwner {
     executionIdentity: GitUpstreamStatusExecutionIdentity,
     worktreePath: string,
     pushTarget: GitPushTarget | undefined,
-    load: () => Promise<GitUpstreamStatus>
+    load: () => Promise<GitUpstreamStatus>,
+    divergedProbeMode: GitUpstreamDivergedProbeMode = 'exact'
   ): Promise<GitUpstreamStatus> {
     const key = stableInFlightKey([
       executionIdentity,
       worktreePath,
-      pushTarget ? pushTargetKeyParts(pushTarget) : ['configured-upstream']
+      pushTarget ? pushTargetKeyParts(pushTarget) : ['configured-upstream'],
+      divergedProbeMode
     ])
     return this.inFlightReads.run(key, load)
   }

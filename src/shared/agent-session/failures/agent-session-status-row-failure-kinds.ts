@@ -18,5 +18,6 @@ export const STATUS_ROW_ONLY_FAILURE_KINDS = [
   'previousExitUnverifiable',
   'sessionNotRestored',
   'sessionRestoredWithHistory',
-  'sessionBackendChanged'
+  'sessionBackendChanged',
+  'sessionReplacedForMcpServers'
 ] as const satisfies readonly AgentSessionFailureKind[]

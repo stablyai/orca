@@ -34,6 +34,7 @@ export {
   QueuedMessagesResumeParams,
   RespondParams,
   SetOptionParams,
+  SetTargetSelectionParams,
   OptionsParams
 } from './structured-agent-session-core-params'
 
@@ -205,7 +206,7 @@ export const RestartResumeParams = lazyZodSchema(() =>
 /** Waits for this start's own continuation of what the last run cut off; `taken` answers once it
  *  has reserved its chats, before any agent starts. */
 export const RestartLaunchSettledParams = lazyZodSchema(() =>
-  z.object({ until: z.literal('taken').optional() }).strict()
+  z.object({ until: z.enum(['taken', 'settled']).optional() }).strict()
 )
 
 export const HistoryParams = lazyZodSchema(() =>

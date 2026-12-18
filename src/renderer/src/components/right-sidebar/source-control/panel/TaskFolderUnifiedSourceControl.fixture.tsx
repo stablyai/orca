@@ -30,6 +30,7 @@ function makeSnapshot(options?: {
       rootPath: `/home/dev/workspaces/demo-task/${name}`,
       relativePath: name,
       displayName: name,
+      statusToken: 'fixture-revision',
       branch: 'feat/demo-sync',
       upstream: null,
       ahead: 0,

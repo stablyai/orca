@@ -91,7 +91,7 @@ export abstract class SessionProcessInspection {
   async confirmShellForeground(): Promise<boolean> {
     return (
       (await this.recoveryBarrier.confirmOwnerSettled()) ||
-      ((await this.subprocess.confirmShellForeground?.()) ?? false)
+      ((await this.subprocess.confirmShellForeground?.('idle')) ?? false)
     )
   }
 

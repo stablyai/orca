@@ -43,6 +43,8 @@ export type SearchableWorkspaceTab = {
   agentMetadata: AgentMetadata[]
   /** Confident occupant for the row icon; null when the pane is a plain shell. */
   occupantAgent: TerminalAgent | null
+  /** Set when this tab comes from the cross-window overview and lives in another window. */
+  ownerWindowKey?: string
   isCurrentTab: boolean
   isCurrentWorktree: boolean
 }

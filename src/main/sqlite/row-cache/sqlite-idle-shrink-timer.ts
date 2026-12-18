@@ -28,6 +28,13 @@ export class SqliteIdleShrinkTimer {
     }
   }
 
+  /** Rearms once on the first unsuppressed query after idle without churning timers while already armed. */
+  noteActivity(getDb: () => SyncDatabase | null): void {
+    if (this.timer === null) {
+      this.schedule(getDb)
+    }
+  }
+
   schedule(getDb: () => SyncDatabase | null, delayMs = this.delayMs): void {
     const now = Date.now()
     this.getDb = getDb
@@ -58,15 +65,20 @@ export class SqliteIdleShrinkTimer {
       if (!getDb) {
         return
       }
+      const db = getDb()
+      if (!db) {
+        this.getDb = null
+        return
+      }
       const firedAt = Date.now()
-      const remaining = this.quietWindowMs - (firedAt - this.lastActivityAt)
+      const lastActivity = Math.max(this.lastActivityAt, db.lastActivityAt ?? 0)
+      const remaining = this.quietWindowMs - (firedAt - lastActivity)
       if (remaining > 0) {
         this.arm(Math.min(remaining, this.quietWindowMs), firedAt)
         return
       }
       this.getDb = null
-      const db = getDb()
-      if (!db || db.isTransaction) {
+      if (db.isTransaction) {
         return
       }
       try {

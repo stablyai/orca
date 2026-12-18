@@ -33,6 +33,7 @@ import {
   FULL_CHECK_SCOPE,
   setScopedEntry
 } from './agent-cli-update-check-scope'
+import { isRemovedRuntimeEnvironmentId } from '../../host-catalog/removed-runtime-host-rows'
 
 // Chat starts come in bursts; one ask per host in this window is enough.
 const CHECK_INTERVAL_MS = 10 * 60_000
@@ -93,7 +94,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
     set((state) => {
       // A run result from a removed host must not list it again.
       if (
-        state.removedRuntimeEnvironmentIds.has(key) ||
+        isRemovedRuntimeEnvironmentId(key, state.removedRuntimeEnvironmentIds) ||
         (disabled(key) && !(settling && state.agentCliUpdates.get(key)?.runs[settling]))
       ) {
         return state
@@ -311,7 +312,7 @@ export const createAgentCliUpdatesSlice: StateCreator<AppState, [], [], AgentCli
           target,
           'agentCliUpdate.run',
           { agent },
-          { timeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
+          { timeoutMs: 30_000, responseTimeoutMs: AGENT_CLI_UPDATE_RUN_TIMEOUT_MS }
         )
       ).finally(release)
       const settled = settleRun(key, agent, result)
