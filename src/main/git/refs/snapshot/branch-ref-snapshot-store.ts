@@ -13,11 +13,7 @@ import {
   projectBranchRefs,
   type BranchRef
 } from './branch-ref-snapshot-data'
-import {
-  BRANCH_SNAPSHOT_MAX_BYTES,
-  readBranchRefSnapshot,
-  readBranchRemoteNames
-} from './branch-ref-snapshot-read'
+import { BRANCH_SNAPSHOT_MAX_BYTES, readBranchRefSnapshot } from './branch-ref-snapshot-read'
 export { BranchSnapshotIdentityChanged } from './branch-ref-snapshot-owners'
 
 /** One physical capture per owner; each caller projects its own page or local list. */
@@ -62,7 +58,7 @@ export class BranchRefSnapshotStore {
       lease
     )
       .then(async (result): Promise<Capture> => {
-        await this.cache.validate(identity, owner ?? undefined)
+        await this.cache.validate(identity, owner ?? undefined, result.snapshot)
         if (owner && !owner.disposed && owner.generation === generation) {
           owner.snapshot = result.snapshot
           owner.oversized ||= result.oversized
@@ -131,8 +127,7 @@ export class BranchRefSnapshotStore {
     remoteOnly = false
   ): Promise<BaseRefSearchResult[]> {
     const owner = this.cache.owner(identity)
-    const context = owner ? this.metadata.context(owner, identity) : undefined
-    const remotes = await (context?.remotes ?? readBranchRemoteNames(identity.cwd, identity.git))
+    const remotes = await this.metadata.remoteNames(identity, owner)
     const request = JSON.stringify([identity.checkoutKey, query, limit, remoteOnly])
     const page: BaseRefSearchResult[] = []
     const project = createBranchRefProjection(remotes, query, remoteOnly)

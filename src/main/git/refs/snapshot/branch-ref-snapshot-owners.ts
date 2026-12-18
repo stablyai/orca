@@ -3,10 +3,12 @@ import {
   resolveBranchSnapshotIdentity,
   type BranchSnapshotIdentity
 } from './branch-ref-snapshot-identity'
+import { getErrorCode } from '../../worktrees/worktree-operation-options'
 import { sameCheckoutStamp } from './branch-ref-snapshot-checkout-stamp'
 import type { BranchRef } from './branch-ref-snapshot-data'
 import {
   BRANCH_SNAPSHOT_MAX_BYTES,
+  matchesBranchCapture,
   type BranchRefSnapshot,
   type BranchSnapshotRetention
 } from './branch-ref-snapshot-read'
@@ -43,6 +45,19 @@ export type Owner = {
 }
 export type BranchSnapshotSignals = {
   subscribe(commonDir: string, listener: () => void): () => void
+}
+
+function checkoutPathChanged(error: unknown): boolean {
+  const code = getErrorCode(error)
+  if (code === 'EINVAL') {
+    return (
+      typeof error === 'object' &&
+      error !== null &&
+      'syscall' in error &&
+      error.syscall === 'readlink'
+    )
+  }
+  return code !== undefined && ['ENOENT', 'ENOTDIR', 'ELOOP', 'ESTALE', 'EISDIR'].includes(code)
 }
 
 export class BranchSnapshotOwners {
@@ -157,13 +172,27 @@ export class BranchSnapshotOwners {
     return created
   }
 
-  async validate(identity: BranchSnapshotIdentity, owner?: Owner): Promise<void> {
-    const current = await resolveBranchSnapshotIdentity(identity.cwd, identity.git)
+  async validate(
+    identity: BranchSnapshotIdentity,
+    owner?: Owner,
+    captured?: BranchRefSnapshot | string[] | null
+  ): Promise<void> {
+    const current = await resolveBranchSnapshotIdentity(identity.cwd, identity.git).catch(
+      (error: unknown) => {
+        if (identity.git.requireCheckoutRoot && checkoutPathChanged(error)) {
+          return null
+        }
+        throw error
+      }
+    )
     if (
       !current ||
       current.key !== identity.key ||
       current.checkoutKey !== identity.checkoutKey ||
-      !sameCheckoutStamp(current.checkoutStamp, identity.checkoutStamp)
+      !sameCheckoutStamp(current.checkoutStamp, identity.checkoutStamp) ||
+      // An index update and a temporary commondir both change the directory's mtime.
+      (identity.memberGitDirMtime !== current.memberGitDirMtime &&
+        !(captured && (await matchesBranchCapture(current.cwd, current.git, captured))))
     ) {
       if (owner) {
         this.retire(owner)

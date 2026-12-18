@@ -5,7 +5,7 @@ import { delimiter, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { resolveBranchSnapshotIdentity } from './branch-ref-snapshot-identity'
 import { BranchSnapshotIdentityChanged, BranchSnapshotOwners } from './branch-ref-snapshot-owners'
-import { readBranchRefSnapshot } from './branch-ref-snapshot-read'
+import { readBranchRefSnapshot, readBranchRemoteNames } from './branch-ref-snapshot-read'
 import { searchBranchRefSnapshot } from './branch-ref-snapshot'
 
 function init(path: string, branch: string): void {
@@ -178,6 +178,84 @@ it.skipIf(process.platform === 'win32')(
       await writeFile(join(member, 'unrelated.txt'), '')
       const owners = new BranchSnapshotOwners({ subscribe: () => () => {} })
       await expect(owners.validate(admitted)).resolves.toBeUndefined()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it.each(['self', 'absent'])(
+  'rejects transient commondir redirects when the original pointer is %s',
+  async (pointerState) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-member-common-'))
+    try {
+      const member = join(root, 'member')
+      const other = join(root, 'other')
+      init(member, 'original')
+      init(other, 'replacement')
+      execFileSync('git', ['-C', other, 'remote', 'add', 'other', 'https://example.invalid'])
+      const pointer = join(member, '.git', 'commondir')
+      if (pointerState === 'self') {
+        await writeFile(pointer, '.\n')
+      }
+      const admitted = await memberIdentity(member)
+      await writeFile(pointer, `${join(other, '.git')}\n`)
+      const { snapshot } = await readBranchRefSnapshot(admitted.cwd, admitted.git, () => {})
+      const remotes = await readBranchRemoteNames(admitted.cwd, admitted.git)
+      await (pointerState === 'self' ? writeFile(pointer, '.\n') : unlink(pointer))
+      expect(snapshot?.refs.map((ref) => ref.refName)).toEqual(['refs/heads/replacement'])
+      expect(remotes).toEqual(['other'])
+      const owners = new BranchSnapshotOwners({ subscribe: () => () => {} })
+      for (const captured of [snapshot, remotes]) {
+        await expect(owners.validate(admitted, undefined, captured)).rejects.toBeInstanceOf(
+          BranchSnapshotIdentityChanged
+        )
+      }
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  }
+)
+
+it('retires the cached owner when a checkout disappears during validation', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-member-missing-'))
+  try {
+    const member = join(root, 'repo')
+    init(member, 'feature')
+    const admitted = await memberIdentity(member)
+    const owners = new BranchSnapshotOwners({ subscribe: () => () => {} })
+    const owner = owners.owner(admitted)!
+    await rename(member, join(root, 'moved'))
+    await expect(owners.validate(admitted, owner)).rejects.toBeInstanceOf(
+      BranchSnapshotIdentityChanged
+    )
+    expect(owner.disposed).toBe(true)
+    expect(owners.owner(admitted)).not.toBe(owner)
+    owners.reset()
+  } finally {
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it.each(['adjacent ancestors', 'index update'])(
+  'retains the same checkout during unrelated activity in %s',
+  async (activity) => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-member-activity-'))
+    const member = join(root, 'parent', 'repo')
+    try {
+      init(member, 'original')
+      const admitted = await memberIdentity(member)
+      const { snapshot } = await readBranchRefSnapshot(admitted.cwd, admitted.git, () => {})
+      const remotes = await readBranchRemoteNames(admitted.cwd, admitted.git)
+      if (activity === 'index update') {
+        execFileSync('git', ['-C', member, 'read-tree', 'HEAD'])
+      } else {
+        await writeFile(join(root, 'file'), '')
+        await writeFile(join(root, 'parent', 'file'), '')
+      }
+      const owners = new BranchSnapshotOwners({ subscribe: () => () => {} })
+      await expect(owners.validate(admitted, undefined, snapshot)).resolves.toBeUndefined()
+      await expect(owners.validate(admitted, undefined, remotes)).resolves.toBeUndefined()
     } finally {
       await rm(root, { recursive: true, force: true })
     }

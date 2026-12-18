@@ -27,6 +27,7 @@ export type BranchSnapshotIdentity = {
   gitDir: string
   checkoutKey: string
   checkoutStamp?: CheckoutStamp
+  memberGitDirMtime?: bigint
   cwd: string
   git: BranchSnapshotGitOptions
 }
@@ -101,6 +102,7 @@ export async function resolveBranchSnapshotIdentity(
     gitDir: physicalGitDir,
     checkoutKey: `${gitRepositoryPathKey(physicalGitDir)}\0${checkoutStat.dev}:${checkoutStat.ino}:${checkoutStat.birthtimeNs}`,
     checkoutStamp,
+    memberGitDirMtime: checkoutStamp ? checkoutStat.mtimeNs : undefined,
     cwd: readCwd,
     git: readRoute
   }

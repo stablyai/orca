@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import { gitStreamStdout } from '../../command-runner/git-stream-stdout'
 import {
@@ -97,6 +98,29 @@ export async function readBranchRemoteNames(
     await rememberSignedRemoteNames(path, remotes, listing.configSignature, listingOptions)
   }
   return remotes
+}
+
+// Confirm an ambiguous capture without retaining a second population of refs.
+export async function matchesBranchCapture(
+  path: string,
+  git: BranchSnapshotGitOptions,
+  captured: BranchRefSnapshot | string[]
+): Promise<boolean> {
+  if (Array.isArray(captured)) {
+    return isDeepStrictEqual(captured, await readBranchRemoteNames(path, git))
+  }
+  let index = 0
+  let matches = true
+  await readBranchRefSnapshot(
+    path,
+    git,
+    (ref) => {
+      matches &&= isDeepStrictEqual(ref, captured.refs[index++])
+      return !matches
+    },
+    0
+  )
+  return matches && index === captured.refs.length
 }
 
 async function readRefLines(
