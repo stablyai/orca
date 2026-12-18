@@ -151,6 +151,23 @@ describe('describeWindowClaimTitle', () => {
     expect(title).toBe('devenv · master (Mac Studio)')
   })
 
+  it('uses the saved paired environment name when no paired row is published', () => {
+    const claim: WindowClaim = {
+      kind: 'workspace',
+      hostId: PAIRED_HOST,
+      workspaceKey: `${REPO_UUID}::/Volumes/drive/code/devenv`
+    }
+    const title = describeWindowClaimTitle({
+      claim,
+      store: makeStore({ getSettings: () => ({}) }),
+      pairedServerRows: null,
+      getRuntimeEnvironmentName: () => '  Mac mini  ',
+      collectRows: () => [makeWorktree({ hostId: PAIRED_HOST })]
+    })
+
+    expect(title).toBe('devenv · master (Mac mini)')
+  })
+
   it('keeps local workspace titles without a host label', () => {
     const claim: WindowClaim = {
       kind: 'workspace',

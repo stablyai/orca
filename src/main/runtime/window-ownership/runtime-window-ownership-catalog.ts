@@ -44,6 +44,7 @@ export type RuntimeWindowOwnershipCatalogDeps = {
   readonly getStore: () => RuntimeStore | null
   readonly getWorkspaceRows: () => WorkspaceRowsProducer | null
   readonly getPairedServerRows: () => PairedServerRowsProducer | null
+  readonly getRuntimeEnvironmentName?: (environmentId: string) => string | undefined
   readonly getRemoteServerLayouts?: () => RemoteServerCatalogLookup | null
   readonly getCachedResolvedWorktrees: () => readonly ResolvedWorktree[] | undefined
   readonly refreshResolvedWorktrees?: () => Promise<void>
@@ -60,6 +61,7 @@ export function createRuntimeWindowOwnershipCatalog(
   const titleContext = () => ({
     store: deps.getStore(),
     pairedServerRows: deps.getPairedServerRows(),
+    getRuntimeEnvironmentName: deps.getRuntimeEnvironmentName,
     pairedBotRosters: deps.getPairedBotRosters?.(),
     getLocalBotGroups: deps.areBotsEnabled?.() === false ? undefined : deps.getLocalBotGroups,
     collectRows: () => collectUnfilteredCatalogRows(deps).rows
