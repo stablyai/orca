@@ -27,6 +27,11 @@ import {
 import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 
+// Cursor's auto model prints its routing notice on stdout before the answer.
+function stripCursorRoutingNotice(stdout: string): string {
+  return stdout.replace(/^> Auto routed to [^\r\n]+(?:\r?\n|$)/u, '')
+}
+
 export function agentHostFailure(label: string): TextGenerationFailureFields {
   return {
     error: agentSessionFailureWords(agentSessionFailureFact('hostFault'), {
@@ -193,7 +198,14 @@ export function finalizeFromAgentOutput(args: {
       failureOutput: captureFailureOutput(label, code, stdout, stderr)
     }
   }
-  const cleaned = cleanAgentAnswer(parsed?.ok ? parsed.text : stdout, args.operation)
+  const cleaned = cleanAgentAnswer(
+    parsed?.ok
+      ? parsed.text
+      : args.outputFormat === 'cursor-text'
+        ? stripCursorRoutingNotice(stdout)
+        : stdout,
+    args.operation
+  )
   if (cleaned) {
     return { success: true, rawOutput: cleaned, agentLabel: label }
   }

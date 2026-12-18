@@ -35,8 +35,17 @@ export abstract class SessionProcessInspection {
     this.shellIsRootChild = subprocess.shellIsRootChild === true
   }
 
+  get hasRustPtyBacking(): boolean {
+    return this.subprocess.rustPtyMeta !== undefined
+  }
+
+  /** A Rust PTY whose shell runs in a job, so job membership can show its agent exiting. */
+  get hasRustPtyJob(): boolean {
+    return this.subprocess.rustPtyMeta?.hasJob === true
+  }
+
   /** A PTY job result of unavailable does not prove child exit. */
-  terminateOwnedTree(): JobTerminationOutcome {
+  terminateOwnedTree(): JobTerminationOutcome | Promise<JobTerminationOutcome> {
     return this.subprocess.terminateOwnedTree()
   }
 
@@ -78,8 +87,12 @@ export abstract class SessionProcessInspection {
     return this.subprocess.shellPath
   }
 
-  confirmShellForeground(): Promise<boolean> {
-    return this.recoveryBarrier.confirmOwnerSettled()
+  /** The barrier restores 'shell' only after it proves a full-screen or mode-armed exit; a plain command leaves it revoked, so ask the host. */
+  async confirmShellForeground(): Promise<boolean> {
+    return (
+      (await this.recoveryBarrier.confirmOwnerSettled()) ||
+      ((await this.subprocess.confirmShellForeground?.('idle')) ?? false)
+    )
   }
 
   getCommandActivity(
@@ -119,9 +132,25 @@ export abstract class SessionProcessInspection {
     this.lastInputAt = this._lastActivityAt = Date.now()
   }
 
+  /** True when the PTY backend exposes a live kernel foreground-group read (sync or async). */
+  get hasLiveForegroundGroupReader(): boolean {
+    return (
+      this.subprocess.readForegroundGroup !== undefined ||
+      this.subprocess.readForegroundGroupAsync !== undefined
+    )
+  }
+
   /** The PTY's foreground process group (tcgetpgrp); undefined where the master cannot say. */
   readForegroundGroup(): number | null | undefined {
     return this.subprocess.readForegroundGroup?.()
+  }
+
+  /** Live foreground process group (tcgetpgrp), preferring async bridge query for Rust-backed PTYs. */
+  readForegroundGroupAsync(): Promise<number | null | undefined> {
+    if (this.subprocess.readForegroundGroupAsync) {
+      return this.subprocess.readForegroundGroupAsync()
+    }
+    return Promise.resolve(this.subprocess.readForegroundGroup?.())
   }
 
   observeForeground(): Promise<TerminalForegroundSample> {

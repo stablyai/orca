@@ -1,3 +1,4 @@
+import { physicalWorkspaceOf } from '../../../../shared/workspace/identity/person-workspace-key'
 import type { DaemonLaunchNoteChange } from '../../protocol/daemon-launch-note-protocol'
 import {
   PTY_FOREGROUND_OBSERVATION_PROTOCOL_VERSION,
@@ -17,6 +18,7 @@ import {
   type TerminalProcessInspection as PtyProcessInspection,
   clientOnlyUnverifiableInspection
 } from '../../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { remainingDaemonRequestTimeoutMs } from '../../launch/daemon-request-deadline'
 
 export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshots {
@@ -159,7 +161,8 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
       // Unminted IDs cannot establish workspace membership and are treated as orphans.
       const { worktreeId } = parsePtySessionId(session.sessionId)
 
-      if (worktreeId === null || !validWorktreeIds.has(worktreeId)) {
+      // A teammate's own workspace's terminal lives while the Home it runs in does.
+      if (worktreeId === null || !validWorktreeIds.has(physicalWorkspaceOf(worktreeId))) {
         try {
           await this.client.request('kill', { sessionId: session.sessionId })
         } catch {
@@ -168,6 +171,7 @@ export abstract class DaemonPtyProcessInspection extends DaemonPtyBufferSnapshot
         killed.push(session.sessionId)
       } else {
         alive.push(session.sessionId)
+        await loadHeadlessEmulator()
         await this.adoptLiveSession(session)
       }
     }

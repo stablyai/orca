@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import SyncDatabase from '../sqlite/sync-database'
 import { BotWorkRecord, type BotTurnAddress, type BotWorkWorker } from './bot-work-record'
@@ -71,13 +71,12 @@ describe('the work record across a bot chats', () => {
       caller: { sessionId: string; workspaceId: string },
       dispatchId: string
     ): Promise<void> => {
-      prepareBotWorkerStart(
+      // Awaits the recording itself rather than polling the store against a deadline.
+      await prepareBotWorkerStart(
         { bots: { list: () => [BOT] }, botWork: record, hostOf: () => 'local' },
         caller
       )({ taskId: `task-${dispatchId}`, dispatchId })
-      await vi.waitFor(async () =>
-        expect((await store.liveRows()).some((row) => row.dispatchId === dispatchId)).toBe(true)
-      )
+      expect((await store.liveRows()).some((row) => row.dispatchId === dispatchId)).toBe(true)
     }
     return { store, record, start }
   }

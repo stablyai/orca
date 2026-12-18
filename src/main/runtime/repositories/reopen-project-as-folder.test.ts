@@ -14,6 +14,7 @@ import {
 } from '../../persistence/persistence-test-harness'
 import { dropWorkspacesTheListingInvalidates } from '../../persistence/restoring-sessions/invalid-workspace-layout-purge'
 import { OrcaRuntimeService } from '../orca-runtime'
+import { committingSpawn } from '../terminal/layout/bind-first-pane.test-fixture'
 import type { RpcRequest } from '../rpc/core'
 import { RpcDispatcher } from '../rpc/dispatcher'
 import { FILE_METHODS } from '../rpc/methods/files/files'
@@ -133,10 +134,10 @@ it.each(['desktop', 'runtime'])(
 
     const spawnedAt: (string | undefined)[] = []
     runtime.setPtyController({
-      spawn: async ({ cwd }) => {
+      spawn: committingSpawn(runtime, async ({ cwd }) => {
         spawnedAt.push(cwd)
         return { id: 'reopened-terminal' }
-      },
+      }),
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null

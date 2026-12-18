@@ -1,7 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, utimes, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import * as legacyResume from './codex-legacy-session-resume'
 import { moveCodexThreadIntoAccountHome } from './codex-thread-account-move'
 
 const thread = '01a1873b-dd61-7641-926c-60dddd810887'
@@ -77,5 +78,64 @@ describe('moving a compressed Codex thread into another account home', () => {
     await move()
     expect(await readFile(at(to, plain), 'utf8')).toBe('current')
     expect(await readFile(at(to), 'utf8')).toBe('stale')
+  })
+
+  it('replaces a stale plain rollout in the target with a newer compressed rollout from the source', async () => {
+    await rollout(to, 'stale-plain', plain, 1_000)
+    await rollout(from, 'newer-compressed', compressed, 3_000)
+    await move()
+    expect(await readFile(at(to), 'utf8')).toBe('newer-compressed')
+    await expect(readFile(at(to, plain))).rejects.toThrow('ENOENT')
+  })
+
+  it('replaces a stale compressed rollout in the target with a newer compressed rollout from the source', async () => {
+    await rollout(to, 'stale-compressed', compressed, 1_000)
+    await rollout(from, 'newer-compressed', compressed, 3_000)
+    await move()
+    expect(await readFile(at(to), 'utf8')).toBe('newer-compressed')
+  })
+
+  it('replaces both stale twins in the target when target plain is newer than target compressed', async () => {
+    await rollout(to, 'older-compressed', compressed, 500)
+    await rollout(to, 'stale-plain', plain, 1_000)
+    await rollout(from, 'newer-compressed', compressed, 3_000)
+    await move()
+    expect(await readFile(at(to), 'utf8')).toBe('newer-compressed')
+    await expect(readFile(at(to, plain))).rejects.toThrow('ENOENT')
+  })
+
+  it('replaces both stale twins in the target when target compressed is newer than target plain', async () => {
+    await rollout(to, 'older-plain', plain, 500)
+    await rollout(to, 'stale-compressed', compressed, 1_000)
+    await rollout(from, 'newer-compressed', compressed, 3_000)
+    await move()
+    expect(await readFile(at(to), 'utf8')).toBe('newer-compressed')
+    expect(await readdir(dirname(at(to)))).toEqual([compressed])
+  })
+
+  it('replaces a plain twin the target already outdated when the source plain is newest', async () => {
+    await rollout(to, 'older-plain', plain, 500)
+    await rollout(to, 'stale-compressed', compressed, 1_000)
+    await rollout(from, 'newest-plain', plain, 3_000)
+    await move()
+    expect(await readFile(at(to, plain), 'utf8')).toBe('newest-plain')
+    expect(await readFile(at(to), 'utf8')).toBe('stale-compressed')
+  })
+
+  it('restores both target twins if replacement installation fails', async () => {
+    await rollout(to, 'older-plain', plain, 500)
+    await rollout(to, 'target-backup', compressed, 1_000)
+    await rollout(from, 'newer-compressed', compressed, 3_000)
+    const spy = vi
+      .spyOn(legacyResume, 'prepareCodexAccountRestartResume')
+      .mockRejectedValueOnce(new Error('install-failed'))
+    try {
+      await expect(move()).rejects.toThrow('install-failed')
+      expect(await readFile(at(to), 'utf8')).toBe('target-backup')
+      expect(await readFile(at(to, plain), 'utf8')).toBe('older-plain')
+      expect((await readdir(dirname(at(to)))).sort()).toEqual([plain, compressed])
+    } finally {
+      spy.mockRestore()
+    }
   })
 })

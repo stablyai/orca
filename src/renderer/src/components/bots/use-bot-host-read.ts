@@ -1,9 +1,11 @@
 import { usePairedActivityRefresh } from './use-paired-activity-refresh'
 import { useCallback, useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { botRefKey, botTarget } from '@/lib/bot-hosts'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
+import { noteRelayedHostCatchUp } from '@/runtime/rpc/calls/runtime-rpc-background-read'
 import { findFolderWorkspaceRecord } from '@/store/folder-workspaces/folder-workspace-record-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
@@ -14,6 +16,7 @@ import {
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChangeKind, BotChangeScope } from '../../../../shared/bots/bot-change-scope'
 import type { BotHostRead } from './bot-host-read-store'
+import { onBotDocumentVisibilityChange } from './bot-visibility-listener'
 
 export {
   createBotHostRead,
@@ -27,6 +30,42 @@ import { chatPaneKey } from '../../../../shared/agent-session/view/structured-ag
 const NO_SUBSCRIPTION = (): (() => void) => () => {}
 /** The changes the store sees first: a read of none of them (items) re-reads on its host's notices only. */
 const CHAT_KINDS: readonly BotChangeKind[] = ['chats', 'status', 'threads']
+
+type AutomationsChangedSub = {
+  environmentId: string | null
+  reload: () => void
+}
+const automationsChangedSubs = new Set<AutomationsChangedSub>()
+
+function dispatchAutomationsChanged(event: Event): void {
+  const environmentId = automationsChangedWindowDetail(event).environmentId ?? null
+  for (const sub of Array.from(automationsChangedSubs)) {
+    if (!automationsChangedSubs.has(sub) || sub.environmentId !== environmentId) {
+      continue
+    }
+    try {
+      sub.reload()
+    } catch (error) {
+      console.error('[bots] automations-changed listener failed:', error)
+    }
+  }
+}
+
+function onAutomationsChangedForEnvironment(
+  environmentId: string | null,
+  reload: () => void
+): () => void {
+  const sub: AutomationsChangedSub = { environmentId, reload }
+  if (automationsChangedSubs.size === 0) {
+    window.addEventListener(AUTOMATIONS_CHANGED_EVENT, dispatchAutomationsChanged)
+  }
+  automationsChangedSubs.add(sub)
+  return () => {
+    if (automationsChangedSubs.delete(sub) && automationsChangedSubs.size === 0) {
+      window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, dispatchAutomationsChanged)
+    }
+  }
+}
 
 const externalConversationsKeys = new WeakMap<
   NonNullable<FolderWorkspace['externalConversations']>,
@@ -69,9 +108,9 @@ export function useBotHostRead<T, S = T>(
   )
   // A new chat, thread or turn of the Home chat re-reads at once, for a read that shows them.
   const followsChats = read.kinds.some((kind) => CHAT_KINDS.includes(kind))
-  const chatsKey = useAppStore((s) =>
+  const chatsKey = useAppStoreKey('unifiedTabsByWorktree', (unifiedTabsByWorktree) =>
     followsChats && workspaceId
-      ? (s.unifiedTabsByWorktree[workspaceId] ?? [])
+      ? (unifiedTabsByWorktree[workspaceId] ?? [])
           .flatMap((tab) => (tab.contentType === 'agent-session' ? [tab.entityId] : []))
           .join('|')
       : ''
@@ -85,8 +124,8 @@ export function useBotHostRead<T, S = T>(
         )
       : ''
   )
-  const chatState = useAppStore((s) =>
-    followsChats && statusPaneKey ? s.agentStatusByPaneKey.get(statusPaneKey)?.state : undefined
+  const chatState = useAppStoreKey('agentStatusByPaneKey', (agentStatusByPaneKey) =>
+    followsChats && statusPaneKey ? agentStatusByPaneKey.get(statusPaneKey)?.state : undefined
   )
   const subscribe = useCallback(
     (listener: () => void) =>
@@ -117,15 +156,7 @@ export function useBotHostRead<T, S = T>(
       return
     }
     const environmentId = runtimeTargetEnvironmentId(botTarget(ref))
-    const reload = (event: Event): void => {
-      if ((automationsChangedWindowDetail(event).environmentId ?? null) === environmentId) {
-        read.request(ref)
-      }
-    }
-    window.addEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
-    return () => {
-      window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
-    }
+    return onAutomationsChangedForEnvironment(environmentId, () => read.request(ref))
   }, [read, botId, hostId, chatsKey, threadsKey, chatState, rereadHeld])
 
   // The host says when the bot's work changes; a hidden window reads once it shows again.
@@ -151,19 +182,25 @@ export function useBotHostRead<T, S = T>(
     }
     // Only a change to this bot of a kind the read shows; an older host's notice names none and counts.
     const stopListening = onBotsChanged(onChanged, hostId, { botId, kinds: observedKinds })
-    document.addEventListener('visibilitychange', onVisible)
+    const stopVisibility = onBotDocumentVisibilityChange(onVisible)
     return () => {
       stopListening()
-      document.removeEventListener('visibilitychange', onVisible)
+      stopVisibility()
     }
   }, [read, botId, hostId, observedKinds])
 
   const refresh = useCallback(() => {
     if (botId && hostId) {
+      // A timer's re-read, not a person's: it goes out background, so it never keeps an idle host
+      // awake (E9). A gesture on that host still counts.
+      const environmentId = runtimeTargetEnvironmentId(botTarget({ hostId }))
+      if (environmentId) {
+        noteRelayedHostCatchUp(environmentId)
+      }
       read.request({ hostId, id: botId })
     }
   }, [read, botId, hostId])
-  usePairedActivityRefresh((bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
+  usePairedActivityRefresh(rereadHeld && (bot?.handedPairedWorkspaces?.length ?? 0) > 0, refresh)
 
   return value
 }

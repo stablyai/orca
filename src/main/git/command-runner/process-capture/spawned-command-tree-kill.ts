@@ -5,7 +5,7 @@ import {
   WINDOWS_TASKKILL_DEADLINE_MS
 } from '@orca/process-host/windows-tree-kill'
 import { endAbandonedWorkerGroup } from './abandoned-worker-group-termination'
-import { abandonedRootHasEnded } from './windows-abandoned-root-retirement'
+import { abandonedRootEndCheck } from './windows-abandoned-root-retirement'
 import {
   admitTreeKillPid,
   bindWorkerRootCreationTime,
@@ -85,8 +85,7 @@ export function reportWhenAbandonedRootEnds(
   const pid = child.pid
   // Bound at spawn only: after worker loss the pid may already name another process.
   const creationTimeMs = readBoundCreationTime(child)
-  const rootEnded = (): Promise<boolean> =>
-    pid ? abandonedRootHasEnded(pid, creationTimeMs) : Promise.resolve(true)
+  const rootEnded = pid ? abandonedRootEndCheck(pid, creationTimeMs) : async () => true
   void proven.then(async (ended) => {
     if (ended || (await rootEnded())) {
       onTerminated()
@@ -122,12 +121,6 @@ export function endAbandonedWorkerChild(
     return
   }
   onWorkerLost?.()
-  if (child instanceof WorkerThreadChildProcess && child.spawnOutcomeUnverified) {
-    if (lifetimeEndsOnLoss) {
-      onTerminated()
-    }
-    return
-  }
   const killed = killAbandonedWorkerChildTree(child)
   if (lifetimeEndsOnLoss) {
     onTerminated()
@@ -139,7 +132,8 @@ export function endAbandonedWorkerChild(
 /** Resolves once the stop is done; a stopped child's own close still reports its termination. */
 export function killSpawnedCommandTree(child: StoppedCommandChild): Promise<void> {
   if (!(child instanceof WorkerThreadChildProcess)) {
-    return startTreeKill(child).wait
+    // A failed native spawn has no PID. On POSIX a kill before its error arrives can signal our group.
+    return child.pid ? startTreeKill(child).wait : Promise.resolve()
   }
   // Nothing reads a child being stopped; its remaining output stays on the worker.
   child.discardOutput()
@@ -249,7 +243,11 @@ function runTaskkill(
         liveRootPid !== null
           ? { pid: liveRootPid, creationTimeMs: readBoundCreationTime(root) }
           : null
+      const rootExited =
+        root !== undefined &&
+        (childHasExited(root) || (root instanceof WorkerThreadChildProcess && root.closed))
       if (
+        !rootExited &&
         (!killer.pid || rootTarget !== null) &&
         (rootTarget === null || canSignalNumericPid(rootTarget, 'git-command-tree-kill'))
       ) {

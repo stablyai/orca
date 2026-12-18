@@ -31,6 +31,7 @@ import {
 } from './structured-agent-session-adoption-transcript'
 
 export type StructuredAgentSessionCreateIntentInput = {
+  seedSource?: 'chat' | 'configured'
   envelope: { sessionId: string; clientOperationId: string }
   worktree: string
   agent: StructuredAgentId
@@ -38,9 +39,6 @@ export type StructuredAgentSessionCreateIntentInput = {
   forkFrom?: { sessionId: string; throughItemId: string }
   resumeFrom?: StructuredAgentSessionResumeSource
   structuredAgentCliSourceEvidence?: StructuredAgentCliSourceEvidence
-  assertActive?: () => void
-  /** The account is prepared only when an accepted first turn starts its provider. */
-  deferAccountPreparation?: true
 }
 
 export function resolveCommittedStructuredAgentSessionAdoptionIntent(input: {

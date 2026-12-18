@@ -56,10 +56,8 @@ export function isWslHostOrcadProcess(
   return env[ORCAD_WSL_HOST_ENV] === '1' && isWslGuestProcess(env, platform, interopRegistered)
 }
 
-export async function isWslHostOrcadProcessAsync(
-  env: NodeJS.ProcessEnv = process.env
-): Promise<boolean> {
-  return env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync(env))
+export async function isWslHostOrcadProcessAsync(): Promise<boolean> {
+  return process.env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync())
 }
 
 /** Decode /proc/mounts octal escapes, including whitespace and backslashes. */
@@ -117,7 +115,7 @@ export async function readGuestWindowsDriveMountsAsync(): Promise<readonly strin
     return cachedGuestMounts
   }
   let mounts: string[] = []
-  if (process.env[ORCAD_WSL_HOST_ENV] === '1' && (await isWslGuestProcessAsync())) {
+  if (await isWslHostOrcadProcessAsync()) {
     try {
       mounts = parseWindowsDriveMountPoints(await readFile('/proc/mounts', 'utf8'))
     } catch {

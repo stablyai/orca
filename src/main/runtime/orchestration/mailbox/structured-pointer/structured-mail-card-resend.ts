@@ -43,7 +43,15 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
     card.rows.push(again)
     cards.set(again.row.operation_id, card)
   }
+  // A retry wave probes with its oldest card; the rest wait for what that one becomes.
+  let probed = false
   for (const card of [...cards.values()].toSorted((a, b) => a.first - b.first)) {
+    const probe = card.rows.some((again) => again.probe)
+    // Later cards, probes or not, wait behind the one probe, in order.
+    if (probe && probed) {
+      break
+    }
+    probed ||= probe
     if (
       (await admitStructuredMailCard(
         ctx,
@@ -58,5 +66,5 @@ export async function resendStructuredMailCards<TWaiter extends OrchestrationMes
       return 'park'
     }
   }
-  return 'next'
+  return probed ? (base.recheck?.(mailboxHandle) ?? 'park') : 'next'
 }

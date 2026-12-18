@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting GitHub errors
-description: Diagnose rate limits, auth failures, and other GitHub CLI errors in Orca PR checks, Tasks, and Source Control.
+description: Diagnose GitHub CLI rate limits, authentication failures, missing scopes, and API errors in Orca PR checks, Tasks, and Source Control.
 ---
 
 Orca talks to GitHub through the **GitHub CLI (`gh`)** on your machine (or remote Orca host). When PR status, checks, issues, or Tasks fail to refresh, the cause is almost always GitHub auth, permissions, or API rate limits — not a broken PR panel by itself.
@@ -155,8 +155,8 @@ Open **[Settings → Git](/docs/settings)** and find **GitHub API Budget**:
 ## Still stuck?
 
 1. Reproduce once in a terminal with `gh pr view` or `gh api user` from the same machine/user Orca uses.
-2. Collect logs: **Help → Open Logs**.
-3. File an issue with the classified error text (not secrets), `gh auth status` redacted output, and whether terminal `gh` fails the same way.
+2. Copy the classified error text from Orca and the redacted `gh auth status` output, and collect [Orca's logs](/docs/troubleshooting#logs).
+3. File an issue with these and say whether terminal `gh` fails the same way.
 
 - [GitHub Issues](https://github.com/stablyai/orca/issues)
 - [Discord](https://discord.gg/fzjDKHxv8Q)

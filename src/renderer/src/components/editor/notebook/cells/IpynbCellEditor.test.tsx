@@ -4,6 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { IpynbCellSource } from './IpynbCellEditor'
 import type { IpynbCell } from '../document/ipynb-parse'
+import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 
 vi.mock('@/lib/editor/monaco/monaco-setup', async () => ({
   monaco: await import('monaco-editor/esm/vs/editor/editor.api.js')
@@ -21,13 +22,7 @@ let root: Root | null = null
 
 beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
-  // happy-dom has no canvas; Monaco only measures font widths with it.
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Monaco reads only measureText from this stub.
-    {
-      measureText: (text: string) => ({ width: text.length * 7 })
-    } as unknown as CanvasRenderingContext2D
-  )
+  stubCanvasMeasureText()
 })
 
 afterEach(async () => {

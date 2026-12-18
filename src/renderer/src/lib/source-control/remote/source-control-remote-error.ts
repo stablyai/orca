@@ -1,7 +1,10 @@
 import { translate } from '@/i18n/i18n'
+import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
+  REMOTE_READ_FAILURE_CAUSE_PATTERN,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
 } from '../../../../../shared/git/remotes/git-remote-error'
@@ -23,6 +26,8 @@ import {
 } from './source-control-remote-error-copy'
 
 const REMOTE_OPERATION_DETAIL_MAX_LENGTH = 200
+// Why: Git's closing push summary; it names the remote, not the cause.
+const PUSH_SUMMARY_ERROR_LINE_PREFIX = 'error: failed to push some refs'
 const SYNC_PUSH_STAGE_ERROR = Symbol('source-control-sync-push-stage-error')
 type SyncPushStageMarkedError = Error & { [SYNC_PUSH_STAGE_ERROR]?: true }
 
@@ -31,28 +36,40 @@ function truncateDetail(detail: string): string {
   if (detail.length <= REMOTE_OPERATION_DETAIL_MAX_LENGTH) {
     return detail
   }
-  return `${detail.slice(0, REMOTE_OPERATION_DETAIL_MAX_LENGTH).trimEnd()}...`
+  return `${sliceAtCodeUnitLimit(detail, REMOTE_OPERATION_DETAIL_MAX_LENGTH).trimEnd()}...`
 }
 
+// Why: main's normalized message can be Git's `error:` cause line; it ranks below fatal: and remote: lines in raw stderr.
+// Callers pass a message already IPC-unwrapped and stripped of ANSI sequences and credentials.
 function extractPublishFailureDetail(message: string): string | null {
   let remoteDetail: string | null = null
+  let errorDetail: string | null = null
 
-  for (const rawLine of iterateRemoteErrorLines(stripAnsiEscapeSequences(message))) {
+  for (const rawLine of iterateRemoteErrorLines(message)) {
     const line = rawLine.trim()
     if (!line) {
       continue
     }
     if (line.startsWith('fatal:')) {
-      return truncateDetail(stripCredentialsFromMessage(line.slice('fatal:'.length).trim()))
+      return truncateDetail(line.slice('fatal:'.length).trim())
     }
-    if (remoteDetail === null && line.startsWith('remote:')) {
-      remoteDetail = truncateDetail(
-        stripCredentialsFromMessage(line.slice('remote:'.length).trim())
-      )
+    if (line.startsWith('remote:')) {
+      remoteDetail ??= truncateDetail(line.slice('remote:'.length).trim())
+      continue
+    }
+    if (line.startsWith('error:')) {
+      if (!line.startsWith(PUSH_SUMMARY_ERROR_LINE_PREFIX)) {
+        errorDetail ??= truncateDetail(line.slice('error:'.length).trim())
+      }
+      continue
+    }
+    // Why: ssh causes (publickey, host key) carry no prefix and precede Git's read-failure line.
+    if (REMOTE_READ_FAILURE_CAUSE_PATTERN.test(line)) {
+      return truncateDetail(line)
     }
   }
 
-  return remoteDetail
+  return remoteDetail ?? errorDetail
 }
 
 function* iterateRemoteErrorLines(message: string): Generator<string> {
@@ -106,6 +123,19 @@ export type RemoteOperationErrorOptions = {
   isRebase?: boolean
 }
 
+export class SyncRequiresReviewError extends Error {
+  // Whitespace-twin stops pass the next step; exact-copy stops keep the generic copy.
+  constructor(message?: string) {
+    super(
+      message ??
+        translate(
+          'sourceControl.remoteError.syncRequiresReview',
+          'Sync stopped. Review the diverged branches before pushing.'
+        )
+    )
+  }
+}
+
 export function markSyncPushStageError<T>(error: T): T {
   if (error instanceof Error) {
     Object.defineProperty(error, SYNC_PUSH_STAGE_ERROR, {
@@ -149,11 +179,16 @@ export function resolveRemoteOperationErrorMessage(
   error: unknown,
   options?: RemoteOperationErrorOptions
 ): string {
+  if (error instanceof SyncRequiresReviewError) {
+    return error.message
+  }
   if (!(error instanceof Error)) {
     return translate('sourceControl.remoteError.operationFailed', 'Remote operation failed')
   }
 
-  const message = stripCredentialsFromMessage(stripAnsiEscapeSequences(error.message))
+  const message = stripCredentialsFromMessage(
+    stripAnsiEscapeSequences(unwrapIpcErrorMessage(error.message) ?? error.message)
+  )
 
   const pullLikeOperation: PullLikeOperation = options?.isRebase
     ? 'rebase'
@@ -240,8 +275,11 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   // Collapse overwritten-worktree refusal to one line instead of listing every affected path in the toast.
+  // Rebase (and pull with rebase) refuses any dirty tree with Git's require_clean_work_tree() line.
   if (
-    /local changes.*would be overwritten|Please commit your changes or stash them/i.test(message)
+    /local changes.*would be overwritten|Please commit your changes or stash them|cannot (?:pull with )?rebase: (?:You have unstaged changes|Your index contains uncommitted changes)/i.test(
+      message
+    )
   ) {
     return localChangesBlockedMessage(pullLikeOperation)
   }

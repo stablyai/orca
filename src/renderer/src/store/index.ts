@@ -5,8 +5,10 @@ import { withStatusTransaction } from './status-transaction/status-transaction-b
 import { withBrowserInitializationPresentations } from './slices/browser/hosts/browser-initialization-presentation-store'
 import { registerTerminalNoticeShutdownReader } from '@/components/terminal-pane/pty-transport/delivery/pty-notice-exit'
 import { registerStructuredSelectionCatalogStore } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
+import { registerMenuTerminalSelectionStore } from '@/components/terminal-pane/input/focus/terminal-menu-selection'
 import { canOfferHttpLinkGroupAction } from '@/lib/browser/navigation/http-link-in-group-availability'
-import { create, type StateCreator } from 'zustand'
+import type { StateCreator } from 'zustand'
+import { createChunkedStore } from './create-chunked-store'
 import type { AppState } from './types'
 import { createRepoSlice } from './repos/create-repo-slice'
 import { createSparsePresetsSlice } from './slices/worktrees/create/sparse-presets'
@@ -44,7 +46,6 @@ import { createRuntimeDetectedAgentsSlice } from './slices/agent-inventory/runti
 import { createWorktreeNavHistorySlice } from './slices/ui/workspace-navigation-history'
 import { createDictationSlice } from './slices/dictation/dictation'
 import { createWorkspaceCleanupSlice } from './slices/workspace-cleanup/create-workspace-cleanup-slice'
-import { createWorkspaceCleanupBrowseSlice } from './slices/workspace-cleanup/workspace-cleanup-browse'
 import { createRuntimeStatusSlice } from './slices/runtime-status/create-runtime-status-slice'
 import { createPullRequestGenerationSlice } from './slices/hosted-review/generation/pull-request-generation'
 import { createCommitMessageGenerationSlice } from './slices/hosted-review/generation/commit-message-generation'
@@ -63,6 +64,7 @@ import { createStructuredChatSleptAtSlice } from './slices/agent-status/structur
 import { createStructuredChatCompanionWritesSlice } from './slices/agent-status/structured-sessions/structured-chat-companion-writes'
 import { createEphemeralVmLifecycleSlice } from './slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { createWorkspaceAttentionSlice } from './slices/workspace-attention/workspace-attention-slice'
+import { createTeammateViewSlice } from './slices/teammate-view/teammate-view-slice'
 import { e2eConfig } from '@/app-shell/startup/e2e-config'
 import type { createWebRuntimeSessionTerminal } from '@/runtime/hosted-terminals/creation/web-runtime-terminal-creation'
 import {
@@ -99,7 +101,7 @@ const withAppStoreWritePolicies = (createState: StateCreator<AppState, [], []>) 
 
 // Presentation ownership follows accepted buffer reconciliation; probes see the caller’s patch.
 // Why e2e checks the buffer invariant too: a writer that skips the record must fail there, not drift.
-export const useAppStore = create<AppState>()(
+export const useAppStore = createChunkedStore<AppState>()(
   withStatusTransaction(
     withBrowserInitializationPresentations(
       withEditorBufferRecords(
@@ -147,7 +149,6 @@ export const useAppStore = create<AppState>()(
               ...createWorktreeNavHistorySlice(...a),
               ...createDictationSlice(...a),
               ...createWorkspaceCleanupSlice(...a),
-              ...createWorkspaceCleanupBrowseSlice(...a),
               ...createRuntimeStatusSlice(...a),
               ...createPullRequestGenerationSlice(...a),
               ...createCommitMessageGenerationSlice(...a),
@@ -165,7 +166,8 @@ export const useAppStore = create<AppState>()(
               ...createStructuredChatSleptAtSlice(...a),
               ...createStructuredChatCompanionWritesSlice(...a),
               ...createWorkspaceAttentionSlice(...a),
-              ...createEphemeralVmLifecycleSlice(...a)
+              ...createEphemeralVmLifecycleSlice(...a),
+              ...createTeammateViewSlice(...a)
             }
           })
         ),
@@ -190,6 +192,11 @@ for (const install of STORE_OBSERVER_INSTALLERS) {
 registerStructuredSelectionCatalogStore({
   read: useAppStore.getState,
   subscribe: useAppStore.subscribe
+})
+
+registerMenuTerminalSelectionStore({
+  read: useAppStore.getState,
+  subscribeKeys: useAppStore.subscribeKeys
 })
 registerHttpLinkStoreAccessor(() => useAppStore.getState(), useAppStore.subscribe)
 registerHttpLinkGroupActionAvailability((request) =>

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
 import { getDefaultSettings } from '../../../../../../shared/orca-profiles/constants'
 import { createFileExplorerRowProjection } from '../tree/file-explorer-row-projection'
+import type { TreeNode } from '../tree/file-explorer-types'
 import { useFileExplorerKeys } from './useFileExplorerKeys'
 
 const initialStoreState = useAppStore.getState()
@@ -278,5 +279,80 @@ describe('useFileExplorerKeys dotfiles shortcut', () => {
     dispatchKey(viewport, { key: '.', code: 'Period', metaKey: true, shiftKey: true })
     expect(useAppStore.getState().showDotfilesByWorktree['wt-1']).toBeUndefined()
     unmount()
+  })
+})
+
+describe('useFileExplorerKeys delete target', () => {
+  beforeEach(() => {
+    useAppStore.setState(initialStoreState, true)
+    useAppStore.setState({
+      rightSidebarOpen: true,
+      rightSidebarTab: 'explorer',
+      rightSidebarExplorerView: 'files',
+      keybindings: {}
+    })
+    setUserAgent('Mozilla/5.0 (X11; Linux x86_64)')
+  })
+
+  afterEach(() => {
+    cleanup()
+    document.body.innerHTML = ''
+    setUserAgent(originalUserAgent)
+  })
+
+  const row = (name: string): TreeNode => ({
+    name,
+    path: `/repo/${name}`,
+    relativePath: name,
+    isDirectory: false,
+    depth: 0
+  })
+
+  function pressDelete(selected: string[], focused: string) {
+    const rows: TreeNode[] = [row('a'), row('x'), { ...row('o'), outsideProject: true }]
+    const shell = document.createElement('div')
+    const buttons = new Map<string, HTMLButtonElement>()
+    rows.forEach((node, index) => {
+      const wrapper = document.createElement('div')
+      wrapper.dataset.index = String(index)
+      const button = document.createElement('button')
+      wrapper.appendChild(button)
+      shell.appendChild(wrapper)
+      buttons.set(node.name, button)
+    })
+    document.body.appendChild(shell)
+    const requestDeleteAll = vi.fn()
+    renderExplorerKeys(shell, {
+      rowProjection: createFileExplorerRowProjection(rows),
+      selectedPaths: new Set(selected.map((name) => `/repo/${name}`)),
+      requestDeleteAll
+    })
+
+    const target = buttons.get(focused)
+    if (!target) {
+      throw new Error(`missing row ${focused}`)
+    }
+    target.focus()
+    dispatchKey(target, { key: 'Delete', code: 'Delete' })
+    return requestDeleteAll
+  }
+
+  it.each([
+    { name: 'selected row, focus on another row', selected: ['a'], focused: 'x', want: ['a'] },
+    {
+      name: 'selected row while an outside row is focused',
+      selected: ['a'],
+      focused: 'o',
+      want: ['a']
+    },
+    { name: 'mixed selection skips outside rows', selected: ['a', 'o'], focused: 'o', want: ['a'] }
+  ])('$name', ({ selected, focused, want }) => {
+    const requestDeleteAll = pressDelete(selected, focused)
+    expect(requestDeleteAll).toHaveBeenCalledTimes(1)
+    expect(requestDeleteAll.mock.calls[0][0].map((node: TreeNode) => node.name)).toEqual(want)
+  })
+
+  it('does not fall back to the focused row when only outside rows are selected', () => {
+    expect(pressDelete(['o'], 'x')).not.toHaveBeenCalled()
   })
 })

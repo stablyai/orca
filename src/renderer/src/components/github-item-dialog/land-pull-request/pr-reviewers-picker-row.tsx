@@ -153,7 +153,7 @@ export function PRReviewersPickerList({
           )}
         </>
       ) : (
-        <div className="px-3 py-2 text-[13px] text-muted-foreground">
+        <div className="px-3 py-2 text-[13px] text-muted-foreground wrap-anywhere">
           {error ??
             (hasReviewerMetadata
               ? t('auto.components.GitHubItemDialog.70e84e3d0b', 'No matching reviewers.')

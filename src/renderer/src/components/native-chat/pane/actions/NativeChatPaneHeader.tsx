@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
+import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import { agentForksConversations } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
 import type { NativeChatTabSession } from '../../../tab-bar/session-actions/tab-session-history-switch'
@@ -13,6 +14,9 @@ import { useStructuredChatPaneActions } from './use-structured-chat-pane-actions
 import { NativeChatResumeInCliButton } from './NativeChatResumeInCliButton'
 import { useBotForChatTab } from '../../../bots/bot-workspace'
 import { BotHomeBanner } from '../../../bots/home-chat/BotHomeBanner'
+import { botHomeOfSession, botSharePersonName } from '../../../../../../shared/bots/bot-home-of'
+import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { isHostedBotChatTab } from '../../../../../../shared/bots/bot-home-tab'
 import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-workspace-owner'
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
@@ -45,9 +49,10 @@ export function NativeChatPaneHeader({
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
-  const tabHostId = useAppStore(
-    (state) =>
-      state.unifiedTabsByWorktree[worktreeId]?.find((entry) => entry.id === tabId)?.executionHostId
+  const tabHostId = useAppStoreEntry(
+    'unifiedTabsByWorktree',
+    worktreeId,
+    (value) => value?.find((entry) => entry.id === tabId)?.executionHostId
   )
   const bot = useBotForChatTab(worktreeId, tabHostId)
   // A bot's chats stay native chats.
@@ -62,6 +67,10 @@ export function NativeChatPaneHeader({
       isHostedBotChatTab(tab, bot, hostlessChatsAreLocal(state, worktreeId))
     )
   })
+  const continueInTerminalShown = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatContinueInTerminalButton !== false
+  )
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
   const split = t('components.native-chat.splitRight', 'Split Right')
@@ -70,7 +79,19 @@ export function NativeChatPaneHeader({
     'components.agentSessionContinuation.handOffToAnotherAgent',
     'Hand off to agent'
   )
-  const homeBot = hostedChat && homeRule && bot?.chatSessionId === nativeChat.sessionId ? bot : null
+  // Whose Home this chat is: on a shared agent the Home slot is the viewer's own.
+  const homeOf = hostedChat && homeRule && bot ? botHomeOfSession(bot, nativeChat.sessionId) : null
+  const sharedHost = useSharedBotHostOf(bot?.hostId ?? LOCAL_EXECUTION_HOST_ID)
+  const homeNote =
+    homeOf === null || !bot
+      ? undefined
+      : homeOf !== 'owner'
+        ? t('bots.chats.personHome', '{{name}}’s Home', {
+            name: botSharePersonName(bot, homeOf.accountId)
+          })
+        : sharedHost
+          ? t('bots.share.sharedBy', 'Shared by {{name}}', { name: sharedHost.ownerName })
+          : undefined
   return (
     <div
       className="pane-title-bar z-20"
@@ -79,7 +100,9 @@ export function NativeChatPaneHeader({
       data-pane-title-surface={light ? 'light' : 'dark'}
       style={HEADER_STYLE}
     >
-      {homeBot ? <BotHomeBanner bot={homeBot} /> : null}
+      {homeOf !== null && bot ? (
+        <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
+      ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
         {handOff && focused ? (
           <Tooltip>
@@ -103,7 +126,10 @@ export function NativeChatPaneHeader({
             </TooltipContent>
           </Tooltip>
         ) : null}
-        {!onBotPage && nativeChat.agent && agentForksConversations(nativeChat.agent) ? (
+        {continueInTerminalShown &&
+        !onBotPage &&
+        nativeChat.agent &&
+        agentForksConversations(nativeChat.agent) ? (
           <NativeChatResumeInCliButton
             tabId={tabId}
             worktreeId={worktreeId}

@@ -6,6 +6,7 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     keys: [
       'bot list',
       'bot chats',
+      'bot asks',
       'bot chats open',
       'bot new-chat',
       'bot memory forget',
@@ -17,6 +18,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'bot-create',
     keys: ['bot create'],
     load: async () => (await import('./bot-create.js')).BOT_CREATE_HANDLERS
+  },
+  {
+    name: 'bot-set',
+    keys: ['bot set'],
+    load: async () => (await import('./bot-set.js')).BOT_SET_HANDLERS
   },
   {
     name: 'bot-look-around',
@@ -33,11 +39,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     keys: [
       'bot item add',
       'bot item set',
-      'bot item ask',
       'bot item comment',
       'bot item done',
       'bot item cancel',
       'bot item link',
+      'bot item reassign',
       'bot item list',
       'bot item show'
     ],
@@ -62,6 +68,11 @@ export const BOT_HANDLER_GROUPS: HandlerGroup[] = [
     name: 'bot-reply',
     keys: ['bot reply'],
     load: async () => (await import('./bot-reply.js')).BOT_REPLY_HANDLERS
+  },
+  {
+    name: 'bot-post',
+    keys: ['bot post'],
+    load: async () => (await import('./bot-post.js')).BOT_POST_HANDLERS
   },
   {
     name: 'bot-connectors',

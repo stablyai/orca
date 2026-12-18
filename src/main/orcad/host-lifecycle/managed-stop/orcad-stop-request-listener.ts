@@ -1,5 +1,6 @@
 // Consume slot stop files; retain validated instance-bound requests as evidence until exit is proven.
 import { unlinkSync, watch, type FSWatcher } from 'node:fs'
+import { access, constants } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   ORCAD_STOP_REQUEST_FILENAME,
@@ -11,7 +12,11 @@ import {
   validateOrcadManagedStopRequest
 } from './orcad-managed-stop-request'
 import { claimOrcadManagedStopDecision } from './orcad-managed-stop-decision'
-import { withdrawOrcadManagedStopRequest } from './orcad-managed-stop-cancellation'
+import { cancelOrcadManagedStop } from './orcad-managed-stop-cancellation'
+import {
+  holdOrcadTerminalAdmissionUntilExit,
+  ownsOrcadStopAdmissionFence
+} from './orcad-stop-terminal-admission'
 import { hasErrorCode } from '../../../daemon/endpoint/identity/daemon-process-inspection'
 import { watchedDirectoryDeletionCheck } from '../../../../shared/file-watch/windows-deleted-directory-watch'
 import { ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS } from './orcad-stop-deadlines'
@@ -104,22 +109,44 @@ export function installOrcadStopRequestListeners(
     options.prepareDeadlineMs ?? ORCAD_MANAGED_STOP_PREPARE_DEADLINE_MS
   )
   // Initial checks can close listeners synchronously before setup returns.
+  let closed = false
   const listeners: OrcadStopRequestListener[] = []
   const close = (): void => {
+    closed = true
     for (const listener of listeners) {
       listener.close()
     }
   }
-  listeners.push(
-    listenForRequest(
-      join(options.installRoot, ORCAD_STOP_REQUEST_FILENAME),
-      (path) => {
-        unlinkSync(path)
-        return true
-      },
-      () => onRequest(),
-      pollIntervalMs
-    )
+  void access(options.installRoot, constants.W_OK).then(
+    () => {
+      if (closed) {
+        return
+      }
+      listeners.push(
+        listenForRequest(
+          join(options.installRoot, ORCAD_STOP_REQUEST_FILENAME),
+          (path) => {
+            try {
+              unlinkSync(path)
+              return true
+            } catch (error) {
+              if (hasErrorCode(error, 'EACCES') || hasErrorCode(error, 'EROFS')) {
+                return null
+              }
+              throw error
+            }
+          },
+          () => {
+            close()
+            onRequest()
+          },
+          pollIntervalMs
+        )
+      )
+    },
+    () => {
+      // Read-only or inaccessible install root cannot receive slot stop files.
+    }
   )
   const managedStop = options.managedStop
   if (managedStop) {
@@ -129,10 +156,18 @@ export function installOrcadStopRequestListeners(
         orcadManagedStopRequestPath(managedStop.instance),
         (path) => {
           const request = validateOrcadManagedStopRequest(managedStop, path)
-          if (claimOrcadManagedStopDecision(request, 'dispatched') === 'canceled') {
-            // Withdraw canceled requests so later transactions can publish their own.
-            withdrawOrcadManagedStopRequest(request)
-            throw new Error('orcad_managed_stop_canceled')
+          const decision = claimOrcadManagedStopDecision(request, 'dispatched', () =>
+            ownsOrcadStopAdmissionFence(request)
+          )
+          if (decision !== 'dispatched') {
+            cancelOrcadManagedStop(request, decision)
+            if (decision === 'canceled') {
+              throw new Error('orcad_managed_stop_canceled')
+            }
+            return null
+          }
+          if (request.admissionDeadline !== undefined) {
+            holdOrcadTerminalAdmissionUntilExit()
           }
           return request
         },

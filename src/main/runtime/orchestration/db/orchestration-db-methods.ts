@@ -5,6 +5,7 @@ import type { DecisionGateStoreMethods } from './decision-gates/decision-gate-st
 import type { DispatchCompletionMethods } from './dispatch-context/dispatch-completion'
 import type { DispatchContextStoreMethods } from './dispatch-context/dispatch-context-store'
 import type { DispatchProgressMethods } from './dispatch-context/dispatch-progress'
+import type { DispatchBriefMethods } from './dispatch-context/dispatch-brief'
 import type { DispatchLinksByIdMethods } from './dispatch-context/dispatch-links-by-id'
 import type { SessionPartyRowsMethods } from './worker-terminal/session-party-rows'
 import type { DispatchLookupMethods } from './dispatch-context/dispatch-lookup'
@@ -135,6 +136,7 @@ export type OrchestrationDbMethods = AttemptObservationStoreMethods &
   DispatchDepthMethods &
   DispatchCompletionMethods &
   DispatchProgressMethods &
+  DispatchBriefMethods &
   WorkerReportSettlementMethods &
   DecisionGateStoreMethods &
   CoordinatorRunStoreMethods &

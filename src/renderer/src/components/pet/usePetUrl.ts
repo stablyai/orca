@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type { CustomPet } from '../../../../shared/pets/pet-types'
 import { applyCodexSpriteTimingDefaults } from '../../../../shared/pets/codex-pet-sprite-defaults'
-import { useAppStore } from '../../store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BUNDLED_PET, findBundledPet, isBundledPetId } from './pet-models'
 import {
   detectedSpriteCache,
@@ -26,8 +26,8 @@ export type ResolvedPet =
 
 /** Resolve bundled media synchronously; custom IPC/blob loads temporarily fall back to the bundled default. */
 export function usePetUrl(): ResolvedPet {
-  const petId = useAppStore((s) => s.petId)
-  const customPets = useAppStore((s) => s.customPets)
+  const petId = useAppStoreKey('petId')
+  const customPets = useAppStoreKey('customPets')
   const bundled = isBundledPetId(petId)
   const customMeta = bundled ? null : customPets.find((m) => m.id === petId)
 

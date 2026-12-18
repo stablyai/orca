@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { BotItem } from '../../../../../shared/bots/bot-items'
 import { botItemMarkKeysByBot } from '../../../../../shared/bots/bot-item-activity-marks'
 import {
+  botItemClearCursor,
   clearBotItemMarkPatch,
   botsWithItemMarkedUnread,
   isBotItemCleared,
@@ -13,9 +14,9 @@ import {
 
 const bot = { id: 'b1', hostId: 'local' as const }
 
-function item(uid: string, othersLast: number): BotItem {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these helpers read only uid and othersLastEventId.
-  return { uid, othersLastEventId: `e${othersLast}` } as BotItem
+function item(uid: string, othersLast: number, last = othersLast): BotItem {
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these helpers read only uid and event ids.
+  return { uid, othersLastEventId: `e${othersLast}`, lastEventId: `e${last}` } as BotItem
 }
 
 describe('bot item activity marks', () => {
@@ -34,9 +35,9 @@ describe('bot item activity marks', () => {
     expect(isBotItemUnread(at5, 9, reread)).toBe(false)
     // Cleared at its newest event; a later event by someone else brings it back, unread.
     const cleared = clearBotItemMarkPatch(reread, at5)
-    expect(isBotItemCleared(cleared, at5)).toBe(true)
+    expect(isBotItemCleared(cleared, at5, 0)).toBe(true)
     const at7 = item('i1', 7)
-    expect(isBotItemCleared(cleared, at7)).toBe(false)
+    expect(isBotItemCleared(cleared, at7, 0)).toBe(false)
     expect(isBotItemUnread(at7, 5, cleared)).toBe(true)
   })
 
@@ -102,5 +103,26 @@ describe('bot item activity marks', () => {
         seen: 6
       })
     ).toEqual({ 'local\u0000b1\u0000snoozed': { cleared: 5 }, 'local\u0000b1\u0000listed': null })
+  })
+
+  it("clears through the bot's cursor until anyone moves an item past it", () => {
+    expect(isBotItemCleared(undefined, item('i1', 5, 8), 8)).toBe(true)
+    // A newer event by anyone, the owner's own move into Needs you included, shows it again.
+    expect(isBotItemCleared(undefined, item('i1', 5, 9), 8)).toBe(false)
+    expect(isBotItemCleared(undefined, item('i1', 5, 8), 0)).toBe(false)
+  })
+
+  it('stamps a clear on the whole bot only below every Needs you item nobody picked', () => {
+    const open = Array.from({ length: 600 }, (_, index) => item(`i${index}`, index + 1))
+    const all = new Set(open.map((entry) => entry.uid))
+    const none = () => false
+    expect(botItemClearCursor(all, open, none)).toBe(600)
+    // i300 is left out: the clear stops below it, and the picked items above it keep their own marks.
+    const picked = new Set([...all].filter((uid) => uid !== 'i300'))
+    expect(botItemClearCursor(picked, open, none)).toBe(300)
+    // An item already cleared doesn't hold the clear back.
+    expect(botItemClearCursor(picked, open, (entry) => entry.uid === 'i300')).toBe(600)
+    // Nothing picked lies below the first one left out.
+    expect(botItemClearCursor(new Set(['i5']), open, none)).toBe(0)
   })
 })

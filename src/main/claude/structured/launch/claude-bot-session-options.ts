@@ -12,6 +12,7 @@ import {
   claudeReadOnlyOptions
 } from '../../claude-structured-read-only-options'
 import { CLAUDE_AUTO_COMPACT_PERCENT_ENV } from '../../../../shared/bots/bot-launch'
+import type { ClaudeLaunchFlags } from './claude-structured-launch-flags'
 
 /** What a chat adds over the base launch: its instructions, a read-only session's limits, and a
  *  bot's own tools on top of the owner's (a read-only session gets none, nor one whose managed
@@ -24,7 +25,7 @@ export async function claudeBotSessionOptions(
   },
   linked: readonly LinkedSkillProject[],
   tools: SessionMcpTools,
-  refused: { mcpConfig: boolean }
+  { refused, mcpServersDelivery }: Pick<ClaudeLaunchFlags, 'refused' | 'mcpServersDelivery'>
 ): Promise<
   Pick<ClaudeAgentSdkOptions, 'systemPrompt' | 'mcpServers' | 'mcpServersDelivery'> &
     ClaudeReadOnlyOptions
@@ -48,9 +49,8 @@ export async function claudeBotSessionOptions(
       : {}),
     ...readOnly,
     ...(settings ? { settings } : {}),
-    // The user's own CLI may predate reading MCP servers from initialize, the SDK's planned default.
     ...(tools.servers.length > 0 && !toolsOff
-      ? { mcpServers: claudeLaunchServers(tools), mcpServersDelivery: 'argv' as const }
+      ? { mcpServers: claudeLaunchServers(tools), mcpServersDelivery }
       : {})
   }
 }

@@ -3,6 +3,7 @@ import { clearBrowserAddressBarEditSession } from '@/components/browser-pane/ass
 import { clearBrowserPageDeferredNavigation } from '@/components/browser-pane/navigate/browser-page-deferred-navigation'
 import { clearRemoteBrowserPendingInitialOpen } from '@/components/browser-pane/stream-remote/remote-browser-initial-open'
 import { destroyWorkspaceWebviews } from '@/store/slices/browser/cleanup/browser-webview-cleanup'
+import { closeRemoteBrowserPageInOwningEnvironment } from '@/store/slices/browser/hosts/browser-remote-close'
 import { useAppStore } from '@/store/index'
 import {
   collectPendingClientHostedBrowserCloses,
@@ -11,10 +12,13 @@ import {
 import { getBrowserWorkspaceRemoteOwnerEnvironmentIds } from '../ownership/remote-browser-tab-ownership'
 import {
   planBrowserWorkspaceTabClose,
-  type BrowserWorkspaceTabClosePlan
+  type BrowserWorkspaceTabClosePlan,
+  type BrowserWorkspaceTabCloseState
 } from './browser-workspace-tab-close-plan'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import { isWebRuntimeSessionActive } from '../../web-session-tabs-sync/identity/web-runtime-session-environment'
+import { sendToServerMain } from '../../workspace-layout/commands/layout-apply-send'
+import { serverLayoutApplyRoute } from '../../workspace-layout/server/server-layout-apply-routes'
 
 /** All user close paths share runtime ownership policy here; divergent strip/menu/bulk handling once skipped pageless mirrors and left the X inert. */
 export function closeBrowserWorkspaceTabOnHosts({
@@ -22,19 +26,17 @@ export function closeBrowserWorkspaceTabOnHosts({
   worktreeId,
   workspaceId,
   visibleTabId,
-  focusedEnvironmentId
+  focusedEnvironmentId,
+  force
 }: {
-  state: Pick<
-    AppState,
-    | 'browserPagesByWorkspace'
-    | 'remoteBrowserPageHandlesByPageId'
-    | 'recordClientHostedBrowserCloseIntents'
-  >
+  state: BrowserWorkspaceTabCloseState & Pick<AppState, 'recordClientHostedBrowserCloseIntents'>
   worktreeId: string
   workspaceId: string
   /** The tab id the host knows this mirror by. */
   visibleTabId: string
   focusedEnvironmentId: string | null | undefined
+  /** Desktop pin confirmation already cleared a pinned tab for close. */
+  force?: boolean
 }): BrowserWorkspaceTabClosePlan {
   const plan = planBrowserWorkspaceTabClose({
     state,
@@ -52,22 +54,25 @@ export function closeBrowserWorkspaceTabOnHosts({
   const pending = collectPendingClientHostedBrowserCloses(state, {
     workspaceId,
     worktreeId,
-    environmentIds:
-      plan.hostEnvironmentIds.length > 0
-        ? plan.hostEnvironmentIds.filter((id): id is string => id !== null)
-        : getBrowserWorkspaceRemoteOwnerEnvironmentIds(state, workspaceId)
+    environmentIds: getBrowserWorkspaceRemoteOwnerEnvironmentIds(state, workspaceId)
   })
   if (plan.closesLocally) {
     // Local teardown with all owners unreachable needs durable intent: runtimes persist client-hosted pages and otherwise resurrect the dismissed tab on restart.
     state.recordClientHostedBrowserCloseIntents(pending)
     return plan
   }
+  // An owner the plan skipped as unknown gets no host close; hold its close in case it is paired again.
+  const asked = new Set(plan.hostEnvironmentIds)
+  state.recordClientHostedBrowserCloseIntents(
+    pending.filter((close) => !asked.has(close.environmentId))
+  )
   void settleBrowserWorkspaceTabCloseOnHosts({
     plan,
     worktreeId,
     workspaceId,
     visibleTabId,
     pending,
+    ...(force ? { force: true } : {}),
     // Capture stable actions now; settlement outlives this tab snapshot.
     recordCloseIntents: state.recordClientHostedBrowserCloseIntents
   })
@@ -80,6 +85,7 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
   workspaceId: string
   visibleTabId: string
   pending: readonly PendingClientHostedBrowserClose[]
+  force?: boolean
   recordCloseIntents: (closes: readonly PendingClientHostedBrowserClose[]) => void
 }): Promise<void> {
   const outcomes = await Promise.all(
@@ -89,7 +95,8 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
         worktreeId: args.worktreeId,
         tabId: args.visibleTabId,
         environmentId,
-        reason: 'user'
+        reason: 'user',
+        ...(args.force ? { force: true } : {})
       })
     }))
   )
@@ -103,14 +110,90 @@ async function settleBrowserWorkspaceTabCloseOnHosts(args: {
     outcomes.length > 0 &&
     outcomes.every((entry) => entry.outcome === 'unknown-tab')
   ) {
-    tearDownBrowserWorkspaceTabLocally(args.worktreeId, args.workspaceId)
+    // Capture remote handles before server closeTabs frames can remove the workspace row and bypass closeBrowserTab.
+    const stateBeforeClose = useAppStore.getState()
+    const remotePagesBeforeClose = (
+      stateBeforeClose.browserPagesByWorkspace[args.workspaceId] ?? []
+    ).flatMap((page) => {
+      const handle = stateBeforeClose.remoteBrowserPageHandlesByPageId[page.id]
+      return handle ? [{ worktreeId: page.worktreeId, handle }] : []
+    })
+    // A server without a browser backend omits persisted browser tabs from session.tabs while layout frames still hold them.
+    const serverCloses = await Promise.all(
+      outcomes.map(({ environmentId }) => {
+        if (!environmentId) {
+          return Promise.resolve({ refused: false, redraw: () => {}, stillOnServer: () => false })
+        }
+        const route = serverLayoutApplyRoute(environmentId, args.worktreeId)
+        const serverTabId =
+          route?.serverTabId(args.visibleTabId) ??
+          route
+            ?.serverLayout?.()
+            ?.tabs.find((tab) => tab.kind === 'browser' && tab.entityId === args.workspaceId)?.id ??
+          null
+        if (!route || !serverTabId) {
+          return Promise.resolve({ refused: false, redraw: () => {}, stillOnServer: () => false })
+        }
+        return new Promise<{ refused: boolean; redraw: () => void; stillOnServer: () => boolean }>(
+          (resolve) => {
+            sendToServerMain(
+              environmentId,
+              args.worktreeId,
+              { type: 'closeTabs', tabIds: [serverTabId] },
+              (reply) => {
+                const refused = !reply?.ok || Boolean(reply.result.refused?.length)
+                resolve({
+                  refused,
+                  redraw: route.redraw,
+                  stillOnServer: () =>
+                    Boolean(
+                      route
+                        .serverLayout?.()
+                        ?.tabs.some(
+                          (tab) => tab.kind === 'browser' && tab.entityId === args.workspaceId
+                        )
+                    )
+                })
+              }
+            )
+          }
+        )
+      })
+    )
+    const retireCapturedRemotePages = (): void => {
+      for (const remotePage of remotePagesBeforeClose) {
+        closeRemoteBrowserPageInOwningEnvironment(
+          remotePage.worktreeId,
+          remotePage.handle,
+          args.recordCloseIntents
+        )
+      }
+    }
+    const blocked = serverCloses.filter((entry) => entry.refused)
+    if (blocked.length > 0) {
+      for (const entry of blocked) {
+        entry.redraw()
+      }
+      // Wait for redraw()'s queued flush microtask before checking whether the server still holds the tab.
+      await Promise.resolve()
+      const stillPresent = (
+        useAppStore.getState().browserTabsByWorktree[args.worktreeId] ?? []
+      ).some((tab) => tab.id === args.workspaceId)
+      if (!stillPresent && !blocked.some((entry) => entry.stillOnServer())) {
+        retireCapturedRemotePages()
+      }
+      return
+    }
+    if (!tearDownBrowserWorkspaceTabLocally(args.worktreeId, args.workspaceId)) {
+      retireCapturedRemotePages()
+    }
   }
 }
 
-function tearDownBrowserWorkspaceTabLocally(worktreeId: string, workspaceId: string): void {
+function tearDownBrowserWorkspaceTabLocally(worktreeId: string, workspaceId: string): boolean {
   const state = useAppStore.getState()
   if (!(state.browserTabsByWorktree[worktreeId] ?? []).some((tab) => tab.id === workspaceId)) {
-    return
+    return false
   }
   // Close before guest teardown so MRU fallback uses announced selection, not registration order (#16306).
   state.closeBrowserTab(workspaceId)
@@ -122,4 +205,5 @@ function tearDownBrowserWorkspaceTabLocally(worktreeId: string, workspaceId: str
   if (mirroredTab) {
     useAppStore.getState().closeUnifiedTab(mirroredTab.id)
   }
+  return true
 }

@@ -40,6 +40,7 @@ export async function openSessionSearchHarness(
 
 export type SyntheticSession = {
   id: number
+  title?: string
   cwd?: string | null
   text?: string
   rows?: number
@@ -57,6 +58,7 @@ export type SyntheticSession = {
 export function addSyntheticSession(db: SyncDatabase, session: SyntheticSession): void {
   const {
     id,
+    title = 'fixture',
     cwd = '/repo/app',
     text = 'needle',
     rows = 1,
@@ -70,8 +72,8 @@ export function addSyntheticSession(db: SyncDatabase, session: SyntheticSession)
   } = session
   db.prepare(
     `INSERT INTO sessions(id,agent,session_id,file_path,title,cwd,cwd_key,updated_at,message_count,resume_command)
-     VALUES (?,?,?,?,'fixture',?,?,?,?,'resume')`
-  ).run(id, agent, String(id), sessionFilePath, cwd, cwdKey(cwd), updatedAt, messageCount)
+     VALUES (?,?,?,?,?,?,?,?,?,'resume')`
+  ).run(id, agent, String(id), sessionFilePath, title, cwd, cwdKey(cwd), updatedAt, messageCount)
   if (filePath !== null) {
     db.prepare(
       'INSERT INTO files(path,byte_offset,mtime_ms,session_row_id) VALUES (?,0,1740000000000,?)'
@@ -89,14 +91,5 @@ export function addSyntheticSession(db: SyncDatabase, session: SyntheticSession)
     db.prepare(
       'INSERT INTO messages_fts(rowid,user_text,assistant_text,tool_text,identifiers) VALUES (?,?,?,?,?)'
     ).run(messageId, user, assistant, tool, identifierShadowText(`${text} ${toolText}`))
-  }
-}
-
-export function markFork(db: SyncDatabase, ids: readonly number[], hash: string): void {
-  for (const id of ids) {
-    db.prepare('UPDATE sessions SET content_hash = ?, content_hash_count = 8 WHERE id = ?').run(
-      hash,
-      id
-    )
   }
 }

@@ -182,7 +182,9 @@ describe('NativeChatQuestionCard', () => {
     pressKey({ key: '2' }, rows[0]!)
     act(() => rows[1]!.click())
     act(() => vi.runAllTimers())
-    expect(container.querySelector('pre')?.textContent).toBe('| nav |\n| main |')
+    expect(container.querySelector('button[aria-pressed="true"] + div')?.textContent).toBe(
+      '| nav |\n| main |'
+    )
     expect(document.activeElement).toBe(rows[1])
     expect(onAnswer).not.toHaveBeenCalled()
     pressKey({ key: 'ArrowUp' }, rows[1]!)

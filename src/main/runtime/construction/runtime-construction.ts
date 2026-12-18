@@ -1,4 +1,6 @@
+import { agentCliAutoUpdate } from './runtime-agent-cli-auto-update'
 import { HEADLESS_RUNTIME_WINDOW_ID } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import * as teammate from '../../bots/team-share/teammate-view-caller'
 import { collectLocalSavedStructuredAgentSessionIds } from '../agent-session/lifecycle/saved-structured-agent-session-restoration'
 import type {
   RuntimeConstructionBindings as Bindings,
@@ -96,6 +98,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
   declare protected readonly resolveCodexStructuredLaunchHomeFn: HostServices['resolveCodexStructuredLaunchHomeFn']
   declare protected readonly prepareCodexCatalogProbeHomeFn: HostServices['prepareCodexCatalogProbeHomeFn']
   declare protected readonly agentSessionClaimSigner: HostServices['agentSessionClaimSigner']
+  readonly agentCliAutoUpdate = agentCliAutoUpdate
   declare protected readonly store: IdentityState['store']
   declare protected readonly clientSettings: IdentityState['clientSettings']
   declare protected readonly automation: IdentityState['automation']
@@ -234,13 +237,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
       showRepo: (selector) => this.showRepo(selector),
       showManagedWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId)
     })
-    const persistedClientTabSelections = store?.getMobileClientTabSelections?.()
-    if (persistedClientTabSelections) {
-      this.clientSessionTabSelections.hydrate(persistedClientTabSelections)
-    }
-    this.clientSessionTabSelections.setPersistListener((state) => {
-      this.store?.setMobileClientTabSelections?.(state)
-    })
+    this.wireSessionTabLists(store?.getMobileClientTabSelections?.())
     this.orchestrationEnvironmentTransport = deps?.orchestrationEnvironmentTransport ?? null
     this.workspaceSleepPlatform = deps?.workspaceSleepPlatform ?? null
     this.orchestrationFederation = new LazyRuntimeOrchestrationFederation(
@@ -269,6 +266,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
       deps?.attestAgentHookCompatibilityAuthority ?? null
     this.retireAgentHookCompatibilityAuthorityFn =
       deps?.retireAgentHookCompatibilityAuthority ?? null
+    this.retireUserClosedPaneResumeFn = deps?.retireUserClosedPaneResume ?? null
     this.readHookCliWriterObservationFn = deps?.readHookCliWriterObservation ?? null
     this.checkHookAgentPresenceFn = deps?.checkHookAgentPresence ?? null
     this.subscribeAgentProviderSessionChangesFn = deps?.subscribeAgentProviderSessionChanges ?? null
@@ -276,7 +274,12 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
     this.forgetHookAgentExitFn = deps?.forgetHookAgentExit ?? null
     this.dropAgentStatusForRemovedWorktreeFn = deps?.dropAgentStatusForRemovedWorktree ?? null
     this.canRecoverPersistentLocalPtysFn = deps?.canRecoverPersistentLocalPtys ?? (() => true)
-    this.getPairedDeviceNameFn = deps?.getPairedDeviceName ?? (() => null)
+    const pairedDeviceName = deps?.getPairedDeviceName ?? (() => null)
+    // The owner's view of a teammate's workspace is a device on this computer, named as it is.
+    this.getPairedDeviceNameFn = (pairedDeviceId) =>
+      teammate.isTeammateViewDevice(pairedDeviceId) && !teammate.viewerDeviceOfView(pairedDeviceId)
+        ? this.machineName.read()
+        : pairedDeviceName(pairedDeviceId)
     this.getPairedDeviceAccountFn = deps?.getPairedDeviceAccount ?? (() => null)
     // Headless serve skips registerCoreHandlers but still needs managed-Codex/WSL/folder AiVault sources.
     configureRuntimeAiVaultSessionSources(store, deps?.getAdditionalAiVaultCodexHomePaths)
@@ -312,7 +315,7 @@ export abstract class OrcaRuntimeWithStateFields extends OrcaRuntimeWithBotSessi
   }
 }
 
-// oxlint-disable-next-line typescript/consistent-type-definitions -- SAFETY: This merge models the constructor-installed canonical methods.
+// oxlint-disable-next-line typescript/consistent-type-definitions, typescript/no-unsafe-declaration-merging -- SAFETY: This merge models the constructor-installed canonical methods.
 export interface OrcaRuntimeWithStateFields
   extends
     RuntimeFileCommandSurface,

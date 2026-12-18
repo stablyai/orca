@@ -1,0 +1,143 @@
+// Real Git: git-annex replaces a linked worktree's `.git` file with a symlink to its admin directory (#59428).
+import { execFile } from 'node:child_process'
+import { mkdir, mkdtemp, open, rm, symlink, unlink, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { promisify } from 'node:util'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import type { Repo } from '../../../shared/repository/repo-types'
+import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
+import { prepareRegisteredLocalWorktreeRemoval } from '../../ipc/worktrees/removal/registered-local-worktree-preflight'
+import {
+  captureAcceptedCheckoutGuard,
+  readCheckoutMarkerState
+} from './worktree-removal-gitdir-identity'
+
+const execFileAsync = promisify(execFile)
+
+let scratchDir = ''
+let repoPath = ''
+
+async function git(args: string[], cwd: string): Promise<string> {
+  const { stdout } = await execFileAsync('git', args, { cwd })
+  return stdout.trim()
+}
+
+async function addWorktree(name: string): Promise<string> {
+  const worktreePath = join(scratchDir, name)
+  await git(['worktree', 'add', '-q', worktreePath, '-b', name], repoPath)
+  return worktreePath
+}
+
+async function writeGitdirMarker(worktreePath: string, name: string): Promise<void> {
+  await unlink(join(worktreePath, '.git'))
+  await writeFile(join(worktreePath, '.git'), `gitdir: ${join(repoPath, '.git/worktrees', name)}\n`)
+}
+
+async function replaceMarkerWithSymlink(worktreePath: string, target: string): Promise<void> {
+  await unlink(join(worktreePath, '.git'))
+  await symlink(target, join(worktreePath, '.git'))
+}
+
+beforeEach(async () => {
+  // Deliberately not realpath'd: macOS tmpdir() sits behind the /var -> /private/var symlink.
+  scratchDir = await mkdtemp(join(tmpdir(), 'orca-gitdir-identity-'))
+  repoPath = join(scratchDir, 'repo')
+  await mkdir(repoPath)
+  await git(['init', '-q'], repoPath)
+  await git(
+    ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'seed'],
+    repoPath
+  )
+})
+
+afterEach(async () => {
+  await rm(scratchDir, { recursive: true, force: true })
+})
+
+describe.skipIf(process.platform === 'win32')('checkout marker identity', () => {
+  it('accepts a git-annex .git symlink and its conversion back to a gitdir file', async () => {
+    const worktreePath = await addWorktree('annexed')
+    await replaceMarkerWithSymlink(worktreePath, '../repo/.git/worktrees/annexed')
+
+    const guard = await captureAcceptedCheckoutGuard(worktreePath)
+    // An archive hook restores the pointer file so `git worktree remove` accepts the checkout.
+    await writeGitdirMarker(worktreePath, 'annexed')
+
+    await expect(guard.verify()).resolves.toBeUndefined()
+    await expect(captureAcceptedCheckoutGuard(worktreePath, {}, guard)).resolves.toBeDefined()
+  })
+
+  it('refuses a .git symlink to anything but this checkout’s own admin directory', async () => {
+    const worktreePath = await addWorktree('annexed')
+    await addWorktree('sibling')
+    const unrelated = join(scratchDir, 'unrelated')
+    await mkdir(unrelated)
+
+    for (const target of [
+      join(repoPath, '.git'),
+      unrelated,
+      join(repoPath, '.git/worktrees/sibling'),
+      join(scratchDir, 'missing')
+    ]) {
+      await replaceMarkerWithSymlink(worktreePath, target)
+      expect(await readCheckoutMarkerState(worktreePath)).toEqual({ kind: 'other' })
+    }
+  })
+
+  it('refuses a marker swapped to another checkout after a symlink was accepted', async () => {
+    const worktreePath = await addWorktree('annexed')
+    await addWorktree('sibling')
+    await replaceMarkerWithSymlink(worktreePath, '../repo/.git/worktrees/annexed')
+    const guard = await captureAcceptedCheckoutGuard(worktreePath)
+
+    await writeGitdirMarker(worktreePath, 'sibling')
+
+    await expect(guard.verify()).rejects.toThrow(`A different checkout is now at ${worktreePath}`)
+  })
+
+  it('refuses a checkout recreated under the same admin name after a symlink was accepted', async () => {
+    const worktreePath = await addWorktree('annexed')
+    await replaceMarkerWithSymlink(worktreePath, '../repo/.git/worktrees/annexed')
+    const guard = await captureAcceptedCheckoutGuard(worktreePath)
+
+    await writeGitdirMarker(worktreePath, 'annexed')
+    // Hold the old admin dir open so the filesystem cannot hand its inode to the recreated one.
+    const oldAdminDir = await open(join(repoPath, '.git/worktrees/annexed'), 'r')
+    try {
+      await git(['worktree', 'remove', '--force', worktreePath], repoPath)
+      await git(['worktree', 'add', '-q', worktreePath, '-b', 'recreated'], repoPath)
+    } finally {
+      await oldAdminDir.close()
+    }
+
+    await expect(guard.verify()).rejects.toThrow(`A different checkout is now at ${worktreePath}`)
+  })
+
+  it('refuses before teardown until an archive hook restores the gitdir file', async () => {
+    const worktreePath = await addWorktree('annexed')
+    await replaceMarkerWithSymlink(worktreePath, '../repo/.git/worktrees/annexed')
+    const worktrees = await listWorktreesStrict(repoPath)
+    const registeredWorktree = worktrees.find((worktree) => worktree.branch.endsWith('/annexed'))
+    if (!registeredWorktree) {
+      throw new Error('annexed worktree is not registered')
+    }
+    const repo: Repo = { id: 'r', path: repoPath, displayName: 'r', badgeColor: '', addedAt: 0 }
+    const checkoutGuard = await captureAcceptedCheckoutGuard(worktreePath)
+    const prepare = () =>
+      prepareRegisteredLocalWorktreeRemoval({
+        repo,
+        registeredWorktree,
+        force: true,
+        localOptions: {},
+        hasLocalOptions: false,
+        checkoutGuard,
+        linkedPaths: [],
+        prelistedWorktrees: worktrees
+      })
+
+    await expect(prepare()).rejects.toThrow(`while its .git is a symlink`)
+    await writeGitdirMarker(worktreePath, 'annexed')
+    expect((await prepare())?.guard.gitdir).not.toContain('#symlink:')
+  })
+})

@@ -222,7 +222,7 @@ export function readEveryKnownCodexHookHashes(): CodexHookHashes[] {
   return [...readAnsweredCodexHookHashes(), ...readEveryMemoizedCodexHookHashes()]
 }
 
-/** Only the answers held in this process's memory; a worker reads the memo file itself. */
+/** Only the answers held in this process's memory. */
 export function readAnsweredCodexHookHashes(): CodexHookHashes[] {
   return [...answers.values()].flatMap(({ answer }) =>
     answer.kind === 'hashes' ? [answer.hashes] : []

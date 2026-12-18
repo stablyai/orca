@@ -25,6 +25,17 @@ export const LOOK_AROUND_REFUSAL =
  *  (a tidy-up, whose inputs are all in its prompt) gets no tools, hooks or Orca commands at all. */
 export type ReadOnlySessionMode = 'look-around' | 'reply-only'
 
+export function readOnlySessionMode(
+  runs: { botOfLook(id: string): string | null; botOfTidyUp(id: string): string | null },
+  sessionId: string
+): ReadOnlySessionMode | null {
+  return runs.botOfLook(sessionId) !== null
+    ? 'look-around'
+    : runs.botOfTidyUp(sessionId) !== null
+      ? 'reply-only'
+      : null
+}
+
 /** A reply-only run needs no tools at all, so every agent runs it tool-free: launches that can't
  *  turn tools off refuse every request and are stopped at their first tool call. */
 export function toolFreeSession(mode: ReadOnlySessionMode | null): boolean {
@@ -174,7 +185,8 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   const args = rest.slice(path.length)
   const refused = args.find((word) => REFUSED_ARGUMENTS[program]?.(word) === true)
   if (refused !== undefined) {
-    return notARead(`"${refused}" makes "${name}" more than a read`)
+    const label = refused.startsWith('--') ? refused.split('=', 1)[0] : refused
+    return notARead(`"${label}" makes "${name}" more than a read`)
   }
   if (name === 'orca bot chats' && cliPositionalWords(args).includes('open')) {
     return notARead('"orca bot chats open" changes which tabs are open')
@@ -187,6 +199,9 @@ function partRefusal(part: string, shell: LookAroundShell): string | null {
   }
   return null
 }
+
+/** A selector flag, however its part reads: its value may be a pairing credential. */
+const SELECTOR_FLAG = new RegExp(`--(?:${CLI_GLOBAL_VALUE_FLAGS.join('|')})(?![A-Za-z0-9-])`)
 
 /** Why a shell command is not reads the run may make, or null when it is: each part of a chain is
  *  held to the same rules, and one refused part refuses the whole command. */
@@ -203,6 +218,11 @@ export function lookAroundCommandRefusal(
   for (const part of parts) {
     const refusal = partRefusal(part, shell)
     if (refusal !== null) {
+      const selector = SELECTOR_FLAG.exec(part)?.[0]
+      if (selector) {
+        // Named by the flag alone: no refusal may echo the part, or the word a shell check quotes.
+        return notARead(`"${selector}" makes this more than a read of this Orca`)
+      }
       return parts.length > 1 ? `${refusal} Refused part: ${part || '(empty)'}` : refusal
     }
   }
@@ -310,6 +330,7 @@ const READ_ORCHESTRATION_METHODS: ReadonlySet<string> = new Set([
   'orchestration.workerList',
   'orchestration.workerShow',
   'orchestration.dispatchShow',
+  'orchestration.brief',
   'orchestration.gateList',
   'orchestration.callerShow',
   'orchestration.sessionAddress',

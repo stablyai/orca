@@ -4,6 +4,8 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import type { AppState } from '@/store/types'
+import { hasRecentUserGestureFor } from '@/runtime/rpc/calls/runtime-rpc-background-read'
+import { parseRelayedWslHostEnvironmentId } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
 
 /** `location` is what the grant was minted for, so its readers and its share key stay on that host. */
 export type DocPreviewGrantHandle = {
@@ -14,9 +16,10 @@ export type DocPreviewGrantHandle = {
 
 /** Key by tab ID and release on close; StrictMode mount replay would revoke a mount-scoped grant beneath the surviving webview. */
 const grantsByPreviewId = new Map<string, Promise<DocPreviewGrantHandle>>()
+const relayedWslPreviewIds = new Set<string>()
 
 /** The page is filled in by `ensureDocPreviewGrant`, so the grant and its key name one surface. */
-export type DocPreviewGrantLocation = Omit<DocPreviewGrantRequest, 'browserPageId'>
+export type DocPreviewGrantLocation = Omit<DocPreviewGrantRequest, 'browserPageId' | 'wake'>
 
 export function buildDocPreviewGrantRequest(
   state: AppState,
@@ -79,7 +82,12 @@ export function ensureDocPreviewGrant(
     return existing
   }
   const pending: Promise<DocPreviewGrantHandle> = window.api.docPreview
-    .mintGrant({ ...location, browserPageId: previewId })
+    .mintGrant({
+      ...location,
+      browserPageId: previewId,
+      // Why: a preview restored at launch or mounted without a click must not wake an idle host (E9).
+      wake: hasRecentUserGestureFor(location.owner.environmentId)
+    })
     .then((minted) => ({ ...minted, location }))
     .catch((error: unknown) => {
       // Delete only this entry: release/reopen may install a newer grant before rejection, and evicting it would prevent revocation.
@@ -89,7 +97,19 @@ export function ensureDocPreviewGrant(
       throw error
     })
   grantsByPreviewId.set(previewId, pending)
+  if (parseRelayedWslHostEnvironmentId(location.owner.environmentId)) {
+    relayedWslPreviewIds.add(previewId)
+  }
   return pending
+}
+
+/**
+ * Whether Reload must mint a fresh grant. A relayed WSL host's grant wakes only for its open (E9),
+ * so a page reloaded on the same grant can't wake a host the machine has since stopped; the Reload
+ * click's gesture must mint a new one. A preview restored passively wakes this way too.
+ */
+export function docPreviewReloadRemints(previewId: string): boolean {
+  return relayedWslPreviewIds.has(previewId)
 }
 
 export function releaseDocPreviewGrant(previewId: string): void {
@@ -98,5 +118,6 @@ export function releaseDocPreviewGrant(previewId: string): void {
     return
   }
   grantsByPreviewId.delete(previewId)
+  relayedWslPreviewIds.delete(previewId)
   void pending.then((handle) => window.api.docPreview.revokeGrant(handle.grantId)).catch(() => {})
 }

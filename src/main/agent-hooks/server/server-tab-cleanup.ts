@@ -8,10 +8,7 @@ import type { EnrichedAgentHookEventPayload } from './server-types'
 import { releaseAgentExitKey } from './agent-exit-evidence'
 import type { AgentProcessVerdict } from '../../../shared/agent-status/process/agent-process-presence'
 import { paneHasStateClaims } from '../../../shared/agent-hook-listener/pane-state-claims'
-import type {
-  AgentStatusCacheIdentity,
-  RefusedPaneResume
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { RefusedPaneResume } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { UnprovenAgentExits } from './unproven-agent-exits'
 import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
 
@@ -116,10 +113,6 @@ export abstract class AgentHookServerTabCleanup extends AgentHookServerCleanup {
       confirmedExit: confirmedExit === true ? 'proven' : confirmedExit === null,
       known: { paneKey: resolved, identity }
     })
-  }
-
-  dropPersistedStatusEntry(identity: AgentStatusCacheIdentity): boolean {
-    return this.dropPersistedStatusEntries([identity]).length > 0
   }
 
   reconcileEndedProcessForPaneKeys(

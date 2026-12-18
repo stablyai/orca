@@ -1,9 +1,18 @@
 import type { WorktreeDeleteState, WorktreeDeleteStateTarget } from './worktree-delete-state-types'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import type { WorktreeSliceGet, WorktreeSliceSet } from '../listing/worktree-slice-types'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import {
+  composeWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  isWorktreeHostIdentity
+} from '../../../../../../shared/worktree/host-qualified-identity'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { findKnownWorktreeById } from '../listing/detected-worktree-meta'
+import {
+  keptForCheckoutAtPath,
+  type KeptForCheckoutAtPath,
+  type RemoveWorktreeResult
+} from '../../../../../../shared/worktree/create-types'
 
 type DeleteStateKeyState = Parameters<typeof findKnownWorktreeById>[0]
 
@@ -39,23 +48,22 @@ function getDeleteStateTargetHostId(
 }
 
 export function removeDeleteStatesForWorktreeIds(
-  states: Readonly<Record<string, WorktreeDeleteState>>,
+  states: Readonly<Record<string, WorktreeDeleteState>> | undefined,
   worktreeIds: ReadonlySet<string>
 ): Record<string, WorktreeDeleteState> {
-  const next = { ...states }
-  for (const [key, state] of Object.entries(states)) {
-    for (const worktreeId of worktreeIds) {
-      if (
-        key === worktreeId ||
-        (state.executionHostId != null &&
-          key === composeWorktreeHostIdentity(state.executionHostId, worktreeId))
-      ) {
-        delete next[key]
-        break
-      }
+  if (!states) {
+    return {}
+  }
+  let next: Record<string, WorktreeDeleteState> | null = null
+  for (const key of Object.keys(states)) {
+    const bareId = isWorktreeHostIdentity(key) ? getWorktreeIdFromHostIdentity(key) : key
+    if (worktreeIds.has(key) || (isWorktreeHostIdentity(key) && worktreeIds.has(bareId))) {
+      next ??= { ...states }
+      delete next[key]
     }
   }
-  return next
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: unchanged read-only record returned as-is to preserve identity.
+  return next ?? (states as Record<string, WorktreeDeleteState>)
 }
 export function createMarkWorktreesDeleting(
   set: WorktreeSliceSet,
@@ -148,11 +156,12 @@ export function createClearWorktreeDeleteState(
   }
 }
 
-/** A replacement checkout keeps its row; only clear the pending deletion state. */
+/** A kept checkout path keeps its row; only clear the pending deletion state. */
 export function keepReplaced(
   set: WorktreeSliceSet,
-  deleteStateKey: string
-): { ok: true; replacementCheckoutAtPath: true } {
+  deleteStateKey: string,
+  kept: Pick<RemoveWorktreeResult, 'replacementCheckoutUnconfirmed'>
+): { ok: true } & KeptForCheckoutAtPath {
   set((s) => {
     if (!s.deleteStateByWorktreeId[deleteStateKey]) {
       return s
@@ -161,5 +170,5 @@ export function keepReplaced(
     delete next[deleteStateKey]
     return { deleteStateByWorktreeId: next }
   })
-  return { ok: true, replacementCheckoutAtPath: true }
+  return { ok: true, ...keptForCheckoutAtPath(kept) }
 }

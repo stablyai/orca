@@ -1,8 +1,9 @@
 import { useCallback, useMemo } from 'react'
-import { useShallow } from 'zustand/react/shallow'
+import { useShallow } from '@/store/shallow'
 import { toast } from 'sonner'
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
-import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
+import { workspaceNavigationRequested } from '@/lib/workspace/activation/worktree-activation-outcome'
 import { findFolderWorkspaceOwner } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
 import { useAppStore } from '@/store/index'
 import {
@@ -10,7 +11,11 @@ import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import {
+  activateAiVaultStructuredSession,
+  openDesktopStructuredSession
+} from '@/lib/agent-session/open/activate-ai-vault-structured-session'
+import { isBotGroupMemberSession } from '../../../../../../shared/bots/bot-group'
 import { findStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
 import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
 import { translate } from '@/i18n/i18n'
@@ -91,6 +96,12 @@ export function useAiVaultOriginalPaneActions(): {
 
   const jumpToOriginalPane = useCallback(
     async function jumpToOriginalPane(session: AiVaultSession): Promise<boolean> {
+      if (
+        session.structuredSession &&
+        isBotGroupMemberSession(session.structuredSession.sessionId)
+      ) {
+        return activateAiVaultStructuredSession(session)
+      }
       if (session.structuredSession && isStructuredSessionOpen(session)) {
         const result = await openDesktopStructuredSession(
           { kind: 'history', structuredSession: session.structuredSession, agent: session.agent },
@@ -141,8 +152,9 @@ export function useAiVaultOriginalPaneActions(): {
 }
 
 function revealSessionWorkspace(workspaceId: string): boolean {
-  if (activateAndRevealWorkspace(workspaceId) !== false) {
-    return true
+  const outcome = activateAndRevealWorkspaceWithOutcome(workspaceId)
+  if (workspaceNavigationRequested(outcome)) {
+    return 'opened' in outcome
   }
   // Folder activation explains a refusal itself once it resolves the folder; anything else is gone.
   const scope = parseWorkspaceKey(workspaceId)

@@ -5,6 +5,7 @@ import {
 } from './native-chat-tool-preview-prefix'
 import type { NativeChatMcpIdentity } from './native-chat-tool-identity'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
+import { beginPatchFirstPath } from './native-chat-begin-patch'
 import * as textSlice from '../../text/surrogate-safe-text-slice'
 
 const MAX_PREVIEW_STRING_INPUT = 160
@@ -43,7 +44,11 @@ export function summarizeToolInput(input: unknown): string {
 
 /** Normalize row display once; format details lazily because collapsed mobile rows never need them. */
 export function createToolInputDisplay(input: unknown): ToolInputDisplay {
-  const normalized = normalizeToolInput(input)
+  return createNormalizedToolInputDisplay(normalizeToolInput(input))
+}
+
+/** Build display metadata for an input that was already passed through `normalizeToolInput`. */
+export function createNormalizedToolInputDisplay(normalized: unknown): ToolInputDisplay {
   const filePath = normalizedToolFilePath(normalized)
   const label = describeNormalizedToolInput(normalized, filePath)
   return {
@@ -120,18 +125,18 @@ export function toolFilePath(input: unknown): string | null {
 }
 
 function normalizedToolFilePath(input: unknown): string | null {
-  if (!input || typeof input !== 'object') {
-    return null
+  if (!isToolInputRecord(input)) {
+    // Copilot sends apply_patch's whole envelope as a bare string; name the file it edits.
+    return typeof input === 'string' ? beginPatchFirstPath(input) : null
   }
-  const value = input as Record<string, unknown>
   // Search path is usually a scan root. Suppress file links, accepting lost file-scoped links over dead folder links on most searches.
-  const directory = isSearchToolInput(value) ? undefined : value.path
+  const directory = isSearchToolInput(input) ? undefined : input.path
   const path =
-    value.file_path ??
-    value.filePath ??
+    input.file_path ??
+    input.filePath ??
     directory ??
-    value.notebook_path ??
-    firstPatchChangePath(value)
+    input.notebook_path ??
+    firstPatchChangePath(input)
   return typeof path === 'string' && path.length > 0 ? path : null
 }
 

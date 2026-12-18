@@ -1,4 +1,5 @@
 import { View } from 'react-native'
+import { ProviderBalanceRows } from './usage/ProviderBalanceRows'
 import { UsageBar } from './usage/UsageBar'
 import { getUsageBarState, getWindowResetLabel } from './usage/usage-selectors'
 import { resolveUsageWindowRows } from './usage/usage-window-rows'
@@ -23,6 +24,9 @@ export function ProviderUsageWindows({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const rows = resolveUsageWindowRows(limits, t, { showEmptyWindows })
+  if (rows.length === 0 && limits?.prepaidBalance) {
+    return <ProviderBalanceRows balance={limits.prepaidBalance} />
+  }
   return (
     <View style={styles.windows}>
       {rows.map((row) => {

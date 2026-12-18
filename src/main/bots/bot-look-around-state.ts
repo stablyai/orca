@@ -1,19 +1,14 @@
 // What a bot's looks found, and what the owner did with it. Pure: the store persists it.
 import type { BotTidyUpState } from './bot-memory-tidy-up'
-import { botRunFailure } from './bot-run-failure-code'
 import { randomUUID } from 'node:crypto'
 import { containsSecretLike } from '../../shared/crash-reporting/crash-report-redaction'
-import type { Bot } from '../../shared/bot-types'
 import {
-  botLookAround,
-  lookAroundSupported,
   SUGGESTION_LIMITS,
-  type BotUpNext,
   suggestionSource,
   suggestionKey,
+  suggestionTitleKey,
   linkCarriesCredential,
-  type Suggestion,
-  type UpNextState
+  type Suggestion
 } from '../../shared/bots/bot-look-around'
 
 const DAY_MS = 24 * 60 * 60 * 1000
@@ -21,7 +16,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 export const DISMISSED_FOR_MS = 30 * DAY_MS
 /** An open suggestion this old is dropped even when looks keep failing. */
 export const OPEN_FOR_MS = 3 * DAY_MS
-/** Started titles a look is told about, so it learns what the owner acts on. */
+/** A started suggestion is refused this long, so the owner isn't asked to start it again. */
 export const STARTED_RECALL_MS = 14 * DAY_MS
 const MAX_SUGGESTIONS = 200
 const MAX_RUNS = 50
@@ -65,17 +60,24 @@ export type BotLookState = BackgroundRuns & {
 }
 
 /** `key` is the suggestion's key (see `suggestionKey`); absent in a record from before links keyed it. */
-export type Dismissal = { title: string; key?: string; at: number }
+export type Dismissal = { title: string; key?: string; link?: string; at: number }
 
 function dismissalKey(dismissal: Dismissal): string {
-  return dismissal.key ?? suggestionKey({ title: dismissal.title })
+  return dismissal.key ?? suggestionKey(dismissal)
 }
 
-export const EMPTY_BOT_LOOK: BotLookState = {
-  runs: [],
-  suggestions: [],
-  dismissals: []
+function matchesSuggestion(
+  candidateKey: string,
+  candidateTitle: string,
+  key: string,
+  titleKey: string
+): boolean {
+  return (
+    candidateKey === key || (titleKey !== '' && suggestionTitleKey(candidateTitle) === titleKey)
+  )
 }
+
+export const EMPTY_BOT_LOOK: BotLookState = { runs: [], suggestions: [], dismissals: [] }
 
 export type SuggestInput = { title: string; why: string; ask: string; link?: string }
 
@@ -88,22 +90,34 @@ export const SUGGEST_REFUSALS = {
   full: `You already suggested ${SUGGESTION_LIMITS.perRun} this time. Stop here.`,
   repeated: 'Already suggested in this run.',
   dismissed: 'They dismissed this recently. Don’t suggest it again, in any wording.',
+  started: 'They already started this recently. Don’t suggest it again, in any wording.',
   secret: 'The request looks like it contains a credential. Leave secrets out of suggestions.'
 } as const
 
-function inRun(state: BotLookState, sessionId: string): LookAroundRun | undefined {
-  return state.runs.find((run) => run.sessionId === sessionId)
+/** The newest saved look stopped by its usage limit: continuing its session finishes that look,
+ *  so it may still suggest. Ephemeral looks have no saved provider thread to resume. */
+export function continuable(state: BotLookState, run?: LookAroundRun): run is LookAroundRun {
+  return Boolean(
+    run &&
+    run.endedAt !== undefined &&
+    run.usageLimited &&
+    !run.ephemeral &&
+    state.runs.at(-1) === run
+  )
 }
 
-/** The newest look, stopped by its usage limit: continuing its session (at the reset, or by the
- *  owner) finishes that look, so it may still suggest. An older one would replace a newer list. */
-export function continuable(state: BotLookState, run: LookAroundRun): boolean {
-  return run.endedAt !== undefined && run.usageLimited !== undefined && state.runs.at(-1) === run
+function keepOnTrim(entry: StoredSuggestion, now: number): boolean {
+  const age = now - (entry.resolvedAt ?? entry.createdAt)
+  return (
+    entry.status === 'open' ||
+    (entry.status === 'started' && age <= STARTED_RECALL_MS) ||
+    (entry.status === 'dismissed' && age <= DISMISSED_FOR_MS)
+  )
 }
 
 /** Open suggestions past their age become replaced; resolved ones past the dismiss window go. */
 export function expired(state: BotLookState, now: number): BotLookState {
-  const suggestions = state.suggestions
+  const retained = state.suggestions
     .map((entry) =>
       entry.status === 'open' && now - entry.createdAt > OPEN_FOR_MS
         ? { ...entry, status: 'replaced' as const, resolvedAt: now }
@@ -113,13 +127,23 @@ export function expired(state: BotLookState, now: number): BotLookState {
       (entry) =>
         entry.status === 'open' || now - (entry.resolvedAt ?? entry.createdAt) <= DISMISSED_FOR_MS
     )
-    .slice(-MAX_SUGGESTIONS)
+  let excess = retained.length - MAX_SUGGESTIONS
+  const suggestions =
+    excess <= 0
+      ? retained
+      : retained.filter((entry) => {
+          if (keepOnTrim(entry, now) || excess <= 0) {
+            return true
+          }
+          excess -= 1
+          return false
+        })
   const dismissals = state.dismissals.filter((entry) => now - entry.at <= DISMISSED_FOR_MS)
   return { ...state, suggestions, dismissals }
 }
 
 export function beginRun(state: BotLookState, sessionId: string, now: number): BotLookState {
-  return withBackgroundRun(state, sessionId, now, MAX_RUNS)
+  return withBackgroundRun(state, sessionId, now, MAX_RUNS, { ephemeral: true })
 }
 
 /** A finished look replaces the open list with what it suggested; a failed one only adds. */
@@ -162,11 +186,12 @@ export function suggest(
   now: number
 ): { state: BotLookState; outcome: SuggestOutcome } {
   const refuse = (refusal: string) => ({ state, outcome: { ok: false as const, refusal } })
-  const run = inRun(state, sessionId)
+  const run = state.runs.find((candidate) => candidate.sessionId === sessionId)
   if (!run || (run.endedAt !== undefined && !continuable(state, run))) {
     return refuse(SUGGEST_REFUSALS.notALook)
   }
   const key = suggestionKey(input)
+  const titleKey = suggestionTitleKey(input.title)
   const thisRun = state.suggestions.filter((entry) => entry.runSessionId === sessionId)
   if (thisRun.some((entry) => suggestionKey(entry) === key)) {
     return refuse(SUGGEST_REFUSALS.repeated)
@@ -176,10 +201,22 @@ export function suggest(
   }
   if (
     state.dismissals.some(
-      (entry) => dismissalKey(entry) === key && now - entry.at <= DISMISSED_FOR_MS
+      (entry) =>
+        matchesSuggestion(dismissalKey(entry), entry.title, key, titleKey) &&
+        now - entry.at <= DISMISSED_FOR_MS
     )
   ) {
     return refuse(SUGGEST_REFUSALS.dismissed)
+  }
+  if (
+    state.suggestions.some(
+      (entry) =>
+        entry.status === 'started' &&
+        matchesSuggestion(suggestionKey(entry), entry.title, key, titleKey) &&
+        now - (entry.resolvedAt ?? entry.createdAt) <= STARTED_RECALL_MS
+    )
+  ) {
+    return refuse(SUGGEST_REFUSALS.started)
   }
   if (
     containsSecretLike(`${input.title}\n${input.why}\n${input.ask}`) ||
@@ -242,7 +279,7 @@ export function resolve(
     to === 'dismissed'
       ? [
           ...state.dismissals.filter((dismissal) => dismissalKey(dismissal) !== key),
-          { title: entry.title, key, at: now }
+          { title: entry.title, key, ...(entry.link ? { link: entry.link } : {}), at: now }
         ]
       : state.dismissals
   return {
@@ -257,77 +294,40 @@ export function resolve(
   }
 }
 
-function visible(entry: StoredSuggestion): Suggestion {
-  return {
-    id: entry.id,
-    title: entry.title,
-    why: entry.why,
-    ask: entry.ask,
-    ...(entry.link ? { link: entry.link } : {}),
-    ...(entry.source ? { source: entry.source } : {}),
-    createdAt: entry.createdAt
-  }
-}
-
-export function upNextItems(state: BotLookState, now: number): Suggestion[] {
-  return expired(state, now)
-    .suggestions.filter((entry) => entry.status === 'open')
-    .map(visible)
-}
-
-export function upNextState(state: BotLookState, nextAt: number | undefined): UpNextState {
-  const current = state.runs.find((run) => run.endedAt === undefined)
-  const last = state.runs.toReversed().find((run) => run.endedAt !== undefined)
-  return {
-    running: current !== undefined,
-    ...(current ? { runSessionId: current.sessionId } : {}),
-    seenAt: state.seenAt ?? 0,
-    ...(last?.endedAt !== undefined
-      ? { lastLookedAt: last.endedAt, tookMs: last.endedAt - last.startedAt }
-      : {}),
-    ...(last ? { lastSessionId: last.sessionId } : {}),
-    ...(last?.error ? { error: last.error, failure: botRunFailure(last.error) } : {}),
-    ...(nextAt !== undefined ? { nextAt } : {})
-  }
-}
+export type LookHistoryEntry = { title: string; link?: string }
 
 /** What the next look is told: what is still listed, what the owner started, what they dismissed. */
 export function lookHistory(state: BotLookState, now: number) {
-  const titles = (status: SuggestionStatus, within: number) =>
+  const toEntry = (title: string, link?: string): LookHistoryEntry =>
+    link ? { title, link } : { title }
+  const entries = (status: SuggestionStatus, within: number) =>
     state.suggestions
       .filter(
         (entry) => entry.status === status && now - (entry.resolvedAt ?? entry.createdAt) <= within
       )
-      .map((entry) => entry.title)
+      .map((entry) => toEntry(entry.title, entry.link))
+  const dismissedLinks = new Map<string, string>()
+  for (const entry of state.suggestions) {
+    if (entry.status === 'dismissed' && entry.link) {
+      dismissedLinks.set(suggestionKey(entry), entry.link)
+      const titleKey = suggestionTitleKey(entry.title)
+      if (titleKey) {
+        dismissedLinks.set(`title:${titleKey}`, entry.link)
+      }
+    }
+  }
   return {
-    open: titles('open', OPEN_FOR_MS),
-    started: titles('started', STARTED_RECALL_MS),
+    open: entries('open', OPEN_FOR_MS),
+    started: entries('started', STARTED_RECALL_MS),
     dismissed: state.dismissals
       .filter((entry) => now - entry.at <= DISMISSED_FOR_MS)
-      .map((entry) => entry.title)
-  }
-}
-
-export function lookAroundOn(bot: Pick<Bot, 'agent' | 'lookAround'>): boolean {
-  return botLookAround(bot).on && lookAroundSupported(bot.agent)
-}
-
-/** The bot's Up next as clients draw it; undefined while Look around is off or can't run. */
-export function lookAroundUpNext(
-  store: { get: (botId: string) => BotLookState },
-  bot: Pick<Bot, 'id' | 'agent' | 'lookAround'>,
-  now: number,
-  nextAt?: number,
-  /** A slot is owed now and starts once the host is in full wake. */
-  dueNow = false
-): BotUpNext | undefined {
-  if (!lookAroundOn(bot)) {
-    return undefined
-  }
-  const state = store.get(bot.id)
-  const upNext = upNextState(state, nextAt)
-  return {
-    state: dueNow && !upNext.running ? { ...upNext, dueNow: true } : upNext,
-    items: upNextItems(state, now)
+      .map((entry) =>
+        toEntry(
+          entry.title,
+          entry.link ??
+            dismissedLinks.get(dismissalKey(entry)) ??
+            dismissedLinks.get(`title:${suggestionTitleKey(entry.title)}`)
+        )
+      )
   }
 }

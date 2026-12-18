@@ -39,10 +39,14 @@ function askUserQuestion() {
     throw new Error('expected a Claude question prompt')
   }
   const [item] = claudeQuestionItems({ sessionId: 'session-1', prompt })
-  return { prompt, questions: item!.body.questions! }
+  return { prompt, body: item!.body, questions: item!.body.questions! }
 }
 
 describe('Claude question replies', () => {
+  it('journals a grouped ask under its first question', () => {
+    expect(askUserQuestion().body.question).toBe('Which database?')
+  })
+
   it('submits a partly answered set, leaving skipped questions out as Claude does', () => {
     const { prompt, questions } = askUserQuestion()
     // The card's selections: database answered, features skipped, region typed.
@@ -73,5 +77,47 @@ describe('Claude question replies', () => {
     expect(() => buildClaudePromptReply(prompt, { kind: 'answers', answers: skipped })).toThrow(
       /leaves every question/
     )
+  })
+
+  it('sends each picked option with its description, cut to 1 KiB', () => {
+    const long = 'é'.repeat(2000)
+    const prompt = new ClaudePromptRegistry().register({
+      requestId: 'request-2',
+      toolName: 'AskUserQuestion',
+      toolUseId: 'tool-2',
+      input: {
+        questions: [
+          {
+            question: 'Which features?',
+            header: 'Features',
+            multiSelect: true,
+            options: [
+              { label: 'Auth', description: 'Sign-in with SSO' },
+              { label: 'Billing', description: long },
+              { label: 'Search' }
+            ]
+          }
+        ]
+      },
+      suggestions: [],
+      settle: () => {}
+    })
+    const [item] = claudeQuestionItems({ sessionId: 'session-1', prompt: prompt! })
+    const [question] = item!.body.questions!
+    const optionIds = question!.options.map((option) => option.id)
+
+    // 1024 bytes less "Billing — " and "…" leaves 1009, so 504 two-byte characters fit whole.
+    const billing = `Billing — ${'é'.repeat(504)}…`
+    expect(Buffer.byteLength(billing, 'utf8')).toBe(1023)
+    expect(
+      buildClaudePromptReply(prompt!, {
+        kind: 'answers',
+        answers: [{ questionId: question!.id, optionIds }]
+      })
+    ).toMatchObject({
+      updatedInput: {
+        answers: { 'Which features?': ['Auth — Sign-in with SSO', billing, 'Search'] }
+      }
+    })
   })
 })

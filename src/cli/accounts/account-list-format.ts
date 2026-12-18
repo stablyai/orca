@@ -2,7 +2,8 @@ import type { AntigravityAccountState } from '../../shared/agent-accounts/antigr
 import type { ManagedDataAccountsState } from '../../shared/agent-accounts/managed-account-types'
 import {
   getClaudeOrganizationLabel,
-  getManagedAccountInlineLabel
+  getManagedAccountInlineLabel,
+  getOptionalEmailAccountInlineLabel
 } from '../../shared/agent-accounts/managed-account-display-names'
 
 type AccountsBlock = {
@@ -65,7 +66,7 @@ export function formatAntigravityAccounts(state: AntigravityAccountState): strin
   return `Managed Antigravity accounts (${state.accounts.length}):\n${state.accounts
     .map(
       (account) =>
-        `  ${account.id}  ${account.email ?? account.subject ?? account.id}${
+        `  ${account.id}  ${getOptionalEmailAccountInlineLabel(account, account.subject ?? account.id)}${
           account.id === state.activeAccountId ? ' (active)' : ''
         }${
           // An agy still running on another account can hold the login between launches.

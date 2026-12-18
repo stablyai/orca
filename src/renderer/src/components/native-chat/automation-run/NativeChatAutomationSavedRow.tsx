@@ -1,10 +1,9 @@
 import { useRef } from 'react'
-import { useTranslation } from 'react-i18next'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/bot-automation-open'
 import { botAutomationWhen } from '@/components/bots/bot-automation-when'
-import { useBotForWorkspace } from '@/components/bots/bot-workspace'
+import { useBotForChat } from '@/components/bots/bot-workspace'
 import { botAgentLabel } from '@/components/bots/bot-presentation'
 import { launchModelLabel } from '@/components/agent/agent-launch-model-label'
 import { webhookResultsTo, webhookUnknownBotName } from '@/components/bots/webhooks/webhook-copy'
@@ -74,7 +73,6 @@ export function NativeChatAutomationSavedRow({
   disclosureId?: string
 }): React.JSX.Element {
   const t = useTranslate()
-  useTranslation()
   const owner = useNativeChatVisualOwner()
   const { automation } = saved
   const { open, setOpen } = useNativeChatDisclosure(
@@ -85,7 +83,7 @@ export function NativeChatAutomationSavedRow({
   const toggle = useRef<HTMLButtonElement>(null)
   const wording = useAutomationRunWording(automation)
   const hookId = automationHookId(automation)
-  const botName = useBotForWorkspace(owner?.worktreeId ?? null)?.name ?? webhookUnknownBotName()
+  const botName = useBotForChat(owner)?.name ?? webhookUnknownBotName()
   const when = botAutomationWhen(automation)
   const facts = [
     when,

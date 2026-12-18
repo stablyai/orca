@@ -3,9 +3,9 @@
 import { createHash } from 'node:crypto'
 import { parse as parseJsonc, type ParseError } from 'jsonc-parser'
 import { parse as parseToml } from 'smol-toml'
+import { rawOrcaBridgeEntry } from '../../../shared/mcp/agent-mcp-bridge-entry'
 import {
   agentMcpConfigEntry,
-  agentMcpConfigEntryDisabled,
   agentMcpServerMergeKey,
   isOrcaOwnedAgentMcpServer,
   type AgentMcpConfigEntry
@@ -18,9 +18,11 @@ import {
   agentMcpServerBlocks,
   type AgentMcpConfigContext,
   type AgentMcpConfigLocation,
+  type AgentMcpLaunchRead,
   type AgentMcpServerBlock,
   type McpConfigAgent
 } from './agent-mcp-config-locations'
+import { agentMcpEntryState, type AgentMcpEntryState } from './agent-mcp-config-switch'
 import { readAgentConfigText } from './agent-config-file-write'
 
 export type AgentMcpConfigSource = AgentMcpConfigLocation & {
@@ -33,13 +35,20 @@ export type AgentMcpConfigSource = AgentMcpConfigLocation & {
 export type AgentMcpConfigServer = AgentMcpConfigEntry & { source: AgentMcpConfigSource }
 
 /** A name an agent's file holds, whether or not Orca can read its entry. */
-export type AgentMcpConfigName = {
+export type AgentMcpConfigName = AgentMcpEntryState & {
   name: string
   scope: AgentMcpConfigLocation['scope']
   /** Claude's per-folder servers in its user file. */
   projectPath?: string
-  /** Switched off by a file-wide list (an entry's own flag shows on its server). */
+}
+
+/** An Orca-owned bridge entry found in an agent's file, even with user-added flags or tool filters. */
+export type AgentMcpBridgeEntry = {
+  configName: string
+  env?: Record<string, string>
+  projectPath?: string
   disabled: boolean
+  restricted: boolean
 }
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -133,10 +142,14 @@ function serversInBlocks(
   )
 }
 
-async function readLocationText(location: AgentMcpConfigLocation): Promise<string | null> {
+async function readLocationText(
+  location: AgentMcpConfigLocation,
+  allowHeldRecovery = true
+): Promise<string | null> {
+  const recoverHeld = allowHeldRecovery && location.scope === 'user'
   try {
-    // Orca only publishes user-level configs, never project configs; skip held-file recovery on project paths.
-    return await readAgentConfigText(location.path, { recoverHeld: location.scope === 'user' })
+    // Orca only publishes writable user configs, never project, managed, or read-only launch probes.
+    return location.inlineText ?? (await readAgentConfigText(location.path, { recoverHeld }))
   } catch (error) {
     console.warn(`[mcp-servers] Couldn't read ${location.path}:`, error)
     return null
@@ -232,23 +245,32 @@ export async function readAgentMcpServers(
 export async function readAgentMcpServerNames(
   agent: McpConfigAgent,
   context: AgentMcpConfigContext,
-  options: { projectPath?: string; skipProject?: (projectPath: string) => boolean } = {}
+  options: {
+    projectPath?: string
+    skipProject?: (projectPath: string) => boolean
+    launch?: AgentMcpLaunchRead
+  } = {}
 ): Promise<{
   names: AgentMcpConfigName[]
-  servers: AgentMcpConfigServer[]
+  bridges: AgentMcpBridgeEntry[]
   /** Names a read folder's block switches off whatever file defines them (Claude's `/mcp disable`). */
   folderDisabled: ReadonlySet<string>
 }> {
-  const locations = await agentMcpConfigLocations(agent, context, options.projectPath)
+  const locations = await agentMcpConfigLocations(
+    agent,
+    context,
+    options.projectPath,
+    options.launch
+  )
   const read = await Promise.all(
     locations.map(async (location) => {
-      const text = await readLocationText(location)
+      const text = await readLocationText(location, !options.launch)
       const parsed = text === null ? null : parseAgentMcpConfigText(text, location.format)
       if (!parsed) {
         if (text !== null) {
           warnUnparsed(location)
         }
-        return { names: [], servers: [], folderDisabled: [] }
+        return { names: [], bridges: [], folderDisabled: [] }
       }
       const blocks = agentMcpServerBlocks(location, parsed, options.skipProject ?? (() => false))
       return {
@@ -257,13 +279,27 @@ export async function readAgentMcpServerNames(
             name,
             scope: location.scope,
             ...(block.projectPath ? { projectPath: block.projectPath } : {}),
-            // Parsed config is plain data, so its own flags are read in place.
-            disabled:
-              (block.disabledNames?.has(name) ?? false) ||
-              (isRecord(raw) && agentMcpConfigEntryDisabled(raw, block.dialect))
+            ...agentMcpEntryState(raw, block.dialect, block.disabledNames?.has(name))
           }))
         ),
-        servers: serversInBlocks(location, parsed, blocks, true),
+        bridges: blocks.flatMap((block) =>
+          Object.entries(record(valueAtKeyPath(parsed, block.path)) ?? {}).flatMap(
+            ([name, raw]): AgentMcpBridgeEntry[] => {
+              const bridge = rawOrcaBridgeEntry(raw, block.dialect)
+              return bridge
+                ? [
+                    {
+                      configName: name,
+                      ...(bridge.env ? { env: bridge.env } : {}),
+                      ...(block.projectPath ? { projectPath: block.projectPath } : {}),
+                      disabled: bridge.disabled || (block.disabledNames?.has(name) ?? false),
+                      restricted: bridge.restricted || (block.restrictedNames?.has(name) ?? false)
+                    }
+                  ]
+                : []
+            }
+          )
+        ),
         folderDisabled: blocks.flatMap((block) =>
           block.projectPath ? [...(block.disabledNames ?? [])] : []
         )
@@ -272,7 +308,7 @@ export async function readAgentMcpServerNames(
   )
   return {
     names: read.flatMap((location) => location.names),
-    servers: read.flatMap((location) => location.servers),
+    bridges: read.flatMap((location) => location.bridges),
     folderDisabled: new Set(read.flatMap((location) => location.folderDisabled))
   }
 }

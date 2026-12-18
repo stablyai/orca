@@ -1,4 +1,4 @@
-import { basename, dirname } from 'node:path'
+import { basename, dirname, join } from 'node:path'
 import type { SessionSearchDegradedRoot } from './session-search-degraded-roots'
 import type { SessionSearchDirectoryReader } from './session-search-directory-listings'
 import { isUnderScanRoot } from './session-search-scan-roots'
@@ -8,8 +8,6 @@ import {
 } from './session-search-synthetic-sources'
 import type { SessionSearchIndexStore } from '../storage/session-search-store-types'
 
-// Walk missing directories upward to seek a listing that proves which component disappeared.
-const MISSING_DIRECTORY = new Set(['ENOENT', 'ENOTDIR'])
 // Cached listings retire without awaiting; drain held removals so a huge sweep stays bounded.
 export const REMOVALS_PER_FLUSH = 256
 
@@ -24,13 +22,15 @@ export type SessionSearchRetirement = {
 }
 
 export type SessionSearchRetirementArgs = {
-  store: SessionSearchIndexStore
+  store: Pick<SessionSearchIndexStore, 'removeFile' | 'flush'>
   /** Indexed paths absent from this pass’s discovery. */
   paths: readonly string[]
   /** Longest containing root bounds each path’s proof walk. */
   roots: readonly string[]
   /** Roots that listed transcripts on the previous pass and none on this one. */
   emptiedRoots?: ReadonlySet<string>
+  /** Paths this pass discovered; a case-variant row whose stored spelling is among them is superseded. */
+  discovered: ReadonlySet<string>
   /** Complete successful container enumerations; see session-search-synthetic-sources.ts. */
   enumeratedContainers?: ReadonlyMap<string, ReadonlySet<string>>
   listings: SessionSearchDirectoryReader
@@ -60,7 +60,9 @@ export async function retireDeletedSessionSearchSources(
     namesIn: (directory, signal) => {
       asked.add(directory)
       return args.listings.namesIn(directory, signal)
-    }
+    },
+    caseVariantsIn: (directory, name) => args.listings.caseVariantsIn(directory, name),
+    entryExists: (path, signal) => args.listings.entryExists(path, signal)
   }
   const retirement: SessionSearchRetirement = {
     retired: [],
@@ -97,6 +99,9 @@ export async function retireDeletedSessionSearchSources(
     const containerProof = await proveSource(filePath, root ?? dirname(filePath), {
       listings,
       emptiedRoots,
+      discovered: args.discovered,
+      // Containers keep exact-name proof: a case-renamed one is re-enumerated under its new spelling.
+      matchCaseVariants: !synthetic,
       signal
     })
     const proof = synthetic
@@ -125,15 +130,19 @@ async function proveSource(
   context: {
     listings: SessionSearchDirectoryReader
     emptiedRoots: ReadonlySet<string>
+    discovered: ReadonlySet<string>
+    matchCaseVariants: boolean
     signal?: AbortSignal
   }
 ): Promise<SessionSearchSourceVerdict> {
-  let directory = dirname(path)
+  const fileDirectory = dirname(path)
+  let directory = fileDirectory
   let child = basename(path)
   while (directory === root || isUnderScanRoot(directory, root)) {
     const listing = await context.listings.namesIn(directory, context.signal)
     if (!listing.listed) {
-      if (listing.code !== null && MISSING_DIRECTORY.has(listing.code)) {
+      // Walk missing directories upward to seek a listing that proves which component disappeared.
+      if (listing.missing) {
         const parent = dirname(directory)
         if (parent === directory) {
           break
@@ -147,6 +156,26 @@ async function proveSource(
     if (listing.names.has(child)) {
       return { verdict: 'present' }
     }
+    // A listing spells names as stored. On a case-insensitive volume the indexed spelling of a
+    // renamed-by-case file still opens; a case-sensitive folder (WSL, per-directory NTFS) refuses it.
+    // Above the file's own folder `child` already failed to list, so its spelling cannot resolve.
+    const variants =
+      context.matchCaseVariants && directory === fileDirectory
+        ? context.listings.caseVariantsIn(directory, child)
+        : []
+    // Skip the lookup when this pass discovered the stored spelling: this row is then the stale duplicate.
+    if (
+      variants.length > 0 &&
+      !variants.some((name) => context.discovered.has(join(directory, name)))
+    ) {
+      const lookup = await context.listings.entryExists(join(directory, child), context.signal)
+      if (lookup.found === null) {
+        return { verdict: 'unverifiable', reason: lookup.message }
+      }
+      if (lookup.found) {
+        return { verdict: 'present' }
+      }
+    }
     if (directory === root && context.emptiedRoots.has(root)) {
       // Give newly empty roots one pass of grace against transient swaps or mount changes.
       return {
@@ -159,16 +188,16 @@ async function proveSource(
   return { verdict: 'unverifiable', reason: `${root} could not be listed.` }
 }
 
-/** Prove container availability first; only a full enumeration can establish an entry’s absence. */
+/** A pass without an enumeration keeps entries of a present container; only a full one proves absence. */
 function proveSyntheticSource(
   synthetic: SessionSearchSyntheticSource,
   containerProof: SessionSearchSourceVerdict,
   enumerated?: ReadonlyMap<string, ReadonlySet<string>>
 ): SessionSearchSourceVerdict {
-  if (containerProof.verdict !== 'present') {
+  if (containerProof.verdict !== 'present' || !enumerated) {
     return containerProof
   }
-  const ids = enumerated?.get(synthetic.container)
+  const ids = enumerated.get(synthetic.container)
   // Unknown foreign schemas can enumerate empty; require nonempty evidence unless Orca owns the schema.
   if (!ids || (ids.size === 0 && !synthetic.allowsEmptyEnumeration)) {
     return {

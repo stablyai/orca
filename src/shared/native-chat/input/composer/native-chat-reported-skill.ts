@@ -29,7 +29,10 @@ export function locatedPickerSkill(
   }
 }
 
-type ReportedSkillCopy = Pick<NativeChatSessionSkill, 'description' | 'argumentHint'>
+type ReportedSkillCopy = Pick<
+  NativeChatSessionSkill,
+  'description' | 'argumentHint' | 'unavailableReason'
+>
 
 function argumentHintCopy(reported: ReportedSkillCopy | undefined): { argumentHint?: string } {
   const hint = reported?.argumentHint
@@ -47,7 +50,16 @@ export function withReportedSkillCopy(
     (reported?.description
       ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.description), 240)
       : null)
-  return { ...skill, description, ...argumentHintCopy(reported) }
+  const unavailableReason = reported?.unavailableReason
+    ? sliceAtCodeUnitLimit(stripUnsafeDisplayCharacters(reported.unavailableReason), 240)
+    : ''
+  return {
+    ...skill,
+    ...(unavailableReason
+      ? { description: unavailableReason, unavailableReason }
+      : { description }),
+    ...argumentHintCopy(reported)
+  }
 }
 
 // Names are inserted PTY tokens, never visual prefixes. CSS truncates display; reject unsafe lengths without slicing tokens.
@@ -63,6 +75,35 @@ export function getSafeSkillName(skill: DiscoveredSkill): string | null {
 
 export function skillDirectoryName(skill: Pick<DiscoveredSkill, 'directoryPath'>): string {
   return skill.directoryPath.split(/[\\/]/).findLast(Boolean) ?? ''
+}
+
+export const MCP_SKILL_NOTICES = {
+  connecting: 'Connecting… its skills appear once it’s ready.',
+  needsSignIn: 'Needs sign-in. Sign in from /mcp to use its skills.',
+  signInNotShared: 'Chat can’t check this server for skills: Claude Code holds its sign-in.'
+} as const
+
+export function localizeSkillUnavailableReason(
+  reason: string,
+  t: (key: string, fallback: string) => string
+): string {
+  const n = MCP_SKILL_NOTICES
+  return reason === n.connecting
+    ? t(
+        'components.native-chat.composer.mcpSkillConnecting',
+        'Connecting… its skills appear once it’s ready.'
+      )
+    : reason === n.needsSignIn
+      ? t(
+          'components.native-chat.composer.mcpSkillNeedsSignIn',
+          'Needs sign-in. Sign in from /mcp to use its skills.'
+        )
+      : reason === n.signInNotShared
+        ? t(
+            'components.native-chat.composer.mcpSkillSignInNotShared',
+            'Chat can’t check this server for skills: Claude Code holds its sign-in.'
+          )
+        : reason
 }
 
 export function isTokenSafe(value: string): boolean {

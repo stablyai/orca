@@ -31,7 +31,7 @@ export function getGrokStatusBarToggleSearchEntry(): {
     ],
     toggleDescription: translate(
       'settings.appearance.statusBar.grokToggleDescription',
-      'Show Grok subscription credit usage when signed in via Grok CLI.'
+      'Weekly credits used through your Grok CLI account.'
     )
   }
 }

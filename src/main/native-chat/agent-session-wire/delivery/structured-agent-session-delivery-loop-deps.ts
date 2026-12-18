@@ -18,6 +18,7 @@ import type { StructuredAgentSessionAcquireAborts } from '../startup/structured-
 import type { StructuredAgentSessionStartClaim } from '../startup/structured-agent-session-agent-start'
 import type { StructuredAgentSessionStartReadiness } from '../startup/structured-agent-session-start-readiness'
 import type {
+  AdmittedMessage,
   StructuredAgentSessionHostSession,
   StructuredAgentSessionProviderChildIdentity
 } from '../host/structured-agent-session-host-types'
@@ -34,7 +35,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   trackStart: <T>(start: Promise<T>) => Promise<T>
   startProviderChild: (
     sessionId: string,
-    startedFor: string
+    submission: Pick<AgentJournalSubmission, 'clientMessageId' | 'origin' | 'queuedMessageId'>
   ) => Promise<StructuredAgentSessionStartClaim>
   /** Retire mismatched login/permission children under serialization. */
   retireOutgrownChild: (
@@ -42,10 +43,16 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     continuingId?: string,
     next?: AgentJournalSubmission
   ) => Promise<void>
-  /** Commits a staged harness switch once the previous harness owes no work. */
-  commitPendingProviderSwitch?: (sessionId: string) => Promise<boolean>
+  /** Re-check account selection at handover so a switch after prepare moves the send. */
+  childOnOtherAccount?: (sessionId: string) => Promise<boolean>
+  /** Switches the chat to a submission's picked agent before handing it over. */
+  switchForSubmission?: (
+    sessionId: string,
+    submission: AgentJournalSubmission
+  ) => Promise<'ready' | 'stop' | 'continue'>
   /** Clears pending provider handoff after the new harness accepts a turn. */
   clearProviderHandoff?: (sessionId: string) => Promise<void>
+  onMessageAdmitted?: (message: AdmittedMessage) => void
   immediatePermission?: (sessionId: string) => AgentChatPermissionChoice | null
   stopPermissionTransitionChild?: (sessionId: string) => Promise<void>
   retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
@@ -81,6 +88,13 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
   recordRanOptions?: StructuredAgentSessionRanRecorder
   turnContext?: StructuredAgentSessionTurnContext | undefined
+  /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
+  captureTurnBaseline?: (
+    sessionId: string,
+    clientMessageId: string,
+    signal?: AbortSignal,
+    skipSnapshot?: boolean
+  ) => Promise<void>
 }
 
 export type LaunchToolsRefresh = 'due' | 'not-due' | 'pending'
@@ -124,6 +138,31 @@ export function launchToolsRefreshDue(
       (outgrown || (await launchTools?.changed(sessionId)) === true)
     return due ? 'due' : 'not-due'
   }
+}
+
+/** Combined pre-write launch refresh check for changed tools or an upgraded CLI. */
+export async function launchRefreshDue(
+  deps: Pick<
+    StructuredAgentSessionDeliveryLoopDeps,
+    'sessions' | 'adapter' | 'retainedWork' | 'launchToolsRefreshDue'
+  >,
+  sessionId: string,
+  continuingId: string
+): Promise<LaunchToolsRefresh> {
+  const tools = (await deps.launchToolsRefreshDue?.(sessionId, continuingId)) ?? 'not-due'
+  if (tools !== 'not-due') {
+    return tools
+  }
+  const child = deps.sessions.get(sessionId)?.child
+  if (!child || child.phase !== 'ready' || child.close || !deps.adapter.requiresCliUpgradeRestart) {
+    return 'not-due'
+  }
+  const outdated = await deps.adapter.requiresCliUpgradeRestart(
+    sessionId,
+    child.fence,
+    async () => (await deps.retainedWork?.(sessionId, continuingId)) === true
+  )
+  return outdated === 'pending' ? 'pending' : outdated === true ? 'due' : 'not-due'
 }
 
 /** How long a send waits for an outgrown kept child's replay to be durable before it fails. */
